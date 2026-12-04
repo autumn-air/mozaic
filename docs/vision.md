@@ -1,6 +1,41 @@
 # Vision
 
-## Why Mozaic exists
+## What Mozaic is
+
+Mozaic is an extensible tool host for macOS. The extension model is the product: it connects new tools with existing ones, and any part of it can be changed or rebuilt. Everything beyond holding windows and running shells is an extension, the canvas, the terminal stream, and the agent UI included.
+
+It's for tinkerers and extension authors: people who want to see what a tool does, change it, and build their own.
+
+It isn't trying to replace anything. Mozaic started as a way out of cmux (below), but cmux and VS Code no longer frame what it is.
+
+> Mozaic gives people the power to connect new tools with existing tools. Extremely user friendly, intensely tunable. Opinions live in extensions, not the core. The main workflow: look at the existing extensions and what they do, understand how to change them, and build your own.
+
+## How Mozaic gets better
+
+Tuning your own copy is how changes reach everyone. Personal tuning and upstream contributions aren't two paths; the first is the way to the second.
+
+- **Tune first.** You change your copy of an extension (Customize…), usually with Claude.
+- **Offer once it proves itself.** After you've kept a change a while, Mozaic quietly offers to send it upstream. Nothing interrupts while you're still tinkering.
+- **Preferences become settings.** A change that's only a preference, such as a color, a default, or a layout, goes upstream as a setting with the default unchanged, and your copy shrinks to your setting's value.
+- **The maintainer sorts.** What's a fix, what's a setting, and what's only yours is decided at review.
+
+## Core and store extensions
+
+- **Core extensions** ship in Mozaic's repository.
+- **Store extensions** live in their authors' own repositories. For now the store is a list of GitHub links in Mozaic's repository, and `mozaic ext add <url>` installs one.
+
+## Principles
+
+1. The terminal is a guest, not the host.
+2. Type less. Anything that deserves a button, a form, or a click gets one.
+3. The core is thin and opinionated. Opinions that might change live in extensions.
+4. Tell things apart at a glance, without reading. Too much information is the same as none.
+5. Tunable, not compromised. My way is the default, and others get theirs through settings and extensions, never by watering mine down.
+6. Build on what's there. Mozaic is a thin shell that connects functionality, and new functionality goes on top of the extension that already owns that job, where everyone gets it, rather than into a new tool that only works for its author. Settings are how each person tunes it to their liking (D138).
+
+## Where it started
+
+Mozaic began as a macOS app to replace cmux for my daily work, built around my own opinions and extensible enough to replace large chunks of how it operates.
 
 cmux works, but it confines. Custom sidebars are sandboxed with no filesystem, network, timers, or processes, so ccx ended up as a 34-column TUI in the Dock that reaches cmux only by shelling out to its CLI. ccx has to work around:
 
@@ -22,26 +57,9 @@ The terminal itself is the deeper problem:
 
 > "I don't want my entire life to be spent looking at a terminal."
 
-## Goal
+### The workflow it started from
 
-A macOS app that replaces cmux for daily work. It is built around my own opinions and extensible enough to replace large chunks of how it operates.
-
-Since Release 1 (2026-11-13) it's also for others:
-
-> Mozaic gives people the power to connect new tools with existing tools. Extremely user friendly, intensely tunable. Opinions live in extensions, not the core. The main workflow: look at the existing extensions and what they do, understand how to change them, and build your own.
-
-## Principles
-
-1. The terminal is a guest, not the host.
-2. Type less. Anything that deserves a button, a form, or a click gets one.
-3. The core is thin and opinionated. Opinions that might change live in extensions.
-4. Tell things apart at a glance, without reading. Too much information is the same as none.
-5. Tunable, not compromised. My way is the default, and others get theirs through settings and extensions, never by watering mine down.
-6. Build on what's there. Mozaic is a thin shell that connects functionality, and new functionality goes on top of the extension that already owns that job, where everyone gets it, rather than into a new tool that only works for its author. Settings are how each person tunes it to their liking (D138).
-
-## Current workflow
-
-These are the inputs Mozaic has to serve.
+These were the inputs Mozaic first had to serve.
 
 - The web apps I work on (a forms UI and a finance UI) run on a local service stack. Main and the worktree stacks sit on numbered port slots, and each slot maps to a cmux workspace.
 - One Claude per repo, VS Code alongside, and markdown and browser panes as viewers for agent output (plans, pr-tour, pr-score, spec-tacle).

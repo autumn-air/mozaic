@@ -1,6 +1,6 @@
 # Mozaic
 
-Mozaic is a visual, agentic-forward IDE.
+Mozaic is an extensible tool host for macOS, for tinkerers and extension authors: it connects new tools with existing ones, and any part of it can be changed or rebuilt.
 
 - [Vision](docs/vision.md)
 - [Decisions](docs/decisions/README.md)

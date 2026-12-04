@@ -21,3 +21,6 @@ I spend most of my day in terminals, mostly cmux. The terminal has turned into t
 - **Agent cockpit:** built around supervising agents. Rejected as the core identity; agents become an extension (ADR 0003).
 - **Better multiplexer:** terminal-first, nicer chrome. Rejected; it keeps the terminal as the host.
 - **Personal OS shell:** a dashboard for the whole workday. Too broad for the core.
+
+## Feedback log
+- **2026-12-04: D345, an extensible tool host.** The headline is now what the vision says: an extensible tool host whose product is the extension model, not framed as replacing cmux or VS Code. D1's panels of many kinds and the terminal as a guest still hold.

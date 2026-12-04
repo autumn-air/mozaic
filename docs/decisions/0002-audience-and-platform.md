@@ -16,3 +16,4 @@ Status: accepted · Covers: D3, D4
 
 ## Feedback log
 - **2026-11-13: D152, the first release's audience.** Release 1 is for invited developers, teammates and friends on macOS (ADR 0026). D3 still holds: their arrival is why opinions move into extensions and settings, not a reason to soften them.
+- **2026-12-04: D345, tinkerers and extension authors.** With the repository public, Mozaic is for tinkerers and extension authors rather than "me first". Principle 5 in the vision still holds: Autumn's way stays the default, and others' preferences arrive as settings with the default unchanged.

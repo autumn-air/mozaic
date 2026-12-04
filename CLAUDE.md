@@ -1,6 +1,6 @@
 # Mozaic: guide for agents
 
-Mozaic is a visual, agentic-forward IDE. Everything beyond holding windows and running shells is an extension. The [README](README.md) has every command, [docs/extensions/README.md](docs/extensions/README.md) is the extension guide, and [docs/decisions/](docs/decisions/README.md) holds the why. Read those instead of asking for them here.
+Mozaic is an extensible tool host for macOS, for tinkerers and extension authors (see [the vision](docs/vision.md)). Everything beyond holding windows and running shells is an extension. The [README](README.md) has every command, [docs/extensions/README.md](docs/extensions/README.md) is the extension guide, and [docs/decisions/](docs/decisions/README.md) holds the why. Read those instead of asking for them here.
 
 ## Layout
 
