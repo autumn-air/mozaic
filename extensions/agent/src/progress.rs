@@ -3,7 +3,7 @@ use mozaic_wit_json::U64;
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_agent::{
-    PlanEntry, PlanStatus, Session, Subagent, SubagentState, Turn, TurnStatus,
+    MidWork, PlanEntry, PlanStatus, Session, Subagent, SubagentState, Turn, TurnStatus,
 };
 use crate::running::listed;
 use crate::stream::waits;
@@ -238,6 +238,31 @@ impl Standing<'_> {
             "Thinking"
         }
         .to_owned()
+    }
+
+    pub fn mid_work(&self) -> Option<MidWork> {
+        let session = self.session?;
+        if session.ended.is_some() {
+            return None;
+        }
+        let turn_running = self
+            .live
+            .iter()
+            .any(|turn| turn.status == TurnStatus::Running);
+        let subagents = u32::try_from(self.subagents().count()).unwrap_or(u32::MAX);
+        let mid_work = MidWork {
+            tool: turn_running
+                .then(|| self.pulse.afoot.last().map(|(_, label)| label.clone()))
+                .flatten(),
+            subagents,
+            asking: self.asked(),
+            carrying_on: !turn_running && subagents == 0 && self.countdown.is_some(),
+        };
+        let holds = mid_work.tool.is_some()
+            || mid_work.subagents > 0
+            || mid_work.asking.is_some()
+            || mid_work.carrying_on;
+        holds.then_some(mid_work)
     }
 
     pub fn progress(&self) -> Option<Progress> {

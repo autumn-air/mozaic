@@ -248,6 +248,18 @@ interface types {
     unknown,
   }
 
+  /// What would be cut off if agent restarted now, in one terminal: the tool call running, the subagents working, a question waiting on you, or a turn about to carry on. Writing and thinking don't count, since a restart carries those on.
+  record mid-work {
+    /// The tool call running now, by its title.
+    tool: option<string>,
+    /// How many subagents are working or waiting on you.
+    subagents: u32,
+    /// What waits on you: a permission, or a question not yet answered.
+    asking: option<string>,
+    /// A turn a restart cut off is counting down to carry on.
+    carrying-on: bool,
+  }
+
   /// A subagent a turn started, with how its work stands.
   record subagent {
     session-id: string,
@@ -693,6 +705,7 @@ interface requests {
   use types.{attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part};
   use mozaic:ui/section@0.1.0.{entry, choice-option, item};
   use mozaic:ui/selection-action@0.1.0.{selection};
+  use mozaic:ui/shell-command@0.1.0.{printed};
 
   /// Wants the terminal's agent session started in the folder `cwd`, so it's ready before you send a prompt.
   agent-wanted: func(cwd: string) -> result<_, string>;
@@ -750,6 +763,8 @@ interface requests {
   session-options: func() -> result<list<choice-option>, string>;
   /// The providers you can choose to run the agent, each named with how it last said it was, after an automatic choice that takes the one offered last.
   provider-choices: func() -> result<list<choice-option>, string>;
+  /// `mozaic claudes`: lists each terminal where Claude is running a tool, has subagents working, or waits on you, and exits with 1. A terminal it couldn't read is listed as couldn't tell, and it exits with 2 whatever else it lists. It prints nothing and exits with 0 when every Claude is quiet, so a restart of agent would cut nothing off.
+  claudes: func(args: list<string>, cwd: string, colored: bool) -> result<printed, string>;
 }
 
 interface folds {
@@ -765,7 +780,7 @@ interface folds {
 }
 
 interface queries {
-  use types.{attached-excerpt, carry-on, provider, provider-status, said, session, subagent, turn, turn-question, usage-limit};
+  use types.{attached-excerpt, carry-on, mid-work, provider, provider-status, said, session, subagent, turn, turn-question, usage-limit};
   use mozaic:ui/streams@0.1.0.{stream-item};
   use mozaic:ui/section@0.1.0.{step};
   use mozaic:ui/input-mode@0.1.0.{field-attachment, bar-item};
@@ -796,6 +811,8 @@ interface queries {
   prompts: func() -> list<string>;
   /// Whether the agent is working on a turn in this terminal, or a turn holding its subagents is still open, so closing the terminal asks first.
   busy: func() -> bool;
+  /// What a restart of agent would cut off in this terminal. Nothing when it would cut nothing off.
+  would-cut-off: func() -> option<mid-work>;
   /// The terminal's latest turn as what was said in it, without its tool calls, so reading it costs the same however many tools it called. Nothing before one has started.
   latest-said: func() -> option<said>;
   /// The turn that started at `seq` in the log, as what was said in it without its tool calls. Nothing when none started there.

@@ -33,6 +33,7 @@ not-tools = [
   "tool-lines",
   "tool-text",
   "usage-limits",
+  "would-cut-off",
 ]
 
 [[tool]]
@@ -46,6 +47,10 @@ function = "prompts"
 
 [[tool]]
 function = "prompt"
+
+[[shell-command]]
+name = "claudes"
+request = "claudes"
 
 [[input-mode]]
 prefix = "@"
@@ -162,6 +167,12 @@ name = "Ask Claude"
 hint = "A quick question without opening an agent panel."
 panel = "mozaic:terminal"
 mode = "@"
+
+[[feature]]
+id = "claudes-command"
+date = "2026-12-04"
+title = "Ask whether any Claude is mid-work"
+how = "Run mozaic claudes in any terminal: it lists each terminal where Claude is running a tool, has subagents working, or waits on you, and exits with 1, or with 2 when it couldn't read one. When every Claude is quiet it prints nothing and exits with 0, so a script can wait for it before restarting agent."
 
 [[feature]]
 id = "restart-carry-on"

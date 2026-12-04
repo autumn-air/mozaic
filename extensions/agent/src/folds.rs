@@ -19,8 +19,8 @@ use crate::mozaic_agent::{
     SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall,
     ToolCalled, ToolLinesReply, ToolUpdated, Turn, TurnFinished, TurnInterrupted, TurnOpened,
     TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged, UsageLimitsReply,
-    UsageStatusReply, Variable, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0,
-    v0_10_0, v0_11_0,
+    UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0,
+    v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -209,6 +209,16 @@ impl Agent {
                 .map(|(_, found)| found)
         });
         open.chain(self.turns.last())
+    }
+
+    fn standing(&self) -> Standing<'_> {
+        Standing {
+            session: self.session.as_ref(),
+            live: self.live().collect(),
+            last: self.turns.last(),
+            pulse: &self.pulse,
+            countdown: self.restarts.countdown(),
+        }
     }
 
     fn kept_of<'a>(&'a self, turn: &'a Turn) -> Cow<'a, Kept> {
@@ -904,14 +914,11 @@ impl Fold for Agent {
     }
 
     fn claude_state(&self) -> ClaudeStateReply {
-        Standing {
-            session: self.session.as_ref(),
-            live: self.live().collect(),
-            last: self.turns.last(),
-            pulse: &self.pulse,
-            countdown: self.restarts.countdown(),
-        }
-        .progress()
+        self.standing().progress()
+    }
+
+    fn would_cut_off(&self) -> WouldCutOffReply {
+        self.standing().mid_work()
     }
 
     fn plan(&self) -> PlanReply {
@@ -3154,6 +3161,110 @@ mod tests {
             json!({"turn": 1, "ask": "ask-1", "chosen": "reject"}),
         );
         assert_eq!(standing_in(&folded).0, json!("working"));
+    }
+
+    fn would_cut_off(folded: &Folded<Agent>) -> Value {
+        folded.ask("would-cut-off", json!({}))
+    }
+
+    #[test]
+    fn nothing_would_be_cut_off_before_a_session_while_idle_or_while_only_writing_and_thinking() {
+        let mut folded = folded();
+        assert_eq!(would_cut_off(&folded), Value::Null);
+        session_started(&mut folded);
+        assert_eq!(would_cut_off(&folded), Value::Null);
+        folded.start_turn(1);
+        assert_eq!(would_cut_off(&folded), Value::Null);
+        folded.fold("text-added", json!({"turn": 1, "text": "Found it."}));
+        assert_eq!(would_cut_off(&folded), Value::Null);
+        folded.call_tool(1, "toolu_1");
+        update_tool(&mut folded, "toolu_1", "completed");
+        assert_eq!(would_cut_off(&folded), Value::Null);
+    }
+
+    #[test]
+    fn a_running_tool_would_be_cut_off_until_it_finishes() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        folded.call_tool(1, "toolu_1");
+        let held = would_cut_off(&folded);
+        assert_eq!(
+            (
+                &held["tool"],
+                &held["subagents"],
+                &held["asking"],
+                &held["carryingOn"]
+            ),
+            (&json!("Read a.rs"), &json!(0), &Value::Null, &json!(false))
+        );
+        update_tool(&mut folded, "toolu_1", "completed");
+        assert_eq!(would_cut_off(&folded), Value::Null);
+    }
+
+    #[test]
+    fn working_and_waiting_subagents_would_be_cut_off_until_they_are_done() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        start_subagent(&mut folded, 1, "a1");
+        start_subagent(&mut folded, 1, "a2");
+        finish_turn(&mut folded, 1);
+        assert_eq!(would_cut_off(&folded)["subagents"], json!(2));
+        folded.fold(
+            "subagent-changed",
+            json!({"sessionId": "a1", "state": "waiting", "reason": null}),
+        );
+        assert_eq!(would_cut_off(&folded)["subagents"], json!(2));
+        for id in ["a1", "a2"] {
+            folded.fold(
+                "subagent-changed",
+                json!({"sessionId": id, "state": "done", "reason": null}),
+            );
+        }
+        assert_eq!(would_cut_off(&folded), Value::Null);
+    }
+
+    #[test]
+    fn a_question_waiting_on_you_would_be_cut_off_until_it_is_answered() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        folded.call_tool(1, "toolu_1");
+        folded.fold(
+            "permission-asked",
+            json!({"turn": 1, "ask": {"ask": "ask-1", "tool": "toolu_1", "title": "Run npm test",
+                   "options": [{"id": "reject", "name": "Reject", "kind": "reject_once"}]}}),
+        );
+        assert_eq!(would_cut_off(&folded)["asking"], json!("Run npm test"));
+        folded.fold(
+            "permission-answered",
+            json!({"turn": 1, "ask": "ask-1", "chosen": "reject"}),
+        );
+        assert_eq!(would_cut_off(&folded)["asking"], Value::Null);
+    }
+
+    #[test]
+    fn a_countdown_to_carrying_on_would_be_cut_off_until_it_is_cancelled_or_sent() {
+        let mut folded = cut_off_turn();
+        assert_eq!(would_cut_off(&folded), Value::Null);
+        folded.fold(
+            "carry-on-planned",
+            json!({"turn": 1, "sendAt": "1700000005000"}),
+        );
+        assert_eq!(would_cut_off(&folded)["carryingOn"], json!(true));
+        folded.fold("carry-on-cancelled", json!({"turn": 1}));
+        assert_eq!(would_cut_off(&folded), Value::Null);
+    }
+
+    #[test]
+    fn nothing_would_be_cut_off_in_a_session_that_ended() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        folded.call_tool(1, "toolu_1");
+        folded.fold("session-ended", json!({"reason": "the agent crashed"}));
+        assert_eq!(would_cut_off(&folded), Value::Null);
     }
 
     #[test]

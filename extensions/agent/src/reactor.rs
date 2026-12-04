@@ -9,8 +9,8 @@ use crate::mozaic_agent::{
     AskAboutCommandReply, AskAboutReply, AskedQuestion, Attach, AttachReply, AttachedExcerpt,
     AttachedExcerpts, Attachment, AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply,
     CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn,
-    ChangeAnswer, ChangeAnswerReply, ClaudeTarget, ClaudeTargetReply, ClearOpened,
-    ClearOpenedReply, CommandFinished, CommandMenu, CommandMenuReply, CommandStarted,
+    ChangeAnswer, ChangeAnswerReply, ClaudeTarget, ClaudeTargetReply, Claudes, ClaudesReply,
+    ClearOpened, ClearOpenedReply, CommandFinished, CommandMenu, CommandMenuReply, CommandStarted,
     CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession,
     Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
     LinkTerminalReply, NoteOpened, NoteOpenedReply, OpenedSeen, PanelOpened, Prompt, PromptReply,
@@ -19,7 +19,7 @@ use crate::mozaic_agent::{
     RecentPromptsReply, ResumeWanted, ResumeWantedReply, SaidAt, SessionEnded, SessionOptions,
     SessionOptionsReply, SetOption, SetOptionReply, Settings, StartFresh, StartFreshReply,
     SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ToolLines,
-    ToolText, ToolTextReply, WhenShellMoves,
+    ToolText, ToolTextReply, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -33,6 +33,7 @@ use mozaic_workspace::{LinkPanel, Links, Workspace, Workspaces};
 use serde_json::json;
 
 use crate::account::Account;
+use crate::claudes::{Holding, Standing, printed};
 use crate::excerpt::excerpt_label;
 use crate::questions::turn_of;
 use crate::restart::STARTED;
@@ -978,6 +979,15 @@ impl Reactor for Agent {
         }))
     }
 
+    fn claudes(&mut self, event: Event<Claudes>) -> Result<Answer<ClaudesReply>, String> {
+        if !event.payload.args.is_empty() {
+            let value = "mozaic claudes takes no arguments".to_owned();
+            return Ok(Answer::Now(ClaudesReply::Err { value }));
+        }
+        let held = holding_up().map(|held| printed(&held));
+        Ok(Answer::Now(WitResult::from(held)))
+    }
+
     fn provider_choices(
         &mut self,
         _event: Event<ProviderChoices>,
@@ -1353,6 +1363,31 @@ impl Reactor for Agent {
             self.changing(&stream, id, payload),
         )))
     }
+}
+
+fn holding_up() -> Result<Vec<Holding>, String> {
+    let workspaces = mozaic_reactor::query(WORKSPACES, &mozaic_workspace::Workspaces {})?;
+    let terminals = workspaces.into_iter().flat_map(|workspace| {
+        let name = workspace.name;
+        workspace
+            .panels
+            .into_iter()
+            .filter(|panel| panel.kind == TERMINAL)
+            .map(move |panel| (name.clone(), panel.panel))
+    });
+    Ok(terminals
+        .filter_map(|(name, terminal)| {
+            let standing = match mozaic_reactor::query(&terminal, &WouldCutOff {}) {
+                Ok(Some(work)) => Standing::Holding(work),
+                Ok(None) => return None,
+                Err(error) => Standing::Unreadable(error),
+            };
+            Some(Holding {
+                place: format!("{name} · {}", terminal_name(&terminal)),
+                standing,
+            })
+        })
+        .collect())
 }
 
 impl Restarted for Agent {

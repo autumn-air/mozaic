@@ -3,24 +3,26 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mozaic_agent::{
     AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion,
-    AnswerQuestionReply, Attachment, Cancel, CancelCarryOn, CancelReply, CarryOnNow,
-    CarryOnPlanned, CarryOnSent, ChangeAnswer, ChangeAnswerReply, ClaudeState, CommandFinished,
-    CommandStarted, ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply,
-    CurrentSession, Excerpt, Items, LastTurns, LatestSaid, LimitRead, LimitReset, LimitStatus,
-    LimitWarning, LimitWindow, OptionsChanged, PermissionAnswered, PermissionAsked, Plan,
-    PlanStatus, PlanUpdated, Prompt, PromptQueued, PromptReply, Prompted, Provider, ProviderReady,
-    QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionReply, RecentPrompts,
-    RecentPromptsReply, ResumeWanted, RunSteps, Running, Selection, SessionEnded, SessionFailed,
-    SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered,
-    SubagentBegan, SubagentChanged, SubagentCost, SubagentPart, SubagentProgressed,
-    SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents, TextAdded,
-    TextStreamed, ThoughtHeard, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened,
-    TurnStarted, UsageLimit, UsageLimits, UsageStatus,
+    AnswerQuestionReply, Ask, AskOption, Attachment, Cancel, CancelCarryOn, CancelReply,
+    CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer, ChangeAnswerReply, ClaudeState, Claudes,
+    ClaudesReply, CommandFinished, CommandStarted, ConfigSet, ConfigValue, ContentRef,
+    CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt, Items, LastTurns, LatestSaid,
+    LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow, OptionsChanged,
+    PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued,
+    PromptReply, Prompted, Provider, ProviderReady, QuestionAnswer, QuestionAnswered,
+    QuestionAsked, QuestionReply, RecentPrompts, RecentPromptsReply, ResumeWanted, RunSteps,
+    Running, Selection, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
+    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
+    SubagentCost, SubagentPart, SubagentProgressed, SubagentStarted, SubagentState, SubagentText,
+    SubagentTextReply, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
+    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits,
+    UsageStatus,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, Signals};
 use mozaic_terminal::{BlockFinished, BlockStarted, SessionReason};
 use mozaic_test::{Line, Player, Rig, Transcript, until_within};
 use mozaic_wit_json::U64;
+use mozaic_workspace::{Panel, PanelAdded, WorkspaceCreated};
 use serde_json::{Value, json};
 
 const STREAM: &str = "terminal:a";
@@ -2527,7 +2529,10 @@ fn cut_off_rig(queued: Option<&str>) -> Rig {
 }
 
 fn cut_off_rig_with(settings: &str, queued: Option<&str>) -> Rig {
-    let rig = started_with(settings);
+    cut_off_in(started_with(settings), queued)
+}
+
+fn cut_off_in(rig: Rig, queued: Option<&str>) -> Rig {
     rig.log(
         STREAM,
         &SessionStarted {
@@ -2751,4 +2756,255 @@ fn a_conversation_that_cant_resume_shows_the_banner_and_continue_starts_a_new_on
         told[0]
     );
     assert!(told[0].ends_with("Carry on from there."));
+}
+
+const WORKSPACES: &str = "mozaic:workspace";
+
+fn watched(settings: &str) -> Rig {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/workspace",
+        ],
+        settings,
+    ));
+    rig.log(
+        WORKSPACES,
+        &WorkspaceCreated {
+            workspace: "w1".into(),
+            name: "Build".into(),
+            glyph: "B".into(),
+            color: "blue".into(),
+        },
+    );
+    rig.log(
+        WORKSPACES,
+        &PanelAdded {
+            workspace: "w1".into(),
+            panel: Panel {
+                panel: STREAM.into(),
+                kind: mozaic_terminal::PACKAGE.into(),
+            },
+        },
+    );
+    rig
+}
+
+fn session_in(rig: &Rig) {
+    rig.log(
+        STREAM,
+        &SessionStarted {
+            provider: "claude".into(),
+            session_id: "s1".into(),
+            cwd: "/work".into(),
+            agent_version: "2.1.308".into(),
+            adapter_version: Some("0.94.0".into()),
+            mode: Some("default".into()),
+            modes: vec!["default".into()],
+            steering: true,
+            options: Vec::new(),
+        },
+    );
+}
+
+fn turn_in(rig: &Rig) {
+    session_in(rig);
+    rig.log(
+        STREAM,
+        &TurnStarted {
+            turn: 1,
+            prompt: "Run the tests".into(),
+            cwd: "/work".into(),
+            context_note: None,
+            attachment: None,
+            excerpts: Vec::new(),
+        },
+    );
+}
+
+fn said_by_claudes(rig: &Rig) -> (String, u8) {
+    let reply = rig.request(
+        STREAM,
+        &Claudes {
+            args: Vec::new(),
+            cwd: "/work".into(),
+            colored: false,
+        },
+    );
+    let ClaudesReply::Ok { value } = reply else {
+        panic!("mozaic claudes failed: {reply:?}");
+    };
+    (value.text, value.code)
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn claudes_prints_nothing_and_exits_with_zero_while_every_claude_is_quiet() {
+    let rig = watched("");
+    assert_eq!(said_by_claudes(&rig), (String::new(), 0));
+    session_in(&rig);
+    assert_eq!(said_by_claudes(&rig), (String::new(), 0));
+    turn_in(&rig);
+    rig.log(
+        STREAM,
+        &TextAdded {
+            turn: 1,
+            text: "Looking.".into(),
+        },
+    );
+    assert_eq!(said_by_claudes(&rig), (String::new(), 0));
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn claudes_names_the_terminal_running_a_tool_until_the_tool_finishes() {
+    let rig = watched("");
+    turn_in(&rig);
+    rig.log(
+        STREAM,
+        &ToolCalled {
+            turn: 1,
+            tool: ToolCall {
+                id: "t1".into(),
+                title: "Bash".into(),
+                kind: "execute".into(),
+                status: "in_progress".into(),
+                locations: Vec::new(),
+                input: None,
+                explanation: Some("Run the tests".into()),
+                changes: Vec::new(),
+            },
+        },
+    );
+    assert_eq!(
+        said_by_claudes(&rig),
+        ("Build · terminal: running Run the tests\n".to_owned(), 1)
+    );
+    rig.log(
+        STREAM,
+        &ToolUpdated {
+            turn: 1,
+            id: "t1".into(),
+            title: None,
+            status: Some("completed".into()),
+            input: None,
+            output: None,
+            explanation: None,
+            changes: None,
+        },
+    );
+    assert_eq!(said_by_claudes(&rig), (String::new(), 0));
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn claudes_counts_a_working_subagent_even_after_its_turn_ended() {
+    let rig = watched("");
+    turn_in(&rig);
+    rig.log(
+        STREAM,
+        &SubagentStarted {
+            turn: 1,
+            session_id: "a1".into(),
+            strm: "subagent:a1".into(),
+            title: "Read the config".into(),
+            role: None,
+            cwd: None,
+        },
+    );
+    rig.log(
+        STREAM,
+        &TurnFinished {
+            turn: 1,
+            stop_reason: "end_turn".into(),
+            duration_ms: U64(10),
+        },
+    );
+    assert_eq!(
+        said_by_claudes(&rig),
+        ("Build · terminal: 1 subagent working\n".to_owned(), 1)
+    );
+    rig.log(
+        STREAM,
+        &SubagentChanged {
+            session_id: "a1".into(),
+            state: SubagentState::Done,
+            reason: None,
+        },
+    );
+    assert_eq!(said_by_claudes(&rig), (String::new(), 0));
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn claudes_says_what_waits_on_you_until_you_answer() {
+    let rig = watched("");
+    turn_in(&rig);
+    rig.log(
+        STREAM,
+        &PermissionAsked {
+            turn: 1,
+            ask: Ask {
+                ask: "ask-1".into(),
+                tool: "t1".into(),
+                title: "Run npm test".into(),
+                options: vec![AskOption {
+                    id: "reject".into(),
+                    name: "Reject".into(),
+                    kind: "reject_once".into(),
+                }],
+            },
+        },
+    );
+    assert_eq!(
+        said_by_claudes(&rig),
+        (
+            "Build · terminal: waiting on you: Run npm test\n".to_owned(),
+            1
+        )
+    );
+    rig.log(
+        STREAM,
+        &PermissionAnswered {
+            turn: 1,
+            ask: "ask-1".into(),
+            chosen: Some("reject".into()),
+        },
+    );
+    assert_eq!(said_by_claudes(&rig), (String::new(), 0));
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn claudes_counts_the_countdown_to_carrying_on_a_cut_off_turn() {
+    let rig = cut_off_in(watched(""), None);
+    restarted(&rig);
+    let mut player = play(&rig, resumed(setup()));
+    rig.wait_for::<CarryOnPlanned>(STREAM, |_| true);
+    assert_eq!(
+        said_by_claudes(&rig),
+        (
+            "Build · terminal: about to carry on a turn a restart cut off\n".to_owned(),
+            1
+        )
+    );
+    rig.request(STREAM, &CancelCarryOn { turn: 1 });
+    assert_eq!(said_by_claudes(&rig), (String::new(), 0));
+    player.finished().unwrap();
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn claudes_takes_no_arguments() {
+    let rig = watched("");
+    let reply = rig.request(
+        STREAM,
+        &Claudes {
+            args: vec!["now".into()],
+            cwd: "/work".into(),
+            colored: false,
+        },
+    );
+    assert!(matches!(reply, ClaudesReply::Err { .. }), "{reply:?}");
 }

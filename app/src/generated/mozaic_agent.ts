@@ -1,11 +1,11 @@
 import { Schema } from "effect"
 import { F64, OptionalField, S32, U32, U64, U8, WitBool, WitString } from "@mozaic/wit-json"
 import { ContentRef } from "./mozaic_common.ts"
-import { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Item, Percent, Progress, Seconds, Selection, Step, StreamItem } from "./mozaic_ui.ts"
+import { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Item, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem } from "./mozaic_ui.ts"
 
 export { ContentRef }
 
-export { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Item, Percent, Progress, Seconds, Selection, Step, StreamItem }
+export { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Item, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem }
 
 export const Attachment = Schema.Struct({
   command: WitString,
@@ -235,6 +235,14 @@ export type TurnStatus = typeof TurnStatus.Type
 
 export const SubagentState = Schema.Literals(["running", "waiting", "done", "failed", "stopped", "unknown"])
 export type SubagentState = typeof SubagentState.Type
+
+export const MidWork = Schema.Struct({
+  tool: OptionalField(WitString),
+  subagents: U32,
+  asking: OptionalField(WitString),
+  carryingOn: WitBool,
+})
+export type MidWork = typeof MidWork.Type
 
 export const Subagent = Schema.Struct({
   sessionId: WitString,
@@ -892,6 +900,16 @@ export type ProviderChoices = typeof ProviderChoices.Type
 export const ProviderChoicesReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(ChoiceOption) }), Schema.TaggedStruct("err", { value: WitString })])
 export type ProviderChoicesReply = typeof ProviderChoicesReply.Type
 
+export const Claudes = Schema.Struct({
+  args: Schema.Array(WitString),
+  cwd: WitString,
+  colored: WitBool,
+})
+export type Claudes = typeof Claudes.Type
+
+export const ClaudesReply = Schema.Union([Schema.TaggedStruct("ok", { value: Printed }), Schema.TaggedStruct("err", { value: WitString })])
+export type ClaudesReply = typeof ClaudesReply.Type
+
 export const CurrentProvider = Schema.Struct({})
 export type CurrentProvider = typeof CurrentProvider.Type
 
@@ -970,6 +988,12 @@ export type Busy = typeof Busy.Type
 
 export const BusyReply = WitBool
 export type BusyReply = typeof BusyReply.Type
+
+export const WouldCutOff = Schema.Struct({})
+export type WouldCutOff = typeof WouldCutOff.Type
+
+export const WouldCutOffReply = Schema.NullOr(MidWork)
+export type WouldCutOffReply = typeof WouldCutOffReply.Type
 
 export const LatestSaid = Schema.Struct({})
 export type LatestSaid = typeof LatestSaid.Type
@@ -1144,6 +1168,7 @@ export const requests = {
   "mozaic:agent/recent-prompts": { payload: RecentPrompts, reply: RecentPromptsReply },
   "mozaic:agent/session-options": { payload: SessionOptions, reply: SessionOptionsReply },
   "mozaic:agent/provider-choices": { payload: ProviderChoices, reply: ProviderChoicesReply },
+  "mozaic:agent/claudes": { payload: Claudes, reply: ClaudesReply },
 } as const
 
 export const queries = {
@@ -1159,6 +1184,7 @@ export const queries = {
   "mozaic:agent/attached-excerpts": { args: AttachedExcerpts, reply: AttachedExcerptsReply },
   "mozaic:agent/prompts": { args: Prompts, reply: PromptsReply },
   "mozaic:agent/busy": { args: Busy, reply: BusyReply },
+  "mozaic:agent/would-cut-off": { args: WouldCutOff, reply: WouldCutOffReply },
   "mozaic:agent/latest-said": { args: LatestSaid, reply: LatestSaidReply },
   "mozaic:agent/said-at": { args: SaidAt, reply: SaidAtReply },
   "mozaic:agent/subagents": { args: Subagents, reply: SubagentsReply },
