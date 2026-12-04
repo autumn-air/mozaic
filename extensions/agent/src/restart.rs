@@ -1,5 +1,3 @@
-#[cfg(all(feature = "reactor", target_arch = "wasm32"))]
-pub const COUNTDOWN_MS: u64 = 5_000;
 pub const RELOADED: &str = "it was reloaded";
 pub const STARTED: &str = "Mozaic started";
 const CRASH_AT: usize = 60;

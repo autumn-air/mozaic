@@ -2524,8 +2524,11 @@ fn a_subagents_reading_counts_for_the_account_as_its_parents_terminal() {
     assert_eq!(read.terminal, STREAM);
 }
 
+const CARRY_ON_AFTER_ONE_SECOND: &str = "[extensions.\"mozaic:agent\"]\ncarry-on-after = 1\n";
+const PAST_THE_COUNTDOWN: Duration = Duration::from_secs(2);
+
 fn cut_off_rig(queued: Option<&str>) -> Rig {
-    cut_off_rig_with("", queued)
+    cut_off_rig_with(CARRY_ON_AFTER_ONE_SECOND, queued)
 }
 
 fn cut_off_rig_with(settings: &str, queued: Option<&str>) -> Rig {
@@ -2680,7 +2683,7 @@ fn cancelling_the_countdown_leaves_continue_on_the_cut_off_turn_and_sends_nothin
         .query(STREAM, &ClaudeState {})
         .expect("claude has a session");
     assert_eq!((line.label.as_str(), line.counts_to), ("Stopped", None));
-    std::thread::sleep(Duration::from_secs(7));
+    std::thread::sleep(PAST_THE_COUNTDOWN);
     assert!(rig.facts::<CarryOnSent>(STREAM).is_empty());
     assert!(prompts_sent(&player).is_empty());
 }
@@ -2689,14 +2692,14 @@ fn cancelling_the_countdown_leaves_continue_on_the_cut_off_turn_and_sends_nothin
 #[ignore = "loads the built agent extension, which the real tier builds"]
 fn a_setting_that_is_off_offers_continue_and_never_plans_a_carry_on() {
     let rig = cut_off_rig_with(
-        "[extensions.\"mozaic:agent\"]\ncarry-on-a-cut-off-turn = false\n",
+        "[extensions.\"mozaic:agent\"]\ncarry-on-after = 1\ncarry-on-a-cut-off-turn = false\n",
         None,
     );
     restarted(&rig);
     let mut player = play(&rig, resumed(setup()));
     rig.wait_for::<SessionStarted>(STREAM, |_| true);
     player.finished().unwrap();
-    std::thread::sleep(Duration::from_secs(7));
+    std::thread::sleep(PAST_THE_COUNTDOWN);
     assert!(rig.facts::<CarryOnPlanned>(STREAM).is_empty());
     assert_eq!(item_buttons(&rig), [json!("Continue")]);
 }
@@ -2740,7 +2743,7 @@ fn a_conversation_that_cant_resume_shows_the_banner_and_continue_starts_a_new_on
     let lost = rig.wait_for::<SessionLost>(STREAM, |_| true);
     assert!(lost.reason.contains("no such session"), "{}", lost.reason);
     rig.wait_for::<SessionStarted>(STREAM, |started| started.session_id == "s2");
-    std::thread::sleep(Duration::from_secs(7));
+    std::thread::sleep(PAST_THE_COUNTDOWN);
     assert!(rig.facts::<CarryOnPlanned>(STREAM).is_empty());
     let items = serde_json::to_value(rig.query(STREAM, &Items { count: 10 })).unwrap();
     let banner = items[0]["body"].as_array().unwrap().last().unwrap().clone();

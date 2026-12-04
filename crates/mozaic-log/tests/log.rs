@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use mozaic_log::{Log, NewEvent, Snapshot, WriterState};
+use mozaic_log::{Durability, Log, NewEvent, Snapshot, WriterState};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use ulid::Ulid;
@@ -17,6 +17,17 @@ impl TestLog {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let log = Log::open(&dir.path().join("log.sqlite")).unwrap();
+        TestLog { log, dir }
+    }
+
+    fn waiting_only(busy_timeout: Duration) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let log = Log::open_waiting(
+            &dir.path().join("log.sqlite"),
+            Durability::default(),
+            busy_timeout,
+        )
+        .unwrap();
         TestLog { log, dir }
     }
 
@@ -712,9 +723,8 @@ fn a_writer_waiting_on_the_write_lock_is_reported_stuck() {
 }
 
 #[test]
-#[ignore = "waits out SQLite's 5 s busy timeout, so it runs in the real tier"]
 fn appends_that_cant_get_the_write_lock_fail_and_the_writer_goes_on() {
-    let test = TestLog::new();
+    let test = TestLog::waiting_only(Duration::from_millis(100));
     let blocker = hold_the_write_lock(&test.path());
     let payload = json!({});
     let first = test.log.append(started("session:1", &payload));

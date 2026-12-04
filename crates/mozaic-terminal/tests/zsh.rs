@@ -214,22 +214,17 @@ impl Shell {
         ran.output().join("\n")
     }
 
-    fn screen_answer(&self, key: &str, expression: &str) -> String {
-        let marker = format!("{key}=");
-        self.type_line(&format!("print -r -- \"{marker}{expression}\""));
-        self.wait_for(key, ANSWER, |shell| {
-            shell.screen().iter().any(|line| line.starts_with(&marker))
+    fn screen_answers(&self) -> Vec<String> {
+        self.type_line(&queries_line());
+        self.wait_for("the answers", ANSWER, |shell| {
+            shell.screen().iter().any(|line| line == QUERIES_DONE)
         });
         self.wait_stable(Duration::from_millis(300), ANSWER);
-        let line = self
-            .screen()
-            .into_iter()
-            .rev()
-            .find(|line| line.starts_with(&marker))
-            .unwrap();
-        self.type_line("clear");
-        self.wait_stable(Duration::from_millis(300), ANSWER);
-        line[marker.len()..].trim().to_owned()
+        answers_in(&self.screen())
+    }
+
+    fn block_answers(&self) -> Vec<String> {
+        answers_in(&self.run(&queries_line()).output())
     }
 
     fn prompt_after_marker(&self) -> Vec<String> {
@@ -390,6 +385,33 @@ const QUERIES: &[(&str, &str)] = &[
     ),
 ];
 
+const QUERIES_DONE: &str = "MZQ_DONE";
+
+fn queries_line() -> String {
+    QUERIES
+        .iter()
+        .map(|(key, expression)| format!("print -r -- \"{key}={expression}\""))
+        .chain([format!("print -r -- {QUERIES_DONE}")])
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn answers_in(lines: &[String]) -> Vec<String> {
+    QUERIES
+        .iter()
+        .map(|(key, _)| {
+            let marker = format!("{key}=");
+            lines
+                .iter()
+                .rev()
+                .find_map(|line| line.strip_prefix(&marker))
+                .unwrap_or("missing")
+                .trim()
+                .to_owned()
+        })
+        .collect()
+}
+
 #[test]
 #[ignore = "drives a real zsh with your config, so it runs in the real tier"]
 fn the_shell_with_mozaic_matches_the_plain_shell() {
@@ -401,13 +423,13 @@ fn the_shell_with_mozaic_matches_the_plain_shell() {
         plain.prompt_after_marker(),
         "the prompt should look exactly like the plain shell's"
     );
+    let without = plain.screen_answers();
+    let with = mozaic.block_answers();
     let differences: Vec<String> = QUERIES
         .iter()
-        .filter_map(|(key, expression)| {
-            let without = plain.screen_answer(key, expression);
-            let with = mozaic.answer(expression);
-            (without != with).then(|| format!("{key}: {without} | {with}"))
-        })
+        .zip(without.iter().zip(&with))
+        .filter(|(_, (without, with))| without != with)
+        .map(|((key, _), (without, with))| format!("{key}: {without} | {with}"))
         .collect();
     assert!(differences.is_empty(), "Mozaic changed {differences:#?}");
 }

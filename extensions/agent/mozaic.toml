@@ -126,6 +126,7 @@ tell-when-commands-finish = true
 no-activity-after = 180
 opened-notice = "line"
 carry-on-a-cut-off-turn = true
+carry-on-after = 5
 
 [settings.usage-warnings]
 warn-at = 75

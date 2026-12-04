@@ -75,6 +75,8 @@ pub struct Health {
     pub last_commit_ms: u64,
 }
 
+const DEFAULT_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
 pub struct Log {
     path: PathBuf,
     commands: Option<Sender<writer::Command>>,
@@ -89,8 +91,17 @@ impl Log {
     }
 
     pub fn open_with(path: &Path, durability: Durability) -> anyhow::Result<Self> {
+        Self::open_waiting(path, durability, DEFAULT_BUSY_TIMEOUT)
+    }
+
+    pub fn open_waiting(
+        path: &Path,
+        durability: Durability,
+        busy_timeout: Duration,
+    ) -> anyhow::Result<Self> {
         let mut db =
             Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
+        db.busy_timeout(busy_timeout)?;
         schema::configure(&db, durability)?;
         schema::migrate(&mut db)?;
         let (progress, stamper) = writer::recover(&db)?;

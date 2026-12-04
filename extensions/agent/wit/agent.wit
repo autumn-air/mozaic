@@ -905,6 +905,8 @@ interface settings {
     opened-notice: opened-notice,
     /// When a restart cuts a turn off, ask Claude to carry on after a few seconds, unless you cancel. Off, the turn offers Continue instead.
     carry-on-a-cut-off-turn: bool,
+    /// How long to wait, after a restart cuts a turn off, before asking Claude to carry on, so you can cancel first.
+    carry-on-after: seconds,
   }
 }
 

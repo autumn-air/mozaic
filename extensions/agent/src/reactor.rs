@@ -118,6 +118,10 @@ pub fn carry_on() -> bool {
     settings().carry_on_a_cut_off_turn
 }
 
+pub fn carry_on_after() -> Duration {
+    Duration::from_secs(u64::from(settings().carry_on_after))
+}
+
 fn tell_when_commands_finish() -> bool {
     settings().tell_when_commands_finish
 }

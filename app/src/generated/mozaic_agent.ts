@@ -666,6 +666,7 @@ export const Settings = Schema.Struct({
   noActivityAfter: Seconds,
   openedNotice: OpenedNotice,
   carryOnACutOffTurn: WitBool,
+  carryOnAfter: Seconds,
 })
 export type Settings = typeof Settings.Type
 

@@ -10,6 +10,10 @@ use serde_json::json;
 
 const BUILDING: Duration = Duration::from_secs(120);
 
+fn shared_target() -> PathBuf {
+    built("customized/target")
+}
+
 fn builtins(dir: &Path) -> PathBuf {
     let builtins = dir.join("builtins");
     std::fs::create_dir_all(&builtins).unwrap();
@@ -140,6 +144,7 @@ fn customize(config: &Path, name: &str) -> Output {
         .env("MOZAIC_CONFIG_DIR", config)
         .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
+        .env("CARGO_TARGET_DIR", shared_target())
         .output()
         .unwrap()
 }
@@ -200,6 +205,7 @@ fn customizing_a_builtin_copies_its_source_into_a_repo_of_yours_and_builds_it() 
         .env("MOZAIC_CONFIG_DIR", &config)
         .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
+        .env("CARGO_TARGET_DIR", shared_target())
         .output()
         .unwrap();
     assert!(!built.status.success());
@@ -913,6 +919,7 @@ fn new_extension(config: &Path, args: &[&str]) -> Output {
         .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_BUILTINS", built("extensions"))
         .env("MOZAIC_SDK", repo())
+        .env("CARGO_TARGET_DIR", shared_target())
         .output()
         .unwrap()
 }
@@ -971,6 +978,7 @@ fn a_new_extension_is_the_template_renamed_with_a_guide_that_lists_whats_install
         .env("MOZAIC_CONFIG_DIR", &config)
         .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
+        .env("CARGO_TARGET_DIR", shared_target())
         .output()
         .unwrap();
     assert!(
@@ -1012,6 +1020,7 @@ fn scaffolded(template: &str, name: &str, adds: &str, human: &str) {
         .env("MOZAIC_CONFIG_DIR", &config)
         .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
+        .env("CARGO_TARGET_DIR", shared_target())
         .output()
         .unwrap();
     assert!(
@@ -1064,6 +1073,7 @@ fn the_theme_template_makes_a_data_only_extension_with_nothing_to_compile() {
         .env("MOZAIC_CONFIG_DIR", &config)
         .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
+        .env("CARGO_TARGET_DIR", shared_target())
         .output()
         .unwrap();
     assert!(
@@ -1277,6 +1287,7 @@ fn share(config: &Path, args: &[&str]) -> Output {
         .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_BUILTINS", built("extensions"))
         .env("MOZAIC_SDK", repo())
+        .env("CARGO_TARGET_DIR", shared_target())
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap()

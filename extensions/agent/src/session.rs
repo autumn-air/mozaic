@@ -47,10 +47,10 @@ use crate::account::{Account, now};
 use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::reactor::{
-    Command, Phase, Shared, announce_after, carry_on, inside_containers, mozaic_tools, quiet_reads,
-    when_shell_moves,
+    Command, Phase, Shared, announce_after, carry_on, carry_on_after, inside_containers,
+    mozaic_tools, quiet_reads, when_shell_moves,
 };
-use crate::restart::{COUNTDOWN_MS, cut_off_reason};
+use crate::restart::cut_off_reason;
 use crate::turn::{
     Change, Ended, Field, Murmur, Output, Pending, Run, accepted, allowing, approval,
     asked_questions, changes, config_options, context_note, explain, finished, given, last_tool,
@@ -970,12 +970,15 @@ impl Session {
         if !offer.by_itself || !carry_on() || !(self.restart || replanned) {
             return;
         }
+        let countdown = carry_on_after();
         let planned = CarryOnPlanned {
             turn: offer.turn,
-            send_at: U64(now + COUNTDOWN_MS),
+            send_at: U64(now + countdown.as_millis() as u64),
         };
         log(&self.stream, &planned, None);
-        self.carry_at = Some(Box::pin(mozaic_reactor::sleep(COUNTDOWN_MS as u32)));
+        self.carry_at = Some(Box::pin(
+            mozaic_reactor::sleep(countdown.as_millis() as u32),
+        ));
         self.holding = true;
     }
 

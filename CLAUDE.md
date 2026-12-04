@@ -54,7 +54,7 @@ Run builds and tests with stdin closed and a time limit, since a build once hung
 
 ## Checks by tier
 
-Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun run test`) runs once per rebuild on everything merged, not per branch.
+Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun run test`) runs only on push, through the pre-push hook.
 
 | Changed | Run |
 |---|---|
