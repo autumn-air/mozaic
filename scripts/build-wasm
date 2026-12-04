@@ -34,11 +34,9 @@ stamping() {
 }
 
 source_dirs() {
-  dir=$1
-  package=$(sed -n 's/^name = "\(.*\)"/\1/p' "$dir/Cargo.toml" | head -n 1) || return 1
   [ -n "$package" ] || return 1
   jq -r --arg name "$package" '
-    (.resolve.nodes | map({key: .id, value: [.deps[].pkg]}) | from_entries) as $deps
+    (.resolve.nodes | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind != "dev")) | .pkg]}) | from_entries) as $deps
     | (.packages | map({key: .id, value: .}) | from_entries) as $packages
     | def reach: . as $seen
         | ([$seen[] | $deps[.][]] + $seen | unique) as $next
@@ -50,17 +48,120 @@ source_dirs() {
 }
 
 hash_tree() {
-  find "$@" -type f ! -path '*/target/*' ! -name .DS_Store -print0 > "$work.found" || return 1
+  : > "$work.found"
+  for tree in "$@"; do
+    find "$tree" -type f ! -path '*/target/*' ! -name .DS_Store ! -path "$tree/Cargo.toml" -print0 >> "$work.found" || return 1
+  done
   LC_ALL=C sort -z "$work.found" > "$work.list" || return 1
   xargs -0 shasum -a 256 < "$work.list"
+}
+
+without_metadata() {
+  awk '
+    skipping { if ($0 ~ /\]/) skipping = 0; next }
+    /^\[workspace\.dependencies\]/ { dropping = 1; next }
+    /^\[/ { dropping = 0 }
+    dropping { next }
+    /^(license|license-file|description|repository|homepage|documentation|readme|keywords|categories|authors)(\.workspace)?[ \t]*=/ {
+      if ($0 ~ /\[/ && $0 !~ /\]/) skipping = 1
+      next
+    }
+    { print }
+  ' "$1"
+}
+
+hash_manifests() {
+  for tree in "$@"; do
+    [ -f "$tree/Cargo.toml" ] || continue
+    echo "$tree/Cargo.toml"
+    without_metadata "$tree/Cargo.toml" || return 1
+  done
+}
+
+wit_reach() {
+  awk -F '\t' '
+    FILENAME == ARGV[1] { refs[$1] = refs[$1] " " $2; next }
+    { todo[count++] = $1 }
+    END {
+      for (at = 0; at < count; at++) {
+        name = todo[at]
+        if (name in seen) continue
+        seen[name] = 1
+        parts = split(refs[name], each, " ")
+        for (part = 1; part <= parts; part++) todo[count++] = each[part]
+      }
+      for (name in seen) print name
+    }
+  ' "$logs/wit-refs" -
+}
+
+wit_seeds() {
+  dir=$1
+  awk -F '\t' -v own="$dir/wit/" 'index($2, own) == 1 { print $1 }' "$logs/wit-index" > "$work.seeds" || return 1
+  for tree in "$@"; do
+    [ -d "$tree" ] || continue
+    grep -rhoE 'wit/[A-Za-z0-9_@.-]+\.wit' "$tree" --include=build.rs --include='*.rs' --exclude-dir=target 2> /dev/null
+  done | sed 's|.*/||' | LC_ALL=C sort -u > "$work.named"
+  while read -r file; do
+    awk -F '\t' -v file="$file" '{ n = split($2, parts, "/"); if (parts[n] == file) print $1 }' "$logs/wit-index"
+  done < "$work.named" >> "$work.seeds"
+  echo mozaic:reactor >> "$work.seeds"
+  echo mozaic:fold >> "$work.seeds"
+}
+
+wit_files() {
+  wit_seeds "$@" || return 1
+  LC_ALL=C sort -u "$work.seeds" | wit_reach | LC_ALL=C sort > "$work.witnames" || return 1
+  cat "$work.witnames"
+  awk -F '\t' 'FNR == NR { want[$1] = 1; next } ($1 in want) || $1 == "?" { print $2 }' "$work.witnames" "$logs/wit-index" \
+    | LC_ALL=C sort -u > "$work.witfiles" || return 1
+  tr '\n' '\0' < "$work.witfiles" | xargs -0 shasum -a 256
+}
+
+index_wit() {
+  find wit extensions/*/wit fixtures/extensions/*/wit -name '*.wit' -type f ! -path '*/target/*' | LC_ALL=C sort > "$logs/wit-files" || return 1
+  : > "$logs/wit-index"
+  : > "$logs/wit-refs"
+  while read -r file; do
+    name=$(sed 's|//.*||' "$file" | sed -n 's/^[[:space:]]*package[[:space:]]*\([^@; ]*\).*/\1/p' | head -n 1)
+    printf '%s\t%s\n' "${name:-?}" "$file" >> "$logs/wit-index"
+    sed 's|//.*||' "$file" | grep -oE '[a-z][a-z0-9-]*:[a-z][a-z0-9-]*[/@]' | sed 's|[/@]$||' | LC_ALL=C sort -u \
+      | while read -r ref; do printf '%s\t%s\n' "${name:-?}" "$ref"; done >> "$logs/wit-refs"
+  done < "$logs/wit-files"
+}
+
+cli_build_sources() {
+  find crates/mozaicd/src/bin/mozaic -name 'build*' -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256
+}
+
+shared_inputs() {
+  { cli_build_sources; shasum -a 256 "$self" rust-toolchain.toml; without_metadata Cargo.toml; } > "$logs/shared" || return 1
+  for config in .cargo/config .cargo/config.toml; do
+    [ ! -f "$config" ] || shasum -a 256 "$config" >> "$logs/shared" || return 1
+  done
+}
+
+closure() {
+  jq -r --arg name "$package" --arg root "$(pwd -P)/" '
+    (.resolve.nodes | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind != "dev")) | .pkg]}) | from_entries) as $deps
+    | (.packages | map({key: .id, value: .}) | from_entries) as $packages
+    | def reach: . as $seen
+        | ([$seen[] | $deps[.][]] + $seen | unique) as $next
+        | if ($next | length) == ($seen | length) then $seen else $next | reach end;
+    [.packages[] | select(.name == $name) | .id] | reach[]
+    | . as $id | $packages[$id] as $p
+    | [($id | split($root) | join("")), $p.edition, $p.features,
+       ($p.dependencies | map(select(.kind != "dev")) | map({name, rename, req, kind, target, features, uses_default_features, optional}) | sort_by(.name, .kind, .target))]
+    | tojson' "$logs/metadata.json"
 }
 
 inputs_key() {
   dir=$1
   work=$logs/work-$(slug "$dir")
-  { echo "$dir"; echo wit; ls -d extensions/*/wit fixtures/extensions/*/wit; } > "$work.fixed" || return 1
-  cp "$work.fixed" "$work.dirs" || return 1
+  package=
+  echo "$dir" > "$work.dirs"
   if [ -f "$dir/Cargo.toml" ]; then
+    package=$(sed -n 's/^name = "\(.*\)"/\1/p' "$dir/Cargo.toml" | head -n 1) || return 1
     source_dirs "$dir" >> "$work.dirs" || return 1
   fi
   LC_ALL=C sort -u "$work.dirs" > "$work.sorted" || return 1
@@ -68,11 +169,17 @@ inputs_key() {
     [ -d "$source" ] || return 1
   done < "$work.sorted"
   hash_tree $(cat "$work.sorted") > "$work.sums" || return 1
+  hash_manifests $(cat "$work.sorted") > "$work.manifests" || return 1
+  wit_files $(cat "$work.sorted") > "$work.wit" || return 1
+  if [ -n "$package" ]; then
+    closure | LC_ALL=C sort > "$work.closure" || return 1
+  else
+    : > "$work.closure"
+  fi
   rustc -V > "$work.all" || return 1
   wasm-tools --version >> "$work.all" || return 1
   echo "$RUSTFLAGS|$CARGO_ENCODED_RUSTFLAGS" >> "$work.all"
-  shasum -a 256 "$mozaic" Cargo.toml Cargo.lock rust-toolchain.toml >> "$work.all" || return 1
-  cat "$work.sums" >> "$work.all"
+  cat "$logs/shared" "$work.manifests" "$work.closure" "$work.sums" "$work.wit" >> "$work.all"
   shasum -a 256 < "$work.all" | cut -d ' ' -f 1
 }
 
@@ -111,10 +218,45 @@ run_fold() {
   echo "built $output"
 }
 
+install_files() {
+  stage=$1
+  out=$2
+  mkdir -p "$out"
+  : > "$out/.building"
+  (cd "$out" && find . -type f ! -name .building) | while IFS= read -r file; do
+    [ -f "$stage/$file" ] || rm -f "$out/$file"
+  done
+  (cd "$stage" && find . -type f) | while IFS= read -r file; do
+    if ! cmp -s "$stage/$file" "$out/$file" 2> /dev/null; then
+      mkdir -p "$(dirname "$out/$file")"
+      cp "$stage/$file" "$out/$file"
+    fi
+  done
+  find "$out" -mindepth 1 -type d -empty -delete
+  rm -f "$out/.building"
+}
+
+clear_stage() {
+  [ ! -d "$1" ] || rm -r "$1"
+}
+
 run_extension() {
   dir=${1%/}
   out=$(output_for "$dir")
-  "$mozaic" build "$dir" --into "$out" --release
+  stage=$built/staging/$(slug "$dir")
+  clear_stage "$stage"
+  mkdir -p "$stage"
+  "$mozaic" build "$dir" --into "$stage" --release
+  if diff -rq "$stage" "$out" > /dev/null 2>&1; then
+    result=unchanged
+    echo "built $dir, the same as what is installed, so not reloaded"
+  else
+    install_files "$stage" "$out"
+    result=installed
+    echo "built and installed $dir"
+  fi
+  clear_stage "$stage"
+  echo "$result" > "$logs/result-$(slug "$dir")"
   if [ -f "$logs/key-$(slug "$dir")" ]; then
     mkdir -p "$built/stamps"
     if output=$(output_key "$out"); then
@@ -173,8 +315,13 @@ folds_pid=$!
 
 cargo metadata --format-version 1 --offline > "$logs/metadata.json"
 
+index_wit
+shared_inputs
+
 ls -d extensions/*/ fixtures/extensions/*/ > "$logs/all"
 xargs -n 1 -P "$jobs" "$self" stale "$logs" < "$logs/all" | LC_ALL=C sort > "$logs/stale"
+sed 's|/$||' "$logs/all" | LC_ALL=C sort > "$logs/everything"
+LC_ALL=C comm -23 "$logs/everything" "$logs/stale" > "$logs/skipped"
 
 failed=0
 if [ -s "$logs/stale" ]; then
@@ -186,8 +333,14 @@ if [ -s "$logs/stale" ]; then
     sed "s|.*|& extension $logs &|" "$logs/stale" \
       | xargs -L 1 -P "$jobs" "$self" job || failed=1
   fi
-else
-  echo "every extension is unchanged"
+fi
+
+if [ "$failed" = 0 ]; then
+  sed 's|.*|skipped &, its inputs are unchanged|' "$logs/skipped"
+  installed=$(cat "$logs"/result-* 2> /dev/null | grep -c '^installed$' || true)
+  unchanged=$(cat "$logs"/result-* 2> /dev/null | grep -c '^unchanged$' || true)
+  skipped=$(grep -c . "$logs/skipped" || true)
+  echo "extensions: $installed installed and reloaded, $unchanged built but unchanged so not reloaded, $skipped skipped"
 fi
 
 wait "$folds_pid" || failed=1
