@@ -18,6 +18,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "window-reloads-itself",
+    id: "window-reloads-itself",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "The window reloads itself",
+    how: "After a new build of the window, Mozaic refreshes once you pause for ten seconds, or at once while another app is in front. Unsaved file edits, a Scratch note, and the field you were typing in come back as they were.",
+  },
+  {
     key: "quiet-fills",
     id: "quiet-fills",
     date: "2026-12-04",

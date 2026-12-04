@@ -78,6 +78,9 @@ const RECENT_PANEL_KINDS_KEY = "mozaic-recent-panel-kinds"
 const FEATURES_SINCE_KEY = "mozaic-features-since"
 const WELCOMED_KEY = "mozaic-welcomed"
 const UNSENT_KEY = "mozaic-unsent"
+const DRAFTS_KEY = "mozaic-drafts"
+const NOTE_DRAFT_KEY = "mozaic-note-draft"
+const NOTE_OPEN_KEY = "mozaic-note-open"
 const COMPOSERS_KEY = "mozaic-composers"
 const FOLDING_KEY = "mozaic-folding"
 const DOCKED_KINDS_KEY = "mozaic-docked-kinds"
@@ -476,8 +479,6 @@ export const keysAtom = Atom.make(
     new Map([...get(aboutAtom)].flatMap(([panel, { key }]) => (key === null ? [] : [[panel, key] as const]))),
 )
 
-export const draftAtom = Atom.family((_panel: string) => Atom.make<string | undefined>(undefined).pipe(Atom.keepAlive))
-
 const settingsOf = <A>(pkg: string, decode: (answer: string) => A) =>
   Atom.make((get) =>
     Stream.unwrap(
@@ -676,18 +677,23 @@ export const textAtom = Atom.family((hash: string) =>
   ),
 )
 
-const persisted = <A>(key: string, read: (stored: string | null) => A, write: (value: A) => string) =>
+const persisted = <A>(
+  key: string,
+  read: (stored: string | null) => A,
+  write: (value: A) => string,
+  storage: () => Storage = () => localStorage,
+) =>
   Atom.writable(
     () => {
       try {
-        return read(localStorage.getItem(key))
+        return read(storage().getItem(key))
       } catch {
         return read(null)
       }
     },
     (ctx, value: A) => {
       try {
-        localStorage.setItem(key, write(value))
+        storage().setItem(key, write(value))
       } catch {}
       ctx.setSelf(value)
     },
@@ -840,9 +846,21 @@ export type ScratchState =
     }
   | { readonly stage: "note"; readonly title: string }
 
-export const scratchAtom = Atom.make<ScratchState | null>(null).pipe(Atom.keepAlive)
+const inSession = () => sessionStorage
 
-export const noteDraftAtom = Atom.make("").pipe(Atom.keepAlive)
+export const scratchAtom = persisted<ScratchState | null>(
+  NOTE_OPEN_KEY,
+  (stored) => (stored ? { stage: "note", title: stored } : null),
+  (state) => (state?.stage === "note" ? state.title : ""),
+  inSession,
+)
+
+export const noteDraftAtom = persisted<string>(
+  NOTE_DRAFT_KEY,
+  (stored) => stored ?? "",
+  (text) => text,
+  inSession,
+)
 
 const Ran = Schema.Struct({ name: Schema.String, command: Schema.String, example: Schema.NullOr(Schema.String) })
 
@@ -860,18 +878,36 @@ export const densityAtom = Atom.family((_stream: string) => Atom.make<Density | 
 
 export const searchAtom = Atom.family((_stream: string) => Atom.make("").pipe(Atom.keepAlive))
 
-const keptPerTerminal = <A>(key: string, value: Schema.Codec<A, unknown>) => {
+const keptPerTerminal = <A>(key: string, value: Schema.Codec<A, unknown>, storage?: () => Storage) => {
   const decode = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, value)))
   return persisted<Kept<A>>(
     key,
     (stored) => (stored === null ? {} : decode(stored)),
     (kept) => JSON.stringify(kept),
+    storage,
   )
 }
 
 const keptComposersAtom = keptPerTerminal(COMPOSERS_KEY, ComposerState)
 
 const keptUnsentAtom = keptPerTerminal(UNSENT_KEY, Schema.String)
+
+const Drafted = Schema.Struct({ text: Schema.String, base: Schema.String })
+
+const keptDraftsAtom = keptPerTerminal(DRAFTS_KEY, Drafted, inSession)
+
+export const draftAtom = Atom.family((panel: string) =>
+  Atom.writable(
+    (get) => get(keptDraftsAtom)[panel]?.text,
+    (ctx, text: string | undefined) => {
+      const kept = ctx.get(keptDraftsAtom)
+      const base = kept[panel]?.base ?? ctx.get(editorTextAtom(panel))?.base ?? ""
+      ctx.set(keptDraftsAtom, withKept(kept, panel, text === undefined ? undefined : { text, base }))
+    },
+  ),
+)
+
+export const draftBaseAtom = Atom.family((panel: string) => Atom.make((get) => get(keptDraftsAtom)[panel]?.base))
 
 export const composerAtom = Atom.family((stream: string) =>
   Atom.writable(
@@ -920,6 +956,7 @@ export const keepComposersOfAtom = Atom.writable(
     ]
     ctx.set(keptComposersAtom, keptOf(ctx.get(keptComposersAtom), kept))
     ctx.set(keptUnsentAtom, keptOf(ctx.get(keptUnsentAtom), kept))
+    ctx.set(keptDraftsAtom, keptOf(ctx.get(keptDraftsAtom), kept))
   },
 )
 

@@ -6,6 +6,7 @@ import { ContentRef } from "../generated/mozaic_common.ts"
 import { Content, type Editor as EditorBlockData, type TextView } from "../generated/mozaic_ui.ts"
 import {
   draftAtom,
+  draftBaseAtom,
   editorTextAtom,
   lineAtom,
   marksAtom,
@@ -104,6 +105,7 @@ export function EditorBlock(props: Props) {
   const setLoaded = useAtomSet(editorTextAtom(stream))
   const draft = useAtomValue(draftAtom(stream))
   const setDraft = useAtomSet(draftAtom(stream))
+  const draftBase = useAtomValue(draftBaseAtom(stream))
   const [trouble, setTrouble] = useState<Trouble>()
   const [problem, setProblem] = useState<string>()
   const [saved, setSaved] = useState<number>()
@@ -127,7 +129,8 @@ export function EditorBlock(props: Props) {
     fresh()
       .then(async (content) => {
         const text = (await Effect.runPromise(connection.read(content.hash))) ?? ""
-        const moved = loaded !== undefined && loaded.base !== content.hash
+        const was = loaded?.base ?? draftBase
+        const moved = was !== undefined && was !== content.hash
         setLoaded({ text, base: content.hash })
         if (keeping && draft !== undefined) {
           if (moved) setTrouble("changed")

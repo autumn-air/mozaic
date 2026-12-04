@@ -21,6 +21,7 @@ import { isEdit } from "./edits.ts"
 import { type HelpItem, isHelpItems, menuTitle } from "./help.ts"
 import { opensOutside } from "./links.ts"
 import { relay } from "./relay.ts"
+import { type Fingerprint, nextStep, readFingerprint, watchBuilds } from "./reload.ts"
 import {
   CLOSING,
   isShortcuts,
@@ -39,6 +40,40 @@ const appPath = app.isPackaged ? app.getAppPath() : fs.realpathSync(app.getAppPa
 const daemon = place(appPath, process.env, app.isPackaged ? process.resourcesPath : null)
 const dist = path.join(appPath, "dist")
 app.setPath("userData", daemon.profile)
+
+const RECHECK_MS = 1000
+
+const activity = new Map<number, number>()
+
+const touched = (page: WebContents) => activity.set((page.hostWebContents ?? page).id, Date.now())
+
+let loaded: Fingerprint | null = readFingerprint(dist)
+let waiting: ReturnType<typeof setInterval> | undefined
+
+const quietMoments = () =>
+  BrowserWindow.getAllWindows().map((window) => ({
+    now: Date.now(),
+    lastActive: activity.get(window.webContents.id) ?? 0,
+    focused: window.isFocused(),
+  }))
+
+const reloadWhenQuiet = () => {
+  if (waiting !== undefined || loaded === null) return
+  const check = () => {
+    const now = readFingerprint(dist)
+    const step = loaded === null ? "drop" : nextStep(loaded, now, quietMoments())
+    if (step === "wait") return
+    clearInterval(waiting)
+    waiting = undefined
+    if (step !== "reload") return
+    loaded = now
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.reload()
+  }
+  waiting = setInterval(check, RECHECK_MS)
+  check()
+}
+
+if (!app.isPackaged) watchBuilds(appPath, reloadWhenQuiet)
 
 const openWindow = () => {
   const window = new BrowserWindow({
@@ -157,6 +192,7 @@ const showing = (page: WebContents) => {
 }
 
 app.on("web-contents-created", (_, contents) => {
+  contents.on("before-input-event", () => touched(contents))
   contents.on("will-attach-webview", (event, preferences, params) => {
     delete preferences.preload
     preferences.nodeIntegration = false
@@ -167,6 +203,8 @@ app.on("web-contents-created", (_, contents) => {
   })
   contents.on("did-attach-webview", (_, page) => showing(page))
 })
+
+ipcMain.on("active", (event) => touched(event.sender))
 
 ipcMain.on("web-page", (_, id: unknown, outside: unknown) => {
   if (typeof id === "number" && isOutside(outside)) outsides.set(id, outside)
