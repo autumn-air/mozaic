@@ -11,11 +11,13 @@ import {
   Menu,
   MessageChannelMain,
   Notification,
+  screen,
   shell,
   type WebContents,
   webContents,
 } from "electron"
 import type { OpensOutside } from "../generated/mozaic_ui.ts"
+import { type Bounds, keepOnScreen, readBounds, writeBounds } from "./bounds.ts"
 import { ensureDaemon, place } from "./daemon.ts"
 import { isEdit } from "./edits.ts"
 import { type HelpItem, isHelpItems, menuTitle } from "./help.ts"
@@ -65,6 +67,11 @@ const reloadWhenQuiet = () => {
     if (step === "wait") return
     clearInterval(waiting)
     waiting = undefined
+    if (step === "restart") {
+      app.relaunch()
+      app.quit()
+      return
+    }
     if (step !== "reload") return
     loaded = now
     for (const window of BrowserWindow.getAllWindows()) window.webContents.reload()
@@ -75,10 +82,33 @@ const reloadWhenQuiet = () => {
 
 if (!app.isPackaged) watchBuilds(appPath, reloadWhenQuiet)
 
+const SAVE_BOUNDS_MS = 500
+
+const keepBounds = (window: BrowserWindow) => {
+  let saving: ReturnType<typeof setTimeout> | undefined
+  const save = () => {
+    clearTimeout(saving)
+    if (window.isDestroyed() || window.isMinimized() || window.isFullScreen()) return
+    writeBounds(daemon.profile, window.getBounds())
+  }
+  const later = () => {
+    clearTimeout(saving)
+    saving = setTimeout(save, SAVE_BOUNDS_MS)
+  }
+  window.on("move", later)
+  window.on("resize", later)
+  window.on("close", save)
+}
+
+const savedBounds = (): Partial<Bounds> =>
+  keepOnScreen(
+    readBounds(daemon.profile),
+    screen.getAllDisplays().map((display) => display.workArea),
+  )
+
 const openWindow = () => {
   const window = new BrowserWindow({
-    width: 1100,
-    height: 820,
+    ...savedBounds(),
     show: false,
     backgroundColor: "#232634",
     title: "Mozaic",
@@ -100,6 +130,7 @@ const openWindow = () => {
     if (opensOutside(url)) shell.openExternal(url)
     return { action: "deny" }
   })
+  keepBounds(window)
   window.on("closed", () => stop())
   window.once("ready-to-show", () => window.show())
   window.loadFile(path.join(dist, "index.html"), { query: { home: os.homedir() } })

@@ -52,11 +52,12 @@ export type Moment = {
 
 export const isQuiet = ({ now, lastActive, focused }: Moment) => !focused || now - lastActive >= QUIET_AFTER_MS
 
-export type Step = "wait" | "reload" | "drop"
+export type Step = "wait" | "reload" | "restart" | "drop"
 
 export const nextStep = (loaded: Fingerprint, now: Fingerprint | null, moments: readonly Moment[]): Step => {
-  if (now === null || whatChanged(loaded, now) !== "reload") return "drop"
-  return moments.every(isQuiet) ? "reload" : "wait"
+  const change = now === null ? "nothing" : whatChanged(loaded, now)
+  if (change === "nothing") return "drop"
+  return moments.every(isQuiet) ? change : "wait"
 }
 
 export const watchBuilds = (appPath: string, changed: () => void) => {

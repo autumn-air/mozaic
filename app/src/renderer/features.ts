@@ -18,6 +18,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "window-restarts-itself",
+    id: "window-restarts-itself",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "The window restarts itself",
+    how: "After a new build that changes the window's main process, Mozaic closes and reopens once you pause for ten seconds, or at once while another app is in front. It opens where you left it, at the same size, on every launch.",
+  },
+  {
     key: "window-reloads-itself",
     id: "window-reloads-itself",
     date: "2026-12-04",

@@ -71,6 +71,16 @@ describe("the quiet moment", () => {
     expect(nextStep(loaded, loaded, [at(0, false)])).toBe("drop")
     expect(nextStep(loaded, null, [at(0, false)])).toBe("drop")
   })
+
+  it("restarts for a new main process once every window is quiet, and waits while one isn't", () => {
+    const loaded = readFingerprint(built(FILES))
+    const next = readFingerprint(built({ ...FILES, "main.cjs": "new main", "renderer.js": "new" }))
+    if (!loaded || !next) throw new Error("no fingerprint")
+    expect(nextStep(loaded, next, [at(0, true)])).toBe("wait")
+    expect(nextStep(loaded, next, [at(QUIET_AFTER_MS, true), at(0, true)])).toBe("wait")
+    expect(nextStep(loaded, next, [at(QUIET_AFTER_MS, true), at(0, false)])).toBe("restart")
+    expect(nextStep(loaded, null, [at(0, false)])).toBe("drop")
+  })
 })
 
 describe("watching for a build", () => {
