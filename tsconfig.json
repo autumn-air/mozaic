@@ -12,5 +12,12 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["packages/*/src", "packages/*/test", "scripts/deploy.ts", "vitest.config.ts"]
+  "include": [
+    "packages/*/src",
+    "packages/*/test",
+    "scripts/deploy.ts",
+    "scripts/loop.ts",
+    "scripts/checkBeforeBuild.ts",
+    "vitest.config.ts"
+  ]
 }

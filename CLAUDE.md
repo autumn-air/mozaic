@@ -45,6 +45,14 @@ When you are finished, run `scripts/worktree done <slug>`. It removes that slug'
 
 Run builds and tests with stdin closed and a time limit, since a build once hung for an hour on open input: `perl -e 'alarm 2400; exec @ARGV' scripts/build-wasm < /dev/null`. Stop waiting when the command exits or fails.
 
+## Inner loop
+
+- Write the failing test first, then the code.
+- While you work, run `scripts/loop <extension>` (or with no name, for what changed against `main`), not `scripts/build-wasm` or the full suite. It checks the wasm targets, builds that extension quick, and with `--test <filter>` (`--ignored` for agent's replay tests) runs only those tests. It prints short errors and stops at the first failing step.
+- Run `scripts/build-wasm` and your tier once, before handing back.
+- Keep working while a long run runs in the background; don't poll it.
+- In a `/tmp/mozaic-wt-*` worktree a hook (`.claude/settings.json`) runs the same check before a build or test and refuses it with the errors if it fails. Fix those, don't work around it.
+
 ## Checks by tier
 
 Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun run test`) runs once per rebuild on everything merged, not per branch.
