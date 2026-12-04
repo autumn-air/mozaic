@@ -7,7 +7,9 @@ import { stylesheet } from "./stylesheet.ts"
 const app = path.join(import.meta.dir, "..")
 const src = path.join(app, "src")
 const dist = path.join(app, "dist")
-const next = path.join(app, "dist.next")
+const intoFlag = process.argv.indexOf("--into")
+const into = intoFlag > 0 ? process.argv[intoFlag + 1] : undefined
+const next = into ? path.resolve(into) : path.join(app, "dist.next")
 
 const reactCompiler: BunPlugin = {
   name: "react-compiler",
@@ -37,7 +39,7 @@ const node = (entry: string, name: string) =>
   })
 
 await rm(next, { recursive: true, force: true })
-await mkdir(next)
+await mkdir(next, { recursive: true })
 await Promise.all([
   node("main/main.ts", "main.cjs"),
   node("preload/preload.ts", "preload.cjs"),
@@ -53,5 +55,7 @@ await Promise.all([
   copyFile(path.join(src, "renderer/index.html"), path.join(next, "index.html")),
   writeFile(path.join(next, "styles.css"), stylesheet()),
 ])
-await rm(dist, { recursive: true, force: true })
-await rename(next, dist)
+if (!into) {
+  await rm(dist, { recursive: true, force: true })
+  await rename(next, dist)
+}
