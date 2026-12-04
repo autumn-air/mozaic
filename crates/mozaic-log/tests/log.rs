@@ -1,7 +1,8 @@
 #![expect(clippy::disallowed_methods)]
 
+use std::io::BufRead;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mozaic_log::{Durability, Log, NewEvent, Snapshot, WriterState};
 use serde_json::{Value, json};
@@ -811,4 +812,99 @@ fn a_log_written_at_schema_1_is_upgraded_and_keeps_its_events() {
     let payload = json!({});
     let stored = log.append(started("session:1", &payload)).wait().unwrap();
     assert_eq!(stored.seq, 2);
+}
+
+const CRASH_CHILD: &str = "MOZAIC_LOG_TEST_CRASH_CHILD";
+const CRASH_TEST: &str = "a_killed_writer_loses_no_committed_fact";
+
+fn append_until_killed(path: &std::path::Path) -> ! {
+    let log = Log::open(path).unwrap();
+    let payload = json!({});
+    loop {
+        let stored = log.append(started("session:1", &payload)).wait().unwrap();
+        println!("committed {}", stored.seq);
+    }
+}
+
+#[test]
+fn a_flush_follows_a_commit_within_200_ms() {
+    let test = TestLog::new();
+    let payload = json!({});
+    test.log
+        .append(started("session:1", &payload))
+        .wait()
+        .unwrap();
+    let committed_at = Instant::now();
+    while test.log.flushes() == 0 {
+        assert!(
+            committed_at.elapsed() < Duration::from_millis(400),
+            "no flush within 400 ms of the commit"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(committed_at.elapsed() >= Duration::from_millis(100));
+}
+
+#[test]
+fn a_burst_of_commits_is_flushed_no_more_often_than_every_200_ms() {
+    let test = TestLog::new();
+    let payload = json!({});
+    let started_at = Instant::now();
+    while started_at.elapsed() < Duration::from_millis(700) {
+        test.log
+            .append(started("session:1", &payload))
+            .wait()
+            .unwrap();
+    }
+    let elapsed = started_at.elapsed();
+    let flushes = test.log.flushes();
+    assert!(flushes >= 2, "{flushes} flushes in a burst of {elapsed:?}");
+    assert!(
+        flushes <= elapsed.as_millis() as u64 / 200 + 1,
+        "{flushes} flushes in a burst of {elapsed:?}"
+    );
+}
+
+#[test]
+fn an_idle_log_flushes_nothing() {
+    let test = TestLog::new();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(test.log.flushes(), 0);
+}
+
+#[test]
+fn a_killed_writer_loses_no_committed_fact() {
+    if let Some(path) = std::env::var_os(CRASH_CHILD) {
+        append_until_killed(std::path::Path::new(&path));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("log.sqlite");
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", CRASH_TEST, "--nocapture", "--test-threads=1"])
+        .env(CRASH_CHILD, &path)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut last_seen = 0;
+    while last_seen < 300 {
+        let line = lines.next().unwrap().unwrap();
+        if let Some(seq) = line.strip_prefix("committed ") {
+            last_seen = seq.parse().unwrap();
+        }
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let log = Log::open(&path).unwrap();
+    let stored = log
+        .reader()
+        .unwrap()
+        .after("session:1", 0, 100_000)
+        .unwrap();
+    assert!(stored.len() as u64 >= last_seen);
+    assert!(
+        stored.iter().zip(1..).all(|(row, seq)| row.seq == seq),
+        "the seqs have a gap"
+    );
+    assert_eq!(log.reader().unwrap().quick_check().unwrap(), ["ok"]);
 }

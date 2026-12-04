@@ -156,7 +156,12 @@ fn main() -> anyhow::Result<()> {
     let medium = block_output(2 * 1024);
     println!("| durability | scenario | events | p50 µs per call | p99 µs | max µs | total ms |");
     println!("|---|---|---|---|---|---|---|");
-    for durability in [Durability::Normal, Durability::Full, Durability::FullFsync] {
+    for durability in [
+        Durability::Normal,
+        Durability::Full,
+        Durability::FullFsync,
+        Durability::Batched,
+    ] {
         let dir = tempfile::tempdir()?;
         let log = Log::open_with(&dir.path().join("log.sqlite"), durability)?;
         let scenario = |name: &str, run: Run| report(durability, name, run);

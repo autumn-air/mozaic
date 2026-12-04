@@ -31,16 +31,17 @@ const MIGRATIONS: &[&str] = &[
 ];
 
 pub(crate) fn configure(db: &Connection, durability: Durability) -> anyhow::Result<()> {
-    let (synchronous, fullfsync) = match durability {
-        Durability::Normal => ("NORMAL", false),
-        Durability::Full => ("FULL", false),
-        Durability::FullFsync => ("FULL", true),
+    let (synchronous, fullfsync, checkpoint_fullfsync) = match durability {
+        Durability::Normal => ("NORMAL", false, false),
+        Durability::Full => ("FULL", false, false),
+        Durability::FullFsync => ("FULL", true, true),
+        Durability::Batched => ("FULL", false, true),
     };
     db.execute_batch(&format!(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = {synchronous};
          PRAGMA fullfsync = {fullfsync};
-         PRAGMA checkpoint_fullfsync = {fullfsync};
+         PRAGMA checkpoint_fullfsync = {checkpoint_fullfsync};
          PRAGMA foreign_keys = ON;"
     ))?;
     Ok(())
@@ -103,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn the_default_durability_flushes_the_drive_on_every_commit() {
+    fn the_default_durability_syncs_each_commit_and_fully_flushes_checkpoints() {
         let db = Connection::open_in_memory().unwrap();
         configure(&db, Durability::default()).unwrap();
         let synchronous: u32 = db
@@ -117,7 +118,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (synchronous, fullfsync, checkpoint_fullfsync),
-            (2, true, true)
+            (2, false, true)
         );
     }
 }

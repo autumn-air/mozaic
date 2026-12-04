@@ -11,6 +11,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use serde_json::Value;
 use ulid::Ulid;
 
+mod flush;
 mod schema;
 mod stamp;
 mod writer;
@@ -19,8 +20,15 @@ mod writer;
 pub enum Durability {
     Normal,
     Full,
-    #[default]
     FullFsync,
+    #[default]
+    Batched,
+}
+
+impl Durability {
+    pub(crate) fn flushes_on_a_timer(self) -> bool {
+        self == Durability::Batched
+    }
 }
 
 pub struct NewEvent<'a> {
@@ -103,6 +111,9 @@ impl Log {
             Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         db.busy_timeout(busy_timeout)?;
         schema::configure(&db, durability)?;
+        let flusher = durability
+            .flushes_on_a_timer()
+            .then(|| flush::Flusher::new(wal_path(path)));
         schema::migrate(&mut db)?;
         let (progress, stamper) = writer::recover(&db)?;
         let progress = Arc::new(progress);
@@ -113,7 +124,7 @@ impl Log {
             .spawn({
                 let progress = Arc::clone(&progress);
                 let hooks = Arc::clone(&hooks);
-                move || writer::run(db, stamper, inbox, progress, hooks)
+                move || writer::run(db, stamper, inbox, progress, hooks, flusher)
             })?;
         Ok(Log {
             path: path.to_owned(),
@@ -129,6 +140,10 @@ impl Log {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(Box::new(hook));
+    }
+
+    pub fn flushes(&self) -> u64 {
+        self.progress.flushes()
     }
 
     pub fn committed(&self) -> u64 {
@@ -216,6 +231,12 @@ impl Log {
             drop(commands.send(command));
         }
     }
+}
+
+fn wal_path(path: &Path) -> PathBuf {
+    let mut wal = path.as_os_str().to_owned();
+    wal.push("-wal");
+    PathBuf::from(wal)
 }
 
 const WRITER: &str = "the log's writer";

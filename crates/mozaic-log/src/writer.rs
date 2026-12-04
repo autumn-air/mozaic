@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, anyhow};
@@ -7,6 +7,7 @@ use mozaic_reply::Answer;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use ulid::Ulid;
 
+use crate::flush::Flusher;
 use crate::stamp::{Stamper, now_ms};
 use crate::{Snapshot, Stored};
 
@@ -31,6 +32,7 @@ pub(crate) struct Pending {
 pub(crate) struct Progress {
     seq: AtomicU64,
     commit_ms: AtomicU64,
+    flushes: AtomicU64,
 }
 
 impl Progress {
@@ -40,6 +42,14 @@ impl Progress {
 
     pub fn commit_ms(&self) -> u64 {
         self.commit_ms.load(Ordering::Acquire)
+    }
+
+    pub fn flushes(&self) -> u64 {
+        self.flushes.load(Ordering::Acquire)
+    }
+
+    pub fn flushed(&self) {
+        self.flushes.fetch_add(1, Ordering::AcqRel);
     }
 
     fn committed(&self, seq: u64) {
@@ -77,13 +87,17 @@ pub(crate) fn run(
     inbox: Receiver<Command>,
     progress: Arc<Progress>,
     hooks: Arc<Mutex<Vec<Hook>>>,
+    mut flusher: Option<Flusher>,
 ) {
-    while let Ok(first) = inbox.recv() {
+    while let Some(first) = next_command(&inbox, flusher.as_mut(), &progress) {
         let batch: Vec<Command> = std::iter::once(first).chain(inbox.try_iter()).collect();
         let (replies, committed) = write(&mut db, &mut stamper, batch);
         let replies = match committed {
             Ok(Some(seq)) => {
                 progress.committed(seq);
+                if let Some(flusher) = flusher.as_mut() {
+                    flusher.schedule();
+                }
                 hooks
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -98,6 +112,33 @@ pub(crate) fn run(
         };
         for reply in replies {
             reply.send();
+        }
+    }
+}
+
+fn next_command(
+    inbox: &Receiver<Command>,
+    mut flusher: Option<&mut Flusher>,
+    progress: &Progress,
+) -> Option<Command> {
+    loop {
+        let Some(flusher) = flusher.as_deref_mut() else {
+            return inbox.recv().ok();
+        };
+        let Some(wait) = flusher.due_in() else {
+            return inbox.recv().ok();
+        };
+        if wait.is_zero() {
+            flusher.flush(progress);
+            continue;
+        }
+        match inbox.recv_timeout(wait) {
+            Ok(command) => return Some(command),
+            Err(RecvTimeoutError::Timeout) => flusher.flush(progress),
+            Err(RecvTimeoutError::Disconnected) => {
+                flusher.flush(progress);
+                return None;
+            }
         }
     }
 }
@@ -215,5 +256,52 @@ impl Response {
             Response::Snapshot(answer, result) => answer.send(result),
             Response::Ping(answer) => answer.send(Ok(())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+    use crate::Durability;
+    use crate::schema;
+
+    #[test]
+    fn stopping_the_writer_flushes_what_it_committed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("log.sqlite");
+        let mut db = Connection::open(&path).unwrap();
+        schema::configure(&db, Durability::Batched).unwrap();
+        schema::migrate(&mut db).unwrap();
+        let (progress, stamper) = recover(&db).unwrap();
+        let progress = Arc::new(progress);
+        let (commands, inbox) = mpsc::channel();
+        let (answer, reply) = mozaic_reply::channel("the test");
+        commands
+            .send(Command::Append(
+                vec![Pending {
+                    stream: "session:1".into(),
+                    source: "mozaic:blocks".into(),
+                    caused_by: None,
+                    type_name: "mozaic:blocks/block-started".into(),
+                    version: "0.2.0".into(),
+                    payload: "{}".into(),
+                }],
+                answer,
+            ))
+            .unwrap();
+        drop(commands);
+        let flusher = Flusher::new(dir.path().join("log.sqlite-wal"));
+        run(
+            db,
+            stamper,
+            inbox,
+            Arc::clone(&progress),
+            Arc::default(),
+            Some(flusher),
+        );
+        reply.wait().unwrap();
+        assert_eq!(progress.flushes(), 1);
     }
 }
