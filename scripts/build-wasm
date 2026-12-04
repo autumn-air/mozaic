@@ -9,6 +9,12 @@ self=$(pwd -P)/scripts/build-wasm
 target=wasm32-unknown-unknown
 built=${MOZAIC_BUILT:-target}
 mozaic=${CARGO_TARGET_DIR:-target}/debug/mozaic
+profile=${MOZAIC_BUILD_PROFILE:-release}
+case $profile in
+  release) fold_profile=fold; profile_flags=--release ;;
+  quick) fold_profile=fold-quick; profile_flags= ;;
+  *) echo "build-wasm: MOZAIC_BUILD_PROFILE is release or quick, not $profile" >&2; exit 2 ;;
+esac
 cores=$(sysctl -n hw.ncpu 2> /dev/null || nproc 2> /dev/null || echo 2)
 jobs=${MOZAIC_BUILD_JOBS:-$((cores / 2))}
 if [ "$jobs" -lt 1 ]; then jobs=1; fi
@@ -179,6 +185,7 @@ inputs_key() {
   rustc -V > "$work.all" || return 1
   wasm-tools --version >> "$work.all" || return 1
   echo "$RUSTFLAGS|$CARGO_ENCODED_RUSTFLAGS" >> "$work.all"
+  echo "profile $profile" >> "$work.all"
   cat "$logs/shared" "$work.manifests" "$work.closure" "$work.sums" "$work.wit" >> "$work.all"
   shasum -a 256 < "$work.all" | cut -d ' ' -f 1
 }
@@ -209,8 +216,8 @@ run_fold() {
   build_dir=target/folds/fixtures/$name${feature:+-$feature}
   mkdir -p "$(dirname "$output")"
   RUSTFLAGS="-C link-arg=-zstack-size=65536" \
-    cargo build --quiet -p "$package" --profile fold --target $target --target-dir "$build_dir" ${feature:+--features "$feature"}
-  wasm-tools component new "$build_dir/$target/fold/$(echo "$package" | tr - _).wasm" -o "$output"
+    cargo build --quiet -p "$package" --profile $fold_profile --target $target --target-dir "$build_dir" ${feature:+--features "$feature"}
+  wasm-tools component new "$build_dir/$target/$fold_profile/$(echo "$package" | tr - _).wasm" -o "$output"
   if wasm-tools component wit "$output" | grep -q '^  import '; then
     echo "$output imports something, and a fold can't import anything (ADR 0019)" >&2
     exit 1
@@ -246,7 +253,7 @@ run_extension() {
   stage=$built/staging/$(slug "$dir")
   clear_stage "$stage"
   mkdir -p "$stage"
-  "$mozaic" build "$dir" --into "$stage" --release
+  "$mozaic" build "$dir" --into "$stage" $profile_flags
   if diff -rq "$stage" "$out" > /dev/null 2>&1; then
     result=unchanged
     echo "built $dir, the same as what is installed, so not reloaded"
@@ -325,7 +332,7 @@ LC_ALL=C comm -23 "$logs/everything" "$logs/stale" > "$logs/skipped"
 
 failed=0
 if [ -s "$logs/stale" ]; then
-  if ! "$mozaic" build --prepare --release $(cat "$logs/stale"); then
+  if ! "$mozaic" build --prepare $profile_flags $(cat "$logs/stale"); then
     echo "build-wasm: compiling the extensions failed" >&2
     failed=1
   fi

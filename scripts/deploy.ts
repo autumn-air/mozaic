@@ -313,6 +313,7 @@ const build = (steps: Steps) => {
     run("scripts/build-wasm", "scripts/build-wasm", [], {
       MOZAIC_BUILT: path.join(deployDir, "built"),
       MOZAIC_SDK: undefined,
+      MOZAIC_BUILD_PROFILE: "release",
     })
   }
   if (steps.window) {

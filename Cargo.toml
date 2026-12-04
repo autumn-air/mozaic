@@ -74,6 +74,13 @@ lto = true
 codegen-units = 1
 strip = true
 
+[profile.fold-quick]
+inherits = "release"
+opt-level = "s"
+lto = false
+codegen-units = 16
+strip = true
+
 [profile.dev]
 debug = false
 

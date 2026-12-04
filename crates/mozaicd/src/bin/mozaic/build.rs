@@ -186,16 +186,14 @@ pub fn build_reporting(
     let (target, root) = metadata(folder)?;
     let target = target.join("folds/build");
     let artifact = krate.name.replace('-', "_");
-    let folds_features: &[&str] = if krate.reactor { &FOLDS_FEATURES } else { &[] };
     let cargo = Cargo {
         folder,
         root: &root,
         target_dir: &target,
         report,
         profile,
-        packages: &[],
     };
-    cargo.build(FOLDS_TARGET, folds_features, Some(FOLDS_STACK))?;
+    cargo.build_folds(&krate)?;
     let folds = into.join("folds.wasm");
     run_tool(
         Command::new("wasm-tools")
@@ -212,7 +210,7 @@ pub fn build_reporting(
     )?;
     refuse_imports(&folds)?;
     if krate.reactor {
-        cargo.build(REACTOR_TARGET, &REACTOR_FEATURES, None)?;
+        cargo.build_reactor(&krate)?;
         copy(
             &target
                 .join(REACTOR_TARGET)
@@ -228,48 +226,27 @@ pub fn build_reporting(
 }
 
 fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
-    let mut crates = Vec::new();
     for given in folders {
         let folder = Path::new(given.as_str())
             .canonicalize()
             .map_err(|error| format!("{given}: {error}"))?;
-        if folder.join(CARGO).is_file() {
-            crates.push((read_crate(&folder)?, folder));
+        if !folder.join(CARGO).is_file() {
+            continue;
         }
-    }
-    while let Some((_, first)) = crates.first() {
-        let (target, root) = metadata(first)?;
-        let (together, rest): (Vec<_>, Vec<_>) = crates
-            .into_iter()
-            .partition(|(_, folder)| folder.starts_with(&root));
-        crates = rest;
-        let names = |reactor: bool| -> Vec<String> {
-            together
-                .iter()
-                .filter(|(krate, _)| krate.reactor == reactor)
-                .map(|(krate, _)| krate.name.clone())
-                .collect()
-        };
-        let (reactors, folds_only) = (names(true), names(false));
+        let krate = read_crate(&folder)?;
+        let (target, root) = metadata(&folder)?;
         let target = target.join("folds/build");
-        let compile = |packages: &[String], triple: &str, features: &[&str], flags| {
-            if packages.is_empty() {
-                return Ok(());
-            }
-            Cargo {
-                folder: &root,
-                root: &root,
-                target_dir: &target,
-                report: Report::Human,
-                profile,
-                packages,
-            }
-            .build(triple, features, flags)
-            .map_err(|problems| problems.summary())
+        let cargo = Cargo {
+            folder: &folder,
+            root: &root,
+            target_dir: &target,
+            report: Report::Human,
+            profile,
         };
-        compile(&reactors, FOLDS_TARGET, &FOLDS_FEATURES, Some(FOLDS_STACK))?;
-        compile(&folds_only, FOLDS_TARGET, &[], Some(FOLDS_STACK))?;
-        compile(&reactors, REACTOR_TARGET, &REACTOR_FEATURES, None)?;
+        cargo
+            .build_folds(&krate)
+            .and_then(|()| cargo.build_reactor(&krate))
+            .map_err(|problems| problems.summary())?;
     }
     Ok(())
 }
@@ -396,10 +373,21 @@ struct Cargo<'a> {
     target_dir: &'a Path,
     report: Report,
     profile: Profile,
-    packages: &'a [String],
 }
 
 impl Cargo<'_> {
+    fn build_folds(&self, krate: &Crate) -> Result<(), Problems> {
+        let features: &[&str] = if krate.reactor { &FOLDS_FEATURES } else { &[] };
+        self.build(FOLDS_TARGET, features, Some(FOLDS_STACK))
+    }
+
+    fn build_reactor(&self, krate: &Crate) -> Result<(), Problems> {
+        if !krate.reactor {
+            return Ok(());
+        }
+        self.build(REACTOR_TARGET, &REACTOR_FEATURES, None)
+    }
+
     fn build(
         &self,
         target: &str,
@@ -417,9 +405,6 @@ impl Cargo<'_> {
         ]);
         for setting in self.profile.settings() {
             command.args(["--config", setting]);
-        }
-        for package in self.packages {
-            command.args(["--package", package]);
         }
         command
             .arg("--manifest-path")
