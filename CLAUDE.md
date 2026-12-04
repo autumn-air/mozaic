@@ -1,6 +1,6 @@
 # Mozaic: guide for agents
 
-Mozaic is an extensible tool host for macOS, for tinkerers and extension authors (see [the vision](docs/vision.md)). Everything beyond holding windows and running shells is an extension. The [README](README.md) has every command, [docs/extensions/README.md](docs/extensions/README.md) is the extension guide, and [docs/decisions/](docs/decisions/README.md) holds the why. Read those instead of asking for them here.
+Mozaic is an extensible tool host for macOS, for tinkerers and extension authors (see [the vision](docs/vision.md)). Everything beyond holding windows and running shells is an extension. The [README](README.md) is for people trying Mozaic, [docs/reference.md](docs/reference.md) has every command, [docs/extensions/README.md](docs/extensions/README.md) is the extension guide, and [docs/decisions/](docs/decisions/README.md) holds the why. Read those instead of asking for them here.
 
 ## Layout
 
@@ -89,7 +89,7 @@ Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun
 
 One commit per change, one D number (the next free one, or the one you were given), through the hooks. The title is `<Title> (D<n>, Release 1, slice 8): <one long prose paragraph saying what changed and why>`, then the trailer `Co-Authored-By:` naming the model that wrote it. Read the last few `git log` entries to match.
 
-A change that records a decision adds one line to each list, in D-number order (README's "Adding your entries" has the shapes):
+A change that records a decision adds one line to each list, in D-number order ("Adding your entries" in docs/reference.md has the shapes):
 
 - `docs/decisions/0026-release-1-open-extensions.md`: the decision under `## Decision`, and its entry under `## Feedback log`.
 - `docs/decisions/README.md`: its table row.

@@ -1,75 +1,108 @@
 # Mozaic
 
-Mozaic is an extensible tool host for macOS, for tinkerers and extension authors: it connects new tools with existing ones, and any part of it can be changed or rebuilt.
+Mozaic is an extensible tool host for macOS, for tinkerers and extension authors. It connects new tools with existing ones, and any part of it can be changed or rebuilt.
 
-- [Vision](docs/vision.md)
-- [Decisions](docs/decisions/README.md)
-- [Milestones](docs/milestones.md)
-- [Architecture agenda](docs/architecture-agenda.md)
-- [Backlog](docs/backlog.md)
-- [Building extensions](docs/extensions/README.md), the author guide, and its [walkthrough](docs/extensions/walkthrough.md)
-- [M3 plan and repo layout](docs/mvp-m3.md)
-- [Clickable mock](prototypes/mock/index.html)
+The extension model is the product. Everything beyond holding windows and running shells is an extension: the terminal's stream, git, Claude, even the Extensions app. You look at what an extension does, change your copy of it (usually with Claude), and build your own. When a change has proved itself, you can offer it upstream so everyone gets it.
 
-## Setup
+![Mozaic: a terminal with commands and an answer from Claude, and a file open beside it](docs/images/mozaic.png)
 
-Run `bun install`. It also installs the git hooks. Rust comes from `rust-toolchain.toml`. The real tier also needs `wasm-tools` (`cargo install wasm-tools`) to wrap fixture folds as components. `mozaic doctor` checks all of it and offers to install what's missing.
+## What you need
 
-## Checks
+- A Mac with Apple silicon.
+- [Rust](https://rustup.rs) through rustup. The repository's `rust-toolchain.toml` picks the version (1.99) and adds the two wasm targets.
+- [bun](https://bun.sh), plus node and npm.
+- `wasm-tools` and git.
+- [Claude Code](https://claude.com/claude-code), signed in, for the parts that use Claude.
 
-| Command | What it runs |
-|---|---|
-| `bun x lefthook run fast` | The pre-commit tier on staged files (budget 15 s) |
-| `bun x lefthook run real` | The pre-push tier: a sweep of `target`, then everything, properties at 1,000 cases, the wit-json contract, and the tests that load built folds (budget 3 min) |
-| `bun scripts/sweep.ts [days] [--dry]` | Frees what Cargo never deletes from `target`: incremental caches untouched for `days` (2 by default) and, in `deps`, `build`, and `.fingerprint`, older copies of a crate than its newest. Something swept that's still needed just rebuilds. The pre-push tier and `scripts/e2e` run it first; `--dry` says what it would free |
-| `scripts/build-wasm` | Builds each fixture fold into `target/folds/<name>.wasm` and its broken variants, then every extension and fixture extension into `target/extensions/<name>/` and `target/fixtures/extensions/<name>/` with `mozaic build`. It compiles the extensions that changed together with `mozaic build --prepare`, builds the fixtures in parallel, and skips an extension whose inputs hash the same as at its last good build (stamps in `$MOZAIC_BUILT/stamps`; the inputs are its folder, its path crates, the WIT packages it reaches, the CLI's build code, and the cargo facts that reach it). It builds into a staging folder and installs only what differs from what is already installed, so the daemon reloads only extensions that changed, and it prints each as installed, unchanged, or skipped (D332); `MOZAIC_BUILD_JOBS` sets the parallel jobs (D316), and `MOZAIC_BUILD_PROFILE=quick` builds the extensions and fold fixtures without link-time optimization for tier checks in a worktree (D342); release is the default, and `scripts/deploy`, `scripts/test-rust`, and `scripts/package` always build release |
-| `scripts/loop [name ...] [--test <filter>] [--ignored] [--no-build]` | The inner loop for agents (D344): for the named extensions or crates, or those that changed against `main` and in the working tree, it runs `cargo check` with the targets and features `mozaic build` uses (wasm32-unknown-unknown with `folds`, wasm32-wasip2 with `reactor`), builds the extension quick into `target/extensions/<name>`, and with `--test` runs only the tests matching the filter through nextest (`--ignored` includes `#[ignore]` ones, which need built extensions). It prints a line per step and compiler errors as `file:line:column: error[code]: message`, and exits 1 naming the first failing step. Uses `CARGO_TARGET_DIR` when set |
-| `scripts/check-before-build` | The PreToolUse hook in `.claude/settings.json` (D344), reading Claude Code's hook JSON on stdin. For `scripts/build-wasm`, `scripts/test-rust`, `scripts/test-changed`, `cargo test`, `cargo nextest`, `mozaic build`, and `mozaic test`, in a worktree under `/tmp/mozaic-wt-*` only, it runs the loop's check on the crates changed against `main` in `/tmp/mozaic-wt-<slug>-target` with three jobs, and exits 2 with the errors on stderr if it fails. It lets the command run when it can't find the worktree or what changed, when it breaks, or after 110 seconds |
-| `scripts/worktree new <slug> [branch]`, `scripts/worktree done <slug>` | `new` makes the worktree `/tmp/mozaic-wt-<slug>` with its own `CARGO_TARGET_DIR` (`/tmp/mozaic-wt-<slug>-target`) and `MOZAIC_BUILT` (`/tmp/mozaic-built-<slug>`), links what the host and daemon tests read, runs `bun install --frozen-lockfile --ignore-scripts`, and prints the exports to use; when a warm base (`/tmp/mozaic-base-target`, `/tmp/mozaic-base-built`) exists it clones it into the two folders with copy-on-write, stamps included, so the first build redoes only what differs. `done` removes exactly that slug's two build folders after checking their paths, or, when the branch is already merged into `main`, renames them into place as the new warm base and drops the old one, so one pair is kept on purpose (D343) |
-| `scripts/deploy [--watch] [--now]` | Puts what merged into `main` into the running Mozaic, from the checkout you run it in, which must be on `main` with nothing uncommitted (D335). It builds only what the merge touched, under `nice` and with three jobs (`MOZAIC_BUILD_JOBS`, `CARGO_BUILD_JOBS` for cargo): `bun install` and `scripts/fetch-agent` when their inputs changed, `cargo build -p mozaicd`, `scripts/build-wasm` into `target/deploy/built`, and the window into `target/deploy/dist` (`app/scripts/build.ts --into`). It compares each built extension and the window with what is installed and puts in place only what differs, an extension at a time behind `.building` as `build-wasm` does and the window by swapping `app/dist`, so a build that comes out the same reloads nothing. The daemon's restart, and agent's reload when its `reactor.wasm` or its `requests`, `reacts`, `logs`, or version changed (D339 keeps a reactor running otherwise), restart every Claude, so a changed daemon or reactor, and the window with them, wait until `mozaic claudes` exits 0 (a 1 or a 2 means wait), asking every 10 seconds; everything else lands at once. `--now` doesn't wait, and writing `target/deploy/now` ends a wait too. `--watch` stays running, takes a merge after `main` has stood still for 30 seconds (at once on start), builds again if `main` moves during a wait, and leaves a commit alone after a failed build until `main` moves; a failure leaves everything running as it was. It keeps one deploy at a time with a lock in `target/deploy/lock`, writes `target/deploy/state.json` (the last commit deployed, what waits and since when, and what the last deploy landed with the commits it took in), and never pushes. A daemon whose built bytes differ from the one it last started (recorded in `state.json`, or its binary newer than its socket when none is) is stopped with `mozaic stop` once Claude is quiet, started again detached with its output in `mozaicd.log`, and waited for; terminals keep running, and the window reconnects by itself within 30 seconds. Run the watcher in a terminal of its own |
-| `mozaic build [folder] [--into <folder>] [--watch] [--json] [--release]`, `mozaic build --prepare <folder>...` | Builds one extension (`--prepare` instead compiles several together without packaging them): `folds.wasm` (refused if it imports anything) and, if it has a `reactor` feature, `reactor.wasm`, beside its `mozaic.toml` or into `--into` with its manifest and WIT. It builds quick by default, without link-time optimization, so a save shows in about 2 seconds; `--release` builds what Mozaic ships, smaller and slower to build, as `scripts/build-wasm` and `scripts/package` do (D255). Works in any folder; `cargo run -p mozaicd --bin mozaic -- build extensions/git --into target/extensions/git` rebuilds just git for a running daemon. `--watch` builds again after each change to its source (D173); `--json` prints a `started` line and a `finished` line per build with `succeeded`, `ms`, and `problems`, each a `message` and an `at` (`file`, `line`, `column`) or null |
-| `mozaic ext list` | Every installed extension, yours marked, each with what its WIT says it does and where that WIT is, so you can find the one that already owns a job before you build (rule one) |
-| `mozaic ext link <folder>` / `mozaic ext unlink <name>` | Builds an extension folder and links it into `~/.config/mozaic/extensions/`, where the running app loads it within a few seconds and again after each `mozaic build`; one with a built-in's package replaces that built-in. Unlink removes only links, never a folder |
-| `mozaic ext customize <name>` | Copies a shipped extension's source (`$MOZAIC_SDK/extensions/<name>`) into `~/.config/mozaic/extensions/<name>/` as a git repo whose first commit is the shipped version, then builds it there, so it loads in place of the shipped one (D154). Refuses if that folder exists. While `mozaic build` runs it leaves a `.building` file, and the app keeps the last good build until it's gone. It also writes an `AGENTS.md` (and a `CLAUDE.md` that points to it), kept out of git, about changing a shipped extension. Customize… in Extensions runs it with the daemon's `MOZAIC_CONFIG_DIR` and `MOZAIC_CACHE_DIR` |
-| `mozaic ext diff <name>` / `mozaic ext shipped <name>` / `mozaic ext reset <name>` | For a Customize… copy (D228, D229): `diff` prints everything it changes from the shipped version it last merged, committed or not, new files included and its guide left out; `shipped` takes the shipped source in on the copy's `shipped` branch when it changed and prints what's newer there than the copy's base; `reset` moves it to the Trash (`~/.Trash/<name>`, or `<name> <time>` when that's taken), so the shipped one loads again within a few seconds. Both refuse a folder Customize… didn't make |
-| `mozaic ext offer <name> [--title <title>]` | Offers your copy's changes upstream (D176): in a shallow clone of `autumn-air/mozaic` kept in the cache folder (`upstream/`; `MOZAIC_UPSTREAM` points it elsewhere), it branches from the shipped revision your copy started from, applies everything you changed since (committed or not, leaving out what git ignores), pushes `offer/<name>-<time>`, and runs `gh pr create`. The title is your last commit's message unless you give one, and the description ends with `Fixes` for each feedback issue the copy was changed for |
-| `mozaic ext offered <name> [--url <url>]` / `mozaic ext retire <name>` | For an offered copy (D231): `offered` prints the pull request's state and review from `gh pr view`, as a JSON line, using the address `offer` kept in the copy's git config (`mozaic.offered`) unless `--url` names one; `retire` takes in the shipped version and moves the copy to the Trash only when it has nothing the shipped one lacks |
-| `mozaic ext new <name> [--template <template>]` | Makes a new extension of yours from a template in `$MOZAIC_SDK/templates/` (`sidebar-app` by default): the template's example renamed to `<name>` in every spelling, a git repo whose first commit is the template, and a guide (`AGENTS.md`, kept out of git) that ends with every installed extension and what it does, so you or Claude can change one that already does the job instead (D138). Then builds it. A template is a real extension whose `mozaic.toml` id is `me.<example>`, and its tests run with the rest. The templates are `sidebar-app`, `data-panel`, `palette-command`, `block-action`, `claude-tool`, `preset`, and `theme`, which is data only (D242) |
-| `mozaic ext add <git url> [--yes]` / `mozaic ext update <name> [--yes]` / `mozaic ext remove <name>` | Shares extensions (D241): `add` clones the repo into the cache folder, builds it there, shows what it can do (from its reactor's imports: run programs, read and write files, watch, notify, open panels, change its settings), what it asks of other extensions, what it listens to and records for them, and the tools and `mozaic` commands it adds, then asks before moving it into your extensions; `update` does the same for its newest commit, marking what's new, and refuses when you've changed your copy; `remove` moves it to the Trash. `--yes` agrees without asking, and with no one at the terminal they only show the review |
-| `mozaic ext bump [folder] [--to <version>]` | Changes an extension's shape safely (D232): keeps the old WIT in `wit/history/<name>@<version>.wit` (your last commit's when you've already changed it), bumps the package version (the minor before 1.0, the major after), and stubs each missing `Upcasters` method in the `impl Upcasters` under `src/`, keeping the fields both versions share. Run again after changing records, it adds the stubs without bumping twice |
-| `mozaic feedback <text> [--about <name> \| window] [--changing]` | Files feedback as an issue on `autumn-air/mozaic` with `gh issue create` (D250): its first line as the title, then what it's about and, under a rule, Mozaic's version, macOS's, and your extensions, customized, linked, or your own. `MOZAIC_UPSTREAM` sends it to the repo offers go to. `--changing` also records the issue in your copy of the extension it's about (`mozaic.feedback` in its git config), so `mozaic ext offer` says the pull request fixes it. Prints the issue's address. The Send feedback panel runs it |
-| `mozaic doctor [--yes]` | Checks the toolchain (D240): what building extensions needs, which it fails without (Rust at the SDK's `rust-version` or newer, its two wasm targets, `wasm-tools`, git), and what other parts of Mozaic use (node, npm, Claude Code, gh, Docker, bun). It asks before running each command that installs what's missing, with Homebrew when it's there; `--yes` runs them all, and with no one at the terminal it only lists them |
-| `mozaic test [folder]` | Builds an extension and runs its tests (`cargo test -- --include-ignored`) from its folder. Inside a checkout it runs `scripts/build-wasm` first, since its tests may load the other built extensions; anywhere else it builds just that one with `mozaic build`. Test on an extension's page in Extensions runs it |
-| `~/.config/mozaic/extensions/Cargo.toml` | The workspace Mozaic writes for your extensions (D168): Mozaic's crates by path, so a copied built-in or a new extension builds there unchanged. Rewritten at start and before each `mozaic build` of one of yours; `MOZAIC_SDK` points it at a checkout |
-| `scripts/test-rust` | Every Rust test, fast and real tier, in one cargo-nextest pool (D169): builds the extensions and fetches the agent adapter first. Tests that start a daemon or a real shell run four at a time (`.config/nextest.toml`). `MOZAIC_PROPERTY_RUNS` sets the D69 property cases (100 by default); extra arguments go to nextest, such as `-E 'test(sections)'` |
-| `scripts/test-changed [base]` | The tests of the packages changed since `base` (`HEAD` by default, so your uncommitted work) and of every package that depends on them, built the same way as `scripts/test-rust` so nothing recompiles twice. A changed `.wit` counts for each package whose build script generates from its folder; a change to `Cargo.toml`, `Cargo.lock`, the toolchain, or nextest's settings runs everything |
-| `scripts/e2e [playwright args]` | The gate before tagging a milestone, never in the hooks (D72, D252): builds the daemon, every extension into `target/e2e`, the agent pair, and the window, then Playwright drives the See, Change, and Build flows through real windows (`app/e2e/`), each in its own throwaway home, with Claude Code against a fake API and fakes for `gh` and `npm`; then the property tests run at 10,000 cases. Arguments pick flows, such as `scripts/e2e change`; `cd app && bun x playwright test see` reruns one without rebuilding, and `MOZAIC_DAEMON` runs them against another daemon, such as a release build. The windows show on screen while they run |
-| `MOZAIC_BUILT=<folder> scripts/test-rust` | The real tier against extensions built into another folder, so a running app's `target/extensions` (and a Claude turn in it) isn't touched. The daemon tests and the `mozaic test` rig read built extensions from `MOZAIC_BUILT`, `target/` by default |
-| `scripts/renderer-purity` | Fails when `app/src/renderer` names an extension's request, query, fact, or place (`mozaic:<pkg>/…`) anywhere but `app/src/renderer/hosts.ts`, which holds only the workspace protocol the canvas hosts (D256). Runs in the fast tier |
-| `.github/workflows/checks.yml` | The checks CI runs on every pull request and push to `main` (D348), on macOS arm64: `scripts/check-rust-fast`; `cargo nextest run --workspace` (no built extensions, so no `--run-ignored`); and, after `bun install --frozen-lockfile --ignore-scripts`, `bun run check`, `bun run typecheck`, `bun run test`, and `scripts/renderer-purity`. Read-only permissions, no secrets, actions pinned to SHAs. The wasm builds, the wit-json contract, and the tests that load built extensions stay in the pre-push tier |
-| `scripts/check-rust` | Rust format, clippy, and the guest-target checks |
-| `scripts/check-rust-fast` | Rust format and clippy exactly as the pre-commit tier runs them. Run clippy only through this or `scripts/check-rust`: clippy remembers its arguments, so one run with others (or on one package) makes the next commit re-check the whole workspace and rerun every WIT build script, about 2½ minutes instead of seconds |
-| `bun scripts/docs-lists.ts [--fix]` | Checks the lists every change appends to (D318): each list in D-number order, no D number twice in one, and every decision from D274 on with its table row, feedback log entry, and release note. `--fix` sorts the lists. The pre-commit tier runs it on a change to those docs, and `bun run test` runs it too |
-| `bun run test` | TS tests |
-| `UPDATE_GOLDEN=1 cargo test -p mozaic-witgen` | Rewrites the generated goldens (types, strategies, TS) and `fixture.json` |
-| `cargo run --release -p mozaic-log --example commit_wait` | How long an append waits for its commit at each durability setting. Run on demand, not in the hooks |
-| `cargo run --release -p mozaic-vt --example flood` | How long the VT engine takes to fold a 300,000-line flood. Run on demand |
-| `scripts/package` | Makes `target/release-app/Mozaic-<version>-arm64.dmg` (D248): a release build of `mozaicd`, `mozaic`, and `mozaic-pty`, every built-in built, and their source (`crates/`, `extensions/`, `templates/`, `wit/`, `shell/`, the workspace's `Cargo.toml`, `Cargo.lock`, and toolchain) staged in `target/sdk/` and shipped in the app as `Contents/Resources/sdk/`, laid out like a checkout, so the daemon finds them as it does in one and Customize… works without the repo. Its icon is rendered from `app/packaging/icon.svg` by `scripts/render-icon.cjs`. It signs with a Developer ID Application certificate when one is in your keychain and skips signing when none is; it notarizes when `APPLE_KEYCHAIN_PROFILE` names a profile from `xcrun notarytool store-credentials` (or `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID` are set) and skips it otherwise. An update is a new DMG |
-| `scripts/app` | Makes `target/Mozaic.app` for running Mozaic from the checkout (D258): Electron with Mozaic's name, icon, and version, its `app` linked to this checkout's `app/`, so the Dock, ⌘Tab, the menu bar, About, and notifications say Mozaic. `cd app && bun run start` builds the window and runs it; Finder and the Dock open it too. Its helper processes keep Electron's names |
-| `cargo run -p mozaicd` | Runs the daemon in the foreground (needs `scripts/build-wasm` first). `cargo run -p mozaicd --bin mozaic -- health` or `-- stop` talks to it |
+Step 3 below checks all of this and offers to install what's missing.
 
-## Adding your entries
+## Build from source
 
-A change that records a decision adds one line to each of these lists, in D-number order, using the next free D number:
+Mozaic isn't shipped as an app yet, so you build it from a clone.
 
-- `docs/decisions/0026-release-1-open-extensions.md`: the decision, as `- **D<n> (date):** **Title.** …`, under `## Decision`, and its feedback log entry under `## Feedback log`
-- `docs/decisions/README.md`: a table row, `| D<n> | Title | accepted | … |`
-- `docs/release-1.md`: a release note under `## Progress`, `- ✅ date, slice: **Title** (D<n>). …`
+1. Clone it and go in.
 
-Write each entry on one line (the feedback log's sub-bullets are indented lines under theirs). `.gitattributes` has git keep both sides of these three files when a rebase meets them, so two changes appending entries don't conflict; `bun scripts/docs-lists.ts --fix` puts the result back in order, and a D number it reports twice means a merge kept two versions of an edited line, so keep one by hand. Edit an existing line only to change your own entry.
+   ```
+   git clone https://github.com/autumn-air/mozaic.git
+   cd mozaic
+   ```
 
-A block's styles go in their own file, `app/src/renderer/styles/kit/<block>.css`, never appended to another block's. The build joins `styles/base.css`, then every other `.css` under `styles/` in name order, into the window's one `styles.css`, so a later file wins a tie between rules of the same weight: write a new file's rules so they don't depend on that order.
+2. Install the packages. This also sets up the git hooks.
+
+   ```
+   bun install
+   ```
+
+3. Check your toolchain. `mozaic doctor` lists what's missing and asks before running each command that installs it; `--yes` agrees to all of them. `cargo run` builds the `mozaic` command line the first time.
+
+   ```
+   cargo run -p mozaicd --bin mozaic -- doctor
+   ```
+
+4. Fetch the Claude Code and adapter versions Mozaic's agent uses. They go in `target/agent`.
+
+   ```
+   scripts/fetch-agent
+   ```
+
+5. Build the daemon, the command line, and the shell holder.
+
+   ```
+   cargo build -p mozaicd --bins
+   ```
+
+6. Build the extensions. It skips any extension whose inputs haven't changed since its last good build, so after the first time it only rebuilds what you changed.
+
+   ```
+   scripts/build-wasm
+   ```
+
+7. Start the window. It builds the window's code and opens Mozaic.
+
+   ```
+   cd app && bun run start
+   ```
+
+   This makes `target/Mozaic.app` (`scripts/app` does that part), so the Dock and ⌘Tab say Mozaic.
+
+The first launch opens a Welcome panel.
+
+## Your first five minutes
+
+Welcome's steps, in the order it gives them. Each has a Show me button.
+
+1. **Run a command.** Type it in a terminal and press Return. It becomes a block with its output, how long it took, and whether it worked. Its ⋮ menu can ask Claude about it.
+2. **Type @ to ask Claude.** Start a terminal's line with `@` and say what you'd like. Claude works in that terminal's folder. ⌫ on an empty line goes back to the shell.
+3. **⌘P finds anything.** Commands, workspaces, panels, settings, and themes, by a few letters of their name.
+4. **Open a scratch** for a quick shell or note. It floats over the canvas; keep it in your workspace or let it go.
+5. **Make it yours in Settings.** Themes, layout, shortcuts, what notifies you, and each extension's own settings.
+
+Then open **Extensions**. Terminals, Claude, git, and the apps on the rails are all extensions, and each page says what it adds.
+
+## Change an extension
+
+On an extension's page in Extensions:
+
+- **Customize…** copies its source into `~/.config/mozaic/extensions/<name>/`, a git repo whose first commit is the shipped version. It rebuilds on every save, and Mozaic loads your copy in place of the shipped one.
+- **Change it with Claude** is in Send feedback (Help, or ⌘P). It files an issue with what you wrote, makes your copy, and asks Claude to make the change in it.
+- **Offer upstream** turns your changes into a pull request on `autumn-air/mozaic`. It needs `gh` signed in.
+
+The commands are `mozaic ext customize`, `mozaic ext diff`, and `mozaic ext offer`. The [extension guide](docs/extensions/README.md) has the rest, including taking in a newer shipped version and undoing your change.
+
+## Make your own
+
+Find out whether an extension already does the job (`mozaic ext list`, or Extensions in the window). If none does, use **New extension** under the list, or:
+
+```
+mozaic ext new my-extension
+```
+
+It starts from a template, builds it, and writes a guide for you or Claude to work from. The [walkthrough](docs/extensions/walkthrough.md) grows one through a setting, a request, a fact, a fold, and a button in about fifteen minutes.
 
 ## License
 
 Mozaic is licensed under the [Apache License 2.0](LICENSE). The extension templates in `templates/` are under [MIT No Attribution](templates/LICENSE) (MIT-0), so an extension you make from one owes nothing to Mozaic and takes whatever license you give it.
+
+## Design history
+
+[Vision](docs/vision.md), [decisions](docs/decisions/README.md), [milestones](docs/milestones.md), the [M3 plan and repo layout](docs/mvp-m3.md), and the [clickable mock](prototypes/mock/index.html). Every script and command is in the [reference](docs/reference.md).
