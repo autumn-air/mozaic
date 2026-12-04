@@ -16,17 +16,16 @@ Mozaic is an extensible tool host for macOS, for tinkerers and extension authors
 - `fixtures/`: test extensions, folds, and agents. `shell/zsh`: shell integration. `scripts/`: builds, checks, and tests.
 - `docs/`: `decisions/` (D-numbered), `release-1.md` (release notes), `extensions/`, `backlog.md`. `prototypes/` and `spike/` are history; leave them.
 
-## Rules that need Autumn
+## Rules for every change
 
-- **Features live in extensions and the window.** Don't change `crates/mozaicd/src`, `crates/mozaic-host/src`, or `wit/reactor.wit` without asking. If a change seems to need one, stop and say why, the smallest change, and the alternatives.
-- **Visible design choices are hers.** If nothing settles layout, wording, sizes, interactions, or what shows where, build the most conventional option and list each unsettled choice with 2 to 4 options and your recommendation.
-- Don't push, open PRs, or comment on or close issues. Never commit `docs/backlog.md`; put follow-ups in your report.
+- **Features live in extensions and the window.** The `mozaic` command line (`crates/mozaicd/src/bin/mozaic/`) and the window (`app/`) change freely. Changing the daemon (`crates/mozaicd/src` outside that folder), the host (`crates/mozaic-host/src`), or `wit/reactor.wit` needs an issue first. If a change seems to need one, stop and tell the person you are working with why, the smallest change, and the alternatives, and suggest they open the issue.
+- **Visible design choices are the person's you are working with.** If nothing in the repository settles layout, wording, sizes, interactions, or what shows where, build the most conventional option and list each unsettled choice with 2 to 4 options and your recommendation, to them and in the pull request.
+- **Contributors write no decision entries.** No D numbers, no lines in `docs/decisions/`, no release notes, and no What's new entry; the maintainer adds those at merge.
+- Follow-ups you notice but don't do go in your report or the pull request, not in `docs/backlog.md`.
 
 ## Work in a worktree
 
-Mozaic runs from `~/source/mozaic` and loads extensions from its `target/extensions`. Building or testing there reloads every extension and restarts every Claude, so never run `scripts/build-wasm`, `mozaic test`, `scripts/test-rust`, or cargo builds in that checkout.
-
-Merges into `main` deploy themselves: a watcher running `scripts/deploy --watch` builds what changed in that checkout and puts it in place, holding agent and a changed daemon until `mozaic claudes` says nothing would be cut off. Don't run `scripts/deploy` yourself or build there to "finish" a merge.
+When Mozaic is running from the checkout you are in, it loads extensions from that checkout's `target/extensions`. Building or testing there reloads every extension and restarts every Claude, so work in a worktree instead and don't run `scripts/build-wasm`, `mozaic test`, `scripts/test-rust`, or cargo builds in the checkout Mozaic runs from. If Mozaic isn't running from your checkout, you can build in it.
 
 ```
 scripts/worktree new <slug> [branch]
@@ -83,9 +82,35 @@ Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun
 - No code comments. Say it in your report.
 - Follow the neighboring files: naming, layout, error handling, tests, imports.
 - DRY, small named functions, and business logic, I/O, and presentation kept apart, unless the codebase's own pattern differs; then follow it.
-- Writing Autumn reads (commits, docs, What's new): plain words, "she" in decisions and "you" in guides, matching the existing entries.
+- Docs and guides: plain words, "you" in guides, matching the existing text.
 
-## Commits and docs
+## Pull requests
+
+Your work becomes a pull request on `autumn-air/mozaic` from a fork, and only when the person you are working with says the branch is ready. Then:
+
+1. Rebase on `main` (`git rebase main`, keeping both sides of any conflict and checking that every brace closes), and rerun your tier from the table above so it passes on the rebased branch.
+2. Run `/review-pr` (`.claude/skills/review-pr/`). It reviews the branch against `main` for correctness and these rules, fixes what it can, and writes a `## Review` section starting with `Reviewed: <full sha of HEAD>`. Any commit after it makes it out of date, so run it again and replace the section.
+3. Push the branch to the person's fork, never to `autumn-air/mozaic`, and open the pull request with `gh pr create --repo autumn-air/mozaic`, using `.github/pull_request_template.md`: what changed and why, how it was checked, and the review.
+
+CI checks the tiers and that the description's Review section names the pull request's latest commit (`scripts/check-review`). Commit messages are plain: a short title, then a paragraph saying what changed and why. Run the commit hooks (lefthook); don't skip them. Don't push or open a pull request before the person says the branch is ready.
+
+## Maintainer
+
+Only when working for Autumn in her checkout (`~/source/mozaic`) and its worktrees. Everyone else's Claude ignores this section, and the rules above apply to them. Where this section and the rules above differ, this section wins: her changes carry decision entries, and nothing is pushed or opened as a pull request.
+
+### Rules that need Autumn
+
+- **Features live in extensions and the window.** Don't change `crates/mozaicd/src`, `crates/mozaic-host/src`, or `wit/reactor.wit` without asking. If a change seems to need one, stop and say why, the smallest change, and the alternatives. (The `mozaic` command line under `src/bin/mozaic/` is not covered.)
+- **Visible design choices are hers.** If nothing settles layout, wording, sizes, interactions, or what shows where, build the most conventional option and list each unsettled choice with 2 to 4 options and your recommendation.
+- Don't push, open PRs, or comment on or close issues. Never commit `docs/backlog.md`; put follow-ups in your report.
+
+### Where Mozaic runs
+
+Mozaic runs from `~/source/mozaic` and loads extensions from its `target/extensions`. Building or testing there reloads every extension and restarts every Claude, so never run `scripts/build-wasm`, `mozaic test`, `scripts/test-rust`, or cargo builds in that checkout.
+
+Merges into `main` deploy themselves: a watcher running `scripts/deploy --watch` builds what changed in that checkout and puts it in place, holding agent and a changed daemon until `mozaic claudes` says nothing would be cut off. Don't run `scripts/deploy` yourself or build there to "finish" a merge.
+
+### Commits and docs
 
 One commit per change, one D number (the next free one, or the one you were given), through the hooks. The title is `<Title> (D<n>, Release 1, slice 8): <one long prose paragraph saying what changed and why>`, then the trailer `Co-Authored-By:` naming the model that wrote it. Read the last few `git log` entries to match.
 
@@ -97,3 +122,7 @@ A change that records a decision adds one line to each list, in D-number order (
 - What's new (`app/src/renderer/features.ts`) when the change is something she can try; the extension guide when it changes what extensions can do.
 
 `bun scripts/docs-lists.ts` checks all of it; `--fix` sorts. Edit an existing line only to change your own entry. Before handing back, `git rebase main`, keep both sides of any conflict (check that every brace closes), and rerun your tier so the branch fast-forwards onto `main`.
+
+### Writing she reads
+
+Commits, docs, and What's new: plain words, "she" in decisions and "you" in guides, matching the existing entries.

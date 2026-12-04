@@ -18,6 +18,8 @@
     "scripts/deploy.ts",
     "scripts/loop.ts",
     "scripts/checkBeforeBuild.ts",
+    "scripts/check-review.ts",
+    "scripts/reviewPlan.ts",
     "vitest.config.ts"
   ]
 }
