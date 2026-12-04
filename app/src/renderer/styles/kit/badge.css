@@ -5,10 +5,12 @@
   height: 18px;
   padding: 0 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--c, var(--muted)) 20%, transparent);
-  color: var(--c, var(--muted));
+  background: color-mix(in srgb, var(--c, var(--muted)) 14%, transparent);
+  color: color-mix(in srgb, var(--c, var(--muted)) 55%, var(--fg));
   font: 600 11px var(--font-ui);
   white-space: nowrap;
+  font-size: var(--text-small);
+  font-weight: 500;
 }
 
 .kit-badge.ok {
@@ -29,4 +31,5 @@
 
 .kit-badge.idle {
   --c: var(--faint);
+  color: var(--muted);
 }

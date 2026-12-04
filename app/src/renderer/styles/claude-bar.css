@@ -1,5 +1,7 @@
 .composer {
   container: composer / inline-size;
+  border-radius: 8px;
+  background: var(--group);
 }
 
 .status-row {
@@ -11,6 +13,7 @@
   margin: -2px 0 5px -3px;
   color: var(--muted);
   font: 12px var(--font-ui);
+  font-size: var(--text-small);
 }
 
 .status-blocks {
@@ -183,6 +186,7 @@
 .prompt-line {
   flex-wrap: nowrap;
   min-width: 0;
+  font-size: var(--text-small);
 }
 
 .prompt-line > .segment {

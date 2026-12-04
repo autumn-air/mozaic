@@ -2,14 +2,15 @@
   display: flex;
   align-self: stretch;
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px;
 }
 
 .kit-header-glyph {
-  width: 44px;
-  height: 44px;
-  border-radius: 11px;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
   font: 700 15px var(--font-mono);
+  font-size: var(--text-small);
 }
 
 .kit-header-icon {
@@ -33,7 +34,8 @@
 
 .kit-header-text h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--text-title);
+  font-weight: 600;
 }
 
 .kit-header-text p {
@@ -49,7 +51,7 @@
 .kit-header-description {
   max-width: 60ch;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text);
 }
 
 .kit-header-actions {

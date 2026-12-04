@@ -4,9 +4,9 @@
   align-self: stretch;
   min-width: 0;
   overflow: clip;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--group);
 }
 
 .kit-card.tinted {
@@ -19,10 +19,10 @@
   gap: 8px;
   min-height: 36px;
   padding: 6px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-sunken);
+  border-bottom: 0;
+  background: transparent;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-small);
 }
 
 .kit-card-head:last-child {

@@ -2,19 +2,21 @@
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border-radius: 7px;
-  background: var(--bg);
+  border-radius: 8px;
+  background: var(--group-strong);
 }
 
 .kit-tabs button {
-  height: 22px;
+  height: 24px;
   padding: 0 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   font: 600 11.5px var(--font-ui);
   cursor: pointer;
+  font-size: var(--text-small);
+  font-weight: 500;
 }
 
 .kit-tabs button:hover {

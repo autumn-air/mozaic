@@ -5,9 +5,9 @@
   align-items: flex-start;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--tone) 8%, var(--surface-sunken));
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tone) 12%, var(--surface));
 }
 
 .kit-banner.ok {
@@ -37,7 +37,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--text);
 }
 
 .kit-banner-text span {

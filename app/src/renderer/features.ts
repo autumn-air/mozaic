@@ -18,6 +18,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "quiet-fills",
+    id: "quiet-fills",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "A quieter look",
+    how: "Groups are soft fills instead of outlined boxes, headings are in sentence case, buttons are filled, and dim text is readable in every theme. Open Settings, Extensions, or the Inbox to see it; Latte's grey text and blue are darker.",
+  },
+  {
     key: "new-panel-menu",
     id: "new-panel-menu",
     date: "2026-12-04",

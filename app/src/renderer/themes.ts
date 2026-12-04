@@ -40,4 +40,5 @@ export const applyTheme = (root: HTMLElement, theme: Theme) => {
   style.setProperty("--term-bg", theme.terminal.background)
   style.colorScheme = theme.appearance
   root.dataset.theme = theme.id
+  root.dataset.appearance = theme.appearance
 }

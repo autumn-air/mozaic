@@ -5,11 +5,11 @@
 }
 
 .divider.tone-warn {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .divider.tone-bad {
-  color: var(--bad);
+  color: var(--bad-text);
 }
 
 .divider.tone-warn::before,

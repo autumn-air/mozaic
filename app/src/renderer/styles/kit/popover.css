@@ -73,7 +73,7 @@
 
 .kit-popover-body .btn:hover {
   background: color-mix(in srgb, var(--bad) 14%, var(--surface));
-  color: var(--bad);
+  color: var(--bad-text);
 }
 
 .kit-popover-body > p.hint:last-child {

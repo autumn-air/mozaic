@@ -6,18 +6,20 @@
 }
 
 .kit-facts {
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface-sunken);
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--group);
 }
 
 .kit-facts h4 {
   margin: 0 0 8px;
-  color: var(--faint);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  color: var(--muted);
+  font-size: var(--text-small);
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 600;
+  margin-bottom: 4px;
 }
 
 .kit-pages .kit-facts-grid {
@@ -39,11 +41,11 @@
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 5px 12px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text);
 }
 
 .kit-facts dt {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .kit-facts dd {
@@ -69,15 +71,15 @@
 }
 
 .kit-facts dd.ok {
-  color: var(--ok);
+  color: var(--ok-text);
 }
 
 .kit-facts dd.warn {
-  color: var(--warn);
+  color: var(--warn-text);
 }
 
 .kit-facts dd.bad {
-  color: var(--bad);
+  color: var(--bad-text);
 }
 
 .kit-facts dd.info {
@@ -85,7 +87,7 @@
 }
 
 .kit-facts dd.idle {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .kit-facts dd.quoted {
@@ -98,6 +100,10 @@
 
 .kit-facts.rows {
   align-self: stretch;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--group);
 }
 
 .kit-facts.rows h4 {
@@ -106,15 +112,16 @@
 
 .kit-facts.rows dl {
   display: block;
-  font-size: 13px;
+  font-size: var(--text);
 }
 
 .kit-facts.rows dl > div {
   display: grid;
   grid-template-columns: 86px minmax(0, 1fr);
   gap: 10px;
-  padding: 9px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
+  border-top-color: var(--rule);
 }
 
 .kit-facts.rows dl > div:first-child {
@@ -128,7 +135,7 @@
 }
 
 .kit-facts.rows dd {
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.45;
 }
 
@@ -139,8 +146,8 @@
 
 .kit-facts details {
   margin-top: 3px;
-  color: var(--faint);
-  font-size: 12.5px;
+  color: var(--muted);
+  font-size: var(--text-small);
   font-style: normal;
   font-weight: 400;
   line-height: 1.45;
@@ -148,7 +155,7 @@
 
 .kit-facts summary {
   width: fit-content;
-  font-size: 11.5px;
+  font-size: var(--text-small);
   list-style: none;
   cursor: pointer;
 }
@@ -176,7 +183,7 @@
 
 .kit-fact-was {
   margin-left: 8px;
-  color: var(--faint);
+  color: var(--muted);
   font-style: normal;
   font-weight: 400;
 }
@@ -187,9 +194,10 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--faint);
+  color: var(--muted);
   font: 400 11.5px / 1.6 var(--font-ui);
   cursor: pointer;
+  font-size: var(--text-small);
 }
 
 .kit-fact-change:hover {
