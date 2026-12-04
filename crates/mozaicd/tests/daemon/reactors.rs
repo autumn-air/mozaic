@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use common::{Client, Daemon, answer_where, built, copy_dir, open, open_in, repo, run, watch};
+use common::{
+    Client, Daemon, answer_where, built, copy_dir, open, open_in, rebuild_reactor, repo, run, watch,
+};
 use mozaic_window::{
     ActivityItem, ActivityKind, ActivityShows, ReadContent, Request, ToDaemon, ToWindow,
     WatchActivity,
@@ -207,11 +209,7 @@ async fn a_rebuilt_extension_reloads_in_place_and_windows_hear_it_restarted() {
     let seconds = 60_000 + std::process::id() % 10_000;
     run(&mut client, &stream, &format!("hold {seconds}")).await;
     wait_until("held process", || sleeping(seconds));
-    std::fs::write(
-        echo.join("mozaic.toml"),
-        "[budgets]\ncall-fuel = 2_000_000_000\n",
-    )
-    .unwrap();
+    rebuild_reactor(&echo);
     client
         .until(|message| match message {
             ToWindow::Restarted { value } if value == "fixture:echo" => Some(()),
@@ -221,6 +219,34 @@ async fn a_rebuilt_extension_reloads_in_place_and_windows_hear_it_restarted() {
     wait_until("the old instance's process stopped", || !sleeping(seconds));
     run(&mut client, &stream, &format!("hold {}", seconds + 1)).await;
     wait_until("the fresh instance's process", || sleeping(seconds + 1));
+}
+
+#[tokio::test]
+#[ignore = "drives a real zsh with your config and the echo fixture extension, so it runs in the real tier"]
+async fn a_reactor_whose_code_did_not_change_keeps_running_through_a_reload() {
+    let (daemon, _, echo) = start_with_copied_echo();
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let stream = open(&mut client, None).await;
+    let seconds = 60_000 + std::process::id() % 10_000;
+    run(&mut client, &stream, &format!("hold {seconds}")).await;
+    wait_until("held process", || sleeping(seconds));
+    std::fs::write(
+        echo.join("mozaic.toml"),
+        "[budgets]\ncall-fuel = 2_000_000_000\n",
+    )
+    .unwrap();
+    let heard = client
+        .until(|message| match message {
+            ToWindow::Restarted { value } if value == "fixture:echo" => Some("restarted"),
+            ToWindow::ExtensionsChanged => Some("changed"),
+            _ => None,
+        })
+        .await;
+    assert_eq!(heard, "changed");
+    assert!(sleeping(seconds));
+    run(&mut client, &stream, &format!("hold {}", seconds + 1)).await;
+    wait_until("the same instance's process", || sleeping(seconds + 1));
+    assert!(sleeping(seconds));
 }
 
 #[tokio::test]

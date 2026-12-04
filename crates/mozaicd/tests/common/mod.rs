@@ -31,6 +31,13 @@ pub fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
     }
 }
 
+pub fn rebuild_reactor(extension: &Path) {
+    let path = extension.join("reactor.wasm");
+    let mut wasm = std::fs::read(&path).unwrap();
+    wasm.extend_from_slice(&[0, 6, 5, b'b', b'u', b'i', b'l', b't']);
+    std::fs::write(path, wasm).unwrap();
+}
+
 pub fn repo() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }

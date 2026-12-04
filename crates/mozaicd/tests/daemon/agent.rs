@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::{
-    Client, Daemon, answer_where, ask, built, copy_dir, last_turn_where, open, repo, run, watch,
+    Client, Daemon, answer_where, ask, built, copy_dir, last_turn_where, open, rebuild_reactor,
+    repo, run, watch,
 };
 use mozaic_testing::anthropic::{FakeAnthropic, Reply, offers_tool, tool_results};
 use mozaic_window::{ReadContent, Request, ToDaemon, ToWindow};
@@ -286,6 +287,7 @@ impl Rig {
         let mut text = std::fs::read_to_string(&manifest).unwrap();
         text.push_str("\n[budgets]\ncall-fuel = 900_000_000\n");
         std::fs::write(&manifest, text).unwrap();
+        rebuild_reactor(&agent);
         self.client
             .until(|message| match message {
                 ToWindow::Restarted { value } if value == "mozaic:agent" => Some(()),

@@ -193,7 +193,7 @@ impl Core {
         let mut problems = load_problems;
         problems.extend(self.apply(settings).await?);
         for extension in self.extensions().iter() {
-            if packages.contains(&extension.package) {
+            if packages.contains(&extension.package) && !runs_unchanged(&before, extension) {
                 self.install_reactor(paths, extension, settings).await?;
             }
         }
@@ -633,6 +633,19 @@ fn budgets(extension: &Extension, settings: &Settings) -> Budgets {
         &extension.manifest.budgets,
         &settings.budget(&extension.package),
     )
+}
+
+fn runs_unchanged(before: &[Extension], extension: &Extension) -> bool {
+    before.iter().any(|old| {
+        old.package == extension.package
+            && old.root == extension.root
+            && old.reactor.is_some()
+            && old.reactor == extension.reactor
+            && old.version() == extension.version()
+            && old.catalog.reacts() == extension.catalog.reacts()
+            && old.catalog.requests() == extension.catalog.requests()
+            && old.catalog.logs() == extension.catalog.logs()
+    })
 }
 
 fn folders(paths: &Paths, extension: &Extension) -> anyhow::Result<Vec<(String, String)>> {
