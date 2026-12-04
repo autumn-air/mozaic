@@ -74,17 +74,6 @@ fn sections<'a>(parts: &'a [Part], runs: &'a [Run]) -> Vec<Section<'a>> {
     out
 }
 
-fn written(parts: &[Part]) -> u32 {
-    let units: usize = parts
-        .iter()
-        .map(|part| match part {
-            Part::Text { value } => value.encode_utf16().count(),
-            _ => 0,
-        })
-        .sum();
-    u32::try_from(units).unwrap_or(u32::MAX)
-}
-
 fn asking<'a>(turn: &'a Turn, id: &str) -> Option<&'a Ask> {
     turn.asking.iter().find(|ask| ask.tool == id)
 }
@@ -194,10 +183,12 @@ fn fenced(text: &str) -> impl Iterator<Item = &str> {
 
 fn language(turn: &Turn, kept: &Kept) -> Option<String> {
     kept.language().map(ToOwned::to_owned).or_else(|| {
-        most_common(turn.parts.iter().flat_map(|part| match part {
-            Part::Text { value } => fenced(value).map(str::to_lowercase).collect(),
-            _ => Vec::new(),
-        }))
+        most_common(sections(&turn.parts, &kept.runs).into_iter().flat_map(
+            |section| match section {
+                Section::Text(text) => fenced(text).map(str::to_lowercase).collect(),
+                _ => Vec::new(),
+            },
+        ))
     })
 }
 
@@ -731,10 +722,10 @@ fn body(turn: &Turn, kept: &Kept, changed: &Changed, notes: &Notes) -> Vec<Block
             }],
             Section::Run(index, found) => {
                 let tools = found.tools(turn);
-                let ids: Vec<&str> = tools.iter().map(|tool| tool.id.as_str()).collect();
+                let holds = |id: &str| tools.iter().any(|tool| tool.id == id);
                 std::iter::once(tool_run(turn, index, found, notes))
-                    .chain(cards(turn, changed, |tool| ids.contains(&tool)))
-                    .chain(notes.anchored(&ids))
+                    .chain(cards(turn, changed, holds))
+                    .chain(notes.anchored(holds))
                     .collect()
             }
             Section::Subagent(id) => subagents
@@ -756,7 +747,7 @@ fn body(turn: &Turn, kept: &Kept, changed: &Changed, notes: &Notes) -> Vec<Block
         let streaming = Streaming {
             update: TEXT_STREAMED.to_owned(),
             key: turn.turn.to_string(),
-            since: written(&turn.parts),
+            since: kept.written(),
         };
         let ends_in_text =
             matches!(turn.parts.last(), Some(Part::Text { value }) if !value.trim().is_empty());

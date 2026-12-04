@@ -99,11 +99,9 @@ impl Notes {
         }
     }
 
-    pub fn anchored(&self, tools: &[&str]) -> Option<Block> {
+    pub fn anchored(&self, holds: impl Fn(&str) -> bool) -> Option<Block> {
         let anchor = self.anchor.as_deref()?;
-        tools
-            .contains(&anchor)
-            .then(|| notice(self.unseen.clone(), false))
+        holds(anchor).then(|| notice(self.unseen.clone(), false))
     }
 
     pub fn trailing(&self) -> Option<Block> {
@@ -129,8 +127,10 @@ mod tests {
         opened.land("panel:b".to_owned(), 1, Some("web_show_2".to_owned()));
         let notes = opened.notes(1);
         assert_eq!(notes.tools["web_show"], vec!["panel:a"]);
-        assert!(notes.anchored(&["other"]).is_none());
-        let line = notes.anchored(&["x", "web_show_2"]).map(panels);
+        assert!(notes.anchored(|id| id == "other").is_none());
+        let line = notes
+            .anchored(|id| ["x", "web_show_2"].contains(&id))
+            .map(panels);
         assert_eq!(
             line,
             Some((vec!["panel:a".to_owned(), "panel:b".to_owned()], false))
@@ -141,7 +141,7 @@ mod tests {
         );
         opened.seen();
         assert!(opened.floating().is_none());
-        assert!(opened.notes(1).anchored(&["web_show_2"]).is_none());
+        assert!(opened.notes(1).anchored(|id| id == "web_show_2").is_none());
         assert_eq!(opened.notes(1).tools["web_show"], vec!["panel:a"]);
     }
 
@@ -151,7 +151,7 @@ mod tests {
         opened.land("panel:a".to_owned(), 2, None);
         assert!(opened.notes(1).trailing().is_none());
         assert!(opened.notes(2).trailing().is_some());
-        assert!(opened.notes(2).anchored(&["web_show"]).is_none());
+        assert!(opened.notes(2).anchored(|id| id == "web_show").is_none());
     }
 
     #[test]

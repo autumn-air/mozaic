@@ -211,6 +211,8 @@ impl Run {
 pub struct Kept {
     pub runs: Vec<Run>,
     extensions: BTreeMap<String, u32>,
+    #[serde(default)]
+    written: u32,
 }
 
 impl Kept {
@@ -219,6 +221,9 @@ impl Kept {
         let mut kept = Kept::default();
         let mut at = 0;
         for (part, each) in turn.parts.iter().enumerate() {
+            if let Part::Text { value } = each {
+                kept.wrote(value);
+            }
             if !matches!(each, Part::Tool { .. }) {
                 continue;
             }
@@ -231,6 +236,17 @@ impl Kept {
             kept.ended();
         }
         kept
+    }
+
+    /// `text` was added to the turn.
+    pub fn wrote(&mut self, text: &str) {
+        let units = u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX);
+        self.written = self.written.saturating_add(units);
+    }
+
+    /// How many UTF-16 units of text the turn holds.
+    pub fn written(&self) -> u32 {
+        self.written
     }
 
     /// The tool call `tool`, the last of `parts` and at `at` among the turn's tools.
@@ -460,6 +476,7 @@ mod tests {
         for (said, call) in arriving {
             if let Some(said) = said {
                 growing.parts.push(text(said));
+                kept.wrote(said);
             }
             if let Some(call) = call {
                 growing.parts.push(called(&call.id));

@@ -493,9 +493,12 @@ impl Fold for Agent {
     fn text_added(&mut self, event: Event<TextAdded>) -> Result<(), String> {
         let added = event.payload;
         self.pulse.wrote(event.ts);
-        let Some(turn) = self.turn(added.turn) else {
+        let Some(turn) = turn_in(&mut self.turns, added.turn) else {
             return Ok(());
         };
+        if let Some(kept) = self.kept.get_mut(&turn.seq.0) {
+            kept.wrote(&added.text);
+        }
         match turn.parts.last_mut() {
             Some(Part::Text { value }) => value.push_str(&added.text),
             _ => turn.parts.push(Part::Text { value: added.text }),
