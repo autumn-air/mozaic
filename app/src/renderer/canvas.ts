@@ -158,7 +158,7 @@ export const mostTouched = (box: Rect, rects: ReadonlyMap<string, Rect>) =>
 export type PanelSize = { readonly w: number; readonly h: number }
 
 export const besideOf = (near: Rect | undefined, rects: readonly Rect[], size: PanelSize = PANEL_SIZE): Rect =>
-  near ? { x: near.x + near.w + GAP, y: near.y, ...size } : nextPlace(rects, size)
+  near ? clearSpot(near, size, [], rects) : nextPlace(rects, size)
 
 export const nextPlace = (rects: readonly Rect[], size: PanelSize = PANEL_SIZE): Rect => {
   if (rects.length === 0) return { x: 0, y: 0, ...size }

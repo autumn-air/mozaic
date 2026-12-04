@@ -71,15 +71,53 @@ const startAt = (placed: Placement): Point | null => {
   return "at" in placed ? placed.at : { x: placed.below.left, y: placed.below.bottom + EDGE }
 }
 
+type Box = { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
+
+const pulledIn = (low: number, high: number, limit: number) => {
+  if (high > limit) return Math.max(limit - high, EDGE - low)
+  return low < EDGE ? EDGE - low : 0
+}
+
+export const nudgedInside = (box: Box, { right, bottom }: Edges): Point => ({
+  x: pulledIn(box.left, box.right, right),
+  y: pulledIn(box.top, box.bottom, bottom),
+})
+
+const unshifted = (box: DOMRect, by: Point): Box => ({
+  left: box.left - by.x,
+  top: box.top - by.y,
+  right: box.right - by.x,
+  bottom: box.bottom - by.y,
+})
+
+const NOT_SHIFTED: Point = { x: 0, y: 0 }
+
 export const usePlaced = (box: RefObject<HTMLElement | null>, placed: Placement): CSSProperties => {
   const [place, setPlace] = useState(() => startAt(placed))
+  const [shift, setShift] = useState(NOT_SHIFTED)
   const where = JSON.stringify(placed)
   useLayoutEffect(() => {
-    const shown = box.current?.getBoundingClientRect()
-    if (!shown) return
-    setPlace(placedAt(JSON.parse(where), shown, edges()))
+    const held = box.current
+    if (!held) return
+    const spot: Placement = JSON.parse(where)
+    const fit = () => {
+      const shown = held.getBoundingClientRect()
+      if ("inline" in spot) {
+        setShift((by) => {
+          const next = nudgedInside(unshifted(shown, by), edges())
+          return next.x === by.x && next.y === by.y ? by : next
+        })
+        return
+      }
+      setPlace(placedAt(spot, shown, edges()))
+    }
+    fit()
+    const watching = new ResizeObserver(fit)
+    watching.observe(held)
+    return () => watching.disconnect()
   }, [box, where])
-  if ("inline" in placed) return placed.inline
+  if ("inline" in placed)
+    return shift === NOT_SHIFTED ? placed.inline : { ...placed.inline, translate: `${shift.x}px ${shift.y}px` }
   return place === null ? {} : { left: place.x, top: place.y }
 }
 

@@ -42,8 +42,8 @@ export function PanelMenu({
   return (
     <RightClickBox
       label="Panel actions"
-      className="option-menu canvas-menu"
-      placed={{ inline: { left: at.x, top: at.y } }}
+      className="option-menu canvas-menu floating-menu"
+      placed={{ at }}
       offered={choices}
       onClose={onClose}
     >

@@ -192,7 +192,10 @@ const useCommandEntries = (connection: Connection, onToggleApp: (app: string) =>
           }
           const make = (answer: string | null) =>
             newOfferedPanel(laying, current, offered, openPayload(offered, answer, hereFor(offered, where))).then(
-              () => undefined,
+              (panel) => {
+                registry.set(revealAtom, { panel, tab: false })
+                return undefined
+              },
               failure,
             )
           const { ask } = offered.panel

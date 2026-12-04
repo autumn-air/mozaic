@@ -42,7 +42,7 @@ const theme = EditorView.theme(
       {
         backgroundColor: "var(--selection)",
       },
-    ".cm-gutters": { backgroundColor: "var(--term-bg)", color: "var(--faint)", border: "none" },
+    ".cm-gutters": { backgroundColor: "var(--term-bg)", color: "var(--muted)", border: "none" },
     ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--surface) 45%, transparent)" },
     ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--muted)" },
     ".cm-matchingBracket": { backgroundColor: "var(--accent-soft)", color: "var(--fg)" },

@@ -1,5 +1,5 @@
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { type ReactNode, useContext, useState } from "react"
+import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react"
 import type { Workspace } from "../generated/mozaic_workspace.ts"
 import {
   keysAtom,
@@ -23,6 +23,27 @@ import { useHere } from "./useHere.ts"
 
 const EDGE = 8
 
+type Bounds = () => { readonly w: number; readonly h: number }
+
+function AskBox({ at, bounds, children }: { at: Point; bounds: Bounds; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState(at)
+  useLayoutEffect(() => {
+    const size = box.current?.getBoundingClientRect()
+    if (!size) return
+    const { w, h } = bounds()
+    setPlace({
+      x: Math.max(EDGE, Math.min(at.x, w - size.width - EDGE)),
+      y: Math.max(EDGE, Math.min(at.y, h - size.height - EDGE)),
+    })
+  }, [at, bounds])
+  return (
+    <div ref={box} className="option-menu canvas-menu" style={{ left: place.x, top: place.y }}>
+      {children}
+    </div>
+  )
+}
+
 type Overlay =
   | { readonly kind: "asking"; readonly at: Point; readonly place: Rect; readonly offered: OfferedPanel }
   | { readonly kind: "include"; readonly at: Point; readonly place: Rect; readonly only?: string }
@@ -31,7 +52,7 @@ type Params = {
   connection: Connection
   workspace: Workspace
   workspaces: readonly Workspace[]
-  bounds: () => { readonly w: number; readonly h: number }
+  bounds: Bounds
   onMade: (panel: string) => void
   onProblem: (problem: string | undefined) => void
 }
@@ -128,7 +149,7 @@ export const useNewPanel = ({ connection, workspace, workspaces, bounds, onMade,
   const shown = overlay && (
     <>
       {overlay.kind === "asking" && (
-        <div className="option-menu canvas-menu" style={{ left: overlay.at.x, top: overlay.at.y }}>
+        <AskBox at={overlay.at} bounds={bounds}>
           <NameField
             initial=""
             asking
@@ -139,7 +160,7 @@ export const useNewPanel = ({ connection, workspace, workspaces, bounds, onMade,
             }}
             onCancel={() => setOverlay(undefined)}
           />
-        </div>
+        </AskBox>
       )}
       {overlay.kind === "include" && (
         <IncludePicker

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest"
 import {
   arranged,
+  besideOf,
   between,
   chipOf,
   clearOf,
@@ -268,6 +269,15 @@ describe("the nearest clear spot beside a terminal", () => {
     const blocks = [at(440, 310, 100, 20), at(-300, 310, 100, 20), at(0, 340, 100, 20), at(0, -340, 100, 20)]
     const spot = clearSpot(terminal, SIZE, [terminal], blocks)
     expect(noneOverlap(spot, [terminal, ...blocks])).toBe(true)
+  })
+})
+
+describe("a panel opened beside another", () => {
+  const terminal = at(0, 0)
+
+  it("lands to its right, or on the next free side when something is already there", () => {
+    expect(besideOf(terminal, [terminal], SIZE)).toEqual(at(440, 0))
+    expect(besideOf(terminal, [terminal, at(440, 0)], SIZE)).toEqual(at(0, 340))
   })
 })
 

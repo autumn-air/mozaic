@@ -266,6 +266,11 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     return { x: x - (box?.left ?? 0), y: y - (box?.top ?? 0) }
   }
 
+  const onScreen = (at: Point): Point => {
+    const box = surface.current?.getBoundingClientRect()
+    return { x: at.x + (box?.left ?? 0), y: at.y + (box?.top ?? 0) }
+  }
+
   const viewport = () => {
     const box = surface.current?.getBoundingClientRect()
     return { w: box?.width ?? 0, h: box?.height ?? 0 }
@@ -586,7 +591,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
       {box && <div className="select-box" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
       {menu?.kind === "group" && (
         <GroupMenu
-          at={menu.at}
+          at={onScreen(menu.at)}
           group={menu.group}
           collapsed={collapsed.has(menu.group.group)}
           color={groupColors.get(menu.group.group) ?? ""}
@@ -604,7 +609,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
           connection={connection}
           panel={menu.panel}
           kind={kinds.get(menu.panel) ?? ""}
-          at={menu.at}
+          at={onScreen(menu.at)}
           group={menu.group}
           collapsed={shut.has(menu.panel)}
           onOpenTab={chose(() => onOpenTab(menu.panel))}
@@ -622,8 +627,8 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
       {menu?.kind === "canvas" && (
         <RightClickBox
           label="Canvas"
-          className="option-menu canvas-menu"
-          placed={{ inline: { left: menu.at.x, top: menu.at.y } }}
+          className="option-menu canvas-menu floating-menu"
+          placed={{ at: onScreen(menu.at) }}
           onClose={() => setMenu(undefined)}
         >
           <Submenu

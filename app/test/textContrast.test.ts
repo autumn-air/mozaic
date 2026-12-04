@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
-type Theme = { id: string; colors: Record<string, string> }
+type Theme = { id: string; dark: boolean; colors: Record<string, string> }
 type Rgb = [number, number, number]
 
 const channel = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
@@ -27,7 +27,7 @@ const themesIn = (toml: string): Theme[] =>
     .split(/^\[\[theme\]\]$/m)
     .slice(1)
     .map((chunk) => {
-      const theme: Theme = { id: "", colors: {} }
+      const theme: Theme = { id: "", dark: false, colors: {} }
       let section = ""
       for (const line of chunk.split("\n")) {
         const heading = /^\[([^\]]+)\]/.exec(line)
@@ -36,8 +36,10 @@ const themesIn = (toml: string): Theme[] =>
         if (!pair) continue
         const [, key = "", value = ""] = pair
         if (section === "" && key === "id") theme.id = value
+        if (section === "" && key === "appearance") theme.dark = value === "dark"
         if (section === "theme.palette") theme.colors[key] = value
         if (section === "theme.roles") theme.colors[key] = value
+        if (section === "theme.terminal" && key === "background") theme.colors["terminal-background"] = value
       }
       return theme
     })
@@ -78,6 +80,15 @@ describe("the shipped themes' text colors", () => {
       for (const name of ["ok", "warn", "bad"]) {
         readable(theme, name, mix(at(theme, name), 50, fg), [bg, surface, sunken, group])
       }
+    })
+
+    it(`keep the editor's line numbers readable in ${theme.id}`, () => {
+      readable(theme, "muted line numbers", parse(at(theme, "muted")), [parse(at(theme, "terminal-background"))])
+    })
+
+    it(`keep the update chip amber and readable in ${theme.id}`, () => {
+      if (!theme.dark) return
+      readable(theme, "update chip", mix(at(theme, "warn"), 85, fg), [bg, surface, sunken, group])
     })
 
     it(`keep badge and @ sign text readable on their tints in ${theme.id}`, () => {

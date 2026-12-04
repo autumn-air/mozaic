@@ -26,6 +26,14 @@ const PKG = "mozaic:agent"
 const roots: Root[] = []
 const channels: MessageChannel[] = []
 
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    disconnect() {}
+  },
+)
+
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount())
   for (const channel of channels.splice(0)) {

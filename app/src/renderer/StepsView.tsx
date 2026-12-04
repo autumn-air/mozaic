@@ -129,7 +129,8 @@ type StepProps = { step: Step; folder: string | null; tuned: Tuned; answering: A
 function StepView({ step, folder, tuned, answering }: StepProps) {
   const [chosen, setChosen] = useState<boolean>()
   const asking = step.answers.length > 0
-  const open = chosen ?? (step.open || (step.diffs.length > 0 && (asking || tuned.expand)))
+  const recorded = step.diffs.length > 0 || step.texts.length > 0
+  const open = chosen ?? (step.open || (recorded && asking) || (step.diffs.length > 0 && tuned.expand))
   const added = step.diffs.reduce((sum, diff) => sum + diff.added, 0)
   const removed = step.diffs.reduce((sum, diff) => sum + diff.removed, 0)
   const explained = tuned.explain && step.explained !== null

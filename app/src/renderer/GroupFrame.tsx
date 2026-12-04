@@ -117,8 +117,8 @@ export function GroupMenu({
   return (
     <RightClickBox
       label="Group actions"
-      className="option-menu canvas-menu"
-      placed={{ inline: { left: at.x, top: at.y } }}
+      className="option-menu canvas-menu floating-menu"
+      placed={{ at }}
       onClose={onClose}
     >
       <button type="button" role="menuitem" className="option-choice" onClick={onRename}>
@@ -157,8 +157,8 @@ export function UnlinkMenu({ at, group, onUnlink, onClose }: UnlinkProps) {
   return (
     <RightClickBox
       label="Panel actions"
-      className="option-menu canvas-menu"
-      placed={{ inline: { left: at.x, top: at.y } }}
+      className="option-menu canvas-menu floating-menu"
+      placed={{ at }}
       onClose={onClose}
     >
       <button type="button" role="menuitem" className="option-choice" onClick={onUnlink}>

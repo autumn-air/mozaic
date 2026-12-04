@@ -10,6 +10,10 @@ export const WHATS_NEW = "whats-new"
 
 export const WHATS_NEW_TITLE = "What's new"
 
+export const UPDATES = "updates"
+
+export const CLOSES_ON_ESCAPE: ReadonlySet<string> = new Set([WHATS_NEW, UPDATES])
+
 export const WELCOME = "welcome"
 
 export const WELCOME_TITLE = "Welcome"

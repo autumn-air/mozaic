@@ -209,7 +209,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     try {
       if (behind) return void (await placedBehind(behind, offered, wanted))
       const panel = await placeWanted(placing, { workspace, placed: arrangement?.panels ?? [], tabs }, offered, wanted)
-      if (wanted.claude) noted(panel, line)
+      if (wanted.claude && beside != null) noted(panel, line)
       else show(panel, line)
       return panel
     } catch (error) {

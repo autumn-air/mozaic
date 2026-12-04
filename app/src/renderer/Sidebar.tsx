@@ -4,6 +4,7 @@ import type { Arrangement, Item } from "../generated/mozaic_ui.ts"
 import type { OfferedSection } from "../generated/mozaic_window.ts"
 import {
   appKey,
+  CLOSES_ON_ESCAPE,
   closedApp,
   dockKey,
   type Opens,
@@ -276,6 +277,10 @@ export function Sidebar({ connection, side, apps }: SidebarProps) {
       (each) => each.dataset.app === wanted,
     )
     app?.scrollIntoView({ block: "start", behavior: "smooth" })
+    if (app) {
+      app.tabIndex = -1
+      app.focus({ preventScroll: true })
+    }
     setWanted(null)
   }, [wanted, shown, setWanted])
 
@@ -299,6 +304,9 @@ export function Sidebar({ connection, side, apps }: SidebarProps) {
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return
         event.preventDefault()
+        const held =
+          event.target instanceof Element ? event.target.closest<HTMLElement>("[data-app]")?.dataset.app : null
+        if (held && CLOSES_ON_ESCAPE.has(held)) close(held)
         focusFront()
       }}
     >

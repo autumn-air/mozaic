@@ -879,7 +879,6 @@ button.segment[aria-expanded="true"] {
   margin: 6px 8px 2px;
   color: var(--muted);
   font: 600 11px var(--font-ui);
-  text-transform: uppercase;
 }
 
 .option-choice {
@@ -4348,6 +4347,10 @@ button.progress-step {
 
 .rail-toggle:has(.rail-status.warn) {
   color: var(--warn-text);
+}
+
+[data-appearance="dark"] .rail-toggle:has(.rail-status.warn) {
+  color: color-mix(in srgb, var(--warn) 85%, var(--fg));
 }
 
 .rail-toggle:has(.rail-status.ok) {
