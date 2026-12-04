@@ -1,9 +1,11 @@
 import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -13,11 +15,15 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs"
+import net from "node:net"
+import os from "node:os"
 import path from "node:path"
+import { type Restart, restartDaemon } from "./deployDaemon.ts"
 import {
   type Asked,
   type Changes,
   DEBOUNCE_MS,
+  daemonNeedsRestart,
   describeChanges,
   isEmpty,
   type Merged,
@@ -48,7 +54,10 @@ const stagedWindow = path.join(deployDir, "dist")
 const liveExtensions = path.join(root, "target", "extensions")
 const liveWindow = path.join(root, "app", "dist")
 const mozaic = path.join(targetDir, "debug", "mozaic")
-const mozaicd = path.join(targetDir, "debug", "mozaicd")
+const mozaicd = process.env.MOZAIC_DAEMON ?? path.join(targetDir, "debug", "mozaicd")
+const dataDir = process.env.MOZAIC_DATA_DIR ?? path.join(os.homedir(), "Library/Application Support/Mozaic")
+const daemonSocket = path.join(dataDir, "mozaicd.sock")
+const daemonLog = path.join(os.homedir(), "Library/Logs/Mozaic/mozaicd.log")
 
 type Last = {
   readonly commit: string
@@ -67,6 +76,7 @@ type Waiting = {
 
 type State = {
   readonly deployed: string | null
+  readonly daemon?: string | null
   readonly waiting: Waiting | null
   readonly last: Last | null
 }
@@ -97,7 +107,7 @@ const readState = (): State => {
   try {
     return JSON.parse(readFileSync(stateFile, "utf8")) as State
   } catch {
-    return { deployed: null, waiting: null, last: null }
+    return { deployed: null, daemon: null, waiting: null, last: null }
   }
 }
 
@@ -218,14 +228,69 @@ const swapInWindow = () => {
 
 const hashOf = (file: string) => (existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "")
 
+const modifiedAt = (file: string) => (existsSync(file) ? statSync(file).mtimeMs : null)
+
+const daemonIsStale = (state: State) =>
+  daemonNeedsRestart({
+    recorded: state.daemon ?? null,
+    built: hashOf(mozaicd),
+    binaryAt: modifiedAt(mozaicd),
+    startedAt: modifiedAt(daemonSocket),
+  })
+
+const answersOnSocket = () =>
+  new Promise<boolean>((resolve) => {
+    const probe = net.connect(daemonSocket)
+    probe.once("connect", () => {
+      probe.destroy()
+      resolve(true)
+    })
+    probe.once("error", () => resolve(false))
+  })
+
+const listeningPid = () => {
+  const ran = spawnSync("/usr/sbin/lsof", ["-t", "-a", "-U", "-c", "mozaicd", daemonSocket], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  })
+  const pid = Number.parseInt(ran.stdout, 10)
+  return Promise.resolve(ran.status === 0 && !Number.isNaN(pid) ? pid : null)
+}
+
+const startDaemon = () =>
+  new Promise<boolean>((resolve) => {
+    mkdirSync(path.dirname(daemonLog), { recursive: true })
+    const output = openSync(daemonLog, "a")
+    const child = spawn(mozaicd, [], { detached: true, stdio: ["ignore", output, output] })
+    closeSync(output)
+    child.once("spawn", () => {
+      child.unref()
+      resolve(true)
+    })
+    child.once("error", () => resolve(false))
+  })
+
+const stopDaemon = () =>
+  Promise.resolve(
+    spawnSync(mozaic, ["stop"], { cwd: root, stdio: "ignore", timeout: 60_000, killSignal: "SIGKILL" }).status === 0,
+  )
+
+const restartRunningDaemon = () =>
+  restartDaemon({
+    pidOf: listeningPid,
+    stop: stopDaemon,
+    alive,
+    start: startDaemon,
+    answers: answersOnSocket,
+    sleep,
+    say,
+  } satisfies Restart)
+
 const build = (steps: Steps) => {
   if (steps.install) run("bun install", "bun", ["install", "--frozen-lockfile", "--ignore-scripts"])
   if (steps.fetchAgent) run("fetch-agent", "scripts/fetch-agent", [])
-  let daemonRebuilt = false
   if (steps.rust) {
-    const before = hashOf(mozaicd)
     run("cargo build -p mozaicd", "cargo", ["build", "--quiet", "-p", "mozaicd"])
-    daemonRebuilt = hashOf(mozaicd) !== before
     run("scripts/build-wasm", "scripts/build-wasm", [], {
       MOZAIC_BUILT: path.join(deployDir, "built"),
       MOZAIC_SDK: undefined,
@@ -235,7 +300,6 @@ const build = (steps: Steps) => {
     rmSync(stagedWindow, { recursive: true, force: true })
     run("window build", "bun", ["app/scripts/build.ts", "--into", stagedWindow])
   }
-  return { daemonRebuilt }
 }
 
 const askClaudes = (): Promise<Asked> =>
@@ -314,6 +378,7 @@ const record = (
 ) => {
   writeState({
     deployed: failed ? state.deployed : head,
+    daemon: state.daemon ?? null,
     waiting: null,
     last: { commit: head, at: new Date().toISOString(), merged, landed, failed },
   })
@@ -336,21 +401,21 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
     record(state, head, merged, [], null)
     return
   }
-  const { daemonRebuilt } = build(steps)
+  build(steps)
+  const daemonStale = steps.rust && daemonIsStale(state)
   const found: Changes = {
     extensions: steps.rust ? changedExtensions() : [],
+    daemon: daemonStale,
     window: steps.window && windowChanged(),
   }
   const { now, held } = splitByRestart(found)
-  const landed = [
-    ...describeChanges(now),
-    ...(daemonRebuilt ? ["the daemon, rebuilt, which starts on its next restart"] : []),
-  ]
+  const landed = describeChanges(now)
+  const running = steps.rust ? { ...state, daemon: hashOf(mozaicd) } : state
   installExtensions(now.extensions)
   if (now.window) swapInWindow()
   if (isEmpty(held)) {
     say(landed.length > 0 ? `landed ${landed.join(", ")}` : "nothing changed that is running")
-    record(state, head, merged, landed, null)
+    record(running, head, merged, landed, null)
     return
   }
   const heldNames = describeChanges(held)
@@ -375,8 +440,12 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
   }
   say(outcome === "forced" ? "Deploy now was asked for" : "Claude is quiet")
   installExtensions(held.extensions)
+  if (held.daemon) {
+    const restarted = await restartRunningDaemon()
+    if (restarted.kind === "failed") throw new StepFailed(restarted.why)
+  }
   if (held.window) swapInWindow()
-  record(state, head, merged, [...landed, ...heldNames], null)
+  record(running, head, merged, [...landed, ...heldNames], null)
   say(`landed ${[...landed, ...heldNames].join(", ")}`)
 }
 

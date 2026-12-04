@@ -108,9 +108,12 @@ export const rememberedStream = () => {
 
 export type Size = { columns: number; rows: number }
 
-export const lostAtom = Atom.make((get) => {
+export type Losing = false | "restarting" | "stopped"
+
+export const lostAtom = Atom.make<Losing>((get) => {
   const lost = (event: MessageEvent) => {
-    if (event.data === "daemon-lost") get.setSelf(true)
+    if (event.data === "daemon-restarting") get.setSelf("restarting")
+    if (event.data === "daemon-lost") get.setSelf("stopped")
   }
   addEventListener("message", lost)
   get.addFinalizer(() => removeEventListener("message", lost))

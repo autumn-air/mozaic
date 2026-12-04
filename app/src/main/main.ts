@@ -18,7 +18,7 @@ import {
 } from "electron"
 import type { OpensOutside } from "../generated/mozaic_ui.ts"
 import { type Bounds, keepOnScreen, readBounds, writeBounds } from "./bounds.ts"
-import { ensureDaemon, place } from "./daemon.ts"
+import { ensureDaemon, place, reconnectWhenBack } from "./daemon.ts"
 import { isEdit } from "./edits.ts"
 import { type HelpItem, isHelpItems, menuTitle } from "./help.ts"
 import { opensOutside } from "./links.ts"
@@ -116,10 +116,20 @@ const openWindow = () => {
     webPreferences: { preload: path.join(dist, "preload.cjs"), webviewTag: true },
   })
   let stop = () => {}
+  let cancelReconnect = () => {}
+  const reconnecting = () => {
+    cancelReconnect()
+    window.webContents.send("daemon-restarting")
+    cancelReconnect = reconnectWhenBack(daemon.socket, {
+      back: () => window.webContents.reload(),
+      gaveUp: () => window.webContents.send("daemon-lost"),
+    })
+  }
   window.webContents.on("did-finish-load", () => {
+    cancelReconnect()
     stop()
     const { port1, port2 } = new MessageChannelMain()
-    stop = relay(daemon.socket, port1, () => window.webContents.send("daemon-lost"))
+    stop = relay(daemon.socket, port1, reconnecting)
     window.webContents.postMessage("daemon", null, [port2])
   })
   window.webContents.on("will-navigate", (event, url) => {
@@ -131,7 +141,10 @@ const openWindow = () => {
     return { action: "deny" }
   })
   keepBounds(window)
-  window.on("closed", () => stop())
+  window.on("closed", () => {
+    cancelReconnect()
+    stop()
+  })
   window.once("ready-to-show", () => window.show())
   window.loadFile(path.join(dist, "index.html"), { query: { home: os.homedir() } })
 }

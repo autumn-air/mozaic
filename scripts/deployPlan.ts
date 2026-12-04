@@ -12,6 +12,7 @@ export type Steps = {
 
 export type Changes = {
   readonly extensions: readonly string[]
+  readonly daemon: boolean
   readonly window: boolean
 }
 
@@ -67,19 +68,35 @@ export const stepsFor = (changed: readonly string[] | null): Steps =>
 export const needsAnyBuild = (steps: Steps) => steps.install || steps.fetchAgent || steps.rust || steps.window
 
 export const splitByRestart = (changes: Changes): Split => {
-  if (!changes.extensions.includes(AGENT)) return { now: changes, held: { extensions: [], window: false } }
+  const restartsClaudes = changes.daemon || changes.extensions.includes(AGENT)
+  if (!restartsClaudes) return { now: changes, held: { extensions: [], daemon: false, window: false } }
   return {
-    now: { extensions: changes.extensions.filter((name) => name !== AGENT), window: false },
-    held: { extensions: [AGENT], window: changes.window },
+    now: { extensions: changes.extensions.filter((name) => name !== AGENT), daemon: false, window: false },
+    held: {
+      extensions: changes.extensions.filter((name) => name === AGENT),
+      daemon: changes.daemon,
+      window: changes.window,
+    },
   }
 }
 
-export const isEmpty = (changes: Changes) => changes.extensions.length === 0 && !changes.window
+export const isEmpty = (changes: Changes) => changes.extensions.length === 0 && !changes.daemon && !changes.window
+
+export const daemonNeedsRestart = (running: {
+  readonly recorded: string | null
+  readonly built: string
+  readonly binaryAt: number | null
+  readonly startedAt: number | null
+}) => {
+  if (running.recorded !== null) return running.recorded !== running.built
+  return running.binaryAt !== null && running.startedAt !== null && running.binaryAt > running.startedAt
+}
 
 export const isQuiet = (exit: number | null) => exit === 0
 
 export const describeChanges = (changes: Changes) => [
   ...changes.extensions.map((name) => `extension ${name}`),
+  ...(changes.daemon ? ["the daemon"] : []),
   ...(changes.window ? ["the window"] : []),
 ]
 

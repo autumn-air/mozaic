@@ -18,6 +18,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "daemon-restarts-itself",
+    id: "daemon-restarts-itself",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "Daemon updates land by themselves",
+    how: "When a merge changes the daemon, it restarts once no Claude is mid-work, or when you click Deploy now in the Update chip. Terminals keep running, every Claude carries on, and the window says mozaicd restarting, then reconnects by itself instead of asking you to click Reconnect.",
+  },
+  {
     key: "window-restarts-itself",
     id: "window-restarts-itself",
     date: "2026-12-04",

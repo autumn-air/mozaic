@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
-import { ensureDaemon, place } from "../src/main/daemon.ts"
+import { ensureDaemon, place, reconnectWhenBack } from "../src/main/daemon.ts"
 
 const scratch = () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "mozaic-app-"))
@@ -143,4 +143,42 @@ describe("starting the daemon", () => {
       binary: "/Applications/Mozaic.app/Contents/Resources/sdk/target/release/mozaicd",
     })
   })
+})
+
+describe("reconnecting to a daemon that restarts", () => {
+  const outcomes = () => {
+    const seen: string[] = []
+    return { seen, outcome: { back: () => seen.push("back"), gaveUp: () => seen.push("gave up") } }
+  }
+
+  const settled = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  it("reconnects as soon as a daemon answers again", async () => {
+    const { socket } = scratch()
+    const { seen, outcome } = outcomes()
+    reconnectWhenBack(socket, outcome, 5000)
+    await settled(600)
+    expect(seen).toEqual([])
+    const server = net.createServer((client) => client.destroy()).listen(socket)
+    await settled(600)
+    server.close()
+    expect(seen).toEqual(["back"])
+  }, 10_000)
+
+  it("gives up when no daemon answers within the time", async () => {
+    const { socket } = scratch()
+    const { seen, outcome } = outcomes()
+    reconnectWhenBack(socket, outcome, 500)
+    await settled(1200)
+    expect(seen).toEqual(["gave up"])
+  }, 10_000)
+
+  it("does nothing once cancelled", async () => {
+    const { socket } = scratch()
+    const { seen, outcome } = outcomes()
+    const cancel = reconnectWhenBack(socket, outcome, 500)
+    cancel()
+    await settled(1200)
+    expect(seen).toEqual([])
+  }, 10_000)
 })

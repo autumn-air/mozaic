@@ -144,6 +144,8 @@ export function StreamView({ connection, stream, pkg, view, focused }: Props) {
 }
 
 export function Lost() {
+  const lost = useAtomValue(lostAtom)
+  if (lost === "restarting") return <p className="divider lost">mozaicd restarting…</p>
   return (
     <p className="divider lost">
       mozaicd stopped ·

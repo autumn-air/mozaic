@@ -26,7 +26,7 @@ Mozaic is a visual, agentic-forward IDE. Everything beyond holding windows and r
 
 Mozaic runs from `~/source/mozaic` and loads extensions from its `target/extensions`. Building or testing there reloads every extension and restarts every Claude, so never run `scripts/build-wasm`, `mozaic test`, `scripts/test-rust`, or cargo builds in that checkout.
 
-Merges into `main` deploy themselves: a watcher running `scripts/deploy --watch` builds what changed in that checkout and puts it in place, holding agent until `mozaic claudes` says nothing would be cut off. Don't run `scripts/deploy` yourself or build there to "finish" a merge.
+Merges into `main` deploy themselves: a watcher running `scripts/deploy --watch` builds what changed in that checkout and puts it in place, holding agent and a changed daemon until `mozaic claudes` says nothing would be cut off. Don't run `scripts/deploy` yourself or build there to "finish" a merge.
 
 ```
 git -C ~/source/mozaic worktree add -b <branch> /tmp/mozaic-wt-<slug> main

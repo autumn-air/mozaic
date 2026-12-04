@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   type Asked,
+  daemonNeedsRestart,
   describeChanges,
   mergedFrom,
   readyToDeploy,
@@ -46,27 +47,74 @@ describe("what a merge needs built", () => {
 })
 
 describe("what waits for Claude to be quiet", () => {
-  it("lands everything at once when agent did not change", () => {
-    const split = splitByRestart({ extensions: ["git", "file"], window: true })
-    expect(split.now).toEqual({ extensions: ["git", "file"], window: true })
-    expect(split.held).toEqual({ extensions: [], window: false })
+  it("lands everything at once when neither agent nor the daemon changed", () => {
+    const split = splitByRestart({ extensions: ["git", "file"], daemon: false, window: true })
+    expect(split.now).toEqual({ extensions: ["git", "file"], daemon: false, window: true })
+    expect(split.held).toEqual({ extensions: [], daemon: false, window: false })
   })
 
   it("holds agent, and the window with it, and lands the other extensions at once", () => {
-    const split = splitByRestart({ extensions: ["git", "agent"], window: true })
-    expect(split.now).toEqual({ extensions: ["git"], window: false })
-    expect(split.held).toEqual({ extensions: ["agent"], window: true })
+    const split = splitByRestart({ extensions: ["git", "agent"], daemon: false, window: true })
+    expect(split.now).toEqual({ extensions: ["git"], daemon: false, window: false })
+    expect(split.held).toEqual({ extensions: ["agent"], daemon: false, window: true })
   })
 
   it("holds agent alone when the window did not change", () => {
-    expect(splitByRestart({ extensions: ["agent"], window: false }).held).toEqual({
+    expect(splitByRestart({ extensions: ["agent"], daemon: false, window: false }).held).toEqual({
       extensions: ["agent"],
+      daemon: false,
+      window: false,
+    })
+  })
+
+  it("holds the daemon, and the window with it, and lands the extensions at once", () => {
+    const split = splitByRestart({ extensions: ["git"], daemon: true, window: true })
+    expect(split.now).toEqual({ extensions: ["git"], daemon: false, window: false })
+    expect(split.held).toEqual({ extensions: [], daemon: true, window: true })
+  })
+
+  it("holds the daemon alone when nothing else changed", () => {
+    const split = splitByRestart({ extensions: [], daemon: true, window: false })
+    expect(split.now).toEqual({ extensions: [], daemon: false, window: false })
+    expect(split.held).toEqual({ extensions: [], daemon: true, window: false })
+  })
+
+  it("holds agent and the daemon together", () => {
+    expect(splitByRestart({ extensions: ["agent"], daemon: true, window: false }).held).toEqual({
+      extensions: ["agent"],
+      daemon: true,
       window: false,
     })
   })
 
   it("names what changed", () => {
-    expect(describeChanges({ extensions: ["agent"], window: true })).toEqual(["extension agent", "the window"])
+    expect(describeChanges({ extensions: ["agent"], daemon: true, window: true })).toEqual([
+      "extension agent",
+      "the daemon",
+      "the window",
+    ])
+  })
+})
+
+describe("whether the running daemon is out of date", () => {
+  const running = { recorded: null, built: "new", binaryAt: null, startedAt: null }
+
+  it("restarts when the built daemon differs from the one it was started from", () => {
+    expect(daemonNeedsRestart({ ...running, recorded: "old" })).toBe(true)
+  })
+
+  it("keeps the daemon when a rebuild came out the same, however new the file is", () => {
+    expect(daemonNeedsRestart({ ...running, recorded: "new", binaryAt: 200, startedAt: 100 })).toBe(false)
+  })
+
+  it("compares the binary with the socket when it never recorded one", () => {
+    expect(daemonNeedsRestart({ ...running, binaryAt: 200, startedAt: 100 })).toBe(true)
+    expect(daemonNeedsRestart({ ...running, binaryAt: 100, startedAt: 200 })).toBe(false)
+  })
+
+  it("keeps a daemon it cannot date", () => {
+    expect(daemonNeedsRestart({ ...running, binaryAt: 200 })).toBe(false)
+    expect(daemonNeedsRestart({ ...running, startedAt: 100 })).toBe(false)
   })
 })
 

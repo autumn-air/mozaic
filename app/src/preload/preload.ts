@@ -26,6 +26,7 @@ window.addEventListener(
 )
 
 ipcRenderer.on("daemon", (event) => window.postMessage("daemon", "*", event.ports))
+ipcRenderer.on("daemon-restarting", () => window.postMessage("daemon-restarting", "*"))
 ipcRenderer.on("daemon-lost", () => window.postMessage("daemon-lost", "*"))
 ipcRenderer.on("menu", (_, command: string) => window.postMessage({ menu: command }, "*"))
 

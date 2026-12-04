@@ -3,7 +3,7 @@ import fs from "node:fs"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
-import { Data, Effect, Schedule } from "effect"
+import { Data, type Duration, Effect, Schedule } from "effect"
 
 export class NotAnswering extends Data.TaggedError("NotAnswering")<{ readonly socket: string }> {}
 
@@ -49,6 +49,38 @@ export const answers = (socket: string) =>
     return Effect.sync(() => probe.destroy())
   })
 
+const RECONNECT_SPACING_MS = 250
+
+export const RECONNECT_MS = 30_000
+
+export const comesBack = (socket: string, milliseconds = RECONNECT_MS) =>
+  answers(socket).pipe(
+    Effect.retry(every(Math.ceil(milliseconds / RECONNECT_SPACING_MS), `${RECONNECT_SPACING_MS} millis`)),
+  )
+
+export const reconnectWhenBack = (
+  socket: string,
+  outcome: { readonly back: () => void; readonly gaveUp: () => void },
+  milliseconds = RECONNECT_MS,
+) => {
+  let current = true
+  Effect.runPromise(
+    comesBack(socket, milliseconds).pipe(
+      Effect.match({
+        onSuccess: () => {
+          if (current) outcome.back()
+        },
+        onFailure: () => {
+          if (current) outcome.gaveUp()
+        },
+      }),
+    ),
+  )
+  return () => {
+    current = false
+  }
+}
+
 export class CantStart extends Data.TaggedError("CantStart")<{ readonly binary: string; readonly cause: Error }> {
   override get message() {
     return `couldn't start mozaicd (${this.binary}): ${this.cause.message}`
@@ -82,7 +114,10 @@ export class DidntStop extends Data.TaggedError("DidntStop")<{ readonly pid: num
 
 type Daemon = Pick<Place, "socket" | "binary" | "log">
 
-const every = (attempts: number) => ({ schedule: Schedule.spaced("50 millis"), times: attempts })
+const every = (attempts: number, spacing: Duration.Input = "50 millis") => ({
+  schedule: Schedule.spaced(spacing),
+  times: attempts,
+})
 
 const start = ({ socket, binary, log }: Daemon, attempts: number) =>
   startDetached(binary, log).pipe(
