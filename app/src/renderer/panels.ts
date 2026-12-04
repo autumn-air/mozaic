@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { useMemo } from "react"
 import {
   type Arrangement,
@@ -302,9 +302,24 @@ export type Placing = {
   readonly spreads: Spreads
   readonly now: () => number
   readonly titleOf: (panel: string) => string
+  readonly previewing: ReadonlySet<string>
 }
 
 export type Into = { readonly workspace: Workspace; readonly placed: readonly Placed[]; readonly tabs: TabState }
+
+const decodePreview = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ preview: Schema.Literal(true) })),
+)
+
+const asksPreview = (args: string) => Option.isSome(decodePreview(args))
+
+const previewable = ({ panel }: OfferedPanel) => panel.preview !== null && panel.open !== null
+
+export const keepPreview = (connection: Connection, { pkg, panel }: OfferedPanel, preview: string) =>
+  panel.keep === null ? Promise.resolve() : answered({ connection, stream: preview }, `${pkg}/${panel.keep}`, "{}")
+
+const reopenPreview = (connection: Connection, { pkg, panel }: OfferedPanel, preview: string, args: string) =>
+  answered({ connection, stream: preview }, `${pkg}/${panel.open}`, args)
 
 const noteOpened = (connection: Connection, terminal: string, panel: string) =>
   answered({ connection, stream: terminal }, NOTE_OPENED, JSON.stringify({ panel })).catch(() => undefined)
@@ -354,7 +369,7 @@ export const placeWanted = async (
   kept: OfferedPanel,
   { args, key, beside, second, claude }: WantedPanel,
 ) => {
-  const { laying, offered, keys, links, size, spreads, now } = placing
+  const { laying, offered, keys, links, size, spreads, now, previewing } = placing
   const showing = workspace.panels.filter(
     (panel) => panel.kind === kept.kind && key !== null && keys.get(panel.panel) === key,
   )
@@ -362,9 +377,21 @@ export const placeWanted = async (
   const kinds = new Map(workspace.panels.map(({ panel, kind }) => [panel, kind]))
   const owns = (panel: string) => offered.get(kinds.get(panel) ?? "")?.panel.folder != null
   const owner = ownerOf(beside, owns, links)
+  const sharing = previewable(kept)
+  const wantsPreview = sharing && asksPreview(args)
   if (existing) {
+    if (sharing && !wantsPreview && previewing.has(existing.panel))
+      await keepPreview(laying.connection, kept, existing.panel)
     if (claude && owner) await noteOpened(laying.connection, owner, existing.panel)
     return existing.panel
+  }
+  const replaced = wantsPreview
+    ? workspace.panels.find(({ panel, kind }) => kind === kept.kind && previewing.has(panel))
+    : undefined
+  if (replaced) {
+    await reopenPreview(laying.connection, kept, replaced.panel, args)
+    if (claude && owner) await noteOpened(laying.connection, owner, replaced.panel)
+    return replaced.panel
   }
   const rects = arranged([...kinds.keys()], placed)
   const near = beside === null ? undefined : rects.get(beside)

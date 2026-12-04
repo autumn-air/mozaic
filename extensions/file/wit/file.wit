@@ -28,6 +28,16 @@ interface facts {
     file: opened-file,
   }
 
+  /// A file panel opened a file as the workspace's preview, which the next preview replaces, until it is kept.
+  record file-previewed {
+    file: opened-file,
+  }
+
+  /// A preview panel became the file at `path`'s own, so the next preview opens in a panel of its own.
+  record file-kept {
+    path: string,
+  }
+
   /// A file panel switched between reading its file and editing it.
   record view-changed {
     view: view,
@@ -63,8 +73,10 @@ interface requests {
   open-at: func(path: string, line: u32) -> result<_, string>;
   /// Shows the file at `path` in the panel it's asked on, as `view`.
   open-file: func(path: string, view: view) -> result<_, string>;
-  /// Opens the file at absolute `path` in a new file panel, as `view` or else as Settings → File says Markdown opens.
-  open-path: func(path: string, view: option<view>) -> result<_, string>;
+  /// Opens the file at absolute `path` in a new file panel, as `view` or else as Settings → File says Markdown opens. With `preview`, and Settings → File → Preview on, it opens as the workspace's preview.
+  open-path: func(path: string, view: option<view>, preview: option<bool>) -> result<_, string>;
+  /// Keeps a preview panel's file: the next preview opens in a panel of its own. Nothing happens to a panel that isn't a preview.
+  keep: func() -> result<_, string>;
   /// Reads the file the panel shows and starts watching it for changes on disk.
   load: func() -> result<loaded, string>;
   /// Writes `content` to the panel's file, unless the file changed on disk since the content whose hash is `base`.
@@ -88,7 +100,7 @@ interface requests {
 }
 
 interface folds {
-  use facts.{file-opened, view-changed, file-saved};
+  use facts.{file-opened, file-previewed, file-kept, view-changed, file-saved};
 }
 
 interface queries {
@@ -101,6 +113,8 @@ interface queries {
   title: func() -> string;
   /// The path of the file a panel shows.
   path: func() -> option<string>;
+  /// Whether a file panel is the workspace's preview, which the next preview replaces.
+  previewing: func() -> bool;
   /// A file panel's body: the file in the editor, as it was left, to read or to edit.
   panel: func() -> list<block>;
   /// Files: the workspace's folders as a file tree, each listed as it opens, its files opening beside the terminal in front.
@@ -135,5 +149,7 @@ interface settings {
     show-hidden: bool,
     /// Names Files never lists, such as .git.
     left-out: list<string>,
+    /// A single click on a file in Files shows it in a preview that the next click replaces; off, a click opens it to keep.
+    preview: bool,
   }
 }

@@ -15,6 +15,7 @@ import { confirmed, savesFirst } from "./alerts.ts"
 import {
   aboutAtom,
   dockingAtom,
+  focusedPanelAtom,
   givenNamesAtom,
   groupColorsAtom,
   layoutAtom,
@@ -239,8 +240,12 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     if (only !== undefined && !released.current) setFocused(only)
   }, [only])
 
+  const setFocusedPanel = useAtomSet(focusedPanelAtom)
+  const announce = useEffectEvent((panel: string) => setFocusedPanel(panel))
   useEffect(() => {
-    if (focused !== undefined) setRaised((order) => toFront(order, [focused]))
+    if (focused === undefined) return
+    setRaised((order) => toFront(order, [focused]))
+    announce(focused)
   }, [focused])
 
   const failed = (error: unknown) => setProblem(error instanceof Error ? error.message : String(error))

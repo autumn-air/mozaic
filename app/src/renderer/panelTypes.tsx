@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Option } from "effect"
-import { type ComponentType, useContext } from "react"
+import { type ComponentType, useContext, useEffect, useEffectEvent, useRef } from "react"
 import { appOfPanel } from "./apps.ts"
 import {
   aboutAtom,
@@ -8,6 +8,7 @@ import {
   type OfferedPanel,
   offeredPanelsAtom,
   panelRunningAtom,
+  previewingAtom,
   sectionContentAtom,
   sizeAtom,
 } from "./atoms.ts"
@@ -18,7 +19,7 @@ import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { APP } from "./kinds.ts"
 import { Problem } from "./Problem.tsx"
-import { Focused, Here } from "./panel.ts"
+import { Focused, Here, KeepPreview } from "./panel.ts"
 import type { About } from "./pool.ts"
 import { requested } from "./requests.ts"
 import { useCatalog } from "./Sidebar.tsx"
@@ -132,8 +133,26 @@ const app: PanelType = {
   end: () => {},
 }
 
+function PreviewName({ panel, name }: { panel: string; name: string }) {
+  const held = useRef<HTMLElement>(null)
+  const keep = useContext(KeepPreview)
+  const kept = useEffectEvent(() => keep(panel))
+  useEffect(() => {
+    const italic = held.current
+    italic?.addEventListener("dblclick", kept)
+    return () => italic?.removeEventListener("dblclick", kept)
+  }, [])
+  return (
+    <i ref={held} className="previewing" title="A preview: double-click to keep it">
+      {name}
+    </i>
+  )
+}
+
 function OfferedName({ panel, kind }: Named) {
-  return <>{useAtomValue(aboutAtom).get(panel)?.name ?? kind}</>
+  const name = useAtomValue(aboutAtom).get(panel)?.name ?? kind
+  const previewing = useAtomValue(previewingAtom).has(panel)
+  return previewing ? <PreviewName panel={panel} name={name} /> : name
 }
 
 const queryOf = ({ pkg, panel }: OfferedPanel) => `${pkg}/${panel.query}`

@@ -27,7 +27,7 @@ import { KitBlocks } from "./KitBlocks.tsx"
 import { drawWhenLoaded } from "./languages.ts"
 import { markdown } from "./markdown.ts"
 import { Problem } from "./Problem.tsx"
-import { Focused, OpenBeside } from "./panel.ts"
+import { Focused, KeepPreview, OpenBeside } from "./panel.ts"
 import { answered, argued, requested } from "./requests.ts"
 import { useSelectionMenu, WholeFile } from "./Selections.tsx"
 import { useSaver } from "./saving.ts"
@@ -192,7 +192,11 @@ export function EditorBlock(props: Props) {
     if (line !== null) toLine()
   }, [line])
 
-  const edited = (next: string) => setDraft(next === loaded?.text ? undefined : next)
+  const keepPreview = useContext(KeepPreview)
+  const edited = (next: string) => {
+    if (draft === undefined && next !== loaded?.text) keepPreview(stream)
+    setDraft(next === loaded?.text ? undefined : next)
+  }
   const text = draft ?? loaded?.text
 
   const refind = useEffectEvent(() => finding.refind())

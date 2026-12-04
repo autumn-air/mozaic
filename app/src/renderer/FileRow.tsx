@@ -17,7 +17,9 @@ export type Rows = {
   readonly empty: string | null
   readonly selected: string | null
   readonly relisting: Relisting
-  readonly onClick: (node: TreeNode) => void
+  readonly revealed: string | null
+  readonly onClick: (node: TreeNode, clicks: number) => void
+  readonly onOpen: (node: TreeNode) => void
   readonly onMenu: (node: TreeNode, at: Point) => void
   readonly onGone: (paths: readonly string[]) => void
 }
@@ -27,7 +29,12 @@ const indented = (depth: number) => ({ "--depth": depth }) as CSSProperties
 type RowProps = { node: TreeNode; depth: number; open: boolean; rows: Rows }
 
 export function FileRow({ node, depth, open, rows }: RowProps) {
+  const row = useRef<HTMLButtonElement>(null)
   const folder = node.branch !== null
+  const revealed = rows.revealed !== null && rows.revealed === node.path
+  useEffect(() => {
+    if (revealed) row.current?.scrollIntoView?.({ block: "nearest" })
+  }, [revealed])
   const classes = [
     "tree-entry",
     folder && "branch",
@@ -36,6 +43,7 @@ export function FileRow({ node, depth, open, rows }: RowProps) {
   ]
   return (
     <button
+      ref={row}
       type="button"
       role="treeitem"
       aria-level={depth + 2}
@@ -44,7 +52,8 @@ export function FileRow({ node, depth, open, rows }: RowProps) {
       className={classes.filter(Boolean).join(" ")}
       style={indented(depth)}
       title={node.path ?? undefined}
-      onClick={() => rows.onClick(node)}
+      onClick={(event) => rows.onClick(node, event.detail)}
+      onDoubleClick={() => rows.onOpen(node)}
       onContextMenu={(event: MouseEvent) => {
         if (node.path === null) return
         event.preventDefault()

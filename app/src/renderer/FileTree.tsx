@@ -1,8 +1,8 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Schema } from "effect"
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react"
+import { type KeyboardEvent, type MouseEvent, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import type { Action, FileTree, TreeNode, TreeRoot } from "../generated/mozaic_ui.ts"
-import { foldingAtom, placedItemsAtom, settingOnAtom } from "./atoms.ts"
+import { focusedPanelAtom, foldingAtom, keysAtom, placedItemsAtom, settingOnAtom } from "./atoms.ts"
 import { badgesOf } from "./Badges.tsx"
 import { chooseFile } from "./bridge.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
@@ -18,11 +18,14 @@ import {
   foldingFor,
   isOpen,
   NOTHING_RELISTED,
+  revealedIn,
   selectionKept,
   toggled,
+  within,
 } from "./fileTree.ts"
 import { ItemSegment } from "./ItemSegment.tsx"
 import { Problem } from "./Problem.tsx"
+import { OpenBeside, type Opening } from "./panel.ts"
 import { addFolder, removeFolder } from "./panels.ts"
 import { itemsIn } from "./places.ts"
 import { failure, requested, settingsSaved } from "./requests.ts"
@@ -136,6 +139,9 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
   const [menu, setMenu] = useState<Menu>()
   const [problem, setProblem] = useState<string>()
   const [relisting, setRelisting] = useState(NOTHING_RELISTED)
+  const [revealed, setRevealed] = useState<string | null>(null)
+  const focusedPanel = useAtomValue(focusedPanelAtom)
+  const focused = useAtomValue(keysAtom).get(focusedPanel ?? "") ?? null
   const actionsFor = useSelectionMenu(connection)
   const roots = tree.roots.map(({ path }) => path)
   const owner = tree.panel ?? stream
@@ -161,20 +167,32 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
   }
   const offered = (path: string, at: Point) => actionsFor(wholeFile(owner, path, pkg), at)
 
-  const onClick = (node: TreeNode) => {
+  const openBeside = useContext(OpenBeside)
+  const open = (path: string, opening: Opening) => {
+    setProblem(undefined)
+    openBeside(path, tree.panel, opening)
+  }
+  const onClick = (node: TreeNode, clicks: number) => {
     setSelected(node.path)
     if (node.branch !== null && node.path !== null) fold(node.path, false)
-    else if (node.action) act(node.action)
+    else if (node.opens !== null) {
+      if (clicks === 1) open(node.opens, { preview: true })
+    } else if (node.action) act(node.action)
+  }
+  const onOpen = (node: TreeNode) => {
+    if (node.opens !== null) open(node.opens, {})
   }
   const onMenu = (node: TreeNode, at: Point) => {
-    const { action, branch, path } = node
+    const { action, branch, path, opens: file } = node
     if (path === null) return
     setSelected(path)
-    const opens: readonly Choice[] = action
-      ? [{ label: "Open", run: () => act(action) }]
-      : branch
-        ? [{ label: isOpen(folding, path, false) ? "Close folder" : "Open folder", run: () => fold(path, false) }]
-        : []
+    const opens: readonly Choice[] = file
+      ? [{ label: "Open", run: () => open(file, {}) }]
+      : action
+        ? [{ label: "Open", run: () => act(action) }]
+        : branch
+          ? [{ label: isOpen(folding, path, false) ? "Close folder" : "Open folder", run: () => fold(path, false) }]
+          : []
     setMenu({ at, label: node.label, choices: [...opens, ...offered(path, at)] })
   }
   const onRootMenu = (root: TreeRoot, at: Point) => {
@@ -202,6 +220,16 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
     settingsSaved(connection, pkg, [{ key: [tree.hidden], value: JSON.stringify(!hidden) }]).then(setProblem)
   }
 
+  const reveal = useEffectEvent((path: string) => {
+    if (!within(roots, path)) return
+    setFolding((now) => revealedIn(now, roots, path))
+    setSelected(path)
+    setRevealed(path)
+  })
+  useEffect(() => {
+    if (focused !== null) reveal(focused)
+  }, [focused])
+
   const onGone = (paths: readonly string[]) => {
     setFolding((now) => closedGone(now, paths))
     setSelected((now) => selectionKept(now, paths))
@@ -215,7 +243,9 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
     empty: tree.empty,
     selected,
     relisting,
+    revealed,
     onClick,
+    onOpen,
     onMenu,
     onGone,
   }

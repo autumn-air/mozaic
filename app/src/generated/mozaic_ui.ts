@@ -181,6 +181,7 @@ export const TreeNode = Schema.Struct({
   path: OptionalField(WitString),
   hidden: OptionalField(WitBool),
   link: OptionalField(WitBool),
+  opens: OptionalField(WitString),
 })
 export type TreeNode = typeof TreeNode.Type
 
@@ -1092,6 +1093,8 @@ export const Panel = Schema.Struct({
   dock: OptionalField(DockSide),
   followsHere: OptionalField(WitBool),
   replaces: OptionalField(WitString),
+  preview: OptionalField(QueryName),
+  keep: OptionalField(RequestName),
 })
 export type Panel = typeof Panel.Type
 

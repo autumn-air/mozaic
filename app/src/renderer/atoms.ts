@@ -59,6 +59,7 @@ import { type Kept, keptOf, withKept } from "./kept.ts"
 import { numbered } from "./naming.ts"
 import { readPage } from "./output.ts"
 import { fallbackPalette } from "./palette.ts"
+import type { Opening } from "./panel.ts"
 import type { About } from "./pool.ts"
 import { offeredPresets } from "./presets.ts"
 import { answered, entriesAnswered } from "./requests.ts"
@@ -206,7 +207,9 @@ export const windowHooksAtom = Atom.make((get) =>
   decodedTables(get(windowHookTablesAtom), Schema.decodeUnknownSync(WindowHook)),
 )
 
-export const pathWantedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
+export type PathWanted = { readonly path: string; readonly beside?: string | null; readonly opening?: Opening }
+
+export const pathWantedAtom = Atom.make<PathWanted | null>(null).pipe(Atom.keepAlive)
 
 export const streamItemsAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(StreamItem))))
 
@@ -453,6 +456,20 @@ export const aboutAtom = Atom.make((get): ReadonlyMap<string, About> => {
   const names = numbered(found.map(({ panel, name }) => [panel, name] as const))
   return new Map(found.map(({ panel, cwd, key }) => [panel, { cwd, key, name: names.get(panel) ?? null }] as const))
 })
+
+export const previewingAtom = Atom.make((get): ReadonlySet<string> => {
+  const offered = get(offeredPanelsAtom)
+  const held = [...(answer(get(workspacesAtom)) ?? []).flatMap(({ panels }) => panels), ...get(dockedPanelsAtom)]
+  return new Set(
+    held.flatMap(({ panel, kind }) => {
+      const own = offered.get(kind)
+      if (own === undefined || own.panel.preview === null) return []
+      return answer(get(panelBusy(`${own.pkg}/${own.panel.preview}`, panel, "{}"))) === true ? [panel] : []
+    }),
+  )
+})
+
+export const focusedPanelAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
 
 export const keysAtom = Atom.make(
   (get): ReadonlyMap<string, string> =>

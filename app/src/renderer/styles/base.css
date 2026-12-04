@@ -5334,6 +5334,10 @@ button.graph-node:focus-visible {
   background: #fff;
 }
 
+.previewing {
+  font-style: italic;
+}
+
 .edited {
   margin-left: 6px;
   color: var(--accent);

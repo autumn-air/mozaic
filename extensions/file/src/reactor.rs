@@ -14,11 +14,11 @@ use crate::browse::branch;
 use crate::listings::{self, Listings, Stamp};
 use crate::mozaic_file::{
     Append, AppendNote, AppendNoteReply, AppendReply, CloseFile, CloseFileReply, ContentRef, File,
-    FileChanged, FileOpened, FileSaved, FoldersChanged, Image, ImageReply, ListFolder,
-    ListFolderReply, Load, LoadReply, Loaded, NotesPath, NotesPathReply, Open, OpenAt, OpenAtReply,
-    OpenFile, OpenFileReply, OpenPath, OpenPathReply, OpenReply, OpenedFile, OpensAs, PACKAGE,
-    Reactor, Save, SaveReply, SetView, SetViewReply, Settings, Show, ShowReply, Table, TableReply,
-    View, ViewChanged,
+    FileChanged, FileKept, FileOpened, FilePreviewed, FileSaved, FoldersChanged, Image, ImageReply,
+    Keep, KeepReply, ListFolder, ListFolderReply, Load, LoadReply, Loaded, NotesPath,
+    NotesPathReply, Open, OpenAt, OpenAtReply, OpenFile, OpenFileReply, OpenPath, OpenPathReply,
+    OpenReply, OpenedFile, OpensAs, PACKAGE, Previewing, Reactor, Save, SaveReply, SetView,
+    SetViewReply, Settings, Show, ShowReply, Table, TableReply, View, ViewChanged,
 };
 
 const LISTED_AT_MOST: usize = 5_000;
@@ -145,6 +145,10 @@ fn opens_as() -> View {
         OpensAs::Read => View::Read,
         OpensAs::Edit => View::Edit,
     }
+}
+
+fn previews() -> bool {
+    mozaic_reactor::settings_or(Settings::defaults).preview
 }
 
 fn opened(stream: &str) -> Result<OpenedFile, String> {
@@ -285,6 +289,7 @@ fn node(folder: &str, beside: Option<&str>, listed: Listed) -> TreeNode {
             path: Some(inside),
             hidden,
             link,
+            opens: None,
         };
     }
     TreeNode {
@@ -295,6 +300,7 @@ fn node(folder: &str, beside: Option<&str>, listed: Listed) -> TreeNode {
             strm: None,
             confirm: None,
         }),
+        opens: Some(target),
         label: name,
         branch: None,
         path: Some(inside),
@@ -330,6 +336,7 @@ fn nodes(
             path: None,
             hidden: None,
             link: None,
+            opens: None,
         });
     }
     listed
@@ -449,15 +456,25 @@ impl Reactor for Files {
         if let Err(value) = openable(&payload.path) {
             return Ok(Answer::Now(OpenPathReply::Err { value }));
         }
-        let view = payload.view.unwrap_or_else(opens_as);
-        let file = FileOpened {
-            file: OpenedFile {
-                path: payload.path,
-                view,
-            },
+        let file = OpenedFile {
+            path: payload.path,
+            view: payload.view.unwrap_or_else(opens_as),
         };
-        mozaic_reactor::emit(&stream, &file, Some(&id))?;
+        if payload.preview == Some(true) && previews() {
+            mozaic_reactor::emit(&stream, &FilePreviewed { file }, Some(&id))?;
+        } else {
+            mozaic_reactor::emit(&stream, &FileOpened { file }, Some(&id))?;
+        }
         Ok(Answer::Now(OpenPathReply::Ok { value: () }))
+    }
+
+    fn keep(&mut self, event: Event<Keep>) -> Result<Answer<KeepReply>, String> {
+        let Event { id, stream, .. } = event;
+        if mozaic_reactor::query(&stream, &Previewing {})? {
+            let path = opened(&stream)?.path;
+            mozaic_reactor::emit(&stream, &FileKept { path }, Some(&id))?;
+        }
+        Ok(Answer::Now(KeepReply::Ok { value: () }))
     }
 
     fn load(&mut self, event: Event<Load>) -> Result<Answer<LoadReply>, String> {
@@ -685,6 +702,8 @@ mod tests {
             listed[1].action.as_ref().unwrap().payload,
             json!({"path": "/Users/me/dots/zshrc", "beside": null}).to_string()
         );
+        assert_eq!(listed[0].opens, None);
+        assert_eq!(listed[1].opens.as_deref(), Some("/Users/me/dots/zshrc"));
     }
 
     #[test]

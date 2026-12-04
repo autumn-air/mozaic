@@ -2,10 +2,12 @@ not-tools = [
   "append",
   "file",
   "image",
+  "keep",
   "list-folder",
   "load",
   "open",
   "open-file",
+  "previewing",
   "save",
   "set-view",
 ]
@@ -31,6 +33,7 @@ close-brackets = true
 notes = ""
 show-hidden = false
 left-out = [".git", ".DS_Store"]
+preview = true
 
 [[panel]]
 title = "File"
@@ -42,6 +45,8 @@ key = "path"
 open = "open-path"
 close = "close-file"
 reuse = "new-panel"
+preview = "previewing"
+keep = "keep"
 
 [panel.ask]
 field = "path"
@@ -82,6 +87,12 @@ id = "files-panel"
 date = "2026-12-02"
 title = "Files shows the workspace's folders"
 how = "Files is docked on the left: each workspace shows its own folders, starting with its first terminal's repo and its branch. Add a folder… adds another, ⋯ on a folder takes it out, the eye shows dotfiles, and dragging its rail button onto the canvas makes it a panel there."
+
+[[feature]]
+id = "files-preview"
+date = "2026-12-04"
+title = "Click a file to preview it"
+how = "Single-click files in Files and one panel shows each in turn, its name in italics. Double-click the row or the name, or start typing in it, and it stays. Click a file panel and Files opens its folders and selects it. Settings → File → Preview off opens every click to keep."
 
 [[feature]]
 id = "files-current"

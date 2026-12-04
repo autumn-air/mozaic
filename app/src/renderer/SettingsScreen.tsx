@@ -108,7 +108,7 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
 
   const openPath = useAtomSet(pathWantedAtom)
   const openFile = (path: string) => {
-    openPath(path)
+    openPath({ path })
     onClose()
   }
 

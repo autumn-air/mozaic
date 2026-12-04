@@ -20,6 +20,22 @@ export const collapsed = (roots: readonly string[]): Folding => ({ opened: [], c
 export const inside = (path: string, folder: string) =>
   path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`)
 
+export const within = (roots: readonly string[], path: string) => roots.some((root) => inside(path, root))
+
+export const revealedIn = (folding: Folding, roots: readonly string[], path: string): Folding => {
+  const root = roots
+    .filter((each) => path !== each && inside(path, each))
+    .sort((one, other) => other.length - one.length)[0]
+  if (root === undefined) return folding
+  const base = root.endsWith("/") ? root : `${root}/`
+  const names = path.slice(base.length).split("/").slice(0, -1)
+  const folders = names.map((_, at) => base + names.slice(0, at + 1).join("/"))
+  return {
+    opened: [...folding.opened, ...folders.filter((folder) => !folding.opened.includes(folder))],
+    closed: without(folding.closed, root),
+  }
+}
+
 export const foldingFor = (folding: Folding, roots: readonly string[]): Folding => ({
   opened: folding.opened.filter((path) => roots.some((root) => inside(path, root))),
   closed: folding.closed.filter((path) => roots.includes(path)),

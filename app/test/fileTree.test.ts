@@ -13,15 +13,18 @@ import {
   NOTHING_FOLDED,
   NOTHING_RELISTED,
   nodeKey,
+  revealedIn,
   selectionKept,
   shown,
   timesChanged,
   toggled,
+  within,
 } from "../src/renderer/fileTree.ts"
 
 const node = (label: string, hidden: boolean | null = null): TreeNode => ({
   label,
   action: null,
+  opens: null,
   branch: null,
   path: `/repo/${label}`,
   hidden,
@@ -123,5 +126,38 @@ describe("a file's icon", () => {
     expect(lookOf("Cargo.toml")).toEqual({ shape: "toml", color: "orange" })
     expect(lookOf("lib.rs")).toEqual({ text: "RS", color: "orange" })
     expect(lookOf("Makefile")).toEqual({ shape: "file", color: "faint" })
+  })
+})
+
+describe("revealing a file", () => {
+  const roots = ["/repo", "/repo/crates/inner", "/notes"]
+
+  it("opens each folder between its root and it, keeping what was open", () => {
+    const before = { opened: ["/repo/docs"], closed: [] }
+    expect(revealedIn(before, roots, "/repo/src/render/view.ts")).toEqual({
+      opened: ["/repo/docs", "/repo/src", "/repo/src/render"],
+      closed: [],
+    })
+  })
+
+  it("opens its root again when it was shut", () => {
+    expect(revealedIn({ opened: [], closed: ["/repo", "/notes"] }, roots, "/repo/a.rs")).toEqual({
+      opened: [],
+      closed: ["/notes"],
+    })
+  })
+
+  it("goes by the innermost root that holds it, and opens nothing twice", () => {
+    const once = revealedIn({ opened: [], closed: [] }, roots, "/repo/crates/inner/src/lib.rs")
+    expect(once.opened).toEqual(["/repo/crates/inner/src"])
+    expect(revealedIn(once, roots, "/repo/crates/inner/src/lib.rs")).toEqual(once)
+  })
+
+  it("leaves everything as it was for a file no root holds", () => {
+    const before = { opened: ["/repo/src"], closed: ["/notes"] }
+    expect(revealedIn(before, roots, "/elsewhere/a.rs")).toBe(before)
+    expect(within(roots, "/elsewhere/a.rs")).toBe(false)
+    expect(within(roots, "/notes/today.md")).toBe(true)
+    expect(within(roots, "/repository/a.rs")).toBe(false)
   })
 })

@@ -363,6 +363,8 @@ interface section {
     hidden: option<bool>,
     /// A link to another file or folder, marked as one.
     link: option<bool>,
+    /// A file's path the window opens as it opens a link you click: a single click shows it as a preview that the next preview replaces, and a double click keeps it in a panel of its own. A line without one runs its `action`.
+    opens: option<string>,
   }
 
   /// Lines inside lines, such as a folder's files, each branch's children arriving when it opens.
@@ -1498,6 +1500,10 @@ interface panel {
     follows-here: option<bool>,
     /// One of the extension's former `[[section]]` ids this kind takes the place of: when the window docks one as `dock` says, its rail button goes where that app's sat.
     replaces: option<string>,
+    /// A query answering `bool`, whether the panel is the workspace's preview: its name is drawn in italics, and the next file opened as a preview replaces what it shows instead of making a panel.
+    preview: option<query-name>,
+    /// A request sent on a preview panel's stream when it is kept: a double click on its name or on its file in a tree, or its first edit.
+    keep: option<request-name>,
   }
 }
 

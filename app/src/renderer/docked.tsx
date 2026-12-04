@@ -30,7 +30,7 @@ function DockedBody({ connection, panel, kind }: BodyProps) {
   }, [])
   return (
     <div ref={box} className="docked-body" data-panel={panel}>
-      <OpenBeside value={(path) => wantPath(path)}>
+      <OpenBeside value={(path, beside, opening) => wantPath({ path, beside, opening })}>
         <Body connection={connection} panel={panel} kind={kind} focused={focused} />
       </OpenBeside>
     </div>

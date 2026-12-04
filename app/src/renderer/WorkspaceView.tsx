@@ -10,6 +10,7 @@ import {
   appPanelAtom,
   arrangementOf,
   dockingAtom,
+  focusedPanelAtom,
   groupColorsAtom,
   keysAtom,
   layoutAtom,
@@ -18,8 +19,10 @@ import {
   listed,
   type OfferedPanel,
   offeredPanelsAtom,
+  type PathWanted,
   panelSizeAtom,
   pathWantedAtom,
+  previewingAtom,
   revealAllAtom,
   revealAtom,
   settingsDialogAtom,
@@ -42,10 +45,11 @@ import { NewPanelButton } from "./NewPanelButton.tsx"
 import { useNewPanel } from "./newPanel.tsx"
 import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
-import { Here, OpenBeside, type Opening } from "./panel.ts"
+import { Here, KeepPreview, OpenBeside, type Opening } from "./panel.ts"
 import {
   hereFor,
   includeAt,
+  keepPreview,
   newOfferedPanel,
   openPayload,
   type Placing,
@@ -78,11 +82,13 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const body = useRef<HTMLDivElement>(null)
   const [focusing, setFocusing] = useState<{ readonly panel: string; readonly fit?: readonly string[] }>()
   const spreads = useRef<Spreads>(new Map())
+  const previewOpening = useRef<{ readonly path: string; readonly panel: Promise<string | undefined> }>(undefined)
   const [shownAs, setShownAs] = useState<Shown>()
   const startingView = useAtomValue(workspaceViewAtom)
   const registry = useContext(RegistryContext)
   const keys = useAtomValue(keysAtom)
   const abouts = useAtomValue(aboutAtom)
+  const previewing = useAtomValue(previewingAtom)
   const groupColors = useAtomValue(groupColorsAtom(id))
   const offeredPanels = useAtomValue(offeredPanelsAtom)
   const links = listed(Option.getOrUndefined(AsyncResult.value(useAtomValue(linksAtom))))
@@ -106,6 +112,11 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     change(closed(tabs, tabs.active))
     return true
   })
+
+  const announce = useEffectEvent((panel: string) => registry.set(focusedPanelAtom, panel))
+  useEffect(() => {
+    if (tabs.active !== null) announce(tabs.active)
+  }, [tabs.active])
 
   const where = useHere(workspace)
 
@@ -176,6 +187,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     spreads: spreads.current,
     now: Date.now,
     titleOf,
+    previewing,
   }
 
   const placedBehind = async (behind: Workspace, offered: OfferedPanel, wanted: WantedPanel) => {
@@ -188,23 +200,48 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (line !== null) registry.set(lineAtom(panel), line)
   }
 
-  const showWanted = (wanted: WantedPanel) => {
+  const showWanted = async (wanted: WantedPanel): Promise<string | undefined> => {
     const { kind, args, beside, line } = wanted
     const offered = offeredPanels.get(kind)
-    if (!offered) return setProblem(`No installed extension draws ${kind} panels`)
+    if (!offered) return void setProblem(`No installed extension draws ${kind} panels`)
     if (offered.panel.sheet === true) return void openPanelSheet(connection, registry, offered, args, beside)
     const behind = heldElsewhere(workspaces, id, beside, beside)
-    if (behind) return void placedBehind(behind, offered, wanted).catch(failed)
-    placeWanted(placing, { workspace, placed: arrangement?.panels ?? [], tabs }, offered, wanted)
-      .then((panel) => (wanted.claude ? noted(panel, line) : show(panel, line)))
-      .catch(failed)
+    try {
+      if (behind) return void (await placedBehind(behind, offered, wanted))
+      const panel = await placeWanted(placing, { workspace, placed: arrangement?.panels ?? [], tabs }, offered, wanted)
+      if (wanted.claude) noted(panel, line)
+      else show(panel, line)
+      return panel
+    } catch (error) {
+      failed(error)
+    }
   }
 
   const opener = [...offeredPanels.values()].find(({ panel }) => panel.ask?.pick === "file")
 
-  const openBeside = (path: string, beside: string | null, { line = null, second = false }: Opening = {}) => {
+  const openBeside = (
+    path: string,
+    beside: string | null,
+    { line = null, second = false, preview = false }: Opening = {},
+  ) => {
     if (!opener) return setProblem("No installed extension opens files")
-    showWanted({ kind: opener.kind, args: openPayload(opener, path), key: path, beside, line, second, claude: false })
+    const settling = previewOpening.current
+    if (settling?.path === path && !preview) {
+      settling.panel.then((panel) => panel && keepPreview(connection, opener, panel)).catch(failed)
+      return
+    }
+    const args = openPayload(opener, path, preview ? { preview } : {})
+    const panel = showWanted({ kind: opener.kind, args, key: path, beside, line, second, claude: false })
+    if (!preview) return
+    previewOpening.current = { path, panel }
+    panel.finally(() => {
+      if (previewOpening.current?.panel === panel) previewOpening.current = undefined
+    })
+  }
+
+  const keepPanel = (panel: string) => {
+    const own = offeredPanels.get(kinds.get(panel) ?? "")
+    if (own && previewing.has(panel)) keepPreview(connection, own, panel).catch(failed)
   }
 
   const onWanted = useEffectEvent((wanted: WantedPanel) => showWanted(wanted))
@@ -247,9 +284,9 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   })
 
   const wantedPath = useAtomValue(pathWantedAtom)
-  const onWantedPath = useEffectEvent((path: string) => {
+  const onWantedPath = useEffectEvent(({ path, beside = null, opening }: PathWanted) => {
     registry.set(pathWantedAtom, null)
-    openBeside(path, null)
+    openBeside(path, beside, opening)
   })
 
   useEffect(() => {
@@ -301,53 +338,55 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   return (
     <Here value={workspace}>
       <OpenBeside value={openBeside}>
-        <div className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x">
-          <TabStrip
-            connection={connection}
-            tabs={tabs}
-            kinds={kinds}
-            stripes={stripes}
-            sorting={sorting}
-            onChange={change}
-          />
-          {problem && <Problem text={problem} />}
-          {tabs.active === null ? (
-            <div ref={body} className="workspace-body">
-              {view === "lst" ? (
-                <ListView
-                  connection={connection}
-                  workspace={workspace}
-                  rects={arranged(panels, arrangement?.panels ?? [])}
-                  collapsed={new Set(arrangement?.collapsed ?? [])}
-                  onOpenTabs={openTabs}
-                />
-              ) : (
-                <Canvas
-                  connection={connection}
-                  workspace={workspace}
-                  workspaces={workspaces}
-                  tools={tools}
-                  focusing={focusing}
-                  newPanel={newPanel}
-                  onOpenTab={(panel) => change(opened(tabs, panel))}
-                />
-              )}
-              <div className="view-tools">
-                <ViewSwitch view={view} onView={shownAsChanged} />
-                <NewPanelButton
-                  open={choosing}
-                  entries={(at) => newPanel.entries(at, nextPlace())}
-                  onOpen={() => setChoosing(true)}
-                  onClose={() => setChoosing(false)}
-                />
+        <KeepPreview value={keepPanel}>
+          <div className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x">
+            <TabStrip
+              connection={connection}
+              tabs={tabs}
+              kinds={kinds}
+              stripes={stripes}
+              sorting={sorting}
+              onChange={change}
+            />
+            {problem && <Problem text={problem} />}
+            {tabs.active === null ? (
+              <div ref={body} className="workspace-body">
+                {view === "lst" ? (
+                  <ListView
+                    connection={connection}
+                    workspace={workspace}
+                    rects={arranged(panels, arrangement?.panels ?? [])}
+                    collapsed={new Set(arrangement?.collapsed ?? [])}
+                    onOpenTabs={openTabs}
+                  />
+                ) : (
+                  <Canvas
+                    connection={connection}
+                    workspace={workspace}
+                    workspaces={workspaces}
+                    tools={tools}
+                    focusing={focusing}
+                    newPanel={newPanel}
+                    onOpenTab={(panel) => change(opened(tabs, panel))}
+                  />
+                )}
+                <div className="view-tools">
+                  <ViewSwitch view={view} onView={shownAsChanged} />
+                  <NewPanelButton
+                    open={choosing}
+                    entries={(at) => newPanel.entries(at, nextPlace())}
+                    onOpen={() => setChoosing(true)}
+                    onClose={() => setChoosing(false)}
+                  />
+                </div>
+                {newPanel.overlay}
+                {view === "canvas" && <div ref={setTools} className="view-tools zoom-corner" />}
               </div>
-              {newPanel.overlay}
-              {view === "canvas" && <div ref={setTools} className="view-tools zoom-corner" />}
-            </div>
-          ) : (
-            <Tiles connection={connection} tabs={tabs} kinds={kinds} onChange={change} />
-          )}
-        </div>
+            ) : (
+              <Tiles connection={connection} tabs={tabs} kinds={kinds} onChange={change} />
+            )}
+          </div>
+        </KeepPreview>
       </OpenBeside>
     </Here>
   )

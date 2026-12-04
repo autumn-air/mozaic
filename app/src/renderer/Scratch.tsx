@@ -223,7 +223,7 @@ function NoteSheet({ connection, title }: { connection: Connection; title: strin
         `${kind.pkg}/${kind.value.save}`,
         JSON.stringify({ text: noted(text, new Date()) }),
       )
-      if (opening) openPath(String(saved))
+      if (opening) openPath({ path: String(saved) })
       setText("")
       setState(null)
     } catch (error) {

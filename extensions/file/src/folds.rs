@@ -8,8 +8,9 @@ use crate::TEXT;
 use crate::browse::{branch, inside};
 
 use crate::mozaic_file::{
-    ExplorerReply, FileOpened, FileReply, FileSaved, Fold, OpenedFile, PACKAGE, PanelReply,
-    PathReply, TitleReply, Upcasters, View, ViewChanged, v0_3_0,
+    ExplorerReply, FileKept, FileOpened, FilePreviewed, FileReply, FileSaved, Fold, OpenPath,
+    OpenedFile, PACKAGE, PanelReply, PathReply, PreviewingReply, TitleReply, Upcasters, View,
+    ViewChanged, v0_3_0, v0_4_0,
 };
 
 const NO_FOLDERS: &str = "No folders yet. Open a terminal in a repo, or add a folder.";
@@ -139,11 +140,25 @@ fn explorer(here: &Here) -> Vec<Block> {
 #[derive(Default, Serialize, Deserialize)]
 pub struct FilePanel {
     file: Option<OpenedFile>,
+    #[serde(default)]
+    previewing: bool,
 }
 
 impl Fold for FilePanel {
     fn file_opened(&mut self, event: Event<FileOpened>) -> Result<(), String> {
         self.file = Some(event.payload.file);
+        self.previewing = false;
+        Ok(())
+    }
+
+    fn file_previewed(&mut self, event: Event<FilePreviewed>) -> Result<(), String> {
+        self.file = Some(event.payload.file);
+        self.previewing = true;
+        Ok(())
+    }
+
+    fn file_kept(&mut self, _event: Event<FileKept>) -> Result<(), String> {
+        self.previewing = false;
         Ok(())
     }
 
@@ -178,6 +193,10 @@ impl Fold for FilePanel {
         self.file.as_ref().map(|file| file.path.clone())
     }
 
+    fn previewing(&self) -> PreviewingReply {
+        self.previewing
+    }
+
     fn panel(&self) -> PanelReply {
         self.file
             .iter()
@@ -191,6 +210,17 @@ impl Fold for FilePanel {
 }
 
 impl Upcasters for FilePanel {
+    fn open_path_0_4_0(old: v0_4_0::OpenPath) -> OpenPath {
+        OpenPath {
+            path: old.path,
+            view: old.view.map(|view| match view {
+                v0_4_0::View::Read => View::Read,
+                v0_4_0::View::Edit => View::Edit,
+            }),
+            preview: None,
+        }
+    }
+
     fn file_opened_0_3_0(old: v0_3_0::FileOpened) -> FileOpened {
         let view = match old.view {
             v0_3_0::View::Read => View::Read,
@@ -318,6 +348,36 @@ mod tests {
             folded.file(),
             json!({"path": "/tmp/plan.md", "view": "edit"})
         );
+    }
+
+    #[test]
+    fn a_previewed_file_is_a_preview_until_it_is_kept_or_another_file_is_opened() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("previewing", json!({})), json!(false));
+        let previewed = |path: &str| json!({"file": {"path": path, "view": "read"}});
+        folded
+            .try_fold("file-previewed", previewed("/tmp/a.md"))
+            .unwrap();
+        assert_eq!(folded.ask("previewing", json!({})), json!(true));
+        assert_eq!(folded.ask("path", json!({})), "/tmp/a.md");
+        folded
+            .try_fold("file-previewed", previewed("/tmp/b.md"))
+            .unwrap();
+        assert_eq!(folded.ask("previewing", json!({})), json!(true));
+        assert_eq!(folded.ask("path", json!({})), "/tmp/b.md");
+        folded
+            .try_fold("file-kept", json!({"path": "/tmp/b.md"}))
+            .unwrap();
+        assert_eq!(folded.ask("previewing", json!({})), json!(false));
+        assert_eq!(folded.ask("path", json!({})), "/tmp/b.md");
+        folded
+            .try_fold("file-previewed", previewed("/tmp/c.md"))
+            .unwrap();
+        folded
+            .try_fold("file-opened", previewed("/tmp/d.md"))
+            .unwrap();
+        assert_eq!(folded.ask("previewing", json!({})), json!(false));
+        assert_eq!(folded.ask("path", json!({})), "/tmp/d.md");
     }
 
     #[test]

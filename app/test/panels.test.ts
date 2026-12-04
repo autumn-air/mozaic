@@ -57,7 +57,9 @@ const offered = (kind: string, more: Record<string, string> = {}) =>
 
 const WEB = offered("mozaic:web", { open: "open" })[1]
 
-const placing = (connection: Connection): Placing => ({
+const FILE = offered("mozaic:file", { open: "open-path", key: "path", preview: "previewing", keep: "keep" })[1]
+
+const placing = (connection: Connection, previewing: readonly string[] = []): Placing => ({
   laying: { connection, layout: { pkg: "mozaic:canvas", value: layout } },
   offered: new Map([offered("mozaic:terminal", { folder: "folder" }), offered("mozaic:web", { open: "open" })]),
   keys: new Map(),
@@ -66,6 +68,7 @@ const placing = (connection: Connection): Placing => ({
   spreads: new Map(),
   now: () => 0,
   titleOf: (panel) => panel,
+  previewing: new Set(previewing),
 })
 
 const forms: Workspace = {
@@ -240,5 +243,73 @@ describe("a panel Claude opens beside a terminal", () => {
     await placeWanted(placing(connection), into(forms, NO_TABS), WEB, { ...claude, claude: false })
     const types = asked.map(({ typ }) => typ)
     for (const typ of [MAKE_GROUP, JOIN_GROUP, NOTE_OPENED]) expect(types).not.toContain(typ)
+  })
+})
+
+describe("a file opened as a preview", () => {
+  const showing = (...files: readonly string[]): Workspace => ({
+    ...forms,
+    panels: [...forms.panels, ...files.map((panel) => ({ panel, kind: "mozaic:file" }))],
+  })
+  const preview = (path: string): WantedPanel => ({
+    kind: "mozaic:file",
+    args: JSON.stringify({ path, preview: true }),
+    key: path,
+    beside: "terminal:2",
+    line: null,
+    second: false,
+    claude: false,
+  })
+  const kept = (path: string): WantedPanel => ({ ...preview(path), args: JSON.stringify({ path }) })
+
+  it("takes the panel that is already the preview instead of making another", async () => {
+    const { connection, asked } = daemon()
+    const panel = await placeWanted(
+      placing(connection, ["file:1"]),
+      into(showing("file:1"), NO_TABS),
+      FILE,
+      preview("/repo/b.rs"),
+    )
+    expect(panel).toBe("file:1")
+    expect(asked).toEqual([
+      { strm: "file:1", typ: "mozaic:file/open-path", payload: { path: "/repo/b.rs", preview: true } },
+    ])
+  })
+
+  it("makes a panel of its own when there is no preview, and asks it to open as one", async () => {
+    const { connection, asked } = daemon()
+    const panel = await placeWanted(placing(connection), into(showing("file:1"), NO_TABS), FILE, preview("/repo/b.rs"))
+    expect(panel).not.toBe("file:1")
+    expect(asked[0]).toEqual({
+      strm: panel,
+      typ: "mozaic:file/open-path",
+      payload: { path: "/repo/b.rs", preview: true },
+    })
+  })
+
+  it("leaves a panel showing the file alone, and keeps it when the file is opened for keeps", async () => {
+    const { connection, asked } = daemon()
+    const together = { ...placing(connection, ["file:1"]), keys: new Map([["file:1", "/repo/a.rs"]]) }
+    const workspace = into(showing("file:1"), NO_TABS)
+    expect(await placeWanted(together, workspace, FILE, preview("/repo/a.rs"))).toBe("file:1")
+    expect(asked).toEqual([])
+    expect(await placeWanted(together, workspace, FILE, kept("/repo/a.rs"))).toBe("file:1")
+    expect(asked).toEqual([{ strm: "file:1", typ: "mozaic:file/keep", payload: {} }])
+  })
+
+  it("never replaces a kept panel: another file opens in a panel of its own", async () => {
+    const { connection, asked } = daemon()
+    const panel = await placeWanted(placing(connection), into(showing("file:1"), NO_TABS), FILE, preview("/repo/c.rs"))
+    expect(panel).not.toBe("file:1")
+    expect(asked.map(({ strm }) => strm)).not.toContain("file:1")
+  })
+
+  it("is left as an ordinary open for a kind with no preview", async () => {
+    const { connection, asked } = daemon()
+    const panel = await placeWanted(placing(connection), into(forms, NO_TABS), WEB, {
+      ...page,
+      args: '{"url":"http://localhost:4201/","preview":true}',
+    })
+    expect(asked[0]?.strm).toBe(panel)
   })
 })
