@@ -85,10 +85,14 @@ new() {
   echo "cd $checkout"
 }
 
+committed() {
+  git -C "$main_repo" reflog show --format=%gs "refs/heads/$1" 2> /dev/null | grep -Eq '^(commit|rebase|merge|cherry-pick|am)'
+}
+
 merged() {
   branch=$(git -C "$checkout" rev-parse --abbrev-ref HEAD 2> /dev/null) || return 1
   [ "$branch" != HEAD ] && [ "$branch" != main ] || return 1
-  git -C "$main_repo" merge-base --is-ancestor "$branch" main
+  committed "$branch" && git -C "$main_repo" merge-base --is-ancestor "$branch" main
 }
 
 take_lock() {

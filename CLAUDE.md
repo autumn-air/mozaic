@@ -33,7 +33,7 @@ scripts/worktree new <slug> [branch]
 
 It adds `/tmp/mozaic-wt-<slug>` on the branch (named for the slug unless given), links `target/extensions`, `target/fixtures`, and `target/debug/mozaic*`, runs `bun install --frozen-lockfile --ignore-scripts`, and prints the exports to use and the `cd`. If a warm base exists it clones it into the new `CARGO_TARGET_DIR` and `MOZAIC_BUILT` (copy-on-write, stamps included), so the first build redoes only what differs. The exports include `MOZAIC_BUILD_PROFILE=quick`, which makes `scripts/build-wasm` and `scripts/test-changed` build without link-time optimization; `scripts/deploy`, `scripts/package`, and `scripts/test-rust` stay release.
 
-When you are finished, run `scripts/worktree done <slug>`. It removes that slug's two build folders (never leave them behind), or, if the branch is already merged into `main`, keeps them as the one warm base for the next worktree in place of the old one. Remove the checkout itself with `git worktree remove`.
+When you are finished, run `scripts/worktree done <slug>`. It removes that slug's two build folders (never leave them behind), or, if the branch has commits of its own and is already merged into `main`, keeps them as the one warm base for the next worktree in place of the old one. A branch that never committed is not merged, even though its tip is in `main`. Remove the checkout itself with `git worktree remove`.
 
 - Host and daemon tests read the worktree's own `target/extensions`, `target/fixtures`, and `target/debug/mozaic*`, so those links are needed. Never share a target folder between worktrees.
 - `--ignore-scripts` because the worktree shares git hooks with the main checkout. Every commit goes through lefthook; don't skip it.
