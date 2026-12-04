@@ -1,0 +1,11 @@
+not-tools = ["bookmark"]
+
+[[stream-menu]]
+source = "mozaic:terminal"
+request = "bookmark-menu"
+
+[[section]]
+id = "bookmarks"
+title = "Bookmarks"
+icon = "puzzle"
+query = "section"

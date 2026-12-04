@@ -1,0 +1,26 @@
+const { chromium } = require(process.argv[2]);
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await b.newPage({ viewport: { width: 1400, height: 1300 } });
+  p.on('pageerror', e => errs.push(e.message));
+  const step = async (l, fn) => { try { await fn(); await p.waitForTimeout(150); } catch (e) { errs.push(l + ': ' + e.message.split('\n')[0]); } };
+  const t = (k, v) => console.log(k, v);
+  await p.goto('file://' + process.argv[3] + '#at'); await p.waitForTimeout(300);
+  t('header buttons c3', await p.$$eval('[data-blk="c3"] > header .btn', es => es.map(e => e.textContent.trim())));
+  await step('kebab', async () => { await p.hover('[data-blk="c3"]'); await p.click('[data-blk="c3"] .kebab'); });
+  t('menu', await p.$$eval('.ctx-menu > button', es => es.map(e => e.textContent.trim())));
+  await step('pin via menu', () => p.click('.ctx-menu button:has-text("Pin")'));
+  t('pinned', await p.evaluate(() => S.at.pinned));
+  await step('rclick block', () => p.click('[data-blk="c3"] .fail-row', { button: 'right' }));
+  t('rclick menu', await p.$$eval('.ctx-menu > button', es => es.map(e => e.textContent.trim())));
+  await step('thread', () => p.click('.ctx-menu button:has-text("+ Thread")'));
+  t('thread on', await p.evaluate(() => S.at.threadOn.c3));
+  await step('pipe', async () => { await p.click('[data-blk="c3"] .fail-row', { button: 'right' }); await p.click('.ctx-menu button:has-text("Pipe to Claude")'); });
+  t('piped msg', await p.$$eval('.msg.to-claude', es => es.map(e => e.textContent)));
+  await step('apply fix', () => p.click('[data-action="at-apply"], .opt:has-text("Apply and re-run")'));
+  await step('rerun menu', async () => { await p.click('.atb.rerun header code', { button: 'right' }); });
+  t('rerun menu', await p.$$eval('.ctx-menu > button', es => es.map(e => e.textContent.trim())));
+  await step('diff', () => p.click('.ctx-menu button:has-text("Diff vs last run")'));
+  t('diff open', await p.evaluate(() => S.at.diffOpen));
+  console.log(errs.join('\n') || 'NO_ERRORS'); await b.close();
+})();

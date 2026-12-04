@@ -1,0 +1,41 @@
+[[tool]]
+function = "url"
+
+[[tool]]
+function = "name"
+
+[[tool]]
+function = "show"
+
+[[panel]]
+title = "Web page"
+label = "Open a web page…"
+icon = "globe"
+query = "panel"
+name = "name"
+key = "url"
+open = "open"
+
+[panel.ask]
+field = "url"
+placeholder = "A page to open, like localhost:4201"
+
+[settings]
+opens-outside = "new-windows"
+page-context = "title-and-url"
+
+[[feature]]
+id = "web-panels"
+date = "2026-11-22"
+title = "Web pages in panels"
+how = "Click a server's chip on a terminal's prompt line and choose Open … in Mozaic, or ⌘P → Open a web page…. The page keeps its sign-ins apart from Mozaic, and links that open a new window go to your browser; Settings → Web can send other sites there too."
+
+[[feature]]
+id = "page-context"
+date = "2026-11-30"
+title = "Right-click a web page"
+how = "Right-click a web page in a panel: with text selected you get Cut, Copy, Paste, and Select All, and with nothing selected Back, Forward, Reload, and Copy link on a link, then Agent ▸ for what the page shows. Settings → Web pages → Page context says what a page gives with nothing selected: its title and address, or the text it shows."
+
+[[settings-tab]]
+title = "Web pages"
+order = 80

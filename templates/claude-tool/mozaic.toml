@@ -1,0 +1,13 @@
+[[tool]]
+function = "jot"
+stream = "me:jot"
+
+[[tool]]
+function = "notes"
+stream = "me:jot"
+
+[[section]]
+id = "jot"
+title = "Jot"
+icon = "puzzle"
+query = "section"

@@ -1,0 +1,127 @@
+.tok-keyword {
+  color: var(--syntax-keyword);
+}
+
+.tok-self {
+  color: var(--syntax-self);
+  font-style: italic;
+}
+
+.tok-type {
+  color: var(--syntax-type);
+}
+
+.tok-namespace {
+  color: var(--syntax-namespace);
+  font-style: italic;
+}
+
+.tok-function {
+  color: var(--syntax-function);
+}
+
+.tok-macro {
+  color: var(--syntax-macro);
+}
+
+.tok-property {
+  color: var(--syntax-property);
+}
+
+.tok-attribute {
+  color: var(--syntax-attribute);
+  font-style: italic;
+}
+
+.tok-parameter {
+  color: var(--syntax-parameter);
+  font-style: italic;
+}
+
+.tok-definition,
+.tok-variable {
+  color: var(--syntax-variable);
+}
+
+.tok-builtin {
+  color: var(--syntax-builtin);
+}
+
+.tok-string {
+  color: var(--syntax-string);
+}
+
+.tok-escape {
+  color: var(--syntax-escape);
+}
+
+.tok-number,
+.tok-changed {
+  color: var(--syntax-number);
+}
+
+.tok-constant {
+  color: var(--syntax-constant);
+}
+
+.tok-comment {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+
+.tok-operator {
+  color: var(--syntax-operator);
+}
+
+.tok-punctuation,
+.tok-mark {
+  color: var(--syntax-punctuation);
+}
+
+.tok-meta {
+  color: var(--syntax-meta);
+}
+
+.tok-tag {
+  color: var(--syntax-tag);
+}
+
+.tok-heading {
+  color: var(--syntax-heading);
+  font-weight: 700;
+}
+
+.tok-link {
+  color: var(--syntax-link);
+  text-decoration: underline;
+}
+
+.tok-emphasis {
+  font-style: italic;
+}
+
+.tok-strong {
+  font-weight: 700;
+}
+
+.tok-code {
+  color: var(--syntax-code);
+}
+
+.tok-quote,
+.tok-output {
+  color: var(--muted);
+}
+
+.tok-inserted {
+  color: var(--syntax-inserted);
+}
+
+.tok-deleted {
+  color: var(--syntax-deleted);
+}
+
+.tok-prompt {
+  color: var(--syntax-punctuation);
+  user-select: none;
+}

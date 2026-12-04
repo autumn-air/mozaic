@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+export MOZAIC_BUILT="${MOZAIC_BUILT:-$PWD/target/e2e}"
+bun scripts/sweep.ts
+cargo build -q -p mozaicd --bins
+scripts/build-wasm
+scripts/fetch-agent
+(cd app && bun scripts/build.ts && bun x playwright test "$@")
+
+export MOZAIC_PROPERTY_RUNS="${MOZAIC_PROPERTY_RUNS:-10000}"
+bun x vitest run packages/wit-json
+scripts/wit-json-contract
+cargo nextest run -p mozaic-fold-test -p mozaic-witgen --run-ignored all --cargo-quiet --status-level fail

@@ -1,0 +1,16 @@
+[package]
+name = "mozaic-content"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+mozaic-reply.workspace = true
+rusqlite = { workspace = true, features = ["blob"] }
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

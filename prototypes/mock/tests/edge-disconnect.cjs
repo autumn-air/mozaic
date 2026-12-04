@@ -1,0 +1,21 @@
+const { chromium } = require(process.argv[2]);
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await b.newPage({ viewport: { width: 1400, height: 1000 } });
+  p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + process.argv[3] + '#layout'); await p.waitForTimeout(300);
+  await p.evaluate(() => { S.ws.view = 'home'; S.ws.homeLayout = 'pool'; S.ws.poolView = 'graph'; render(); });
+  const pt = f => p.evaluate(f => { const l = document.querySelector('.edge .hit'), m = l.getScreenCTM(); const x = +l.getAttribute('x1') + (l.getAttribute('x2') - l.getAttribute('x1')) * f, y = +l.getAttribute('y1') + (l.getAttribute('y2') - l.getAttribute('y1')) * f; return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; }, f);
+  const links = () => p.evaluate(() => FLOWS.map(f => f.panels.length).join(','));
+  const before = await links();
+  const [x, y] = await pt(0.3);
+  console.log('target at 0.3', await p.evaluate(([x, y]) => document.elementFromPoint(x, y).getAttribute('class'), [x, y]));
+  await p.mouse.click(x, y); await p.waitForTimeout(150);
+  console.log('plain click on line keeps links', (await links()) === before);
+  await p.mouse.click(x, y, { button: 'right' }); await p.waitForTimeout(150);
+  console.log('edge menu', await p.$$eval('.ctx-menu > button', es => es.map(e => e.textContent)));
+  await p.click('.ctx-menu button:has-text("Disconnect")').catch(e => errs.push(e.message.split('\n')[0]));
+  await p.waitForTimeout(150);
+  console.log('disconnected', (await links()) !== before);
+  console.log(errs.join('\n') || 'NO_ERRORS'); await b.close();
+})();

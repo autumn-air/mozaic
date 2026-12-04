@@ -1,0 +1,73 @@
+/// Follows each terminal's git repo: its branch, how far ahead or behind it is, how many files changed, and switching branches.
+package mozaic:git@0.1.0;
+
+interface types {
+  /// A terminal's repo as it stands: where it is, the branch, how far it is from its upstream, and how many files changed.
+  record repo {
+    root: string,
+    branch: string,
+    ahead: u32,
+    behind: u32,
+    changed: u32,
+  }
+
+  record branch {
+    name: string,
+    current: bool,
+  }
+}
+
+interface facts {
+  use types.{repo};
+
+  /// A terminal's repo was looked at and found different from before: its state in `repo`, or nothing when the folder isn't in a repository.
+  record repo-seen {
+    repo: option<repo>,
+  }
+
+  /// The branch a terminal's repo treats as its default, found from its remote's HEAD, or nothing when it names none: the prompt line shows the branch only when the terminal is off it or has changes.
+  record default-branch-seen {
+    name: option<string>,
+  }
+
+  /// A terminal's repo switched branches, by git switch, a checkout, or Mozaic's branch menu.
+  record branch-changed {
+    root: string,
+    previous: string,
+    current: string,
+  }
+}
+
+interface requests {
+  use types.{branch};
+  use mozaic:ui/item@0.1.0.{entry};
+
+  /// The branches of the terminal's repo, with the current one marked.
+  branches: func() -> result<list<branch>, string>;
+  /// Switch the terminal's repo to a branch, or make a new one from the current branch when create is true.
+  switch-branch: func(name: string, create: bool) -> result<_, string>;
+  /// The branch item's menu: each branch to switch to, with the current one marked, then a new branch.
+  branch-menu: func() -> result<list<entry>, string>;
+}
+
+interface folds {
+  use facts.{repo-seen, default-branch-seen};
+}
+
+interface reacts {
+  use mozaic:terminal/facts@0.6.0.{session-started, cwd-changed, block-finished};
+}
+
+interface queries {
+  use types.{repo};
+  use mozaic:ui/item@0.1.0.{item};
+
+  /// The git repository a terminal's folder is in: its root, branch, how far ahead or behind its upstream, and how many files changed. Nothing when the folder isn't in a repository.
+  current-repo: func() -> option<repo>;
+  /// The terminal's branch as an item for the prompt line, with how far it is from its upstream and how many files changed. It stays out of the row, and only lists in the terminal's menu, while the branch is the default and nothing changed.
+  current-branch: func() -> option<item>;
+}
+
+world uses {
+  import mozaic:terminal/queries@0.6.0;
+}

@@ -1,0 +1,12 @@
+[package]
+name = "fold"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+wit-bindgen = "0.63.0"
+
+[lib]
+crate-type = ["cdylib"]

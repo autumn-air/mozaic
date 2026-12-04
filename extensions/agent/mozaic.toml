@@ -1,0 +1,294 @@
+not-tools = [
+  "answer-ask",
+  "answer-question",
+  "ask-about",
+  "ask-about-command",
+  "asked-question",
+  "attached-excerpts",
+  "cancel",
+  "cancel-carry-on",
+  "carry-on-now",
+  "carrying-on",
+  "change-answer",
+  "claude-state",
+  "clear-opened",
+  "commands-running",
+  "current-provider",
+  "latest-said",
+  "link-terminal",
+  "note-opened",
+  "plan",
+  "provider-statuses",
+  "providers",
+  "queued-prompts",
+  "resume-wanted",
+  "run-steps",
+  "running",
+  "said-at",
+  "session-options",
+  "set-option",
+  "start-fresh",
+  "subagent-text",
+  "subagents",
+  "tool-lines",
+  "tool-text",
+  "usage-limits",
+]
+
+[[tool]]
+function = "current-session"
+
+[[tool]]
+function = "last-turns"
+
+[[tool]]
+function = "prompts"
+
+[[tool]]
+function = "prompt"
+
+[[input-mode]]
+prefix = "@"
+title = "Claude"
+placeholder = "Ask Claude · ⌫ for the shell"
+request = "prompt"
+opened = "agent-wanted"
+history = "prompts"
+bar = "session-bar"
+attached = "attached"
+attach = "attach"
+detach = "detach"
+
+[[selection-action]]
+label = "Copy as context"
+icon = "copy"
+description = "Its source and text, to paste into Claude"
+request = "copy-as-context"
+group = "Agent"
+copies = true
+bare = true
+
+[[selection-action]]
+label = "Prompt…"
+icon = "explain"
+description = "Ask {target} about this"
+request = "tell-claude"
+asks = "Ask Claude about this"
+target = "claude-target"
+whole-file = "@"
+group = "Agent"
+bare = true
+
+[[selection-action]]
+label = "Add as context"
+icon = "add"
+description = "Attach it to {target}"
+request = "add-to-prompt"
+target = "claude-target"
+group = "Agent"
+bare = true
+
+[[stream-source]]
+query = "items"
+one = "Claude turn"
+many = "Claude turns"
+busy = "busy"
+
+[[panel-state]]
+query = "claude-state"
+kinds = ["mozaic:terminal"]
+
+[[stream-menu]]
+source = "mozaic:terminal"
+request = "command-menu"
+
+[[swept-content]]
+kind = "command-output"
+
+[settings]
+provider = ""
+when-shell-moves = "note"
+tool-calls = "last"
+expand-edits = false
+explain-tools = true
+tool-files = true
+quick-question = "What does this mean?"
+announce-after = 30
+mozaic-tools = true
+quiet-reads = false
+inside-containers = true
+tell-when-commands-finish = true
+no-activity-after = 180
+opened-notice = "line"
+carry-on-a-cut-off-turn = true
+
+[settings.usage-warnings]
+warn-at = 75
+warn-again-at = 90
+inbox = true
+
+[[command]]
+id = "ask-again"
+label = "Ask Claude again"
+group = "Prompts"
+choices = "recent-prompts"
+front = "mozaic:terminal"
+inline = true
+
+[[setting-choices]]
+setting = "provider"
+request = "provider-choices"
+empty = "Checked the first time you type @ in a terminal"
+
+[[rail-action]]
+id = "explain"
+title = "Claude explains its tool calls in plain words"
+icon = "explain"
+rail = "top"
+toggles = "explain-tools"
+
+[[section]]
+id = "usage"
+title = "Claude usage"
+icon = "claude"
+query = "claude-usage"
+status = "usage-status"
+opens = "popover"
+rail = "top"
+
+[[scratch]]
+id = "ask"
+name = "Ask Claude"
+hint = "A quick question without opening an agent panel."
+panel = "mozaic:terminal"
+mode = "@"
+
+[[feature]]
+id = "restart-carry-on"
+date = "2026-12-03"
+title = "Claude carries on after a restart"
+how = "When agent is rebuilt or reloaded, crashes, or Mozaic restarts while Claude is working, the terminal marks where with an amber line, Claude restarted: agent was reloaded, and says the turn was cut off. After five seconds Mozaic asks Claude to carry on, telling it why, when, and what didn't finish, including any subagents that stopped; Send now goes at once and Cancel leaves Continue on the turn. If Claude's conversation or its adapter can't come back, a red line and a banner offer Continue and Start fresh. It asks instead of carrying on after a second restart, or when Mozaic was closed for more than ten minutes, and prompts you queued wait their turn after it. Settings → Claude → Carry on a cut-off turn turns the automatic part off."
+settings = "carry on a cut-off turn"
+
+[[feature]]
+id = "opened-panels"
+date = "2026-12-03"
+title = "Panels Claude opens stay out of your way"
+how = "Ask @ to show you a page or a file: it opens beside the terminal in the terminal's group, on a clear spot, and doesn't take over your tab. The turn says syntax.html opened beside this terminal under the call that opened it, and clicking it shows the panel; ask for several and it says 3 web pages opened, with a list, Show all, and Show in canvas. The notice stays until your next prompt. Settings → Claude → Opened notice floats it as a chip above the prompt instead."
+settings = "opened notice"
+
+[[feature]]
+id = "progress-line"
+date = "2026-12-02"
+title = "Progress you can always see"
+how = "Ask @ for something long: a line stays pinned above the prompt saying Working, Waiting on you, Idle, or Stopped, how long the turn has run, what Claude is doing right now, and how long since it last said anything, however far its output scrolls. After three minutes of nothing it turns amber and says No activity for 3m; Settings → Claude → No activity after changes that, and 0 turns it off. When Claude keeps a to-do list the line says Step 3 of 7: Run the tests, and clicking it shows the whole list. Each terminal also gets a dot on its title bar and tab, a pulsing dot while Claude works, amber while it waits on you, a ring when it's idle, and a red square when it stopped; point at it for the same words."
+
+[[feature]]
+id = "running-chip"
+date = "2026-12-02"
+title = "What Claude has running, on the session bar"
+how = "Ask @ to start a subagent in the background, or to run a build in one of your terminals: the session bar shows a chip like ●●✓ 2 running beside the context meter, with a mark for each thing. Click it for the list: each subagent with the tool it called last, how many it has called, and how long it has run, and each command Claude ran in a terminal, each with Stop while it runs; Stop on a command asks first, then presses ⌃C in its terminal. What finished stays, marked ✓, ✕, or stopped, until the turn it started in ends, and the chip goes once nothing is left."
+
+[[feature]]
+id = "condensed-claude-bar"
+date = "2026-12-03"
+title = "Claude's controls in one button"
+how = "A terminal's Claude controls take less room. While Claude works or waits, one row above the prompt says what it's doing, with the plan step, what's running, and Stop at its end; when it's idle there's no row. Mode, model, effort, context, and cost are one button at the right of the prompt line, Accept edits · Opus 5.5: its menu has the mode, the model and effort as submenus, and the context and cost. The context shows as a pie with how much is left once it's half full, the cost is always there, and your Claude usage on the top rail shows its percent only from 75%."
+
+[[feature]]
+id = "change-answers"
+date = "2026-12-02"
+title = "Change your answers to Claude's questions"
+how = "Ask @ to ask you two questions at once and answer the first: ‹ goes back to it with your answer picked, and nothing reaches Claude until you've answered the last. Once Claude has your answers, Change… on a row of the answered card opens that question again; pick another answer and Claude is told what changed, in the turn it's working on or as your next prompt, and the card shows the old answer struck through. Dismissing a question in the Inbox now only clears it there; Skip skips it."
+
+[[feature]]
+id = "usage-limits"
+date = "2026-12-02"
+title = "Your Claude usage on the top rail"
+how = "After any reply from @, the Claude usage button on the top rail shows how much of your 5-hour limit is used, amber past 75% and red past 90% or once it's reached; hovering it reads out every limit and when each resets, and clicking it shows when and where Mozaic last heard. Passing 75%, passing 90%, and reaching a limit each put a line in the Inbox and notify you, and a turn the limit stops ends saying which limit and when it resets. Settings → Claude → Usage warnings sets where it warns."
+settings = "usage warnings"
+
+[[feature]]
+id = "run-lines"
+date = "2026-12-02"
+title = "One line for each run of tool calls"
+how = "Ask @ something that reads and changes several files: each run of tool calls between Claude's messages shows as one line saying what it did, like ▸ Read 4 files · ran 2 commands · edited 1 file. Click it for its calls, shown as before. What waits on you, and the call running now, show under the line, so a long turn stays short. Settings → Agent → Tool calls set to all opens every run."
+settings = "tool calls"
+
+[[feature]]
+id = "subagent-rows"
+date = "2026-12-02"
+title = "Each subagent a row of its own"
+how = "Ask @ to start two subagents at once, one in the background: Claude's turn shows a row for each with its title and role, going from working to ✓, with the tool it called last, how many it has called, and how long it has run. Open a row for what it was asked, what it replied, and its tool calls, which no longer fill the turn. In Manual mode a subagent's command waits with Allow and Reject on its row and in the Inbox, and ⌘. stops the turn and its subagents."
+
+[[feature]]
+id = "commands-finish"
+date = "2026-12-01"
+title = "Claude hears when its commands finish"
+how = "Ask @ to run a build in one of your terminals: when the command Claude started finishes, Claude is told how it ended and how long it took, in the turn it's working on or in a new one, so it can report back without being asked. Settings → Agent → Tell when commands finish turns it off."
+settings = "tell when commands finish"
+
+[[feature]]
+id = "claude-questions"
+date = "2026-11-30"
+title = "Claude's questions, in the Inbox and the terminal"
+how = "Ask @ to make a plan and to ask you anything it should know first: each question waits in the Inbox with a button for each answer, and in the terminal as a card with what each answer means, checkboxes when you can pick several, and Other for your own. Questions asked together show one at a time: ‹ and › go between them, and answering one moves to the next still waiting. Claude goes on once every question is answered or skipped, and they fold into one card with your answer to each, the question behind ▸ Question."
+
+[[feature]]
+id = "agent-menu"
+date = "2026-11-30"
+title = "Agent ▸ on what you right-click"
+how = "Right-click selected text, a command or one of Claude's replies, a web page, a row in Files, or a panel's title bar, and open Agent ▸: it names what you right-clicked and says what each item does. Copy as context copies where it's from and what it says, which attaches when you paste it into Claude's field; Prompt… opens a box under it showing what goes with your question, where ↩ sends and ⇧↩ starts a new line, and sent while Claude is working it goes into that turn; and Add as context attaches it to Claude's field. → opens the submenu and ⇧F10 opens the menu from the keyboard."
+
+[[feature]]
+id = "provider-status"
+date = "2026-11-23"
+title = "Settings says whether Claude is ready"
+how = "Settings → Agent → Provider names each provider with how it last said it was, like Claude · ready, or why it's unavailable, so you know before you ask."
+
+[[feature]]
+id = "claude-in-docker"
+date = "2026-11-13"
+title = "Claude inside the container"
+how = "In a terminal running in Docker, run claude once and sign in, then ask @ anything: Claude runs inside the container, so its commands run there too. One sign-in covers every Mozaic container. Settings → Agent → Inside containers turns it off."
+
+[[feature]]
+id = "claude-mode"
+date = "2026-11-09"
+title = "Claude in the terminal"
+how = "Type @ at an empty prompt to ask Claude; ⌘. stops a turn, and the session bar sets mode, model, and effort."
+
+[[feature]]
+id = "pipe-to-claude"
+date = "2026-11-09"
+title = "Pipe output to Claude"
+how = "Run a command with | @ and a question, like ls | @ what's biggest here?"
+
+[[preset]]
+id = "quiet"
+name = "Quiet"
+description = "Each run of tool calls as one line, edits closed, and only turns over five minutes announced."
+
+[preset.settings]
+tool-calls = "last"
+expand-edits = false
+explain-tools = false
+announce-after = 300
+
+[[preset]]
+id = "everything"
+name = "Show everything"
+description = "Every run of tool calls open, each call titled in plain words, and every edit's diff open."
+
+[preset.settings]
+tool-calls = "all"
+expand-edits = true
+explain-tools = true
+
+[[settings-tab]]
+title = "Claude"
+order = 30
+
+[[setting-also]]
+setting = "announce-after"
+on = "mozaic:attention"

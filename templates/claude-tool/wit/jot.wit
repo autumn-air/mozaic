@@ -1,0 +1,27 @@
+/// Notes Claude jots down while it works and reads back later, through two tools it can call, with an app that shows them. An example Claude tool.
+package me:jot@0.1.0;
+
+interface facts {
+  /// A note was jotted down.
+  record noted {
+    text: string,
+  }
+}
+
+interface folds {
+  use facts.{noted};
+}
+
+interface requests {
+  /// Jots down `text`, a short note worth keeping for later, such as a decision and why it was made.
+  jot: func(text: string) -> result<_, string>;
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// The notes jotted down so far, newest first.
+  notes: func() -> list<string>;
+  /// The Jot app: the notes, newest first.
+  section: func() -> list<block>;
+}

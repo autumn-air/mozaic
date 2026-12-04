@@ -1,0 +1,150 @@
+use std::path::Path;
+
+use wit_parser::{PackageName, TypeDefKind, TypeId, TypeOwner};
+
+use crate::depends::{self, package_of};
+use crate::{Catalog, Validator, WitPackage, events, history, parse_text, wit_files};
+
+const SMALLEST_RECORD: usize = 2;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Repeated {
+    pub fact: String,
+    pub record: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct StalePin {
+    pub wanted: String,
+    pub installed: String,
+}
+
+pub fn undocumented(wit: &WitPackage) -> anyhow::Result<Vec<String>> {
+    let catalog = Catalog::new(&wit.resolve, wit.package)?;
+    let own = format!("{}/", package_of(wit.name()));
+    let package = catalog
+        .description()
+        .is_none()
+        .then(|| package_of(wit.name()));
+    let items = catalog
+        .entries()
+        .keys()
+        .filter(|type_name| type_name.starts_with(&own) && catalog.doc(type_name).is_none())
+        .cloned();
+    Ok(package.into_iter().chain(items).collect())
+}
+
+pub fn repeated_records(wit: &WitPackage) -> anyhow::Result<Vec<Repeated>> {
+    let resolve = &wit.resolve;
+    let events = events::read(resolve, wit.package)?;
+    let facts: Vec<TypeId> = events.facts.iter().map(|(_, id)| *id).collect();
+    let records: Vec<TypeId> = resolve
+        .types
+        .iter()
+        .filter(|(id, def)| {
+            matches!(def.owner, TypeOwner::Interface(owner) if resolve.interfaces[owner].package == Some(wit.package))
+                && matches!(&def.kind, TypeDefKind::Record(record) if record.fields.len() >= SMALLEST_RECORD)
+                && !facts.contains(id)
+                && events.settings != Some(*id)
+        })
+        .map(|(id, _)| id)
+        .collect();
+    let mut found = Vec::new();
+    for (name, fact) in &events.facts {
+        for record in &records {
+            if repeats(wit, *fact, *record)? {
+                found.push(Repeated {
+                    fact: events.type_name(name),
+                    record: resolve.types[*record].name.clone().unwrap_or_default(),
+                });
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn repeats(wit: &WitPackage, fact: TypeId, record: TypeId) -> anyhow::Result<bool> {
+    let resolve = &wit.resolve;
+    let (TypeDefKind::Record(fact), TypeDefKind::Record(record)) =
+        (&resolve.types[fact].kind, &resolve.types[record].kind)
+    else {
+        return Ok(false);
+    };
+    for wanted in &record.fields {
+        let Some(field) = fact.fields.iter().find(|field| field.name == wanted.name) else {
+            return Ok(false);
+        };
+        let same =
+            Validator::new(resolve, field.ty)?.same_encoding(&Validator::new(resolve, wanted.ty)?);
+        if !same {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+pub fn changed(old: &WitPackage, new: &WitPackage) -> anyhow::Result<Option<String>> {
+    let old = Catalog::new(&old.resolve, old.package)?;
+    let new = Catalog::new(&new.resolve, new.package)?;
+    Ok(old
+        .entries()
+        .iter()
+        .find(|(type_name, entry)| {
+            new.get(type_name)
+                .is_none_or(|now| !history::same_entry(entry, now))
+        })
+        .map(|(type_name, _)| type_name.clone()))
+}
+
+pub fn installed_packages(dirs: &[&Path]) -> anyhow::Result<Vec<String>> {
+    Ok(installed(dirs)?.iter().map(package_of).collect())
+}
+
+fn installed(dirs: &[&Path]) -> anyhow::Result<Vec<PackageName>> {
+    let mut have = Vec::new();
+    for dir in dirs {
+        for file in wit_files(dir)? {
+            let Ok(contents) = std::fs::read_to_string(&file) else {
+                continue;
+            };
+            if let Ok(group) = parse_text(&file, &contents) {
+                have.push(group.main.name);
+            }
+        }
+    }
+    Ok(have)
+}
+
+pub fn stale_pins(path: &Path, installed_in: &[&Path]) -> anyhow::Result<Vec<StalePin>> {
+    let text = std::fs::read_to_string(path)?;
+    let main = parse_text(path, &text)?;
+    let have = installed(installed_in)?;
+    let mut stale = Vec::new();
+    for wanted in main.main.foreign_deps.keys() {
+        let Some(version) = &wanted.version else {
+            continue;
+        };
+        let package = package_of(wanted);
+        let same: Vec<&PackageName> = have
+            .iter()
+            .filter(|installed| package_of(installed) == package)
+            .collect();
+        let fits = same.iter().any(|installed| {
+            installed
+                .version
+                .as_ref()
+                .is_some_and(|installed| depends::caret(version, installed))
+        });
+        let newest = same
+            .iter()
+            .filter_map(|installed| installed.version.as_ref())
+            .max();
+        if let (false, Some(newest)) = (fits, newest) {
+            stale.push(StalePin {
+                wanted: format!("{package}@{version}"),
+                installed: newest.to_string(),
+            });
+        }
+    }
+    Ok(stale)
+}

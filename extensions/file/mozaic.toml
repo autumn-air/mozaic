@@ -1,0 +1,135 @@
+not-tools = [
+  "append",
+  "file",
+  "image",
+  "list-folder",
+  "load",
+  "open",
+  "open-file",
+  "save",
+  "set-view",
+]
+
+[[swept-content]]
+kind = "file-text"
+
+[[swept-content]]
+kind = "image"
+
+[[tool]]
+function = "open-at"
+
+[[tool]]
+function = "show"
+
+[settings]
+new-panel = "always-new"
+opens-as = "read"
+wrap-lines = false
+line-numbers = true
+close-brackets = true
+notes = ""
+show-hidden = false
+left-out = [".git", ".DS_Store"]
+
+[[panel]]
+title = "File"
+label = "Open a file…"
+icon = "file"
+query = "panel"
+name = "title"
+key = "path"
+open = "open-path"
+close = "close-file"
+reuse = "new-panel"
+
+[panel.ask]
+field = "path"
+placeholder = "A file to open"
+pick = "file"
+
+[[viewer]]
+title = "Read"
+types = ["md", "markdown", "mdown", "mkd"]
+
+[[viewer]]
+title = "Table"
+types = ["csv", "tsv"]
+request = "table"
+
+[[feature]]
+id = "csv-table"
+date = "2026-11-19"
+title = "CSV files as a table"
+how = "Open a .csv or .tsv file: Table shows it with its first row as headings, and Edit shows the text."
+
+[[panel]]
+id = "explorer"
+title = "Files"
+icon = "folder"
+query = "explorer"
+follows-here = true
+dock = "left"
+replaces = "files"
+
+[[place]]
+id = "root"
+scope = "terminal"
+description = "After a folder's name at the top of Files, asked on a terminal working in that folder: something about it, such as its branch."
+
+[[feature]]
+id = "files-panel"
+date = "2026-12-02"
+title = "Files shows the workspace's folders"
+how = "Files is docked on the left: each workspace shows its own folders, starting with its first terminal's repo and its branch. Add a folder… adds another, ⋯ on a folder takes it out, the eye shows dotfiles, and dragging its rail button onto the canvas makes it a panel there."
+
+[[feature]]
+id = "files-current"
+date = "2026-12-02"
+title = "Files stays current"
+how = "Make, remove, or rename files in a terminal, or switch branches: Files shows it within half a second, keeping the folders you opened and the file you picked. Its foot says Watching for changes."
+
+[[scratch]]
+id = "note"
+name = "Note"
+hint = "Jot something down before you lose it."
+panel = "mozaic:file"
+mode = "note"
+save = "append-note"
+saves-to = "notes-path"
+
+[[feature]]
+id = "note-scratch"
+date = "2026-11-13"
+title = "Note scratch"
+how = "Press ⌘P, pick Note, type, and press ⌘⏎: it's added with the date to ~/Notes/Mozaic.md, and ⇧⌘⏎ also opens the file. Settings → File → Notes picks another file."
+
+[[feature]]
+id = "open-files"
+date = "2026-11-10"
+title = "Files from the terminal"
+how = "Run mozaic open README.md, or click a file path in one of Claude's answers, to open it beside the terminal."
+
+[[preset]]
+id = "read-first"
+name = "Read first"
+description = "Markdown and other files with a reading view open rendered, with long lines wrapped."
+
+[preset.settings]
+opens-as = "read"
+wrap-lines = true
+
+[[preset]]
+id = "edit-first"
+name = "Edit first"
+description = "Files open as source to edit, with line numbers and closing brackets typed for you."
+
+[preset.settings]
+opens-as = "edit"
+wrap-lines = false
+line-numbers = true
+close-brackets = true
+
+[[settings-tab]]
+title = "Files and notes"
+order = 50

@@ -1,0 +1,128 @@
+/// The shells behind terminals: the daemon answers these itself, opening, typing into, restarting, and ending the shell on a stream, and stopping one of its processes, and notes what the shell does, from what its prompt marks say (D158).
+package mozaic:pty@0.1.0;
+
+interface types {
+  use mozaic:common/types@0.1.0.{content-ref};
+
+  /// A run of text in one style, as the screen showed it.
+  record styled-run {
+    text: string,
+    fg: u32,
+    bg: u32,
+    flgs: u16,
+    cells: u16,
+  }
+
+  /// How a terminal's shell starts in place of your login shell, as a `[[launcher]]` answers.
+  record launch {
+    program: string,
+    args: list<string>,
+    env: list<tuple<string, string>>,
+    /// What the session calls the shell, such as `docker:app`.
+    shell: string,
+  }
+
+  /// Why a shell started.
+  enum start {
+    /// The stream's first.
+    started,
+    /// In place of one that ended, or after Mozaic restarted.
+    restarted,
+  }
+}
+
+interface facts {
+  use types.{content-ref, styled-run, start};
+
+  /// A shell started on the stream, in `cwd`.
+  record shell-started {
+    shell: string,
+    cwd: string,
+    start: start,
+  }
+
+  /// The stream's shell ended, with its exit code when it had one.
+  record shell-ended {
+    exit-code: option<s32>,
+  }
+
+  /// The shell's folder changed.
+  record folder-changed {
+    cwd: string,
+  }
+
+  /// A command started at the shell's prompt.
+  record command-started {
+    command: string,
+    cwd: string,
+    /// The command as the prompt colored it.
+    styled-command: option<list<styled-run>>,
+  }
+
+  /// The running command finished: its exit code when it had one, how long it ran, and its output, kept in pages.
+  record command-finished {
+    exit-code: option<s32>,
+    duration-ms: u64,
+    lines: u32,
+    /// Lines that didn't fit and weren't kept.
+    dropped: u32,
+    pages: list<content-ref>,
+  }
+
+  /// The screen was cleared, the shell starting afresh in `cwd`.
+  record cleared {
+    shell: string,
+    cwd: string,
+  }
+
+  /// A process in the shell started listening on a TCP port.
+  record listening-started {
+    pid: u32,
+    port: u16,
+    process: string,
+  }
+
+  /// A process in the shell stopped listening on a port, or ended.
+  record listening-stopped {
+    pid: u32,
+    port: u16,
+  }
+
+  /// You started typing an input mode's `prefix` at the prompt in `cwd`.
+  record input-wanted {
+    prefix: string,
+    cwd: string,
+  }
+
+  /// You typed `text` after an input mode's `prefix` at the prompt in `cwd` and pressed Return; the shell didn't run it.
+  record input-sent {
+    prefix: string,
+    text: string,
+    cwd: string,
+  }
+
+  /// `command` ran in `cwd` piped to an input mode's `prefix`, with `text` typed after it: its exit code, and its output kept in pages.
+  record output-piped {
+    prefix: string,
+    text: string,
+    command: string,
+    cwd: string,
+    exit-code: option<s32>,
+    /// Lines that didn't fit and weren't kept.
+    dropped: u32,
+    pages: list<content-ref>,
+  }
+}
+
+interface requests {
+  /// Starts the stream's shell `columns` by `rows`, in the folder it was last in, else `cwd`, else your home; a shell still running is reattached instead.
+  open: func(columns: u16, rows: u16, cwd: option<string>) -> result<_, string>;
+  /// Types `text` into the stream's shell, as a paste when `paste`.
+  write: func(text: string, paste: bool) -> result<_, string>;
+  /// Ends the stream's shell and starts a new one in its place, in a container when its folder runs in Docker; `rebuild` starts that container fresh.
+  restart: func(rebuild: bool) -> result<_, string>;
+  /// Ends the stream's shell.
+  end: func() -> result<_, string>;
+  /// Stops process `pid` when it runs in the stream's shell.
+  stop-process: func(pid: u32) -> result<_, string>;
+}

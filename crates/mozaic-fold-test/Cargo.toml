@@ -1,0 +1,20 @@
+[package]
+name = "mozaic-fold-test"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+mozaic-host = { path = "../mozaic-host" }
+proptest.workspace = true
+serde_json.workspace = true
+wasmtime.workspace = true
+
+[dev-dependencies]
+mozaic-terminal = { workspace = true, features = ["strategies"] }
+mozaic-wit-json.workspace = true
+mozaic-witgen = { path = "../mozaic-witgen" }
+serde.workspace = true

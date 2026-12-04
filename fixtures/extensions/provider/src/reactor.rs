@@ -1,0 +1,81 @@
+use mozaic_agent::{Provider as Offered, ProviderReady, SessionFailed};
+use mozaic_reactor::Restarted;
+use mozaic_wit_json::{Answer, Event};
+
+use crate::fixture_provider::{
+    OfferLimits, OfferLimitsReply, Provide, ProvideReply, Provided, Reactor,
+};
+
+const PROVIDERS: &str = mozaic_agent::PACKAGE;
+const STREAM: &str = crate::fixture_provider::PACKAGE;
+
+#[derive(Default)]
+pub struct Provider {
+    fallback: Option<ProviderReady>,
+}
+
+fn ready(ready: &ProviderReady, caused_by: &str) -> Result<(), String> {
+    mozaic_reactor::emit(PROVIDERS, ready, Some(caused_by))?;
+    let provided = Provided {
+        provider: ready.provider.provider.clone(),
+        fallback: ready.provider.fallback,
+    };
+    mozaic_reactor::emit(STREAM, &provided, Some(caused_by))
+}
+
+fn scripted(sdk: &str) -> ProviderReady {
+    ProviderReady {
+        provider: Offered {
+            provider: "limits".into(),
+            name: "Claude".into(),
+            program: "node".into(),
+            args: vec![format!("{sdk}/fixtures/agents/limits.mjs")],
+            env: Vec::new(),
+            agent_version: "scripted".into(),
+            adapter_version: None,
+            adapter: None,
+            meta: None,
+            sign_in: None,
+            start_mode: None,
+            fallback: false,
+        },
+    }
+}
+
+fn parse(text: &str) -> Result<ProviderReady, String> {
+    serde_json::from_str(text)
+        .map(|provider| ProviderReady { provider })
+        .map_err(|error| error.to_string())
+}
+
+impl Reactor for Provider {
+    fn provide(&mut self, event: Event<Provide>) -> Result<Answer<ProvideReply>, String> {
+        let Event { id, payload, .. } = event;
+        let first = parse(&payload.ready)?;
+        self.fallback = payload.fallback.as_deref().map(parse).transpose()?;
+        ready(&first, &id)?;
+        Ok(Answer::Now(ProvideReply::Ok { value: () }))
+    }
+
+    fn offer_limits(
+        &mut self,
+        event: Event<OfferLimits>,
+    ) -> Result<Answer<OfferLimitsReply>, String> {
+        let sdk =
+            std::env::var("MOZAIC_SDK").map_err(|_| "Mozaic didn't say where its source is")?;
+        ready(&scripted(&sdk), &event.id)?;
+        Ok(Answer::Now(OfferLimitsReply::Ok { value: () }))
+    }
+
+    fn session_failed(&mut self, event: Event<SessionFailed>) -> Result<(), String> {
+        if event.payload.fallback {
+            return Ok(());
+        }
+        match self.fallback.take() {
+            Some(fallback) => ready(&fallback, &event.id),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Restarted for Provider {}

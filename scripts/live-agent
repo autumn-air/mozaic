@@ -1,0 +1,22 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+config="$HOME/.config/mozaic/claude-test"
+mkdir -p "$config"
+if [ ! -f "$config/settings.json" ]; then
+  printf '{\n  "model": "haiku",\n  "permissions": { "defaultMode": "default" }\n}\n' > "$config/settings.json"
+fi
+if ! grep -q '"defaultMode": *"default"' "$config/settings.json"; then
+  echo "$config/settings.json must set permissions.defaultMode to \"default\", so Claude asks before every command (D93)." >&2
+  exit 1
+fi
+if ! CLAUDE_CONFIG_DIR="$config" claude auth status --json 2>/dev/null | grep -q '"loggedIn": *true'; then
+  echo "The test login isn't set up yet. Log in once with:" >&2
+  echo "  CLAUDE_CONFIG_DIR=$config claude" >&2
+  echo "then run /login, quit, and run scripts/live-agent again." >&2
+  exit 1
+fi
+
+scripts/build-wasm > /dev/null
+CLAUDE_CONFIG_DIR="$config" cargo test -p mozaicd --features live --test live --quiet -- --ignored --test-threads 1

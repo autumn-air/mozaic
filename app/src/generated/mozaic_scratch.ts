@@ -1,0 +1,182 @@
+import { Schema } from "effect"
+import { WitBool, WitString } from "@mozaic/wit-json"
+import { Entry, Printed } from "./mozaic_ui.ts"
+
+export { Entry, Printed }
+
+export const Scratch = Schema.Struct({
+  panel: WitString,
+  kind: WitString,
+  cwd: WitString,
+  used: WitBool,
+})
+export type Scratch = typeof Scratch.Type
+
+export const RecentScratch = Schema.Struct({
+  kind: WitString,
+  text: WitString,
+})
+export type RecentScratch = typeof RecentScratch.Type
+
+export const ScratchOpened = Schema.Struct({
+  panel: WitString,
+  kind: WitString,
+  cwd: WitString,
+})
+export type ScratchOpened = typeof ScratchOpened.Type
+
+export const ScratchChosen = Schema.Struct({
+  panel: WitString,
+  kind: WitString,
+})
+export type ScratchChosen = typeof ScratchChosen.Type
+
+export const ScratchRan = Schema.Struct({
+  panel: WitString,
+  scratch: RecentScratch,
+})
+export type ScratchRan = typeof ScratchRan.Type
+
+export const ScratchKept = Schema.Struct({
+  panel: WitString,
+})
+export type ScratchKept = typeof ScratchKept.Type
+
+export const ScratchClosed = Schema.Struct({
+  panel: WitString,
+})
+export type ScratchClosed = typeof ScratchClosed.Type
+
+export const Settings = Schema.Struct({
+  warmSpare: WitBool,
+})
+export type Settings = typeof Settings.Type
+
+export const StartScratch = Schema.Struct({
+  kind: WitString,
+  cwd: WitString,
+})
+export type StartScratch = typeof StartScratch.Type
+
+export const StartScratchReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type StartScratchReply = typeof StartScratchReply.Type
+
+export const SeatSpare = Schema.Struct({
+  cwd: WitString,
+})
+export type SeatSpare = typeof SeatSpare.Type
+
+export const SeatSpareReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type SeatSpareReply = typeof SeatSpareReply.Type
+
+export const SweepScratches = Schema.Struct({})
+export type SweepScratches = typeof SweepScratches.Type
+
+export const SweepScratchesReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type SweepScratchesReply = typeof SweepScratchesReply.Type
+
+export const OpenScratch = Schema.Struct({
+  panel: WitString,
+  kind: WitString,
+  cwd: WitString,
+})
+export type OpenScratch = typeof OpenScratch.Type
+
+export const OpenScratchReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type OpenScratchReply = typeof OpenScratchReply.Type
+
+export const ChooseScratch = Schema.Struct({
+  panel: WitString,
+  kind: WitString,
+})
+export type ChooseScratch = typeof ChooseScratch.Type
+
+export const ChooseScratchReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type ChooseScratchReply = typeof ChooseScratchReply.Type
+
+export const RunScratch = Schema.Struct({
+  panel: WitString,
+  kind: WitString,
+  text: WitString,
+})
+export type RunScratch = typeof RunScratch.Type
+
+export const RunScratchReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type RunScratchReply = typeof RunScratchReply.Type
+
+export const KeepScratch = Schema.Struct({
+  panel: WitString,
+})
+export type KeepScratch = typeof KeepScratch.Type
+
+export const KeepScratchReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type KeepScratchReply = typeof KeepScratchReply.Type
+
+export const CloseScratch = Schema.Struct({
+  panel: WitString,
+})
+export type CloseScratch = typeof CloseScratch.Type
+
+export const CloseScratchReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type CloseScratchReply = typeof CloseScratchReply.Type
+
+export const NewScratchMenu = Schema.Struct({})
+export type NewScratchMenu = typeof NewScratchMenu.Type
+
+export const NewScratchMenuReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(Entry) }), Schema.TaggedStruct("err", { value: WitString })])
+export type NewScratchMenuReply = typeof NewScratchMenuReply.Type
+
+export const RecentScratchMenu = Schema.Struct({})
+export type RecentScratchMenu = typeof RecentScratchMenu.Type
+
+export const RecentScratchMenuReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(Entry) }), Schema.TaggedStruct("err", { value: WitString })])
+export type RecentScratchMenuReply = typeof RecentScratchMenuReply.Type
+
+export const Http = Schema.Struct({
+  args: Schema.Array(WitString),
+  cwd: WitString,
+  colored: WitBool,
+})
+export type Http = typeof Http.Type
+
+export const HttpReply = Schema.Union([Schema.TaggedStruct("ok", { value: Printed }), Schema.TaggedStruct("err", { value: WitString })])
+export type HttpReply = typeof HttpReply.Type
+
+export const Open = Schema.Struct({})
+export type Open = typeof Open.Type
+
+export const OpenReply = Schema.Array(Scratch)
+export type OpenReply = typeof OpenReply.Type
+
+export const Recent = Schema.Struct({})
+export type Recent = typeof Recent.Type
+
+export const RecentReply = Schema.Array(RecentScratch)
+export type RecentReply = typeof RecentReply.Type
+
+export const facts = {
+  "mozaic:scratch/scratch-opened": ScratchOpened,
+  "mozaic:scratch/scratch-chosen": ScratchChosen,
+  "mozaic:scratch/scratch-ran": ScratchRan,
+  "mozaic:scratch/scratch-kept": ScratchKept,
+  "mozaic:scratch/scratch-closed": ScratchClosed,
+} as const
+
+export const requests = {
+  "mozaic:scratch/start-scratch": { payload: StartScratch, reply: StartScratchReply },
+  "mozaic:scratch/seat-spare": { payload: SeatSpare, reply: SeatSpareReply },
+  "mozaic:scratch/sweep-scratches": { payload: SweepScratches, reply: SweepScratchesReply },
+  "mozaic:scratch/open-scratch": { payload: OpenScratch, reply: OpenScratchReply },
+  "mozaic:scratch/choose-scratch": { payload: ChooseScratch, reply: ChooseScratchReply },
+  "mozaic:scratch/run-scratch": { payload: RunScratch, reply: RunScratchReply },
+  "mozaic:scratch/keep-scratch": { payload: KeepScratch, reply: KeepScratchReply },
+  "mozaic:scratch/close-scratch": { payload: CloseScratch, reply: CloseScratchReply },
+  "mozaic:scratch/new-scratch-menu": { payload: NewScratchMenu, reply: NewScratchMenuReply },
+  "mozaic:scratch/recent-scratch-menu": { payload: RecentScratchMenu, reply: RecentScratchMenuReply },
+  "mozaic:scratch/http": { payload: Http, reply: HttpReply },
+} as const
+
+export const queries = {
+  "mozaic:scratch/open": { args: Open, reply: OpenReply },
+  "mozaic:scratch/recent": { args: Recent, reply: RecentReply },
+} as const

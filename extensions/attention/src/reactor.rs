@@ -1,0 +1,204 @@
+use std::collections::HashSet;
+use std::time::Duration;
+
+use mozaic_reactor::Restarted;
+use mozaic_wit_json::{Answer, Event};
+
+use crate::mozaic_attention::{
+    Clear, ClearReply, Dismiss, DismissReply, Notify, Outcome, Raise, RaiseReply, Reactor,
+    RunFinished, RunFinishedReply, Settings, Severity, SignalCleared, SignalRaised, Signals,
+};
+
+const ATTENTION: &str = crate::mozaic_attention::PACKAGE;
+const AGENT: &str = "mozaic:agent";
+
+fn announces(notify: Notify, source: &str, severity: Severity) -> bool {
+    match notify {
+        Notify::NeedsYou => severity != Severity::Ok,
+        Notify::Approvals => source == AGENT && severity == Severity::Warn,
+        Notify::Off => false,
+    }
+}
+
+fn announce(raised: &SignalRaised) {
+    let settings = mozaic_reactor::settings_or(Settings::defaults);
+    if announces(settings.notify, &raised.source, raised.severity) {
+        mozaic_reactor::notify("Mozaic", &raised.title, settings.bounce_dock);
+    }
+}
+
+fn announcement(what: &str, outcome: &Outcome, took: Duration) -> (Severity, String) {
+    let took = mozaic_quote::took(took);
+    match outcome {
+        Outcome::Finished => (Severity::Ok, format!("{what} finished in {took}")),
+        Outcome::Failed { value } => (
+            Severity::Bad,
+            format!("{what} failed after {took} (exit {value})"),
+        ),
+        Outcome::Stopped => (Severity::Info, format!("{what} stopped after {took}")),
+    }
+}
+
+#[derive(Default)]
+pub struct Attention {
+    showing: Option<HashSet<(String, String)>>,
+}
+
+impl Attention {
+    fn showing(&mut self) -> Result<&mut HashSet<(String, String)>, String> {
+        if self.showing.is_none() {
+            let signals = mozaic_reactor::query(ATTENTION, &Signals {})?;
+            let showing = signals
+                .into_iter()
+                .map(|signal| (signal.source, signal.key))
+                .collect();
+            self.showing = Some(showing);
+        }
+        self.showing
+            .as_mut()
+            .ok_or_else(|| "attention lost track of its signals".to_owned())
+    }
+
+    fn raised(&mut self, raised: &SignalRaised, caused_by: &str) -> Result<(), String> {
+        let fresh = self
+            .showing()?
+            .insert((raised.source.clone(), raised.key.clone()));
+        mozaic_reactor::emit(ATTENTION, raised, Some(caused_by))?;
+        if fresh {
+            announce(raised);
+        }
+        Ok(())
+    }
+}
+
+impl Restarted for Attention {
+    fn restarted(&mut self, _reason: &str) -> Result<(), String> {
+        self.showing = None;
+        Ok(())
+    }
+}
+
+impl Reactor for Attention {
+    fn raise(&mut self, event: Event<Raise>) -> Result<Answer<RaiseReply>, String> {
+        let Event {
+            id,
+            source,
+            payload,
+            ..
+        } = event;
+        if payload.key.trim().is_empty() || payload.title.trim().is_empty() {
+            let value = "a signal needs a key and a title".to_owned();
+            return Ok(Answer::Now(RaiseReply::Err { value }));
+        }
+        let raised = SignalRaised {
+            source,
+            key: payload.key,
+            severity: payload.severity,
+            title: payload.title,
+            panel: payload.panel,
+            workspace: payload.workspace,
+            actions: payload.actions,
+        };
+        self.raised(&raised, &id)?;
+        Ok(Answer::Now(RaiseReply::Ok { value: () }))
+    }
+
+    fn run_finished(
+        &mut self,
+        event: Event<RunFinished>,
+    ) -> Result<Answer<RunFinishedReply>, String> {
+        let Event {
+            id,
+            source,
+            payload,
+            ..
+        } = event;
+        let RunFinished {
+            key,
+            what,
+            outcome,
+            took_ms,
+            panel,
+        } = payload;
+        let (severity, title) = announcement(&what, &outcome, Duration::from_millis(took_ms.0));
+        let raised = SignalRaised {
+            source,
+            key,
+            severity,
+            title,
+            panel,
+            workspace: None,
+            actions: Vec::new(),
+        };
+        self.raised(&raised, &id)?;
+        Ok(Answer::Now(RunFinishedReply::Ok { value: () }))
+    }
+
+    fn clear(&mut self, event: Event<Clear>) -> Result<Answer<ClearReply>, String> {
+        let Event {
+            id,
+            source,
+            payload,
+            ..
+        } = event;
+        self.showing()?
+            .remove(&(source.clone(), payload.key.clone()));
+        let cleared = SignalCleared {
+            source,
+            key: payload.key,
+        };
+        mozaic_reactor::emit(ATTENTION, &cleared, Some(&id))?;
+        Ok(Answer::Now(ClearReply::Ok { value: () }))
+    }
+
+    fn dismiss(&mut self, event: Event<Dismiss>) -> Result<Answer<DismissReply>, String> {
+        let Event { id, payload, .. } = event;
+        self.showing()?
+            .remove(&(payload.source.clone(), payload.key.clone()));
+        let cleared = SignalCleared {
+            source: payload.source,
+            key: payload.key,
+        };
+        mozaic_reactor::emit(ATTENTION, &cleared, Some(&id))?;
+        Ok(Answer::Now(DismissReply::Ok { value: () }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn needs_you_announces_what_isnt_ok_approvals_only_claudes_asks_and_off_nothing() {
+        let asks = (AGENT, Severity::Warn);
+        let failed = ("mozaic:terminal", Severity::Bad);
+        let finished = ("mozaic:terminal", Severity::Ok);
+        let heard = |notify| {
+            [asks, failed, finished].map(|(source, severity)| announces(notify, source, severity))
+        };
+        assert_eq!(heard(Notify::NeedsYou), [true, true, false]);
+        assert_eq!(heard(Notify::Approvals), [true, false, false]);
+        assert_eq!(heard(Notify::Off), [false, false, false]);
+    }
+
+    #[test]
+    fn a_run_is_announced_as_finished_failed_or_stopped_with_how_long_it_took() {
+        let said =
+            |outcome, seconds| announcement("npm test", &outcome, Duration::from_secs(seconds));
+        assert_eq!(
+            said(Outcome::Finished, 48),
+            (Severity::Ok, "npm test finished in 48s".to_owned())
+        );
+        assert_eq!(
+            said(Outcome::Failed { value: 1 }, 125),
+            (
+                Severity::Bad,
+                "npm test failed after 2m 05s (exit 1)".to_owned()
+            )
+        );
+        assert_eq!(
+            said(Outcome::Stopped, 3723),
+            (Severity::Info, "npm test stopped after 1h 02m".to_owned())
+        );
+    }
+}

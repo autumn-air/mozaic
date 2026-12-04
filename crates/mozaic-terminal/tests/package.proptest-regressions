@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 43456cf6b7330742ce1f052cd6d12d18dd8fa65036860d91c2dee45a917c5de8 # shrinks to (query, args) = ("mozaic:terminal/current-session", Object {})
+cc 485b1aa3f57a7f1ea01d007d19a30ff901d8790aa8dc1835378a6505f7de23b9 # shrinks to (type_name, payload) = ("mozaic:terminal/session-started", Object {"cwd": String(""), "reason": String("started"), "shell": String("")})

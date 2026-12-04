@@ -1,0 +1,83 @@
+.kit-popover-box {
+  position: fixed;
+  z-index: 2000;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--menu-border);
+  border-radius: 8px;
+  background: var(--menu-bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  color: var(--menu-fg);
+  font: 12.5px var(--font-ui);
+}
+
+.kit-popover-box:focus {
+  outline: none;
+}
+
+.kit-popover-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 8px 2px;
+}
+
+.kit-popover-head .hint {
+  margin-left: auto;
+}
+
+.kit-popover-body .listing {
+  gap: 0;
+}
+
+.kit-popover-body .listing-group {
+  gap: 0;
+}
+
+.kit-popover-body .listing-group .group-head {
+  margin: 8px 8px 2px;
+}
+
+.kit-popover-body .listing-row {
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 5px 6px 5px 8px;
+}
+
+.kit-popover-body .listing-row > .run-mark {
+  margin-top: 0;
+}
+
+.kit-popover-body .listing-title {
+  gap: 1px;
+}
+
+.kit-popover-body .flow-name > span:first-child {
+  font-weight: 600;
+}
+
+.kit-popover-body .listing-title > .hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kit-popover-body .btn {
+  padding: 2px 7px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.kit-popover-body .btn:hover {
+  background: color-mix(in srgb, var(--bad) 14%, var(--surface));
+  color: var(--bad);
+}
+
+.kit-popover-body > p.hint:last-child {
+  margin: 4px 0 0;
+  padding: 6px 8px 3px;
+  border-top: 1px solid var(--line);
+}

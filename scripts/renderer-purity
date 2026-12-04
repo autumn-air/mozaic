@@ -1,0 +1,9 @@
+#!/bin/sh
+cd "$(dirname "$0")/.."
+
+found=$(grep -rnE 'mozaic:[a-z0-9-]+/' app/src/renderer --include='*.ts' --include='*.tsx' | grep -v '^app/src/renderer/hosts.ts:')
+if [ -n "$found" ]; then
+  echo "The window names an extension's request, query, fact, or place outside app/src/renderer/hosts.ts, which holds only what it hosts (D256):"
+  echo "$found"
+  exit 1
+fi

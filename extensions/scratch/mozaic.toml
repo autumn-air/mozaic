@@ -1,0 +1,74 @@
+not-tools = [
+  "choose-scratch",
+  "close-scratch",
+  "keep-scratch",
+  "open-scratch",
+  "run-scratch",
+]
+
+[[tool]]
+function = "open"
+stream = "mozaic:scratch"
+
+[[tool]]
+function = "recent"
+stream = "mozaic:scratch"
+
+[[tool]]
+function = "start-scratch"
+stream = "mozaic:scratch"
+
+[[shell-command]]
+name = "http"
+request = "http"
+
+[settings]
+warm-spare = true
+
+[[command]]
+id = "new"
+label = "New scratch"
+group = "New scratch"
+choices = "new-scratch-menu"
+inline = true
+first = true
+
+[[command]]
+id = "recent"
+label = "Recent scratches"
+group = "Recent scratches"
+choices = "recent-scratch-menu"
+inline = true
+first = true
+
+[[window-hook]]
+when = "started"
+request = "sweep-scratches"
+
+[[window-hook]]
+when = "folder-changed"
+request = "seat-spare"
+
+[[feature]]
+id = "scratch"
+date = "2026-11-11"
+title = "Scratch"
+how = "Press ⌘P and pick Shell or Ask Claude for a throwaway terminal; ⇧⏎ keeps it as a panel."
+
+[[scratch]]
+id = "http"
+name = "HTTP / JSON"
+hint = "Poke an endpoint and read the JSON."
+panel = "mozaic:terminal"
+command = "mozaic http"
+example = "GET http://localhost:3000/api/health"
+
+[[feature]]
+id = "http-scratch"
+date = "2026-11-13"
+title = "HTTP / JSON scratch"
+how = "Press ⌘P, pick HTTP / JSON, and type GET :3000/api/health (or POST with JSON after the URL): the status and the JSON, indented and colored, show in the scratch. You can also run mozaic http in any terminal."
+
+[[settings-tab]]
+title = "Scratch"
+order = 90

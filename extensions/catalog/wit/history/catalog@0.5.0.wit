@@ -1,0 +1,165 @@
+/// Knows which extensions are installed and what each one offers, from what the daemon notes each time it loads them.
+package mozaic:catalog@0.5.0;
+
+interface types {
+  use mozaic:ui/scratch@0.1.0.{scratch-kind};
+  use mozaic:common/types@0.1.0.{content-ref};
+
+  /// Where an installed extension comes from.
+  enum source {
+    /// Shipped with Mozaic.
+    shipped,
+    /// A folder in your extensions folder.
+    yours,
+    /// A folder linked into your extensions folder with `mozaic ext link`.
+    linked,
+  }
+
+  /// A fact, request, or query an extension offers, with what its WIT says about it.
+  record offered {
+    name: string,
+    doc: option<string>,
+  }
+
+  /// Another extension's package an extension uses, to hear its facts or ask it for something.
+  record used {
+    pkg: string,
+    /// It loads without it, doing without what it would use it for.
+    optional: bool,
+    /// It's installed now.
+    installed: bool,
+  }
+
+  /// An extension's WIT, as its page's Source tab loads it.
+  record wit-text {
+    content: content-ref,
+  }
+
+  /// How a build or a test run of one of your extensions went, in a few words.
+  record outcome {
+    ok: bool,
+    said: string,
+    /// More of what it said, such as a failure's first lines.
+    output: option<string>,
+  }
+
+  /// A file your copy changed from the shipped extension, or the shipped extension changed since your copy took it in, its patch kept in the content store.
+  record changed-file {
+    path: string,
+    patch: content-ref,
+    added: u32,
+    removed: u32,
+  }
+
+  /// Where one of your extensions was offered upstream.
+  record upstream {
+    url: string,
+    /// What GitHub last said of it, such as Waiting for review; none before the first check.
+    said: option<string>,
+  }
+
+  /// How one of your extensions is doing, as the extension that builds it says.
+  record progress {
+    folder: string,
+    building: bool,
+    built: option<outcome>,
+    tested: option<outcome>,
+    /// How your copy differs from the shipped extension; none when it isn't a copy.
+    changes: option<list<changed-file>>,
+    /// What the shipped extension changed since your copy took it in; none when it isn't a copy.
+    newer: option<list<changed-file>>,
+    upstream: option<upstream>,
+  }
+
+  /// A template a new extension can start from.
+  record template {
+    /// Its folder's name, such as sidebar-app.
+    name: string,
+  }
+
+  /// An installed extension and what it offers.
+  record extension {
+    pkg: string,
+    version: string,
+    /// What it does, from the doc comment on its WIT package.
+    description: option<string>,
+    source: source,
+    /// Whether one of yours takes the place of the shipped extension with the same package.
+    replaces-shipped: bool,
+    folder: string,
+    reactor: bool,
+    facts: list<offered>,
+    requests: list<offered>,
+    queries: list<offered>,
+    /// The other extensions' facts it hears, as `package/fact`.
+    hears: list<string>,
+    settings: bool,
+    apps: list<string>,
+    /// The kinds of scratch it offers in ⌘P.
+    scratches: list<scratch-kind>,
+    tools: list<string>,
+    /// The other extensions it uses.
+    uses: list<used>,
+  }
+}
+
+interface facts {
+  use types.{extension, progress, template};
+
+  /// The extensions the daemon loaded, noted at start and after each reload.
+  record extensions-loaded {
+    extensions: list<extension>,
+  }
+
+  /// Which extension the Extensions app shows, `:add` or `:new` for adding or making one, or none for how they all fit together.
+  record shown {
+    pkg: option<string>,
+  }
+
+  /// How one of your extensions is doing changed, as the extension that builds it said.
+  record progress-noted {
+    progress: progress,
+  }
+
+  /// The extension that builds one of your extensions stopped following it, as when your copy is reset.
+  record progress-dropped {
+    folder: string,
+  }
+
+  /// The templates a new extension can start from, found when the catalog starts.
+  record templates-found {
+    templates: list<template>,
+  }
+}
+
+interface folds {
+  use facts.{extensions-loaded, shown, progress-noted, progress-dropped, templates-found};
+}
+
+interface requests {
+  use types.{wit-text, content-ref, progress};
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// Shows an extension's page in the Extensions app, `:add` or `:new` for adding or making one, or none for how they all fit together.
+  show: func(pkg: option<string>) -> result<_, string>;
+  /// Notes how one of your extensions is doing, for its row and its page, from the extension that builds it.
+  note-progress: func(progress: progress) -> result<_, string>;
+  /// Forgets how one of your extensions was doing, when the extension that builds it stops following it.
+  drop-progress: func(folder: string) -> result<_, string>;
+  /// Reads the WIT files in an extension's folder, leaving out its history, for its page's Source tab.
+  read-wit: func(folder: string) -> result<wit-text, string>;
+  /// Reads WIT as documentation: each interface under a heading, and each item's doc comment above its definition. The Docs view of a `.wit` file.
+  wit-docs: func(path: string, content: content-ref) -> result<list<block>, string>;
+}
+
+interface queries {
+  use types.{extension};
+  use mozaic:ui/section@0.1.0.{block, here};
+
+  /// Every installed Mozaic extension and what it offers: what it does, the facts, requests, and queries it offers with their docs, the other extensions' facts it hears, the extensions it uses, its apps and tools, and the folder its source is in.
+  installed: func() -> list<extension>;
+  /// One installed Mozaic extension and what it offers, by its package, such as `mozaic:git`, or its name, such as `git`: what it does, the facts, requests, and queries it offers with their docs, the other extensions' facts it hears, the extensions it uses, its apps and tools, and the folder its source is in, its WIT in `wit/` there. Nothing when none is installed by that name.
+  about: func(name: string) -> option<extension>;
+  /// The Extensions app: every installed extension, or one extension's page, on the tab picked in `here`.
+  section: func(here: here) -> list<block>;
+}

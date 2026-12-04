@@ -1,0 +1,234 @@
+/// Folds your shells into sessions and blocks: each command with its folder, output, exit code, and the ports it opens.
+package mozaic:terminal@0.4.0;
+
+interface types {
+  use mozaic:common/types@0.1.0.{content-ref};
+
+  record styled-run {
+    text: string,
+    fg: u32,
+    bg: u32,
+    flgs: u16,
+    cells: u16,
+  }
+
+  record output-line {
+    runs: list<styled-run>,
+    wrapped: bool,
+  }
+
+  record block {
+    block: u64,
+    session: u64,
+    command: string,
+    cwd: string,
+    finished: bool,
+    stopped: bool,
+    exit-code: option<s32>,
+    duration-ms: u64,
+    lines: u32,
+    dropped: u32,
+    pages: list<content-ref>,
+    styled-command: option<list<styled-run>>,
+    started-at: u64,
+  }
+
+  enum session-reason {
+    started,
+    restarted,
+    cleared,
+  }
+
+  record session {
+    session: u64,
+    shell: string,
+    cwd: string,
+    busy: bool,
+    ended: bool,
+    reason: session-reason,
+    started-at: u64,
+  }
+
+  record port {
+    pid: u32,
+    port: u16,
+    process: string,
+  }
+}
+
+interface facts {
+  use types.{content-ref, styled-run, session-reason};
+
+  record session-started {
+    shell: string,
+    cwd: string,
+    reason: session-reason,
+  }
+
+  record cwd-changed {
+    cwd: string,
+  }
+
+  record block-started {
+    command: string,
+    cwd: string,
+    styled-command: option<list<styled-run>>,
+  }
+
+  record block-finished {
+    block: u64,
+    exit-code: option<s32>,
+    duration-ms: u64,
+    lines: u32,
+    dropped: u32,
+    pages: list<content-ref>,
+  }
+
+  record session-ended {
+    exit-code: option<s32>,
+  }
+
+  record port-opened {
+    pid: u32,
+    port: u16,
+    process: string,
+  }
+
+  record port-closed {
+    pid: u32,
+    port: u16,
+  }
+}
+
+interface folds {
+  use facts.{
+    session-started, cwd-changed, block-started, block-finished, session-ended, port-opened,
+    port-closed,
+  };
+}
+
+interface requests {
+  use mozaic:ui/section@0.1.0.{entry};
+
+  /// Starts the terminal's shell `columns` by `rows`, in the folder it was last in, else `cwd`, else your home; a shell still running is reattached instead.
+  open: func(columns: u16, rows: u16, cwd: option<string>) -> result<_, string>;
+  /// Types `text` into the terminal, as a paste when `paste`.
+  send-input: func(text: string, paste: bool) -> result<_, string>;
+  /// Runs `command` at the terminal's prompt, as if typed and Return pressed.
+  run: func(command: string) -> result<_, string>;
+  /// Ends the terminal's shell and starts a new one in its place, in a container when its folder runs in Docker; `rebuild` starts that container fresh.
+  restart: func(rebuild: bool) -> result<_, string>;
+  /// Stops process `pid` when it runs in the terminal, such as one listening on a port.
+  stop-process: func(pid: u32) -> result<_, string>;
+  /// Ends the terminal's shell, as closing its panel does.
+  close: func() -> result<_, string>;
+  /// The terminal's latest distinct commands, newest first, each a menu entry that runs it again.
+  recent-commands: func() -> result<list<entry>, string>;
+}
+
+interface queries {
+  use types.{block, session, port};
+  use mozaic:ui/item@0.1.0.{item};
+
+  current-session: func() -> option<session>;
+  /// The folder this terminal is in, as an item for the prompt line.
+  folder: func() -> option<item>;
+  ports: func() -> list<port>;
+  last-blocks: func(count: u32) -> list<block>;
+  sessions: func(count: u32) -> list<session>;
+  find-block: func(block: u64) -> option<block>;
+}
+
+interface settings {
+  enum new-panel {
+    always-new,
+    new-or-existing,
+    one-shared,
+  }
+
+  enum spacing {
+    compact,
+    roomy,
+  }
+
+  type seconds = u32;
+  type pixels = u8;
+
+  enum new-terminal-folder {
+    current,
+    home,
+  }
+
+  enum density {
+    detailed,
+    compact,
+    raw,
+  }
+
+  enum cursor {
+    block,
+    bar,
+    underline,
+  }
+
+  enum open-chapters {
+    latest,
+    all,
+  }
+
+  /// Chapters group a terminal's commands and Claude turns in Detailed. A new one starts when you move to a folder outside the chapter's, the shell restarts, or you come back after a break.
+  record chapters {
+    /// Group the stream into chapters in Detailed.
+    show: bool,
+    /// Start a new chapter after this long without a command or Claude turn. 0 never does.
+    break-after: seconds,
+    /// Which chapters stay open: only the latest, or all of them.
+    open: open-chapters,
+  }
+
+  type folder-path = string;
+
+  /// Terminals that run in a Docker container: one container per folder, with the folder at the same path inside.
+  record docker {
+    /// Folders whose terminals start in their own container. This Mac or Docker on a terminal's prompt line adds and removes them.
+    folders: list<folder-path>,
+    /// The image for a folder without a devcontainer.json. It needs zsh for blocks.
+    image: string,
+    /// Ports every container shares with this Mac, like 3000 or 8080:80, so its servers open in your browser. Rebuild a container to apply.
+    ports: list<string>,
+    /// Show This Mac or Docker on each terminal's prompt line.
+    show-chip: bool,
+  }
+
+  /// Terminals: how they're added, how their stream looks, and when they tell you a command finished.
+  record settings {
+    /// What adding a terminal does: always a new one, a new one or an existing one, or one shared terminal.
+    new-panel: new-panel,
+    /// How much room sits between blocks in the stream.
+    spacing: spacing,
+    /// Tell you when a command that ran longer than this finishes. 0 never does.
+    announce-after: seconds,
+    /// Also tell you about a long command you stopped yourself, with Ctrl-C or a server's Stop.
+    announce-interrupted: bool,
+    /// Where a new terminal starts: the folder of the terminal in front of you, or your home folder.
+    new-terminal-folder: new-terminal-folder,
+    /// How many of the latest commands and Claude turns stay open in the stream. 0 opens none.
+    keep-open: u8,
+    /// Show servers listening in a terminal on its prompt line.
+    show-ports: bool,
+    /// The cursor's shape.
+    cursor: cursor,
+    /// The size of terminal text.
+    font-size: pixels,
+    /// The font for terminal text, as CSS names it, like "Menlo". Empty uses JetBrains Mono or your system's monospace font.
+    font: string,
+    /// Commands that never announce when they finish, by their first word, like vim or ssh.
+    quiet-commands: list<string>,
+    /// Let Option act as Meta, so Option-B and Option-F move by word in the shell.
+    option-as-meta: bool,
+    /// How dense a terminal's stream starts: Detailed, Compact with lighter blocks, or Raw like a plain terminal. Each terminal's prompt line switches it.
+    density: density,
+    chapters: chapters,
+    docker: docker,
+  }
+}

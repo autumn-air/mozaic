@@ -1,0 +1,34 @@
+/// A test extension that plays an agent provider, so the daemon's tests can offer one and make its first session fail.
+package fixture:provider@0.1.0;
+
+interface facts {
+  /// The fixture offered a provider to the agent, `fallback` when it was the one to try after the first failed.
+  record provided {
+    provider: string,
+    fallback: bool,
+  }
+}
+
+interface requests {
+  /// Offers the provider in `ready` to the agent, and the one in `fallback` to try if a session on the first fails to start. Each is a provider as JSON.
+  provide: func(ready: string, fallback: option<string>) -> result<_, string>;
+  /// Offers the scripted limits agent in Mozaic's source, `fixtures/agents/limits.mjs`, as the provider `limits`, which answers `usage 92` with a reading at 92% and `limit 2m` with a limit that resets in two minutes, so usage warnings and a reached limit can be tried without spending yours.
+  offer-limits: func() -> result<_, string>;
+}
+
+interface folds {
+  use facts.{provided};
+}
+
+interface queries {
+  /// The providers the fixture offered, in order, each marked first or fallback.
+  provisions: func() -> list<string>;
+}
+
+interface logs {
+  use mozaic:agent/facts@0.13.0.{provider-ready};
+}
+
+interface reacts {
+  use mozaic:agent/facts@0.13.0.{session-failed};
+}

@@ -1,0 +1,20 @@
+const { chromium } = require(process.argv[2]);
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await b.newPage({ viewport: { width: 1400, height: 1300 } });
+  p.on('pageerror', e => errs.push(e.message));
+  const step = async (l, fn) => { try { await fn(); await p.waitForTimeout(150); } catch (e) { errs.push(l + ': ' + e.message.split('\n')[0]); } };
+  const t = (k, v) => console.log(k, v);
+  await p.goto('file://' + process.argv[3] + '#at'); await p.waitForTimeout(300);
+  await step('open', () => p.click('.branch-btn'));
+  t('items', await p.$$eval('.branch-menu button', es => es.map(e => e.textContent.trim())));
+  await step('pick main', () => p.click('.branch-menu [data-v="main"]'));
+  t('branch', await p.$eval('.branch-btn', e => e.textContent));
+  await step('new', async () => { await p.click('.branch-btn'); await p.keyboard.type('1235-print-checks'); await p.keyboard.press('Enter'); });
+  t('new branch', await p.$eval('.branch-btn', e => e.textContent));
+  await step('click away', async () => { await p.click('.branch-btn'); await p.click('.session-head'); });
+  t('closed', !(await p.$('.branch-menu')));
+  await p.click('.branch-btn'); await p.waitForTimeout(100);
+  await p.screenshot({ path: process.argv[4] + '/r28.png', clip: { x: 0, y: 700, width: 1000, height: 600 } });
+  console.log(errs.join('\n') || 'NO_ERRORS'); await b.close();
+})();

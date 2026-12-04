@@ -1,0 +1,13 @@
+not-tools = [
+  "delayed",
+  "echoes",
+  "keep",
+  "murmur",
+  "recall",
+  "relay",
+  "shout",
+  "variable",
+]
+
+[[launcher]]
+request = "launch-here"

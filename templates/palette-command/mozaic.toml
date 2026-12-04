@@ -1,0 +1,14 @@
+not-tools = ["snippets"]
+
+[[command]]
+id = "save"
+label = "Save a snippet…"
+group = "Snippet jar"
+request = "save-snippet"
+ask = { field = "text", placeholder = "Text to keep" }
+
+[[command]]
+id = "copy"
+label = "Copy a snippet…"
+group = "Snippet jar"
+choices = "snippet-menu"

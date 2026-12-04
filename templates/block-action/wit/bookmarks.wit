@@ -1,0 +1,34 @@
+/// Bookmarks a command from its ⋮ menu in any terminal and lists your bookmarks in an app, each ready to copy. An example block action.
+package me:bookmarks@0.1.0;
+
+interface facts {
+  /// A command was bookmarked, with the folder it ran in.
+  record bookmarked {
+    command: string,
+    folder: string,
+  }
+}
+
+interface folds {
+  use facts.{bookmarked};
+}
+
+interface requests {
+  use mozaic:ui/section@0.1.0.{entry};
+
+  /// What a terminal command's ⋮ menu offers: bookmarking it. `id` is the command's in the terminal it's asked on.
+  bookmark-menu: func(id: string) -> result<list<entry>, string>;
+  /// Bookmarks command `id` in the terminal it's asked on.
+  bookmark: func(id: string) -> result<_, string>;
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// The Bookmarks app: the bookmarked commands, newest first, each with a button that copies it.
+  section: func() -> list<block>;
+}
+
+world uses {
+  import mozaic:terminal/queries@0.6.0;
+}

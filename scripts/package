@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+sdk=target/sdk
+if [ -d "$sdk" ]; then rm -r "$sdk"; fi
+mkdir -p "$sdk/target/release" "$sdk/target/extensions"
+
+cargo build --quiet -p mozaicd
+cargo build --quiet --release -p mozaicd
+cp target/release/mozaicd target/release/mozaic target/release/mozaic-pty "$sdk/target/release/"
+
+cp Cargo.toml Cargo.lock rust-toolchain.toml "$sdk/"
+for dir in wit shell templates crates extensions; do
+  rsync -a --exclude target --exclude '*.wasm' --exclude node_modules "$dir" "$sdk/"
+done
+
+for dir in extensions/*/; do
+  name=$(basename "$dir")
+  target/debug/mozaic build "$dir" --into "$sdk/target/extensions/$name" --release
+done
+
+cd app
+bun run build
+../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ../scripts/render-icon.cjs packaging/icon.svg packaging/icon.png 1024
+bunx electron-builder --mac dmg --publish never

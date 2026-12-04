@@ -1,0 +1,155 @@
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { toJson } from "@mozaic/wit-json"
+import { Schema } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
+import { type ClipboardEvent, type KeyboardEvent, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
+import { type FieldAttachment, type InputMode, Selection } from "../generated/mozaic_ui.ts"
+import {
+  type Answered,
+  aboutAtom,
+  attachedAtom,
+  copiedAtom,
+  historyAtom,
+  lastAskedAtom,
+  listed,
+  unsentAtom,
+} from "./atoms.ts"
+import type { Connection } from "./connection.ts"
+import { useHeld } from "./held.ts"
+import { keepsFocus } from "./keys.ts"
+import { Problem } from "./Problem.tsx"
+import { Focused } from "./panel.ts"
+import { onFirstLine, onLastLine, recalled, unsentAfterSending } from "./prompts.ts"
+import { requested } from "./requests.ts"
+import { pastedSelection } from "./selections.ts"
+
+const NOTHING_SENT = Atom.make(AsyncResult.success<Answered<readonly string[]>>({ value: [] }))
+const NOTHING_ATTACHED = Atom.make(AsyncResult.success<Answered<readonly FieldAttachment[]>>({ value: [] }))
+const encodeSelection = Schema.encodeSync(Selection)
+
+type Props = {
+  connection: Connection
+  stream: string
+  pkg: string
+  mode: InputMode
+  onSent: () => void
+  onShell: () => void
+}
+
+export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }: Props) {
+  const field = useRef<HTMLTextAreaElement>(null)
+  const sending = useRef(false)
+  const [unsent, setUnsent] = useAtom(unsentAtom(stream))
+  const [at, setAt] = useState<number>()
+  const [problem, setProblem] = useState<string>()
+  const focused = useContext(Focused)
+  const cwd = useAtomValue(aboutAtom).get(stream)?.cwd ?? undefined
+  const history = mode.history === null ? NOTHING_SENT : historyAtom(`${pkg}/${mode.history}`, stream)
+  const sent = listed(useHeld(useAtomValue(history)))
+  const attached = mode.attached === null ? NOTHING_ATTACHED : attachedAtom(`${pkg}/${mode.attached}`, stream, "{}")
+  const context = listed(useHeld(useAtomValue(attached)))
+  const copied = useAtomValue(copiedAtom)
+  const setLastAsked = useAtomSet(lastAskedAtom)
+  const answering = { connection, stream }
+  const text = at === undefined ? unsent : (sent[at] ?? "")
+
+  const opened = mode.opened
+  useEffect(() => {
+    if (cwd && opened) requested({ connection, stream }, `${pkg}/${opened}`, toJson({ cwd })).then(setProblem)
+  }, [connection, stream, pkg, opened, cwd])
+
+  const onWindowKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    const typing = field.current
+    if (!focused || !typing || !(event.target instanceof Element)) return
+    if (event.target.closest("a, button, input, select, textarea")) return
+    if (!keepsFocus(event)) typing.focus({ preventScroll: true })
+  })
+
+  useEffect(() => {
+    if (focused) field.current?.focus({ preventScroll: true })
+  }, [focused])
+
+  useEffect(() => {
+    addEventListener("keydown", onWindowKey)
+    return () => removeEventListener("keydown", onWindowKey)
+  }, [])
+
+  const recall = (step: 1 | -1) => setAt(recalled(sent, at, step))
+
+  const send = () => {
+    const said = text.trim()
+    if (!cwd || sending.current || (!said && context.length === 0)) return
+    sending.current = true
+    setProblem(undefined)
+    setUnsent(text)
+    setAt(undefined)
+    requested(answering, `${pkg}/${mode.request}`, toJson({ text: said, cwd, excerpts: [] })).then((problem) => {
+      sending.current = false
+      setProblem(problem)
+      if (problem === undefined) setUnsent((now) => unsentAfterSending(now, text))
+    })
+    setLastAsked(stream)
+    onSent()
+  }
+
+  const detach = ({ key }: FieldAttachment) => {
+    if (mode.detach !== null) requested(answering, `${pkg}/${mode.detach}`, toJson({ key })).then(setProblem)
+  }
+
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const selection = pastedSelection(copied, event.clipboardData.getData("text/plain"))
+    if (!selection || mode.attach === null) return
+    event.preventDefault()
+    const payload = toJson({ selection: encodeSelection(selection) })
+    requested(answering, `${pkg}/${mode.attach}`, payload).then(setProblem)
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing) return
+    const { selectionStart, selectionEnd } = event.currentTarget
+    const caret = selectionStart === selectionEnd
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault()
+      send()
+    } else if (event.key === "Escape" || (event.key === "Backspace" && text === "")) {
+      event.preventDefault()
+      onShell()
+    } else if (event.key === "ArrowUp" && caret && onFirstLine(text, selectionStart)) {
+      event.preventDefault()
+      recall(1)
+    } else if (event.key === "ArrowDown" && caret && onLastLine(text, selectionEnd)) {
+      event.preventDefault()
+      recall(-1)
+    }
+  }
+
+  return (
+    <div className="agent-input">
+      <span className="at">
+        {mode.prefix} {mode.title}
+      </span>
+      {context.map((attachment) => (
+        <span key={attachment.key} className="context-chip">
+          {attachment.label}
+          <button type="button" aria-label={`Remove ${attachment.label}`} onClick={() => detach(attachment)}>
+            ×
+          </button>
+        </span>
+      ))}
+      <textarea
+        ref={field}
+        rows={1}
+        value={text}
+        aria-label={mode.title}
+        placeholder={mode.placeholder}
+        onChange={(event) => {
+          setUnsent(event.currentTarget.value)
+          setAt(undefined)
+        }}
+        onKeyDown={onKeyDown}
+        onPaste={onPaste}
+      />
+      {problem && <Problem text={problem} inline />}
+    </div>
+  )
+}

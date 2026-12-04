@@ -1,0 +1,21 @@
+const { chromium } = require(process.argv[2]);
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await b.newPage({ viewport: { width: 1400, height: 1300 } });
+  p.on('pageerror', e => errs.push(e.message));
+  const t = (k, v) => console.log(k, v);
+  await p.goto('file://' + process.argv[3] + '#at'); await p.waitForTimeout(300);
+  await p.click('[data-action="why-slow"][data-v="c6"]'); await p.waitForTimeout(150);
+  t('thread', await p.$$eval('[data-blk="c6"] ~ .bthread .msg', es => es.map(e => e.textContent.slice(0, 70))));
+  t('digest', await p.$eval('[data-blk="c6"] ~ .bthread .bthread-h', e => e.textContent.slice(0, 90)));
+  const inp = await (await p.$('.at-in')).boundingBox(), strip = await (await p.$('.status-strip')).boundingBox();
+  t('strip below input', strip.y > inp.y + inp.height - 1, );
+  t('strip height', Math.round(strip.height));
+  await (await p.$('.status-strip')).screenshot({ path: process.argv[4] + '/r54a.png' });
+  await p.evaluate(() => { location.hash = '#layout'; }); await p.waitForTimeout(300);
+  await p.evaluate(() => { S.ws.view = 'home'; S.ws.homeLayout = 'pool'; S.ws.poolView = 'graph'; S.graphPos.fin = [1100, 520]; render(); });
+  t('svg size', await p.$eval('#graph-edges', e => [e.getAttribute('width'), e.getAttribute('height')]));
+  await p.click('[data-action="graph-all"][data-v="open"]'); await p.waitForTimeout(150);
+  await p.screenshot({ path: process.argv[4] + '/r54b.png' });
+  console.log(errs.join('\n') || 'NO_ERRORS'); await b.close();
+})();

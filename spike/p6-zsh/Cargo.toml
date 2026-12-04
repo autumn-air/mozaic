@@ -1,0 +1,10 @@
+[package]
+name = "p6-zsh"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+p1-vt = { version = "0.1.0", path = "../p1-vt" }
+
+[dev-dependencies]
+portable-pty = "0.9"

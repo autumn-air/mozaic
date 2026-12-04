@@ -1,0 +1,376 @@
+# Decisions
+
+Each ADR covers one topic and lists the decision numbers (D-numbers) it records. The log table below is the index. When a decision changes, update its row here and the status in its ADR.
+
+## Status legend
+
+| Status | Meaning |
+|--------|---------|
+| accepted | Decided |
+| exploring | Front-runner chosen; the mock settles it |
+| proposed | Suggested, not yet confirmed |
+| superseded | Replaced by a later ADR (link it) |
+
+## ADRs
+
+| ADR | Covers | Status |
+|-----|--------|--------|
+| [0001 Product identity](0001-product-identity.md) | D1, D2 | accepted |
+| [0002 Audience and platform](0002-audience-and-platform.md) | D3, D4 | accepted |
+| [0003 Thin core plus plugins](0003-thin-core-plus-plugins.md) | D7, D8 | accepted |
+| [0004 Layout is a plugin](0004-layout-is-a-plugin.md) | D9, D115–D117, D120, D122, D128, D133–D137, D140, D142 | accepted |
+| [0005 Input: mouse-forward, no voice](0005-input-mouse-forward-no-voice.md) | D10, D13 | accepted |
+| [0006 Persistence and PTY survival](0006-persistence-and-pty-survival.md) | D11 | accepted |
+| [0007 Attention signals](0007-attention-signals.md) | D14 | accepted |
+| [0008 Visual direction](0008-visual-direction.md) | D15 | accepted |
+| [0009 Agent interaction extensions](0009-agent-interaction-extensions.md) | D12, D16 | accepted |
+| [0010 Claude integration mode](0010-claude-integration-mode.md) | D17 | accepted |
+| [0011 Workspace model](0011-workspace-model.md) | D5, D19–D21, D27–D30, D118, D130, D131, D141, D151 | accepted |
+| [0012 Terminal panel model](0012-terminal-panel-model.md) | D25, D26, D112, D150, D171 | accepted |
+| [0013 Process and docs](0013-process-and-docs.md) | D18, D22, D24, D31, D33–D37 | accepted |
+| [0014 MVP scope](0014-mvp-scope.md) | D6, D23, D32 | accepted |
+| [0015 Stack and process model](0015-stack-and-process-model.md) | D38–D40, D75, D76, D80, D82, D84, D146 | accepted |
+| [0016 Extension model](0016-extension-model.md) | D41, D42, D119, D138 | accepted |
+| [0017 Terminal emulation in the backend](0017-terminal-emulation-in-backend.md) | D43, D73, D78, D85 | accepted |
+| [0018 Event bus and schema](0018-event-bus-and-schema.md) | D44–D48, D81, D88 | accepted |
+| [0019 State and persistence](0019-state-and-persistence.md) | D49, D77, D79, D87 | accepted |
+| [0020 Agent integration](0020-agent-integration.md) | D50–D52, D74, D91, D92, D95–D97, D99, D100, D114, D121, D123–D127, D129, D132, D148 | accepted |
+| [0021 Extension runtime](0021-extension-runtime.md) | D53–D57, D83, D86, D89, D90, D94, D98, D106, D113, D139, D144, D145, D168 | accepted |
+| [0022 Extension API surface](0022-extension-api-surface.md) | D58–D61, D149, D170, D172, D175 | accepted |
+| [0023 Layout files and restore](0023-layout-files-and-restore.md) | D62–D64, D143 | accepted |
+| [0024 Process, repo, and cwd awareness](0024-process-repo-cwd-awareness.md) | D65–D68, D147 | accepted |
+| [0025 Testing strategy](0025-testing-strategy.md) | D69–D72, D93, D101–D103, D169, D178, D252 | accepted |
+| [0026 Release 1: open extensions](0026-release-1-open-extensions.md) | D152–D167, D173, D174, D176, D177 | accepted |
+
+## Parked for dedicated sessions
+
+- **Colors** (ADR 0008): the contrast pass hurt; revisit the palette on its own.
+- **Terminals × agents** (ADRs 0010, 0012): the shape is decided (one session, switchable views, One stream default). Still open: which One stream style(s) to keep, the Rich terminal toggles, composer position, plan-step progress.
+
+## Decision log
+
+| # | Decision | Status | Choice / notes |
+|---|----------|--------|----------------|
+| D1 | Core identity | accepted | Workbench/canvas. The terminal is one panel type among many |
+| D2 | Pains to solve | accepted | Long output, no rich interaction, losing track of state, visual fatigue |
+| D3 | Audience | accepted | Me first, shareable |
+| D4 | Platform | accepted | macOS only |
+| D5 | Top-level unit | accepted | Free-form workspaces. Tasks, repos, and stacks can be extension concepts |
+| D6 | Day-one panel types | accepted | Terminal, custom UI panels, rich documents |
+| D7 | Agents | accepted | An extension, not core. A rich agent UI is the dream |
+| D8 | Core size | accepted | Core primitives + plugins. Core ships terminal, docs, layout, and command palette |
+| D9 | Layout | accepted | Layout is a plugin. Default: canvas, with tiling as an action and the rails as toggles |
+| D10 | Input | accepted | Mouse-forward, keyboard-complete |
+| D11 | Persistence | accepted | Restore on relaunch, PTYs survive app quit or crash, layouts as files, extension-generated workspaces |
+| D12 | Typing to eliminate | accepted | Prompting agents, git/branch/PR ops, navigation |
+| D13 | Voice | accepted | Not for me. The API must not block a voice extension |
+| D14 | Attention | accepted | Core provides keyed signals, badges, and OS notifications. Inbox: a click-only button in the window header, grouped by workspace, each item naming its source panel; hovering a rail workspace shows its own |
+| D15 | Look & feel | accepted | Calm typographic default, every token themeable. Palette: Catppuccin Latte (light) / Frappé (dark), chosen over Paper and Slate |
+| D16 | Less-prompting features | accepted | Extensions: clickable answers, select → send, prompt library, inline comments, palette repeat actions |
+| D17 | Claude link | accepted | Terminal and agent are one session: the stream *is* the terminal. @ talks to Claude, / runs skills, ? searches. No view switcher |
+| D18 | Process | accepted | Prototype before architecture |
+| D19 | Remembering workspaces | accepted | Home dashboard with a Grouped / Pool toggle (Pool = graph or list). Shelf and snooze dropped |
+| D20 | Panel ownership | accepted | Shared panel pool; workspaces are saved arrangements. Owned mode dropped |
+| D21 | Scratch | accepted | Quick overlay picked from a palette. ⏎ opens a scratch; ⇧⏎ opens one that's kept as a panel. No separate Keep button |
+| D22 | Prototype path | accepted | HTML mock first, then the architecture, then a thin spike on the chosen stack |
+| D23 | First daily-drive milestone | accepted | Canvas workspaces with restore, daemon-owned shells, the one stream, markdown doc panel, command palette, notifications. Not the stack console |
+| D24 | Docs home | accepted | This repo, short ADRs |
+| D25 | Terminal must lose | accepted | Text-wall output, primitive input, monospace-everything, no visual hierarchy |
+| D26 | Terminal panel model | accepted | Blocks in one stream with auto-chapters, threads on demand and a ⋮ menu per block. One button cycles Detailed / Compact / Raw; Raw is colored and renders Claude like a terminal agent |
+| D27 | Done-work resting place | accepted | The wall: Grouped cards or a Pool graph; Reopen or Remove for good; double-click to peek at its canvas without reopening |
+| D28 | At-a-glance identity | accepted | Bold glyph in a color tile; activity only as a waiting dot or count badge |
+| D29 | Lifecycle | accepted | Suggest, I confirm |
+| D30 | Flow summaries | accepted | Optional extension |
+| D31 | Name | accepted | Mozaic |
+| D32 | Eventually replaces | accepted | cmux markdown viewer, ccx + stack console |
+| D33 | Mock data | accepted | My real world |
+| D34 | Mock scenes | accepted | Workspace models, terminal models, rich agent panel, layout + chrome |
+| D35 | Mock feedback | accepted | Private claude.ai artifact with comments |
+| D36 | Mock fidelity | accepted | Clickable and styled, fake logic |
+| D37 | ADR format | accepted | Short ADRs |
+| D38 | Backend | accepted | Rust daemon (`mozaicd`) owns all state: PTYs, grids, sessions, workspaces, event log |
+| D39 | Frontend | accepted | TypeScript + Effect in Electron; renders from the event stream, sends intents over a WebSocket |
+| D40 | MCP | accepted | The daemon exposes an MCP server for its agents. Not in the MVP |
+| D41 | Backend extensions | accepted | WASM components in wasmtime, granted full power through host imports |
+| D42 | Frontend extensions | accepted | Hybrid: declarative UI from WASM, TS/Effect bundles for custom panels |
+| D43 | Terminal emulation | accepted | In the daemon (libghostty-vt or alacritty_terminal); frontend renders grids and blocks |
+| D44 | Schema source | accepted (revised in M3 planning) | WIT generates Rust, guest bindings, Effect Schemas, and MCP tool schemas. Event payloads cross the WASM boundary as JSON, typed by the generator's Rust types in the daemon and guests alike; capabilities stay typed; the daemon validates on emit |
+| D45 | Bus message kinds | accepted | Everything is an event, marked fact or request; requests get one handler and a typed reply. Clients attach with snapshot + tail. Records in `interface facts` are facts and functions in `interface requests` are requests; `type` is `package/name`. Envelope JSON is camelCase, with `seq` and `ts` as numbers |
+| D46 | Log scope | accepted | One append-only log; every event names a stream (session, panel, workspace) |
+| D47 | Event versioning | accepted | Upcast old versions on read; the log is never rewritten. The version is the WIT package version; past versions are kept in `wit/history/`, and a changed event needs an upcaster. Upcasters live in `folds.wasm`, which every extension that publishes events ships |
+| D48 | Wire format | accepted | JSON text frames for events, packed binary frames for terminal grids, one WebSocket |
+| D49 | Source of truth | accepted | Event-sourced with per-stream snapshots, taken every N events (500 to start) and on clean shutdown. Folds are pure (no capability imports); reactors run on live events only. The log is one SQLite `events` table with a single writer, stamped and committed before delivery, and consumers pull committed events from it in `seq` order. A fold keeps each stream's state inside one instance per fold, and its state is read through typed queries in `interface queries`. Folds load on first read and unload when idle, and each sees one stream and the facts listed in its `interface folds`; a reactor copies facts into a stream of their own for views across streams. A failed event stops that stream in that fold until a new `folds.wasm`. Fuel alone limits a fold's work, with layered budgets: the user's setting, then the extension's declaration, then the default. Memory: a hard cap per fold (layered, 256 MB), compacted at 75% and retried alone at the cap, with a warning or error when loading crosses either line, and a soft global cap (512 MB) that unloads the least recently used folds. Folds are compiled once at install and loaded from a `.cwasm` cache |
+| D50 | Agent layering | accepted | Neutral agent extension owns `mozaic:agent`; the claude extension is a provider on top, with extras in `claude:` |
+| D51 | Agent shell commands | accepted (revised in M2) | Agent runs its own commands; Mozaic renders them from `_meta.terminal_output`. Shell moves reach the agent as a context note on the next `@`. A setting: note (default), stay put, or new session |
+| D52 | Agent providers | accepted | The agent extension is an ACP client; `mozaic:agent` mirrors ACP v1. Claude via `claude-agent-acp`, not forked. Mozaic never writes its own agent or SDK. Mozaic serves ACP `fs/*`, and `terminal/*` for agents that use it |
+| D53 | Extension packaging | accepted | Directory with `mozaic.toml`; `reactor.wasm` + pure `folds.wasm` + optional `frontend.js` + `wit/`. Capabilities read from component imports |
+| D54 | Extension sources | accepted | Built-ins in the bundle, `~/.config/mozaic/extensions`, `mozaic ext link` for dev. Git/registry at M6 |
+| D55 | Extension trust | accepted | Show imports on install/update, grant all; new imports highlighted |
+| D56 | Frontend isolation | accepted | Main renderer, no Node, bus only; per-extension Effect scope and error boundary |
+| D57 | Hot reload | accepted | Swap reactors, rebuild fold state from the log, re-import frontend.js, recheck WIT importers |
+| D58 | Contribution registration | superseded ([D155](0026-release-1-open-extensions.md)) | At runtime as `contribution.registered` / `.withdrawn` facts; a core fold keeps the registry |
+| D59 | Renderer conflicts | accepted | Matchers + priority; ⋮ "Render as…" switches, remembered per matcher |
+| D60 | Output kit shape | accepted | Semantic types plus stack/row/section layout; core owns the look; every render has a one-line summary |
+| D61 | Output kit MVP set | accepted | text, code, path, link, chip, dot, secret · stack, row, section · table, kv, tree · diagnostic, summary, diff, image · actions + flag on any node |
+| D62 | Layout files | accepted | Templates: export a workspace, open a file to create one. The log stays the truth. Built in slice 3: `.toml` files in `workspaces/` beside the settings, Save as template… and + → From a template… |
+| D63 | Daemon restarts | accepted | A tiny separate PTY holder keeps shells alive and buffers output while `mozaicd` is down |
+| D64 | After a reboot | accepted | Respawn shells in last cwd under a "restarted" divider; resume agents via ACP; long-running commands get "Re-run", not auto-run |
+| D65 | Awareness sources | accepted | Both: shell integration owns blocks, commands, exit codes, prompt cwd; process observation (kqueue + libproc) owns live foreground, children, ports, mid-command cwd |
+| D66 | Shell integration install | accepted | Auto-injected via Mozaic's own `ZDOTDIR`; zsh first, bash and fish later |
+| D67 | Git | accepted | An extension: cwd → repo, FSEvents watch, `git.*` facts, branch dropdown |
+| D68 | Port detection | accepted | In the MVP: `process.port-opened` → clickable localhost chips |
+| D69 | Fold tests | accepted | Properties first from WIT-generated arbitraries: replay invariant, upcast equivalence, totality. The generator writes proptest strategies, and `mozaic-fold-test` runs the properties on any built fold |
+| D70 | Extension test harness | accepted | `mozaic test` in the MVP: real component, generated fake imports, scripted events |
+| D71 | Test cadence | accepted (revised in M3 slice 0) | pre-commit ≤ 15 s fast tier; pre-push ≤ 3 min real-system tier; over budget warns, never blocks. Tests that need a built fold run in the real tier. Runner: lefthook |
+| D72 | Playwright cadence | accepted | On demand and before tagging a milestone; never in hooks |
+| D73 | VT engine | accepted | alacritty_terminal behind a `VtEngine` trait (no Zig). Mozaic adds the OSC 133/633/7 pre-parser, frame packing, and mouse and key encoding |
+| D74 | Agent features | accepted | Rendered generically from what the agent advertises over ACP, not copied from Claude Code; each one evaluated before it's built |
+| D75 | TS tooling | accepted | Bun for installs, scripts, and bundling; Electron and vitest run on Node; TS 7 typechecks, Biome lints and formats |
+| D76 | Daemon concurrency | accepted | A synchronous core (log, VT, fold host, each on its own thread behind a channel) with tokio only in `mozaicd`: network, timers, cancellation, and async reactors. Each request to a core crate returns a `Reply`, awaited in `mozaicd` and waited on in core threads |
+| D77 | Content and extension data | accepted | A content store keeps large write-once data by hash, referenced from facts, read on demand, with tunable retention per kind. Block output is its first user. Any other data belongs to the extension that keeps it |
+| D78 | Block state | accepted | A built-in `folds.wasm` for `mozaic:terminal` folds each terminal's blocks and holds its upcasters; the daemon finds block boundaries and emits the facts |
+| D79 | Reading state | accepted | Windows subscribe to live queries; the daemon answers, reruns a stream's watched queries after each event, and pushes an answer when it changed. Windows hold no fold logic |
+| D80 | Window transport | accepted | A Unix socket only the user can open (mode 0600); Electron's main process relays to the window over a MessagePort. No port, no token |
+| D81 | Window protocol | accepted | Defined in WIT as `mozaic:window`, generated for Rust and TS; query arguments and answers travel as JSON text; frames stay binary |
+| D82 | Daemon lifecycle | accepted | The app spawns `mozaicd` detached when no daemon answers on the socket; it outlives the app and stops on `mozaic stop` or logout; one runs at a time |
+| D83 | Settings | accepted | `~/.config/mozaic/settings.toml`, hand-editable and dotfile-friendly; the settings screen writes it keeping comments; the daemon reloads it on change |
+| D84 | Window UI | accepted | React with Effect Atom (`@effect/atom-react`) and the React Compiler; the terminal grid stays Canvas 2D; extension UI mounts into an element, framework-agnostic |
+| D85 | Live area | accepted | Each frame carries the screen row of the latest prompt mark (`live top`); the window draws the grid from there down, and finished commands show as blocks above it |
+| D86 | Reactor model | accepted | A reactor is an inbox: one fuel-limited `handle(message)` call; imports start work and return an id; the daemon delivers `event`, `output`, `exited`, `timer`, and `replied` messages and owns the processes; a guest library keeps async code |
+| D87 | Reactor events | accepted | A reactor lists the facts it hears in `interface reacts`; the daemon delivers only those, from every stream; facts from other packages come in through `use` |
+| D88 | Reaching reactors | accepted | The shell and windows reach a reactor through D45 requests: logged, delivered to the declaring extension's reactor, answered now or later (`Answer::Now` or `Answer::Later(within)`), and the reply logged as `<request>#reply` and sent back. The daemon writes a `failed` reply for a request its reactor can't answer |
+| D89 | Reactor abilities | accepted | What takes time is a Mozaic import shaped for the inbox (`spawn`, `write`, `kill`, `set-timer`, later network and file watching); instant things are standard WASI (files, clocks, randomness) |
+| D90 | Process environment | accepted | The daemon runs your login shell once at start and gives that environment to every process a reactor starts; held in memory, never logged; a 10 s timeout falls back to the daemon's own |
+| D91 | Agent session start | accepted | A terminal's agent session starts when you type `@` at the start of a line (an `agent-wanted` request), so it's ready by Enter and unused terminals cost nothing (a session is about 750 MB) |
+| D92 | Adapter per session | accepted | Each terminal's agent session gets its own `claude-agent-acp` process, so a crash affects one terminal and ending a session frees its memory; one reactor serves every terminal |
+| D93 | Claude in tests | accepted | Tests and probes that talk to real Claude use a separate login in `~/.config/mozaic/claude-test` through `CLAUDE_CONFIG_DIR`, so nothing reaches your real `~/.claude` |
+| D94 | Reactor crashes | accepted | A reactor that traps or runs out of fuel has its processes killed and restarts fresh with a `restarted(reason)` message, which it uses to close out unfinished work; a third crash within five minutes stops it until it's installed again |
+| D95 | Turn text | accepted | A turn's text streams to windows as unlogged live pieces and is logged in batches, at most every 200 ms and at each boundary |
+| D96 | Claude install | accepted | The claude extension runs your own `claude` through the newest `claude-agent-acp` built for your Claude's version or older; a session that fails to start within 30 s falls back to the adapter's own Claude with a notice |
+| D97 | Provider command | accepted | A provider logs `mozaic:agent/provider-ready` with how to start its agent, and the agent extension folds it and starts the session, so the log records which Claude and adapter each session ran |
+| D98 | Reactor folders | accepted | A reactor learns its own, data, and cache folders from WASI environment variables, named by manifest id under Mozaic's folders |
+| D99 | Starting mode | accepted | A session starts in `auto` when the agent offers it, as your terminal's `claude` does, unless a Claude settings file names a `defaultMode`; tests pin `default` |
+| D100 | Mid-turn `@` | accepted | An `@` sent while a turn runs steers it through `_session/steering`; an agent without steering gets it as the next turn |
+| D101 | `mozaic test` | accepted | A Rust test API that loads an extension's built reactor, plays scripted processes behind `spawn`, and checks what it logs and replies; scenario files run on it once a non-Rust extension needs them |
+| D102 | Adapter transcripts | accepted | Recorded from the fake-API runs by a recorder between agent and adapter; edge cases are cut or edited from real recordings; recording again after a pinned-pair bump shows what the adapter changed |
+| D103 | Live tests | accepted | Real Claude through the whole stack, on demand (`scripts/live-agent`) and before tagging a milestone; never in hooks; shape, not exact text |
+| D104 | Piped output | accepted | `command \| @ question` stores the block's output as plain text in the content store and sends the agent a reference, which it reads with the new `read-content` import; the output keeps block retention |
+| D105 | Pipe size | accepted | A pipe sends the output's first 10 KB and last 40 KB, cut at line breaks, and the turn notes how much was cut |
+| D106 | Extension settings | accepted | A package declares its settings as a record in `interface settings`; `mozaic.toml` gives the defaults and `[extensions."<id>"]` in `settings.toml` overrides them, in kebab-case; a reactor reads them with the `settings` import |
+| D107 | Stopping a turn | accepted | ⌘. stops the running turn, and a running turn shows a Stop button; Esc stays with the shell and its programs |
+| D108 | Agent options | accepted | A session bar above the prompt shows each option the agent offers over ACP (Claude: mode, model, effort, fast), as a menu with the agent's descriptions or a toggle, set with `set-option` |
+| D109 | Context meter | accepted | A small bar and token counts at the right end of the session bar, cost and exact counts on hover; every part, and every option in the bar, can be switched off in settings, which windows read through `watch-settings` |
+| D110 | Edit diffs | accepted | Exact at approval (Mozaic reads the file and applies the planned edit) and after the edit (Claude's `structuredPatch`); otherwise ACP's standard diff, marked inexact |
+| D111 | Diff view | accepted | In the tool row with `+N −M` in its title, unified by default, split as a setting; an edit awaiting approval opens to its diff |
+| D112 | Claude mode | accepted | `@` at an empty shell prompt swaps the input row for an "@ Claude" field: ⏎ sends in the shell's folder, ⇧⏎ adds a line, ↑/↓ recall prompts, Esc (keeping unsent text) or Backspace on an empty field returns to the shell; the mode stays after a send |
+| D113 | Reload resumes | accepted | A fresh agent instance (after a reload, crash restart, or daemon restart) resumes each session the log still has open with `session/resume`, and sets back its mode and options; a running turn is marked interrupted; a session that can't be resumed is ended with the reason and replaced |
+| D114 | When a session comes back | accepted | As soon as its terminal is open in a window: the window sends `resume-wanted` on showing it and when the agent restarts |
+| D115 | Slice 3's first piece | accepted | The canvas is the default layout; the rail with workspaces and a canvas of terminal panels (place, drag, resize, pan, zoom, focus), saved in the log and restored, come first and thin |
+| D116 | Rails | accepted | Thin icon rails on the left and right and the title bar as the top row; the left rail's button opens and closes the workspaces tab |
+| D117 | Rail buttons | accepted | Extensions offer buttons; `settings.toml` chooses which appear, on which rail, in what order. Built in slice 3 as extension sections: `[[section]]` in `mozaic.toml`, a right-rail button, content as `mozaic:ui` blocks |
+| D118 | Closing a panel | accepted | It leaves this workspace; its terminal (and the Claude session in it) ends only if no other workspace has it, asking first when a command is running |
+| D119 | Panel types | accepted | A panel's kind is a string naming the extension that provides it (`mozaic:terminal`); the window draws panels through a registry by kind, in the app until `frontend.js` (D56) |
+| D120 | File panel | accepted | One panel for doc and editor: files with a reading view (Markdown) get Read/Edit and open in Read; others open in the CodeMirror editor; ⌘S saves; refused over a change on disk |
+| D121 | Opening files from Claude | accepted | Markdown links to local files, paths written as code (to the line), and the file names on tool rows each open the file beside the terminal, or go to it when it's already open (⌘-click for a second panel); each is a setting, all on by default |
+| D122 | Groups | accepted | ⌘-drag a box to group panels; a dashed frame you drag to move them all, fold to a chip, rename, recolor, or unlink; a Canvas / List switch, where List regroups by dragging rows; the tree is the workspace's, folding, placement, and the view the canvas's |
+| D123 | Panels belong to a terminal | accepted | A panel opened beside a terminal links to it; feedback on the panel goes to that terminal's current Claude session |
+| D124 | Where feedback goes | accepted | Shown with ▾ to change it: the linked terminal, then one in the panel's group, then the last asked, then the first; picking re-links |
+| D125 | Feedback on a panel | accepted | Select text for Tell Claude… (a box on the panel), Add to the terminal's prompt (a chip), or Ask about this; @ in a file's header for the whole file; prompts carry excerpts |
+| D126 | Right-click on text | superseded | A native menu: Cut, Copy, Paste, Select All, and on a file selection an Agent submenu (Prompt…, Add as context, Ask about this, Send to); replaced by D129 |
+| D127 | Where the prompt box goes | accepted | Settings: `prompt-box` sidebar (default since D129), floating, or footer, and `selection-bar` (off by default since D129) |
+| D128 | Right sidebar | accepted | The right rail's button shows a sidebar of sections; Ask Claude is the first, holding the prompt box when `prompt-box = "sidebar"` |
+| D129 | Mozaic's own text menu | accepted | Mozaic draws the right-click menu (same items, Electron's clipboard commands); Prompt…, Add as context, and Ask about this open the sidebar's composer; the submenu is two items since D132 |
+| D130 | Include panel… | accepted | The canvas menu's picker adds a panel from another workspace at the click point: Shared, then By workspace, with search |
+| D131 | What adding a panel does | accepted | Per type in settings (`new-panel`): always new (default), new or include existing, or one shared (one per file for files) |
+| D132 | The Agent submenu | accepted | Prompt… and Copy as context, which pastes into a Claude prompt as that file's lines; the Sent note offers Show terminal and Open as tab |
+| D133 | A panel's ⋮ | accepted | ⋮ or a right-click on the title bar: Open as tab, Collapse (to the title bar, kept per workspace), Unlink; items depend on the view |
+| D134 | Images in a doc | accepted | Local images load through the file extension and the content store, shown from `blob:` URLs; images only, up to 20 MB; web images stay blocked |
+| D135 | Suggested groups | accepted | A pill offers to group terminals in one folder and files opened from them; Group or Not now; `suggest-groups` turns it off |
+| D136 | Sidebar apps | accepted | Each app has a right-rail button; several open at once stack and scroll; Claude is an app with its own logo; kept in the log by the canvas layout |
+| D137 | Extension builder | accepted | `mozaic:devtools`: a sidebar app of features for making extensions; first the installed extensions and what each declares, then Build, which builds from your checkout (`checkout`, `build` settings) and shows how it went |
+| D138 | Build on what's there | accepted | New functionality goes on top of the extension that owns the job (a new agent driver is a provider for the agent extension), and personal differences are settings |
+| D139 | What's installed | accepted | The daemon writes `mozaic:catalog/extensions-loaded` at start and after each hot reload; the `mozaic:catalog` extension folds it and answers `installed()` |
+| D140 | Drag to arrange | accepted | Drag rail buttons along or across rails and workspaces up or down the list; both sidebars hold apps in their rail's order, and Workspaces is one of them; workspace order is kept by `mozaic:workspace` 0.6.0 |
+| D141 | What a scratch is | accepted | A real panel in no workspace until kept: Keep adds it to the current workspace as-is, Esc closes it; one shell is kept warm |
+| D142 | The top rail | accepted | The title bar is a third rail; a rail button opens an app or does something (Scratch opens the picker, Explain switches tool rows); apps on the top rail open in the right sidebar |
+| D143 | The PTY holder's shape | accepted | One holder process per shell, passing its output and input through its own socket, like `dtach` |
+| D144 | Requests between extensions | accepted | A reactor's `request` returns an id and its answer arrives as `replied`; attention signals are an extension's `raise` and `clear` requests |
+| D145 | Processes for a terminal | accepted | A process a reactor starts can name the terminal it works for; that terminal's port chips scan it, so servers Claude starts show there |
+| D146 | Mozaic's MCP server | accepted | `mozaic mcp` is a stdio server the agent passes to each Claude session; it reads panels, commands, output, and git status, and opens files, through the daemon's socket |
+| D147 | Projects in Docker | accepted | A folder in Settings → Terminal → Docker runs its terminals in one container, with the folder at the same path inside; the chip under the input switches between This Mac and Docker |
+| D148 | Claude inside containers | accepted | A terminal running in Docker runs Claude in its container: the agent installs the provider's npm adapter into a shared volume and starts it with docker exec; you sign in once, inside any container |
+| D149 | Extension tools | accepted | An extension's `[[tool]]` tables name its WIT queries (reads) and requests (actions) as MCP tools; reads and actions are separate servers, so Quiet reads can allow the reads alone |
+| D150 | Auto-chapters | accepted | In Detailed, a terminal's stream groups into chapters that break on another folder, a shell restart, or a long break; the latest is open and each collapsed one shows its folder, counts, and times |
+| D151 | Note and HTTP scratches | accepted | A scratch kind can name a command its input runs, quoted (HTTP / JSON runs `mozaic http`); Note is a box that adds a dated entry to one notes file |
+| D152 | Release 1 audience | accepted | Invited developers on macOS: a signed DMG, `mozaic doctor` for the toolchain, the guide in the app and repo, a feedback channel |
+| D153 | Extraction scope | accepted | Every baked-in feature leaves the app before release, agent UI, terminal stream, and canvas included |
+| D154 | Customize | accepted | Your copy of a built-in lives in `~/.config/mozaic/extensions/<name>/`, a git repo seeded from shipped source that shadows the built-in by id |
+| D155 | Contributions in the manifest | accepted | `[[chip]]`, `[[command]]`, `[[panel]]`, `[[theme]]`, … in `mozaic.toml`, checked at load and readable without running; supersedes D58 |
+| D156 | Backend language | accepted | Rust for Release 1, with templates, the guide, and Claude; TypeScript backends later |
+| D157 | Window code | superseded ([D177](0026-release-1-open-extensions.md)) | `frontend.js` exports `mount(element, mz)` returning a cleanup; the host provides `@mozaic/ui` (React, components, theme tokens) |
+| D158 | Core shell facts | accepted | The daemon publishes `mozaic:pty`; the terminal extension gets a reactor and builds blocks and sessions from it |
+| D159 | Upstream | accepted | Invited developers get repo access; Offer upstream opens a PR with `gh`; an installed extension's upstream is its own repo |
+| D160 | Public API | accepted | Everything in an extension's WIT is public; caret ranges and upcasts carry changes |
+| D161 | Settings and presets | accepted | Every setting stays, organized under its owning extension; extensions ship `[[preset]]`, and you can save your own |
+| D162 | Sharing | accepted | `mozaic ext add <git url>` with the import review, update, and remove; an in-app gallery later |
+| D163 | Updates to a customized built-in | accepted | Your copy keeps running; Extensions shows the shipped change and Merge opens Claude to bring it in |
+| D164 | Release order | accepted | Thin flows first: plumbing, thin See/Change/Build, extraction, then depth |
+| D165 | Features during Release 1 | accepted | Built as extensions through the new points; ideas without a point wait in the backlog |
+| D166 | Stack console | accepted | After Release 1 |
+| D167 | Publish the domain | accepted | Every action is a request, every visible state a query, every happening a fact, each with a doc comment; extensions own the points for their job |
+| D168 | Your extensions workspace | accepted | `~/.config/mozaic/extensions/` is a Cargo workspace Mozaic writes, with its crates by path into Mozaic's source, so copied built-ins and new extensions build there unchanged; output goes to the cache folder |
+| D169 | Test runner | accepted | cargo-nextest runs every test in one parallel pool, with a slow-test timeout; tests share one compiled-component cache |
+| D170 | Contributions reach the window | accepted | One `list-contributions(kind)` message answers each extension's `[[kind]]` tables, checked at load against the kind's record in `mozaic:ui`; new kinds need no protocol change |
+| D171 | The prompt line | accepted | One line above the input: host › folder › branch on the left, what's running and the view on the right; every segment looks and works the same; replaces the chips under the input |
+| D172 | Places and items | accepted | Owners declare `[[place]]`s, any extension fills them with `[[item]]`s whose query (watched on the place's scope) answers `mozaic:ui`'s item: text, detail, tone, and a menu; sections and scratches fold into it over time |
+| D173 | Rebuilding your extensions | accepted | The Extension builder (devtools) runs `mozaic build --watch --json` on each extension you customize and records each build with its problems at file, line, and column; the daemon only reloads |
+| D174 | Changes go upstream, not into forks | accepted | Your copy of a shipped extension is where you try a change; Offer upstream sends it as a PR, and differing behaviors land in the one extension as settings with today's as the default |
+| D175 | Where an app opens | accepted | `[[section]]` `opens` = sidebar, dialog, or panel; you move any app from its rail button, kept in canvas settings; panel apps are `mozaic:app` panels templates can include |
+| D176 | Where Offer upstream builds the PR | accepted | A shallow clone of `autumn-air/mozaic` in Mozaic's cache: fetch, branch from the shipped revision, apply your changes, push, `gh pr create` |
+| D177 | UI as data | accepted | Extensions describe their UI as `mozaic:ui` data and Mozaic draws all of it; the kit grows, and richer views are generic primitives the window provides; no extension JavaScript in Release 1 (supersedes D157) |
+| D178 | Dev builds without debug info | accepted | `[profile.dev] debug = false`: on macOS a dev build's debug info stays behind as object files in `target/debug/deps`, which cargo never removes, until reading that folder stalls every build |
+| D179 | Notifications | accepted | Reactors get a host `notify(title, body, bounce)` that every window posts while it isn't focused; attention decides from its settings when a signal is announced |
+| D180 | Listings | accepted | `mozaic:ui`'s `listing` holds rows with their own buttons; the window can group them by the workspace holding each row's panel and fold the ones already in front into a count |
+| D181 | Popover apps and badges | accepted | `[[section]]` takes `opens = "popover"`, a `badge` count query, and a starting `rail`; the Inbox is attention's popover app |
+| D182 | Trees on demand | accepted | `mozaic:ui`'s `tree`: a branch names a request whose reply gives its children when it opens; file lists folders, and the window's `list-folder` is gone |
+| D183 | Where you are | accepted | A `[[section]]` with `here = true` gets the workspace's panels (folder, in front), its `choice` pick, and your home folder |
+| D184 | Workspace places | accepted | A `[[place]]` can be per workspace (asked with `here`); attention fills workspace's `row` with what needs you there, each entry opening its panel |
+| D185 | Suggested groups as blocks | accepted | Places can hold blocks; canvas's `suggestions` strip is filled by workspace's `suggestion(here)`, and Not now is a workspace fact |
+| D186 | Navigation lists | accepted | Listing rows gain a glyph, color, current, open, rename, menu, and workspace items, listings reorder by dragging, and a `menu` block; the Workspaces app is workspace's section |
+| D187 | Palette commands | accepted | `[[command]]` sends a request, asks first, or lists choices; the palette asks and lists in place; workspace's new-workspace commands use it |
+| D188 | Front and inline commands | accepted | A command can send on the front panel of a kind and list its choices among the palette's entries; agent's Ask Claude again uses both |
+| D189 | Rail actions | accepted | `[[rail-action]]` toggles one of an extension's bool settings or sends a request; Explain becomes agent's `explain-tools` setting and button |
+| D190 | Extension-drawn settings | accepted | `[[setting-choices]]` and `[[setting-editor]]`; agent's hidden options and canvas's rail editor use them, and the kit can save an extension's own settings |
+| D191 | Data panels | accepted | `[[panel]]`: a kind of panel drawn from blocks on its own stream, opened with what it asks for; the data-panel template is its first user |
+| D192 | Markdown, code, and tabs | accepted | Three kit blocks, first used by the Extensions page's tabs, docs, and WIT snippet; forms wait for a user |
+| D193 | Terminal requests | accepted | The daemon answers a core `mozaic:pty` package; the terminal extension's reactor offers open, send-input, run, restart, stop-process, and close, and the window's terminal messages go |
+| D194 | Scratch owns its palette entries | accepted | New and Recent scratches are scratch's inline commands; the kit gains `sheet` and `note` actions; the catalog records scratch kinds whole |
+| D195 | Shell facts | accepted | The daemon publishes `mozaic:pty` facts for a shell's life, folder, and commands; terminal's reactor turns them into sessions and blocks |
+| D196 | Announcing a long run | accepted | Terminal and agent keep their own `announce-after` and ask attention's `run-finished`, which words the signal and its duration in one place |
+| D197 | Ports as shell facts and items | accepted | The daemon publishes `listening-started` and `listening-stopped`; terminal relays them and offers each port as an item, which can now come as a list and hide with a bool setting (`shown-while`) |
+| D198 | MCP tools from extensions | accepted | `mozaic mcp` offers only `[[tool]]`s: workspace's `list-panels`, terminal's `commands` and `command-output`, file's `show`; a tool request can be marked `reads`, and agent gives the instructions |
+| D199 | Input modes | accepted | `[[input-mode]]` names a prefix; the shell catches it alone or after `\|`, the daemon publishes `input-wanted`, `input-sent`, and `output-piped`, and agent reacts for `@` and makes the excerpt |
+| D200 | Containers | accepted | A `mozaic:containers` extension runs terminals in Docker through a `[[launcher]]` the daemon asks before starting a shell; reactors can save their own settings; agent asks containers how to run its adapter |
+| D201 | Shell commands | accepted | `[[shell-command]]` adds `mozaic <name>`, sent to one of the extension's requests answering `printed`; `mozaic http` is scratch's |
+| D202 | Optional dependencies | accepted | `world uses` and `world optional` declare what an extension uses; a missing optional package is dropped before its WIT is read, pins match by caret, and the catalog lists what each uses |
+| D203 | The kit from `ui.wit` | accepted | `ui.wit`'s `interface tables` names every table; the daemon reads it when loading extensions and reloads when it changes, so a window-only kit piece needs no daemon code |
+| D204 | Checks from types | accepted | `request-name`, `query-name`, `setting-name`, and `bool-setting` mark table fields naming the extension's own; the loader checks them for every table |
+| D205 | No extensions named in the daemon | accepted | A terminal resumes from its own `mozaic:pty` facts; `[[swept-content]]` declares clearable content; `[[scratch]]` is a kit table and its panel rules leave the daemon |
+| D206 | More primitives | accepted | Slice 5 adds a composer, selection actions, a find bar, and marks to D177's five primitives; slice 6 adds a graph, an activity log, and a web view; each is built with its first user |
+| D207 | The editor primitive | accepted | `mozaic:ui`'s `editor` block: text loaded and saved through the extension's requests, with a reading view, a switch, and named settings; file's `panel` query answers its panels with it |
+| D208 | Panels the window opens without knowing them | `[[panel]]` gains an optional `id`, `label`, `key`, `close`, and `reuse`; reactors ask for a panel with `show-panel`; file panels are file's `[[panel]]`, and a panel that picks a file opens the files you click |
+| D209 | Optional fields may be left out | The validator reads a missing `option` key as none, as serde and the window's decoders do; unknown keys are still refused |
+| D210 | The find bar | ⌘F opens one bar for any view giving it a `Findable` (find, show, clear, its selection, focus); the editor and reading view are first |
+| D211 | Marks | `[[marker]]` names a query taking `path` and answering `list<mark>`; the editor tints, underlines, and explains each mark; the Extension builder marks build problems |
+| D212 | Viewers | `[[viewer]]` offers a reading view by file type, Markdown when it names no request; file declares Read for Markdown and Table for CSV and TSV, with a new `table` block |
+| D213 | Stream sources | `[[stream-source]]` queries answer a terminal panel's entries and dividers, merged by time into chapters; `[[stream-menu]]` adds ⋮ items to another package's entries; terminal answers its commands and agent adds Ask Claude |
+| D214 | Composer fields | `[[input-mode]]` gives its field's title, placeholder, send request, opened request, and history; the window opens any field by its prefix, and sheets and scratches name the prefix |
+| D215 | Terminal's panel | `[[panel]]` gains `folder`, `busy`, and `here`; a `terminal` block starts the shell at the grid's size; terminal declares its panel with `start`, and the window's terminal panel type goes |
+| D216 | Terminal tuning by name | The terminal block names its prompt line's places and its settings for density, keep-open, chapters, spacing, cursor, Option-as-Meta, and font; the window reads them by name and each terminal measures its own font |
+| D217 | Prose, diffs, and how they look | Diff view, code colors, and which paths open files move from agent to canvas's window settings; `mozaic:ui` gains `prose` and `diff` blocks drawn by window primitives |
+| D218 | Claude's turns are a stream source | Agent answers its turns as stream entries with `prose` that streams and a new `steps` block for tool calls, naming its settings; entries gain `sign`, `about`, `opens`, and `stop` |
+| D219 | Input mode bars and resuming | `[[input-mode]]` names a `bar` of keyed blocks and a `hide` setting; `toggle` and `meter` blocks; agent answers its session bar and resumes every open session when its reactor starts |
+| D220 | Selection actions and attachments | `[[selection-action]]` sends selected text from any panel to an extension, with a box that asks first, a target item, and a whole-file button; an input mode's attachments are the extension's; the Claude rail app and sidebar box go |
+| D221 | A provider-neutral agent | `provider-ready` carries the provider's name, adapter, `_meta` paths, and sign-in hint; `provider-changed` says whether it's available; agent's `provider` setting picks one; containers run an adapter as given |
+| D222 | Canvas as a layout provider | `[[layout]]` names the arrangement query and placing requests the window's canvas, tiles, and list use; `suggest-groups` moves to workspace; a theme's `swatches` color workspaces and groups |
+| D223 | The graph primitive and the connections map | A `graph` block of nodes and arrows the window lays out in layers; the Extensions app's Map shows which extensions hear and ask which |
+| D224 | Closing a workspace | `close-workspace` takes a workspace out of the list and the window ends the panels only it held; a new kit action carries it from a menu entry |
+| D225 | Live activity per extension | `watch-activity` follows an extension's records in the log or its reactor's printed log; an `activity` block draws them as a filtered list that follows new ones, and an extension's page gains Activity and Log tabs |
+| D226 | WIT as documentation | Catalog's Docs `[[viewer]]` reads `.wit` files as headings, prose, and definitions; an extension's page gains a Source tab in that view; the `editor` block gains `args` |
+| D227 | Claude looks up extensions | Catalog's `installed` and new `about` queries are tools on `mozaic:catalog`; agent tells Claude to look up Mozaic's extensions with them |
+| D228 | Modified and Reset | `mozaic ext diff` and `reset`; devtools shows each copy's changes from shipped after every build and resets it to the Trash; the kit's `action` gains `confirm` |
+| D229 | Shipped version changed | Your copy keeps shipped versions on a `shipped` branch (`mozaic ext shipped`); its base is where `HEAD` and `shipped` meet; the builder shows what's newer and Merge asks Claude to `git merge shipped` |
+| D230 | Short holder sockets | A shell's holder socket is named by 16 hex digits of its stream's SHA-256, within macOS's 104-byte limit; shells under their former names are still reattached |
+| D231 | The offered pull request | `mozaic ext offered` and `retire`; devtools shows the pull request's state and review, checks every 10 minutes, and retires the copy once Mozaic ships everything it had |
+| D232 | mozaic ext bump | Keeps the old WIT in history (the last commit's when already changed), bumps the version, and stubs the missing upcasters, without bumping twice |
+| D233 | Settings, organized | Presets for agent, attention, canvas, and file; a Mozaic group in Settings for the daemon's own keys, fold budgets read-only; Open settings.toml |
+| D234 | Consistency, the safe part | Defaults only in mozaic.toml (`Settings::defaults()`, `settings_or`); `mozaic:ui`'s `units` and `new-panel` shared; agent and catalog generate bindings in `build.rs`; how reactors wait and fail, written down |
+| D235 | One name per extension | Settings, budgets, presets, and data are keyed by package; manifests drop `id`; the daemon renames your settings.toml's keys once, keeping a `.bak` |
+| D236 | Workspace's stream renamed | `mozaic:workspaces` becomes `mozaic:workspace`; the log's fourth schema step moves its events and drops its snapshots |
+| D237 | Facts hold their records | Facts that repeated a types record's fields hold the record; each extension bumped with upcasters from `mozaic ext bump` |
+| D238 | Mozaic lints its extensions | `mozaic lint` runs seven lints Autumn approved; a repo test keeps every shipped extension, fixture, and template clean, and a successful build shows them as warnings |
+| D239 | Web pages in panels | A `web` block draws a page in an Electron webview, sandboxed in its own persistent session, http and https only; the new `mozaic:web` extension's panel shows one, opened from ⌘P or a port chip; what goes to your browser is a setting |
+| D240 | mozaic doctor | Checks what building extensions needs and what other parts of Mozaic use, asks before each install, and builds that can't find a tool point to it |
+| D241 | Sharing extensions | `mozaic ext add <git url>`, update, and remove; a review from the built reactor's imports and the WIT, with what's new marked on update, before anything lands in your extensions |
+| D242 | Templates and data-only extensions | Block-action, Claude-tool, preset, and theme templates; an extension with no Cargo.toml is data only, built by checking and copying, loaded without a fold |
+| D243 | The UI audit's walk-through | Nine workflows walked by three newcomers into `docs/audit-ui.md`, each finding owned by a slice 7 item; ⌘W closes what's in front through Mozaic's own menu; unsaved edits, running commands, and stopped ones show |
+| D244 | Friendly and familiar | Same-named panels numbered and tagged by kind; Overview, Tab layout…, Show alone, Open as a tab; each search says what it searches and an empty prompt says what `@` and `?` do; a Scratch button; Provider says whether Claude is ready |
+| D245 | Standard input | ⌘N, ⌘T, ⌘1–9, ⌘⇧[ ], ⌃Tab, and ⌥⌘ arrows to move and resize; focus lands and returns where you can type; one keyboard for every menu; the Files tree takes the arrows; VoiceOver names each panel's buttons |
+| D246 | Tunable | `[[settings-tab]]` and `[[setting-also]]`: named tabs and notifications in one place; theme pickers; Settings → Shortcuts saved as `[shortcuts]`; presets show in use and yours rename or go to the Trash; panels take names you give them |
+| D247 | Shared pieces | One alert for every confirmation, `MenuBox` for every menu, `NameField` for every inline field, and `Problem` for every problem line, with backticks as code |
+| D248 | A DMG that carries its source | `scripts/package` stages the release binaries, built-ins, and their source as the app's `Resources/sdk/`, laid out like a checkout; signed and notarized when a Developer ID and notary profile are there, unsigned otherwise |
+| D249 | Send feedback | Help → Send Feedback… and ⌘P open a prefilled GitHub issue with Mozaic's and macOS's versions and your extensions |
+| D250 | Feedback Claude acts on | A Send feedback panel (kit `form` block, `[[command]] help`) sends an issue through `mozaic feedback`, or has Claude change the extension in your copy, whose offer then fixes the issue |
+| D251 | Welcome guide | A fresh profile opens a Welcome panel beside its first terminal: five steps with Show me, then Open Extensions; ⌘P → Show Welcome reopens it |
+| D252 | The end-to-end gate | `scripts/e2e` drives See, Change, and Build through real windows with Playwright, Claude Code against a fake API, then runs the property tests at 10,000 cases |
+| D253 | Badges | What's new's badge counts what arrived since you last opened it, the dots stay as a to-try list with Tried; top rail badges sit inside the window |
+| D254 | The newcomer test | A fresh Claude built a template extension from the guide in 3.5 minutes; the guide now names terminal's and git's facts, where WIT lives, client crates, `Event`, and testing reactors |
+| D255 | Live in about 2 seconds | `mozaic build` builds quick by default and `--release` for what ships; the daemon checks your extensions every 250 ms; save to ⌘P went from 6–8 s to 2.4 s |
+| D256 | Renderer purity | The window names only what it hosts (the workspace protocol, in `hosts.ts`); the other 8 names became `[[window-hook]]`, a note scratch's `save`, a feature's `welcome`, generic folder and open-path, and canvas's rename; `scripts/renderer-purity` checks it |
+| D257 | Extensions in a panel | Catalog's Extensions app opens as a panel on the canvas, beside the terminal you work in; right-click its button → Open as a dialog for the old way |
+| D258 | Named Mozaic from the checkout | `scripts/app` makes `target/Mozaic.app`, Electron with Mozaic's name, icon, version, and a link to the checkout's `app/`; `bun run start` runs it, so the Dock, ⌘Tab, menu bar, and notifications say Mozaic |
+| D259 | The mouse's back button | A `back` block in `mozaic:ui`; the mouse's back and forward buttons follow it, or a web page's history, in what's under the pointer |
+| D260 | Extensions search and chips | `mozaic:ui` gains `filter`, `primary`, and listing rows' badges, edge, tags, and groups; Extensions lists yours first, then core, with search and Yours, Customized, and Core chips |
+| D261 | Extensions side by side | `mozaic:ui` gains `split`, `header`, `banner`, and `facts`; Extensions shows the picked extension's page beside the list, and the map before one is picked, taking turns when narrow |
+| D262 | Needs you | Devtools reports each of your extensions' progress to catalog (`note-progress`); a failure or a newer shipped version puts it under Needs you, its page with a banner and Fix or Merge with Claude, Status, and a Changes tab |
+| D263 | New and Add in Extensions | New extension (name and template, devtools' `make-extension`) and Add from a git URL… (Check it with `preview-extension`, then Add it) are pages beside the list; making or customizing one shows it there |
+| D264 | One Extensions app | The Extension builder is retired into Extensions: build problems with Open buttons and lint warnings on each page, This checkout with Rebuild, and `icon` and `color` in `mozaic.toml` |
+| D265 | Dock a panel | Drag a tab onto a side rail (or ⋮ → Dock in the left or right sidebar): the panel leaves its workspaces for the window's sidebar with its own rail button, until Put back or a drag onto the workspace returns it; canvas keeps `panels-docked` on the pool |
+| D266 | MCP for every kind of extension | proposed | `mozaic mcp` adds `mozaic_settings`, `mozaic_change_setting`, `mozaic_apply_preset`, `mozaic_commands`, and `mozaic_run_command`, and on its reads server each extension's latest records as `mozaic://<name>/records`; `not-tools` in `mozaic.toml` and a `tools` lint make each query or request a `[[tool]]`, named by another table, or not a tool, and the shipped extensions offer theirs |
+| D267 | Claude's questions | AskUserQuestion is on: each question is a Warn signal in the Inbox, with a button per option, and a card of its own in the terminal's turn, with what each option means, checkboxes, and Other; dismissing skips; Claude hears one `accept` once all are settled; `mozaic:ui`'s form gains `picks` |
+| D268 | Agent ▸ on what you right-click | `[[selection-action]]` gains `group`, `copies`, and `bare`, and `selection` a page, a block, and the extension that drew it; text, blocks, web pages, Files rows, and title bars offer Agent ▸: agent 0.12.0's Copy as context, Prompt…, and Add as context, its excerpts naming a page, a command, or a reply as their `source`, and devtools 0.2.0's Send feedback…, which floats as a sheet with what you right-clicked as its context |
+| D269 | Drafts kept | One draft per terminal for the Claude field and the ⌘P command box, saved in the window's storage as you type with the terminal's mode, so a reload or restart reopens it as it was; it empties once a send succeeds and goes when its terminal closes |
+| D270 | A stale daemon restarted | Opening Mozaic, or Reconnect, asks to restart a daemon older than the binary it would start, and starts the new one only once the old one's process has exited; the window's build swaps in `app/dist` only once every part has built |
+| D271 | Agent ▸ redrawn | `[[selection-action]]` gains `icon` and `description` (`{target}` naming its target), a `form` gains `off`, and a `sheet` panel is a card under what you right-clicked; every menu draws icons, descriptions, a heading for what you right-clicked, and a drawn chevron; Prompt… is a composer card under the selection, and Send feedback… the same card with About in its title row |
+| D272 | Right-click with nothing selected | A right-click in a panel with nothing selected offers its `bare` selection actions, about the panel and the extension that drew what you clicked, as its title bar does |
+| D273 | Send feedback keeps its width | The card's form stretches to the card, so its note no longer grows and shrinks as you type |
+| D274 | Claude's questions, one at a time | A `pages` block shows the blocks after it one at a time with ‹ and ›, opening at `start`; agent pages each tool call's questions from the first still waiting, drawn as cards with options as tiles; a `listing` gains `stacked`, and the Inbox stacks its answers under each question |
+| D275 | Change it with a running Claude | While Claude is running in a terminal, the Send feedback card offers Claude in beside About: its workspace by default, or a terminal Claude is running in, prompted in its own folder and told your copy's; devtools 0.3.0's `feedback-opened` lists the terminals and `feedback-sent` the one picked |
+| D276 | Stopping an extension stops what its processes started | Each extension process runs in a process group of its own, and killing it, on a reload, a crash, or the daemon stopping, kills the group while the process is still unwaited, so an ACP adapter's `claude` no longer outlives it (issue #2) |
+| D277 | Core changes in the checkout | Devtools' Core changes setting, `copy` by default or `checkout`: with `checkout`, Change it with Claude changes a core extension in Mozaic's checkout on a `feedback-issue-<number>` branch without a copy, testing with `MOZAIC_BUILT` outside it and tried with Rebuild under This checkout; devtools 0.4.0's `feedback-sent` names the folder |
+| D278 | Answered questions as one card | A `facts` card gains `rows`, one fact to a row spanning the page, and a `fact` gains `quoted` (italics) and `detail`, folded behind ▸; agent shows questions settled together as one Answered card, an answer to a row in bold, no green, the question folded (issue #3) |
+| D279 | A prompt about a selection reaches a running turn | Agent steers prompts with excerpts into the running turn, quoting the excerpts as a prompt does; one that still waits, such as one with a command's output, says Queued in Prompt…'s answer and waits at the end of the turn in the terminal, logged as `prompt-queued` (issue #4) |
+| D280 | Claude hears when its commands finish | Agent remembers each command Claude runs with `terminal_run`, claims it when it starts in that terminal, and when it finishes tells that Claude how it ended and how long it took, in its turn or a new one; Settings → Agent → Tell when commands finish, on by default (issue #5) |
+| D281 | Pages Claude opens land in its workspace | Web's `show` and file's `open-at` open beside the panel or workspace they're asked on, and a window asked for a panel beside one in another workspace places it there, rather than in the workspace in front; since D285 without bringing that workspace in front (issue #6) |
+| D282 | A web page's menu at the pointer | A right-click in a web panel opens its menu at the pointer: the page's point, already in the window's coordinates, divided by the window's zoom, without the panel's place added again (issue #7) |
+| D283 | A reply sent while its request is handled answers it | `mozaic_reactor::reply` to the request a handler is answering `Later` keeps the reply and answers with it as the handler returns, so devtools' `feedback-about` no longer waits out its 300 s (issue #8) |
+| D284 | Agent ▸ on everything you can right-click | Every menu the window draws for a right-click, and a right-click nothing claims, offers the actions for what you right-clicked: its panel, a tab's, or the workspace in front, the extension that drew it, and its text or label; `RightClickBox` adds them to a menu, leaving out a group it already offers (issue #9) |
+| D285 | A page Claude opens doesn't switch your workspace | A panel a tool opens beside one in a workspace behind the one in front joins that workspace, placed from its layout, linked, and made its tab when it shows one, while the workspace in front stays; a panel's chip still opens its workspace (issue #6) |
+| D286 | Agent ▸ is useful on everything you right-click | Agent's Copy as context, Prompt…, and Add as context are `bare`, so they show wherever Send feedback… does, each quoting what you clicked by its label as it does, "I'm looking at “Inbox”."; a title bar's panel that shows nothing more is labelled by its name (issue #9) |
+| D287 | Files is a panel, showing each workspace's folders | File's Files app becomes the `mozaic:file/explorer` panel, docked on the left at first start, drawing a `file-tree` of the workspace's own folders that workspace keeps, starting with its first terminal's repo; `[[panel]]` gains `icon`, `dock`, `follows-here`, and `replaces`, and `here` gains `folders` |
+| D288 | A reactor's fuel and crashes can be seen and set | A reactor's call fuel comes from settings' `[folds."<package>"] call-fuel` and its `mozaic.toml` as its folds' does, reaching it without a restart, and says where it came from when it runs out; each crash, restart, and stop is recorded with why in `mozaicd.log` and the extension's Log tab (issue #10) |
+| D289 | ⌘W closes one thing, and asks before stopping Claude | A press of ⌘W stops at the first closer that closes something, the active tab while one is, otherwise the focused panel; a `[[stream-source]]` can name a `busy` query, and agent's says while Claude's turn runs, so closing its terminal asks first (issue #10) |
+| D290 | A long turn can't run agent's reactor out of fuel | Agent's reactor reads ⌘P's Ask Claude again from `prompts`, and a session's start and a reply by where it started from the new `latest-said` and `said-at`, a turn without its tool calls, instead of decoding whole turns; a turn of 1,000 tool calls and what reads it back fit in a tenth of the default fuel (issue #10) |
+| D291 | Claude draws a native sketch, live | A new `mozaic:sketch` extension draws a sketch file, JSON of `mozaic:ui` blocks, in a panel beside Claude's terminal that draws it again on every save; `sketch_show` answers each problem at its place in the file, `sketch_format` is built from `ui.wit`, and `mozaic:ui` gains `stored`, blocks the window draws from the content store by hash |
+| D292 | Subagents run in sessions of their own | Agent declares ACP's `subagents`, takes every session's messages on one channel, and logs each subagent's conversation on `subagent:<session id>`; the parent's turn shows a live row per subagent from `subagent-started`, `-changed`, and `-progressed`, with its asks, its Stop, and its prompt, reply, and tool calls when opened; tool lookups by id end the quadratic `items` (issue #10) |
+| D293 | Files stays current | Reactors gain `watch-folder` and `changes`, one FSEvents watch per folder shared by every reactor and batched every 150 ms; file sends `folders-changed` for the folders a stream listed whose entries changed, judged by each folder's modified time, and the window lists those again, keeping open folders and the selection |
+| D294 | A docked panel fills its sidebar | Docked panels drop the bordered, rounded box around their body and run edge to edge under the sidebar's title row, with one line between them; canvas and tab panels are unchanged |
+| D295 | One line for each run of tool calls | Agent's `items` draws each run of tool calls between Claude's messages as `steps` `folded` to one line of what it read, ran, and edited, with only the steps waiting on you or running; the new `run-steps` query answers a run's calls, its latest 100, once it opens; the fold keeps each turn's runs as calls arrive, so a turn costs the same to draw however many calls it holds; `tool-calls`' `all` opens every run |
+| D296 | Your Claude usage on the top rail | Agent merges every session's `_claude/rateLimit` readings and refused turns' `data.rateLimit` into one account view, logs `limit-read` and `limit-reset` on `mozaic:agent`, warns through attention at Warn at, Warn again at, and the limit, and words a refused turn's reason; `[[section]]` gains `status`, an `option<item>` drawn on the rail button, and Inbox rows in no workspace come first when they're the worst |
+| D299 | A subagent Claude starts with no turn running still gets its row | A subagent announced while no prompt's turn runs, as when Claude carries on after a background task, gets a turn agent opens to hold it, `turn-opened`, drawn as On its own and ending once its subagents have; a prompt's turn meanwhile doesn't end them; `subagents` and `busy` count turns still open, and a new session ends them |
+| D300 | What Claude has running, on the session bar | Agent's `session-bar` adds a `popover` chip, a mark per subagent and `terminal_run` command and how many run, opening agent's new `running` list with each one's state, detail, and Stop; `command-started` and `command-finished` log D280's claims, watched again after a restart; `mozaic:ui` gains `run-state`, `popover`, and `list-entry.mark` |
+| D301 | Change your answers to Claude's questions | Until the last question asked together is answered, agent takes any of them again and draws an answered one as its form with its answer picked; after, each row of the answered card has Change…, `mozaic:ui`'s `fact` gaining `change` and `was`, and the new `change-answer` logs `answer-changed` and tells Claude what changed, steered or as the next prompt; Dismiss no longer skips a question |
+| D302 | Code is colored the same everywhere | One Lezer highlighter, with one tag-to-class mapping, colors Claude's messages and inline code, Markdown, sketches, each side of a diff hunk, and the editor in Catppuccin's editor roles, deepened to 4.5:1 and shipped as each theme's `syntax-*` roles; a block with no language takes the first sure cue, its code, the path before it, the turn's language, then highlight.js's guess at relevance 10 or more; `code-colors` keeps its values, quiet colors blocks whose language is named or found by the first three cues, full also guesses and colors inline code |
+| D303 | A panel Claude opens joins its terminal's group and never takes the active tab | Opened beside a terminal, it joins the terminal's group or forms one named after the terminal, is placed in the nearest clear spot (a grid two across for opens within ten seconds), and is announced by a line in the turn, or a chip with the `opened-notice` setting, until your next prompt; yours open as before |
+| D304 | A sketch remembers what you pick, and its buttons act | `mozaic:ui` gains `picks`, a checklist that sends `values` on each tick, and `choice.sent` and `ask-action.strm`; sketch remembers a file's ticks, dropdowns, and tabs as `state-changed` facts and draws them again at once, and a button's `terminal` names a folder whose terminal it goes to |
+| D305 | A sketch has a bar, and Recent, Keep, and your sketches have a place | `mozaic:ui` gains `made`, the bar Claude's sketches show tinted with "Claude in <terminal>" and Live; Keep moves a recent sketch into its project's `.mozaic/sketches`, ⌘P → Recent sketches and the Sketches app list recent, a project's, and your own in `~/.config/mozaic/sketches`, and recent ones older than 14 days are let go on start |
+| D307 | A board block | `mozaic:ui` gains `board`: columns of cards, each with a stripe of its color, its kind, its whole title, people, badges, links, and buttons, opening a `popup` of blocks in a dialog when clicked; dragging a card sends `move`; a `filter` narrows cards; sketch's `blocks` answers a sketch file's blocks for such a pop-up |
+| D308 | Progress you can always see | `mozaic:ui` gains `progress`, a line of state, time run, what it's doing, and time since it last said anything, and the `[[panel-state]]` table of dots for panels' title bars and tabs; agent leads its session bar with the line, turns it amber after `no-activity-after` of silence, shows Claude's plan step and list, and answers `claude-state` and `plan`; new `plan-updated` and `thought-heard` facts, no record changes |
+| D310 | A background subagent keeps working after its turn finishes | A turn that finishes leaves its working subagents working until their own `subagent-changed`; a turn you stop, or a restart, still stops them; agent's fold keeps the finished turns still holding one, so the running chip and list show them until they end, whichever turn started them |
+| D311 | A failed tool call or subagent stays folded | Agent no longer opens a failed tool step or a failed subagent's row; the ✕ mark, the run line's failed count, and the chip still show it |
+| D312 | Sessions survive a restart | A turn a restart cut off is marked by an amber ↻ divider saying why and when (`stream-divider` gains `tone` and `hover`), and Mozaic carries on by itself after a 5 s countdown card with Send now and Cancel (`stream-entry` gains `counts-to`), telling Claude why, when, what didn't finish, and which subagents stopped; a lost conversation or failed adapter shows a red mark and a banner with Continue and Start fresh; one setting, Carry on a cut-off turn; one carry-on per turn, none after a ten-minute gap, and queued prompts kept |
+| D313 | The cost Claude shows is the conversation's true total | The meter's cost adds every subagent's session and what earlier runs of the same conversation spent before a restart, never counting a replayed cost twice, and starts again from $0 for a new conversation; hovering it lists this session, the subagents, and earlier runs; `mozaic:ui`'s `meter` gains `breakdown` |
+| D314 | A command header's buttons take a mouse click | `.stop` and `.btn` in a block header rise above the `.block-toggle` overlay, as `.copy` and `.block-menu` already did; the empty header still toggles |
+| D315 | An image block, so sketches can show pictures | `mozaic:ui` gains `image`: `alt`, `caption`, `width`, and `content` with `format` or `path` with `load`, drawn fit to the panel and opened full size in a dialog, SVG as an image; a sketch names `path` relative to its file, read inside its folder or project, not through a link, at most 5 MB, PNG, JPEG, GIF, or SVG by its first bytes, kept as `sketch-image` content; `sketch_show` names a bad path at once; no record changes |
+| D316 | Builds go faster without a trade-off | `scripts/build-wasm` compiles all the extensions in one cargo run (new `mozaic build --prepare`), builds the fixture folds in parallel in folders of their own, skips an extension whose inputs are unchanged, and no build or test script waits on input. |
+| D317 | A headline, cards, and a timeline | `mozaic:ui` gains `headline` (a crumb, a large title and number, a state pill, a byline of people, words, and code names, and buttons; tabs right after it draw as the page's own), `card` (frames the `holds` blocks after it under a header of a person, title, or file path; on the `rail` it joins a timeline), and `event` (a mark, who, what, and when on the timeline); in `pages`, a card and what it holds are one page |
+| D318 | Merges don't conflict on docs and styles | `.gitattributes` gives the decisions file, the decision table, and the release notes `merge=union`; `bun scripts/docs-lists.ts [--fix]` keeps their lists in D-number order, once each, and complete; `styles.css` is split into `styles/base.css` and a file for each block's `kit-` rules under `styles/kit/`, which the build joins in a fixed order. |
+| D319 | Claude's side of a condensed terminal chrome | A status row only while a turn runs, with Stop; one Claude menu with the mode inline and the model and effort as submenus (`does` gains `submenu`, `heading`, and `detail`); the context as a pie from half full and the cost always; the rail's usage percent only from `warn-at`. |
+| D320 | The terminal's side of a condensed terminal chrome | The folder's name opens the terminal's menu (path as tooltip); git, the container, and a new port show on the line only when they matter, the menu always lists them; Detailed/Compact/Raw move into the menu; title bar buttons show on hover; `item` gains `placing`, `terminal-view` gains `head`; `hidden-options` and `context-meter` removed. |
+| D321 | D312's follow-up: Mozaic's accent-colored sign and the amber "carrying on" line | Any sign that isn't the person's `@` draws in the accent color, decided from the sign's text; during the carry-on countdown the progress line reads "Restarted: agent was reloaded" in amber with "carrying on in 5s" counting to the card's moment (`progress` gains `counts-to`). |
+| D322 | An agent guide to the repo | A root `CLAUDE.md`, loaded in every Claude session in the repo, says the layout, that the daemon, the host, and `reactor.wit` change only after asking, how to work in a worktree, the checks by tier, the shared-type rules, the code style, and how a commit and its doc entries are written. |
+| D323 | A stream isn't unreadable over one fact | The fold draws an update for a call it never saw as a call of its own and ignores facts for turns that never started; calls and text Claude sends in a turn Mozaic didn't start open a turn of their own, which ends when its tools are done and it goes quiet for 3 s or a prompt starts. |
+| D324 | Claude no longer writes prompt suggestions nobody sees | Agent sends `promptSuggestions: false` with every new, resumed, or loaded session, so Claude Code stops writing a suggested next prompt after each turn that Mozaic never showed, about 5% of Autumn's Mozaic usage. No setting, no window change. |
+| D325 | Work names out of the files | Test data, examples, the mock, and the docs use stand-ins (`acme`, made-up people, tickets, and work items) for her work's names; the history holds names but no secrets, and the public repo starts fresh from the scrubbed files. |
+| D326 | Mozaic is Apache-2.0, and its templates MIT-0 | `LICENSE` (Apache-2.0, "Copyright 2026 Autumn Rockwell") at the root and `templates/LICENSE` (MIT-0), both word for word; Cargo's workspace, every crate and extension, and the `package.json` files say Apache-2.0; the templates' manifests name none, so a new extension's author picks its license. |
+| D327 | New panel ▸ on the canvas's right-click menu | The menu reads New panel ▸, Include panel…, and Fit all; the submenu holds every panel kind, the last three made first, then A to Z, with icons and Panel types… last. A New panel button beside Canvas and List and ⇧⌘N open the same list. Send feedback… from a right-click opens its card. No daemon, host, or record change. |

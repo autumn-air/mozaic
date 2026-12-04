@@ -1,0 +1,5 @@
+disallowed-methods = [
+  { path = "mozaic_log::Reader::after", reason = "read through the daemon's read_current so events are upcast first (ADR 0019)" },
+  { path = "mozaic_log::Reader::after_types", reason = "read through the daemon's read_current so events are upcast first (ADR 0019)" },
+  { path = "mozaic_log::Reader::since", reason = "read through the daemon's read_current so events are upcast first (ADR 0019)" },
+]

@@ -1,0 +1,24 @@
+{
+  "name": "mozaic",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "app"
+  ],
+  "scripts": {
+    "check": "biome check .",
+    "docs": "bun scripts/docs-lists.ts",
+    "typecheck": "tsc && tsc -p app",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.4",
+    "@types/node": "^26.6.6",
+    "jsdom": "31.0.0",
+    "lefthook": "^2.2.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}

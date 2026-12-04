@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest"
+import {
+  appOfPanel,
+  appPanel,
+  chosenOpening,
+  closedApp,
+  currentApp,
+  dockingSide,
+  dockKey,
+  droppedApp,
+  dueToDock,
+  hiddenApp,
+  movedApp,
+  openedApp,
+  openingOf,
+  PALETTE,
+  panelOfDock,
+  railsOf,
+  storedApps,
+  takenOver,
+} from "../src/renderer/apps.ts"
+import { WORKSPACES } from "../src/renderer/hosts.ts"
+
+const CHANGES = "mozaic:git/changes"
+
+describe("sidebar apps", () => {
+  it("open once, at the end, and close", () => {
+    expect(openedApp([CHANGES], "mozaic:devtools/builder")).toEqual([CHANGES, "mozaic:devtools/builder"])
+    const once = [CHANGES]
+    expect(openedApp(once, CHANGES)).toBe(once)
+    expect(closedApp([CHANGES, "mozaic:devtools/builder"], CHANGES)).toEqual(["mozaic:devtools/builder"])
+  })
+
+  it("read the sections an older window kept, leaving out the retired Claude app", () => {
+    expect(storedApps(["question", "ask", "claude", "mozaic:devtools/builder"])).toEqual(["mozaic:devtools/builder"])
+    expect(storedApps(null)).toEqual([WORKSPACES])
+    expect(currentApp("scratch")).toBe(PALETTE)
+    expect(currentApp("workspaces")).toBe(WORKSPACES)
+  })
+
+  const BUILDER = "mozaic:devtools/builder"
+  const STACK = "acme:stack/slots"
+  const apps = [WORKSPACES, CHANGES, BUILDER, STACK, PALETTE]
+  const none = { left: [], top: [], right: [] }
+
+  it("sit on their own side until you place them, new ones after yours", () => {
+    expect(railsOf(apps, none)).toEqual({ left: [WORKSPACES], top: [PALETTE], right: [CHANGES, BUILDER, STACK] })
+    expect(railsOf(apps, { left: [CHANGES], top: [], right: [STACK, WORKSPACES, CHANGES] })).toEqual({
+      left: [CHANGES],
+      top: [PALETTE],
+      right: [STACK, WORKSPACES, BUILDER],
+    })
+    expect(railsOf([CHANGES], { left: ["gone:app/x"], top: [], right: [CHANGES] })).toEqual({
+      left: [],
+      top: [],
+      right: [CHANGES],
+    })
+  })
+
+  it("drop onto either rail before a button or at the end, keeping apps that aren't installed now", () => {
+    expect(droppedApp(apps, none, CHANGES, "left", WORKSPACES)).toEqual({
+      left: [CHANGES, WORKSPACES],
+      top: [PALETTE],
+      right: [BUILDER, STACK],
+    })
+    expect(droppedApp(apps, none, WORKSPACES, "top", PALETTE)).toEqual({
+      left: [],
+      top: [WORKSPACES, PALETTE],
+      right: [CHANGES, BUILDER, STACK],
+    })
+    expect(droppedApp(apps, { left: [], top: [], right: ["gone:app/x"] }, STACK, "right", CHANGES)).toEqual({
+      left: [WORKSPACES],
+      top: [PALETTE],
+      right: [STACK, CHANGES, BUILDER, "gone:app/x"],
+    })
+  })
+
+  it("move past the next shown button on their own rail", () => {
+    expect(movedApp(apps, none, [], STACK, -1)).toEqual({
+      left: [WORKSPACES],
+      top: [PALETTE],
+      right: [CHANGES, STACK, BUILDER],
+    })
+    expect(movedApp(apps, none, [BUILDER], STACK, -1)).toEqual({
+      left: [WORKSPACES],
+      top: [PALETTE],
+      right: [STACK, BUILDER, CHANGES],
+    })
+    expect(movedApp(apps, none, [], WORKSPACES, 1)).toBe(none)
+  })
+
+  it("hide and show once", () => {
+    expect(hiddenApp([], BUILDER, true)).toEqual([BUILDER])
+    const hidden = [BUILDER]
+    expect(hiddenApp(hidden, BUILDER, true)).toBe(hidden)
+    expect(hiddenApp([BUILDER, CHANGES], BUILDER, false)).toEqual([CHANGES])
+  })
+})
+
+describe("where an app opens", () => {
+  const BUILDER = "mozaic:devtools/builder"
+  const nowhere = { sidebar: [], dialog: [], panel: [], popover: [] }
+
+  it("is where its extension puts it until you choose, and choosing again moves it", () => {
+    expect(openingOf(BUILDER, "panel", nowhere)).toBe("panel")
+    const dialog = chosenOpening(nowhere, BUILDER, "dialog")
+    expect(dialog).toEqual({ sidebar: [], dialog: [BUILDER], panel: [], popover: [] })
+    expect(openingOf(BUILDER, "panel", dialog)).toBe("dialog")
+    const sidebar = chosenOpening(dialog, BUILDER, "sidebar")
+    expect(sidebar).toEqual({ sidebar: [BUILDER], dialog: [], panel: [], popover: [] })
+    expect(openingOf(BUILDER, "panel", sidebar)).toBe("sidebar")
+  })
+
+  it("as a panel, is named by the app", () => {
+    expect(appPanel(BUILDER)).toBe("app:mozaic:devtools/builder")
+    expect(appOfPanel(appPanel(BUILDER))).toBe(BUILDER)
+    expect(appOfPanel("file:1")).toBeUndefined()
+  })
+})
+
+describe("docked panels on the rails", () => {
+  it("are named apart from apps, and dock only to the side rails", () => {
+    expect(dockKey("panel:1")).toBe("dock:panel:1")
+    expect(panelOfDock(dockKey("panel:1"))).toBe("panel:1")
+    expect(panelOfDock("mozaic:catalog/extensions")).toBeUndefined()
+    expect(dockingSide("left")).toBe("left")
+    expect(dockingSide("right")).toBe("right")
+    expect(dockingSide("top")).toBeUndefined()
+    expect(dockingSide("tabs")).toBeUndefined()
+  })
+})
+
+describe("a panel kind that starts docked", () => {
+  const files = { kind: "files/explorer", dock: "left" as const }
+  const notes = { kind: "notes/board", dock: null }
+
+  it("is docked once, and not when a window already docked one", () => {
+    expect(dueToDock([files, notes], [], [])).toEqual([files])
+    expect(dueToDock([files], [{ kind: "files/explorer" }], [])).toEqual([])
+    expect(dueToDock([files], [], ["files/explorer"])).toEqual([])
+  })
+
+  it("takes the place of the app it replaces on the rails, or else goes at the end of its side", () => {
+    const placed = { left: [WORKSPACES, "files/files", CHANGES], top: [], right: [] }
+    expect(takenOver([WORKSPACES, CHANGES], placed, "files/files", "dock:panel:1", "left")).toEqual({
+      left: [WORKSPACES, "dock:panel:1", CHANGES],
+      top: [],
+      right: [],
+    })
+    const unplaced = { left: [], top: [], right: [] }
+    expect(takenOver([WORKSPACES], unplaced, "files/files", "dock:panel:1", "left").left).toEqual([
+      WORKSPACES,
+      "dock:panel:1",
+    ])
+    expect(takenOver([WORKSPACES], unplaced, null, "dock:panel:1", "left").left).toEqual([WORKSPACES, "dock:panel:1"])
+  })
+})

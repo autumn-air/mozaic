@@ -1,0 +1,10 @@
+/// Types any extension can use, so the same thing isn't declared once per extension.
+package mozaic:common@0.1.0;
+
+interface types {
+  /// Bytes kept in Mozaic's content store, named by their hash and size.
+  record content-ref {
+    hash: string,
+    bytes: u64,
+  }
+}

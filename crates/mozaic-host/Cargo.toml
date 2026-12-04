@@ -1,0 +1,25 @@
+[package]
+name = "mozaic-host"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+libc.workspace = true
+mozaic-content.workspace = true
+mozaic-log.workspace = true
+mozaic-reply.workspace = true
+mozaic-wit-json.workspace = true
+notify.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2.workspace = true
+tempfile.workspace = true
+ulid.workspace = true
+wasmtime.workspace = true
+wasmtime-wasi.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

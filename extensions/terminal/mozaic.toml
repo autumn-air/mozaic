@@ -1,0 +1,221 @@
+not-tools = [
+  "find-block",
+  "last-blocks",
+  "open",
+  "open-page",
+  "output-text",
+  "restart",
+  "send-input",
+  "sessions",
+]
+
+[[panel]]
+title = "Terminal"
+label = "New terminal"
+icon = "terminal"
+query = "panel"
+folder = "cwd"
+busy = "busy"
+open = "start"
+here = true
+close = "close"
+reuse = "new-panel"
+
+[[stream-source]]
+query = "items"
+one = "command"
+many = "commands"
+
+[[tool]]
+function = "ports"
+
+[[tool]]
+function = "current-session"
+
+[[tool]]
+function = "cwd"
+
+[[tool]]
+function = "busy"
+
+[[tool]]
+function = "run"
+
+[[tool]]
+function = "stop-process"
+
+[[tool]]
+function = "commands"
+
+[[tool]]
+function = "command-output"
+reads = true
+
+[settings]
+new-panel = "always-new"
+spacing = "compact"
+announce-after = 10
+announce-interrupted = false
+new-terminal-folder = "current"
+keep-open = 3
+show-ports = true
+cursor = "block"
+font-size = 13
+font = ""
+quiet-commands = ["vim", "nvim", "less", "man", "ssh", "top", "htop", "claude", "tail", "watch"]
+option-as-meta = false
+density = "detailed"
+
+[settings.chapters]
+show = true
+break-after = 900
+open = "latest"
+
+[[preset]]
+id = "detailed"
+name = "Detailed"
+description = "Blocks with badges, chapters, and the latest three open."
+
+[preset.settings]
+density = "detailed"
+spacing = "compact"
+keep-open = 3
+chapters = { show = true }
+
+[[preset]]
+id = "quiet"
+name = "Quiet"
+description = "Lighter blocks, no chapters, only the latest open, and only commands over a minute announced."
+
+[preset.settings]
+density = "compact"
+keep-open = 1
+announce-after = 60
+chapters = { show = false }
+
+[[preset]]
+id = "plain"
+name = "Plain terminal"
+description = "Raw like a plain terminal, every output open, no chapters."
+
+[preset.settings]
+density = "raw"
+chapters = { show = false }
+
+[[preset]]
+id = "roomy"
+name = "Roomy"
+description = "More room between blocks, larger text, and the latest five open."
+
+[preset.settings]
+spacing = "roomy"
+font-size = 14
+keep-open = 5
+
+[[place]]
+id = "prompt.head"
+scope = "terminal"
+description = "The start of the prompt line: the one item that opens the terminal's menu, such as the folder's name, with its hover heading the menu."
+
+[[place]]
+id = "prompt.where"
+scope = "terminal"
+description = "After the folder on the prompt line above a terminal's input: what matters about where it is, such as ⎇ a branch off main or a server's port. An item sets `placing` to stay out of the row and only list in the terminal's menu."
+
+[[place]]
+id = "prompt.status"
+scope = "terminal"
+description = "The right of the prompt line: what's running in the terminal, such as a server and its port."
+
+[[item]]
+place = "mozaic:terminal/prompt.head"
+query = "folder"
+
+[[item]]
+place = "mozaic:terminal/prompt.where"
+query = "port-chips"
+order = 40
+shown-while = "show-ports"
+
+[[command]]
+id = "repeat"
+label = "Run again"
+group = "Repeat"
+choices = "recent-commands"
+front = "mozaic:terminal"
+inline = true
+
+[[scratch]]
+id = "shell"
+name = "Shell"
+hint = "A throwaway shell in the current directory."
+panel = "mozaic:terminal"
+
+[[feature]]
+id = "presets"
+date = "2026-11-16"
+title = "Terminal presets"
+how = "Press ⌘, and open Terminal: Quiet, Detailed, Plain terminal, and Roomy at the top each set several settings at once. Save as preset… keeps your current terminal settings as one of yours, and ⌘P → Presets switches between them."
+
+[[feature]]
+id = "chapters"
+date = "2026-11-13"
+title = "Chapters"
+how = "In Detailed, a terminal's stream groups into chapters by folder and break: the latest is open, and each older one shows what ran and when. Click one to open it. Settings → Terminal → Chapters sets the break length and which stay open."
+settings = "chapters"
+
+[[feature]]
+id = "density"
+date = "2026-11-12"
+title = "Detailed, Compact, and Raw"
+how = "Click Detailed under a terminal's input to cycle it: Compact drops shadows and badges and shows paths only outside the current folder; Raw reads like a plain terminal with path ❯ prefixes and every output open. Settings → Terminal → Density sets where new terminals start."
+settings = "density"
+
+[[feature]]
+id = "claude-ports"
+date = "2026-11-12"
+title = "Chips for servers Claude starts"
+how = "Ask Claude in a terminal to start a server: it shows on the right of that terminal's prompt line, and its menu opens or stops it, the same as a server you start yourself."
+
+[[feature]]
+id = "search"
+date = "2026-11-12"
+title = "Search a terminal with ?"
+how = "Type ? at an empty prompt and then some words: commands and Claude prompts that don't match dim, ⏎ and ⇧⏎ jump between matches, and Esc goes back to the shell."
+
+[[feature]]
+id = "block-menu"
+date = "2026-11-12"
+title = "A menu on every block"
+how = "Hover a finished command and click ⋮: Re-run, Copy command, Copy output, or Ask Claude, which sends your quick question with the block's output attached."
+
+[[feature]]
+id = "port-chips"
+date = "2026-11-12"
+title = "Servers on the prompt line"
+how = "Run a server, like python3 -m http.server 8765, and look at the prompt line above the input: its chip shows for ten seconds, and click it to open the page in Mozaic or your browser, or stop it. After that the server lives in the terminal's menu, under Servers."
+
+[[feature]]
+id = "prompt-line"
+date = "2026-11-16"
+title = "The prompt line"
+how = "Above each terminal's input, one line starts with the folder's name; click it for the terminal's menu, which has the full path, the branch, where the shell runs, the servers, and how dense the stream is. Git, the container, and a new server's port show on the line only when they matter. Extensions add parts as [[item]]s in the terminal's places, prompt.head, prompt.where and prompt.status, and a part's `placing` says when it shows on the line and how the menu lists it; see extensions/git/mozaic.toml."
+
+
+[[feature]]
+id = "running-commands"
+date = "2026-11-23"
+title = "A running command shows in the stream"
+how = "Run sleep 30 in a terminal: it shows at the end of the stream with how long it's been running and Stop (⌘.), and once stopped it reads interrupted, as a server you stop from its chip does."
+
+[[settings-tab]]
+title = "Terminal"
+order = 20
+
+[[setting-also]]
+setting = "announce-after"
+on = "mozaic:attention"
+
+[[setting-also]]
+setting = "announce-interrupted"
+on = "mozaic:attention"

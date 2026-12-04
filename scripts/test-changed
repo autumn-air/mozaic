@@ -1,0 +1,47 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+base=${1:-HEAD}
+changed=$( (git diff --name-only "$base"; git ls-files --others --exclude-standard) | sort -u)
+
+if printf '%s\n' "$changed" | grep -qxE 'Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|clippy\.toml|\.config/nextest\.toml|scripts/test-changed'; then
+  exec scripts/test-rust
+fi
+
+packages=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | "\(.name) \(.manifest_path | rtrimstr("/Cargo.toml"))"')
+repo=$(pwd)
+
+owner() {
+  printf '%s\n' "$packages" | while read -r name dir; do
+    case "$repo/$1" in "$dir"/*) printf '%s %s\n' "${#dir}" "$name" ;; esac
+  done | sort -rn | head -1 | cut -d' ' -f2
+}
+
+generators() {
+  folder=$(dirname "$1" | sed 's#/history$##')
+  printf '%s\n' "$packages" | while read -r name dir; do
+    [ -f "$dir/build.rs" ] || continue
+    for wit in $(grep -oE '"[^"]+\.wit"' "$dir/build.rs" | tr -d '"'); do
+      [ "$(cd "$dir" && cd "$(dirname "$wit")" 2>/dev/null && pwd)" = "$repo/$folder" ] && echo "$name"
+    done
+  done
+}
+
+affected=$(printf '%s\n' "$changed" | while read -r file; do
+  [ -n "$file" ] || continue
+  case "$file" in (*.wit) generators "$file" ;; esac
+  owner "$file"
+done | sort -u | grep -v '^$' || true)
+
+if [ -z "$affected" ]; then
+  echo "No Rust package changed since $base."
+  exit 0
+fi
+
+filter=$(printf '%s\n' "$affected" | sed 's/.*/rdeps(=&)/' | paste -sd'|' - | sed 's/|/ | /g')
+echo "Changed since $base: $(printf '%s\n' "$affected" | paste -sd' ' -)"
+
+scripts/build-wasm
+scripts/fetch-agent
+cargo nextest run --workspace --run-ignored all --cargo-quiet --status-level fail --final-status-level slow -E "$filter"

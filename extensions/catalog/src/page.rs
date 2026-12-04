@@ -1,0 +1,1545 @@
+use std::collections::BTreeSet;
+
+use crate::mozaic_catalog::{Checkout, Extension, Offered, Preview, Progress, Source, Template};
+use crate::yours;
+use mozaic_ui::{
+    Action, ActivityLog, ActivityShows, Badge, Banner, Block, Choice, ChoiceOption, Code,
+    EdgeStyle, Editor, Fact, Facts, Filter, FilterChip, Form, FormField, FormInput, Graph,
+    GraphEdge, GraphNode, Grouping, Header, ListEntry, Listing, Row, Split, TextView, Tone,
+};
+
+const SHOW: &str = "mozaic:catalog/show";
+const CUSTOMIZE: &str = "mozaic:devtools/customize";
+const ADDS: &str = "adds";
+const OFFERS: &str = "offers";
+const SOURCE: &str = "source";
+const ACTIVITY: &str = "activity";
+const LOG: &str = "log";
+const YOURS: &str = "yours";
+const CUSTOMIZED: &str = "customized";
+const CORE: &str = "core";
+const NEEDS_YOU: &str = "needs-you";
+const NEW: &str = ":new";
+const ADD: &str = ":add";
+const NEW_EXTENSION: &str = "mozaic:devtools/make-extension";
+const PREVIEW: &str = "mozaic:devtools/preview-extension";
+const ADD_EXTENSION: &str = "mozaic:devtools/add-extension";
+const FIRST_TEMPLATE: &str = "sidebar-app";
+const BUILD: &str = "mozaic:devtools/build";
+const CHANGES: &str = "changes";
+const PALETTE: [&str; 9] = [
+    "purple", "orange", "cyan", "green", "yellow", "pink", "teal", "blue", "red",
+];
+const LEGEND: &str = "Each arrow points from an extension to one it uses: dashed where it hears that one's facts, solid where it only asks it, faint where it does without it. Click an extension for its page.";
+
+fn name(pkg: &str) -> &str {
+    pkg.rsplit(':').next().unwrap_or(pkg)
+}
+
+fn heading(value: &str) -> Block {
+    Block::Heading {
+        value: value.to_owned(),
+    }
+}
+
+fn text(value: &str) -> Block {
+    Block::Text {
+        value: value.to_owned(),
+    }
+}
+
+fn markdown(value: String) -> Block {
+    Block::Markdown { value }
+}
+
+fn row(tone: Option<Tone>, label: String, detail: Option<String>) -> Block {
+    Block::Row(Row {
+        tone,
+        label,
+        detail,
+        panel: None,
+    })
+}
+
+fn showing(label: String, pkg: Option<&str>) -> Action {
+    Action {
+        label,
+        request: SHOW.to_owned(),
+        payload: serde_json::json!({ "pkg": pkg }).to_string(),
+        strm: None,
+        confirm: None,
+    }
+}
+
+fn choices(label: &str, options: &[(&str, &str)], chosen: &str) -> Block {
+    Block::Tabs(Choice {
+        label: label.to_owned(),
+        options: options
+            .iter()
+            .map(|&(value, label)| ChoiceOption {
+                value: value.to_owned(),
+                label: label.to_owned(),
+            })
+            .collect(),
+        chosen: chosen.to_owned(),
+        sent: None,
+    })
+}
+
+fn edges(extension: &Extension, installed: &BTreeSet<&str>) -> Vec<GraphEdge> {
+    let heard: BTreeSet<&str> = extension
+        .hears
+        .iter()
+        .filter_map(|heard| heard.split_once('/').map(|(pkg, _)| pkg))
+        .collect();
+    let used = extension.uses.iter().map(|used| used.pkg.as_str());
+    let others: BTreeSet<&str> = heard
+        .iter()
+        .copied()
+        .chain(used)
+        .filter(|pkg| *pkg != extension.pkg && installed.contains(pkg))
+        .collect();
+    others
+        .into_iter()
+        .map(|pkg| GraphEdge {
+            from: extension.pkg.clone(),
+            to: pkg.to_owned(),
+            style: if heard.contains(pkg) {
+                EdgeStyle::Dashed
+            } else {
+                EdgeStyle::Solid
+            },
+            faint: extension
+                .uses
+                .iter()
+                .any(|used| used.pkg == pkg && used.optional),
+        })
+        .collect()
+}
+
+pub fn map(extensions: &[&Extension]) -> Block {
+    let installed: BTreeSet<&str> = extensions
+        .iter()
+        .map(|extension| extension.pkg.as_str())
+        .collect();
+    Block::Graph(Graph {
+        label: "Which extensions use which".to_owned(),
+        nodes: extensions
+            .iter()
+            .map(|extension| GraphNode {
+                id: extension.pkg.clone(),
+                label: name(&extension.pkg).to_owned(),
+                detail: Some(extension.version.clone()),
+                tone: source_tone(extension),
+                action: Some(showing(
+                    format!("More about {}", name(&extension.pkg)),
+                    Some(&extension.pkg),
+                )),
+            })
+            .collect(),
+        edges: extensions
+            .iter()
+            .flat_map(|extension| edges(extension, &installed))
+            .collect(),
+    })
+}
+
+fn source_tone(extension: &Extension) -> Option<Tone> {
+    match extension.source {
+        Source::Shipped => None,
+        Source::Yours | Source::Linked => Some(Tone::Info),
+    }
+}
+
+fn kind(extension: &Extension) -> String {
+    let version = if extension.pkg.starts_with("mozaic:") {
+        extension.version.clone()
+    } else {
+        format!("{} {}", extension.pkg, extension.version)
+    };
+    match (extension.source, extension.replaces_shipped) {
+        (Source::Shipped, _) => format!("Core · {version}, shipped with Mozaic"),
+        (Source::Linked, _) => format!("Linked · {version}"),
+        (Source::Yours, true) => {
+            format!("Your copy of the core {} · {version}", name(&extension.pkg))
+        }
+        (Source::Yours, false) => format!("Yours · {version}"),
+    }
+}
+
+fn initials(title: &str) -> String {
+    let mut words = title.split(['-', '_']).filter(|word| !word.is_empty());
+    match (words.next(), words.next()) {
+        (Some(first), Some(second)) => first
+            .chars()
+            .take(1)
+            .chain(second.chars().take(1))
+            .collect(),
+        (Some(only), None) => only.chars().take(2).collect(),
+        _ => "?".to_owned(),
+    }
+}
+
+fn color_of(title: &str) -> &'static str {
+    let sum: usize = title.bytes().map(usize::from).sum();
+    PALETTE[sum % PALETTE.len()]
+}
+
+fn badge(text: &str, color: &str) -> Badge {
+    Badge {
+        text: text.to_owned(),
+        tone: None,
+        color: Some(color.to_owned()),
+    }
+}
+
+fn badges(extension: &Extension) -> Vec<Badge> {
+    let whose = match extension.source {
+        Source::Linked => Some(badge("Linked", "blue")),
+        Source::Yours if !extension.replaces_shipped => Some(badge("Yours", "teal")),
+        Source::Yours | Source::Shipped => None,
+    };
+    extension
+        .replaces_shipped
+        .then(|| badge("Customized", "purple"))
+        .into_iter()
+        .chain(whose)
+        .collect()
+}
+
+fn tags(extension: &Extension) -> Vec<String> {
+    let tags: &[&str] = match (extension.source, extension.replaces_shipped) {
+        (Source::Shipped, _) => &[CORE],
+        (_, true) => &[YOURS, CUSTOMIZED, CORE],
+        (_, false) => &[YOURS],
+    };
+    tags.iter().map(|&tag| tag.to_owned()).collect()
+}
+
+fn rank(extension: &Extension, progress: Option<&Progress>) -> u8 {
+    match (progress.and_then(yours::needs), extension.source) {
+        (Some(_), _) => 0,
+        (None, Source::Yours | Source::Linked) => 1,
+        (None, Source::Shipped) => 2,
+    }
+}
+
+fn group(rank: u8) -> &'static str {
+    match rank {
+        0 => "Needs you",
+        1 => "Yours",
+        _ => "Core",
+    }
+}
+
+fn entry(extension: &Extension, current: bool, progress: Option<&Progress>) -> ListEntry {
+    let title = name(&extension.pkg);
+    let needs = progress.and_then(yours::needs);
+    let mut tags = tags(extension);
+    tags.extend(needs.map(|_| NEEDS_YOU.to_owned()));
+    let mut badges = badges(extension);
+    if progress.is_some_and(|progress| progress.building) {
+        badges.push(Badge {
+            text: "Building".to_owned(),
+            tone: Some(Tone::Info),
+            color: None,
+        });
+    }
+    if progress.is_some_and(|progress| progress.upstream.is_some()) {
+        badges.push(badge("Offered", "cyan"));
+    }
+    ListEntry {
+        row: Row {
+            tone: None,
+            label: title.to_owned(),
+            detail: Some(needs.map_or_else(
+                || {
+                    extension
+                        .description
+                        .clone()
+                        .unwrap_or_else(|| "It doesn't say what it does yet.".to_owned())
+                },
+                |(_, why)| why.to_owned(),
+            )),
+            panel: None,
+        },
+        actions: Vec::new(),
+        key: Some(extension.pkg.clone()),
+        glyph: Some(initials(title)),
+        color: Some(tint(extension)),
+        current,
+        open: Some(showing(format!("More about {title}"), Some(&extension.pkg))),
+        rename: None,
+        menu: Vec::new(),
+        workspace: None,
+        icon: extension.icon.clone(),
+        controls: Vec::new(),
+        badges,
+        edge: needs.map(|(tone, _)| tone),
+        tags,
+        group: Some(group(rank(extension, progress)).to_owned()),
+        mark: None,
+    }
+}
+
+fn tint(extension: &Extension) -> String {
+    extension
+        .color
+        .clone()
+        .unwrap_or_else(|| color_of(name(&extension.pkg)).to_owned())
+}
+
+fn checkout_row(checkout: &Checkout) -> ListEntry {
+    let (tone, detail) = match (&checkout.built, checkout.building) {
+        (_, true) => (Tone::Info, "Building…".to_owned()),
+        (Some(built), false) if built.ok => (Tone::Ok, built.said.clone()),
+        (Some(built), false) => (Tone::Bad, built.said.clone()),
+        (None, false) => (Tone::Idle, format!("From {}", checkout.folder)),
+    };
+    ListEntry {
+        row: Row {
+            tone: Some(tone),
+            label: "Mozaic's own extensions".to_owned(),
+            detail: Some(detail),
+            panel: None,
+        },
+        actions: (!checkout.building)
+            .then(|| Action {
+                label: "Rebuild".to_owned(),
+                request: BUILD.to_owned(),
+                payload: "{}".to_owned(),
+                strm: None,
+                confirm: None,
+            })
+            .into_iter()
+            .collect(),
+        key: None,
+        glyph: None,
+        color: None,
+        current: false,
+        open: None,
+        rename: None,
+        menu: Vec::new(),
+        workspace: None,
+        icon: None,
+        controls: Vec::new(),
+        badges: Vec::new(),
+        edge: None,
+        tags: Vec::new(),
+        group: Some("This checkout".to_owned()),
+        mark: None,
+    }
+}
+
+fn chip(label: &str, tag: &str, tone: Option<Tone>) -> FilterChip {
+    FilterChip {
+        label: label.to_owned(),
+        tag: tag.to_owned(),
+        tone,
+    }
+}
+
+pub struct Known<'a> {
+    pub extensions: &'a [Extension],
+    pub progress: &'a [Progress],
+    pub templates: &'a [Template],
+    pub preview: Option<&'a Preview>,
+    pub checkout: Option<&'a Checkout>,
+    pub customizable: bool,
+}
+
+pub enum Shown<'a> {
+    Overview,
+    Extension(&'a Extension),
+    New,
+    Add,
+}
+
+pub fn shown<'a>(pkg: Option<&str>, extensions: &'a [Extension], customizable: bool) -> Shown<'a> {
+    match pkg {
+        Some(NEW) if customizable => Shown::New,
+        Some(ADD) if customizable => Shown::Add,
+        Some(pkg) => extensions
+            .iter()
+            .find(|extension| extension.pkg == pkg)
+            .map_or(Shown::Overview, Shown::Extension),
+        None => Shown::Overview,
+    }
+}
+
+impl Known<'_> {
+    fn progress_of(&self, extension: &Extension) -> Option<&Progress> {
+        yours::of(extension, self.progress)
+    }
+}
+
+fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Block; 2] {
+    [
+        Block::Filter(Filter {
+            placeholder: "Search extensions".to_owned(),
+            chips: vec![
+                chip("Needs you", NEEDS_YOU, Some(Tone::Bad)),
+                chip("Yours", YOURS, None),
+                chip("Customized", CUSTOMIZED, None),
+                chip("Core", CORE, None),
+            ],
+        }),
+        Block::Listing(Listing {
+            entries: extensions
+                .iter()
+                .map(|extension| {
+                    let current = current == Some(extension.pkg.as_str());
+                    entry(extension, current, known.progress_of(extension))
+                })
+                .chain(known.checkout.map(checkout_row))
+                .collect(),
+            grouping: Grouping::ByGroup,
+            fold_in_front: false,
+            empty: Some("No extension matches.".to_owned()),
+            reorder: None,
+            stacked: None,
+        }),
+    ]
+}
+
+fn making() -> [Block; 2] {
+    [
+        Block::Primary(showing("New extension".to_owned(), Some(NEW))),
+        Block::Action(showing("Add from a git URL…".to_owned(), Some(ADD))),
+    ]
+}
+
+fn titled(template: &str) -> String {
+    let words = template.replace('-', " ");
+    let mut letters = words.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
+fn page_header(title: &str, subtitle: &str, description: &str, glyph: &str) -> Block {
+    Block::Header(Header {
+        title: title.to_owned(),
+        subtitle: Some(subtitle.to_owned()),
+        description: Some(description.to_owned()),
+        glyph: Some(glyph.to_owned()),
+        color: Some("teal".to_owned()),
+        icon: None,
+        badges: Vec::new(),
+        primary: None,
+        actions: Vec::new(),
+        menu: Vec::new(),
+    })
+}
+
+fn sending(label: &str, request: &str, payload: serde_json::Value) -> Action {
+    Action {
+        label: label.to_owned(),
+        request: request.to_owned(),
+        payload: payload.to_string(),
+        strm: None,
+        confirm: None,
+    }
+}
+
+fn new_page(templates: &[Template]) -> Vec<Block> {
+    let first = templates
+        .iter()
+        .find(|template| template.name == FIRST_TEMPLATE)
+        .or(templates.first());
+    let name = FormField {
+        name: "name".to_owned(),
+        label: "Name".to_owned(),
+        input: FormInput::Line {
+            value: "Lowercase words with dashes, like pr-watch".to_owned(),
+        },
+        value: String::new(),
+    };
+    let template = first.map(|first| FormField {
+        name: "template".to_owned(),
+        label: "Start from".to_owned(),
+        input: FormInput::Choice {
+            value: templates
+                .iter()
+                .map(|template| ChoiceOption {
+                    value: template.name.clone(),
+                    label: titled(&template.name),
+                })
+                .collect(),
+        },
+        value: first.name.clone(),
+    });
+    vec![
+        Block::Back(showing("All extensions".to_owned(), None)),
+        page_header(
+            "New extension",
+            "Yours, from a template",
+            "Before you make one, look through the list: when one already does the job, Customize… it instead.",
+            "+",
+        ),
+        Block::Form(Form {
+            fields: std::iter::once(name).chain(template).collect(),
+            buttons: vec![sending("Create", NEW_EXTENSION, serde_json::json!({}))],
+            off: None,
+        }),
+        text("Create builds it, then opens it in a workspace of its own with Claude ready."),
+    ]
+}
+
+fn added(preview: &Preview) -> Banner {
+    let (tone, title, primary) = match (preview.ok, preview.added) {
+        (true, true) => (Tone::Ok, format!("Added from {}", preview.url), None),
+        (true, false) => (
+            Tone::Info,
+            format!("Ready to add from {}", preview.url),
+            Some(sending(
+                "Add it",
+                ADD_EXTENSION,
+                serde_json::json!({ "url": preview.url }),
+            )),
+        ),
+        (false, _) => (Tone::Bad, format!("Couldn't add {}", preview.url), None),
+    };
+    Banner {
+        tone,
+        title,
+        detail: None,
+        output: Some(preview.said.clone()),
+        primary,
+        actions: Vec::new(),
+    }
+}
+
+fn add_page(preview: Option<&Preview>) -> Vec<Block> {
+    let url = FormField {
+        name: "url".to_owned(),
+        label: "Its git URL".to_owned(),
+        input: FormInput::Line {
+            value: "https://github.com/…".to_owned(),
+        },
+        value: preview
+            .filter(|preview| !preview.added)
+            .map(|preview| preview.url.clone())
+            .unwrap_or_default(),
+    };
+    vec![
+        Block::Back(showing("All extensions".to_owned(), None)),
+        page_header(
+            "Add an extension",
+            "Someone else's, from a git URL",
+            "Mozaic clones and builds it in its cache first, and shows what it would add and ask for, so nothing of it runs until you add it.",
+            "↓",
+        ),
+        Block::Form(Form {
+            fields: vec![url],
+            buttons: vec![sending("Check it", PREVIEW, serde_json::json!({}))],
+            off: None,
+        }),
+    ]
+    .into_iter()
+    .chain(preview.map(|preview| Block::Banner(added(preview))))
+    .collect()
+}
+
+pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> {
+    if known.extensions.is_empty() {
+        return vec![text("Mozaic is still loading its extensions.")];
+    }
+    let mut sorted: Vec<&Extension> = known.extensions.iter().collect();
+    sorted.sort_by_key(|extension| {
+        (
+            rank(extension, known.progress_of(extension)),
+            name(&extension.pkg),
+        )
+    });
+    let current = match shown {
+        Shown::Extension(extension) => Some(extension.pkg.as_str()),
+        Shown::Overview | Shown::New | Shown::Add => None,
+    };
+    let mut blocks = list(known, &sorted, current).to_vec();
+    if known.customizable {
+        blocks.extend(making());
+    }
+    blocks.push(Block::Split(Split {
+        chosen: !matches!(shown, Shown::Overview),
+    }));
+    match shown {
+        Shown::Extension(shown) => blocks.extend(extension(
+            shown,
+            known.customizable,
+            chosen,
+            known.progress_of(shown),
+        )),
+        Shown::New => blocks.extend(new_page(known.templates)),
+        Shown::Add => blocks.extend(add_page(known.preview)),
+        Shown::Overview => {
+            blocks.extend([heading("How they fit together"), text(LEGEND), map(&sorted)]);
+        }
+    }
+    blocks
+}
+
+fn customizing(extension: &Extension) -> Option<Action> {
+    let folder = std::path::Path::new(&extension.folder).file_name()?;
+    Some(Action {
+        label: "Customize…".to_owned(),
+        request: CUSTOMIZE.to_owned(),
+        payload: serde_json::json!({ "name": folder.to_string_lossy() }).to_string(),
+        strm: None,
+        confirm: None,
+    })
+}
+
+fn header(extension: &Extension, customizable: bool, progress: Option<&Progress>) -> Header {
+    let title = name(&extension.pkg);
+    Header {
+        title: title.to_owned(),
+        subtitle: Some(kind(extension)),
+        description: Some(
+            extension
+                .description
+                .clone()
+                .unwrap_or_else(|| "Its WIT package doesn't say what it does yet.".to_owned()),
+        ),
+        glyph: Some(initials(title)),
+        color: Some(tint(extension)),
+        icon: extension.icon.clone(),
+        badges: badges(extension),
+        primary: (customizable && extension.source == Source::Shipped)
+            .then(|| customizing(extension))
+            .flatten(),
+        actions: progress.map_or_else(Vec::new, |progress| yours::actions(extension, progress)),
+        menu: progress.map_or_else(Vec::new, yours::menu),
+    }
+}
+
+fn fact(label: &str, value: String, tone: Option<Tone>) -> Fact {
+    Fact {
+        label: label.to_owned(),
+        value,
+        tone,
+        quoted: None,
+        detail: None,
+        was: None,
+        change: None,
+    }
+}
+
+fn about(extension: &Extension) -> Block {
+    Block::Facts(Facts {
+        title: "About".to_owned(),
+        facts: vec![
+            fact("Package", extension.pkg.clone(), None),
+            fact("Version", extension.version.clone(), None),
+            fact("Folder", extension.folder.clone(), None),
+        ],
+        rows: None,
+    })
+}
+
+fn listening(extension: &Extension) -> Option<Block> {
+    (!extension.hears.is_empty()).then(|| {
+        Block::Facts(Facts {
+            title: "What it listens to".to_owned(),
+            facts: extension
+                .hears
+                .iter()
+                .map(|heard| {
+                    let (pkg, fact_name) = heard.split_once('/').unwrap_or(("", heard));
+                    fact(fact_name, format!("from {}", name(pkg)), None)
+                })
+                .collect(),
+            rows: None,
+        })
+    })
+}
+
+fn using(extension: &Extension) -> Option<Block> {
+    (!extension.uses.is_empty()).then(|| {
+        Block::Facts(Facts {
+            title: "What it uses".to_owned(),
+            facts: extension
+                .uses
+                .iter()
+                .map(|used| {
+                    let (tone, how) = match (used.optional, used.installed) {
+                        (false, _) => (None, "Needs it to work"),
+                        (true, true) => (None, "Uses it when it's there"),
+                        (true, false) => (Some(Tone::Warn), "Does without it: it isn't installed"),
+                    };
+                    fact(name(&used.pkg), how.to_owned(), tone)
+                })
+                .collect(),
+            rows: None,
+        })
+    })
+}
+
+fn tabs(extension: &Extension, title: &str, chosen: &str, changes: bool) -> Block {
+    let all: Vec<(&str, &str)> = [(ADDS, "What it adds")]
+        .into_iter()
+        .chain(changes.then_some((CHANGES, "Changes")))
+        .chain([
+            (OFFERS, "What others can use"),
+            (SOURCE, "Interface (WIT)"),
+            (ACTIVITY, "Activity"),
+        ])
+        .chain(extension.reactor.then_some((LOG, "Log")))
+        .collect();
+    choices(&format!("About {title}"), &all, chosen)
+}
+
+fn source(extension: &Extension) -> [Block; 2] {
+    let file = extension.pkg.rsplit(':').next().unwrap_or(&extension.pkg);
+    [
+        text(
+            "How other extensions talk to it, written in WIT: the facts it records, the requests it carries out, and the queries it answers, each with what it says about it.",
+        ),
+        Block::Editor(Editor {
+            path: format!("{}/wit/{file}.wit", extension.folder),
+            load: "read-wit".to_owned(),
+            save: None,
+            args: Some(serde_json::json!({ "folder": extension.folder }).to_string()),
+            content_kind: "wit".to_owned(),
+            changed: None,
+            view: TextView::Read,
+            set_view: None,
+            image: None,
+            wrap_lines: None,
+            line_numbers: None,
+            close_brackets: None,
+        }),
+    ]
+}
+
+fn activity(pkg: &str, shows: ActivityShows, about: &str) -> [Block; 2] {
+    [
+        text(about),
+        Block::Activity(ActivityLog {
+            pkg: pkg.to_owned(),
+            shows,
+        }),
+    ]
+}
+
+pub fn extension(
+    extension: &Extension,
+    customizable: bool,
+    chosen: Option<&str>,
+    progress: Option<&Progress>,
+) -> Vec<Block> {
+    let title = name(&extension.pkg);
+    let mut blocks = vec![
+        Block::Back(showing("All extensions".to_owned(), None)),
+        Block::Header(header(extension, customizable, progress)),
+    ];
+    if let Some(progress) = progress {
+        blocks.extend(yours::banners(extension, title, progress));
+        blocks.push(yours::status(extension, progress));
+    }
+    let copy = progress.filter(|_| extension.replaces_shipped);
+    let tabs = |chosen: &str| tabs(extension, title, chosen, copy.is_some());
+    if let (Some(CHANGES), Some(progress)) = (chosen, copy) {
+        blocks.push(tabs(CHANGES));
+        blocks.extend(yours::changes(extension, title, progress));
+        return blocks;
+    }
+    match chosen {
+        Some(OFFERS) => {
+            blocks.push(tabs(OFFERS));
+            blocks.extend(builds_on(extension));
+            return blocks;
+        }
+        Some(SOURCE) => {
+            blocks.push(tabs(SOURCE));
+            blocks.extend(source(extension));
+            return blocks;
+        }
+        Some(ACTIVITY) => {
+            blocks.push(tabs(ACTIVITY));
+            blocks.extend(activity(
+                &extension.pkg,
+                ActivityShows::Records,
+                "The facts it logs, the requests it makes and is asked, and how it answers them, as they happen. Click one for its details.",
+            ));
+            return blocks;
+        }
+        Some(LOG) if extension.reactor => {
+            blocks.push(tabs(LOG));
+            blocks.extend(activity(
+                &extension.pkg,
+                ActivityShows::Log,
+                "What it prints while it runs, as it prints it.",
+            ));
+            return blocks;
+        }
+        _ => {}
+    }
+    blocks.push(tabs(ADDS));
+    blocks.extend(adds(extension, title));
+    blocks.push(about(extension));
+    blocks.extend(listening(extension));
+    blocks.extend(using(extension));
+    blocks
+}
+
+fn adds(extension: &Extension, title: &str) -> Vec<Block> {
+    let mut rows: Vec<Block> = Vec::new();
+    rows.extend(
+        extension
+            .apps
+            .iter()
+            .map(|app| row(None, "Sidebar app".to_owned(), Some(app.clone()))),
+    );
+    rows.extend(
+        extension
+            .scratches
+            .iter()
+            .map(|scratch| row(None, "Scratch kind".to_owned(), Some(scratch.name.clone()))),
+    );
+    rows.extend(
+        extension
+            .tools
+            .iter()
+            .map(|tool| row(None, "Tool for Claude".to_owned(), Some(tool.clone()))),
+    );
+    if extension.settings {
+        rows.push(row(
+            None,
+            "Settings".to_owned(),
+            Some(format!("Press ⌘, and pick {title}")),
+        ));
+    }
+    let mut blocks = Vec::new();
+    if rows.is_empty() {
+        blocks.push(text(
+            "Nothing on screen of its own. It works through the extensions that build on it.",
+        ));
+    }
+    blocks.extend(rows);
+    blocks
+}
+
+fn hearing(extension: &Extension) -> Option<Block> {
+    let facts: Vec<&str> = extension
+        .facts
+        .iter()
+        .map(|fact| fact.name.as_str())
+        .collect();
+    (!facts.is_empty()).then(|| {
+        Block::Code(Code {
+            text: format!(
+                "interface reacts {{\n  use {}/facts@{}.{{{}}};\n}}",
+                extension.pkg,
+                extension.version,
+                facts.join(", ")
+            ),
+            language: Some("wit".to_owned()),
+        })
+    })
+}
+
+fn builds_on(extension: &Extension) -> Vec<Block> {
+    let offered = [
+        ("fact", &extension.facts),
+        ("request", &extension.requests),
+        ("query", &extension.queries),
+    ];
+    if offered.iter().all(|(_, items)| items.is_empty()) {
+        return vec![text("It offers nothing for other extensions yet.")];
+    }
+    let mut blocks = vec![text(
+        "Other extensions can hear its facts, make its requests, and read its queries.",
+    )];
+    for (kind, items) in offered {
+        blocks.extend(items.iter().map(|item: &Offered| {
+            let doc = item.doc.as_deref().unwrap_or("Not described yet.");
+            markdown(format!("**{kind} `{}`**: {doc}", item.name))
+        }));
+    }
+    if let Some(code) = hearing(extension) {
+        blocks.push(text("To hear its facts, add them to your WIT:"));
+        blocks.push(code);
+    }
+    blocks
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::mozaic_catalog::Used;
+
+    use super::*;
+
+    fn git() -> Extension {
+        Extension {
+            pkg: "mozaic:git".into(),
+            version: "0.1.0".into(),
+            description: Some("Follows each terminal's repo.".into()),
+            source: Source::Yours,
+            replaces_shipped: true,
+            folder: "/me/extensions/git".into(),
+            reactor: true,
+            facts: vec![Offered {
+                name: "repo-seen".into(),
+                doc: Some("A terminal's repo.".into()),
+            }],
+            requests: Vec::new(),
+            queries: vec![Offered {
+                name: "current-repo".into(),
+                doc: None,
+            }],
+            hears: vec!["mozaic:terminal/cwd-changed".into()],
+            settings: false,
+            apps: Vec::new(),
+            scratches: Vec::new(),
+            tools: vec!["current-repo".into()],
+            icon: None,
+            color: None,
+            uses: vec![
+                Used {
+                    pkg: "mozaic:terminal".into(),
+                    optional: false,
+                    installed: true,
+                },
+                Used {
+                    pkg: "mozaic:agent".into(),
+                    optional: true,
+                    installed: false,
+                },
+            ],
+        }
+    }
+
+    fn labels(blocks: &[Block]) -> Vec<String> {
+        blocks
+            .iter()
+            .map(|block| match block {
+                Block::Heading { value } | Block::Text { value } | Block::Markdown { value } => {
+                    value.clone()
+                }
+                Block::Code(code) => format!(
+                    "```{}\n{}",
+                    code.language.clone().unwrap_or_default(),
+                    code.text
+                ),
+                Block::Row(row) => {
+                    format!("{} | {}", row.label, row.detail.clone().unwrap_or_default())
+                }
+                Block::Action(action) => format!("[{}] {}", action.label, action.payload),
+                Block::Back(action) => format!("[‹ {}] {}", action.label, action.payload),
+                Block::Primary(action) => format!("[{}!] {}", action.label, action.payload),
+                Block::Split(split) => format!("[split {}]", split.chosen),
+                Block::Pages(pages) => format!("[pages {}]", pages.titles.join(" / ")),
+                Block::Header(header) => format!(
+                    "[header {}: {} | {}{}]",
+                    header.title,
+                    header.subtitle.clone().unwrap_or_default(),
+                    header
+                        .badges
+                        .iter()
+                        .map(|badge| badge.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    header
+                        .primary
+                        .as_ref()
+                        .map(|primary| format!(" | {}!", primary.label))
+                        .unwrap_or_default()
+                ),
+                Block::Banner(banner) => format!("[{:?} {}]", banner.tone, banner.title),
+                Block::Facts(facts) => format!(
+                    "[{}: {}]",
+                    facts.title,
+                    facts
+                        .facts
+                        .iter()
+                        .map(|fact| format!("{} {}", fact.label, fact.value))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                Block::Filter(filter) => {
+                    let chips: Vec<&str> = filter
+                        .chips
+                        .iter()
+                        .map(|chip| chip.label.as_str())
+                        .collect();
+                    format!("[{}: {}]", filter.placeholder, chips.join(" / "))
+                }
+                Block::Ask(ask) => format!("[{}…] {}", ask.label, ask.asked.field),
+                Block::Listing(listing) => listing
+                    .entries
+                    .iter()
+                    .map(|entry| entry.row.label.clone())
+                    .collect::<Vec<_>>()
+                    .join(" | "),
+                Block::Tree(tree) => tree.label.clone(),
+                Block::FileTree(tree) => tree.label.clone(),
+                Block::Choice(choice) => format!("{}: {}", choice.label, choice.chosen),
+                Block::Form(form) => {
+                    let fields: Vec<&str> = form
+                        .fields
+                        .iter()
+                        .map(|field| field.label.as_str())
+                        .collect();
+                    format!("[form] {}", fields.join(" / "))
+                }
+                Block::Menu(item) => format!("[{} ▾]", item.text),
+                Block::Tabs(tabs) => {
+                    let options: Vec<&str> = tabs
+                        .options
+                        .iter()
+                        .map(|option| option.label.as_str())
+                        .collect();
+                    format!("{}: {} ({})", tabs.label, options.join(" / "), tabs.chosen)
+                }
+                Block::Editor(editor) => format!("[editor] {}", editor.path),
+                Block::Table(table) => format!("[table] {}", table.columns.join(" | ")),
+                Block::Output(output) => format!("[output] {} pages", output.pages.len()),
+                Block::Terminal(_) => "[terminal]".to_owned(),
+                Block::Prose(prose) => prose.text.clone(),
+                Block::Diff(diff) => format!("[diff] {}", diff.path),
+                Block::Steps(steps) => format!("[{} {}]", steps.items.len(), steps.many),
+                Block::Toggle(toggle) => format!("[{}: {}]", toggle.label, toggle.on),
+                Block::Picks(picks) => format!("[picks {}]", picks.chosen.join(", ")),
+                Block::Meter(meter) => format!("[{} / {}]", meter.used.0, meter.size.0),
+                Block::Activity(activity) => format!("[{:?} of {}]", activity.shows, activity.pkg),
+                Block::Web(page) => format!("[web {}]", page.url),
+                Block::Stored(stored) => format!("[stored {}]", stored.content),
+                Block::Made(made) => {
+                    format!("[made {}]", made.label.as_deref().unwrap_or_default())
+                }
+                Block::Board(board) => format!("[board {}: {}]", board.label, board.columns.len()),
+                Block::Popover(popover) => format!("[{} ▾]", popover.text),
+                Block::Progress(progress) => format!("[progress {}]", progress.label),
+                Block::Image(image) => format!("[image {}]", image.alt),
+                Block::Opened(opened) => format!("[opened {}]", opened.panels.len()),
+                Block::Headline(headline) => format!("[headline {}]", headline.title),
+                Block::Card(card) => format!("[card holding {}]", card.holds),
+                Block::Event(event) => format!("[event {}]", event.text),
+                Block::Graph(graph) => format!(
+                    "[graph {}: {}]",
+                    graph.nodes.len(),
+                    graph
+                        .edges
+                        .iter()
+                        .map(|edge| format!("{}->{}", name(&edge.from), name(&edge.to)))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                ),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_extensions_page_says_what_it_adds_and_hears_on_one_tab_in_plain_words() {
+        let page = [
+            "[‹ All extensions] {\"pkg\":null}",
+            "[header git: Your copy of the core git · 0.1.0 | Customized]",
+            "About git: What it adds / What others can use / Interface (WIT) / Activity / Log (adds)",
+            "Tool for Claude | current-repo",
+            "[About: Package mozaic:git, Version 0.1.0, Folder /me/extensions/git]",
+            "[What it listens to: cwd-changed from terminal]",
+            "[What it uses: terminal Needs it to work, agent Does without it: it isn't installed]",
+        ];
+        assert_eq!(labels(&extension(&git(), true, None, None)), page);
+        assert_eq!(
+            labels(&extension(&git(), true, Some("elsewhere"), None)),
+            page
+        );
+    }
+
+    #[test]
+    fn the_other_tab_says_what_others_can_build_on_and_how_to_hear_its_facts() {
+        assert_eq!(
+            labels(&extension(&git(), true, Some(OFFERS), None))[2..],
+            [
+                "About git: What it adds / What others can use / Interface (WIT) / Activity / Log (offers)",
+                "Other extensions can hear its facts, make its requests, and read its queries.",
+                "**fact `repo-seen`**: A terminal's repo.",
+                "**query `current-repo`**: Not described yet.",
+                "To hear its facts, add them to your WIT:",
+                "```wit\ninterface reacts {\n  use mozaic:git/facts@0.1.0.{repo-seen};\n}",
+            ]
+        );
+        let quiet = Extension {
+            facts: Vec::new(),
+            queries: Vec::new(),
+            ..git()
+        };
+        assert_eq!(
+            labels(&extension(&quiet, true, Some(OFFERS), None))[3..],
+            ["It offers nothing for other extensions yet."]
+        );
+    }
+
+    #[test]
+    fn its_source_activity_and_log_tabs_and_only_a_reactor_has_a_log() {
+        let tabs =
+            "About git: What it adds / What others can use / Interface (WIT) / Activity / Log";
+        assert_eq!(
+            labels(&extension(&git(), true, Some(ACTIVITY), None))[2..],
+            [
+                format!("{tabs} (activity)"),
+                "The facts it logs, the requests it makes and is asked, and how it answers them, as they happen. Click one for its details.".to_owned(),
+                "[Records of mozaic:git]".to_owned(),
+            ]
+        );
+        assert_eq!(
+            labels(&extension(&git(), true, Some(LOG), None))[2..],
+            [
+                format!("{tabs} (log)"),
+                "What it prints while it runs, as it prints it.".to_owned(),
+                "[Log of mozaic:git]".to_owned(),
+            ]
+        );
+        assert_eq!(
+            labels(&extension(&git(), true, Some(SOURCE), None))[2..],
+            [
+                format!("{tabs} (source)"),
+                "How other extensions talk to it, written in WIT: the facts it records, the requests it carries out, and the queries it answers, each with what it says about it.".to_owned(),
+                "[editor] /me/extensions/git/wit/git.wit".to_owned(),
+            ]
+        );
+        let folds_only = Extension {
+            reactor: false,
+            ..git()
+        };
+        assert_eq!(
+            labels(&extension(&folds_only, true, Some(LOG), None))[2],
+            "About git: What it adds / What others can use / Interface (WIT) / Activity (adds)"
+        );
+    }
+
+    #[test]
+    fn a_shipped_extension_can_be_customized_when_the_extension_builder_is_installed() {
+        let shipped = Extension {
+            source: Source::Shipped,
+            replaces_shipped: false,
+            folder: "/Applications/Mozaic.app/extensions/git".into(),
+            ..git()
+        };
+        let primary = |extension: &Extension, customizable: bool| {
+            header(extension, customizable, None)
+                .primary
+                .map(|action| format!("{} {}", action.label, action.payload))
+        };
+        assert_eq!(
+            primary(&shipped, true).as_deref(),
+            Some(r#"Customize… {"name":"git"}"#)
+        );
+        assert_eq!(primary(&shipped, false), None);
+        assert_eq!(primary(&git(), true), None);
+    }
+
+    #[test]
+    fn the_map_points_from_each_extension_to_the_installed_ones_it_uses() {
+        let terminal = Extension {
+            pkg: "mozaic:terminal".into(),
+            hears: Vec::new(),
+            uses: Vec::new(),
+            ..git()
+        };
+        let agent = Extension {
+            pkg: "mozaic:agent".into(),
+            hears: Vec::new(),
+            uses: vec![Used {
+                pkg: "mozaic:terminal".into(),
+                optional: false,
+                installed: true,
+            }],
+            ..git()
+        };
+        let all = [git(), terminal, agent];
+        let Block::Graph(graph) = map(&all.iter().collect::<Vec<_>>()) else {
+            panic!("a graph")
+        };
+        let arrows: Vec<(&str, &str, EdgeStyle, bool)> = graph
+            .edges
+            .iter()
+            .map(|edge| (edge.from.as_str(), edge.to.as_str(), edge.style, edge.faint))
+            .collect();
+        assert_eq!(
+            arrows,
+            [
+                ("mozaic:git", "mozaic:agent", EdgeStyle::Solid, true),
+                ("mozaic:git", "mozaic:terminal", EdgeStyle::Dashed, false),
+                ("mozaic:agent", "mozaic:terminal", EdgeStyle::Solid, false),
+            ]
+        );
+        assert_eq!(graph.nodes[0].label, "git");
+        let shown = &graph.nodes[2].action.as_ref().unwrap().payload;
+        assert_eq!(shown, r#"{"pkg":"mozaic:agent"}"#);
+        let listed = labels(&section(&known(&all), Shown::Overview, None));
+        assert!(
+            listed
+                .last()
+                .is_some_and(|last| last.starts_with("[graph 3:"))
+        );
+    }
+
+    #[test]
+    fn the_list_puts_yours_first_with_what_they_are_then_core_each_opening_its_page() {
+        let shipped = |pkg: &str| Extension {
+            pkg: pkg.into(),
+            source: Source::Shipped,
+            replaces_shipped: false,
+            ..git()
+        };
+        let own = Extension {
+            pkg: "me:pr-watch".into(),
+            replaces_shipped: false,
+            ..git()
+        };
+        let linked = Extension {
+            pkg: "me:failed-commands".into(),
+            source: Source::Linked,
+            replaces_shipped: false,
+            ..git()
+        };
+        let all = [
+            shipped("mozaic:terminal"),
+            git(),
+            own,
+            shipped("mozaic:agent"),
+            linked,
+        ];
+        let blocks = section(&known(&all), Shown::Overview, None);
+        let Some(listing) = blocks.iter().find_map(|block| match block {
+            Block::Listing(listing) => Some(listing),
+            _ => None,
+        }) else {
+            panic!("a listing")
+        };
+        type Listed<'a> = (
+            &'a str,
+            Option<&'a str>,
+            Vec<&'a str>,
+            Vec<&'a str>,
+            &'a str,
+        );
+        let rows: Vec<Listed> = listing
+            .entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry.row.label.as_str(),
+                    entry.group.as_deref(),
+                    entry
+                        .badges
+                        .iter()
+                        .map(|badge| badge.text.as_str())
+                        .collect(),
+                    entry.tags.iter().map(String::as_str).collect(),
+                    entry.open.as_ref().map_or("", |open| open.payload.as_str()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "failed-commands",
+                    Some("Yours"),
+                    vec!["Linked"],
+                    vec!["yours"],
+                    r#"{"pkg":"me:failed-commands"}"#
+                ),
+                (
+                    "git",
+                    Some("Yours"),
+                    vec!["Customized"],
+                    vec!["yours", "customized", "core"],
+                    r#"{"pkg":"mozaic:git"}"#
+                ),
+                (
+                    "pr-watch",
+                    Some("Yours"),
+                    vec!["Yours"],
+                    vec!["yours"],
+                    r#"{"pkg":"me:pr-watch"}"#
+                ),
+                (
+                    "agent",
+                    Some("Core"),
+                    vec![],
+                    vec!["core"],
+                    r#"{"pkg":"mozaic:agent"}"#
+                ),
+                (
+                    "terminal",
+                    Some("Core"),
+                    vec![],
+                    vec!["core"],
+                    r#"{"pkg":"mozaic:terminal"}"#
+                ),
+            ]
+        );
+        assert_eq!(listing.entries[0].glyph.as_deref(), Some("fc"));
+        assert_eq!(listing.entries[1].glyph.as_deref(), Some("gi"));
+        assert!(matches!(blocks[0], Block::Filter(_)));
+        assert!(matches!(blocks[2], Block::Split(Split { chosen: false })));
+        assert!(listing.entries.iter().all(|entry| !entry.current));
+    }
+
+    fn known(extensions: &[Extension]) -> Known<'_> {
+        Known {
+            extensions,
+            progress: &[],
+            templates: &[],
+            preview: None,
+            checkout: None,
+            customizable: false,
+        }
+    }
+
+    #[test]
+    fn one_of_yours_that_needs_you_comes_first_saying_why() {
+        let shipped = Extension {
+            pkg: "mozaic:agent".into(),
+            source: Source::Shipped,
+            replaces_shipped: false,
+            ..git()
+        };
+        let own = Extension {
+            pkg: "me:pr-watch".into(),
+            replaces_shipped: false,
+            folder: "/me/extensions/pr-watch".into(),
+            ..git()
+        };
+        let failing = Progress {
+            folder: "/me/extensions/git".into(),
+            building: false,
+            built: None,
+            tested: Some(crate::mozaic_catalog::Outcome {
+                ok: false,
+                said: "1 failed".into(),
+                output: None,
+            }),
+            changes: None,
+            newer: None,
+            upstream: None,
+        };
+        let all = [shipped, own, git()];
+        let known = Known {
+            extensions: &all,
+            progress: std::slice::from_ref(&failing),
+            templates: &[],
+            preview: None,
+            checkout: None,
+            customizable: true,
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let Some(listing) = blocks.iter().find_map(|block| match block {
+            Block::Listing(listing) => Some(listing),
+            _ => None,
+        }) else {
+            panic!("a listing")
+        };
+        let rows: Vec<(&str, &str, Option<Tone>, &str)> = listing
+            .entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry.row.label.as_str(),
+                    entry.group.as_deref().unwrap_or_default(),
+                    entry.edge,
+                    entry.row.detail.as_deref().unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("git", "Needs you", Some(Tone::Bad), "Tests failed"),
+                ("pr-watch", "Yours", None, "Follows each terminal's repo."),
+                ("agent", "Core", None, "Follows each terminal's repo."),
+            ]
+        );
+        assert!(listing.entries[0].tags.iter().any(|tag| tag == NEEDS_YOU));
+    }
+
+    #[test]
+    fn new_and_add_are_pages_only_where_extensions_can_be_built() {
+        let all = [git()];
+        assert!(matches!(shown(Some(NEW), &all, true), Shown::New));
+        assert!(matches!(shown(Some(ADD), &all, true), Shown::Add));
+        assert!(matches!(shown(Some(NEW), &all, false), Shown::Overview));
+        assert!(matches!(
+            shown(Some("mozaic:git"), &all, false),
+            Shown::Extension(_)
+        ));
+        assert!(matches!(
+            shown(Some("mozaic:gone"), &all, true),
+            Shown::Overview
+        ));
+        let customizing = Known {
+            customizable: true,
+            ..known(&all)
+        };
+        let listed = labels(&section(&customizing, Shown::Overview, None));
+        assert_eq!(
+            listed[2..5],
+            [
+                r#"[New extension!] {"pkg":":new"}"#,
+                r#"[Add from a git URL…] {"pkg":":add"}"#,
+                "[split false]",
+            ]
+        );
+        assert!(
+            !labels(&section(&known(&all), Shown::Overview, None))
+                .iter()
+                .any(|label| label.starts_with("[New extension"))
+        );
+    }
+
+    #[test]
+    fn a_new_extension_is_named_and_starts_from_the_sidebar_app_unless_you_pick_another() {
+        let templates = [
+            Template {
+                name: "data-panel".into(),
+            },
+            Template {
+                name: "sidebar-app".into(),
+            },
+        ];
+        let page = new_page(&templates);
+        let Some(Block::Form(form)) = page.iter().find(|block| matches!(block, Block::Form(_)))
+        else {
+            panic!("a form")
+        };
+        let fields: Vec<(&str, &str)> = form
+            .fields
+            .iter()
+            .map(|field| (field.name.as_str(), field.value.as_str()))
+            .collect();
+        assert_eq!(fields, [("name", ""), ("template", "sidebar-app")]);
+        let FormInput::Choice { value: options } = &form.fields[1].input else {
+            panic!("a choice")
+        };
+        let options: Vec<&str> = options.iter().map(|option| option.label.as_str()).collect();
+        assert_eq!(options, ["Data panel", "Sidebar app"]);
+        assert_eq!(form.buttons[0].request, NEW_EXTENSION);
+        let Some(Block::Form(bare)) = new_page(&[])
+            .into_iter()
+            .find(|block| matches!(block, Block::Form(_)))
+        else {
+            panic!("a form")
+        };
+        assert_eq!(bare.fields.len(), 1);
+    }
+
+    #[test]
+    fn adding_checks_the_url_first_then_offers_to_add_what_it_found() {
+        let preview = |ok: bool, added: bool| Preview {
+            url: "https://github.com/kim/github-prs".into(),
+            ok,
+            added,
+            said: "github-prs 0.3.0".into(),
+        };
+        let banner = |page: Vec<Block>| {
+            page.into_iter().find_map(|block| match block {
+                Block::Banner(banner) => Some((
+                    banner.tone,
+                    banner.title,
+                    banner.primary.map(|primary| primary.payload),
+                )),
+                _ => None,
+            })
+        };
+        assert_eq!(banner(add_page(None)), None);
+        assert_eq!(
+            banner(add_page(Some(&preview(true, false)))),
+            Some((
+                Tone::Info,
+                "Ready to add from https://github.com/kim/github-prs".into(),
+                Some(r#"{"url":"https://github.com/kim/github-prs"}"#.into())
+            ))
+        );
+        assert_eq!(
+            banner(add_page(Some(&preview(true, true)))),
+            Some((
+                Tone::Ok,
+                "Added from https://github.com/kim/github-prs".into(),
+                None
+            ))
+        );
+        assert_eq!(
+            banner(add_page(Some(&preview(false, false)))).unwrap().0,
+            Tone::Bad
+        );
+        let Some(Block::Form(form)) = add_page(Some(&preview(true, false)))
+            .into_iter()
+            .find(|block| matches!(block, Block::Form(_)))
+        else {
+            panic!("a form")
+        };
+        assert_eq!(form.fields[0].value, "https://github.com/kim/github-prs");
+        assert_eq!(form.buttons[0].request, PREVIEW);
+    }
+
+    #[test]
+    fn an_extension_can_name_its_icon_and_color_and_the_checkout_lists_last() {
+        let tuned = Extension {
+            icon: Some("bolt".into()),
+            color: Some("pink".into()),
+            ..git()
+        };
+        let checkout = Checkout {
+            folder: "/me/mozaic".into(),
+            building: false,
+            built: Some(crate::mozaic_catalog::Outcome {
+                ok: false,
+                said: "Failed: error[E0425]".into(),
+                output: None,
+            }),
+        };
+        let all = [tuned];
+        let known = Known {
+            checkout: Some(&checkout),
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let Some(listing) = blocks.iter().find_map(|block| match block {
+            Block::Listing(listing) => Some(listing),
+            _ => None,
+        }) else {
+            panic!("a listing")
+        };
+        let first = &listing.entries[0];
+        assert_eq!(
+            (first.icon.as_deref(), first.color.as_deref()),
+            (Some("bolt"), Some("pink"))
+        );
+        let last = listing.entries.last().unwrap();
+        assert_eq!(
+            (
+                last.row.label.as_str(),
+                last.row.tone,
+                last.row.detail.as_deref(),
+                last.group.as_deref(),
+                last.actions[0].request.as_str()
+            ),
+            (
+                "Mozaic's own extensions",
+                Some(Tone::Bad),
+                Some("Failed: error[E0425]"),
+                Some("This checkout"),
+                BUILD
+            )
+        );
+        let building = Checkout {
+            building: true,
+            ..checkout
+        };
+        assert!(checkout_row(&building).actions.is_empty());
+    }
+
+    #[test]
+    fn a_list_of_nothing_says_mozaic_is_still_loading() {
+        assert_eq!(
+            labels(&section(&known(&[]), Shown::Overview, None)),
+            ["Mozaic is still loading its extensions."]
+        );
+    }
+}

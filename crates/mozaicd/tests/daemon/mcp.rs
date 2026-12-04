@@ -1,0 +1,409 @@
+use crate::common;
+
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use common::{Client, Daemon, answer_where, open, run, watch};
+use serde_json::{Value, json};
+
+fn start() -> Daemon {
+    let dir = tempfile::tempdir().unwrap();
+    let home = mozaic_testing::throwaway_home(dir.path(), "shell");
+    Daemon::start_with(dir, |paths| paths.home = home)
+}
+
+fn called(id: u32, name: &str, arguments: &Value) -> String {
+    json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+        .to_string()
+}
+
+async fn served(
+    daemon: &Daemon,
+    part: &[&str],
+    terminal: Option<&str>,
+    lines: &[String],
+) -> Vec<Value> {
+    let socket = daemon.paths.socket();
+    let part: Vec<String> = part.iter().map(|part| (*part).to_owned()).collect();
+    let terminal = terminal.map(str::to_owned);
+    let input = format!("{}\n", lines.join("\n"));
+    tokio::task::spawn_blocking(move || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+        command
+            .arg("mcp")
+            .args(&part)
+            .env("MOZAIC_SOCKET", socket)
+            .env_remove("MOZAIC_TERMINAL")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        if let Some(terminal) = terminal {
+            command.env("MOZAIC_TERMINAL", terminal);
+        }
+        let mut server = command.spawn().unwrap();
+        server
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let output = server.wait_with_output().unwrap();
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    })
+    .await
+    .unwrap()
+}
+
+fn text(reply: &Value) -> String {
+    assert_eq!(reply["result"]["isError"], Value::Null, "{reply}");
+    reply["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn settings_until(daemon: &Daemon, extension: &str, done: impl Fn(&Value) -> bool) -> Value {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let replies = served(
+            daemon,
+            &["reads"],
+            None,
+            &[called(1, "mozaic_settings", &json!({}))],
+        )
+        .await;
+        let listed: Value = serde_json::from_str(&text(&replies[0])).unwrap();
+        let found = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|listed| listed["extension"] == extension)
+            .unwrap()
+            .clone();
+        if done(&found) {
+            return found;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the settings never read back: {found}"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+fn value_at(listed: &Value, key: &[&str]) -> Value {
+    listed["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|setting| setting["key"] == json!(key))
+        .map_or(Value::Null, |setting| setting["value"].clone())
+}
+
+#[tokio::test]
+#[ignore = "loads target/extensions/terminal, which the real tier builds"]
+async fn claude_changes_a_setting_and_applies_a_preset_through_mozaic_mcp_then_reads_them_back() {
+    let daemon = Daemon::start();
+    let listed = settings_until(&daemon, "mozaic:terminal", |_| true).await;
+    assert_eq!(value_at(&listed, &["cursor"]), "block");
+    assert!(
+        listed["presets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|preset| preset["id"] == "quiet" && preset["name"] == "Quiet"),
+        "{listed}"
+    );
+    let changed = served(
+        &daemon,
+        &["acts"],
+        None,
+        &[
+            called(
+                1,
+                "mozaic_change_setting",
+                &json!({"extension": "terminal", "key": ["cursor"], "value": "bar"}),
+            ),
+            called(
+                2,
+                "mozaic_change_setting",
+                &json!({"extension": "mozaic:terminal", "key": ["font-size"], "value": 15}),
+            ),
+            called(
+                3,
+                "mozaic_apply_preset",
+                &json!({"extension": "terminal", "preset": "quiet"}),
+            ),
+            called(
+                4,
+                "mozaic_change_setting",
+                &json!({"extension": "terminal", "key": ["cursor"], "value": "triangle"}),
+            ),
+            called(5, "mozaic_settings", &json!({})),
+        ],
+    )
+    .await;
+    assert_eq!(text(&changed[0]), "Done.");
+    assert_eq!(text(&changed[1]), "Done.");
+    assert_eq!(text(&changed[2]), "Done.");
+    assert_eq!(changed[3]["result"]["isError"], true, "{}", changed[3]);
+    assert_eq!(
+        changed[4]["result"]["isError"], true,
+        "the acts server doesn't read"
+    );
+    let read = settings_until(&daemon, "mozaic:terminal", |listed| {
+        value_at(listed, &["density"]) == "compact"
+    })
+    .await;
+    assert_eq!(value_at(&read, &["cursor"]), "bar");
+    assert_eq!(value_at(&read, &["font-size"]), 15);
+    assert_eq!(value_at(&read, &["keep-open"]), 1);
+}
+
+#[tokio::test]
+#[ignore = "drives a real zsh with your config through the daemon, so it runs in the real tier"]
+async fn claude_reads_what_a_terminal_ran_and_an_extensions_tools_through_mozaic_mcp() {
+    let before = mozaic_testing::real_history();
+    let daemon = start();
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let stream = open(&mut client, None).await;
+    watch(
+        &mut client,
+        2,
+        &stream,
+        "mozaic:terminal/last-blocks",
+        json!({"count": 10}),
+    )
+    .await;
+    run(&mut client, &stream, "echo mozaic-mcp-probe").await;
+    answer_where(&mut client, 2, |blocks| {
+        blocks
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|block| block["command"] == "echo mozaic-mcp-probe" && block["finished"] == true)
+    })
+    .await;
+    let replies = served(
+        &daemon,
+        &[],
+        Some(&stream),
+        &[
+            called(1, "terminal_commands", &json!({})),
+            called(2, "terminal_command_output", &json!({})),
+            called(3, "workspace_list_panels", &json!({})),
+            called(4, "git_current_repo", &json!({})),
+            called(5, "catalog_about", &json!({"name": "git"})),
+            json!({"jsonrpc": "2.0", "id": 6, "method": "tools/list"}).to_string(),
+        ],
+    )
+    .await;
+    let text = |index: usize| text(&replies[index]);
+    let recent: Value = serde_json::from_str(&text(0)).unwrap();
+    assert_eq!(
+        recent.as_array().unwrap().last().unwrap()["ran"],
+        "echo mozaic-mcp-probe"
+    );
+    let printed = text(1);
+    assert!(
+        printed.starts_with("$ echo mozaic-mcp-probe\nexit 0 after "),
+        "{printed}"
+    );
+    assert!(printed.ends_with("\n\nmozaic-mcp-probe"), "{printed}");
+    let panels: Value = serde_json::from_str(&text(2)).unwrap();
+    assert_eq!(panels["you"], stream);
+    assert_eq!(text(3), "Nothing.");
+    let git: Value = serde_json::from_str(&text(4)).unwrap();
+    assert_eq!(git["pkg"], "mozaic:git");
+    assert!(
+        git["description"].as_str().unwrap().contains("branch"),
+        "{git}"
+    );
+    let names: Vec<&str> = replies[5]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    for offered in [
+        "git_switch_branch",
+        "file_show",
+        "terminal_commands",
+        "catalog_installed",
+        "mozaic_settings",
+        "mozaic_run_command",
+        "terminal_run",
+        "workspace_create_workspace",
+        "attention_raise",
+    ] {
+        assert!(names.contains(&offered), "{names:?}");
+    }
+    let read_only = |name: &str| {
+        replies[5]["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == name && tool["annotations"]["readOnlyHint"] == true)
+    };
+    assert!(read_only("terminal_command_output") && read_only("workspace_list_panels"));
+    assert!(read_only("catalog_about"));
+    assert!(read_only("git_branches") && read_only("workspace_workspaces"));
+    assert!(read_only("mozaic_commands"));
+    assert!(!read_only("file_show") && !read_only("terminal_run"));
+    assert!(!names.contains(&"agent_answer_ask"), "{names:?}");
+    drop(daemon);
+    assert_eq!(before, mozaic_testing::real_history());
+}
+
+fn finished(blocks: &Value, command: &str) -> usize {
+    blocks
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|block| block["command"] == command && block["finished"] == true)
+        .count()
+}
+
+#[tokio::test]
+#[ignore = "drives a real zsh with your config through the daemon, so it runs in the real tier"]
+async fn claude_lists_palette_commands_and_runs_one_again_through_mozaic_mcp() {
+    let before = mozaic_testing::real_history();
+    let daemon = start();
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let stream = open(&mut client, None).await;
+    let probe = "echo mozaic-repeat-probe";
+    watch(
+        &mut client,
+        2,
+        &stream,
+        "mozaic:terminal/last-blocks",
+        json!({"count": 10}),
+    )
+    .await;
+    run(&mut client, &stream, probe).await;
+    answer_where(&mut client, 2, |blocks| finished(blocks, probe) == 1).await;
+    let replies = served(
+        &daemon,
+        &[],
+        Some(&stream),
+        &[
+            called(1, "mozaic_commands", &json!({})),
+            called(
+                2,
+                "mozaic_run_command",
+                &json!({"command": "terminal/repeat"}),
+            ),
+            called(
+                3,
+                "mozaic_run_command",
+                &json!({"command": "terminal/repeat", "choice": probe}),
+            ),
+            called(
+                4,
+                "mozaic_run_command",
+                &json!({"command": "workspace/new-workspace", "text": "Elsewhere"}),
+            ),
+        ],
+    )
+    .await;
+    let commands: Value = serde_json::from_str(&text(&replies[0])).unwrap();
+    let command = |id: &str| {
+        commands
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|command| command["command"] == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id} isn't in {commands}"))
+    };
+    assert_eq!(command("terminal/repeat")["terminal"], true);
+    assert_eq!(command("terminal/repeat")["choices"], true);
+    assert!(command("workspace/new-workspace")["unavailable"].is_string());
+    let choices: Value = serde_json::from_str(&text(&replies[1])).unwrap();
+    assert_eq!(choices[0]["choice"], probe, "{choices}");
+    assert_eq!(text(&replies[2]), "Done.");
+    assert_eq!(replies[3]["result"]["isError"], true, "{}", replies[3]);
+    answer_where(&mut client, 2, |blocks| finished(blocks, probe) == 2).await;
+    drop(daemon);
+    assert_eq!(before, mozaic_testing::real_history());
+}
+
+fn method(id: u32, method: &str, params: &Value) -> String {
+    json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string()
+}
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn claude_reads_an_extensions_latest_records_as_a_resource_through_mozaic_mcp() {
+    let daemon = Daemon::start();
+    let asked = served(
+        &daemon,
+        &[],
+        None,
+        &[
+            called(
+                1,
+                "git_switch_branch",
+                &json!({"name": "mcp-probe", "create": false, "terminal": "terminal:mcp-records"}),
+            ),
+            method(2, "resources/list", &json!({})),
+            method(
+                3,
+                "resources/read",
+                &json!({"uri": "mozaic://nothing/records"}),
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(asked[0]["result"]["isError"], true, "{}", asked[0]);
+    assert!(
+        asked[1]["result"]["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|resource| resource["uri"] == "mozaic://git/records"),
+        "{}",
+        asked[1]
+    );
+    assert_eq!(asked[2]["error"]["code"], -32002, "{}", asked[2]);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let read = served(
+            &daemon,
+            &["reads"],
+            None,
+            &[method(
+                1,
+                "resources/read",
+                &json!({"uri": "mozaic://git/records"}),
+            )],
+        )
+        .await;
+        let contents = &read[0]["result"]["contents"][0];
+        assert_eq!(contents["uri"], "mozaic://git/records", "{}", read[0]);
+        let records: Value = serde_json::from_str(contents["text"].as_str().unwrap()).unwrap();
+        let asked_to_switch = records.as_array().unwrap().iter().any(|record| {
+            record["typ"] == "mozaic:git/switch-branch" && record["payload"]["name"] == "mcp-probe"
+        });
+        if asked_to_switch {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "git's records never showed the request: {records}"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let acts = served(
+        &daemon,
+        &["acts"],
+        None,
+        &[method(1, "resources/list", &json!({}))],
+    )
+    .await;
+    assert_eq!(acts[0]["error"]["code"], -32601);
+}

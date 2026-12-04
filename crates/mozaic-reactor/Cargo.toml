@@ -1,0 +1,15 @@
+[package]
+name = "mozaic-reactor"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+futures.workspace = true
+mozaic-common.workspace = true
+mozaic-wit-json.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wit-bindgen.workspace = true

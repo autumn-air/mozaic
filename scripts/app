@@ -1,0 +1,44 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+stock=node_modules/electron/dist/Electron.app
+bundle=target/Mozaic.app
+icon=app/packaging/icon.png
+version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' app/package.json)
+
+fresh() {
+  for source in "$stock" "$icon" app/package.json scripts/app; do
+    [ "$bundle" -nt "$source" ] || return 1
+  done
+}
+
+if [ -d "$bundle" ] && fresh; then exit 0; fi
+
+if [ -d "$bundle" ]; then rm -r "$bundle"; fi
+mkdir -p target
+cp -cR "$stock" "$bundle"
+/usr/libexec/PlistBuddy \
+  -c "Set :CFBundleName Mozaic" \
+  -c "Set :CFBundleDisplayName Mozaic" \
+  -c "Set :CFBundleIdentifier com.autumn-air.mozaic.dev" \
+  -c "Set :CFBundleIconFile mozaic.icns" \
+  -c "Set :CFBundleShortVersionString $version" \
+  -c "Set :CFBundleVersion $version" \
+  "$bundle/Contents/Info.plist"
+
+icons=target/mozaic.iconset
+if [ -d "$icons" ]; then rm -r "$icons"; fi
+mkdir "$icons"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" "$icon" --out "$icons/icon_${size}x${size}.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) "$icon" --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$icons" -o "$bundle/Contents/Resources/mozaic.icns"
+rm -r "$icons"
+rm "$bundle/Contents/Resources/electron.icns"
+
+ln -s "$PWD/app" "$bundle/Contents/Resources/app"
+codesign --force --deep --sign - "$bundle"
+touch "$bundle"
+echo "made $bundle"

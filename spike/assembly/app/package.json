@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "main": "main.cjs",
+  "devDependencies": {
+    "electron": "^45.2.1"
+  },
+  "dependencies": {
+    "effect": "4.1.2",
+    "highlight.js": "11",
+    "marked": "15"
+  }
+}

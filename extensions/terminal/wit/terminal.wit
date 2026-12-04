@@ -1,0 +1,266 @@
+/// Folds your shells into sessions and blocks: each command with its folder, output, exit code, and the ports it opens.
+package mozaic:terminal@0.6.0;
+
+interface types {
+  use mozaic:common/types@0.1.0.{content-ref};
+
+  record styled-run {
+    text: string,
+    fg: u32,
+    bg: u32,
+    flgs: u16,
+    cells: u16,
+  }
+
+  record output-line {
+    runs: list<styled-run>,
+    wrapped: bool,
+  }
+
+  record block {
+    block: u64,
+    session: u64,
+    command: string,
+    cwd: string,
+    finished: bool,
+    stopped: bool,
+    exit-code: option<s32>,
+    duration-ms: u64,
+    lines: u32,
+    dropped: u32,
+    pages: list<content-ref>,
+    styled-command: option<list<styled-run>>,
+    started-at: u64,
+  }
+
+  enum session-reason {
+    started,
+    restarted,
+    cleared,
+  }
+
+  record session {
+    session: u64,
+    shell: string,
+    cwd: string,
+    busy: bool,
+    ended: bool,
+    reason: session-reason,
+    started-at: u64,
+  }
+
+  record port {
+    pid: u32,
+    port: u16,
+    process: string,
+  }
+
+  record recent-command {
+    /// Its id, for `command-output`.
+    command: u64,
+    /// What was run.
+    ran: string,
+    folder: string,
+    /// How it ended and how long it took, such as `exit 1 after 4.3s, 12 lines`, or `still running`.
+    status: string,
+  }
+}
+
+interface facts {
+  use types.{content-ref, styled-run, session-reason, port};
+
+  /// A terminal's shell started in `cwd`, or restarted or was cleared, as `reason` says.
+  record session-started {
+    shell: string,
+    cwd: string,
+    reason: session-reason,
+  }
+
+  /// A terminal's shell moved to the folder `cwd`.
+  record cwd-changed {
+    cwd: string,
+  }
+
+  /// A command started running in a terminal, in the folder `cwd`.
+  record block-started {
+    command: string,
+    cwd: string,
+    styled-command: option<list<styled-run>>,
+  }
+
+  /// A command in a terminal finished, with its exit code, how long it took, and how many lines it printed.
+  record block-finished {
+    /// The block it finishes; the running one when none.
+    block: option<u64>,
+    exit-code: option<s32>,
+    duration-ms: u64,
+    lines: u32,
+    dropped: u32,
+    pages: list<content-ref>,
+  }
+
+  /// A terminal's shell ended, with the exit code it left when it had one.
+  record session-ended {
+    exit-code: option<s32>,
+  }
+
+  /// A process in a terminal started listening on a port.
+  record port-opened {
+    port: port,
+  }
+
+  /// A process in a terminal stopped listening on a port.
+  record port-closed {
+    pid: u32,
+    port: u16,
+  }
+}
+
+interface folds {
+  use facts.{
+    session-started, cwd-changed, block-started, block-finished, session-ended, port-opened,
+    port-closed,
+  };
+}
+
+interface reacts {
+  use mozaic:pty/facts@0.1.0.{shell-started, shell-ended, folder-changed, command-started, command-finished, cleared, listening-started, listening-stopped};
+}
+
+interface requests {
+  use mozaic:ui/section@0.1.0.{entry, here};
+
+  /// Starts the terminal's shell `columns` by `rows`, in the folder it was last in, else `cwd`, else your home; a shell still running is reattached instead.
+  open: func(columns: u16, rows: u16, cwd: option<string>) -> result<_, string>;
+  /// Starts a new terminal's shell in `cwd`, else in the folder of the terminal in front of you in `here` when Settings → Terminal says so, and runs `run` there.
+  start: func(here: option<here>, cwd: option<string>, run: option<string>) -> result<_, string>;
+  /// Types `text` into the terminal, as a paste when `paste`.
+  send-input: func(text: string, paste: bool) -> result<_, string>;
+  /// Runs `command` at the terminal's prompt, as if typed and Return pressed.
+  run: func(command: string) -> result<_, string>;
+  /// Ends the terminal's shell and starts a new one in its place, in a container when its folder runs in Docker; `rebuild` starts that container fresh.
+  restart: func(rebuild: bool) -> result<_, string>;
+  /// Stops process `pid` when it runs in the terminal, such as one listening on a port.
+  stop-process: func(pid: u32) -> result<_, string>;
+  /// Opens the page at `url` in a web panel beside the terminal, when the web extension is installed.
+  open-page: func(url: string) -> result<_, string>;
+  /// Ends the terminal's shell, as closing its panel does.
+  close: func() -> result<_, string>;
+  /// The terminal's latest distinct commands, newest first, each a menu entry that runs it again.
+  recent-commands: func() -> result<list<entry>, string>;
+  /// What a command in the terminal printed, with how it ended; long output keeps its first and last parts. Without `command`, the last one that finished.
+  command-output: func(command: option<u64>) -> result<string, string>;
+  /// Everything command `command` printed, as plain text, for copying.
+  output-text: func(command: u64) -> result<string, string>;
+}
+
+interface queries {
+  use types.{block, session, port, recent-command};
+  use mozaic:ui/item@0.1.0.{item};
+  use mozaic:ui/section@0.1.0.{content};
+  use mozaic:ui/streams@0.1.0.{stream-item};
+
+  /// The terminal's latest shell session, with whether a command is running in it. Nothing before the first one.
+  current-session: func() -> option<session>;
+  /// The folder this terminal is in, as an item for the prompt line.
+  folder: func() -> option<item>;
+  /// The ports processes in the terminal are listening on now.
+  ports: func() -> list<port>;
+  /// What's listening on a port in this terminal, as items for the prompt line, each opening it in your browser or stopping it.
+  port-chips: func() -> list<item>;
+  /// The terminal's `count` latest blocks, oldest first, since its screen was last cleared.
+  last-blocks: func(count: u32) -> list<block>;
+  /// The commands most recently run in the terminal, oldest first, each with its id, folder, and how it ended: 10 unless `count` says, at most 50.
+  commands: func(count: option<u32>) -> list<recent-command>;
+  /// The terminal's `count` latest shell sessions, oldest first, since its screen was last cleared.
+  sessions: func(count: u32) -> list<session>;
+  /// The block with id `block`, or nothing when the terminal has none.
+  find-block: func(block: u64) -> option<block>;
+  /// The terminal's stream: its `count` latest finished commands, each with its output and what you can do with it, and where its shell started over, oldest first.
+  items: func(count: u32) -> list<stream-item>;
+  /// A terminal panel's body: its shell's grid and composer under its stream.
+  panel: func() -> content;
+  /// The folder the terminal's shell is in.
+  cwd: func() -> option<string>;
+  /// Whether a command is running in the terminal.
+  busy: func() -> bool;
+}
+
+interface settings {
+  use mozaic:ui/panel@0.1.0.{new-panel};
+  use mozaic:ui/units@0.1.0.{seconds, pixels};
+
+  enum spacing {
+    compact,
+    roomy,
+  }
+
+
+  enum new-terminal-folder {
+    current,
+    home,
+  }
+
+  enum density {
+    detailed,
+    compact,
+    raw,
+  }
+
+  enum cursor {
+    block,
+    bar,
+    underline,
+  }
+
+  enum open-chapters {
+    latest,
+    all,
+  }
+
+  /// Chapters group a terminal's commands and Claude turns in Detailed. A new one starts when you move to a folder outside the chapter's, the shell restarts, or you come back after a break.
+  record chapters {
+    /// Group the stream into chapters in Detailed.
+    show: bool,
+    /// Start a new chapter after this long without a command or Claude turn. 0 never does.
+    break-after: seconds,
+    /// Which chapters stay open: only the latest, or all of them.
+    open: open-chapters,
+  }
+
+  /// Terminals: how they're added, how their stream looks, and when they tell you a command finished.
+  record settings {
+    /// What adding a terminal does: always a new one, a new one or an existing one, or one shared terminal.
+    new-panel: new-panel,
+    /// How much room sits between blocks in the stream.
+    spacing: spacing,
+    /// Tell you when a command that ran longer than this finishes. 0 never does.
+    announce-after: seconds,
+    /// Also tell you about a long command you stopped yourself, with Ctrl-C or a server's Stop.
+    announce-interrupted: bool,
+    /// Where a new terminal starts: the folder of the terminal in front of you, or your home folder.
+    new-terminal-folder: new-terminal-folder,
+    /// How many of the latest commands and Claude turns stay open in the stream. 0 opens none.
+    keep-open: u8,
+    /// Show servers listening in a terminal on its prompt line.
+    show-ports: bool,
+    /// The cursor's shape.
+    cursor: cursor,
+    /// The size of terminal text.
+    font-size: pixels,
+    /// The font for terminal text, as CSS names it, like "Menlo". Empty uses JetBrains Mono or your system's monospace font.
+    font: string,
+    /// Commands that never announce when they finish, by their first word, like vim or ssh.
+    quiet-commands: list<string>,
+    /// Let Option act as Meta, so Option-B and Option-F move by word in the shell.
+    option-as-meta: bool,
+    /// How dense a terminal's stream starts: Detailed, Compact with lighter blocks, or Raw like a plain terminal. Each terminal's prompt line switches it.
+    density: density,
+    chapters: chapters,
+  }
+}
+
+world optional {
+  import mozaic:attention/requests@0.1.0;
+  import mozaic:web/requests@0.1.0;
+}

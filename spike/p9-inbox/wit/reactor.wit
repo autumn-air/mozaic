@@ -1,0 +1,28 @@
+package mozaic:p9;
+
+interface messages {
+  variant message {
+    event(tuple<string, string>),
+    output(tuple<u32, list<u8>>),
+    exited(tuple<u32, option<s32>>),
+  }
+}
+
+interface host {
+  record command {
+    program: string,
+    args: list<string>,
+    cwd: string,
+  }
+
+  spawn: func(command: command) -> u32;
+  write: func(process: u32, bytes: list<u8>);
+  emit: func(kind: string, payload: string);
+}
+
+world reactor {
+  import host;
+  use messages.{message};
+
+  export handle: func(message: message);
+}

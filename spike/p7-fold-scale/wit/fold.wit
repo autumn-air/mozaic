@@ -1,0 +1,10 @@
+package mozaic:p7;
+
+world fold {
+  export apply: func(%stream: string, event: string) -> result<_, string>;
+  export snapshot: func(%stream: string) -> list<u8>;
+  export restore: func(%stream: string, state: list<u8>) -> result<_, string>;
+  export close: func(%stream: string);
+  export fold: func(state: option<list<u8>>, event: string) -> result<list<u8>, string>;
+  export fold-all: func(state: option<list<u8>>, events: list<string>) -> result<list<u8>, string>;
+}

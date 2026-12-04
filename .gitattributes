@@ -1,0 +1,3 @@
+docs/decisions/0026-release-1-open-extensions.md merge=union
+docs/decisions/README.md merge=union
+docs/release-1.md merge=union

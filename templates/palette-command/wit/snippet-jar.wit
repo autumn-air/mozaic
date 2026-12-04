@@ -1,0 +1,27 @@
+/// Keeps snippets of text you save from the command palette, and copies one back when you pick it. An example palette command.
+package me:snippet-jar@0.1.0;
+
+interface facts {
+  /// A snippet was saved.
+  record snippet-saved {
+    text: string,
+  }
+}
+
+interface folds {
+  use facts.{snippet-saved};
+}
+
+interface requests {
+  use mozaic:ui/section@0.1.0.{entry};
+
+  /// Saves `text` as a snippet.
+  save-snippet: func(text: string) -> result<_, string>;
+  /// The saved snippets, newest first, each a menu entry that copies it.
+  snippet-menu: func() -> result<list<entry>, string>;
+}
+
+interface queries {
+  /// The saved snippets, newest first.
+  snippets: func() -> list<string>;
+}

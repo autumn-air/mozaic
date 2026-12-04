@@ -1,0 +1,32 @@
+.kit-table-frame {
+  align-self: stretch;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.kit-table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-table th,
+.kit-table td {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+
+.kit-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.kit-table tbody tr:hover {
+  background: color-mix(in srgb, var(--surface) 50%, transparent);
+}

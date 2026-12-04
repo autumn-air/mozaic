@@ -1,0 +1,26 @@
+/// Notes each branch switch in your terminals' repos, newest first. An example sidebar app that builds on git's branch-changed.
+package me:branch-notes@0.1.0;
+
+interface facts {
+  /// A terminal's repo switched branches, as git saw it.
+  record switch-noted {
+    root: string,
+    previous: string,
+    current: string,
+  }
+}
+
+interface folds {
+  use facts.{switch-noted};
+}
+
+interface reacts {
+  use mozaic:git/facts@0.1.0.{branch-changed};
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// The sidebar app: the latest branch switches, newest first.
+  section: func() -> list<block>;
+}

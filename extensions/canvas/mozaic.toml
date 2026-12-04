@@ -1,0 +1,382 @@
+[[tool]]
+function = "layout"
+
+[[tool]]
+function = "docked"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "place-panels"
+
+[settings]
+theme = "frappe"
+light-theme = "latte"
+dark-theme = "frappe"
+code-colors = "quiet"
+diff-view = "unified"
+workspace-view = "canvas"
+tile-gap = 10
+main-share = 60
+panel-width = 720
+panel-height = 460
+hidden-apps = []
+left-rail = []
+top-rail = []
+right-rail = []
+dialog-apps = []
+panel-apps = []
+sidebar-apps = []
+popover-apps = []
+
+[settings.open-files]
+markdown-links = true
+code-paths = true
+
+[settings.selection]
+bar = false
+ask-box = "floating"
+
+[[setting-editor]]
+request = "rail-editor"
+settings = ["hidden-apps", "left-rail", "top-rail", "right-rail"]
+rails = true
+
+[[layout]]
+arrangement = "layout"
+place = "place-panel"
+place-all = "place-panels"
+camera = "move-camera"
+tabs = "set-tabs"
+view = "show-as"
+collapse-group = "collapse-group"
+collapse-panel = "collapse-panel"
+sections = "arrange-sections"
+docked = "docked"
+dock = "dock-panels"
+
+[[place]]
+id = "suggestions"
+scope = "workspace"
+holds = "blocks"
+description = "A strip at the bottom of a workspace's canvas: something to do with the panels on it, such as grouping the ones that belong together."
+
+[[theme]]
+id = "frappe"
+name = "Frappé"
+appearance = "dark"
+
+[theme.palette]
+bg = "#232634"
+surface = "#303446"
+surface-sunken = "#292c3c"
+line = "#4a5066"
+fg = "#c6d0f5"
+muted = "#a5adce"
+faint = "#7a819c"
+accent = "#babbf1"
+accent-soft = "#3c3f5a"
+red = "#e78284"
+orange = "#ef9f76"
+yellow = "#e5c890"
+green = "#a6d189"
+teal = "#81c8be"
+cyan = "#85c1dc"
+blue = "#8caaee"
+purple = "#ca9ee6"
+pink = "#f4b8e4"
+ok = "#a6d189"
+warn = "#e5c890"
+bad = "#e78284"
+shadow = "0 1px 2px rgb(0 0 0 / 0.2), 0 8px 28px rgb(0 0 0 / 0.28)"
+
+[theme.roles]
+syntax-keyword = "#ca9ee6"
+syntax-string = "#a6d189"
+syntax-number = "#ef9f76"
+syntax-function = "#8caaee"
+syntax-type = "#e5c890"
+syntax-property = "#81c8be"
+syntax-constant = "#ef9f76"
+syntax-comment = "#8b92b0"
+syntax-punctuation = "#949cbb"
+syntax-operator = "#85c1dc"
+syntax-tag = "#8caaee"
+syntax-heading = "#8caaee"
+syntax-link = "#8caaee"
+syntax-self = "#e78284"
+syntax-namespace = "#e5c890"
+syntax-macro = "#f4b8e4"
+syntax-attribute = "#e5c890"
+syntax-parameter = "#ea999c"
+syntax-builtin = "#8caaee"
+syntax-escape = "#f4b8e4"
+syntax-meta = "#e5c890"
+syntax-code = "#a6d189"
+syntax-inserted = "#a6d189"
+syntax-deleted = "#e78284"
+
+[theme.terminal]
+ansi = ["#51576d", "#e78284", "#a6d189", "#e5c890", "#8caaee", "#f4b8e4", "#81c8be", "#b5bfe2", "#626880", "#e67172", "#8ec772", "#d9ba73", "#7b9ef0", "#f2a4db", "#5abfb5", "#a5adce"]
+foreground = "#c6d0f5"
+background = "#262938"
+cursor = "#f2d5cf"
+selection = "#51576d"
+dim-foreground = "#a5adce"
+
+[[theme]]
+id = "latte"
+name = "Latte"
+appearance = "light"
+
+[theme.palette]
+bg = "#e9ecf3"
+surface = "#ffffff"
+surface-sunken = "#f2f4f8"
+line = "#d3d8e3"
+fg = "#3c3f58"
+muted = "#6c6f85"
+faint = "#9ca0b0"
+accent = "#6c7ff2"
+accent-soft = "#e4e8fd"
+red = "#d20f39"
+orange = "#fe640b"
+yellow = "#df8e1d"
+green = "#40a02b"
+teal = "#179299"
+cyan = "#209fb5"
+blue = "#1e66f5"
+purple = "#8839ef"
+pink = "#ea76cb"
+ok = "#40a02b"
+warn = "#c7811a"
+bad = "#d20f39"
+shadow = "0 1px 2px rgb(60 63 88 / 0.06), 0 6px 24px rgb(60 63 88 / 0.08)"
+
+[theme.roles]
+syntax-keyword = "#8839ef"
+syntax-string = "#42794a"
+syntax-number = "#9b574b"
+syntax-function = "#2463e4"
+syntax-type = "#826451"
+syntax-property = "#347482"
+syntax-constant = "#9b574b"
+syntax-comment = "#65697e"
+syntax-punctuation = "#5c5f77"
+syntax-operator = "#3b728a"
+syntax-tag = "#2463e4"
+syntax-heading = "#2463e4"
+syntax-link = "#2463e4"
+syntax-self = "#d20f39"
+syntax-namespace = "#826451"
+syntax-macro = "#88598a"
+syntax-attribute = "#826451"
+syntax-parameter = "#b34a58"
+syntax-builtin = "#2463e4"
+syntax-escape = "#88598a"
+syntax-meta = "#826451"
+syntax-code = "#42794a"
+syntax-inserted = "#42794a"
+syntax-deleted = "#d20f39"
+
+[theme.terminal]
+ansi = ["#5c5f77", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#ea76cb", "#179299", "#acb0be", "#6c6f85", "#de293e", "#49af3d", "#eea02d", "#456eff", "#fe85d8", "#2d9fa8", "#bcc0cc"]
+foreground = "#4c4f69"
+background = "#eff1f5"
+cursor = "#dc8a78"
+selection = "#ccd0da"
+dim-foreground = "#6c6f85"
+
+[[theme]]
+id = "macchiato"
+name = "Macchiato"
+appearance = "dark"
+
+[theme.palette]
+bg = "#181926"
+surface = "#24273a"
+surface-sunken = "#1e2030"
+line = "#3f4359"
+fg = "#cad3f5"
+muted = "#a5adcb"
+faint = "#777d97"
+accent = "#b7bdf8"
+accent-soft = "#2d3045"
+red = "#ed8796"
+orange = "#f5a97f"
+yellow = "#eed49f"
+green = "#a6da95"
+teal = "#8bd5ca"
+cyan = "#7dc4e4"
+blue = "#8aadf4"
+purple = "#c6a0f6"
+pink = "#f5bde6"
+ok = "#a6da95"
+warn = "#eed49f"
+bad = "#ed8796"
+shadow = "0 1px 2px rgb(0 0 0 / 0.2), 0 8px 28px rgb(0 0 0 / 0.28)"
+
+[theme.roles]
+syntax-keyword = "#c6a0f6"
+syntax-string = "#a6da95"
+syntax-number = "#f5a97f"
+syntax-function = "#8aadf4"
+syntax-type = "#eed49f"
+syntax-property = "#8bd5ca"
+syntax-constant = "#f5a97f"
+syntax-comment = "#8085a1"
+syntax-punctuation = "#939ab7"
+syntax-operator = "#7dc4e4"
+syntax-tag = "#8aadf4"
+syntax-heading = "#8aadf4"
+syntax-link = "#8aadf4"
+syntax-self = "#ed8796"
+syntax-namespace = "#eed49f"
+syntax-macro = "#f5bde6"
+syntax-attribute = "#eed49f"
+syntax-parameter = "#ee99a0"
+syntax-builtin = "#8aadf4"
+syntax-escape = "#f5bde6"
+syntax-meta = "#eed49f"
+syntax-code = "#a6da95"
+syntax-inserted = "#a6da95"
+syntax-deleted = "#ed8796"
+
+[theme.terminal]
+ansi = ["#494d64", "#ed8796", "#a6da95", "#eed49f", "#8aadf4", "#f5bde6", "#8bd5ca", "#b8c0e0", "#5b6078", "#ec7486", "#8ccf7f", "#e1c682", "#78a1f6", "#f2a9dd", "#63cbc0", "#a5adcb"]
+foreground = "#cad3f5"
+background = "#1b1c2b"
+cursor = "#f4dbd6"
+selection = "#494d64"
+dim-foreground = "#a5adcb"
+
+[[theme]]
+id = "mocha"
+name = "Mocha"
+appearance = "dark"
+
+[theme.palette]
+bg = "#11111b"
+surface = "#1e1e2e"
+surface-sunken = "#181825"
+line = "#3b3d4f"
+fg = "#cdd6f4"
+muted = "#a6adc8"
+faint = "#757a91"
+accent = "#b4befe"
+accent-soft = "#27283b"
+red = "#f38ba8"
+orange = "#fab387"
+yellow = "#f9e2af"
+green = "#a6e3a1"
+teal = "#94e2d5"
+cyan = "#74c7ec"
+blue = "#89b4fa"
+purple = "#cba6f7"
+pink = "#f5c2e7"
+ok = "#a6e3a1"
+warn = "#f9e2af"
+bad = "#f38ba8"
+shadow = "0 1px 2px rgb(0 0 0 / 0.2), 0 8px 28px rgb(0 0 0 / 0.28)"
+
+[theme.roles]
+syntax-keyword = "#cba6f7"
+syntax-string = "#a6e3a1"
+syntax-number = "#fab387"
+syntax-function = "#89b4fa"
+syntax-type = "#f9e2af"
+syntax-property = "#94e2d5"
+syntax-constant = "#fab387"
+syntax-comment = "#7a7f96"
+syntax-punctuation = "#9399b2"
+syntax-operator = "#74c7ec"
+syntax-tag = "#89b4fa"
+syntax-heading = "#89b4fa"
+syntax-link = "#89b4fa"
+syntax-self = "#f38ba8"
+syntax-namespace = "#f9e2af"
+syntax-macro = "#f5c2e7"
+syntax-attribute = "#f9e2af"
+syntax-parameter = "#eba0ac"
+syntax-builtin = "#89b4fa"
+syntax-escape = "#f5c2e7"
+syntax-meta = "#f9e2af"
+syntax-code = "#a6e3a1"
+syntax-inserted = "#a6e3a1"
+syntax-deleted = "#f38ba8"
+
+[theme.terminal]
+ansi = ["#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#bac2de", "#585b70", "#f37799", "#89d88b", "#ebd391", "#74a8fc", "#f2aede", "#6bd7ca", "#a6adc8"]
+foreground = "#cdd6f4"
+background = "#141420"
+cursor = "#f5e0dc"
+selection = "#45475a"
+dim-foreground = "#a6adc8"
+
+[[feature]]
+id = "syntax-colors"
+date = "2026-12-03"
+title = "Code colored the same everywhere"
+how = "Code in Claude's answers, Markdown previews, sketches, changes, and the editor now shares one set of colors and one reading of the code, so the same code looks the same in each. Functions, parameters, types, macros, and self each have their own color, and every color stays readable on your theme. A block with no language is colored by what it is: a shebang, a terminal session, a diff, or JSON, then the file named just before it, then the turn's language. Settings → Canvas → Code colors still picks how much."
+settings = "code colors"
+
+[[feature]]
+id = "extension-themes"
+date = "2026-11-16"
+title = "Themes from extensions, with a color for each part"
+how = "Press ⌘P and type Themes: pick Frappé, Latte, Macchiato, Mocha, or Follow macOS. A theme is a [[theme]] table in an extension's mozaic.toml: a palette, then optional roles for the titlebar, rails, sidebar, canvas, panels, menus, inputs, buttons, blocks, chips, agent turns, diffs, and each kind of syntax; see extensions/canvas/mozaic.toml."
+
+[[feature]]
+id = "themes"
+date = "2026-11-12"
+title = "Themes"
+how = "In Settings → Canvas → Theme, pick Latte for light, or System to follow macOS."
+settings = "theme"
+
+[[feature]]
+id = "rails"
+date = "2026-11-11"
+title = "Rails you arrange"
+how = "Drag buttons between the left, top, and right rails, or right-click a rail for Rail buttons…"
+
+[[feature]]
+id = "tabs"
+date = "2026-11-10"
+title = "Tabs and tiling"
+how = "Open a panel as a tab from its ⋮ menu, then pick Side by side or 2 × 2 from Tile tabs."
+
+[[feature]]
+id = "app-opens"
+date = "2026-11-16"
+title = "Apps open where they fit"
+how = "Extensions opens as a panel on the canvas, and Settings as a dialog. Right-click any app's rail button and pick Open in a sidebar, Open as a dialog, or Open as a panel; Settings → Canvas keeps your choices."
+
+[[feature]]
+id = "code-colors"
+date = "2026-11-12"
+title = "Quieter code in answers"
+how = "Inline code is plain, and only code blocks that name their language or show it, such as a shebang, a prompt, or a nearby file name, are colored. Settings → Canvas → Code colors changes it, for every extension's prose."
+settings = "code colors"
+
+[[preset]]
+id = "quiet"
+name = "Quiet"
+description = "Code colored only in blocks that name or show their language, changes in one column, and no bar over selected text."
+
+[preset.settings]
+code-colors = "quiet"
+diff-view = "unified"
+selection = { bar = false }
+
+[[preset]]
+id = "rich"
+name = "Rich"
+description = "Code in full color, changes side by side, and a bar of actions over selected text."
+
+[preset.settings]
+code-colors = "full"
+diff-view = "split"
+selection = { bar = true }
+
+[[settings-tab]]
+title = "Appearance and layout"
+order = 10

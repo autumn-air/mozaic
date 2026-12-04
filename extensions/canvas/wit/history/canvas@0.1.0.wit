@@ -1,0 +1,53 @@
+package mozaic:canvas@0.1.0;
+
+interface types {
+  record placed {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  record camera {
+    x: s32,
+    y: s32,
+    zoom: u32,
+  }
+
+  record arrangement {
+    panels: list<placed>,
+    camera: option<camera>,
+  }
+}
+
+interface facts {
+  record panel-placed {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  record camera-moved {
+    x: s32,
+    y: s32,
+    zoom: u32,
+  }
+}
+
+interface requests {
+  place-panel: func(panel: string, x: s32, y: s32, w: u32, h: u32) -> result<_, string>;
+  move-camera: func(x: s32, y: s32, zoom: u32) -> result<_, string>;
+}
+
+interface folds {
+  use facts.{panel-placed, camera-moved};
+}
+
+interface queries {
+  use types.{arrangement};
+
+  layout: func() -> arrangement;
+}

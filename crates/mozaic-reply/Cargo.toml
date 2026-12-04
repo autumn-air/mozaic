@@ -1,0 +1,14 @@
+[package]
+name = "mozaic-reply"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+oneshot.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true

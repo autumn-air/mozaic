@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+scripts/build-wasm > /dev/null
+scripts/fetch-agent > /dev/null
+mkdir -p extensions/agent/tests/transcripts
+MOZAIC_RECORD_TO="$PWD/extensions/agent/tests/transcripts" cargo test -p mozaicd --test daemon --quiet -- --ignored agent::
+echo "recorded into extensions/agent/tests/transcripts:"
+ls extensions/agent/tests/transcripts

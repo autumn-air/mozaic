@@ -1,0 +1,49 @@
+package mozaic:blocks@0.2.0;
+
+interface types {
+  type block-id = string;
+
+  record block {
+    block: block-id,
+    command: string,
+    exit-code: option<s32>,
+  }
+
+  variant run-error {
+    session-busy,
+    rejected(string),
+  }
+}
+
+interface facts {
+  use types.{block-id};
+
+  record block-started {
+    block: block-id,
+    command: string,
+  }
+
+  record block-exited {
+    block: block-id,
+    exit-code: option<s32>,
+    duration-ms: u64,
+  }
+}
+
+interface requests {
+  use types.{block-id, run-error};
+
+  run: func(command: string, cwd: string) -> result<block-id, run-error>;
+  clear: func() -> result;
+}
+
+interface folds {
+  use facts.{block-started, block-exited};
+}
+
+interface queries {
+  use types.{block};
+
+  session-busy: func() -> bool;
+  last-blocks: func(count: u32) -> list<block>;
+}

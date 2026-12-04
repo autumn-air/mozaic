@@ -1,0 +1,4 @@
+forgets-exit-codes
+traps-on-empty-commands
+shares-state-across-streams
+upcasts-differently-twice

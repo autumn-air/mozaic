@@ -1,0 +1,407 @@
+package mozaic:window@0.1.0;
+
+interface protocol {
+  enum key-name {
+    enter,
+    tab,
+    backspace,
+    escape,
+    up,
+    down,
+    left,
+    right,
+    home,
+    end,
+    page-up,
+    page-down,
+    insert,
+    delete,
+  }
+
+  variant key {
+    named(key-name),
+    chr(char),
+    function(u8),
+  }
+
+  flags mods {
+    shift,
+    alt,
+    ctrl,
+  }
+
+  enum button {
+    left,
+    middle,
+    right,
+    wheel-up,
+    wheel-down,
+  }
+
+  variant mouse-action {
+    press(button),
+    release(button),
+    motion(option<button>),
+  }
+
+  record watch {
+    id: u32,
+    strm: string,
+    query: string,
+    args: string,
+  }
+
+  record watch-settings {
+    id: u32,
+    pkg: string,
+  }
+
+  /// What an extension's activity shows: its records in the log, or what its reactor printed.
+  enum activity-shows {
+    records,
+    log,
+  }
+
+  /// Follows an extension's activity: the latest `count`, then each new one, until `unwatch`.
+  record watch-activity {
+    id: u32,
+    pkg: string,
+    shows: activity-shows,
+    count: u32,
+  }
+
+  record save-setting {
+    id: u32,
+    pkg: string,
+    key: list<string>,
+    value: string,
+  }
+
+  /// Where an app opens when its rail button is pressed: in a sidebar, as a dialog like Settings, or as a panel on the canvas.
+  enum app-opens {
+    sidebar,
+    dialog,
+    panel,
+    popover,
+  }
+
+  enum rail {
+    left,
+    top,
+    right,
+  }
+
+  record offered-section {
+    pkg: string,
+    section: string,
+    title: string,
+    icon: string,
+    query: string,
+    strm: string,
+    opens: app-opens,
+    /// The query whose count shows on the app's rail button.
+    badge: option<string>,
+    /// The query whose `mozaic:ui` item shows on the app's rail button in place of its badge: its text in its tone, with its detail read out and shown on hover.
+    status: option<string>,
+    /// The rail the app's button starts on, until you move it.
+    rail: option<rail>,
+    /// Whether its query takes `here`, where you are (`mozaic:ui`).
+    here: bool,
+  }
+
+  /// Which kind of `[[table]]` the window wants from every extension's `mozaic.toml`, such as `theme`.
+  record list-contributions {
+    id: u32,
+    kind: string,
+  }
+
+  /// One extension's table of the kind asked for, as JSON in the shape `mozaic:ui` gives that kind.
+  record offered-contribution {
+    pkg: string,
+    table: string,
+  }
+
+  /// Sets every value a preset names for an extension, in one edit of `settings.toml`.
+  record apply-preset {
+    id: u32,
+    pkg: string,
+    preset: string,
+  }
+
+  /// Saves an extension's settings as they stand as a preset of yours, under a name.
+  record save-preset {
+    id: u32,
+    pkg: string,
+    name: string,
+  }
+
+  /// Renames one of your presets, keeping what it sets.
+  record rename-preset {
+    id: u32,
+    pkg: string,
+    preset: string,
+    name: string,
+  }
+
+  /// Moves one of your presets to the Trash.
+  record remove-preset {
+    id: u32,
+    pkg: string,
+    preset: string,
+  }
+
+  record contributions-listed {
+    id: u32,
+    kind: string,
+    offered: list<offered-contribution>,
+  }
+
+  record sections-listed {
+    id: u32,
+    sections: list<offered-section>,
+  }
+
+  record described-settings {
+    pkg: string,
+    shape: string,
+    defaults: string,
+  }
+
+  record settings-listed {
+    id: u32,
+    settings: list<described-settings>,
+    /// Where your settings.toml is.
+    file: string,
+  }
+
+  record attach {
+    id: u32,
+    strm: string,
+  }
+
+  record key-press {
+    strm: string,
+    key: key,
+    mods: mods,
+  }
+
+  record text {
+    strm: string,
+    text: string,
+    paste: bool,
+  }
+
+  record mouse {
+    strm: string,
+    action: mouse-action,
+    column: u16,
+    line: u16,
+    mods: mods,
+  }
+
+  record resize {
+    strm: string,
+    columns: u16,
+    rows: u16,
+  }
+
+  record read-content {
+    id: u32,
+    hash: string,
+  }
+
+  record bytes-read {
+    id: u32,
+    data: option<list<u8>>,
+  }
+
+  record put-content {
+    id: u32,
+    kind: string,
+    text: string,
+  }
+
+  record request {
+    id: u32,
+    strm: string,
+    typ: string,
+    payload: string,
+  }
+
+  enum tool-kind {
+    query,
+    request,
+  }
+
+  /// A query or request an extension offers Claude as an MCP tool, named in its mozaic.toml. A query only reads, and so does a request marked `reads`.
+  record offered-tool {
+    name: string,
+    typ: string,
+    kind: tool-kind,
+    description: string,
+    schema: string,
+    reads: bool,
+    strm: option<string>,
+  }
+
+  record tools-listed {
+    id: u32,
+    tools: list<offered-tool>,
+  }
+
+  variant to-daemon {
+    health,
+    watch(watch),
+    watch-settings(watch-settings),
+    watch-activity(watch-activity),
+    save-setting(save-setting),
+    list-sections(u32),
+    list-settings(u32),
+    list-tools(u32),
+    list-contributions(list-contributions),
+    apply-preset(apply-preset),
+    save-preset(save-preset),
+    rename-preset(rename-preset),
+    remove-preset(remove-preset),
+    unwatch(u32),
+    attach(attach),
+    detach(u32),
+    key(key-press),
+    text(text),
+    mouse(mouse),
+    resize(resize),
+    read-content(read-content),
+    read-bytes(read-content),
+    put-content(put-content),
+    request(request),
+    stop,
+  }
+
+  record answer {
+    id: u32,
+    answer: string,
+  }
+
+  record unanswered {
+    id: u32,
+    reason: string,
+    stopped: bool,
+  }
+
+  record health-report {
+    writer: string,
+    last-seq: u64,
+    fold-memory: u64,
+  }
+
+  record content {
+    id: u32,
+    text: option<string>,
+  }
+
+  record stored {
+    id: u32,
+    hash: string,
+    bytes: u64,
+  }
+
+  record replied {
+    id: u32,
+    reply: string,
+  }
+
+  record problem {
+    id: option<u32>,
+    reason: string,
+  }
+
+  record notice {
+    pkg: string,
+    strm: option<string>,
+    reason: string,
+    failed: bool,
+  }
+
+  record live {
+    strm: string,
+    typ: string,
+    payload: string,
+  }
+
+  enum activity-kind {
+    fact,
+    request,
+    /// A request's answer.
+    reply,
+    /// A request the extension turned down, answering why.
+    refused,
+    /// A request that never got an answer, such as when its reactor stopped.
+    failed,
+  }
+
+  /// A record in the log an extension's activity shows: a fact it logged, a request it made or got, or a reply.
+  record activity-record {
+    seq: u64,
+    ts: u64,
+    kind: activity-kind,
+    event: string,
+    strm: string,
+    source: string,
+    typ: string,
+    caused-by: option<string>,
+    payload: string,
+  }
+
+  variant activity-item {
+    %record(activity-record),
+    /// A line its reactor printed.
+    line(string),
+  }
+
+  /// More of an extension's activity, oldest first.
+  record activity {
+    id: u32,
+    items: list<activity-item>,
+  }
+
+  record notification {
+    title: string,
+    body: string,
+    bounce: bool,
+  }
+
+  /// A panel an extension asked to show: of `kind`, the panel already showing `key` if there is one, or else a new one beside `beside` whose `open` request is sent `args`.
+  record panel-wanted {
+    kind: string,
+    args: string,
+    key: option<string>,
+    beside: option<string>,
+    /// The line to show, when the panel's body is an editor.
+    line: option<u32>,
+  }
+
+  variant to-window {
+    health(health-report),
+    answer(answer),
+    unanswered(unanswered),
+    content(content),
+    bytes(bytes-read),
+    stored(stored),
+    saved(u32),
+    sections(sections-listed),
+    settings(settings-listed),
+    tools(tools-listed),
+    contributions(contributions-listed),
+    replied(replied),
+    notice(notice),
+    error(problem),
+    live(live),
+    activity(activity),
+    /// A system notification an extension asked for, which a window posts while it isn't focused.
+    notify(notification),
+    panel-wanted(panel-wanted),
+    restarted(string),
+    /// Extensions were loaded, reloaded, or removed, so what they offer (apps, themes, items, presets) may have changed.
+    extensions-changed,
+  }
+}

@@ -1,0 +1,6 @@
+.kit-web {
+  height: 360px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

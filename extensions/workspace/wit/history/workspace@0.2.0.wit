@@ -1,0 +1,64 @@
+package mozaic:workspace@0.2.0;
+
+interface types {
+  record panel {
+    panel: string,
+    kind: string,
+  }
+
+  record workspace {
+    workspace: string,
+    name: string,
+    glyph: string,
+    color: string,
+    panels: list<panel>,
+  }
+}
+
+interface facts {
+  record workspace-created {
+    workspace: string,
+    name: string,
+    glyph: string,
+    color: string,
+  }
+
+  record workspace-renamed {
+    workspace: string,
+    name: string,
+  }
+
+  record workspace-opened {
+    workspace: string,
+  }
+
+  record panel-added {
+    workspace: string,
+    panel: string,
+    kind: string,
+  }
+
+  record panel-removed {
+    workspace: string,
+    panel: string,
+  }
+}
+
+interface requests {
+  create-workspace: func(name: string) -> result<string, string>;
+  rename-workspace: func(workspace: string, name: string) -> result<_, string>;
+  open-workspace: func(workspace: string) -> result<_, string>;
+  add-panel: func(workspace: string, panel: string, kind: string) -> result<_, string>;
+  remove-panel: func(workspace: string, panel: string) -> result<_, string>;
+}
+
+interface folds {
+  use facts.{workspace-created, workspace-renamed, workspace-opened, panel-added, panel-removed};
+}
+
+interface queries {
+  use types.{workspace};
+
+  workspaces: func() -> list<workspace>;
+  opened: func() -> option<string>;
+}

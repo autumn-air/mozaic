@@ -1,0 +1,78 @@
+package mozaic:canvas@0.2.0;
+
+interface types {
+  record placed {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  record camera {
+    x: s32,
+    y: s32,
+    zoom: u32,
+  }
+
+  enum tiling {
+    one,
+    side-by-side,
+    grid,
+    main-stack,
+  }
+
+  record tabs {
+    open: list<string>,
+    active: option<string>,
+    tiling: tiling,
+  }
+
+  record arrangement {
+    panels: list<placed>,
+    camera: option<camera>,
+    tabs: tabs,
+  }
+}
+
+interface facts {
+  use types.{tiling};
+
+  record panel-placed {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  record camera-moved {
+    x: s32,
+    y: s32,
+    zoom: u32,
+  }
+
+  record tabs-changed {
+    open: list<string>,
+    active: option<string>,
+    tiling: tiling,
+  }
+}
+
+interface requests {
+  use types.{tiling};
+
+  place-panel: func(panel: string, x: s32, y: s32, w: u32, h: u32) -> result<_, string>;
+  move-camera: func(x: s32, y: s32, zoom: u32) -> result<_, string>;
+  set-tabs: func(open: list<string>, active: option<string>, tiling: tiling) -> result<_, string>;
+}
+
+interface folds {
+  use facts.{panel-placed, camera-moved, tabs-changed};
+}
+
+interface queries {
+  use types.{arrangement};
+
+  layout: func() -> arrangement;
+}

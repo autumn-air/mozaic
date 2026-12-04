@@ -1,0 +1,143 @@
+{
+  "events": [
+    {
+      "_tag": "blockStarted",
+      "session": "s-1",
+      "block": "b-1",
+      "command": "echo \"hi\" | tr a-z A-Z; printf 'tab\\t'",
+      "cwd": "/Users/me/My Repo",
+      "startedAtMs": "18446744073709551615"
+    },
+    {
+      "_tag": "blockExited",
+      "session": "s-1",
+      "block": "b-1",
+      "exitCode": -2147483648,
+      "durationMs": "9007199254740993",
+      "flags": {
+        "collapsed": true,
+        "pinned": false,
+        "hasError": true
+      }
+    },
+    {
+      "_tag": "blockExited",
+      "session": "s-1",
+      "block": "b-2",
+      "exitCode": null,
+      "durationMs": "0",
+      "flags": {
+        "collapsed": false,
+        "pinned": false,
+        "hasError": false
+      }
+    },
+    {
+      "_tag": "output",
+      "block": "b-1",
+      "stream": "stderr",
+      "lines": [
+        "",
+        "🙂 naïve ✓",
+        "\u0000\u001b[31m"
+      ]
+    },
+    {
+      "_tag": "output",
+      "block": "b-1",
+      "stream": "stdout",
+      "lines": []
+    },
+    {
+      "_tag": "cwdChanged",
+      "session": "s-1",
+      "path": "/tmp",
+      "source": {
+        "_tag": "prompt"
+      },
+      "cursor": {
+        "line": "-9223372036854775808",
+        "column": 4294967295
+      }
+    },
+    {
+      "_tag": "cwdChanged",
+      "session": "s-1",
+      "path": "/",
+      "source": {
+        "_tag": "process",
+        "value": 4242
+      },
+      "cursor": null
+    },
+    {
+      "_tag": "cwdChanged",
+      "session": "s-1",
+      "path": "~",
+      "source": {
+        "_tag": "manual",
+        "value": "typed"
+      },
+      "cursor": null
+    },
+    {
+      "_tag": "sample",
+      "data": "AAF/gP8=",
+      "byte": 255,
+      "ratio": 0.30000000000000004,
+      "scale": 0.1,
+      "small": -128,
+      "medium": 65535,
+      "first": "🙂",
+      "span": [
+        4294967295,
+        -32768
+      ],
+      "enabled": true
+    },
+    {
+      "_tag": "cleared"
+    },
+    {
+      "_tag": "renamed",
+      "value": "build #2"
+    }
+  ],
+  "replies": [
+    {
+      "outcome": {
+        "_tag": "ok",
+        "value": "b-9"
+      },
+      "ack": {
+        "_tag": "ok",
+        "value": null
+      }
+    },
+    {
+      "outcome": {
+        "_tag": "err",
+        "value": {
+          "_tag": "sessionNotFound",
+          "value": "s-404"
+        }
+      },
+      "ack": {
+        "_tag": "err",
+        "value": "nope"
+      }
+    },
+    {
+      "outcome": {
+        "_tag": "err",
+        "value": {
+          "_tag": "sessionBusy"
+        }
+      },
+      "ack": {
+        "_tag": "ok",
+        "value": null
+      }
+    }
+  ]
+}

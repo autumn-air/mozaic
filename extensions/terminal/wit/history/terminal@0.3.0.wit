@@ -1,0 +1,97 @@
+package mozaic:terminal@0.3.0;
+
+interface types {
+  record content-ref {
+    hash: string,
+    bytes: u64,
+  }
+
+  record styled-run {
+    text: string,
+    fg: u32,
+    bg: u32,
+    %flags: u16,
+    cells: u16,
+  }
+
+  record output-line {
+    runs: list<styled-run>,
+    wrapped: bool,
+  }
+
+  record block {
+    block: u64,
+    session: u64,
+    command: string,
+    cwd: string,
+    finished: bool,
+    exit-code: option<s32>,
+    duration-ms: u64,
+    lines: u32,
+    dropped: u32,
+    pages: list<content-ref>,
+    styled-command: option<list<styled-run>>,
+  }
+
+  enum session-reason {
+    started,
+    restarted,
+    cleared,
+  }
+
+  record session {
+    session: u64,
+    shell: string,
+    cwd: string,
+    busy: bool,
+    ended: bool,
+    reason: session-reason,
+    started-at: u64,
+  }
+}
+
+interface facts {
+  use types.{content-ref, styled-run, session-reason};
+
+  record session-started {
+    shell: string,
+    cwd: string,
+    reason: session-reason,
+  }
+
+  record cwd-changed {
+    cwd: string,
+  }
+
+  record block-started {
+    command: string,
+    cwd: string,
+    styled-command: option<list<styled-run>>,
+  }
+
+  record block-finished {
+    block: u64,
+    exit-code: option<s32>,
+    duration-ms: u64,
+    lines: u32,
+    dropped: u32,
+    pages: list<content-ref>,
+  }
+
+  record session-ended {
+    exit-code: option<s32>,
+  }
+}
+
+interface folds {
+  use facts.{session-started, cwd-changed, block-started, block-finished, session-ended};
+}
+
+interface queries {
+  use types.{block, session};
+
+  current-session: func() -> option<session>;
+  last-blocks: func(count: u32) -> list<block>;
+  sessions: func(count: u32) -> list<session>;
+  find-block: func(block: u64) -> option<block>;
+}

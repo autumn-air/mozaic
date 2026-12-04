@@ -1,0 +1,102 @@
+.kit-card {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.kit-card.tinted {
+  border-color: color-mix(in srgb, var(--c) 55%, var(--line));
+}
+
+.kit-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.kit-card-head:last-child {
+  border-bottom: 0;
+}
+
+.kit-card.tinted .kit-card-head {
+  background: color-mix(in srgb, var(--c) 10%, var(--surface-sunken));
+}
+
+.kit-card-name {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.kit-card-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  font: 12px var(--font-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+}
+
+.kit-card-said {
+  min-width: 0;
+}
+
+.kit-card-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.kit-card-label {
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.kit-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+
+.kit-card.file > .kit-card-head {
+  position: sticky;
+  top: 22px;
+  z-index: 1;
+}
+
+.kit-card.file > .kit-card-body:has(> .diff:only-child) {
+  padding: 0;
+}
+
+.kit-card.file > .kit-card-body > .diff {
+  align-self: stretch;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.kit-card.file > .kit-card-body > .diff .diff-file {
+  display: none;
+}

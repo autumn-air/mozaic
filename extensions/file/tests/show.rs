@@ -1,0 +1,34 @@
+use mozaic_file::{OpenAt, Show};
+use mozaic_test::Rig;
+use mozaic_wit_json::WitResult;
+
+#[test]
+fn a_file_claude_opens_goes_beside_the_terminal_it_was_asked_on() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("notes.md");
+    std::fs::write(&path, "one\ntwo\nthree\n").unwrap();
+    let path = path.display().to_string();
+    let rig = Rig::new(&["extensions/file"]);
+    let shown = rig.request("panel:claude", &Show { path: path.clone() });
+    assert_eq!(shown, WitResult::Ok { value: () });
+    let opened = rig.request(
+        "panel:claude",
+        &OpenAt {
+            path: path.clone(),
+            line: 3,
+        },
+    );
+    assert_eq!(opened, WitResult::Ok { value: () });
+    let placed: Vec<(Option<String>, Option<u32>)> = rig
+        .shown_panels()
+        .into_iter()
+        .map(|panel| (panel.beside, panel.line))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            (Some("panel:claude".to_owned()), None),
+            (Some("panel:claude".to_owned()), Some(3)),
+        ]
+    );
+}

@@ -1,0 +1,16 @@
+package mozaic:agent;
+
+interface host {
+  write-line: func(line: string);
+  try-read-line: func() -> option<string>;
+  next-prompt: func() -> option<string>;
+  wait: func(timeout-ms: u32);
+  closed: func() -> bool;
+  emit: func(kind: string, payload: string);
+  request-permission: func(payload: string) -> string;
+}
+
+world agent {
+  import host;
+  export run: func(cwd: string) -> result<_, string>;
+}

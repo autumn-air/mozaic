@@ -1,0 +1,77 @@
+not-tools = ["clear", "dismiss", "run-finished"]
+
+[[tool]]
+function = "signals"
+stream = "mozaic:attention"
+
+[[tool]]
+function = "raise"
+stream = "mozaic:attention"
+
+[settings]
+notify = "needs-you"
+bounce-dock = true
+
+[[section]]
+id = "inbox"
+title = "Inbox"
+icon = "bell"
+query = "inbox"
+opens = "popover"
+badge = "waiting"
+rail = "top"
+
+[[item]]
+place = "mozaic:workspace/row"
+query = "waiting-in"
+
+[[section]]
+id = "updates"
+title = "Updates"
+icon = "list"
+query = "updates"
+
+[[feature]]
+id = "inbox-in-front"
+date = "2026-11-12"
+title = "A quieter Inbox"
+how = "Signals for panels already in front of you are counted in one line at the bottom of the Inbox instead of listed."
+app = "inbox"
+
+[[feature]]
+id = "attention"
+date = "2026-11-12"
+title = "Inbox and Updates"
+how = "Run sleep 12 in a terminal and switch away: the bell on the top rail and the workspace row count it, and Updates lists it when it ends."
+app = "updates"
+
+[[preset]]
+id = "do-not-disturb"
+name = "Do not disturb"
+description = "No macOS notifications and no Dock bounce; signals still collect in the Inbox."
+
+[preset.settings]
+notify = "off"
+bounce-dock = false
+
+[[preset]]
+id = "approvals"
+name = "Only approvals"
+description = "A notification only when Claude asks for your approval or asks you a question."
+
+[preset.settings]
+notify = "approvals"
+bounce-dock = true
+
+[[preset]]
+id = "needs-you"
+name = "Everything that needs you"
+description = "A notification and a Dock bounce for anything that needs you."
+
+[preset.settings]
+notify = "needs-you"
+bounce-dock = true
+
+[[settings-tab]]
+title = "Notifications"
+order = 40

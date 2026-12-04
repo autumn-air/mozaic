@@ -1,0 +1,42 @@
+/// Connects Claude Code to the agent extension: it installs the Claude adapter and offers it as the agent's provider.
+package mozaic:claude@0.1.0;
+
+interface types {
+  record status {
+    claude: option<string>,
+    adapter: option<string>,
+  }
+}
+
+interface facts {
+  /// Claude's adapter was installed, at `adapter`'s version for the `claude` version, either the one Mozaic bundles or one it fetched.
+  record adapter-installed {
+    adapter: string,
+    claude: string,
+    bundled: bool,
+  }
+
+  /// Claude can't be used as a provider, for `reason`, such as it not being installed.
+  record claude-unavailable {
+    reason: string,
+  }
+}
+
+interface folds {
+  use facts.{adapter-installed, claude-unavailable};
+}
+
+interface queries {
+  use types.{status};
+
+  /// Which Claude and which adapter Mozaic last found. Each is nothing until one is installed.
+  current-status: func() -> status;
+}
+
+interface logs {
+  use mozaic:agent/facts@0.13.0.{provider-ready, provider-changed};
+}
+
+interface reacts {
+  use mozaic:agent/facts@0.13.0.{provider-wanted, session-failed};
+}

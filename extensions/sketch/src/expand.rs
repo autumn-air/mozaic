@@ -1,0 +1,566 @@
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value, json};
+
+use crate::mozaic_sketch::Problem;
+
+pub const STATE: &str = "_state";
+pub const BLOCKS: &str = "_blocks";
+pub const TERMINAL: &str = "_terminal";
+pub const IMAGE: &str = "_image";
+
+const AGENT_PROMPT: &str = "mozaic:agent/prompt";
+const ASKING: [&str; 3] = ["action", "primary", "back"];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Terminal {
+    pub panel: String,
+    pub folder: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub hash: String,
+    pub format: &'static str,
+}
+
+pub struct Context<'c> {
+    pub pictures: &'c dyn Fn(&str) -> Result<Picture, String>,
+    pub initial: &'c Map<String, Value>,
+    pub remembered: &'c BTreeMap<String, String>,
+    pub terminals: &'c [Terminal],
+    pub home: Option<&'c str>,
+    pub confirms: bool,
+}
+
+pub fn folder_named(folder: &str, home: Option<&str>) -> String {
+    let expanded = match (folder.strip_prefix("~/"), folder == "~", home) {
+        (Some(rest), _, Some(home)) => format!("{home}/{rest}"),
+        (None, true, Some(home)) => home.to_owned(),
+        _ => folder.to_owned(),
+    };
+    expanded.trim_end_matches('/').to_owned()
+}
+
+pub fn terminal_for<'t>(folder: &str, terminals: &'t [Terminal]) -> Option<&'t Terminal> {
+    let inside = format!("{folder}/");
+    terminals
+        .iter()
+        .find(|terminal| terminal.folder.trim_end_matches('/') == folder)
+        .or_else(|| {
+            terminals
+                .iter()
+                .find(|terminal| terminal.folder.starts_with(&inside))
+        })
+}
+
+pub fn expand(blocks: Vec<Value>, context: &Context) -> (Vec<Value>, Vec<Problem>) {
+    let mut problems = Vec::new();
+    let blocks = expanded(blocks, context, &mut problems);
+    (blocks, problems)
+}
+
+fn expanded(blocks: Vec<Value>, context: &Context, problems: &mut Vec<Problem>) -> Vec<Value> {
+    blocks
+        .into_iter()
+        .flat_map(|block| one(block, context, problems))
+        .collect()
+}
+
+fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<Value> {
+    let Some(object) = block.as_object_mut() else {
+        return vec![block];
+    };
+    let state = object.remove(STATE);
+    let shown = object.remove(BLOCKS);
+    if let Some(image) = object.remove(IMAGE)
+        && !pictured(object, &image, context, problems)
+    {
+        return Vec::new();
+    }
+    if let Some(terminal) = object.remove(TERMINAL)
+        && !directed(object, &terminal, context, problems)
+    {
+        return Vec::new();
+    }
+    let Some(Value::String(key)) = state else {
+        return vec![block];
+    };
+    let following = if is_picks(object) {
+        picked(object, &key, context);
+        Vec::new()
+    } else {
+        let at = chosen(object, &key, context);
+        let following = shown
+            .and_then(|shown| match shown {
+                Value::Array(mut lists) if at < lists.len() => Some(lists.swap_remove(at)),
+                _ => None,
+            })
+            .and_then(|list| match list {
+                Value::Array(blocks) => Some(blocks),
+                _ => None,
+            })
+            .unwrap_or_default();
+        expanded(following, context, problems)
+    };
+    let mut out = vec![block];
+    out.extend(following);
+    out
+}
+
+fn pictured(
+    object: &mut Map<String, Value>,
+    image: &Value,
+    context: &Context,
+    problems: &mut Vec<Problem>,
+) -> bool {
+    let written = image["path"].as_str().unwrap_or_default();
+    match (context.pictures)(written) {
+        Ok(picture) => {
+            object.insert("content".to_owned(), json!(picture.hash));
+            object.insert("format".to_owned(), json!(picture.format));
+            true
+        }
+        Err(message) => {
+            problems.push(unreadable(image, &message));
+            false
+        }
+    }
+}
+
+fn unreadable(image: &Value, message: &str) -> Problem {
+    Problem {
+        at: image["at"].as_str().unwrap_or_default().to_owned(),
+        message: format!("“{}” {message}", image["path"].as_str().unwrap_or_default()),
+    }
+}
+
+pub fn unreadable_pictures(
+    blocks: &[Value],
+    fetch: &dyn Fn(&str) -> Result<Picture, String>,
+) -> Vec<Problem> {
+    let mut problems = Vec::new();
+    for block in blocks {
+        gathered(block, fetch, &mut problems);
+    }
+    problems
+}
+
+fn gathered(
+    value: &Value,
+    fetch: &dyn Fn(&str) -> Result<Picture, String>,
+    problems: &mut Vec<Problem>,
+) {
+    match value {
+        Value::Object(object) => {
+            if let Some(image) = object.get(IMAGE)
+                && let Err(message) = fetch(image["path"].as_str().unwrap_or_default())
+            {
+                problems.push(unreadable(image, &message));
+            }
+            if let Some(Value::Array(shown)) = object.get(BLOCKS) {
+                shown
+                    .iter()
+                    .for_each(|blocks| gathered(blocks, fetch, problems));
+            }
+        }
+        Value::Array(blocks) => blocks
+            .iter()
+            .for_each(|block| gathered(block, fetch, problems)),
+        _ => {}
+    }
+}
+
+fn is_picks(object: &Map<String, Value>) -> bool {
+    object.get("_tag").and_then(Value::as_str) == Some("picks")
+}
+
+fn option_values(options: &Value) -> Vec<String> {
+    options
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|option| option.get("value").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn wanted(key: &str, context: &Context) -> Option<Value> {
+    context
+        .remembered
+        .get(key)
+        .and_then(|json| serde_json::from_str(json).ok())
+        .or_else(|| context.initial.get(key).cloned())
+}
+
+fn texts(value: Value) -> Vec<String> {
+    match value {
+        Value::String(text) => vec![text],
+        Value::Array(items) => items
+            .into_iter()
+            .filter_map(|item| item.as_str().map(str::to_owned))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn picked(object: &mut Map<String, Value>, key: &str, context: &Context) {
+    let options = option_values(&object["picks"]["options"]);
+    let many = object["picks"]["many"].as_bool().unwrap_or(false);
+    let mut chosen: Vec<String> = texts(wanted(key, context).unwrap_or(Value::Null))
+        .into_iter()
+        .filter(|value| options.contains(value))
+        .collect();
+    chosen.dedup();
+    if !many {
+        chosen.truncate(1);
+    }
+    object.insert("chosen".to_owned(), json!(chosen));
+}
+
+fn chosen(object: &mut Map<String, Value>, key: &str, context: &Context) -> usize {
+    let options = option_values(&object["options"]);
+    let at = texts(wanted(key, context).unwrap_or(Value::Null))
+        .into_iter()
+        .next()
+        .and_then(|value| options.iter().position(|option| *option == value))
+        .unwrap_or(0);
+    if let Some(value) = options.get(at) {
+        object.insert("chosen".to_owned(), json!(value));
+    }
+    at
+}
+
+fn request_of(object: &Map<String, Value>) -> &str {
+    object
+        .get("request")
+        .or_else(|| object.get("asked").and_then(|asked| asked.get("request")))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
+
+fn directed(
+    object: &mut Map<String, Value>,
+    terminal: &Value,
+    context: &Context,
+    problems: &mut Vec<Problem>,
+) -> bool {
+    let folder = folder_named(
+        terminal["folder"].as_str().unwrap_or_default(),
+        context.home,
+    );
+    let at = terminal["at"].as_str().unwrap_or_default();
+    let Some(terminal) = terminal_for(&folder, context.terminals) else {
+        problems.push(Problem {
+            at: at.to_owned(),
+            message: format!(
+                "no terminal is open in {}, so this button isn't drawn until one is",
+                terminal["folder"].as_str().unwrap_or(&folder)
+            ),
+        });
+        return false;
+    };
+    object.insert("strm".to_owned(), json!(terminal.panel));
+    if request_of(object) == AGENT_PROMPT {
+        filled_prompt(object, &terminal.folder);
+    }
+    let tag = object
+        .get("_tag")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if context.confirms && ASKING.contains(&tag) && object.get("confirm").is_none_or(Value::is_null)
+    {
+        let label = object
+            .get("label")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        object.insert(
+            "confirm".to_owned(),
+            json!(format!(
+                "Run “{label}” in the terminal in {}? This sketch came with the project, so Mozaic asks first.",
+                terminal.folder
+            )),
+        );
+    }
+    true
+}
+
+fn filled_prompt(object: &mut Map<String, Value>, cwd: &str) {
+    let payload = match object.get_mut("asked") {
+        Some(asked) => asked.get_mut("payload"),
+        None => object.get_mut("payload"),
+    };
+    let Some(payload) = payload else {
+        return;
+    };
+    let mut fields: Map<String, Value> = payload
+        .as_str()
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_default();
+    fields.entry("cwd").or_insert_with(|| json!(cwd));
+    fields.entry("excerpts").or_insert_with(|| json!([]));
+    *payload = Value::String(Value::Object(fields).to_string());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn terminals() -> Vec<Terminal> {
+        vec![
+            Terminal {
+                panel: "panel:one".to_owned(),
+                folder: "/Users/me/source/other".to_owned(),
+            },
+            Terminal {
+                panel: "panel:two".to_owned(),
+                folder: "/Users/me/source/acme/acme-stack/finance-ui".to_owned(),
+            },
+            Terminal {
+                panel: "panel:three".to_owned(),
+                folder: "/Users/me/source/acme/acme-stack".to_owned(),
+            },
+        ]
+    }
+
+    fn context<'c>(
+        initial: &'c Map<String, Value>,
+        remembered: &'c BTreeMap<String, String>,
+        terminals: &'c [Terminal],
+        confirms: bool,
+    ) -> Context<'c> {
+        Context {
+            pictures: &|written| match written {
+                "a.png" => Ok(Picture {
+                    hash: "hash-a".to_owned(),
+                    format: "png",
+                }),
+                _ => Err("isn't there: /sketch/missing.png".to_owned()),
+            },
+            initial,
+            remembered,
+            terminals,
+            home: Some("/Users/me"),
+            confirms,
+        }
+    }
+
+    fn picks() -> Value {
+        json!({
+            "_tag": "picks", "label": null, "chosen": [], "_state": "ready",
+            "picks": { "many": true, "options": [
+                { "value": "redirect", "label": "R", "description": null },
+                { "value": "health", "label": "H", "description": null },
+            ] },
+            "sent": { "request": "pick", "payload": "{}" },
+        })
+    }
+
+    fn choice(tag: &str) -> Value {
+        json!({
+            "_tag": tag, "label": "View", "chosen": "", "_state": "view",
+            "options": [{ "value": "a", "label": "A" }, { "value": "b", "label": "B" }],
+            "sent": { "request": "choose", "payload": "{}" },
+            "_blocks": [[{ "_tag": "text", "value": "under a" }], [{ "_tag": "text", "value": "under b" }]],
+        })
+    }
+
+    #[test]
+    fn a_folder_names_the_terminal_in_it_or_else_one_inside_it() {
+        let all = terminals();
+        let named =
+            |folder: &str| terminal_for(folder, &all).map(|terminal| terminal.panel.as_str());
+        assert_eq!(
+            named("/Users/me/source/acme/acme-stack"),
+            Some("panel:three")
+        );
+        assert_eq!(named("/Users/me/source/acme"), Some("panel:two"));
+        assert_eq!(named("/Users/me/source/nothing"), None);
+        assert_eq!(named("/Users/me/source/oth"), None);
+        assert_eq!(
+            folder_named("~/source/acme/", Some("/Users/me")),
+            "/Users/me/source/acme"
+        );
+        assert_eq!(folder_named("~", Some("/Users/me")), "/Users/me");
+        assert_eq!(folder_named("~/x", None), "~/x");
+    }
+
+    #[test]
+    fn a_checklist_shows_what_is_remembered_else_the_files_own_and_forgets_options_it_lost() {
+        let mut initial = Map::new();
+        initial.insert("ready".to_owned(), json!(["redirect"]));
+        let none = BTreeMap::new();
+        let (blocks, problems) = expand(vec![picks()], &context(&initial, &none, &[], false));
+        assert!(problems.is_empty());
+        assert_eq!(blocks[0]["chosen"], json!(["redirect"]));
+        assert!(blocks[0].get("_state").is_none());
+
+        let remembered = BTreeMap::from([("ready".to_owned(), r#"["health","gone"]"#.to_owned())]);
+        let (blocks, _) = expand(vec![picks()], &context(&initial, &remembered, &[], false));
+        assert_eq!(blocks[0]["chosen"], json!(["health"]));
+
+        let cleared = BTreeMap::from([("ready".to_owned(), "[]".to_owned())]);
+        let (blocks, _) = expand(vec![picks()], &context(&initial, &cleared, &[], false));
+        assert_eq!(blocks[0]["chosen"], json!([]));
+    }
+
+    #[test]
+    fn a_radio_list_keeps_one_pick() {
+        let mut radio = picks();
+        radio["picks"]["many"] = json!(false);
+        let remembered =
+            BTreeMap::from([("ready".to_owned(), r#"["health","redirect"]"#.to_owned())]);
+        let initial = Map::new();
+        let (blocks, _) = expand(vec![radio], &context(&initial, &remembered, &[], false));
+        assert_eq!(blocks[0]["chosen"], json!(["health"]));
+    }
+
+    #[test]
+    fn a_dropdown_or_tabs_is_followed_by_the_blocks_under_its_pick_and_defaults_to_the_first_option()
+     {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let (blocks, _) = expand(vec![choice("tabs")], &context(&initial, &none, &[], false));
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0]["chosen"], "a");
+        assert_eq!(blocks[1]["value"], "under a");
+        assert!(blocks[0].get("_blocks").is_none());
+
+        let remembered = BTreeMap::from([("view".to_owned(), r#""b""#.to_owned())]);
+        let (blocks, _) = expand(
+            vec![choice("choice")],
+            &context(&initial, &remembered, &[], false),
+        );
+        assert_eq!(blocks[0]["chosen"], "b");
+        assert_eq!(blocks[1]["value"], "under b");
+
+        let stale = BTreeMap::from([("view".to_owned(), r#""gone""#.to_owned())]);
+        let (blocks, _) = expand(
+            vec![choice("choice")],
+            &context(&initial, &stale, &[], false),
+        );
+        assert_eq!(blocks[0]["chosen"], "a");
+    }
+
+    fn button(request: &str) -> Value {
+        json!({
+            "_tag": "action", "label": "Restart finance-ui", "request": request,
+            "payload": "{\"command\":\"acme restart finance-ui\"}", "strm": null, "confirm": null,
+            "_terminal": { "folder": "~/source/acme/acme-stack", "at": "blocks[1].action.terminal" },
+        })
+    }
+
+    #[test]
+    fn a_button_goes_to_the_terminal_its_folder_names() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let all = terminals();
+        let (blocks, problems) = expand(
+            vec![button("mozaic:terminal/run")],
+            &context(&initial, &none, &all, false),
+        );
+        assert!(problems.is_empty());
+        assert_eq!(blocks[0]["strm"], "panel:three");
+        assert!(blocks[0].get("_terminal").is_none());
+        assert_eq!(blocks[0]["confirm"], Value::Null);
+    }
+
+    #[test]
+    fn a_project_sketchs_terminal_buttons_ask_first_but_yours_do_not() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let all = terminals();
+        let (blocks, _) = expand(
+            vec![button("mozaic:terminal/run")],
+            &context(&initial, &none, &all, true),
+        );
+        assert_eq!(
+            blocks[0]["confirm"],
+            "Run “Restart finance-ui” in the terminal in /Users/me/source/acme/acme-stack? This sketch came with the project, so Mozaic asks first."
+        );
+    }
+
+    #[test]
+    fn asking_claude_in_a_terminal_fills_the_folder_the_prompt_needs() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let all = terminals();
+        let ask = json!({
+            "_tag": "ask", "label": "Ask Claude to…", "strm": null,
+            "asked": { "request": "mozaic:agent/prompt", "payload": "{}", "field": "text", "placeholder": "fix it" },
+            "_terminal": { "folder": "~/source/acme/acme-stack", "at": "terminal" },
+        });
+        let (blocks, _) = expand(vec![ask], &context(&initial, &none, &all, true));
+        assert_eq!(blocks[0]["strm"], "panel:three");
+        let payload: Value =
+            serde_json::from_str(blocks[0]["asked"]["payload"].as_str().expect("text"))
+                .expect("JSON");
+        assert_eq!(
+            payload,
+            json!({ "cwd": "/Users/me/source/acme/acme-stack", "excerpts": [] })
+        );
+        assert!(blocks[0].get("confirm").is_none());
+    }
+
+    #[test]
+    fn a_button_with_no_terminal_is_left_out_and_says_where() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let (blocks, problems) = expand(
+            vec![
+                json!({ "_tag": "text", "value": "kept" }),
+                button("mozaic:terminal/run"),
+            ],
+            &context(&initial, &none, &[], false),
+        );
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].at, "blocks[1].action.terminal");
+        assert_eq!(
+            problems[0].message,
+            "no terminal is open in ~/source/acme/acme-stack, so this button isn't drawn until one is"
+        );
+    }
+
+    fn picture(path: &str) -> Value {
+        json!({
+            "_tag": "image", "alt": "A render", "caption": null, "width": null, "content": null,
+            "format": null, "path": path, "load": null,
+            "_image": { "path": path, "at": "blocks[0].image.path" },
+        })
+    }
+
+    #[test]
+    fn a_picture_names_its_content_and_format_once_its_file_is_read() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let (blocks, problems) = expand(
+            vec![picture("a.png")],
+            &context(&initial, &none, &[], false),
+        );
+        assert!(problems.is_empty());
+        assert_eq!(blocks[0]["content"], "hash-a");
+        assert_eq!(blocks[0]["format"], "png");
+        assert!(blocks[0].get("_image").is_none());
+    }
+
+    #[test]
+    fn a_picture_that_cant_be_read_is_left_out_and_says_where() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let (blocks, problems) = expand(
+            vec![
+                json!({ "_tag": "text", "value": "kept" }),
+                picture("missing.png"),
+            ],
+            &context(&initial, &none, &[], false),
+        );
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].at, "blocks[0].image.path");
+        assert_eq!(
+            problems[0].message,
+            "“missing.png” isn't there: /sketch/missing.png"
+        );
+    }
+}

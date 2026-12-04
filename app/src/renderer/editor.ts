@@ -1,0 +1,227 @@
+import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete"
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
+import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/language"
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search"
+import { Compartment, EditorState, StateEffect, StateField } from "@codemirror/state"
+import {
+  Decoration,
+  type DecorationSet,
+  drawSelection,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from "@codemirror/view"
+import type { Mark } from "../generated/mozaic_ui.ts"
+import { type Findable, type Match, matchesIn } from "./find.ts"
+import { mozaicHighlighter } from "./highlighting.ts"
+import { describePath } from "./languages.ts"
+import { fileLines, type Picked } from "./selections.ts"
+
+export type EditorTuning = {
+  readonly wrapLines: boolean
+  readonly lineNumbers: boolean
+  readonly closeBrackets: boolean
+}
+
+const tuned = (tuning: EditorTuning) => [
+  tuning.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
+  tuning.closeBrackets ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : [],
+  tuning.wrapLines ? EditorView.lineWrapping : [],
+]
+
+const theme = EditorView.theme(
+  {
+    "&": { height: "100%", backgroundColor: "var(--term-bg)", color: "var(--fg)", fontSize: "13px" },
+    "&.cm-focused": { outline: "none" },
+    ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.5" },
+    ".cm-content": { caretColor: "var(--accent)" },
+    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
+      {
+        backgroundColor: "var(--selection)",
+      },
+    ".cm-gutters": { backgroundColor: "var(--term-bg)", color: "var(--faint)", border: "none" },
+    ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--surface) 45%, transparent)" },
+    ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--muted)" },
+    ".cm-matchingBracket": { backgroundColor: "var(--accent-soft)", color: "var(--fg)" },
+    ".cm-selectionMatch": { backgroundColor: "color-mix(in srgb, var(--selection) 50%, transparent)" },
+    ".cm-searchMatch, .cm-find-match": { backgroundColor: "color-mix(in srgb, var(--yellow) 30%, transparent)" },
+    ".cm-find-current": { backgroundColor: "color-mix(in srgb, var(--yellow) 70%, transparent)", color: "var(--bg)" },
+    ".cm-mark": { textDecoration: "underline wavy", textDecorationSkipInk: "none", textUnderlineOffset: "3px" },
+    ".cm-mark.cm-mark-bad": { textDecorationColor: "var(--bad)" },
+    ".cm-mark.cm-mark-warn": { textDecorationColor: "var(--warn)" },
+    ".cm-mark.cm-mark-ok": { textDecorationColor: "var(--ok)" },
+    ".cm-mark.cm-mark-info": { textDecorationColor: "var(--accent)" },
+    ".cm-mark.cm-mark-idle": { textDecorationColor: "var(--faint)" },
+    ".cm-mark-line.cm-mark-bad": { backgroundColor: "color-mix(in srgb, var(--bad) 10%, transparent)" },
+    ".cm-mark-line.cm-mark-warn": { backgroundColor: "color-mix(in srgb, var(--warn) 10%, transparent)" },
+    ".cm-panels": { backgroundColor: "var(--surface)", color: "var(--fg)" },
+  },
+  { dark: true },
+)
+
+const FIND_KEYS = new Set(["Mod-f", "F3", "Mod-g"])
+
+const keptSearchKeys = searchKeymap.filter(({ key }) => key === undefined || !FIND_KEYS.has(key))
+
+const matchedText = Decoration.mark({ class: "cm-find-match" })
+
+const current = Decoration.mark({ class: "cm-find-current" })
+
+const decorated = () => {
+  const set = StateEffect.define<DecorationSet>()
+  const field = StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update: (shown, transaction) =>
+      transaction.effects.reduce(
+        (next, effect) => (effect.is(set) ? effect.value : next),
+        shown.map(transaction.changes),
+      ),
+    provide: (shown) => EditorView.decorations.from(shown),
+  })
+  return { set, field }
+}
+
+const found = decorated()
+
+const marked = decorated()
+
+const markRanges = (state: EditorState, marks: readonly Mark[]) =>
+  Decoration.set(
+    marks.flatMap(({ line, column, tone, message }) => {
+      if (line < 1 || line > state.doc.lines) return []
+      const at = state.doc.line(line)
+      const attributes = { title: message }
+      const shown = Decoration.line({ class: `cm-mark-line cm-mark-${tone}`, attributes }).range(at.from)
+      const start = column === null ? at.from : Math.min(at.from + column - 1, at.to)
+      const word = column === null ? null : state.wordAt(start)
+      const from = word?.from ?? start
+      const to = word?.to ?? (column === null ? at.to : Math.min(start + 1, at.to))
+      if (from >= to) return [shown]
+      return [shown, Decoration.mark({ class: `cm-mark cm-mark-${tone}`, attributes }).range(from, to)]
+    }),
+    true,
+  )
+
+export type Editor = {
+  readonly findable: Findable
+  readonly mark: (marks: readonly Mark[]) => void
+  readonly focus: () => void
+  readonly picked: (panel: string, path: string) => Picked | null
+  readonly goTo: (line: number) => void
+  readonly text: () => string
+  readonly replace: (text: string) => void
+  readonly tune: (tuning: EditorTuning) => void
+  readonly destroy: () => void
+}
+
+type Handlers = { readonly changed: (text: string) => void; readonly save: () => void }
+
+export const editor = (
+  parent: HTMLElement,
+  text: string,
+  path: string,
+  handlers: Handlers,
+  tuning: EditorTuning,
+): Editor => {
+  const language = new Compartment()
+  const tunable = new Compartment()
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: text,
+      extensions: [
+        tunable.of(tuned(tuning)),
+        history(),
+        drawSelection(),
+        indentOnInput(),
+        bracketMatching(),
+        highlightActiveLine(),
+        highlightSelectionMatches(),
+        found.field,
+        marked.field,
+        syntaxHighlighting(mozaicHighlighter),
+        theme,
+        language.of([]),
+        keymap.of([
+          {
+            key: "Mod-s",
+            preventDefault: true,
+            run: () => {
+              handlers.save()
+              return true
+            },
+          },
+          indentWithTab,
+          ...defaultKeymap,
+          ...keptSearchKeys,
+          ...historyKeymap,
+        ]),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) handlers.changed(update.state.doc.toString())
+        }),
+      ],
+    }),
+  })
+  describePath(path)
+    ?.load()
+    .then((support) => view.dispatch({ effects: language.reconfigure(support) }))
+  let matches: readonly Match[] = []
+  const paint = (at: number | null) =>
+    view.dispatch({
+      effects: found.set.of(
+        Decoration.set(matches.map(({ from, to }, index) => (index === at ? current : matchedText).range(from, to))),
+      ),
+    })
+  return {
+    findable: {
+      find: (query, matchCase) => {
+        matches = matchesIn(view.state.doc.toString(), query, matchCase)
+        paint(null)
+        return matches.length
+      },
+      show: (at) => {
+        const match = matches[at]
+        if (!match) return
+        paint(at)
+        view.dispatch({
+          selection: { anchor: match.from, head: match.to },
+          effects: EditorView.scrollIntoView(match.from, { y: "center" }),
+        })
+      },
+      clear: () => {
+        matches = []
+        paint(null)
+      },
+      selected: () => {
+        const { from, to } = view.state.selection.main
+        return view.state.sliceDoc(from, to)
+      },
+      focus: () => view.focus(),
+    },
+    mark: (marks) => view.dispatch({ effects: marked.set.of(markRanges(view.state, marks)) }),
+    focus: () => view.focus(),
+    goTo: (line) => {
+      const at = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines)).from
+      view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })
+    },
+    picked: (panel, path) => {
+      const range = view.state.selection.main
+      const at = view.coordsAtPos(range.from)
+      if (range.empty || !at) return null
+      const { doc } = view.state
+      const end = doc.lineAt(range.to)
+      const last = range.to === end.from ? end.number - 1 : end.number
+      const firstLine = doc.lineAt(range.from).number
+      const text = view.state.sliceDoc(range.from, range.to)
+      const selection = fileLines(panel, path, text, firstLine, Math.max(firstLine, last))
+      return { selection, at: { x: at.left, y: at.top } }
+    },
+    text: () => view.state.doc.toString(),
+    replace: (next) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } }),
+    tune: (next) => view.dispatch({ effects: tunable.reconfigure(tuned(next)) }),
+    destroy: () => view.destroy(),
+  }
+}

@@ -1,0 +1,27 @@
+[[section]]
+id = "command-log"
+title = "Command log"
+icon = "puzzle"
+query = "section"
+
+[settings]
+failures-only = false
+skipped = ["cd", "ls", "pwd", "clear"]
+
+[[preset]]
+id = "failures"
+name = "Failures"
+description = "Log only the commands that fail, whatever they are."
+
+[preset.settings]
+failures-only = true
+skipped = []
+
+[[preset]]
+id = "everything"
+name = "Everything"
+description = "Log every command, cd and ls included."
+
+[preset.settings]
+failures-only = false
+skipped = []

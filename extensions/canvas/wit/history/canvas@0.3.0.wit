@@ -1,0 +1,90 @@
+package mozaic:canvas@0.3.0;
+
+interface types {
+  record placed {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  record camera {
+    x: s32,
+    y: s32,
+    zoom: u32,
+  }
+
+  enum tiling {
+    one,
+    side-by-side,
+    grid,
+    main-stack,
+  }
+
+  record tabs {
+    open: list<string>,
+    active: option<string>,
+    tiling: tiling,
+  }
+
+  record arrangement {
+    panels: list<placed>,
+    camera: option<camera>,
+    tabs: tabs,
+    collapsed: list<string>,
+  }
+}
+
+interface facts {
+  use types.{tiling, placed};
+
+  record panel-placed {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  record camera-moved {
+    x: s32,
+    y: s32,
+    zoom: u32,
+  }
+
+  record tabs-changed {
+    open: list<string>,
+    active: option<string>,
+    tiling: tiling,
+  }
+
+  record panels-placed {
+    panels: list<placed>,
+  }
+
+  record group-collapsed {
+    group: string,
+    collapsed: bool,
+  }
+}
+
+interface requests {
+  use types.{tiling, placed};
+
+  place-panel: func(panel: string, x: s32, y: s32, w: u32, h: u32) -> result<_, string>;
+  move-camera: func(x: s32, y: s32, zoom: u32) -> result<_, string>;
+  set-tabs: func(open: list<string>, active: option<string>, tiling: tiling) -> result<_, string>;
+  place-panels: func(panels: list<placed>) -> result<_, string>;
+  collapse-group: func(group: string, collapsed: bool) -> result<_, string>;
+}
+
+interface folds {
+  use facts.{panel-placed, camera-moved, tabs-changed, panels-placed, group-collapsed};
+}
+
+interface queries {
+  use types.{arrangement};
+
+  layout: func() -> arrangement;
+}

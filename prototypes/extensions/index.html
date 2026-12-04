@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extensions redesign</title>
+<link rel="stylesheet" href="mocks.css">
+</head>
+<body>
+<nav class="jump">
+  <strong>Extensions redesign</strong>
+  <a href="#audit">Audit</a>
+  <a href="#m1">1 Library</a>
+  <a href="#m2">2 List and detail</a>
+  <a href="#m3">3 Cards</a>
+  <a href="#m4">4 Table</a>
+  <a href="#m5">5 Search first</a>
+  <a href="#m6">6 Grouped</a>
+  <a href="#m7">7 Needs you</a>
+  <a href="#m8">8 Accordion</a>
+  <a href="#m9">9 By area</a>
+  <a href="#m10">10 Lifecycle</a>
+</nav>
+<div class="page">
+
+<h1>Extensions and the Extension builder</h1>
+<p class="lede">An audit of seeing, changing, adding, and making extensions today, then ten ways to put them in one view. Every mock shows the same data: thirteen core extensions, two of them customized (git and devtools), one of your own (pr-watch), one linked (failed-commands), and shared ones to add.</p>
+
+<div class="intro-grid">
+  <div class="box">
+    <h3>What each design must do in one view</h3>
+    <ul>
+      <li>List Mozaic's core extensions</li>
+      <li>Show which ones you've personalized</li>
+      <li>Search, and add an extension someone shared</li>
+      <li>Make a new extension</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>My pick to start from</h3>
+    <ul>
+      <li><a href="#m2">2, List and detail</a>: fits a panel, holds the most without crowding, and matches System Settings and VS Code</li>
+      <li>with <a href="#m7">7's Needs you</a> group at the top of its list, and <a href="#m1">1's chips</a> above it</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>What all of them need from the kit</h3>
+    <ul>
+      <li>A search field that filters a listing</li>
+      <li>Badges on listing rows, and a primary button</li>
+      <li>An icon per extension, from its <code>mozaic.toml</code></li>
+      <li>Add in the app: a git URL at least; search needs an index of shared extensions</li>
+    </ul>
+  </div>
+</div>
+
+<section id="audit" class="mock">
+  <div class="mock-head"><span class="num">A</span><div><h2>Audit</h2><p>Read from the Extensions app (catalog), the Extension builder (devtools), the CLI, and your screenshot of the builder.</p></div></div>
+  <table class="audit">
+    <thead><tr><th>Finding</th><th>Severity</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>Adding someone's extension needs the terminal: <code>mozaic ext add &lt;git url&gt;</code>. The app has no Add, and there's nothing to search for one.</td><td><span class="sev blocks">blocks</span></td><td>Both</td></tr>
+      <tr><td>One job is split across two apps. Extensions shows and customizes; the Extension builder makes, builds, tests, offers upstream, and resets. Your copy of git shows in both, in different words: "Yours, in place of the shipped one" and "Built in 219 ms".</td><td><span class="sev confuses">confuses</span></td><td>Both</td></tr>
+      <tr><td>The list doesn't say which core extensions you've personalized. A copy is a dot's color in the list and a phrase on its page.</td><td><span class="sev confuses">confuses</span></td><td>Extensions</td></tr>
+      <tr><td>Everything has one weight: headings, status rows, and buttons are the same size, one per line, so the builder reads as a column of equal things.</td><td><span class="sev confuses">confuses</span></td><td>Builder</td></tr>
+      <tr><td>Status rows look like extensions. "Tests failed" sits at the same level as "devtools", with its own dot.</td><td><span class="sev confuses">confuses</span></td><td>Builder</td></tr>
+      <tr><td>Buttons repeat the name and stack under each row: Test devtools, Offer devtools upstream. In Extensions, a More about git button under every row doubles the list's length.</td><td><span class="sev confuses">confuses</span></td><td>Both</td></tr>
+      <tr><td>Stale and wrong status. Copies reset from the terminal stay listed; "From this checkout · Not built yet" shows when they are built.</td><td><span class="sev confuses">confuses</span></td><td>Builder</td></tr>
+      <tr><td>The builder mixes Mozaic's own development (Build them, from this checkout) with your extensions, at the same level and first.</td><td><span class="sev confuses">confuses</span></td><td>Builder</td></tr>
+      <tr><td>No search or filter across 13 or more extensions.</td><td><span class="sev confuses">confuses</span></td><td>Extensions</td></tr>
+      <tr><td>Status is a colored dot alone in places, which doesn't reach anyone who can't tell the colors apart.</td><td><span class="sev confuses">confuses</span></td><td>Both</td></tr>
+      <tr><td>No primary action anywhere: Customize…, New extension…, and Build them are all plain buttons.</td><td><span class="sev polish">polish</span></td><td>Both</td></tr>
+      <tr><td>No identity per extension: no icon, and a page's heading is "git 0.1.0".</td><td><span class="sev polish">polish</span></td><td>Extensions</td></tr>
+      <tr><td>Explanations sit in the body under buttons ("A build reloads each extension…", "Each one builds again…") and full folder paths fill row details.</td><td><span class="sev polish">polish</span></td><td>Both</td></tr>
+      <tr><td>Technical empty state: "No list yet. The daemon notes the installed extensions when it starts." The Map's legend is a paragraph.</td><td><span class="sev polish">polish</span></td><td>Extensions</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="m1" class="mock">
+  <div class="mock-head"><span class="num">1</span><div><h2>Library with filters</h2><p>One list: yours first, then core. Chips filter it; search filters it and takes a git URL to add one. A row's status says what needs you; clicking a row opens its page.</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb">
+      <div class="toolbar">
+        <div class="search"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><span class="hint">Search, or paste a git URL to add one</span><kbd>⌘F</kbd></div>
+        <button class="btn">Add…</button>
+        <button class="btn primary">New extension</button>
+      </div>
+      <div class="chips"><span class="chip on">All <b>17</b></span><span class="chip">Yours <b>4</b></span><span class="chip">Customized <b>2</b></span><span class="chip">Core <b>13</b></span><span class="chip attn">Needs you <b>1</b></span></div>
+      <div class="group-title">Yours <span>4</span></div>
+      <div class="list">
+        <div class="row"><span class="tile c-pink yours">dt</span><div class="rmain"><div class="rname">devtools <span class="badge custom">Customized</span></div><div class="rdesc">Builds extensions, makes your copies, and rebuilds them as you change them.</div></div><div class="rside"><span class="st bad"><i>✕</i> Tests failed</span><button class="btn sm">Test</button></div><span class="chev">›</span></div>
+        <div class="row"><span class="tile c-orange yours">gi</span><div class="rmain"><div class="rname">git <span class="badge custom">Customized</span><span class="diffstat"><span class="a">+12</span> <span class="r">−4</span></span></div><div class="rdesc">Follows each terminal's repo: its branch, how far ahead or behind, changed files.</div></div><div class="rside"><span class="badge info">PR #142 open</span><span class="st ok"><i>✓</i> Built</span></div><span class="chev">›</span></div>
+        <div class="row"><span class="tile c-yellow">pr</span><div class="rmain"><div class="rname">pr-watch <span class="badge own">Yours</span></div><div class="rdesc">Your open pull requests and their checks, in a sidebar.</div></div><div class="rside"><span class="st ok"><i>✓</i> Built</span></div><span class="chev">›</span></div>
+        <div class="row"><span class="tile c-red">fc</span><div class="rmain"><div class="rname">failed-commands <span class="badge linked">Linked</span></div><div class="rdesc">The last ten commands that failed, from ~/src/failed-commands.</div></div><div class="rside"><span class="st ok"><i>✓</i> Built</span></div><span class="chev">›</span></div>
+      </div>
+      <div class="group-title">Core <span>shipped with Mozaic 0.1.0</span></div>
+      <div class="list">
+        <div class="row"><span class="tile c-purple">ag</span><div class="rmain"><div class="rname">agent</div><div class="rdesc">Runs AI agents in your terminals: sessions, turns, tool calls, and their questions.</div></div><span class="chev">›</span></div>
+        <div class="row hover"><span class="tile c-yellow">at</span><div class="rmain"><div class="rname">attention</div><div class="rdesc">Keeps what needs you, like an approval or a long command that finished, until you see it.</div></div><div class="rside"><button class="btn sm ghost">Customize…</button></div><span class="chev">›</span></div>
+        <div class="row"><span class="tile c-blue">cv</span><div class="rmain"><div class="rname">canvas</div><div class="rdesc">Lays out a workspace: the canvas, tabs and tiling, the list, the rails, and the theme.</div></div><span class="chev">›</span></div>
+        <div class="row"><span class="tile c-teal">ct</span><div class="rmain"><div class="rname">catalog</div><div class="rdesc">Knows which extensions are installed and what each one offers.</div></div><span class="chev">›</span></div>
+        <div class="row"><span class="tile c-orange">cl</span><div class="rmain"><div class="rname">claude</div><div class="rdesc">Connects Claude Code to the agent as its provider.</div></div><span class="chev">›</span></div>
+        <div class="row"><span class="tile c-cyan">co</span><div class="rmain"><div class="rname">containers</div><div class="rdesc">Runs terminals in Docker, a container for each folder you choose.</div></div><span class="chev">›</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>Closest to today: one listing with sections</li><li>What needs you is one chip away</li><li>Quick actions stay on the row</li></ul></div>
+    <div><h4>Costs</h4><ul><li>Details still need a page, so you go back and forth</li><li>Long once you have many of your own</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>Search and chips that filter a listing</li><li>Badges on rows; a primary button</li><li>Sections inside one listing</li></ul></div>
+  </div>
+</section>
+
+<section id="m2" class="mock">
+  <div class="mock-head"><span class="num">2</span><div><h2>List and detail</h2><p>A list down the left, like System Settings or VS Code's extensions view; the one you pick fills the right with its status, actions, and tabs. New and Add sit at the list's foot, always in reach.</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb flush">
+      <div class="split">
+        <aside class="mlist">
+          <div class="top"><div class="search"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><span class="hint">Search</span><kbd>⌘F</kbd></div></div>
+          <div class="scroll">
+            <div class="group-title" style="margin-top:4px">Needs you</div>
+            <div class="mitem"><span class="tile sm c-pink yours">dt</span><div class="n"><div>devtools</div><div style="color:var(--red)">✕ Tests failed</div></div></div>
+            <div class="group-title">Yours</div>
+            <div class="mitem sel"><span class="tile sm c-orange yours">gi</span><div class="n"><div>git</div><div>Customized · PR #142</div></div></div>
+            <div class="mitem"><span class="tile sm c-yellow">pr</span><div class="n"><div>pr-watch</div><div>Your own</div></div></div>
+            <div class="mitem"><span class="tile sm c-red">fc</span><div class="n"><div>failed-commands</div><div>Linked</div></div></div>
+            <div class="group-title">Core</div>
+            <div class="mitem"><span class="tile sm c-purple">ag</span><div class="n"><div>agent</div></div></div>
+            <div class="mitem"><span class="tile sm c-yellow">at</span><div class="n"><div>attention</div></div></div>
+            <div class="mitem"><span class="tile sm c-blue">cv</span><div class="n"><div>canvas</div></div></div>
+            <div class="mitem"><span class="tile sm c-teal">ct</span><div class="n"><div>catalog</div></div></div>
+            <div class="mitem"><span class="tile sm c-orange">cl</span><div class="n"><div>claude</div></div></div>
+            <div class="mitem"><span class="tile sm c-cyan">co</span><div class="n"><div>containers</div></div></div>
+            <div class="mitem"><span class="tile sm c-blue">fi</span><div class="n"><div>file</div></div></div>
+          </div>
+          <div class="foot"><button class="btn primary">New extension</button><button class="btn">Add from a git URL…</button></div>
+        </aside>
+        <div class="detail">
+          <div class="dhead">
+            <span class="tile lg c-orange yours">gi</span>
+            <div><h3>git</h3><div class="meta">Your copy of the core git · 0.1.0 · <span class="mono">~/.config/mozaic/extensions/git</span></div><div style="margin-top:6px;display:flex;gap:6px"><span class="badge custom">Customized</span><span class="badge info">PR #142 · waiting for review</span></div></div>
+            <div class="actions"><button class="btn">Test</button><button class="btn">View pull request</button><button class="btn icon">⋯</button></div>
+          </div>
+          <div class="tabs"><span class="on">Overview</span><span>Changes <b>3</b></span><span>Interface</span><span>Activity</span><span>Log</span></div>
+          <div class="cards2">
+            <div class="card"><h5>Status</h5><div class="kv"><span class="k">Build</span><span class="st ok"><i>✓</i> Built in 219 ms</span><span class="k">Tests</span><span class="st ok"><i>✓</i> 5 passed</span><span class="k">Changes</span><span class="diffstat">3 files <span class="a">+12</span> <span class="r">−4</span></span><span class="k">Upstream</span><span class="st info">PR #142 open</span></div></div>
+            <div class="card"><h5>What it adds</h5><ul class="adds"><li><span>Prompt line</span>The branch, ahead and behind</li><li><span>Command</span>Switch branch…</li><li><span>Settings</span>2, under Git</li><li><span>Tools</span>git_status, git_log for Claude</li></ul></div>
+            <div class="card"><h5>Listens to</h5><div class="pills"><span class="pill">session-started</span><span class="pill">cwd-changed</span><span class="pill">block-finished</span></div><h5 style="margin-top:10px">Used by</h5><div class="pills"><span class="pill">agent</span><span class="pill">canvas</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>Everything about one extension without leaving the list</li><li>The pattern Mac and VS Code users already know</li><li>Room for diffs, test output, and the Map as a tab</li></ul></div>
+    <div><h4>Costs</h4><ul><li>Needs a wide panel; narrow, it collapses to list then page</li><li>The list shows less per row</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>A split block: a list whose pick drives a detail</li><li>A header block with icon, badges, and actions</li><li>Cards for grouped facts</li></ul></div>
+  </div>
+</section>
+
+<section id="m3" class="mock">
+  <div class="mock-head"><span class="num">3</span><div><h2>Cards</h2><p>A store-like grid, as in Raycast or a marketplace. Your extensions are large cards with their status; core ones are small cards. New and Add are cards of their own, where your next one would go.</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb">
+      <div class="toolbar">
+        <div class="search"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><span class="hint">Search installed and shared extensions</span><kbd>⌘F</kbd></div>
+        <div class="seg"><span class="on">Installed</span><span>Shared</span></div>
+      </div>
+      <div class="group-title">Your extensions</div>
+      <div class="grid">
+        <div class="gcard bad"><div class="top"><span class="tile c-pink yours">dt</span><b>devtools</b></div><p>Builds extensions, makes your copies, and rebuilds them as you change them.</p><div class="foot"><span class="badge custom">Customized</span><span class="badge bad">Tests failed</span></div></div>
+        <div class="gcard"><div class="top"><span class="tile c-orange yours">gi</span><b>git</b></div><p>Follows each terminal's repo: its branch, ahead and behind, changed files.</p><div class="foot"><span class="badge custom">Customized</span><span class="badge info">PR #142</span></div></div>
+        <div class="gcard"><div class="top"><span class="tile c-yellow">pr</span><b>pr-watch</b></div><p>Your open pull requests and their checks, in a sidebar.</p><div class="foot"><span class="badge own">Yours</span><span class="st ok"><i>✓</i> Built</span></div></div>
+        <div class="gcard"><div class="top"><span class="tile c-red">fc</span><b>failed-commands</b></div><p>The last ten commands that failed.</p><div class="foot"><span class="badge linked">Linked</span><span class="st ok"><i>✓</i> Built</span></div></div>
+        <div class="gcard new"><span class="plus">+</span><b style="color:var(--fg)">New extension</b><span style="font-size:12px">From a template: sidebar app, panel, prompt-line item</span></div>
+        <div class="gcard new"><span class="plus">⇣</span><b style="color:var(--fg)">Add a shared one</b><span style="font-size:12px">Search shared extensions, or paste a git URL</span></div>
+      </div>
+      <div class="group-title">Core <span>13 shipped with Mozaic</span></div>
+      <div class="grid small">
+        <div class="gcard"><div class="top"><span class="tile sm c-purple">ag</span><b>agent</b></div></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-yellow">at</span><b>attention</b></div></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-blue">cv</span><b>canvas</b></div></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-teal">ct</span><b>catalog</b></div></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-orange">cl</span><b>claude</b></div></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-cyan">co</span><b>containers</b></div></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-pink yours">dt</span><b>devtools</b></div><span class="badge custom" style="align-self:flex-start">Your copy</span></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-blue">fi</span><b>file</b></div></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-orange yours">gi</span><b>git</b></div><span class="badge custom" style="align-self:flex-start">Your copy</span></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-green">sc</span><b>scratch</b></div></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-green">tm</span><b>terminal</b></div></div>
+        <div class="gcard"><div class="top"><span class="tile sm c-cyan">wb</span><b>web</b></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>Strong identity and hierarchy at a glance</li><li>New and Add can't be missed</li><li>Core reads as a set you can personalize</li></ul></div>
+    <div><h4>Costs</h4><ul><li>Two lines of description at most</li><li>Status competes with the cards' looks</li><li>Takes the most room per extension</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>A grid of cards</li><li>Segmented Installed / Shared</li><li>An index of shared extensions</li></ul></div>
+  </div>
+</section>
+
+<section id="m4" class="mock">
+  <div class="mock-head"><span class="num">4</span><div><h2>Table and inspector</h2><p>For when you have many: one sortable row per extension with every status in columns, and an inspector at the side for the selected one, as in Xcode or Finder's info.</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb flush">
+      <div class="split">
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+          <div class="toolbar" style="padding:10px 12px 0;margin-bottom:8px">
+            <div class="search"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><span class="hint">Filter</span></div>
+            <button class="btn">Kind: All ▾</button>
+            <button class="btn">Add…</button>
+            <button class="btn primary">New</button>
+          </div>
+          <div style="flex:1;overflow:auto">
+            <table class="dense">
+              <thead><tr><th>Name ▴</th><th>Kind</th><th>Build</th><th>Tests</th><th>Changes</th><th>Upstream</th></tr></thead>
+              <tbody>
+                <tr><td class="name"><span class="tile sm c-purple">ag</span>agent</td><td class="dim">Core</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>
+                <tr><td class="name"><span class="tile sm c-yellow">at</span>attention</td><td class="dim">Core</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>
+                <tr><td class="name"><span class="tile sm c-blue">cv</span>canvas</td><td class="dim">Core</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>
+                <tr><td class="name"><span class="tile sm c-pink yours">dt</span>devtools</td><td><span class="badge custom">Customized</span></td><td><span class="st ok"><i>✓</i> 157 ms</span></td><td><span class="st bad"><i>✕</i> Failed</span></td><td><span class="diffstat"><span class="a">+4</span> <span class="r">−1</span></span></td><td class="dim">Not offered</td></tr>
+                <tr><td class="name"><span class="tile sm c-red">fc</span>failed-commands</td><td><span class="badge linked">Linked</span></td><td><span class="st ok"><i>✓</i> 0.9 s</span></td><td><span class="st ok"><i>✓</i> 5</span></td><td class="dim">—</td><td class="dim">—</td></tr>
+                <tr><td class="name"><span class="tile sm c-blue">fi</span>file</td><td class="dim">Core</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>
+                <tr class="sel"><td class="name"><span class="tile sm c-orange yours">gi</span>git</td><td><span class="badge custom">Customized</span></td><td><span class="st ok"><i>✓</i> 219 ms</span></td><td><span class="st ok"><i>✓</i> 5</span></td><td><span class="diffstat"><span class="a">+12</span> <span class="r">−4</span></span></td><td><span class="st info">PR #142</span></td></tr>
+                <tr><td class="name"><span class="tile sm c-yellow">pr</span>pr-watch</td><td><span class="badge own">Yours</span></td><td><span class="st ok"><i>✓</i> 0.8 s</span></td><td><span class="st idle">Not run</span></td><td class="dim">—</td><td class="dim">—</td></tr>
+                <tr><td class="name"><span class="tile sm c-green">sc</span>scratch</td><td class="dim">Core</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>
+                <tr><td class="name"><span class="tile sm c-green">tm</span>terminal</td><td class="dim">Core</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>
+                <tr><td class="name"><span class="tile sm c-cyan">wb</span>web</td><td class="dim">Core</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>
+                <tr><td class="name"><span class="tile sm c-teal">ws</span>workspace</td><td class="dim">Core</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <aside class="inspector">
+          <div style="display:flex;gap:10px;align-items:center"><span class="tile c-orange yours">gi</span><div><b>git</b><div class="dim" style="font-size:11.5px">0.1.0 · your copy</div></div></div>
+          <p style="color:var(--muted);font-size:12px">Follows each terminal's repo: its branch, ahead and behind, changed files, and switching branches.</p>
+          <h4>Changes</h4>
+          <div class="mono" style="color:var(--muted)">src/prompt.rs <span class="diffstat"><span class="a">+9</span> <span class="r">−3</span></span><br>mozaic.toml <span class="diffstat"><span class="a">+2</span> <span class="r">−1</span></span><br>wit/git.wit <span class="diffstat"><span class="a">+1</span></span></div>
+          <h4>Upstream</h4>
+          <div class="st info">PR #142 · waiting for review</div>
+          <div class="btns"><button class="btn sm">Test</button><button class="btn sm">View PR</button><button class="btn sm">Open folder</button><button class="btn sm danger">Reset…</button></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>Densest: every status for every extension at once</li><li>Sorts by whatever you care about now</li></ul></div>
+    <div><h4>Costs</h4><ul><li>Core rows are mostly dashes</li><li>Reads as a tool, not a place to discover</li><li>Descriptions move to the inspector</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>Table rows that select, with cells holding badges</li><li>An inspector beside a table</li></ul></div>
+  </div>
+</section>
+
+<section id="m5" class="mock">
+  <div class="mock-head"><span class="num">5</span><div><h2>Search first</h2><p>One field does everything, like Spotlight or ⌘P: it finds what's installed, what's shared to add, and offers to make one with the name you typed. Shown here after typing "pr".</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb">
+      <div class="spot">
+        <div class="search"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" style="width:16px;height:16px"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><span class="q">pr</span><span class="caret"></span></div>
+        <div class="results">
+          <div class="gt">Installed</div>
+          <div class="row sel"><span class="tile c-yellow">pr</span><div class="rmain"><div class="rname">pr-watch <span class="badge own">Yours</span></div><div class="rdesc">Your open pull requests and their checks, in a sidebar.</div></div><span class="dim">↵ Open</span></div>
+          <div class="row"><span class="tile c-orange yours">gi</span><div class="rmain"><div class="rname">git <span class="badge custom">Customized</span></div><div class="rdesc">Mentions pull requests: your copy is offered as PR #142.</div></div></div>
+          <hr>
+          <div class="gt">Shared, to add</div>
+          <div class="row"><span class="tile c-gray">gp</span><div class="rmain"><div class="rname">github-prs <span class="dim" style="font-weight:400">by kim</span></div><div class="rdesc">Pull requests for the repo you're in, with reviews and checks on the prompt line.</div></div><button class="btn sm">Add</button></div>
+          <div class="row"><span class="tile c-gray">rq</span><div class="rmain"><div class="rname">review-queue <span class="dim" style="font-weight:400">by ana</span></div><div class="rdesc">Pull requests waiting on you, across repos, in the Inbox.</div></div><button class="btn sm">Add</button></div>
+          <hr>
+          <div class="gt">Make</div>
+          <div class="row"><span class="tile" style="background:var(--accent-soft);color:var(--accent)">+</span><div class="rmain"><div class="rname">New extension named "pr…"</div><div class="templates" style="margin-top:4px"><span class="pill">Sidebar app</span><span class="pill">Panel</span><span class="pill">Prompt-line item</span><span class="pill">Command</span></div></div></div>
+        </div>
+        <div class="browse"><span>Browse:</span><a href="#m5">Yours 4</a><a href="#m5">Core 13</a><a href="#m5">Shared 28</a><a href="#m5">Paste a git URL</a></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>The fewest steps from an idea to an extension</li><li>Finding one, adding one, and making one are one motion</li><li>Calm when empty</li></ul></div>
+    <div><h4>Costs</h4><ul><li>Hides what you have until you search or browse</li><li>Status of your copies is easy to miss</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>A search block whose results come from a query as you type</li><li>An index of shared extensions</li></ul></div>
+  </div>
+</section>
+
+<section id="m6" class="mock">
+  <div class="mock-head"><span class="num">6</span><div><h2>Grouped, like System Settings</h2><p>Inset groups with disclosure rows, the way macOS lists settings. Personalizing is a property of a core row ("Your copy"), so core stays one list; Add is a group with a field.</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb">
+      <div class="inset">
+        <div class="search" style="margin-bottom:6px"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><span class="hint">Search</span></div>
+        <div class="gt">Your extensions</div>
+        <div class="ibox">
+          <div class="row"><span class="tile sm c-yellow">pr</span><div class="rmain"><div class="rname">pr-watch</div></div><span class="st ok"><i>✓</i> Built</span><span class="chev">›</span></div>
+          <div class="row"><span class="tile sm c-red">fc</span><div class="rmain"><div class="rname">failed-commands</div></div><span class="dim">Linked</span><span class="chev">›</span></div>
+          <div class="row addrow"><span class="tile sm" style="background:var(--accent-soft);color:var(--accent)">+</span><div class="rmain">New extension…</div></div>
+        </div>
+        <div class="gt">Core</div>
+        <div class="ibox">
+          <div class="row"><span class="tile sm c-purple">ag</span><div class="rmain"><div class="rname">agent</div></div><span class="chev">›</span></div>
+          <div class="row"><span class="tile sm c-yellow">at</span><div class="rmain"><div class="rname">attention</div></div><span class="chev">›</span></div>
+          <div class="row"><span class="tile sm c-blue">cv</span><div class="rmain"><div class="rname">canvas</div></div><span class="chev">›</span></div>
+          <div class="row"><span class="tile sm c-pink yours">dt</span><div class="rmain"><div class="rname">devtools</div></div><span class="badge bad">Tests failed</span><span class="dim">Your copy</span><span class="chev">›</span></div>
+          <div class="row"><span class="tile sm c-blue">fi</span><div class="rmain"><div class="rname">file</div></div><span class="chev">›</span></div>
+          <div class="row"><span class="tile sm c-orange yours">gi</span><div class="rmain"><div class="rname">git</div></div><span class="dim">Your copy · PR #142</span><span class="chev">›</span></div>
+          <div class="row"><span class="tile sm c-green">tm</span><div class="rmain"><div class="rname">terminal</div></div><span class="chev">›</span></div>
+        </div>
+        <p class="foot-note">Customize… on a core extension's page makes your copy to change; Reset puts the core one back.</p>
+        <div class="gt">Add an extension</div>
+        <div class="ibox">
+          <div class="row"><div class="field">https://github.com/…</div><button class="btn sm">Add</button></div>
+          <div class="row"><div class="rmain">Browse shared extensions</div><span class="dim">28</span><span class="chev">›</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>Feels most like a Mac app</li><li>Core stays one list; your copies are marked where they live</li><li>Quiet: no badges unless something needs you</li></ul></div>
+    <div><h4>Costs</h4><ul><li>No descriptions in the list</li><li>Every detail is a page away</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>An inset style for listings</li><li>A text field row with a button</li></ul></div>
+  </div>
+</section>
+
+<section id="m7" class="mock">
+  <div class="mock-head"><span class="num">7</span><div><h2>Needs you, then everything</h2><p>Status first: counts across the top, then what needs you with the action that fixes it, then the whole library, compact. The builder's work becomes the Needs you group.</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb">
+      <div class="toolbar"><div style="flex:1"></div><button class="btn">Add…</button><button class="btn primary">New extension</button></div>
+      <div class="stats">
+        <div class="stat"><b>13</b><span>Core</span></div>
+        <div class="stat"><b>4</b><span>Yours, 2 of them copies</span></div>
+        <div class="stat attn"><b>2</b><span>Need you</span></div>
+        <div class="stat"><b>1</b><span>Offered upstream</span></div>
+      </div>
+      <div class="group-title">Needs you</div>
+      <div class="attn-item"><span class="bar" style="background:var(--red)"></span><span class="tile c-pink yours">dt</span><div class="rmain"><div class="rname">devtools' tests failed</div><div class="rdesc mono">cargo build for wasm32-unknown-unknown failed</div></div><button class="btn sm">Show output</button><button class="btn sm">Test again</button></div>
+      <div class="attn-item"><span class="bar" style="background:var(--yellow)"></span><span class="tile c-orange yours">gi</span><div class="rmain"><div class="rname">The core git changed since you copied it</div><div class="rdesc">2 files, <span class="diffstat"><span class="a">+30</span> <span class="r">−8</span></span>. Claude can merge them into your copy.</div></div><button class="btn sm">See changes</button><button class="btn sm">Merge with Claude</button></div>
+      <div class="group-title" style="margin-top:18px">All extensions <span class="end"><span class="search" style="height:26px;width:200px;display:inline-flex"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg>Search</span></span></div>
+      <div class="two compact">
+        <div class="list">
+          <div class="row"><span class="tile sm c-yellow">pr</span><div class="rmain"><div class="rname">pr-watch <span class="badge own">Yours</span></div></div></div>
+          <div class="row"><span class="tile sm c-red">fc</span><div class="rmain"><div class="rname">failed-commands <span class="badge linked">Linked</span></div></div></div>
+          <div class="row"><span class="tile sm c-orange yours">gi</span><div class="rmain"><div class="rname">git <span class="badge custom">Customized</span></div></div></div>
+          <div class="row"><span class="tile sm c-pink yours">dt</span><div class="rmain"><div class="rname">devtools <span class="badge custom">Customized</span></div></div></div>
+        </div>
+        <div class="list">
+          <div class="row"><span class="tile sm c-purple">ag</span><div class="rmain"><div class="rname">agent</div></div></div>
+          <div class="row"><span class="tile sm c-yellow">at</span><div class="rmain"><div class="rname">attention</div></div></div>
+          <div class="row"><span class="tile sm c-blue">cv</span><div class="rmain"><div class="rname">canvas</div></div></div>
+          <div class="row"><span class="tile sm c-teal">ct</span><div class="rmain"><div class="rname">catalog <span class="dim" style="font-weight:400">+ 9 more</span></div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>Opens on what to do next, with the fix on the same line</li><li>The builder's job folds in without a second app</li></ul></div>
+    <div><h4>Costs</h4><ul><li>Counts are decoration once you know them</li><li>When nothing needs you, the top is empty space</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>Stat tiles</li><li>An attention row with a colored edge and buttons</li><li>Two-column listings</li></ul></div>
+  </div>
+</section>
+
+<section id="m8" class="mock">
+  <div class="mock-head"><span class="num">8</span><div><h2>Accordion</h2><p>No pages: a row opens in place to show its build, tests, changes, and upstream, with every action in one bar. Shown with devtools open.</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb">
+      <div class="toolbar">
+        <div class="search"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><span class="hint">Search, or paste a git URL to add one</span><kbd>⌘F</kbd></div>
+        <button class="btn primary">New extension</button>
+      </div>
+      <div class="list acc">
+        <div class="row sel"><span class="chev" style="transform:rotate(90deg)">›</span><span class="tile c-pink yours">dt</span><div class="rmain"><div class="rname">devtools <span class="badge custom">Customized</span></div><div class="rdesc">Builds extensions, makes your copies, and rebuilds them as you change them.</div></div><span class="st bad"><i>✕</i> Tests failed</span></div>
+        <div class="expand">
+          <div class="facts">
+            <div class="fact"><div class="k">Build</div><span class="st ok"><i>✓</i> 157 ms</span></div>
+            <div class="fact"><div class="k">Tests</div><span class="st bad"><i>✕</i> Failed</span></div>
+            <div class="fact"><div class="k">Changes</div><span class="diffstat">2 files <span class="a">+4</span> <span class="r">−1</span></span></div>
+            <div class="fact"><div class="k">Upstream</div><span class="st idle">Not offered</span></div>
+          </div>
+<pre class="out">$ mozaic test devtools
+   Compiling devtools v0.1.0
+<span class="e">error: cargo build for wasm32-unknown-unknown failed</span>
+  --&gt; src/page.rs:146:9  expected `Row`, found `Action`</pre>
+          <div class="btnrow"><button class="btn sm">Test again</button><button class="btn sm">Fix with Claude</button><button class="btn sm">Offer upstream</button><span class="sep"></span><button class="btn sm ghost">Open folder</button><button class="btn sm danger">Reset…</button></div>
+        </div>
+        <div class="row"><span class="chev">›</span><span class="tile c-orange yours">gi</span><div class="rmain"><div class="rname">git <span class="badge custom">Customized</span><span class="diffstat"><span class="a">+12</span> <span class="r">−4</span></span></div><div class="rdesc">Follows each terminal's repo: its branch, ahead and behind, changed files.</div></div><span class="badge info">PR #142</span></div>
+        <div class="row"><span class="chev">›</span><span class="tile c-yellow">pr</span><div class="rmain"><div class="rname">pr-watch <span class="badge own">Yours</span></div><div class="rdesc">Your open pull requests and their checks, in a sidebar.</div></div><span class="st ok"><i>✓</i> Built</span></div>
+        <div class="row"><span class="chev">›</span><span class="tile c-purple">ag</span><div class="rmain"><div class="rname">agent</div><div class="rdesc">Runs AI agents in your terminals: sessions, turns, tool calls, and their questions.</div></div><span class="dim">Core</span></div>
+        <div class="row"><span class="chev">›</span><span class="tile c-yellow">at</span><div class="rmain"><div class="rname">attention</div><div class="rdesc">Keeps what needs you until you see it.</div></div><span class="dim">Core</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>Never leaves the list; open two to compare</li><li>Fix with Claude right where the failure is</li></ul></div>
+    <div><h4>Costs</h4><ul><li>Interface and Activity don't fit in a row</li><li>The list jumps as rows open</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>Listing rows that expand into blocks</li></ul></div>
+  </div>
+</section>
+
+<section id="m9" class="mock">
+  <div class="mock-head"><span class="num">9</span><div><h2>By area</h2><p>Extensions grouped by what they're for, so a newcomer sees Mozaic's shape and where a new one would fit. Your copies wear a ring; your own extensions join the area they add to. Map is the other view.</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb">
+      <div class="toolbar">
+        <div class="seg"><span class="on">Areas</span><span>Map</span></div>
+        <div class="search"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><span class="hint">Search</span></div>
+        <button class="btn">Add…</button>
+        <button class="btn primary">New extension</button>
+      </div>
+      <div class="areas">
+        <div class="area"><h5>Terminal and shell <span>3</span></h5>
+          <div class="aitem"><span class="tile sm c-green">tm</span><div class="n"><div>terminal</div><div>Sessions and blocks from your shells</div></div></div>
+          <div class="aitem"><span class="tile sm c-green">sc</span><div class="n"><div>scratch</div><div>Throwaway terminals from ⌘P</div></div></div>
+          <div class="aitem"><span class="tile sm c-cyan">co</span><div class="n"><div>containers</div><div>Terminals in Docker</div></div></div>
+          <div class="aitem"><span class="tile sm c-red">fc</span><div class="n"><div>failed-commands <span class="badge linked">Linked</span></div><div>The last ten that failed</div></div></div>
+        </div>
+        <div class="area"><h5>Claude and agents <span>3</span></h5>
+          <div class="aitem"><span class="tile sm c-purple">ag</span><div class="n"><div>agent</div><div>Agents in your terminals</div></div></div>
+          <div class="aitem"><span class="tile sm c-orange">cl</span><div class="n"><div>claude</div><div>Claude Code as the agent's provider</div></div></div>
+          <div class="aitem"><span class="tile sm c-yellow">at</span><div class="n"><div>attention</div><div>What needs you, until you see it</div></div></div>
+        </div>
+        <div class="area"><h5>Code and the web <span>3</span></h5>
+          <div class="aitem"><span class="tile sm c-orange yours">gi</span><div class="n"><div>git <span class="badge custom">Your copy</span></div><div>Branch, ahead and behind · PR #142</div></div></div>
+          <div class="aitem"><span class="tile sm c-blue">fi</span><div class="n"><div>file</div><div>Files in panels, rendered or edited</div></div></div>
+          <div class="aitem"><span class="tile sm c-cyan">wb</span><div class="n"><div>web</div><div>Web pages in panels</div></div></div>
+          <div class="aitem"><span class="tile sm c-yellow">pr</span><div class="n"><div>pr-watch <span class="badge own">Yours</span></div><div>Your pull requests and checks</div></div></div>
+        </div>
+        <div class="area"><h5>Workspaces <span>2</span></h5>
+          <div class="aitem"><span class="tile sm c-teal">ws</span><div class="n"><div>workspace</div><div>Workspaces, panels, and groups</div></div></div>
+          <div class="aitem"><span class="tile sm c-blue">cv</span><div class="n"><div>canvas</div><div>The canvas, tabs, rails, and theme</div></div></div>
+        </div>
+        <div class="area"><h5>Making Mozaic <span>2</span></h5>
+          <div class="aitem"><span class="tile sm c-teal">ct</span><div class="n"><div>catalog</div><div>What's installed and what it offers</div></div></div>
+          <div class="aitem"><span class="tile sm c-pink yours">dt</span><div class="n"><div>devtools <span class="badge custom">Your copy</span></div><div style="color:var(--red)">✕ Tests failed</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>Teaches Mozaic's shape and rule one: build on what owns the job</li><li>A new extension has an obvious home</li></ul></div>
+    <div><h4>Costs</h4><ul><li>Needs every extension to say its area</li><li>Your copies are scattered rather than together</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>An <code>area</code> in each <code>mozaic.toml</code></li><li>Groups laid out as columns</li></ul></div>
+  </div>
+</section>
+
+<section id="m10" class="mock">
+  <div class="mock-head"><span class="num">10</span><div><h2>Lifecycle board</h2><p>Columns for where each extension is in its life: shared ones to add, core, your copies, your own, and what you've offered upstream. Moving right is the Release 1 story: see, change, offer.</p></div></div>
+  <div class="panel">
+    <div class="ph">Extensions<span class="tools">⋮ ⤢ ×</span></div>
+    <div class="pb" style="display:flex;flex-direction:column">
+      <div class="toolbar">
+        <div class="search"><svg class="mag" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><span class="hint">Search every column</span><kbd>⌘F</kbd></div>
+      </div>
+      <div style="flex:1;min-height:0;overflow:auto">
+        <div class="board">
+          <div class="col"><h5>Shared <span>28</span><span class="arrow">→</span></h5>
+            <div class="kcard"><div class="top"><span class="tile sm c-gray">gp</span>github-prs</div><p>Pull requests for the repo you're in.</p><div class="foot"><span class="dim" style="font-size:11px">by kim</span><button class="btn sm" style="margin-left:auto">Add</button></div></div>
+            <div class="kcard"><div class="top"><span class="tile sm c-gray">li</span>linear</div><p>Your Linear issues beside your branch.</p><div class="foot"><span class="dim" style="font-size:11px">by sam</span><button class="btn sm" style="margin-left:auto">Add</button></div></div>
+            <div class="newcard">Paste a git URL…</div>
+          </div>
+          <div class="col"><h5>Core <span>13</span><span class="arrow">→</span></h5>
+            <div class="kmini"><span class="tile sm c-purple">ag</span>agent</div>
+            <div class="kmini hover"><span class="tile sm c-yellow">at</span>attention<button class="btn sm ghost">Customize…</button></div>
+            <div class="kmini"><span class="tile sm c-blue">cv</span>canvas</div>
+            <div class="kmini"><span class="tile sm c-teal">ct</span>catalog</div>
+            <div class="kmini"><span class="tile sm c-orange">cl</span>claude</div>
+            <div class="kmini"><span class="tile sm c-cyan">co</span>containers</div>
+            <div class="kmini"><span class="tile sm c-blue">fi</span>file</div>
+            <div class="kmini dim">+ 4 more</div>
+          </div>
+          <div class="col"><h5>Your copies <span>2</span><span class="arrow">→</span></h5>
+            <div class="kcard bad"><div class="top"><span class="tile sm c-pink yours">dt</span>devtools</div><p class="mono" style="color:var(--red)">cargo build for wasm32 failed</p><div class="foot"><span class="diffstat"><span class="a">+4</span> <span class="r">−1</span></span><button class="btn sm" style="margin-left:auto">Test</button></div></div>
+            <div class="kcard"><div class="top"><span class="tile sm c-orange yours">gi</span>git</div><p>Branch on the prompt, your way.</p><div class="foot"><span class="diffstat"><span class="a">+12</span> <span class="r">−4</span></span><span class="st ok" style="margin-left:auto"><i>✓</i> Built</span></div></div>
+          </div>
+          <div class="col"><h5>Your own <span>2</span></h5>
+            <div class="kcard"><div class="top"><span class="tile sm c-yellow">pr</span>pr-watch</div><p>Your pull requests and checks.</p><div class="foot"><span class="st ok"><i>✓</i> Built</span></div></div>
+            <div class="kcard"><div class="top"><span class="tile sm c-red">fc</span>failed-commands</div><p>Linked from ~/src.</p><div class="foot"><span class="badge linked">Linked</span></div></div>
+            <div class="newcard">+ New extension</div>
+          </div>
+          <div class="col"><h5>Offered upstream <span>1</span></h5>
+            <div class="kcard"><div class="top"><span class="tile sm c-orange yours">gi</span>git</div><p>PR #142: Show the remote's name on the prompt.</p><div class="foot"><span class="st info">Waiting for review</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <div><h4>Good</h4><ul><li>Shows the whole see, change, offer path at once</li><li>Add and New sit in the columns they start</li></ul></div>
+    <div><h4>Costs</h4><ul><li>Five columns need a wide panel</li><li>An extension can be in two columns (git)</li><li>Novel; nothing on a Mac looks like it</li></ul></div>
+    <div><h4>Kit needs</h4><ul><li>A board of columns of cards</li><li>An index of shared extensions</li></ul></div>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

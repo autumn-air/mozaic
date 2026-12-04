@@ -1,0 +1,18 @@
+.kit-search {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--input-border);
+  border-radius: 7px;
+  background: var(--input-bg);
+  color: var(--fg);
+  font: 13px var(--font-ui);
+}
+
+.kit-search:focus {
+  border-color: var(--input-focus-border);
+  outline: none;
+}
+
+.kit-search::placeholder {
+  color: var(--placeholder);
+}

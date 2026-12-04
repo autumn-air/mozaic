@@ -1,0 +1,93 @@
+not-tools = [
+  "open", "close", "blocks", "pick", "choose", "panel", "name", "key", "folder", "drawn",
+  "let-go", "sweep", "look", "recent-menu", "sketches", "remembered",
+]
+
+[settings]
+project-folder = ".mozaic/sketches"
+recent-days = 14
+
+[budgets]
+call-fuel = 300_000_000
+
+[[tool]]
+function = "show"
+
+[[tool]]
+function = "format"
+stream = "mozaic:sketch"
+
+[[tool]]
+function = "recent"
+stream = "mozaic:sketch"
+
+[[tool]]
+function = "keep"
+stream = "mozaic:sketch"
+
+[[section]]
+id = "sketches"
+title = "Sketches"
+icon = "sketch"
+query = "sketches"
+here = true
+rail = "left"
+
+[[command]]
+id = "recent"
+label = "Recent sketches"
+group = "Recent sketches"
+choices = "recent-menu"
+inline = true
+
+[[window-hook]]
+when = "started"
+request = "sweep"
+
+[[window-hook]]
+when = "folder-changed"
+request = "look"
+
+[[settings-tab]]
+title = "Sketches"
+order = 95
+
+[[panel]]
+title = "Sketch"
+label = "Open a sketch…"
+icon = "sketch"
+query = "panel"
+name = "name"
+key = "key"
+folder = "folder"
+open = "open"
+close = "close"
+
+[panel.ask]
+field = "path"
+placeholder = "A sketch file to open"
+pick = "file"
+
+[[feature]]
+id = "sketches"
+date = "2026-12-02"
+title = "Claude draws sketches"
+how = "Ask Claude in a terminal to draw something as a sketch, such as how a right-click reaches an extension: a Sketch panel opens beside the terminal and draws again each time Claude saves the file, with a banner naming any problem in it. ⌘P → Open a sketch… opens any sketch file."
+
+[[feature]]
+id = "sketch-state"
+date = "2026-12-02"
+title = "Sketches you can click"
+how = "A sketch's checklist keeps its ticks after a restart, and its tabs and dropdowns switch what it shows, each answering as you click. A sketch can name a terminal by its folder: a button such as Restart finance-ui runs in that terminal, and Ask Claude to… prompts the Claude there. Ask Claude to draw one."
+
+[[feature]]
+id = "sketch-bar"
+date = "2026-12-02"
+title = "Keep a sketch, and find it again"
+how = "A sketch Claude drew shows a bar naming the terminal it came from, which you can click to bring forward, and Live. Keep in a project moves it into that project's .mozaic/sketches. ⌘P → Recent sketches reopens one, and the Sketches app on the rail lists them, the project's, and yours, the ones you save in ~/.config/mozaic/sketches."
+
+[[feature]]
+id = "sketch-images"
+date = "2026-12-03"
+title = "Sketches can show pictures"
+how = "Ask Claude to put a render or a screenshot in a sketch: it appears as wide as the panel with its caption under it, and a click opens it full size. A sketch's pictures are PNG, JPEG, GIF, or SVG files of up to 5 MB, beside the sketch or inside its project."

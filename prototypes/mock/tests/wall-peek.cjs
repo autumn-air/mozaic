@@ -1,0 +1,22 @@
+const { chromium } = require(process.argv[2]);
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await b.newPage({ viewport: { width: 1400, height: 1000 } });
+  p.on('pageerror', e => errs.push(e.message));
+  const step = async (l, fn) => { try { await fn(); await p.waitForTimeout(150); } catch (e) { errs.push(l + ': ' + e.message.split('\n')[0]); } };
+  const t = (k, v) => console.log(k, v);
+  await p.goto('file://' + process.argv[3] + '#layout'); await p.waitForTimeout(300);
+  await step('wall', () => p.click('[data-action="wall"]'));
+  const n = await p.evaluate(() => S.wall.length);
+  await step('dbl card', () => p.dblclick('[data-wall-peek="2"] .name'));
+  t('peek', await p.evaluate(() => [S.ws.view, S.ws.peek, S.wall[2].name]));
+  t('panels', await p.$$eval('.canvas.peek .tp', es => es.length));
+  await p.screenshot({ path: process.argv[4] + '/r38.png' });
+  await step('close', () => p.click('[data-action="peek-close"]'));
+  t('back on wall, still there', await p.evaluate(n => [S.ws.view, S.wall.length === n], n));
+  await step('pool dbl', async () => { await p.click('.stage-head button:has-text("Pool")'); await p.dblclick('.wall-gvp [data-wall-peek="0"]'); });
+  t('peek from graph', await p.evaluate(() => [S.ws.view, S.ws.peek]));
+  await step('reopen', () => p.click('.peek-bar [data-action="reopen"]'));
+  t('after reopen', await p.evaluate(n => [S.ws.view, S.wall.length], n));
+  console.log(errs.join('\n') || 'NO_ERRORS'); await b.close();
+})();

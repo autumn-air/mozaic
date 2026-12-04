@@ -1,0 +1,8 @@
+.kit-board {
+  display: flex;
+  align-self: stretch;
+  align-items: flex-start;
+  gap: 10px;
+  padding-bottom: 8px;
+  overflow-x: auto;
+}

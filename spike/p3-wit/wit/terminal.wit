@@ -1,0 +1,87 @@
+package mozaic:terminal@0.1.0;
+
+interface events {
+  type session-id = string;
+  type block-id = string;
+
+  enum stream-kind { stdout, stderr }
+
+  flags block-flags { collapsed, pinned, has-error }
+
+  record block-started {
+    session: session-id,
+    block: block-id,
+    command: string,
+    cwd: string,
+    started-at-ms: u64,
+  }
+
+  record block-exited {
+    session: session-id,
+    block: block-id,
+    exit-code: option<s32>,
+    duration-ms: u64,
+    %flags: block-flags,
+  }
+
+  record output-chunk {
+    block: block-id,
+    %stream: stream-kind,
+    lines: list<string>,
+  }
+
+  record cursor {
+    line: s64,
+    column: u32,
+  }
+
+  variant cwd-source {
+    prompt,
+    process(u32),
+    manual(string),
+  }
+
+  record cwd-changed {
+    session: session-id,
+    path: string,
+    source: cwd-source,
+    cursor: option<cursor>,
+  }
+
+  record sample {
+    data: list<u8>,
+    ratio: f64,
+    scale: f32,
+    small: s8,
+    medium: u16,
+    first: char,
+    span: tuple<u32, s16>,
+    enabled: bool,
+  }
+
+  variant event {
+    block-started(block-started),
+    block-exited(block-exited),
+    output(output-chunk),
+    cwd-changed(cwd-changed),
+    sample(sample),
+    cleared,
+    renamed(string),
+  }
+
+  variant run-error {
+    session-not-found(session-id),
+    session-busy,
+    rejected(string),
+  }
+
+  record run-reply {
+    outcome: result<block-id, run-error>,
+    ack: result<_, string>,
+  }
+
+  record fixture {
+    events: list<event>,
+    replies: list<run-reply>,
+  }
+}

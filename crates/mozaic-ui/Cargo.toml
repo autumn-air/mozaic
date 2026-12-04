@@ -1,0 +1,20 @@
+[package]
+name = "mozaic-ui"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+strategies = ["dep:proptest"]
+
+[dependencies]
+mozaic-wit-json.workspace = true
+proptest = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+anyhow.workspace = true
+mozaic-witgen.workspace = true

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+
+bun packages/wit-json/test/contract.ts sample "$out/sent.json"
+cargo run -q -p mozaic-witgen --example wit_json_reencode -- "$out/sent.json" "$out/back.json"
+bun packages/wit-json/test/contract.ts compare "$out/sent.json" "$out/back.json"

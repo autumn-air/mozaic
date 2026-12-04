@@ -1,0 +1,24 @@
+package mozaic:p5;
+
+interface process {
+  spawn: func(program: string, args: list<string>) -> result<s32, string>;
+}
+
+interface bus {
+  emit: func(kind: string, payload: string);
+}
+
+world fold {
+  export fold: func(state: option<string>, event: string) -> result<string, string>;
+}
+
+world rogue-fold {
+  import process;
+  export fold: func(state: option<string>, event: string) -> result<string, string>;
+}
+
+world reactor {
+  import process;
+  import bus;
+  export on-event: func(event: string);
+}

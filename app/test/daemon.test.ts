@@ -1,0 +1,146 @@
+import { type ChildProcess, spawn } from "node:child_process"
+import { chmodSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs"
+import net from "node:net"
+import os from "node:os"
+import path from "node:path"
+import { Effect } from "effect"
+import { describe, expect, it } from "vitest"
+import { ensureDaemon, place } from "../src/main/daemon.ts"
+
+const scratch = () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "mozaic-app-"))
+  return { dir, socket: path.join(dir, "mozaicd.sock"), log: path.join(dir, "logs/mozaicd.log") }
+}
+
+const script = (dir: string, body: string) => {
+  const binary = path.join(dir, "mozaicd")
+  writeFileSync(binary, `#!/bin/sh\n${body}\n`)
+  chmodSync(binary, 0o755)
+  return binary
+}
+
+const answerOnce = (socket: string) =>
+  `const server = require("net").createServer((client) => { client.destroy(); server.close() }); server.listen(${JSON.stringify(socket)}); setTimeout(() => process.exit(), 10000).unref()`
+
+const builtAt = (binary: string, seconds: number) => {
+  const at = Date.now() / 1000 + seconds
+  utimesSync(binary, at, at)
+}
+
+const running = (socket: string, onTerm: string) =>
+  new Promise<ChildProcess>((resolve) => {
+    const daemon = spawn(
+      process.execPath,
+      [
+        "-e",
+        `const fs = require("fs"); const socket = ${JSON.stringify(socket)}; const server = require("net").createServer((client) => client.destroy()).listen(socket, () => console.log("listening")); process.on("SIGTERM", () => { ${onTerm} })`,
+      ],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    )
+    daemon.stdout?.once("data", () => resolve(daemon))
+  })
+
+const asking = (answer: boolean) => {
+  const asked = { times: 0 }
+  const restart = Effect.sync(() => {
+    asked.times += 1
+    return answer
+  })
+  return { asked, restart }
+}
+
+describe("starting the daemon", () => {
+  it("starts nothing when a daemon already answers", async () => {
+    const { socket, log } = scratch()
+    const server = net.createServer((client) => client.destroy()).listen(socket)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary: "/nonexistent/mozaicd" }))
+    server.close()
+  })
+
+  it("starts the daemon detached, waits for it to answer, and keeps its output in the log", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, `echo "fake mozaicd started"\nexec "${process.execPath}" -e '${answerOnce(socket)}'`)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }))
+    expect(readFileSync(log, "utf8")).toBe("fake mozaicd started\n")
+  }, 15_000)
+
+  it("doesn't ask about a daemon that started after its binary was built", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, "exit 1")
+    builtAt(binary, -60)
+    const server = net.createServer((client) => client.destroy()).listen(socket)
+    const { asked, restart } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart))
+    server.close()
+    expect(asked.times).toBe(0)
+  })
+
+  it("asks about a daemon older than its binary and keeps it when told to", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, "exit 1")
+    builtAt(binary, 60)
+    const server = net.createServer((client) => client.destroy()).listen(socket)
+    const { asked, restart } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart))
+    server.close()
+    expect(asked.times).toBe(1)
+  })
+
+  it("starts the rebuilt daemon only once the old one has exited, not when its socket goes", async () => {
+    const { dir, socket, log } = scratch()
+    const old = await running(
+      socket,
+      "server.close(); fs.rmSync(socket, { force: true }); setTimeout(() => process.exit(), 300)",
+    )
+    const binary = script(
+      dir,
+      `if kill -0 ${old.pid} 2>/dev/null; then echo "the old one was still running"; else echo "the old one had exited"; fi\nexec "${process.execPath}" -e '${answerOnce(socket)}'`,
+    )
+    builtAt(binary, 60)
+    const { asked, restart } = asking(true)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart))
+    expect(asked.times).toBe(1)
+    expect(readFileSync(log, "utf8")).toBe("the old one had exited\n")
+  }, 15_000)
+
+  it("names the old daemon when it won't stop", async () => {
+    const { dir, socket, log } = scratch()
+    const old = await running(socket, "")
+    const binary = script(dir, "exit 1")
+    builtAt(binary, 60)
+    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, asking(true).restart, 2)))
+    old.kill("SIGKILL")
+    expect(error.message).toBe(`mozaicd (process ${old.pid}) didn't stop, so the rebuilt one wasn't started.`)
+  })
+
+  it("names the binary it couldn't start", async () => {
+    const { socket, log } = scratch()
+    const missing = { socket, log, binary: "/nonexistent/mozaicd" }
+    const error = await Effect.runPromise(Effect.flip(ensureDaemon(missing)))
+    expect(error.message).toMatch(/^couldn't start mozaicd \(\/nonexistent\/mozaicd\): .*ENOENT/)
+  })
+
+  it("points to the log when the daemon never answers", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, "exit 1")
+    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, 2)))
+    expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
+  })
+
+  it("finds the socket, binary, and window profile from the environment", () => {
+    expect(place("/repo/app", { MOZAIC_DATA_DIR: "/data", MOZAIC_DAEMON: "/bin/mozaicd" })).toMatchObject({
+      socket: "/data/mozaicd.sock",
+      binary: "/bin/mozaicd",
+      profile: "/data/window",
+    })
+    expect(place("/repo/app", {})).toMatchObject({
+      socket: path.join(os.homedir(), "Library/Application Support/Mozaic/mozaicd.sock"),
+      binary: "/repo/target/debug/mozaicd",
+    })
+    expect(
+      place("/Applications/Mozaic.app/Contents/Resources/app.asar", {}, "/Applications/Mozaic.app/Contents/Resources"),
+    ).toMatchObject({
+      binary: "/Applications/Mozaic.app/Contents/Resources/sdk/target/release/mozaicd",
+    })
+  })
+})

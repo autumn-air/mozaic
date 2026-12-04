@@ -1,0 +1,652 @@
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { type CSSProperties, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
+import type { LayoutView as Shown } from "../generated/mozaic_ui.ts"
+import type { Workspace } from "../generated/mozaic_workspace.ts"
+import { appPanel, dockingSide, WORKSPACE_ZONE } from "./apps.ts"
+import {
+  aboutAtom,
+  appPanelAtom,
+  arrangementOf,
+  dockingAtom,
+  groupColorsAtom,
+  keysAtom,
+  layoutAtom,
+  lineAtom,
+  linksAtom,
+  listed,
+  type OfferedPanel,
+  offeredPanelsAtom,
+  panelSizeAtom,
+  pathWantedAtom,
+  revealAllAtom,
+  revealAtom,
+  settingsDialogAtom,
+  tilingAtom,
+  undockedAtom,
+  workspaceViewAtom,
+} from "./atoms.ts"
+import { Canvas } from "./Canvas.tsx"
+import { ChoiceMenu } from "./ChoiceMenu.tsx"
+import { arranged, besideOf, type Point } from "./canvas.ts"
+import type { Connection } from "./connection.ts"
+import { usePanelChoices } from "./described.ts"
+import { heldElsewhere } from "./grouping.ts"
+import { useHeld } from "./held.ts"
+import { APP, CANVAS, TERMINAL } from "./kinds.ts"
+import { ListView } from "./ListView.tsx"
+import { MenuBox } from "./MenuBox.tsx"
+import { useCloses, useMenuCommands } from "./menu.ts"
+import { NewPanelButton } from "./NewPanelButton.tsx"
+import { useNewPanel } from "./newPanel.tsx"
+import { PanelDot } from "./PanelDot.tsx"
+import { Problem } from "./Problem.tsx"
+import { Here, OpenBeside, type Opening } from "./panel.ts"
+import {
+  hereFor,
+  includeAt,
+  newOfferedPanel,
+  openPayload,
+  type Placing,
+  placeBehind,
+  placeWanted,
+  type Spreads,
+  setTabs,
+  showAs,
+  useLaying,
+  type WantedPanel,
+} from "./panels.ts"
+import { type BodyProps, Edited, panelTitle, panelType } from "./panelTypes.tsx"
+import { openPanelSheet } from "./sheets.ts"
+import { placedBefore, useSortable } from "./sortable.ts"
+import { closed, members, NO_TABS, only, opened, stepped, type TabState, TILINGS, tiled } from "./tabs.ts"
+import { useHere } from "./useHere.ts"
+
+type Props = { connection: Connection; workspace: Workspace; workspaces: readonly Workspace[] }
+
+export function WorkspaceView({ connection, workspace, workspaces }: Props) {
+  const laying = useLaying(connection)
+  const id = workspace.workspace
+  const layout = useHeld(useAtomValue(layoutAtom(id)))
+  const arrangement = layout && "value" in layout ? layout.value : undefined
+  const stored = arrangement?.tabs ?? NO_TABS
+  const [chosen, setChosen] = useState<TabState>()
+  const [problem, setProblem] = useState<string>()
+  const [tools, setTools] = useState<HTMLElement | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const body = useRef<HTMLDivElement>(null)
+  const [focusing, setFocusing] = useState<{ readonly panel: string; readonly fit?: readonly string[] }>()
+  const spreads = useRef<Spreads>(new Map())
+  const [shownAs, setShownAs] = useState<Shown>()
+  const startingView = useAtomValue(workspaceViewAtom)
+  const registry = useContext(RegistryContext)
+  const keys = useAtomValue(keysAtom)
+  const abouts = useAtomValue(aboutAtom)
+  const groupColors = useAtomValue(groupColorsAtom(id))
+  const offeredPanels = useAtomValue(offeredPanelsAtom)
+  const links = listed(Option.getOrUndefined(AsyncResult.value(useAtomValue(linksAtom))))
+  const panels = workspace.panels.map((panel) => panel.panel)
+  const kinds = new Map(workspace.panels.map((panel) => [panel.panel, panel.kind]))
+  const tabs = members(chosen ?? stored, panels)
+  const view = shownAs ?? arrangement?.view ?? startingView
+  const panelSize = useAtomValue(panelSizeAtom)
+
+  const failed = (error: unknown) => setProblem(error instanceof Error ? error.message : String(error))
+
+  const change = (next: TabState) => {
+    if (tabs.active !== null && next.active === null) setFocusing({ panel: tabs.active })
+    setChosen(next)
+    setProblem(undefined)
+    setTabs(laying, id, next).catch(failed)
+  }
+
+  useCloses(() => {
+    if (tabs.active === null) return false
+    change(closed(tabs, tabs.active))
+    return true
+  })
+
+  const where = useHere(workspace)
+
+  const nextPlace = () => besideOf(undefined, [...arranged(panels, arrangement?.panels ?? []).values()], panelSize)
+
+  const newTerminal = () => {
+    const offered = offeredPanels.get(TERMINAL)
+    if (!offered) return setProblem(`No installed extension draws ${TERMINAL} panels`)
+    newOfferedPanel(laying, id, offered, openPayload(offered, null, hereFor(offered, where)), nextPlace())
+      .then((panel) => show(panel, null))
+      .catch(failed)
+  }
+
+  useMenuCommands((command) => {
+    if (command === "next-tab") change(stepped(tabs, 1))
+    if (command === "previous-tab") change(stepped(tabs, -1))
+    if (command === "new-terminal") newTerminal()
+    if (command === "new-panel") chooseNewPanel()
+  })
+
+  const show = (panel: string, line: number | null) => {
+    if (line !== null) registry.set(lineAtom(panel), line)
+    if (tabs.active === null && view === "canvas") setFocusing({ panel })
+    else change(opened(tabs, panel))
+  }
+
+  const newPanel = useNewPanel({
+    connection,
+    workspace,
+    workspaces,
+    bounds: () => {
+      const box = body.current?.getBoundingClientRect()
+      return { w: box?.width ?? 0, h: box?.height ?? 0 }
+    },
+    onMade: (panel) => show(panel, null),
+    onProblem: setProblem,
+  })
+
+  const chooseNewPanel = () => {
+    if (tabs.active !== null) change({ ...tabs, active: null })
+    setChoosing(true)
+  }
+
+  const openTabs = (opening: readonly string[]) => {
+    const first = opening[0]
+    if (first === undefined) return
+    const next = opening.reduce(opened, tabs)
+    const alone = opening.length > 1 && next.open.every((panel) => opening.includes(panel))
+    change({ ...next, active: first, tiling: alone ? "sideBySide" : next.tiling })
+  }
+
+  const shownAsChanged = (next: Shown) => {
+    setShownAs(next)
+    showAs(laying, id, next).catch(failed)
+  }
+
+  const titleOf = (panel: string) => {
+    const kind = workspaces.flatMap((each) => each.panels).find((held) => held.panel === panel)?.kind
+    return panelTitle(kind ?? "", abouts.get(panel))
+  }
+
+  const placing: Placing = {
+    laying,
+    offered: offeredPanels,
+    keys,
+    links,
+    size: panelSize,
+    spreads: spreads.current,
+    now: Date.now,
+    titleOf,
+  }
+
+  const placedBehind = async (behind: Workspace, offered: OfferedPanel, wanted: WantedPanel) => {
+    const laid = await arrangementOf(registry, behind.workspace)
+    const panel = await placeBehind(placing, behind, laid, offered, wanted)
+    if (wanted.line !== null) registry.set(lineAtom(panel), wanted.line)
+  }
+
+  const noted = (panel: string, line: number | null) => {
+    if (line !== null) registry.set(lineAtom(panel), line)
+  }
+
+  const showWanted = (wanted: WantedPanel) => {
+    const { kind, args, beside, line } = wanted
+    const offered = offeredPanels.get(kind)
+    if (!offered) return setProblem(`No installed extension draws ${kind} panels`)
+    if (offered.panel.sheet === true) return void openPanelSheet(connection, registry, offered, args, beside)
+    const behind = heldElsewhere(workspaces, id, beside, beside)
+    if (behind) return void placedBehind(behind, offered, wanted).catch(failed)
+    placeWanted(placing, { workspace, placed: arrangement?.panels ?? [], tabs }, offered, wanted)
+      .then((panel) => (wanted.claude ? noted(panel, line) : show(panel, line)))
+      .catch(failed)
+  }
+
+  const opener = [...offeredPanels.values()].find(({ panel }) => panel.ask?.pick === "file")
+
+  const openBeside = (path: string, beside: string | null, { line = null, second = false }: Opening = {}) => {
+    if (!opener) return setProblem("No installed extension opens files")
+    showWanted({ kind: opener.kind, args: openPayload(opener, path), key: path, beside, line, second, claude: false })
+  }
+
+  const onWanted = useEffectEvent((wanted: WantedPanel) => showWanted(wanted))
+
+  const wantedApp = useAtomValue(appPanelAtom)
+  const onWantedApp = useEffectEvent((app: string) => {
+    registry.set(appPanelAtom, null)
+    const panel = appPanel(app)
+    if (panels.includes(panel)) {
+      show(panel, null)
+      return
+    }
+    includeAt(laying, id, panel, APP, nextPlace())
+      .then(() => show(panel, null))
+      .catch(failed)
+  })
+
+  useEffect(() => {
+    if (wantedApp) onWantedApp(wantedApp)
+  }, [wantedApp])
+
+  const undocked = useAtomValue(undockedAtom)
+  const onUndocked = useEffectEvent(({ panel, kind }: { panel: string; kind: string }) => {
+    registry.set(undockedAtom, null)
+    includeAt(laying, id, panel, kind, nextPlace())
+      .then(() => show(panel, null))
+      .catch(failed)
+  })
+
+  useEffect(() => {
+    if (undocked) onUndocked(undocked)
+  }, [undocked])
+
+  const setDocking = useAtomSet(dockingAtom)
+  const sorting = useSortable((panel, zone, before) => {
+    if (zone === TABS) return change({ ...tabs, open: placedBefore(tabs.open, panel, before) })
+    const side = dockingSide(zone)
+    const kind = kinds.get(panel)
+    if (side && kind) setDocking({ panel, kind, side, before })
+  })
+
+  const wantedPath = useAtomValue(pathWantedAtom)
+  const onWantedPath = useEffectEvent((path: string) => {
+    registry.set(pathWantedAtom, null)
+    openBeside(path, null)
+  })
+
+  useEffect(() => {
+    if (wantedPath) onWantedPath(wantedPath)
+  }, [wantedPath])
+
+  const reveal = useAtomValue(revealAtom)
+  const onReveal = useEffectEvent((panel: string, tab: boolean) => {
+    registry.set(revealAtom, null)
+    if (!panels.includes(panel)) return
+    if (tab) change(opened(tabs, panel))
+    else show(panel, null)
+  })
+
+  useEffect(() => {
+    if (reveal) onReveal(reveal.panel, reveal.tab)
+  }, [reveal])
+
+  const revealAll = useAtomValue(revealAllAtom)
+  const onRevealAll = useEffectEvent((wanted: readonly string[], canvas: boolean) => {
+    registry.set(revealAllAtom, null)
+    const here = wanted.filter((panel) => panels.includes(panel))
+    const first = here[0]
+    if (first === undefined) return
+    if (!canvas && (tabs.active !== null || view === "lst")) return openTabs(here)
+    if (view === "lst") shownAsChanged("canvas")
+    if (tabs.active !== null) change({ ...tabs, active: null })
+    setFocusing({ panel: first, fit: here })
+  })
+
+  useEffect(() => {
+    if (revealAll) onRevealAll(revealAll.panels, revealAll.canvas)
+  }, [revealAll])
+
+  useEffect(
+    () =>
+      connection.listen((message) => {
+        if (message._tag === "panelWanted") onWanted({ ...message, second: false, claude: true })
+      }),
+    [connection],
+  )
+
+  const stripes = new Map(
+    workspace.groups.flatMap((group) =>
+      group.panels.map((panel) => [panel, groupColors.get(group.group) ?? ""] as const),
+    ),
+  )
+
+  return (
+    <Here value={workspace}>
+      <OpenBeside value={openBeside}>
+        <div className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x">
+          <TabStrip
+            connection={connection}
+            tabs={tabs}
+            kinds={kinds}
+            stripes={stripes}
+            sorting={sorting}
+            onChange={change}
+          />
+          {problem && <Problem text={problem} />}
+          {tabs.active === null ? (
+            <div ref={body} className="workspace-body">
+              {view === "lst" ? (
+                <ListView
+                  connection={connection}
+                  workspace={workspace}
+                  rects={arranged(panels, arrangement?.panels ?? [])}
+                  collapsed={new Set(arrangement?.collapsed ?? [])}
+                  onOpenTabs={openTabs}
+                />
+              ) : (
+                <Canvas
+                  connection={connection}
+                  workspace={workspace}
+                  workspaces={workspaces}
+                  tools={tools}
+                  focusing={focusing}
+                  newPanel={newPanel}
+                  onOpenTab={(panel) => change(opened(tabs, panel))}
+                />
+              )}
+              <div className="view-tools">
+                <ViewSwitch view={view} onView={shownAsChanged} />
+                <NewPanelButton
+                  open={choosing}
+                  entries={(at) => newPanel.entries(at, nextPlace())}
+                  onOpen={() => setChoosing(true)}
+                  onClose={() => setChoosing(false)}
+                />
+              </div>
+              {newPanel.overlay}
+              {view === "canvas" && <div ref={setTools} className="view-tools zoom-corner" />}
+            </div>
+          ) : (
+            <Tiles connection={connection} tabs={tabs} kinds={kinds} onChange={change} />
+          )}
+        </div>
+      </OpenBeside>
+    </Here>
+  )
+}
+
+type Kinds = ReadonlyMap<string, string>
+
+const TABS = "tabs"
+
+type TabStripProps = {
+  connection: Connection
+  tabs: TabState
+  kinds: Kinds
+  stripes: ReadonlyMap<string, string>
+  sorting: ReturnType<typeof useSortable>
+  onChange: (tabs: TabState) => void
+}
+
+function TabStrip({ connection, tabs, kinds, stripes, sorting, onChange }: TabStripProps) {
+  const abouts = useAtomValue(aboutAtom)
+  const viewing = tabs.active !== null && tiled(tabs).cells.length === 1 ? tabs.active : null
+  return (
+    <div className="tabs">
+      <div className="tab-list" role="tablist" aria-label="Workspace tabs" {...sorting.zone(TABS, "x")}>
+        <Tab selected={tabs.active === null} onSelect={() => onChange({ ...tabs, active: null })}>
+          Overview
+        </Tab>
+        {tabs.open.map((panel) => (
+          <Tab
+            key={panel}
+            selected={tabs.active === panel || (tabs.active !== null && tabs.tiling !== "one")}
+            current={tabs.active === panel}
+            onSelect={() => onChange({ ...tabs, active: panel })}
+            onClose={() => onChange(closed(tabs, panel))}
+            panel={panel}
+            stripe={stripes.get(panel)}
+            name={panelTitle(kinds.get(panel) ?? "", abouts.get(panel))}
+            sort={sorting.item(panel)}
+          >
+            <PanelDot panel={panel} kind={kinds.get(panel) ?? ""} />
+            <TabName kinds={kinds} panel={panel} />
+            <Edited panel={panel} />
+          </Tab>
+        ))}
+      </div>
+      {viewing && <PanelTools kinds={kinds} connection={connection} panel={viewing} />}
+      {tabs.open.length > 1 && <TilingMenu tabs={tabs} onChange={onChange} />}
+    </div>
+  )
+}
+
+function ViewSwitch({ view, onView }: { view: Shown; onView: (view: Shown) => void }) {
+  return (
+    <fieldset className="view-switch" aria-label="Show as">
+      <button
+        type="button"
+        aria-pressed={view === "canvas"}
+        title="⌘-drag empty canvas to group panels"
+        onClick={() => onView("canvas")}
+      >
+        Canvas
+      </button>
+      <button type="button" aria-pressed={view === "lst"} onClick={() => onView("lst")}>
+        List
+      </button>
+    </fieldset>
+  )
+}
+
+type TabProps = {
+  selected: boolean
+  current?: boolean
+  onSelect: () => void
+  onClose?: () => void
+  panel?: string
+  stripe?: string
+  name?: string
+  sort?: ReturnType<ReturnType<typeof useSortable>["item"]>
+  children: ReactNode
+}
+
+function Tab({ selected, current = selected, onSelect, onClose, panel, stripe, name, sort, children }: TabProps) {
+  return (
+    <span
+      className="tab"
+      data-tab={panel}
+      data-selected={selected || undefined}
+      data-current={current || undefined}
+      data-grouped={stripe === undefined ? undefined : true}
+      style={stripe ? ({ "--gc": `var(--${stripe})` } as CSSProperties) : undefined}
+    >
+      <button type="button" role="tab" aria-selected={current} className="tab-name" onClick={onSelect} {...sort}>
+        {children}
+      </button>
+      {onClose && (
+        <button
+          type="button"
+          className="tab-close"
+          aria-label={name === undefined ? "Close tab" : `Close ${name}'s tab`}
+          title="Close tab"
+          onClick={onClose}
+        >
+          ×
+        </button>
+      )}
+    </span>
+  )
+}
+
+type TilingMenuProps = { tabs: TabState; onChange: (tabs: TabState) => void }
+
+function TilingMenu({ tabs, onChange }: TilingMenuProps) {
+  const [open, setOpen] = useState(false)
+  const setDialog = useAtomSet(settingsDialogAtom)
+
+  const pick = (tiling: TabState["tiling"]) => {
+    setOpen(false)
+    onChange({ ...tabs, tiling, active: tabs.active ?? tabs.open[0] ?? null })
+  }
+
+  return (
+    <span className="option tiling">
+      <button
+        type="button"
+        className="btn ghost sm"
+        data-menu-trigger="tiling"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        Tile tabs <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <MenuBox
+          label="Tile tabs"
+          className="option-menu below"
+          placed={{ inline: {} }}
+          keeps='[data-menu-trigger="tiling"]'
+          onClose={() => setOpen(false)}
+        >
+          {TILINGS.map(({ tiling, name }) => (
+            <button
+              key={tiling}
+              type="button"
+              role="menuitemradio"
+              aria-checked={tabs.tiling === tiling}
+              className="option-choice"
+              onClick={() => pick(tiling)}
+            >
+              <span className="option-name">{name}</span>
+            </button>
+          ))}
+          <hr className="text-menu-line" />
+          <button
+            type="button"
+            role="menuitem"
+            className="option-choice"
+            onClick={() => {
+              setOpen(false)
+              setDialog({ tab: CANVAS })
+            }}
+          >
+            <span className="option-name">Tab layout…</span>
+          </button>
+        </MenuBox>
+      )}
+    </span>
+  )
+}
+
+type TilesProps = {
+  connection: Connection
+  tabs: TabState
+  kinds: Kinds
+  onChange: (tabs: TabState) => void
+}
+
+function Tiles({ connection, tabs, kinds, onChange }: TilesProps) {
+  const { gap, share } = useAtomValue(tilingAtom)
+  const grid = tiled(tabs, share)
+  const holder = useRef<HTMLDivElement>(null)
+  const several = grid.cells.length > 1
+  const abouts = useAtomValue(aboutAtom)
+  const [menu, setMenu] = useState<{ readonly panel: string; readonly at: Point }>()
+
+  const focus = useEffectEvent((event: PointerEvent) => {
+    const pane = event.target instanceof Element ? event.target.closest<HTMLElement>(".pane") : null
+    const panel = pane?.dataset.panel
+    if (panel && panel !== tabs.active) onChange({ ...tabs, active: panel })
+  })
+
+  const titled = useEffectEvent((event: MouseEvent) => {
+    const pane = event.target instanceof Element ? event.target.closest(".pane > header")?.parentElement : null
+    const panel = pane?.dataset.panel
+    if (!panel) return
+    event.preventDefault()
+    setMenu({ panel, at: { x: event.clientX, y: event.clientY } })
+  })
+
+  useEffect(() => {
+    const held = holder.current
+    if (!held) return
+    held.addEventListener("pointerdown", focus, true)
+    held.addEventListener("contextmenu", titled)
+    return () => {
+      held.removeEventListener("pointerdown", focus, true)
+      held.removeEventListener("contextmenu", titled)
+    }
+  }, [])
+
+  return (
+    <div
+      ref={holder}
+      className={several ? "tiles" : "tiles one"}
+      style={{
+        gridTemplateColumns: grid.columns,
+        gridTemplateRows: grid.rows,
+        ...(several ? { gap, padding: gap } : {}),
+      }}
+    >
+      {grid.cells.map((cell) => {
+        const focused = cell.panel === tabs.active
+        const title = panelTitle(kinds.get(cell.panel) ?? "", abouts.get(cell.panel))
+        return (
+          <section
+            key={cell.panel}
+            className={several && focused ? "pane focused" : "pane"}
+            aria-label={title}
+            data-panel={cell.panel}
+            style={{ gridColumn: cell.column, gridRow: cell.row }}
+          >
+            {several && (
+              <header>
+                <span className="grow">
+                  <PanelDot panel={cell.panel} kind={kinds.get(cell.panel) ?? ""} />
+                  <TabName kinds={kinds} panel={cell.panel} />
+                </span>
+                <PanelTools kinds={kinds} connection={connection} panel={cell.panel} />
+                <button
+                  type="button"
+                  className="btn sm ghost hover-only"
+                  aria-label={`Show ${title} alone`}
+                  onClick={() => onChange(only(tabs, cell.panel))}
+                >
+                  Show alone
+                </button>
+                <button
+                  type="button"
+                  className="tp-close hover-only"
+                  aria-label={`Close ${title}'s tab`}
+                  title="Close tab"
+                  onClick={() => onChange(closed(tabs, cell.panel))}
+                >
+                  ×
+                </button>
+              </header>
+            )}
+            <div className="pane-body">
+              <PanelBody kinds={kinds} connection={connection} panel={cell.panel} focused={focused} />
+            </div>
+          </section>
+        )
+      })}
+      {menu && (
+        <PaneMenu
+          connection={connection}
+          panel={menu.panel}
+          kind={kinds.get(menu.panel) ?? ""}
+          at={menu.at}
+          onClose={() => setMenu(undefined)}
+        />
+      )}
+    </div>
+  )
+}
+
+type PaneMenuProps = { connection: Connection; panel: string; kind: string; at: Point; onClose: () => void }
+
+function PaneMenu({ connection, panel, kind, at, onClose }: PaneMenuProps) {
+  const choices = usePanelChoices(connection, panel, kind)
+  return choices.length > 0 ? <ChoiceMenu at={at} label="Panel actions" choices={choices} onClose={onClose} /> : null
+}
+
+function TabName({ kinds, panel }: { kinds: Kinds; panel: string }) {
+  const kind = kinds.get(panel) ?? ""
+  const { Name } = panelType(kind)
+  return <Name panel={panel} kind={kind} />
+}
+
+type PanelBodyProps = Omit<BodyProps, "kind"> & { kinds: Kinds }
+
+function PanelBody({ kinds, ...body }: PanelBodyProps) {
+  const kind = kinds.get(body.panel) ?? ""
+  const { Body } = panelType(kind)
+  return <Body {...body} kind={kind} />
+}
+
+function PanelTools({ kinds, connection, panel }: { kinds: Kinds; connection: Connection; panel: string }) {
+  const kind = kinds.get(panel) ?? ""
+  const { Tools } = panelType(kind)
+  return Tools ? <Tools connection={connection} panel={panel} kind={kind} /> : null
+}

@@ -1,0 +1,20 @@
+const { chromium } = require(process.argv[2]);
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await b.newPage({ viewport: { width: 1400, height: 1000 } });
+  p.on('pageerror', e => errs.push(e.message));
+  const step = async (l, fn) => { try { await fn(); await p.waitForTimeout(150); } catch (e) { errs.push(l + ': ' + e.message.split('\n')[0]); } };
+  const t = (k, v) => console.log(k, v);
+  await p.goto('file://' + process.argv[3] + '#layout'); await p.waitForTimeout(300);
+  await p.evaluate(() => { S.ws.view = 'home'; S.ws.homeLayout = 'pool'; S.ws.poolView = 'graph'; render(); });
+  await step('open fin', () => p.dblclick('[data-drag="graph:fin"]'));
+  await step('open forms', () => p.dblclick('[data-drag="graph:forms"]'));
+  t('both open', await p.evaluate(() => S.graphOpen));
+  await step('click empty', async () => { const bb = await (await p.$('#gvp')).boundingBox(); await p.mouse.click(bb.x + 20, bb.y + bb.height - 30); });
+  t('still open', await p.evaluate(() => S.graphOpen));
+  await step('connect to collapsed parrot', () => p.evaluate(() => graphLink('p-today', 'parrot')));
+  t('parrot open', await p.evaluate(() => S.graphOpen.parrot));
+  await step('collapse fin', () => p.dblclick('[data-drag="graph:fin"]'));
+  t('fin closed', await p.evaluate(() => S.graphOpen.fin));
+  console.log(errs.join('\n') || 'NO_ERRORS'); await b.close();
+})();

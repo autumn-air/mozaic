@@ -1,0 +1,195 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+if [ ! -t 0 ]; then exec < /dev/null; fi
+
+export MOZAIC_WIT=${MOZAIC_WIT:-$(pwd -P)/wit}
+self=$(pwd -P)/scripts/build-wasm
+target=wasm32-unknown-unknown
+built=${MOZAIC_BUILT:-target}
+mozaic=${CARGO_TARGET_DIR:-target}/debug/mozaic
+cores=$(sysctl -n hw.ncpu 2> /dev/null || nproc 2> /dev/null || echo 2)
+jobs=${MOZAIC_BUILD_JOBS:-$((cores / 2))}
+if [ "$jobs" -lt 1 ]; then jobs=1; fi
+
+slug() {
+  echo "$1" | tr / -
+}
+
+output_for() {
+  case $1 in
+    fixtures/*) echo "$built/fixtures/extensions/$(basename "$1")" ;;
+    *) echo "$built/extensions/$(basename "$1")" ;;
+  esac
+}
+
+stamp_for() {
+  echo "$built/stamps/$(slug "$1")"
+}
+
+stamping() {
+  [ -z "$MOZAIC_EXTENSIONS" ] || return 1
+  [ -z "$MOZAIC_SDK" ] || [ "$(cd "$MOZAIC_SDK" && pwd -P)" = "$(pwd -P)" ]
+}
+
+source_dirs() {
+  dir=$1
+  package=$(sed -n 's/^name = "\(.*\)"/\1/p' "$dir/Cargo.toml" | head -n 1) || return 1
+  [ -n "$package" ] || return 1
+  jq -r --arg name "$package" '
+    (.resolve.nodes | map({key: .id, value: [.deps[].pkg]}) | from_entries) as $deps
+    | (.packages | map({key: .id, value: .}) | from_entries) as $packages
+    | def reach: . as $seen
+        | ([$seen[] | $deps[.][]] + $seen | unique) as $next
+        | if ($next | length) == ($seen | length) then $seen else $next | reach end;
+    [.packages[] | select(.name == $name) | .id] | reach[]
+    | $packages[.] | select(.source == null) | .manifest_path | sub("/Cargo.toml$"; "")' \
+    "$logs/metadata.json" > "$work.paths" || return 1
+  sed "s|^$(pwd -P)/||" "$work.paths"
+}
+
+hash_tree() {
+  find "$@" -type f ! -path '*/target/*' ! -name .DS_Store -print0 > "$work.found" || return 1
+  LC_ALL=C sort -z "$work.found" > "$work.list" || return 1
+  xargs -0 shasum -a 256 < "$work.list"
+}
+
+inputs_key() {
+  dir=$1
+  work=$logs/work-$(slug "$dir")
+  { echo "$dir"; echo wit; ls -d extensions/*/wit fixtures/extensions/*/wit; } > "$work.fixed" || return 1
+  cp "$work.fixed" "$work.dirs" || return 1
+  if [ -f "$dir/Cargo.toml" ]; then
+    source_dirs "$dir" >> "$work.dirs" || return 1
+  fi
+  LC_ALL=C sort -u "$work.dirs" > "$work.sorted" || return 1
+  while read -r source; do
+    [ -d "$source" ] || return 1
+  done < "$work.sorted"
+  hash_tree $(cat "$work.sorted") > "$work.sums" || return 1
+  rustc -V > "$work.all" || return 1
+  wasm-tools --version >> "$work.all" || return 1
+  echo "$RUSTFLAGS|$CARGO_ENCODED_RUSTFLAGS" >> "$work.all"
+  shasum -a 256 "$mozaic" Cargo.toml Cargo.lock rust-toolchain.toml >> "$work.all" || return 1
+  cat "$work.sums" >> "$work.all"
+  shasum -a 256 < "$work.all" | cut -d ' ' -f 1
+}
+
+output_key() {
+  [ -f "$1/mozaic.toml" ] && [ ! -e "$1/.building" ] || return 1
+  work=$logs/work-out-$(slug "$1")
+  hash_tree "$1" > "$work.sums" || return 1
+  shasum -a 256 < "$work.sums" | cut -d ' ' -f 1
+}
+
+fresh() {
+  dir=$1
+  stamping || return 1
+  key=$(inputs_key "$dir") || return 1
+  [ -n "$key" ] || return 1
+  echo "$key" > "$logs/key-$(slug "$dir")"
+  [ -f "$(stamp_for "$dir")" ] || return 1
+  output=$(output_key "$(output_for "$dir")") || return 1
+  [ "$(cat "$(stamp_for "$dir")")" = "$key $output" ]
+}
+
+run_fold() {
+  name=$1
+  feature=$2
+  package=$name-fold
+  output=target/folds/$name${feature:+-$feature}.wasm
+  build_dir=target/folds/fixtures/$name${feature:+-$feature}
+  mkdir -p "$(dirname "$output")"
+  RUSTFLAGS="-C link-arg=-zstack-size=65536" \
+    cargo build --quiet -p "$package" --profile fold --target $target --target-dir "$build_dir" ${feature:+--features "$feature"}
+  wasm-tools component new "$build_dir/$target/fold/$(echo "$package" | tr - _).wasm" -o "$output"
+  if wasm-tools component wit "$output" | grep -q '^  import '; then
+    echo "$output imports something, and a fold can't import anything (ADR 0019)" >&2
+    exit 1
+  fi
+  echo "built $output"
+}
+
+run_extension() {
+  dir=${1%/}
+  out=$(output_for "$dir")
+  "$mozaic" build "$dir" --into "$out" --release
+  if [ -f "$logs/key-$(slug "$dir")" ]; then
+    mkdir -p "$built/stamps"
+    if output=$(output_key "$out"); then
+      echo "$(cat "$logs/key-$(slug "$dir")") $output" > "$(stamp_for "$dir")"
+    fi
+  fi
+}
+
+run_stale() {
+  dir=${1%/}
+  rm -f "$logs/key-$(slug "$dir")"
+  if fresh "$dir"; then
+    return 0
+  fi
+  echo "$dir"
+}
+
+job() {
+  label=$1
+  shift
+  log=$(mktemp)
+  if "$self" "$@" > "$log" 2>&1; then
+    cat "$log"
+    rm -f "$log"
+  else
+    { echo "build-wasm: $label failed"; cat "$log"; } > "$log.failed"
+    cat "$log.failed" >&2
+    rm -f "$log" "$log.failed"
+    return 1
+  fi
+}
+
+case $1 in
+  fold) shift; run_fold "$@"; exit ;;
+  extension) shift; logs=$1; shift; run_extension "$@"; exit ;;
+  stale) shift; logs=$1; shift; run_stale "$@"; exit ;;
+  job) shift; job "$@"; exit ;;
+esac
+
+logs=$(mktemp -d)
+trap 'rm -r "$logs"' EXIT
+
+cargo build --quiet -p mozaicd --bin mozaic
+
+for dir in fixtures/folds/*/; do
+  name=$(basename "$dir")
+  if [ -f "$dir/broken" ]; then
+    while read -r feature; do
+      echo "fold-$name-$feature fold $name $feature"
+    done < "$dir/broken"
+  fi
+  echo "fold-$name fold $name"
+done > "$logs/folds"
+xargs -L 1 -P "$jobs" "$self" job < "$logs/folds" > "$logs/folds.out" 2>&1 &
+folds_pid=$!
+
+cargo metadata --format-version 1 --offline > "$logs/metadata.json"
+
+ls -d extensions/*/ fixtures/extensions/*/ > "$logs/all"
+xargs -n 1 -P "$jobs" "$self" stale "$logs" < "$logs/all" | LC_ALL=C sort > "$logs/stale"
+
+failed=0
+if [ -s "$logs/stale" ]; then
+  if ! "$mozaic" build --prepare --release $(cat "$logs/stale"); then
+    echo "build-wasm: compiling the extensions failed" >&2
+    failed=1
+  fi
+  if [ "$failed" = 0 ]; then
+    sed "s|.*|& extension $logs &|" "$logs/stale" \
+      | xargs -L 1 -P "$jobs" "$self" job || failed=1
+  fi
+else
+  echo "every extension is unchanged"
+fi
+
+wait "$folds_pid" || failed=1
+cat "$logs/folds.out"
+exit "$failed"

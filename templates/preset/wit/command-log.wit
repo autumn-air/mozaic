@@ -1,0 +1,40 @@
+/// Logs the commands you run in your terminals, every one or only those that fail, as its settings and presets choose. An example preset.
+package me:command-log@0.1.0;
+
+interface facts {
+  /// A command finished in a terminal and was logged.
+  record command-noted {
+    command: string,
+    folder: string,
+    exit-code: option<s32>,
+  }
+}
+
+interface folds {
+  use facts.{command-noted};
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// The Command log app: the latest commands logged, newest first, a failed one marked.
+  section: func() -> list<block>;
+}
+
+interface reacts {
+  use mozaic:terminal/facts@0.6.0.{block-finished};
+}
+
+interface settings {
+  /// The command log.
+  record settings {
+    /// Log only commands that fail.
+    failures-only: bool,
+    /// Commands not to log, by their first word, such as ls.
+    skipped: list<string>,
+  }
+}
+
+world uses {
+  import mozaic:terminal/queries@0.6.0;
+}

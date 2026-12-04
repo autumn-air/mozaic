@@ -1,0 +1,118 @@
+not-tools = [
+  "arrange-workspaces",
+  "close-workspace",
+  "color-group",
+  "dismiss-suggestion",
+  "folderless",
+  "leave-group",
+  "link-panel",
+  "list-templates",
+  "open-template",
+  "open-template-file",
+  "panel-names",
+  "read-template",
+  "remove-panel",
+  "rename-group",
+  "rename-workspace",
+  "save-template",
+  "save-workspace-template",
+  "unlink-group",
+]
+
+[[tool]]
+function = "workspaces"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "links"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "opened"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "create-workspace"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "open-workspace"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "add-panel"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "make-group"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "join-group"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "rename-panel"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "add-folder"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "remove-folder"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "list-panels"
+reads = true
+
+[settings]
+starts-with = "terminal"
+suggest-groups = true
+
+[[section]]
+id = "workspaces"
+title = "Workspaces"
+icon = "sidebar"
+query = "app"
+stream = "mozaic:workspace"
+here = true
+rail = "left"
+
+[[command]]
+id = "new-workspace"
+label = "New workspace"
+group = "Workspaces"
+request = "new-workspace"
+ask = { field = "name", placeholder = "Name" }
+here = true
+strm = "mozaic:workspace"
+
+[[command]]
+id = "from-template"
+label = "New workspace from a template…"
+group = "Workspaces"
+choices = "template-menu"
+strm = "mozaic:workspace"
+
+[[item]]
+place = "mozaic:canvas/suggestions"
+query = "suggestion"
+strm = "mozaic:workspace"
+shown-while = "suggest-groups"
+
+[[place]]
+id = "row"
+scope = "workspace"
+description = "After a workspace's name in the Workspaces app: something about the panels in it, such as how many signals there need you."
+
+[[feature]]
+id = "groups"
+date = "2026-11-10"
+title = "Groups on the canvas"
+how = "⌘-drag an empty part of the canvas around panels to group them; a group folds, renames, and recolors."
+
+[[settings-tab]]
+title = "Workspaces"
+order = 60

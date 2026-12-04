@@ -1,0 +1,172 @@
+use mozaic_window::{OfferedTool, ToolKind};
+use mozaic_witgen::{Catalog, Entry};
+use serde_json::{Map, Value, json};
+
+use crate::extensions::Extension;
+
+pub fn offered(extension: &Extension) -> Vec<OfferedTool> {
+    extension
+        .manifest
+        .tools
+        .iter()
+        .filter_map(|tool| {
+            let typ = format!("{}/{}", extension.package, tool.function);
+            let (args, kind, reads) = match extension.catalog.get(&typ)? {
+                Entry::Query { args, .. } => (args, ToolKind::Query, true),
+                Entry::Request { payload, .. } => (payload, ToolKind::Request, tool.reads),
+                Entry::Fact(_) | Entry::Live(_) => return None,
+            };
+            let description = extension.catalog.doc(&typ).map_or_else(
+                || format!("{} from {}", tool.function, extension.package),
+                str::to_owned,
+            );
+            Some(OfferedTool {
+                name: named(&extension.package, &tool.function),
+                kind,
+                description,
+                schema: json_schema(&args.describe()).to_string(),
+                reads,
+                strm: tool.stream.clone(),
+                typ,
+            })
+        })
+        .collect()
+}
+
+pub fn offers(catalog: &Catalog, package: &str, function: &str) -> bool {
+    matches!(
+        catalog.get(&format!("{package}/{function}")),
+        Some(Entry::Query { .. } | Entry::Request { .. })
+    )
+}
+
+pub fn short_name(package: &str) -> &str {
+    package.rsplit(':').next().unwrap_or(package)
+}
+
+fn named(package: &str, function: &str) -> String {
+    format!("{}_{function}", short_name(package)).replace('-', "_")
+}
+
+pub fn json_schema(shape: &Value) -> Value {
+    let mut schema = match shape["kind"].as_str() {
+        Some("switch") => json!({"type": "boolean"}),
+        Some("number") if shape["wide"] == true => {
+            json!({"type": "string", "pattern": "^-?[0-9]+$"})
+        }
+        Some("number") if shape["whole"] == true => json!({"type": "integer"}),
+        Some("number") => json!({"type": "number"}),
+        Some("text") => json!({"type": "string"}),
+        Some("choice") => {
+            let values: Vec<Value> = shape["options"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|option| option["value"].clone())
+                .collect();
+            json!({"type": "string", "enum": values})
+        }
+        Some("group") => object(shape),
+        Some("optional") => json_schema(&shape["of"]),
+        Some("list") => json!({"type": "array", "items": json_schema(&shape["of"])}),
+        _ => json!({}),
+    };
+    if let Some(doc) = shape["doc"].as_str() {
+        schema["description"] = doc.into();
+    }
+    schema
+}
+
+fn object(shape: &Value) -> Value {
+    let fields = shape["fields"].as_array().cloned().unwrap_or_default();
+    let properties: Map<String, Value> = fields
+        .iter()
+        .map(|field| {
+            let key = field["key"].as_str().unwrap_or_default().to_owned();
+            (key, json_schema(&field["shape"]))
+        })
+        .collect();
+    let required: Vec<Value> = fields
+        .iter()
+        .filter(|field| field["shape"]["kind"] != "optional")
+        .map(|field| field["key"].clone())
+        .collect();
+    json!({"type": "object", "properties": properties, "required": required})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_query_or_request_can_be_a_tool() {
+        let wit = mozaic_witgen::WitPackage::parse(&[r#"package t:tooled@0.1.0;
+
+interface facts {
+  record seen {
+    name: string,
+  }
+}
+
+interface folds {
+  use facts.{seen};
+}
+
+interface requests {
+  act: func(name: string) -> result<_, string>;
+}
+
+interface queries {
+  look: func() -> option<string>;
+}
+"#])
+        .unwrap();
+        let catalog = Catalog::new(&wit.resolve, wit.package).unwrap();
+        assert!(offers(&catalog, "t:tooled", "act"));
+        assert!(offers(&catalog, "t:tooled", "look"));
+        assert!(!offers(&catalog, "t:tooled", "seen"));
+        assert!(!offers(&catalog, "t:tooled", "missing"));
+    }
+
+    #[test]
+    fn a_tool_is_named_for_its_extension_and_function() {
+        assert_eq!(named("mozaic:git", "switch-branch"), "git_switch_branch");
+        assert_eq!(named("acme:slots", "status"), "slots_status");
+    }
+
+    #[test]
+    fn arguments_become_a_json_schema_with_optional_ones_left_unrequired() {
+        let shape = json!({
+            "kind": "group",
+            "fields": [
+                {"key": "name", "name": "name", "shape": {"kind": "text"}},
+                {"key": "create", "name": "create", "shape": {"kind": "switch"}},
+                {"key": "count", "name": "count", "shape": {"kind": "number", "whole": true, "wide": false}},
+                {"key": "block", "name": "block", "shape": {"kind": "number", "whole": true, "wide": true}},
+                {"key": "view", "name": "view", "shape": {"kind": "choice", "options": [{"value": "read", "name": "read"}, {"value": "edit", "name": "edit"}]}},
+                {"key": "beside", "name": "beside", "shape": {"kind": "optional", "of": {"kind": "text"}}},
+                {"key": "tags", "name": "tags", "shape": {"kind": "list", "of": {"kind": "text"}}},
+            ],
+        });
+        assert_eq!(
+            json_schema(&shape),
+            json!({
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "create": {"type": "boolean"},
+                    "count": {"type": "integer"},
+                    "block": {"type": "string", "pattern": "^-?[0-9]+$"},
+                    "view": {"type": "string", "enum": ["read", "edit"]},
+                    "beside": {"type": "string"},
+                    "tags": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["name", "create", "count", "block", "view", "tags"],
+            })
+        );
+        assert_eq!(
+            json_schema(&json!({"kind": "group", "fields": []})),
+            json!({"type": "object", "properties": {}, "required": []})
+        );
+    }
+}

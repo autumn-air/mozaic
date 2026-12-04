@@ -1,0 +1,30 @@
+/// Counts the lines, words, and characters in a file you pick, in a panel of its own. An example data panel.
+package me:word-count@0.1.0;
+
+interface facts {
+  /// A panel's file was counted.
+  record counted {
+    path: string,
+    lines: u32,
+    words: u32,
+    characters: u32,
+  }
+}
+
+interface folds {
+  use facts.{counted};
+}
+
+interface requests {
+  /// Counts the file at `path` for the panel it's sent on.
+  count-file: func(path: string) -> result<_, string>;
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// The panel: the file's counts and a button that counts it again.
+  counts: func() -> list<block>;
+  /// The panel's name: its file's.
+  panel-name: func() -> string;
+}

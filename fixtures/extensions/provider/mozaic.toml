@@ -1,0 +1,8 @@
+not-tools = ["provide", "provisions"]
+
+[[command]]
+id = "offer-limits"
+label = "Use the scripted limits agent"
+group = "Fixtures"
+detail = "Then pick limits in Settings → Claude → Provider"
+request = "offer-limits"

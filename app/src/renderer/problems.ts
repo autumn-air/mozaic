@@ -1,0 +1,30 @@
+import type { ToWindow } from "../generated/mozaic_window.ts"
+
+export const problemOf = (message: ToWindow, stream: string): string | undefined => {
+  if (message._tag === "error" && message.id === null) return message.reason
+  if (message._tag !== "notice" || (message.strm !== null && message.strm !== stream)) return undefined
+  return message.failed ? `${message.pkg} stopped: ${message.reason}` : `${message.pkg}: ${message.reason}`
+}
+
+export const homeless = (text: string, home: string) => (home === "" ? text : text.replaceAll(`${home}/`, "~/"))
+
+export const firstLine = (text: string) => {
+  const [first = "", ...rest] = text.split("\n")
+  return { first, rest: rest.join("\n") }
+}
+
+export type Said = { readonly code: boolean; readonly text: string; readonly from: number }
+
+export const codeSpans = (text: string): readonly Said[] => {
+  let from = 0
+  return text
+    .split(/(`[^`\n]+`)/)
+    .filter((part) => part !== "")
+    .map((part) => {
+      const at = from
+      from += part.length
+      return part.length > 2 && part.startsWith("`") && part.endsWith("`")
+        ? { code: true, text: part.slice(1, -1), from: at }
+        : { code: false, text: part, from: at }
+    })
+}

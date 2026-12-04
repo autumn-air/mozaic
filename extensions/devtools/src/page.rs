@@ -1,0 +1,157 @@
+use mozaic_ui::{Action, Block, ButtonOff, ChoiceOption, Form, FormField, FormInput, Row, Tone};
+
+use crate::mozaic_devtools::{ClaudeTerminal, FeedbackOpened, FeedbackSent};
+use crate::names::{NOT_THE_WINDOW, WINDOW, in_workspace, issue_number};
+
+const SEND_FEEDBACK: &str = "mozaic:devtools/send-feedback";
+const CHANGE_WITH_CLAUDE: &str = "mozaic:devtools/change-with-claude";
+const ABOUT: &str = "about";
+const TERMINAL: &str = "terminal";
+const ITS_WORKSPACE: &str = "";
+
+fn button(label: &str, request: &str) -> Action {
+    Action {
+        label: label.to_owned(),
+        request: request.to_owned(),
+        payload: "{}".to_owned(),
+        strm: None,
+        confirm: None,
+    }
+}
+
+fn option(value: &str, label: &str) -> ChoiceOption {
+    ChoiceOption {
+        value: value.to_owned(),
+        label: label.to_owned(),
+    }
+}
+
+fn about_options(extensions: &[String]) -> Vec<ChoiceOption> {
+    let mut options = vec![option(WINDOW, "Mozaic's window")];
+    options.extend(extensions.iter().map(|name| option(name, name)));
+    options
+}
+
+fn terminal_label(terminal: &ClaudeTerminal, terminals: &[ClaudeTerminal]) -> String {
+    let named_alike = terminals
+        .iter()
+        .filter(|each| each.name == terminal.name)
+        .count();
+    if named_alike > 1 {
+        format!("{} · {}", terminal.name, terminal.workspace)
+    } else {
+        terminal.name.clone()
+    }
+}
+
+fn terminal_options(terminals: &[ClaudeTerminal]) -> Vec<ChoiceOption> {
+    let mut options = vec![option(ITS_WORKSPACE, "its workspace")];
+    options.extend(
+        terminals
+            .iter()
+            .map(|terminal| option(&terminal.terminal, &terminal_label(terminal, terminals))),
+    );
+    options
+}
+
+fn changing_detail(name: &str, number: &str, sent: &FeedbackSent) -> String {
+    let place = match (&sent.in_checkout, &sent.picked) {
+        (Some(folder), Some(picked)) => format!(
+            "In {}, working in {folder} on a branch of Mozaic's checkout",
+            in_workspace(picked)
+        ),
+        (Some(folder), None) => format!("Working in {folder} on a branch of Mozaic's checkout"),
+        (None, Some(picked)) => {
+            format!("In {}, working in your copy's folder", in_workspace(picked))
+        }
+        (None, None) => format!("In the Extension: {name} workspace"),
+    };
+    let then = match &sent.in_checkout {
+        Some(_) => format!("Claude will say how to try it, and its commit fixes #{number}."),
+        None => format!(
+            "Try it as it rebuilds, then click Offer upstream on its page in Extensions: the pull request fixes #{number}."
+        ),
+    };
+    format!("{place}. {then}")
+}
+
+fn sent_blocks(sent: &FeedbackSent) -> Vec<Block> {
+    let number = issue_number(&sent.url);
+    let mut blocks = vec![Block::Markdown {
+        value: format!("Sent [#{number}]({}): {}", sent.url, sent.title),
+    }];
+    if let Some(name) = &sent.changing {
+        blocks.push(Block::Row(Row {
+            tone: Some(Tone::Info),
+            label: format!("Claude is changing {name}"),
+            detail: Some(changing_detail(name, number, sent)),
+            panel: sent.terminal.clone(),
+        }));
+    }
+    blocks
+}
+
+fn fields(opened: &FeedbackOpened) -> Vec<FormField> {
+    let note = FormField {
+        name: "text".to_owned(),
+        label: "What happened, or what you'd like".to_owned(),
+        input: FormInput::Lines {
+            value: "What you did and what happened, or what you'd like it to do".to_owned(),
+        },
+        value: String::new(),
+    };
+    let context = opened.context.as_ref().map(|context| FormField {
+        name: "context".to_owned(),
+        label: "Context".to_owned(),
+        input: FormInput::Removable,
+        value: context.clone(),
+    });
+    let about = FormField {
+        name: ABOUT.to_owned(),
+        label: "About".to_owned(),
+        input: FormInput::Choice {
+            value: about_options(&opened.extensions),
+        },
+        value: opened.about.clone(),
+    };
+    let claude = (!opened.terminals.is_empty()).then(|| FormField {
+        name: TERMINAL.to_owned(),
+        label: "Claude in".to_owned(),
+        input: FormInput::Choice {
+            value: terminal_options(&opened.terminals),
+        },
+        value: ITS_WORKSPACE.to_owned(),
+    });
+    [context, Some(note), Some(about), claude]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+fn not_the_window() -> ButtonOff {
+    ButtonOff {
+        request: CHANGE_WITH_CLAUDE.to_owned(),
+        field: ABOUT.to_owned(),
+        value: WINDOW.to_owned(),
+        why: NOT_THE_WINDOW.to_owned(),
+    }
+}
+
+pub fn feedback(opened: Option<&FeedbackOpened>, sent: &[FeedbackSent]) -> Vec<Block> {
+    if let Some(last) = sent.last() {
+        return sent_blocks(last);
+    }
+    let Some(opened) = opened else {
+        return vec![Block::Text {
+            value: "Opening…".to_owned(),
+        }];
+    };
+    vec![Block::Form(Form {
+        fields: fields(opened),
+        buttons: vec![
+            button("Send as an issue", SEND_FEEDBACK),
+            button("Change it with Claude", CHANGE_WITH_CLAUDE),
+        ],
+        off: Some(vec![not_the_window()]),
+    })]
+}

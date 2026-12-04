@@ -1,0 +1,65 @@
+import { Schema } from "effect"
+import { Command } from "../generated/mozaic_ui.ts"
+import type { OfferedContribution } from "../generated/mozaic_window.ts"
+import type { HelpItem } from "../main/help.ts"
+import { decodedTables } from "./contributions.ts"
+
+export type Step =
+  | {
+      readonly kind: "ask"
+      readonly placeholder: string
+      readonly finish: (text: string) => Promise<string | undefined>
+    }
+  | { readonly kind: "choices"; readonly entries: readonly Entry[] }
+
+export type Entry = {
+  readonly key: string
+  readonly group: string
+  readonly label: string
+  readonly detail: string
+  readonly pkg?: string
+  readonly alternate?: string
+  readonly run: (alternate: boolean) => unknown
+  readonly next?: () => Promise<Step>
+}
+
+const COMMAND = "command/"
+
+export const commandKey = (pkg: string, id: string) => `${COMMAND}${pkg}/${id}`
+
+export const isCommandKey = (key: string) => key.startsWith(COMMAND)
+
+const decodeCommand = Schema.decodeUnknownSync(Command)
+
+export type Offered = { readonly pkg: string; readonly command: Command }
+
+export const offeredCommands = (tables: readonly OfferedContribution[]): readonly Offered[] =>
+  decodedTables(tables, decodeCommand).map(({ pkg, value }) => ({ pkg, command: value }))
+
+export const helpItems = (offered: readonly Offered[]): readonly HelpItem[] =>
+  offered
+    .filter(({ command }) => command.help === true)
+    .map(({ pkg, command }) => ({ command: commandKey(pkg, command.id), label: command.label }))
+
+export const commandPayload = (command: Command, here: string, fields: Readonly<Record<string, unknown>>): string =>
+  JSON.stringify({
+    ...JSON.parse(command.payload ?? "{}"),
+    ...(command.here ? JSON.parse(here) : {}),
+    ...fields,
+  })
+
+export const matching = (entries: readonly Entry[], query: string) => {
+  const wanted = query.trim().toLowerCase()
+  if (wanted === "") return entries
+  return entries.filter(({ label, detail }) => `${label} ${detail}`.toLowerCase().includes(wanted))
+}
+
+export const grouped = (entries: readonly Entry[]) => {
+  const groups = new Map<string, Entry[]>()
+  for (const entry of entries) {
+    const group = groups.get(entry.group)
+    if (group) group.push(entry)
+    else groups.set(entry.group, [entry])
+  }
+  return [...groups].map(([group, entries]) => ({ group, entries }))
+}

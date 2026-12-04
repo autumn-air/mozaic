@@ -1,0 +1,94 @@
+.kit-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 14px;
+}
+
+.kit-timeline::before {
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  left: 15px;
+  width: 2px;
+  background: var(--line);
+  content: "";
+}
+
+.kit-rail-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.kit-rail-item.event {
+  align-items: center;
+}
+
+.kit-rail-gutter {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+}
+
+.kit-rail-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 13px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.kit-event-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--surface-sunken);
+  color: var(--muted);
+  font: 700 12px var(--font-ui);
+}
+
+.kit-event-mark.ok {
+  background: var(--ok);
+  color: var(--bg);
+}
+
+.kit-event-mark.bad {
+  background: var(--bad);
+  color: var(--bg);
+}
+
+.kit-event-mark.warn {
+  background: var(--warn);
+  color: var(--bg);
+}
+
+.kit-event-mark.info {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.kit-event-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.kit-event-who {
+  color: var(--fg);
+}
+
+.kit-event-when {
+  color: var(--faint);
+}

@@ -1,0 +1,130 @@
+package mozaic:workspace@0.5.0;
+
+interface types {
+  record panel {
+    panel: string,
+    kind: string,
+  }
+
+  record group {
+    group: string,
+    name: string,
+    color: string,
+    panels: list<string>,
+  }
+
+  record link {
+    panel: string,
+    terminal: string,
+  }
+
+  record workspace {
+    workspace: string,
+    name: string,
+    glyph: string,
+    color: string,
+    panels: list<panel>,
+    groups: list<group>,
+  }
+}
+
+interface facts {
+  record workspace-created {
+    workspace: string,
+    name: string,
+    glyph: string,
+    color: string,
+  }
+
+  record workspace-renamed {
+    workspace: string,
+    name: string,
+  }
+
+  record workspace-opened {
+    workspace: string,
+  }
+
+  record panel-added {
+    workspace: string,
+    panel: string,
+    kind: string,
+  }
+
+  record panel-removed {
+    workspace: string,
+    panel: string,
+  }
+
+  record group-made {
+    workspace: string,
+    group: string,
+    name: string,
+    color: string,
+    panels: list<string>,
+  }
+
+  record group-joined {
+    workspace: string,
+    group: string,
+    panels: list<string>,
+  }
+
+  record group-left {
+    workspace: string,
+    panel: string,
+  }
+
+  record group-renamed {
+    workspace: string,
+    group: string,
+    name: string,
+  }
+
+  record group-recolored {
+    workspace: string,
+    group: string,
+    color: string,
+  }
+
+  record group-unlinked {
+    workspace: string,
+    group: string,
+  }
+
+  record panel-linked {
+    panel: string,
+    terminal: string,
+  }
+}
+
+interface requests {
+  create-workspace: func(name: string, glyph: option<string>, color: option<string>) -> result<string, string>;
+  rename-workspace: func(workspace: string, name: string) -> result<_, string>;
+  open-workspace: func(workspace: string) -> result<_, string>;
+  add-panel: func(workspace: string, panel: string, kind: string) -> result<_, string>;
+  remove-panel: func(workspace: string, panel: string) -> result<_, string>;
+  make-group: func(workspace: string, panels: list<string>) -> result<string, string>;
+  join-group: func(workspace: string, group: string, panels: list<string>) -> result<_, string>;
+  leave-group: func(workspace: string, panel: string) -> result<_, string>;
+  rename-group: func(workspace: string, group: string, name: string) -> result<_, string>;
+  color-group: func(workspace: string, group: string, color: string) -> result<_, string>;
+  unlink-group: func(workspace: string, group: string) -> result<_, string>;
+  link-panel: func(panel: string, terminal: string) -> result<_, string>;
+}
+
+interface folds {
+  use facts.{
+    workspace-created, workspace-renamed, workspace-opened, panel-added, panel-removed,
+    group-made, group-joined, group-left, group-renamed, group-recolored, group-unlinked,
+    panel-linked,
+  };
+}
+
+interface queries {
+  use types.{workspace, link};
+
+  workspaces: func() -> list<workspace>;
+  links: func() -> list<link>;
+  opened: func() -> option<string>;
+}

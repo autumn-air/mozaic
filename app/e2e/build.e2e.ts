@@ -1,0 +1,49 @@
+import path from "node:path"
+import { expect, type Page, test } from "@playwright/test"
+import { EXTENSIONS, extensionRow, focusedPanel, inWindow, type Profile, profile, removed } from "./mozaic.ts"
+
+const NAME = "pr-watch"
+
+const opened = async (page: Page) => {
+  await page.getByRole("button", { name: "Extensions", exact: true }).click()
+  return focusedPanel(page, EXTENSIONS)
+}
+
+const makes = (you: Profile) =>
+  inWindow(you, async (page) => {
+    const extensions = await opened(page)
+    await extensions.getByRole("button", { name: "New extension" }).click()
+    await extensions.getByRole("textbox", { name: "Name" }).fill(NAME)
+    await extensions.getByRole("button", { name: "Create" }).click()
+
+    const its = page.locator(`[data-panel="${EXTENSIONS}"]`)
+    const status = its.getByRole("region", { name: "Status" })
+    await expect(status.getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
+    await expect(its.getByRole("heading", { name: NAME, exact: true })).toBeVisible()
+    await (await focusedPanel(page, its)).getByRole("button", { name: "Test", exact: true }).click()
+    await expect(status.getByText(/^test result: ok/)).toBeVisible({ timeout: 300_000 })
+  })
+
+const installs = (them: Profile, from: string) =>
+  inWindow(them, async (page) => {
+    const extensions = await opened(page)
+    await extensions.getByRole("button", { name: "Add from a git URL…" }).click()
+    await extensions.getByRole("textbox", { name: "Its git URL" }).fill(`file://${from}`)
+    await extensions.getByRole("button", { name: "Check it" }).click()
+    await extensions.getByRole("button", { name: "Add it" }).click({ timeout: 240_000 })
+    await expect(extensions.getByText(/^Added from/)).toBeVisible({ timeout: 60_000 })
+    await extensionRow(extensions, NAME).click({ timeout: 60_000 })
+    await expect(extensions.getByRole("heading", { name: NAME, exact: true })).toBeVisible()
+  })
+
+test("Build: a new extension from a template shows in the app, passes mozaic test, and another developer installs it from its git URL", async () => {
+  const you = profile("build")
+  const them = profile("install")
+  try {
+    await makes(you)
+    await installs(them, path.join(you.config, "extensions", NAME))
+  } finally {
+    removed(you)
+    removed(them)
+  }
+})

@@ -1,0 +1,99 @@
+/// Throwaway terminals and questions from ⌘P, which you keep in a workspace or let go.
+package mozaic:scratch@0.2.0;
+
+interface types {
+  record scratch {
+    panel: string,
+    kind: string,
+    cwd: string,
+    used: bool,
+  }
+
+  record recent-scratch {
+    kind: string,
+    text: string,
+  }
+}
+
+interface facts {
+  record scratch-opened {
+    panel: string,
+    kind: string,
+    cwd: string,
+  }
+
+  record scratch-chosen {
+    panel: string,
+    kind: string,
+  }
+
+  record scratch-ran {
+    panel: string,
+    kind: string,
+    text: string,
+  }
+
+  record scratch-kept {
+    panel: string,
+  }
+
+  record scratch-closed {
+    panel: string,
+  }
+}
+
+interface requests {
+  use mozaic:ui/section@0.1.0.{entry};
+  use mozaic:ui/shell-command@0.1.0.{printed};
+
+  /// Starts a scratch of `kind` in `cwd`, or where the spare was last seated when it's empty, and answers its panel: the spare shell kept ready there when there is one, else a new one.
+  start-scratch: func(kind: string, cwd: string) -> result<string, string>;
+  /// Keeps a shell ready in `cwd` for the next scratch, when `warm-spare` is on, ending a spare kept elsewhere.
+  seat-spare: func(cwd: string) -> result<_, string>;
+  /// Ends every open scratch you've used but not kept, as a window does when it starts, since no sheet shows them any more.
+  sweep-scratches: func() -> result<_, string>;
+  open-scratch: func(panel: string, kind: string, cwd: string) -> result<_, string>;
+  choose-scratch: func(panel: string, kind: string) -> result<_, string>;
+  run-scratch: func(panel: string, kind: string, text: string) -> result<_, string>;
+  keep-scratch: func(panel: string) -> result<_, string>;
+  /// Ends a scratch and its shell.
+  close-scratch: func(panel: string) -> result<_, string>;
+  /// A new scratch of each kind the installed extensions offer, the one you used last first, each an entry that opens it as a sheet.
+  new-scratch-menu: func() -> result<list<entry>, string>;
+  /// What you ran in your latest scratches, newest first, each an entry that opens its kind again with it.
+  recent-scratch-menu: func() -> result<list<entry>, string>;
+  /// `mozaic http`: calls an endpoint with curl and prints its status and its JSON, indented and colored, as in `GET :3000/api/health` or `POST :3000/users {"name": "Ada"}`.
+  http: func(args: list<string>, cwd: string, colored: bool) -> result<printed, string>;
+}
+
+interface folds {
+  use facts.{scratch-opened, scratch-chosen, scratch-ran, scratch-kept, scratch-closed};
+}
+
+interface reacts {
+  use mozaic:terminal/facts@0.5.0.{block-started};
+  use mozaic:agent/facts@0.9.0.{turn-started};
+}
+
+interface queries {
+  use types.{scratch, recent-scratch};
+  open: func() -> list<scratch>;
+  recent: func() -> list<recent-scratch>;
+}
+
+interface settings {
+  /// Scratches: throwaway terminals and questions from ⌘P.
+  record settings {
+    /// Keep a shell ready in the current folder, so a Shell scratch opens at once.
+    warm-spare: bool,
+  }
+}
+
+world uses {
+  import mozaic:terminal/requests@0.5.0;
+}
+
+world optional {
+  import mozaic:agent/facts@0.9.0;
+  import mozaic:catalog/queries@0.4.0;
+}

@@ -1,0 +1,207 @@
+/// Lays out a workspace's panels: the canvas, tabs and tiling, the list view, the rails, and the theme.
+package mozaic:canvas@0.6.0;
+
+interface types {
+  record placed {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  record camera {
+    x: s32,
+    y: s32,
+    zoom: u32,
+  }
+
+  enum tiling {
+    one,
+    side-by-side,
+    grid,
+    main-stack,
+  }
+
+  enum view {
+    canvas,
+    lst,
+  }
+
+  record tabs {
+    open: list<string>,
+    active: option<string>,
+    tiling: tiling,
+  }
+
+  record arrangement {
+    panels: list<placed>,
+    camera: option<camera>,
+    tabs: tabs,
+    collapsed: list<string>,
+    view: view,
+    collapsed-panels: list<string>,
+    sections: option<list<string>>,
+  }
+}
+
+interface facts {
+  use types.{tiling, placed, view};
+
+  record panel-placed {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  record camera-moved {
+    x: s32,
+    y: s32,
+    zoom: u32,
+  }
+
+  record tabs-changed {
+    open: list<string>,
+    active: option<string>,
+    tiling: tiling,
+  }
+
+  record panels-placed {
+    panels: list<placed>,
+  }
+
+  record group-collapsed {
+    group: string,
+    collapsed: bool,
+  }
+
+  record view-changed {
+    view: view,
+  }
+
+  record panel-collapsed {
+    panel: string,
+    collapsed: bool,
+  }
+
+  record sections-arranged {
+    sections: option<list<string>>,
+  }
+}
+
+interface requests {
+  use types.{tiling, placed, view};
+  use mozaic:ui/section@0.1.0.{block};
+  use mozaic:ui/rail-action@0.1.0.{rails};
+
+  place-panel: func(panel: string, x: s32, y: s32, w: u32, h: u32) -> result<_, string>;
+  move-camera: func(x: s32, y: s32, zoom: u32) -> result<_, string>;
+  set-tabs: func(open: list<string>, active: option<string>, tiling: tiling) -> result<_, string>;
+  place-panels: func(panels: list<placed>) -> result<_, string>;
+  collapse-group: func(group: string, collapsed: bool) -> result<_, string>;
+  show-as: func(view: view) -> result<_, string>;
+  collapse-panel: func(panel: string, collapsed: bool) -> result<_, string>;
+  arrange-sections: func(sections: option<list<string>>) -> result<_, string>;
+  /// Settings' rail editor: a list per rail, each button with a menu that moves it along its rail, to another, or off every rail.
+  rail-editor: func(rails: rails) -> result<list<block>, string>;
+}
+
+interface folds {
+  use facts.{
+    panel-placed, camera-moved, tabs-changed, panels-placed, group-collapsed, view-changed,
+    panel-collapsed, sections-arranged,
+  };
+}
+
+interface queries {
+  use types.{arrangement};
+
+  layout: func() -> arrangement;
+}
+
+interface settings {
+  use mozaic:ui/units@0.1.0.{pixels, percent};
+
+  enum workspace-view {
+    canvas,
+    list-view,
+  }
+
+
+  enum code-colors {
+    quiet,
+    plain,
+    full,
+  }
+
+  enum diff-view {
+    unified,
+    split,
+  }
+
+  /// Which paths in prose, such as Claude's answers, open files beside the panel when clicked.
+  record open-files {
+    /// Markdown links to files.
+    markdown-links: bool,
+    /// Paths written as code, to the line when one is given.
+    code-paths: bool,
+  }
+
+  /// Where an action that asks for text opens its box.
+  enum ask-box {
+    floating,
+    footer,
+  }
+
+  /// What text you select in a panel offers, from every extension's selection actions.
+  record selection {
+    /// A bar of actions over text you select.
+    bar: bool,
+    /// Where an action that asks for text opens its box: floating over the selection, or along the panel's foot.
+    ask-box: ask-box,
+  }
+
+  /// The window: its theme, how code and changes look, what selected text offers, the canvas, tiled tabs, and the rails.
+  record settings {
+    /// The colors: the id of an installed theme, such as frappe, latte, macchiato, or mocha, or system, which follows macOS with the light and dark themes below.
+    theme: string,
+    /// The theme System uses while macOS is light.
+    light-theme: string,
+    /// The theme System uses while macOS is dark.
+    dark-theme: string,
+    /// How much color code gets in prose, such as Claude's answers. Quiet colors only keywords and strings in blocks that name their language.
+    code-colors: code-colors,
+    /// How a file's changes show: one column, or before and after side by side.
+    diff-view: diff-view,
+    open-files: open-files,
+    selection: selection,
+    /// How a workspace shows its panels until you switch it: on a canvas, or as a list.
+    workspace-view: workspace-view,
+    /// The space between tiled tabs.
+    tile-gap: pixels,
+    /// How much of the width the main tab takes in Main + stack.
+    main-share: percent,
+    /// How wide a new panel is on the canvas.
+    panel-width: pixels,
+    /// How tall a new panel is on the canvas.
+    panel-height: pixels,
+    /// Apps whose buttons are hidden from every rail.
+    hidden-apps: list<string>,
+    /// The apps on the left rail, top to bottom. Empty means each app's own place.
+    left-rail: list<string>,
+    /// The apps on the top rail, left to right.
+    top-rail: list<string>,
+    /// The apps on the right rail, top to bottom.
+    right-rail: list<string>,
+    /// Apps that open as a dialog, like Settings, wherever their extension puts them.
+    dialog-apps: list<string>,
+    /// Apps that open as a panel on the canvas, wherever their extension puts them.
+    panel-apps: list<string>,
+    /// Apps that open in a sidebar, wherever their extension puts them.
+    sidebar-apps: list<string>,
+    /// Apps that open as a popover by their rail button, like the Inbox, wherever their extension puts them.
+    popover-apps: list<string>,
+  }
+}

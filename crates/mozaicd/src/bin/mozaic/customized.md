@@ -1,0 +1,23 @@
+# Your copy of Mozaic's {name} extension
+
+This folder is your own copy of the {name} extension that ships with Mozaic. Mozaic runs it in place of the shipped one.
+
+## Changes go upstream
+
+A change here is a proposal for everyone who uses {name}, not a version only you keep.
+
+- When you change how {name} behaves, add a setting for it with today's behavior as the default, so both ways live in the one extension. Settings are declared in `wit/{name}.wit` (`interface settings`) with defaults in `mozaic.toml` (`[settings]`).
+- Keep each change small and about one thing, so it can be offered upstream as a pull request.
+- The `shipped` branch holds the shipped versions, starting with this repo's first commit. `mozaic ext diff {name}` shows everything you've changed from the one you last merged. When Mozaic ships a newer {name}, its page in Extensions says so and offers to have Claude merge it (`git merge shipped`).
+- When it's ready, click Offer upstream on {name}'s page in Extensions (or run `mozaic ext offer {name}`): Mozaic opens a pull request with your changes. Your last commit's message becomes its title and every commit since the shipped version is listed in its description, so commit with messages that say what changed and why. Its page then shows how the review stands, and once Mozaic ships your change, this copy retires to the Trash on its own.
+
+## Seeing a change
+
+Click Test on {name}'s page in Extensions (or run `mozaic test` here) to build it and run its tests. Mozaic rebuilds this folder each time a file changes and loads the new build within a few seconds. Its page shows how the last build went, with each compiler problem and a button that opens its file at the line.
+
+## Where things are
+
+- `mozaic.toml`: what the extension adds to Mozaic: sidebar sections, settings and their defaults, presets, prompt line items, tools for Claude, and What's new entries.
+- `wit/{name}.wit`: what happens in its job (facts), what you can ask it (requests), and what you can read (queries), each with a doc comment. Other extensions build on all of it, so change a record's shape only with a version bump and an upcaster: `mozaic ext bump` does both, before or after the change.
+- `src/folds.rs`: state built from its facts, and the answers to its queries.
+- `src/reactor.rs`: what it does when asked, and the processes it runs.

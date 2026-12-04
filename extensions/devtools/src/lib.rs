@@ -1,0 +1,29 @@
+#[allow(dead_code)]
+mod mozaic_devtools {
+    include!(concat!(env!("OUT_DIR"), "/package.rs"));
+}
+
+#[cfg(feature = "reactor")]
+mod changes;
+#[cfg(feature = "reactor")]
+mod checkout;
+#[cfg(feature = "reactor")]
+mod customizing;
+#[cfg(feature = "reactor")]
+mod feedback;
+#[cfg(feature = "folds")]
+mod folds;
+mod names;
+#[cfg(feature = "folds")]
+mod page;
+#[cfg(feature = "reactor")]
+mod progress;
+#[cfg(feature = "reactor")]
+mod reactor;
+#[cfg(feature = "reactor")]
+mod sharing;
+
+#[cfg(feature = "folds")]
+mozaic_fold::fold!(folds::Builds, mozaic_devtools);
+#[cfg(feature = "reactor")]
+mozaic_reactor::reactor!(reactor::Builder, mozaic_devtools);

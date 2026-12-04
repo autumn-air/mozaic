@@ -1,0 +1,115 @@
+.kit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 560px;
+}
+
+.kit-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kit-form-field.choice {
+  flex-direction: row;
+}
+
+.kit-form-text {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  outline: none;
+  background: var(--input-bg);
+  color: var(--fg);
+  font: 12.5px / 1.45 var(--font-ui);
+  resize: vertical;
+}
+
+.kit-form-text::placeholder {
+  color: var(--placeholder);
+}
+
+.kit-form-text:focus-visible {
+  border-color: var(--input-focus-border);
+}
+
+.kit-form-removable {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 4px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-sunken);
+}
+
+.kit-form-quote {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  margin: 0;
+  overflow: auto;
+  color: var(--muted);
+  font: 11.5px / 1.45 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kit-form-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kit-form-picks {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kit-form-picks > legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--fg);
+  font-size: 13px;
+}
+
+.entry-body > .kit-form {
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-sunken);
+}
+
+:is(.kit-pages, .kit-fact-changing) > .kit-form {
+  gap: 10px;
+}
+
+:is(.kit-pages, .kit-fact-changing) .kit-form-picks > legend {
+  margin-bottom: 10px;
+  font: 13.5px / 1.5 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+:is(.kit-pages, .kit-fact-changing) .kit-form .setting-field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-family: var(--font-ui);
+}
+
+:is(.kit-pages, .kit-fact-changing) .kit-form-buttons {
+  justify-content: flex-end;
+}
+
+:is(.kit-pages, .kit-fact-changing) .kit-form-buttons kbd {
+  margin-left: 6px;
+  font: inherit;
+  opacity: 0.75;
+}

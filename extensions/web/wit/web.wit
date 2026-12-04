@@ -1,0 +1,46 @@
+/// Shows web pages in panels, such as a dev server a terminal started. Pages run with no access to your Mac beyond the web, in a session apart from Mozaic's that keeps their sign-ins.
+package mozaic:web@0.1.0;
+
+interface facts {
+  use mozaic:ui/section@0.1.0.{opens-outside};
+
+  /// A web panel opened the page at `url`, sending what `outside` says to your browser.
+  record page-opened {
+    url: string,
+    outside: opens-outside,
+  }
+}
+
+interface folds {
+  use facts.{page-opened};
+}
+
+interface requests {
+  /// Opens the page at `url` in a new web panel, beside the panel `beside` names, or else the panel it's asked on, such as the terminal Claude calls it from, in that panel's workspace, or in the workspace it's asked on. An address without http:// or https:// gets http://.
+  show: func(url: string, beside: option<string>) -> result<_, string>;
+  /// Starts a web panel on the page at `url`; the window sends it on a new panel's stream before the panel shows.
+  open: func(url: string) -> result<_, string>;
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// A web panel's body: its page.
+  panel: func() -> list<block>;
+  /// A web panel's name: its page's host and port, such as localhost:4201.
+  name: func() -> string;
+  /// The address a web panel opened.
+  url: func() -> option<string>;
+}
+
+interface settings {
+  use mozaic:ui/section@0.1.0.{opens-outside, page-context};
+
+  /// Web panels.
+  record settings {
+    /// What a page sends to your browser rather than showing in its panel: only links that open a new window, or also anything that leaves the page's site. It applies to pages you open after changing it.
+    opens-outside: opens-outside,
+    /// What a page gives Agent ▸ and Send feedback… when nothing on it is selected, from its right-click menu or title bar: its title and address, or the text it shows.
+    page-context: page-context,
+  }
+}

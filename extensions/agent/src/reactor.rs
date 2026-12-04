@@ -1,0 +1,1377 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use crate::mozaic_agent::{
+    AddToPrompt, AddToPromptReply, AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply,
+    AnswerChanged, AnswerQuestion, AnswerQuestionReply, AskAbout, AskAboutCommand,
+    AskAboutCommandReply, AskAboutReply, AskedQuestion, Attach, AttachReply, AttachedExcerpt,
+    AttachedExcerpts, Attachment, AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply,
+    CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn,
+    ChangeAnswer, ChangeAnswerReply, ClaudeTarget, ClaudeTargetReply, ClearOpened,
+    ClearOpenedReply, CommandFinished, CommandMenu, CommandMenuReply, CommandStarted,
+    CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession,
+    Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
+    LinkTerminalReply, NoteOpened, NoteOpenedReply, OpenedSeen, PanelOpened, Prompt, PromptReply,
+    Prompted, Prompts, Provider, ProviderChoices, ProviderChoicesReply, ProviderReady,
+    ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer, Reactor, RecentPrompts,
+    RecentPromptsReply, ResumeWanted, ResumeWantedReply, SaidAt, SessionEnded, SessionOptions,
+    SessionOptionsReply, SetOption, SetOptionReply, Settings, StartFresh, StartFreshReply,
+    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ToolLines,
+    ToolText, ToolTextReply, WhenShellMoves,
+};
+use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use futures::channel::oneshot;
+use mozaic_pty::{ContentRef, InputSent, InputWanted, OutputPiped};
+use mozaic_reactor::Restarted;
+use mozaic_terminal::excerpt::{excerpt, page_lines};
+use mozaic_terminal::{BlockFinished, BlockStarted, FindBlock, SessionReason};
+use mozaic_ui::{Does, Entry, Item, Selection, Sent};
+use mozaic_wit_json::{Answer, Event, Request, U64, WitResult};
+use mozaic_workspace::{LinkPanel, Links, Workspace, Workspaces};
+use serde_json::json;
+
+use crate::account::Account;
+use crate::excerpt::excerpt_label;
+use crate::questions::turn_of;
+use crate::restart::STARTED;
+use crate::session;
+use crate::turn::{
+    Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note, chosen, claimed,
+    copied, folder_name, holding, looking_at, offered_options, pointed_at, prompted,
+    provider_choices, renews, replied, reply_source, reply_text, selected, subagent_said, told,
+    tool_text, unavailable,
+};
+
+pub const PROVIDERS: &str = crate::mozaic_agent::PACKAGE;
+const CLEARED: &str = "the terminal was cleared";
+const WORKSPACES: &str = mozaic_workspace::PACKAGE;
+const EXCERPT: &str = "excerpt";
+const NO_TERMINAL: &str = "There's no terminal in this workspace to ask";
+const CLOSED: &str = "the terminal closed";
+const SET_WITHIN: Duration = Duration::from_secs(10);
+const ENDED: &str = "this terminal's agent session has ended";
+const PREFIX: &str = "@";
+const PIPED: &str = "piped-output";
+const ASKED_ABOUT: &str = "command-output";
+const GONE: &str = "that command is gone from this terminal";
+const NO_REPLY: &str = "that reply is gone from this terminal";
+const NOTHING: &str = "There's nothing here to point at";
+const TOOL_LINES: u32 = 500;
+
+pub enum Command {
+    Prompt {
+        request: String,
+        text: String,
+        cwd: String,
+        attachment: Option<Attachment>,
+        excerpts: Vec<Excerpt>,
+        settled: oneshot::Sender<Prompted>,
+    },
+    Cancel,
+    CarryOn(u32),
+    StopSubagent(String),
+    Answer {
+        request: String,
+        ask: String,
+        chosen: Option<String>,
+    },
+    AnswerQuestion {
+        request: String,
+        question: String,
+        answer: QuestionAnswer,
+    },
+    SetOption {
+        request: String,
+        id: String,
+        value: ConfigSet,
+    },
+}
+
+fn settings() -> Settings {
+    mozaic_reactor::settings_or(Settings::defaults)
+}
+
+pub fn chosen_provider() -> String {
+    settings().provider
+}
+
+pub fn when_shell_moves() -> WhenShellMoves {
+    settings().when_shell_moves
+}
+
+pub fn inside_containers() -> bool {
+    settings().inside_containers
+}
+
+pub fn quiet_reads() -> bool {
+    settings().quiet_reads
+}
+
+pub fn mozaic_tools() -> bool {
+    settings().mozaic_tools
+}
+
+pub fn carry_on() -> bool {
+    settings().carry_on_a_cut_off_turn
+}
+
+fn tell_when_commands_finish() -> bool {
+    settings().tell_when_commands_finish
+}
+
+pub fn announce_after() -> Duration {
+    Duration::from_secs(u64::from(settings().announce_after))
+}
+
+#[derive(Default)]
+pub enum Phase {
+    #[default]
+    Starting,
+    Ready {
+        steering: bool,
+    },
+    Failed {
+        commands: UnboundedReceiver<Command>,
+    },
+    Ended,
+}
+
+#[derive(Default)]
+pub struct Shared {
+    pub cwd: String,
+    pub phase: Phase,
+    pub running: bool,
+    pub asks: HashMap<String, Vec<String>>,
+    pub questions: HashMap<String, Question>,
+    pub ending: Option<String>,
+    pub gone: Option<oneshot::Sender<()>>,
+    pub runs: Vec<Run>,
+    pub subagents: HashMap<String, String>,
+    pub restart: Option<String>,
+}
+
+struct Stream {
+    commands: UnboundedSender<Command>,
+    waiting: Option<UnboundedReceiver<Command>>,
+    shared: Rc<RefCell<Shared>>,
+}
+
+impl Stream {
+    fn alive(&self) -> bool {
+        !matches!(self.shared.borrow().phase, Phase::Ended)
+    }
+
+    fn send(&self, command: Command) -> Result<(), String> {
+        self.commands
+            .unbounded_send(command)
+            .map_err(|_| ENDED.to_owned())
+    }
+}
+
+struct Watched {
+    claude: String,
+    command: String,
+    cwd: String,
+    block: U64,
+    started: Instant,
+}
+
+fn ended(watched: &Watched, exit_code: Option<i32>, duration_ms: U64, caused_by: Option<&str>) {
+    let finished = CommandFinished {
+        block: watched.block,
+        exit_code,
+        duration_ms,
+    };
+    if let Err(reason) = mozaic_reactor::emit(&watched.claude, &finished, caused_by) {
+        eprintln!("couldn't log a command finishing: {reason}");
+    }
+}
+
+fn unseen(watched: &Watched, caused_by: &str) {
+    let took = u64::try_from(watched.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    ended(watched, None, U64(took), Some(caused_by));
+}
+
+#[derive(Default)]
+pub struct Agent {
+    provider: Option<Provider>,
+    streams: HashMap<String, Stream>,
+    retiring: HashMap<String, oneshot::Receiver<()>>,
+    last_asked: Option<String>,
+    watching: HashMap<String, Watched>,
+    account: Option<Account>,
+}
+
+fn home() -> String {
+    std::env::var("HOME").unwrap_or_default()
+}
+
+fn terminal_cwd(terminal: &str) -> Option<String> {
+    mozaic_reactor::query(terminal, &mozaic_terminal::CurrentSession {})
+        .ok()
+        .flatten()
+        .map(|session| session.cwd)
+}
+
+fn terminal_name(terminal: &str) -> String {
+    terminal_cwd(terminal).map_or_else(|| "terminal".to_owned(), |cwd| folder_name(&cwd, &home()))
+}
+
+fn workspace_of(panel: &str) -> Result<Workspace, String> {
+    holding(mozaic_reactor::query(WORKSPACES, &Workspaces {})?, panel)
+        .ok_or_else(|| NO_TERMINAL.to_owned())
+}
+
+fn attach_to(stream: &str, excerpt: Excerpt, caused_by: &str) -> Result<(), String> {
+    let attached = ExcerptAttached {
+        attached: AttachedExcerpt {
+            key: attached_key(&excerpt),
+            excerpt,
+        },
+    };
+    mozaic_reactor::emit(stream, &attached, Some(caused_by))
+}
+
+impl Agent {
+    fn account(&mut self) -> Account {
+        self.account.get_or_insert_with(Account::start).clone()
+    }
+
+    fn shown(&mut self, selection: &Selection) -> Result<(Option<String>, String), String> {
+        match pointed_at(selection) {
+            Pointed::Here(source) => Ok((source, selection.text.clone())),
+            Pointed::Clicked(source) => Ok((Some(source), String::new())),
+            Pointed::Nothing => Err(NOTHING.to_owned()),
+            Pointed::Command(block) => {
+                let found = mozaic_reactor::query(&selection.panel, &FindBlock { block })?
+                    .ok_or_else(|| GONE.to_owned())?;
+                let source = mozaic_quote::command(&found.command, &found.cwd, found.exit_code);
+                Ok((Some(source), trimmed(&found.pages, found.dropped)?.text))
+            }
+            Pointed::Reply(seq) => {
+                let said = mozaic_reactor::query(&selection.panel, &SaidAt { seq: U64(seq) })?
+                    .ok_or_else(|| NO_REPLY.to_owned())?;
+                let source = reply_source(&self.name("the agent"), &said.prompt);
+                Ok((Some(source), reply_text(&said.texts)))
+            }
+        }
+    }
+
+    fn stored(&mut self, selection: &Selection) -> Result<Excerpt, String> {
+        let (source, text) = self.shown(selection)?;
+        let text = if text.is_empty() {
+            None
+        } else {
+            Some(mozaic_reactor::content::put(EXCERPT, text.as_bytes())?)
+        };
+        Ok(selected(selection, source, text))
+    }
+
+    fn end(&mut self, stream: &str, reason: String) {
+        if let Some(entry) = self.streams.remove(stream) {
+            let (gone, retired) = oneshot::channel();
+            let mut shared = entry.shared.borrow_mut();
+            shared.ending = Some(reason);
+            shared.gone = Some(gone);
+            self.retiring.insert(stream.to_owned(), retired);
+        }
+    }
+
+    fn renew_if_moved(&mut self, stream: &str, cwd: &str) {
+        let moved = self.streams.get(stream).is_some_and(|entry| {
+            let shared = entry.shared.borrow();
+            renews(when_shell_moves(), &shared.cwd, cwd, shared.running)
+        });
+        if moved {
+            self.end(stream, format!("the shell moved to {cwd}"));
+        }
+    }
+
+    fn provider(&mut self) -> Option<Provider> {
+        let wanted = chosen_provider();
+        let other = self
+            .provider
+            .as_ref()
+            .is_some_and(|provider| !wanted.is_empty() && provider.provider != wanted);
+        if self.provider.is_none() || other {
+            let current = mozaic_reactor::query(PROVIDERS, &CurrentProvider {})
+                .ok()
+                .flatten();
+            let offered = mozaic_reactor::query(PROVIDERS, &Providers {}).unwrap_or_default();
+            self.provider = chosen(&wanted, current, offered);
+        }
+        self.provider.clone()
+    }
+
+    fn name(&mut self, otherwise: &str) -> String {
+        if let Some(provider) = self.provider() {
+            return provider.name;
+        }
+        mozaic_reactor::query(PROVIDERS, &ProviderStatuses {})
+            .unwrap_or_default()
+            .into_iter()
+            .next()
+            .map_or_else(|| otherwise.to_owned(), |status| status.name)
+    }
+
+    fn unavailable(&mut self, stream: &str) -> Option<String> {
+        if self.provider().is_some() {
+            return None;
+        }
+        let statuses = mozaic_reactor::query(PROVIDERS, &ProviderStatuses {}).unwrap_or_default();
+        let problem = unavailable(&chosen_provider(), &statuses)?;
+        let wanted = ProviderWanted {
+            strm: stream.to_owned(),
+        };
+        if let Err(reason) = mozaic_reactor::emit(PROVIDERS, &wanted, None) {
+            eprintln!("couldn't ask for a provider again: {reason}");
+        }
+        Some(problem)
+    }
+
+    fn prompting(
+        &mut self,
+        stream: &str,
+        request: String,
+        text: String,
+        cwd: String,
+        attachment: Option<Attachment>,
+        excerpts: Vec<Excerpt>,
+    ) -> Result<(Prompted, oneshot::Receiver<Prompted>), String> {
+        if let Some(problem) = self.unavailable(stream) {
+            return Err(problem);
+        }
+        let attached = mozaic_reactor::query(stream, &AttachedExcerpts {}).unwrap_or_default();
+        let keys: Vec<String> = attached.iter().map(|each| each.key.clone()).collect();
+        let excerpts: Vec<Excerpt> = attached
+            .into_iter()
+            .map(|each| each.excerpt)
+            .chain(excerpts)
+            .collect();
+        self.last_asked = Some(stream.to_owned());
+        let caused_by = request.clone();
+        let sent = self.sending(stream, request, text, cwd, attachment, excerpts)?;
+        if !keys.is_empty() {
+            mozaic_reactor::emit(stream, &AttachmentsSent { keys }, Some(&caused_by))?;
+        }
+        Ok(sent)
+    }
+
+    fn sending(
+        &mut self,
+        stream: &str,
+        request: String,
+        text: String,
+        cwd: String,
+        attachment: Option<Attachment>,
+        excerpts: Vec<Excerpt>,
+    ) -> Result<(Prompted, oneshot::Receiver<Prompted>), String> {
+        self.renew_if_moved(stream, &cwd);
+        let entry = self.ensure(stream, &cwd);
+        let decision = {
+            let mut shared = entry.shared.borrow_mut();
+            let decision = match shared.phase {
+                Phase::Ready { steering } => {
+                    prompted(true, shared.running, steering && attachment.is_none())
+                }
+                _ => Prompted::Queued,
+            };
+            if decision == Prompted::Started {
+                shared.running = true;
+            }
+            decision
+        };
+        let (settled, outcome) = oneshot::channel();
+        entry.send(Command::Prompt {
+            request,
+            text,
+            cwd,
+            attachment,
+            excerpts,
+            settled,
+        })?;
+        Ok((decision, outcome))
+    }
+
+    fn running(&self, stream: &str) -> bool {
+        self.streams
+            .get(stream)
+            .is_some_and(|entry| entry.alive() && entry.shared.borrow().running)
+    }
+
+    fn cwd_of(&mut self, stream: &str) -> Result<String, String> {
+        let cwd = self
+            .streams
+            .get(stream)
+            .filter(|entry| entry.alive())
+            .map(|entry| entry.shared.borrow().cwd.clone())
+            .or_else(|| terminal_cwd(stream));
+        match cwd {
+            Some(cwd) => Ok(cwd),
+            None => Err(format!(
+                "{} isn't ready for {} yet",
+                terminal_name(stream),
+                self.name("the agent")
+            )),
+        }
+    }
+
+    fn changing(
+        &mut self,
+        stream: &str,
+        request: String,
+        change: ChangeAnswer,
+    ) -> Result<(), String> {
+        let ChangeAnswer {
+            question,
+            picked,
+            other,
+        } = change;
+        let waiting = self.existing(stream).ok().and_then(|entry| {
+            let asked = entry.shared.borrow().questions.get(&question).cloned();
+            Some((entry, asked?))
+        });
+        if let Some((entry, asked)) = waiting {
+            let answer = replied(&asked, picked, &other, false)?;
+            return entry.send(Command::AnswerQuestion {
+                request,
+                question,
+                answer,
+            });
+        }
+        let asked = mozaic_reactor::query(
+            stream,
+            &AskedQuestion {
+                question: question.clone(),
+            },
+        )?
+        .ok_or_else(|| format!("`{question}` wasn't asked here"))?;
+        let was = asked
+            .answer
+            .ok_or_else(|| format!("`{question}` isn't waiting for an answer"))?;
+        let QuestionAnswer::Answered(now) = replied(&asked.question, picked, &other, false)? else {
+            return Ok(());
+        };
+        if was == QuestionAnswer::Answered(now.clone()) {
+            return Ok(());
+        }
+        let note = changed_note(&asked.question, &was, &now);
+        let changed = AnswerChanged {
+            turn: turn_of(&question).ok_or_else(|| format!("`{question}` isn't a question"))?,
+            question,
+            answer: now,
+        };
+        let cwd = self.cwd_of(stream)?;
+        self.sending(stream, request.clone(), note, cwd, None, Vec::new())
+            .map(drop)?;
+        mozaic_reactor::emit(stream, &changed, Some(&request))
+    }
+
+    fn ensure(&mut self, stream: &str, cwd: &str) -> &Stream {
+        self.ensure_after(stream, cwd, None)
+    }
+
+    fn ensure_after(&mut self, stream: &str, cwd: &str, restart: Option<String>) -> &Stream {
+        if !self.streams.get(stream).is_some_and(Stream::alive) {
+            let (commands, receiver) = mpsc::unbounded();
+            let shared = Rc::new(RefCell::new(Shared {
+                cwd: cwd.to_owned(),
+                restart,
+                ..Shared::default()
+            }));
+            let wanted = ProviderWanted {
+                strm: stream.to_owned(),
+            };
+            if let Err(reason) = mozaic_reactor::emit(PROVIDERS, &wanted, None) {
+                eprintln!("couldn't ask for a provider: {reason}");
+            }
+            let waiting = match self.provider() {
+                Some(provider) => {
+                    let before = self.retiring.remove(stream);
+                    let account = self.account();
+                    session::start(
+                        stream,
+                        provider,
+                        Rc::clone(&shared),
+                        receiver,
+                        before,
+                        account,
+                    );
+                    None
+                }
+                None => Some(receiver),
+            };
+            self.streams.insert(
+                stream.to_owned(),
+                Stream {
+                    commands,
+                    waiting,
+                    shared,
+                },
+            );
+        }
+        &self.streams[stream]
+    }
+
+    fn resume(&mut self, stream: &str, reason: &str) {
+        let idle = !self.streams.get(stream).is_some_and(Stream::alive)
+            && !self.retiring.contains_key(stream);
+        let open = idle
+            .then(|| {
+                mozaic_reactor::query(stream, &CurrentSession {})
+                    .ok()
+                    .flatten()
+            })
+            .flatten()
+            .filter(|session| session.ended.is_none());
+        if let Some(session) = open {
+            self.ensure_after(stream, &session.cwd, Some(reason.to_owned()));
+        }
+    }
+
+    fn retry(&mut self, stream: &str) -> Result<(), String> {
+        let provider = self
+            .provider()
+            .ok_or_else(|| format!("{} isn't available", self.name("the agent")))?;
+        let account = self.account();
+        let entry = self.streams.get(stream).ok_or_else(|| ENDED.to_owned())?;
+        let failed = std::mem::take(&mut entry.shared.borrow_mut().phase);
+        match failed {
+            Phase::Failed { commands } => {
+                session::start(
+                    stream,
+                    provider,
+                    Rc::clone(&entry.shared),
+                    commands,
+                    None,
+                    account,
+                );
+            }
+            other => entry.shared.borrow_mut().phase = other,
+        }
+        Ok(())
+    }
+
+    fn carrying_on(&mut self, stream: &str, turn: u32) -> Result<(), String> {
+        let now = U64(crate::account::now());
+        mozaic_reactor::query(stream, &CarryingOn { now })?
+            .filter(|offer| offer.turn == turn)
+            .ok_or_else(|| "that turn isn't waiting to be carried on".to_owned())?;
+        if self.existing(stream).is_err() {
+            let cwd = self.cwd_of(stream)?;
+            self.ensure(stream, &cwd);
+        }
+        self.retry(stream)?;
+        self.existing(stream)?.send(Command::CarryOn(turn))
+    }
+
+    fn starting_fresh(&mut self, stream: &str, turn: u32, caused_by: &str) -> Result<(), String> {
+        let failed = self
+            .streams
+            .get(stream)
+            .is_some_and(|entry| matches!(entry.shared.borrow().phase, Phase::Failed { .. }));
+        if failed {
+            let ended = SessionEnded {
+                reason: "you started a new conversation".to_owned(),
+            };
+            mozaic_reactor::emit(stream, &ended, Some(caused_by))?;
+        }
+        mozaic_reactor::emit(stream, &CarryOnDismissed { turn }, Some(caused_by))?;
+        if failed {
+            self.retry(stream)?;
+        }
+        Ok(())
+    }
+
+    fn target(&mut self, panel: &str) -> Result<(String, String), String> {
+        let workspace = workspace_of(panel)?;
+        let links = mozaic_reactor::query(WORKSPACES, &Links {}).unwrap_or_default();
+        let terminal = asked_terminal(panel, &workspace, &links, self.last_asked.as_deref())
+            .ok_or_else(|| NO_TERMINAL.to_owned())?;
+        let cwd = terminal_cwd(&terminal).ok_or_else(|| {
+            format!(
+                "{} isn't ready for {} yet",
+                terminal_name(&terminal),
+                self.name("the agent")
+            )
+        })?;
+        Ok((terminal, cwd))
+    }
+
+    fn tell<R: Request<Reply = WitResult<String, String>>>(
+        &mut self,
+        request: String,
+        selection: &Selection,
+        text: String,
+    ) -> Result<Answer<R::Reply>, String> {
+        let (terminal, cwd) = self.target(&selection.panel)?;
+        let excerpts = match pointed_at(selection) {
+            Pointed::Nothing => Vec::new(),
+            _ => vec![self.stored(selection)?],
+        };
+        let running = self.running(&terminal);
+        let (decision, outcome) = self.prompting(
+            &terminal,
+            request.clone(),
+            text,
+            cwd.clone(),
+            None,
+            excerpts,
+        )?;
+        let folder = folder_name(&cwd, &home());
+        let name = self.name("The agent");
+        if !running || decision == Prompted::Started {
+            return Ok(Answer::Now(WitResult::Ok {
+                value: told(Prompted::Started, &folder, &name),
+            }));
+        }
+        mozaic_reactor::spawn(async move {
+            let said = outcome
+                .await
+                .map(|outcome| told(outcome, &folder, &name))
+                .map_err(|_| ENDED.to_owned());
+            if let Err(reason) = mozaic_reactor::reply::<R>(&request, &WitResult::from(said)) {
+                eprintln!("couldn't answer {request}: {reason}");
+            }
+        });
+        Ok(Answer::Later(SET_WITHIN))
+    }
+
+    fn add(&mut self, request: &str, selection: &Selection) -> Result<String, String> {
+        let (terminal, cwd) = self.target(&selection.panel)?;
+        let excerpt = self.stored(selection)?;
+        let label = excerpt_label(&excerpt);
+        attach_to(&terminal, excerpt, request)?;
+        Ok(format!(
+            "Added {label} to {}'s prompt",
+            folder_name(&cwd, &home())
+        ))
+    }
+
+    fn target_item(&self, panel: &str) -> Result<Item, String> {
+        let workspace = workspace_of(panel)?;
+        let links = mozaic_reactor::query(WORKSPACES, &Links {}).unwrap_or_default();
+        let chosen = asked_terminal(panel, &workspace, &links, self.last_asked.as_deref())
+            .ok_or_else(|| NO_TERMINAL.to_owned())?;
+        let menu = workspace
+            .panels
+            .iter()
+            .filter(|each| each.kind == TERMINAL)
+            .map(|each| Entry {
+                label: terminal_name(&each.panel),
+                description: None,
+                current: each.panel == chosen,
+                does: Does::Request(Sent {
+                    request: "link-terminal".to_owned(),
+                    payload: json!({ "panel": panel, "terminal": each.panel }).to_string(),
+                }),
+            })
+            .collect();
+        Ok(Item {
+            text: format!("Claude in {}", terminal_name(&chosen)),
+            detail: None,
+            tone: None,
+            menu,
+            more: None,
+            placing: None,
+        })
+    }
+
+    fn existing(&self, stream: &str) -> Result<&Stream, String> {
+        self.streams
+            .get(stream)
+            .filter(|entry| entry.alive())
+            .ok_or_else(|| "there's no agent session in this terminal".to_owned())
+    }
+
+    fn unwatch(&mut self, terminal: &str, caused_by: &str) {
+        if let Some(gone) = self.watching.remove(terminal) {
+            unseen(&gone, caused_by);
+        }
+    }
+
+    fn rewatch(&mut self, claude: &str) {
+        let running = mozaic_reactor::query(claude, &CommandsRunning {}).unwrap_or_default();
+        for command in running {
+            let found = mozaic_reactor::query(
+                &command.terminal,
+                &FindBlock {
+                    block: command.block,
+                },
+            )
+            .ok()
+            .flatten();
+            let watched = Watched {
+                claude: claude.to_owned(),
+                command: command.command,
+                cwd: found
+                    .as_ref()
+                    .map(|block| block.cwd.clone())
+                    .unwrap_or_default(),
+                block: command.block,
+                started: Instant::now(),
+            };
+            match found {
+                Some(block) if !block.finished => {
+                    self.watching.insert(command.terminal, watched);
+                }
+                Some(block) => ended(&watched, block.exit_code, block.duration_ms, None),
+                None => ended(&watched, None, U64(0), None),
+            }
+        }
+    }
+
+    fn running_subagent(&self, strm: &str) -> Option<(&Stream, String)> {
+        self.streams
+            .values()
+            .filter(|entry| entry.alive())
+            .find_map(|entry| {
+                let session_id = entry.shared.borrow().subagents.get(strm).cloned()?;
+                Some((entry, session_id))
+            })
+    }
+}
+
+fn quick_question() -> String {
+    settings().quick_question
+}
+
+fn trimmed(
+    pages: &[ContentRef],
+    dropped: u32,
+) -> Result<mozaic_terminal::excerpt::Excerpt, String> {
+    let mut lines = Vec::new();
+    for page in pages {
+        let bytes = mozaic_reactor::content::read(page)?;
+        lines.extend(page_lines(&bytes).map_err(|error| error.to_string())?);
+    }
+    Ok(excerpt(&lines, dropped))
+}
+
+fn attached(
+    kind: &str,
+    command: String,
+    exit_code: Option<i32>,
+    dropped: u32,
+    pages: &[ContentRef],
+) -> Result<Attachment, String> {
+    let excerpt = trimmed(pages, dropped)?;
+    let output = mozaic_reactor::content::put(kind, excerpt.text.as_bytes())?;
+    Ok(Attachment {
+        command,
+        exit_code,
+        lines: excerpt.lines,
+        cut: excerpt.cut,
+        output,
+    })
+}
+
+impl Reactor for Agent {
+    fn provider_ready(&mut self, event: Event<ProviderReady>) -> Result<(), String> {
+        let provider = event.payload.provider;
+        let wanted = chosen_provider();
+        if !wanted.is_empty() && provider.provider != wanted {
+            return Ok(());
+        }
+        self.provider = Some(provider.clone());
+        let account = self.account();
+        for (stream, entry) in &mut self.streams {
+            if let Some(commands) = entry.waiting.take() {
+                let before = self.retiring.remove(stream);
+                session::start(
+                    stream,
+                    provider.clone(),
+                    Rc::clone(&entry.shared),
+                    commands,
+                    before,
+                    account.clone(),
+                );
+                continue;
+            }
+            if !provider.fallback {
+                continue;
+            }
+            let failed = std::mem::take(&mut entry.shared.borrow_mut().phase);
+            match failed {
+                Phase::Failed { commands } => {
+                    session::start(
+                        stream,
+                        provider.clone(),
+                        Rc::clone(&entry.shared),
+                        commands,
+                        None,
+                        account.clone(),
+                    );
+                }
+                other => entry.shared.borrow_mut().phase = other,
+            }
+        }
+        Ok(())
+    }
+
+    fn input_wanted(&mut self, event: Event<InputWanted>) -> Result<(), String> {
+        let InputWanted { prefix, cwd } = event.payload;
+        if prefix == PREFIX {
+            self.renew_if_moved(&event.stream, &cwd);
+            self.ensure(&event.stream, &cwd);
+        }
+        Ok(())
+    }
+
+    fn input_sent(&mut self, event: Event<InputSent>) -> Result<(), String> {
+        let InputSent { prefix, text, cwd } = event.payload;
+        if prefix != PREFIX {
+            return Ok(());
+        }
+        self.prompting(&event.stream, event.id, text, cwd, None, Vec::new())
+            .map(drop)
+    }
+
+    fn output_piped(&mut self, event: Event<OutputPiped>) -> Result<(), String> {
+        let OutputPiped {
+            prefix,
+            text,
+            command,
+            cwd,
+            exit_code,
+            dropped,
+            pages,
+        } = event.payload;
+        if prefix != PREFIX {
+            return Ok(());
+        }
+        let attachment = attached(PIPED, command, exit_code, dropped, &pages)?;
+        self.prompting(
+            &event.stream,
+            event.id,
+            text,
+            cwd,
+            Some(attachment),
+            Vec::new(),
+        )
+        .map(drop)
+    }
+
+    fn block_started(&mut self, event: Event<BlockStarted>) -> Result<(), String> {
+        self.unwatch(&event.stream, &event.id);
+        let BlockStarted { command, cwd, .. } = event.payload;
+        let now = Instant::now();
+        let claimed = self.streams.iter().find_map(|(claude, entry)| {
+            let mut shared = entry.shared.borrow_mut();
+            claimed(&mut shared.runs, &event.stream, &command, now)
+                .map(|run| (claude.clone(), run.turn))
+        });
+        let Some((claude, turn)) = claimed else {
+            return Ok(());
+        };
+        let block = U64(event.seq);
+        if let Some(turn) = turn {
+            let started = CommandStarted {
+                turn,
+                terminal: event.stream.clone(),
+                block,
+                command: command.clone(),
+            };
+            if let Err(reason) = mozaic_reactor::emit(&claude, &started, Some(&event.id)) {
+                eprintln!("couldn't log a command starting: {reason}");
+            }
+        }
+        let watched = Watched {
+            claude,
+            command,
+            cwd,
+            block,
+            started: now,
+        };
+        self.watching.insert(event.stream, watched);
+        Ok(())
+    }
+
+    fn block_finished(&mut self, event: Event<BlockFinished>) -> Result<(), String> {
+        let Some(watched) = self.watching.remove(&event.stream) else {
+            return Ok(());
+        };
+        ended(
+            &watched,
+            event.payload.exit_code,
+            event.payload.duration_ms,
+            Some(&event.id),
+        );
+        if !tell_when_commands_finish() {
+            return Ok(());
+        }
+        let Some(cwd) = self
+            .streams
+            .get(&watched.claude)
+            .filter(|entry| entry.alive())
+            .map(|entry| entry.shared.borrow().cwd.clone())
+        else {
+            return Ok(());
+        };
+        let BlockFinished {
+            exit_code,
+            duration_ms,
+            ..
+        } = event.payload;
+        let note = mozaic_quote::finished(
+            &watched.command,
+            &folder_name(&watched.cwd, &home()),
+            exit_code,
+            Duration::from_millis(duration_ms.0),
+        );
+        self.sending(&watched.claude, event.id, note, cwd, None, Vec::new())
+            .map(drop)
+    }
+
+    fn terminal_session_started(
+        &mut self,
+        event: Event<mozaic_terminal::SessionStarted>,
+    ) -> Result<(), String> {
+        self.unwatch(&event.stream, &event.id);
+        if event.payload.reason == SessionReason::Cleared {
+            self.end(&event.stream, CLEARED.to_owned());
+        }
+        Ok(())
+    }
+
+    fn terminal_session_ended(
+        &mut self,
+        event: Event<mozaic_terminal::SessionEnded>,
+    ) -> Result<(), String> {
+        self.unwatch(&event.stream, &event.id);
+        self.end(&event.stream, CLOSED.to_owned());
+        Ok(())
+    }
+
+    fn agent_wanted(
+        &mut self,
+        event: Event<AgentWanted>,
+    ) -> Result<Answer<AgentWantedReply>, String> {
+        self.renew_if_moved(&event.stream, &event.payload.cwd);
+        self.ensure(&event.stream, &event.payload.cwd);
+        Ok(Answer::Now(AgentWantedReply::Ok { value: () }))
+    }
+
+    fn resume_wanted(
+        &mut self,
+        event: Event<ResumeWanted>,
+    ) -> Result<Answer<ResumeWantedReply>, String> {
+        self.resume(&event.stream, STARTED);
+        Ok(Answer::Now(ResumeWantedReply::Ok { value: () }))
+    }
+
+    fn session_options(
+        &mut self,
+        _event: Event<SessionOptions>,
+    ) -> Result<Answer<SessionOptionsReply>, String> {
+        let workspaces = mozaic_reactor::query(WORKSPACES, &mozaic_workspace::Workspaces {})?;
+        let options = workspaces
+            .iter()
+            .flat_map(|workspace| &workspace.panels)
+            .filter(|panel| panel.kind == TERMINAL)
+            .filter_map(|panel| mozaic_reactor::query(&panel.panel, &CurrentSession {}).ok()?)
+            .flat_map(|session| session.options);
+        Ok(Answer::Now(SessionOptionsReply::Ok {
+            value: offered_options(options),
+        }))
+    }
+
+    fn provider_choices(
+        &mut self,
+        _event: Event<ProviderChoices>,
+    ) -> Result<Answer<ProviderChoicesReply>, String> {
+        let current = mozaic_reactor::query(PROVIDERS, &CurrentProvider {})?;
+        let offered = mozaic_reactor::query(PROVIDERS, &Providers {})?;
+        let statuses = mozaic_reactor::query(PROVIDERS, &ProviderStatuses {})?;
+        Ok(Answer::Now(ProviderChoicesReply::Ok {
+            value: provider_choices(current.as_ref(), &offered, &statuses),
+        }))
+    }
+
+    fn recent_prompts(
+        &mut self,
+        event: Event<RecentPrompts>,
+    ) -> Result<Answer<RecentPromptsReply>, String> {
+        let stream = &event.stream;
+        let prompts = mozaic_reactor::query(stream, &Prompts {})?;
+        let cwd = mozaic_reactor::query(stream, &mozaic_terminal::CurrentSession {})?
+            .map(|session| session.cwd);
+        let entries = cwd.map_or_else(Vec::new, |cwd| {
+            again(prompts.iter().map(String::as_str), &cwd)
+        });
+        Ok(Answer::Now(RecentPromptsReply::Ok { value: entries }))
+    }
+
+    fn command_menu(
+        &mut self,
+        event: Event<CommandMenu>,
+    ) -> Result<Answer<CommandMenuReply>, String> {
+        let ask = Sent {
+            request: "ask-about-command".to_owned(),
+            payload: serde_json::json!({ "command": event.payload.id }).to_string(),
+        };
+        let entry = Entry {
+            label: format!("Ask {}: {}", self.name("the agent"), quick_question()),
+            description: None,
+            current: false,
+            does: Does::Request(ask),
+        };
+        Ok(Answer::Now(CommandMenuReply::Ok { value: vec![entry] }))
+    }
+
+    fn ask_about_command(
+        &mut self,
+        event: Event<AskAboutCommand>,
+    ) -> Result<Answer<AskAboutCommandReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let asked = payload
+            .command
+            .parse()
+            .map_err(|_| format!("`{}` isn't a command id", payload.command))
+            .and_then(|block| mozaic_reactor::query(&stream, &FindBlock { block: U64(block) }))
+            .and_then(|found| found.ok_or_else(|| GONE.to_owned()))
+            .and_then(|block| {
+                let attachment = attached(
+                    ASKED_ABOUT,
+                    block.command,
+                    block.exit_code,
+                    block.dropped,
+                    &block.pages,
+                )?;
+                self.prompting(
+                    &stream,
+                    id,
+                    quick_question(),
+                    block.cwd,
+                    Some(attachment),
+                    Vec::new(),
+                )
+            })
+            .map(|(decision, _)| decision);
+        Ok(Answer::Now(match asked {
+            Ok(value) => AskAboutCommandReply::Ok { value },
+            Err(value) => AskAboutCommandReply::Err { value },
+        }))
+    }
+
+    fn prompt(&mut self, event: Event<Prompt>) -> Result<Answer<PromptReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let decided = self
+            .prompting(
+                &stream,
+                id,
+                payload.text,
+                payload.cwd,
+                payload.attachment,
+                payload.excerpts,
+            )
+            .map(|(decision, _)| decision);
+        Ok(Answer::Now(WitResult::from(decided)))
+    }
+
+    fn cancel(&mut self, event: Event<Cancel>) -> Result<Answer<CancelReply>, String> {
+        let reply = match (
+            self.existing(&event.stream),
+            self.running_subagent(&event.stream),
+        ) {
+            (Err(_), Some((entry, session_id))) => entry.send(Command::StopSubagent(session_id)),
+            (existing, _) => existing.and_then(|entry| entry.send(Command::Cancel)),
+        };
+        Ok(Answer::Now(match reply {
+            Ok(()) => CancelReply::Ok { value: () },
+            Err(value) => CancelReply::Err { value },
+        }))
+    }
+
+    fn carry_on_now(
+        &mut self,
+        event: Event<CarryOnNow>,
+    ) -> Result<Answer<CarryOnNowReply>, String> {
+        let reply = self.carrying_on(&event.stream, event.payload.turn);
+        Ok(Answer::Now(WitResult::from(reply)))
+    }
+
+    fn cancel_carry_on(
+        &mut self,
+        event: Event<CancelCarryOn>,
+    ) -> Result<Answer<CancelCarryOnReply>, String> {
+        let cancelled = CarryOnCancelled {
+            turn: event.payload.turn,
+        };
+        let reply = mozaic_reactor::emit(&event.stream, &cancelled, Some(&event.id));
+        Ok(Answer::Now(WitResult::from(reply)))
+    }
+
+    fn start_fresh(&mut self, event: Event<StartFresh>) -> Result<Answer<StartFreshReply>, String> {
+        let reply = self.starting_fresh(&event.stream, event.payload.turn, &event.id);
+        Ok(Answer::Now(WitResult::from(reply)))
+    }
+
+    fn tool_text(&mut self, event: Event<ToolText>) -> Result<Answer<ToolTextReply>, String> {
+        let ToolText { text, part } = event.payload;
+        let read = mozaic_reactor::content::read(&text)
+            .map_err(|_| "This was cleared from storage.".to_owned())
+            .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|error| error.to_string()));
+        Ok(Answer::Now(match read {
+            Ok(stored) => ToolTextReply::Ok {
+                value: tool_text(&stored, part),
+            },
+            Err(value) => ToolTextReply::Err { value },
+        }))
+    }
+
+    fn subagent_text(
+        &mut self,
+        event: Event<SubagentText>,
+    ) -> Result<Answer<SubagentTextReply>, String> {
+        let SubagentText { strm, part } = event.payload;
+        let said = match part {
+            SubagentPart::Tools => None,
+            SubagentPart::Prompt | SubagentPart::Reply => {
+                mozaic_reactor::query(&strm, &LatestSaid {})?
+            }
+        };
+        let tools = match part {
+            SubagentPart::Tools => mozaic_reactor::query(&strm, &ToolLines { count: TOOL_LINES })?,
+            SubagentPart::Prompt | SubagentPart::Reply => Vec::new(),
+        };
+        Ok(Answer::Now(SubagentTextReply::Ok {
+            value: subagent_said(said.as_ref(), &tools, part),
+        }))
+    }
+
+    fn attach(&mut self, event: Event<Attach>) -> Result<Answer<AttachReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let attached = self
+            .stored(&payload.selection)
+            .and_then(|excerpt| attach_to(&stream, excerpt, &id));
+        Ok(Answer::Now(WitResult::from(attached)))
+    }
+
+    fn detach(&mut self, event: Event<Detach>) -> Result<Answer<DetachReply>, String> {
+        let detached = ExcerptDetached {
+            key: event.payload.key,
+        };
+        let sent = mozaic_reactor::emit(&event.stream, &detached, Some(&event.id));
+        Ok(Answer::Now(WitResult::from(sent)))
+    }
+
+    fn note_opened(&mut self, event: Event<NoteOpened>) -> Result<Answer<NoteOpenedReply>, String> {
+        let opened = PanelOpened {
+            panel: event.payload.panel,
+        };
+        let sent = mozaic_reactor::emit(&event.stream, &opened, Some(&event.id));
+        Ok(Answer::Now(WitResult::from(sent)))
+    }
+
+    fn clear_opened(
+        &mut self,
+        event: Event<ClearOpened>,
+    ) -> Result<Answer<ClearOpenedReply>, String> {
+        let seen = OpenedSeen {
+            panels: event.payload.panels,
+        };
+        let sent = mozaic_reactor::emit(&event.stream, &seen, Some(&event.id));
+        Ok(Answer::Now(WitResult::from(sent)))
+    }
+
+    fn tell_claude(&mut self, event: Event<TellClaude>) -> Result<Answer<TellClaudeReply>, String> {
+        let told = self.tell::<TellClaude>(event.id, &event.payload.selection, event.payload.text);
+        Ok(told.unwrap_or_else(|value| Answer::Now(WitResult::Err { value })))
+    }
+
+    fn ask_about(&mut self, event: Event<AskAbout>) -> Result<Answer<AskAboutReply>, String> {
+        let asked = self.tell::<AskAbout>(event.id, &event.payload.selection, quick_question());
+        Ok(asked.unwrap_or_else(|value| Answer::Now(WitResult::Err { value })))
+    }
+
+    fn add_to_prompt(
+        &mut self,
+        event: Event<AddToPrompt>,
+    ) -> Result<Answer<AddToPromptReply>, String> {
+        let added = self.add(&event.id, &event.payload.selection);
+        Ok(Answer::Now(WitResult::from(added)))
+    }
+
+    fn copy_as_context(
+        &mut self,
+        event: Event<CopyAsContext>,
+    ) -> Result<Answer<CopyAsContextReply>, String> {
+        let selection = &event.payload.selection;
+        let copy = match pointed_at(selection) {
+            Pointed::Clicked(source) => Ok(looking_at(&source)),
+            _ => self
+                .shown(selection)
+                .map(|(source, text)| copied(&selected(selection, source, None), &text)),
+        };
+        Ok(Answer::Now(WitResult::from(copy)))
+    }
+
+    fn claude_target(
+        &mut self,
+        event: Event<ClaudeTarget>,
+    ) -> Result<Answer<ClaudeTargetReply>, String> {
+        Ok(Answer::Now(WitResult::from(
+            self.target_item(&event.payload.panel),
+        )))
+    }
+
+    fn link_terminal(
+        &mut self,
+        event: Event<LinkTerminal>,
+    ) -> Result<Answer<LinkTerminalReply>, String> {
+        let Event { id, payload, .. } = event;
+        mozaic_reactor::spawn(async move {
+            let linked = LinkPanel {
+                panel: payload.panel,
+                terminal: payload.terminal,
+            };
+            let done = match mozaic_reactor::request(WORKSPACES, &linked).await {
+                Ok(reply) => reply,
+                Err(reason) => WitResult::Err { value: reason },
+            };
+            if let Err(reason) = mozaic_reactor::reply::<LinkTerminal>(&id, &done) {
+                eprintln!("couldn't answer {id}: {reason}");
+            }
+        });
+        Ok(Answer::Later(SET_WITHIN))
+    }
+
+    fn set_option(&mut self, event: Event<SetOption>) -> Result<Answer<SetOptionReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let sent = self.existing(&stream).and_then(|entry| {
+            entry.send(Command::SetOption {
+                request: id,
+                id: payload.id,
+                value: payload.value,
+            })
+        });
+        Ok(match sent {
+            Ok(()) => Answer::Later(SET_WITHIN),
+            Err(value) => Answer::Now(SetOptionReply::Err { value }),
+        })
+    }
+
+    fn answer_ask(&mut self, event: Event<AnswerAsk>) -> Result<Answer<AnswerAskReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let reply = self.existing(&stream).and_then(|entry| {
+            let known = {
+                let shared = entry.shared.borrow();
+                shared.asks.get(&payload.ask).map(|options| {
+                    payload
+                        .chosen
+                        .as_ref()
+                        .is_none_or(|chosen| options.contains(chosen))
+                })
+            };
+            match known {
+                None => Err(format!("`{}` isn't waiting for an answer", payload.ask)),
+                Some(false) => Err(format!(
+                    "`{}` has no option `{}`",
+                    payload.ask,
+                    payload.chosen.unwrap_or_default()
+                )),
+                Some(true) => entry.send(Command::Answer {
+                    request: id,
+                    ask: payload.ask,
+                    chosen: payload.chosen,
+                }),
+            }
+        });
+        Ok(Answer::Now(match reply {
+            Ok(()) => AnswerAskReply::Ok { value: () },
+            Err(value) => AnswerAskReply::Err { value },
+        }))
+    }
+
+    fn answer_question(
+        &mut self,
+        event: Event<AnswerQuestion>,
+    ) -> Result<Answer<AnswerQuestionReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let reply = self.existing(&stream).and_then(|entry| {
+            let question = entry
+                .shared
+                .borrow()
+                .questions
+                .get(&payload.question)
+                .cloned()
+                .ok_or_else(|| format!("`{}` isn't waiting for an answer", payload.question))?;
+            let answer = replied(&question, payload.picked, &payload.other, payload.skip)?;
+            entry.send(Command::AnswerQuestion {
+                request: id,
+                question: payload.question,
+                answer,
+            })
+        });
+        Ok(Answer::Now(WitResult::from(reply)))
+    }
+
+    fn change_answer(
+        &mut self,
+        event: Event<ChangeAnswer>,
+    ) -> Result<Answer<ChangeAnswerReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        Ok(Answer::Now(WitResult::from(
+            self.changing(&stream, id, payload),
+        )))
+    }
+}
+
+impl Restarted for Agent {
+    fn restarted(&mut self, reason: &str) -> Result<(), String> {
+        self.account();
+        let Ok(workspaces) = mozaic_reactor::query(WORKSPACES, &mozaic_workspace::Workspaces {})
+        else {
+            return Ok(());
+        };
+        let terminals: Vec<String> = workspaces
+            .into_iter()
+            .flat_map(|workspace| workspace.panels)
+            .filter(|panel| panel.kind == TERMINAL)
+            .map(|panel| panel.panel)
+            .collect();
+        for terminal in terminals {
+            self.resume(&terminal, reason);
+            self.rewatch(&terminal);
+        }
+        Ok(())
+    }
+}

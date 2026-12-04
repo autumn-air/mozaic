@@ -1,0 +1,48 @@
+<!doctype html>
+<html data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src ws://127.0.0.1:*; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="titlebar">
+      <span class="title">Mozaic</span>
+      <span class="chip" id="cwd">~</span>
+      <span class="chip info" id="running" hidden></span>
+      <span class="grow"></span>
+      <span class="hint" id="size"></span>
+      <button class="btn ghost sm" id="settings" title="Settings">⚙︎</button>
+      <button class="btn ghost sm" id="theme"></button>
+      <div id="settings-panel" class="settings-panel" hidden>
+        <label>Keep the latest <input id="keep-open" type="number" min="0" max="99" step="1" /> blocks open</label>
+        <p class="hint">Older blocks collapse to their headers. 0 keeps everything open. Blocks you open or close yourself stay that way.</p>
+        <label class="setting-row">Tool calls
+          <select id="tool-mode">
+            <option value="explain">Explain</option>
+            <option value="raw">Raw</option>
+          </select>
+        </label>
+        <p class="hint">Explain shows a plain sentence for each tool call. Raw shows the command or title. Either way, open a tool call to see its full input and output.</p>
+      </div>
+    </header>
+    <div class="workspace">
+      <main id="stream">
+        <div id="content">
+          <div id="blocks"></div>
+          <div id="live"><canvas id="screen"></canvas></div>
+        </div>
+      </main>
+      <aside id="doc" hidden>
+        <header class="doc-header">
+          <span class="doc-title" id="doc-title"></span>
+          <span class="doc-path" id="doc-path"></span>
+          <span class="grow"></span>
+          <button id="doc-close" aria-label="Close document">✕</button>
+        </header>
+        <article id="doc-body" class="markdown"></article>
+      </aside>
+    </div>
+    <script src="dist/renderer.js"></script>
+  </body>
+</html>

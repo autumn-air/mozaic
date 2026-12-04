@@ -1,0 +1,423 @@
+use crate::mozaic_catalog::{
+    AboutReply, Checkout, CheckoutNoted, Extension, ExtensionsLoaded, Fold, InstalledReply,
+    Offered, Preview, PreviewNoted, Progress, ProgressDropped, ProgressNoted, SectionReply, Shown,
+    Source, Template, TemplatesFound, Upcasters, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+};
+use mozaic_ui::Here;
+use mozaic_wit_json::Event;
+use serde::{Deserialize, Serialize};
+
+use crate::page;
+
+const DEVTOOLS: &str = "mozaic:devtools";
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Catalog {
+    extensions: Vec<Extension>,
+    shown: Option<String>,
+    #[serde(default)]
+    progress: Vec<Progress>,
+    #[serde(default)]
+    templates: Vec<Template>,
+    #[serde(default)]
+    preview: Option<Preview>,
+    #[serde(default)]
+    checkout: Option<Checkout>,
+}
+
+impl Fold for Catalog {
+    fn extensions_loaded(&mut self, event: Event<ExtensionsLoaded>) -> Result<(), String> {
+        self.extensions = event.payload.extensions;
+        Ok(())
+    }
+
+    fn shown(&mut self, event: Event<Shown>) -> Result<(), String> {
+        self.shown = event.payload.pkg;
+        Ok(())
+    }
+
+    fn progress_noted(&mut self, event: Event<ProgressNoted>) -> Result<(), String> {
+        let progress = event.payload.progress;
+        self.progress.retain(|each| each.folder != progress.folder);
+        self.progress.push(progress);
+        Ok(())
+    }
+
+    fn progress_dropped(&mut self, event: Event<ProgressDropped>) -> Result<(), String> {
+        let folder = event.payload.folder;
+        self.progress.retain(|each| each.folder != folder);
+        Ok(())
+    }
+
+    fn preview_noted(&mut self, event: Event<PreviewNoted>) -> Result<(), String> {
+        self.preview = Some(event.payload.preview);
+        Ok(())
+    }
+
+    fn checkout_noted(&mut self, event: Event<CheckoutNoted>) -> Result<(), String> {
+        self.checkout = event.payload.checkout;
+        Ok(())
+    }
+
+    fn templates_found(&mut self, event: Event<TemplatesFound>) -> Result<(), String> {
+        self.templates = event.payload.templates;
+        Ok(())
+    }
+
+    fn installed(&self) -> InstalledReply {
+        self.extensions.clone()
+    }
+
+    fn about(&self, name: String) -> AboutReply {
+        let wanted = name.trim();
+        self.extensions
+            .iter()
+            .find(|extension| {
+                extension.pkg == wanted || extension.pkg.rsplit(':').next() == Some(wanted)
+            })
+            .cloned()
+    }
+
+    fn section(&self, here: Here) -> SectionReply {
+        let customizable = self
+            .extensions
+            .iter()
+            .any(|extension| extension.pkg == DEVTOOLS);
+        let known = page::Known {
+            extensions: &self.extensions,
+            progress: &self.progress,
+            templates: &self.templates,
+            preview: self.preview.as_ref(),
+            checkout: self.checkout.as_ref(),
+            customizable,
+        };
+        let shown = page::shown(self.shown.as_deref(), &self.extensions, customizable);
+        page::section(&known, shown, here.chosen.as_deref())
+    }
+}
+
+impl Upcasters for Catalog {
+    fn extensions_loaded_0_1_0(old: v0_1_0::ExtensionsLoaded) -> v0_2_0::ExtensionsLoaded {
+        v0_2_0::ExtensionsLoaded {
+            extensions: old
+                .extensions
+                .into_iter()
+                .map(|old| v0_2_0::Extension {
+                    id: old.id,
+                    pkg: old.pkg,
+                    version: old.version,
+                    description: None,
+                    source: v0_2_0::Source::Shipped,
+                    replaces_shipped: false,
+                    folder: String::new(),
+                    reactor: false,
+                    facts: Vec::new(),
+                    requests: Vec::new(),
+                    queries: Vec::new(),
+                    hears: Vec::new(),
+                    settings: old.settings,
+                    apps: old.apps,
+                    scratches: Vec::new(),
+                    tools: Vec::new(),
+                })
+                .collect(),
+        }
+    }
+
+    fn extensions_loaded_0_2_0(old: v0_2_0::ExtensionsLoaded) -> v0_3_0::ExtensionsLoaded {
+        v0_3_0::ExtensionsLoaded {
+            extensions: old
+                .extensions
+                .into_iter()
+                .map(|old| v0_3_0::Extension {
+                    id: old.id,
+                    pkg: old.pkg,
+                    version: old.version,
+                    description: old.description,
+                    source: match old.source {
+                        v0_2_0::Source::Shipped => v0_3_0::Source::Shipped,
+                        v0_2_0::Source::Yours => v0_3_0::Source::Yours,
+                        v0_2_0::Source::Linked => v0_3_0::Source::Linked,
+                    },
+                    replaces_shipped: old.replaces_shipped,
+                    folder: old.folder,
+                    reactor: old.reactor,
+                    facts: old.facts.into_iter().map(offered).collect(),
+                    requests: old.requests.into_iter().map(offered).collect(),
+                    queries: old.queries.into_iter().map(offered).collect(),
+                    hears: old.hears,
+                    settings: old.settings,
+                    apps: old.apps,
+                    scratches: Vec::new(),
+                    tools: old.tools,
+                })
+                .collect(),
+        }
+    }
+
+    fn extensions_loaded_0_3_0(old: v0_3_0::ExtensionsLoaded) -> v0_4_0::ExtensionsLoaded {
+        v0_4_0::ExtensionsLoaded {
+            extensions: old
+                .extensions
+                .into_iter()
+                .map(|old| v0_4_0::Extension {
+                    id: old.id,
+                    pkg: old.pkg,
+                    version: old.version,
+                    description: old.description,
+                    source: match old.source {
+                        v0_3_0::Source::Shipped => v0_4_0::Source::Shipped,
+                        v0_3_0::Source::Yours => v0_4_0::Source::Yours,
+                        v0_3_0::Source::Linked => v0_4_0::Source::Linked,
+                    },
+                    replaces_shipped: old.replaces_shipped,
+                    folder: old.folder,
+                    reactor: old.reactor,
+                    facts: old.facts.into_iter().map(offered_0_4_0).collect(),
+                    requests: old.requests.into_iter().map(offered_0_4_0).collect(),
+                    queries: old.queries.into_iter().map(offered_0_4_0).collect(),
+                    hears: old.hears,
+                    settings: old.settings,
+                    apps: old.apps,
+                    scratches: old.scratches,
+                    tools: old.tools,
+                    uses: Vec::new(),
+                })
+                .collect(),
+        }
+    }
+
+    fn extensions_loaded_0_4_0(old: v0_4_0::ExtensionsLoaded) -> v0_5_0::ExtensionsLoaded {
+        v0_5_0::ExtensionsLoaded {
+            extensions: old
+                .extensions
+                .into_iter()
+                .map(|old| v0_5_0::Extension {
+                    pkg: old.pkg,
+                    version: old.version,
+                    description: old.description,
+                    source: match old.source {
+                        v0_4_0::Source::Shipped => v0_5_0::Source::Shipped,
+                        v0_4_0::Source::Yours => v0_5_0::Source::Yours,
+                        v0_4_0::Source::Linked => v0_5_0::Source::Linked,
+                    },
+                    replaces_shipped: old.replaces_shipped,
+                    folder: old.folder,
+                    reactor: old.reactor,
+                    facts: old.facts.into_iter().map(offered_0_5_0).collect(),
+                    requests: old.requests.into_iter().map(offered_0_5_0).collect(),
+                    queries: old.queries.into_iter().map(offered_0_5_0).collect(),
+                    hears: old.hears,
+                    settings: old.settings,
+                    apps: old.apps,
+                    scratches: old.scratches,
+                    tools: old.tools,
+                    uses: old
+                        .uses
+                        .into_iter()
+                        .map(|used| v0_5_0::Used {
+                            pkg: used.pkg,
+                            optional: used.optional,
+                            installed: used.installed,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+
+    fn extensions_loaded_0_5_0(old: v0_5_0::ExtensionsLoaded) -> ExtensionsLoaded {
+        ExtensionsLoaded {
+            extensions: old
+                .extensions
+                .into_iter()
+                .map(|old| Extension {
+                    pkg: old.pkg,
+                    version: old.version,
+                    description: old.description,
+                    source: match old.source {
+                        v0_5_0::Source::Shipped => Source::Shipped,
+                        v0_5_0::Source::Yours => Source::Yours,
+                        v0_5_0::Source::Linked => Source::Linked,
+                    },
+                    replaces_shipped: old.replaces_shipped,
+                    folder: old.folder,
+                    reactor: old.reactor,
+                    facts: old.facts.into_iter().map(current).collect(),
+                    requests: old.requests.into_iter().map(current).collect(),
+                    queries: old.queries.into_iter().map(current).collect(),
+                    hears: old.hears,
+                    settings: old.settings,
+                    apps: old.apps,
+                    scratches: old.scratches,
+                    tools: old.tools,
+                    uses: old
+                        .uses
+                        .into_iter()
+                        .map(|used| Used {
+                            pkg: used.pkg,
+                            optional: used.optional,
+                            installed: used.installed,
+                        })
+                        .collect(),
+                    icon: None,
+                    color: None,
+                })
+                .collect(),
+        }
+    }
+}
+
+fn current(old: v0_5_0::Offered) -> Offered {
+    Offered {
+        name: old.name,
+        doc: old.doc,
+    }
+}
+
+fn offered_0_5_0(old: v0_4_0::Offered) -> v0_5_0::Offered {
+    v0_5_0::Offered {
+        name: old.name,
+        doc: old.doc,
+    }
+}
+
+fn offered_0_4_0(old: v0_3_0::Offered) -> v0_4_0::Offered {
+    v0_4_0::Offered {
+        name: old.name,
+        doc: old.doc,
+    }
+}
+
+fn offered(old: v0_2_0::Offered) -> v0_3_0::Offered {
+    v0_3_0::Offered {
+        name: old.name,
+        doc: old.doc,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    use mozaic_fold::testing::Folded;
+
+    fn folded() -> Folded<Catalog> {
+        mozaic_fold::folded!(Catalog, crate::mozaic_catalog)
+    }
+
+    fn loaded(pkg: &str) -> Value {
+        json!({"pkg": pkg, "version": "0.2.0", "description": "Does a thing.", "source": "shipped", "replacesShipped": false, "folder": "/x", "reactor": true, "facts": [{"name": "seen", "doc": null}], "requests": [], "queries": [], "hears": [], "settings": false, "apps": [], "scratches": [], "tools": [], "uses": []})
+    }
+
+    #[test]
+    fn the_catalog_holds_the_extensions_last_loaded_in_either_shape() {
+        let mut folded = folded();
+        let old = |pkg: &str| json!({"id": "dev.x", "pkg": pkg, "version": "0.1.0", "facts": 1, "requests": 0, "queries": 1, "settings": false, "apps": []});
+        folded.fold_at(
+            "extensions-loaded",
+            "0.1.0",
+            json!({"extensions": [old("mozaic:terminal"), old("mozaic:agent")]}),
+        );
+        assert_eq!(folded.state.installed().len(), 2);
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:terminal")]}),
+        );
+        let installed: Vec<String> = folded
+            .state
+            .installed()
+            .into_iter()
+            .map(|extension| extension.pkg)
+            .collect();
+        assert_eq!(installed, ["mozaic:terminal"]);
+        let mut before_uses = loaded("mozaic:git");
+        before_uses.as_object_mut().unwrap().remove("uses");
+        before_uses["id"] = json!("dev.mozaic.git");
+        folded.fold_at(
+            "extensions-loaded",
+            "0.3.0",
+            json!({"extensions": [before_uses]}),
+        );
+        assert!(folded.state.installed()[0].uses.is_empty());
+        let mut named_twice = loaded("mozaic:git");
+        named_twice["id"] = json!("dev.mozaic.git");
+        folded.fold_at(
+            "extensions-loaded",
+            "0.4.0",
+            json!({"extensions": [named_twice]}),
+        );
+        assert_eq!(folded.state.installed()[0].pkg, "mozaic:git");
+        folded.fold_at(
+            "extensions-loaded",
+            "0.5.0",
+            json!({"extensions": [loaded("mozaic:web")]}),
+        );
+        let web = &folded.state.installed()[0];
+        assert_eq!(
+            (web.pkg.as_str(), &web.icon, &web.color),
+            ("mozaic:web", &None, &None)
+        );
+    }
+
+    #[test]
+    fn claude_asks_about_an_extension_by_its_package_or_its_name() {
+        let mut folded = folded();
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git"), loaded("acme:slots")]}),
+        );
+        assert_eq!(
+            folded.ask("about", json!({"name": "git"}))["pkg"],
+            "mozaic:git"
+        );
+        assert_eq!(
+            folded.ask("about", json!({"name": " acme:slots "}))["pkg"],
+            "acme:slots"
+        );
+        assert_eq!(
+            folded.ask("about", json!({"name": "slots"}))["pkg"],
+            "acme:slots"
+        );
+        assert_eq!(
+            folded.ask("about", json!({"name": "mozaic:gone"})),
+            Value::Null
+        );
+    }
+
+    #[test]
+    fn the_app_shows_how_they_fit_together_until_an_extension_is_shown_beside_the_list() {
+        let mut folded = folded();
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git")]}),
+        );
+        let detail = |folded: &Folded<Catalog>| {
+            let here = json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/Users/me"}});
+            let section = folded.ask("section", here);
+            let blocks = section.as_array().unwrap();
+            let split = blocks
+                .iter()
+                .position(|block| block["_tag"] == "split")
+                .unwrap();
+            (blocks[split]["chosen"].clone(), blocks[split + 1].clone())
+        };
+        let (chosen, overview) = detail(&folded);
+        assert_eq!(
+            (chosen, overview["value"].clone()),
+            (json!(false), json!("How they fit together"))
+        );
+        folded.fold("shown", json!({"pkg": "mozaic:git"}));
+        let (chosen, back) = detail(&folded);
+        assert_eq!(
+            (chosen, back["_tag"].clone(), back["label"].clone()),
+            (json!(true), json!("back"), json!("All extensions"))
+        );
+        folded.fold("shown", json!({"pkg": "mozaic:gone"}));
+        assert_eq!(detail(&folded).0, json!(false));
+        folded.fold("shown", json!({"pkg": null}));
+        assert_eq!(detail(&folded).0, json!(false));
+    }
+}

@@ -1,0 +1,64 @@
+.kit-banner {
+  --tone: var(--faint);
+  display: flex;
+  align-self: stretch;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tone) 8%, var(--surface-sunken));
+}
+
+.kit-banner.ok {
+  --tone: var(--ok);
+}
+
+.kit-banner.warn {
+  --tone: var(--warn);
+}
+
+.kit-banner.bad {
+  --tone: var(--bad);
+}
+
+.kit-banner.info {
+  --tone: var(--accent);
+}
+
+.kit-banner-mark {
+  color: var(--tone);
+  font-weight: 700;
+}
+
+.kit-banner-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.kit-banner-text span {
+  color: var(--muted);
+}
+
+.kit-banner-output {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--muted);
+  font: 11.5px / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.kit-banner-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}

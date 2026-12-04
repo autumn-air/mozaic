@@ -1,0 +1,19 @@
+package mozaic:p2;
+
+interface agent-process {
+  write-line: func(line: string);
+  try-read-line: func() -> option<string>;
+  wait-for-input: func(timeout-ms: u32);
+  closed: func() -> bool;
+}
+
+interface bus {
+  emit: func(kind: string, payload: string);
+  request-permission: func(payload: string) -> string;
+}
+
+world probe {
+  import agent-process;
+  import bus;
+  export run: func(prompt: string, cwd: string) -> result<string, string>;
+}

@@ -1,0 +1,41 @@
+[[theme]]
+id = "dusk"
+name = "Dusk"
+appearance = "dark"
+swatches = ["orange", "purple", "teal", "pink", "blue", "yellow", "green", "red"]
+
+[theme.palette]
+bg = "#1f1d2b"
+surface = "#2a2738"
+surface-sunken = "#24212f"
+line = "#3e3a52"
+fg = "#e8e3f5"
+muted = "#b3abc9"
+faint = "#7f7896"
+accent = "#f5a97f"
+accent-soft = "#3d3140"
+red = "#ef7d8a"
+orange = "#f5a97f"
+yellow = "#f2d28c"
+green = "#9fd4a3"
+teal = "#82cfc4"
+cyan = "#89c9e6"
+blue = "#8fa8f2"
+purple = "#c3a1f0"
+pink = "#f2a5d3"
+ok = "#9fd4a3"
+warn = "#f2d28c"
+bad = "#ef7d8a"
+shadow = "0 1px 2px rgb(0 0 0 / 0.25), 0 8px 28px rgb(0 0 0 / 0.32)"
+
+[theme.roles]
+titlebar-bg = "#1a1824"
+panel-focus-border = "#f5a97f"
+
+[theme.terminal]
+ansi = ["#3e3a52", "#ef7d8a", "#9fd4a3", "#f2d28c", "#8fa8f2", "#f2a5d3", "#82cfc4", "#d6d0e6", "#57526e", "#f4949f", "#b3dfb6", "#f6dea6", "#a6bbf5", "#f6bde0", "#9fdcd3", "#e8e3f5"]
+foreground = "#e8e3f5"
+background = "#221f2e"
+cursor = "#f5a97f"
+selection = "#3e3a52"
+dim-foreground = "#b3abc9"

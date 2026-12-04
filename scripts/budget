@@ -1,0 +1,17 @@
+#!/bin/sh
+label=$1
+budget=$2
+shift 2
+unset SDKROOT CPATH LIBRARY_PATH
+
+start=$(date +%s)
+"$@"
+status=$?
+elapsed=$(($(date +%s) - start))
+
+if [ "$elapsed" -gt "$budget" ]; then
+  printf '\n\033[1;33m%s took %ss, over its %ss budget. Split the tier (D71).\033[0m\n' "$label" "$elapsed" "$budget"
+else
+  printf '\n%s took %ss of its %ss budget.\n' "$label" "$elapsed" "$budget"
+fi
+exit $status

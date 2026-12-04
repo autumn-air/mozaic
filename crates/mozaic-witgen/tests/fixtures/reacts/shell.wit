@@ -1,0 +1,11 @@
+package fixture:shell@0.1.0;
+
+interface facts {
+  record started {
+    command: string,
+  }
+
+  record finished {
+    exit-code: s32,
+  }
+}

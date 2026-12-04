@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest"
+import type { Block, Pages } from "../src/generated/mozaic_ui.ts"
+import { opened, pageSpans, placed, turned } from "../src/renderer/pages.ts"
+
+const pages = (titles: readonly string[], start = 0): Pages => ({ titles: [...titles], start })
+const text = (value: string): Block => ({ _tag: "text", value })
+
+describe("pages", () => {
+  it("take one block after them for each title, as many as there are", () => {
+    const blocks = [text("before"), { _tag: "pages", ...pages(["Where", "When"]) } as Block, text("1"), text("2")]
+    expect(pageSpans(pages(["Where", "When"]), blocks, 1)).toEqual([
+      [2, 3],
+      [3, 4],
+    ])
+    expect(pageSpans(pages(["Where", "When", "Why"]), blocks, 1)).toHaveLength(2)
+    expect(pageSpans(pages(["Where"]), blocks, 3)).toEqual([])
+  })
+
+  it("take a card with the blocks it holds as one page", () => {
+    const card = {
+      _tag: "card",
+      holds: 2,
+      person: null,
+      title: "Step 1",
+      path: null,
+      said: null,
+      badges: [],
+      label: null,
+      color: null,
+      actions: [],
+      rail: false,
+    } as Block
+    const blocks = [{ _tag: "pages", ...pages(["1", "2"]) } as Block, card, text("why"), text("code"), text("2")]
+    expect(pageSpans(pages(["1", "2"]), blocks, 0)).toEqual([
+      [1, 4],
+      [4, 5],
+    ])
+  })
+
+  it("open at their start, kept to the pages there are", () => {
+    expect(opened(pages(["a", "b", "c"], 1), 3)).toBe(1)
+    expect(opened(pages(["a", "b", "c"], 7), 3)).toBe(2)
+  })
+
+  it("move back and forward without going past either end", () => {
+    expect(turned(0, 1, 3)).toBe(1)
+    expect(turned(2, 1, 3)).toBe(2)
+    expect(turned(0, -1, 3)).toBe(0)
+  })
+
+  it("say where you are among them", () => {
+    expect(placed(0, 2)).toBe("1 of 2")
+  })
+})

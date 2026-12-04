@@ -1,0 +1,8 @@
+disallowed-methods = [
+  { path = "mozaic_log::Reader::after", reason = "read through the daemon's read_current so events are upcast first (ADR 0019)" },
+  { path = "mozaic_log::Reader::after_types", reason = "read through the daemon's read_current so events are upcast first (ADR 0019)" },
+  { path = "mozaic_log::Reader::since", reason = "read through the daemon's read_current so events are upcast first (ADR 0019)" },
+  { path = "mozaic_reply::Reply::wait", reason = "mozaicd runs on tokio, so it awaits a Reply instead of blocking on it (D76)" },
+  { path = "mozaic_reply::Reply::wait_timeout", reason = "mozaicd runs on tokio, so it awaits a Reply under tokio::time::timeout instead (D76)" },
+  { path = "mozaic_log::Log::health", reason = "health blocks up to its deadline; mozaicd awaits Log::ping under a timeout (D76)" },
+]

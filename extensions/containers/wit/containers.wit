@@ -1,0 +1,89 @@
+/// Runs terminals in Docker: a container for each folder you choose, with the folder at the same path inside, built from its devcontainer when it has one.
+package mozaic:containers@0.1.0;
+
+interface types {
+  /// The container a terminal's shell runs in.
+  record container {
+    name: string,
+    folder: string,
+  }
+
+  /// A program and its arguments.
+  record run {
+    program: string,
+    args: list<string>,
+  }
+
+  /// A Node agent adapter by its npm package, version, and script from where it's installed.
+  record adapter {
+    npm: string,
+    version: string,
+    entry: string,
+  }
+}
+
+interface facts {
+  use types.{container};
+
+  /// A terminal's shell started in `container`, or on this Mac when there's none.
+  record shell-placed {
+    container: option<container>,
+  }
+}
+
+interface requests {
+  use mozaic:pty/types@0.1.0.{launch};
+  use types.{adapter, run};
+
+  /// Starts a terminal's shell in the container for the folder `cwd` is in, when that folder runs in Docker; `rebuild` starts the container fresh.
+  launch-shell: func(cwd: string, rebuild: bool) -> result<option<launch>, string>;
+  /// Moves the terminal into Docker: its git repo's root, else its folder, gets its own container.
+  use-docker: func() -> result<_, string>;
+  /// Moves the terminal back to a shell on this Mac.
+  use-mac: func() -> result<_, string>;
+  /// Starts the terminal's container fresh, with the current image and ports.
+  rebuild: func() -> result<_, string>;
+  /// How to run a Node agent adapter inside the terminal's container, given the arguments that run it on this Mac and its version, installing it there first; nothing when the terminal runs on this Mac.
+  adapter-command: func(args: list<string>, version: option<string>, cwd: string) -> result<option<run>, string>;
+  /// How to run `adapter` inside the terminal's container, installing it there first; nothing when the terminal runs on this Mac.
+  run-adapter: func(adapter: adapter, cwd: string) -> result<option<run>, string>;
+}
+
+interface folds {
+  use facts.{shell-placed};
+}
+
+interface queries {
+  use types.{container};
+  use mozaic:ui/item@0.1.0.{item};
+
+  /// The container the terminal's shell runs in; nothing on this Mac.
+  placement: func() -> option<container>;
+  /// This Mac or Docker for the prompt line, with a menu to move the terminal or rebuild its container.
+  chip: func() -> option<item>;
+}
+
+interface settings {
+  type folder-path = string;
+
+  /// Docker: terminals in a container, one per folder, with the folder at the same path inside.
+  record settings {
+    /// Folders whose terminals start in their own container. This Mac or Docker on a terminal's prompt line adds and removes them.
+    folders: list<folder-path>,
+    /// The image for a folder without a devcontainer.json. It needs zsh for blocks.
+    image: string,
+    /// Ports every container shares with this Mac, like 3000 or 8080:80, so its servers open in your browser. Rebuild a container to apply.
+    ports: list<string>,
+    /// Show This Mac or Docker on each terminal's prompt line.
+    show-chip: bool,
+  }
+}
+
+world uses {
+  import mozaic:terminal/requests@0.6.0;
+  import mozaic:terminal/queries@0.6.0;
+}
+
+world optional {
+  import mozaic:git/queries@0.1.0;
+}

@@ -1,0 +1,32 @@
+.kit-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c, var(--muted)) 20%, transparent);
+  color: var(--c, var(--muted));
+  font: 600 11px var(--font-ui);
+  white-space: nowrap;
+}
+
+.kit-badge.ok {
+  --c: var(--ok);
+}
+
+.kit-badge.warn {
+  --c: var(--warn);
+}
+
+.kit-badge.bad {
+  --c: var(--bad);
+}
+
+.kit-badge.info {
+  --c: var(--accent);
+}
+
+.kit-badge.idle {
+  --c: var(--faint);
+}

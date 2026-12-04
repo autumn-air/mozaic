@@ -1,0 +1,84 @@
+package mozaic:file@0.2.0;
+
+interface types {
+  enum view {
+    read,
+    edit,
+  }
+
+  record content-ref {
+    hash: string,
+    bytes: u64,
+  }
+
+  record opened-file {
+    path: string,
+    view: view,
+  }
+
+  record loaded {
+    content: content-ref,
+    modified: u64,
+  }
+}
+
+interface facts {
+  use types.{view, content-ref};
+
+  record file-opened {
+    path: string,
+    view: view,
+  }
+
+  record view-changed {
+    view: view,
+  }
+
+  record file-saved {
+    content: content-ref,
+  }
+}
+
+interface live {
+  record file-changed {
+    modified: u64,
+  }
+
+  record open-asked {
+    path: string,
+    beside: option<string>,
+  }
+}
+
+interface requests {
+  use types.{view, content-ref, loaded};
+
+  open: func(path: string, beside: option<string>) -> result<_, string>;
+  open-file: func(path: string, view: view) -> result<_, string>;
+  load: func() -> result<loaded, string>;
+  save: func(content: content-ref, base: option<string>) -> result<loaded, string>;
+  set-view: func(view: view) -> result<_, string>;
+  close-file: func() -> result<_, string>;
+}
+
+interface folds {
+  use facts.{file-opened, view-changed, file-saved};
+}
+
+interface queries {
+  use types.{opened-file};
+
+  file: func() -> option<opened-file>;
+}
+
+interface settings {
+  enum new-panel {
+    always-new,
+    new-or-existing,
+    one-shared,
+  }
+
+  record settings {
+    new-panel: new-panel,
+  }
+}

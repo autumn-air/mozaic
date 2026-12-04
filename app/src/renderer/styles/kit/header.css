@@ -1,0 +1,68 @@
+.kit-header {
+  display: flex;
+  align-self: stretch;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.kit-header-glyph {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  font: 700 15px var(--font-mono);
+}
+
+.kit-header-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.kit-header-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kit-header-text h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.kit-header-text p {
+  margin: 0;
+}
+
+.kit-header-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kit-header-description {
+  max-width: 60ch;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.kit-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.kit-header-actions .segment {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--button-bg);
+  color: var(--button-fg);
+}

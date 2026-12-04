@@ -1,0 +1,354 @@
+/// Keeps your workspaces and what's in them: panels, groups, which panels belong to which terminal, and the folders each one's Files shows.
+package mozaic:workspace@0.9.0;
+
+interface types {
+  record panel {
+    panel: string,
+    kind: string,
+  }
+
+  record group {
+    group: string,
+    name: string,
+    color: string,
+    panels: list<string>,
+  }
+
+  record link {
+    panel: string,
+    terminal: string,
+  }
+
+  /// A name you gave a panel, shown in place of the one its extension gives it.
+  record panel-name {
+    panel: string,
+    name: string,
+  }
+
+  record workspace {
+    workspace: string,
+    name: string,
+    glyph: string,
+    color: string,
+    panels: list<panel>,
+    groups: list<group>,
+    /// The folders its Files shows, in the order they joined.
+    folders: list<string>,
+  }
+
+  /// Why a folder joined a workspace's Files: it's the first terminal's repo or folder, you took the offer to add it, or you added it.
+  enum folder-why {
+    first-terminal,
+    offer,
+    you,
+  }
+
+  /// A panel a template opens: a terminal in a folder, running a command if it names one, or a file.
+  record template-panel {
+    id: string,
+    kind: string,
+    cwd: option<string>,
+    run: option<string>,
+    path: option<string>,
+    view: option<string>,
+  }
+
+  record template-group {
+    name: string,
+    color: option<string>,
+    panels: list<string>,
+  }
+
+  record template-place {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  /// A workspace to open: its panels, how they're grouped, and where each sits.
+  record template {
+    name: string,
+    glyph: option<string>,
+    color: option<string>,
+    panels: list<template-panel>,
+    groups: list<template-group>,
+    places: list<template-place>,
+    collapsed: list<string>,
+    collapsed-groups: list<string>,
+    view: option<string>,
+  }
+
+  /// A template saved in the workspaces folder beside your settings: its file name without `.toml`, and the workspace name inside it.
+  record template-file {
+    file: string,
+    name: string,
+  }
+
+  record listed-panel {
+    panel: string,
+    kind: string,
+    /// A terminal's folder.
+    folder: option<string>,
+    /// Whether a command is running in a terminal.
+    running: bool,
+    /// A file's path.
+    path: option<string>,
+    /// Whether it's the terminal the list was asked on.
+    yours: bool,
+  }
+
+  record listed-workspace {
+    name: string,
+    open: bool,
+    panels: list<listed-panel>,
+  }
+
+  record all-panels {
+    /// The terminal the list was asked on.
+    you: string,
+    workspaces: list<listed-workspace>,
+  }
+}
+
+interface facts {
+  use types.{panel, group, link, folder-why};
+
+  /// A folder joined a workspace's Files: the first terminal's repo, an offer you took, or one you added.
+  record folder-added {
+    workspace: string,
+    folder: string,
+    why: folder-why,
+  }
+
+  /// A folder left a workspace's Files.
+  record folder-removed {
+    workspace: string,
+    folder: string,
+  }
+
+  /// You named a panel, or cleared its name to go back to the one its extension gives it.
+  record panel-renamed {
+    panel: string,
+    name: option<string>,
+  }
+
+  /// A workspace was made, with its name, glyph, and color.
+  record workspace-created {
+    workspace: string,
+    name: string,
+    glyph: string,
+    color: string,
+  }
+
+  /// A workspace was renamed.
+  record workspace-renamed {
+    workspace: string,
+    name: string,
+  }
+
+  /// The workspaces were put in a new order.
+  record workspaces-arranged {
+    order: list<string>,
+  }
+
+  /// A workspace was opened and became the one in front.
+  record workspace-opened {
+    workspace: string,
+  }
+
+  /// A workspace left the list; you're moved to its neighbor if you were in it.
+  record workspace-closed {
+    workspace: string,
+  }
+
+  /// A panel was added to a workspace.
+  record panel-added {
+    workspace: string,
+    panel: panel,
+  }
+
+  /// A panel was removed from a workspace and from any group it was in.
+  record panel-removed {
+    workspace: string,
+    panel: string,
+  }
+
+  /// Panels were grouped in a workspace, leaving any group they were in before.
+  record group-made {
+    workspace: string,
+    group: group,
+  }
+
+  /// Panels joined a group, leaving any group they were in before.
+  record group-joined {
+    workspace: string,
+    group: string,
+    panels: list<string>,
+  }
+
+  /// A panel left its group; a group left with one panel is dissolved.
+  record group-left {
+    workspace: string,
+    panel: string,
+  }
+
+  /// A group was renamed.
+  record group-renamed {
+    workspace: string,
+    group: string,
+    name: string,
+  }
+
+  /// A group's color changed.
+  record group-recolored {
+    workspace: string,
+    group: string,
+    color: string,
+  }
+
+  /// A group was dissolved, leaving its panels in the workspace.
+  record group-unlinked {
+    workspace: string,
+    group: string,
+  }
+
+  /// A panel was linked to a terminal, replacing any earlier link of that panel.
+  record panel-linked {
+    link: link,
+  }
+
+  /// You said not now to grouping these panels, named by `key`, their ids sorted and joined by spaces.
+  record suggestion-dismissed {
+    workspace: string,
+    key: string,
+  }
+}
+
+interface requests {
+  use types.{template, template-file, all-panels};
+  use mozaic:ui/section@0.1.0.{entry, here};
+
+  /// Make a new workspace named `name`, with a glyph and color of your choosing or ones picked for it, and answer with its id.
+  create-workspace: func(name: string, glyph: option<string>, color: option<string>) -> result<string, string>;
+  /// Rename a workspace.
+  rename-workspace: func(workspace: string, name: string) -> result<_, string>;
+  /// Open a workspace, making it the one in front.
+  open-workspace: func(workspace: string) -> result<_, string>;
+  /// Takes a workspace out of the list; the window ends the panels only it held first. Your only workspace stays.
+  close-workspace: func(workspace: string) -> result<_, string>;
+  /// Put the workspaces in the order given.
+  arrange-workspaces: func(order: list<string>) -> result<_, string>;
+  /// Every workspace and its panels: terminals with their folder and whether a command is running, and files with their path, marking the terminal it's asked on.
+  list-panels: func() -> result<all-panels, string>;
+  /// Add a panel of a `kind` to a workspace, where `kind` is the extension that draws it; nothing changes when the workspace already has that panel.
+  add-panel: func(workspace: string, panel: string, kind: string) -> result<_, string>;
+  /// Remove a panel from a workspace and from any group it's in.
+  remove-panel: func(workspace: string, panel: string) -> result<_, string>;
+  /// Groups panels, named `name` or after the workspace's next free group name.
+  make-group: func(workspace: string, panels: list<string>, name: option<string>) -> result<string, string>;
+  /// Add panels to a group, taking them out of any group they were in.
+  join-group: func(workspace: string, group: string, panels: list<string>) -> result<_, string>;
+  /// Take a panel out of its group.
+  leave-group: func(workspace: string, panel: string) -> result<_, string>;
+  /// Rename a group.
+  rename-group: func(workspace: string, group: string, name: string) -> result<_, string>;
+  /// Give a group a new color, named like one of the theme's.
+  color-group: func(workspace: string, group: string, color: string) -> result<_, string>;
+  /// Dissolve a group, leaving its panels in the workspace.
+  unlink-group: func(workspace: string, group: string) -> result<_, string>;
+  /// Link a panel to a terminal, saying the panel belongs to that terminal.
+  link-panel: func(panel: string, terminal: string) -> result<_, string>;
+  /// Stops suggesting a group of these panels.
+  dismiss-suggestion: func(workspace: string, key: string) -> result<_, string>;
+  /// Opens a new workspace from a template in the window, with its terminals, files, and groups.
+  open-template: func(template: template) -> result<_, string>;
+  /// The templates in the workspaces folder beside your settings, by name.
+  list-templates: func() -> result<list<template-file>, string>;
+  /// Reads `<file>.toml`, checking that its groups and layout name only its own panels.
+  read-template: func(file: string) -> result<template, string>;
+  /// Writes `<file>.toml` with your home folder as `~`, refusing to replace one unless `replace` says so.
+  save-template: func(file: string, template: template, replace: bool) -> result<_, string>;
+  /// Opens a new workspace named `name`, starting with a terminal in the folder of the one in front (`here`) unless `starts-with` says nothing.
+  new-workspace: func(name: string, here: option<here>) -> result<_, string>;
+  /// Every template as a menu entry that opens it as a new workspace or, before there's one, an entry that saves the open workspace as the first.
+  template-menu: func() -> result<list<entry>, string>;
+  /// Opens `<file>.toml` as a new workspace, with the folders it names in Files.
+  open-template-file: func(file: string) -> result<_, string>;
+  /// Saves a workspace as `<file>.toml`: its panels with their folders and files, its groups, where each panel sits, and the folders its Files shows.
+  save-workspace-template: func(workspace: string, file: string) -> result<_, string>;
+  /// Names a panel `name` wherever it shows, or with none goes back to the name its extension gives it.
+  rename-panel: func(panel: string, name: option<string>) -> result<_, string>;
+  /// Adds a folder to a workspace's Files, after the ones it shows; nothing changes when it already shows it.
+  add-folder: func(workspace: string, folder: string) -> result<_, string>;
+  /// Takes a folder out of a workspace's Files, leaving it on disk.
+  remove-folder: func(workspace: string, folder: string) -> result<_, string>;
+}
+
+interface live {
+  use types.{template};
+
+  /// The window opens this template as a new workspace, showing `folders` in its Files.
+  record template-asked {
+    template: template,
+    folders: list<string>,
+  }
+}
+
+interface folds {
+  use facts.{
+    workspace-created, workspace-renamed, workspaces-arranged, workspace-opened, workspace-closed, panel-added,
+    panel-removed, group-made, group-joined, group-left, group-renamed, group-recolored,
+    group-unlinked, panel-linked, suggestion-dismissed, panel-renamed, folder-added, folder-removed,
+  };
+}
+
+interface reacts {
+  use mozaic:terminal/facts@0.6.0.{session-started};
+  use mozaic:git/facts@0.1.0.{repo-seen};
+}
+
+interface queries {
+  use types.{workspace, link, panel-name};
+  use mozaic:ui/section@0.1.0.{block, here};
+
+  /// Every workspace, with its name, glyph, color, panels, groups, and the folders its Files shows.
+  workspaces: func() -> list<workspace>;
+  /// The panels that belong to a terminal, each with its terminal.
+  links: func() -> list<link>;
+  /// The workspace that's open now. Nothing when none is.
+  opened: func() -> option<string>;
+  /// The names you've given panels.
+  panel-names: func() -> list<panel-name>;
+  /// The workspaces whose Files has never shown a folder: the repo of the first terminal working in one, or that terminal's folder when it isn't in a repo or your home folder, becomes its first.
+  folderless: func() -> list<string>;
+  /// Panels in a workspace that belong together but aren't grouped: terminals in one folder (not your home folder) and files opened from them, with a button to group them and one to stop suggesting it.
+  suggestion: func(here: here) -> list<block>;
+  /// The Workspaces app: + for a new workspace or one from a template, then a row for each workspace to open, rename, move, or save as a template.
+  app: func(here: here) -> list<block>;
+}
+
+interface settings {
+  enum starts-with {
+    terminal,
+    nothing,
+  }
+
+  /// Workspaces.
+  record settings {
+    /// What a new workspace starts with: a terminal in the current folder, or nothing.
+    starts-with: starts-with,
+    /// Offer to group terminals in the same folder and the files they opened.
+    suggest-groups: bool,
+  }
+}
+
+world optional {
+  import mozaic:terminal/queries@0.6.0;
+  import mozaic:terminal/facts@0.6.0;
+  import mozaic:file/queries@0.5.0;
+  import mozaic:canvas/queries@0.7.0;
+  import mozaic:git/facts@0.1.0;
+  import mozaic:git/queries@0.1.0;
+}

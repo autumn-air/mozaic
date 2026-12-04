@@ -1,0 +1,280 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { Schema } from "effect"
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react"
+import type { Action, FileTree, TreeNode, TreeRoot } from "../generated/mozaic_ui.ts"
+import { foldingAtom, placedItemsAtom, settingOnAtom } from "./atoms.ts"
+import { badgesOf } from "./Badges.tsx"
+import { chooseFile } from "./bridge.ts"
+import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
+import type { Point } from "./canvas.ts"
+import type { Connection } from "./connection.ts"
+import { Folder, type Rows } from "./FileRow.tsx"
+import { Glyph } from "./fileIcons.tsx"
+import {
+  changedIn,
+  closedGone,
+  collapsed,
+  everyFolderAgain,
+  foldingFor,
+  isOpen,
+  NOTHING_RELISTED,
+  selectionKept,
+  toggled,
+} from "./fileTree.ts"
+import { ItemSegment } from "./ItemSegment.tsx"
+import { Problem } from "./Problem.tsx"
+import { addFolder, removeFolder } from "./panels.ts"
+import { itemsIn } from "./places.ts"
+import { failure, requested, settingsSaved } from "./requests.ts"
+import { useSelectionMenu } from "./Selections.tsx"
+import { wholeFile } from "./selections.ts"
+import { useTreeKeys } from "./treeKeys.ts"
+
+const COLLAPSE = "M5.5 2.5h8v8M2.5 5.5h8v8h-8zM4.5 9.5h4"
+const EYE = "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"
+const MORE = "M3.5 8h.01M8 8h.01M12.5 8h.01"
+const ADD = "M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5.5v5M5.5 8h5"
+const ROOT = "M2 4.5h4l1.5 1.5H14v6.5H2z"
+
+type Menu = { readonly at: Point; readonly label: string; readonly choices: readonly Choice[] }
+
+const decodeChanged = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ folders: Schema.Array(Schema.String) })),
+)
+
+type RootProps = {
+  connection: Connection
+  root: TreeRoot
+  rows: Rows
+  onToggle: () => void
+  onMenu: (at: Point) => void
+  onProblem: (problem: string) => void
+}
+
+function RootView({ connection, root, rows, onToggle, onMenu, onProblem }: RootProps) {
+  const placed = itemsIn(useAtomValue(placedItemsAtom), root.place)
+  const open = isOpen(rows.folding, root.path, true)
+  const menuAt = (event: MouseEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    onMenu({ x: event.clientX, y: event.clientY })
+  }
+  return (
+    <>
+      <div
+        role="treeitem"
+        aria-level={1}
+        aria-expanded={open}
+        tabIndex={-1}
+        className="explorer-root"
+        aria-label={root.label}
+        title={root.path}
+        onClick={(event) => {
+          if (!(event.target instanceof Element && event.target.closest("button") !== null)) onToggle()
+        }}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
+          event.preventDefault()
+          onToggle()
+        }}
+        onContextMenu={menuAt}
+      >
+        <span className="tree-mark" aria-hidden="true" />
+        <span className="root-icon" aria-hidden="true">
+          <Glyph d={ROOT} />
+        </span>
+        <span className="root-name">{root.label}</span>
+        {root.detail !== null && <span className="root-detail">{root.detail}</span>}
+        {root.strm !== null && placed.length > 0 && (
+          <span className="root-items">
+            {placed.map((item) => (
+              <ItemSegment
+                key={`${item.pkg}/${item.query}`}
+                connection={connection}
+                stream={root.strm ?? ""}
+                placed={item}
+                lead={false}
+                onProblem={onProblem}
+              />
+            ))}
+          </span>
+        )}
+        <span className="grow" />
+        {badgesOf(root.badges)}
+        <span className="row-tools">
+          <button
+            type="button"
+            className="row-tool"
+            aria-label={`More for ${root.label}`}
+            title="More"
+            onClick={(event) => {
+              event.stopPropagation()
+              const box = event.currentTarget.getBoundingClientRect()
+              onMenu({ x: box.left, y: box.bottom })
+            }}
+          >
+            <Glyph d={MORE} />
+          </button>
+        </span>
+      </div>
+      {open && <Folder branch={root.top} depth={0} rows={rows} />}
+    </>
+  )
+}
+
+type Props = { connection: Connection; stream: string; pkg: string; tree: FileTree }
+
+export function FileTreeView({ connection, stream, pkg, tree }: Props) {
+  const holder = useRef<HTMLDivElement>(null)
+  useTreeKeys(holder)
+  const workspace = tree.workspace
+  const folding = useAtomValue(foldingAtom(workspace ?? ""))
+  const setFolding = useAtomSet(foldingAtom(workspace ?? ""))
+  const settingOn = useAtomValue(settingOnAtom(pkg))
+  const hidden = tree.hidden === null ? false : settingOn(tree.hidden, false)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [menu, setMenu] = useState<Menu>()
+  const [problem, setProblem] = useState<string>()
+  const [relisting, setRelisting] = useState(NOTHING_RELISTED)
+  const actionsFor = useSelectionMenu(connection)
+  const roots = tree.roots.map(({ path }) => path)
+  const owner = tree.panel ?? stream
+  const changed = tree.changed === null ? null : `${pkg}/${tree.changed}`
+
+  useEffect(
+    () =>
+      connection.listen((message) => {
+        if (message._tag === "restarted" && message.value === pkg) setRelisting(everyFolderAgain)
+        if (message._tag === "live" && message.strm === stream && message.typ === changed) {
+          const { folders } = decodeChanged(message.payload)
+          setRelisting((now) => changedIn(now, folders))
+        }
+      }),
+    [connection, stream, pkg, changed],
+  )
+
+  const fail = (error: unknown) => setProblem(failure(error))
+  const fold = (path: string, root: boolean) => setFolding(foldingFor(toggled(folding, path, root), roots))
+  const act = ({ request, payload, strm }: Action) => {
+    setProblem(undefined)
+    requested({ connection, stream: strm ?? stream }, request, payload).then(setProblem)
+  }
+  const offered = (path: string, at: Point) => actionsFor(wholeFile(owner, path, pkg), at)
+
+  const onClick = (node: TreeNode) => {
+    setSelected(node.path)
+    if (node.branch !== null && node.path !== null) fold(node.path, false)
+    else if (node.action) act(node.action)
+  }
+  const onMenu = (node: TreeNode, at: Point) => {
+    const { action, branch, path } = node
+    if (path === null) return
+    setSelected(path)
+    const opens: readonly Choice[] = action
+      ? [{ label: "Open", run: () => act(action) }]
+      : branch
+        ? [{ label: isOpen(folding, path, false) ? "Close folder" : "Open folder", run: () => fold(path, false) }]
+        : []
+    setMenu({ at, label: node.label, choices: [...opens, ...offered(path, at)] })
+  }
+  const onRootMenu = (root: TreeRoot, at: Point) => {
+    const removes: readonly Choice[] =
+      workspace === null
+        ? []
+        : [
+            {
+              label: "Remove from Files",
+              description: "Takes the folder out of this workspace's Files, leaving it on disk.",
+              run: () => removeFolder(connection, workspace, root.path).catch(fail),
+            },
+          ]
+    setMenu({ at, label: root.label, choices: [...removes, ...offered(root.path, at)] })
+  }
+  const add = async () => {
+    if (workspace === null) return
+    setProblem(undefined)
+    const folder = await chooseFile("folder")
+    if (folder !== null) await addFolder(connection, workspace, folder).catch(fail)
+  }
+  const hide = () => {
+    if (tree.hidden === null) return
+    setProblem(undefined)
+    settingsSaved(connection, pkg, [{ key: [tree.hidden], value: JSON.stringify(!hidden) }]).then(setProblem)
+  }
+
+  const onGone = (paths: readonly string[]) => {
+    setFolding((now) => closedGone(now, paths))
+    setSelected((now) => selectionKept(now, paths))
+  }
+
+  const rows: Rows = {
+    connection,
+    stream,
+    folding,
+    hidden,
+    empty: tree.empty,
+    selected,
+    relisting,
+    onClick,
+    onMenu,
+    onGone,
+  }
+  return (
+    <div className="explorer">
+      <div className="find-bar explorer-bar">
+        <span className="grow" />
+        <button
+          type="button"
+          className="zoom-button"
+          aria-label="Collapse folders"
+          title="Collapse folders"
+          onClick={() => setFolding(collapsed(roots))}
+        >
+          <Glyph d={COLLAPSE} />
+        </button>
+        {tree.hidden !== null && (
+          <button
+            type="button"
+            className="zoom-button"
+            aria-label="Show hidden files"
+            title={hidden ? "Hide hidden files" : "Show hidden files"}
+            aria-pressed={hidden}
+            onClick={hide}
+          >
+            <Glyph d={EYE} />
+          </button>
+        )}
+      </div>
+      <div className="explorer-scroll">
+        <div ref={holder} className="tree" role="tree" aria-label={tree.label}>
+          {tree.roots.map((root) => (
+            <RootView
+              key={root.path}
+              connection={connection}
+              root={root}
+              rows={rows}
+              onToggle={() => fold(root.path, true)}
+              onMenu={(at) => onRootMenu(root, at)}
+              onProblem={setProblem}
+            />
+          ))}
+        </div>
+        {tree.roots.length === 0 && tree.noRoots !== null && <p className="hint explorer-empty">{tree.noRoots}</p>}
+        {workspace !== null && (
+          <button type="button" className="explorer-add" onClick={() => void add()}>
+            <Glyph d={ADD} />
+            <span>Add a folder…</span>
+          </button>
+        )}
+      </div>
+      {problem && <Problem text={problem} />}
+      {changed !== null && (
+        <div className="explorer-foot">
+          <span className="dot ok" aria-hidden="true" />
+          <span>Watching for changes</span>
+        </div>
+      )}
+      {menu && <ChoiceMenu {...menu} onClose={() => setMenu(undefined)} />}
+    </div>
+  )
+}

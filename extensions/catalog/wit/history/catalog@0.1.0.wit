@@ -1,0 +1,32 @@
+package mozaic:catalog@0.1.0;
+
+interface types {
+  record extension {
+    id: string,
+    pkg: string,
+    version: string,
+    facts: u32,
+    requests: u32,
+    queries: u32,
+    settings: bool,
+    apps: list<string>,
+  }
+}
+
+interface facts {
+  use types.{extension};
+
+  record extensions-loaded {
+    extensions: list<extension>,
+  }
+}
+
+interface folds {
+  use facts.{extensions-loaded};
+}
+
+interface queries {
+  use types.{extension};
+
+  installed: func() -> list<extension>;
+}

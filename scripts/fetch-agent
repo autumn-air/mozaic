@@ -1,0 +1,30 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+adapter=0.94.0
+claude=2.1.308
+into=target/agent
+
+case "$(uname -sm)" in
+  "Darwin arm64") platform=darwin-arm64 ;;
+  "Darwin x86_64") platform=darwin-x64 ;;
+  "Linux aarch64") platform=linux-arm64 ;;
+  *) platform=linux-x64 ;;
+esac
+
+if [ ! -f "$into/adapter-$adapter/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js" ]; then
+  mkdir -p "$into/adapter-$adapter"
+  echo '{"private":true}' > "$into/adapter-$adapter/package.json"
+  npm install --silent --omit=optional --no-audit --no-fund --prefix "$into/adapter-$adapter" \
+    "@agentclientprotocol/claude-agent-acp@$adapter"
+fi
+
+if [ ! -x "$into/claude-$claude/claude" ]; then
+  mkdir -p "$into/claude-$claude"
+  tarball=$(cd "$into/claude-$claude" && npm pack --silent "@anthropic-ai/claude-code-$platform@$claude")
+  tar -xzf "$into/claude-$claude/$tarball" -C "$into/claude-$claude" --strip-components 1 package/claude
+  rm "$into/claude-$claude/$tarball"
+fi
+
+echo "fetched claude-agent-acp $adapter and Claude Code $claude into $into"

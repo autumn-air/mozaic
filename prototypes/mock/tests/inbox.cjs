@@ -1,0 +1,25 @@
+const { chromium } = require(process.argv[2]);
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await b.newPage({ viewport: { width: 1400, height: 1000 } });
+  p.on('pageerror', e => errs.push(e.message));
+  const step = async (l, fn) => { try { await fn(); await p.waitForTimeout(200); } catch (e) { errs.push(l + ': ' + e.message.split('\n')[0]); } };
+  const t = (k, v) => console.log(k, v);
+  await p.goto('file://' + process.argv[3] + '#layout'); await p.waitForTimeout(300);
+  await step('hover inbox', () => p.hover('[data-action="inbox-toggle"]'));
+  t('no pop on hover', !(await p.$('.notif-pop')));
+  await step('click inbox', () => p.click('[data-action="inbox-toggle"]'));
+  t('pop rows', await p.$$eval('.notif-pop .sig-row', es => es.map(e => e.querySelector('.ttl').textContent)));
+  await p.screenshot({ path: process.argv[4] + '/r37.png' });
+  await step('click again', () => p.click('[data-action="inbox-toggle"]'));
+  t('closed by toggle', !(await p.$('.notif-pop')));
+  await step('open + click away', async () => { await p.click('[data-action="inbox-toggle"]'); await p.mouse.click(600, 700); });
+  t('closed by click away', !(await p.$('.notif-pop')));
+  await step('open + esc', async () => { await p.click('[data-action="inbox-toggle"]'); await p.keyboard.press('Escape'); });
+  t('closed by esc', !(await p.$('.notif-pop')));
+  await step('jump to panel', async () => { await p.click('[data-action="inbox-toggle"]'); await p.click('.notif-pop [data-action="sig-open"][data-v^="p-acme"]'); });
+  t('jumped', await p.evaluate(() => [S.ws.view, S.ws.sel, S.lay.focusP]));
+  await step('rail hover', () => p.hover('.lrail [data-v="forms"]'));
+  t('rail pop src', await p.$$eval('.notif-pop .sig-src', es => es.map(e => e.textContent)));
+  console.log(errs.join('\n') || 'NO_ERRORS'); await b.close();
+})();

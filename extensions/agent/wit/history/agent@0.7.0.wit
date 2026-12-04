@@ -1,0 +1,361 @@
+package mozaic:agent@0.7.0;
+
+interface types {
+  record content-ref {
+    hash: string,
+    bytes: u64,
+  }
+
+  record attachment {
+    command: string,
+    exit-code: option<s32>,
+    lines: u32,
+    cut: u32,
+    output: content-ref,
+  }
+
+  record config-choice {
+    value: string,
+    name: string,
+    description: option<string>,
+    group: option<string>,
+  }
+
+  record config-select {
+    current: string,
+    choices: list<config-choice>,
+  }
+
+  variant config-value {
+    select(config-select),
+    boolean(bool),
+  }
+
+  record config-option {
+    id: string,
+    name: string,
+    description: option<string>,
+    category: option<string>,
+    value: config-value,
+  }
+
+  variant config-set {
+    choice(string),
+    boolean(bool),
+  }
+
+  record cost {
+    amount: f64,
+    currency: string,
+  }
+
+  record usage {
+    used: u64,
+    size: u64,
+    cost: option<cost>,
+  }
+
+  record file-change {
+    path: string,
+    added: u32,
+    removed: u32,
+    exact: bool,
+    patch: content-ref,
+  }
+
+  record variable {
+    name: string,
+    value: string,
+  }
+
+  record provider {
+    provider: string,
+    program: string,
+    args: list<string>,
+    env: list<variable>,
+    agent-version: string,
+    adapter-version: option<string>,
+    start-mode: option<string>,
+    fallback: bool,
+  }
+
+  record session {
+    provider: string,
+    session-id: string,
+    cwd: string,
+    agent-version: string,
+    adapter-version: option<string>,
+    mode: option<string>,
+    modes: list<string>,
+    steering: bool,
+    options: list<config-option>,
+    usage: option<usage>,
+    ended: option<string>,
+  }
+
+  record tool-call {
+    id: string,
+    title: string,
+    kind: string,
+    status: string,
+    locations: list<string>,
+    input: option<content-ref>,
+    explanation: option<string>,
+    changes: list<file-change>,
+  }
+
+  enum answer {
+    allowed,
+    rejected,
+    cancelled,
+  }
+
+  record tool {
+    id: string,
+    title: string,
+    kind: string,
+    status: string,
+    locations: list<string>,
+    input: option<content-ref>,
+    output: option<content-ref>,
+    explanation: option<string>,
+    answered: option<answer>,
+    changes: list<file-change>,
+  }
+
+  record ask-option {
+    id: string,
+    name: string,
+    kind: string,
+  }
+
+  record ask {
+    ask: string,
+    tool: string,
+    title: string,
+    options: list<ask-option>,
+  }
+
+  variant part {
+    text(string),
+    tool(string),
+    steered(string),
+  }
+
+  enum turn-status {
+    running,
+    finished,
+    interrupted,
+  }
+
+  record turn {
+    turn: u32,
+    seq: u64,
+    prompt: string,
+    cwd: string,
+    context-note: option<string>,
+    attachment: option<attachment>,
+    parts: list<part>,
+    tools: list<tool>,
+    asking: list<ask>,
+    status: turn-status,
+    stop-reason: option<string>,
+    duration-ms: option<u64>,
+  }
+
+  enum prompted {
+    started,
+    steered,
+    queued,
+  }
+}
+
+interface facts {
+  use types.{attachment, config-option, content-ref, cost, file-change, variable, tool-call, ask-option};
+
+  record provider-ready {
+    provider: string,
+    program: string,
+    args: list<string>,
+    env: list<variable>,
+    agent-version: string,
+    adapter-version: option<string>,
+    start-mode: option<string>,
+    fallback: bool,
+  }
+
+  record provider-wanted {
+    strm: string,
+  }
+
+  record session-started {
+    provider: string,
+    session-id: string,
+    cwd: string,
+    agent-version: string,
+    adapter-version: option<string>,
+    mode: option<string>,
+    modes: list<string>,
+    steering: bool,
+    options: list<config-option>,
+  }
+
+  record options-changed {
+    options: list<config-option>,
+  }
+
+  record usage-changed {
+    used: u64,
+    size: u64,
+    cost: option<cost>,
+  }
+
+  record session-failed {
+    provider: string,
+    fallback: bool,
+    reason: string,
+  }
+
+  record session-ended {
+    reason: string,
+  }
+
+  record mode-changed {
+    mode: string,
+  }
+
+  record turn-started {
+    turn: u32,
+    prompt: string,
+    cwd: string,
+    context-note: option<string>,
+    attachment: option<attachment>,
+  }
+
+  record text-added {
+    turn: u32,
+    text: string,
+  }
+
+  record steered {
+    turn: u32,
+    text: string,
+  }
+
+  record tool-called {
+    turn: u32,
+    tool: tool-call,
+  }
+
+  record tool-updated {
+    turn: u32,
+    id: string,
+    title: option<string>,
+    status: option<string>,
+    input: option<content-ref>,
+    output: option<content-ref>,
+    explanation: option<string>,
+    changes: option<list<file-change>>,
+  }
+
+  record permission-asked {
+    turn: u32,
+    ask: string,
+    tool: string,
+    title: string,
+    options: list<ask-option>,
+  }
+
+  record permission-answered {
+    turn: u32,
+    ask: string,
+    chosen: option<string>,
+  }
+
+  record turn-finished {
+    turn: u32,
+    stop-reason: string,
+    duration-ms: u64,
+  }
+
+  record turn-interrupted {
+    turn: u32,
+    reason: string,
+  }
+}
+
+interface live {
+  record text-streamed {
+    turn: u32,
+    offset: u32,
+    text: string,
+  }
+}
+
+interface requests {
+  use types.{attachment, config-set, prompted};
+
+  agent-wanted: func(cwd: string) -> result<_, string>;
+  resume-wanted: func() -> result<_, string>;
+  prompt: func(text: string, cwd: string, attachment: option<attachment>) -> result<prompted, string>;
+  cancel: func() -> result<_, string>;
+  answer-ask: func(ask: string, chosen: option<string>) -> result<_, string>;
+  set-option: func(id: string, value: config-set) -> result<_, string>;
+}
+
+interface folds {
+  use facts.{
+    provider-ready, session-started, session-ended, mode-changed, options-changed, usage-changed,
+    turn-started, text-added, steered, tool-called, tool-updated,
+    permission-asked, permission-answered, turn-finished, turn-interrupted
+  };
+}
+
+interface queries {
+  use types.{provider, session, turn};
+
+  current-provider: func() -> option<provider>;
+  current-session: func() -> option<session>;
+  last-turns: func(count: u32) -> list<turn>;
+}
+
+interface settings {
+  enum when-shell-moves {
+    note,
+    stay-put,
+    new-session,
+  }
+
+  record context-meter {
+    bar: bool,
+    tokens: bool,
+    percent: bool,
+    cost: bool,
+  }
+
+  enum diff-view {
+    unified,
+    split,
+  }
+
+  record open-files {
+    markdown-links: bool,
+    code-paths: bool,
+    tool-files: bool,
+  }
+
+  record settings {
+    when-shell-moves: when-shell-moves,
+    hidden-options: list<string>,
+    context-meter: context-meter,
+    diff-view: diff-view,
+    open-files: open-files,
+  }
+}
+
+interface reacts {
+  use facts.{provider-ready};
+  use mozaic:terminal/facts@0.4.0.{
+    session-started as terminal-session-started, session-ended as terminal-session-ended
+  };
+}

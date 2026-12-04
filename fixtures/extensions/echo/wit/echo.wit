@@ -1,0 +1,69 @@
+/// A test extension the daemon's tests exercise: it echoes terminal commands and answers requests in the ways those tests need.
+package fixture:echo@0.1.0;
+
+interface facts {
+  /// Echo ran a terminal command and printed `text`, or noted a command it was asked to log.
+  record echoed {
+    text: string,
+  }
+
+  /// A short moment passed after echo printed, `after-ms` long, so tests can check what comes after a fact.
+  record ticked {
+    after-ms: u32,
+  }
+
+  /// Echo restarted, for `reason`.
+  record recovered {
+    reason: string,
+  }
+
+  /// The host refused something echo tried to log or reply with, for `reason`.
+  record refused {
+    reason: string,
+  }
+}
+
+interface live {
+  /// Echo sent `text` as a live update, which is never kept as history.
+  record murmured {
+    text: string,
+  }
+}
+
+interface requests {
+  use mozaic:pty/types@0.1.0.{launch};
+
+  /// Answers `text` in capitals, so tests can check a request round trip; `trap` crashes echo, `fail` errors, and nothing answers that nothing was shouted.
+  shout: func(text: string) -> result<string, string>;
+  /// Answers `text` after `after-ms`, within `within-ms`, so tests can check a reply that comes later; with `after-ms` 0 it replies before its handler's call ends.
+  delayed: func(text: string, after-ms: u32, within-ms: u32) -> result<string, string>;
+  /// Answers the value of the environment variable `name` in echo's process.
+  variable: func(name: string) -> result<string, string>;
+  /// Stores `text` as content and answers its hash and size.
+  keep: func(text: string) -> result<string, string>;
+  /// Answers the text stored as content with `hash`.
+  recall: func(hash: string) -> result<string, string>;
+  /// Sends `text` as a live update, and checks that a fact can't be sent that way.
+  murmur: func(text: string) -> result<_, string>;
+  /// Asks echo's own `shout` request for `text` and answers what came back, so tests can check a request made from inside an extension.
+  relay: func(text: string) -> result<string, string>;
+  /// Answers a shell to start in the folder `cwd` when it ends in `/echo-launched`, and nothing otherwise, so tests can check an extension choosing a terminal's shell.
+  launch-here: func(cwd: string, rebuild: bool) -> result<option<launch>, string>;
+}
+
+interface folds {
+  use facts.{echoed};
+}
+
+interface queries {
+  /// The last `count` texts echo printed, oldest first.
+  echoes: func(count: u32) -> list<string>;
+}
+
+interface logs {
+  use mozaic:terminal/facts@0.6.0.{cwd-changed};
+}
+
+interface reacts {
+  use mozaic:terminal/facts@0.6.0.{block-started};
+}

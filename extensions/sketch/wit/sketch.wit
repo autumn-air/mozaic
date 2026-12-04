@@ -1,0 +1,191 @@
+/// Panels drawn from a sketch file, a JSON file of Mozaic's blocks, such as an explanation Claude draws beside its terminal: the panel draws the file again each time it's saved. A sketch's buttons ask other extensions by name, such as `mozaic:file/show`, so Extensions doesn't list them among what it uses.
+package mozaic:sketch@0.1.0;
+
+interface types {
+  use mozaic:common/types@0.1.0.{content-ref};
+
+  /// Where a sketch lives, which says how long it stays.
+  enum home {
+    /// Sketch's own folder of recent sketches, such as one Claude drew from JSON.
+    recent,
+    /// Anywhere else, such as a repo's `.mozaic/sketches`, kept with the project.
+    project,
+    /// Yours, in the `sketches` folder of Mozaic's settings folder.
+    yours,
+  }
+
+  /// A sketch file and where it lives.
+  record sketch-file {
+    path: string,
+    /// Its `title`, or its file's name without `.sketch.json`.
+    title: string,
+    home: home,
+    /// The repo it's in, for a project sketch in one, or for a recent sketch the repo of the terminal Claude made it in, which Keep moves it into.
+    project: option<string>,
+  }
+
+  /// A recent sketch, newest first in Recent sketches.
+  record recent-sketch {
+    file: sketch-file,
+    /// The terminal Claude made it in, when it did.
+    maker: option<string>,
+    /// When it was made or last shown, in milliseconds since 1970.
+    at: u64,
+  }
+
+  /// Something wrong with a sketch file, at its place in the file, such as `blocks[3].facts.title`.
+  record problem {
+    at: string,
+    message: string,
+  }
+
+  /// A sketch as drawn: its blocks, a `list<block>` in the content store, and the file's revision they came from. A file that doesn't read as JSON keeps the blocks drawn before it.
+  record drawing {
+    title: string,
+    blocks: content-ref,
+    /// A hash of the file's bytes.
+    revision: string,
+    /// The letters of its variants, when it has more than one.
+    variants: list<string>,
+    problems: list<problem>,
+    /// What the sketch wants to run and hasn't been allowed to, when it waits for you.
+    waiting: option<string>,
+  }
+
+  /// A value a sketch remembers, such as the options ticked in its checklist: its name in the file's `state`, and what it holds as JSON, a list of text for options picked and text for a choice.
+  record state-value {
+    key: string,
+    value: string,
+  }
+
+  /// A sketch shown in a panel: its path and what's wrong with it.
+  record shown {
+    path: string,
+    problems: list<problem>,
+  }
+}
+
+interface facts {
+  use types.{sketch-file, drawing, home, state-value};
+
+  /// A panel opened on a sketch, made by Claude in the terminal `maker` when it was, and showing only the variant `pinned` when spread out.
+  record sketch-opened {
+    file: sketch-file,
+    maker: option<string>,
+    pinned: option<string>,
+  }
+
+  /// The panel's sketch was drawn again, since its file changed.
+  record sketch-drawn {
+    drawing: drawing,
+  }
+
+  /// The panel's sketch file moved, such as when Keep moved it into its project. On the panel.
+  record sketch-moved {
+    file: sketch-file,
+  }
+
+  /// A sketch was shown from JSON or reopened from Recent sketches, so it's the newest of them, made by Claude in the terminal `maker` when it was. On `mozaic:sketch`.
+  record sketch-made {
+    file: sketch-file,
+    maker: option<string>,
+  }
+
+  /// A recent sketch was kept in a project, moving from `was` to `now`, so it leaves Recent sketches. On `mozaic:sketch`.
+  record sketch-kept {
+    was: string,
+    now: string,
+  }
+
+  /// A recent sketch was let go, by you or because it was older than Settings → Sketches says, so it leaves Recent sketches. On `mozaic:sketch`.
+  record sketch-let-go {
+    path: string,
+  }
+
+  /// What sketch files `folder` holds now, the whole list, in the Sketches app: your own sketches' folder, or a project's. A folder with none leaves the app. On `mozaic:sketch`.
+  record sketches-listed {
+    folder: string,
+    home: home,
+    /// The repo whose sketches they are, for a project's.
+    project: option<string>,
+    files: list<sketch-file>,
+  }
+
+  /// A value a sketch remembers changed: the file's `path` and the value's `key` in its `state` with the new value as JSON. On `mozaic:sketch`, since every panel showing that file shares it.
+  record state-changed {
+    path: string,
+    state: state-value,
+  }
+}
+
+interface folds {
+  use facts.{sketch-opened, sketch-drawn, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed};
+}
+
+interface requests {
+  use types.{shown};
+  use mozaic:ui/section@0.1.0.{block, entry};
+
+  /// Shows a sketch in a panel beside the panel it's asked on, such as Claude's terminal, or beside the panel `beside` names: the sketch file at the absolute `path`, or `sketch`, a sketch's JSON, saved first as a recent sketch. A panel already showing it comes in front, and it draws again each time the file is saved. Answers the file's path and what's wrong with it, each at its place in the file, so you can fix the file with your own edits and watch it draw. Read `format` before you write one.
+  show: func(path: option<string>, sketch: option<string>, beside: option<string>) -> result<shown, string>;
+  /// Starts a sketch panel on the file at `path`, made by Claude in the terminal `maker` when it was; the window sends it on a new panel's stream before the panel shows.
+  open: func(path: string, maker: option<string>, pinned: option<string>) -> result<_, string>;
+  /// Stops drawing the panel's sketch again when its file changes; the window sends it as the panel closes.
+  close: func() -> result<_, string>;
+  /// The blocks of the sketch file at the absolute `path`, under a banner naming what's wrong with it, for drawing a sketch inside something else, such as the pop-up a board card opens.
+  blocks: func(path: string) -> result<list<block>, string>;
+  /// Moves a recent sketch into its project's sketches folder, `.mozaic/sketches` unless Settings → Sketches says otherwise, and answers where it went, so it stays with the project. Asked on a sketch's panel with no `path`, it keeps that panel's sketch. Refuses to replace a file already there.
+  keep: func(path: option<string>) -> result<string, string>;
+  /// Deletes a recent sketch you don't want to keep.
+  let-go: func(path: string) -> result<_, string>;
+  /// Lets go of the recent sketches older than Settings → Sketches says, and lists the sketch folders again; the window sends it as it starts.
+  sweep: func() -> result<_, string>;
+  /// Lists the sketch folders again, adding the repo of `cwd` when there is one; the window sends it as the folder you'd start a scratch in changes.
+  look: func(cwd: option<string>) -> result<_, string>;
+  /// The Recent sketches in the palette: each opens its sketch, newest first, saying who made it and how long ago.
+  recent-menu: func() -> result<list<entry>, string>;
+  /// Remembers the options picked in the panel's sketch for the state `key`, one a checklist drawn from it sends each time you tick an option; the sketch draws them ticked again after a restart. Refused when the file has no such checklist or an option it doesn't have.
+  pick: func(key: string, values: list<string>) -> result<_, string>;
+  /// Remembers the option `chosen` in the panel's sketch for the state `key`, one a dropdown or tabs drawn from it send when you switch, and draws what the file shows under that option.
+  choose: func(key: string, chosen: string) -> result<_, string>;
+}
+
+interface queries {
+  use types.{drawing, recent-sketch, state-value};
+  use mozaic:ui/section@0.1.0.{block, here};
+
+  /// A sketch panel's body: its blocks, under a banner naming what's wrong with the file when something is.
+  panel: func() -> list<block>;
+  /// A sketch panel's name: its sketch's title.
+  name: func() -> string;
+  /// The path of the sketch file a panel shows.
+  key: func() -> option<string>;
+  /// The folder a sketch panel works in: its repo, or else the sketch file's folder.
+  folder: func() -> option<string>;
+  /// The panel's sketch as it was last drawn.
+  drawn: func() -> option<drawing>;
+  /// The Sketches app: the recent sketches, the sketches of the project in front of you, and your own.
+  sketches: func(here: here) -> list<block>;
+  /// The sketches Claude made lately and you haven't kept or let go, newest first, each with the terminal that made it.
+  recent: func() -> list<recent-sketch>;
+  /// What the sketch file at `path` remembers: the value of each state key you've changed, asked on `mozaic:sketch`.
+  remembered: func(path: string) -> list<state-value>;
+  /// How to write a sketch file: its keys, every block and what each field holds, the fields that can be left out, and an example.
+  format: func() -> string;
+}
+
+/// Sketch asks a terminal for its folder, to find the project Keep moves a sketch into.
+world optional {
+  import mozaic:terminal/queries@0.6.0;
+  import mozaic:workspace/queries@0.9.0;
+}
+
+interface settings {
+  /// Sketches.
+  record settings {
+    /// Where a project keeps its sketches, from the repo's folder.
+    project-folder: string,
+    /// Days a recent sketch you didn't keep stays under Recent sketches.
+    recent-days: u32,
+  }
+}

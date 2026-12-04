@@ -1,0 +1,92 @@
+# Mozaic: guide for agents
+
+Mozaic is a visual, agentic-forward IDE. Everything beyond holding windows and running shells is an extension. The [README](README.md) has every command, [docs/extensions/README.md](docs/extensions/README.md) is the extension guide, and [docs/decisions/](docs/decisions/README.md) holds the why. Read those instead of asking for them here.
+
+## Layout
+
+- `crates/mozaicd`: the daemon, and the `mozaic` command line under `src/bin/mozaic/`. `mozaic-pty` runs shells.
+- `crates/mozaic-host`: the wasmtime host that loads extensions. `mozaic-reactor` is the guest side of a reactor, `mozaic-fold` and `mozaic-fold-test` are folds and their harness.
+- `crates/mozaic-<name>`: each shipped extension's generated package (`agent`, `git`, `terminal`, `workspace`, and so on), built from its WIT. `mozaic-ui` is the generated `mozaic:ui` types.
+- `crates/mozaic-witgen`: generates Rust and TypeScript from `wit/*.wit`. `mozaic-wit-json` and `packages/wit-json` carry the JSON form.
+- `crates/mozaic-log`, `mozaic-vt`, `mozaic-content`, `mozaic-testing`, `mozaic-test`: the event log, the terminal emulator, content storage, and test helpers.
+- `extensions/<name>/`: each shipped extension's source (`mozaic.toml`, `wit/`, `src/`, tests). Find the one that owns a job with `mozaic ext list` before writing code.
+- `wit/`: the shared interfaces. `ui.wit` is `mozaic:ui`, what extensions say and the window draws; `reactor.wit` is the extension host's contract.
+- `app/`: the Electron window. `src/main` is the main process, `src/renderer` the React UI, `src/generated` the generated types, `src/renderer/styles/` the CSS.
+- `templates/`: the starters `mozaic ext new` copies. Each is a real extension whose tests run with the rest.
+- `fixtures/`: test extensions, folds, and agents. `shell/zsh`: shell integration. `scripts/`: builds, checks, and tests.
+- `docs/`: `decisions/` (D-numbered), `release-1.md` (release notes), `extensions/`, `backlog.md`. `prototypes/` and `spike/` are history; leave them.
+
+## Rules that need Autumn
+
+- **Features live in extensions and the window.** Don't change `crates/mozaicd/src`, `crates/mozaic-host/src`, or `wit/reactor.wit` without asking. If a change seems to need one, stop and say why, the smallest change, and the alternatives.
+- **Visible design choices are hers.** If nothing settles layout, wording, sizes, interactions, or what shows where, build the most conventional option and list each unsettled choice with 2 to 4 options and your recommendation.
+- Don't push, open PRs, or comment on or close issues. Never commit `docs/backlog.md`; put follow-ups in your report.
+
+## Work in a worktree
+
+Mozaic runs from `~/source/mozaic` and loads extensions from its `target/extensions`. Building or testing there reloads every extension and restarts every Claude, so never run `scripts/build-wasm`, `mozaic test`, `scripts/test-rust`, or cargo builds in that checkout.
+
+```
+git -C ~/source/mozaic worktree add -b <branch> /tmp/mozaic-wt-<slug> main
+export MOZAIC_BUILT=/tmp/mozaic-built-<slug> CARGO_TARGET_DIR=/tmp/mozaic-wt-<slug>-target MOZAIC_SDK=/tmp/mozaic-wt-<slug>
+mkdir -p $MOZAIC_BUILT/extensions $MOZAIC_BUILT/fixtures /tmp/mozaic-wt-<slug>/target/debug
+cd /tmp/mozaic-wt-<slug>
+ln -s $MOZAIC_BUILT/extensions target/extensions
+ln -s $MOZAIC_BUILT/fixtures target/fixtures
+for b in mozaic mozaic-pty mozaic-witgen mozaicd libagent_extension.dylib; do ln -sf $CARGO_TARGET_DIR/debug/$b target/debug/$b; done
+bun install --frozen-lockfile --ignore-scripts
+```
+
+- Host and daemon tests read the worktree's own `target/extensions`, `target/fixtures`, and `target/debug/mozaic*`, so those links are needed. Never share a target folder between worktrees.
+- `--ignore-scripts` because the worktree shares git hooks with the main checkout. Every commit goes through lefthook; don't skip it.
+- To rebuild just one extension for a running daemon, use `mozaic build extensions/<name> --into target/extensions/<name>`.
+- Stop what you start: a test window needs its own `mozaicd` stopped too, found by its socket, never one that isn't yours.
+
+## Long commands
+
+Run builds and tests with stdin closed and a time limit, since a build once hung for an hour on open input: `perl -e 'alarm 2400; exec @ARGV' scripts/build-wasm < /dev/null`. Stop waiting when the command exits or fails.
+
+## Checks by tier
+
+Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun run test`) runs once per rebuild on everything merged, not per branch.
+
+| Changed | Run |
+|---|---|
+| Docs only | `bun scripts/docs-lists.ts`, then the commit hooks |
+| Window (`app/`) | `bun run typecheck`, `bun run check` (Biome), `bun run test` |
+| An extension | the above if the window changed, plus `cargo test -p <name>-extension` and `scripts/build-wasm` first |
+| `wit/` or a shared crate | `UPDATE_GOLDEN=1 cargo test -p mozaicd --test daemon the_app_has_the_generated_types_for_each_protocol`, then the window checks |
+| The `mozaic` CLI | `cargo test -p mozaicd --bin mozaic` |
+
+- Tests marked `#[ignore]`, such as agent's replay tests and most daemon and host tests, load built extensions. They run only with `--include-ignored` or through `scripts/test-rust`, after `scripts/build-wasm`. `scripts/test-changed` runs the packages your change touches.
+- Run clippy only through `scripts/check-rust-fast` or `scripts/check-rust`; other arguments make the next commit recheck the whole workspace.
+
+## Shared types and the window
+
+- Add `mozaic:ui` fields as `option<...>` and edit the interface in place. WIT has no recursive types; use a one-level list of a second record.
+- After a `wit/` change, regenerate the window's types (`cargo run -q -p mozaic-witgen -- wit/ui.wit --rs /tmp/witgen-out --ts app/src/generated`) and the goldens (`UPDATE_GOLDEN=1 cargo test -p mozaic-witgen`). Every hand-built record, `templates/` included, must still compile.
+- A changed record shape needs `mozaic ext bump` and upcasters for old facts.
+- `scripts/renderer-purity`: window code names an extension's request, query, fact, or place (`mozaic:<pkg>/...`) only in `app/src/renderer/hosts.ts`.
+- Keep reactor work bounded per message. Work that grows with history, such as reading whole turns, runs a reactor out of fuel and stops every Claude (issue #10).
+- Each block's styles go in their own `app/src/renderer/styles/kit/<block>.css`, written not to depend on file order.
+- UI you changed: render it with Playwright from the worktree's `package.json` and look at it before you say it works.
+
+## Code style
+
+- No code comments. Say it in your report.
+- Follow the neighboring files: naming, layout, error handling, tests, imports.
+- DRY, small named functions, and business logic, I/O, and presentation kept apart, unless the codebase's own pattern differs; then follow it.
+- Writing Autumn reads (commits, docs, What's new): plain words, "she" in decisions and "you" in guides, matching the existing entries.
+
+## Commits and docs
+
+One commit per change, one D number (the next free one, or the one you were given), through the hooks. The title is `<Title> (D<n>, Release 1, slice 8): <one long prose paragraph saying what changed and why>`, then the trailer `Co-Authored-By:` naming the model that wrote it. Read the last few `git log` entries to match.
+
+A change that records a decision adds one line to each list, in D-number order (README's "Adding your entries" has the shapes):
+
+- `docs/decisions/0026-release-1-open-extensions.md`: the decision under `## Decision`, and its entry under `## Feedback log`.
+- `docs/decisions/README.md`: its table row.
+- `docs/release-1.md`: its release note under `## Progress`.
+- What's new (`app/src/renderer/features.ts`) when the change is something she can try; the extension guide when it changes what extensions can do.
+
+`bun scripts/docs-lists.ts` checks all of it; `--fix` sorts. Edit an existing line only to change your own entry. Before handing back, `git rebase main`, keep both sides of any conflict (check that every brace closes), and rerun your tier so the branch fast-forwards onto `main`.

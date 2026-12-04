@@ -1,0 +1,195 @@
+use std::path::Path;
+
+use crate::mozaic_devtools::{CoreChanges, Settings};
+use crate::names::issue_number;
+
+const NO_CHECKOUT: &str = "Set Checkout in devtools' Settings to your Mozaic checkout: Core changes says to change {name} there, and Mozaic isn't running from one";
+const CHANGING: &str = "I'd like a change to Mozaic's {name} extension, and I sent it as {url}:\n\n{text}\n\nMake it in Mozaic's checkout at `{checkout}`, in `{folder}`, working in that folder, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test {folder}`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed and that it fixes {url}. Then tell me how to try it, in these words: {try} Ask me when you can't tell what I mean.";
+const REBUILD: &str = "In Extensions, click Rebuild beside Mozaic's own extensions, under This checkout: Mozaic loads what changed a few seconds after the build finishes.";
+const BUILD: &str = "Run `{build}` in `{checkout}`, or set Checkout in devtools' Settings to `{checkout}` and click Rebuild beside Mozaic's own extensions, under This checkout in Extensions: Mozaic loads what changed a few seconds after the build finishes.";
+
+pub struct Checkout {
+    pub root: String,
+    pub folder: String,
+    rebuilds: bool,
+}
+
+fn expanded(folder: &str, home: &str) -> String {
+    match folder.strip_prefix("~/") {
+        Some(rest) if !home.is_empty() => format!("{home}/{rest}"),
+        _ => folder.to_owned(),
+    }
+}
+
+fn is_checkout(folder: &str) -> bool {
+    !folder.is_empty() && Path::new(folder).join(".git").exists()
+}
+
+pub fn core_checkout(
+    settings: &Settings,
+    sdk: &str,
+    home: &str,
+    name: &str,
+) -> Result<Option<Checkout>, String> {
+    if settings.core_changes == CoreChanges::Copy {
+        return Ok(None);
+    }
+    let set = expanded(settings.checkout.trim(), home);
+    let found = [(set.as_str(), true), (sdk, false)]
+        .into_iter()
+        .find(|(folder, _)| is_checkout(folder));
+    let Some((root, rebuilds)) = found else {
+        let core = Path::new(sdk).join("extensions").join(name).is_dir();
+        return if core {
+            Err(NO_CHECKOUT.replace("{name}", name))
+        } else {
+            Ok(None)
+        };
+    };
+    let folder = format!("{root}/extensions/{name}");
+    Ok(Path::new(&folder).is_dir().then(|| Checkout {
+        root: root.to_owned(),
+        folder,
+        rebuilds,
+    }))
+}
+
+pub fn branch(url: &str) -> String {
+    format!("feedback-issue-{}", issue_number(url))
+}
+
+pub fn changing(name: &str, url: &str, asked: &str, checkout: &Checkout, build: &str) -> String {
+    let tried = if checkout.rebuilds {
+        REBUILD.to_owned()
+    } else {
+        BUILD.replace("{build}", build)
+    };
+    CHANGING
+        .replace("{try}", &tried)
+        .replace("{checkout}", &checkout.root)
+        .replace("{folder}", &checkout.folder)
+        .replace("{branch}", &branch(url))
+        .replace("{name}", name)
+        .replace("{url}", url)
+        .replace("{text}", asked)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    fn settings(core_changes: CoreChanges, checkout: &str) -> Settings {
+        Settings {
+            checkout: checkout.to_owned(),
+            build: "scripts/build-wasm".to_owned(),
+            upstream: String::new(),
+            core_changes,
+        }
+    }
+
+    fn folder(name: &str, git: bool, extensions: &[&str]) -> String {
+        let root: PathBuf = std::env::temp_dir().join(format!("mozaic-core-changes-{name}"));
+        drop(std::fs::remove_dir_all(&root));
+        std::fs::create_dir_all(&root).unwrap();
+        if git {
+            std::fs::create_dir(root.join(".git")).unwrap();
+        }
+        for extension in extensions {
+            std::fs::create_dir_all(root.join("extensions").join(extension)).unwrap();
+        }
+        root.to_str().unwrap().to_owned()
+    }
+
+    fn found(settings: &Settings, sdk: &str, name: &str) -> Option<(String, String, bool)> {
+        core_checkout(settings, sdk, "/Users/me", name)
+            .unwrap()
+            .map(|checkout| (checkout.root, checkout.folder, checkout.rebuilds))
+    }
+
+    #[test]
+    fn a_core_extension_is_changed_in_your_copy_unless_core_changes_says_the_checkout() {
+        let checkout = folder("copy", true, &["git"]);
+        assert!(found(&settings(CoreChanges::Copy, &checkout), &checkout, "git").is_none());
+    }
+
+    #[test]
+    fn the_checkout_is_your_checkout_setting_and_then_the_one_mozaic_runs_from() {
+        let set = folder("set", true, &["git"]);
+        let sdk = folder("sdk", true, &["git"]);
+        assert_eq!(
+            found(&settings(CoreChanges::Checkout, &set), &sdk, "git"),
+            Some((set.clone(), format!("{set}/extensions/git"), true))
+        );
+        assert_eq!(
+            found(&settings(CoreChanges::Checkout, ""), &sdk, "git"),
+            Some((sdk.clone(), format!("{sdk}/extensions/git"), false))
+        );
+        let shipped = folder("shipped", false, &["git"]);
+        assert_eq!(
+            found(&settings(CoreChanges::Checkout, &shipped), &sdk, "git"),
+            Some((sdk.clone(), format!("{sdk}/extensions/git"), false))
+        );
+    }
+
+    #[test]
+    fn with_no_checkout_a_core_extension_is_refused_and_your_own_goes_to_its_copy() {
+        let shipped = folder("no-checkout", false, &["git"]);
+        let refused = core_checkout(&settings(CoreChanges::Checkout, ""), &shipped, "", "git");
+        assert_eq!(
+            refused.err().as_deref(),
+            Some(
+                "Set Checkout in devtools' Settings to your Mozaic checkout: Core changes says to change git there, and Mozaic isn't running from one"
+            )
+        );
+        assert!(found(&settings(CoreChanges::Checkout, ""), &shipped, "pr-watch").is_none());
+        let checkout = folder("yours", true, &["git"]);
+        assert!(
+            found(
+                &settings(CoreChanges::Checkout, &checkout),
+                &checkout,
+                "pr-watch"
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn claude_is_asked_to_branch_in_the_checkout_test_outside_it_and_say_how_to_rebuild() {
+        let url = "https://github.com/autumn-air/mozaic/issues/42";
+        let checkout = Checkout {
+            root: "/Users/me/source/mozaic".to_owned(),
+            folder: "/Users/me/source/mozaic/extensions/git".to_owned(),
+            rebuilds: true,
+        };
+        let asked = changing(
+            "git",
+            url,
+            "> Show ahead counts",
+            &checkout,
+            "scripts/build-wasm",
+        );
+        assert_eq!(
+            asked,
+            "I'd like a change to Mozaic's git extension, and I sent it as https://github.com/autumn-air/mozaic/issues/42:\n\n> Show ahead counts\n\nMake it in Mozaic's checkout at `/Users/me/source/mozaic`, in `/Users/me/source/mozaic/extensions/git`, working in that folder, on a new branch of the checkout named `feedback-issue-42`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test /Users/me/source/mozaic/extensions/git`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed and that it fixes https://github.com/autumn-air/mozaic/issues/42. Then tell me how to try it, in these words: In Extensions, click Rebuild beside Mozaic's own extensions, under This checkout: Mozaic loads what changed a few seconds after the build finishes. Ask me when you can't tell what I mean."
+        );
+        let from_mozaic = Checkout {
+            rebuilds: false,
+            ..checkout
+        };
+        assert!(
+            changing("git", url, "> Show ahead counts", &from_mozaic, "scripts/build-wasm")
+                .contains("in these words: Run `scripts/build-wasm` in `/Users/me/source/mozaic`, or set Checkout in devtools' Settings to `/Users/me/source/mozaic` and click Rebuild")
+        );
+    }
+
+    #[test]
+    fn a_checkout_setting_under_your_home_is_found() {
+        assert_eq!(
+            expanded("~/source/mozaic", "/Users/me"),
+            "/Users/me/source/mozaic"
+        );
+        assert_eq!(expanded("/opt/mozaic", "/Users/me"), "/opt/mozaic");
+    }
+}

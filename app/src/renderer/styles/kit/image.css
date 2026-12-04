@@ -1,0 +1,64 @@
+.kit-image {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  margin: 0;
+}
+
+.kit-image-open,
+.kit-image-zoom {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.kit-image-open:focus-visible,
+.kit-image-zoom:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.kit-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.kit-image-wait {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.kit-image figcaption {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.kit-image-viewer {
+  flex: 1;
+  min-height: 0;
+  margin: 6px 16px 0;
+  overflow: auto;
+}
+
+.kit-image-zoom {
+  min-width: 0;
+}
+
+.kit-image-zoom.actual {
+  display: inline-block;
+  cursor: zoom-out;
+}
+
+.kit-image-zoom:not(.actual) img {
+  max-width: 100%;
+}
+
+.kit-image-zoom.actual img {
+  max-width: none;
+}

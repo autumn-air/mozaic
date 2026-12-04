@@ -1,0 +1,30 @@
+u64 as a JSON number: .startedAtMs: invalid type: integer `1`, expected a string
+u64 overflow: .startedAtMs: number too large to fit in target type
+negative u64: .startedAtMs: invalid digit found in string
+s32 overflow: .exitCode: invalid value: integer `2147483648`, expected i32
+missing flag key: .flags: missing key `hasError`
+unknown variant tag: ._tag: unknown tag `exploded`
+missing record field: .: missing key `cwd`
+extra record field: .: unknown key `extra`
+enum case in wrong case: .stream: unknown case `STDOUT`, expected one of stdout, stderr
+list is null: .lines: expected an array, found null
+two-character char: .first: invalid value: string "ab", expected a character
+u8 out of range: .byte: invalid value: integer `256`, expected u8
+bytes as an array of numbers: .data: invalid type: sequence, expected a string
+base64 without padding: .data: Invalid padding
+base64 with nonzero trailing bits: .data: Invalid last symbol 0x52 ('R') at offset 1, decoded as 0b00010001.
+base64url alphabet: .data: Invalid symbol 95, offset 0.
+base64 with a trailing newline: .data: Invalid symbol 10, offset 4.
+f64 as a string: .ratio: invalid type: string "NaN", expected f64
+f32 beyond f32 range: .scale: number is outside the f32 range
+tuple too short: .span: expected 2 items, found 1
+variant payload of the wrong type: .value: expected a string, found a number
+extra key on a value variant: .: unknown key `extra`
+extra key on a unit variant: .: unknown key `extra`
+lone surrogate in a string: unparsable: unexpected end of hex escape at line 1 column 74
+u64 with a plus sign: .startedAtMs: `+5` isn't a canonical decimal integer
+u64 with a leading zero: .startedAtMs: `007` isn't a canonical decimal integer
+u64 as negative zero: .startedAtMs: `-0` isn't a canonical decimal integer
+s64 with a plus sign: .cursor.line: `+5` isn't a canonical decimal integer
+s64 with a leading zero: .cursor.line: `-007` isn't a canonical decimal integer
+s64 as negative zero: .cursor.line: `-0` isn't a canonical decimal integer

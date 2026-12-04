@@ -1,0 +1,38 @@
+import type { OpensOutside } from "../generated/mozaic_ui.ts"
+import type { Edit } from "../main/edits.ts"
+import type { HelpItem } from "../main/help.ts"
+import type { Shortcuts } from "../main/shortcuts.ts"
+
+declare global {
+  interface Window {
+    readonly mozaic: {
+      readonly reconnect: () => void
+      readonly notify: (title: string, body: string, bounce: boolean) => void
+      readonly chooseFile: (what: "file" | "folder") => Promise<string | null>
+      readonly edit: (action: Edit) => void
+      readonly webPage: (id: number, outside: OpensOutside) => void
+      readonly pageText: (id: number) => Promise<string>
+      readonly shortcuts: (chosen: Shortcuts) => void
+      readonly helpItems: (items: readonly HelpItem[]) => void
+      readonly zoom: () => number
+    }
+  }
+}
+
+export const reconnect = () => window.mozaic.reconnect()
+
+export const notify = (title: string, body: string, bounce: boolean) => window.mozaic.notify(title, body, bounce)
+
+export const chooseFile = (what: "file" | "folder" = "file") => window.mozaic.chooseFile(what)
+
+export const edit = (action: Edit) => window.mozaic.edit(action)
+
+export const webPage = (id: number, outside: OpensOutside) => window.mozaic.webPage(id, outside)
+
+export const pageText = (id: number) => window.mozaic.pageText(id)
+
+export const sendShortcuts = (chosen: Shortcuts) => window.mozaic.shortcuts(chosen)
+
+export const sendHelpItems = (items: readonly HelpItem[]) => window.mozaic.helpItems(items)
+
+export const windowZoom = () => window.mozaic.zoom()

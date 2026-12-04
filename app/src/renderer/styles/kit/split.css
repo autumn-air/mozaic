@@ -1,0 +1,8 @@
+.kit-split {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  width: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}

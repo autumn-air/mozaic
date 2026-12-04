@@ -1,0 +1,130 @@
+/// Opens files in panels, as a rendered document or in the editor, saves them, and notices when they change.
+package mozaic:file@0.4.0;
+
+interface types {
+  enum view {
+    read,
+    edit,
+  }
+
+  use mozaic:common/types@0.1.0.{content-ref};
+
+  record opened-file {
+    path: string,
+    view: view,
+  }
+
+  record loaded {
+    content: content-ref,
+    modified: u64,
+  }
+}
+
+interface facts {
+  use types.{view, content-ref, opened-file};
+
+  /// A file panel opened a file, as a rendered document or in the editor.
+  record file-opened {
+    file: opened-file,
+  }
+
+  /// A file panel switched between reading its file and editing it.
+  record view-changed {
+    view: view,
+  }
+
+  /// A file panel saved its file, with the content it wrote.
+  record file-saved {
+    content: content-ref,
+  }
+}
+
+interface live {
+  /// A file a panel shows changed on disk, at the time `modified`.
+  record file-changed {
+    modified: u64,
+  }
+}
+
+interface requests {
+  use types.{view, content-ref, loaded};
+  use mozaic:ui/section@0.1.0.{block, tree-node};
+
+  /// Opens the file at `path` in a panel, beside the panel `beside` names when there is one.
+  open: func(path: string, beside: option<string>) -> result<_, string>;
+  /// Opens the file at absolute `path` in a panel beside the terminal it's asked on, so you see it.
+  show: func(path: string) -> result<_, string>;
+  /// Opens a file at a line, such as where a compiler found a problem, beside the panel it's asked on, in that panel's workspace.
+  open-at: func(path: string, line: u32) -> result<_, string>;
+  /// Shows the file at `path` in the panel it's asked on, as `view`.
+  open-file: func(path: string, view: view) -> result<_, string>;
+  /// Opens the file at absolute `path` in a new file panel, as `view` or else as Settings → File says Markdown opens.
+  open-path: func(path: string, view: option<view>) -> result<_, string>;
+  /// Reads the file the panel shows and starts watching it for changes on disk.
+  load: func() -> result<loaded, string>;
+  /// Writes `content` to the panel's file, unless the file changed on disk since the content whose hash is `base`.
+  save: func(content: content-ref, base: option<string>) -> result<loaded, string>;
+  /// Switches the panel's file between reading and editing, as `view` says.
+  set-view: func(view: view) -> result<_, string>;
+  /// Stops watching the panel's file for changes on disk.
+  close-file: func() -> result<_, string>;
+  /// Reads the image at `path` so a panel can show it, refusing a file that isn't an image or is too large.
+  image: func(path: string) -> result<content-ref, string>;
+  /// Reads CSV or tab-separated text as a table, its first row the headings: the Table view of a file panel.
+  table: func(path: string, content: content-ref) -> result<list<block>, string>;
+  /// Add text to the end of a file, making the file and its folder if they don't exist.
+  append: func(path: string, text: string) -> result<_, string>;
+  /// Adds `text` to your notes file, as the Note scratch saves it. Answers with the file's path.
+  append-note: func(text: string) -> result<string, string>;
+  /// Where the Note scratch saves: your notes file's path.
+  notes-path: func() -> result<string, string>;
+  /// Lists a folder for the Files app's tree: folders first, then files, by name, leaving out .git and .DS_Store. A file opens beside the panel `beside` names.
+  list-folder: func(path: string, beside: option<string>) -> result<list<tree-node>, string>;
+}
+
+interface folds {
+  use facts.{file-opened, view-changed, file-saved};
+}
+
+interface queries {
+  use types.{opened-file};
+  use mozaic:ui/section@0.1.0.{block, here};
+
+  /// The file a panel shows and how it's shown. Nothing before one is opened.
+  file: func() -> option<opened-file>;
+  /// A file panel's name: its file's name.
+  title: func() -> string;
+  /// The path of the file a panel shows.
+  path: func() -> option<string>;
+  /// A file panel's body: the file in the editor, as it was left, to read or to edit.
+  panel: func() -> list<block>;
+  /// The Files app: the folder of the terminal you pick, or else the one in front, as a tree that lists each folder when it opens.
+  files: func(here: here) -> list<block>;
+}
+
+interface settings {
+  use mozaic:ui/panel@0.1.0.{new-panel};
+
+  enum opens-as {
+    read,
+    edit,
+  }
+
+  type file-path = string;
+
+  /// File panels and their editor.
+  record settings {
+    /// What opening a file does: always a new panel, a new one or an existing one, or one shared panel.
+    new-panel: new-panel,
+    /// How Markdown and other files with a reading view open: rendered to read, or as source to edit.
+    opens-as: opens-as,
+    /// Wrap long lines in the editor instead of scrolling sideways.
+    wrap-lines: bool,
+    /// Show line numbers in the editor.
+    line-numbers: bool,
+    /// Type the closing bracket or quote when you type the opening one.
+    close-brackets: bool,
+    /// The file Note scratches add to. Empty uses Notes/Mozaic.md in your home folder.
+    notes: file-path,
+  }
+}

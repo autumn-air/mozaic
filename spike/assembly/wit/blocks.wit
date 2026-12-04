@@ -1,0 +1,100 @@
+package mozaic:blocks@0.1.0;
+
+interface events {
+  record styled-run {
+    text: string,
+    fg: u32,
+    bg: u32,
+    %flags: u16,
+    cells: u16,
+  }
+
+  record output-line {
+    runs: list<styled-run>,
+    wrapped: bool,
+  }
+
+  record session-started {
+    shell: string,
+    home: string,
+    started-at-ms: u64,
+  }
+
+  record block-started {
+    block: u32,
+    command: string,
+    cwd: string,
+  }
+
+  record block-finished {
+    block: u32,
+    command: string,
+    cwd: string,
+    exit-code: option<s32>,
+    duration-ms: u32,
+    hidden-lines: u32,
+    lines: list<output-line>,
+  }
+
+  record agent-tool {
+    title: string,
+    kind: string,
+    status: string,
+    output: string,
+    exit-code: option<s32>,
+    explanation: option<string>,
+    input: option<string>,
+  }
+
+  record agent-turn-started {
+    turn: u32,
+    prompt: string,
+    cwd: string,
+  }
+
+  variant agent-part {
+    text(string),
+    tool(u32),
+  }
+
+  record agent-turn-finished {
+    turn: u32,
+    prompt: string,
+    cwd: string,
+    context-note: option<string>,
+    text: string,
+    tools: list<agent-tool>,
+    parts: option<list<agent-part>>,
+    stop-reason: string,
+    duration-ms: u32,
+  }
+
+  variant event {
+    session-started(session-started),
+    cwd-changed(string),
+    block-started(block-started),
+    block-finished(block-finished),
+    agent-turn-started(agent-turn-started),
+    agent-turn-finished(agent-turn-finished),
+    doc-opened(string),
+    doc-closed,
+    stream-cleared(u64),
+  }
+
+  variant stream-item {
+    block(block-finished),
+    restarted(session-started),
+    agent-turn(agent-turn-finished),
+    new-session(u64),
+  }
+
+  record stream-state {
+    items: list<stream-item>,
+    cwd: string,
+    doc: option<string>,
+  }
+}
+
+world fold {
+  export fold: func(state: option<string>, event: string) -> result<string, string>;
+}

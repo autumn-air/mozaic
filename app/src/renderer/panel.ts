@@ -1,0 +1,12 @@
+import { createContext } from "react"
+import type { Workspace } from "../generated/mozaic_workspace.ts"
+
+export const Focused = createContext(true)
+
+export const Zoom = createContext(1)
+
+export const Here = createContext<Workspace | null>(null)
+
+export type Opening = { readonly line?: number | null; readonly second?: boolean }
+
+export const OpenBeside = createContext<(path: string, beside: string | null, opening?: Opening) => void>(() => {})

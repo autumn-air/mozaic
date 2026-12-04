@@ -1,0 +1,28 @@
+not-tools = ["branch-menu"]
+
+[[tool]]
+function = "branches"
+reads = true
+
+[[tool]]
+function = "current-repo"
+
+[[tool]]
+function = "switch-branch"
+
+
+[[item]]
+place = "mozaic:terminal/prompt.where"
+query = "current-branch"
+order = 30
+
+[[item]]
+place = "mozaic:file/root"
+query = "current-branch"
+order = 10
+
+[[feature]]
+id = "git-chip"
+date = "2026-11-12"
+title = "Branches on the prompt line"
+how = "cd into a git repo and switch off its default branch, or change a file: the prompt line above the input shows ⎇ and the branch, how far it is from upstream, and what changed. Click it to switch branches or make a new one; the terminal's menu always has the branch."

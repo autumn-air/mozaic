@@ -1,0 +1,16 @@
+package fixture:watcher@0.1.0;
+
+interface facts {
+  record noted {
+    text: string,
+  }
+}
+
+interface requests {
+  note: func(text: string) -> result<_, string>;
+}
+
+interface reacts {
+  use fixture:shell/facts@0.1.0.{started, finished as shell-finished};
+  use facts.{noted};
+}

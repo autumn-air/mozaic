@@ -1,0 +1,93 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "extensions/*", "fixtures/folds/*", "fixtures/extensions/*", "templates/*"]
+exclude = ["spike", "templates/theme"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license = "Apache-2.0"
+
+[workspace.dependencies]
+alacritty_terminal = "0.26.0"
+anyhow = "1.0.104"
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
+futures = { version = "0.3.34", default-features = false, features = ["executor", "std"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+mozaic-agent = { path = "crates/mozaic-agent" }
+mozaic-attention = { path = "crates/mozaic-attention" }
+mozaic-canvas = { path = "crates/mozaic-canvas" }
+mozaic-catalog = { path = "crates/mozaic-catalog" }
+mozaic-common = { path = "crates/mozaic-common" }
+mozaic-containers = { path = "crates/mozaic-containers" }
+mozaic-content = { path = "crates/mozaic-content" }
+mozaic-file = { path = "crates/mozaic-file" }
+mozaic-fold = { path = "crates/mozaic-fold" }
+mozaic-git = { path = "crates/mozaic-git" }
+mozaic-holder = { path = "crates/mozaic-holder" }
+mozaic-reactor = { path = "crates/mozaic-reactor" }
+mozaic-host = { path = "crates/mozaic-host" }
+mozaic-log = { path = "crates/mozaic-log" }
+mozaic-pty = { path = "crates/mozaic-pty" }
+mozaic-quote = { path = "crates/mozaic-quote" }
+mozaic-reply = { path = "crates/mozaic-reply" }
+mozaic-sketch = { path = "crates/mozaic-sketch" }
+mozaic-terminal = { path = "crates/mozaic-terminal" }
+mozaic-testing = { path = "crates/mozaic-testing" }
+mozaic-ui = { path = "crates/mozaic-ui" }
+mozaic-vt = { path = "crates/mozaic-vt" }
+mozaic-web = { path = "crates/mozaic-web" }
+mozaic-window = { path = "crates/mozaic-window" }
+mozaic-wit-json = { path = "crates/mozaic-wit-json" }
+mozaic-witgen = { path = "crates/mozaic-witgen" }
+mozaic-workspace = { path = "crates/mozaic-workspace" }
+notify = "8.2.2"
+oneshot = { version = "0.2.1", features = ["std", "async"] }
+pollster = "1.0.1"
+libc = "0.2.191"
+libproc = "0.15.0"
+portable-pty = "0.9.0"
+proptest = "1.7.0"
+rusqlite = { version = "0.41.1", features = ["bundled", "fallible_uint"] }
+semver = "1.0.28"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+sha2 = "0.10.9"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["fs", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-tungstenite = "0.30.0"
+toml = "1.2.1"
+toml_edit = "0.25.18"
+ulid = "3.0.0"
+wasmparser = "0.262.0"
+wasmtime = "50.0.1"
+wasmtime-wasi = "50.0.1"
+wat = "1.263.0"
+wit-bindgen = "0.63.0"
+wit-parser = "0.263.0"
+
+[profile.fold]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.dev]
+debug = false
+
+[profile.dev.package.cranelift-codegen]
+opt-level = 3
+
+[profile.dev.package.cranelift-frontend]
+opt-level = 3
+
+[profile.dev.package.regalloc2]
+opt-level = 3
+
+[profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 3
+
+[profile.dev.package.wasmparser]
+opt-level = 3

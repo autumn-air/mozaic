@@ -1,0 +1,7 @@
+[[panel]]
+id = "counts"
+title = "Word count"
+query = "counts"
+name = "panel-name"
+open = "count-file"
+ask = { field = "path", placeholder = "A file to count", pick = "file" }

@@ -1,0 +1,79 @@
+/// Knows which extensions are installed and what each one offers, from what the daemon notes each time it loads them.
+package mozaic:catalog@0.3.0;
+
+interface types {
+  use mozaic:ui/scratch@0.1.0.{scratch-kind};
+
+  /// Where an installed extension comes from.
+  enum source {
+    /// Shipped with Mozaic.
+    shipped,
+    /// A folder in your extensions folder.
+    yours,
+    /// A folder linked into your extensions folder with `mozaic ext link`.
+    linked,
+  }
+
+  /// A fact, request, or query an extension offers, with what its WIT says about it.
+  record offered {
+    name: string,
+    doc: option<string>,
+  }
+
+  /// An installed extension and what it offers.
+  record extension {
+    id: string,
+    pkg: string,
+    version: string,
+    /// What it does, from the doc comment on its WIT package.
+    description: option<string>,
+    source: source,
+    /// Whether one of yours takes the place of the shipped extension with the same package.
+    replaces-shipped: bool,
+    folder: string,
+    reactor: bool,
+    facts: list<offered>,
+    requests: list<offered>,
+    queries: list<offered>,
+    /// The other extensions' facts it hears, as `package/fact`.
+    hears: list<string>,
+    settings: bool,
+    apps: list<string>,
+    /// The kinds of scratch it offers in ⌘P.
+    scratches: list<scratch-kind>,
+    tools: list<string>,
+  }
+}
+
+interface facts {
+  use types.{extension};
+
+  /// The extensions the daemon loaded, noted at start and after each reload.
+  record extensions-loaded {
+    extensions: list<extension>,
+  }
+
+  /// Which extension the Extensions app shows, or none for the list of all of them.
+  record shown {
+    pkg: option<string>,
+  }
+}
+
+interface folds {
+  use facts.{extensions-loaded, shown};
+}
+
+interface requests {
+  /// Shows an extension's page in the Extensions app, or the list of all of them.
+  show: func(pkg: option<string>) -> result<_, string>;
+}
+
+interface queries {
+  use types.{extension};
+  use mozaic:ui/section@0.1.0.{block, here};
+
+  /// Every installed extension and what it offers.
+  installed: func() -> list<extension>;
+  /// The Extensions app: every installed extension, or one extension's page, on the tab picked in `here`.
+  section: func(here: here) -> list<block>;
+}

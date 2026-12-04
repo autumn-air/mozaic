@@ -1,0 +1,8 @@
+target/
+node_modules/
+out/
+.DS_Store
+app/dist/
+app/dist.next/
+/extensions/*/*.wasm
+/fixtures/extensions/*/*.wasm

@@ -1,0 +1,23 @@
+package mozaic:p8;
+
+interface state {
+  snapshot: func(%stream: string) -> list<u8>;
+  restore: func(%stream: string, state: list<u8>) -> result<_, string>;
+  close: func(%stream: string);
+}
+
+world whole {
+  export state;
+  export apply: func(%stream: string, event: string) -> result<_, string>;
+}
+
+world queries {
+  export state;
+  export apply: func(%stream: string, event: string) -> result<_, string>;
+  export query: func(%stream: string, name: string, args: string) -> result<string, string>;
+}
+
+world view {
+  export state;
+  export apply: func(%stream: string, event: string) -> result<option<string>, string>;
+}

@@ -1,0 +1,683 @@
+use mozaic_wit_json::Event;
+use serde::{Deserialize, Serialize};
+
+use mozaic_ui::{Mark, Tone};
+
+use crate::mozaic_devtools::{
+    BuildFinished, BuildStarted, BuildingReply, ChangeWithClaude, ChangesSeen, ClaudeTerminal,
+    CopyReset, CopyRetired, Customized, ExtensionBuilding, ExtensionBuilt, ExtensionMade,
+    ExtensionTested, FeedbackKeyReply, FeedbackOpened, FeedbackReply, FeedbackSent, Fold,
+    LastBuildReply, MarksReply, Offered, PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback,
+    Upcasters, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0,
+};
+use crate::page;
+
+const FEEDBACK: &str = "feedback";
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Builds {
+    running: Option<String>,
+    last: Option<BuildFinished>,
+    #[serde(default)]
+    yours: Vec<YourExtension>,
+    #[serde(default)]
+    feedback: Option<FeedbackOpened>,
+    #[serde(default)]
+    sent: Vec<FeedbackSent>,
+}
+
+impl Builds {
+    fn yours_in(&mut self, folder: &str) -> &mut YourExtension {
+        let at = match self.yours.iter().position(|yours| yours.folder == folder) {
+            Some(at) => at,
+            None => {
+                self.yours.push(YourExtension {
+                    name: crate::names::folder_name(folder),
+                    folder: folder.to_owned(),
+                    building: false,
+                    last: None,
+                    tested: None,
+                    offered: None,
+                    pull_request: None,
+                    changes: None,
+                    newer: None,
+                });
+                self.yours.len() - 1
+            }
+        };
+        &mut self.yours[at]
+    }
+}
+
+impl Fold for Builds {
+    fn build_started(&mut self, event: Event<BuildStarted>) -> Result<(), String> {
+        self.running = Some(event.payload.command);
+        Ok(())
+    }
+
+    fn build_finished(&mut self, event: Event<BuildFinished>) -> Result<(), String> {
+        self.running = None;
+        self.last = Some(event.payload);
+        Ok(())
+    }
+
+    fn customized(&mut self, event: Event<Customized>) -> Result<(), String> {
+        let Customized { name, folder } = event.payload;
+        self.yours_in(&folder).name = name;
+        Ok(())
+    }
+
+    fn extension_made(&mut self, event: Event<ExtensionMade>) -> Result<(), String> {
+        let ExtensionMade { name, folder } = event.payload;
+        self.yours_in(&folder).name = name;
+        Ok(())
+    }
+
+    fn extension_building(&mut self, event: Event<ExtensionBuilding>) -> Result<(), String> {
+        self.yours_in(&event.payload.folder).building = true;
+        Ok(())
+    }
+
+    fn extension_tested(&mut self, event: Event<ExtensionTested>) -> Result<(), String> {
+        let ExtensionTested { folder, run } = event.payload;
+        self.yours_in(&folder).tested = Some(run);
+        Ok(())
+    }
+
+    fn offered(&mut self, event: Event<Offered>) -> Result<(), String> {
+        let Offered { folder, url, .. } = event.payload;
+        let yours = self.yours_in(&folder);
+        yours.offered = Some(url);
+        yours.pull_request = None;
+        Ok(())
+    }
+
+    fn pull_request_seen(&mut self, event: Event<PullRequestSeen>) -> Result<(), String> {
+        let PullRequestSeen {
+            folder,
+            pull_request,
+        } = event.payload;
+        self.yours_in(&folder).pull_request = Some(pull_request);
+        Ok(())
+    }
+
+    fn copy_retired(&mut self, event: Event<CopyRetired>) -> Result<(), String> {
+        let folder = event.payload.folder;
+        self.yours.retain(|yours| yours.folder != folder);
+        Ok(())
+    }
+
+    fn changes_seen(&mut self, event: Event<ChangesSeen>) -> Result<(), String> {
+        let ChangesSeen { folder, files } = event.payload;
+        self.yours_in(&folder).changes = Some(files);
+        Ok(())
+    }
+
+    fn shipped_seen(&mut self, event: Event<ShippedSeen>) -> Result<(), String> {
+        let ShippedSeen { folder, files } = event.payload;
+        self.yours_in(&folder).newer = Some(files);
+        Ok(())
+    }
+
+    fn copy_reset(&mut self, event: Event<CopyReset>) -> Result<(), String> {
+        let folder = event.payload.folder;
+        self.yours.retain(|yours| yours.folder != folder);
+        Ok(())
+    }
+
+    fn extension_built(&mut self, event: Event<ExtensionBuilt>) -> Result<(), String> {
+        let ExtensionBuilt { folder, build } = event.payload;
+        let yours = self.yours_in(&folder);
+        yours.building = false;
+        yours.last = Some(build);
+        Ok(())
+    }
+
+    fn feedback_opened(&mut self, event: Event<FeedbackOpened>) -> Result<(), String> {
+        self.feedback = Some(event.payload);
+        Ok(())
+    }
+
+    fn feedback_sent(&mut self, event: Event<FeedbackSent>) -> Result<(), String> {
+        self.sent.push(event.payload);
+        Ok(())
+    }
+
+    fn feedback(&self) -> FeedbackReply {
+        page::feedback(self.feedback.as_ref(), &self.sent)
+    }
+
+    fn feedback_key(&self) -> FeedbackKeyReply {
+        self.feedback.as_ref().map(|_| FEEDBACK.to_owned())
+    }
+
+    fn building(&self) -> BuildingReply {
+        self.running.is_some()
+    }
+
+    fn last_build(&self) -> LastBuildReply {
+        self.last.clone()
+    }
+
+    fn yours(&self) -> YoursReply {
+        self.yours.clone()
+    }
+
+    fn marks(&self, path: String) -> MarksReply {
+        self.yours
+            .iter()
+            .filter_map(|yours| yours.last.as_ref())
+            .flat_map(|build| {
+                let tone = if build.succeeded {
+                    Tone::Warn
+                } else {
+                    Tone::Bad
+                };
+                build.problems.iter().map(move |problem| (problem, tone))
+            })
+            .filter_map(|(problem, tone)| {
+                let at = problem.at.as_ref().filter(|at| at.file == path)?;
+                Some(Mark {
+                    line: at.line,
+                    column: Some(at.column),
+                    tone,
+                    message: problem.message.clone(),
+                })
+            })
+            .collect()
+    }
+}
+
+impl Upcasters for Builds {
+    fn change_with_claude_0_1_0(old: v0_1_0::ChangeWithClaude) -> v0_2_0::ChangeWithClaude {
+        v0_2_0::ChangeWithClaude {
+            text: old.text,
+            about: old.about,
+            context: None,
+        }
+    }
+
+    fn feedback_opened_0_1_0(old: v0_1_0::FeedbackOpened) -> v0_2_0::FeedbackOpened {
+        v0_2_0::FeedbackOpened {
+            about: old.about,
+            extensions: old.extensions,
+            context: None,
+        }
+    }
+
+    fn send_feedback_0_1_0(old: v0_1_0::SendFeedback) -> v0_2_0::SendFeedback {
+        v0_2_0::SendFeedback {
+            text: old.text,
+            about: old.about,
+            context: None,
+        }
+    }
+
+    fn start_feedback_0_1_0(old: v0_1_0::StartFeedback) -> StartFeedback {
+        StartFeedback {
+            about: old.about,
+            here: old.here,
+            context: None,
+        }
+    }
+
+    fn change_with_claude_0_2_0(old: v0_2_0::ChangeWithClaude) -> ChangeWithClaude {
+        ChangeWithClaude {
+            text: old.text,
+            about: old.about,
+            context: old.context,
+            terminal: None,
+        }
+    }
+
+    fn feedback_opened_0_2_0(old: v0_2_0::FeedbackOpened) -> FeedbackOpened {
+        FeedbackOpened {
+            about: old.about,
+            extensions: old.extensions,
+            context: old.context,
+            terminals: Vec::new(),
+        }
+    }
+
+    fn feedback_sent_0_2_0(old: v0_2_0::FeedbackSent) -> v0_3_0::FeedbackSent {
+        v0_3_0::FeedbackSent {
+            url: old.url,
+            title: old.title,
+            changing: old.changing,
+            terminal: old.terminal,
+            picked: None,
+        }
+    }
+
+    fn send_feedback_0_2_0(old: v0_2_0::SendFeedback) -> SendFeedback {
+        SendFeedback {
+            text: old.text,
+            about: old.about,
+            context: old.context,
+            terminal: None,
+        }
+    }
+
+    fn feedback_sent_0_3_0(old: v0_3_0::FeedbackSent) -> FeedbackSent {
+        FeedbackSent {
+            url: old.url,
+            title: old.title,
+            changing: old.changing,
+            terminal: old.terminal,
+            picked: old.picked.map(|picked| ClaudeTerminal {
+                terminal: picked.terminal,
+                name: picked.name,
+                workspace: picked.workspace,
+            }),
+            in_checkout: None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    use mozaic_fold::testing::Folded;
+
+    fn folded() -> Folded<Builds> {
+        mozaic_fold::folded!(Builds, crate::mozaic_devtools)
+    }
+
+    #[test]
+    fn the_feedback_card_asks_what_and_about_what_then_shows_what_it_sent() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("feedback-key", json!({})), Value::Null);
+        folded.fold(
+            "feedback-opened",
+            json!({"about": "git", "extensions": ["git", "terminal"], "terminals": []}),
+        );
+        assert_eq!(folded.ask("feedback-key", json!({})), json!("feedback"));
+        let blocks = folded.ask("feedback", json!({}));
+        assert_eq!(blocks.as_array().map(Vec::len), Some(1));
+        let form = &blocks[0];
+        assert_eq!(form["fields"][0]["name"], "text");
+        assert_eq!(form["fields"][0]["input"]["_tag"], "lines");
+        assert_eq!(form["fields"][1]["value"], "git");
+        let options: Vec<&Value> = form["fields"][1]["input"]["value"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|option| &option["label"])
+            .collect();
+        assert_eq!(options, ["Mozaic's window", "git", "terminal"]);
+        let buttons: Vec<(&Value, &Value)> = form["buttons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|button| (&button["label"], &button["request"]))
+            .collect();
+        assert_eq!(
+            buttons,
+            [
+                (
+                    &json!("Send as an issue"),
+                    &json!("mozaic:devtools/send-feedback")
+                ),
+                (
+                    &json!("Change it with Claude"),
+                    &json!("mozaic:devtools/change-with-claude")
+                ),
+            ]
+        );
+        let url = "https://github.com/autumn-air/mozaic/issues/42";
+        folded.fold(
+            "feedback-sent",
+            json!({"url": url, "title": "Show ahead counts", "changing": "git", "terminal": "terminal:1"}),
+        );
+        let blocks = folded.ask("feedback", json!({}));
+        assert_eq!(blocks.as_array().map(Vec::len), Some(2));
+        assert_eq!(
+            blocks[0]["value"],
+            format!("Sent [#42]({url}): Show ahead counts")
+        );
+        assert_eq!(blocks[1]["label"], "Claude is changing git");
+        assert_eq!(
+            blocks[1]["detail"],
+            "In the Extension: git workspace. Try it as it rebuilds, then click Offer upstream on its page in Extensions: the pull request fixes #42."
+        );
+        assert_eq!(blocks[1]["panel"], "terminal:1");
+    }
+
+    fn claude(terminal: &str, name: &str, workspace: &str) -> Value {
+        json!({"terminal": terminal, "name": name, "workspace": workspace})
+    }
+
+    #[test]
+    fn the_feedback_card_asks_which_claude_changes_it_only_when_claude_is_running() {
+        let mut folded = folded();
+        folded.fold(
+            "feedback-opened",
+            json!({"about": "git", "extensions": ["git"], "terminals": [
+                claude("terminal:1", "mozaic", "Main"),
+                claude("terminal:2", "~", "Main"),
+                claude("terminal:3", "mozaic", "Worktree"),
+            ]}),
+        );
+        let form = &folded.ask("feedback", json!({}))[0];
+        let claude_in = &form["fields"][2];
+        assert_eq!(
+            (&claude_in["name"], &claude_in["label"], &claude_in["value"]),
+            (&json!("terminal"), &json!("Claude in"), &json!(""))
+        );
+        let options: Vec<(&Value, &Value)> = claude_in["input"]["value"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|option| (&option["value"], &option["label"]))
+            .collect();
+        assert_eq!(
+            options,
+            [
+                (&json!(""), &json!("its workspace")),
+                (&json!("terminal:1"), &json!("mozaic · Main")),
+                (&json!("terminal:2"), &json!("~")),
+                (&json!("terminal:3"), &json!("mozaic · Worktree")),
+            ]
+        );
+        let url = "https://github.com/autumn-air/mozaic/issues/42";
+        folded.fold(
+            "feedback-sent",
+            json!({"url": url, "title": "Show ahead counts", "changing": "git", "terminal": "terminal:3",
+                "picked": claude("terminal:3", "mozaic", "Worktree")}),
+        );
+        let row = &folded.ask("feedback", json!({}))[1];
+        assert_eq!(row["label"], "Claude is changing git");
+        assert_eq!(
+            row["detail"],
+            "In mozaic in the Worktree workspace, working in your copy's folder. Try it as it rebuilds, then click Offer upstream on its page in Extensions: the pull request fixes #42."
+        );
+        assert_eq!(row["panel"], "terminal:3");
+    }
+
+    #[test]
+    fn a_feedback_card_from_before_claude_could_be_picked_lists_no_terminals() {
+        let mut folded = folded();
+        folded.fold_at(
+            "feedback-opened",
+            "0.2.0",
+            json!({"about": "git", "extensions": ["git"], "context": null}),
+        );
+        let opened = folded.state.feedback.as_ref().unwrap();
+        assert!(opened.terminals.is_empty());
+        let names: Vec<Value> = folded.ask("feedback", json!({}))[0]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|field| field["name"].clone())
+            .collect();
+        assert_eq!(names, [json!("text"), json!("about")]);
+        folded.fold_at(
+            "feedback-sent",
+            "0.2.0",
+            json!({"url": "https://github.com/autumn-air/mozaic/issues/42", "title": "Show ahead counts",
+                "changing": "git", "terminal": "terminal:1"}),
+        );
+        assert_eq!(folded.state.sent[0].picked, None);
+    }
+
+    #[test]
+    fn the_feedback_card_says_claude_is_changing_mozaics_checkout_when_it_is() {
+        let folder = "/Users/me/source/mozaic/extensions/git";
+        let detail = |picked: Value| {
+            let mut folded = folded();
+            folded.fold(
+                "feedback-sent",
+                json!({"url": "https://github.com/autumn-air/mozaic/issues/42", "title": "Show ahead counts",
+                    "changing": "git", "terminal": "terminal:3", "picked": picked, "inCheckout": folder}),
+            );
+            folded.ask("feedback", json!({}))[1]["detail"].clone()
+        };
+        assert_eq!(
+            detail(Value::Null),
+            "Working in /Users/me/source/mozaic/extensions/git on a branch of Mozaic's checkout. Claude will say how to try it, and its commit fixes #42."
+        );
+        assert_eq!(
+            detail(claude("terminal:3", "mozaic", "Main")),
+            "In mozaic in the Main workspace, working in /Users/me/source/mozaic/extensions/git on a branch of Mozaic's checkout. Claude will say how to try it, and its commit fixes #42."
+        );
+    }
+
+    #[test]
+    fn feedback_sent_before_core_changes_was_changed_in_a_copy() {
+        let mut folded = folded();
+        folded.fold_at(
+            "feedback-sent",
+            "0.3.0",
+            json!({"url": "https://github.com/autumn-air/mozaic/issues/42", "title": "Show ahead counts",
+                "changing": "git", "terminal": "terminal:3", "picked": claude("terminal:3", "mozaic", "Main")}),
+        );
+        let sent = &folded.state.sent[0];
+        assert_eq!(sent.in_checkout, None);
+        assert_eq!(
+            sent.picked.as_ref().map(|picked| picked.terminal.as_str()),
+            Some("terminal:3")
+        );
+    }
+
+    #[test]
+    fn the_feedback_card_greys_change_it_with_claude_for_mozaics_window() {
+        let mut folded = folded();
+        folded.fold(
+            "feedback-opened",
+            json!({"about": "window", "extensions": ["git"], "terminals": []}),
+        );
+        let off = &folded.ask("feedback", json!({}))[0]["off"];
+        assert_eq!(
+            off,
+            &json!([{
+                "request": "mozaic:devtools/change-with-claude",
+                "field": "about",
+                "value": "window",
+                "why": "Claude changes extensions, not Mozaic's window: send this as an issue",
+            }])
+        );
+    }
+
+    #[test]
+    fn the_feedback_card_shows_what_you_right_clicked_above_your_note() {
+        let mut folded = folded();
+        let fields = |folded: &Folded<Builds>| -> Vec<(Value, Value)> {
+            folded.ask("feedback", json!({}))[0]["fields"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|field| (field["name"].clone(), field["input"]["_tag"].clone()))
+                .collect()
+        };
+        folded.fold_at(
+            "feedback-opened",
+            "0.1.0",
+            json!({"about": "git", "extensions": ["git"]}),
+        );
+        assert_eq!(
+            fields(&folded),
+            [
+                (json!("text"), json!("lines")),
+                (json!("about"), json!("choice"))
+            ]
+        );
+        let context = "From the text I selected:\n```\nhello\n```";
+        folded.fold(
+            "feedback-opened",
+            json!({"about": "web", "extensions": ["web"], "context": context, "terminals": []}),
+        );
+        assert_eq!(
+            fields(&folded),
+            [
+                (json!("context"), json!("removable")),
+                (json!("text"), json!("lines")),
+                (json!("about"), json!("choice")),
+            ]
+        );
+        let form = &folded.ask("feedback", json!({}))[0];
+        assert_eq!(form["fields"][0]["label"], "Context");
+        assert_eq!(form["fields"][0]["value"], context);
+    }
+
+    #[test]
+    fn your_extensions_follow_each_build_test_and_offer() {
+        let mut folded = folded();
+        assert!(folded.state.yours().is_empty());
+        folded.fold("customized", json!({"name": "git", "folder": "/yours/git"}));
+        folded.fold("extension-building", json!({"folder": "/yours/git"}));
+        assert!(folded.state.yours()[0].building);
+        folded.fold(
+            "extension-built",
+            json!({"folder": "/yours/git", "build": {"succeeded": false, "ms": "180", "problems": [
+                {"message": "expected `;`", "at": {"file": "/yours/git/src/lib.rs", "line": 20, "column": 15}},
+                {"message": "linking failed", "at": null},
+            ]}}),
+        );
+        let git = &folded.state.yours()[0];
+        assert!(!git.building);
+        let last = git.last.as_ref().unwrap();
+        assert_eq!((last.succeeded, last.problems.len()), (false, 2));
+        folded.fold(
+            "extension-tested",
+            json!({"folder": "/yours/git", "run": {"passed": false, "summary": "test result: FAILED. 3 passed; 1 failed"}}),
+        );
+        let url = "https://github.com/autumn-air/mozaic/pull/7";
+        folded.fold(
+            "offered",
+            json!({"name": "git", "folder": "/yours/git", "url": url}),
+        );
+        let git = &folded.state.yours()[0];
+        assert_eq!(git.tested.as_ref().map(|run| run.passed), Some(false));
+        assert_eq!(git.offered.as_deref(), Some(url));
+        assert_eq!(folded.state.yours().len(), 1);
+    }
+
+    #[test]
+    fn a_copy_keeps_how_it_differs_from_the_shipped_one_until_it_is_reset() {
+        let mut folded = folded();
+        folded.fold("customized", json!({"name": "git", "folder": "/yours/git"}));
+        folded.fold(
+            "extension-made",
+            json!({"name": "notes", "folder": "/yours/notes"}),
+        );
+        let patch = |hash: &str| json!({"hash": hash, "bytes": "120"});
+        folded.fold(
+            "changes-seen",
+            json!({"folder": "/yours/git", "files": [
+                {"path": "src/folds.rs", "patch": patch("aa"), "added": 3, "removed": 1},
+            ]}),
+        );
+        folded.fold(
+            "shipped-seen",
+            json!({"folder": "/yours/git", "files": [
+                {"path": "src/reactor.rs", "patch": patch("cc"), "added": 7, "removed": 2},
+            ]}),
+        );
+        let git = &folded.state.yours()[0];
+        assert_eq!(git.changes.as_ref().unwrap()[0].patch.hash, "aa");
+        assert_eq!(git.newer.as_ref().unwrap()[0].added, 7);
+        assert_eq!(folded.state.yours()[1].changes, None);
+        folded.fold("copy-reset", json!({"name": "git", "folder": "/yours/git"}));
+        let names: Vec<String> = folded
+            .state
+            .yours()
+            .into_iter()
+            .map(|yours| yours.name)
+            .collect();
+        assert_eq!(names, ["notes"]);
+    }
+
+    #[test]
+    fn an_offered_copy_keeps_what_github_said_until_it_is_offered_again_or_retires() {
+        let mut folded = folded();
+        folded.fold("customized", json!({"name": "git", "folder": "/yours/git"}));
+        let url = "https://github.com/autumn-air/mozaic/pull/7";
+        folded.fold(
+            "offered",
+            json!({"name": "git", "folder": "/yours/git", "url": url}),
+        );
+        folded.fold(
+            "pull-request-seen",
+            json!({"folder": "/yours/git", "pullRequest": {"url": url, "title": "Show the stash count", "state": "open", "review": "changesRequested"}}),
+        );
+        let seen = folded.state.yours()[0].pull_request.clone().unwrap();
+        assert_eq!(
+            seen.review,
+            crate::mozaic_devtools::Review::ChangesRequested
+        );
+        folded.fold(
+            "offered",
+            json!({"name": "git", "folder": "/yours/git", "url": url}),
+        );
+        assert_eq!(folded.state.yours()[0].pull_request, None);
+        folded.fold(
+            "copy-retired",
+            json!({"name": "git", "folder": "/yours/git"}),
+        );
+        assert!(folded.state.yours().is_empty());
+    }
+
+    #[test]
+    fn the_last_build_of_mozaic_is_kept_and_a_running_one_is_known() {
+        let mut folded = folded();
+        assert_eq!(folded.state.last_build(), None);
+        folded.fold("build-started", json!({"command": "scripts/build-wasm"}));
+        assert!(folded.state.building());
+        folded.fold(
+            "build-finished",
+            json!({"succeeded": false, "summary": "Failed: error[E0425]: cannot find value", "ms": "900"}),
+        );
+        assert!(!folded.state.building());
+        let last = folded.state.last_build().unwrap();
+        assert_eq!(
+            (last.succeeded, last.summary.as_str()),
+            (false, "Failed: error[E0425]: cannot find value")
+        );
+    }
+
+    #[test]
+    fn a_file_is_marked_where_the_last_build_of_its_extension_found_problems() {
+        let mut folded = folded();
+        let problem = |file: &str, line: u32| json!({"message": "expected `;`", "at": {"file": file, "line": line, "column": 15}});
+        folded
+            .try_fold(
+                "extension-built",
+                json!({"folder": "/yours/git", "build": {"succeeded": false, "problems": [
+                    problem("/yours/git/src/lib.rs", 20),
+                    problem("/yours/git/src/other.rs", 4),
+                    {"message": "linking failed", "at": null},
+                ], "ms": "900"}}),
+            )
+            .unwrap();
+        let marks = folded.ask("marks", json!({"path": "/yours/git/src/lib.rs"}));
+        assert_eq!(
+            marks,
+            json!([{"line": 20, "column": 15, "tone": "bad", "message": "expected `;`"}])
+        );
+        folded
+            .try_fold(
+                "extension-built",
+                json!({"folder": "/yours/git", "build": {"succeeded": true, "problems": [], "ms": "800"}}),
+            )
+            .unwrap();
+        assert_eq!(
+            folded.ask("marks", json!({"path": "/yours/git/src/lib.rs"})),
+            json!([])
+        );
+        folded
+            .try_fold(
+                "extension-built",
+                json!({"folder": "/yours/git", "build": {"succeeded": true, "problems": [
+                    {"message": "`me:git/seen` has no doc comment (docs)", "at": {"file": "/yours/git/wit/git.wit", "line": 9, "column": 3}},
+                ], "ms": "800"}}),
+            )
+            .unwrap();
+        assert_eq!(
+            folded.ask("marks", json!({"path": "/yours/git/wit/git.wit"})),
+            json!([{"line": 9, "column": 3, "tone": "warn", "message": "`me:git/seen` has no doc comment (docs)"}])
+        );
+    }
+}

@@ -1,0 +1,42 @@
+package mozaic:naming@0.1.0;
+
+interface types {
+  record any {
+    %type: string,
+    self: u32,
+    gen: bool,
+    try: option<u32>,
+    URL-path: string,
+    path-URL: string,
+  }
+
+  enum mode { URL-case, self, plain }
+
+  variant shape { URL-box(u32), self, crate(string) }
+
+  flags marks { URL-seen, super }
+
+  record strategy {
+    just: u32,
+  }
+}
+
+interface facts {
+  use types.{any, mode, shape, marks, strategy};
+
+  record noted {
+    item: any,
+    mode: mode,
+    shape: shape,
+    marks: marks,
+    strategy: strategy,
+  }
+}
+
+interface folds {
+  use facts.{noted};
+}
+
+interface queries {
+  lookup: func(state: u32, args: string, asked: u32) -> u32;
+}

@@ -1,0 +1,619 @@
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+
+use mozaic_witgen::{Catalog, WitPackage};
+use mozaicd::{BUILDING, Paths, write_extensions_workspace};
+use serde::Serialize;
+use serde_json::Value;
+
+const CARGO: &str = "Cargo.toml";
+const BUILT: [&str; 2] = ["folds.wasm", "reactor.wasm"];
+const FOLDS_TARGET: &str = "wasm32-unknown-unknown";
+const REACTOR_TARGET: &str = "wasm32-wasip2";
+const FOLDS_STACK: &str = "-C link-arg=-zstack-size=65536";
+const RELEASE: &str = "--release";
+const FOLDS_FEATURES: [&str; 3] = ["--no-default-features", "--features", "folds"];
+const REACTOR_FEATURES: [&str; 3] = ["--no-default-features", "--features", "reactor"];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    Quick,
+    Release,
+}
+
+impl Profile {
+    fn name(self) -> &'static str {
+        match self {
+            Profile::Quick => "fold-quick",
+            Profile::Release => "fold",
+        }
+    }
+
+    fn settings(self) -> [&'static str; 5] {
+        match self {
+            Profile::Quick => [
+                "profile.fold-quick.inherits=\"release\"",
+                "profile.fold-quick.opt-level=\"s\"",
+                "profile.fold-quick.lto=false",
+                "profile.fold-quick.codegen-units=16",
+                "profile.fold-quick.strip=true",
+            ],
+            Profile::Release => [
+                "profile.fold.inherits=\"release\"",
+                "profile.fold.opt-level=\"s\"",
+                "profile.fold.lto=true",
+                "profile.fold.codegen-units=1",
+                "profile.fold.strip=true",
+            ],
+        }
+    }
+}
+
+struct Crate {
+    name: String,
+    reactor: bool,
+}
+
+const PREPARE: &str = "--prepare";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Report {
+    Human,
+    Json,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Location {
+    pub file: String,
+    pub line: u32,
+    pub column: u32,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Problem {
+    pub message: String,
+    pub at: Option<Location>,
+}
+
+pub struct Problems(pub Vec<Problem>);
+
+impl From<String> for Problems {
+    fn from(message: String) -> Self {
+        Problems(vec![Problem { message, at: None }])
+    }
+}
+
+impl Problems {
+    fn summary(&self) -> String {
+        let messages: Vec<&str> = self
+            .0
+            .iter()
+            .map(|problem| problem.message.as_str())
+            .collect();
+        messages.join("; ")
+    }
+}
+
+const WATCH: &str = "--watch";
+const JSON: &str = "--json";
+
+pub fn run(args: &[String]) -> Result<ExitCode, String> {
+    let flag = |name: &str| args.iter().any(|arg| arg == name);
+    let report = if flag(JSON) {
+        Report::Json
+    } else {
+        Report::Human
+    };
+    let profile = if flag(RELEASE) {
+        Profile::Release
+    } else {
+        Profile::Quick
+    };
+    let rest: Vec<String> = args
+        .iter()
+        .filter(|arg| *arg != WATCH && *arg != JSON && *arg != RELEASE)
+        .cloned()
+        .collect();
+    if flag(PREPARE) {
+        let folders: Vec<&String> = rest.iter().filter(|arg| *arg != PREPARE).collect();
+        return prepare(&folders, profile).map(|()| ExitCode::SUCCESS);
+    }
+    let (folder, into) = arguments(&rest)?;
+    if flag(WATCH) {
+        return crate::watch::watch(&folder, &into, report, profile);
+    }
+    Ok(if crate::watch::once(&folder, &into, report, profile) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
+}
+
+fn arguments(args: &[String]) -> Result<(PathBuf, PathBuf), String> {
+    let (given, into) = match args {
+        [] => (".", None),
+        [folder] => (folder.as_str(), None),
+        [flag, into] if flag == "--into" => (".", Some(into)),
+        [folder, flag, into] if flag == "--into" => (folder.as_str(), Some(into)),
+        _ => return Err(crate::USAGE.to_owned()),
+    };
+    let folder = Path::new(given)
+        .canonicalize()
+        .map_err(|error| format!("{given}: {error}"))?;
+    if !folder.join("mozaic.toml").is_file() {
+        return Err(format!(
+            "{} has no mozaic.toml, so it isn't an extension",
+            folder.display()
+        ));
+    }
+    let into = into.map_or_else(|| folder.clone(), PathBuf::from);
+    Ok((folder, into))
+}
+
+struct Building(PathBuf);
+
+impl Drop for Building {
+    fn drop(&mut self) {
+        drop(std::fs::remove_file(&self.0));
+    }
+}
+
+pub fn mark_building(into: &Path) -> Result<(), String> {
+    let marker = into.join(BUILDING);
+    std::fs::write(&marker, "").map_err(|error| format!("{}: {error}", marker.display()))
+}
+
+pub fn build(folder: &Path, into: &Path) -> Result<(), String> {
+    build_reporting(folder, into, Report::Human, Profile::Quick)
+        .map(drop)
+        .map_err(|problems| problems.summary())
+}
+
+pub fn build_reporting(
+    folder: &Path,
+    into: &Path,
+    report: Report,
+    profile: Profile,
+) -> Result<Vec<Problem>, Problems> {
+    if !folder.join(CARGO).is_file() {
+        return data_only(folder, into);
+    }
+    write_workspace_if_yours(folder)?;
+    std::fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
+    mark_building(into)?;
+    let _building = Building(into.join(BUILDING));
+    let krate = read_crate(folder)?;
+    let (target, root) = metadata(folder)?;
+    let target = target.join("folds/build");
+    let artifact = krate.name.replace('-', "_");
+    let folds_features: &[&str] = if krate.reactor { &FOLDS_FEATURES } else { &[] };
+    let cargo = Cargo {
+        folder,
+        root: &root,
+        target_dir: &target,
+        report,
+        profile,
+        packages: &[],
+    };
+    cargo.build(FOLDS_TARGET, folds_features, Some(FOLDS_STACK))?;
+    let folds = into.join("folds.wasm");
+    run_tool(
+        Command::new("wasm-tools")
+            .args(["component", "new"])
+            .arg(
+                target
+                    .join(FOLDS_TARGET)
+                    .join(profile.name())
+                    .join(format!("{artifact}.wasm")),
+            )
+            .arg("-o")
+            .arg(&folds),
+        "wasm-tools component new",
+    )?;
+    refuse_imports(&folds)?;
+    if krate.reactor {
+        cargo.build(REACTOR_TARGET, &REACTOR_FEATURES, None)?;
+        copy(
+            &target
+                .join(REACTOR_TARGET)
+                .join(profile.name())
+                .join(format!("{artifact}.wasm")),
+            &into.join("reactor.wasm"),
+        )?;
+    }
+    if into != folder {
+        copy_package(folder, into)?;
+    }
+    Ok(warnings(folder))
+}
+
+fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
+    let mut crates = Vec::new();
+    for given in folders {
+        let folder = Path::new(given.as_str())
+            .canonicalize()
+            .map_err(|error| format!("{given}: {error}"))?;
+        if folder.join(CARGO).is_file() {
+            crates.push((read_crate(&folder)?, folder));
+        }
+    }
+    while let Some((_, first)) = crates.first() {
+        let (target, root) = metadata(first)?;
+        let (together, rest): (Vec<_>, Vec<_>) = crates
+            .into_iter()
+            .partition(|(_, folder)| folder.starts_with(&root));
+        crates = rest;
+        let names = |reactor: bool| -> Vec<String> {
+            together
+                .iter()
+                .filter(|(krate, _)| krate.reactor == reactor)
+                .map(|(krate, _)| krate.name.clone())
+                .collect()
+        };
+        let (reactors, folds_only) = (names(true), names(false));
+        let target = target.join("folds/build");
+        let compile = |packages: &[String], triple: &str, features: &[&str], flags| {
+            if packages.is_empty() {
+                return Ok(());
+            }
+            Cargo {
+                folder: &root,
+                root: &root,
+                target_dir: &target,
+                report: Report::Human,
+                profile,
+                packages,
+            }
+            .build(triple, features, flags)
+            .map_err(|problems| problems.summary())
+        };
+        compile(&reactors, FOLDS_TARGET, &FOLDS_FEATURES, Some(FOLDS_STACK))?;
+        compile(&folds_only, FOLDS_TARGET, &[], Some(FOLDS_STACK))?;
+        compile(&reactors, REACTOR_TARGET, &REACTOR_FEATURES, None)?;
+    }
+    Ok(())
+}
+
+fn data_only(folder: &Path, into: &Path) -> Result<Vec<Problem>, Problems> {
+    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let wit = crate::bump::package_wit(folder)?;
+    let dirs = crate::bump::wit_dirs(&paths)?;
+    let own = wit.parent().map(Path::to_path_buf);
+    let beside: Vec<&Path> = dirs.iter().chain(&own).map(PathBuf::as_path).collect();
+    let loaded = WitPackage::load_beside(&wit, &beside).map_err(|error| format!("{error:#}"))?;
+    let catalog =
+        Catalog::new(&loaded.resolve, loaded.package).map_err(|error| format!("{error:#}"))?;
+    let name = &loaded.resolve.packages[loaded.package].name;
+    let prefix = format!("{}:{}/", name.namespace, name.name);
+    if let Some(needs) = catalog
+        .entries()
+        .keys()
+        .find(|entry| entry.starts_with(&prefix))
+    {
+        return Err(Problems::from(format!(
+            "{} has no Cargo.toml, but its WIT has `{needs}`, which needs Rust to fold or answer: add a crate, as the templates have",
+            folder.display()
+        )));
+    }
+    std::fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
+    for built in BUILT {
+        let stale = into.join(built);
+        if stale.is_file() {
+            std::fs::remove_file(&stale)
+                .map_err(|error| format!("{}: {error}", stale.display()))?;
+        }
+    }
+    if into != folder {
+        copy_package(folder, into)?;
+    }
+    Ok(warnings(folder))
+}
+
+fn warnings(folder: &Path) -> Vec<Problem> {
+    let found = Paths::from_env()
+        .map_err(|error| format!("{error:#}"))
+        .and_then(|paths| crate::lint::lint(folder, &paths));
+    match found {
+        Ok(found) => found.into_iter().map(Problem::from).collect(),
+        Err(reason) => vec![Problem {
+            message: format!("couldn't lint it: {reason}"),
+            at: None,
+        }],
+    }
+}
+
+pub fn shown(problem: &Problem) -> String {
+    match &problem.at {
+        Some(at) => format!("{}:{}:{}: {}", at.file, at.line, at.column, problem.message),
+        None => problem.message.clone(),
+    }
+}
+
+fn write_workspace_if_yours(folder: &Path) -> Result<(), String> {
+    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let yours = paths.your_extensions().canonicalize().ok();
+    let parent = folder
+        .parent()
+        .and_then(|parent| parent.canonicalize().ok());
+    if parent != yours {
+        return Ok(());
+    }
+    write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))
+}
+
+fn read_crate(folder: &Path) -> Result<Crate, String> {
+    let path = folder.join("Cargo.toml");
+    let text =
+        std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let manifest: toml::Table =
+        toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    let name = manifest
+        .get("package")
+        .and_then(|package| package.get("name"))
+        .and_then(toml::Value::as_str)
+        .ok_or_else(|| format!("{} has no package name", path.display()))?;
+    let reactor = manifest
+        .get("features")
+        .and_then(|features| features.get("reactor"))
+        .is_some();
+    Ok(Crate {
+        name: name.to_owned(),
+        reactor,
+    })
+}
+
+fn metadata(folder: &Path) -> Result<(PathBuf, PathBuf), String> {
+    let output = Command::new("cargo")
+        .stdin(Stdio::null())
+        .current_dir(folder)
+        .args([
+            "metadata",
+            "--no-deps",
+            "--format-version",
+            "1",
+            "--manifest-path",
+        ])
+        .arg(folder.join("Cargo.toml"))
+        .output()
+        .map_err(|error| crate::doctor::unran("cargo metadata", &error))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    let metadata: Value = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("reading cargo metadata: {error}"))?;
+    let named = |key: &str| {
+        metadata[key]
+            .as_str()
+            .map(PathBuf::from)
+            .ok_or_else(|| format!("cargo metadata names no {key}"))
+    };
+    Ok((named("target_directory")?, named("workspace_root")?))
+}
+
+struct Cargo<'a> {
+    folder: &'a Path,
+    root: &'a Path,
+    target_dir: &'a Path,
+    report: Report,
+    profile: Profile,
+    packages: &'a [String],
+}
+
+impl Cargo<'_> {
+    fn build(
+        &self,
+        target: &str,
+        features: &[&str],
+        rustflags: Option<&str>,
+    ) -> Result<(), Problems> {
+        let mut command = Command::new("cargo");
+        command.stdin(Stdio::null()).current_dir(self.folder).args([
+            "build",
+            "--quiet",
+            "--profile",
+            self.profile.name(),
+            "--target",
+            target,
+        ]);
+        for setting in self.profile.settings() {
+            command.args(["--config", setting]);
+        }
+        for package in self.packages {
+            command.args(["--package", package]);
+        }
+        command
+            .arg("--manifest-path")
+            .arg(self.folder.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(self.target_dir)
+            .args(features);
+        if let Some(flags) = rustflags {
+            command.env("RUSTFLAGS", flags);
+        }
+        let what = format!("cargo build for {target}");
+        if self.report == Report::Human {
+            return Ok(run_tool(&mut command, &what)?);
+        }
+        let output = command
+            .arg("--message-format=json")
+            .output()
+            .map_err(|error| crate::doctor::unran(&what, &error))?;
+        if output.status.success() {
+            return Ok(());
+        }
+        let found = compiler_errors(&String::from_utf8_lossy(&output.stdout), self.root);
+        if found.is_empty() {
+            let said = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            return Err(Problems::from(if said.is_empty() {
+                format!("{what} failed")
+            } else {
+                said
+            }));
+        }
+        Err(Problems(found))
+    }
+}
+
+fn compiler_errors(messages: &str, root: &Path) -> Vec<Problem> {
+    messages
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|line| line["reason"] == "compiler-message" && line["message"]["level"] == "error")
+        .filter(|line| {
+            !line["message"]["message"]
+                .as_str()
+                .is_some_and(|text| text.starts_with("aborting due to"))
+        })
+        .map(|line| {
+            let message = &line["message"];
+            let primary = message["spans"]
+                .as_array()
+                .and_then(|spans| spans.iter().find(|span| span["is_primary"] == true));
+            let number = |span: &Value, key: &str| {
+                span[key]
+                    .as_u64()
+                    .and_then(|number| u32::try_from(number).ok())
+                    .unwrap_or(0)
+            };
+            Problem {
+                message: message["message"].as_str().unwrap_or_default().to_owned(),
+                at: primary.and_then(|span| {
+                    Some(Location {
+                        file: root.join(span["file_name"].as_str()?).display().to_string(),
+                        line: number(span, "line_start"),
+                        column: number(span, "column_start"),
+                    })
+                }),
+            }
+        })
+        .collect()
+}
+
+fn refuse_imports(folds: &Path) -> Result<(), String> {
+    let output = Command::new("wasm-tools")
+        .stdin(Stdio::null())
+        .args(["component", "wit"])
+        .arg(folds)
+        .output()
+        .map_err(|error| crate::doctor::unran("wasm-tools component wit", &error))?;
+    if String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .any(|line| line.starts_with("  import "))
+    {
+        return Err(format!(
+            "{} imports something, and a fold can't import anything (ADR 0019)",
+            folds.display()
+        ));
+    }
+    Ok(())
+}
+
+fn copy_package(folder: &Path, into: &Path) -> Result<(), String> {
+    copy(&folder.join("mozaic.toml"), &into.join("mozaic.toml"))?;
+    let wit = into.join("wit");
+    std::fs::create_dir_all(&wit).map_err(|error| format!("{}: {error}", wit.display()))?;
+    for old in wit_files(&wit)? {
+        std::fs::remove_file(&old).map_err(|error| format!("{}: {error}", old.display()))?;
+    }
+    for file in wit_files(&folder.join("wit"))? {
+        copy(&file, &wit.join(file.file_name().unwrap_or_default()))?;
+    }
+    Ok(())
+}
+
+fn wit_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = std::fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    Ok(entries
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "wit"))
+        .collect())
+}
+
+fn copy(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::copy(from, to)
+        .map(|_| ())
+        .map_err(|error| format!("copying {} to {}: {error}", from.display(), to.display()))
+}
+
+fn run_tool(command: &mut Command, what: &str) -> Result<(), String> {
+    let status = command
+        .stdin(Stdio::null())
+        .status()
+        .map_err(|error| crate::doctor::unran(what, &error))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{what} failed"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repo() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap()
+    }
+
+    #[test]
+    fn an_extension_builds_in_its_own_folder_unless_told_where() {
+        let git = repo().join("extensions/git");
+        let (folder, into) = arguments(&[git.display().to_string()]).unwrap();
+        assert_eq!((folder, into), (git.clone(), git.clone()));
+        let (_, into) = arguments(&[
+            git.display().to_string(),
+            "--into".into(),
+            "/tmp/out".into(),
+        ])
+        .unwrap();
+        assert_eq!(into, PathBuf::from("/tmp/out"));
+    }
+
+    #[test]
+    fn compiler_errors_name_the_file_from_the_workspace_root_and_skip_warnings() {
+        let messages = [
+            r#"{"reason":"compiler-artifact","target":{"name":"x"}}"#,
+            r#"{"reason":"compiler-message","message":{"level":"warning","message":"unused variable","spans":[]}}"#,
+            r#"{"reason":"compiler-message","message":{"level":"error","message":"expected `;`","spans":[{"is_primary":false,"file_name":"git/src/menu.rs","line_start":3,"column_start":1},{"is_primary":true,"file_name":"git/src/lib.rs","line_start":12,"column_start":5}]}}"#,
+            r#"{"reason":"compiler-message","message":{"level":"error","message":"aborting due to 1 previous error","spans":[]}}"#,
+            r#"{"reason":"compiler-message","message":{"level":"error","message":"can't find crate for `std`","spans":[]}}"#,
+            "not json",
+        ]
+        .join("\n");
+        let found = compiler_errors(&messages, Path::new("/yours"));
+        assert_eq!(
+            found,
+            [
+                Problem {
+                    message: "expected `;`".into(),
+                    at: Some(Location {
+                        file: "/yours/git/src/lib.rs".into(),
+                        line: 12,
+                        column: 5,
+                    }),
+                },
+                Problem {
+                    message: "can't find crate for `std`".into(),
+                    at: None,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_folder_without_a_manifest_isnt_an_extension() {
+        let error = arguments(&[repo().join("crates").display().to_string()]).unwrap_err();
+        assert!(error.contains("has no mozaic.toml"), "{error}");
+    }
+
+    #[test]
+    fn a_reactor_feature_means_two_components() {
+        let git = read_crate(&repo().join("extensions/git")).unwrap();
+        assert_eq!((git.name.as_str(), git.reactor), ("git-extension", true));
+        let blocks = read_crate(&repo().join("fixtures/folds/blocks")).unwrap();
+        assert!(!blocks.reactor);
+    }
+}

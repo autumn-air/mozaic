@@ -1,0 +1,30 @@
+.kit-state {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--c, var(--muted));
+  color: var(--bg);
+  font: 700 12px var(--font-ui);
+}
+
+.kit-state.ok {
+  --c: var(--ok);
+}
+
+.kit-state.warn {
+  --c: var(--warn);
+}
+
+.kit-state.bad {
+  --c: var(--bad);
+}
+
+.kit-state.info {
+  --c: var(--accent);
+}
+
+.kit-state.idle {
+  --c: var(--faint);
+}

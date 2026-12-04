@@ -1,0 +1,38 @@
+not-tools = ["adapter-command", "run-adapter"]
+
+[[tool]]
+function = "placement"
+
+[[tool]]
+function = "use-docker"
+
+[[tool]]
+function = "use-mac"
+
+[[tool]]
+function = "rebuild"
+
+[[launcher]]
+request = "launch-shell"
+
+[[item]]
+place = "mozaic:terminal/prompt.where"
+query = "chip"
+order = 10
+shown-while = "show-chip"
+
+[settings]
+folders = []
+image = "mcr.microsoft.com/devcontainers/base:ubuntu"
+ports = []
+show-chip = true
+
+[[feature]]
+id = "docker-projects"
+date = "2026-11-13"
+title = "Run a project in Docker"
+how = "Click This Mac under a terminal's input and pick Docker: the project gets its own container with its folder at the same path, and every terminal you open there joins it. Rebuild container starts it fresh. Settings → Containers sets the image and ports."
+
+[[settings-tab]]
+title = "Containers"
+order = 70

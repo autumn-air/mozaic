@@ -1,0 +1,149 @@
+import { execFile, spawn } from "node:child_process"
+import fs from "node:fs"
+import net from "node:net"
+import os from "node:os"
+import path from "node:path"
+import { Data, Effect, Schedule } from "effect"
+
+export class NotAnswering extends Data.TaggedError("NotAnswering")<{ readonly socket: string }> {}
+
+export class NeverStarted extends Data.TaggedError("NeverStarted")<{
+  readonly binary: string
+  readonly log: string
+}> {
+  override get message() {
+    return `mozaicd (${this.binary}) didn't start answering. Its log is ${this.log}.`
+  }
+}
+
+export type Place = {
+  readonly socket: string
+  readonly binary: string
+  readonly log: string
+  readonly profile: string
+}
+
+export const place = (appPath: string, env: NodeJS.ProcessEnv = process.env, packaged: string | null = null): Place => {
+  const home = os.homedir()
+  const data = env.MOZAIC_DATA_DIR ?? path.join(home, "Library/Application Support/Mozaic")
+  return {
+    socket: path.join(data, "mozaicd.sock"),
+    binary:
+      env.MOZAIC_DAEMON ??
+      (packaged === null
+        ? path.join(appPath, "../target/debug/mozaicd")
+        : path.join(packaged, "sdk/target/release/mozaicd")),
+    log: path.join(home, "Library/Logs/Mozaic/mozaicd.log"),
+    profile: path.join(data, "window"),
+  }
+}
+
+export const answers = (socket: string) =>
+  Effect.callback<void, NotAnswering>((resume) => {
+    const probe = net.connect(socket)
+    probe.once("connect", () => {
+      probe.destroy()
+      resume(Effect.void)
+    })
+    probe.once("error", () => resume(Effect.fail(new NotAnswering({ socket }))))
+    return Effect.sync(() => probe.destroy())
+  })
+
+export class CantStart extends Data.TaggedError("CantStart")<{ readonly binary: string; readonly cause: Error }> {
+  override get message() {
+    return `couldn't start mozaicd (${this.binary}): ${this.cause.message}`
+  }
+}
+
+const startDetached = (binary: string, log: string) =>
+  Effect.callback<void, CantStart>((resume) => {
+    fs.mkdirSync(path.dirname(log), { recursive: true })
+    const output = fs.openSync(log, "a")
+    const child = spawn(binary, [], { detached: true, stdio: ["ignore", output, output] })
+    fs.closeSync(output)
+    child.once("spawn", () => {
+      child.unref()
+      resume(Effect.void)
+    })
+    child.once("error", (cause) => resume(Effect.fail(new CantStart({ binary, cause }))))
+  })
+
+export class NotFound extends Data.TaggedError("NotFound")<{ readonly socket: string }> {
+  override get message() {
+    return `couldn't find the mozaicd answering on ${this.socket}, so the rebuilt one wasn't started.`
+  }
+}
+
+export class DidntStop extends Data.TaggedError("DidntStop")<{ readonly pid: number }> {
+  override get message() {
+    return `mozaicd (process ${this.pid}) didn't stop, so the rebuilt one wasn't started.`
+  }
+}
+
+type Daemon = Pick<Place, "socket" | "binary" | "log">
+
+const every = (attempts: number) => ({ schedule: Schedule.spaced("50 millis"), times: attempts })
+
+const start = ({ socket, binary, log }: Daemon, attempts: number) =>
+  startDetached(binary, log).pipe(
+    Effect.andThen(
+      answers(socket).pipe(
+        Effect.retry(every(attempts)),
+        Effect.mapError(() => new NeverStarted({ binary, log })),
+      ),
+    ),
+  )
+
+const rebuilt = ({ socket, binary }: Daemon) =>
+  Effect.sync(() => {
+    try {
+      return fs.statSync(binary).mtimeMs > fs.statSync(socket).mtimeMs
+    } catch {
+      return false
+    }
+  })
+
+const listening = (socket: string) =>
+  Effect.callback<number, NotFound>((resume) => {
+    execFile("/usr/sbin/lsof", ["-t", socket], (error, stdout) => {
+      const pid = Number.parseInt(stdout, 10)
+      resume(error || Number.isNaN(pid) ? Effect.fail(new NotFound({ socket })) : Effect.succeed(pid))
+    })
+  })
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH"
+  }
+}
+
+const stop = (pid: number, attempts: number) =>
+  Effect.try(() => process.kill(pid, "SIGTERM")).pipe(
+    Effect.ignore,
+    Effect.andThen(
+      Effect.suspend(() => (alive(pid) ? Effect.fail(new DidntStop({ pid })) : Effect.void)).pipe(
+        Effect.retry(every(attempts)),
+      ),
+    ),
+  )
+
+const replace = (daemon: Daemon, attempts: number) =>
+  listening(daemon.socket).pipe(
+    Effect.andThen((pid) => stop(pid, attempts)),
+    Effect.andThen(start(daemon, attempts)),
+  )
+
+export const ensureDaemon = (daemon: Daemon, restart: Effect.Effect<boolean> = Effect.succeed(false), attempts = 200) =>
+  answers(daemon.socket).pipe(
+    Effect.matchEffect({
+      onFailure: () => start(daemon, attempts),
+      onSuccess: () =>
+        rebuilt(daemon).pipe(
+          Effect.andThen((older) => (older ? restart : Effect.succeed(false))),
+          Effect.andThen((restarting) => (restarting ? replace(daemon, attempts) : Effect.void)),
+        ),
+    }),
+  )

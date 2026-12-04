@@ -1,0 +1,270 @@
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use mozaic_witgen::{Catalog, WitPackage};
+use wasmparser::{Parser, Payload};
+
+use crate::bump::{package_wit, read};
+
+const HOST: &str = "mozaic:reactor/host@";
+const ABILITIES: [(&str, &str); 6] = [
+    ("spawn", "run programs on your Mac"),
+    ("watch", "watch files and folders"),
+    ("watch-folder", "watch files and folders"),
+    ("notify", "post notifications"),
+    ("show-panel", "open panels"),
+    ("save-settings", "change its own settings"),
+];
+const WASI: [(&str, &str); 3] = [
+    ("wasi:filesystem/", "read and write your files"),
+    ("wasi:sockets/", "use the network"),
+    ("wasi:http/", "use the network"),
+];
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Review {
+    pub package: String,
+    pub description: Option<String>,
+    pub can: BTreeSet<String>,
+    pub asks: BTreeSet<String>,
+    pub hears: BTreeSet<String>,
+    pub logs: BTreeSet<String>,
+    pub offers: BTreeSet<String>,
+}
+
+pub fn abilities(reactor: &[u8]) -> Result<BTreeSet<String>, String> {
+    let mut imported = Vec::new();
+    for payload in Parser::new(0).parse_all(reactor) {
+        if let Payload::ImportSection(section) = payload.map_err(|error| error.to_string())? {
+            for import in section.into_imports() {
+                let import = import.map_err(|error| error.to_string())?;
+                imported.push((import.module.to_owned(), import.name.to_owned()));
+            }
+        }
+    }
+    let host = ABILITIES.into_iter().filter(|(function, _)| {
+        imported
+            .iter()
+            .any(|(module, name)| module.starts_with(HOST) && name == function)
+    });
+    let wasi = WASI.into_iter().filter(|(interface, _)| {
+        imported
+            .iter()
+            .any(|(module, _)| module.starts_with(interface))
+    });
+    Ok(host.chain(wasi).map(|(_, can)| can.to_owned()).collect())
+}
+
+fn offers(manifest: &toml::Table) -> BTreeSet<String> {
+    let listed = |table: &str, key: &str| -> Vec<String> {
+        manifest
+            .get(table)
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.get(key)?.as_str().map(str::to_owned))
+            .collect()
+    };
+    let tools = listed("tool", "function")
+        .into_iter()
+        .map(|function| format!("a tool Claude can call: {function}"));
+    let commands = listed("shell-command", "name")
+        .into_iter()
+        .map(|name| format!("`mozaic {name}` in your terminals"));
+    tools.chain(commands).collect()
+}
+
+pub fn review(folder: &Path, packages: &[&Path]) -> Result<Review, String> {
+    let wit = package_wit(folder)?;
+    let own = wit.parent().map(Path::to_path_buf);
+    let beside: Vec<&Path> = packages.iter().copied().chain(own.as_deref()).collect();
+    let loaded = WitPackage::load_beside(&wit, &beside).map_err(|error| format!("{error:#}"))?;
+    let catalog =
+        Catalog::new(&loaded.resolve, loaded.package).map_err(|error| format!("{error:#}"))?;
+    let package = loaded.resolve.packages[loaded.package].name.clone();
+    let named = format!("{}:{}", package.namespace, package.name);
+    let manifest: toml::Table = read(&folder.join("mozaic.toml"))?
+        .parse()
+        .map_err(|error| format!("{}: {error}", folder.join("mozaic.toml").display()))?;
+    let reactor = folder.join("reactor.wasm");
+    let can = if reactor.is_file() {
+        let bytes =
+            std::fs::read(&reactor).map_err(|error| format!("{}: {error}", reactor.display()))?;
+        abilities(&bytes).map_err(|error| format!("{}: {error}", reactor.display()))?
+    } else {
+        BTreeSet::new()
+    };
+    Ok(Review {
+        package: package
+            .version
+            .as_ref()
+            .map_or_else(|| named.clone(), |version| format!("{named} {version}")),
+        description: catalog.description().map(str::to_owned),
+        can,
+        asks: loaded
+            .asks()
+            .iter()
+            .map(|used| {
+                if used.optional {
+                    format!("{}, when it's installed", used.package)
+                } else {
+                    used.package.clone()
+                }
+            })
+            .collect(),
+        hears: catalog.reacts().iter().cloned().collect(),
+        logs: catalog
+            .logs()
+            .iter()
+            .map(|(type_name, _)| type_name.clone())
+            .filter(|type_name| !type_name.starts_with(&format!("{named}/")))
+            .collect(),
+        offers: offers(&manifest),
+    })
+}
+
+fn abilities_shown(review: &Review) -> BTreeSet<String> {
+    if review.can.is_empty() {
+        BTreeSet::from(["only keep its own records and answer what it's asked".to_owned()])
+    } else {
+        review.can.clone()
+    }
+}
+
+fn section(
+    out: &mut String,
+    title: &str,
+    now: &BTreeSet<String>,
+    before: Option<&BTreeSet<String>>,
+) {
+    if now.is_empty() {
+        return;
+    }
+    out.push_str(title);
+    out.push('\n');
+    for line in now {
+        let new = before.is_some_and(|before| !before.contains(line));
+        out.push_str(if new { "  new: " } else { "  " });
+        out.push_str(line);
+        out.push('\n');
+    }
+}
+
+pub fn shown(review: &Review, before: Option<&Review>) -> String {
+    let mut out = format!("{}\n", review.package);
+    if let Some(description) = &review.description {
+        out.push_str(&format!("  {description}\n"));
+    }
+    let before_can = before.map(abilities_shown);
+    section(
+        &mut out,
+        "It can",
+        &abilities_shown(review),
+        before_can.as_ref(),
+    );
+    section(
+        &mut out,
+        "It asks",
+        &review.asks,
+        before.map(|before| &before.asks),
+    );
+    section(
+        &mut out,
+        "It listens to",
+        &review.hears,
+        before.map(|before| &before.hears),
+    );
+    section(
+        &mut out,
+        "It records for others",
+        &review.logs,
+        before.map(|before| &before.logs),
+    );
+    section(
+        &mut out,
+        "It adds",
+        &review.offers,
+        before.map(|before| &before.offers),
+    );
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repo() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap()
+    }
+
+    fn lines(items: &[&str]) -> BTreeSet<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_reactor_can_do_what_its_imports_say() {
+        let wasm = wat::parse_str(
+            r#"(module
+                (import "mozaic:reactor/host@0.1.0" "spawn" (func))
+                (import "mozaic:reactor/host@0.1.0" "emit" (func))
+                (import "wasi:filesystem/preopens@0.2.0" "get-directories" (func)))"#,
+        )
+        .unwrap();
+        assert_eq!(
+            abilities(&wasm).unwrap(),
+            lines(&["read and write your files", "run programs on your Mac"])
+        );
+        let watcher = wat::parse_str(
+            r#"(module (import "mozaic:reactor/host@0.1.0" "watch-folder" (func)))"#,
+        )
+        .unwrap();
+        assert_eq!(
+            abilities(&watcher).unwrap(),
+            lines(&["watch files and folders"])
+        );
+    }
+
+    #[test]
+    fn a_shipped_extension_shows_what_it_asks_hears_and_adds() {
+        let repo = repo();
+        let dirs = mozaic_witgen::repo_wit_dirs(&repo).unwrap();
+        let dirs: Vec<&Path> = dirs.iter().map(std::path::PathBuf::as_path).collect();
+        let git = review(&repo.join("extensions/git"), &dirs).unwrap();
+        assert!(git.package.starts_with("mozaic:git "), "{git:?}");
+        assert!(git.asks.contains("mozaic:terminal"), "{git:?}");
+        assert!(!git.hears.is_empty(), "{git:?}");
+        let file = review(&repo.join("extensions/file"), &dirs).unwrap();
+        assert!(
+            file.offers
+                .iter()
+                .any(|offer| offer.starts_with("a tool Claude can call")),
+            "{file:?}"
+        );
+    }
+
+    #[test]
+    fn an_update_marks_what_it_can_newly_do() {
+        let before = Review {
+            package: "me:watch 0.1.0".into(),
+            can: lines(&["post notifications"]),
+            ..Review::default()
+        };
+        let after = Review {
+            package: "me:watch 0.2.0".into(),
+            can: lines(&["post notifications", "run programs on your Mac"]),
+            asks: lines(&["mozaic:git"]),
+            ..Review::default()
+        };
+        assert_eq!(
+            shown(&after, Some(&before)),
+            "me:watch 0.2.0\nIt can\n  post notifications\n  new: run programs on your Mac\nIt asks\n  new: mozaic:git\n"
+        );
+        assert_eq!(
+            shown(&Review::default(), None),
+            "\nIt can\n  only keep its own records and answer what it's asked\n"
+        );
+    }
+}

@@ -1,0 +1,30 @@
+package mozaic:blocks@0.1.0;
+
+interface types {
+  type block-id = string;
+
+  variant run-error {
+    session-busy,
+    rejected(string),
+  }
+}
+
+interface facts {
+  use types.{block-id};
+
+  record block-started {
+    command: string,
+    block: block-id,
+  }
+
+  record block-exited {
+    block: block-id,
+    exit-code: s32,
+  }
+}
+
+interface requests {
+  use types.{block-id, run-error};
+
+  run: func(command: string, cwd: string) -> result<block-id, run-error>;
+}

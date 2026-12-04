@@ -1,0 +1,22 @@
+const { chromium } = require(process.argv[2]);
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await b.newPage({ viewport: { width: 1400, height: 1500 } });
+  p.on('pageerror', e => errs.push(e.message));
+  const t = (k, v) => console.log(k, v);
+  await p.goto('file://' + process.argv[3] + '#at'); await p.waitForTimeout(300);
+  t('detailed prefixes', await p.$$eval('.pprefix', es => es.length));
+  await p.click('.density-btn'); await p.waitForTimeout(120);
+  t('compact prefixes', await p.$$eval('.pprefix', es => es.map(e => e.textContent)));
+  await p.click('.density-btn'); await p.waitForTimeout(120);
+  t('raw prefixes', await p.$$eval('.pprefix', es => es.length));
+  t('tui blocks', await p.$$eval('.tui', es => es.length), );
+  await p.click('.tui-opt >> nth=0'); await p.waitForTimeout(120);
+  t('answered', await p.evaluate(() => S.at.answered));
+  await p.screenshot({ path: process.argv[4] + '/r51.png', fullPage: true });
+  await p.click('.prompt-line [data-ctx="promptline"]'); await p.waitForTimeout(150);
+  t('menu', await p.$$eval('.ctx-menu > button', es => es.map(e => e.textContent)));
+  await p.click('.ctx-menu button:has-text("Fold all")'); await p.waitForTimeout(120);
+  t('all folded', await p.evaluate(() => FOLD_IDS().every(id => S.at.folded[id])));
+  console.log(errs.join('\n') || 'NO_ERRORS'); await b.close();
+})();

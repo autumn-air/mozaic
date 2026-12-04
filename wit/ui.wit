@@ -1,0 +1,1971 @@
+package mozaic:ui@0.1.0;
+
+/// Names of an extension's own requests, queries, and settings, as its tables write them. Mozaic checks each names one that exists when the extension loads.
+interface names {
+  /// One of the extension's own requests.
+  type request-name = string;
+  /// One of the extension's own queries.
+  type query-name = string;
+  /// One of the extension's own settings.
+  type setting-name = string;
+  /// One of the extension's own settings that's on or off.
+  type bool-setting = string;
+}
+
+interface section {
+  enum tone {
+    ok,
+    warn,
+    bad,
+    info,
+    idle,
+  }
+
+  record row {
+    tone: option<tone>,
+    label: string,
+    detail: option<string>,
+    /// A panel the row is about: the window shows its name and opens it when clicked.
+    panel: option<string>,
+  }
+
+  record action {
+    label: string,
+    request: string,
+    payload: string,
+    /// The stream the request goes to, when it isn't the app's own, such as the terminal an agent is waiting in.
+    strm: option<string>,
+    /// A question the window asks first, such as whether to move something to the Trash; the request goes only if you say yes.
+    confirm: option<string>,
+  }
+
+  /// Asks for a line of text, then sends the request with the text as `field` in the payload.
+  record asked {
+    request: string,
+    payload: string,
+    field: string,
+    placeholder: string,
+  }
+
+  /// A button that asks for a line of text before it sends its request.
+  record ask-action {
+    label: string,
+    asked: asked,
+    /// The stream the request goes to, when it isn't the app's own, such as the terminal Claude is in.
+    strm: option<string>,
+  }
+
+  /// Sends one of the extension's requests with a JSON payload, its name relative to the extension.
+  record sent {
+    request: string,
+    payload: string,
+  }
+
+  /// One of the drawing extension's own settings and the value to save, as JSON. `key` is its name, or a path into a record of settings.
+  record setting-change {
+    key: list<string>,
+    value: string,
+  }
+
+  /// A command's field in a sheet's terminal, whose `command` runs what you type, such as `mozaic http`.
+  record command-input {
+    name: string,
+    command: string,
+    example: option<string>,
+    text: string,
+  }
+
+  /// An `[[input-mode]]`'s field, by its prefix, holding this text.
+  record field-input {
+    prefix: string,
+    text: string,
+  }
+
+  /// How a sheet's terminal starts taking what you type.
+  variant sheet-input {
+    field(field-input),
+    command(command-input),
+    /// Typed into the shell as it is.
+    typed(string),
+  }
+
+  /// A panel floating over the canvas, which you keep in the workspace or dismiss.
+  record sheet {
+    /// What it's called, such as Shell.
+    title: string,
+    /// One of the extension's requests whose reply is the panel to show, sent with `payload`.
+    request: string,
+    payload: string,
+    /// The kind of panel it answers, such as `mozaic:terminal`.
+    panel: string,
+    /// Sent with `panel` once you keep it in the workspace.
+    keep: option<string>,
+    /// Sent with `panel` when you dismiss it.
+    dismiss: option<string>,
+    input: option<sheet-input>,
+  }
+
+  /// What picking an entry does.
+  variant does {
+    request(sent),
+    ask(asked),
+    link(string),
+    copy(string),
+    /// Sends the request and copies its answer, a string, such as what a command printed.
+    copy-answer(sent),
+    /// Brings a panel in front, opening its workspace first when it's elsewhere.
+    panel(string),
+    /// Saves the extension's own settings, as Settings does.
+    setting(list<setting-change>),
+    /// Opens a panel as a sheet; ⇧ in the palette keeps it in the workspace at once.
+    sheet(sheet),
+    /// Opens the window's box for adding to your notes file, with this title.
+    note(string),
+    /// Closes this workspace: the window asks first when panels would close, sends `mozaic:workspace/close-workspace`, then ends the panels only it held, as closing them does.
+    close-workspace(string),
+    /// Opens a menu of its own beside the entry, drawn with the entry's `description` at its end as the value in effect now, such as the model. One level only, since a `sub-entry` can't nest.
+    submenu(list<sub-entry>),
+    /// Does nothing: the entry is a heading over the entries after it, with its description at its end.
+    heading,
+    /// Does nothing: the entry draws the meter's context bar with its tokens, then its cost with each line of its breakdown.
+    detail(meter),
+  }
+
+  /// Something to pick from a `submenu`, which sends a request.
+  record sub-entry {
+    label: string,
+    description: option<string>,
+    /// Marks the entry in effect now, such as the current model.
+    current: bool,
+    sent: sent,
+  }
+
+  /// Something to pick from an item's menu.
+  record entry {
+    label: string,
+    description: option<string>,
+    /// Marks the entry in effect now, such as the current branch.
+    current: bool,
+    does: does,
+  }
+
+  /// When an item stays out of the terminal's row, leaving it only in the terminal's menu.
+  variant quiet {
+    /// Always, such as git while the branch is the default and clean.
+    menu-only,
+    /// After this many seconds from when the item first appeared, such as a port's chip.
+    after-seconds(u32),
+  }
+
+  /// How an item takes part in the terminal's row and menu.
+  record placing {
+    /// Leaves the item out of the row, as `quiet` says; the terminal's menu always lists it.
+    quiet: option<quiet>,
+    /// The heading over the item's part of the terminal's menu, such as Branch; items next to each other with one heading share it.
+    section: option<string>,
+    /// Lists the item's entries in the terminal's menu as choices, such as where the shell runs, instead of as a submenu named by its text.
+    inline: bool,
+    /// Said when you point at the item, which also heads the terminal's menu for an item in `prompt.head`, such as a folder's full path.
+    hover: option<string>,
+  }
+
+  record item {
+    text: string,
+    detail: option<string>,
+    tone: option<tone>,
+    /// What clicking the item offers.
+    menu: list<entry>,
+    /// A request whose reply adds entries when the menu opens, for choices worked out on demand.
+    more: option<string>,
+    placing: option<placing>,
+  }
+
+  /// How something running stands, drawn as a mark of its own shape: a filled dot while it works, an amber one while it waits on you, a ring when it's idle, a red square when it stopped by itself, ✓ when it's done, ✕ when it failed, and a grey square when you stopped it.
+  enum run-state {
+    working,
+    waiting,
+    idle,
+    stopped,
+    done,
+    failed,
+    cancelled,
+  }
+
+  /// A short label on a row, such as Customized or Tests failed.
+  record badge {
+    text: string,
+    /// A state, such as a failure, drawn in its tone's color.
+    tone: option<tone>,
+    /// A palette color for a kind rather than a state, such as purple for Customized; a tone wins over it.
+    color: option<string>,
+  }
+
+  /// A row with its own buttons, drawn on the row.
+  record list-entry {
+    row: row,
+    actions: list<action>,
+    /// Names the row for `reorder`.
+    key: option<string>,
+    /// Shown in a tile of `color` in place of the tone dot, such as a workspace's glyph.
+    glyph: option<string>,
+    /// A palette color for the glyph's tile and the current row's edge.
+    color: option<string>,
+    /// Marks the row you're on.
+    current: bool,
+    /// What clicking the row does.
+    open: option<action>,
+    /// Makes the label editable by double-clicking it or Rename in its menu, sending this with the new text.
+    rename: option<asked>,
+    /// What right-clicking the row offers.
+    menu: list<entry>,
+    /// The workspace the row is about, whose `mozaic:workspace/row` items the window shows after it.
+    workspace: option<string>,
+    /// A named icon shown in place of the tone dot, as a section's.
+    icon: option<string>,
+    /// Menus drawn at the row's end, each showing its text and opening its entries, such as where a rail button sits.
+    controls: list<item>,
+    /// Labels after the row's name.
+    badges: list<badge>,
+    /// Marks the row with its tone along its leading edge, such as one that needs you.
+    edge: option<tone>,
+    /// What a `filter` chip matches; never shown.
+    tags: list<string>,
+    /// The heading the row sits under when the listing groups `by-group`.
+    group: option<string>,
+    /// Shown in place of the tone dot: how something running stands, such as a subagent that's done.
+    mark: option<run-state>,
+  }
+
+  enum grouping {
+    as-given,
+    /// Under the workspace that holds each row's panel, the open one first, then rows in no workspace, which come first instead when they hold a row in a worse tone than any workspace's.
+    by-workspace,
+    /// Under each row's `group`, in the order the groups first appear.
+    by-group,
+  }
+
+  /// One of a filter's chips: it keeps the rows whose tags include `tag`.
+  record filter-chip {
+    label: string,
+    tag: string,
+    /// Colors the chip while it matches any row, such as bad for Needs you.
+    tone: option<tone>,
+  }
+
+  /// A search field and chips over the listings after it in the app. Typing keeps the rows whose label or detail has the text; a chip keeps the rows tagged with it. The window counts each chip's rows and adds All.
+  record filter {
+    placeholder: string,
+    chips: list<filter-chip>,
+  }
+
+  /// Splits an app into a list and a detail: the blocks before it are the list, and the blocks after it the detail beside it. In a narrow panel or sidebar they take turns, the detail showing while `chosen`, and the detail's `back` block, hidden while the list is beside it, leads back to the list.
+  record split {
+    /// Whether the detail shows something picked from the list.
+    chosen: bool,
+  }
+
+  /// Shows the blocks after it one at a time, one for each title, such as the questions Claude asked together: a row over the shown one names it, says where it is among them, such as 1 of 3, and moves with ‹ and ›.
+  record pages {
+    /// Each page's name, drawn as a chip, or empty for none.
+    titles: list<string>,
+    /// The page shown first, from 0, and shown again whenever it changes or a form on a page sends, such as the next question still waiting once you answer one.
+    start: u32,
+  }
+
+  /// The top of a page: an icon or letters, a title, what it is, badges, and at most two buttons, the first `primary`, with the rest under ⋯.
+  record header {
+    title: string,
+    /// What it is, under the title, such as Core or Your copy of the core git.
+    subtitle: option<string>,
+    description: option<string>,
+    /// Letters shown in a tile of `color`, when there's no `icon`.
+    glyph: option<string>,
+    color: option<string>,
+    /// A named icon, as a section's.
+    icon: option<string>,
+    badges: list<badge>,
+    primary: option<action>,
+    actions: list<action>,
+    /// What ⋯ offers.
+    menu: list<entry>,
+  }
+
+  /// A line across a page about something that needs you, such as tests that failed, with what fixes it.
+  record banner {
+    tone: tone,
+    title: string,
+    detail: option<string>,
+    /// Text shown as it is, such as the first lines of a failure.
+    output: option<string>,
+    primary: option<action>,
+    actions: list<action>,
+  }
+
+  /// Text folded behind ▸ and its label until you open it.
+  record folded-text {
+    label: string,
+    text: string,
+  }
+
+  /// One labeled value on a `facts` card.
+  record fact {
+    label: string,
+    value: string,
+    tone: option<tone>,
+    /// The value is someone's own words, such as an answer typed under Other, drawn in italics.
+    quoted: option<bool>,
+    /// More about it, folded under the value, such as the question an answer is to.
+    detail: option<folded-text>,
+    /// The value it replaced, struck through after it, such as an answer you changed.
+    was: option<string>,
+    /// A form that changes the value, opened in its place by Change… and closed by Cancel or once one of its buttons' requests succeeds, such as a question's options to answer it again.
+    change: option<form>,
+  }
+
+  /// A small card of labeled values, such as how an extension's last build and tests went. The window lays cards that follow one another side by side.
+  record facts {
+    title: string,
+    facts: list<fact>,
+    /// One fact to a row, between lines, its label in a narrow column and its value in bold, such as the answers to Claude's questions; the card spans the page instead of sitting beside the cards around it.
+    rows: option<bool>,
+  }
+
+  /// Rows that each carry their own buttons.
+  record listing {
+    entries: list<list-entry>,
+    grouping: grouping,
+    /// Fold the rows whose panel is already in front of you into one line at the end.
+    fold-in-front: bool,
+    /// What to show when no rows are left to list.
+    empty: option<string>,
+    /// A request taking `order`, every row's key in their new order, sent when you drag a row elsewhere.
+    reorder: option<string>,
+    /// Draw each row's buttons under it, one to a line, its last one quiet at the end, such as the Inbox's answers and Dismiss.
+    stacked: option<bool>,
+  }
+
+  /// A request on the app's own stream whose reply, a `list<tree-node>`, gives a branch's children when it opens.
+  record branch {
+    request: string,
+    payload: string,
+    /// The folder it lists, as a file tree's `changed` updates name it.
+    lists: option<string>,
+  }
+
+  /// One line of a tree: a leaf whose action runs when it's clicked, or a branch that opens.
+  record tree-node {
+    label: string,
+    action: option<action>,
+    branch: option<branch>,
+    /// The file or folder it is, offered to selection actions when you right-click it.
+    path: option<string>,
+    /// Shown only while a file tree shows hidden files, such as a dotfile.
+    hidden: option<bool>,
+    /// A link to another file or folder, marked as one.
+    link: option<bool>,
+  }
+
+  /// Lines inside lines, such as a folder's files, each branch's children arriving when it opens.
+  record tree {
+    /// What the tree holds, for screen readers.
+    label: string,
+    top: branch,
+    /// What an open branch with nothing in it shows.
+    empty: option<string>,
+    /// The panel its files belong with, such as the terminal whose folder it shows: right-clicking a line with a `path` offers selection actions as if in that panel.
+    panel: option<string>,
+  }
+
+  /// A folder at the top of a file tree, under a header of its own that stays in view while you scroll its files.
+  record tree-root {
+    /// The folder's full path.
+    path: string,
+    /// Its name in the header.
+    label: string,
+    /// Said after the name, such as where the folder is.
+    detail: option<string>,
+    /// Short labels at the header's end, such as front for the folder of the terminal in front.
+    badges: list<badge>,
+    /// The folder's files and folders, listed when it opens.
+    top: branch,
+    /// A `[[place]]` whose items follow the name, such as the branch, asked on `strm`.
+    place: option<string>,
+    /// The stream `place`'s items are asked on, such as a terminal working in the folder.
+    strm: option<string>,
+  }
+
+  /// Folders as trees of their files, each folder listed as it opens, with a file icon by type on each line, a button that folds every folder, and one that shows hidden files. The window remembers which folders are open in each workspace.
+  record file-tree {
+    /// What the tree holds, for screen readers.
+    label: string,
+    roots: list<tree-root>,
+    /// What an open folder with nothing in it shows.
+    empty: option<string>,
+    /// What shows when there are no folders.
+    no-roots: option<string>,
+    /// The panel its files belong with, such as the terminal in front: right-clicking a file or folder offers selection actions as if in that panel.
+    panel: option<string>,
+    /// One of the extension's on-or-off settings: hidden files show while it's on, and the tree's eye switches it.
+    hidden: option<string>,
+    /// The workspace whose folders the roots are, as `here` gives them: the window offers Add a folder… under them and Remove from Files on each, changing that workspace's folders through `mozaic:workspace`.
+    workspace: option<string>,
+    /// One of the extension's live updates, a record of `folders` whose entries changed on disk: each open folder whose branch `lists` one is listed again, keeping open folders and the selected line, and the tree's foot says it's watching.
+    changed: option<string>,
+  }
+
+  record choice-option {
+    value: string,
+    label: string,
+  }
+
+  /// A dropdown whose pick the window remembers for the app and passes back to its query as `chosen` in `here`, or sends to a request when it has `sent`.
+  record choice {
+    label: string,
+    options: list<choice-option>,
+    chosen: string,
+    /// One of the extension's requests, sent with its payload and the pick as `chosen`, when the pick is the drawing extension's to remember, such as a sketch's. The block then shows the pick at once and draws what the extension answers.
+    sent: option<sent>,
+  }
+
+  /// Code shown as it is, colored when Mozaic knows its language.
+  record code {
+    text: string,
+    /// Its language, such as `rust`, `toml`, or `wit`.
+    language: option<string>,
+  }
+
+  /// Where text still being written arrives: the extension's live update `update`, each a record of `key`, `offset`, and `text`, adding `text` at `offset` in everything written so far.
+  record streaming {
+    update: string,
+    /// The updates' `key` that this text's have.
+    key: string,
+    /// How much of everything written so far the text already holds, in UTF-16 code units.
+    since: u32,
+  }
+
+  /// Markdown whose file links and paths written as code open those files beside the panel, as Settings → Canvas says, with code colored as it says too.
+  record prose {
+    text: string,
+    /// The folder relative links and paths start from.
+    folder: option<string>,
+    /// The language unnamed code in it is most likely in, for coloring, such as `rust` or `rs`.
+    language: option<string>,
+    /// Where the rest arrives while it's still being written.
+    streaming: option<streaming>,
+  }
+
+  /// A file's changes, a unified diff in Mozaic's content store, shown in one column or side by side as Settings → Canvas says.
+  record diff {
+    path: string,
+    /// The patch's content hash.
+    patch: string,
+    added: u32,
+    removed: u32,
+    /// Whether the patch's line numbers are the file's, so they show; a patch made from snippets of the file has none.
+    exact: bool,
+    /// The folder to show the path from.
+    folder: option<string>,
+  }
+
+  /// A button under a step, such as one answer to the question it asks.
+  record step-button {
+    label: string,
+    /// `ok` draws it as the one to pick, `bad` as the one to think twice about.
+    tone: tone,
+    sent: sent,
+  }
+
+  /// Text a step shows once it opens, worked out then, such as the command a tool ran: `sent` answers a string.
+  record step-text {
+    label: string,
+    sent: sent,
+  }
+
+  /// One step of a run, such as a tool call an agent made: a row that opens to what it did.
+  record step {
+    /// Its id within its run, the same as it changes.
+    id: string,
+    tone: tone,
+    chip: string,
+    title: string,
+    /// What it does in plain words, shown in place of the title while the run's `explain` setting is on.
+    explained: option<string>,
+    /// Said after the title, such as how you answered it.
+    note: option<string>,
+    /// Paths it names, from the run's folder, each with `:line` when it has one: shown by name and opened beside the panel when clicked, while the run's `files` setting is on.
+    files: list<string>,
+    diffs: list<diff>,
+    texts: list<step-text>,
+    /// Answers it waits for: it shows even among folded steps, open.
+    answers: list<step-button>,
+    /// Open from the start, such as when it failed.
+    open: bool,
+    /// Panels this step opened beside the window's terminal, by id, each a quiet button that shows it. One that has since closed is left out.
+    opened: option<list<string>>,
+  }
+
+  /// Every step of a run, or only the last with the rest folded. A folded run shows as its one line until it's opened, or opened from the start with `all`.
+  enum shown-steps {
+    last,
+    all,
+  }
+
+  /// The extension's own settings a run of steps is drawn by, each by its name. Mozaic's default stands in for one left out.
+  record step-tuning {
+    /// One holding a `shown-steps`. Left out, only the last shows.
+    shown: option<string>,
+    /// On or off: titles in plain words. Left out, they show.
+    explain: option<string>,
+    /// On or off: every step with diffs opens, not only those waiting for you.
+    expand: option<string>,
+    /// On or off: steps show their files. Left out, they do.
+    files: option<string>,
+  }
+
+  /// A run drawn as one line saying what it did, its steps asked for only once it opens, so it costs the same to draw however many it has.
+  record folded-run {
+    /// What the whole run did, such as Read 12 files · ran 5 commands · edited 3 files.
+    summary: string,
+    /// How many steps it has, so the window can say how many earlier ones `query` leaves out.
+    count: u32,
+    /// One of the extension's queries answering `list<step>`, every step of the run, asked on the stream the run is drawn on with `args`, a JSON object, and followed while the run is open.
+    query: string,
+    args: string,
+  }
+
+  /// Steps in a row, such as an agent's tool calls between two things it said.
+  record steps {
+    /// Every step, or in a folded run only those that show anyway: steps waiting for an answer and steps still running.
+    items: list<step>,
+    /// The folder the steps' files are in.
+    folder: option<string>,
+    /// What one step is called, such as tool call, for Show 3 earlier tool calls.
+    one: string,
+    /// And more than one, such as tool calls.
+    many: string,
+    tuning: step-tuning,
+    /// Draws the run as one line that opens to all its steps, with `items` under it while it's closed.
+    folded: option<folded-run>,
+  }
+
+  /// A button that's on or off, such as one of Claude's session options.
+  record toggle {
+    label: string,
+    on: bool,
+    /// Said when you hover over it.
+    description: option<string>,
+    /// One of the extension's requests, sent when it's clicked to switch it.
+    sent: sent,
+  }
+
+  /// One of a `picks` field's options, with what picking it means.
+  record pick-option {
+    value: string,
+    label: string,
+    description: option<string>,
+  }
+
+  /// Options listed with their descriptions, picked with radio buttons or, when `many`, checkboxes.
+  record picks {
+    options: list<pick-option>,
+    /// Whether you can pick more than one.
+    many: bool,
+  }
+
+  /// A checklist or radio list outside a form, which sends its request with the options picked as `values` each time you pick one, so the drawing extension remembers them.
+  record pick-list {
+    label: option<string>,
+    picks: picks,
+    /// The values picked now.
+    chosen: list<string>,
+    /// One of the extension's requests, sent with its payload and the values picked as `values`.
+    sent: sent,
+  }
+
+  /// What a form's field takes.
+  variant form-input {
+    /// A line of text, with this placeholder.
+    line(string),
+    /// Several lines of text, such as a description, with this placeholder.
+    lines(string),
+    /// One of these, picked from a dropdown.
+    choice(list<choice-option>),
+    /// Options listed in the form, whose values picked the payload holds as a list; the field's `value` holds those picked at first as a JSON list.
+    picks(picks),
+    /// Text that goes as it is, such as what you right-clicked sent with what you write, shown in a box with an × that leaves it out.
+    removable,
+  }
+
+  record form-field {
+    /// Its name in the payload.
+    name: string,
+    label: string,
+    input: form-input,
+    /// What it holds when the form shows, such as the option picked at first.
+    value: string,
+  }
+
+  /// A form's button that can't be used while one of its fields holds a value, greyed with why.
+  record button-off {
+    /// The button, by its request.
+    request: string,
+    field: string,
+    value: string,
+    /// What pointing at the greyed button says.
+    why: string,
+  }
+
+  /// Fields with buttons under them: each button sends its request with every field's value, by name, added to its payload. What you typed stays until a button's request succeeds.
+  record form {
+    fields: list<form-field>,
+    buttons: list<action>,
+    /// Buttons greyed while a field holds a value, such as one that can't work for the option picked.
+    off: option<list<button-off>>,
+  }
+
+  record money {
+    amount: f64,
+    /// Its ISO 4217 code, such as USD.
+    currency: string,
+  }
+
+  /// One part of a meter's cost, such as what its subagents cost.
+  record cost-line {
+    label: string,
+    cost: money,
+  }
+
+  /// How full a model's context window is, such as Claude's in a terminal, drawn as a pie with how much is left from half full, warning at a fifth left and alarming at a tenth. With no `size` it draws only its cost.
+  record meter {
+    /// Tokens used.
+    used: u64,
+    /// Tokens the window holds.
+    size: u64,
+    cost: option<money>,
+    /// What `cost` is made of, shown when you hover the meter.
+    breakdown: option<list<cost-line>>,
+  }
+
+  /// A box in a graph, such as an extension in the connections map.
+  record graph-node {
+    /// Unique within the graph; edges name it.
+    id: string,
+    label: string,
+    /// Said under the label, such as a version.
+    detail: option<string>,
+    tone: option<tone>,
+    /// Sent when you click it.
+    action: option<action>,
+  }
+
+  enum edge-style {
+    solid,
+    dashed,
+  }
+
+  /// An arrow from one node to another, such as from an extension to one it uses.
+  record graph-edge {
+    %from: string,
+    to: string,
+    style: edge-style,
+    /// Drawn faint, such as a connection that holds only while the other is installed.
+    faint: bool,
+  }
+
+  /// Nodes and arrows between them, laid out by the window in layers: a node above the ones it points to.
+  record graph {
+    /// What it shows, for screen readers.
+    label: string,
+    nodes: list<graph-node>,
+    edges: list<graph-edge>,
+  }
+
+  /// A card on a board, such as a work item: a stripe of its color, its kind and title, who it's assigned to, its badges, what it links to, and buttons for what to do next.
+  record board-card {
+    /// Names the card for `move`.
+    key: string,
+    title: string,
+    /// Said small with the title, such as Story 1201.
+    kind: option<string>,
+    /// A palette color for the stripe along the card's leading edge, such as blue for a story and red for a bug.
+    color: option<string>,
+    /// Who it's assigned to, each drawn as initials in a round tile and named on hover.
+    people: list<string>,
+    /// Labels under the title.
+    badges: list<badge>,
+    /// What it links to, each showing its text, its detail, and its tone, and opening its menu when clicked, such as a pull request and how its review stands.
+    links: list<item>,
+    /// Buttons at the card's foot for what to do with it next, such as Start work or Review, the first drawn as the main one.
+    actions: list<action>,
+    /// Marks the card that's yours or that you're on.
+    current: bool,
+    /// One of the extension's requests answering `list<block>`, drawn in a window over everything when the card is clicked, which Done, Esc, or a click outside closes. It wins over `open`.
+    popup: option<sent>,
+    /// What clicking the card does when it has no `popup`.
+    open: option<action>,
+    /// What right-clicking the card offers.
+    menu: list<entry>,
+    /// What a `filter` chip matches; never shown.
+    tags: list<string>,
+  }
+
+  /// A column of cards on a board.
+  record board-column {
+    /// Names the column for `move`.
+    key: string,
+    title: string,
+    cards: list<board-card>,
+    /// How many cards it holds in all, when it shows fewer, such as only the latest it finished.
+    total: option<u32>,
+    /// What it shows while it holds no cards.
+    empty: option<string>,
+  }
+
+  /// Cards in columns, such as a team's work by where it stands. The board scrolls sideways when its columns don't fit.
+  record board {
+    /// What it shows, for screen readers.
+    label: string,
+    columns: list<board-column>,
+    /// A request taking `card`, the dragged card's key, `column`, the key of the column it's dropped in, and `before`, the key of the card it now sits above or none at the column's end, sent when you drag a card elsewhere. Without one, cards can't be dragged.
+    move: option<string>,
+  }
+
+  /// A piece of a headline's byline.
+  variant byline-part {
+    /// Plain words, such as wants to merge 1 commit into.
+    text(string),
+    /// A person, drawn as their initials in a round tile and their name in bold.
+    person(string),
+    /// A name drawn as code, such as a branch.
+    code(string),
+    badge(badge),
+  }
+
+  /// The top of a page about one thing, such as a pull request: a small line saying where it is, its title large with its number, a pill saying where it stands, a line saying who and what, and buttons, the first `primary`, with the rest under ⋯.
+  record headline {
+    title: string,
+    /// Drawn muted after the title, such as #30659.
+    number: option<string>,
+    /// A small line over the title saying where it is, such as its repository.
+    crumb: option<string>,
+    /// A named icon, as a section's, drawn in a tile before the title.
+    icon: option<string>,
+    /// Where it stands, drawn as a pill leading the byline, such as Open.
+    state: option<badge>,
+    byline: list<byline-part>,
+    primary: option<action>,
+    actions: list<action>,
+    /// What ⋯ offers.
+    menu: list<entry>,
+    /// Drawn on a shaded band across the page.
+    band: bool,
+  }
+
+  /// A frame holding the blocks after it, such as a comment in a conversation or a file's changes: a header saying whose it is or what it's about, and the blocks it holds under it.
+  record card {
+    /// How many of the blocks after it it holds, counting those inside any card it holds.
+    holds: u32,
+    /// Who it's from, drawn as their initials in a round tile and their name in bold.
+    person: option<string>,
+    /// What it's about, in bold, when it isn't from someone, such as Description.
+    title: option<string>,
+    /// The file it's about, drawn as code and cut from the left when it doesn't fit; its header stays in view while its changes scroll, and the diffs it holds leave out their own file line.
+    path: option<string>,
+    /// Said after the person, the title, or the path, such as opened this yesterday.
+    said: option<string>,
+    badges: list<badge>,
+    /// A small label at the header's end, such as Author.
+    label: option<string>,
+    /// A palette color tinting its frame, its header, and the person's tile, such as purple for Claude's.
+    color: option<string>,
+    /// Buttons at the header's end.
+    actions: list<action>,
+    /// On a timeline: the person's tile in a gutter beside the card, joined by a line to the cards and events before and after it.
+    rail: bool,
+  }
+
+  /// Something that happened, on the timeline between cards, such as a vote: a mark of its tone, who did it, what they did, and when.
+  record timeline-event {
+    tone: option<tone>,
+    person: option<string>,
+    /// What they did, after their name, such as approved these changes.
+    text: string,
+    when: option<string>,
+  }
+
+  /// Which of an extension's activity shows.
+  enum activity-shows {
+    /// Its records in Mozaic's log: the facts it logged, the requests it made and was asked, and how it answered.
+    records,
+    /// What its reactor printed.
+    log,
+  }
+
+  /// What a web page sends to your browser rather than showing in its panel. A page only ever goes to http and https addresses.
+  enum opens-outside {
+    /// Links that open a new window or tab. Everything else stays in the panel, sign-ins that hop to another site and back included.
+    new-windows,
+    /// New windows, and anything that leaves the page's site, another host or port, so the panel only shows that one server.
+    other-sites,
+  }
+
+  /// What a web page gives selection actions when nothing on it is selected.
+  enum page-context {
+    /// Its title and address.
+    title-and-url,
+    /// The text it shows, its first and last parts kept when it's long, as a command's output is.
+    visible-text,
+  }
+
+  /// A web page in a panel of its own, such as a dev server: it runs with no access to your Mac beyond the web, in a session apart from Mozaic's that keeps its sign-ins, with back, forward, reload, and Open in browser over it.
+  record web-page {
+    url: string,
+    outside: opens-outside,
+    /// One of the extension's settings holding a `page-context`. Left out, a page gives its title and address.
+    context: option<string>,
+  }
+
+  /// An extension's activity, which the window follows live: the latest first, then each new one as it comes, with a filter, and each record opening to its details.
+  record activity-log {
+    /// The extension, such as `mozaic:git`.
+    pkg: string,
+    shows: activity-shows,
+  }
+
+  /// What a terminal printed, as pages of `mozaic:pty` output in Mozaic's content store, drawn in the terminal's colors.
+  record output {
+    /// The pages' content hashes, oldest first.
+    pages: list<string>,
+    /// How many earlier lines left the scrollback before it finished.
+    dropped: u32,
+  }
+
+  /// Blocks kept in Mozaic's content store and drawn where this stands, such as a sketch's drawing, so a large one doesn't travel in every answer: `content` is the hash of a JSON `list<block>`.
+  record stored {
+    content: string,
+  }
+
+  /// A thin bar across the top of a drawing, kept in view as it scrolls, such as a sketch's: who made it, that it draws again as its file is saved, and buttons for what to do with it. The window draws it tinted when `tinted` and plain otherwise.
+  record made-bar {
+    /// The terminal Claude made the drawing in, drawn as a button naming it that brings it forward, so long as it's still open.
+    maker: option<string>,
+    /// Says where the drawing came from when `maker` isn't there to say it, such as Yours.
+    label: option<string>,
+    tinted: bool,
+    /// Shows Live with a dot that pulses once each time `revision` changes.
+    live: bool,
+    /// What the drawing was made from, which changes each time it draws again.
+    revision: option<string>,
+    actions: list<action>,
+  }
+
+  /// How dense a terminal's stream is: Detailed, Compact with lighter blocks, or Raw like a plain terminal.
+  enum density {
+    detailed,
+    compact,
+    raw,
+  }
+
+  /// How much room sits between a stream's blocks.
+  enum spacing {
+    compact,
+    roomy,
+  }
+
+  enum cursor-shape {
+    block,
+    bar,
+    underline,
+  }
+
+  enum open-chapters {
+    latest,
+    all,
+  }
+
+  /// How a stream groups into chapters in Detailed.
+  record chapters {
+    show: bool,
+    /// A new chapter starts after this many seconds without anything new; 0 never does.
+    break-after: u32,
+    open: open-chapters,
+  }
+
+  /// The extension's own settings a terminal is drawn by, each by its name. Mozaic's default stands in for one left out.
+  record terminal-tuning {
+    /// One holding a `density`, the one its stream starts in; the prompt line switches it.
+    density: option<string>,
+    /// A number: how many of the latest entries stay open.
+    keep-open: option<string>,
+    /// One holding `chapters`.
+    chapters: option<string>,
+    /// One holding a `spacing`.
+    spacing: option<string>,
+    /// One holding a `cursor-shape`.
+    cursor: option<string>,
+    /// On or off: Option acts as Meta.
+    option-as-meta: option<string>,
+    /// The font, as CSS names it; empty uses Mozaic's monospace font.
+    font: option<string>,
+    /// The font's size in pixels.
+    font-size: option<string>,
+  }
+
+  /// A terminal: the live grid and composer of the panel's shell, under its stream of what every `[[stream-source]]` answers. As a panel's only block it fills the panel.
+  record terminal-view {
+    /// A request taking `columns` and `rows`, sent once the grid is measured, that starts the shell at that size or reattaches to it.
+    open: string,
+    /// The `[[place]]` of the one item that opens the terminal's menu at the start of the prompt line, such as `mozaic:terminal/prompt.head`: its text is the button, its `hover` the tooltip and the menu's heading.
+    head: option<string>,
+    /// The `[[place]]` after it, such as `mozaic:terminal/prompt.where`, whose items sit in the row when they matter and always have a part of the menu.
+    lead: option<string>,
+    /// The `[[place]]` on its right.
+    trail: option<string>,
+    tuning: terminal-tuning,
+  }
+
+  /// Rows of values under column headings, such as a CSV file's.
+  record table {
+    columns: list<string>,
+    rows: list<list<string>>,
+  }
+
+  /// A place an extension marks in text Mozaic shows, such as where a build found a problem.
+  record mark {
+    /// The line, from 1.
+    line: u32,
+    /// The column it starts at, from 1, marking the word there. The whole line when left out.
+    column: option<u32>,
+    tone: tone,
+    /// What it says, shown when you point at it.
+    message: string,
+  }
+
+  /// How an editor shows its text: rendered as Markdown to read, or as it is to edit.
+  enum text-view {
+    read,
+    edit,
+  }
+
+  /// Text in the window's editor, loaded and saved through the drawing extension's requests, named relative to it. As a panel's only block it fills the panel, puts its Read and Edit switch in the panel's header, and asks before the panel closes with changes unsaved.
+  record editor {
+    /// Where the text lives, such as a file's path. Its extension picks the language, and links and images in the reading view are found beside it.
+    path: string,
+    /// A request answering a record whose `content` is a content ref to the text.
+    load: string,
+    /// A request taking `content`, the text kept as `content-kind`, and `base`, the hash it was loaded as, or none to save over whatever is there; it answers as `load` does. The text can't be changed without one.
+    save: option<string>,
+    /// A JSON object of arguments sent with `load` and `save` beside their own, such as which file. Left out, they take only their own.
+    args: option<string>,
+    /// What the window keeps the text as before sending `save`, a kind the extension declares in `[[swept-content]]`.
+    content-kind: string,
+    /// A live record on the stream meaning the text changed elsewhere: the editor loads it again, asking first when you've changed it too.
+    changed: option<string>,
+    /// Read shows the text in the reading view a `[[viewer]]` offers for its type, and as it is to edit when none does.
+    view: text-view,
+    /// A request taking `view`, sent when you switch between the reading view and Edit. There's no switch without one.
+    set-view: option<string>,
+    /// A request taking `path` and answering a content ref, for the images the reading view shows.
+    image: option<string>,
+    /// One of the extension's on-or-off settings that wraps long lines. Without one, they scroll sideways.
+    wrap-lines: option<string>,
+    /// One that shows line numbers. Without one, they show.
+    line-numbers: option<string>,
+    /// One that types the closing bracket or quote when you type the opening one. Without one, it does.
+    close-brackets: option<string>,
+  }
+
+  /// A button with a mark for each item and its text, such as 3 running, that opens a box of the blocks `query` answers over or under it, asked again while it's open.
+  record popover {
+    text: string,
+    marks: list<run-state>,
+    /// What the box is called, at its top and read out with the button, such as Running in mozaic.
+    label: option<string>,
+    /// Said at the box's top beside its label, such as 3 running · 2 done.
+    detail: option<string>,
+    /// One of the extension's queries answering `list<block>`, asked on the stream the button is drawn on.
+    query: string,
+  }
+
+  /// A line saying what something is doing now: its state as a mark, how long it has run, what it's doing, and how long since it last said anything. Every time is when it happened, so the window keeps the clocks itself and nothing is asked again each second.
+  record progress {
+    state: run-state,
+    /// The state in words, such as Working, Waiting on you, Idle, or Stopped.
+    label: string,
+    /// Why it stopped, said after the label.
+    reason: option<string>,
+    /// When the work began, in milliseconds since 1970, shown as how long it has run while it's working or waiting.
+    since: option<u64>,
+    /// What it's doing now, such as the tool it's running, or thinking.
+    doing: option<string>,
+    /// When it last said anything, in milliseconds since 1970, shown as how long ago while it's working.
+    heard: option<u64>,
+    /// One of the extension's settings, in seconds: once it's been quiet this long, the line turns amber and says No activity for it. 0 never does.
+    quiet-after: option<string>,
+    /// Which step it's on, such as Step 3 of 7: Run the tests.
+    step: option<string>,
+    /// One of the extension's queries answering `list<block>`, asked on the stream the line is drawn on, that the step opens when clicked.
+    plan: option<string>,
+    /// When it will carry on by itself, in milliseconds since 1970. While it's set the line says the label and reason in amber and counts down to it, so the line and a card counting to the same moment agree.
+    counts-to: option<u64>,
+  }
+
+  /// How a picture is stored, which says how the window draws it. An SVG is drawn as an image, never as markup, so it can't run script.
+  enum image-format {
+    png,
+    jpeg,
+    gif,
+    svg,
+  }
+
+  /// A picture: PNG, JPEG, GIF, or SVG, drawn as wide as the panel unless `width` says less, never larger than it really is, with its caption under it. Clicking it opens it in a window over everything, where it can be shown full size. An extension names its source with `content`, or with `path` and `load`; a sketch names it with `path` alone.
+  record image {
+    /// What the picture shows, for screen readers and while it loads or can't be shown.
+    alt: string,
+    /// Said under the picture.
+    caption: option<string>,
+    /// How wide to draw it, in pixels, when that's less than the panel's width.
+    width: option<u32>,
+    /// The hash of the picture in Mozaic's content store. Not written in a sketch.
+    content: option<string>,
+    /// What kind of picture `content` is. Left out, it's taken from the file name in `path`. Not written in a sketch.
+    format: option<image-format>,
+    /// Where the picture is, such as a file's path. In a sketch, a PNG, JPEG, GIF, or SVG file of at most 5 MB, relative to the sketch file and inside its folder or its project.
+    path: option<string>,
+    /// A request of the extension taking `path` and answering a content ref, as the editor's `image` does. Not written in a sketch.
+    load: option<string>,
+  }
+
+  /// Panels something opened that you haven't looked at yet, drawn as one button naming the panel, or a count with a list of them. Panels that have closed are left out, and nothing draws when none are left.
+  record opened-panels {
+    /// Panel ids, in the order they opened.
+    panels: list<string>,
+    /// One of the extension's settings holding `line` or `chip`, which of the two draws this notice: as a line in place, or as a chip floating above the prompt. Left out, a line.
+    style: option<string>,
+    /// Whether this is the chip, drawn only while `style` says chip, with × to dismiss it, and the line is drawn only while it says line.
+    floating: bool,
+    /// Sent when the notice is clicked or dismissed, to clear it.
+    seen: sent,
+  }
+
+  variant block {
+    heading(string),
+    text(string),
+    /// Text in Markdown: emphasis, `code`, lists, fenced code, and links, which open in your browser.
+    markdown(string),
+    code(code),
+    row(row),
+    action(action),
+    /// A link back to where the page came from, such as an extension's page back to the list of them. The window draws it with ‹, and the mouse's back button follows it.
+    back(action),
+    /// The page's main button, drawn filled, such as Customize… on a shipped extension's page. A page has one at most.
+    primary(action),
+    /// Search and chips that narrow the listings after it.
+    filter(filter),
+    split(split),
+    header(header),
+    banner(banner),
+    facts(facts),
+    ask(ask-action),
+    listing(listing),
+    tree(tree),
+    file-tree(file-tree),
+    choice(choice),
+    form(form),
+    /// A button that opens the item's menu, such as + for a new workspace.
+    menu(item),
+    /// A row of tabs over the blocks after it. Like `choice`, the window remembers the pick for the app and passes it back to its query as `chosen` in `here`, so an app has one: its choice or its tabs.
+    tabs(choice),
+    editor(editor),
+    table(table),
+    output(output),
+    terminal(terminal-view),
+    prose(prose),
+    diff(diff),
+    steps(steps),
+    toggle(toggle),
+    picks(pick-list),
+    meter(meter),
+    graph(graph),
+    board(board),
+    activity(activity-log),
+    web(web-page),
+    pages(pages),
+    stored(stored),
+    made(made-bar),
+    popover(popover),
+    progress(progress),
+    image(image),
+    opened(opened-panels),
+    headline(headline),
+    card(card),
+    event(timeline-event),
+  }
+
+  /// A panel in the workspace you're in, as the window tells an app that asks where you are.
+  record nearby-panel {
+    panel: string,
+    kind: string,
+    /// What the window calls it, such as a terminal's folder or a file's name.
+    title: string,
+    /// The folder it's in, such as a terminal's.
+    folder: option<string>,
+    /// Whether it's in front of you.
+    front: bool,
+  }
+
+  /// Where you are, which the window passes to the query of an app whose `[[section]]` sets `here = true`.
+  record here {
+    /// The workspace it describes.
+    workspace: option<string>,
+    panels: list<nearby-panel>,
+    /// What you picked in the app's choice block, once you've picked.
+    chosen: option<string>,
+    /// Your home folder, for showing paths short.
+    home: string,
+    /// The workspace's own folders, as its Files shows them.
+    folders: option<list<string>>,
+  }
+
+  type content = list<block>;
+
+  /// The number on a section's rail button, such as how many signals wait for you. Zero shows none.
+  type count = u32;
+}
+
+/// A color theme an extension offers as `[[theme]]` in its `mozaic.toml`: a palette, colors for each part of Mozaic, and the terminal's colors.
+interface theme {
+  enum appearance {
+    light,
+    dark,
+  }
+
+  /// The colors every theme gives, as CSS values. Each sets the CSS variable of the same name, such as `--surface-sunken`, and the roles default to them.
+  record palette {
+    /// The window behind everything.
+    bg: string,
+    /// Panels, menus, and dialogs.
+    surface: string,
+    /// Wells inside a surface, such as inputs and code.
+    surface-sunken: string,
+    /// Borders and dividers.
+    line: string,
+    /// Body text.
+    fg: string,
+    /// Secondary text.
+    muted: string,
+    /// Hints and disabled text.
+    faint: string,
+    /// Focus, the selected item, and primary actions.
+    accent: string,
+    /// A quiet tint of the accent for hovered and chosen rows.
+    accent-soft: string,
+    red: string,
+    orange: string,
+    yellow: string,
+    green: string,
+    teal: string,
+    cyan: string,
+    blue: string,
+    purple: string,
+    pink: string,
+    /// Things that worked.
+    ok: string,
+    /// Things worth a look.
+    warn: string,
+    /// Things that failed.
+    bad: string,
+    /// Shadows under floating things, as a CSS box-shadow.
+    shadow: string,
+  }
+
+  /// A color for each part of Mozaic. Every one is optional: one you leave out takes its color from the palette.
+  record roles {
+    titlebar-bg: option<string>,
+    titlebar-fg: option<string>,
+    rail-bg: option<string>,
+    rail-icon: option<string>,
+    rail-icon-active: option<string>,
+    rail-badge-bg: option<string>,
+    rail-badge-fg: option<string>,
+    sidebar-bg: option<string>,
+    sidebar-fg: option<string>,
+    canvas-bg: option<string>,
+    canvas-grid: option<string>,
+    panel-bg: option<string>,
+    panel-border: option<string>,
+    panel-focus-border: option<string>,
+    panel-header-bg: option<string>,
+    panel-header-fg: option<string>,
+    group-frame: option<string>,
+    menu-bg: option<string>,
+    menu-fg: option<string>,
+    menu-border: option<string>,
+    input-bg: option<string>,
+    input-border: option<string>,
+    input-focus-border: option<string>,
+    placeholder: option<string>,
+    button-bg: option<string>,
+    button-fg: option<string>,
+    button-hover-bg: option<string>,
+    link: option<string>,
+    selection: option<string>,
+    focus-ring: option<string>,
+    block-bg: option<string>,
+    block-failed: option<string>,
+    chapter-fg: option<string>,
+    chip-bg: option<string>,
+    chip-fg: option<string>,
+    agent: option<string>,
+    turn-bg: option<string>,
+    tool-row-bg: option<string>,
+    diff-added: option<string>,
+    diff-removed: option<string>,
+    diff-added-bg: option<string>,
+    diff-removed-bg: option<string>,
+    syntax-keyword: option<string>,
+    syntax-string: option<string>,
+    syntax-number: option<string>,
+    syntax-function: option<string>,
+    syntax-type: option<string>,
+    syntax-property: option<string>,
+    syntax-variable: option<string>,
+    syntax-constant: option<string>,
+    syntax-comment: option<string>,
+    syntax-punctuation: option<string>,
+    syntax-operator: option<string>,
+    syntax-tag: option<string>,
+    syntax-heading: option<string>,
+    syntax-link: option<string>,
+    syntax-self: option<string>,
+    syntax-namespace: option<string>,
+    syntax-macro: option<string>,
+    syntax-attribute: option<string>,
+    syntax-parameter: option<string>,
+    syntax-builtin: option<string>,
+    syntax-escape: option<string>,
+    syntax-meta: option<string>,
+    syntax-code: option<string>,
+    syntax-inserted: option<string>,
+    syntax-deleted: option<string>,
+  }
+
+  /// The terminal's colors: the 16 ANSI colors, then the rest. The background also sets the window's `--term-bg`.
+  record terminal {
+    ansi: list<string>,
+    foreground: string,
+    background: string,
+    cursor: string,
+    selection: string,
+    dim-foreground: string,
+  }
+
+  record theme {
+    id: string,
+    name: string,
+    appearance: appearance,
+    palette: palette,
+    roles: option<roles>,
+    terminal: terminal,
+    /// The palette colors, by name, that workspaces and groups take, in the order they're handed out, such as `orange` and `blue`. Left out, every color from `red` to `pink`.
+    swatches: option<list<string>>,
+  }
+}
+
+/// Something worth trying that an extension added, offered as `[[feature]]` in its `mozaic.toml`. The What's new app lists them newest first.
+interface feature {
+  record feature {
+    /// Unique within the extension; What's new remembers what you've seen by it.
+    id: string,
+    /// The day it arrived, as YYYY-MM-DD.
+    date: string,
+    title: string,
+    /// Exactly what to do to see it.
+    how: string,
+    /// The sidebar app Show me opens: one of this extension's `[[section]]` ids, or one of Mozaic's own apps, such as files or updates.
+    app: option<string>,
+    /// What Show me searches for in Settings.
+    settings: option<string>,
+    /// Its `app` is where the Welcome guide's last step, Everything here is an extension, opens.
+    welcome: option<bool>,
+  }
+}
+
+/// What an item shows in a place: its query's answer, or none to hide it.
+interface item {
+  use section.{item, entry, does, sent};
+}
+
+/// A command palette entry an extension offers as `[[command]]` in its `mozaic.toml`: it sends one of the extension's requests, after asking for a line of text or offering choices when it says so.
+interface command {
+  use names.{request-name};
+
+  /// Asks for a line of text before the request goes, sent as `field` of the payload.
+  record command-ask {
+    field: string,
+    placeholder: string,
+  }
+
+  record command {
+    id: string,
+    label: string,
+    /// The palette group it's listed under, such as Workspaces.
+    group: string,
+    /// A few words after the label.
+    detail: option<string>,
+    /// The request it sends, relative to the extension, with `payload` (JSON, `{}` when left out).
+    request: option<request-name>,
+    payload: option<string>,
+    ask: option<command-ask>,
+    /// A request whose reply, menu entries (`entry`), the palette lists next; picking one does what it says.
+    choices: option<request-name>,
+    /// Adds `here`, where you are, to the payload.
+    here: option<bool>,
+    /// The stream its requests go to, when not the extension's own.
+    strm: option<string>,
+    /// Sends to the panel of this kind in front of you (or the workspace's first), such as `mozaic:terminal`, and hides the command when there's none.
+    front: option<string>,
+    /// Lists its choices right in the palette when it opens, under `group`, instead of after it's picked.
+    inline: option<bool>,
+    /// Lists its group above the palette's own, as ⌘P's scratches are.
+    first: option<bool>,
+    /// Also lists it in the menu bar's Help menu.
+    help: option<bool>,
+  }
+}
+
+/// A rail button an extension offers as `[[rail-action]]` in its `mozaic.toml` that acts instead of opening an app: it turns one of the extension's bool settings on and off, drawn pressed while it's on, or sends one of its requests.
+interface rail-action {
+  use names.{request-name, bool-setting};
+
+  enum rail {
+    left,
+    top,
+    right,
+  }
+
+  record rail-action {
+    id: string,
+    /// Its name, shown on hover and read out.
+    title: string,
+    /// A named icon, as a section's; the title's first letter when Mozaic has no icon by that name.
+    icon: string,
+    /// The rail its button starts on, until you move it; the right when left out.
+    rail: option<rail>,
+    /// A bool setting of the extension's that pressing it turns on and off.
+    toggles: option<bool-setting>,
+    /// The request it sends instead, relative to the extension, with `payload` (JSON, `{}` when left out).
+    request: option<request-name>,
+    payload: option<string>,
+  }
+
+  /// A button on one of the window's rails, as the window tells an extension that arranges them.
+  record rail-button {
+    /// What the rail settings call it, such as `mozaic:workspace/workspaces`.
+    key: string,
+    title: string,
+    icon: string,
+  }
+
+  /// One of the window's rails.
+  record rail-buttons {
+    /// Its buttons in order, hidden ones included.
+    buttons: list<rail-button>,
+    /// What its setting places here for buttons the window doesn't have now, such as an extension that didn't load; saving the rail keeps them after its buttons.
+    away: list<string>,
+  }
+
+  /// The window's rails as they are now, read from canvas's rail settings with older names taken as today's.
+  record rails {
+    left: rail-buttons,
+    top: rail-buttons,
+    right: rail-buttons,
+    /// The keys hidden from every rail.
+    hidden: list<string>,
+  }
+}
+
+/// A kind of scratch an extension offers as `[[scratch]]` in its `mozaic.toml`: a throwaway panel from ⌘P that you keep in a workspace or let go.
+interface scratch {
+  use names.{request-name};
+
+  record scratch-kind {
+    id: string,
+    name: string,
+    hint: string,
+    /// The kind of panel it opens, such as `mozaic:terminal`.
+    panel: string,
+    /// An `[[input-mode]]`'s prefix, such as `@`, to start the sheet's terminal in that field, or `note` for the box that adds to your notes file.
+    mode: option<string>,
+    /// What you type runs as this command, such as `mozaic http`.
+    command: option<string>,
+    example: option<string>,
+    /// With `mode = "note"`: the request that saves what you wrote, sent with `text`, answering the file it went to, which Save and open opens.
+    save: option<request-name>,
+    /// With `mode = "note"`: a request answering where it saves, shown in the box's header.
+    saves-to: option<request-name>,
+  }
+}
+
+/// A request the window sends on its own at a moment, written `[[window-hook]]` in an extension's `mozaic.toml`, such as scratch keeping a shell ready in the folder you're in.
+interface window-hook {
+  use names.{request-name};
+
+  enum moment {
+    /// When a window starts, with nothing.
+    started,
+    /// When the folder you'd start a scratch in changes, with `cwd`: the folder of the panel in front as ⌘P last opened.
+    folder-changed,
+  }
+
+  record window-hook {
+    when: moment,
+    request: request-name,
+  }
+}
+
+/// A kind of panel an extension offers as `[[panel]]` in its `mozaic.toml`. Each panel is a stream of its own: the window makes it, sends `open` there with what `ask` got, and draws the panel from `query`, asked on that stream.
+/// Units settings are written in, named so Settings shows each with its suffix: a length on screen in pixels, a time in seconds, and a share from 0 to 100.
+interface units {
+  type pixels = u16;
+  type seconds = u32;
+  type percent = u8;
+}
+
+interface panel {
+  use names.{request-name, query-name, setting-name};
+
+  /// What `ask` lets you choose in place of typing. A panel that picks a file is how the window opens the files you click, in Markdown and in Claude's answers.
+  enum pick {
+    file,
+    folder,
+  }
+
+  /// What opening another panel of a kind does: always make a new one, offer the ones in other workspaces too, or bring in the one already showing it.
+  enum new-panel {
+    always-new,
+    new-or-existing,
+    one-shared,
+  }
+
+  /// The sidebar a panel kind starts docked in.
+  enum dock-side {
+    left,
+    right,
+  }
+
+  /// What the window asks for before it makes a panel, sent as `field` of `open`'s payload.
+  record panel-ask {
+    field: string,
+    placeholder: string,
+    /// Choose a file or folder in place of typing a line of text.
+    pick: option<pick>,
+  }
+
+  record panel {
+    /// The kind's name within the extension. Left out, the kind is the extension's package, as for its main panel, such as `mozaic:file`.
+    id: option<string>,
+    /// What this kind of panel is called, as in New Word count.
+    title: string,
+    /// What the menu that makes panels calls making one, such as Open a file…; New and the title when left out.
+    label: option<string>,
+    /// A query answering `list<block>`, the panel's body.
+    query: query-name,
+    /// A query answering `string`, the panel's name, such as the file it shows; `title` when left out.
+    name: option<query-name>,
+    /// A query answering `option<string>`, what the panel shows, such as a file's path: opening what one already shows brings that panel in front, and pickers show it.
+    key: option<query-name>,
+    /// A query answering `option<string>`, the folder the panel works in, such as a terminal's. It names the panel when `name` is left out, files opened beside it are linked to it, and apps that ask where you are see it.
+    folder: option<query-name>,
+    /// A query answering `bool`, whether something runs in the panel, so closing it asks first.
+    busy: option<query-name>,
+    /// A request sent on a new panel's stream before it shows, its payload what `ask` got.
+    open: option<request-name>,
+    ask: option<panel-ask>,
+    /// Also send `open` where you are, as `here`, so a new panel can start in the folder in front of you.
+    here: option<bool>,
+    /// A request sent on a panel's stream when it closes.
+    close: option<request-name>,
+    /// One of the extension's settings holding a `new-panel`, for what opening another does. Left out, it's always a new one.
+    reuse: option<setting-name>,
+    /// Shows it as a card floating over the canvas, which never joins a workspace and closes with Esc, such as a form you fill in and send. Shown `beside` the panel one of your selection actions last ran on, it opens below what you right-clicked there; otherwise at the bottom of the window. In the card, a form's choices sit in the title row, a removable field is named by what you right-clicked, and the first button is the main one, drawn last and sent with ⌘↩.
+    sheet: option<bool>,
+    /// A named icon, as a section's, on its rail button while it's docked.
+    icon: option<string>,
+    /// The window makes one of these the first time it starts with the kind installed and docks it in this sidebar, open.
+    dock: option<dock-side>,
+    /// Ask `query` with `here`: the workspace the panel is in, or the one in front while it's docked.
+    follows-here: option<bool>,
+    /// One of the extension's former `[[section]]` ids this kind takes the place of: when the window docks one as `dock` says, its rail button goes where that app's sat.
+    replaces: option<string>,
+  }
+}
+
+/// How an extension shapes its part of Settings, from its `mozaic.toml`.
+interface shell-command {
+  use names.{request-name};
+
+  /// What a shell command printed, and the code it exits with.
+  record printed {
+    text: string,
+    code: u8,
+  }
+
+  /// A `mozaic <name>` command in your terminals, written `[[shell-command]]` in an extension's `mozaic.toml`.
+  record shell-command {
+    /// What you type after `mozaic`, such as `http`: lowercase letters, digits, and dashes.
+    name: string,
+    /// One of the extension's requests, taking `args`, the words after the name, `cwd`, the folder it ran in, and `colored`, whether it prints to a terminal; it answers `printed`, or a problem shown as an error.
+    request: request-name,
+  }
+}
+
+interface swept-content {
+  /// Content of one of the extension's kinds that Mozaic may clear when it's old or takes too much room, by the retention Settings gives terminal output, written `[[swept-content]]` in its `mozaic.toml`. Content of kinds it doesn't name is kept.
+  record swept-content {
+    /// The kind it stores the content as, such as `image`.
+    kind: string,
+  }
+}
+
+/// A terminal panel's stream of what happened in it: commands that ran, Claude's turns, and where its shell started over, each from a `[[stream-source]]`.
+interface streams {
+  use names.{query-name, request-name};
+  use section.{block, entry, sent, tone};
+
+  /// Text as a terminal styled it: colors are `mozaic:pty`'s, a palette index or RGB.
+  record styled-run {
+    text: string,
+    fg: u32,
+    bg: u32,
+    flgs: u16,
+    cells: u16,
+  }
+
+  /// When an entry opens without you, beyond the latest few the panel keeps open.
+  enum opening {
+    /// As you or the panel leave it.
+    as-left,
+    /// Open until you close it, such as while it runs.
+    at-first,
+    /// Open whatever you chose, such as while it waits for you.
+    held,
+  }
+
+  /// Something that happened in the stream, such as a command that ran.
+  record stream-entry {
+    /// Its id within its source, the same as it changes.
+    id: string,
+    /// When it started, in milliseconds since 1970.
+    started-at: u64,
+    /// How long it took, or none while it runs.
+    duration-ms: option<u64>,
+    /// The folder it happened in, which chapters follow.
+    folder: option<string>,
+    /// What it was, such as the command: shown, copied, and searched.
+    title: string,
+    /// The title as the terminal styled it.
+    styled-title: option<list<styled-run>>,
+    /// A tag before the title, such as @ for what you asked Claude: the title then reads as something said, not a command.
+    sign: option<string>,
+    /// More said after where and how long, such as what Claude was shown.
+    about: list<string>,
+    tone: tone,
+    /// The chip at its end, such as exit 1.
+    chip: string,
+    /// Said in place of how long it took, such as why it stopped.
+    note: option<string>,
+    /// What it shows when opened. With nothing, it doesn't open.
+    body: list<block>,
+    /// Buttons on it, such as Re-run for a command that didn't finish.
+    buttons: list<entry>,
+    /// Its ⋮ menu.
+    menu: list<entry>,
+    opens: opening,
+    /// A request that stops it, offered as Stop and ⌘. in its panel.
+    stop: option<sent>,
+    /// A moment it counts down to, in milliseconds since 1970, such as when Mozaic carries a turn on by itself: while it's ahead, the window draws the chip as the seconds left, like in 4s, counting down.
+    counts-to: option<u64>,
+  }
+
+  /// Where the stream starts over, such as a shell starting again.
+  record stream-divider {
+    started-at: u64,
+    label: string,
+    /// Hides everything every source showed before it, as clearing the screen does.
+    clears: bool,
+    /// Draws it in the tone of something that needs a look, such as amber for Claude restarting, instead of the quiet gray.
+    tone: option<tone>,
+    /// The whole of what the label shortens, shown when you point at it.
+    hover: option<string>,
+  }
+
+  variant stream-item {
+    entry(stream-entry),
+    divider(stream-divider),
+  }
+
+  /// Items an extension adds to a terminal panel's stream, as `[[stream-source]]`. The window asks `query` on the panel's stream with `count`, how many of the latest it wants, and merges every source's items by when they started.
+  record stream-source {
+    /// A query taking `count` and answering `list<stream-item>`, oldest first.
+    query: query-name,
+    /// What one of its entries is called in a chapter's summary, such as command.
+    one: string,
+    /// And more than one, such as commands.
+    many: string,
+    /// A query answering `bool` on the panel's stream, whether one of its entries is still running, such as a Claude turn, so closing the panel asks first as its own `busy` does.
+    busy: option<query-name>,
+  }
+
+  /// Items an extension adds to the ⋮ menu of another extension's stream entries, as `[[stream-menu]]`, asked for when the menu opens.
+  record stream-menu {
+    /// The package whose entries it adds to, such as `mozaic:terminal`.
+    source: string,
+    /// A request taking `id`, the entry's, and answering `list<entry>`, sent on the panel's stream.
+    request: request-name,
+  }
+}
+
+/// A reading view for some kinds of file, as `[[viewer]]` in an extension's `mozaic.toml`. An editor showing one of those files offers the view beside Edit, the first one installed for its type.
+/// A dot an extension puts on its panels' title bars and tabs, as `[[panel-state]]` in its `mozaic.toml`. The window asks `query` on each panel's stream of the kinds named, and again whenever its answer changes.
+interface panel-state {
+  use names.{query-name};
+
+  record panel-state {
+    /// A query answering `option<progress>`: nothing draws no dot.
+    query: query-name,
+    /// The panel kinds it's asked about, such as `mozaic:terminal`.
+    kinds: list<string>,
+  }
+}
+
+interface viewer {
+  use names.{request-name};
+
+  record viewer {
+    /// What its button says, such as Read or Table.
+    title: string,
+    /// The file name extensions it reads, without the dot, such as `md` or `csv`.
+    types: list<string>,
+    /// A request taking `path` and `content`, a content ref to the text, and answering `list<block>`, asked again as the text changes. Left out, the text is shown as Markdown.
+    request: option<request-name>,
+  }
+}
+
+/// Marks an extension puts on text Mozaic shows, as `[[marker]]` in its `mozaic.toml`. The window asks `query` on the extension's own stream for each editor's path, and again whenever its answer changes.
+interface marker {
+  use names.{query-name};
+
+  record marker {
+    /// A query taking `path` and answering `list<mark>`.
+    query: query-name,
+  }
+}
+
+interface launcher {
+  use names.{request-name};
+
+  /// What starts terminals' shells in place of your login shell, written `[[launcher]]` in an extension's `mozaic.toml`.
+  record launcher {
+    /// One of the extension's requests, asked on the terminal's stream with `cwd` and `rebuild` before its shell starts or restarts, answering `mozaic:pty`'s `launch` to start it that way or nothing to leave it be. The first launch answered is used.
+    request: request-name,
+  }
+}
+
+/// Where a workspace's panels sit, as `[[layout]]` in an extension's `mozaic.toml`. The window draws them on a canvas, in tiled tabs, or as a list, and sends the requests you name as you move them; each is asked on the workspace's stream, and `sections` on the workspaces' pool.
+interface layout {
+  use names.{request-name, query-name};
+
+  record placed {
+    panel: string,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
+  /// Where the canvas looks: its middle, and its zoom in percent.
+  record camera {
+    x: s32,
+    y: s32,
+    zoom: u32,
+  }
+
+  enum tiling {
+    one,
+    side-by-side,
+    grid,
+    main-stack,
+  }
+
+  /// A workspace shown as a canvas or a list.
+  enum layout-view {
+    canvas,
+    lst,
+  }
+
+  record tabs {
+    open: list<string>,
+    active: option<string>,
+    tiling: tiling,
+  }
+
+  record arrangement {
+    panels: list<placed>,
+    camera: option<camera>,
+    tabs: tabs,
+    /// Groups folded to their name.
+    collapsed: list<string>,
+    view: layout-view,
+    /// Panels folded to their title.
+    collapsed-panels: list<string>,
+    /// The sidebar's open apps, kept on the workspaces' pool.
+    sections: option<list<string>>,
+  }
+
+  /// A panel taken off every workspace to live in a sidebar of its own, drawn as `kind` draws it.
+  record docked-panel {
+    panel: string,
+    kind: string,
+  }
+
+  /// The panels docked in the window's sidebars, kept on the workspaces' pool.
+  record docked {
+    panels: list<docked-panel>,
+  }
+
+  record layout {
+    /// A query taking nothing and answering an `arrangement`.
+    arrangement: query-name,
+    /// A request taking `panel`, `x`, `y`, `w`, and `h`.
+    place: request-name,
+    /// A request taking `panels`, each `placed`.
+    place-all: request-name,
+    /// A request taking a `camera`'s `x`, `y`, and `zoom`.
+    camera: request-name,
+    /// A request taking `tabs`' `open`, `active`, and `tiling`.
+    tabs: request-name,
+    /// A request taking `view`.
+    view: request-name,
+    /// A request taking `group` and `collapsed`.
+    collapse-group: request-name,
+    /// A request taking `panel` and `collapsed`.
+    collapse-panel: request-name,
+    /// A request taking `sections`, the sidebar's open apps or none for the starting ones.
+    sections: request-name,
+    /// A query taking nothing and answering `docked`, the panels docked in sidebars. Panels can't be docked without it.
+    docked: option<query-name>,
+    /// A request taking `panels`, each a `docked-panel`: the panels docked from now on.
+    dock: option<request-name>,
+  }
+}
+
+/// Something to do with text you select in a panel, or with what you right-click, as `[[selection-action]]` in an extension's `mozaic.toml`, offered in the right-click menu and, when Settings → Canvas turns it on, a bar over the selection.
+interface selection-action {
+  use names.{request-name};
+
+  /// Text you selected, or what you right-clicked, and where it came from.
+  record selection {
+    /// The panel it's in, or the workspace in front's id for what's in no panel, such as a rail, a sidebar's app, or the canvas.
+    panel: string,
+    /// The file it's from, when it's in a file's panel or is a file in a tree.
+    path: option<string>,
+    /// Its first line in the file, when the panel knows it.
+    first-line: option<u32>,
+    last-line: option<u32>,
+    /// What you selected; empty for a whole file, a web page, a block in a stream, or a panel.
+    text: string,
+    /// The web page it's on.
+    url: option<string>,
+    /// The web page's title, or the stream block's, such as its command, or else what you right-clicked says: its text, or its label when it has none or too much, or on a title bar its panel's name.
+    title: option<string>,
+    /// The stream block it is, by its id within its source, such as a command in a terminal or one of Claude's turns.
+    entry: option<string>,
+    /// The extension that drew it, such as `mozaic:terminal` for a command block, or the panel's for a panel; none for Mozaic's window's own parts, such as its rails.
+    about: option<string>,
+  }
+
+  record selection-action {
+    /// What the menu and bar call it, such as Copy as context.
+    label: string,
+    /// A named icon shown before the label in the menu, as a section's.
+    icon: option<string>,
+    /// A line under the label in the menu saying what it does; `{target}` in it stands for what `target`'s item says, such as which terminal Claude answers in.
+    description: option<string>,
+    /// A request taking `selection` and `text`, answering a string the panel says for a moment, such as where it went; sent on the panel's stream.
+    request: request-name,
+    /// Asks for text first, in a box with this placeholder, sent as `text`; without it, `text` is empty.
+    asks: option<string>,
+    /// A request taking `panel` and answering an `item` shown in the bar and the box, such as which terminal Claude answers in.
+    target: option<request-name>,
+    /// Offers it for the whole file too, as a button in a file panel's header showing this, such as @.
+    whole-file: option<string>,
+    /// A submenu it goes in, with every action naming the same group, such as Agent; the bar shows the group as one button.
+    group: option<string>,
+    /// Puts the request's answer on the clipboard, where pasting it into a field whose `[[input-mode]]` can `attach` attaches the selection instead.
+    copies: option<bool>,
+    /// Offers it with nothing selected too, on anything you right-click, where `selection` names only the panel or workspace, `about`, and `title`.
+    bare: option<bool>,
+  }
+}
+
+interface input-mode {
+  use names.{request-name, query-name, setting-name};
+  use section.{block};
+
+  /// One control on an input mode's bar, by a key Settings can leave it out by.
+  record bar-item {
+    key: string,
+    block: block,
+  }
+
+  /// Something attached to an input mode's field, sent with what you type next.
+  record field-attachment {
+    key: string,
+    /// What its chip says, such as lines 3–9 of app.rs.
+    label: string,
+  }
+
+  /// A character that hands what you type at a terminal's prompt to this extension instead of the shell, written `[[input-mode]]` in its `mozaic.toml`. Typed first at an empty prompt in Mozaic, it opens the extension's field; typed in the shell, what follows is sent as `mozaic:pty`'s `input-sent`, and typed after `|`, as in `make | @ why?`, the command runs and its output and what follows go as `output-piped`; `input-wanted` comes as you start typing it.
+  record input-mode {
+    /// One character that isn't a letter, a digit, a space, or `|`, such as `@`.
+    prefix: string,
+    /// What its field is called, as in @ Claude.
+    title: string,
+    /// What the empty field says.
+    placeholder: string,
+    /// A request taking `text`, `cwd` (the terminal's folder), and `excerpts`, sent when you press Return in the field. `excerpts` is empty: what you attach, the extension keeps.
+    request: request-name,
+    /// A request taking `cwd`, sent when the field opens, such as to start a session there.
+    opened: option<request-name>,
+    /// A query answering `list<string>`, what was sent before, newest first, for ↑ and ↓.
+    history: option<query-name>,
+    /// A query answering `list<bar-item>`, drawn as a bar over the terminal's composer whenever it has items, such as Claude's session options and context meter.
+    bar: option<query-name>,
+    /// A query answering `list<field-attachment>`, what's attached to the terminal's field, each a chip whose × removes it.
+    attached: option<query-name>,
+    /// A request taking `selection`, sent when you paste into the field what you copied with Copy as context.
+    attach: option<request-name>,
+    /// A request taking `key`, sent when you remove an attachment.
+    detach: option<request-name>,
+  }
+}
+
+interface settings-page {
+  use names.{request-name, setting-name};
+
+  /// `[[setting-choices]]`: a list setting, picking many, or a text one, picking one, whose choices come from one of its requests, answering `list<choice-option>`, asked when Settings shows it.
+  record setting-choices {
+    setting: setting-name,
+    request: request-name,
+    /// What shows in place of the choices when there are none yet and none picked.
+    empty: option<string>,
+  }
+
+  /// `[[setting-editor]]`: blocks the extension draws in Settings in place of some of its settings' rows, from one of its requests answering `list<block>`, asked again when its settings change. Its entries save settings with `setting`.
+  record setting-editor {
+    request: request-name,
+    /// The settings it edits, which Settings leaves out of its rows.
+    settings: list<setting-name>,
+    /// Passes `rails`, the window's rail buttons where they sit now, to the request.
+    rails: option<bool>,
+  }
+
+  /// `[[settings-tab]]`: what the extension's tab in Settings is called, for what's on it rather than the extension's name, and where it sorts. A tab without one is named for its extension and sorts after those that say.
+  record settings-tab {
+    title: string,
+    /// Lower sorts first.
+    order: u32,
+  }
+
+  /// `[[setting-also]]`: one of the extension's settings shown on another extension's tab as well, under this one's tab title, and still saved as this extension's own.
+  record setting-also {
+    setting: setting-name,
+    /// The extension whose tab shows it too, such as `mozaic:attention`.
+    on: string,
+  }
+}
+
+/// The places an extension offers in its part of Mozaic, and the items extensions put in them (`[[place]]` and `[[item]]` in `mozaic.toml`).
+interface places {
+  use names.{query-name, bool-setting};
+
+  /// What an item's query is asked for: each terminal, each workspace, or the window as a whole.
+  enum scope {
+    terminal,
+    window,
+    /// Asked on the filling extension's own stream, with `here` for that workspace.
+    workspace,
+  }
+
+  /// What a place's items answer.
+  enum holds {
+    /// `item`, or none to hide it.
+    item,
+    /// A list of `mozaic:ui` blocks, drawn as a strip.
+    blocks,
+  }
+
+  record place {
+    id: string,
+    scope: scope,
+    /// What belongs there, for the people deciding what to put in it.
+    description: string,
+    /// What its items answer; an `item` when it's left out.
+    holds: option<holds>,
+  }
+
+  record placed-item {
+    /// The place, as `package/place`, such as `mozaic:terminal/prompt.where`.
+    place: string,
+    /// One of this extension's queries, answering what the place holds: an item, or a list of them drawn side by side.
+    query: query-name,
+    /// One of this extension's bool settings: the item shows only while it's on.
+    shown-while: option<bool-setting>,
+    /// Where it sits among the place's items; lower comes first.
+    order: option<u32>,
+    /// The stream a workspace place asks it on, when not the extension's own.
+    strm: option<string>,
+  }
+}
+
+/// Values for some of one extension's settings under one name: shipped as `[[preset]]` in its `mozaic.toml`, with the values under `[preset.settings]`, or saved by you in Mozaic's `presets` folder.
+interface preset {
+  /// One setting a preset sets: its path as the window names it, and its value as JSON.
+  record preset-setting {
+    key: list<string>,
+    value: string,
+  }
+
+  record preset {
+    id: string,
+    name: string,
+    description: option<string>,
+    /// Saved by you rather than shipped with the extension.
+    yours: bool,
+    settings: list<preset-setting>,
+  }
+}
+
+/// The tables an extension can write in its `mozaic.toml`, each named as it's written: `[[item]]` is a `placed-item`. Mozaic checks each table against its record when the extension loads and hands it to the window, so a new one here needs only the window to draw it.
+interface tables {
+  use scratch.{scratch-kind as scratch};
+  use swept-content.{swept-content};
+  use theme.{theme};
+  use feature.{feature};
+  use places.{place, placed-item as item};
+  use command.{command};
+  use rail-action.{rail-action};
+  use settings-page.{setting-choices, setting-editor, settings-tab, setting-also};
+  use panel.{panel};
+  use input-mode.{input-mode};
+  use launcher.{launcher};
+  use shell-command.{shell-command};
+  use marker.{marker};
+  use viewer.{viewer};
+  use panel-state.{panel-state};
+  use streams.{stream-source, stream-menu};
+  use selection-action.{selection-action};
+  use layout.{layout};
+  use window-hook.{window-hook};
+}
