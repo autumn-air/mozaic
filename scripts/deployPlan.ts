@@ -67,8 +67,42 @@ export const stepsFor = (changed: readonly string[] | null): Steps =>
 
 export const needsAnyBuild = (steps: Steps) => steps.install || steps.fetchAgent || steps.rust || steps.window
 
-export const splitByRestart = (changes: Changes): Split => {
-  const restartsClaudes = changes.daemon || changes.extensions.includes(AGENT)
+export type Reactor = {
+  readonly wasm: string | null
+  readonly wit: string
+}
+
+const REACTOR_INTERFACES = ["requests", "reacts", "logs"]
+
+const squash = (text: string) => text.replace(/\s+/g, " ").trim()
+
+const interfaceBody = (wit: string, name: string) => {
+  const opening = new RegExp(`(^|\\s)interface\\s+${name}\\s*\\{`).exec(wit)
+  if (!opening) return ""
+  const from = opening.index + opening[0].length
+  let depth = 1
+  for (let at = from; at < wit.length; at++) {
+    if (wit[at] === "{") depth += 1
+    if (wit[at] === "}") depth -= 1
+    if (depth === 0) return squash(wit.slice(from, at))
+  }
+  return squash(wit.slice(from))
+}
+
+export const reactorSignature = (wit: string) => {
+  const bare = wit.replace(/\/\/[^\n]*/g, "")
+  const version = /package\s+[^;]+;/.exec(bare)?.[0] ?? ""
+  return [squash(version), ...REACTOR_INTERFACES.map((name) => `${name} { ${interfaceBody(bare, name)} }`)].join("\n")
+}
+
+export const reactorRestarts = (staged: Reactor, installed: Reactor | null) => {
+  if (staged.wasm === null && installed?.wasm == null) return false
+  if (installed === null) return true
+  return staged.wasm !== installed.wasm || reactorSignature(staged.wit) !== reactorSignature(installed.wit)
+}
+
+export const splitByRestart = (changes: Changes, reactorsRestarting: readonly string[]): Split => {
+  const restartsClaudes = changes.daemon || (changes.extensions.includes(AGENT) && reactorsRestarting.includes(AGENT))
   if (!restartsClaudes) return { now: changes, held: { extensions: [], daemon: false, window: false } }
   return {
     now: { extensions: changes.extensions.filter((name) => name !== AGENT), daemon: false, window: false },

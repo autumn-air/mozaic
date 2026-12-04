@@ -4,6 +4,8 @@ import {
   daemonNeedsRestart,
   describeChanges,
   mergedFrom,
+  reactorRestarts,
+  reactorSignature,
   readyToDeploy,
   splitByRestart,
   stepsFor,
@@ -48,19 +50,19 @@ describe("what a merge needs built", () => {
 
 describe("what waits for Claude to be quiet", () => {
   it("lands everything at once when neither agent nor the daemon changed", () => {
-    const split = splitByRestart({ extensions: ["git", "file"], daemon: false, window: true })
+    const split = splitByRestart({ extensions: ["git", "file"], daemon: false, window: true }, [])
     expect(split.now).toEqual({ extensions: ["git", "file"], daemon: false, window: true })
     expect(split.held).toEqual({ extensions: [], daemon: false, window: false })
   })
 
   it("holds agent, and the window with it, and lands the other extensions at once", () => {
-    const split = splitByRestart({ extensions: ["git", "agent"], daemon: false, window: true })
+    const split = splitByRestart({ extensions: ["git", "agent"], daemon: false, window: true }, ["agent"])
     expect(split.now).toEqual({ extensions: ["git"], daemon: false, window: false })
     expect(split.held).toEqual({ extensions: ["agent"], daemon: false, window: true })
   })
 
   it("holds agent alone when the window did not change", () => {
-    expect(splitByRestart({ extensions: ["agent"], daemon: false, window: false }).held).toEqual({
+    expect(splitByRestart({ extensions: ["agent"], daemon: false, window: false }, ["agent"]).held).toEqual({
       extensions: ["agent"],
       daemon: false,
       window: false,
@@ -68,23 +70,43 @@ describe("what waits for Claude to be quiet", () => {
   })
 
   it("holds the daemon, and the window with it, and lands the extensions at once", () => {
-    const split = splitByRestart({ extensions: ["git"], daemon: true, window: true })
+    const split = splitByRestart({ extensions: ["git"], daemon: true, window: true }, [])
     expect(split.now).toEqual({ extensions: ["git"], daemon: false, window: false })
     expect(split.held).toEqual({ extensions: [], daemon: true, window: true })
   })
 
   it("holds the daemon alone when nothing else changed", () => {
-    const split = splitByRestart({ extensions: [], daemon: true, window: false })
+    const split = splitByRestart({ extensions: [], daemon: true, window: false }, [])
     expect(split.now).toEqual({ extensions: [], daemon: false, window: false })
     expect(split.held).toEqual({ extensions: [], daemon: true, window: false })
   })
 
   it("holds agent and the daemon together", () => {
-    expect(splitByRestart({ extensions: ["agent"], daemon: true, window: false }).held).toEqual({
+    expect(splitByRestart({ extensions: ["agent"], daemon: true, window: false }, ["agent"]).held).toEqual({
       extensions: ["agent"],
       daemon: true,
       window: false,
     })
+  })
+
+  it("lands agent at once when only its folds changed and its reactor runs as it was", () => {
+    const split = splitByRestart({ extensions: ["agent"], daemon: false, window: true }, [])
+    expect(split.now).toEqual({ extensions: ["agent"], daemon: false, window: true })
+    expect(split.held).toEqual({ extensions: [], daemon: false, window: false })
+  })
+
+  it("holds an agent with unchanged reactor when the daemon restarts with it", () => {
+    expect(splitByRestart({ extensions: ["agent"], daemon: true, window: false }, []).held).toEqual({
+      extensions: ["agent"],
+      daemon: true,
+      window: false,
+    })
+  })
+
+  it("lands another extension whose reactor changed at once", () => {
+    const split = splitByRestart({ extensions: ["devtools"], daemon: false, window: false }, ["devtools"])
+    expect(split.now.extensions).toEqual(["devtools"])
+    expect(split.held.extensions).toEqual([])
   })
 
   it("names what changed", () => {
@@ -226,5 +248,76 @@ describe("waiting for Claude to be quiet", () => {
     const run = waiting([{ exit: 1, output: "busy" }], { superseded: () => ++looks > 1 })
     expect(await waitUntilQuiet(run.parts)).toBe("superseded")
     expect(run.asks()).toBe(1)
+  })
+})
+
+describe("whether a reactor restarts when its extension is installed", () => {
+  const wit = `package mozaic:agent@0.13.0;
+
+interface facts {
+  record ready { name: string }
+}
+
+/// What it does.
+interface requests {
+  /// Ask.
+  ask: func(question: string) -> result<_, string>
+}
+
+interface queries {
+  running: func() -> bool
+}
+
+interface reacts {
+  use facts.{ready};
+}
+`
+  const installed = { wasm: "aaa", wit }
+
+  it("keeps it running when the reactor, version, and its requests, reacts, and logs are the same", () => {
+    expect(reactorRestarts({ wasm: "aaa", wit }, installed)).toBe(false)
+  })
+
+  it("keeps it running when only a query, a fact, or a comment changed", () => {
+    const edited = wit
+      .replace("running: func() -> bool", "running: func() -> bool\n  waiting: func() -> bool")
+      .replace("record ready { name: string }", "record ready { name: string, at: option<u64> }")
+      .replace("/// Ask.", "/// Ask it.")
+    expect(reactorRestarts({ wasm: "aaa", wit: edited }, installed)).toBe(false)
+  })
+
+  it("restarts when the reactor's bytes changed", () => {
+    expect(reactorRestarts({ wasm: "bbb", wit }, installed)).toBe(true)
+  })
+
+  it("restarts when a request was added or changed", () => {
+    const added = wit.replace("ask: func", "cancel: func()\n  ask: func")
+    expect(reactorRestarts({ wasm: "aaa", wit: added }, installed)).toBe(true)
+  })
+
+  it("restarts when what it reacts to changed", () => {
+    expect(
+      reactorRestarts({ wasm: "aaa", wit: wit.replace("use facts.{ready};", "use facts.{ready, gone};") }, installed),
+    ).toBe(true)
+  })
+
+  it("restarts when a log was added", () => {
+    expect(
+      reactorRestarts({ wasm: "aaa", wit: `${wit}\ninterface logs {\n  use facts.{ready};\n}\n` }, installed),
+    ).toBe(true)
+  })
+
+  it("restarts when the version changed", () => {
+    expect(reactorRestarts({ wasm: "aaa", wit: wit.replace("@0.13.0", "@0.14.0") }, installed)).toBe(true)
+  })
+
+  it("restarts when nothing of it is installed yet, and not for an extension with no reactor", () => {
+    expect(reactorRestarts({ wasm: "aaa", wit }, null)).toBe(true)
+    expect(reactorRestarts({ wasm: null, wit }, { wasm: null, wit })).toBe(false)
+    expect(reactorRestarts({ wasm: "aaa", wit }, { wasm: null, wit })).toBe(true)
+  })
+
+  it("reads the same signature however the interfaces are spaced", () => {
+    expect(reactorSignature(wit)).toBe(reactorSignature(wit.replace(/\n {2}/g, "\n      ")))
   })
 })

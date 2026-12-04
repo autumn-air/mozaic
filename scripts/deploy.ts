@@ -30,6 +30,8 @@ import {
   mergedFrom,
   needsAnyBuild,
   POLL_MS,
+  type Reactor,
+  reactorRestarts,
   readyToDeploy,
   type Steps,
   splitByRestart,
@@ -212,6 +214,23 @@ const changedExtensions = () =>
   stagedNames().filter((name) => !sameTree(path.join(stagedExtensions, name), path.join(liveExtensions, name)))
 
 const windowChanged = () => existsSync(stagedWindow) && !sameTree(stagedWindow, liveWindow)
+
+const reactorOf = (extensions: string, name: string): Reactor | null => {
+  const folder = path.join(extensions, name)
+  if (!existsSync(path.join(folder, "mozaic.toml"))) return null
+  const wits = existsSync(path.join(folder, "wit"))
+    ? readdirSync(path.join(folder, "wit"))
+        .filter((file) => file.endsWith(".wit"))
+        .sort()
+        .map((file) => readFileSync(path.join(folder, "wit", file), "utf8"))
+    : []
+  return { wasm: hashOf(path.join(folder, "reactor.wasm")) || null, wit: wits.join("\n") }
+}
+
+const reactorWouldRestart = (name: string) => {
+  const staged = reactorOf(stagedExtensions, name)
+  return staged === null || reactorRestarts(staged, reactorOf(liveExtensions, name))
+}
 
 const installExtensions = (names: readonly string[]) => {
   for (const name of names) {
@@ -408,7 +427,7 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
     daemon: daemonStale,
     window: steps.window && windowChanged(),
   }
-  const { now, held } = splitByRestart(found)
+  const { now, held } = splitByRestart(found, found.extensions.filter(reactorWouldRestart))
   const landed = describeChanges(now)
   const running = steps.rust ? { ...state, daemon: hashOf(mozaicd) } : state
   installExtensions(now.extensions)
