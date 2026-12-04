@@ -1,0 +1,136 @@
+#!/bin/sh
+set -e
+
+usage() {
+  echo "usage: scripts/worktree new <slug> [branch]" >&2
+  echo "       scripts/worktree done <slug>" >&2
+  exit 2
+}
+
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+main_repo=$(dirname "$common")
+base_target=/tmp/mozaic-base-target
+base_built=/tmp/mozaic-base-built
+lock=/tmp/mozaic-base.lock
+
+check_slug() {
+  case $1 in
+    "" | -* | *[!a-z0-9-]*) echo "worktree: the slug must be lowercase letters, digits, and dashes, got '$1'" >&2; exit 2 ;;
+  esac
+}
+
+set_paths() {
+  slug=$1
+  checkout=/tmp/mozaic-wt-$slug
+  target=/tmp/mozaic-wt-$slug-target
+  built=/tmp/mozaic-built-$slug
+}
+
+validated() {
+  path=$1
+  prefix=$2
+  case $path in
+    "$prefix"?*) ;;
+    *) echo "worktree: refusing $path, it isn't under $prefix" >&2; exit 1 ;;
+  esac
+  case $path in
+    *..* | */) echo "worktree: refusing $path" >&2; exit 1 ;;
+  esac
+  [ ! -L "$path" ] || { echo "worktree: refusing $path, it is a link" >&2; exit 1; }
+}
+
+remove_folder() {
+  [ -d "$1" ] || return 0
+  validated "$1" /tmp/mozaic-
+  rm -rf "$1"
+}
+
+clone_or_make() {
+  base=$1
+  into=$2
+  if [ -d "$base" ]; then
+    cp -c -R "$base" "$into"
+  else
+    mkdir -p "$into"
+  fi
+}
+
+new() {
+  check_slug "$1"
+  set_paths "$1"
+  branch=${2:-$1}
+  validated "$target" /tmp/mozaic-wt-
+  validated "$built" /tmp/mozaic-built-
+  for path in "$checkout" "$target" "$built"; do
+    [ ! -e "$path" ] || { echo "worktree: $path already exists" >&2; exit 1; }
+  done
+  git -C "$main_repo" worktree add -b "$branch" "$checkout" main
+  if [ -d "$base_target" ] && [ -d "$base_built" ]; then
+    echo "worktree: cloning the warm base"
+    cp -c -R "$base_target" "$target"
+    cp -c -R "$base_built" "$built"
+  else
+    echo "worktree: no warm base yet, so the first build starts cold"
+    mkdir -p "$target" "$built"
+  fi
+  mkdir -p "$built/extensions" "$built/fixtures" "$checkout/target/debug"
+  ln -s "$built/extensions" "$checkout/target/extensions"
+  ln -s "$built/fixtures" "$checkout/target/fixtures"
+  for bin in mozaic mozaic-pty mozaic-witgen mozaicd libagent_extension.dylib; do
+    ln -sf "$target/debug/$bin" "$checkout/target/debug/$bin"
+  done
+  (cd "$checkout" && bun install --frozen-lockfile --ignore-scripts)
+  echo
+  echo "export MOZAIC_BUILT=$built CARGO_TARGET_DIR=$target MOZAIC_SDK=$checkout MOZAIC_BUILD_PROFILE=quick"
+  echo "cd $checkout"
+}
+
+merged() {
+  branch=$(git -C "$checkout" rev-parse --abbrev-ref HEAD 2> /dev/null) || return 1
+  [ "$branch" != HEAD ] && [ "$branch" != main ] || return 1
+  git -C "$main_repo" merge-base --is-ancestor "$branch" main
+}
+
+take_lock() {
+  tries=0
+  until mkdir "$lock" 2> /dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 30 ] || { echo "worktree: $lock is held, remove it if no other 'done' is running" >&2; exit 1; }
+    sleep 1
+  done
+  trap 'rmdir "$lock"' EXIT
+}
+
+promote() {
+  take_lock
+  remove_folder "$base_target.old"
+  remove_folder "$base_built.old"
+  [ ! -d "$base_target" ] || mv "$base_target" "$base_target.old"
+  [ ! -d "$base_built" ] || mv "$base_built" "$base_built.old"
+  mv "$target" "$base_target"
+  mv "$built" "$base_built"
+  remove_folder "$base_target.old"
+  remove_folder "$base_built.old"
+}
+
+finish() {
+  check_slug "$1"
+  set_paths "$1"
+  validated "$target" /tmp/mozaic-wt-
+  validated "$built" /tmp/mozaic-built-
+  if [ -d "$target" ] && [ -d "$built" ] && merged; then
+    promote
+    echo "worktree: $slug is merged, so its build folders are now the warm base ($base_target, $base_built)"
+  else
+    remove_folder "$target"
+    remove_folder "$built"
+    echo "worktree: removed $target and $built"
+  fi
+  echo "worktree: the checkout $checkout is still there, remove it with 'git worktree remove $checkout'"
+}
+
+case $1 in
+  new) [ $# -ge 2 ] && [ $# -le 3 ] || usage; shift; new "$@" ;;
+  done) [ $# -eq 2 ] || usage; finish "$2" ;;
+  *) usage ;;
+esac

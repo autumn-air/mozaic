@@ -29,15 +29,12 @@ Mozaic runs from `~/source/mozaic` and loads extensions from its `target/extensi
 Merges into `main` deploy themselves: a watcher running `scripts/deploy --watch` builds what changed in that checkout and puts it in place, holding agent and a changed daemon until `mozaic claudes` says nothing would be cut off. Don't run `scripts/deploy` yourself or build there to "finish" a merge.
 
 ```
-git -C ~/source/mozaic worktree add -b <branch> /tmp/mozaic-wt-<slug> main
-export MOZAIC_BUILT=/tmp/mozaic-built-<slug> CARGO_TARGET_DIR=/tmp/mozaic-wt-<slug>-target MOZAIC_SDK=/tmp/mozaic-wt-<slug>
-mkdir -p $MOZAIC_BUILT/extensions $MOZAIC_BUILT/fixtures /tmp/mozaic-wt-<slug>/target/debug
-cd /tmp/mozaic-wt-<slug>
-ln -s $MOZAIC_BUILT/extensions target/extensions
-ln -s $MOZAIC_BUILT/fixtures target/fixtures
-for b in mozaic mozaic-pty mozaic-witgen mozaicd libagent_extension.dylib; do ln -sf $CARGO_TARGET_DIR/debug/$b target/debug/$b; done
-bun install --frozen-lockfile --ignore-scripts
+scripts/worktree new <slug> [branch]
 ```
+
+It adds `/tmp/mozaic-wt-<slug>` on the branch (named for the slug unless given), links `target/extensions`, `target/fixtures`, and `target/debug/mozaic*`, runs `bun install --frozen-lockfile --ignore-scripts`, and prints the exports to use and the `cd`. If a warm base exists it clones it into the new `CARGO_TARGET_DIR` and `MOZAIC_BUILT` (copy-on-write, stamps included), so the first build redoes only what differs. The exports include `MOZAIC_BUILD_PROFILE=quick`, which makes `scripts/build-wasm` and `scripts/test-changed` build without link-time optimization; `scripts/deploy`, `scripts/package`, and `scripts/test-rust` stay release.
+
+When you are finished, run `scripts/worktree done <slug>`. It removes that slug's two build folders (never leave them behind), or, if the branch is already merged into `main`, keeps them as the one warm base for the next worktree in place of the old one. Remove the checkout itself with `git worktree remove`.
 
 - Host and daemon tests read the worktree's own `target/extensions`, `target/fixtures`, and `target/debug/mozaic*`, so those links are needed. Never share a target folder between worktrees.
 - `--ignore-scripts` because the worktree shares git hooks with the main checkout. Every commit goes through lefthook; don't skip it.
