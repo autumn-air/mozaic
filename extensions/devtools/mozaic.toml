@@ -2,6 +2,9 @@ not-tools = [
   "add-extension",
   "change-with-claude",
   "customize",
+  "deploy",
+  "deploy-asked",
+  "deploy-now",
   "fix",
   "make-extension",
   "merge",
@@ -10,6 +13,8 @@ not-tools = [
   "preview-extension",
   "reset",
   "send-feedback",
+  "update",
+  "update-status",
 ]
 
 [[tool]]
@@ -37,6 +42,19 @@ checkout = ""
 build = "scripts/build-wasm"
 upstream = ""
 core-changes = "copy"
+
+[[shell-command]]
+name = "deploy"
+request = "deploy"
+
+[[section]]
+id = "update"
+title = "Update"
+icon = "update"
+query = "update"
+status = "update-status"
+opens = "popover"
+rail = "top"
 
 [[marker]]
 query = "marks"
@@ -71,6 +89,12 @@ detail = "An issue on Mozaic's GitHub, or a change Claude makes"
 request = "open-feedback"
 here = true
 help = true
+
+[[feature]]
+id = "update-chip"
+date = "2026-12-04"
+title = "See what a merge is waiting to install"
+how = "When a merge changes something that would restart every Claude, the top rail shows Update waiting beside a circular arrow: click it to see what waits and which terminals hold it up, and click Deploy now to install it without waiting. After an update lands it says Updated for a minute, and clicking it lists what landed and the merges that brought it, with their D numbers."
 
 [[feature]]
 id = "send-feedback"

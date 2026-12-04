@@ -7,9 +7,13 @@ use mozaic_wit_json::{Answer, Event, U64};
 
 use crate::customizing::{self, Making, Tools, Watching};
 use crate::feedback;
+use crate::reports::{Report, parse};
+use mozaic_ui::Printed;
+
 use crate::mozaic_devtools::{
     AddExtension, AddExtensionReply, Build, BuildFinished, BuildReply, BuildStarted, Building,
-    ChangeWithClaude, ChangeWithClaudeReply, Customize, CustomizeReply, FeedbackAbout,
+    ChangeWithClaude, ChangeWithClaudeReply, Customize, CustomizeReply, Deploy, DeployAsked,
+    DeployForcing, DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, FeedbackAbout,
     FeedbackAboutReply, Fix, FixReply, MakeExtension, MakeExtensionReply, Merge, MergeReply,
     NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply, OpenFeedback,
     OpenFeedbackReply, PreviewExtension, PreviewExtensionReply, Reactor, Reset, ResetReply,
@@ -22,6 +26,9 @@ const UNSET: &str = "Set `checkout` under [extensions.\"mozaic:devtools\"] in se
 const NO_TOOLS: &str =
     "The extension builder can't find the mozaic command or your settings folder";
 const SLOW_WITHIN: Duration = Duration::from_secs(300);
+const UPDATED_FOR_MS: u32 = 60_000;
+const ASKED: u8 = 0;
+const NOT_ASKED: u8 = 1;
 
 #[derive(Default)]
 pub struct Builder {
@@ -64,7 +71,62 @@ async fn finish(command: Command, stream: String, running: Rc<Cell<bool>>, start
     crate::progress::checkout().await;
 }
 
+async fn updated_for_a_minute(commits: Vec<String>) {
+    mozaic_reactor::sleep(UPDATED_FOR_MS).await;
+    if let Err(reason) = mozaic_reactor::emit(STREAM, &DeployLandedSeen { commits }, None) {
+        eprintln!("couldn't record that the update is no longer new: {reason}");
+    }
+}
+
+fn answered(code: u8) -> Printed {
+    Printed {
+        text: String::new(),
+        code,
+    }
+}
+
+fn take_deploy_now(caused_by: &str) -> Result<Printed, String> {
+    if !mozaic_reactor::query(STREAM, &DeployAsked {})? {
+        return Ok(answered(NOT_ASKED));
+    }
+    mozaic_reactor::emit(STREAM, &DeployForcing { asked: false }, Some(caused_by))?;
+    Ok(answered(ASKED))
+}
+
+fn record_report(report: Report, caused_by: &str) -> Result<Printed, String> {
+    match report {
+        Report::Held(held) => mozaic_reactor::emit(STREAM, &held, Some(caused_by))?,
+        Report::Landed(landed) => {
+            let commits = landed
+                .merged
+                .iter()
+                .map(|merged| merged.commit.clone())
+                .collect();
+            let landed_something = !landed.landed.is_empty();
+            mozaic_reactor::emit(STREAM, &landed, Some(caused_by))?;
+            if landed_something {
+                mozaic_reactor::spawn(updated_for_a_minute(commits));
+            }
+        }
+        Report::Failed(failed) => mozaic_reactor::emit(STREAM, &failed, Some(caused_by))?,
+        Report::Dropped(dropped) => mozaic_reactor::emit(STREAM, &dropped, Some(caused_by))?,
+        Report::Asked => return take_deploy_now(caused_by),
+    }
+    Ok(answered(0))
+}
+
 impl Reactor for Builder {
+    fn deploy_now(&mut self, event: Event<DeployNow>) -> Result<Answer<DeployNowReply>, String> {
+        let asked = DeployForcing { asked: true };
+        mozaic_reactor::emit(STREAM, &asked, Some(&event.id))?;
+        Ok(Answer::Now(DeployNowReply::Ok { value: () }))
+    }
+
+    fn deploy(&mut self, event: Event<Deploy>) -> Result<Answer<DeployReply>, String> {
+        let reply = parse(&event.payload.args).and_then(|report| record_report(report, &event.id));
+        Ok(Answer::Now(reply.into()))
+    }
+
     fn build(&mut self, event: Event<Build>) -> Result<Answer<BuildReply>, String> {
         let Event { id, stream, .. } = event;
         let settings: Settings = mozaic_reactor::settings()?;

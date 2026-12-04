@@ -76,6 +76,13 @@ interface types {
     newer: option<list<changed-file>>,
   }
 
+  /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
+  record merged-change {
+    commit: string,
+    title: string,
+    decision: option<string>,
+  }
+
   /// A terminal Claude is running in, which Change it with Claude can ask in place of a terminal in the copy's folder.
   record claude-terminal {
     terminal: string,
@@ -87,7 +94,7 @@ interface types {
 }
 
 interface facts {
-  use types.{finished-build, test-run, changed-file, pull-request, claude-terminal};
+  use types.{finished-build, test-run, changed-file, pull-request, claude-terminal, merged-change};
 
   /// A build of Mozaic started, running `command`.
   record build-started {
@@ -192,10 +199,43 @@ interface facts {
     /// The extension's folder in Mozaic's checkout, when Claude is changing it there on a branch, as `core-changes` says, rather than in your copy.
     in-checkout: option<string>,
   }
+
+  /// A deploy built what merges changed and is holding some of it back, since installing it restarts every Claude: `held` names what, and `why` says what it waits for, one terminal to a line.
+  record deploy-held {
+    held: list<string>,
+    why: string,
+  }
+
+  /// A deploy installed what merges changed: `landed` names what, and `merged` lists the merges it brought in.
+  record deploy-landed {
+    landed: list<string>,
+    merged: list<merged-change>,
+  }
+
+  /// A deploy stopped on a problem, and everything running stayed as it was.
+  record deploy-failed {
+    problem: string,
+  }
+
+  /// A deploy that was holding something stopped without installing it, such as when its watcher was stopped.
+  record deploy-dropped {
+    reason: string,
+  }
+
+  /// You clicked Deploy now, asking a deploy that is holding something to install it without waiting, or a deploy took that up, so it isn't asked for again.
+  record deploy-forcing {
+    asked: bool,
+  }
+
+  /// A minute passed since a deploy landed the merges `commits`, so its chip no longer says Updated.
+  record deploy-landed-seen {
+    commits: list<string>,
+  }
 }
 
 interface requests {
   use mozaic:ui/section@0.1.0.{here};
+  use mozaic:ui/shell-command@0.1.0.{printed};
   use mozaic:ui/selection-action@0.1.0.{selection};
 
   /// Builds Mozaic in your checkout with the build command in Settings, unless a build is already running.
@@ -230,18 +270,23 @@ interface requests {
   send-feedback: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
   /// Sends `text` as `send-feedback` does, then asks Claude to make the change in your copy of the extension `about`, with `context`, customizing it first when you have none, so offering the copy upstream fixes the issue. Claude works in a terminal in the copy's folder, opening the copy's workspace when none has one, or, when `terminal` names a terminal Claude is running in, there, told the copy's folder. Answers with where Claude is working.
   change-with-claude: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
+  /// Asks a deploy that is holding something back to install it now, without waiting for Claude to be quiet. Restarts every Claude when it holds agent.
+  deploy-now: func() -> result<_, string>;
+  /// `mozaic deploy`, which `scripts/deploy` reports through: `held`, `landed`, `failed`, and `dropped` say how a deploy stands, and `asked` exits with 0 once, after you clicked Deploy now, and with 1 otherwise.
+  deploy: func(args: list<string>, cwd: string, colored: bool) -> result<printed, string>;
 }
 
 interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
-    copy-retired, feedback-opened, feedback-sent,
+    copy-retired, feedback-opened, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }
 
 interface queries {
-  use mozaic:ui/section@0.1.0.{block, mark};
+  use mozaic:ui/section@0.1.0.{block, item, mark};
   use types.{your-extension};
   use facts.{build-finished};
 
@@ -257,6 +302,12 @@ interface queries {
   feedback: func() -> list<block>;
   /// What a Send feedback panel shows, so ⌘P brings the open one in front.
   feedback-key: func() -> option<string>;
+  /// The update chip on the top rail: Update waiting while a deploy holds something back, Updated for a minute after one lands, or what stopped one.
+  update-status: func() -> option<item>;
+  /// What the update chip opens: what a deploy is holding and why, with Deploy now, and what the last one landed.
+  update: func() -> list<block>;
+  /// Whether you clicked Deploy now and no deploy has taken it up yet.
+  deploy-asked: func() -> bool;
 }
 
 interface settings {

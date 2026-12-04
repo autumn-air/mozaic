@@ -34,6 +34,7 @@ import {
 const USAGE = "usage: scripts/deploy [--watch] [--now]"
 const BUILDING = ".building"
 const STEP_LIMIT_MS = 2_400_000
+const waitingWhy = "waiting for Claude to be quiet"
 
 const root = path.resolve(import.meta.dirname, "..")
 const branch = process.env.MOZAIC_DEPLOY_BRANCH ?? "main"
@@ -71,6 +72,8 @@ type State = {
 }
 
 class StepFailed extends Error {}
+
+let holding: readonly string[] | null = null
 
 const say = (line: string) => console.log(`${new Date().toLocaleTimeString("en-GB")} ${line}`)
 
@@ -125,7 +128,10 @@ const takeLock = () => {
     mkdirSync(lockDir)
   }
   writeFileSync(path.join(lockDir, "pid"), String(process.pid))
-  const release = () => rmSync(lockDir, { recursive: true, force: true })
+  const release = () => {
+    if (holding) reportDeploy("dropped", "the deploy stopped before installing", holding.join(", "))
+    rmSync(lockDir, { recursive: true, force: true })
+  }
   process.on("exit", release)
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => process.exit(130))
@@ -256,11 +262,30 @@ const askClaudes = (): Promise<Asked> =>
     })
   })
 
-const pressedDeployNow = () => {
-  if (!existsSync(nowFile)) return false
-  rmSync(nowFile, { force: true })
-  return true
+const reportDeploy = (...args: readonly string[]) => {
+  spawnSync(mozaic, ["deploy", ...args], { cwd: root, stdio: "ignore", timeout: 60_000, killSignal: "SIGKILL" })
 }
+
+const clickedDeployNow = () =>
+  spawnSync(mozaic, ["deploy", "asked"], { cwd: root, stdio: "ignore", timeout: 60_000, killSignal: "SIGKILL" })
+    .status === 0
+
+const pressedDeployNow = () => {
+  if (existsSync(nowFile)) {
+    rmSync(nowFile, { force: true })
+    return true
+  }
+  return clickedDeployNow()
+}
+
+const mergedFlags = (merged: readonly Merged[]) =>
+  merged.flatMap((each) => ["--merged", each.commit, each.title, each.decision ?? ""])
+
+const reportLanded = (landed: readonly string[], merged: readonly Merged[]) =>
+  reportDeploy("landed", ...landed.flatMap((name) => ["--landed", name]), ...mergedFlags(merged))
+
+const reportHeld = (held: readonly string[], why: string) =>
+  reportDeploy("held", ...held.flatMap((name) => ["--held", name]), "--why", why)
 
 const mergedSince = (deployed: string | null, head: string): Merged[] => {
   const range = deployed ? `${deployed}..${head}` : `${head}~20..${head}`
@@ -286,12 +311,16 @@ const record = (
   merged: readonly Merged[],
   landed: readonly string[],
   failed: string | null,
-) =>
+) => {
   writeState({
     deployed: failed ? state.deployed : head,
     waiting: null,
     last: { commit: head, at: new Date().toISOString(), merged, landed, failed },
   })
+  holding = null
+  if (failed) reportDeploy("failed", failed)
+  else reportLanded(landed, merged)
+}
 
 const land = async (head: string, forced: () => boolean, watching: boolean) => {
   const state = readState()
@@ -327,8 +356,10 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
   const heldNames = describeChanges(held)
   writeState({
     ...state,
-    waiting: { commit: head, since: new Date().toISOString(), held: heldNames, why: "waiting for Claude to be quiet" },
+    waiting: { commit: head, since: new Date().toISOString(), held: heldNames, why: waitingWhy },
   })
+  holding = heldNames
+  reportHeld(heldNames, waitingWhy)
   say(`holding ${heldNames.join(", ")}: installing them restarts every Claude`)
   const outcome = await waitUntilQuiet({
     ask: askClaudes,
@@ -336,6 +367,7 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
     superseded: () => watching && headCommit() !== head,
     sleep,
     say,
+    reason: (why) => reportHeld(heldNames, why),
   })
   if (outcome === "superseded") {
     say("main moved while holding, so building again")

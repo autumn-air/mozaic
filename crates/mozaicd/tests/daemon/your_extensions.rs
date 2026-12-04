@@ -47,6 +47,7 @@ async fn titles(client: &mut Client, id: u32) -> Vec<String> {
     sections(client, id)
         .await
         .into_iter()
+        .filter(|section| section.pkg == "mozaic:catalog")
         .map(|section| section.title)
         .collect()
 }

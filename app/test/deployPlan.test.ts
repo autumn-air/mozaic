@@ -158,6 +158,21 @@ describe("waiting for Claude to be quiet", () => {
     expect(run.asks()).toBe(0)
   })
 
+  it("tells the chip why each time the reason changes", async () => {
+    const reasons: string[] = []
+    const a = { exit: 1, output: "mozaic · api: running Bash\n" }
+    const b = { exit: 1, output: "mozaic · web: 2 subagents working\n" }
+    const run = waiting([a, a, b, { exit: 0, output: "" }], { reason: (why) => reasons.push(why) })
+    expect(await waitUntilQuiet(run.parts)).toBe("quiet")
+    expect(reasons).toEqual(["mozaic · api: running Bash", "mozaic · web: 2 subagents working"])
+  })
+
+  it("stops waiting when Deploy now is clicked, which is answered after a look", async () => {
+    const run = waiting([{ exit: 1, output: "busy" }], { forced: async () => true })
+    expect(await waitUntilQuiet(run.parts)).toBe("forced")
+    expect(run.asks()).toBe(0)
+  })
+
   it("stops waiting when main moves", async () => {
     let looks = 0
     const run = waiting([{ exit: 1, output: "busy" }], { superseded: () => ++looks > 1 })

@@ -22,8 +22,12 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
             _ => None,
         })
         .await;
+    let catalogs: Vec<_> = offered
+        .into_iter()
+        .filter(|section| section.pkg == "mozaic:catalog")
+        .collect();
     assert_eq!(
-        offered,
+        catalogs,
         vec![OfferedSection {
             pkg: "mozaic:catalog".into(),
             section: "extensions".into(),

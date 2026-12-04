@@ -9,6 +9,8 @@ mod changes;
 mod checkout;
 #[cfg(feature = "reactor")]
 mod customizing;
+#[cfg(feature = "folds")]
+mod deploys;
 #[cfg(feature = "reactor")]
 mod feedback;
 #[cfg(feature = "folds")]
@@ -20,6 +22,8 @@ mod page;
 mod progress;
 #[cfg(feature = "reactor")]
 mod reactor;
+#[cfg(feature = "reactor")]
+mod reports;
 #[cfg(feature = "reactor")]
 mod sharing;
 

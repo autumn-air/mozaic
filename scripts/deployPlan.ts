@@ -99,22 +99,24 @@ export const readyToDeploy = (input: {
 
 export type Waiting = {
   readonly ask: () => Promise<Asked>
-  readonly forced: () => boolean
+  readonly forced: () => boolean | Promise<boolean>
   readonly superseded: () => boolean
   readonly sleep: (ms: number) => Promise<void>
   readonly say: (line: string) => void
+  readonly reason?: (why: string) => void
 }
 
 export const waitUntilQuiet = async (waiting: Waiting): Promise<Outcome> => {
   let said = ""
   for (;;) {
-    if (waiting.forced()) return "forced"
+    if (await waiting.forced()) return "forced"
     if (waiting.superseded()) return "superseded"
     const asked = await waiting.ask()
     if (isQuiet(asked.exit)) return "quiet"
     const why = asked.output.trim() || `mozaic claudes exited ${asked.exit}`
     if (why !== said) {
       said = why
+      waiting.reason?.(why)
       waiting.say(`waiting for Claude to be quiet:\n${why}`)
     }
     await waiting.sleep(ASK_MS)

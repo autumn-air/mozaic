@@ -784,11 +784,11 @@ export const badgesAtom = Atom.make(
 const statused = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.NullOr(Item))))
 
 export const statusesAtom = Atom.make(
-  (get): ReadonlyMap<string, Item> =>
+  (get): ReadonlyMap<string, Item | null> =>
     new Map(
       get(offeredSectionsAtom).flatMap((offer) => {
-        const status = offer.status === null ? null : answer(get(statused(offer.status, offer.strm, "{}")))
-        return status ? [[appKey(offer), status] as const] : []
+        const status = offer.status === null ? undefined : answer(get(statused(offer.status, offer.strm, "{}")))
+        return status === undefined ? [] : [[appKey(offer), status] as const]
       }),
     ),
 )

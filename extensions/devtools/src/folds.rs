@@ -3,12 +3,15 @@ use serde::{Deserialize, Serialize};
 
 use mozaic_ui::{Mark, Tone};
 
+use crate::deploys::Deploys;
 use crate::mozaic_devtools::{
     BuildFinished, BuildStarted, BuildingReply, ChangeWithClaude, ChangesSeen, ClaudeTerminal,
-    CopyReset, CopyRetired, Customized, ExtensionBuilding, ExtensionBuilt, ExtensionMade,
-    ExtensionTested, FeedbackKeyReply, FeedbackOpened, FeedbackReply, FeedbackSent, Fold,
-    LastBuildReply, MarksReply, Offered, PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback,
-    Upcasters, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0,
+    CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped, DeployFailed,
+    DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding, ExtensionBuilt,
+    ExtensionMade, ExtensionTested, FeedbackKeyReply, FeedbackOpened, FeedbackReply, FeedbackSent,
+    Fold, LastBuildReply, MarksReply, Offered, PullRequestSeen, SendFeedback, ShippedSeen,
+    StartFeedback, Upcasters, UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0,
+    v0_2_0, v0_3_0,
 };
 use crate::page;
 
@@ -24,6 +27,8 @@ pub struct Builds {
     feedback: Option<FeedbackOpened>,
     #[serde(default)]
     sent: Vec<FeedbackSent>,
+    #[serde(default)]
+    deploys: Deploys,
 }
 
 impl Builds {
@@ -141,6 +146,48 @@ impl Fold for Builds {
     fn feedback_sent(&mut self, event: Event<FeedbackSent>) -> Result<(), String> {
         self.sent.push(event.payload);
         Ok(())
+    }
+
+    fn deploy_held(&mut self, event: Event<DeployHeld>) -> Result<(), String> {
+        self.deploys.held(event.payload);
+        Ok(())
+    }
+
+    fn deploy_landed(&mut self, event: Event<DeployLanded>) -> Result<(), String> {
+        self.deploys.landed(event.payload);
+        Ok(())
+    }
+
+    fn deploy_failed(&mut self, event: Event<DeployFailed>) -> Result<(), String> {
+        self.deploys.failed(event.payload);
+        Ok(())
+    }
+
+    fn deploy_dropped(&mut self, _event: Event<DeployDropped>) -> Result<(), String> {
+        self.deploys.dropped();
+        Ok(())
+    }
+
+    fn deploy_forcing(&mut self, event: Event<DeployForcing>) -> Result<(), String> {
+        self.deploys.asked(event.payload.asked);
+        Ok(())
+    }
+
+    fn deploy_landed_seen(&mut self, event: Event<DeployLandedSeen>) -> Result<(), String> {
+        self.deploys.seen(&event.payload.commits);
+        Ok(())
+    }
+
+    fn update_status(&self) -> UpdateStatusReply {
+        self.deploys.status()
+    }
+
+    fn update(&self) -> UpdateReply {
+        self.deploys.blocks()
+    }
+
+    fn deploy_asked(&self) -> DeployAskedReply {
+        self.deploys.wants_deploy_now()
     }
 
     fn feedback(&self) -> FeedbackReply {
@@ -679,5 +726,165 @@ mod tests {
             folded.ask("marks", json!({"path": "/yours/git/wit/git.wit"})),
             json!([{"line": 9, "column": 3, "tone": "warn", "message": "`me:git/seen` has no doc comment (docs)"}])
         );
+    }
+
+    fn held(folded: &mut Folded<Builds>, held: &[&str], why: &str) {
+        folded.fold("deploy-held", json!({"held": held, "why": why}));
+    }
+
+    fn landed(folded: &mut Folded<Builds>, landed: &[&str], merged: Value) {
+        folded.fold("deploy-landed", json!({"landed": landed, "merged": merged}));
+    }
+
+    fn update_blocks(folded: &Folded<Builds>) -> Vec<Value> {
+        folded.ask("update", json!({})).as_array().unwrap().clone()
+    }
+
+    fn banner(blocks: &[Value]) -> &Value {
+        blocks
+            .iter()
+            .find_map(|block| block.get("title").map(|_| block))
+            .expect("a banner")
+    }
+
+    #[test]
+    fn the_update_chip_says_nothing_until_a_deploy_holds_something_or_lands() {
+        let folded = folded();
+        assert_eq!(folded.ask("update-status", json!({})), Value::Null);
+        assert_eq!(folded.ask("deploy-asked", json!({})), json!(false));
+        let blocks = update_blocks(&folded);
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(
+            blocks[0]["value"],
+            "Nothing is waiting. A merge to main deploys itself."
+        );
+    }
+
+    #[test]
+    fn a_held_update_says_what_waits_and_why_and_offers_deploy_now() {
+        let mut folded = folded();
+        held(
+            &mut folded,
+            &["extension agent", "the window"],
+            "mozaic · mozaic: 2 subagents working",
+        );
+        let status = folded.ask("update-status", json!({}));
+        assert_eq!(status["text"], "Update waiting");
+        assert_eq!(status["tone"], "warn");
+        assert_eq!(
+            status["detail"],
+            "Update waiting: installs extension agent, the window once no Claude is mid-work"
+        );
+        let blocks = update_blocks(&folded);
+        let waiting = banner(&blocks);
+        assert_eq!(waiting["title"], "Update waiting");
+        assert_eq!(waiting["output"], "mozaic · mozaic: 2 subagents working");
+        assert_eq!(waiting["primary"]["label"], "Deploy now");
+        assert_eq!(waiting["primary"]["request"], "mozaic:devtools/deploy-now");
+        assert_eq!(
+            waiting["primary"]["confirm"],
+            "Install it now? Every Claude restarts and the helpers they started stop."
+        );
+    }
+
+    #[test]
+    fn deploy_now_is_asked_once_and_the_banner_stops_offering_it() {
+        let mut folded = folded();
+        held(&mut folded, &["extension agent"], "");
+        folded.fold("deploy-forcing", json!({"asked": true}));
+        assert_eq!(folded.ask("deploy-asked", json!({})), json!(true));
+        let blocks = update_blocks(&folded);
+        let waiting = banner(&blocks);
+        assert_eq!(waiting["primary"], Value::Null);
+        assert_eq!(waiting["output"], Value::Null);
+        assert_eq!(
+            waiting["detail"],
+            "Deploy now was asked for: it installs at the next check."
+        );
+        folded.fold("deploy-forcing", json!({"asked": false}));
+        assert_eq!(folded.ask("deploy-asked", json!({})), json!(false));
+    }
+
+    #[test]
+    fn a_landing_clears_the_hold_says_updated_and_lists_the_merges_with_their_decisions() {
+        let mut folded = folded();
+        held(&mut folded, &["extension agent"], "x");
+        landed(
+            &mut folded,
+            &["extension agent", "the window"],
+            json!([
+                {"commit": "abc1234", "title": "Fewer reloads", "decision": "D332"},
+                {"commit": "def5678", "title": "A quick fix"},
+            ]),
+        );
+        let status = folded.ask("update-status", json!({}));
+        assert_eq!(status["text"], "Updated");
+        assert_eq!(status["tone"], "ok");
+        assert_eq!(status["detail"], "Updated: extension agent, the window");
+        assert_eq!(folded.ask("deploy-asked", json!({})), json!(false));
+        let blocks = update_blocks(&folded);
+        let labels: Vec<(&Value, &Value)> = blocks
+            .iter()
+            .filter_map(|block| Some((block.get("label")?, &block["detail"])))
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                (&json!("extension agent"), &Value::Null),
+                (&json!("the window"), &Value::Null),
+                (&json!("Fewer reloads"), &json!("D332 \u{b7} abc1234")),
+                (&json!("A quick fix"), &json!("def5678")),
+            ]
+        );
+        let headings: Vec<&Value> = blocks
+            .iter()
+            .filter(|block| block.get("value").is_some())
+            .map(|block| &block["value"])
+            .collect();
+        assert_eq!(headings, ["Landed", "Merged"]);
+    }
+
+    #[test]
+    fn updated_goes_after_its_minute_and_the_list_stays() {
+        let mut folded = folded();
+        landed(
+            &mut folded,
+            &["the window"],
+            json!([{"commit": "abc1234", "title": "A change", "decision": "D340"}]),
+        );
+        folded.fold("deploy-landed-seen", json!({"commits": ["zzz9999"]}));
+        assert_eq!(folded.ask("update-status", json!({}))["text"], "Updated");
+        folded.fold("deploy-landed-seen", json!({"commits": ["abc1234"]}));
+        assert_eq!(folded.ask("update-status", json!({})), Value::Null);
+        assert_eq!(update_blocks(&folded).len(), 4);
+    }
+
+    #[test]
+    fn a_landing_of_nothing_clears_a_hold_without_saying_updated() {
+        let mut folded = folded();
+        held(&mut folded, &["the window"], "");
+        landed(&mut folded, &[], json!([]));
+        assert_eq!(folded.ask("update-status", json!({})), Value::Null);
+        assert_eq!(update_blocks(&folded).len(), 1);
+    }
+
+    #[test]
+    fn a_failed_update_says_so_until_the_next_one_and_a_dropped_hold_clears() {
+        let mut folded = folded();
+        folded.fold("deploy-failed", json!({"problem": "window build failed"}));
+        let status = folded.ask("update-status", json!({}));
+        assert_eq!(status["text"], "Update failed");
+        assert_eq!(status["tone"], "bad");
+        let blocks = update_blocks(&folded);
+        let failed = banner(&blocks);
+        assert_eq!(failed["title"], "The last update failed");
+        assert_eq!(failed["output"], "window build failed");
+        held(&mut folded, &["the window"], "");
+        assert_eq!(
+            folded.ask("update-status", json!({}))["text"],
+            "Update waiting"
+        );
+        folded.fold("deploy-dropped", json!({"reason": "the watcher stopped"}));
+        assert_eq!(folded.ask("update-status", json!({})), Value::Null);
     }
 }
