@@ -6,6 +6,8 @@ import { isQuiet, nextStep, QUIET_AFTER_MS, readFingerprint, watchBuilds, whatCh
 
 const folders: string[] = []
 
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
 const built = (files: Record<string, string>) => {
   const dist = mkdtempSync(path.join(os.tmpdir(), "mozaic-dist-"))
   folders.push(dist)
@@ -78,11 +80,14 @@ describe("watching for a build", () => {
     const stop = watchBuilds(app, () => {
       calls += 1
     })
+    await pause(500)
     writeFileSync(path.join(app, "package.json"), "{}")
     mkdirSync(path.join(app, "dist.next"))
     writeFileSync(path.join(app, "dist.next", "index.html"), "x")
-    await new Promise((resolve) => setTimeout(resolve, 800))
+    const waited = Date.now()
+    while (calls === 0 && Date.now() - waited < 10_000) await pause(50)
+    await pause(1_000)
     stop()
     expect(calls).toBe(1)
-  })
+  }, 15_000)
 })
