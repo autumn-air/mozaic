@@ -1,26 +1,114 @@
-# Mozaic
+<p align="center">
+  <img src="app/packaging/icon.png" width="112" alt="">
+</p>
 
-Mozaic is an extensible tool host for macOS, for tinkerers and extension authors. It connects new tools with existing ones, and any part of it can be changed or rebuilt.
+<h1 align="center">Mozaic</h1>
 
-The extension model is the product. Everything beyond holding windows and running shells is an extension: the terminal's stream, git, Claude, even the Extensions app. You look at what an extension does, change your copy of it (usually with Claude), and build your own. When a change has proved itself, you can offer it upstream so everyone gets it.
+<p align="center">
+  <strong>A highly extendable agentic development environment for macOS.</strong>
+</p>
 
-![Mozaic: a terminal with commands and an answer from Claude, and a file open beside it](docs/images/mozaic.png)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20(Apple%20silicon)-lightgrey" alt="Platform: macOS on Apple silicon">
+  <img src="https://img.shields.io/badge/agent-Claude%20Code-d97757" alt="Agent: Claude Code">
+</p>
 
-## What you need
+<p align="center">
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#using-mozaic">Using Mozaic</a> ·
+  <a href="docs/extensions/README.md">Building extensions</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-- A Mac with Apple silicon.
-- [Rust](https://rustup.rs) through rustup. The repository's `rust-toolchain.toml` picks the version (1.99) and adds the two wasm targets.
+![Mozaic: a terminal with commands and an answer from the agent, and a file open beside it](docs/images/mozaic.png)
+
+Mozaic is a workspace built around coding agents. Every part of it is an extension, and **every extension is a tool your agent can use**, so anything you can do in Mozaic, your agent can do for you. Prompt it from any terminal and it opens files, runs commands, arranges your workspace, and builds live panels beside you as it goes. New tools are quick to prototype and easy to share, and each one you add is a new tool for Claude too.
+
+## Contents
+
+- [Why Mozaic](#why-mozaic)
+- [Using Mozaic](#using-mozaic)
+- [Getting started](#getting-started)
+- [Learn more](#learn-more)
+
+## Why Mozaic
+
+With agents, every developer can build their own tools, and most do. But those tools rarely connect: each lives in its own script, window, or repository, and works only for the person who made it. Mozaic connects the work developers already do rather than replacing it. Your terminal, repositories, agent, and the tools around them share one workspace, and every extension can build on what the others already do.
+
+- **Your agent can use all of Mozaic.** Every extension plugs into an MCP server for your agent, along with every command and setting. Anything you can do in Mozaic, your agent can do for you, and every tool you add is a new tool for it.
+- **Work is visual.** Commands become blocks with their status and timing, answers render with highlighted code and diffs, and files, pages, and sketches open beside the terminal that asked.
+- **State is clear at a glance.** Approvals and questions arrive as cards, the Inbox shows which session needs you, and sessions keep running after you quit.
+- **Your agent builds your tools.** Describe a tool and your agent sketches it as a live panel, then turns it into an extension Mozaic loads as it's built.
+- **Everything is extendable and shareable.** Every part of Mozaic is an extension, even the canvas. Change any of them with your agent and see it in seconds, or build your own and share it as a git repository.
+
+## Using Mozaic
+
+Start a line with `@` in any terminal, say what you want, and your agent does it with Mozaic's tools. Claude Code is the only agent Mozaic supports right now.
+
+```mermaid
+flowchart LR
+  ask["Ask your agent"] --> sketch["It sketches a live panel"]
+  sketch --> ext["It builds an extension"]
+  ext --> share["You share it"]
+  ext -. "a new tool for your agent" .-> ask
+```
+
+### Ask
+
+Your agent works in the terminal you asked from, and opens what it's talking about beside it.
+
+```
+@ why is this test failing?
+@ open the function that handles retries
+@ show me the dev server
+```
+
+![A failing test, then "@ why is this failing?": the agent explains the bug and opens the file at the right line beside the terminal](docs/images/demo-ask.gif)
+
+### Sketch
+
+A sketch is a live panel your agent draws from Mozaic's own building blocks: headings, tables, tabs, graphs, and buttons that act. It's how your agent shows you something, or tries out an idea before anything is built. Options sit side by side as tabs you can click through, and Keep saves the sketches worth keeping.
+
+```
+@ compare the three caching options as a sketch
+@ sketch a panel that lists this repo's TODOs by file
+```
+
+!["@ make me a panel that shows the TODOs in this repo by file": a live sketch opens beside the terminal with a tab for each file](docs/images/demo-sketch.gif)
+
+### Build an extension
+
+When a sketch is worth keeping, or you already know the tool you want, ask for an extension. Your agent starts it from a template, writes the code, and Mozaic builds and loads it while you watch. It can change any built-in extension the same way, in your own copy.
+
+```
+@ turn that sketch into an extension
+@ make an extension that shows my open pull requests in a sidebar
+@ make git's branch chip show how far ahead of main I am
+```
+
+Every extension it makes is a new tool your agent can use next time.
+
+### Share
+
+An extension is a git repository. Push it to GitHub and anyone can add it to their Mozaic. The [extension guide](docs/extensions/README.md) covers the details.
+
+## Getting started
+
+Mozaic is in early development. It runs on macOS with Apple silicon, is built from source, and uses Claude Code as its agent.
+
+### Requirements
+
+- [Rust](https://rustup.rs) through rustup. The repository's `rust-toolchain.toml` picks the version and adds the two wasm targets.
 - [bun](https://bun.sh), plus node and npm.
 - `wasm-tools` and git.
-- [Claude Code](https://claude.com/claude-code), signed in, for the parts that use Claude.
+- [Claude Code](https://claude.com/claude-code), signed in.
 
-Step 3 below checks all of this and offers to install what's missing.
+Step 3 below checks all of these and offers to install what's missing.
 
-## Build from source
+### Build from source
 
-Mozaic isn't shipped as an app yet, so you build it from a clone.
-
-1. Clone it and go in.
+1. Clone the repository.
 
    ```
    git clone https://github.com/autumn-air/mozaic.git
@@ -33,13 +121,13 @@ Mozaic isn't shipped as an app yet, so you build it from a clone.
    bun install
    ```
 
-3. Check your toolchain. `mozaic doctor` lists what's missing and asks before running each command that installs it; `--yes` agrees to all of them. `cargo run` builds the `mozaic` command line the first time.
+3. Check your toolchain. `mozaic doctor` lists what's missing and asks before installing each; `--yes` agrees to all. `cargo run` builds the `mozaic` command line the first time.
 
    ```
    cargo run -p mozaicd --bin mozaic -- doctor
    ```
 
-4. Fetch the Claude Code and adapter versions Mozaic's agent uses. They go in `target/agent`.
+4. Fetch the Claude Code and adapter versions Mozaic's agent uses.
 
    ```
    scripts/fetch-agent
@@ -51,58 +139,28 @@ Mozaic isn't shipped as an app yet, so you build it from a clone.
    cargo build -p mozaicd --bins
    ```
 
-6. Build the extensions. It skips any extension whose inputs haven't changed since its last good build, so after the first time it only rebuilds what you changed.
+6. Build the extensions. Later runs rebuild only what changed.
 
    ```
    scripts/build-wasm
    ```
 
-7. Start the window. It builds the window's code and opens Mozaic.
+7. Start the window.
 
    ```
    cd app && bun run start
    ```
 
-   This makes `target/Mozaic.app` (`scripts/app` does that part), so the Dock and ⌘Tab say Mozaic.
+The first launch opens a Welcome panel that walks through running a command, asking your agent, the palette, scratches, and Settings, each with a Show me button.
 
-The first launch opens a Welcome panel.
+## Learn more
 
-## Your first five minutes
-
-Welcome's steps, in the order it gives them. Each has a Show me button.
-
-1. **Run a command.** Type it in a terminal and press Return. It becomes a block with its output, how long it took, and whether it worked. Its ⋮ menu can ask Claude about it.
-2. **Type @ to ask Claude.** Start a terminal's line with `@` and say what you'd like. Claude works in that terminal's folder. ⌫ on an empty line goes back to the shell.
-3. **⌘P finds anything.** Commands, workspaces, panels, settings, and themes, by a few letters of their name.
-4. **Open a scratch** for a quick shell or note. It floats over the canvas; keep it in your workspace or let it go.
-5. **Make it yours in Settings.** Themes, layout, shortcuts, what notifies you, and each extension's own settings.
-
-Then open **Extensions**. Terminals, Claude, git, and the apps on the rails are all extensions, and each page says what it adds.
-
-## Change an extension
-
-On an extension's page in Extensions:
-
-- **Customize…** copies its source into `~/.config/mozaic/extensions/<name>/`, a git repo whose first commit is the shipped version. It rebuilds on every save, and Mozaic loads your copy in place of the shipped one.
-- **Change it with Claude** is in Send feedback (Help, or ⌘P). It files an issue with what you wrote, makes your copy, and asks Claude to make the change in it.
-- **Offer upstream** turns your changes into a pull request on `autumn-air/mozaic`. It needs `gh` signed in.
-
-The commands are `mozaic ext customize`, `mozaic ext diff`, and `mozaic ext offer`. The [extension guide](docs/extensions/README.md) has the rest, including taking in a newer shipped version and undoing your change.
-
-## Make your own
-
-Find out whether an extension already does the job (`mozaic ext list`, or Extensions in the window). If none does, use **New extension** under the list, or:
-
-```
-mozaic ext new my-extension
-```
-
-It starts from a template, builds it, and writes a guide for you or Claude to work from. The [walkthrough](docs/extensions/walkthrough.md) grows one through a setting, a request, a fact, a fold, and a button in about fifteen minutes.
+- [Building extensions](docs/extensions/README.md): the extension guide and its [walkthrough](docs/extensions/walkthrough.md).
+- [Reference](docs/reference.md): every command and script.
+- [Contributing](CONTRIBUTING.md): reporting problems, changing Mozaic, and sending changes back.
+- [Vision](docs/vision.md) and [decisions](docs/decisions/README.md): why Mozaic is built the way it is.
+- Design history: [milestones](docs/milestones.md), the [M3 plan and repo layout](docs/mvp-m3.md), and the [clickable mock](prototypes/mock/index.html).
 
 ## License
 
 Mozaic is licensed under the [Apache License 2.0](LICENSE). The extension templates in `templates/` are under [MIT No Attribution](templates/LICENSE) (MIT-0), so an extension you make from one owes nothing to Mozaic and takes whatever license you give it.
-
-## Design history
-
-[Vision](docs/vision.md), [decisions](docs/decisions/README.md), [milestones](docs/milestones.md), the [M3 plan and repo layout](docs/mvp-m3.md), and the [clickable mock](prototypes/mock/index.html). Every script and command is in the [reference](docs/reference.md).

@@ -2,11 +2,11 @@
 
 ## What Mozaic is
 
-Mozaic is an extensible tool host for macOS. The extension model is the product: it connects new tools with existing ones, and any part of it can be changed or rebuilt. Everything beyond holding windows and running shells is an extension, the canvas, the terminal stream, and the agent UI included.
+Mozaic is a highly extendable agentic development environment for macOS. It's an extensible tool host whose product is the extension model, with the emphasis on visualizations and on prototyping and sharing new tools quickly. It connects new tools with existing ones, and any part of it can be changed or rebuilt. Everything beyond holding windows and running shells is an extension, the canvas, the terminal stream, and the agent UI included.
 
-It's for tinkerers and extension authors: people who want to see what a tool does, change it, and build their own.
+It's for tinkerers and extension authors: people who want to see what a tool does, change it, and build their own. Most of them will work by prompting their agent, including asking it to make and change extensions for them, so every extension is also a tool the agent can use. Claude Code is the only supported agent for now; the docs say "agent" wherever they can.
 
-It isn't trying to replace anything. Mozaic started as a way out of cmux (below), but cmux and VS Code no longer frame what it is.
+The problem it solves: with agents, every developer builds their own tools, and those tools rarely connect to each other's. Each lives in its own script, window, or repository and works only for the person who made it. Mozaic's goal is to connect the work developers are already doing, not to replace it. It started as a way out of cmux (below), but cmux and VS Code no longer frame what it is.
 
 > Mozaic gives people the power to connect new tools with existing tools. Extremely user friendly, intensely tunable. Opinions live in extensions, not the core. The main workflow: look at the existing extensions and what they do, understand how to change them, and build your own.
 
