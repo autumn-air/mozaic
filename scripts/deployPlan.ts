@@ -176,3 +176,10 @@ export const waitUntilQuiet = async (waiting: Waiting): Promise<Outcome> => {
 
 export const stillShipped = (staged: readonly string[], hasSource: (name: string) => boolean) =>
   staged.filter(hasSource)
+
+export const BUILD_NICENESS = 10
+
+export const niced = (command: string, args: readonly string[]): [string, string[]] => [
+  "nice",
+  ["-n", String(BUILD_NICENESS), command, ...args],
+]

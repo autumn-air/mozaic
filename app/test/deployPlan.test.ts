@@ -4,6 +4,7 @@ import {
   daemonNeedsRestart,
   describeChanges,
   mergedFrom,
+  niced,
   reactorRestarts,
   reactorSignature,
   readyToDeploy,
@@ -329,6 +330,15 @@ describe("which staged extensions still ship", () => {
     expect(stillShipped(["agent", "scratch", "ask-and-run"], (name) => sources.has(name))).toEqual([
       "agent",
       "ask-and-run",
+    ])
+  })
+})
+
+describe("how a deploy step runs", () => {
+  it("runs a build step at a lower priority, so a build stays quiet", () => {
+    expect(niced("cargo", ["build", "-p", "mozaicd"])).toEqual([
+      "nice",
+      ["-n", "10", "cargo", "build", "-p", "mozaicd"],
     ])
   })
 })

@@ -6,4 +6,4 @@ export MOZAIC_BUILD_JOBS=${MOZAIC_BUILD_JOBS:-3}
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-3}
 export NEXTEST_TEST_THREADS=${NEXTEST_TEST_THREADS:-3}
 
-exec nice -n 10 bun scripts/deploy.ts "$@" < /dev/null
+exec bun scripts/deploy.ts "$@" < /dev/null

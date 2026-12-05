@@ -29,6 +29,7 @@ import {
   type Merged,
   mergedFrom,
   needsAnyBuild,
+  niced,
   POLL_MS,
   type Reactor,
   reactorRestarts,
@@ -153,7 +154,7 @@ const takeLock = () => {
 
 const run = (label: string, command: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) => {
   say(label)
-  const ran = spawnSync(command, args, {
+  const ran = spawnSync(...niced(command, args), {
     cwd: root,
     stdio: ["ignore", "inherit", "inherit"],
     env: { ...process.env, ...env },
