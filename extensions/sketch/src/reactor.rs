@@ -13,16 +13,18 @@ use mozaic_workspace::Workspaces;
 use serde_json::{Value, json};
 
 use crate::banner::banner;
-use crate::expand::{Context, Terminal, expand, unreadable_pictures};
+use crate::expand::{Context, Terminal, expand, note_key, unreadable_pictures};
 use crate::mozaic_sketch::{
     Blocks, BlocksReply, Choose, ChooseReply, Close, CloseReply, ContentRef, Drawing, Drawn, Home,
-    Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Open, OpenReply, PACKAGE, Pick,
-    PickReply, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, Settings,
-    Show, ShowReply, Shown, SketchDrawn, SketchFile, SketchKept, SketchLetGo, SketchMade,
-    SketchMoved, SketchOpened, SketchesListed, StateChanged, StateValue, Sweep, SweepReply,
+    Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Note, NoteReply, Open, OpenReply,
+    PACKAGE, Pick, PickReply, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch,
+    Remembered, Settings, Show, ShowReply, Shown, SketchDrawn, SketchFile, SketchKept, SketchLetGo,
+    SketchMade, SketchMoved, SketchOpened, SketchesListed, StateChanged, StateValue, Sweep,
+    SweepReply,
 };
 use crate::names::last_name;
 use crate::paths::cleaned;
+use crate::picks;
 use crate::pictures::Pictures;
 use crate::reader::{self, Binding, Read};
 use crate::shape::shapes;
@@ -46,6 +48,7 @@ const MINUTE_MS: u64 = 60_000;
 const HOUR_MS: u64 = 3_600_000;
 const TERMINALS_EVERY_MS: u32 = 2_000;
 const MOST_TERMINALS: usize = 32;
+const LONGEST_NOTE: usize = 2_000;
 
 thread_local! {
     static GENERATION: Cell<u64> = const { Cell::new(0) };
@@ -59,6 +62,7 @@ struct Watched {
     wants_terminals: bool,
     terminals: Vec<Terminal>,
     looking: bool,
+    maker: Option<String>,
 }
 
 type Panels = Rc<RefCell<HashMap<String, Watched>>>;
@@ -94,6 +98,7 @@ struct Setting<'s> {
     remembered: &'s BTreeMap<String, String>,
     terminals: &'s [Terminal],
     home: Home,
+    maker: Option<Terminal>,
 }
 
 struct Loaded {
@@ -157,6 +162,14 @@ fn made_in(maker: &str) -> Option<String> {
         .ok()
         .flatten()
         .and_then(|folder| repo_of_folder(&folder))
+}
+
+fn maker_terminal(maker: &str) -> Option<Terminal> {
+    let folder = made_in(maker).or_else(|| mozaic_reactor::query(maker, &Cwd {}).ok().flatten())?;
+    Some(Terminal {
+        panel: maker.to_owned(),
+        folder,
+    })
 }
 
 fn recent_entry(path: &str) -> Option<RecentSketch> {
@@ -342,6 +355,7 @@ fn blocks_of(path: &str, read: Read) -> Vec<Block> {
             terminals: &[],
             home: None,
             confirms: false,
+            notes: false,
         },
     );
     problems.extend(unresolved);
@@ -380,21 +394,27 @@ fn drawn(
         Some(blocks) => {
             let home = std::env::var("HOME").ok();
             let pictures = pictures_of(path);
-            let (blocks, unresolved) = expand(
-                blocks,
-                &Context {
-                    pictures: &|written| pictures.fetch(written),
-                    initial: &state,
-                    remembered: setting.remembered,
-                    terminals: setting.terminals,
-                    home: home.as_deref(),
-                    confirms: matches!(setting.home, Home::Project),
-                },
-            );
+            let context = Context {
+                pictures: &|written| pictures.fetch(written),
+                initial: &state,
+                remembered: setting.remembered,
+                terminals: setting.terminals,
+                home: home.as_deref(),
+                confirms: matches!(setting.home, Home::Project),
+                notes: true,
+            };
+            let title = title
+                .filter(|title| !title.trim().is_empty())
+                .unwrap_or_else(|| named_after(path));
+            let sending = setting
+                .maker
+                .as_ref()
+                .map(|maker| picks::send(&title, &blocks, &context, maker));
+            let (mut blocks, unresolved) = expand(blocks, &context);
+            blocks.extend(sending.into_iter().flatten());
             problems.extend(unresolved);
             let bytes = serde_json::to_vec(&blocks).map_err(|error| error.to_string())?;
-            let title = title.filter(|title| !title.trim().is_empty());
-            (kept(&bytes)?, title.unwrap_or_else(|| named_after(path)))
+            (kept(&bytes)?, title)
         }
         None => match previous {
             Some(before) => (before.blocks.clone(), before.title.clone()),
@@ -570,7 +590,13 @@ impl Sketches {
         shown
     }
 
-    fn seen(&self, panel: &str, path: &str, previous: Option<&Drawing>) -> Result<Seen, String> {
+    fn seen(
+        &self,
+        panel: &str,
+        path: &str,
+        previous: Option<&Drawing>,
+        maker: Option<&str>,
+    ) -> Result<Seen, String> {
         let loaded = loaded(path)?;
         let wants_terminals = loaded.read.wants_terminals;
         let terminals = if wants_terminals {
@@ -579,6 +605,9 @@ impl Sketches {
             Vec::new()
         };
         let remembered = self.remembered(path);
+        let maker = maker
+            .filter(|_| !loaded.read.bindings.is_empty())
+            .and_then(maker_terminal);
         let home = home_of(
             Path::new(path),
             recent_folder().ok().as_deref(),
@@ -592,6 +621,7 @@ impl Sketches {
                 remembered: &remembered,
                 terminals: &terminals,
                 home,
+                maker,
             },
         )?;
         Ok(Seen {
@@ -619,19 +649,20 @@ impl Sketches {
     }
 
     fn redraw(&self, panel: &str) -> Result<(), String> {
-        let Some((path, previous)) = self
-            .panels
-            .borrow()
-            .get(panel)
-            .map(|watched| (watched.path.clone(), watched.drawn.clone()))
-        else {
+        let Some((path, previous, maker)) = self.panels.borrow().get(panel).map(|watched| {
+            (
+                watched.path.clone(),
+                watched.drawn.clone(),
+                watched.maker.clone(),
+            )
+        }) else {
             return Ok(());
         };
         let Seen {
             drawing,
             wants_terminals,
             terminals,
-        } = self.seen(panel, &path, previous.as_ref())?;
+        } = self.seen(panel, &path, previous.as_ref(), maker.as_deref())?;
         self.settled(panel, wants_terminals, terminals);
         if previous.as_ref() == Some(&drawing) {
             return Ok(());
@@ -649,7 +680,7 @@ impl Sketches {
         Ok(())
     }
 
-    fn watch(&self, panel: &str, path: &str, drawn: Option<Drawing>) {
+    fn watch(&self, panel: &str, path: &str, drawn: Option<Drawing>, maker: Option<String>) {
         let watch = Watch::start(path);
         let generation = GENERATION.replace(GENERATION.get() + 1);
         let watched = Watched {
@@ -660,6 +691,7 @@ impl Sketches {
             wants_terminals: false,
             terminals: Vec::new(),
             looking: false,
+            maker,
         };
         if let Some(before) = self.panels.borrow_mut().insert(panel.to_owned(), watched) {
             before.watch.stop();
@@ -672,6 +704,7 @@ impl Sketches {
         id: &str,
         panel: &str,
         key: &str,
+        under: &str,
         value: &Value,
         accepts: impl Fn(&Binding) -> bool,
     ) -> Result<(), String> {
@@ -693,10 +726,10 @@ impl Sketches {
         }
         let value = value.to_string();
         let before = self.remembered(&path);
-        if before.get(key) == Some(&value) {
+        if before.get(under) == Some(&value) {
             return Ok(());
         }
-        if before.len() >= MOST_KEPT && !before.contains_key(key) {
+        if before.len() >= MOST_KEPT && !before.contains_key(under) {
             return Err(format!("a sketch remembers at most {MOST_KEPT} values"));
         }
         mozaic_reactor::emit(
@@ -704,7 +737,7 @@ impl Sketches {
             &StateChanged {
                 path: path.clone(),
                 state: StateValue {
-                    key: key.to_owned(),
+                    key: under.to_owned(),
                     value: value.clone(),
                 },
             },
@@ -714,30 +747,30 @@ impl Sketches {
             .borrow_mut()
             .entry(path.clone())
             .or_default()
-            .insert(key.to_owned(), value);
+            .insert(under.to_owned(), value);
         for shown in self.showing(&path) {
             if let Err(reason) = self.redraw(&shown) {
-                eprintln!("drawing {shown}'s sketch after {key} changed: {reason}");
+                eprintln!("drawing {shown}'s sketch after {under} changed: {reason}");
             }
         }
         Ok(())
     }
 
     fn follow_move(&self, from: &str, to: &str) -> Result<(), String> {
-        let showing: Vec<(String, Option<Drawing>)> = self
+        let showing: Vec<(String, Option<Drawing>, Option<String>)> = self
             .panels
             .borrow()
             .iter()
             .filter(|(_, watched)| watched.path == from)
-            .map(|(panel, watched)| (panel.clone(), watched.drawn.clone()))
+            .map(|(panel, watched)| (panel.clone(), watched.drawn.clone(), watched.maker.clone()))
             .collect();
-        for (panel, drawn) in showing {
+        for (panel, drawn, maker) in showing {
             let title = drawn
                 .as_ref()
                 .map_or_else(|| named_after(to), |drawing| drawing.title.clone());
             let file = sketch_file(to, &title, || None);
             mozaic_reactor::emit(&panel, &SketchMoved { file }, None)?;
-            self.watch(&panel, to, drawn);
+            self.watch(&panel, to, drawn, maker);
             self.redraw(&panel)?;
         }
         Ok(())
@@ -748,7 +781,8 @@ impl Sketches {
             return Ok(());
         };
         let before = mozaic_reactor::query(panel, &Drawn {})?;
-        self.watch(panel, &path, before);
+        let maker = recent_entry(&path).and_then(|recent| recent.maker);
+        self.watch(panel, &path, before, maker);
         self.redraw(panel)
     }
 
@@ -759,11 +793,14 @@ impl Sketches {
             pinned,
         } = open;
         let path = located_here(&path)?;
+        let sender = maker
+            .clone()
+            .or_else(|| recent_entry(&path).and_then(|recent| recent.maker));
         let Seen {
             drawing,
             wants_terminals,
             terminals,
-        } = self.seen(stream, &path, None)?;
+        } = self.seen(stream, &path, None, sender.as_deref())?;
         let file = sketch_file(&path, &drawing.title, || {
             recent_entry(&path)
                 .and_then(|recent| recent.file.project)
@@ -785,7 +822,7 @@ impl Sketches {
             },
             Some(id),
         )?;
-        self.watch(stream, &path, Some(drawing));
+        self.watch(stream, &path, Some(drawing), sender);
         self.settled(stream, wants_terminals, terminals);
         Ok(())
     }
@@ -1192,11 +1229,11 @@ impl Reactor for Sketcher {
             ..
         } = event;
         let Pick { key, values } = payload;
-        let remembered = self
-            .sketches
-            .remember(&id, &stream, &key, &json!(values), |binding| {
-                binding.accepts_picks(&values)
-            });
+        let remembered =
+            self.sketches
+                .remember(&id, &stream, &key, &key, &json!(values), |binding| {
+                    binding.accepts_picks(&values)
+                });
         Ok(Answer::Now(match remembered {
             Ok(()) => PickReply::Ok { value: () },
             Err(value) => PickReply::Err { value },
@@ -1211,14 +1248,35 @@ impl Reactor for Sketcher {
             ..
         } = event;
         let Choose { key, chosen } = payload;
-        let remembered = self
-            .sketches
-            .remember(&id, &stream, &key, &json!(chosen), |binding| {
-                binding.accepts_choice(&chosen)
-            });
+        let remembered =
+            self.sketches
+                .remember(&id, &stream, &key, &key, &json!(chosen), |binding| {
+                    binding.accepts_choice(&chosen)
+                });
         Ok(Answer::Now(match remembered {
             Ok(()) => ChooseReply::Ok { value: () },
             Err(value) => ChooseReply::Err { value },
+        }))
+    }
+
+    fn note(&mut self, event: Event<Note>) -> Result<Answer<NoteReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let Note { key, text } = payload;
+        let text = text.trim();
+        let remembered = if text.chars().count() > LONGEST_NOTE {
+            Err(format!("a note can be at most {LONGEST_NOTE} characters"))
+        } else {
+            self.sketches
+                .remember(&id, &stream, &key, &note_key(&key), &json!(text), |_| true)
+        };
+        Ok(Answer::Now(match remembered {
+            Ok(()) => NoteReply::Ok { value: () },
+            Err(value) => NoteReply::Err { value },
         }))
     }
 }

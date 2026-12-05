@@ -18,6 +18,8 @@ mod names;
 #[cfg(feature = "reactor")]
 mod paths;
 #[cfg(feature = "reactor")]
+mod picks;
+#[cfg(feature = "reactor")]
 mod pictures;
 #[cfg(feature = "reactor")]
 mod reactor;

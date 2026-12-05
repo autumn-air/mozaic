@@ -9,7 +9,8 @@ pub const BLOCKS: &str = "_blocks";
 pub const TERMINAL: &str = "_terminal";
 pub const IMAGE: &str = "_image";
 
-const AGENT_PROMPT: &str = "mozaic:agent/prompt";
+pub const AGENT_PROMPT: &str = "mozaic:agent/prompt";
+pub const NOTE: &str = "mozaic:sketch/note";
 const ASKING: [&str; 3] = ["action", "primary", "back"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +32,7 @@ pub struct Context<'c> {
     pub terminals: &'c [Terminal],
     pub home: Option<&'c str>,
     pub confirms: bool,
+    pub notes: bool,
 }
 
 pub fn folder_named(folder: &str, home: Option<&str>) -> String {
@@ -105,7 +107,42 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
     };
     let mut out = vec![block];
     out.extend(following);
+    if context.notes {
+        out.extend(noted(&key, context));
+    }
     out
+}
+
+pub fn note_key(key: &str) -> String {
+    format!("{key}#note")
+}
+
+pub fn note_of(key: &str, context: &Context) -> Option<String> {
+    wanted(&note_key(key), context)
+        .and_then(|note| note.as_str().map(str::trim).map(str::to_owned))
+        .filter(|note| !note.is_empty())
+}
+
+fn noted(key: &str, context: &Context) -> Vec<Value> {
+    let note = note_of(key, context);
+    let ask = json!({
+        "_tag": "ask",
+        "label": if note.is_some() { "Change note…" } else { "Add a note…" },
+        "strm": null,
+        "asked": {
+            "request": NOTE,
+            "payload": json!({ "key": key }).to_string(),
+            "field": "text",
+            "placeholder": "What you'd change, or why",
+        },
+    });
+    match note {
+        Some(note) => vec![
+            json!({ "_tag": "text", "value": format!("Note: {note}") }),
+            ask,
+        ],
+        None => vec![ask],
+    }
 }
 
 fn pictured(
@@ -171,11 +208,11 @@ fn gathered(
     }
 }
 
-fn is_picks(object: &Map<String, Value>) -> bool {
+pub fn is_picks(object: &Map<String, Value>) -> bool {
     object.get("_tag").and_then(Value::as_str) == Some("picks")
 }
 
-fn option_values(options: &Value) -> Vec<String> {
+pub fn option_values(options: &Value) -> Vec<String> {
     options
         .as_array()
         .into_iter()
@@ -185,7 +222,7 @@ fn option_values(options: &Value) -> Vec<String> {
         .collect()
 }
 
-fn wanted(key: &str, context: &Context) -> Option<Value> {
+pub fn wanted(key: &str, context: &Context) -> Option<Value> {
     context
         .remembered
         .get(key)
@@ -193,7 +230,7 @@ fn wanted(key: &str, context: &Context) -> Option<Value> {
         .or_else(|| context.initial.get(key).cloned())
 }
 
-fn texts(value: Value) -> Vec<String> {
+pub fn texts(value: Value) -> Vec<String> {
     match value {
         Value::String(text) => vec![text],
         Value::Array(items) => items
@@ -204,7 +241,7 @@ fn texts(value: Value) -> Vec<String> {
     }
 }
 
-fn picked(object: &mut Map<String, Value>, key: &str, context: &Context) {
+pub fn picks_chosen(object: &Map<String, Value>, key: &str, context: &Context) -> Vec<String> {
     let options = option_values(&object["picks"]["options"]);
     let many = object["picks"]["many"].as_bool().unwrap_or(false);
     let mut chosen: Vec<String> = texts(wanted(key, context).unwrap_or(Value::Null))
@@ -215,17 +252,26 @@ fn picked(object: &mut Map<String, Value>, key: &str, context: &Context) {
     if !many {
         chosen.truncate(1);
     }
+    chosen
+}
+
+pub fn chosen_at(object: &Map<String, Value>, key: &str, context: &Context) -> usize {
+    let options = option_values(&object["options"]);
+    texts(wanted(key, context).unwrap_or(Value::Null))
+        .into_iter()
+        .next()
+        .and_then(|value| options.iter().position(|option| *option == value))
+        .unwrap_or(0)
+}
+
+fn picked(object: &mut Map<String, Value>, key: &str, context: &Context) {
+    let chosen = picks_chosen(object, key, context);
     object.insert("chosen".to_owned(), json!(chosen));
 }
 
 fn chosen(object: &mut Map<String, Value>, key: &str, context: &Context) -> usize {
-    let options = option_values(&object["options"]);
-    let at = texts(wanted(key, context).unwrap_or(Value::Null))
-        .into_iter()
-        .next()
-        .and_then(|value| options.iter().position(|option| *option == value))
-        .unwrap_or(0);
-    if let Some(value) = options.get(at) {
+    let at = chosen_at(object, key, context);
+    if let Some(value) = option_values(&object["options"]).get(at) {
         object.insert("chosen".to_owned(), json!(value));
     }
     at
@@ -342,6 +388,7 @@ mod tests {
             terminals,
             home: Some("/Users/me"),
             confirms,
+            notes: false,
         }
     }
 
@@ -440,6 +487,48 @@ mod tests {
             &context(&initial, &stale, &[], false),
         );
         assert_eq!(blocks[0]["chosen"], "a");
+    }
+
+    fn noting<'c>(
+        initial: &'c Map<String, Value>,
+        remembered: &'c BTreeMap<String, String>,
+    ) -> Context<'c> {
+        Context {
+            notes: true,
+            ..context(initial, remembered, &[], false)
+        }
+    }
+
+    #[test]
+    fn every_remembered_block_is_followed_by_a_note_to_add_or_change() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let (blocks, _) = expand(vec![choice("tabs")], &noting(&initial, &none));
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[1]["value"], "under a");
+        assert_eq!(blocks[2]["_tag"], "ask");
+        assert_eq!(blocks[2]["label"], "Add a note…");
+        assert_eq!(blocks[2]["asked"]["request"], NOTE);
+        assert_eq!(blocks[2]["asked"]["payload"], r#"{"key":"view"}"#);
+        assert_eq!(blocks[2]["asked"]["field"], "text");
+
+        let remembered =
+            BTreeMap::from([("view#note".to_owned(), r#"" only terminals ""#.to_owned())]);
+        let (blocks, _) = expand(vec![picks()], &noting(&initial, &remembered));
+        assert_eq!(blocks.len(), 2);
+        let (blocks, _) = expand(vec![choice("tabs")], &noting(&initial, &remembered));
+        assert_eq!(blocks[1]["value"], "under a");
+        assert_eq!(blocks[2]["value"], "Note: only terminals");
+        assert_eq!(blocks[3]["label"], "Change note…");
+    }
+
+    #[test]
+    fn a_blank_note_reads_as_no_note_and_notes_can_be_left_off() {
+        let initial = Map::new();
+        let blank = BTreeMap::from([("view#note".to_owned(), r#""  ""#.to_owned())]);
+        assert_eq!(note_of("view", &noting(&initial, &blank)), None);
+        let (blocks, _) = expand(vec![choice("tabs")], &context(&initial, &blank, &[], false));
+        assert_eq!(blocks.len(), 2);
     }
 
     fn button(request: &str) -> Value {

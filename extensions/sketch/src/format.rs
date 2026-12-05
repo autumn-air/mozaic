@@ -71,6 +71,18 @@ A checklist, a dropdown, or tabs can remember what you pick, so the sketch draws
 
 A `picks`, `choice`, or `tabs` written without `state` is the plain block, whose `sent` request you write yourself.
 
+### Notes and Send my picks
+
+Every block with a `state` is followed by an Add a note… button, so the person can say why or what they'd change, and the note shows under it. When a sketch you made from a terminal has at least one block with a `state`, Mozaic ends it with a Send my picks button, which sends every pick, in order, with its note, to you as a prompt such as:
+
+```
+My picks in “Seven design calls”:
+1. Long command output: A · The last lines (recommended)
+2. Status on the List's rows: B · A second line. Note: only for terminals
+```
+
+So give every choice you want an answer to a `state`, put a `heading` above it that says the question (a leading number such as `2. ` is dropped), write each option's `label` so it reads alone, and expect the picks to arrive as a prompt. You add neither button: don't write your own Send or note buttons.
+
 ## Buttons that run in a terminal
 
 A button can't know a terminal's panel, so it names a folder. Give an `action`, `primary`, `back`, or `ask` a `terminal`, such as `"~/source/acme/acme-stack"`: its request goes to the terminal open in that folder, or in a folder inside it, in the sketch's own workspace first. Without a terminal there, the button isn't drawn and the banner says so, and it's drawn once one opens.
@@ -359,6 +371,14 @@ mod tests {
                 case.name
             );
         }
+    }
+
+    #[test]
+    fn the_format_says_every_choice_gets_a_note_and_the_picks_arrive_as_a_prompt() {
+        let text = format(shapes());
+        assert!(text.contains("### Notes and Send my picks\n"));
+        assert!(text.contains("followed by an Add a note… button"));
+        assert!(text.contains("Send my picks button"));
     }
 
     #[test]

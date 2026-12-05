@@ -148,6 +148,8 @@ interface requests {
   pick: func(key: string, values: list<string>) -> result<_, string>;
   /// Remembers the option `chosen` in the panel's sketch for the state `key`, one a dropdown or tabs drawn from it send when you switch, and draws what the file shows under that option.
   choose: func(key: string, chosen: string) -> result<_, string>;
+  /// Remembers the `text` you wrote as the note under the pick `key` names in the panel's sketch, one a note button drawn under every dropdown, tabs, and checklist sends, and draws it under the pick. Blank text takes the note away. Refused when the file has no such pick, or the note is over 2,000 characters.
+  note: func(key: string, text: string) -> result<_, string>;
 }
 
 interface queries {

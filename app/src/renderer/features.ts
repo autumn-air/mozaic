@@ -18,6 +18,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sketch-notes",
+    id: "sketch-notes",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "Notes on your picks, and Send my picks",
+    how: "In a sketch your agent drew, pick a tab, dropdown, or checklist option and choose Add a note… under it to say why or what you'd change. Send my picks at the bottom sends every pick and note back to your agent.",
+  },
+  {
     key: "settings-nine-tabs",
     id: "settings-nine-tabs",
     date: "2026-12-04",

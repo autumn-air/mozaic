@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use mozaic_sketch::{
-    Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Open, Panel, Pick, Recent, RecentMenu,
-    Remembered, Show, Shown, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved,
-    SketchOpened, Sketches, SketchesListed, StateChanged, Sweep,
+    Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, Pick, Recent,
+    RecentMenu, Remembered, Show, Shown, SketchDrawn, SketchKept, SketchLetGo, SketchMade,
+    SketchMoved, SketchOpened, Sketches, SketchesListed, StateChanged, Sweep,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::Rig;
@@ -693,6 +693,136 @@ fn a_checklist_and_a_dropdown_remember_what_you_pick_and_draw_it_again_at_once()
     let again = drawn_blocks(&rig, &drawing(&rig, "panel:again"));
     assert_eq!(picks_of(&again), ["redirect", "health"]);
     assert_eq!(chosen_of(&again).0, "prod");
+}
+
+fn note_under(blocks: &[Block]) -> (String, Option<String>) {
+    let at = blocks
+        .iter()
+        .position(|block| matches!(block, Block::Choice(_)))
+        .expect("a dropdown");
+    let (note, ask) = match (blocks.get(at + 2), blocks.get(at + 3)) {
+        (Some(Block::Text { value }), Some(Block::Ask(ask))) => (Some(value.clone()), ask),
+        (Some(Block::Ask(ask)), _) => (None, ask),
+        other => panic!("expected a note under the dropdown, found {other:?}"),
+    };
+    (ask.label.clone(), note)
+}
+
+fn noted(key: &str, text: &str) -> Note {
+    Note {
+        key: key.to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn a_note_under_a_pick_is_remembered_drawn_changed_and_taken_away() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&remembering()));
+    opened(&rig, PANEL, &shown.path);
+    let first = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert_eq!(note_under(&first), ("Add a note…".to_owned(), None));
+    assert!(first.iter().any(|block| matches!(block, Block::Ask(_))));
+
+    let said = noted("env", "  only for terminals  ");
+    assert_eq!(rig.request(PANEL, &said), WitResult::Ok { value: () });
+    let with = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert_eq!(
+        note_under(&with),
+        (
+            "Change note…".to_owned(),
+            Some("Note: only for terminals".to_owned())
+        )
+    );
+    let facts: Vec<StateChanged> = rig.facts(PACKAGE);
+    assert_eq!(facts[0].state.key, "env#note");
+    assert_eq!(facts[0].state.value, r#""only for terminals""#);
+
+    assert_eq!(
+        rig.request(PANEL, &noted("env", "")),
+        WitResult::Ok { value: () }
+    );
+    let without = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert_eq!(note_under(&without), ("Add a note…".to_owned(), None));
+
+    opened(&rig, "panel:again", &shown.path);
+    assert_eq!(
+        note_under(&drawn_blocks(&rig, &drawing(&rig, "panel:again"))).0,
+        "Add a note…"
+    );
+}
+
+#[test]
+fn a_note_for_a_pick_the_file_does_not_have_or_too_long_is_refused() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&remembering()));
+    opened(&rig, PANEL, &shown.path);
+    assert!(matches!(
+        rig.request(PANEL, &noted("nope", "hello")),
+        WitResult::Err { .. }
+    ));
+    assert!(matches!(
+        rig.request(PANEL, &noted("env", &"x".repeat(2_001))),
+        WitResult::Err { .. }
+    ));
+    assert_eq!(rig.facts::<StateChanged>(PACKAGE).len(), 0);
+}
+
+#[test]
+fn a_sketch_made_in_a_terminal_ends_with_a_button_that_sends_its_picks_to_that_agent() {
+    let rig = rig_with_terminal();
+    let repo = repo_in(&rig);
+    terminal_in(&rig, &repo);
+    let shown = shown(&rig, None, Some(&remembering()));
+    opened(&rig, PANEL, &shown.path);
+    assert_eq!(
+        rig.request(PANEL, &noted("env", "keep it")),
+        WitResult::Ok { value: () }
+    );
+    let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    let Some(Block::Primary(send)) = blocks.last() else {
+        panic!("expected Send my picks last, found {:?}", blocks.last());
+    };
+    assert_eq!(send.label, "Send my picks");
+    assert_eq!(send.request, "mozaic:agent/prompt");
+    assert_eq!(send.strm.as_deref(), Some(CLAUDE));
+    let payload: Value = serde_json::from_str(&send.payload).expect("JSON");
+    assert_eq!(
+        payload["text"],
+        "My picks in “Acme stack”:\n1. Ready when: Sign-in redirects\n2. Environment: Dev. Note: keep it"
+    );
+    assert_eq!(payload["cwd"], repo.display().to_string());
+    assert_eq!(payload["excerpts"], json!([]));
+}
+
+#[test]
+fn a_sketch_with_no_maker_or_no_picks_has_no_send_button() {
+    let rig = rig();
+    let made = shown(&rig, None, Some(&remembering()));
+    let open = Open {
+        path: made.path.clone(),
+        maker: None,
+        pinned: None,
+    };
+    assert_eq!(rig.request(PANEL, &open), WitResult::Ok { value: () });
+    let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert!(
+        blocks
+            .iter()
+            .all(|block| !matches!(block, Block::Primary(_)))
+    );
+
+    let rig = rig_with_terminal();
+    let repo = repo_in(&rig);
+    terminal_in(&rig, &repo);
+    let plain = shown(&rig, None, Some(&explanation()));
+    opened(&rig, PANEL, &plain.path);
+    let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert!(
+        blocks
+            .iter()
+            .all(|block| !matches!(block, Block::Primary(_)))
+    );
 }
 
 #[test]
