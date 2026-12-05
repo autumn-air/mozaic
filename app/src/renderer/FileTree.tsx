@@ -8,6 +8,7 @@ import { chooseFile } from "./bridge.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
+import { EmptyView } from "./EmptyView.tsx"
 import { Folder, type Rows } from "./FileRow.tsx"
 import { Glyph } from "./fileIcons.tsx"
 import {
@@ -52,6 +53,13 @@ type RootProps = {
   onToggle: () => void
   onMenu: (at: Point) => void
   onProblem: (problem: string) => void
+}
+
+type NoRootsProps = { title: string | null; icon: string | null; detail: string }
+
+function NoRoots({ title, icon, detail }: NoRootsProps) {
+  if (title === null) return <p className="hint explorer-empty">{detail}</p>
+  return <EmptyView empty={{ icon, title, detail, action: null }} />
 }
 
 function RootView({ connection, root, rows, onToggle, onMenu, onProblem }: RootProps) {
@@ -289,7 +297,9 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
             />
           ))}
         </div>
-        {tree.roots.length === 0 && tree.noRoots !== null && <p className="hint explorer-empty">{tree.noRoots}</p>}
+        {tree.roots.length === 0 && tree.noRoots !== null && (
+          <NoRoots title={tree.noRootsTitle} icon={tree.noRootsIcon} detail={tree.noRoots} />
+        )}
         {workspace !== null && (
           <button type="button" className="explorer-add" onClick={() => void add()}>
             <Glyph d={ADD} />

@@ -1,5 +1,6 @@
 use mozaic_ui::{
-    Action, Block, Does, Entry, Grouping, Here, Item, ListEntry, Listing, Row, Sent, Tone,
+    Action, Block, Does, EmptyState, Entry, Grouping, Here, Item, ListEntry, Listing, Row, Sent,
+    Tone,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -10,7 +11,10 @@ use crate::mozaic_attention::{
 };
 
 const NOTHING_FINISHED: &str = "Nothing has finished while you were away.";
-const NOTHING_NEEDS_YOU: &str = "Nothing needs you.";
+const NOTHING_NEEDS_YOU: &str = "Nothing needs you";
+const INBOX_DETAIL: &str =
+    "A question from Claude, or a build or test that failed, waits here until you answer it.";
+const INBOX_ICON: &str = "bell";
 
 fn needs_you(signal: &&Signal) -> bool {
     signal.severity != Severity::Ok
@@ -152,6 +156,14 @@ impl Fold for Signals {
     fn inbox(&self) -> InboxReply {
         let mut waiting: Vec<&Signal> = self.signals.iter().filter(needs_you).collect();
         waiting.sort_by_key(rank);
+        if waiting.is_empty() {
+            return vec![Block::Empty(EmptyState {
+                icon: Some(INBOX_ICON.to_owned()),
+                title: NOTHING_NEEDS_YOU.to_owned(),
+                detail: Some(INBOX_DETAIL.to_owned()),
+                action: None,
+            })];
+        }
         vec![Block::Listing(Listing {
             entries: waiting.into_iter().map(entry).collect(),
             grouping: Grouping::ByWorkspace,
@@ -260,9 +272,24 @@ mod tests {
     #[test]
     fn the_inbox_lists_what_needs_you_worst_first_by_workspace_and_counts_it() {
         let mut folded = folded();
-        let nothing = &folded.ask("inbox", json!({}))[0];
-        assert_eq!(nothing["entries"], json!([]));
-        assert_eq!(nothing["empty"], NOTHING_NEEDS_YOU);
+        let nothing = &folded.ask("inbox", json!({}));
+        assert_eq!(nothing.as_array().unwrap().len(), 1);
+        assert_eq!(
+            (
+                &nothing[0]["_tag"],
+                &nothing[0]["icon"],
+                &nothing[0]["title"],
+                &nothing[0]["detail"],
+                &nothing[0]["action"]
+            ),
+            (
+                &json!("empty"),
+                &json!("bell"),
+                &json!(NOTHING_NEEDS_YOU),
+                &json!(INBOX_DETAIL),
+                &Value::Null
+            )
+        );
         assert_eq!(folded.ask("waiting", json!({})), 0);
         for (key, severity) in [("info", "info"), ("passed", "ok"), ("failed", "bad")] {
             folded.fold(

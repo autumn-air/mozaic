@@ -1,0 +1,44 @@
+.kit-section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px;
+  margin-top: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.kit-section .kit-section-head {
+  display: flex;
+  margin: 0;
+  font-size: var(--text);
+  font-weight: 600;
+}
+
+.kit-section-toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kit-section-head:not(:has(button)) {
+  gap: 6px;
+}
+
+.kit-section-caret {
+  width: 10px;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.kit-section-count {
+  color: var(--muted);
+  font-weight: 400;
+}

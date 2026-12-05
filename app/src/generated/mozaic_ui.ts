@@ -209,6 +209,8 @@ export const FileTree = Schema.Struct({
   roots: Schema.Array(TreeRoot),
   empty: OptionalField(WitString),
   noRoots: OptionalField(WitString),
+  noRootsTitle: OptionalField(WitString),
+  noRootsIcon: OptionalField(WitString),
   panel: OptionalField(WitString),
   hidden: OptionalField(WitString),
   workspace: OptionalField(WitString),
@@ -764,6 +766,47 @@ export const OpenedPanels = Schema.Struct({
 })
 export type OpenedPanels = typeof OpenedPanels.Type
 
+export const Bar = Schema.Struct({
+  label: WitString,
+  percent: U32,
+  detail: OptionalField(WitString),
+  warnAt: OptionalField(U32),
+  alarmAt: OptionalField(U32),
+  tone: OptionalField(Tone),
+})
+export type Bar = typeof Bar.Type
+
+export const Check = Schema.Struct({
+  tone: Tone,
+  label: WitString,
+  detail: OptionalField(WitString),
+  chips: Schema.Array(WitString),
+})
+export type Check = typeof Check.Type
+
+export const Checklist = Schema.Struct({
+  checks: Schema.Array(Check),
+})
+export type Checklist = typeof Checklist.Type
+
+export const SectionHeading = Schema.Struct({
+  title: WitString,
+  count: OptionalField(WitString),
+  folds: OptionalField(U32),
+  closed: OptionalField(WitBool),
+  sort: OptionalField(Choice),
+  actions: Schema.Array(Action),
+})
+export type SectionHeading = typeof SectionHeading.Type
+
+export const EmptyState = Schema.Struct({
+  icon: OptionalField(WitString),
+  title: WitString,
+  detail: OptionalField(WitString),
+  action: OptionalField(Action),
+})
+export type EmptyState = typeof EmptyState.Type
+
 export const Block = Schema.Union([
   Schema.TaggedStruct("heading", { value: WitString }),
   Schema.TaggedStruct("text", { value: WitString }),
@@ -810,6 +853,10 @@ export const Block = Schema.Union([
   Schema.TaggedStruct("headline", Headline.fields),
   Schema.TaggedStruct("card", Card.fields),
   Schema.TaggedStruct("event", TimelineEvent.fields),
+  Schema.TaggedStruct("bar", Bar.fields),
+  Schema.TaggedStruct("checklist", Checklist.fields),
+  Schema.TaggedStruct("section", SectionHeading.fields),
+  Schema.TaggedStruct("empty", EmptyState.fields),
 ])
 export type Block = typeof Block.Type
 

@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use mozaic_ui::{Action, Banner, Block, Diff, Does, Entry, Fact, Facts, Sent, Tone};
+use mozaic_ui::{
+    Action, Banner, Block, Diff, Does, Entry, Fact, Facts, SectionHeading, Sent, Tone,
+};
 use serde_json::json;
 
 use crate::mozaic_catalog::{ChangedFile, Extension, Progress, Source};
@@ -101,7 +103,7 @@ pub fn menu(extension: &Extension, progress: &Progress) -> Vec<Entry> {
     pull_request.chain(undo).collect()
 }
 
-fn lines(files: &[ChangedFile]) -> String {
+fn summary(files: &[ChangedFile]) -> String {
     let added: u32 = files.iter().map(|file| file.added).sum();
     let removed: u32 = files.iter().map(|file| file.removed).sum();
     let count = match files.len() {
@@ -176,7 +178,7 @@ pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
             title: format!("The core {title} changed since you copied it"),
             detail: Some(format!(
                 "{}. Claude can merge it into your copy, keeping your changes.",
-                lines(newer)
+                summary(newer)
             )),
             output: None,
             primary: Some(asking("Merge with Claude", MERGE, name, None)),
@@ -218,7 +220,7 @@ pub fn copy(extension: &Extension, title: &str, progress: &Progress) -> Vec<Bloc
     let mut facts = vec![build, tests];
     if extension.replaces_shipped {
         facts.push(match progress.changes.as_deref() {
-            Some(files) if !files.is_empty() => fact("Changes", lines(files), Tone::Info),
+            Some(files) if !files.is_empty() => fact("Changes", summary(files), Tone::Info),
             _ => fact("Changes", "None yet".to_owned(), Tone::Idle),
         });
         facts.extend(progress.upstream.iter().map(|upstream| {
@@ -269,10 +271,21 @@ fn heading(value: String) -> Block {
     Block::Heading { value }
 }
 
+fn section(title: String, files: &[ChangedFile]) -> Block {
+    Block::Section(SectionHeading {
+        title,
+        count: Some(summary(files)),
+        folds: u32::try_from(files.len()).ok(),
+        closed: None,
+        sort: None,
+        actions: Vec::new(),
+    })
+}
+
 pub fn changes(extension: &Extension, title: &str, progress: &Progress) -> Vec<Block> {
     let mut blocks = match progress.changes.as_deref() {
         Some(files) if !files.is_empty() => {
-            std::iter::once(heading(format!("Your changes: {}", lines(files))))
+            std::iter::once(section("Your changes".to_owned(), files))
                 .chain(files.iter().map(|file| diff(file, &extension.folder)))
                 .collect()
         }
@@ -281,10 +294,10 @@ pub fn changes(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
         }],
     };
     if let Some(newer) = progress.newer.as_deref().filter(|newer| !newer.is_empty()) {
-        blocks.push(heading(format!(
-            "What the core {title} changed since you copied it: {}",
-            lines(newer)
-        )));
+        blocks.push(section(
+            format!("What the core {title} changed since you copied it"),
+            newer,
+        ));
         blocks.extend(newer.iter().map(|file| diff(file, &extension.folder)));
     }
     blocks
@@ -545,6 +558,12 @@ mod tests {
             .iter()
             .map(|block| match block {
                 Block::Heading { value } => value.clone(),
+                Block::Section(section) => format!(
+                    "[section {}: {} folding {:?}]",
+                    section.title,
+                    section.count.clone().unwrap_or_default(),
+                    section.folds
+                ),
                 Block::Diff(diff) => format!("[diff {}]", diff.path),
                 _ => "?".into(),
             })
@@ -552,9 +571,9 @@ mod tests {
         assert_eq!(
             shown,
             [
-                "Your changes: 1 file, +9 −3",
+                "[section Your changes: 1 file, +9 −3 folding Some(1)]",
                 "[diff src/prompt.rs]",
-                "What the core git changed since you copied it: 1 file, +30 −8",
+                "[section What the core git changed since you copied it: 1 file, +30 −8 folding Some(1)]",
                 "[diff src/lib.rs]",
             ]
         );

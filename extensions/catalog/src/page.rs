@@ -5,7 +5,8 @@ use crate::yours;
 use mozaic_ui::{
     Action, ActivityLog, ActivityShows, Badge, Banner, Block, Choice, ChoiceOption, Code,
     EdgeStyle, Editor, Fact, Facts, Filter, FilterChip, Form, FormField, FormInput, Graph,
-    GraphEdge, GraphNode, Grouping, Header, ListEntry, Listing, Row, Split, TextView, Tone,
+    GraphEdge, GraphNode, Grouping, Header, ListEntry, Listing, Row, SectionHeading, Split,
+    TextView, Tone,
 };
 
 const SHOW: &str = "mozaic:catalog/show";
@@ -917,7 +918,7 @@ fn offers(extension: &Extension) -> Vec<Block> {
     let mut blocks: Vec<Block> = offered
         .iter()
         .filter(|(_, items)| !items.is_empty())
-        .map(|(title, items)| {
+        .flat_map(|(title, items)| {
             let lines: Vec<String> = items
                 .iter()
                 .map(|item: &Offered| {
@@ -925,7 +926,17 @@ fn offers(extension: &Extension) -> Vec<Block> {
                     format!("- `{}`: {doc}", item.name)
                 })
                 .collect();
-            markdown(format!("**{title}**\n{}", lines.join("\n")))
+            [
+                Block::Section(SectionHeading {
+                    title: (*title).to_owned(),
+                    count: Some(items.len().to_string()),
+                    folds: Some(1),
+                    closed: None,
+                    sort: None,
+                    actions: Vec::new(),
+                }),
+                markdown(lines.join("\n")),
+            ]
         })
         .collect();
     if blocks.is_empty() {
@@ -1005,6 +1016,14 @@ mod tests {
                 Block::Action(action) => format!("[{}] {}", action.label, action.payload),
                 Block::Back(action) => format!("[‹ {}] {}", action.label, action.payload),
                 Block::Primary(action) => format!("[{}!] {}", action.label, action.payload),
+                Block::Bar(bar) => format!("[bar {}: {}%]", bar.label, bar.percent),
+                Block::Checklist(checklist) => format!("[checklist: {}]", checklist.checks.len()),
+                Block::Empty(empty) => format!("[empty {}]", empty.title),
+                Block::Section(section) => format!(
+                    "[section {}: {}]",
+                    section.title,
+                    section.count.clone().unwrap_or_default()
+                ),
                 Block::Split(split) => format!("[split {}]", split.chosen),
                 Block::Pages(pages) => format!("[pages {}]", pages.titles.join(" / ")),
                 Block::Header(header) => format!(
@@ -1215,8 +1234,10 @@ mod tests {
                 "[‹ git] {\"pkg\":\"mozaic:git\"}".to_owned(),
                 "For extension authors".to_owned(),
                 format!("{tabs} (offers)"),
-                "**What it announces**\n- `repo-seen`: A terminal's repo.".to_owned(),
-                "**What it answers**\n- `current-repo`: Not described yet.".to_owned(),
+                "[section What it announces: 1]".to_owned(),
+                "- `repo-seen`: A terminal's repo.".to_owned(),
+                "[section What it answers: 1]".to_owned(),
+                "- `current-repo`: Not described yet.".to_owned(),
                 "[What it listens to: cwd-changed from terminal]".to_owned(),
                 "[What it uses: terminal Needs it to work, agent Does without it: it isn't installed]".to_owned(),
                 "[About: Package mozaic:git, Version 0.1.0, Folder /me/extensions/git]".to_owned(),

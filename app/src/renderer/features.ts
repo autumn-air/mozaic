@@ -59,6 +59,14 @@ export const FEATURES: readonly Feature[] = [
     how: "After a new build of the window, Mozaic refreshes once you pause for ten seconds, or at once while another app is in front. Unsaved file edits, a Scratch note, and the field you were typing in come back as they were.",
   },
   {
+    key: "kit-blocks",
+    id: "kit-blocks",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "Bars, headings with folds, and empty states",
+    how: "Click your Claude usage on the top rail to see each limit as a bar. Open the Inbox with nothing waiting, or Files with no folders, for the new empty states, and open an extension's page, then See your changes, to fold its changes under a heading.",
+  },
+  {
     key: "button-rows-segments",
     id: "button-rows-segments",
     date: "2026-12-04",

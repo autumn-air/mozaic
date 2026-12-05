@@ -1,8 +1,8 @@
-use mozaic_ui::{Banner, Block, Item, Row, Tone};
+use mozaic_ui::{Banner, Bar, Block, Item, Row, Tone};
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_agent::{LimitStatus, LimitWarning, LimitWindow, UsageLimit};
-use crate::usage::{capitalized, named, reached, resetting};
+use crate::usage::{capitalized, named, reached};
 
 const NO_READING: &str = "Claude usage: no reading yet";
 const HEARD: &str = "Mozaic hears your usage when one of its Claude sessions gets a reply, so Claude used elsewhere shows here only then.";
@@ -58,12 +58,15 @@ fn read_out(limit: &UsageLimit) -> String {
     }
 }
 
-fn standing(limit: &UsageLimit) -> String {
-    let resets = resetting(limit.resets.as_deref());
-    if limit.status == LimitStatus::Reached {
-        format!("reached{resets}")
-    } else {
-        format!("{}% used{resets}", used(limit))
+fn standing(limit: &UsageLimit) -> Option<String> {
+    let resets = limit
+        .resets
+        .as_deref()
+        .map(|resets| format!("resets {resets}"));
+    match (limit.status == LimitStatus::Reached, resets) {
+        (true, Some(resets)) => Some(format!("reached · {resets}")),
+        (true, None) => Some("reached".to_owned()),
+        (false, resets) => resets,
     }
 }
 
@@ -159,11 +162,13 @@ impl Usage {
                 })
             });
         let limits = self.limits.iter().map(|limit| {
-            Block::Row(Row {
-                tone: tone(limit),
+            Block::Bar(Bar {
                 label: capitalized(named(limit.window)),
-                detail: Some(standing(limit)),
-                panel: None,
+                percent: u32::from(used(limit)),
+                detail: standing(limit),
+                warn_at: None,
+                alarm_at: None,
+                tone: tone(limit).or(Some(Tone::Ok)),
             })
         });
         let passed = self.passed.iter().map(|passed| {

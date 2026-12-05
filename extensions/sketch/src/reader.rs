@@ -1004,6 +1004,34 @@ mod tests {
     }
 
     #[test]
+    fn a_bar_a_checklist_a_section_and_an_empty_state_read() {
+        let read = read_json(&json!({ "title": "Kit", "blocks": [
+            { "bar": { "label": "5-hour limit", "percent": 82, "detail": "resets 2:30pm", "warn-at": 75 } },
+            { "checklist": { "checks": [
+                { "tone": "ok", "label": "Builds", "chips": ["core"] },
+                { "tone": "bad", "label": "Tests", "detail": "2 failing", "chips": [] },
+            ] } },
+            { "section": { "title": "Changes", "count": "3 files", "folds": 2, "actions": [] } },
+            { "empty": { "icon": "bell", "title": "Nothing needs you", "detail": "Questions wait here." } },
+        ] }));
+        assert_eq!(places(&read), []);
+        let blocks = read.blocks.expect("the sketch read");
+        let tags: Vec<&str> = blocks
+            .iter()
+            .map(|block| block["_tag"].as_str().unwrap())
+            .collect();
+        assert_eq!(tags, ["bar", "checklist", "section", "empty"]);
+        assert_eq!(blocks[0]["percent"], 82);
+        assert_eq!(blocks[0]["warnAt"], 75);
+        assert_eq!(blocks[1]["checks"][1]["detail"], "2 failing");
+        assert_eq!(blocks[2]["folds"], 2);
+        assert_eq!(blocks[3]["action"], Value::Null);
+        for block in &blocks {
+            serde_json::from_value::<Block>(block.clone()).expect("a block");
+        }
+    }
+
+    #[test]
     fn camel_case_names_and_payload_objects_read_too() {
         let read = read_json(&json!({ "title": "Mixed", "blocks": [
             { "fileTree": { "label": "Files", "roots": [], "noRoots": "None yet" } },

@@ -1,0 +1,52 @@
+.kit-checklist {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kit-check {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 4px;
+  border-top: 1px solid var(--rule);
+  font-size: var(--text);
+}
+
+.kit-check:first-child {
+  border-top: 0;
+}
+
+.kit-check > .run-mark {
+  justify-self: center;
+  margin-top: 5px;
+}
+
+.kit-check > .run-mark.done,
+.kit-check > .run-mark.failed {
+  margin-top: 3px;
+}
+
+.kit-check-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kit-check-detail {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.kit-check-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 220px;
+}

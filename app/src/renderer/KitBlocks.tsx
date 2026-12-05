@@ -1,18 +1,21 @@
 import { useAtomValue } from "@effect/atom-react"
 import { type ReactNode, useState } from "react"
-import type { Action, Block, Card, Choice, Sent } from "../generated/mozaic_ui.ts"
+import type { Action, Block, Card, Choice, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
 import { AskButton, BUSY } from "./AskButton.tsx"
 import { actionName, confirmed, questionParts } from "./alerts.ts"
 import { sectionContentAtom, shownWhileAtom } from "./atoms.ts"
+import { BarView } from "./BarView.tsx"
 import { BoardView } from "./BoardView.tsx"
 import { buttonRun } from "./buttons.ts"
 import { CardView, EventView } from "./CardView.tsx"
+import { ChecklistView } from "./ChecklistView.tsx"
 import { ChoiceView } from "./ChoiceView.tsx"
 import { heldAfter, onRail } from "./cards.ts"
 import type { Connection } from "./connection.ts"
 import { DiffView } from "./Diff.tsx"
 import { EditorBlock } from "./EditorBlock.tsx"
+import { EmptyView } from "./EmptyView.tsx"
 import { FileTreeView } from "./FileTree.tsx"
 import { FilterBar } from "./FilterBar.tsx"
 import { FormView } from "./FormView.tsx"
@@ -39,8 +42,10 @@ import { ProgressView } from "./ProgressView.tsx"
 import { pageSpans } from "./pages.ts"
 import { merged, type Placed } from "./places.ts"
 import { argued, requested } from "./requests.ts"
+import { SectionView } from "./SectionView.tsx"
 import { StepsView } from "./StepsView.tsx"
 import { StoredBlocks } from "./StoredBlocks.tsx"
+import { foldedAfter } from "./section.ts"
 import type { Chose } from "./settled.ts"
 import { TabsView, tabId } from "./TabsView.tsx"
 import { TreeView } from "./TreeView.tsx"
@@ -244,6 +249,10 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
         />
       )
     if (block._tag === "card") return carded(block, at, [])
+    if (block._tag === "section") return sectioned(block, at, [])
+    if (block._tag === "bar") return <BarView key={key} bar={block} />
+    if (block._tag === "checklist") return <ChecklistView key={key} checklist={block} />
+    if (block._tag === "empty") return <EmptyView key={key} empty={block} pending={pending} onAct={act} />
     if (block._tag === "event") return <EventView key={key} event={block} />
     if (block._tag === "header")
       return (
@@ -324,6 +333,18 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       {drawn(held, at + 1)}
     </CardView>
   )
+  const sectioned = (section: SectionHeading, at: number, held: readonly Block[]) => (
+    <SectionView
+      key={`section:${at}`}
+      section={section}
+      folded={section.folds !== null}
+      pending={pending}
+      onAct={act}
+      onChoose={section.sort === null ? onChoose : chooser(section.sort)}
+    >
+      {drawn(held, at + 1)}
+    </SectionView>
+  )
   const drawn = (part: readonly Block[], from: number): ReactNode[] => {
     const out: ReactNode[] = []
     let cards: ReactNode[] = []
@@ -385,6 +406,12 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       if (block._tag === "card") {
         out.push(carded(block, at, holding))
         index += held
+        continue
+      }
+      if (block._tag === "section") {
+        const folded = foldedAfter(block, part, index)
+        out.push(sectioned(block, at, part.slice(index + 1, index + 1 + folded)))
+        index += folded
         continue
       }
       if (block._tag === "pages") {

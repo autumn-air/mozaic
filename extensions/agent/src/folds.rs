@@ -3011,7 +3011,7 @@ mod tests {
             .iter()
             .map(|block| block["_tag"].as_str().unwrap())
             .collect();
-        assert_eq!(tags, ["banner", "row", "row", "row", "text"]);
+        assert_eq!(tags, ["banner", "bar", "bar", "row", "text"]);
         assert_eq!(
             (&blocks[0]["tone"], &blocks[0]["title"]),
             (
@@ -3019,11 +3019,12 @@ mod tests {
                 &json!("5-hour limit reached · resets 2:30pm")
             )
         );
-        let rows: Vec<(Value, Value, Value)> = blocks.as_array().unwrap()[1..4]
+        let rows: Vec<(Value, Value, Value, Value)> = blocks.as_array().unwrap()[1..4]
             .iter()
             .map(|row| {
                 (
                     row["label"].clone(),
+                    row["percent"].clone(),
                     row["detail"].clone(),
                     row["panel"].clone(),
                 )
@@ -3034,16 +3035,27 @@ mod tests {
             [
                 (
                     json!("5-hour limit"),
+                    json!(100),
                     json!("reached · resets 2:30pm"),
                     Value::Null
                 ),
                 (
                     json!("Weekly limit"),
-                    json!("28% used · resets Mon 9:00am"),
+                    json!(28),
+                    json!("resets Mon 9:00am"),
                     Value::Null
                 ),
-                (json!("Read at 11:46am"), Value::Null, json!("terminal:1")),
+                (
+                    json!("Read at 11:46am"),
+                    Value::Null,
+                    Value::Null,
+                    json!("terminal:1")
+                ),
             ]
+        );
+        assert_eq!(
+            (&blocks[1]["tone"], &blocks[2]["tone"]),
+            (&json!("bad"), &json!("ok"))
         );
     }
 

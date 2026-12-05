@@ -403,8 +403,12 @@ interface section {
     roots: list<tree-root>,
     /// What an open folder with nothing in it shows.
     empty: option<string>,
-    /// What shows when there are no folders.
+    /// What shows when there are no folders; with `no-roots-title`, the sentence under it.
     no-roots: option<string>,
+    /// The title of an empty state drawn for no folders, as an `empty` block draws one, with `no-roots` as its sentence and the window's Add a folder… under it.
+    no-roots-title: option<string>,
+    /// The named icon of that empty state.
+    no-roots-icon: option<string>,
     /// The panel its files belong with, such as the terminal in front: right-clicking a file or folder offers selection actions as if in that panel.
     panel: option<string>,
     /// One of the extension's on-or-off settings: hidden files show while it's on, and the tree's eye switches it.
@@ -1052,6 +1056,60 @@ interface section {
     seen: sent,
   }
 
+  /// How much of something is used, drawn as a bar under its label and value, such as a usage limit. The bar is amber from `warn-at` and red from `alarm-at`.
+  record bar {
+    label: string,
+    /// How full it is, from 0 to 100, said after the label.
+    percent: u32,
+    /// Said under the bar, such as when it resets.
+    detail: option<string>,
+    /// The percent from which it draws amber. Left out, 75.
+    warn-at: option<u32>,
+    /// The percent from which it draws red. Left out, 90.
+    alarm-at: option<u32>,
+    /// Its color when the extension knows better than the levels, such as from limits you set; left out, it follows `warn-at` and `alarm-at`.
+    tone: option<tone>,
+  }
+
+  /// One line of a checklist.
+  record check {
+    /// Its mark: ok is met, bad failed, warn waiting on someone, info under way, and idle still open.
+    tone: tone,
+    label: string,
+    detail: option<string>,
+    /// Short labels at its end, such as the units of work that meet it.
+    chips: list<string>,
+  }
+
+  /// Lines each marked met, failed, waiting, under way, or open, such as a story's acceptance criteria or a pull request's checks.
+  record checklist {
+    checks: list<check>,
+  }
+
+  /// A heading over a group of blocks, with how many it holds, a fold that hides the blocks after it, a sort, and buttons.
+  record section-heading {
+    title: string,
+    /// Drawn muted after the title, such as 12 or 3 of 12.
+    count: option<string>,
+    /// How many of the blocks after it its fold hides, drawn with a caret before the title. Left out, the heading has no fold.
+    folds: option<u32>,
+    /// Whether the fold starts closed.
+    closed: option<bool>,
+    /// A dropdown at the end of the heading that sorts what's under it, such as Newest first. It acts as a `choice` does: the window remembers the pick for the app, or sends it when it has `sent`.
+    sort: option<choice>,
+    /// Quiet buttons at the end of the heading.
+    actions: list<action>,
+  }
+
+  /// What shows where there is nothing yet, such as an empty inbox: an icon, a title, a sentence saying what to do, and a button. It's a block of its own, so an app draws it in place of the list it has nothing to put in.
+  record empty-state {
+    /// A named icon, as a section's, drawn in a small tile above the title.
+    icon: option<string>,
+    title: string,
+    detail: option<string>,
+    action: option<action>,
+  }
+
   variant block {
     heading(string),
     text(string),
@@ -1104,6 +1162,10 @@ interface section {
     headline(headline),
     card(card),
     event(timeline-event),
+    bar(bar),
+    checklist(checklist),
+    section(section-heading),
+    empty(empty-state),
   }
 
   /// A panel in the workspace you're in, as the window tells an app that asks where you are.

@@ -13,8 +13,11 @@ use crate::mozaic_file::{
     ViewChanged, v0_3_0, v0_4_0,
 };
 
-const NO_FOLDERS: &str = "No folders yet. Open a terminal in a repo, or add a folder.";
+const NO_FOLDERS_TITLE: &str = "No folders yet";
+const NO_FOLDERS: &str = "Open a terminal in a repo, or add a folder.";
+const NO_WORKSPACE_TITLE: &str = "No workspace open";
 const NO_WORKSPACE: &str = "Open a workspace to see its folders.";
+const NO_ROOTS_ICON: &str = "folder";
 const TERMINAL: &str = "mozaic:terminal";
 const UNNAMED: &str = "File";
 const ROOT: &str = "root";
@@ -115,6 +118,11 @@ fn explorer(here: &Here) -> Vec<Block> {
         .filter(|panel| panel.kind == TERMINAL && panel.folder.is_some())
         .collect();
     let folders = here.folders.as_deref().unwrap_or_default();
+    let (no_roots_title, no_roots) = if here.workspace.is_some() {
+        (NO_FOLDERS_TITLE, NO_FOLDERS)
+    } else {
+        (NO_WORKSPACE_TITLE, NO_WORKSPACE)
+    };
     vec![Block::FileTree(FileTree {
         label: "Files".to_owned(),
         roots: folders
@@ -122,14 +130,9 @@ fn explorer(here: &Here) -> Vec<Block> {
             .map(|folder| root(folder, here, &terminals, folders.len() > 1))
             .collect(),
         empty: Some("Empty".to_owned()),
-        no_roots: Some(
-            if here.workspace.is_some() {
-                NO_FOLDERS
-            } else {
-                NO_WORKSPACE
-            }
-            .to_owned(),
-        ),
+        no_roots: Some(no_roots.to_owned()),
+        no_roots_title: Some(no_roots_title.to_owned()),
+        no_roots_icon: Some(NO_ROOTS_ICON.to_owned()),
         panel: front(&terminals).map(|terminal| terminal.panel.clone()),
         hidden: Some(HIDDEN.to_owned()),
         workspace: here.workspace.clone(),
@@ -309,12 +312,26 @@ mod tests {
         let folded = folded();
         let none = &folded.ask("explorer", here(Value::Null))[0];
         assert_eq!(none["roots"], json!([]));
-        assert_eq!(none["noRoots"], NO_FOLDERS);
+        assert_eq!(
+            (
+                &none["noRootsIcon"],
+                &none["noRootsTitle"],
+                &none["noRoots"]
+            ),
+            (
+                &json!("folder"),
+                &json!(NO_FOLDERS_TITLE),
+                &json!(NO_FOLDERS)
+            )
+        );
         let nowhere = &folded.ask(
             "explorer",
             json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/Users/me", "folders": null}}),
         )[0];
-        assert_eq!(nowhere["noRoots"], NO_WORKSPACE);
+        assert_eq!(
+            (&nowhere["noRootsTitle"], &nowhere["noRoots"]),
+            (&json!(NO_WORKSPACE_TITLE), &json!(NO_WORKSPACE))
+        );
         assert_eq!(nowhere["panel"], Value::Null);
     }
 
