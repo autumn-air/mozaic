@@ -20,8 +20,15 @@ const SHIPPED_TAB = 'title = "Web pages"'
 const NEWER_TAB = 'title = "Web browsing"'
 const ASK = "Rename the web panel's menu entry to Open a page on the web"
 const MERGE = "git merge shipped"
+const OFFER = "mozaic ext offer web --review"
+const REVIEW =
+  "### Found\\n- nothing\\n### Checked\\n- mozaic test: not run (a fake Claude)\\n### Fixed\\n- nothing\\n### Left\\n- nothing\\n"
 
 const relabel = `sed -i '' 's/${SHIPPED_LABEL}/${CLAUDES_LABEL}/' mozaic.toml && git commit -qam 'Name the web panel ${CLAUDES_LABEL}'`
+
+const reviewIn = (prompt: string) => /write the review to `([^`]+)`/.exec(prompt)?.[1] ?? ""
+
+const reviewAndOffer = (review: string) => `printf '${REVIEW}' > '${review}' && ${OFFER} '${review}'`
 
 const allow = async (page: Page) => {
   const button = page.getByRole("button", { name: /^(Yes|Allow|Allow once)$/ }).first()
@@ -44,6 +51,11 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
       return {
         tool: "Bash",
         input: { command: "git merge shipped --no-edit -q", description: "Merge the shipped web" },
+      }
+    if (prompt.includes(OFFER))
+      return {
+        tool: "Bash",
+        input: { command: reviewAndOffer(reviewIn(prompt)), description: "Review the change and offer it" },
       }
     if (prompt.includes(ASK))
       return { tool: "Bash", input: { command: relabel, description: "Rename the panel's entry" } }
@@ -108,6 +120,7 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
 
       await test.step("Offer web upstream", async () => {
         await page$(page).getByRole("button", { name: "Offer it back…" }).click()
+        await allow(page)
         await expect(status(page).getByText("Upstream")).toBeVisible({ timeout: 120_000 })
         expect(you.gh()).toContain("pr create")
       })

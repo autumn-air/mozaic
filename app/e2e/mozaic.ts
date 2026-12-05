@@ -40,6 +40,7 @@ case "$1 $2" in
   "pr create") echo '${PULL_REQUEST}' ;;
   "pr view") echo '{"url":"${PULL_REQUEST}","title":"Offered","state":"OPEN","isDraft":false,"reviewDecision":""}' ;;
   "issue create") echo 'https://github.com/autumn-air/mozaic/issues/42' ;;
+  "repo view") echo '{"viewerPermission":"WRITE"}' ;;
   *) exit 1 ;;
 esac`,
   )
@@ -63,7 +64,7 @@ const inherited = () =>
 
 export const profile = (name: string, { api, sdk, upstream }: Options = {}): Profile => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `mz-${name}-`))
-  const [home, data, config, cache, bin] = ["home", "data", "config", "cache", "bin"].map((dir) => {
+  const [home, data, config, cache, bin] = ["home", "data", "home/.config/mozaic", "cache", "bin"].map((dir) => {
     const made = path.join(root, dir)
     fs.mkdirSync(made, { recursive: true })
     return made
@@ -98,7 +99,7 @@ export const profile = (name: string, { api, sdk, upstream }: Options = {}): Pro
   const env: Record<string, string> = {
     ...inherited(),
     HOME: home,
-    PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+    PATH: `${bin}:${path.dirname(MOZAIC)}:${process.env.PATH ?? "/usr/bin:/bin"}`,
     RUSTUP_HOME: process.env.RUSTUP_HOME ?? path.join(real, ".rustup"),
     CARGO_HOME: process.env.CARGO_HOME ?? path.join(real, ".cargo"),
     MOZAIC_DATA_DIR: data,
