@@ -4,6 +4,7 @@ use std::time::Duration;
 use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event};
 
+use crate::kept::collected;
 use crate::mozaic_attention::{
     Clear, ClearReply, Dismiss, DismissReply, Notify, Outcome, Raise, RaiseReply, Reactor,
     RunFinished, RunFinishedReply, Settings, Severity, SignalCleared, SignalRaised, Signals,
@@ -14,7 +15,7 @@ const AGENT: &str = "mozaic:agent";
 
 fn announces(notify: Notify, source: &str, severity: Severity) -> bool {
     match notify {
-        Notify::NeedsYou => severity != Severity::Ok,
+        Notify::NeedsYou => collected(&severity),
         Notify::Approvals => source == AGENT && severity == Severity::Warn,
         Notify::Off => false,
     }
@@ -60,6 +61,17 @@ impl Attention {
     }
 
     fn raised(&mut self, raised: &SignalRaised, caused_by: &str) -> Result<(), String> {
+        if !collected(&raised.severity) {
+            let key = (raised.source.clone(), raised.key.clone());
+            if self.showing()?.remove(&key) {
+                let cleared = SignalCleared {
+                    source: raised.source.clone(),
+                    key: raised.key.clone(),
+                };
+                mozaic_reactor::emit(ATTENTION, &cleared, Some(caused_by))?;
+            }
+            return Ok(());
+        }
         let fresh = self
             .showing()?
             .insert((raised.source.clone(), raised.key.clone()));

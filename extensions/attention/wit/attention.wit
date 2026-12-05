@@ -1,4 +1,4 @@
-/// Keeps the signals that need you, such as an approval Claude is waiting on or a long command that finished, until you see or dismiss them.
+/// Keeps the signals that need you, such as an approval Claude is waiting on or a long command that failed, until you see or dismiss them. A plain success needs nothing from you, so it is not kept.
 package mozaic:attention@0.1.0;
 
 interface types {
@@ -37,7 +37,7 @@ interface types {
 interface facts {
   use types.{severity, action};
 
-  /// A signal was raised by `source`, to tell you something needs you or something finished. Raising the same `key` again replaces it.
+  /// A signal was raised by `source`, to tell you something needs you. Raising the same `key` again replaces it. One with the `ok` severity, a plain success, is kept nowhere.
   record signal-raised {
     source: string,
     key: string,
@@ -60,11 +60,11 @@ interface requests {
 
   /// Raise a signal under `key`, with a severity, a title, and the panel or workspace it's about, replacing any signal that source already has under that key.
   raise: func(key: string, severity: severity, title: string, panel: option<string>, workspace: option<string>, actions: list<action>) -> result<_, string>;
-  /// Something you started finished after long enough to tell you, like a command or a Claude turn: attention raises a signal saying how it went and how long it took.
+  /// Something you started ended after long enough to tell you, like a command or a Claude turn: when it failed or was stopped, attention raises a signal saying how long it took; when it finished well, nothing is raised and a signal still showing under `key` is cleared.
   run-finished: func(key: string, what: string, outcome: outcome, took-ms: u64, panel: option<string>) -> result<_, string>;
   /// Clears the caller's own signal under `key`.
   clear: func(key: string) -> result<_, string>;
-  /// Dismisses the signal that `source` raised under `key`, as you do from the Inbox or Finished while away.
+  /// Dismisses the signal that `source` raised under `key`, as you do from the Inbox.
   dismiss: func(source: string, key: string) -> result<_, string>;
 }
 
@@ -85,8 +85,6 @@ interface queries {
   waiting: func() -> count;
   /// A workspace's row: how many signals there need you, in the tone of the worst, each opening its panel.
   waiting-in: func(here: here) -> option<item>;
-  /// The Finished while away app: what finished, newest first, each with its own actions and a way to dismiss it.
-  updates: func() -> list<block>;
 }
 
 interface settings {
@@ -96,7 +94,7 @@ interface settings {
     off,
   }
 
-  /// Signals: the Inbox, Finished while away, and macOS notifications.
+  /// Signals: the Inbox and macOS notifications.
   record settings {
     /// Which new signals post a macOS notification while Mozaic isn't in front: anything that needs you, only Claude asking for your approval or asking you a question, or none.
     notify: notify,

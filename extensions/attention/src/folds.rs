@@ -5,20 +5,16 @@ use mozaic_ui::{
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
 
+use crate::kept::collected;
 use crate::mozaic_attention::{
     Fold, InboxReply, PACKAGE, Severity, Signal, SignalCleared, SignalRaised, SignalsReply,
-    Upcasters, UpdatesReply, WaitingInReply, WaitingReply,
+    Upcasters, WaitingInReply, WaitingReply,
 };
 
-const NOTHING_FINISHED: &str = "Nothing has finished while you were away.";
 const NOTHING_NEEDS_YOU: &str = "Nothing needs you";
 const INBOX_DETAIL: &str =
     "A question from Claude, or a build or test that failed, waits here until you answer it.";
 const INBOX_ICON: &str = "bell";
-
-fn needs_you(signal: &&Signal) -> bool {
-    signal.severity != Severity::Ok
-}
 
 fn rank(signal: &&Signal) -> u8 {
     match signal.severity {
@@ -131,6 +127,9 @@ impl Fold for Signals {
     fn signal_raised(&mut self, event: Event<SignalRaised>) -> Result<(), String> {
         let raised = event.payload;
         self.forget(&raised.source, &raised.key);
+        if !collected(&raised.severity) {
+            return Ok(());
+        }
         self.signals.push(Signal {
             source: raised.source,
             key: raised.key,
@@ -154,7 +153,7 @@ impl Fold for Signals {
     }
 
     fn inbox(&self) -> InboxReply {
-        let mut waiting: Vec<&Signal> = self.signals.iter().filter(needs_you).collect();
+        let mut waiting: Vec<&Signal> = self.signals.iter().collect();
         waiting.sort_by_key(rank);
         if waiting.is_empty() {
             return vec![Block::Empty(EmptyState {
@@ -175,7 +174,7 @@ impl Fold for Signals {
     }
 
     fn waiting(&self) -> WaitingReply {
-        let waiting = self.signals.iter().filter(needs_you).count();
+        let waiting = self.signals.len();
         u32::try_from(waiting).unwrap_or(u32::MAX)
     }
 
@@ -187,12 +186,7 @@ impl Fold for Signals {
                 .is_some_and(|panel| here.panels.iter().any(|held| &held.panel == panel))
                 || (signal.workspace.is_some() && signal.workspace == here.workspace)
         };
-        let mut waiting: Vec<&Signal> = self
-            .signals
-            .iter()
-            .filter(needs_you)
-            .filter(inside)
-            .collect();
+        let mut waiting: Vec<&Signal> = self.signals.iter().filter(inside).collect();
         waiting.sort_by_key(rank);
         let worst = waiting.first()?;
         Some(Item {
@@ -203,24 +197,6 @@ impl Fold for Signals {
             more: None,
             placing: None,
         })
-    }
-
-    fn updates(&self) -> UpdatesReply {
-        let entries = self
-            .signals
-            .iter()
-            .rev()
-            .filter(|signal| signal.severity == Severity::Ok)
-            .map(entry)
-            .collect();
-        vec![Block::Listing(Listing {
-            entries,
-            grouping: Grouping::AsGiven,
-            fold_in_front: false,
-            empty: Some(NOTHING_FINISHED.to_owned()),
-            reorder: None,
-            stacked: None,
-        })]
     }
 }
 
@@ -356,40 +332,35 @@ mod tests {
     }
 
     #[test]
-    fn updates_lists_what_finished_newest_first_each_with_its_actions_and_a_dismiss() {
+    fn a_plain_success_is_not_kept_and_takes_its_keys_earlier_signal_with_it() {
         let mut folded = folded();
-        let nothing = &folded.ask("updates", json!({}))[0];
-        assert_eq!(nothing["entries"], json!([]));
-        assert_eq!(nothing["empty"], NOTHING_FINISHED);
-        for (key, title) in [("a", "make finished"), ("b", "tests finished")] {
-            folded.fold(
-                "signal-raised",
-                json!({
-                    "source": "mozaic:terminal",
-                    "key": key,
-                    "severity": "ok",
-                    "title": title,
-                    "panel": "terminal:1",
-                    "workspace": null,
-                    "actions": [{"label": "Show output", "strm": "terminal:1", "request": "mozaic:terminal/show", "payload": "{}"}],
-                }),
-            );
-        }
-        folded.raise("mozaic:agent", "ask", "Claude needs your approval");
-        let listing = &folded.ask("updates", json!({}))[0];
-        assert_eq!(listing["grouping"], "asGiven");
-        let entries = listing["entries"].as_array().unwrap();
-        assert_eq!(entries.len(), 2);
-        let newest = &entries[0];
-        assert_eq!(newest["row"]["label"], "tests finished");
-        assert_eq!(newest["row"]["tone"], "ok");
-        assert_eq!(newest["row"]["panel"], "terminal:1");
-        assert_eq!(newest["actions"][0]["label"], "Show output");
-        assert_eq!(newest["actions"][0]["strm"], "terminal:1");
-        assert_eq!(newest["actions"][1]["label"], "Dismiss");
-        assert_eq!(newest["actions"][1]["request"], "mozaic:attention/dismiss");
-        assert_eq!(newest["actions"][1]["strm"], serde_json::Value::Null);
-        assert_eq!(entries[1]["row"]["label"], "make finished");
+        folded.raise("mozaic:terminal", "build", "make is running");
+        folded.fold(
+            "signal-raised",
+            json!({
+                "source": "mozaic:terminal",
+                "key": "build",
+                "severity": "ok",
+                "title": "make finished in 48s",
+                "panel": "terminal:1",
+                "workspace": null,
+                "actions": [],
+            }),
+        );
+        folded.fold(
+            "signal-raised",
+            json!({
+                "source": "mozaic:terminal",
+                "key": "tests",
+                "severity": "ok",
+                "title": "npm test finished in 1m 02s",
+                "panel": "terminal:1",
+                "workspace": null,
+                "actions": [],
+            }),
+        );
+        assert_eq!(folded.titles(), Vec::<String>::new());
+        assert_eq!(folded.ask("waiting", json!({})), 0);
     }
 
     #[test]

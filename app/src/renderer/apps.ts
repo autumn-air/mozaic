@@ -1,5 +1,5 @@
 import type { Item } from "../generated/mozaic_ui.ts"
-import { WORKSPACES } from "./hosts.ts"
+import { FINISHED_WHILE_AWAY, WORKSPACES } from "./hosts.ts"
 import { placedBefore } from "./sortable.ts"
 
 export const PALETTE = "palette"
@@ -10,9 +10,7 @@ export const WHATS_NEW = "whats-new"
 
 export const WHATS_NEW_TITLE = "What's new"
 
-export const UPDATES = "updates"
-
-export const CLOSES_ON_ESCAPE: ReadonlySet<string> = new Set([WHATS_NEW, UPDATES])
+export const CLOSES_ON_ESCAPE: ReadonlySet<string> = new Set([WHATS_NEW])
 
 export const WELCOME = "welcome"
 
@@ -30,7 +28,7 @@ export type Labelled = { readonly title: string; readonly badge?: number; readon
 export const railLabel = ({ title, badge, status }: Labelled) =>
   status?.detail ?? (badge ? `${title}, ${badge}` : title)
 
-const RETIRED = new Set(["claude", "ask", "question"])
+const RETIRED = new Set(["claude", "ask", "question", "updates", FINISHED_WHILE_AWAY])
 
 const MERGED = new Map([
   ["scratch", PALETTE],

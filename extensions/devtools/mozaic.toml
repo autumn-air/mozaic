@@ -101,7 +101,7 @@ how = "When a merge changes something that would restart every Claude, the top r
 id = "three-names"
 date = "2026-12-04"
 title = "Three names that no longer look alike"
-how = "What's new is what changed in Mozaic. The rail app that lists what finished while you were away is now called Finished while away, and clicking the chip for a waiting deploy opens Mozaic update. Typing upd in the command palette finds one thing."
+how = "What's new is what changed in Mozaic. Clicking the chip for a waiting deploy opens Mozaic update. Typing upd in the command palette finds one thing."
 app = "update"
 
 [[feature]]

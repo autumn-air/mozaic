@@ -21,7 +21,7 @@ import {
   storedApps,
   takenOver,
 } from "../src/renderer/apps.ts"
-import { WORKSPACES } from "../src/renderer/hosts.ts"
+import { FINISHED_WHILE_AWAY, WORKSPACES } from "../src/renderer/hosts.ts"
 
 const CHANGES = "mozaic:git/changes"
 
@@ -35,6 +35,7 @@ describe("sidebar apps", () => {
 
   it("read the sections an older window kept, leaving out the retired Claude app", () => {
     expect(storedApps(["question", "ask", "claude", "mozaic:devtools/builder"])).toEqual(["mozaic:devtools/builder"])
+    expect(storedApps(["updates", FINISHED_WHILE_AWAY, "mozaic:git/changes"])).toEqual(["mozaic:git/changes"])
     expect(storedApps(null)).toEqual([WORKSPACES])
     expect(currentApp("scratch")).toBe(PALETTE)
     expect(currentApp("workspaces")).toBe(WORKSPACES)

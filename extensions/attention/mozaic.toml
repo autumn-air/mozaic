@@ -25,12 +25,6 @@ rail = "top"
 place = "mozaic:workspace/row"
 query = "waiting-in"
 
-[[section]]
-id = "updates"
-title = "Finished while away"
-icon = "list"
-query = "updates"
-
 [[feature]]
 id = "inbox-in-front"
 date = "2026-11-12"
@@ -41,9 +35,9 @@ app = "inbox"
 [[feature]]
 id = "attention"
 date = "2026-11-12"
-title = "Inbox and Finished while away"
-how = "Run sleep 12 in a terminal and switch away: the bell on the top rail and the workspace row count it, and Finished while away lists it when it ends."
-app = "updates"
+title = "The Inbox holds what needs you"
+how = "Run false after a long sleep in a terminal and switch away: the bell on the top rail and the workspace row count the failure. A command or Claude turn that finishes well goes nowhere, so the Inbox only ever holds what needs you."
+app = "inbox"
 
 [[preset]]
 id = "do-not-disturb"

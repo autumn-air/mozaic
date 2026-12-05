@@ -128,12 +128,6 @@ export type WaitingIn = typeof WaitingIn.Type
 export const WaitingInReply = Schema.NullOr(Item)
 export type WaitingInReply = typeof WaitingInReply.Type
 
-export const Updates = Schema.Struct({})
-export type Updates = typeof Updates.Type
-
-export const UpdatesReply = Schema.Array(Block)
-export type UpdatesReply = typeof UpdatesReply.Type
-
 export const facts = {
   "mozaic:attention/signal-raised": SignalRaised,
   "mozaic:attention/signal-cleared": SignalCleared,
@@ -151,5 +145,4 @@ export const queries = {
   "mozaic:attention/inbox": { args: Inbox, reply: InboxReply },
   "mozaic:attention/waiting": { args: Waiting, reply: WaitingReply },
   "mozaic:attention/waiting-in": { args: WaitingIn, reply: WaitingInReply },
-  "mozaic:attention/updates": { args: Updates, reply: UpdatesReply },
 } as const

@@ -234,7 +234,7 @@ interface settings {
     new-panel: new-panel,
     /// How much room sits between blocks in the stream.
     spacing: spacing,
-    /// Tell you when a command that ran longer than this finishes. 0 never does.
+    /// Tell you in the Inbox when a command that ran longer than this fails. A command that finishes well isn't announced. 0 never does.
     announce-after: seconds,
     /// Also tell you about a long command you stopped yourself, with Ctrl-C or a server's Stop.
     announce-interrupted: bool,

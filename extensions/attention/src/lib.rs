@@ -5,6 +5,7 @@ mod mozaic_attention {
 
 #[cfg(feature = "folds")]
 mod folds;
+mod kept;
 #[cfg(feature = "reactor")]
 mod reactor;
 

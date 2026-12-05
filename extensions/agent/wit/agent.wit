@@ -888,7 +888,7 @@ interface settings {
     explain-tools: bool,
     /// The question Ask about this sends with the text you picked.
     quick-question: string,
-    /// Tell you when a Claude turn that ran longer than this finishes. 0 never does.
+    /// Tell you in the Inbox when a Claude turn that ran longer than this fails. A turn that finishes well isn't announced. 0 never does.
     announce-after: seconds,
     /// Give Claude tools that list your panels, read what your terminals ran, open files beside you, and see git status. Starts with the next session.
     mozaic-tools: bool,
