@@ -9,7 +9,7 @@ A change here is a proposal for everyone who uses {name}, not a version only you
 - When you change how {name} behaves, add a setting for it with today's behavior as the default, so both ways live in the one extension. Settings are declared in `wit/{name}.wit` (`interface settings`) with defaults in `mozaic.toml` (`[settings]`).
 - Keep each change small and about one thing, so it can be offered upstream as a pull request.
 - The `shipped` branch holds the shipped versions, starting with this repo's first commit. `mozaic ext diff {name}` shows everything you've changed from the one you last merged. When Mozaic ships a newer {name}, its page in Extensions says so and offers to have Claude merge it (`git merge shipped`).
-- When it's ready, click Offer upstream on {name}'s page in Extensions (or run `mozaic ext offer {name}`): Mozaic opens a pull request with your changes. Your last commit's message becomes its title and every commit since the shipped version is listed in its description, so commit with messages that say what changed and why. Its page then shows how the review stands, and once Mozaic ships your change, this copy retires to the Trash on its own.
+- When it's ready, click Offer it back… on {name}'s page in Extensions (or run `mozaic ext offer {name}`): Mozaic opens a pull request with your changes. Your last commit's message becomes its title and every commit since the shipped version is listed in its description, so commit with messages that say what changed and why. Its page then shows how the review stands, and once Mozaic ships your change, this copy retires to the Trash on its own.
 
 ## Seeing a change
 

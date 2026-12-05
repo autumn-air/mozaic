@@ -26,6 +26,14 @@ export const FEATURES: readonly Feature[] = [
     how: "Drag the inner edge of either sidebar to make it wider or narrower, or double-click the edge to put it back. Each side remembers its width. Pages in a narrow sidebar now put each label above its value instead of squeezing both onto one line.",
   },
   {
+    key: "feedback-without-gh",
+    id: "feedback-without-gh",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "Send feedback works without gh",
+    how: "If gh isn't installed or signed in, Send feedback now opens your issue in the browser already filled in, and says so: press Submit new issue there. mozaic doctor also checks that gh is signed in.",
+  },
+  {
     key: "first-run-welcome",
     id: "first-run-welcome",
     date: "2026-12-04",

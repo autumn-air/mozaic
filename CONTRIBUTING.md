@@ -4,8 +4,8 @@ Mozaic is for tinkerers and extension authors, and most of it is extensions, so 
 
 ## Three ways to help
 
-1. **Send feedback.** In Mozaic, Help → Send Feedback… (or ⌘P) writes up a bug or an idea as an issue on `autumn-air/mozaic` for you, using the same fields as the issue templates here. You can also open an issue on GitHub yourself.
-2. **Change it in a copy, then offer it upstream.** On an extension's page in Extensions, **Customize…** copies it for you to change, **Change it with Claude** (in Send feedback) asks Claude to make the change in the copy, and **Offer it back…** turns your changes into a pull request. It needs `gh` signed in. The [extension guide](docs/extensions/README.md) has the details.
+1. **Send feedback.** In Mozaic, Help → Send Feedback… (or ⌘P) writes up a bug or an idea as an issue on `autumn-air/mozaic` for you, using the same fields as the issue templates here. Without `gh` signed in, it opens the issue in your browser already filled in, and you press Submit. You can also open an issue on GitHub yourself.
+2. **Change it in a copy, then offer it back.** On an extension's page in Extensions, **Customize…** copies it for you to change, **Change it with Claude** (in Send feedback) asks Claude to make the change in the copy, and **Offer it back…** turns your changes into a pull request. It needs `gh` signed in. The [extension guide](docs/extensions/README.md) has the details.
 3. **Work in your own checkout.** Fork the repository, clone your fork, make a branch, and change what you like. When you tell your Claude the branch is ready, it runs the review (below), pushes the branch to your fork, and opens the pull request with the review in its body.
 
 Change the window, the `mozaic` command line, and extensions freely. The daemon (`crates/mozaicd/src` outside `src/bin/mozaic/`), the host (`crates/mozaic-host/src`), and `wit/reactor.wit` are the contract every extension relies on, so open an issue and talk it through before changing them.

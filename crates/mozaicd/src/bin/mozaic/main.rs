@@ -13,6 +13,7 @@ mod review;
 mod scaffold;
 mod share;
 mod shipped;
+mod upstream;
 mod watch;
 
 use std::io::{IsTerminal, Write};

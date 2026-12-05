@@ -14,14 +14,14 @@ use crate::mozaic_devtools::{
     ChangeWithClaude, ClaudeTerminal, FeedbackAbout, FeedbackOpened, FeedbackSent, SendFeedback,
     Settings,
 };
-use crate::names::{NOT_THE_WINDOW, WINDOW, folder_name, in_workspace, issue_number};
+use crate::names::{NOT_THE_WINDOW, WINDOW, folder_name, in_browser, in_workspace, issue_number};
 
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const TERMINAL: &str = mozaic_terminal::PACKAGE;
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
 const PANEL: &str = "feedback";
 const FROM_A_COMMAND: &str = "From a command in the terminal:";
-const CHANGING: &str = "I'd like a change to Mozaic's {name} extension, and I sent it as {url}:\n\n{text}\n\nMake it in {copy}: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean.";
+const CHANGING: &str = "I'd like a change to Mozaic's {name} extension, and {sent}:\n\n{text}\n\nMake it in {copy}: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean.";
 const THIS_COPY: &str = "this copy of {name}";
 const COPY_AT: &str = "my copy of {name} at `{folder}`, working in that folder";
 const NOT_RUNNING: &str =
@@ -262,6 +262,14 @@ pub fn title(text: &str) -> String {
         .to_owned()
 }
 
+pub fn sent_as(url: &str) -> String {
+    if in_browser(url) {
+        "I'm sending it as an issue from my browser".to_owned()
+    } else {
+        format!("I sent it as {url}")
+    }
+}
+
 pub fn changing(name: &str, url: &str, asked: &str, folder: Option<&str>) -> String {
     let copy = match folder {
         Some(folder) => COPY_AT.replace("{folder}", folder),
@@ -270,7 +278,7 @@ pub fn changing(name: &str, url: &str, asked: &str, folder: Option<&str>) -> Str
     CHANGING
         .replace("{copy}", &copy)
         .replace("{name}", name)
-        .replace("{url}", url)
+        .replace("{sent}", &sent_as(url))
         .replace("{text}", asked)
 }
 
@@ -280,7 +288,11 @@ pub fn answered(
     picked: Option<&ClaudeTerminal>,
     in_checkout: Option<&str>,
 ) -> String {
-    let number = issue_number(url);
+    let said = if in_browser(url) {
+        "Opened the issue in your browser".to_owned()
+    } else {
+        format!("Sent as #{}", issue_number(url))
+    };
     let who = picked.map_or_else(
         || "Claude".to_owned(),
         |terminal| format!("Claude in {}", in_workspace(terminal)),
@@ -290,7 +302,7 @@ pub fn answered(
         (None, Some(_)) => "in your copy".to_owned(),
         (None, None) => format!("in the Extension: {name} workspace"),
     };
-    format!("Sent as #{number}, and asked {who} to change {name} {place}")
+    format!("{said}, and asked {who} to change {name} {place}")
 }
 
 pub fn quoted(text: &str) -> String {
@@ -658,6 +670,20 @@ mod tests {
             "Make it in my copy of git at `/Users/me/.config/mozaic/extensions/git`, working in that folder: change what's needed, run `mozaic test`"
         ));
         assert!(!elsewhere.contains("this copy"));
+    }
+
+    #[test]
+    fn an_issue_filed_in_the_browser_has_no_number_for_claude_to_name() {
+        let url =
+            "https://github.com/autumn-air/mozaic/issues/new?labels=feedback&title=Show&body=x";
+        assert!(
+            changing("git", url, "> Show ahead counts", None)
+                .starts_with("I'd like a change to Mozaic's git extension, and I'm sending it as an issue from my browser:\n\n> Show ahead counts")
+        );
+        assert_eq!(
+            answered("git", url, None, None),
+            "Opened the issue in your browser, and asked Claude to change git in the Extension: git workspace"
+        );
     }
 
     #[test]

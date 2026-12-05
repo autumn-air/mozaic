@@ -1,10 +1,11 @@
 use std::path::Path;
 
+use crate::feedback::sent_as;
 use crate::mozaic_devtools::{CoreChanges, Settings};
-use crate::names::issue_number;
+use crate::names::{in_browser, issue_number};
 
 const NO_CHECKOUT: &str = "Set Checkout in devtools' Settings to your Mozaic checkout: Core changes says to change {name} there, and Mozaic isn't running from one";
-const CHANGING: &str = "I'd like a change to Mozaic's {name} extension, and I sent it as {url}:\n\n{text}\n\nMake it in Mozaic's checkout at `{checkout}`, in `{folder}`, working in that folder, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test {folder}`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed and that it fixes {url}. Then tell me how to try it, in these words: {try} Ask me when you can't tell what I mean.";
+const CHANGING: &str = "I'd like a change to Mozaic's {name} extension, and {sent}:\n\n{text}\n\nMake it in Mozaic's checkout at `{checkout}`, in `{folder}`, working in that folder, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test {folder}`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed{fixes}. Then tell me how to try it, in these words: {try} Ask me when you can't tell what I mean.";
 const REBUILD: &str = "In Extensions, click Rebuild beside Mozaic's own extensions, under This checkout: Mozaic loads what changed a few seconds after the build finishes.";
 const BUILD: &str = "Run `{build}` in `{checkout}`, or set Checkout in devtools' Settings to `{checkout}` and click Rebuild beside Mozaic's own extensions, under This checkout in Extensions: Mozaic loads what changed a few seconds after the build finishes.";
 
@@ -54,8 +55,20 @@ pub fn core_checkout(
     }))
 }
 
-pub fn branch(url: &str) -> String {
-    format!("feedback-issue-{}", issue_number(url))
+pub fn branch(name: &str, url: &str) -> String {
+    if in_browser(url) {
+        format!("feedback-{name}")
+    } else {
+        format!("feedback-issue-{}", issue_number(url))
+    }
+}
+
+fn fixes(url: &str) -> String {
+    if in_browser(url) {
+        String::new()
+    } else {
+        format!(" and that it fixes {url}")
+    }
 }
 
 pub fn changing(name: &str, url: &str, asked: &str, checkout: &Checkout, build: &str) -> String {
@@ -68,9 +81,10 @@ pub fn changing(name: &str, url: &str, asked: &str, checkout: &Checkout, build: 
         .replace("{try}", &tried)
         .replace("{checkout}", &checkout.root)
         .replace("{folder}", &checkout.folder)
-        .replace("{branch}", &branch(url))
+        .replace("{branch}", &branch(name, url))
+        .replace("{fixes}", &fixes(url))
+        .replace("{sent}", &sent_as(url))
         .replace("{name}", name)
-        .replace("{url}", url)
         .replace("{text}", asked)
 }
 
@@ -182,6 +196,28 @@ mod tests {
             changing("git", url, "> Show ahead counts", &from_mozaic, "scripts/build-wasm")
                 .contains("in these words: Run `scripts/build-wasm` in `/Users/me/source/mozaic`, or set Checkout in devtools' Settings to `/Users/me/source/mozaic` and click Rebuild")
         );
+    }
+
+    #[test]
+    fn an_issue_filed_in_the_browser_names_the_branch_for_the_extension_and_fixes_nothing() {
+        let url =
+            "https://github.com/autumn-air/mozaic/issues/new?labels=feedback&title=Show&body=x";
+        assert_eq!(branch("git", url), "feedback-git");
+        let checkout = Checkout {
+            root: "/Users/me/source/mozaic".to_owned(),
+            folder: "/Users/me/source/mozaic/extensions/git".to_owned(),
+            rebuilds: true,
+        };
+        let asked = changing(
+            "git",
+            url,
+            "> Show ahead counts",
+            &checkout,
+            "scripts/build-wasm",
+        );
+        assert!(asked.contains("and I'm sending it as an issue from my browser:"));
+        assert!(asked.contains("named `feedback-git`"));
+        assert!(asked.contains("Commit with a message that says what changed. Then tell me"));
     }
 
     #[test]

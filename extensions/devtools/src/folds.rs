@@ -393,6 +393,28 @@ mod tests {
         assert_eq!(blocks[1]["panel"], "terminal:1");
     }
 
+    #[test]
+    fn an_issue_opened_in_the_browser_says_so_instead_of_giving_a_number() {
+        let mut folded = folded();
+        let url =
+            "https://github.com/autumn-air/mozaic/issues/new?labels=feedback&title=Show&body=x";
+        folded.fold(
+            "feedback-sent",
+            json!({"url": url, "title": "Show ahead counts", "changing": "git", "terminal": "terminal:1"}),
+        );
+        let blocks = folded.ask("feedback", json!({}));
+        assert_eq!(
+            blocks[0]["value"],
+            format!(
+                "Opened [your issue]({url}) in your browser, filled in: press Submit new issue there to send it. Show ahead counts"
+            )
+        );
+        assert_eq!(
+            blocks[1]["detail"],
+            "In the Extension: git workspace. Try it as it rebuilds, then click Offer it back… on its page in Extensions."
+        );
+    }
+
     fn claude(terminal: &str, name: &str, workspace: &str) -> Value {
         json!({"terminal": terminal, "name": name, "workspace": workspace})
     }

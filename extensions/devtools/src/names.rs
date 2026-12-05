@@ -17,6 +17,10 @@ pub fn in_workspace(terminal: &ClaudeTerminal) -> String {
     format!("{} in the {} workspace", terminal.name, terminal.workspace)
 }
 
+pub fn in_browser(url: &str) -> bool {
+    url.contains("/issues/new?")
+}
+
 pub fn issue_number(url: &str) -> &str {
     url.rsplit('/').next().unwrap_or(url)
 }

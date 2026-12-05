@@ -13,7 +13,7 @@ Before you build, find the extension that already owns the job (D138). Extension
 
 ## The three flows
 
-First run `mozaic doctor` in a terminal. It checks what building extensions needs (Rust 1.99 or newer, its `wasm32-unknown-unknown` and `wasm32-wasip2` targets, `wasm-tools`, and git) and what other parts of Mozaic use (node, npm, and Claude Code for Claude; gh for Offer upstream; Docker for terminals in containers; bun for working on Mozaic itself), and asks before running each command that installs what's missing; `mozaic doctor --yes` runs them all. A build that can't find a tool says so and points here.
+First run `mozaic doctor` in a terminal. It checks what building extensions needs (Rust 1.99 or newer, its `wasm32-unknown-unknown` and `wasm32-wasip2` targets, `wasm-tools`, and git) and what other parts of Mozaic use (node, npm, and Claude Code for Claude; gh, signed in, for Send feedback and Offer it back…; Docker for terminals in containers; bun for working on Mozaic itself), and asks before running each command that installs what's missing; `mozaic doctor --yes` runs them all. A build that can't find a tool says so and points here.
 
 | You want to | Do this | What happens |
 |---|---|---|

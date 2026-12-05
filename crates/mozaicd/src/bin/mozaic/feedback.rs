@@ -4,9 +4,12 @@ use std::process::{Command, ExitCode};
 use mozaicd::Paths;
 
 use crate::git;
+use crate::upstream;
 
 pub const FEEDBACK: &str = "mozaic.feedback";
-const REPO: &str = "autumn-air/mozaic";
+const LABEL: &str = "feedback";
+const MAX_LINK: usize = 7000;
+const TRIMMED: &str = "\n\n(Trimmed to fit a link: add the rest of what you wrote here.)";
 const WINDOW: &str = "window";
 const TITLE_CHARS: usize = 72;
 
@@ -90,26 +93,103 @@ pub fn feedback(args: &[String]) -> Result<ExitCode, String> {
         extensions,
     };
     let body = body(text, about, &about_mozaic);
-    let upstream = std::env::var("MOZAIC_UPSTREAM").ok();
-    let output = Command::new("gh")
-        .args(["issue", "create", "--repo", &repo(upstream.as_deref())])
-        .args(["--title", &title, "--body", &body])
+    let repo = upstream::repo(upstream::configured().as_deref());
+    let url = match filed("gh", &repo, &title, &body) {
+        Ok(url) => {
+            if let Some(copy) = copy {
+                git::run(&copy, &["config", "--add", FEEDBACK, &url])?;
+            }
+            url
+        }
+        Err(reason) => {
+            eprintln!(
+                "gh couldn't send it ({reason}), so your browser has the issue filled in: press Submit new issue there"
+            );
+            opened("open", &new_issue_url(&repo, &title, &body))?
+        }
+    };
+    println!("{url}");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn labelled(gh: &str, repo: &str) -> bool {
+    let Ok(output) = Command::new(gh)
+        .args(["label", "list", "--repo", repo, "--search", LABEL])
+        .args(["--json", "name"])
+        .output()
+    else {
+        return false;
+    };
+    serde_json::from_slice::<Vec<serde_json::Value>>(&output.stdout)
+        .is_ok_and(|labels| labels.iter().any(|label| label["name"] == LABEL))
+}
+
+fn filed(gh: &str, repo: &str, title: &str, body: &str) -> Result<String, String> {
+    let mut command = Command::new(gh);
+    command
+        .args(["issue", "create", "--repo", repo])
+        .args(["--title", title, "--body", body]);
+    if labelled(gh, repo) {
+        command.args(["--label", LABEL]);
+    }
+    let output = command
         .output()
         .map_err(|error| crate::doctor::unran("gh issue create", &error))?;
     let said = String::from_utf8_lossy(&output.stdout);
     match said.lines().last() {
-        Some(url) if output.status.success() => {
-            let url = url.trim();
-            if let Some(copy) = copy {
-                git::run(&copy, &["config", "--add", FEEDBACK, url])?;
+        Some(url) if output.status.success() => Ok(url.trim().to_owned()),
+        _ => Err(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
+    }
+}
+
+fn encoded(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                char::from(byte).to_string()
             }
-            println!("{url}");
-            Ok(ExitCode::SUCCESS)
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+fn fitted(body: &str, room: usize) -> String {
+    if encoded(body).len() <= room {
+        return body.to_owned();
+    }
+    let room = room.saturating_sub(encoded(TRIMMED).len());
+    let mut used = 0;
+    let mut kept = String::new();
+    for character in body.chars() {
+        used += encoded(&character.to_string()).len();
+        if used > room {
+            break;
         }
-        _ => Err(format!(
-            "gh issue create: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )),
+        kept.push(character);
+    }
+    format!("{}{TRIMMED}", kept.trim_end())
+}
+
+pub fn new_issue_url(repo: &str, title: &str, body: &str) -> String {
+    let start = format!(
+        "https://github.com/{repo}/issues/new?labels={LABEL}&title={}&body=",
+        encoded(title)
+    );
+    let room = MAX_LINK.saturating_sub(start.len());
+    format!("{start}{}", encoded(&fitted(body, room)))
+}
+
+fn opened(open: &str, url: &str) -> Result<String, String> {
+    let status = Command::new(open)
+        .arg(url)
+        .status()
+        .map_err(|error| crate::doctor::unran("open", &error))?;
+    if status.success() {
+        Ok(url.to_owned())
+    } else {
+        Err(format!(
+            "couldn't open your browser: {open} exited with {status}"
+        ))
     }
 }
 
@@ -160,23 +240,6 @@ pub fn body(text: &str, about: Option<&str>, mozaic: &About) -> String {
     ));
     lines.push(format!("Your extensions: {yours}"));
     lines.join("\n")
-}
-
-pub fn repo(upstream: Option<&str>) -> String {
-    let Some(url) = upstream.map(str::trim).filter(|url| !url.is_empty()) else {
-        return REPO.to_owned();
-    };
-    let path = [
-        "https://github.com/",
-        "ssh://git@github.com/",
-        "git@github.com:",
-    ]
-    .iter()
-    .find_map(|prefix| url.strip_prefix(prefix))
-    .unwrap_or(url);
-    path.trim_end_matches('/')
-        .trim_end_matches(".git")
-        .to_owned()
 }
 
 fn system() -> String {
@@ -279,13 +342,86 @@ mod tests {
         assert_eq!(title(&"x".repeat(80)).unwrap().chars().count(), TITLE_CHARS);
     }
 
+    fn fake(dir: &Path, name: &str, script: &str) -> String {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        path.display().to_string()
+    }
+
     #[test]
-    fn feedback_goes_to_the_repository_offers_go_to() {
-        assert_eq!(repo(None), "autumn-air/mozaic");
-        assert_eq!(repo(Some("")), "autumn-air/mozaic");
-        assert_eq!(repo(Some("https://github.com/me/mozaic.git")), "me/mozaic");
-        assert_eq!(repo(Some("git@github.com:me/mozaic.git")), "me/mozaic");
-        assert_eq!(repo(Some("https://github.com/me/mozaic/")), "me/mozaic");
+    fn an_issue_is_filed_with_the_feedback_label_only_when_the_repo_has_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let asked = dir.path().join("asked");
+        let script = format!(
+            "if [ \"$1\" = label ]; then cat {}; exit; fi\nprintf '%s\\n' \"$@\" > {}\necho https://github.com/autumn-air/mozaic/issues/9",
+            dir.path().join("labels").display(),
+            asked.display()
+        );
+        let gh = fake(dir.path(), "gh", &script);
+        let filed_with = |labels: &str| {
+            std::fs::write(dir.path().join("labels"), labels).unwrap();
+            let url = filed(&gh, "autumn-air/mozaic", "Wide rail", "It is wide").unwrap();
+            (url, std::fs::read_to_string(&asked).unwrap())
+        };
+        let (url, said) = filed_with(r#"[{"name":"feedback"}]"#);
+        assert_eq!(url, "https://github.com/autumn-air/mozaic/issues/9");
+        assert!(said.contains("--repo\nautumn-air/mozaic\n"), "{said}");
+        assert!(said.contains("--label\nfeedback\n"), "{said}");
+        let (_, said) = filed_with("[]");
+        assert!(!said.contains("--label"), "{said}");
+    }
+
+    #[test]
+    fn an_issue_that_gh_cant_file_says_why_so_the_browser_can_take_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let gh = fake(
+            dir.path(),
+            "gh",
+            "echo 'To get started with GitHub CLI, please run: gh auth login' >&2\nexit 4",
+        );
+        let reason = filed(&gh, "autumn-air/mozaic", "Hi", "Hi").unwrap_err();
+        assert!(reason.contains("gh auth login"), "{reason}");
+        let missing = filed(
+            &dir.path().join("none").display().to_string(),
+            "autumn-air/mozaic",
+            "Hi",
+            "Hi",
+        )
+        .unwrap_err();
+        assert!(missing.contains("isn't installed"), "{missing}");
+    }
+
+    #[test]
+    fn the_browser_gets_the_issue_filled_in_and_cut_to_fit_a_link() {
+        let url = new_issue_url("autumn-air/mozaic", "The rail & more", "Line one\nLine two");
+        assert_eq!(
+            url,
+            "https://github.com/autumn-air/mozaic/issues/new?labels=feedback&title=The%20rail%20%26%20more&body=Line%20one%0ALine%20two"
+        );
+        let long = new_issue_url("autumn-air/mozaic", "Hi", &"é".repeat(5000));
+        assert!(long.len() <= MAX_LINK, "{}", long.len());
+        assert!(long.ends_with(&encoded(TRIMMED)));
+    }
+
+    #[test]
+    fn the_filled_in_issue_is_opened_with_the_systems_open_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let asked = dir.path().join("asked");
+        let open = fake(
+            dir.path(),
+            "open",
+            &format!("printf '%s' \"$1\" > {}", asked.display()),
+        );
+        assert_eq!(opened(&open, "https://x/y?a=b").unwrap(), "https://x/y?a=b");
+        assert_eq!(std::fs::read_to_string(&asked).unwrap(), "https://x/y?a=b");
+        let failing = fake(dir.path(), "fails", "exit 1");
+        assert!(
+            opened(&failing, "https://x")
+                .unwrap_err()
+                .contains("couldn't open")
+        );
     }
 
     #[test]

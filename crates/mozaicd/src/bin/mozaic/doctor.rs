@@ -7,6 +7,7 @@ const YES: &str = "--yes";
 const TARGETS: [&str; 2] = ["wasm32-unknown-unknown", "wasm32-wasip2"];
 const RUST: &str = "1.99";
 const BUILDING: &str = "Building extensions";
+const SHARING: &str = "Send feedback and Offer it back…";
 
 #[derive(Debug, Default)]
 pub struct Found {
@@ -19,6 +20,7 @@ pub struct Found {
     pub npm: Option<String>,
     pub claude: Option<String>,
     pub gh: Option<String>,
+    pub gh_signed_in: bool,
     pub docker: Option<String>,
     pub bun: Option<String>,
     pub brew: bool,
@@ -174,11 +176,14 @@ pub fn checks(found: &Found, wanted: &str) -> Vec<Check> {
             Fix::Run("curl -fsSL https://claude.ai/install.sh | bash".to_owned()),
         ),
         Check::found(
-            "Offer upstream",
+            SHARING,
             "gh",
             found.gh.as_ref(),
             installed(brew, "gh", Fix::Visit("https://cli.github.com".to_owned())),
         ),
+    ]);
+    checks.extend(signed_in(found));
+    checks.extend([
         Check::found(
             "Terminals in containers",
             "Docker",
@@ -193,6 +198,16 @@ pub fn checks(found: &Found, wanted: &str) -> Vec<Check> {
         ),
     ]);
     checks
+}
+
+fn signed_in(found: &Found) -> Option<Check> {
+    found.gh.as_ref()?;
+    Some(Check {
+        group: SHARING,
+        name: "gh signed in".to_owned(),
+        problem: (!found.gh_signed_in).then(|| "isn't signed in".to_owned()),
+        fix: (!found.gh_signed_in).then(|| Fix::Run("gh auth login".to_owned())),
+    })
 }
 
 struct Shell {
@@ -258,6 +273,7 @@ impl Shell {
             npm: self.version("npm"),
             claude: self.version("claude"),
             gh: self.version("gh"),
+            gh_signed_in: self.said("gh", &["auth", "status"]).is_some(),
             docker: self.version("docker"),
             bun: self.version("bun"),
             brew: self.said("brew", &["--version"]).is_some(),
@@ -383,6 +399,7 @@ mod tests {
             npm: have("11.3.0"),
             claude: have("2.1.308"),
             gh: have("2.80.0"),
+            gh_signed_in: true,
             docker: have("28.3.2"),
             bun: have("1.3.2"),
             brew: true,
@@ -484,6 +501,33 @@ mod tests {
         assert_eq!(
             problems(&brewed)[0].1,
             Some(Fix::Run("brew install wasm-tools".to_owned()))
+        );
+    }
+
+    #[test]
+    fn gh_has_to_be_signed_in_to_send_feedback_and_offer_changes() {
+        let signed_out = Found {
+            gh_signed_in: false,
+            ..ready()
+        };
+        assert_eq!(
+            problems(&signed_out),
+            [(
+                "gh signed in".to_owned(),
+                Some(Fix::Run("gh auth login".to_owned()))
+            )]
+        );
+        let uninstalled = Found {
+            gh: None,
+            gh_signed_in: false,
+            ..ready()
+        };
+        assert_eq!(problems(&uninstalled).len(), 1);
+        assert!(
+            checks(&signed_out, "1.99")
+                .iter()
+                .filter(|check| check.problem.is_some())
+                .all(|check| !check.required())
         );
     }
 

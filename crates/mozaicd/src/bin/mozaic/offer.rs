@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use mozaicd::Paths;
 
 use crate::git;
+use crate::upstream;
 
-const UPSTREAM: &str = "https://github.com/autumn-air/mozaic.git";
 const MAIN: &str = "main";
 const MAIN_REF: &str = "refs/remotes/origin/main";
 const SHIPPED: &str = "Shipped ";
@@ -150,7 +150,7 @@ pub fn changes(copy: &Path, base: &str, options: &[&str]) -> Result<Vec<u8>, Str
 }
 
 fn upstream(paths: &Paths) -> Result<PathBuf, String> {
-    let url = std::env::var("MOZAIC_UPSTREAM").unwrap_or_else(|_| UPSTREAM.to_owned());
+    let url = upstream::clone_url(upstream::configured().as_deref());
     let clone = paths.cache.join("upstream");
     if clone.join(".git").is_dir() {
         git::run(&clone, &["remote", "set-url", "origin", &url])?;
