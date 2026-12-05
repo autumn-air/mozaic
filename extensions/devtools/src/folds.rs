@@ -532,22 +532,13 @@ mod tests {
     }
 
     #[test]
-    fn the_feedback_card_greys_change_it_with_claude_for_mozaics_window() {
+    fn the_feedback_card_leaves_change_it_with_claude_on_for_mozaics_window() {
         let mut folded = folded();
         folded.fold(
             "feedback-opened",
             json!({"about": "window", "extensions": ["git"], "terminals": []}),
         );
-        let off = &folded.ask("feedback", json!({}))[0]["off"];
-        assert_eq!(
-            off,
-            &json!([{
-                "request": "mozaic:devtools/change-with-claude",
-                "field": "about",
-                "value": "window",
-                "why": "Claude changes extensions, not Mozaic's window: send this as an issue",
-            }])
-        );
+        assert_eq!(folded.ask("feedback", json!({}))[0]["off"], Value::Null);
     }
 
     #[test]

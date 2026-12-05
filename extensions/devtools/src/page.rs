@@ -1,7 +1,7 @@
-use mozaic_ui::{Action, Block, ButtonOff, ChoiceOption, Form, FormField, FormInput, Row, Tone};
+use mozaic_ui::{Action, Block, ChoiceOption, Form, FormField, FormInput, Row, Tone};
 
 use crate::mozaic_devtools::{ClaudeTerminal, FeedbackOpened, FeedbackSent};
-use crate::names::{NOT_THE_WINDOW, WINDOW, in_browser, in_workspace, issue_number};
+use crate::names::{WINDOW, in_browser, in_workspace, issue_number, subject};
 
 const SEND_FEEDBACK: &str = "mozaic:devtools/send-feedback";
 const CHANGE_WITH_CLAUDE: &str = "mozaic:devtools/change-with-claude";
@@ -96,7 +96,7 @@ fn sent_blocks(sent: &FeedbackSent) -> Vec<Block> {
     if let Some(name) = &sent.changing {
         blocks.push(Block::Row(Row {
             tone: Some(Tone::Info),
-            label: format!("Claude is changing {name}"),
+            label: format!("Claude is changing {}", subject(name)),
             detail: Some(changing_detail(name, sent)),
             panel: sent.terminal.clone(),
         }));
@@ -145,15 +145,6 @@ fn fields(opened: &FeedbackOpened) -> Vec<FormField> {
         .collect()
 }
 
-fn not_the_window() -> ButtonOff {
-    ButtonOff {
-        request: CHANGE_WITH_CLAUDE.to_owned(),
-        field: ABOUT.to_owned(),
-        value: WINDOW.to_owned(),
-        why: NOT_THE_WINDOW.to_owned(),
-    }
-}
-
 pub fn feedback(opened: Option<&FeedbackOpened>, sent: &[FeedbackSent]) -> Vec<Block> {
     if let Some(last) = sent.last() {
         return sent_blocks(last);
@@ -169,6 +160,6 @@ pub fn feedback(opened: Option<&FeedbackOpened>, sent: &[FeedbackSent]) -> Vec<B
             button("Send as an issue", SEND_FEEDBACK),
             button("Change it with Claude", CHANGE_WITH_CLAUDE),
         ],
-        off: Some(vec![not_the_window()]),
+        off: None,
     })]
 }

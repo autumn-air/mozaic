@@ -14,7 +14,7 @@ use crate::mozaic_devtools::{
     ChangeWithClaude, ClaudeTerminal, FeedbackAbout, FeedbackOpened, FeedbackSent, SendFeedback,
     Settings,
 };
-use crate::names::{NOT_THE_WINDOW, WINDOW, folder_name, in_browser, in_workspace, issue_number};
+use crate::names::{WINDOW, folder_name, in_browser, in_workspace, issue_number, subject};
 
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const TERMINAL: &str = mozaic_terminal::PACKAGE;
@@ -302,7 +302,10 @@ pub fn answered(
         (None, Some(_)) => "in your copy".to_owned(),
         (None, None) => format!("in the Extension: {name} workspace"),
     };
-    format!("{said}, and asked {who} to change {name} {place}")
+    format!(
+        "{said}, and asked {who} to change {} {place}",
+        subject(name)
+    )
 }
 
 pub fn quoted(text: &str) -> String {
@@ -358,10 +361,6 @@ pub async fn send(tools: Tools, stream: String, id: String, payload: SendFeedbac
     customizing::answer::<SendFeedback>(&id, result);
 }
 
-pub fn refused(about: &str) -> Option<String> {
-    (about == WINDOW).then(|| NOT_THE_WINDOW.to_owned())
-}
-
 pub async fn change(
     tools: Tools,
     stream: String,
@@ -394,7 +393,11 @@ async fn changed(
         None => None,
     };
     let settings: Settings = mozaic_reactor::settings()?;
-    let checkout = checkout::core_checkout(&settings, tools.sdk(), &home(), &name)?;
+    let checkout = if name == WINDOW {
+        Some(checkout::window_checkout(&settings, tools.sdk(), &home())?)
+    } else {
+        checkout::core_checkout(&settings, tools.sdk(), &home(), &name)?
+    };
     let folder = checkout
         .as_ref()
         .map_or_else(|| tools.folder(&name), |checkout| checkout.folder.clone());
@@ -714,13 +717,11 @@ mod tests {
     }
 
     #[test]
-    fn claude_gets_what_you_wrote_quoted_and_the_window_goes_as_an_issue() {
+    fn claude_gets_what_you_wrote_quoted() {
         assert_eq!(
             quoted("\nShow ahead counts\n\nPlease\n"),
             "> Show ahead counts\n>\n> Please"
         );
         assert_eq!(title("\n  Show ahead counts \nmore"), "Show ahead counts");
-        assert_eq!(refused("window"), Some(NOT_THE_WINDOW.to_owned()));
-        assert_eq!(refused("git"), None);
     }
 }

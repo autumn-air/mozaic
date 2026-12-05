@@ -2,10 +2,12 @@ use std::path::Path;
 
 use crate::feedback::sent_as;
 use crate::mozaic_devtools::{CoreChanges, Settings};
-use crate::names::{in_browser, issue_number};
+use crate::names::{NOT_THE_WINDOW, in_browser, issue_number};
 
 const NO_CHECKOUT: &str = "Set Checkout in devtools' Settings to your Mozaic checkout: Core changes says to change {name} there, and Mozaic isn't running from one";
-const CHANGING: &str = "I'd like a change to Mozaic's {name} extension, and {sent}:\n\n{text}\n\nMake it in Mozaic's checkout at `{checkout}`, in `{folder}`, working in that folder, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test {folder}`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed{fixes}. Then tell me how to try it, in these words: {try} Ask me when you can't tell what I mean.";
+const CHANGING: &str = "I'd like a change to Mozaic's {name} extension, and {sent}:\n\n{text}\n\nMake it in Mozaic's checkout at `{checkout}`, in `{folder}`, working in that folder, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test {folder}`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed{fixes}. Then tell me how to try it, in these words: {try} {ready} Ask me when you can't tell what I mean.";
+const CHANGING_WINDOW: &str = "I'd like a change to Mozaic's window, and {sent}:\n\n{text}\n\nMake it in Mozaic's checkout at `{checkout}`, working in the window's code under `app/`, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Read `CLAUDE.md` there first and follow it, including building and testing in a worktree when Mozaic runs from that checkout. The window and the `mozaic` command line are yours to change; ask me before changing the daemon (`crates/mozaicd/src` outside `src/bin/mozaic/`), the host (`crates/mozaic-host/src`), or `wit/reactor.wit`, saying why, the smallest change, and the alternatives. Commit with a message that says what changed{fixes}. Then tell me how to try it, the way the README and `CLAUDE.md` run the window. {ready} Ask me when you can't tell what I mean.";
+const READY: &str = "When I say the branch is ready, and not before: rebase it on `main`, run `/review-pr` (it's in the checkout), push the branch to my fork, never to `autumn-air/mozaic` (make the fork with `gh repo fork autumn-air/mozaic` if I have none), and open the pull request with `gh pr create --repo autumn-air/mozaic`{opening}, with the review in its description, as the Pull requests section of `CLAUDE.md` says (its Maintainer section wins if I'm the maintainer).";
 const REBUILD: &str = "In Extensions, click Rebuild beside Mozaic's own extensions, under This checkout: Mozaic loads what changed a few seconds after the build finishes.";
 const BUILD: &str = "Run `{build}` in `{checkout}`, or set Checkout in devtools' Settings to `{checkout}` and click Rebuild beside Mozaic's own extensions, under This checkout in Extensions: Mozaic loads what changed a few seconds after the build finishes.";
 
@@ -13,6 +15,7 @@ pub struct Checkout {
     pub root: String,
     pub folder: String,
     rebuilds: bool,
+    window: bool,
 }
 
 fn expanded(folder: &str, home: &str) -> String {
@@ -26,6 +29,14 @@ fn is_checkout(folder: &str) -> bool {
     !folder.is_empty() && Path::new(folder).join(".git").exists()
 }
 
+fn checkout_root(settings: &Settings, sdk: &str, home: &str) -> Option<(String, bool)> {
+    let set = expanded(settings.checkout.trim(), home);
+    [(set.as_str(), true), (sdk, false)]
+        .into_iter()
+        .find(|(folder, _)| is_checkout(folder))
+        .map(|(root, rebuilds)| (root.to_owned(), rebuilds))
+}
+
 pub fn core_checkout(
     settings: &Settings,
     sdk: &str,
@@ -35,11 +46,7 @@ pub fn core_checkout(
     if settings.core_changes == CoreChanges::Copy {
         return Ok(None);
     }
-    let set = expanded(settings.checkout.trim(), home);
-    let found = [(set.as_str(), true), (sdk, false)]
-        .into_iter()
-        .find(|(folder, _)| is_checkout(folder));
-    let Some((root, rebuilds)) = found else {
+    let Some((root, rebuilds)) = checkout_root(settings, sdk, home) else {
         let core = Path::new(sdk).join("extensions").join(name).is_dir();
         return if core {
             Err(NO_CHECKOUT.replace("{name}", name))
@@ -48,11 +55,26 @@ pub fn core_checkout(
         };
     };
     let folder = format!("{root}/extensions/{name}");
-    Ok(Path::new(&folder).is_dir().then(|| Checkout {
-        root: root.to_owned(),
+    Ok(Path::new(&folder).is_dir().then_some(Checkout {
+        root,
         folder,
         rebuilds,
+        window: false,
     }))
+}
+
+pub fn window_checkout(settings: &Settings, sdk: &str, home: &str) -> Result<Checkout, String> {
+    let found = match settings.core_changes {
+        CoreChanges::Copy => None,
+        CoreChanges::Checkout => checkout_root(settings, sdk, home),
+    };
+    let (root, rebuilds) = found.ok_or_else(|| NOT_THE_WINDOW.to_owned())?;
+    Ok(Checkout {
+        folder: root.clone(),
+        root,
+        rebuilds,
+        window: true,
+    })
 }
 
 pub fn branch(name: &str, url: &str) -> String {
@@ -60,6 +82,14 @@ pub fn branch(name: &str, url: &str) -> String {
         format!("feedback-{name}")
     } else {
         format!("feedback-issue-{}", issue_number(url))
+    }
+}
+
+fn opening(url: &str) -> String {
+    if in_browser(url) {
+        String::new()
+    } else {
+        format!(" so it fixes {url}")
     }
 }
 
@@ -77,7 +107,13 @@ pub fn changing(name: &str, url: &str, asked: &str, checkout: &Checkout, build: 
     } else {
         BUILD.replace("{build}", build)
     };
-    CHANGING
+    let template = if checkout.window {
+        CHANGING_WINDOW
+    } else {
+        CHANGING
+    };
+    template
+        .replace("{ready}", &READY.replace("{opening}", &opening(url)))
         .replace("{try}", &tried)
         .replace("{checkout}", &checkout.root)
         .replace("{folder}", &checkout.folder)
@@ -176,6 +212,7 @@ mod tests {
             root: "/Users/me/source/mozaic".to_owned(),
             folder: "/Users/me/source/mozaic/extensions/git".to_owned(),
             rebuilds: true,
+            window: false,
         };
         let asked = changing(
             "git",
@@ -186,7 +223,7 @@ mod tests {
         );
         assert_eq!(
             asked,
-            "I'd like a change to Mozaic's git extension, and I sent it as https://github.com/autumn-air/mozaic/issues/42:\n\n> Show ahead counts\n\nMake it in Mozaic's checkout at `/Users/me/source/mozaic`, in `/Users/me/source/mozaic/extensions/git`, working in that folder, on a new branch of the checkout named `feedback-issue-42`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test /Users/me/source/mozaic/extensions/git`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed and that it fixes https://github.com/autumn-air/mozaic/issues/42. Then tell me how to try it, in these words: In Extensions, click Rebuild beside Mozaic's own extensions, under This checkout: Mozaic loads what changed a few seconds after the build finishes. Ask me when you can't tell what I mean."
+            "I'd like a change to Mozaic's git extension, and I sent it as https://github.com/autumn-air/mozaic/issues/42:\n\n> Show ahead counts\n\nMake it in Mozaic's checkout at `/Users/me/source/mozaic`, in `/Users/me/source/mozaic/extensions/git`, working in that folder, on a new branch of the checkout named `feedback-issue-42`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test /Users/me/source/mozaic/extensions/git`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed and that it fixes https://github.com/autumn-air/mozaic/issues/42. Then tell me how to try it, in these words: In Extensions, click Rebuild beside Mozaic's own extensions, under This checkout: Mozaic loads what changed a few seconds after the build finishes. When I say the branch is ready, and not before: rebase it on `main`, run `/review-pr` (it's in the checkout), push the branch to my fork, never to `autumn-air/mozaic` (make the fork with `gh repo fork autumn-air/mozaic` if I have none), and open the pull request with `gh pr create --repo autumn-air/mozaic` so it fixes https://github.com/autumn-air/mozaic/issues/42, with the review in its description, as the Pull requests section of `CLAUDE.md` says (its Maintainer section wins if I'm the maintainer). Ask me when you can't tell what I mean."
         );
         let from_mozaic = Checkout {
             rebuilds: false,
@@ -207,6 +244,7 @@ mod tests {
             root: "/Users/me/source/mozaic".to_owned(),
             folder: "/Users/me/source/mozaic/extensions/git".to_owned(),
             rebuilds: true,
+            window: false,
         };
         let asked = changing(
             "git",
@@ -218,6 +256,53 @@ mod tests {
         assert!(asked.contains("and I'm sending it as an issue from my browser:"));
         assert!(asked.contains("named `feedback-git`"));
         assert!(asked.contains("Commit with a message that says what changed. Then tell me"));
+    }
+
+    #[test]
+    fn the_window_is_changed_at_the_checkouts_root_and_only_when_core_changes_says_the_checkout() {
+        let root = folder("window", true, &["git"]);
+        let at = |core_changes, set: &str| {
+            window_checkout(&settings(core_changes, set), &root, "/Users/me")
+        };
+        let found = at(CoreChanges::Checkout, "").unwrap();
+        assert_eq!(
+            (found.root.as_str(), found.folder.as_str()),
+            (root.as_str(), root.as_str())
+        );
+        assert_eq!(at(CoreChanges::Checkout, "/nowhere").unwrap().root, root);
+        assert_eq!(
+            at(CoreChanges::Copy, "").err().as_deref(),
+            Some(NOT_THE_WINDOW)
+        );
+        let shipped = folder("window-shipped", false, &[]);
+        let none = window_checkout(&settings(CoreChanges::Checkout, ""), &shipped, "");
+        assert_eq!(none.err().as_deref(), Some(NOT_THE_WINDOW));
+    }
+
+    #[test]
+    fn claude_changes_the_window_in_the_checkout_asks_before_the_daemon_and_ends_with_how_to_offer_it()
+     {
+        let url = "https://github.com/autumn-air/mozaic/issues/42";
+        let checkout = Checkout {
+            root: "/Users/me/source/mozaic".to_owned(),
+            folder: "/Users/me/source/mozaic".to_owned(),
+            rebuilds: true,
+            window: true,
+        };
+        let asked = changing(
+            "window",
+            url,
+            "> Make the rail narrower",
+            &checkout,
+            "scripts/build-wasm",
+        );
+        assert!(asked.starts_with(
+            "I'd like a change to Mozaic's window, and I sent it as https://github.com/autumn-air/mozaic/issues/42:\n\n> Make the rail narrower\n\nMake it in Mozaic's checkout at `/Users/me/source/mozaic`, working in the window's code under `app/`, on a new branch of the checkout named `feedback-issue-42`"
+        ));
+        assert!(asked.contains("ask me before changing the daemon (`crates/mozaicd/src` outside `src/bin/mozaic/`), the host (`crates/mozaic-host/src`), or `wit/reactor.wit`"));
+        assert!(asked.contains("run `/review-pr` (it's in the checkout), push the branch to my fork, never to `autumn-air/mozaic`"));
+        assert!(asked.contains("`gh pr create --repo autumn-air/mozaic` so it fixes https://github.com/autumn-air/mozaic/issues/42"));
+        assert!(!asked.contains("MOZAIC_BUILT"));
     }
 
     #[test]

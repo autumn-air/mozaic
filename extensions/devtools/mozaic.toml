@@ -108,7 +108,7 @@ app = "update"
 id = "send-feedback"
 date = "2026-11-23"
 title = "Send feedback from Mozaic"
-how = "Choose Help → Send Feedback… or ⌘P → Send feedback…: a card opens at the bottom of the window about the extension of the panel you were looking at, and Esc closes it. Say what happened or what you'd like, pick what it's about at its top, and click Send as an issue or press ⌘↩: it goes to Mozaic's GitHub with your version and the extensions you've changed, and the card links to it. It needs gh signed in, which mozaic doctor sets up."
+how = "Choose Help → Send Feedback… or ⌘P → Send feedback…: a card opens at the bottom of the window about the extension of the panel you were looking at, and Esc closes it. Say what happened or what you'd like, pick what it's about at its top, and click Send as an issue or press ⌘↩: it goes to Mozaic's GitHub with your version and the extensions you've changed, and the card links to it. Without gh signed in, your browser opens with the issue filled in for you to submit. With Core changes set to checkout, Change it with Claude also works on Mozaic's window, in your checkout."
 
 [[feature]]
 id = "feedback-about"
@@ -149,6 +149,12 @@ date = "2026-12-04"
 title = "Offer it back from your fork, with a review"
 how = "Offer it back… on an extension's page now asks your agent to review your change, then offers it as a pull request that carries the review. If you can't push to Mozaic's repository, it forks it for you and opens the pull request from your fork."
 app = "mozaic:catalog/extensions"
+
+[[feature]]
+id = "checkout-branch-to-pull-request"
+date = "2026-12-04"
+title = "Change Mozaic's window, and offer a branch from your checkout"
+how = "With Core changes set to checkout in devtools' Settings, Change it with Claude can change Mozaic's window as well as an extension: pick Mozaic's window under About. It works on a branch of your checkout, asks before touching the daemon, and ends by saying how to review the branch, push it to your fork, and open the pull request once you say it's ready."
 
 [[feature]]
 id = "new-extension"

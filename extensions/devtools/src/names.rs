@@ -3,8 +3,7 @@ use std::path::Path;
 use crate::mozaic_devtools::ClaudeTerminal;
 
 pub const WINDOW: &str = "window";
-pub const NOT_THE_WINDOW: &str =
-    "Claude changes extensions, not Mozaic's window: send this as an issue";
+pub const NOT_THE_WINDOW: &str = "Claude changes the window in Mozaic's checkout: set Core changes to checkout and Checkout to your Mozaic checkout in devtools' Settings, or send this as an issue";
 
 pub fn folder_name(folder: &str) -> String {
     Path::new(folder).file_name().map_or_else(
@@ -15,6 +14,14 @@ pub fn folder_name(folder: &str) -> String {
 
 pub fn in_workspace(terminal: &ClaudeTerminal) -> String {
     format!("{} in the {} workspace", terminal.name, terminal.workspace)
+}
+
+pub fn subject(name: &str) -> String {
+    if name == WINDOW {
+        "Mozaic's window".to_owned()
+    } else {
+        name.to_owned()
+    }
 }
 
 pub fn in_browser(url: &str) -> bool {

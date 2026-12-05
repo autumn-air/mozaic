@@ -23,6 +23,7 @@ use crate::mozaic_devtools::{
     Offered, Problem, PullRequest, PullRequestSeen, PullRequestState, Reset, RunTests, Settings,
     ShippedSeen, TestRun, YourExtension, Yours,
 };
+use crate::names::{WINDOW, subject};
 use crate::progress;
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -623,7 +624,11 @@ fn same_folder(one: &str, other: &str) -> bool {
 }
 
 fn workspace_name(name: &str) -> String {
-    format!("Extension: {name}")
+    if name == WINDOW {
+        subject(name)
+    } else {
+        format!("Extension: {name}")
+    }
 }
 
 enum Found {

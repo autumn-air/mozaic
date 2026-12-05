@@ -376,9 +376,6 @@ impl Reactor for Builder {
             payload,
             ..
         } = event;
-        if let Some(value) = feedback::refused(&payload.about) {
-            return Ok(Answer::Now(ChangeWithClaudeReply::Err { value }));
-        }
         let tools = match tools_for(&payload.about) {
             Ok(tools) => tools,
             Err(value) => return Ok(Answer::Now(ChangeWithClaudeReply::Err { value })),
