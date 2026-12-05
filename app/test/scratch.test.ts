@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { heldWithSheet, noted, ranAs } from "../src/renderer/scratch.ts"
+import { askSheet, heldWithSheet, noted, ranAs, runSheet } from "../src/renderer/scratch.ts"
 
 describe("scratch", () => {
   it("quote what you type for the command", () => {
@@ -33,5 +33,25 @@ describe("the panels a window knows the folders of", () => {
     expect(heldWithSheet(held, sheet(null))).toBe(held)
     expect(heldWithSheet(held, null)).toBe(held)
     expect(heldWithSheet(held, { stage: "note" })).toBe(held)
+  })
+})
+
+describe("the sheets ⌘P opens", () => {
+  it("ask your agent with a field for a follow-up, and let go of what you dismiss", () => {
+    const sheet = askSheet("why?", "/work")
+    expect(sheet).toMatchObject({
+      title: "Your agent",
+      request: "ask",
+      keep: "keep-scratch",
+      dismiss: "dismiss-scratch",
+    })
+    expect(JSON.parse(sheet.payload)).toEqual({ text: "why?", cwd: "/work" })
+    expect(sheet.input).toEqual({ _tag: "field", prefix: "@", text: "" })
+  })
+
+  it("run a command in a shell with no field", () => {
+    const sheet = runSheet("ls", "/work")
+    expect(sheet).toMatchObject({ title: "Shell", request: "run", input: null })
+    expect(JSON.parse(sheet.payload)).toEqual({ command: "ls", cwd: "/work" })
   })
 })

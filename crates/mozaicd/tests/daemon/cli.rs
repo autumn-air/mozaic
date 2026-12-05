@@ -63,7 +63,7 @@ fn mozaic_doctor_says_what_to_install_without_running_it_when_no_one_can_answer(
 
 #[test]
 #[ignore = "loads the built extensions, which the real tier builds"]
-fn mozaic_http_is_scratchs_command_and_an_unknown_one_is_refused() {
+fn mozaic_http_is_ask_and_runs_command_and_an_unknown_one_is_refused() {
     let daemon = Daemon::start();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();

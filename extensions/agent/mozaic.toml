@@ -162,13 +162,6 @@ status = "usage-status"
 opens = "popover"
 rail = "top"
 
-[[scratch]]
-id = "ask"
-name = "Ask Claude"
-hint = "A quick question without opening an agent panel."
-panel = "mozaic:terminal"
-mode = "@"
-
 [[feature]]
 id = "claudes-command"
 date = "2026-12-04"

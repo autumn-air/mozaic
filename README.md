@@ -151,7 +151,7 @@ Step 3 below checks all of these and offers to install what's missing.
    cd app && bun run start
    ```
 
-The first launch opens a Welcome panel that walks through running a command, asking your agent, the palette, scratches, and Settings, each with a Show me button.
+The first launch opens a Welcome panel that walks through running a command, asking your agent, the palette, and Settings, each with a Show me button.
 
 ## Learn more
 

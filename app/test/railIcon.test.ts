@@ -69,11 +69,8 @@ describe("a rail button's word", () => {
   })
 
   it("says its own word where the title is long", () => {
-    const scratch = drawn(
-      { title: "New scratch: a quick shell, note, or question", word: "Scratch", icon: "scratch" },
-      true,
-    )
-    expect(scratch.querySelector(".rail-word")?.textContent).toBe("Scratch")
+    const palette = drawn({ title: "Command palette (⌘P)", word: "Find ⌘P", icon: "bolt" }, true)
+    expect(palette.querySelector(".rail-word")?.textContent).toBe("Find ⌘P")
   })
 
   it("says nothing on the side rails", () => {

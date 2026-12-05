@@ -150,12 +150,6 @@ choices = "recent-commands"
 front = "mozaic:terminal"
 inline = true
 
-[[scratch]]
-id = "shell"
-name = "Shell"
-hint = "A throwaway shell in the current directory."
-panel = "mozaic:terminal"
-
 [[feature]]
 id = "presets"
 date = "2026-11-16"

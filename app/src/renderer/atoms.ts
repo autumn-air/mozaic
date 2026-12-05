@@ -877,10 +877,8 @@ export const choicesAtom = Atom.family((asking: string) =>
   ),
 )
 
-export const SCRATCH = "mozaic:scratch"
-
 export type ScratchState =
-  | { readonly stage: "picking"; readonly from?: string; readonly start?: string }
+  | { readonly stage: "picking"; readonly start?: string }
   | {
       readonly stage: "sheet"
       readonly pkg: string

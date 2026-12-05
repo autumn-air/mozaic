@@ -1,10 +1,12 @@
 not-tools = [
   "append",
+  "append-note",
   "file",
   "image",
   "keep",
   "list-folder",
   "load",
+  "notes-path",
   "open",
   "open-file",
   "previewing",
@@ -100,20 +102,11 @@ date = "2026-12-02"
 title = "Files stays current"
 how = "Files shows files you make, remove, or rename, or a branch switch, within half a second, keeping your open folders."
 
-[[scratch]]
-id = "note"
-name = "Note"
-hint = "Jot something down before you lose it."
-panel = "mozaic:file"
-mode = "note"
-save = "append-note"
-saves-to = "notes-path"
-
 [[feature]]
 id = "note-scratch"
 date = "2026-11-13"
-title = "Note scratch"
-how = "Press ⌘P, pick Note, type, and press ⌘⏎: it's added with the date to ~/Notes/Mozaic.md, and ⇧⌘⏎ also opens the file. Settings → File → Notes picks another file."
+title = "Your notes are a file"
+how = "⌘P no longer has a note box: your notes are the file ~/Notes/Mozaic.md, which you open like any other, and Settings → File → Notes picks another file."
 
 [[feature]]
 id = "open-files"

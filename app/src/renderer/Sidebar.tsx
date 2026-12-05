@@ -10,7 +10,6 @@ import {
   dockKey,
   type Opens,
   PALETTE,
-  SCRATCHES,
   type Side,
   storedApps,
   WELCOME,
@@ -30,7 +29,6 @@ import {
   openedAtom,
   POOL,
   railActionsAtom,
-  SCRATCH,
   scratchAtom,
   sectionContentAtom,
   sidebarWidthsAtom,
@@ -136,16 +134,6 @@ export const useCatalog = () => {
         word: "Find ⌘P",
         icon: "bolt",
         run: () => void setScratch((now) => (now === null ? { stage: "picking" } : null)),
-      },
-    ],
-    [
-      SCRATCHES,
-      {
-        kind: "action",
-        title: "New scratch: a quick shell, note, or question",
-        word: "Scratch",
-        icon: "scratch",
-        run: () => void setScratch((now) => (now === null ? { stage: "picking", from: SCRATCH } : null)),
       },
     ],
     ...actions.map((offer): readonly [string, RailItem] => [

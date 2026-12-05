@@ -2,16 +2,13 @@ use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_scratch::{
-    Fold, OpenReply, RecentReply, RecentScratch, Scratch, ScratchChosen, ScratchClosed,
-    ScratchKept, ScratchOpened, ScratchRan, Upcasters, v0_2_0,
+    Fold, OpenReply, RecentScratch, Scratch, ScratchChosen, ScratchClosed, ScratchDismissed,
+    ScratchKept, ScratchOpened, ScratchRan, ScratchRestored, Upcasters, v0_2_0,
 };
-
-const RECENT: usize = 20;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Scratches {
     open: Vec<Scratch>,
-    recent: Vec<RecentScratch>,
 }
 
 impl Scratches {
@@ -44,6 +41,8 @@ impl Fold for Scratches {
             kind: opened.kind,
             cwd: opened.cwd,
             used: false,
+            text: String::new(),
+            dismissed: None,
         });
         Ok(())
     }
@@ -61,11 +60,20 @@ impl Fold for Scratches {
             panel,
             scratch: ran,
         } = event.payload;
-        self.scratch(&panel)?.used = true;
-        self.recent
-            .retain(|recent| !(recent.kind == ran.kind && recent.text == ran.text));
-        self.recent.insert(0, ran);
-        self.recent.truncate(RECENT);
+        let scratch = self.scratch(&panel)?;
+        scratch.used = true;
+        scratch.text = ran.text;
+        Ok(())
+    }
+
+    fn scratch_dismissed(&mut self, event: Event<ScratchDismissed>) -> Result<(), String> {
+        let ScratchDismissed { panel, at } = event.payload;
+        self.scratch(&panel)?.dismissed = Some(at);
+        Ok(())
+    }
+
+    fn scratch_restored(&mut self, event: Event<ScratchRestored>) -> Result<(), String> {
+        self.scratch(&event.payload.panel)?.dismissed = None;
         Ok(())
     }
 
@@ -79,10 +87,6 @@ impl Fold for Scratches {
 
     fn open(&self) -> OpenReply {
         self.open.clone()
-    }
-
-    fn recent(&self) -> RecentReply {
-        self.recent.clone()
     }
 }
 
@@ -149,9 +153,9 @@ mod tests {
         assert_eq!(
             folded.ask("open", json!({})),
             json!([
-                {"panel": "terminal:1", "kind": SHELL, "cwd": "/tmp", "used": true},
-                {"panel": "terminal:2", "kind": SPARE, "cwd": "/tmp", "used": false},
-                {"panel": "terminal:3", "kind": "mozaic:agent/ask", "cwd": "/tmp", "used": true},
+                {"panel": "terminal:1", "kind": SHELL, "cwd": "/tmp", "used": true, "text": "", "dismissed": null},
+                {"panel": "terminal:2", "kind": SPARE, "cwd": "/tmp", "used": false, "text": "", "dismissed": null},
+                {"panel": "terminal:3", "kind": "mozaic:agent/ask", "cwd": "/tmp", "used": true, "text": "", "dismissed": null},
             ])
         );
         folded.fold("scratch-kept", json!({"panel": "terminal:1"}));
@@ -173,30 +177,42 @@ mod tests {
     }
 
     #[test]
-    fn recent_scratches_are_newest_first_once_each() {
+    fn a_scratch_holds_the_last_thing_run_in_it() {
         let mut folded = folded();
         folded.open("terminal:1");
-        folded.open("terminal:2");
         folded.choose("terminal:1", SHELL);
-        folded.choose("terminal:2", "mozaic:agent/ask");
         folded.run("terminal:1", SHELL, "lsof -i :4201");
-        folded.run("terminal:2", "mozaic:agent/ask", "jq flag for raw output?");
         folded.run("terminal:1", SHELL, "git worktree list");
-        folded.run("terminal:1", SHELL, "lsof -i :4201");
-        assert_eq!(
-            folded.ask("recent", json!({})),
-            json!([
-                {"kind": SHELL, "text": "lsof -i :4201"},
-                {"kind": SHELL, "text": "git worktree list"},
-                {"kind": "mozaic:agent/ask", "text": "jq flag for raw output?"},
-            ])
+        let open = folded.ask("open", json!({}));
+        assert_eq!(open[0]["text"], "git worktree list");
+        assert_eq!(open[0]["used"], true);
+    }
+
+    #[test]
+    fn a_dismissed_scratch_stays_open_until_it_is_brought_back_kept_or_closed() {
+        let mut folded = folded();
+        folded.open("terminal:1");
+        folded.choose("terminal:1", "mozaic:agent/ask");
+        folded.run("terminal:1", "mozaic:agent/ask", "why?");
+        folded.fold(
+            "scratch-dismissed",
+            json!({"panel": "terminal:1", "at": "1000"}),
         );
-        for at in 0..25 {
-            folded.run("terminal:1", SHELL, &format!("echo {at}"));
-        }
-        assert_eq!(
-            folded.ask("recent", json!({})).as_array().unwrap().len(),
-            RECENT
+        assert_eq!(folded.ask("open", json!({}))[0]["dismissed"], "1000");
+        folded.fold("scratch-restored", json!({"panel": "terminal:1"}));
+        assert_eq!(folded.ask("open", json!({}))[0]["dismissed"], json!(null));
+        assert!(
+            folded
+                .try_fold(
+                    "scratch-dismissed",
+                    json!({"panel": "terminal:9", "at": "1"})
+                )
+                .is_err()
+        );
+        assert!(
+            folded
+                .try_fold("scratch-restored", json!({"panel": "terminal:9"}))
+                .is_err()
         );
     }
 }

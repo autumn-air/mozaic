@@ -42,7 +42,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-05",
     area: MOZAIC,
     title: "Words in the title bar",
-    how: "The buttons at the right end of the title bar now say what they are: Find, Scratch, Explain tool calls, Claude usage, and Inbox. In a narrow window the words drop out and the icons stay.",
+    how: "The buttons at the right end of the title bar now say what they are: Find, Explain tool calls, Claude usage, and Inbox. In a narrow window the words drop out and the icons stay.",
   },
   {
     key: "list-row-marks",
@@ -274,8 +274,8 @@ export const FEATURES: readonly Feature[] = [
     id: "scratch-button",
     date: "2026-11-23",
     area: MOZAIC,
-    title: "A button for scratches",
-    how: "Click the pencil beside ⌘P in the top bar to start a scratch: a quick shell, note, question to Claude, or HTTP call. Escape there shows the whole palette.",
+    title: "Ask or run from ⌘P",
+    how: "Press ⌘P and type a question or a command: Ask your agent and Run in a shell are the last two rows. The pencil beside ⌘P is gone.",
   },
   {
     key: "prompt-hint",
@@ -299,7 +299,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "⌘W closes what's in front",
-    how: "⌘W closes the open dialog or scratch, else your tab, else your panel, asking first when something's running or unsaved.",
+    how: "⌘W closes the open dialog or sheet, else your tab, else your panel, asking first when something's running or unsaved.",
   },
   {
     key: "unsaved-edits",
@@ -408,7 +408,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-12",
     area: MOZAIC,
     title: "Command palette",
-    how: "Press ⌘P to jump to a workspace or panel, start a scratch, show a sidebar app, or run an action.",
+    how: "Press ⌘P to jump to a workspace or panel, ask your agent, run a command in a shell, show a sidebar app, or run an action.",
   },
   {
     key: "survival",

@@ -1,3 +1,22 @@
+import type { Sheet } from "../generated/mozaic_ui.ts"
+
+export const ASK_AND_RUN = "mozaic:scratch"
+
+const sheetOf = (title: string, request: string, payload: object, input: Sheet["input"]): Sheet => ({
+  title,
+  request,
+  payload: JSON.stringify(payload),
+  panel: "mozaic:terminal",
+  keep: "keep-scratch",
+  dismiss: "dismiss-scratch",
+  input,
+})
+
+export const askSheet = (text: string, cwd: string): Sheet =>
+  sheetOf("Your agent", "ask", { text, cwd }, { _tag: "field", prefix: "@", text: "" })
+
+export const runSheet = (command: string, cwd: string): Sheet => sheetOf("Shell", "run", { command, cwd }, null)
+
 export const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`
 
 export const ranAs = (command: string, text: string) => `${command} ${quoted(text)}`

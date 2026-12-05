@@ -1,6 +1,11 @@
 not-tools = [
   "choose-scratch",
   "close-scratch",
+  "dismiss-scratch",
+  "bring-back",
+  "new-scratch-menu",
+  "recent-scratch-menu",
+  "start-scratch",
   "keep-scratch",
   "open-scratch",
   "run-scratch",
@@ -11,11 +16,11 @@ function = "open"
 stream = "mozaic:scratch"
 
 [[tool]]
-function = "recent"
+function = "ask"
 stream = "mozaic:scratch"
 
 [[tool]]
-function = "start-scratch"
+function = "run"
 stream = "mozaic:scratch"
 
 [[shell-command]]
@@ -26,17 +31,9 @@ request = "http"
 warm-spare = true
 
 [[command]]
-id = "new"
-label = "New scratch"
-group = "New scratch"
-choices = "new-scratch-menu"
-inline = true
-first = true
-
-[[command]]
-id = "recent"
-label = "Recent scratches"
-group = "Recent scratches"
+id = "just-dismissed"
+label = "Just dismissed"
+group = "Just dismissed"
 choices = "recent-scratch-menu"
 inline = true
 first = true
@@ -52,29 +49,27 @@ request = "seat-spare"
 [[feature]]
 id = "scratch"
 date = "2026-11-11"
-title = "Scratch"
-how = "Press ⌘P and pick Shell or Ask Claude for a throwaway terminal; ⇧⏎ keeps it as a panel."
+title = "Ask your agent or run a command from ⌘P"
+how = "Press ⌘P and type a question or a command: Ask your agent and Run in a shell are the last two rows, and ⌘⏎ asks your agent from any row. The answer shows in a floating panel you keep in the workspace or dismiss, and ⇧⏎ keeps it at once."
 
-[[scratch]]
-id = "http"
-name = "HTTP / JSON"
-hint = "Poke an endpoint and read the JSON."
-panel = "mozaic:terminal"
-command = "mozaic http"
-example = "GET http://localhost:3000/api/health"
+[[feature]]
+id = "just-dismissed"
+date = "2026-12-05"
+title = "Bring back the answer you dismissed"
+how = "For ten minutes after you dismiss an answer from ⌘P, Just dismissed is the palette's first row: Return shows it again as you left it, answer and all, without asking your agent again."
 
 [[feature]]
 id = "http-scratch"
 date = "2026-11-13"
-title = "HTTP / JSON scratch"
-how = "Press ⌘P, pick HTTP / JSON, and type GET :3000/api/health: the status and its indented, colored JSON show in the scratch."
+title = "HTTP / JSON from the terminal"
+how = "In any terminal, run mozaic http GET :3000/api/health (or POST with JSON after the URL) to see the status and the JSON, indented and colored. In ⌘P, type it and pick Run in a shell."
 
 [[settings-tab]]
 title = "Terminal"
 order = 32
 
 [[setting-group]]
-title = "Shell scratch"
+title = "Keep a shell ready"
 settings = ["warm-spare"]
 order = 60
 on = "mozaic:terminal"

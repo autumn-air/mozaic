@@ -95,7 +95,7 @@ export function ScratchHost({ connection, onToggleApp }: HostProps) {
 
   if (state === null) return null
   if (state.stage === "picking")
-    return <CommandPalette connection={connection} onToggleApp={onToggleApp} only={state.from} start={state.start} />
+    return <CommandPalette connection={connection} onToggleApp={onToggleApp} folder={seat} start={state.start} />
   if (state.stage === "note") return <NoteSheet connection={connection} title={state.title} />
   return <SheetView connection={connection} shown={state} />
 }
@@ -112,11 +112,6 @@ function SheetView({ connection, shown }: SheetProps) {
   const dismiss = () => {
     if (panel) dismissSheet(connection, pkg, sheet, panel, offered)
     setState(null)
-  }
-
-  const change = () => {
-    if (panel) dismissSheet(connection, pkg, sheet, panel, offered)
-    setState({ stage: "picking" })
   }
 
   const keep = (panel: string) =>
@@ -140,9 +135,6 @@ function SheetView({ connection, shown }: SheetProps) {
           Keep in {workspace?.name ?? "this workspace"}
         </button>
       )}
-      <button type="button" className="btn sm ghost" onClick={change}>
-        Change kind <kbd>⌘P</kbd>
-      </button>
     </SheetFrame>
   )
 }
@@ -247,9 +239,6 @@ function NoteSheet({ connection, title }: { connection: Connection; title: strin
         <b>{title}</b>
         {path && <span className="hint">adds to {tilde(path, home)}</span>}
         <span className="grow" />
-        <button type="button" className="btn sm ghost" onClick={() => setState({ stage: "picking" })}>
-          Change kind <kbd>⌘P</kbd>
-        </button>
         <button type="button" className="btn sm ghost" onClick={() => setState(null)}>
           Dismiss <kbd>Esc</kbd>
         </button>

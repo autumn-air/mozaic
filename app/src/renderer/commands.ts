@@ -1,8 +1,9 @@
 import { Schema } from "effect"
-import { Command } from "../generated/mozaic_ui.ts"
+import { Command, type Sheet } from "../generated/mozaic_ui.ts"
 import type { OfferedContribution } from "../generated/mozaic_window.ts"
 import type { HelpItem } from "../main/help.ts"
 import { decodedTables } from "./contributions.ts"
+import { askSheet, runSheet } from "./scratch.ts"
 
 export type Step =
   | {
@@ -19,6 +20,7 @@ export type Entry = {
   readonly detail: string
   readonly pkg?: string
   readonly alternate?: string
+  readonly enter?: string
   readonly run: (alternate: boolean) => unknown
   readonly next?: () => Promise<Step>
 }
@@ -47,6 +49,33 @@ export const commandPayload = (command: Command, here: string, fields: Readonly<
     ...(command.here ? JSON.parse(here) : {}),
     ...fields,
   })
+
+export const ASK_OR_RUN = "Ask or run"
+
+export const askingEntries = (
+  text: string,
+  folder: string,
+  shown: string,
+  open: (sheet: Sheet, keeping: boolean) => unknown,
+): readonly Entry[] => [
+  {
+    key: "ask-or-run/ask",
+    group: ASK_OR_RUN,
+    label: `Ask your agent: ${text}`,
+    detail: shown,
+    enter: "asks your agent",
+    alternate: "keeps the answer as a panel",
+    run: (keeping) => open(askSheet(text, folder), keeping),
+  },
+  {
+    key: "ask-or-run/run",
+    group: ASK_OR_RUN,
+    label: `Run in a shell: ${text}`,
+    detail: shown,
+    alternate: "keeps it as a panel",
+    run: (keeping) => open(runSheet(text, folder), keeping),
+  },
+]
 
 export const matching = (entries: readonly Entry[], query: string) => {
   const wanted = query.trim().toLowerCase()

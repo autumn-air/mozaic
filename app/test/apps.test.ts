@@ -38,6 +38,7 @@ describe("sidebar apps", () => {
     expect(storedApps(["updates", FINISHED_WHILE_AWAY, "mozaic:git/changes"])).toEqual(["mozaic:git/changes"])
     expect(storedApps(null)).toEqual([WORKSPACES])
     expect(currentApp("scratch")).toBe(PALETTE)
+    expect(currentApp("scratches")).toBe(PALETTE)
     expect(currentApp("workspaces")).toBe(WORKSPACES)
   })
 

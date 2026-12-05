@@ -4,7 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { type KeyboardEvent, useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { Command, Entry as MenuEntry } from "../generated/mozaic_ui.ts"
-import { PALETTE, SCRATCHES } from "./apps.ts"
+import { PALETTE } from "./apps.ts"
 import {
   aboutAtom,
   choicesAtom,
@@ -24,12 +24,23 @@ import {
   workspacesAtom,
 } from "./atoms.ts"
 import { chooseFile } from "./bridge.ts"
-import { commandKey, commandPayload, type Entry, grouped, matching, offeredCommands, type Step } from "./commands.ts"
+import {
+  askingEntries,
+  commandKey,
+  commandPayload,
+  type Entry,
+  grouped,
+  matching,
+  offeredCommands,
+  type Step,
+} from "./commands.ts"
 import type { Connection } from "./connection.ts"
 import { useReturnsFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { frontOf } from "./here.ts"
+import { home } from "./home.ts"
 import { CANVAS, WORKSPACE } from "./kinds.ts"
+import { tilde } from "./output.ts"
 import { useShowPanel } from "./PanelChip.tsx"
 import { applyPreset } from "./Presets.tsx"
 import { Problem } from "./Problem.tsx"
@@ -39,6 +50,7 @@ import { kindName, panelTitle } from "./panelTypes.tsx"
 import { merged } from "./places.ts"
 import { answered, entriesAnswered, failure, requested, settingsSaved } from "./requests.ts"
 import { useCatalog, useStoredApps } from "./Sidebar.tsx"
+import { ASK_AND_RUN } from "./scratch.ts"
 import { tabTitle } from "./settingsPage.ts"
 import { openSheet } from "./sheets.ts"
 import { useHere } from "./useHere.ts"
@@ -50,13 +62,17 @@ const DIALOGS: ReadonlyArray<readonly [string, SettingsPlace, string]> = [
   ["rail", { tab: WORKSPACE, query: "rail" }, "Rail buttons…"],
 ]
 
+const useCurrentWorkspace = () => {
+  const opened = useHeld(useAtomValue(openedAtom))
+  return opened && "value" in opened ? opened.value : null
+}
+
 const useCommandEntries = (connection: Connection, onToggleApp: (app: string) => void): readonly Entry[] => {
   const laying = useLaying(connection)
   const registry = useContext(RegistryContext)
   const here = useContext(Here)
   const workspaces = listed(useHeld(useAtomValue(workspacesAtom)))
-  const opened = useHeld(useAtomValue(openedAtom))
-  const current = opened && "value" in opened ? opened.value : null
+  const current = useCurrentWorkspace()
   const abouts = useAtomValue(aboutAtom)
   const catalog = useCatalog()
   const stored = useStoredApps()
@@ -211,7 +227,7 @@ const useCommandEntries = (connection: Connection, onToggleApp: (app: string) =>
         })
 
   const rails: Entry[] = [...catalog].flatMap(([key, item]): Entry[] => {
-    if (key === PALETTE || key === SCRATCHES) return []
+    if (key === PALETTE) return []
     if (item.kind === "action") {
       const detail = item.pressed === undefined ? "" : item.pressed ? "On" : "Off"
       return [{ key: `rail/${key}`, group: "Actions", label: item.title, detail, run: () => item.run(connection) }]
@@ -284,21 +300,28 @@ const useCommandEntries = (connection: Connection, onToggleApp: (app: string) =>
 type PaletteProps = {
   readonly connection: Connection
   readonly onToggleApp: (app: string) => void
-  readonly only?: string
+  readonly folder: string
   readonly start?: string
 }
 
-export function CommandPalette({ connection, onToggleApp, only, start }: PaletteProps) {
+export function CommandPalette({ connection, onToggleApp, folder, start }: PaletteProps) {
   const all = useCommandEntries(connection, onToggleApp)
   const setState = useAtomSet(scratchAtom)
-  const [from, setFrom] = useState(only)
-  const entries = from === undefined ? all : all.filter(({ pkg }) => pkg === from)
+  const registry = useContext(RegistryContext)
+  const current = useCurrentWorkspace()
   const [query, setQuery] = useState("")
   const [at, setAt] = useState(0)
   const [step, setStep] = useState<Step | null>(null)
   const [problem, setProblem] = useState<string>()
-  const listing = step?.kind === "choices" ? step.entries : entries
-  const groups = step?.kind === "ask" ? [] : grouped(matching(listing, query))
+  const listing = step?.kind === "choices" ? step.entries : all
+  const said = query.trim()
+  const asking =
+    step === null && said !== ""
+      ? askingEntries(said, folder, tilde(folder, home), (sheet, keeping) =>
+          openSheet(connection, registry, ASK_AND_RUN, sheet, keeping, current ?? undefined),
+        )
+      : []
+  const groups = step?.kind === "ask" ? [] : grouped([...matching(listing, query), ...asking])
   const shown = groups.flatMap(({ entries }) => entries)
   const field = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -347,13 +370,14 @@ export function CommandPalette({ connection, onToggleApp, only, start }: Palette
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
       if (step) setStep(null)
-      else if (from !== undefined) setFrom(undefined)
       else setState(null)
     }
     if (event.key === "ArrowDown") setAt((now) => Math.min(now + 1, shown.length - 1))
     if (event.key === "ArrowUp") setAt((now) => Math.max(now - 1, 0))
     if (event.key === "Enter" && step?.kind === "ask") {
       if (query.trim() !== "") settle(step.finish(query.trim()))
+    } else if (event.key === "Enter" && event.metaKey && asking[0]) {
+      run(asking[0], event.shiftKey)
     } else {
       const picked = shown[at]
       if (event.key === "Enter" && picked) run(picked, event.shiftKey)
@@ -361,12 +385,7 @@ export function CommandPalette({ connection, onToggleApp, only, start }: Palette
     if (event.key.startsWith("Arrow") || event.key === "Enter" || event.key === "Escape") event.preventDefault()
   }
 
-  const prompt =
-    step?.kind === "ask"
-      ? step.placeholder
-      : from === undefined
-        ? "Type a command, workspace, panel, or scratch"
-        : "Pick a scratch, or Esc for everything"
+  const prompt = step?.kind === "ask" ? step.placeholder : "Type a command, or a question for your agent"
   return createPortal(
     <div className="scrim" onPointerDown={(event) => event.target === event.currentTarget && setState(null)}>
       <div className="command-palette" role="dialog" aria-label="Command palette">
@@ -427,11 +446,17 @@ export function CommandPalette({ connection, onToggleApp, only, start }: Palette
             </>
           ) : (
             <>
-              <kbd>⏎</kbd> runs it
+              <kbd>⏎</kbd> {shown[at]?.enter ?? "runs it"}
               {shown[at]?.alternate && (
                 <>
                   {" "}
                   · <kbd>⇧⏎</kbd> {shown[at]?.alternate}
+                </>
+              )}
+              {asking[0] && shown[at] !== asking[0] && (
+                <>
+                  {" "}
+                  · <kbd>⌘⏎</kbd> asks your agent instead
                 </>
               )}
             </>

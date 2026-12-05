@@ -16,7 +16,6 @@ reactor = ["dep:mozaic-reactor"]
 
 [dependencies]
 mozaic-agent.workspace = true
-mozaic-catalog.workspace = true
 mozaic-fold = { workspace = true, optional = true }
 mozaic-reactor = { workspace = true, optional = true }
 mozaic-terminal.workspace = true

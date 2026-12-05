@@ -7,7 +7,7 @@ const SCRATCH: &str = "mozaic:scratch";
 
 #[tokio::test]
 #[ignore = "loads the built terminal, agent, scratch, and catalog extensions, which the real tier builds"]
-async fn scratch_offers_each_installed_kind_and_keeps_its_scratches_in_the_log() {
+async fn scratches_are_kept_in_the_log_and_nothing_is_offered_before_one_is_dismissed() {
     let dir = tempfile::tempdir().unwrap();
     let builtins = dir.path().join("builtins");
     std::fs::create_dir_all(&builtins).unwrap();
@@ -20,27 +20,11 @@ async fn scratch_offers_each_installed_kind_and_keeps_its_scratches_in_the_log()
         &mut client,
         1,
         SCRATCH,
-        "mozaic:scratch/new-scratch-menu",
+        "mozaic:scratch/recent-scratch-menu",
         json!({}),
     )
     .await;
-    let labels: Vec<&str> = menu["value"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|entry| entry["label"].as_str().unwrap())
-        .collect();
-    assert_eq!(labels, ["Ask Claude", "HTTP / JSON", "Shell"]);
-    let http = &menu["value"][1]["does"];
-    assert_eq!(http["_tag"], "sheet");
-    assert_eq!(
-        (&http["request"], &http["panel"], &http["input"]["_tag"]),
-        (
-            &json!("start-scratch"),
-            &json!("mozaic:terminal"),
-            &json!("command")
-        )
-    );
+    assert_eq!(menu, json!({"_tag": "ok", "value": []}));
 
     let replies = [
         (
@@ -86,12 +70,7 @@ async fn scratch_offers_each_installed_kind_and_keeps_its_scratches_in_the_log()
     let open = answer_where(&mut client, 10, |_| true).await;
     assert_eq!(
         open,
-        json!([{"panel": "terminal:2", "kind": "mozaic:terminal", "cwd": "/tmp", "used": false}])
-    );
-    watch(&mut client, 11, SCRATCH, "mozaic:scratch/recent", json!({})).await;
-    assert_eq!(
-        answer_where(&mut client, 11, |_| true).await,
-        json!([{"kind": "mozaic:terminal/shell", "text": "pwd"}])
+        json!([{"panel": "terminal:2", "kind": "mozaic:terminal", "cwd": "/tmp", "used": false, "text": "", "dismissed": null}])
     );
 }
 
@@ -197,13 +176,7 @@ async fn scratch_loads_without_agent_and_the_catalog_says_it_does_without() {
         json!({}),
     )
     .await;
-    let labels: Vec<&str> = menu["value"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|entry| entry["label"].as_str().unwrap())
-        .collect();
-    assert_eq!(labels, ["HTTP / JSON", "Shell"]);
+    assert_eq!(menu, json!({"_tag": "ok", "value": []}));
     watch(
         &mut client,
         2,

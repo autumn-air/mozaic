@@ -4,8 +4,6 @@ import { placedBefore } from "./sortable.ts"
 
 export const PALETTE = "palette"
 
-export const SCRATCHES = "scratches"
-
 export const WHATS_NEW = "whats-new"
 
 export const WHATS_NEW_TITLE = "What's new"
@@ -32,6 +30,7 @@ const RETIRED = new Set(["claude", "ask", "question", "updates", FINISHED_WHILE_
 
 const MERGED = new Map([
   ["scratch", PALETTE],
+  ["scratches", PALETTE],
   ["workspaces", WORKSPACES],
 ])
 
@@ -54,7 +53,6 @@ export type Rails = { readonly [side in Side]: readonly string[] }
 export const HOMES: ReadonlyMap<string, Side> = new Map([
   [WORKSPACES, "left"],
   [PALETTE, "top"],
-  [SCRATCHES, "top"],
 ])
 
 const sideMap = (pick: (side: Side) => readonly string[]) =>

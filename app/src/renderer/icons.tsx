@@ -73,7 +73,6 @@ const NAMED: Record<string, string> = {
   bell: "M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3zM6.5 14h3",
   bolt: "M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z",
   update: "M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3",
-  scratch: "M2.5 13.5l.8-3.2 7.5-7.5 2.4 2.4-7.5 7.5zM9.5 4.1l2.4 2.4",
   folder: "M2 4.5h4l1.5 1.5H14v6.5H2z",
   sparkle: "M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2",
   sidebar: "M4 2.5h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 2.5v11",

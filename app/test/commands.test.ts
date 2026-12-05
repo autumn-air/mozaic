@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  askingEntries,
   commandKey,
   commandPayload,
   type Entry,
@@ -19,7 +20,7 @@ const entry = (group: string, label: string, detail: string): Entry => ({
 })
 
 const entries = [
-  entry("New scratch", "Shell", "A throwaway shell in the current directory."),
+  entry("Just dismissed", "ls -la", "Shell · 2 min ago"),
   entry("Recent", "lsof -i :4201", "Shell"),
   entry("Workspaces", "Open Finance UI", ""),
   entry("Panels", "finance", "Terminal"),
@@ -27,7 +28,7 @@ const entries = [
 
 describe("the palette", () => {
   it("finds entries by their label or detail, ignoring case", () => {
-    expect(matching(entries, "SHELL").map(({ label }) => label)).toEqual(["Shell", "lsof -i :4201"])
+    expect(matching(entries, "SHELL").map(({ label }) => label)).toEqual(["ls -la", "lsof -i :4201"])
     expect(matching(entries, "terminal").map(({ label }) => label)).toEqual(["finance"])
     expect(matching(entries, "  ")).toBe(entries)
   })
@@ -41,8 +42,33 @@ describe("the palette", () => {
 
   it("gathers a group's entries where it first appears, wherever they come from", () => {
     const gathered = grouped([...entries, entry("Workspaces", "New workspace", "")])
-    expect(gathered.map(({ group }) => group)).toEqual(["New scratch", "Recent", "Workspaces", "Panels"])
+    expect(gathered.map(({ group }) => group)).toEqual(["Just dismissed", "Recent", "Workspaces", "Panels"])
     expect(gathered[2]?.entries.map(({ label }) => label)).toEqual(["Open Finance UI", "New workspace"])
+  })
+})
+
+describe("asking and running", () => {
+  it("end the list with a row to ask your agent and one to run it in a shell, each opening its own sheet", () => {
+    const opened: unknown[] = []
+    const rows = askingEntries("mozaic http :3000", "/work", "~/work", (sheet, keeping) =>
+      opened.push([sheet.request, JSON.parse(sheet.payload), keeping]),
+    )
+    expect(rows.map(({ group, label, detail }) => [group, label, detail])).toEqual([
+      ["Ask or run", "Ask your agent: mozaic http :3000", "~/work"],
+      ["Ask or run", "Run in a shell: mozaic http :3000", "~/work"],
+    ])
+    rows[0]?.run(false)
+    rows[1]?.run(true)
+    expect(opened).toEqual([
+      ["ask", { text: "mozaic http :3000", cwd: "/work" }, false],
+      ["run", { command: "mozaic http :3000", cwd: "/work" }, true],
+    ])
+  })
+
+  it("are never filtered out by what you typed", () => {
+    const [ask] = askingEntries("zzz", "/work", "~/work", () => undefined)
+    expect(ask && matching([ask], "zzz")).toHaveLength(1)
+    expect(grouped([...matching(entries, "zzz"), ...askingEntries("zzz", "/", "/", () => undefined)])).toHaveLength(1)
   })
 })
 
