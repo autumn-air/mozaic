@@ -67,6 +67,7 @@ import { answered, entriesAnswered } from "./requests.ts"
 import { heldWithSheet } from "./scratch.ts"
 import type { ActionRan, AskBox, Copied, PanelNote, Picked } from "./selections.ts"
 import { at, decodeValues } from "./settingRows.ts"
+import { DEFAULT_LAYOUT, FRESH_STATE, type SidebarLayout, type SidebarState } from "./sidebarLayout.ts"
 import type { SidebarWidths } from "./sidebarWidth.ts"
 import { assigned, SWATCHES } from "./swatches.ts"
 import { inFront, NO_TABS } from "./tabs.ts"
@@ -79,6 +80,7 @@ const NOTICED_FEATURES_KEY = "mozaic-noticed-features"
 const HIDDEN_FEATURES_KEY = "mozaic-hidden-features"
 const RECENT_PANEL_KINDS_KEY = "mozaic-recent-panel-kinds"
 const SIDEBAR_WIDTHS_KEY = "mozaic-sidebar-widths"
+const SIDEBAR_STATE_KEY = "mozaic-sidebar-state"
 const SETTINGS_FOLDS_KEY = "mozaic-settings-folds"
 
 const FEATURES_SINCE_KEY = "mozaic-features-since"
@@ -593,6 +595,10 @@ export const workspaceViewAtom = Atom.make(
   (get): LayoutView => (answer(get(canvasSettingsAtom))?.workspaceView === "listView" ? "lst" : "canvas"),
 )
 
+export const sidebarLayoutAtom = Atom.make(
+  (get): SidebarLayout => answer(get(canvasSettingsAtom))?.sidebarLayout ?? DEFAULT_LAYOUT,
+)
+
 export const panelSizeAtom = Atom.make((get) => {
   const tuned = answer(get(canvasSettingsAtom))
   return { w: tuned?.panelWidth ?? PANEL_SIZE.w, h: tuned?.panelHeight ?? PANEL_SIZE.h }
@@ -730,6 +736,29 @@ export const sidebarWidthsAtom = persisted<SidebarWidths>(
   SIDEBAR_WIDTHS_KEY,
   (stored) => (stored === null ? {} : decodeWidths(stored)),
   (widths) => JSON.stringify(widths),
+)
+
+const PaneRecord = Schema.Struct({
+  shown: Schema.NullOr(Schema.String),
+  split: Schema.NullOr(Schema.String),
+  share: Schema.Number,
+  hidden: Schema.Boolean,
+})
+
+const decodeSidebarState = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ left: PaneRecord, right: PaneRecord, folded: Schema.Array(Schema.String) })),
+)
+
+export const sidebarStateAtom = persisted<SidebarState>(
+  SIDEBAR_STATE_KEY,
+  (stored) => {
+    try {
+      return stored === null ? FRESH_STATE : decodeSidebarState(stored)
+    } catch {
+      return FRESH_STATE
+    }
+  },
+  (state) => JSON.stringify(state),
 )
 
 export const settingsFoldsAtom = persisted<readonly string[]>(

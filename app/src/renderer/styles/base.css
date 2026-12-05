@@ -2960,10 +2960,123 @@ button.segment[aria-expanded="true"] {
 }
 
 .app-title {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   margin: 0;
   font-size: 13px;
   font-weight: 600;
+}
+
+.app-fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-fold-mark::before {
+  content: "▾";
+  display: inline-block;
+  width: 10px;
+  color: var(--muted);
+}
+
+.app[data-folded] .app-fold-mark::before {
+  content: "▸";
+}
+
+.sidebar[data-layout="tabs"],
+.sidebar[data-layout="folding"] {
+  overflow: hidden;
+  scroll-snap-type: none;
+}
+
+.sidebar[data-layout="tabs"] {
+  gap: 0;
+  padding-bottom: 0;
+}
+
+.sidebar[data-layout="tabs"] > .tabs {
+  margin: -12px -12px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sidebar-tabs .tab .tab-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sidebar-panes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar[data-layout="tabs"] .app,
+.sidebar[data-layout="folding"] .app {
+  flex: 1 1 0;
+  min-height: 0;
+  scroll-snap-align: none;
+}
+
+.sidebar[data-layout="tabs"] .app {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.sidebar[data-layout="tabs"] .app.docked:last-child {
+  margin-bottom: 0;
+}
+
+.sidebar[data-layout="folding"] .app[data-folded] {
+  flex: none;
+  padding-bottom: 8px;
+}
+
+.sidebar[data-layout="folding"] .app.docked:last-child {
+  margin-bottom: -12px;
+}
+
+.app-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding-bottom: 12px;
+  overflow-y: auto;
+}
+
+.sidebar-divider {
+  flex: none;
+  position: relative;
+  height: 9px;
+  margin: 0 -12px;
+  border-top: 1px solid var(--line);
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.sidebar-divider:hover,
+.sidebar-divider:focus-visible,
+.sidebar-divider[data-dragging] {
+  border-top-color: var(--accent);
+  box-shadow: 0 -1px 0 var(--accent);
+  outline: none;
 }
 
 .app-action {

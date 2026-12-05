@@ -23,6 +23,7 @@ dark-theme = "frappe"
 code-colors = "quiet"
 diff-view = "unified"
 workspace-view = "canvas"
+sidebar-layout = "tabs"
 tile-gap = 10
 main-share = 60
 panel-width = 720
@@ -420,6 +421,12 @@ on = "mozaic:workspace"
 settings = ["panel-width", "panel-height"]
 label = "New panel size"
 doc = "How wide and tall a new panel is on the canvas."
+
+[[setting-group]]
+title = "Sidebars"
+settings = ["sidebar-layout"]
+order = 35
+on = "mozaic:workspace"
 
 [[setting-group]]
 title = "Rails and where apps open"

@@ -49,7 +49,7 @@ import { hereFor, newOfferedPanel, newPanelLabel, openPayload, openWorkspace, us
 import { kindName, panelTitle } from "./panelTypes.tsx"
 import { merged } from "./places.ts"
 import { answered, entriesAnswered, failure, requested, settingsSaved } from "./requests.ts"
-import { useCatalog, useStoredApps } from "./Sidebar.tsx"
+import { useCatalog } from "./Sidebar.tsx"
 import { ASK_AND_RUN } from "./scratch.ts"
 import { tabTitle } from "./settingsPage.ts"
 import { openSheet } from "./sheets.ts"
@@ -67,7 +67,7 @@ const useCurrentWorkspace = () => {
   return opened && "value" in opened ? opened.value : null
 }
 
-const useCommandEntries = (connection: Connection, onToggleApp: (app: string) => void): readonly Entry[] => {
+const useCommandEntries = (connection: Connection, onShowApp: (app: string) => void): readonly Entry[] => {
   const laying = useLaying(connection)
   const registry = useContext(RegistryContext)
   const here = useContext(Here)
@@ -75,7 +75,6 @@ const useCommandEntries = (connection: Connection, onToggleApp: (app: string) =>
   const current = useCurrentWorkspace()
   const abouts = useAtomValue(aboutAtom)
   const catalog = useCatalog()
-  const stored = useStoredApps()
   const front = useAtomValue(frontAtom)
   const themes = useAtomValue(themesAtom)
   const presets = useAtomValue(presetsAtom)
@@ -232,14 +231,13 @@ const useCommandEntries = (connection: Connection, onToggleApp: (app: string) =>
       const detail = item.pressed === undefined ? "" : item.pressed ? "On" : "Off"
       return [{ key: `rail/${key}`, group: "Actions", label: item.title, detail, run: () => item.run(connection) }]
     }
-    const open = stored.includes(key)
     return [
       {
         key: `rail/${key}`,
         group: "Sidebar",
-        label: `${open ? "Hide" : "Show"} ${item.title}`,
+        label: `Show ${item.title}`,
         detail: "",
-        run: () => onToggleApp(key),
+        run: () => onShowApp(key),
       },
     ]
   })
@@ -299,13 +297,13 @@ const useCommandEntries = (connection: Connection, onToggleApp: (app: string) =>
 
 type PaletteProps = {
   readonly connection: Connection
-  readonly onToggleApp: (app: string) => void
+  readonly onShowApp: (app: string) => void
   readonly folder: string
   readonly start?: string
 }
 
-export function CommandPalette({ connection, onToggleApp, folder, start }: PaletteProps) {
-  const all = useCommandEntries(connection, onToggleApp)
+export function CommandPalette({ connection, onShowApp, folder, start }: PaletteProps) {
+  const all = useCommandEntries(connection, onShowApp)
   const setState = useAtomSet(scratchAtom)
   const registry = useContext(RegistryContext)
   const current = useCurrentWorkspace()

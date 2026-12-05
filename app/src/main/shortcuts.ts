@@ -32,6 +32,16 @@ export const WORKSPACES: readonly MenuCommand[] = Array.from({ length: 9 }, (_, 
   keys: `CmdOrCtrl+${at + 1}`,
 }))
 
+export const SIDEBARS: readonly MenuCommand[] = [
+  { command: "toggle-left-sidebar", label: "Hide or Show Left Sidebar", keys: "CmdOrCtrl+B" },
+  { command: "toggle-right-sidebar", label: "Hide or Show Right Sidebar", keys: "Alt+CmdOrCtrl+B" },
+  ...Array.from({ length: 9 }, (_, at) => ({
+    command: `show-rail-${at + 1}`,
+    label: `Rail Button ${at + 1}`,
+    keys: `Alt+CmdOrCtrl+${at + 1}`,
+  })),
+]
+
 export const MOVES: readonly MenuCommand[] = ARROWS.map(([key, way]) => ({
   command: `move-${way}`,
   label: `Move Panel ${key}`,
@@ -46,7 +56,7 @@ export const RESIZING: readonly MenuCommand[] = ARROWS.map(([key, way]) => ({
 
 export const MENU_COMMANDS: readonly { readonly menu: string; readonly commands: readonly MenuCommand[] }[] = [
   { menu: "File", commands: [...NEW, ...CLOSING] },
-  { menu: "Go", commands: [...STEPS, ...WORKSPACES] },
+  { menu: "Go", commands: [...STEPS, ...WORKSPACES, ...SIDEBARS] },
   { menu: "Window", commands: [...MOVES, ...RESIZING] },
 ]
 

@@ -167,6 +167,11 @@ interface settings {
     list-view,
   }
 
+  enum sidebar-layout {
+    tabs,
+    folding,
+    stack,
+  }
 
   enum code-colors {
     quiet,
@@ -217,6 +222,8 @@ interface settings {
     selection: selection,
     /// How a workspace shows its panels until you switch it: on a canvas, or as a list.
     workspace-view: workspace-view,
+    /// How apps open in a sidebar share it: tabs show one app at a time, folding keeps every title and folds apps to it, and stack puts them one under another to scroll through.
+    sidebar-layout: sidebar-layout,
     /// The space between tiled tabs.
     tile-gap: pixels,
     /// How much of the width the main tab takes in Main + stack.

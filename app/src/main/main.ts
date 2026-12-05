@@ -33,6 +33,7 @@ import {
   NEW,
   RESIZING,
   type Shortcuts,
+  SIDEBARS,
   STEPS,
   WORKSPACES,
 } from "./shortcuts.ts"
@@ -205,7 +206,16 @@ const buildMenu = () =>
       },
       { role: "editMenu" },
       { role: "viewMenu" },
-      { label: "Go", submenu: [...items(STEPS), { type: "separator" }, ...items(WORKSPACES)] },
+      {
+        label: "Go",
+        submenu: [
+          ...items(STEPS),
+          { type: "separator" },
+          ...items(WORKSPACES),
+          { type: "separator" },
+          ...items(SIDEBARS),
+        ],
+      },
       {
         role: "windowMenu",
         submenu: [

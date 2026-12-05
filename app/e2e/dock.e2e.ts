@@ -36,7 +36,7 @@ test("Dock: a panel's tab dragged onto a rail lives in that sidebar until it's p
       await page.getByRole("button", { name: "Fit all panels" }).click()
       const name = (await terminal.getAttribute("aria-label")) ?? ""
       await (await focusedPanel(page, terminal)).getByRole("button", { name: `Open ${name} as a tab` }).click()
-      const tab = page.getByRole("tab", { name, exact: true })
+      const tab = page.getByRole("tablist", { name: "Workspace tabs" }).getByRole("tab", { name, exact: true })
       await expect(tab).toBeVisible()
 
       await draggedUntil(page, tab, page.locator('[data-zone="right"]').first(), async () => {

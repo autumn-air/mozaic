@@ -108,6 +108,9 @@ export type PanelsDocked = typeof PanelsDocked.Type
 export const WorkspaceView = Schema.Literals(["canvas", "listView"])
 export type WorkspaceView = typeof WorkspaceView.Type
 
+export const SidebarLayout = Schema.Literals(["tabs", "folding", "stack"])
+export type SidebarLayout = typeof SidebarLayout.Type
+
 export const CodeColors = Schema.Literals(["quiet", "plain", "full"])
 export type CodeColors = typeof CodeColors.Type
 
@@ -138,6 +141,7 @@ export const Settings = Schema.Struct({
   openFiles: OpenFiles,
   selection: Selection,
   workspaceView: WorkspaceView,
+  sidebarLayout: SidebarLayout,
   tileGap: Pixels,
   mainShare: Percent,
   panelWidth: Pixels,

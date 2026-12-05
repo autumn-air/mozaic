@@ -33,9 +33,9 @@ export function Rail({ side, label, children, ...rest }: RailProps) {
   )
 }
 
-type ToggleProps = { label: string; pressed?: boolean; onToggle: () => void; children: ReactNode } & Omit<
+type ToggleProps = { label: string; pressed?: boolean; onToggle: (alt: boolean) => void; children: ReactNode } & Omit<
   ComponentProps<"button">,
-  "className" | "onClick"
+  "className" | "onClick" | "onToggle"
 >
 
 export function RailToggle({ label, pressed, onToggle, children, ...rest }: ToggleProps) {
@@ -47,7 +47,7 @@ export function RailToggle({ label, pressed, onToggle, children, ...rest }: Togg
       title={label}
       aria-pressed={pressed}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={onToggle}
+      onClick={(event) => onToggle(event.altKey)}
       {...rest}
     >
       {children}

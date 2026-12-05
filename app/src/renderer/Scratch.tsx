@@ -68,9 +68,9 @@ const useWindowHooks = (connection: Connection, seat: string) => {
   }, [connection, folderChanged, seat])
 }
 
-type HostProps = { connection: Connection; onToggleApp: (app: string) => void }
+type HostProps = { connection: Connection; onShowApp: (app: string) => void }
 
-export function ScratchHost({ connection, onToggleApp }: HostProps) {
+export function ScratchHost({ connection, onShowApp }: HostProps) {
   const state = useAtomValue(scratchAtom)
   const setState = useAtomSet(scratchAtom)
   const cwd = useHereCwd()
@@ -95,7 +95,7 @@ export function ScratchHost({ connection, onToggleApp }: HostProps) {
 
   if (state === null) return null
   if (state.stage === "picking")
-    return <CommandPalette connection={connection} onToggleApp={onToggleApp} folder={seat} start={state.start} />
+    return <CommandPalette connection={connection} onShowApp={onShowApp} folder={seat} start={state.start} />
   if (state.stage === "note") return <NoteSheet connection={connection} title={state.title} />
   return <SheetView connection={connection} shown={state} />
 }

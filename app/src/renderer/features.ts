@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sidebar-tabs",
+    id: "sidebar-tabs",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Sidebars show one app at a time",
+    how: "Each sidebar has a tab for every app open in it, so you switch instead of scrolling. ⌥-click a tab or rail button to split the sidebar, press the rail button of the app showing to hide it, and use ⌘B or ⌥⌘B to hide the left or right sidebar and ⌥⌘1 to ⌥⌘9 for the rail buttons. Settings has Sidebar layout for folding or the old stack.",
+  },
+  {
     key: "drag-panel-to-dock",
     id: "drag-panel-to-dock",
     date: "2026-12-05",
