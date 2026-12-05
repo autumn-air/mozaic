@@ -19,6 +19,7 @@ Mozaic is a highly extendable agentic development environment for macOS, for tin
 ## Rules for every change
 
 - **Features live in extensions and the window.** The `mozaic` command line (`crates/mozaicd/src/bin/mozaic/`) and the window (`app/`) change freely. Changing the daemon (`crates/mozaicd/src` outside that folder), the host (`crates/mozaic-host/src`), or `wit/reactor.wit` needs an issue first. If a change seems to need one, stop and tell the person you are working with why, the smallest change, and the alternatives, and suggest they open the issue.
+- **Changes are additive.** To make something behave differently, add a setting for the new way and keep today's behavior as the default, so people who want either get one extension with a setting, not two. Don't remove or rename a setting, request, query, fact, or tool that others may use; when a record's shape must change, `mozaic ext bump` it and write upcasters so old facts still read.
 - **Visible design choices are the person's you are working with.** If nothing in the repository settles layout, wording, sizes, interactions, or what shows where, build the most conventional option and list each unsettled choice with 2 to 4 options and your recommendation, to them and in the pull request.
 - **Contributors write no decision entries.** No D numbers, no lines in `docs/decisions/`, no release notes, and no What's new entry; the maintainer adds those at merge.
 - Follow-ups you notice but don't do go in your report or the pull request, not in `docs/backlog.md`.
