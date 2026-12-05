@@ -1058,6 +1058,7 @@ export const RailButton = Schema.Struct({
   key: WitString,
   title: WitString,
   icon: WitString,
+  opens: OptionalField(WitString),
 })
 export type RailButton = typeof RailButton.Type
 
@@ -1067,11 +1068,20 @@ export const RailButtons = Schema.Struct({
 })
 export type RailButtons = typeof RailButtons.Type
 
+export const Openings = Schema.Struct({
+  sidebar: Schema.Array(WitString),
+  dialog: Schema.Array(WitString),
+  panel: Schema.Array(WitString),
+  popover: Schema.Array(WitString),
+})
+export type Openings = typeof Openings.Type
+
 export const Rails = Schema.Struct({
   left: RailButtons,
   top: RailButtons,
   right: RailButtons,
   hidden: Schema.Array(WitString),
+  chosen: OptionalField(Openings),
 })
 export type Rails = typeof Rails.Type
 
@@ -1392,6 +1402,24 @@ export const SettingAlso = Schema.Struct({
   on: WitString,
 })
 export type SettingAlso = typeof SettingAlso.Type
+
+export const SettingGroup = Schema.Struct({
+  title: WitString,
+  settings: Schema.Array(SettingName),
+  on: OptionalField(WitString),
+  order: U32,
+  fold: OptionalField(WitBool),
+})
+export type SettingGroup = typeof SettingGroup.Type
+
+export const SettingRow = Schema.Struct({
+  settings: Schema.Array(SettingName),
+  label: OptionalField(WitString),
+  doc: OptionalField(WitString),
+  when: OptionalField(WitString),
+  under: OptionalField(WitBool),
+})
+export type SettingRow = typeof SettingRow.Type
 
 export const Scope = Schema.Literals(["terminal", "window", "workspace"])
 export type Scope = typeof Scope.Type

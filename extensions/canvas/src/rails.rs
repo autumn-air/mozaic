@@ -1,6 +1,6 @@
 use mozaic_ui::{
-    Block, Does, Entry, Grouping, Item, ListEntry, Listing, RailButton, RailButtons, Rails, Row,
-    SettingChange,
+    Block, Does, Entry, Grouping, Item, ListEntry, Listing, Openings, RailButton, RailButtons,
+    Rails, Row, SettingChange,
 };
 
 const HIDDEN: &str = "hidden-apps";
@@ -53,6 +53,98 @@ impl Side {
             Side::Right => &rails.right,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Opens {
+    Sidebar,
+    Dialog,
+    Panel,
+    Popover,
+}
+
+const PLACES: [Opens; 4] = [Opens::Sidebar, Opens::Dialog, Opens::Panel, Opens::Popover];
+
+impl Opens {
+    fn id(self) -> &'static str {
+        match self {
+            Opens::Sidebar => "sidebar",
+            Opens::Dialog => "dialog",
+            Opens::Panel => "panel",
+            Opens::Popover => "popover",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Opens::Sidebar => "Sidebar",
+            Opens::Dialog => "Dialog",
+            Opens::Panel => "Panel",
+            Opens::Popover => "Popover",
+        }
+    }
+
+    fn setting(self) -> &'static str {
+        match self {
+            Opens::Sidebar => "sidebar-apps",
+            Opens::Dialog => "dialog-apps",
+            Opens::Panel => "panel-apps",
+            Opens::Popover => "popover-apps",
+        }
+    }
+
+    fn listed(self, chosen: &Openings) -> Vec<&str> {
+        let apps = match self {
+            Opens::Sidebar => &chosen.sidebar,
+            Opens::Dialog => &chosen.dialog,
+            Opens::Panel => &chosen.panel,
+            Opens::Popover => &chosen.popover,
+        };
+        apps.iter().map(String::as_str).collect()
+    }
+}
+
+fn opens_in(rails: &Rails, key: &str, to: Opens) -> Vec<SettingChange> {
+    let Some(chosen) = rails.chosen.as_ref() else {
+        return Vec::new();
+    };
+    PLACES
+        .into_iter()
+        .filter_map(|place| {
+            let now = place.listed(chosen);
+            let mut next: Vec<&str> = now.iter().copied().filter(|each| *each != key).collect();
+            if place == to {
+                next = now.clone();
+                if !now.contains(&key) {
+                    next.push(key);
+                }
+            }
+            (next != now).then(|| saved(place.setting(), &next))
+        })
+        .collect()
+}
+
+fn opening(rails: &Rails, button: &RailButton) -> Option<Item> {
+    let now = PLACES
+        .into_iter()
+        .find(|place| Some(place.id()) == button.opens.as_deref())?;
+    Some(Item {
+        text: format!("Opens as {}", now.name().to_lowercase()),
+        detail: Some(format!("Where {} opens", button.title)),
+        tone: None,
+        menu: PLACES
+            .into_iter()
+            .map(|place| {
+                entry(
+                    place.name(),
+                    place == now,
+                    opens_in(rails, &button.key, place),
+                )
+            })
+            .collect(),
+        more: None,
+        placing: None,
+    })
 }
 
 fn saved(setting: &str, keys: &[&str]) -> SettingChange {
@@ -176,14 +268,18 @@ fn row(rails: &Rails, side: Side, button: &RailButton) -> ListEntry {
         menu: Vec::new(),
         workspace: None,
         icon: Some(button.icon.clone()),
-        controls: vec![Item {
+        controls: [Some(Item {
             text: if off { "Hidden" } else { side.name() }.to_owned(),
             detail: Some(format!("Where {} sits", button.title)),
             tone: None,
             menu,
             more: None,
             placing: None,
-        }],
+        })]
+        .into_iter()
+        .chain([opening(rails, button)])
+        .flatten()
+        .collect(),
         badges: Vec::new(),
         edge: None,
         tags: Vec::new(),
@@ -236,6 +332,14 @@ mod tests {
                     key: (*key).to_owned(),
                     title: key.to_uppercase(),
                     icon: "bolt".to_owned(),
+                    opens: Some(
+                        if *key == "inbox" {
+                            "popover"
+                        } else {
+                            "sidebar"
+                        }
+                        .to_owned(),
+                    ),
                 })
                 .collect(),
             away: away.iter().map(|key| (*key).to_owned()).collect(),
@@ -248,6 +352,12 @@ mod tests {
             top: rail(&["palette", "explain", "inbox"], &[]),
             right: rail(&[], &[]),
             hidden: vec!["explain".to_owned()],
+            chosen: Some(Openings {
+                sidebar: vec!["files".to_owned(), "gone".to_owned()],
+                dialog: Vec::new(),
+                panel: vec!["palette".to_owned()],
+                popover: Vec::new(),
+            }),
         }
     }
 
@@ -372,5 +482,67 @@ mod tests {
                 .iter()
                 .any(|(label, current, _)| label == "Hidden" && *current)
         );
+    }
+
+    #[test]
+    fn each_button_shows_where_it_opens_and_choosing_moves_it_between_the_four_lists() {
+        let blocks = editor(&rails());
+        let opening = |title: &str| {
+            blocks
+                .iter()
+                .filter_map(|block| match block {
+                    Block::Listing(listing) => Some(&listing.entries),
+                    _ => None,
+                })
+                .flatten()
+                .find(|entry| entry.row.label == title)
+                .unwrap()
+                .controls[1]
+                .clone()
+        };
+        let files = opening("FILES");
+        assert_eq!(files.text, "Opens as sidebar");
+        let choices: Vec<(&str, bool)> = files
+            .menu
+            .iter()
+            .map(|entry| (entry.label.as_str(), entry.current))
+            .collect();
+        assert_eq!(
+            choices,
+            [
+                ("Sidebar", true),
+                ("Dialog", false),
+                ("Panel", false),
+                ("Popover", false)
+            ]
+        );
+        let saves = |label: &str| -> Value {
+            let entry = files
+                .menu
+                .iter()
+                .find(|entry| entry.label == label)
+                .unwrap();
+            let Does::Setting { value } = &entry.does else {
+                panic!("every entry saves settings")
+            };
+            json!(
+                value
+                    .iter()
+                    .map(|change| json!([
+                        change.key[0],
+                        serde_json::from_str::<Value>(&change.value).unwrap()
+                    ]))
+                    .collect::<Vec<_>>()
+            )
+        };
+        assert_eq!(
+            saves("Panel"),
+            json!([
+                ["sidebar-apps", ["gone"]],
+                ["panel-apps", ["palette", "files"]]
+            ])
+        );
+        assert_eq!(saves("Sidebar"), json!([]));
+        assert_eq!(opening("INBOX").text, "Opens as popover");
     }
 }

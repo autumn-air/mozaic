@@ -114,5 +114,10 @@ title = "Groups on the canvas"
 how = "⌘-drag an empty part of the canvas around panels to group them; a group folds, renames, and recolors."
 
 [[settings-tab]]
-title = "Workspaces"
-order = 60
+title = "Workspaces and layout"
+order = 20
+
+[[setting-group]]
+title = "New workspaces"
+settings = ["starts-with", "suggest-groups"]
+order = 10

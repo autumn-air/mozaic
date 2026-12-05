@@ -29,7 +29,7 @@ import type { Connection } from "./connection.ts"
 import { useReturnsFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { frontOf } from "./here.ts"
-import { CANVAS } from "./kinds.ts"
+import { CANVAS, WORKSPACE } from "./kinds.ts"
 import { useShowPanel } from "./PanelChip.tsx"
 import { applyPreset } from "./Presets.tsx"
 import { Problem } from "./Problem.tsx"
@@ -46,8 +46,8 @@ import { useHere } from "./useHere.ts"
 const DIALOGS: ReadonlyArray<readonly [string, SettingsPlace, string]> = [
   ["all", {}, "Settings…"],
   ["types", { query: "new panel" }, "Panel types…"],
-  ["tiling", { tab: CANVAS }, "Tab layout…"],
-  ["rail", { tab: CANVAS, query: "rail" }, "Rail buttons…"],
+  ["tiling", { tab: WORKSPACE }, "Tab layout…"],
+  ["rail", { tab: WORKSPACE, query: "rail" }, "Rail buttons…"],
 ]
 
 const useCommandEntries = (connection: Connection, onToggleApp: (app: string) => void): readonly Entry[] => {

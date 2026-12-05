@@ -179,21 +179,21 @@ how = "Run mozaic claudes in any terminal: it lists each terminal where Claude i
 id = "restart-carry-on"
 date = "2026-12-03"
 title = "Claude carries on after a restart"
-how = "When agent is rebuilt or reloaded, crashes, or Mozaic restarts while Claude is working, the terminal marks where with an amber line, Claude restarted: agent was reloaded, and says the turn was cut off. After five seconds Mozaic asks Claude to carry on, telling it why, when, and what didn't finish, including any subagents that stopped; Send now goes at once and Cancel leaves Continue on the turn. If Claude's conversation or its adapter can't come back, a red line and a banner offer Continue and Start fresh. It asks instead of carrying on after a second restart, or when Mozaic was closed for more than ten minutes, and prompts you queued wait their turn after it. Settings → Claude → Carry on a cut-off turn turns the automatic part off."
+how = "When agent is rebuilt or reloaded, crashes, or Mozaic restarts while Claude is working, the terminal marks where with an amber line, Claude restarted: agent was reloaded, and says the turn was cut off. After five seconds Mozaic asks Claude to carry on, telling it why, when, and what didn't finish, including any subagents that stopped; Send now goes at once and Cancel leaves Continue on the turn. If Claude's conversation or its adapter can't come back, a red line and a banner offer Continue and Start fresh. It asks instead of carrying on after a second restart, or when Mozaic was closed for more than ten minutes, and prompts you queued wait their turn after it. Settings → Your agent → Carry on a cut-off turn turns the automatic part off."
 settings = "carry on a cut-off turn"
 
 [[feature]]
 id = "opened-panels"
 date = "2026-12-03"
 title = "Panels Claude opens stay out of your way"
-how = "Ask @ to show you a page or a file: it opens beside the terminal in the terminal's group, on a clear spot, and doesn't take over your tab. The turn says syntax.html opened beside this terminal under the call that opened it, and clicking it shows the panel; ask for several and it says 3 web pages opened, with a list, Show all, and Show in canvas. The notice stays until your next prompt. Settings → Claude → Opened notice floats it as a chip above the prompt instead."
+how = "Ask @ to show you a page or a file: it opens beside the terminal in the terminal's group, on a clear spot, and doesn't take over your tab. The turn says syntax.html opened beside this terminal under the call that opened it, and clicking it shows the panel; ask for several and it says 3 web pages opened, with a list, Show all, and Show in canvas. The notice stays until your next prompt. Settings → Your agent → Opened notice floats it as a chip above the prompt instead."
 settings = "opened notice"
 
 [[feature]]
 id = "progress-line"
 date = "2026-12-02"
 title = "Progress you can always see"
-how = "Ask @ for something long: a line stays pinned above the prompt saying Working, Waiting on you, Idle, or Stopped, how long the turn has run, what Claude is doing right now, and how long since it last said anything, however far its output scrolls. After three minutes of nothing it turns amber and says No activity for 3m; Settings → Claude → No activity after changes that, and 0 turns it off. When Claude keeps a to-do list the line says Step 3 of 7: Run the tests, and clicking it shows the whole list. Each terminal also gets a dot on its title bar and tab, a pulsing dot while Claude works, amber while it waits on you, a ring when it's idle, and a red square when it stopped; point at it for the same words."
+how = "Ask @ for something long: a line stays pinned above the prompt saying Working, Waiting on you, Idle, or Stopped, how long the turn has run, what Claude is doing right now, and how long since it last said anything, however far its output scrolls. After three minutes of nothing it turns amber and says No activity for 3m; Settings → Your agent → No activity after changes that, and 0 turns it off. When Claude keeps a to-do list the line says Step 3 of 7: Run the tests, and clicking it shows the whole list. Each terminal also gets a dot on its title bar and tab, a pulsing dot while Claude works, amber while it waits on you, a ring when it's idle, and a red square when it stopped; point at it for the same words."
 
 [[feature]]
 id = "running-chip"
@@ -217,7 +217,7 @@ how = "Ask @ to ask you two questions at once and answer the first: ‹ goes bac
 id = "usage-limits"
 date = "2026-12-02"
 title = "Your Claude usage on the top rail"
-how = "After any reply from @, the Claude usage button on the top rail shows how much of your 5-hour limit is used, amber past 75% and red past 90% or once it's reached; hovering it reads out every limit and when each resets, and clicking it shows when and where Mozaic last heard. Passing 75%, passing 90%, and reaching a limit each put a line in the Inbox and notify you, and a turn the limit stops ends saying which limit and when it resets. Settings → Claude → Usage warnings sets where it warns."
+how = "After any reply from @, the Claude usage button on the top rail shows how much of your 5-hour limit is used, amber past 75% and red past 90% or once it's reached; hovering it reads out every limit and when each resets, and clicking it shows when and where Mozaic last heard. Passing 75%, passing 90%, and reaching a limit each put a line in the Inbox and notify you, and a turn the limit stops ends saying which limit and when it resets. Settings → Your agent → Usage warnings sets where it warns."
 settings = "usage warnings"
 
 [[feature]]
@@ -298,9 +298,61 @@ expand-edits = true
 explain-tools = true
 
 [[settings-tab]]
-title = "Claude"
+title = "Your agent"
+order = 40
+
+[[setting-group]]
+title = "Customize"
+settings = ["tool-calls", "expand-edits", "explain-tools", "tool-files"]
+order = 10
+fold = true
+
+[[setting-group]]
+title = "Provider"
+settings = ["provider"]
+order = 20
+
+[[setting-group]]
+title = "Sessions"
+settings = ["when-shell-moves", "inside-containers", "carry-on-a-cut-off-turn", "carry-on-after"]
 order = 30
 
-[[setting-also]]
-setting = "announce-after"
+[[setting-row]]
+settings = ["carry-on-a-cut-off-turn", "carry-on-after"]
+label = "Carry on after a restart"
+when = "true"
+
+[[setting-group]]
+title = "Mozaic tools"
+settings = ["mozaic-tools", "quiet-reads", "tell-when-commands-finish"]
+order = 40
+
+[[setting-row]]
+settings = ["mozaic-tools", "quiet-reads"]
+under = true
+
+[[setting-group]]
+title = "Notices"
+settings = ["opened-notice", "no-activity-after"]
+order = 50
+
+[[setting-group]]
+title = "Usage warnings"
+settings = ["usage-warnings"]
+order = 55
+
+[[setting-group]]
+title = "Ask about this"
+settings = ["quick-question"]
+order = 60
+
+[[setting-group]]
+title = "Tell me when"
+settings = ["announce-after"]
+order = 11
 on = "mozaic:attention"
+
+[[setting-row]]
+settings = ["announce-after"]
+label = "Your agent's turn takes longer than"
+

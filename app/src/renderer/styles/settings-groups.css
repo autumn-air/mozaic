@@ -1,0 +1,71 @@
+.settings-pane .settings-group {
+  margin-top: 18px;
+}
+
+.settings-pane .settings-group > h4 {
+  margin: 0 0 2px;
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+
+.settings-pane .settings-group > .setting-doc {
+  margin-bottom: 4px;
+}
+
+.settings-pane .settings-fold {
+  margin-top: 18px;
+  border-radius: 8px;
+  background: var(--group);
+}
+
+.settings-pane .settings-fold > summary {
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-pane .settings-fold > summary:hover {
+  color: var(--fg);
+}
+
+.settings-pane .settings-fold[open] > summary {
+  color: var(--fg);
+}
+
+.settings-pane .settings-fold > .settings-section {
+  margin-top: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.settings-pane .settings-fold > .settings-section:last-child {
+  border-radius: 0 0 8px 8px;
+}
+
+.settings-pane .setting.nested {
+  padding-left: 18px;
+}
+
+.settings-pane .setting-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-pane .setting-caption {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.settings-pane .setting-control {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.settings-pane > .preset-row {
+  margin: 8px 0 0;
+}

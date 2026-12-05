@@ -171,5 +171,15 @@ how = "In Extensions, pick one of yours and click Test: Mozaic builds it and run
 app = "mozaic:catalog/extensions"
 
 [[settings-tab]]
-title = "Building extensions"
+title = "Advanced"
 order = 100
+
+[[setting-group]]
+title = "Building extensions"
+settings = ["checkout", "build"]
+order = 10
+
+[[setting-group]]
+title = "Offer it back"
+settings = ["upstream", "core-changes"]
+order = 20

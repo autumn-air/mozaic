@@ -58,6 +58,8 @@ import {
   settingAlsoTablesAtom,
   settingChoicesTablesAtom,
   settingEditorTablesAtom,
+  settingGroupTablesAtom,
+  settingRowTablesAtom,
   settingsDialogAtom,
   settingsTabTablesAtom,
   settingValuesAtom,
@@ -78,7 +80,7 @@ import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
 import { useHeld } from "./held.ts"
 import { NEW_WORKSPACE, TEMPLATE_ASKED, WORKSPACES } from "./hosts.ts"
-import { CANVAS, TERMINAL, WORKSPACE } from "./kinds.ts"
+import { TERMINAL, WORKSPACE } from "./kinds.ts"
 import { useMenuCommands, workspaceNumbered } from "./menu.ts"
 import { steppedBy } from "./mouse.ts"
 import { PanelSheetHost } from "./PanelCard.tsx"
@@ -206,6 +208,8 @@ function Workbench({ connection }: { connection: Connection }) {
   const setSettingEditorTables = useAtomSet(settingEditorTablesAtom)
   const setSettingsTabTables = useAtomSet(settingsTabTablesAtom)
   const setSettingAlsoTables = useAtomSet(settingAlsoTablesAtom)
+  const setSettingGroupTables = useAtomSet(settingGroupTablesAtom)
+  const setSettingRowTables = useAtomSet(settingRowTablesAtom)
   const catalog = useCatalog()
   const stored = useStoredApps()
   const homes = new Map([
@@ -417,6 +421,12 @@ function Workbench({ connection }: { connection: Connection }) {
       Effect.runPromise(connection.listContributions("setting-also")).then(setSettingAlsoTables, (error: unknown) =>
         setProblem(error instanceof Error ? error.message : String(error)),
       )
+      Effect.runPromise(connection.listContributions("setting-group")).then(setSettingGroupTables, (error: unknown) =>
+        setProblem(error instanceof Error ? error.message : String(error)),
+      )
+      Effect.runPromise(connection.listContributions("setting-row")).then(setSettingRowTables, (error: unknown) =>
+        setProblem(error instanceof Error ? error.message : String(error)),
+      )
     }
     offer()
     return connection.listen((message) => {
@@ -446,6 +456,8 @@ function Workbench({ connection }: { connection: Connection }) {
     setSettingEditorTables,
     setSettingsTabTables,
     setSettingAlsoTables,
+    setSettingGroupTables,
+    setSettingRowTables,
   ])
 
   const offeredPanels = useAtomValue(offeredPanelsAtom)
@@ -678,7 +690,7 @@ function AppRail({ connection, side, rail, sorting, catalog, open, onToggle, onP
   const popover = useAtomValue(appPopoverAtom)
   const shown = rail.shown(side)
   const along = side === "top" ? (["Move left", "Move right"] as const) : (["Move up", "Move down"] as const)
-  const arrange: Choice = { label: "Rail buttons…", run: () => setDialog({ tab: CANVAS, query: "rail" }) }
+  const arrange: Choice = { label: "Rail buttons…", run: () => setDialog({ tab: WORKSPACE, query: "rail" }) }
 
   const press = (app: string) => {
     const item = catalog.get(app)

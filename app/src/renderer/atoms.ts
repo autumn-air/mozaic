@@ -76,6 +76,7 @@ const SEEN_FEATURES_KEY = "mozaic-seen-features"
 const NOTICED_FEATURES_KEY = "mozaic-noticed-features"
 const RECENT_PANEL_KINDS_KEY = "mozaic-recent-panel-kinds"
 const SIDEBAR_WIDTHS_KEY = "mozaic-sidebar-widths"
+const SETTINGS_FOLDS_KEY = "mozaic-settings-folds"
 
 const FEATURES_SINCE_KEY = "mozaic-features-since"
 const WELCOMED_KEY = "mozaic-welcomed"
@@ -316,6 +317,10 @@ export const settingEditorTablesAtom = Atom.make<readonly OfferedContribution[]>
 export const settingsTabTablesAtom = Atom.make<readonly OfferedContribution[]>([]).pipe(Atom.keepAlive)
 
 export const settingAlsoTablesAtom = Atom.make<readonly OfferedContribution[]>([]).pipe(Atom.keepAlive)
+
+export const settingGroupTablesAtom = Atom.make<readonly OfferedContribution[]>([]).pipe(Atom.keepAlive)
+
+export const settingRowTablesAtom = Atom.make<readonly OfferedContribution[]>([]).pipe(Atom.keepAlive)
 
 export const presetsAtom = Atom.make((get) => offeredPresets(get(presetTablesAtom)))
 
@@ -716,6 +721,12 @@ export const sidebarWidthsAtom = persisted<SidebarWidths>(
   SIDEBAR_WIDTHS_KEY,
   (stored) => (stored === null ? {} : decodeWidths(stored)),
   (widths) => JSON.stringify(widths),
+)
+
+export const settingsFoldsAtom = persisted<readonly string[]>(
+  SETTINGS_FOLDS_KEY,
+  (stored) => (stored === null ? [] : decodeSeen(stored)),
+  (open) => JSON.stringify(open),
 )
 
 export const seenFeaturesAtom = persisted<readonly string[]>(

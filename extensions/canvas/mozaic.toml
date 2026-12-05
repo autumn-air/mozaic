@@ -38,7 +38,7 @@ ask-box = "floating"
 
 [[setting-editor]]
 request = "rail-editor"
-settings = ["hidden-apps", "left-rail", "top-rail", "right-rail"]
+settings = ["hidden-apps", "left-rail", "top-rail", "right-rail", "dialog-apps", "panel-apps", "sidebar-apps", "popover-apps"]
 rails = true
 
 [[layout]]
@@ -316,7 +316,7 @@ dim-foreground = "#a6adc8"
 id = "syntax-colors"
 date = "2026-12-03"
 title = "Code colored the same everywhere"
-how = "Code in Claude's answers, Markdown previews, sketches, changes, and the editor now shares one set of colors and one reading of the code, so the same code looks the same in each. Functions, parameters, types, macros, and self each have their own color, and every color stays readable on your theme. A block with no language is colored by what it is: a shebang, a terminal session, a diff, or JSON, then the file named just before it, then the turn's language. Settings → Canvas → Code colors still picks how much."
+how = "Code in Claude's answers, Markdown previews, sketches, changes, and the editor now shares one set of colors and one reading of the code, so the same code looks the same in each. Functions, parameters, types, macros, and self each have their own color, and every color stays readable on your theme. A block with no language is colored by what it is: a shebang, a terminal session, a diff, or JSON, then the file named just before it, then the turn's language. Settings → Appearance → Code colors still picks how much."
 settings = "code colors"
 
 [[feature]]
@@ -329,7 +329,7 @@ how = "Press ⌘P and type Themes: pick Frappé, Latte, Macchiato, Mocha, or Fol
 id = "themes"
 date = "2026-11-12"
 title = "Themes"
-how = "In Settings → Canvas → Theme, pick Latte for light, or System to follow macOS."
+how = "In Settings → Appearance → Theme, pick Latte for light, or System to follow macOS."
 settings = "theme"
 
 [[feature]]
@@ -348,13 +348,13 @@ how = "Open a panel as a tab from its ⋮ menu, then pick Side by side or 2 × 2
 id = "app-opens"
 date = "2026-11-16"
 title = "Apps open where they fit"
-how = "Extensions opens as a panel on the canvas, and Settings as a dialog. Right-click any app's rail button and pick Open in a sidebar, Open as a dialog, or Open as a panel; Settings → Canvas keeps your choices."
+how = "Extensions opens as a panel on the canvas, and Settings as a dialog. Right-click any app's rail button and pick Open in a sidebar, Open as a dialog, or Open as a panel; Settings → Workspaces and layout keeps your choices."
 
 [[feature]]
 id = "code-colors"
 date = "2026-11-12"
 title = "Quieter code in answers"
-how = "Inline code is plain, and only code blocks that name their language or show it, such as a shebang, a prompt, or a nearby file name, are colored. Settings → Canvas → Code colors changes it, for every extension's prose."
+how = "Inline code is plain, and only code blocks that name their language or show it, such as a shebang, a prompt, or a nearby file name, are colored. Settings → Appearance → Code colors changes it, for every extension's prose."
 settings = "code colors"
 
 [[preset]]
@@ -378,5 +378,55 @@ diff-view = "split"
 selection = { bar = true }
 
 [[settings-tab]]
-title = "Appearance and layout"
+title = "Appearance"
 order = 10
+
+[[setting-group]]
+title = "Theme"
+settings = ["theme", "light-theme", "dark-theme"]
+order = 10
+
+[[setting-row]]
+settings = ["theme", "light-theme", "dark-theme"]
+doc = "The colors: one theme, or follow macOS with a theme for light and one for dark."
+when = "system"
+
+[[setting-group]]
+title = "Code and changes"
+settings = ["code-colors", "diff-view"]
+order = 20
+
+[[setting-group]]
+title = "Selection"
+settings = ["selection"]
+order = 30
+
+[[setting-group]]
+title = "Canvas"
+settings = ["workspace-view", "panel-width", "panel-height"]
+order = 20
+on = "mozaic:workspace"
+
+[[setting-row]]
+settings = ["panel-width", "panel-height"]
+label = "New panel size"
+doc = "How wide and tall a new panel is on the canvas."
+
+[[setting-group]]
+title = "Rails and where apps open"
+settings = ["hidden-apps", "left-rail", "top-rail", "right-rail", "dialog-apps", "panel-apps", "sidebar-apps", "popover-apps"]
+order = 40
+on = "mozaic:workspace"
+
+[[setting-group]]
+title = "More"
+settings = ["tile-gap", "main-share"]
+order = 90
+on = "mozaic:workspace"
+fold = true
+
+[[setting-group]]
+title = "Opening files"
+settings = ["open-files"]
+order = 21
+on = "mozaic:file"

@@ -142,5 +142,36 @@ line-numbers = true
 close-brackets = true
 
 [[settings-tab]]
-title = "Files and notes"
-order = 50
+title = "Files and sketches"
+order = 60
+
+[[setting-group]]
+title = "Customize"
+settings = ["wrap-lines", "line-numbers", "close-brackets"]
+order = 10
+fold = true
+
+[[setting-group]]
+title = "Opening files"
+settings = ["opens-as"]
+order = 20
+
+[[setting-group]]
+title = "Files sidebar"
+settings = ["preview", "show-hidden", "left-out"]
+order = 30
+
+[[setting-group]]
+title = "Notes"
+settings = ["notes"]
+order = 40
+
+[[setting-group]]
+title = "Opening a panel"
+settings = ["new-panel"]
+order = 31
+on = "mozaic:workspace"
+
+[[setting-row]]
+settings = ["new-panel"]
+label = "Opening a file"

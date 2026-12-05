@@ -31,8 +31,20 @@ show-chip = true
 id = "docker-projects"
 date = "2026-11-13"
 title = "Run a project in Docker"
-how = "Click This Mac under a terminal's input and pick Docker: the project gets its own container with its folder at the same path, and every terminal you open there joins it. Rebuild container starts it fresh. Settings → Containers sets the image and ports."
+how = "Click This Mac under a terminal's input and pick Docker: the project gets its own container with its folder at the same path, and every terminal you open there joins it. Rebuild container starts it fresh. Settings → Terminal → Containers sets the image and ports."
 
 [[settings-tab]]
+title = "Terminal"
+order = 31
+
+[[setting-group]]
+title = "Prompt line"
+settings = ["show-chip"]
+order = 31
+on = "mozaic:terminal"
+
+[[setting-group]]
 title = "Containers"
-order = 70
+settings = ["folders", "image", "ports"]
+order = 50
+on = "mozaic:terminal"

@@ -70,5 +70,11 @@ title = "HTTP / JSON scratch"
 how = "Press ⌘P, pick HTTP / JSON, and type GET :3000/api/health (or POST with JSON after the URL): the status and the JSON, indented and colored, show in the scratch. You can also run mozaic http in any terminal."
 
 [[settings-tab]]
-title = "Scratch"
-order = 90
+title = "Terminal"
+order = 32
+
+[[setting-group]]
+title = "Shell scratch"
+settings = ["warm-spare"]
+order = 60
+on = "mozaic:terminal"

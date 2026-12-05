@@ -18,6 +18,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "settings-nine-tabs",
+    id: "settings-nine-tabs",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "Settings in nine tabs",
+    how: "Settings now has Appearance, Workspaces and layout, Terminal, Your agent, Notifications, Files and sketches, Web pages, Advanced, and Shortcuts. Each presets row comes first on its tab with the settings it sets under Customize, Theme is one row, and where each app opens sits beside its rail button in Workspaces and layout.",
+    settings: "theme",
+  },
+  {
     key: "sidebar-width",
     id: "sidebar-width",
     date: "2026-12-04",

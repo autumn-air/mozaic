@@ -1431,6 +1431,8 @@ interface rail-action {
     key: string,
     title: string,
     icon: string,
+    /// Where it opens now: `sidebar`, `dialog`, `panel`, or `popover`.
+    opens: option<string>,
   }
 
   /// One of the window's rails.
@@ -1441,6 +1443,14 @@ interface rail-action {
     away: list<string>,
   }
 
+  /// What canvas's settings say about where apps open: the apps each one lists, which open there wherever their extension would put them.
+  record openings {
+    sidebar: list<string>,
+    dialog: list<string>,
+    panel: list<string>,
+    popover: list<string>,
+  }
+
   /// The window's rails as they are now, read from canvas's rail settings with older names taken as today's.
   record rails {
     left: rail-buttons,
@@ -1448,6 +1458,8 @@ interface rail-action {
     right: rail-buttons,
     /// The keys hidden from every rail.
     hidden: list<string>,
+    /// Where apps open, as canvas's settings list them.
+    chosen: option<openings>,
   }
 }
 
@@ -1954,6 +1966,32 @@ interface settings-page {
     /// The extension whose tab shows it too, such as `mozaic:attention`.
     on: string,
   }
+
+  /// `[[setting-group]]`: some of the extension's settings drawn together under a title on a tab, in the order listed, whichever extension's tab it is. Groups of one title on a tab are one group, so extensions can share one. A setting no group lists stays under its extension's own heading.
+  record setting-group {
+    title: string,
+    settings: list<setting-name>,
+    /// The extension whose tab shows the group, such as `mozaic:workspace`, instead of this one's; its settings then show only there.
+    on: option<string>,
+    /// Lower sorts first on the tab.
+    order: u32,
+    /// Draws the title as a fold that starts closed, such as Customize or More, and stays as you left it.
+    fold: option<bool>,
+  }
+
+  /// `[[setting-row]]`: how the extension's settings are drawn as one row in their group, without changing what each one is or how it's saved.
+  record setting-row {
+    /// The first leads the row and the rest follow it, beside it or under it.
+    settings: list<setting-name>,
+    /// What the row is called in place of the first setting's name.
+    label: option<string>,
+    /// What the row says in place of the first setting's description.
+    doc: option<string>,
+    /// Shows the rest only while the first is this value: `true` or `false` for a switch, an option's name for a choice.
+    when: option<string>,
+    /// Draws the rest as indented rows under the first instead of beside it.
+    under: option<bool>,
+  }
 }
 
 /// The places an extension offers in its part of Mozaic, and the items extensions put in them (`[[place]]` and `[[item]]` in `mozaic.toml`).
@@ -2026,7 +2064,7 @@ interface tables {
   use places.{place, placed-item as item};
   use command.{command};
   use rail-action.{rail-action};
-  use settings-page.{setting-choices, setting-editor, settings-tab, setting-also};
+  use settings-page.{setting-choices, setting-editor, settings-tab, setting-also, setting-group, setting-row};
   use panel.{panel};
   use input-mode.{input-mode};
   use launcher.{launcher};

@@ -74,4 +74,9 @@ bounce-dock = true
 
 [[settings-tab]]
 title = "Notifications"
-order = 40
+order = 50
+
+[[setting-group]]
+title = "On your Mac"
+settings = ["notify", "bounce-dock"]
+order = 20

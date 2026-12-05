@@ -49,8 +49,13 @@ when = "folder-changed"
 request = "look"
 
 [[settings-tab]]
-title = "Sketches"
-order = 95
+title = "Files and sketches"
+order = 61
+
+[[setting-group]]
+title = "Sketch storage"
+settings = ["project-folder", "recent-days"]
+order = 50
 
 [[panel]]
 title = "Sketch"

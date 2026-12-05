@@ -210,12 +210,50 @@ how = "Run sleep 30 in a terminal: it shows at the end of the stream with how lo
 
 [[settings-tab]]
 title = "Terminal"
+order = 30
+
+[[setting-group]]
+title = "Customize"
+settings = ["density", "spacing", "keep-open", "chapters"]
+order = 10
+fold = true
+
+[[setting-group]]
+title = "Text and keys"
+settings = ["font", "font-size", "cursor", "option-as-meta"]
 order = 20
 
-[[setting-also]]
-setting = "announce-after"
+[[setting-group]]
+title = "Prompt line"
+settings = ["show-ports"]
+order = 30
+
+[[setting-group]]
+title = "New terminals"
+settings = ["new-terminal-folder"]
+order = 40
+
+[[setting-group]]
+title = "Opening a panel"
+settings = ["new-panel"]
+order = 30
+on = "mozaic:workspace"
+
+[[setting-row]]
+settings = ["new-panel"]
+label = "Adding a terminal"
+
+[[setting-group]]
+title = "Tell me when"
+settings = ["announce-after", "announce-interrupted", "quiet-commands"]
+order = 10
 on = "mozaic:attention"
 
-[[setting-also]]
-setting = "announce-interrupted"
-on = "mozaic:attention"
+[[setting-row]]
+settings = ["announce-after"]
+label = "A command takes longer than"
+
+[[setting-row]]
+settings = ["announce-interrupted"]
+label = "Also when I stop a long command"
+

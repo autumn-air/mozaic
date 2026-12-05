@@ -40,7 +40,7 @@ import { usePanelChoices } from "./described.ts"
 import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
-import { APP, CANVAS, TERMINAL } from "./kinds.ts"
+import { APP, TERMINAL, WORKSPACE } from "./kinds.ts"
 import { ListView } from "./ListView.tsx"
 import { MenuBox } from "./MenuBox.tsx"
 import { useCloses, useMenuCommands } from "./menu.ts"
@@ -572,7 +572,7 @@ function TilingMenu({ tabs, onChange }: TilingMenuProps) {
             className="option-choice"
             onClick={() => {
               setOpen(false)
-              setDialog({ tab: CANVAS })
+              setDialog({ tab: WORKSPACE })
             }}
           >
             <span className="option-name">Tab layout…</span>

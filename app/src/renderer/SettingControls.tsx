@@ -1,0 +1,350 @@
+import { useAtomValue } from "@effect/atom-react"
+import { Cause, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { type ReactNode, useEffect, useState } from "react"
+import { ChoiceOption, Content, type SettingChoices, type SettingEditor, type Theme } from "../generated/mozaic_ui.ts"
+import { answerOf } from "./atoms.ts"
+import { chooseFile } from "./bridge.ts"
+import { segmented } from "./buttons.ts"
+import type { Connection } from "./connection.ts"
+import { Dropdown, type DropdownChoice } from "./Dropdown.tsx"
+import { useHeld } from "./held.ts"
+import { KitBlocks } from "./KitBlocks.tsx"
+import { CANVAS } from "./kinds.ts"
+import { Problem } from "./Problem.tsx"
+import { failure } from "./requests.ts"
+import { SegmentedChoice } from "./SegmentedChoice.tsx"
+import { isDuration, type SettingRow, type Shape, shownText, spoken, typed, unset } from "./settingRows.ts"
+import { choicesFor, type Line, themeChoicesFor } from "./settingsPage.ts"
+
+export type Save = (row: SettingRow, value: unknown) => void
+
+const SUFFIXES: Record<string, string> = { percent: "%", pixels: "px" }
+
+const PICKS: Record<string, "file" | "folder"> = { "file-path": "file", "folder-path": "folder" }
+
+const decodeChoices = Schema.decodeUnknownSync(Schema.Array(ChoiceOption))
+
+const decodeBlocks = Schema.decodeUnknownSync(Content)
+
+const inner = (shape: Shape) => (shape.kind === "optional" ? shape.of : shape)
+
+export type DrawnProps = { connection: Connection; pkg: string; editor: SettingEditor; payload: string; asOf: string }
+
+export function DrawnSettings({ connection, pkg, editor, payload, asOf }: DrawnProps) {
+  const result = useAtomValue(answerOf(pkg, `${pkg}/${editor.request}`, payload, asOf))
+  const reply = useHeld(result)
+  return (
+    <>
+      {AsyncResult.isFailure(result) && <Problem text={Cause.pretty(result.cause)} />}
+      {reply !== undefined && (
+        <KitBlocks
+          connection={connection}
+          stream={pkg}
+          pkg={pkg}
+          blocks={decodeBlocks(reply)}
+          className="settings-drawn"
+        />
+      )}
+    </>
+  )
+}
+
+type AskedProps = { asked: SettingChoices; row: SettingRow; onSave: Save }
+
+export function AskedChoices({ asked, row, onSave }: AskedProps) {
+  const result = useAtomValue(answerOf(row.pkg, `${row.pkg}/${asked.request}`, "{}"))
+  if (AsyncResult.isFailure(result)) return <Problem text={Cause.pretty(result.cause)} inline />
+  if (!AsyncResult.isSuccess(result)) return <span className="hint">Loading…</span>
+  const choices = new Map(decodeChoices(result.value).map(({ value, label }) => [value, label]))
+  if (choices.size === 0 && (unset(row.value) || row.value === "")) {
+    return <span className="hint">{asked.empty ?? "None yet"}</span>
+  }
+  if (row.shape.kind === "list") return <ManyOf row={row} choices={choices} onSave={onSave} />
+  const listed = [...choices].map(([value, name]) => ({ value, name, description: null, group: null }))
+  return <OneOf row={row} choices={listed} onSave={onSave} />
+}
+
+type OneOfProps = { row: SettingRow; choices: readonly DropdownChoice[]; onSave: Save }
+
+export function OneOf({ row, choices, onSave }: OneOfProps) {
+  const current = String(row.value ?? "")
+  if (segmented(choices.length, undefined))
+    return (
+      <SegmentedChoice label={row.label} options={choices} current={current} onChoose={(value) => onSave(row, value)} />
+    )
+  return (
+    <Dropdown
+      label={row.label}
+      current={current}
+      choices={choices}
+      className="btn sm"
+      onChoose={(value) => onSave(row, value)}
+    >
+      {choices.find(({ value }) => value === current)?.name ?? current}
+    </Dropdown>
+  )
+}
+
+type LineProps = {
+  row: SettingRow
+  control?: ReactNode
+  also?: readonly SettingRow[]
+  nested?: boolean
+  onSave: Save
+}
+
+export function SettingLine({ row, control, also = [], nested = false, onSave }: LineProps) {
+  const changed = [row, ...also].filter((each) => each.changed)
+  return (
+    <div className={nested ? "setting nested" : "setting"}>
+      <div className="setting-text">
+        <span className="setting-label">
+          {changed.length > 0 && <span className="dot warn" title="Changed from the default" aria-hidden="true" />}
+          {row.label}
+        </span>
+        {row.doc && <span className="setting-doc">{row.doc}</span>}
+      </div>
+      <div className="setting-control">
+        {control ?? <Control row={row} onSave={onSave} />}
+        {changed.length > 0 && (
+          <button
+            type="button"
+            className="btn sm ghost"
+            aria-label={`Reset ${row.label} to its default`}
+            onClick={() => {
+              for (const each of changed) onSave(each, null)
+            }}
+          >
+            Reset
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+type RowControlProps = {
+  row: SettingRow
+  choices: readonly SettingChoices[]
+  themes: readonly Theme[]
+  onSave: Save
+}
+
+export function RowControl({ row, choices, themes, onSave }: RowControlProps) {
+  const asked = choicesFor(choices, row.key)
+  if (asked) return <AskedChoices asked={asked} row={row} onSave={onSave} />
+  const themed = row.pkg === CANVAS ? themeChoicesFor(themes, row.key) : undefined
+  return themed ? <OneOf row={row} choices={themed} onSave={onSave} /> : <Control row={row} onSave={onSave} />
+}
+
+type ArrangedProps = {
+  line: Line
+  choices: readonly SettingChoices[]
+  themes: readonly Theme[]
+  onSave: Save
+}
+
+export function ArrangedLine({ line, choices, themes, onSave }: ArrangedProps) {
+  const { lead, rest, captions, when, under } = line
+  const showing = when === null || String(lead.value) === when
+  const control = (row: SettingRow) => <RowControl row={row} choices={choices} themes={themes} onSave={onSave} />
+  const caption = (text: string | undefined) => text && <span className="setting-caption">{text}</span>
+  if (under) {
+    return (
+      <>
+        <SettingLine row={lead} control={control(lead)} onSave={onSave} />
+        {showing &&
+          rest.map((row) => (
+            <SettingLine key={row.key.join(".")} row={row} control={control(row)} nested onSave={onSave} />
+          ))}
+      </>
+    )
+  }
+  const shown = showing ? rest : []
+  return (
+    <SettingLine
+      row={lead}
+      also={shown}
+      control={
+        <>
+          <span className="setting-part">
+            {caption(captions[0])}
+            {control(lead)}
+          </span>
+          {shown.map((row, index) => (
+            <span key={row.key.join(".")} className="setting-part">
+              {caption(captions[index + 1])}
+              {control(row)}
+            </span>
+          ))}
+        </>
+      }
+      onSave={onSave}
+    />
+  )
+}
+
+export function Control({ row, onSave }: { row: SettingRow; onSave: Save }) {
+  const { shape } = row
+  const kind = inner(shape).kind
+  if (shape.kind === "switch") {
+    const on = row.value === true
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={row.label}
+        className="toggle"
+        onClick={() => onSave(row, !on)}
+      >
+        <span className="knob" aria-hidden="true" />
+      </button>
+    )
+  }
+  if (shape.kind === "choice") {
+    const choices = shape.options.map(({ value, name }) => ({
+      value,
+      name: spoken(name),
+      description: null,
+      group: null,
+    }))
+    return <OneOf row={row} choices={choices} onSave={onSave} />
+  }
+  if (kind === "text" || kind === "number") return <Typed row={row} onSave={onSave} />
+  if (shape.kind === "list" && shape.of.kind === "choice") {
+    const choices = new Map(shape.of.options.map(({ value, name }) => [value, spoken(name)]))
+    return <ManyOf row={row} choices={choices} onSave={onSave} />
+  }
+  if (shape.kind === "list" && shape.of.kind === "text") return <ListEditor row={row} onSave={onSave} />
+  return unset(row.value) ? (
+    <span className="hint">None set</span>
+  ) : (
+    <code className="setting-raw" title="Edit this one in settings.toml">
+      {JSON.stringify(row.value)}
+    </code>
+  )
+}
+
+function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
+  const shown = shownText(row.value, row.unit)
+  const [text, setText] = useState(shown)
+  const [problem, setProblem] = useState<string>()
+  const pick = row.unit === null ? undefined : PICKS[row.unit]
+  const suffix = row.unit === null ? undefined : SUFFIXES[row.unit]
+
+  useEffect(() => setText(shown), [shown])
+
+  const commit = (next: string) => {
+    if (next === shown) return
+    try {
+      onSave(row, typed(row.shape, next, row.unit))
+      setProblem(undefined)
+    } catch (error) {
+      setProblem(failure(error))
+    }
+  }
+
+  const choose = () => {
+    if (!pick) return
+    chooseFile(pick).then((path) => {
+      if (path === null) return
+      setText(path)
+      commit(path)
+    })
+  }
+
+  return (
+    <>
+      {problem && <Problem text={problem} inline />}
+      <span className="setting-typed">
+        <input
+          className={
+            pick ? "setting-field wide" : isDuration(row.unit) || suffix ? "setting-field short" : "setting-field"
+          }
+          aria-label={row.label}
+          value={text}
+          placeholder={isDuration(row.unit) ? "10s, 2m, 1h 30m" : undefined}
+          onChange={(event) => setText(event.currentTarget.value)}
+          onBlur={() => commit(text)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit(text)
+          }}
+        />
+        {suffix && <span className="setting-suffix">{suffix}</span>}
+      </span>
+      {pick && (
+        <button type="button" className="btn sm" onClick={choose}>
+          Choose…
+        </button>
+      )}
+    </>
+  )
+}
+
+type ManyProps = { row: SettingRow; choices: ReadonlyMap<string, string>; onSave: Save }
+
+function ManyOf({ row, choices, onSave }: ManyProps) {
+  const picked = Array.isArray(row.value) ? row.value.map(String) : []
+  const all = new Map([...choices, ...picked.filter((id) => !choices.has(id)).map((id) => [id, id] as const)])
+  const names = picked.map((id) => all.get(id) ?? id)
+  const toggle = (value: string) =>
+    onSave(row, picked.includes(value) ? picked.filter((id) => id !== value) : [...picked, value])
+  return (
+    <Dropdown
+      label={row.label}
+      current={picked}
+      choices={[...all].map(([value, name]) => ({ value, name, description: null, group: null }))}
+      className="btn sm setting-many"
+      onChoose={toggle}
+    >
+      <span className="setting-many-names">{names.length === 0 ? "None" : names.join(", ")}</span>
+    </Dropdown>
+  )
+}
+
+function ListEditor({ row, onSave }: { row: SettingRow; onSave: Save }) {
+  const items = Array.isArray(row.value) ? row.value.map(String) : []
+  const [adding, setAdding] = useState("")
+
+  const add = () => {
+    const item = adding.trim()
+    if (item === "" || items.includes(item)) return
+    onSave(row, [...items, item])
+    setAdding("")
+  }
+
+  return (
+    <span className="setting-list">
+      {items.map((item) => (
+        <span key={item} className="setting-item">
+          <code className="setting-item-name">{item}</code>
+          <button
+            type="button"
+            className="setting-remove"
+            aria-label={`Remove ${item} from ${row.label}`}
+            onClick={() =>
+              onSave(
+                row,
+                items.filter((each) => each !== item),
+              )
+            }
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        className="setting-field short"
+        aria-label={`Add to ${row.label}`}
+        placeholder="Add…"
+        value={adding}
+        onChange={(event) => setAdding(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") add()
+        }}
+      />
+    </span>
+  )
+}
