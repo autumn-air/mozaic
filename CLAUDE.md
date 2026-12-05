@@ -43,7 +43,7 @@ When you are finished, run `scripts/worktree done <slug>`. It removes that slug'
 
 ## Long commands
 
-Run builds and tests with stdin closed and a time limit, since a build once hung for an hour on open input: `perl -e 'alarm 2400; exec @ARGV' scripts/build-wasm < /dev/null`. Stop waiting when the command exits or fails.
+Run every heavy command through `scripts/heavy`: cargo builds, tests, and runs, `scripts/build-wasm`, `scripts/loop`, `scripts/test-changed`, `mozaic build`, and `scripts/window`, as in `scripts/heavy scripts/build-wasm`. It closes stdin (a build once hung for an hour on open input), stops the command after 40 minutes, caps it at three jobs (`MOZAIC_BUILD_JOBS`, `CARGO_BUILD_JOBS`, `NEXTEST_TEST_THREADS`), and lets at most two heavy commands run at once across every agent on the machine, waiting while both slots are busy, so builds stay quiet. Light commands take no slot: commits, `bun run check`, `bun run typecheck`, vitest, and `bun scripts/docs-lists.ts`. Keep working while you wait, and stop waiting when the command exits or fails.
 
 ## Inner loop
 
@@ -110,6 +110,8 @@ Only when working for Autumn in her checkout (`~/source/mozaic`) and its worktre
 Mozaic runs from `~/source/mozaic` and loads extensions from its `target/extensions`. Building or testing there reloads every extension and restarts every Claude, so never run `scripts/build-wasm`, `mozaic test`, `scripts/test-rust`, or cargo builds in that checkout.
 
 Merges into `main` deploy themselves: a watcher running `scripts/deploy --watch` builds what changed in that checkout and puts it in place, holding agent and a changed daemon until `mozaic claudes` says nothing would be cut off. Don't run `scripts/deploy` yourself or build there to "finish" a merge.
+
+When Autumn asks for a push, push from a worktree that has `main`, never from `~/source/mozaic`: the pre-push hook runs the full suite in the checkout the push comes from. Export that worktree's `MOZAIC_BUILT`, `CARGO_TARGET_DIR`, and `MOZAIC_SDK` (and the three-job caps) first, as `git -C /tmp/mozaic-wt-<slug> push origin main`, and let the hook run; never skip it.
 
 ### Commits and docs
 
