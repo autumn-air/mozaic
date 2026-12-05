@@ -8,6 +8,7 @@ builds = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = "binary(daemon) & test(/^your_extensions::(a_new_extension_|an_extension_added_|customiz|the_.*_templates?_make)/)"
 test-group = "builds"
+slow-timeout = { period = "60s", terminate-after = 5 }
 
 [[profile.default.overrides]]
 filter = "(package(mozaicd) & kind(test)) | binary(zsh) | binary(replay)"

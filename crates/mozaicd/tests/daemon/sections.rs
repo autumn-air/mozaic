@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{Client, Daemon, answer_where, built, copy_dir, watch};
-use mozaic_window::{AppOpens, OfferedSection, Request, ToDaemon, ToWindow};
+use mozaic_window::{AppOpens, OfferedSection, Rail, Request, ToDaemon, ToWindow};
 use serde_json::{Value, json};
 
 #[tokio::test]
@@ -35,10 +35,10 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
             icon: "puzzle".into(),
             query: "mozaic:catalog/section".into(),
             strm: "mozaic:catalog".into(),
-            opens: AppOpens::Panel,
+            opens: AppOpens::Sidebar,
             badge: None,
             status: None,
-            rail: None,
+            rail: Some(Rail::Right),
             here: true,
         },]
     );
@@ -109,7 +109,17 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
         .find(|block| block["_tag"] == "header")
         .unwrap();
     assert_eq!(header["title"], "devtools");
-    assert_eq!(header["subtitle"], "Core · 0.4.0, shipped with Mozaic");
+    let wit =
+        std::fs::read_to_string(built("extensions").join("devtools/wit/devtools.wit")).unwrap();
+    let version = wit
+        .lines()
+        .find_map(|line| line.strip_prefix("package mozaic:devtools@"))
+        .unwrap()
+        .trim_end_matches(';');
+    assert_eq!(
+        header["subtitle"],
+        format!("Core · {version}, shipped with Mozaic")
+    );
     let page = labels(&page);
     for expected in [
         "New extension",

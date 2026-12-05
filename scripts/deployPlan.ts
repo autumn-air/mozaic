@@ -173,3 +173,6 @@ export const waitUntilQuiet = async (waiting: Waiting): Promise<Outcome> => {
     await waiting.sleep(ASK_MS)
   }
 }
+
+export const stillShipped = (staged: readonly string[], hasSource: (name: string) => boolean) =>
+  staged.filter(hasSource)

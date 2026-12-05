@@ -36,6 +36,7 @@ import {
   type Steps,
   splitByRestart,
   stepsFor,
+  stillShipped,
   waitUntilQuiet,
 } from "./deployPlan.ts"
 
@@ -207,7 +208,10 @@ const installTree = (stage: string, out: string) => {
 
 const stagedNames = () =>
   existsSync(stagedExtensions)
-    ? readdirSync(stagedExtensions).filter((name) => existsSync(path.join(stagedExtensions, name, "mozaic.toml")))
+    ? stillShipped(
+        readdirSync(stagedExtensions).filter((name) => existsSync(path.join(stagedExtensions, name, "mozaic.toml"))),
+        (name) => existsSync(path.join(root, "extensions", name, "mozaic.toml")),
+      )
     : []
 
 const changedExtensions = () =>

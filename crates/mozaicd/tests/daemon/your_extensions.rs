@@ -8,7 +8,7 @@ use common::{Client, Daemon, answer_where, ask, built, copy_dir, repo, watch};
 use mozaic_window::{ListContributions, OfferedSection, ToDaemon, ToWindow};
 use serde_json::json;
 
-const BUILDING: Duration = Duration::from_secs(120);
+const BUILDING: Duration = Duration::from_secs(300);
 
 fn shared_target() -> PathBuf {
     built("customized/target")

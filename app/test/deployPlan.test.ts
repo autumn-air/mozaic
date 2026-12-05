@@ -9,6 +9,7 @@ import {
   readyToDeploy,
   splitByRestart,
   stepsFor,
+  stillShipped,
   type Waiting,
   waitUntilQuiet,
 } from "../../scripts/deployPlan.ts"
@@ -319,5 +320,15 @@ interface reacts {
 
   it("reads the same signature however the interfaces are spaced", () => {
     expect(reactorSignature(wit)).toBe(reactorSignature(wit.replace(/\n {2}/g, "\n      ")))
+  })
+})
+
+describe("which staged extensions still ship", () => {
+  it("leaves out one whose source folder is gone, so a removed extension isn't installed again", () => {
+    const sources = new Set(["agent", "ask-and-run"])
+    expect(stillShipped(["agent", "scratch", "ask-and-run"], (name) => sources.has(name))).toEqual([
+      "agent",
+      "ask-and-run",
+    ])
   })
 })
