@@ -419,8 +419,8 @@ fn offerable(root: &Path) -> PathBuf {
         "id = \"dev.mozaic.git\"\n",
     );
     written(
-        &seed.join("extensions/scratch/mozaic.toml"),
-        "id = \"dev.mozaic.scratch\"\n",
+        &seed.join("extensions/ask-and-run/mozaic.toml"),
+        "id = \"dev.mozaic.ask-and-run\"\n",
     );
     git(&seed, &["init", "--quiet", "--initial-branch", "main"]);
     committed(&seed, "Mozaic");
@@ -429,7 +429,7 @@ fn offerable(root: &Path) -> PathBuf {
         root,
         &["clone", "--quiet", "--bare", "seed", "upstream.git"],
     );
-    for name in ["git", "scratch"] {
+    for name in ["git", "ask-and-run"] {
         let copy = root.join("config/extensions").join(name);
         copy_dir(&seed.join("extensions").join(name), &copy);
         git(&copy, &["init", "--quiet"]);
@@ -565,7 +565,7 @@ fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
     );
     assert!(said.contains("GitHub doesn't have 1111111"), "{said}");
 
-    let unchanged = offer(root, "scratch");
+    let unchanged = offer(root, "ask-and-run");
     assert!(!unchanged.status.success());
     assert!(
         String::from_utf8_lossy(&unchanged.stderr).contains("nothing to offer"),
@@ -687,9 +687,9 @@ fn your_copys_changes_from_the_shipped_one_show_and_a_reset_moves_it_to_the_tras
     assert!(!patch.contains("AGENTS.md"), "{patch}");
     assert_eq!(git(&copy, &["status", "--porcelain"]), "?? src/menu.rs");
 
-    shipped_copy(root, "scratch");
+    shipped_copy(root, "ask-and-run");
     assert_eq!(
-        String::from_utf8_lossy(&ext(root, &["diff", "scratch"]).stdout),
+        String::from_utf8_lossy(&ext(root, &["diff", "ask-and-run"]).stdout),
         ""
     );
     let linked = root.join("config/extensions/notes");

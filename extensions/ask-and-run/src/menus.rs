@@ -1,6 +1,6 @@
 use mozaic_ui::{Does, Entry, FieldInput, Sheet, SheetInput};
 
-use crate::mozaic_scratch::Scratch;
+use crate::mozaic_ask_and_run::Scratch;
 
 pub const ASKED: &str = "mozaic:agent/ask";
 pub const RAN: &str = "mozaic:terminal/shell";

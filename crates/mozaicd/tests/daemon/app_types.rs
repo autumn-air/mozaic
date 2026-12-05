@@ -4,12 +4,12 @@ use crate::common;
 fn the_app_has_the_generated_types_for_each_protocol() {
     for wit in [
         "agent",
+        "ask-and-run",
         "attention",
         "canvas",
         "common",
         "file",
         "git",
-        "scratch",
         "terminal",
         "ui",
         "window",

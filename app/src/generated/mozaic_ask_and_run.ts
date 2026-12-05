@@ -196,33 +196,33 @@ export const OpenReply = Schema.Array(Scratch)
 export type OpenReply = typeof OpenReply.Type
 
 export const facts = {
-  "mozaic:scratch/scratch-opened": ScratchOpened,
-  "mozaic:scratch/scratch-chosen": ScratchChosen,
-  "mozaic:scratch/scratch-ran": ScratchRan,
-  "mozaic:scratch/scratch-kept": ScratchKept,
-  "mozaic:scratch/scratch-dismissed": ScratchDismissed,
-  "mozaic:scratch/scratch-restored": ScratchRestored,
-  "mozaic:scratch/scratch-closed": ScratchClosed,
+  "mozaic:ask-and-run/scratch-opened": ScratchOpened,
+  "mozaic:ask-and-run/scratch-chosen": ScratchChosen,
+  "mozaic:ask-and-run/scratch-ran": ScratchRan,
+  "mozaic:ask-and-run/scratch-kept": ScratchKept,
+  "mozaic:ask-and-run/scratch-dismissed": ScratchDismissed,
+  "mozaic:ask-and-run/scratch-restored": ScratchRestored,
+  "mozaic:ask-and-run/scratch-closed": ScratchClosed,
 } as const
 
 export const requests = {
-  "mozaic:scratch/start-scratch": { payload: StartScratch, reply: StartScratchReply },
-  "mozaic:scratch/ask": { payload: Ask, reply: AskReply },
-  "mozaic:scratch/run": { payload: Run, reply: RunReply },
-  "mozaic:scratch/seat-spare": { payload: SeatSpare, reply: SeatSpareReply },
-  "mozaic:scratch/sweep-scratches": { payload: SweepScratches, reply: SweepScratchesReply },
-  "mozaic:scratch/open-scratch": { payload: OpenScratch, reply: OpenScratchReply },
-  "mozaic:scratch/choose-scratch": { payload: ChooseScratch, reply: ChooseScratchReply },
-  "mozaic:scratch/run-scratch": { payload: RunScratch, reply: RunScratchReply },
-  "mozaic:scratch/keep-scratch": { payload: KeepScratch, reply: KeepScratchReply },
-  "mozaic:scratch/close-scratch": { payload: CloseScratch, reply: CloseScratchReply },
-  "mozaic:scratch/dismiss-scratch": { payload: DismissScratch, reply: DismissScratchReply },
-  "mozaic:scratch/bring-back": { payload: BringBack, reply: BringBackReply },
-  "mozaic:scratch/recent-scratch-menu": { payload: RecentScratchMenu, reply: RecentScratchMenuReply },
-  "mozaic:scratch/new-scratch-menu": { payload: NewScratchMenu, reply: NewScratchMenuReply },
-  "mozaic:scratch/http": { payload: Http, reply: HttpReply },
+  "mozaic:ask-and-run/start-scratch": { payload: StartScratch, reply: StartScratchReply },
+  "mozaic:ask-and-run/ask": { payload: Ask, reply: AskReply },
+  "mozaic:ask-and-run/run": { payload: Run, reply: RunReply },
+  "mozaic:ask-and-run/seat-spare": { payload: SeatSpare, reply: SeatSpareReply },
+  "mozaic:ask-and-run/sweep-scratches": { payload: SweepScratches, reply: SweepScratchesReply },
+  "mozaic:ask-and-run/open-scratch": { payload: OpenScratch, reply: OpenScratchReply },
+  "mozaic:ask-and-run/choose-scratch": { payload: ChooseScratch, reply: ChooseScratchReply },
+  "mozaic:ask-and-run/run-scratch": { payload: RunScratch, reply: RunScratchReply },
+  "mozaic:ask-and-run/keep-scratch": { payload: KeepScratch, reply: KeepScratchReply },
+  "mozaic:ask-and-run/close-scratch": { payload: CloseScratch, reply: CloseScratchReply },
+  "mozaic:ask-and-run/dismiss-scratch": { payload: DismissScratch, reply: DismissScratchReply },
+  "mozaic:ask-and-run/bring-back": { payload: BringBack, reply: BringBackReply },
+  "mozaic:ask-and-run/recent-scratch-menu": { payload: RecentScratchMenu, reply: RecentScratchMenuReply },
+  "mozaic:ask-and-run/new-scratch-menu": { payload: NewScratchMenu, reply: NewScratchMenuReply },
+  "mozaic:ask-and-run/http": { payload: Http, reply: HttpReply },
 } as const
 
 export const queries = {
-  "mozaic:scratch/open": { args: Open, reply: OpenReply },
+  "mozaic:ask-and-run/open": { args: Open, reply: OpenReply },
 } as const

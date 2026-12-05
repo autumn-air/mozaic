@@ -13,15 +13,15 @@ not-tools = [
 
 [[tool]]
 function = "open"
-stream = "mozaic:scratch"
+stream = "mozaic:ask-and-run"
 
 [[tool]]
 function = "ask"
-stream = "mozaic:scratch"
+stream = "mozaic:ask-and-run"
 
 [[tool]]
 function = "run"
-stream = "mozaic:scratch"
+stream = "mozaic:ask-and-run"
 
 [[shell-command]]
 name = "http"

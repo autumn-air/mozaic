@@ -1,5 +1,5 @@
 #[allow(dead_code)]
-mod mozaic_scratch {
+mod mozaic_ask_and_run {
     include!(concat!(env!("OUT_DIR"), "/package.rs"));
 }
 
@@ -13,6 +13,6 @@ mod menus;
 mod reactor;
 
 #[cfg(feature = "folds")]
-mozaic_fold::fold!(folds::Scratches, mozaic_scratch);
+mozaic_fold::fold!(folds::Scratches, mozaic_ask_and_run);
 #[cfg(feature = "reactor")]
-mozaic_reactor::reactor!(reactor::Scratcher, mozaic_scratch);
+mozaic_reactor::reactor!(reactor::Scratcher, mozaic_ask_and_run);

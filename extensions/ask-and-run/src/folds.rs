@@ -1,9 +1,9 @@
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
-use crate::mozaic_scratch::{
-    Fold, OpenReply, RecentScratch, Scratch, ScratchChosen, ScratchClosed, ScratchDismissed,
-    ScratchKept, ScratchOpened, ScratchRan, ScratchRestored, Upcasters, v0_2_0,
+use crate::mozaic_ask_and_run::{
+    Fold, OpenReply, Scratch, ScratchChosen, ScratchClosed, ScratchDismissed, ScratchKept,
+    ScratchOpened, ScratchRan, ScratchRestored, Upcasters,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -90,17 +90,7 @@ impl Fold for Scratches {
     }
 }
 
-impl Upcasters for Scratches {
-    fn scratch_ran_0_2_0(old: v0_2_0::ScratchRan) -> ScratchRan {
-        ScratchRan {
-            panel: old.panel,
-            scratch: RecentScratch {
-                kind: old.kind,
-                text: old.text,
-            },
-        }
-    }
-}
+impl Upcasters for Scratches {}
 
 #[cfg(test)]
 mod tests {
@@ -113,7 +103,7 @@ mod tests {
     const SHELL: &str = "mozaic:terminal/shell";
 
     fn folded() -> Folded<Scratches> {
-        mozaic_fold::folded!(Scratches, crate::mozaic_scratch)
+        mozaic_fold::folded!(Scratches, crate::mozaic_ask_and_run)
     }
 
     trait Scratching {

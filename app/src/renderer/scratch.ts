@@ -1,6 +1,6 @@
 import type { Sheet } from "../generated/mozaic_ui.ts"
 
-export const ASK_AND_RUN = "mozaic:scratch"
+export const ASK_AND_RUN = "mozaic:ask-and-run"
 
 const sheetOf = (title: string, request: string, payload: object, input: Sheet["input"]): Sheet => ({
   title,

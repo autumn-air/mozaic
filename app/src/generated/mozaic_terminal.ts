@@ -1,11 +1,11 @@
 import { Schema } from "effect"
 import { OptionalField, S32, U16, U32, U64, U8, WitBool, WitString } from "@mozaic/wit-json"
 import { ContentRef } from "./mozaic_common.ts"
-import { Content, Entry, Here, Item, NewPanel, Pixels, Seconds, StreamItem } from "./mozaic_ui.ts"
+import { Content, Entry, Here, Item, NewPanel, Pixels, Progress, Seconds, StreamItem } from "./mozaic_ui.ts"
 
 export { ContentRef }
 
-export { Content, Entry, Here, Item, NewPanel, Pixels, Seconds, StreamItem }
+export { Content, Entry, Here, Item, NewPanel, Pixels, Progress, Seconds, StreamItem }
 
 export const StyledRun = Schema.Struct({
   text: WitString,
@@ -324,6 +324,12 @@ export type Busy = typeof Busy.Type
 export const BusyReply = WitBool
 export type BusyReply = typeof BusyReply.Type
 
+export const CommandState = Schema.Struct({})
+export type CommandState = typeof CommandState.Type
+
+export const CommandStateReply = Schema.NullOr(Progress)
+export type CommandStateReply = typeof CommandStateReply.Type
+
 export const facts = {
   "mozaic:terminal/session-started": SessionStarted,
   "mozaic:terminal/cwd-changed": CwdChanged,
@@ -361,4 +367,5 @@ export const queries = {
   "mozaic:terminal/panel": { args: Panel, reply: PanelReply },
   "mozaic:terminal/cwd": { args: Cwd, reply: CwdReply },
   "mozaic:terminal/busy": { args: Busy, reply: BusyReply },
+  "mozaic:terminal/command-state": { args: CommandState, reply: CommandStateReply },
 } as const

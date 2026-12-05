@@ -3,7 +3,7 @@ use crate::common;
 use common::{Client, Daemon, answer_where, ask, built, watch};
 use serde_json::json;
 
-const SCRATCH: &str = "mozaic:scratch";
+const SCRATCH: &str = "mozaic:ask-and-run";
 
 #[tokio::test]
 #[ignore = "loads the built terminal, agent, scratch, and catalog extensions, which the real tier builds"]
@@ -11,7 +11,7 @@ async fn scratches_are_kept_in_the_log_and_nothing_is_offered_before_one_is_dism
     let dir = tempfile::tempdir().unwrap();
     let builtins = dir.path().join("builtins");
     std::fs::create_dir_all(&builtins).unwrap();
-    for name in ["terminal", "agent", "scratch", "catalog"] {
+    for name in ["terminal", "agent", "ask-and-run", "catalog"] {
         std::os::unix::fs::symlink(built("extensions").join(name), builtins.join(name)).unwrap();
     }
     let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
@@ -20,7 +20,7 @@ async fn scratches_are_kept_in_the_log_and_nothing_is_offered_before_one_is_dism
         &mut client,
         1,
         SCRATCH,
-        "mozaic:scratch/recent-scratch-menu",
+        "mozaic:ask-and-run/recent-scratch-menu",
         json!({}),
     )
     .await;
@@ -50,7 +50,7 @@ async fn scratches_are_kept_in_the_log_and_nothing_is_offered_before_one_is_dism
             &mut client,
             id,
             SCRATCH,
-            &format!("mozaic:scratch/{request}"),
+            &format!("mozaic:ask-and-run/{request}"),
             payload,
         )
         .await;
@@ -60,13 +60,20 @@ async fn scratches_are_kept_in_the_log_and_nothing_is_offered_before_one_is_dism
         &mut client,
         9,
         SCRATCH,
-        "mozaic:scratch/run-scratch",
+        "mozaic:ask-and-run/run-scratch",
         json!({"panel": "terminal:1", "kind": "mozaic:terminal/shell", "text": "ls"}),
     )
     .await;
     assert_eq!(refused["_tag"], "err", "{refused}");
 
-    watch(&mut client, 10, SCRATCH, "mozaic:scratch/open", json!({})).await;
+    watch(
+        &mut client,
+        10,
+        SCRATCH,
+        "mozaic:ask-and-run/open",
+        json!({}),
+    )
+    .await;
     let open = answer_where(&mut client, 10, |_| true).await;
     assert_eq!(
         open,
@@ -88,7 +95,7 @@ async fn scratch_keeps_a_shell_ready_starts_a_scratch_in_it_and_ends_its_shell_w
     let (here, elsewhere) = (here.display().to_string(), elsewhere.display().to_string());
     let builtins = dir.path().join("builtins");
     std::fs::create_dir_all(&builtins).unwrap();
-    for name in ["terminal", "agent", "scratch"] {
+    for name in ["terminal", "agent", "ask-and-run"] {
         std::os::unix::fs::symlink(built("extensions").join(name), builtins.join(name)).unwrap();
     }
     let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
@@ -98,12 +105,19 @@ async fn scratch_keeps_a_shell_ready_starts_a_scratch_in_it_and_ends_its_shell_w
         &mut client,
         1,
         SCRATCH,
-        "mozaic:scratch/seat-spare",
+        "mozaic:ask-and-run/seat-spare",
         json!({"cwd": here}),
     )
     .await;
     assert_eq!(seated["_tag"], "ok", "{seated}");
-    watch(&mut client, 2, SCRATCH, "mozaic:scratch/open", json!({})).await;
+    watch(
+        &mut client,
+        2,
+        SCRATCH,
+        "mozaic:ask-and-run/open",
+        json!({}),
+    )
+    .await;
     let open = answer_where(&mut client, 2, |open| {
         open.as_array().is_some_and(|open| open.len() == 1)
     })
@@ -119,7 +133,7 @@ async fn scratch_keeps_a_shell_ready_starts_a_scratch_in_it_and_ends_its_shell_w
         &mut client,
         3,
         SCRATCH,
-        "mozaic:scratch/start-scratch",
+        "mozaic:ask-and-run/start-scratch",
         shell,
     )
     .await;
@@ -129,7 +143,7 @@ async fn scratch_keeps_a_shell_ready_starts_a_scratch_in_it_and_ends_its_shell_w
         &mut client,
         4,
         SCRATCH,
-        "mozaic:scratch/start-scratch",
+        "mozaic:ask-and-run/start-scratch",
         fresh,
     )
     .await;
@@ -149,7 +163,7 @@ async fn scratch_keeps_a_shell_ready_starts_a_scratch_in_it_and_ends_its_shell_w
         &mut client,
         6,
         SCRATCH,
-        "mozaic:scratch/close-scratch",
+        "mozaic:ask-and-run/close-scratch",
         json!({"panel": spare}),
     )
     .await;
@@ -163,7 +177,7 @@ async fn scratch_loads_without_agent_and_the_catalog_says_it_does_without() {
     let dir = tempfile::tempdir().unwrap();
     let builtins = dir.path().join("builtins");
     std::fs::create_dir_all(&builtins).unwrap();
-    for name in ["terminal", "scratch", "catalog"] {
+    for name in ["terminal", "ask-and-run", "catalog"] {
         std::os::unix::fs::symlink(built("extensions").join(name), builtins.join(name)).unwrap();
     }
     let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
@@ -172,7 +186,7 @@ async fn scratch_loads_without_agent_and_the_catalog_says_it_does_without() {
         &mut client,
         1,
         SCRATCH,
-        "mozaic:scratch/new-scratch-menu",
+        "mozaic:ask-and-run/new-scratch-menu",
         json!({}),
     )
     .await;

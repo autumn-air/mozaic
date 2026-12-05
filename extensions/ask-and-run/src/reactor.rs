@@ -13,7 +13,7 @@ use mozaic_terminal::{
 
 use crate::http;
 use crate::menus::{ASKED, KEPT_MS, RAN, expired, just_dismissed};
-use crate::mozaic_scratch::{
+use crate::mozaic_ask_and_run::{
     Ask, AskReply, BringBack, BringBackReply, ChooseScratch, ChooseScratchReply, CloseScratch,
     CloseScratchReply, DismissScratch, DismissScratchReply, Http, HttpReply, KeepScratch,
     KeepScratchReply, NewScratchMenu, NewScratchMenuReply, Open, OpenScratch, OpenScratchReply,
@@ -23,7 +23,7 @@ use crate::mozaic_scratch::{
     StartScratchReply, SweepScratches, SweepScratchesReply,
 };
 
-const SCRATCH: &str = crate::mozaic_scratch::PACKAGE;
+const SCRATCH: &str = crate::mozaic_ask_and_run::PACKAGE;
 const SHELL: &str = mozaic_terminal::PACKAGE;
 const SIZE: (u16, u16) = (80, 24);
 const WITHIN: Duration = Duration::from_secs(30);

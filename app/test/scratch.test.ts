@@ -17,7 +17,7 @@ describe("the panels a window knows the folders of", () => {
   const held = [{ panel: "panel:a", kind: "mozaic:terminal" }]
   const sheet = (panel: string | null) => ({
     stage: "sheet" as const,
-    pkg: "mozaic:scratch",
+    pkg: "mozaic:ask-and-run",
     sheet: { panel: "mozaic:terminal" },
     panel,
   })

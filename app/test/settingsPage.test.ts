@@ -72,16 +72,16 @@ describe("Settings' tabs", () => {
 
   it("are shared by extensions that give the same title, sorted by the lowest order, with the first named leading", () => {
     const tabs = tabsOf(
-      ["mozaic:scratch", "mozaic:terminal", "mozaic:containers", "mozaic:web"],
+      ["mozaic:ask-and-run", "mozaic:terminal", "mozaic:containers", "mozaic:web"],
       [
-        table("mozaic:scratch", { title: "Terminal", order: 32 }),
+        table("mozaic:ask-and-run", { title: "Terminal", order: 32 }),
         table("mozaic:terminal", { title: "Terminal", order: 30 }),
         table("mozaic:containers", { title: "Terminal", order: 31 }),
         table("mozaic:web", { title: "Web pages", order: 70 }),
       ],
     )
     expect(tabs.map(({ title, pkgs }) => [title, pkgs])).toEqual([
-      ["Terminal", ["mozaic:terminal", "mozaic:containers", "mozaic:scratch"]],
+      ["Terminal", ["mozaic:terminal", "mozaic:containers", "mozaic:ask-and-run"]],
       ["Web pages", ["mozaic:web"]],
       ["Shortcuts", ["shortcuts"]],
     ])

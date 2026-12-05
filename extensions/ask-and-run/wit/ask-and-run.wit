@@ -1,5 +1,5 @@
 /// Asks your agent or runs a command from ⌘P in a throwaway terminal, which you keep in a workspace or let go, and brings back the last answer you dismissed for ten minutes.
-package mozaic:scratch@0.4.0;
+package mozaic:ask-and-run@0.1.0;
 
 interface types {
   record scratch {

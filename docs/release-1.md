@@ -487,6 +487,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-05, slice 8: **An extension store, as a list** (D380). `docs/extensions/store.md` is where extensions people share are listed, with how to add one to your Mozaic and how to list your own. Docs only.
 - ✅ 2026-12-05, slice 8: **How changes go up and updates come down** (D383). The README says how to share your extension, send a change to a built-in back, and take in updates to extensions and Mozaic. Docs only.
 - ✅ 2026-12-05, slice 8: **Changes are additive** (D384). The rules every contributor's agent follows, and the review each pull request carries, now keep today's behavior as the default and flag anything removed or renamed. Docs only.
+- ✅ 2026-12-05, slice 8: **The extension is Ask and run** (D385). The extension behind ⌘P's Ask and Run rows is now `mozaic:ask-and-run`, so Extensions, Settings, and Claude's tool names say Ask and run instead of Scratch; Keep a shell ready goes back to its default once. Tests: the renamed extension's own, the daemon's scratch and your-extensions tests, the regenerated types, and the window checks.
 
 ## Done when
 

@@ -11,16 +11,16 @@ const hook = (pkg: string, when: string, request: string) => ({
 describe("window hooks", () => {
   it("are sent to the extension that declares them, at the moment they name", () => {
     const hooks = [
-      hook("mozaic:scratch", "started", "sweep-scratches"),
-      hook("mozaic:scratch", "folderChanged", "seat-spare"),
+      hook("mozaic:ask-and-run", "started", "sweep-scratches"),
+      hook("mozaic:ask-and-run", "folderChanged", "seat-spare"),
       hook("me:notes", "started", "warm"),
     ]
     expect(hooksAt(hooks, "started")).toEqual([
-      { stream: "mozaic:scratch", request: "mozaic:scratch/sweep-scratches" },
+      { stream: "mozaic:ask-and-run", request: "mozaic:ask-and-run/sweep-scratches" },
       { stream: "me:notes", request: "me:notes/warm" },
     ])
     expect(hooksAt(hooks, "folderChanged")).toEqual([
-      { stream: "mozaic:scratch", request: "mozaic:scratch/seat-spare" },
+      { stream: "mozaic:ask-and-run", request: "mozaic:ask-and-run/seat-spare" },
     ])
   })
 })
