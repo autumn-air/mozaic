@@ -18,6 +18,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sidebar-width",
+    id: "sidebar-width",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "Make a sidebar wider",
+    how: "Drag the inner edge of either sidebar to make it wider or narrower, or double-click the edge to put it back. Each side remembers its width. Pages in a narrow sidebar now put each label above its value instead of squeezing both onto one line.",
+  },
+  {
     key: "first-run-welcome",
     id: "first-run-welcome",
     date: "2026-12-04",

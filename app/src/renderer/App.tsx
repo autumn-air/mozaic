@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Cause, Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { type MouseEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 import { TemplateAsked } from "../generated/mozaic_workspace.ts"
 import { AlertHost } from "./AlertHost.tsx"
 import { AppPopover, popoverAnchor } from "./AppPopover.tsx"
@@ -61,6 +61,7 @@ import {
   settingsDialogAtom,
   settingsTabTablesAtom,
   settingValuesAtom,
+  sidebarWidthsAtom,
   streamMenuTablesAtom,
   streamSourceTablesAtom,
   themesAtom,
@@ -106,6 +107,7 @@ import { RailIcon, Sidebar, useCatalog, useStoredApps, useUndock } from "./Sideb
 import { Lost } from "./StreamView.tsx"
 import { MOZAIC } from "./settingsPage.ts"
 import { shortcutsIn } from "./shortcutKeys.ts"
+import { sidebarStyle } from "./sidebarWidth.ts"
 import { useSortable } from "./sortable.ts"
 import { TextMenuHost } from "./TextMenu.tsx"
 import { useTheme } from "./theme.ts"
@@ -579,6 +581,7 @@ function Workbench({ connection }: { connection: Connection }) {
     )
   }, [wanted, wantedOpen, wantedWhere, laying, stored, setAppDialog, setAppPanel, setAppPopover, setWanted])
 
+  const sidebarWidths = useAtomValue(sidebarWidthsAtom)
   const workspace = workspaces.find((each) => each.workspace === current)
   const unanswered = answered && "unanswered" in answered ? answered.unanswered : undefined
   const trouble = unanswered ?? problem
@@ -594,6 +597,7 @@ function Workbench({ connection }: { connection: Connection }) {
         ]
           .filter(Boolean)
           .join(" ")}
+        style={sidebarStyle(sidebarWidths) as CSSProperties}
       >
         {railOn("left")}
         {left.length > 0 && (

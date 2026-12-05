@@ -1388,11 +1388,11 @@ button.segment[aria-expanded="true"] {
 }
 
 .workbench.with-right {
-  grid-template-columns: var(--rail) minmax(0, 1fr) var(--sidebar) var(--rail);
+  grid-template-columns: var(--rail) minmax(0, 1fr) var(--right, var(--sidebar)) var(--rail);
 }
 
 .workbench.with-left.with-right {
-  grid-template-columns: var(--rail) var(--left) minmax(0, 1fr) var(--sidebar) var(--rail);
+  grid-template-columns: var(--rail) var(--left) minmax(0, 1fr) var(--right, var(--sidebar)) var(--rail);
 }
 
 .rail {
@@ -2829,6 +2829,42 @@ button.segment[aria-expanded="true"] {
   border-left: 1px solid var(--line);
   background: var(--sidebar-bg);
   color: var(--sidebar-fg);
+}
+
+.sidebar-frame {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sidebar-frame > .sidebar {
+  flex: 1;
+}
+
+.sidebar-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sidebar-frame.right .sidebar-edge {
+  left: -3px;
+}
+
+.sidebar-frame.left .sidebar-edge {
+  right: -3px;
+}
+
+.sidebar-edge:hover,
+.sidebar-edge:focus-visible,
+.sidebar-edge[data-dragging] {
+  background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 5px, transparent 5px);
+  outline: none;
 }
 
 .app {

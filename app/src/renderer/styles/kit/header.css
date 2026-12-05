@@ -70,3 +70,16 @@
   background: var(--button-bg);
   color: var(--button-fg);
 }
+
+@container (max-width: 480px) {
+  .kit-header {
+    gap: 10px;
+  }
+
+  .kit-header .kit-header-glyph,
+  .kit-header .kit-header-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+  }
+}

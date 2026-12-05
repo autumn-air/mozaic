@@ -1,11 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { type ReactNode, useEffect, useId, useRef, useState } from "react"
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react"
 import type { Arrangement, Item } from "../generated/mozaic_ui.ts"
 import type { OfferedSection } from "../generated/mozaic_window.ts"
 import {
   appKey,
   CLOSES_ON_ESCAPE,
   closedApp,
+  type DockingSide,
   dockKey,
   type Opens,
   PALETTE,
@@ -32,6 +33,7 @@ import {
   SCRATCH,
   scratchAtom,
   sectionContentAtom,
+  sidebarWidthsAtom,
   statusesAtom,
   undockedAtom,
   workspacesAtom,
@@ -45,6 +47,7 @@ import { KitBlocks } from "./KitBlocks.tsx"
 import { Problem } from "./Problem.tsx"
 import { arrangeSections, dockPanels, useLaying } from "./panels.ts"
 import { requested, settingsSaved } from "./requests.ts"
+import { clampedWidth, draggedWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP, withWidth } from "./sidebarWidth.ts"
 import { useHere } from "./useHere.ts"
 import { WelcomeApp } from "./Welcome.tsx"
 import { MarkAllSeen, useNewFeatures, WhatsNewApp } from "./WhatsNew.tsx"
@@ -295,57 +298,113 @@ export function Sidebar({ connection, side, apps }: SidebarProps) {
   }
 
   return (
-    <aside
-      ref={holder}
-      className={`sidebar ${side}`}
-      data-zone={side}
-      data-axis="y"
-      aria-label={side === "left" ? "Left sidebar" : "Right sidebar"}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return
+    <div className={`sidebar-frame ${side}`}>
+      <aside
+        ref={holder}
+        className={`sidebar ${side}`}
+        data-zone={side}
+        data-axis="y"
+        aria-label={side === "left" ? "Left sidebar" : "Right sidebar"}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || event.defaultPrevented) return
+          event.preventDefault()
+          const held =
+            event.target instanceof Element ? event.target.closest<HTMLElement>("[data-app]")?.dataset.app : null
+          if (held && CLOSES_ON_ESCAPE.has(held)) close(held)
+          focusFront()
+        }}
+      >
+        {apps.map((app) => {
+          const known = catalog.get(app)
+          if (known?.kind !== "app") return null
+          const docked = known.docked
+          return (
+            <AppView
+              key={app}
+              app={app}
+              docked={docked !== undefined}
+              title={known.title}
+              about={known.about}
+              icon={<RailIcon item={known} />}
+              actions={
+                docked === undefined ? (
+                  known.actions
+                ) : (
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    aria-label={`Put ${known.title} back on the canvas`}
+                    onClick={() => {
+                      setProblem(undefined)
+                      undock(docked).catch(fail)
+                    }}
+                  >
+                    Put back
+                  </button>
+                )
+              }
+              onClose={() => close(app)}
+            >
+              {known.draw(connection)}
+            </AppView>
+          )
+        })}
+        {problem && <Problem text={problem} />}
+      </aside>
+      {side !== "top" && <SidebarEdge side={side} holder={holder} />}
+    </div>
+  )
+}
+
+type EdgeProps = { side: DockingSide; holder: RefObject<HTMLElement | null> }
+
+function SidebarEdge({ side, holder }: EdgeProps) {
+  const widths = useAtomValue(sidebarWidthsAtom)
+  const setWidths = useAtomSet(sidebarWidthsAtom)
+  const [dragging, setDragging] = useState(false)
+  const shown = () => holder.current?.getBoundingClientRect().width ?? SIDEBAR_MIN
+  const resize = (width: number | undefined) =>
+    setWidths(withWidth(widths, side, width === undefined ? undefined : clampedWidth(width, window.innerWidth)))
+  const grow = side === "right" ? "ArrowLeft" : "ArrowRight"
+  const shrink = side === "right" ? "ArrowRight" : "ArrowLeft"
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a vertical splitter has no native element
+    <div
+      className="sidebar-edge"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Resize the ${side} sidebar`}
+      aria-valuenow={widths[side] ?? Math.round(shown())}
+      aria-valuemin={SIDEBAR_MIN}
+      aria-valuemax={SIDEBAR_MAX}
+      tabIndex={0}
+      data-dragging={dragging || undefined}
+      title="Drag to resize, double-click to reset"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return
         event.preventDefault()
-        const held =
-          event.target instanceof Element ? event.target.closest<HTMLElement>("[data-app]")?.dataset.app : null
-        if (held && CLOSES_ON_ESCAPE.has(held)) close(held)
-        focusFront()
+        const edge = event.currentTarget
+        const start = shown()
+        const from = event.clientX
+        edge.setPointerCapture(event.pointerId)
+        setDragging(true)
+        const move = (moved: PointerEvent) => resize(draggedWidth(side, start, from, moved.clientX))
+        const end = () => {
+          edge.removeEventListener("pointermove", move)
+          edge.removeEventListener("pointerup", end)
+          edge.removeEventListener("pointercancel", end)
+          setDragging(false)
+        }
+        edge.addEventListener("pointermove", move)
+        edge.addEventListener("pointerup", end)
+        edge.addEventListener("pointercancel", end)
       }}
-    >
-      {apps.map((app) => {
-        const known = catalog.get(app)
-        if (known?.kind !== "app") return null
-        const docked = known.docked
-        return (
-          <AppView
-            key={app}
-            app={app}
-            docked={docked !== undefined}
-            title={known.title}
-            about={known.about}
-            icon={<RailIcon item={known} />}
-            actions={
-              docked === undefined ? (
-                known.actions
-              ) : (
-                <button
-                  type="button"
-                  className="btn sm ghost"
-                  aria-label={`Put ${known.title} back on the canvas`}
-                  onClick={() => {
-                    setProblem(undefined)
-                    undock(docked).catch(fail)
-                  }}
-                >
-                  Put back
-                </button>
-              )
-            }
-            onClose={() => close(app)}
-          >
-            {known.draw(connection)}
-          </AppView>
-        )
-      })}
-      {problem && <Problem text={problem} />}
-    </aside>
+      onDoubleClick={() => resize(undefined)}
+      onKeyDown={(event) => {
+        if (event.key !== grow && event.key !== shrink) return
+        event.preventDefault()
+        resize(shown() + (event.key === grow ? SIDEBAR_STEP : -SIDEBAR_STEP))
+      }}
+    />
   )
 }

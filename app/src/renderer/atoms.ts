@@ -65,6 +65,7 @@ import { offeredPresets } from "./presets.ts"
 import { answered, entriesAnswered } from "./requests.ts"
 import type { ActionRan, AskBox, Copied, PanelNote, Picked } from "./selections.ts"
 import { at, decodeValues } from "./settingRows.ts"
+import type { SidebarWidths } from "./sidebarWidth.ts"
 import { assigned, SWATCHES } from "./swatches.ts"
 import { inFront, NO_TABS } from "./tabs.ts"
 import type { MenuChoice, TextMenu } from "./textMenu.ts"
@@ -74,6 +75,7 @@ const STREAM_KEY = "mozaic-stream"
 const SEEN_FEATURES_KEY = "mozaic-seen-features"
 const NOTICED_FEATURES_KEY = "mozaic-noticed-features"
 const RECENT_PANEL_KINDS_KEY = "mozaic-recent-panel-kinds"
+const SIDEBAR_WIDTHS_KEY = "mozaic-sidebar-widths"
 
 const FEATURES_SINCE_KEY = "mozaic-features-since"
 const WELCOMED_KEY = "mozaic-welcomed"
@@ -705,6 +707,16 @@ const persisted = <A>(
   ).pipe(Atom.keepAlive)
 
 const decodeSeen = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)))
+
+const decodeWidths = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ left: Schema.optional(Schema.Number), right: Schema.optional(Schema.Number) })),
+)
+
+export const sidebarWidthsAtom = persisted<SidebarWidths>(
+  SIDEBAR_WIDTHS_KEY,
+  (stored) => (stored === null ? {} : decodeWidths(stored)),
+  (widths) => JSON.stringify(widths),
+)
 
 export const seenFeaturesAtom = persisted<readonly string[]>(
   SEEN_FEATURES_KEY,

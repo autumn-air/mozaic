@@ -208,3 +208,33 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+@container (max-width: 480px) {
+  .kit-facts,
+  .kit-facts.rows {
+    padding: 10px 12px;
+  }
+
+  .kit-facts dl {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .kit-facts dd {
+    margin-bottom: 6px;
+  }
+
+  .kit-facts.rows dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 7px 0;
+  }
+
+  .kit-facts.rows dt {
+    padding-top: 0;
+  }
+
+  .kit-facts.rows dd {
+    margin-bottom: 0;
+  }
+}

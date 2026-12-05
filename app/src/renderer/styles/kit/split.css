@@ -6,3 +6,10 @@
   min-height: 0;
   container-type: inline-size;
 }
+
+@container (max-width: 480px) {
+  .kit-split .split-detail {
+    gap: 10px;
+    padding: 12px 14px;
+  }
+}
