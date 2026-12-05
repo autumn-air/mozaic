@@ -110,7 +110,7 @@ describe("a form", () => {
 
   it("greys a button while a field holds the value that rules it out, saying why", () => {
     const send = { label: "Send as an issue", request: "send", payload: "{}", strm: null, confirm: null }
-    const change = { label: "Change it with Claude", request: "change", payload: "{}", strm: null, confirm: null }
+    const change = { label: "Change it with your agent", request: "change", payload: "{}", strm: null, confirm: null }
     const ruled: Form = {
       ...form,
       buttons: [send, change],

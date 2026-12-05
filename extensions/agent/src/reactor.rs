@@ -54,6 +54,7 @@ const CLOSED: &str = "the terminal closed";
 const SET_WITHIN: Duration = Duration::from_secs(10);
 const ENDED: &str = "this terminal's agent session has ended";
 const PREFIX: &str = "@";
+const UNNAMED: &str = "your agent";
 const PIPED: &str = "piped-output";
 const ASKED_ABOUT: &str = "command-output";
 const GONE: &str = "that command is gone from this terminal";
@@ -418,7 +419,7 @@ impl Agent {
             None => Err(format!(
                 "{} isn't ready for {} yet",
                 terminal_name(stream),
-                self.name("the agent")
+                self.name(UNNAMED)
             )),
         }
     }
@@ -539,7 +540,7 @@ impl Agent {
     fn retry(&mut self, stream: &str) -> Result<(), String> {
         let provider = self
             .provider()
-            .ok_or_else(|| format!("{} isn't available", self.name("the agent")))?;
+            .ok_or_else(|| format!("{} isn't available", self.name(UNNAMED)))?;
         let account = self.account();
         let entry = self.streams.get(stream).ok_or_else(|| ENDED.to_owned())?;
         let failed = std::mem::take(&mut entry.shared.borrow_mut().phase);
@@ -599,7 +600,7 @@ impl Agent {
             format!(
                 "{} isn't ready for {} yet",
                 terminal_name(&terminal),
-                self.name("the agent")
+                self.name(UNNAMED)
             )
         })?;
         Ok((terminal, cwd))
@@ -1027,7 +1028,7 @@ impl Reactor for Agent {
             payload: serde_json::json!({ "command": event.payload.id }).to_string(),
         };
         let entry = Entry {
-            label: format!("Ask {}: {}", self.name("the agent"), quick_question()),
+            label: format!("Ask {}: {}", self.name(UNNAMED), quick_question()),
             description: None,
             current: false,
             does: Does::Request(ask),

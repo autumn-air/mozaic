@@ -51,6 +51,14 @@ export const FEATURES: readonly Feature[] = [
     how: "If gh isn't installed or signed in, Send feedback now opens your issue in the browser already filled in, and says so: press Submit new issue there. mozaic doctor also checks that gh is signed in.",
   },
   {
+    key: "naming-the-agent",
+    id: "naming-the-agent",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Your agent, named where it works",
+    how: "Where an agent is running, Mozaic names it, and where it explains or starts one it says your agent: Send feedback's second button is Change it with your agent, and a command's menu says Ask your agent: when no agent has said its name.",
+  },
+  {
     key: "agent-does-what-you-do",
     id: "agent-does-what-you-do",
     date: "2026-12-04",

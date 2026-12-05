@@ -83,7 +83,7 @@ interface types {
     decision: option<string>,
   }
 
-  /// A terminal Claude is running in, which Change it with Claude can ask in place of a terminal in the copy's folder.
+  /// A terminal Claude is running in, which Change it with your agent can ask in place of a terminal in the copy's folder.
   record claude-terminal {
     terminal: string,
     /// Its folder's name, or `~` for your home folder.
@@ -328,7 +328,7 @@ interface settings {
     build: string,
     /// The repository Offer it back… sends your changes to, as a git URL. Empty means Mozaic's own, autumn-air/mozaic.
     upstream: string,
-    /// Where Change it with Claude changes a core extension: your own Customize… copy, or Mozaic's checkout itself, on a branch.
+    /// Where Change it with your agent changes a core extension: your own Customize… copy, or Mozaic's checkout itself, on a branch.
     core-changes: core-changes,
   }
 }

@@ -369,7 +369,7 @@ mod tests {
                     &json!("mozaic:devtools/send-feedback")
                 ),
                 (
-                    &json!("Change it with Claude"),
+                    &json!("Change it with your agent"),
                     &json!("mozaic:devtools/change-with-claude")
                 ),
             ]

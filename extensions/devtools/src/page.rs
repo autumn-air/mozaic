@@ -158,7 +158,7 @@ pub fn feedback(opened: Option<&FeedbackOpened>, sent: &[FeedbackSent]) -> Vec<B
         fields: fields(opened),
         buttons: vec![
             button("Send as an issue", SEND_FEEDBACK),
-            button("Change it with Claude", CHANGE_WITH_CLAUDE),
+            button("Change it with your agent", CHANGE_WITH_CLAUDE),
         ],
         off: None,
     })]

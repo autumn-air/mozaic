@@ -66,7 +66,7 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
         await expect(page$(page).getByRole("heading", { name: "web", exact: true })).toBeVisible()
       })
 
-      await test.step("Change it with Claude and see it live", async () => {
+      await test.step("Change it with your agent and see it live", async () => {
         const input = page.getByRole("textbox", { name: "Terminal input" })
         await focusedPanel(page, page.locator("[data-panel]").filter({ has: input }))
         await input.click()

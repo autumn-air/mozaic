@@ -14,7 +14,8 @@ const SHOW: &str = "mozaic:sketch/show";
 const ICON: &str = "sketch";
 const RECENT: &str = "Recent";
 const YOURS: &str = "Yours";
-const EMPTY: &str = "No sketches yet. Ask Claude to draw one, or save one in your sketches folder.";
+const EMPTY: &str =
+    "No sketches yet. Ask your agent to draw one, or save one in your sketches folder.";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Listed {
