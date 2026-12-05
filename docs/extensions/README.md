@@ -32,7 +32,7 @@ Extensions in the window, or `mozaic ext list`, shows what each installed extens
 | Make a new one | **New extension** under the list |
 | Use someone else's | **Add from a git URL…** under the list; the [store](store.md) lists shared ones |
 | Undo your change | **Undo your changes…** under ⋯ on its page |
-| Send your change back | **Offer it back…** on its page |
+| Send your change back | **Offer it back…** on its page; after you've kept a change for a week, Mozaic quietly suggests it in the Inbox |
 
 Every flow and its command line equivalent: [reference](reference.md#the-three-flows).
 

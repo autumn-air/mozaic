@@ -26,6 +26,8 @@ mod reactor;
 mod reports;
 #[cfg(feature = "reactor")]
 mod sharing;
+#[cfg(feature = "reactor")]
+mod suggesting;
 
 #[cfg(feature = "folds")]
 mozaic_fold::fold!(folds::Builds, mozaic_devtools);

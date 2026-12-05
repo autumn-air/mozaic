@@ -7,7 +7,7 @@ use crate::mozaic_devtools::{
     BuildFinished, Building, ChangedFile, FinishedBuild, LastBuild, PullRequest, PullRequestState,
     Review, Settings, TestRun, YourExtension, Yours,
 };
-use crate::names::seconds;
+use crate::names::{in_days, seconds};
 
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -106,6 +106,7 @@ pub fn of(yours: &YourExtension) -> Progress {
                 .as_ref()
                 .map(|seen| said(seen).to_owned()),
         }),
+        kept: yours.suggested.map(in_days),
     }
 }
 
@@ -209,7 +210,19 @@ mod tests {
             pull_request: None,
             changes: None,
             newer: None,
+            kept_since: None,
+            suggested: None,
         }
+    }
+
+    #[test]
+    fn how_long_a_change_was_kept_is_told_once_mozaic_suggested_offering_it() {
+        assert_eq!(of(&yours()).kept, None);
+        let suggested = YourExtension {
+            suggested: Some(8),
+            ..yours()
+        };
+        assert_eq!(of(&suggested).kept.as_deref(), Some("8 days"));
     }
 
     #[test]

@@ -12,8 +12,12 @@ use crate::mozaic_attention::{
 
 const ATTENTION: &str = crate::mozaic_attention::PACKAGE;
 const AGENT: &str = "mozaic:agent";
+const DEVTOOLS: &str = "mozaic:devtools";
 
 fn announces(notify: Notify, source: &str, severity: Severity) -> bool {
+    if source == DEVTOOLS {
+        return false;
+    }
     match notify {
         Notify::NeedsYou => collected(&severity),
         Notify::Approvals => source == AGENT && severity == Severity::Warn,
@@ -191,6 +195,14 @@ mod tests {
         assert_eq!(heard(Notify::NeedsYou), [true, true, false]);
         assert_eq!(heard(Notify::Approvals), [true, false, false]);
         assert_eq!(heard(Notify::Off), [false, false, false]);
+    }
+
+    #[test]
+    fn devtools_suggestions_wait_in_the_inbox_without_a_notification() {
+        for notify in [Notify::NeedsYou, Notify::Approvals, Notify::Off] {
+            assert!(!announces(notify, DEVTOOLS, Severity::Info));
+            assert!(!announces(notify, DEVTOOLS, Severity::Bad));
+        }
     }
 
     #[test]

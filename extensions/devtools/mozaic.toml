@@ -163,6 +163,14 @@ how = "With Core changes set to checkout, Change it with your agent can change M
 developer = true
 
 [[feature]]
+id = "offer-nudge"
+date = "2026-12-05"
+title = "Offered back after a week"
+how = "When you've kept a change to an extension for a week, the Inbox quietly says so, and its page shows how long next to Offer it back…."
+developer = true
+app = "mozaic:catalog/extensions"
+
+[[feature]]
 id = "new-extension"
 date = "2026-11-16"
 title = "Make a new extension"

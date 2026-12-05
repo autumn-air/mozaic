@@ -234,6 +234,19 @@ pub fn copy(extension: &Extension, title: &str, progress: &Progress) -> Vec<Bloc
             )
         }));
     }
+    facts.extend(
+        progress
+            .kept
+            .iter()
+            .filter(|_| extension.replaces_shipped && progress.upstream.is_none())
+            .map(|kept| {
+                fact(
+                    "Kept",
+                    format!("You've kept this change for {kept}."),
+                    Tone::Info,
+                )
+            }),
+    );
     let name = folder_name(&extension.folder);
     let seeing = (extension.replaces_shipped && changed(progress)).then(|| {
         Block::Action(Action {
@@ -376,6 +389,7 @@ mod tests {
             changes: Some(vec![file("src/prompt.rs", 9, 3)]),
             newer: Some(Vec::new()),
             upstream: None,
+            kept: None,
         }
     }
 
@@ -591,6 +605,42 @@ mod tests {
                 Some(r#"{"pkg":":undo:mozaic:git"}"#.to_owned())
             )]
         );
+    }
+
+    fn kept_said(progress: &Progress) -> Option<String> {
+        let blocks = copy_blocks(progress);
+        let Some(Block::Facts(status)) =
+            blocks.iter().find(|block| matches!(block, Block::Facts(_)))
+        else {
+            panic!("facts")
+        };
+        status
+            .facts
+            .iter()
+            .find(|fact| fact.label == "Kept")
+            .map(|fact| fact.value.clone())
+    }
+
+    #[test]
+    fn a_change_kept_a_while_says_how_long_beside_offer_it_back_until_it_is_offered() {
+        assert_eq!(kept_said(&progress()), None);
+        let kept = Progress {
+            kept: Some("8 days".into()),
+            ..progress()
+        };
+        assert_eq!(primary_label(&copy(), &kept), "Offer it back…");
+        assert_eq!(
+            kept_said(&kept).as_deref(),
+            Some("You've kept this change for 8 days.")
+        );
+        let offered = Progress {
+            upstream: Some(Upstream {
+                url: "https://github.com/autumn-air/mozaic/pull/142".into(),
+                said: None,
+            }),
+            ..kept
+        };
+        assert_eq!(kept_said(&offered), None);
     }
 
     fn copy_blocks(progress: &Progress) -> Vec<Block> {

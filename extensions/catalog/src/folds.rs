@@ -1,7 +1,8 @@
 use crate::mozaic_catalog::{
-    AboutReply, Checkout, CheckoutNoted, Extension, ExtensionsLoaded, Fold, InstalledReply,
-    Offered, Preview, PreviewNoted, Progress, ProgressDropped, ProgressNoted, SectionReply, Shown,
-    Source, Template, TemplatesFound, Upcasters, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    AboutReply, ChangedFile, Checkout, CheckoutNoted, Extension, ExtensionsLoaded, Fold,
+    InstalledReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress,
+    ProgressDropped, ProgressNoted, SectionReply, Shown, Source, Template, TemplatesFound,
+    Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0,
 };
 use mozaic_ui::Here;
 use mozaic_wit_json::Event;
@@ -265,6 +266,53 @@ impl Upcasters for Catalog {
                 })
                 .collect(),
         }
+    }
+
+    fn note_progress_0_6_0(old: v0_6_0::NoteProgress) -> NoteProgress {
+        NoteProgress {
+            progress: progress_0_6_0(old.progress),
+        }
+    }
+
+    fn progress_noted_0_6_0(old: v0_6_0::ProgressNoted) -> ProgressNoted {
+        ProgressNoted {
+            progress: progress_0_6_0(old.progress),
+        }
+    }
+}
+
+fn outcome_0_7_0(old: v0_6_0::Outcome) -> Outcome {
+    Outcome {
+        ok: old.ok,
+        said: old.said,
+        output: old.output,
+    }
+}
+
+fn changed_files_0_7_0(old: Vec<v0_6_0::ChangedFile>) -> Vec<ChangedFile> {
+    old.into_iter()
+        .map(|file| ChangedFile {
+            path: file.path,
+            patch: file.patch,
+            added: file.added,
+            removed: file.removed,
+        })
+        .collect()
+}
+
+fn progress_0_6_0(old: v0_6_0::Progress) -> Progress {
+    Progress {
+        folder: old.folder,
+        building: old.building,
+        built: old.built.map(outcome_0_7_0),
+        tested: old.tested.map(outcome_0_7_0),
+        changes: old.changes.map(changed_files_0_7_0),
+        newer: old.newer.map(changed_files_0_7_0),
+        upstream: old.upstream.map(|upstream| Upstream {
+            url: upstream.url,
+            said: upstream.said,
+        }),
+        kept: None,
     }
 }
 

@@ -1,4 +1,4 @@
-use mozaic_wit_json::Event;
+use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
 
 use mozaic_ui::{Mark, Tone};
@@ -9,9 +9,9 @@ use crate::mozaic_devtools::{
     CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped, DeployFailed,
     DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding, ExtensionBuilt,
     ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply, FeedbackOpened, FeedbackReply,
-    FeedbackSent, Fold, LastBuildReply, MarksReply, Offered, PullRequestSeen, SendFeedback,
-    ShippedSeen, StartFeedback, Upcasters, UpdateReply, UpdateStatusReply, YourExtension,
-    YoursReply, v0_1_0, v0_2_0, v0_3_0,
+    FeedbackSent, Fold, LastBuildReply, MarksReply, OfferSuggested, Offered, PullRequestSeen,
+    SendFeedback, ShippedSeen, StartFeedback, Upcasters, UpdateReply, UpdateStatusReply,
+    YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0,
 };
 use crate::page;
 
@@ -48,6 +48,8 @@ impl Builds {
                     pull_request: None,
                     changes: None,
                     newer: None,
+                    kept_since: None,
+                    suggested: None,
                 });
                 self.yours.len() - 1
             }
@@ -116,13 +118,23 @@ impl Fold for Builds {
 
     fn changes_seen(&mut self, event: Event<ChangesSeen>) -> Result<(), String> {
         let ChangesSeen { folder, files } = event.payload;
-        self.yours_in(&folder).changes = Some(files);
+        let yours = self.yours_in(&folder);
+        if !files.is_empty() && yours.kept_since.is_none() {
+            yours.kept_since = Some(U64(event.ts));
+        }
+        yours.changes = Some(files);
         Ok(())
     }
 
     fn shipped_seen(&mut self, event: Event<ShippedSeen>) -> Result<(), String> {
         let ShippedSeen { folder, files } = event.payload;
         self.yours_in(&folder).newer = Some(files);
+        Ok(())
+    }
+
+    fn offer_suggested(&mut self, event: Event<OfferSuggested>) -> Result<(), String> {
+        let OfferSuggested { folder, days } = event.payload;
+        self.yours_in(&folder).suggested = Some(days);
         Ok(())
     }
 
@@ -698,6 +710,30 @@ mod tests {
             .map(|yours| yours.name)
             .collect();
         assert_eq!(names, ["notes"]);
+    }
+
+    #[test]
+    fn a_copy_remembers_when_its_changes_were_first_seen_and_that_a_suggestion_was_made() {
+        let mut folded = folded();
+        folded.fold("customized", json!({"name": "git", "folder": "/yours/git"}));
+        folded.fold("changes-seen", json!({"folder": "/yours/git", "files": []}));
+        assert_eq!(folded.state.yours()[0].kept_since, None);
+        let patch = json!({"hash": "aa", "bytes": "120"});
+        let changed = json!({"folder": "/yours/git", "files": [
+            {"path": "src/folds.rs", "patch": patch, "added": 3, "removed": 1},
+        ]});
+        folded.fold("changes-seen", changed.clone());
+        let first = folded.state.yours()[0].kept_since;
+        assert!(first.is_some());
+        folded.fold("changes-seen", changed);
+        folded.fold("changes-seen", json!({"folder": "/yours/git", "files": []}));
+        assert_eq!(folded.state.yours()[0].kept_since, first);
+        assert_eq!(folded.state.yours()[0].suggested, None);
+        folded.fold(
+            "offer-suggested",
+            json!({"folder": "/yours/git", "days": 8}),
+        );
+        assert_eq!(folded.state.yours()[0].suggested, Some(8));
     }
 
     #[test]

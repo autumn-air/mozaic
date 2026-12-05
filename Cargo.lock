@@ -896,6 +896,7 @@ dependencies = [
  "anyhow",
  "futures",
  "mozaic-agent",
+ "mozaic-attention",
  "mozaic-catalog",
  "mozaic-common",
  "mozaic-file",

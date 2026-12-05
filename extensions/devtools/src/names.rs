@@ -39,3 +39,10 @@ pub fn seconds(ms: u64) -> String {
         format!("{:.1} s", ms as f64 / 1000.0)
     }
 }
+
+pub fn in_days(days: u32) -> String {
+    match days {
+        1 => "1 day".to_owned(),
+        many => format!("{many} days"),
+    }
+}

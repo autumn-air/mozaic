@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.4.0;
+package mozaic:devtools@0.5.0;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -74,6 +74,10 @@ interface types {
     changes: option<list<changed-file>>,
     /// What Mozaic's shipped version changed since your copy last took it in, as of its last build; none for an extension that isn't a copy.
     newer: option<list<changed-file>>,
+    /// When its changes were first seen, in milliseconds since 1970; none until a build finds the copy differs from the shipped extension.
+    kept-since: option<u64>,
+    /// How many days it had been kept when Mozaic suggested offering it back; none until it did.
+    suggested: option<u32>,
   }
 
   /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
@@ -166,6 +170,12 @@ interface facts {
   record copy-retired {
     name: string,
     folder: string,
+  }
+
+  /// Mozaic suggested offering your copy of an extension back, since you had kept its changes for `days` days. Once, for each copy.
+  record offer-suggested {
+    folder: string,
+    days: u32,
   }
 
   /// You put a shipped extension back, moving your copy of it to the Trash.
@@ -287,7 +297,7 @@ interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
-    copy-retired, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    copy-retired, offer-suggested, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }
@@ -346,6 +356,7 @@ world optional {
   import mozaic:terminal/requests@0.6.0;
   import mozaic:terminal/queries@0.6.0;
   import mozaic:file/requests@0.5.0;
-  import mozaic:catalog/queries@0.6.0;
-  import mozaic:catalog/requests@0.6.0;
+  import mozaic:catalog/queries@0.7.0;
+  import mozaic:catalog/requests@0.7.0;
+  import mozaic:attention/requests@0.1.0;
 }

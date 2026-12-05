@@ -1220,6 +1220,7 @@ mod tests {
             changes: Some(Vec::new()),
             newer: Some(Vec::new()),
             upstream: None,
+            kept: None,
         }
     }
 
@@ -1552,6 +1553,7 @@ mod tests {
             changes: None,
             newer: None,
             upstream: None,
+            kept: None,
         };
         let all = [shipped, own, git()];
         let known = Known {

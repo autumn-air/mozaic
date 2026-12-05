@@ -409,6 +409,7 @@ impl Restarted for Builder {
                 self.watching.start(&tools, &yours.folder);
             }
             mozaic_reactor::spawn(customizing::follow_offers(tools, self.watching.clone()));
+            mozaic_reactor::spawn(crate::suggesting::follow_kept());
             mozaic_reactor::spawn(crate::progress::all());
             mozaic_reactor::spawn(crate::progress::checkout());
         }

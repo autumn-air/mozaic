@@ -1,5 +1,5 @@
 /// Knows which extensions are installed and what each one offers, from what the daemon notes each time it loads them.
-package mozaic:catalog@0.6.0;
+package mozaic:catalog@0.7.0;
 
 interface types {
   use mozaic:ui/scratch@0.1.0.{scratch-kind};
@@ -69,6 +69,8 @@ interface types {
     /// What the shipped extension changed since your copy took it in; none when it isn't a copy.
     newer: option<list<changed-file>>,
     upstream: option<upstream>,
+    /// How long you have kept the changes when Mozaic suggested offering them back, such as 8 days; none before it did.
+    kept: option<string>,
   }
 
   /// What adding an extension from a git URL would do, as `mozaic ext add` said before adding it.
