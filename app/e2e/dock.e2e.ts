@@ -7,6 +7,16 @@ const middle = async (over: Locator) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+const draggedUntil = async (page: Page, from: Locator, to: Locator, during: () => Promise<unknown>) => {
+  const start = await middle(from)
+  const end = await middle(to)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(end.x, end.y, { steps: 8 })
+  await during()
+  await page.mouse.up()
+}
+
 const dragged = async (page: Page, from: Locator, to: Locator) => {
   const start = await middle(from)
   const end = await middle(to)
@@ -29,7 +39,10 @@ test("Dock: a panel's tab dragged onto a rail lives in that sidebar until it's p
       const tab = page.getByRole("tab", { name, exact: true })
       await expect(tab).toBeVisible()
 
-      await dragged(page, tab, page.locator('[data-zone="right"]').first())
+      await draggedUntil(page, tab, page.locator('[data-zone="right"]').first(), async () => {
+        await expect(page.locator("nav.rail.right[data-docking]")).toBeVisible()
+      })
+      await expect(page.locator("[data-docking]")).toHaveCount(0)
       const sidebar = page.getByRole("complementary", { name: "Right sidebar" })
       await expect(sidebar.getByRole("textbox", { name: "Terminal input" })).toBeVisible()
       await expect(tab).toHaveCount(0)

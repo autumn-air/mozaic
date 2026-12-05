@@ -6,6 +6,7 @@ import {
   closedApp,
   currentApp,
   dockedStillOnCanvases,
+  dockHoverOf,
   dockingSide,
   dockKey,
   droppedApp,
@@ -149,6 +150,14 @@ describe("docked panels on the rails", () => {
       top: [],
       right: [CHANGES],
     })
+  })
+
+  it("light up the side a drag is over only when it docks there", () => {
+    expect(dockHoverOf("left")).toBe("left")
+    expect(dockHoverOf("right")).toBe("right")
+    expect(dockHoverOf("top")).toBeNull()
+    expect(dockHoverOf("tabs")).toBeNull()
+    expect(dockHoverOf(null)).toBeNull()
   })
 
   it("show one button for a key a rail saved twice", () => {

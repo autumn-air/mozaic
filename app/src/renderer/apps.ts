@@ -138,6 +138,9 @@ export type DockingSide = (typeof DOCKING_SIDES)[number]
 
 export const dockingSide = (zone: string): DockingSide | undefined => DOCKING_SIDES.find((side) => side === zone)
 
+export const dockHoverOf = (zone: string | null): DockingSide | null =>
+  (zone === null ? undefined : dockingSide(zone)) ?? null
+
 export type Release = { readonly docks: { readonly side: DockingSide; readonly before: string | null } | undefined }
 
 export const releasedOver = (over: { readonly zone: string; readonly before: string | null } | null): Release => {

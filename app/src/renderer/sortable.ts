@@ -94,5 +94,5 @@ export const useSortable = (onDrop: (key: string, zone: string, before: string |
     "data-end": over?.zone === id && over.before === null ? "" : undefined,
   })
 
-  return { item, zone }
+  return { item, zone, hovering: over?.zone ?? null }
 }

@@ -4,12 +4,13 @@ import { AsyncResult } from "effect/reactivity"
 import { type CSSProperties, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import type { LayoutView as Shown } from "../generated/mozaic_ui.ts"
 import type { Workspace } from "../generated/mozaic_workspace.ts"
-import { appPanel, dockingSide, WELCOME, WORKSPACE_ZONE } from "./apps.ts"
+import { appPanel, dockHoverOf, dockingSide, WELCOME, WORKSPACE_ZONE } from "./apps.ts"
 import {
   aboutAtom,
   appPanelAtom,
   arrangementOf,
   composerAtom,
+  dockHoverAtom,
   dockingAtom,
   firstLaunchAtom,
   focusedPanelAtom,
@@ -308,6 +309,13 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     const kind = kinds.get(panel)
     if (side && kind) setDocking({ panel, kind, side, before })
   })
+
+  const setDockHover = useAtomSet(dockHoverAtom)
+  const hoveredSide = dockHoverOf(sorting.hovering)
+  useEffect(() => {
+    setDockHover(hoveredSide)
+    return () => setDockHover(null)
+  }, [hoveredSide, setDockHover])
 
   const wantedPath = useAtomValue(pathWantedAtom)
   const onWantedPath = useEffectEvent(({ path, beside = null, opening }: PathWanted) => {
