@@ -12,18 +12,52 @@ const MAIN_REF: &str = "refs/remotes/origin/main";
 const SHIPPED: &str = "Shipped ";
 const FROM: &str = " at ";
 const OFFERED: &str = "mozaic.offered";
+const NEEDS_REVIEW: &str = "offering needs a review of your change: mozaic ext offer <name> --review <file> [--title <title>]. Offer it back… in Extensions asks your agent to write one";
 
 pub struct Shipped {
     pub base: String,
     revision: Option<String>,
 }
 
+struct Asked<'a> {
+    name: &'a str,
+    title: Option<&'a str>,
+    review: &'a str,
+}
+
+fn asked(args: &[String]) -> Option<Asked<'_>> {
+    let (name, mut rest) = args.split_first()?;
+    let (mut title, mut review) = (None, None);
+    while let Some((flag, after)) = rest.split_first() {
+        rest = match (flag.as_str(), after) {
+            ("--title", [value, after @ ..]) => {
+                title = Some(value.as_str());
+                after
+            }
+            ("--review", [value, after @ ..]) => {
+                review = Some(value.as_str());
+                after
+            }
+            _ => return None,
+        };
+    }
+    Some(Asked {
+        name,
+        title,
+        review: review?,
+    })
+}
+
 pub fn offer(args: &[String]) -> Result<ExitCode, String> {
-    let (name, title) = match args {
-        [name] => (name.as_str(), None),
-        [name, flag, title] if flag == "--title" => (name.as_str(), Some(title.clone())),
-        _ => return Err(crate::USAGE.to_owned()),
+    let Some(Asked {
+        name,
+        title,
+        review,
+    }) = asked(args)
+    else {
+        return Err(NEEDS_REVIEW.to_owned());
     };
+    let review = read_review(review)?;
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     let shipped = shipped(&copy, name)?;
@@ -33,31 +67,149 @@ pub fn offer(args: &[String]) -> Result<ExitCode, String> {
             "you haven't changed {name} since you customized it, so there's nothing to offer"
         ));
     }
-    let clone = upstream(&paths)?;
+    let configured = upstream::configured();
+    let repo = upstream::repo(configured.as_deref());
+    let route = route("gh", &repo)?;
+    let clone = clone(&paths, &upstream::clone_url(configured.as_deref()))?;
     let base = base(&clone, shipped.revision.as_deref());
+    if let (MAIN_REF, Some(revision)) = (base, &shipped.revision) {
+        eprintln!("{}", missing_revision(revision));
+    }
     let branch = format!("offer/{name}-{}", stamp());
     git::run(&clone, &["checkout", "--quiet", "-B", &branch, base])?;
     apply(&clone, name, &changes).map_err(|reason| match (base, &shipped.revision) {
-        (MAIN_REF, Some(revision)) => format!(
-            "{reason}. Your copy started from {revision}, which upstream doesn't have, so it was tried on upstream's main"
+        (MAIN_REF, Some(_)) => format!(
+            "{reason}. They were tried on today's main because GitHub doesn't have the version your copy started from: ask your agent to make the change again in a fresh copy of today's {name}, then offer that"
         ),
         _ => reason,
     })?;
-    let title = title.unwrap_or_else(|| first_line(&copy, &shipped.base, name));
-    let body = body(&copy, &shipped.base, name);
+    let title = title.map_or_else(|| first_line(&copy, &shipped.base, name), str::to_owned);
+    let described = body(&copy, &shipped.base, name);
     git::run(
         &clone,
         &["add", "--all", "--", &format!("extensions/{name}")],
     )?;
     git::run(
         &clone,
-        &["commit", "--quiet", "--message", &title, "--message", &body],
+        &[
+            "commit",
+            "--quiet",
+            "--message",
+            &title,
+            "--message",
+            &described,
+        ],
     )?;
-    git::run(&clone, &["push", "--quiet", "origin", &branch])?;
-    let url = pull_request(&clone, &branch, &title, &body)?;
+    let head = git::run(&clone, &["rev-parse", "HEAD"])?;
+    let full = format!("{described}\n\n{}", review_section(&review, &head));
+    let head_ref = push(&clone, &branch, &route, &repo)?;
+    let url = pull_request(&clone, &repo, &head_ref, &title, &full)?;
     git::run(&copy, &["config", OFFERED, &url])?;
     println!("{url}");
     Ok(ExitCode::SUCCESS)
+}
+
+fn read_review(file: &str) -> Result<String, String> {
+    let text = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
+    let review = clean_review(&text);
+    if review.is_empty() {
+        return Err(format!("{file} is empty: {NEEDS_REVIEW}"));
+    }
+    Ok(review)
+}
+
+pub fn clean_review(text: &str) -> String {
+    let kept: Vec<&str> = text
+        .lines()
+        .filter(|line| {
+            let line = line.trim().trim_start_matches('#').trim();
+            !line.eq_ignore_ascii_case("review") && !line.starts_with("Reviewed:")
+        })
+        .collect();
+    kept.join("\n").trim().to_owned()
+}
+
+pub fn review_section(review: &str, head: &str) -> String {
+    format!("## Review\n\nReviewed: {head}\n\n{review}")
+}
+
+fn missing_revision(revision: &str) -> String {
+    let short: String = revision.chars().take(7).collect();
+    format!(
+        "GitHub doesn't have {short}, the version your copy started from (copies made before Mozaic went public started from a version only the private archive has), so your changes are being put on top of today's main instead"
+    )
+}
+
+enum Route {
+    Direct,
+    Fork,
+}
+
+fn can_push(viewed: &serde_json::Value) -> bool {
+    matches!(
+        viewed["viewerPermission"].as_str(),
+        Some("ADMIN" | "MAINTAIN" | "WRITE")
+    )
+}
+
+fn gh_output(gh: &str, args: &[&str]) -> Result<String, String> {
+    let what = format!("gh {}", args.join(" "));
+    let output = Command::new(gh)
+        .args(args)
+        .output()
+        .map_err(|error| crate::doctor::unran(&what, &error))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    } else {
+        Err(format!(
+            "{what}: {}. Sign in with `gh auth login` if gh isn't",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
+fn route(gh: &str, repo: &str) -> Result<Route, String> {
+    let said = gh_output(gh, &["repo", "view", repo, "--json", "viewerPermission"])?;
+    let viewed: serde_json::Value =
+        serde_json::from_str(&said).map_err(|error| format!("reading gh repo view: {error}"))?;
+    Ok(if can_push(&viewed) {
+        Route::Direct
+    } else {
+        Route::Fork
+    })
+}
+
+fn fork_url(gh: &str, repo: &str) -> Result<(String, String), String> {
+    gh_output(
+        gh,
+        &["repo", "fork", repo, "--clone=false", "--remote=false"],
+    )?;
+    let login = gh_output(gh, &["api", "user", "--jq", ".login"])?;
+    let name = repo.rsplit('/').next().unwrap_or(repo);
+    Ok((format!("https://github.com/{login}/{name}.git"), login))
+}
+
+fn push(clone: &Path, branch: &str, route: &Route, repo: &str) -> Result<String, String> {
+    let helper = "credential.https://github.com.helper";
+    let signed = format!("{helper}=!gh auth git-credential");
+    let cleared = format!("{helper}=");
+    let pushing = |to: &str| {
+        git::run(
+            clone,
+            &["-c", &cleared, "-c", &signed, "push", "--quiet", to, branch],
+        )
+    };
+    match route {
+        Route::Direct => {
+            pushing("origin")?;
+            Ok(branch.to_owned())
+        }
+        Route::Fork => {
+            let (url, login) = fork_url("gh", repo)?;
+            pushing(&url)?;
+            Ok(format!("{login}:{branch}"))
+        }
+    }
 }
 
 pub fn offered(args: &[String]) -> Result<ExitCode, String> {
@@ -149,11 +301,10 @@ pub fn changes(copy: &Path, base: &str, options: &[&str]) -> Result<Vec<u8>, Str
     diffed
 }
 
-fn upstream(paths: &Paths) -> Result<PathBuf, String> {
-    let url = upstream::clone_url(upstream::configured().as_deref());
+fn clone(paths: &Paths, url: &str) -> Result<PathBuf, String> {
     let clone = paths.cache.join("upstream");
     if clone.join(".git").is_dir() {
-        git::run(&clone, &["remote", "set-url", "origin", &url])?;
+        git::run(&clone, &["remote", "set-url", "origin", url])?;
         git::run(&clone, &["reset", "--quiet", "--hard"])?;
         git::run(&clone, &["clean", "--quiet", "-fd"])?;
     } else {
@@ -163,7 +314,7 @@ fn upstream(paths: &Paths) -> Result<PathBuf, String> {
         git::run(
             &paths.cache,
             &[
-                "clone", "--quiet", "--depth", "1", "--branch", MAIN, &url, &into,
+                "clone", "--quiet", "--depth", "1", "--branch", MAIN, url, &into,
             ],
         )?;
     }
@@ -255,12 +406,17 @@ pub fn fixes(issues: &str) -> String {
     lines.join("\n")
 }
 
-fn pull_request(clone: &Path, branch: &str, title: &str, body: &str) -> Result<String, String> {
+fn pull_request(
+    clone: &Path,
+    repo: &str,
+    head: &str,
+    title: &str,
+    body: &str,
+) -> Result<String, String> {
     let output = Command::new("gh")
         .current_dir(clone)
-        .args([
-            "pr", "create", "--head", branch, "--base", MAIN, "--title", title, "--body", body,
-        ])
+        .args(["pr", "create", "--repo", repo, "--head", head])
+        .args(["--base", MAIN, "--title", title, "--body", body])
         .output()
         .map_err(|error| crate::doctor::unran("gh pr create", &error))?;
     let said = String::from_utf8_lossy(&output.stdout);
@@ -283,7 +439,7 @@ fn stamp() -> u64 {
 mod tests {
     use serde_json::json;
 
-    use super::{fixes, status};
+    use super::{can_push, clean_review, fixes, review_section, status};
 
     #[test]
     fn an_offer_fixes_the_feedback_its_copy_was_changed_for() {
@@ -314,5 +470,26 @@ mod tests {
             (json!("merged"), json!("approved"))
         );
         assert_eq!(read("CLOSED", true, ""), (json!("closed"), json!("none")));
+    }
+
+    #[test]
+    fn only_an_account_that_can_write_to_the_repo_pushes_there_and_everyone_else_forks() {
+        let permission = |name: &str| can_push(&json!({"viewerPermission": name}));
+        assert!(permission("ADMIN") && permission("MAINTAIN") && permission("WRITE"));
+        assert!(!permission("READ") && !permission("TRIAGE"));
+        assert!(!can_push(&json!({})));
+    }
+
+    #[test]
+    fn the_review_in_a_pull_request_names_the_commit_it_was_offered_as() {
+        let head = "0123456789abcdef0123456789abcdef01234567";
+        let written = "## Review\n\nReviewed: abc\n\n### Found\n- nothing\n\n### Checked\n- `mozaic test`: passed\n";
+        assert_eq!(
+            review_section(&clean_review(written), head),
+            format!(
+                "## Review\n\nReviewed: {head}\n\n### Found\n- nothing\n\n### Checked\n- `mozaic test`: passed"
+            )
+        );
+        assert_eq!(clean_review("  \n## review\n\n"), "");
     }
 }

@@ -376,14 +376,19 @@ fn written(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-fn offer(root: &Path, name: &str) -> Output {
+fn offer_with(root: &Path, name: &str, env: &[(&str, String)]) -> Output {
     let path = format!(
         "{}:{}",
         root.join("bin").display(),
         std::env::var("PATH").unwrap()
     );
+    written(
+        &root.join("review.md"),
+        "### Found\n- nothing\n\n### Checked\n- `mozaic test`: passed\n",
+    );
     Command::new(env!("CARGO_BIN_EXE_mozaic"))
-        .args(["ext", "offer", name])
+        .args(["ext", "offer", name, "--review"])
+        .arg(root.join("review.md"))
         .env("MOZAIC_CONFIG_DIR", root.join("config"))
         .env("MOZAIC_CACHE_DIR", root.join("cache"))
         .env(
@@ -392,18 +397,21 @@ fn offer(root: &Path, name: &str) -> Output {
         )
         .env("PATH", path)
         .env("GH_ARGS", root.join("gh-args"))
+        .env("GH_LOG", root.join("gh-log"))
         .env("GIT_AUTHOR_NAME", "Tester")
         .env("GIT_AUTHOR_EMAIL", "tester@localhost")
         .env("GIT_COMMITTER_NAME", "Tester")
         .env("GIT_COMMITTER_EMAIL", "tester@localhost")
+        .envs(env.iter().map(|(key, value)| (key, value)))
         .output()
         .unwrap()
 }
 
-#[test]
-fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
+fn offer(root: &Path, name: &str) -> Output {
+    offer_with(root, name, &[])
+}
+
+fn offerable(root: &Path) -> PathBuf {
     let seed = root.join("seed");
     written(&seed.join("extensions/git/src/lib.rs"), "fn shipped() {}\n");
     written(
@@ -421,8 +429,6 @@ fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
         root,
         &["clone", "--quiet", "--bare", "seed", "upstream.git"],
     );
-    let upstream = root.join("upstream.git");
-
     for name in ["git", "scratch"] {
         let copy = root.join("config/extensions").join(name);
         copy_dir(&seed.join("extensions").join(name), &copy);
@@ -446,13 +452,22 @@ fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
     written(&copy.join(".git/info/exclude"), "/AGENTS.md\n");
     written(
         &root.join("bin/gh"),
-        "#!/bin/sh\nif [ \"$2\" = view ]; then printf '%s\\n' \"$GH_VIEW\"; exit; fi\nprintf '%s\\n' \"$@\" > \"$GH_ARGS\"\necho https://github.com/autumn-air/mozaic/pull/7\n",
+        "#!/bin/sh\ncase \"$1 $2\" in\n\"repo view\") printf '{\"viewerPermission\":\"%s\"}\\n' \"${GH_PERMISSION:-WRITE}\"; exit;;\n\"repo fork\") echo forked >> \"$GH_LOG\"; exit;;\n\"pr view\") printf '%s\\n' \"$GH_VIEW\"; exit;;\nesac\nif [ \"$1\" = api ]; then echo tester; exit; fi\nprintf '%s\\n' \"$@\" > \"$GH_ARGS\"\necho https://github.com/autumn-air/mozaic/pull/7\n",
     );
     std::fs::set_permissions(
         root.join("bin/gh"),
         std::os::unix::fs::PermissionsExt::from_mode(0o755),
     )
     .unwrap();
+    copy
+}
+
+#[test]
+fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let copy = offerable(root);
+    let upstream = root.join("upstream.git");
 
     let offered = offer(root, "git");
     assert!(
@@ -515,6 +530,23 @@ fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
     assert!(asked.contains("--title\nShow the stash count\n"), "{asked}");
     assert!(asked.contains(&format!("--head\n{branch}\n")), "{asked}");
     assert!(asked.contains("--base\nmain\n"), "{asked}");
+    let head = git(&upstream, &["rev-parse", &branch]);
+    assert!(
+        asked.contains(&format!(
+            "## Review\n\nReviewed: {head}\n\n### Found\n- nothing"
+        )),
+        "{asked}"
+    );
+    assert!(!root.join("gh-log").exists());
+
+    let unreviewed = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        .args(["ext", "offer", "git"])
+        .env("MOZAIC_CONFIG_DIR", root.join("config"))
+        .output()
+        .unwrap();
+    assert!(!unreviewed.status.success());
+    let said = String::from_utf8_lossy(&unreviewed.stderr);
+    assert!(said.contains("offering needs a review"), "{said}");
 
     let elsewhere = root.join("config/extensions/file");
     written(&elsewhere.join("mozaic.toml"), "id = \"old\"\n");
@@ -527,7 +559,11 @@ fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
     let refused = offer(root, "file");
     assert!(!refused.status.success());
     let said = String::from_utf8_lossy(&refused.stderr);
-    assert!(said.contains("which upstream doesn't have"), "{said}");
+    assert!(
+        said.contains("GitHub doesn't have the version your copy started from"),
+        "{said}"
+    );
+    assert!(said.contains("GitHub doesn't have 1111111"), "{said}");
 
     let unchanged = offer(root, "scratch");
     assert!(!unchanged.status.success());
@@ -536,6 +572,65 @@ fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
         "{}",
         String::from_utf8_lossy(&unchanged.stderr)
     );
+}
+
+#[test]
+fn an_account_that_cant_push_forks_pushes_to_its_fork_and_opens_the_pull_request_from_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let copy = offerable(root);
+    git(
+        root,
+        &["clone", "--quiet", "--bare", "upstream.git", "fork.git"],
+    );
+    let instead = (
+        "GIT_CONFIG_KEY_0",
+        "url.file://".to_owned() + &root.join("fork.git").display().to_string() + ".insteadOf",
+    );
+    let offered = offer_with(
+        root,
+        "git",
+        &[
+            ("GH_PERMISSION", "READ".to_owned()),
+            ("GIT_CONFIG_COUNT", "1".to_owned()),
+            instead,
+            (
+                "GIT_CONFIG_VALUE_0",
+                "https://github.com/tester/upstream.git".to_owned(),
+            ),
+        ],
+    );
+    assert!(
+        offered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&offered.stderr)
+    );
+    let listed = |bare: &str| {
+        git(
+            &root.join(bare),
+            &[
+                "branch",
+                "--list",
+                "offer/git-*",
+                "--format=%(refname:short)",
+            ],
+        )
+    };
+    let branch = listed("fork.git");
+    assert!(branch.starts_with("offer/git-"), "{branch}");
+    assert_eq!(listed("upstream.git"), "");
+    assert_eq!(
+        std::fs::read_to_string(root.join("gh-log")).unwrap().trim(),
+        "forked"
+    );
+    let asked = std::fs::read_to_string(root.join("gh-args")).unwrap();
+    assert!(
+        asked.contains(&format!("--head\ntester:{branch}\n")),
+        "{asked}"
+    );
+    let head = git(&root.join("fork.git"), &["rev-parse", &branch]);
+    assert!(asked.contains(&format!("Reviewed: {head}")), "{asked}");
+    assert!(git(&copy, &["config", "--get", "mozaic.offered"]).ends_with("/pull/7"));
 }
 
 fn ext(root: &Path, args: &[&str]) -> Output {

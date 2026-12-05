@@ -252,7 +252,7 @@ interface requests {
   add-extension: func(url: string) -> result<string, string>;
   /// Builds your extension `name` and runs its tests with mozaic test. Answers with cargo's summary.
   run-tests: func(name: string) -> result<string, string>;
-  /// Offers your changes to the shipped extension `name` upstream as a pull request. Answers with its address.
+  /// Asks Claude to review your changes to the shipped extension `name` and offer them upstream as a pull request that carries the review, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went; the pull request is recorded when Claude has opened it.
   offer-upstream: func(name: string) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
   reset: func(name: string) -> result<string, string>;

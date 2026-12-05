@@ -36,6 +36,9 @@ const CHECK_EVERY_MS: u32 = 10 * 60 * 1000;
 const STARTING_TRIES: u32 = 40;
 const STARTING_MS: u32 = 250;
 const FIXING: &str = "This extension, {name}, {what}:\n\n{said}\n\nFix it: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds it each time a file changes. Ask me when you can't tell what's wrong.";
+const OFFERING: &str = "I'd like to offer my change to Mozaic's {name} extension back to Mozaic, as a pull request. First review it as a careful stranger would, and don't soften what you find: commit everything first (`git status` should be clean), then read `mozaic ext diff {name}` and the files around it. Check:\n- Correctness: logic errors, unhandled cases, bad edge conditions, and tests that don't test what they claim.\n- Where it lives: the change belongs in this extension's folder; tell me when it needs the daemon, the host, or `wit/reactor.wit`, which need an issue first.\n- No code comments: flag every comment the change adds.\n- Neighboring conventions: naming, layout, error handling, test style, and imports match the files beside the change, with shared code pulled out rather than copied.\n- Shared types: a changed record shape in `wit/` has `mozaic ext bump` and upcasters.\n- Checks: run `mozaic test` yourself now, after the last change, and report whether it passed.\n- Visible design choices: layout, wording, sizes, and interactions nothing settles must be listed with 2 to 4 options and a recommendation, not picked silently.\n- Nothing stray: no secrets, personal paths or names, or build output, and no decision entries or release notes.\nFix what you can in a small commit with a message that says what changed, and run `mozaic test` again; leave design questions in Left. Then write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it offers:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\nThen run `mozaic ext offer {name} --review {review}` and tell me the pull request's address, or what stopped it. Ask me when you can't tell what I mean.";
+const OFFER_EVERY_MS: u32 = 5000;
+const OFFER_TRIES: u32 = 720;
 const MERGING: &str = "Mozaic now ships a newer {name} than the one this copy last took in; it's on the `shipped` branch. Merge it into this copy: run `git merge shipped`, resolve any conflicts so my changes still do what they did (ask me when you can't tell), run `mozaic test`, and commit the merge.";
 
 #[derive(Clone)]
@@ -452,7 +455,7 @@ async fn tested(tools: &Tools, name: &str, id: &str) -> Result<String, String> {
 }
 
 pub async fn offer(tools: Tools, name: String, id: String) {
-    answer::<OfferUpstream>(&id, offered(&tools, &name, &id).await);
+    answer::<OfferUpstream>(&id, offered(&tools, &name).await);
 }
 
 pub fn upstream(mut command: Command) -> Result<Command, String> {
@@ -466,26 +469,63 @@ pub fn upstream(mut command: Command) -> Result<Command, String> {
     Ok(command)
 }
 
-async fn offered(tools: &Tools, name: &str, id: &str) -> Result<String, String> {
-    let output = Process::run(&upstream(tools.ext("offer", name))?).await;
-    let said = output.tail(1);
-    if !output.succeeded() {
-        return Err(said);
-    }
+fn offering(name: &str, review: &str) -> String {
+    OFFERING.replace("{name}", name).replace("{review}", review)
+}
+
+async fn offered(tools: &Tools, name: &str) -> Result<String, String> {
+    let folder = tools.folder(name);
+    let before = yours_at(&folder)?.and_then(|yours| yours.offered);
+    let terminal = started_terminal(name, &folder).await?;
+    let review = format!("{folder}/.git/mozaic-review.md");
+    prompted(&terminal, &folder, offering(name, &review)).await?;
+    mozaic_reactor::spawn(offer_followed(tools.clone(), name.to_owned(), before));
+    Ok(format!(
+        "Asked Claude to review your {name} change and offer it, in the terminal in your copy's folder"
+    ))
+}
+
+async fn offer_recorded(tools: &Tools, name: &str, url: &str) -> Result<(), String> {
     let folder = tools.folder(name);
     let offered = Offered {
         name: name.to_owned(),
         folder: folder.clone(),
-        url: said.clone(),
+        url: url.to_owned(),
     };
-    mozaic_reactor::emit(STREAM, &offered, Some(id))?;
+    mozaic_reactor::emit(STREAM, &offered, None)?;
     progress::reported(&folder).await;
     if let Some(yours) = yours_at(&folder)?
-        && let Err(reason) = seen_pull_request(tools, &yours, &said).await
+        && let Err(reason) = seen_pull_request(tools, &yours, url).await
     {
         eprintln!("checking {name}'s new pull request: {reason}");
     }
-    Ok(said)
+    Ok(())
+}
+
+async fn offered_url(tools: &Tools, name: &str) -> Option<String> {
+    let folder = tools.folder(name);
+    let asked = tools.command("git", &["-C", &folder, "config", "--get", "mozaic.offered"]);
+    let output = Process::run(&asked).await;
+    output
+        .succeeded()
+        .then(|| output.tail(1))
+        .filter(|url| !url.is_empty())
+}
+
+async fn offer_followed(tools: Tools, name: String, before: Option<String>) {
+    for _ in 0..OFFER_TRIES {
+        mozaic_reactor::sleep(OFFER_EVERY_MS).await;
+        let Some(url) = offered_url(&tools, &name)
+            .await
+            .filter(|url| before.as_ref() != Some(url))
+        else {
+            continue;
+        };
+        if let Err(reason) = offer_recorded(&tools, &name, &url).await {
+            eprintln!("recording {name}'s pull request: {reason}");
+        }
+        return;
+    }
 }
 
 pub async fn reset(tools: Tools, name: String, id: String, watching: Watching) {
@@ -785,6 +825,25 @@ mod tests {
     use mozaic_workspace::{ListedPanel, ListedWorkspace};
 
     use super::*;
+
+    #[test]
+    fn claude_reviews_the_change_and_offers_it_with_the_review_it_wrote() {
+        let asked = offering("git", "/yours/git/.git/mozaic-review.md");
+        assert!(asked.contains("read `mozaic ext diff git`"));
+        assert!(asked.contains("write the review to `/yours/git/.git/mozaic-review.md`"));
+        assert!(
+            asked.contains("run `mozaic ext offer git --review /yours/git/.git/mozaic-review.md`")
+        );
+        for checked in [
+            "Correctness",
+            "No code comments",
+            "Shared types",
+            "Visible design choices",
+        ] {
+            assert!(asked.contains(checked), "{checked}");
+        }
+        assert!(!asked.contains("{"));
+    }
 
     #[test]
     fn a_resets_workspace_closes_only_when_it_holds_what_customize_put_there() {

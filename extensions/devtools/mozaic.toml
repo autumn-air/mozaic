@@ -140,7 +140,14 @@ app = "mozaic:catalog/extensions"
 id = "offer-upstream"
 date = "2026-11-16"
 title = "Offer your change upstream"
-how = "After you change an extension with Customize…, commit with a message that says what changed, then pick it in Extensions and click Offer it back…: Mozaic opens a pull request on autumn-air/mozaic with your changes, and its page links to it under ⋯."
+how = "After you change an extension with Customize…, commit with a message that says what changed, then pick it in Extensions and click Offer it back…: your agent reviews the change and offers it as a pull request on autumn-air/mozaic that carries its review (from your fork, when you can't push there), and its page links to it under ⋯."
+app = "mozaic:catalog/extensions"
+
+[[feature]]
+id = "offer-from-a-fork"
+date = "2026-12-04"
+title = "Offer it back from your fork, with a review"
+how = "Offer it back… on an extension's page now asks your agent to review your change, then offers it as a pull request that carries the review. If you can't push to Mozaic's repository, it forks it for you and opens the pull request from your fork."
 app = "mozaic:catalog/extensions"
 
 [[feature]]
