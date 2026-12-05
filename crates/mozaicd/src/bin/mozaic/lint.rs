@@ -542,6 +542,25 @@ mod tests {
     }
 
     #[test]
+    fn shipped_extensions_reach_shared_crates_through_the_workspace_so_copies_build() {
+        let by_path: Vec<String> = extensions(&repo().join("extensions"))
+            .into_iter()
+            .flat_map(|folder| {
+                let text = std::fs::read_to_string(folder.join("Cargo.toml")).unwrap();
+                let manifest: toml::Table = toml::from_str(&text).unwrap();
+                ["dependencies", "dev-dependencies", "build-dependencies"]
+                    .into_iter()
+                    .filter_map(|section| manifest.get(section)?.as_table().cloned())
+                    .flatten()
+                    .filter(|(_, dependency)| dependency.get("path").is_some())
+                    .map(|(name, _)| format!("{}: {name}", folder.display()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert!(by_path.is_empty(), "{}", by_path.join("\n"));
+    }
+
+    #[test]
     fn every_shipped_extension_fixture_and_template_lints_clean() {
         let repo = repo();
         let paths = Paths::under(&repo.join("target/lint"), &repo);

@@ -34,6 +34,7 @@ mozaic-quote = { path = "crates/mozaic-quote" }
 mozaic-reply = { path = "crates/mozaic-reply" }
 mozaic-sketch = { path = "crates/mozaic-sketch" }
 mozaic-terminal = { path = "crates/mozaic-terminal" }
+mozaic-test = { path = "crates/mozaic-test" }
 mozaic-testing = { path = "crates/mozaic-testing" }
 mozaic-ui = { path = "crates/mozaic-ui" }
 mozaic-vt = { path = "crates/mozaic-vt" }

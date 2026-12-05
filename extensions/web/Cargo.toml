@@ -27,5 +27,5 @@ anyhow.workspace = true
 mozaic-witgen.workspace = true
 
 [dev-dependencies]
-mozaic-test = { path = "../../crates/mozaic-test" }
+mozaic-test.workspace = true
 mozaic-web.workspace = true

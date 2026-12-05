@@ -33,5 +33,5 @@ wit-parser.workspace = true
 
 [dev-dependencies]
 mozaic-sketch.workspace = true
-mozaic-test = { path = "../../crates/mozaic-test" }
+mozaic-test.workspace = true
 tempfile.workspace = true

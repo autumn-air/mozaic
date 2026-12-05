@@ -36,7 +36,7 @@ agent-client-protocol = { version = "=5.0.0", optional = true, features = ["unst
 
 [dev-dependencies]
 mozaic-agent.workspace = true
-mozaic-test = { path = "../../crates/mozaic-test" }
+mozaic-test.workspace = true
 serde_json.workspace = true
 
 [build-dependencies]
