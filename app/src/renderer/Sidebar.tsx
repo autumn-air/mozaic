@@ -45,6 +45,7 @@ import { NamedIcon } from "./icons.tsx"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { Problem } from "./Problem.tsx"
 import { arrangeSections, dockPanels, useLaying } from "./panels.ts"
+import { useForgetDock } from "./Rail.tsx"
 import { requested, settingsSaved } from "./requests.ts"
 import { clampedWidth, draggedWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP, withWidth } from "./sidebarWidth.ts"
 import { useHere } from "./useHere.ts"
@@ -178,6 +179,7 @@ export const useUndock = (connection: Connection) => {
   const docked = useAtomValue(dockedPanelsAtom)
   const stored = useStoredApps()
   const setUndocked = useAtomSet(undockedAtom)
+  const forgetDock = useForgetDock(connection)
   return async (panel: string) => {
     const leaving = docked.find((each) => each.panel === panel)
     if (!leaving) return
@@ -188,6 +190,7 @@ export const useUndock = (connection: Connection) => {
       docked.filter((each) => each.panel !== panel),
     )
     await arrangeSections(laying, POOL, closedApp(stored, dockKey(panel)))
+    await forgetDock(panel)
   }
 }
 

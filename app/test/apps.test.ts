@@ -23,6 +23,8 @@ import {
   storedApps,
   takenOver,
   WORKSPACE_ZONE,
+  withoutDock,
+  withoutStaleDocks,
 } from "../src/renderer/apps.ts"
 import { FINISHED_WHILE_AWAY, WORKSPACES } from "../src/renderer/hosts.ts"
 
@@ -150,6 +152,19 @@ describe("docked panels on the rails", () => {
       top: [],
       right: [CHANGES],
     })
+  })
+
+  it("leave a rail when the panel is put back, and when no docked panel owns the key", () => {
+    const other = dockKey("panel:2")
+    const placed = { left: [docked, WORKSPACES], top: [other], right: [CHANGES, docked, other] }
+    expect(withoutDock(placed, "panel:1")).toEqual({ left: [WORKSPACES], top: [other], right: [CHANGES, other] })
+    expect(withoutStaleDocks(placed, ["panel:2"])).toEqual({
+      left: [WORKSPACES],
+      top: [other],
+      right: [CHANGES, other],
+    })
+    expect(withoutStaleDocks(placed, [])).toEqual({ left: [WORKSPACES], top: [], right: [CHANGES] })
+    expect(withoutStaleDocks(placed, ["panel:1", "panel:2"])).toBe(placed)
   })
 
   it("light up the side a drag is over only when it docks there", () => {

@@ -60,6 +60,7 @@ test("Dock: a panel's tab dragged onto a rail lives in that sidebar until it's p
       const left = page.getByRole("complementary", { name: "Left sidebar" })
       await expect(left.getByRole("textbox", { name: "Terminal input" })).toBeVisible()
       await expect(terminal).toHaveCount(0)
+      await expect(page.getByRole("button", { name, exact: true })).toHaveCount(1)
 
       await dragged(page, page.getByRole("button", { name, exact: true }), page.locator('[data-zone="workspace"]'))
       await expect(terminal).toBeVisible()

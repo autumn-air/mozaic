@@ -94,6 +94,19 @@ export const droppedApp = (
   return keeping([...apps, app], placed, { ...without, [side]: placedBefore(without[side], app, before) })
 }
 
+const withoutKeys = (placed: Rails, stale: (app: string) => boolean): Rails => {
+  const kept = sideMap((side) => placed[side].filter((app) => !stale(app)))
+  return SIDES.every((side) => kept[side].length === placed[side].length) ? placed : kept
+}
+
+export const withoutDock = (placed: Rails, panel: string): Rails => withoutKeys(placed, (app) => app === dockKey(panel))
+
+export const withoutStaleDocks = (placed: Rails, docked: readonly string[]): Rails =>
+  withoutKeys(placed, (app) => {
+    const panel = panelOfDock(app)
+    return panel !== undefined && !docked.includes(panel)
+  })
+
 export const movedApp = (
   apps: readonly string[],
   placed: Rails,
