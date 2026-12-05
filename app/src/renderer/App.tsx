@@ -18,7 +18,6 @@ import {
   SIDES,
   type Side,
   sideOf,
-  WELCOME,
   WORKSPACE_ZONE,
 } from "./apps.ts"
 import {
@@ -35,6 +34,7 @@ import {
   dockingAtom,
   featuresSinceAtom,
   featureTablesAtom,
+  firstLaunchAtom,
   inputModeTablesAtom,
   keepComposersOfAtom,
   layoutTablesAtom,
@@ -249,6 +249,7 @@ function Workbench({ connection }: { connection: Connection }) {
   const appDialog = useAtomValue(appDialogAtom)
   const setAppDialog = useAtomSet(appDialogAtom)
   const setAppPanel = useAtomSet(appPanelAtom)
+  const setFirstLaunch = useAtomSet(firstLaunchAtom)
   const appPopover = useAtomValue(appPopoverAtom)
   const setAppPopover = useAtomSet(appPopoverAtom)
   const dialogItem = appDialog === null ? undefined : catalog.get(appDialog)
@@ -321,8 +322,8 @@ function Workbench({ connection }: { connection: Connection }) {
   useEffect(() => {
     if (!settled || !welcomeDue(since, welcomed)) return
     setWelcomed(true)
-    setAppPanel(WELCOME)
-  }, [settled, since, welcomed, setWelcomed, setAppPanel])
+    setFirstLaunch(true)
+  }, [settled, since, welcomed, setWelcomed, setFirstLaunch])
 
   useEffect(() => {
     if (!ready || !layoutsLoaded || starting.current || known) return

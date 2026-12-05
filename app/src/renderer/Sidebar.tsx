@@ -118,7 +118,7 @@ export const useCatalog = () => {
         kind: "app",
         title: WELCOME_TITLE,
         icon: "explain",
-        draw: () => <WelcomeApp />,
+        draw: (connection) => <WelcomeApp connection={connection} />,
         opens: "panel",
         offRail: true,
       },

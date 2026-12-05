@@ -18,6 +18,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "first-run-welcome",
+    id: "first-run-welcome",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "A first launch you can start from",
+    how: "A new Mozaic shows your terminal and Welcome side by side, with the cursor ready in the terminal. Welcome now has Use it and Change it: see what an extension does, change one with your agent, and make your own, each with a Show me.",
+    app: "welcome",
+  },
+  {
     key: "daemon-restarts-itself",
     id: "daemon-restarts-itself",
     date: "2026-12-04",
@@ -80,7 +89,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "A Welcome guide",
-    how: "A new Mozaic opens a Welcome panel beside its first terminal: five things to try, each with a Show me button, and Open Extensions. ⌘P → Show Welcome opens it again.",
+    how: "A new Mozaic opens a Welcome panel beside its first terminal: things to try, each with a Show me button. ⌘P → Show Welcome opens it again.",
     app: "welcome",
   },
   {

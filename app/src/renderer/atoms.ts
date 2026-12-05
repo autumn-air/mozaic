@@ -660,6 +660,8 @@ export const appPopoverAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive
 
 export const appPanelAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
 
+export const firstLaunchAtom = Atom.make(false).pipe(Atom.keepAlive)
+
 const decodeNewPanel = Schema.decodeUnknownOption(NewPanel)
 
 export const newPanelAtom = Atom.make((get): ReadonlyMap<string, NewPanel> => {

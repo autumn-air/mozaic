@@ -4,12 +4,14 @@ import { AsyncResult } from "effect/reactivity"
 import { type CSSProperties, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import type { LayoutView as Shown } from "../generated/mozaic_ui.ts"
 import type { Workspace } from "../generated/mozaic_workspace.ts"
-import { appPanel, dockingSide, WORKSPACE_ZONE } from "./apps.ts"
+import { appPanel, dockingSide, WELCOME, WORKSPACE_ZONE } from "./apps.ts"
 import {
   aboutAtom,
   appPanelAtom,
   arrangementOf,
+  composerAtom,
   dockingAtom,
+  firstLaunchAtom,
   focusedPanelAtom,
   groupColorsAtom,
   keysAtom,
@@ -35,6 +37,7 @@ import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import { arranged, besideOf, type Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
+import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
 import { APP, CANVAS, TERMINAL } from "./kinds.ts"
@@ -53,6 +56,7 @@ import {
   newOfferedPanel,
   openPayload,
   type Placing,
+  place,
   placeBehind,
   placeWanted,
   type Spreads,
@@ -66,6 +70,7 @@ import { openPanelSheet } from "./sheets.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { closed, members, NO_TABS, only, opened, stepped, type TabState, TILINGS, tiled } from "./tabs.ts"
 import { useHere } from "./useHere.ts"
+import { firstPlaces } from "./welcome.ts"
 
 type Props = { connection: Connection; workspace: Workspace; workspaces: readonly Workspace[] }
 
@@ -262,6 +267,27 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   useEffect(() => {
     if (wantedApp) onWantedApp(wantedApp)
   }, [wantedApp])
+
+  const firstLaunch = useAtomValue(firstLaunchAtom)
+  const onFirstLaunch = useEffectEvent(() => {
+    registry.set(firstLaunchAtom, false)
+    const terminal = workspace.panels.find((panel) => panel.kind === TERMINAL)?.panel
+    if (terminal === undefined) return registry.set(appPanelAtom, WELCOME)
+    const places = firstPlaces()
+    const welcome = appPanel(WELCOME)
+    place(laying, id, terminal, places.terminal)
+      .then(() => includeAt(laying, id, welcome, APP, places.welcome))
+      .then(() => {
+        setFocusing({ panel: terminal, fit: [terminal, welcome] })
+        registry.set(composerAtom(terminal), { mode: "shell" })
+        setTimeout(focusFront, 50)
+      })
+      .catch(failed)
+  })
+
+  useEffect(() => {
+    if (firstLaunch) onFirstLaunch()
+  }, [firstLaunch])
 
   const undocked = useAtomValue(undockedAtom)
   const onUndocked = useEffectEvent(({ panel, kind }: { panel: string; kind: string }) => {
