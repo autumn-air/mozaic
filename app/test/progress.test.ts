@@ -10,7 +10,7 @@ import { connectionAtom, extensionSettingsAtom, panelStateTablesAtom } from "../
 import { Connection } from "../src/renderer/connection.ts"
 import { PanelDot } from "../src/renderer/PanelDot.tsx"
 import { ProgressView } from "../src/renderer/ProgressView.tsx"
-import { elapsed, lineOf, quietFor, ticking } from "../src/renderer/progress.ts"
+import { elapsed, lineOf, quietFor, ticking, worstOf } from "../src/renderer/progress.ts"
 
 const PKG = "mozaic:agent"
 const START = Date.UTC(2026, 11, 2, 12, 0, 0)
@@ -248,13 +248,14 @@ const STATES: ReadonlyArray<[Progress, RunState, string]> = [
   ],
 ]
 
-const daemon = (answer: Progress | null) => {
+const daemon = (answer: Progress | null, answers: Record<string, Progress | null> = {}) => {
   const channel = new MessageChannel()
   channels.push(channel)
   channel.port2.onmessage = ({ data }) => {
     const message = JSON.parse(data)
     if (message._tag !== "watch") return
-    const wire = answer && JSON.stringify(answer, (_key, value) => (typeof value === "bigint" ? String(value) : value))
+    const given = message.query in answers ? answers[message.query] : answer
+    const wire = given && JSON.stringify(given, (_key, value) => (typeof value === "bigint" ? String(value) : value))
     channel.port2.postMessage(JSON.stringify({ _tag: "answer", id: message.id, answer: wire ?? "null" }))
   }
   return new Connection(channel.port1)
@@ -273,6 +274,54 @@ const dotted = async (answer: Progress | null, kind = "mozaic:terminal") => {
   const host = drawn(registry, createElement(PanelDot, { kind, panel: "terminal:a" }))
   return host
 }
+
+const TERMINAL = "mozaic:terminal"
+
+const both = async (agent: Progress | null, terminal: Progress | null) => {
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [
+        connectionAtom,
+        AsyncResult.success(
+          daemon(null, { "mozaic:agent/claude-state": agent, "mozaic:terminal/command-state": terminal }),
+        ),
+      ],
+      [extensionSettingsAtom(PKG), AsyncResult.success({ value: { [fieldKey("no-activity-after")]: 180 } })],
+    ],
+  })
+  registry.set(panelStateTablesAtom, [
+    { pkg: PKG, table: JSON.stringify({ query: "claude-state", kinds: [TERMINAL] }) },
+    { pkg: TERMINAL, table: JSON.stringify({ query: "command-state", kinds: [TERMINAL] }) },
+  ])
+  return drawn(registry, createElement(PanelDot, { kind: TERMINAL, panel: "terminal:a" }))
+}
+
+describe("the state a panel shows when several extensions answer for it", () => {
+  const wait = (state: RunState): Progress => ({ ...base, state, label: state, since: null, heard: null })
+
+  it("takes the worst state: waiting on you, then failed, then working, then the rest", () => {
+    const standings = (...states: RunState[]) => states.map((state) => ({ progress: wait(state) }))
+    expect(worstOf(standings("working", "failed"))?.progress.state).toBe("failed")
+    expect(worstOf(standings("failed", "waiting"))?.progress.state).toBe("waiting")
+    expect(worstOf(standings("idle", "working"))?.progress.state).toBe("working")
+    expect(worstOf(standings("done", "idle", "stopped"))?.progress.state).toBe("stopped")
+    expect(worstOf([])).toBeNull()
+  })
+
+  it("keeps the first of two in the same state", () => {
+    const first = { pkg: "a", progress: wait("working") }
+    expect(worstOf([first, { pkg: "b", progress: wait("working") }])).toBe(first)
+  })
+
+  it("draws the failed command's mark over Claude's idle one, and Claude's waiting over a failed command", async () => {
+    const failed = await both(wait("idle"), wait("failed"))
+    await vi.waitFor(() => expect(failed.querySelector(".run-mark")?.className).toBe("run-mark failed"))
+    const waiting = await both(wait("waiting"), wait("failed"))
+    await vi.waitFor(() => expect(waiting.querySelector(".run-mark")?.className).toBe("run-mark waiting"))
+    const only = await both(null, wait("working"))
+    await vi.waitFor(() => expect(only.querySelector(".run-mark")?.className).toBe("run-mark working"))
+  })
+})
 
 describe("the dot on a panel's title bar and tab", () => {
   it.each(STATES)("draws a %# dot of its own shape that reads out what the line says", async (answer, state, text) => {

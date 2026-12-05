@@ -1,11 +1,11 @@
 use std::path::Path;
 
 use mozaic_terminal::{
-    Block, BlockFinished, BlockStarted, BusyReply, CommandsReply, CurrentSessionReply, CwdChanged,
-    CwdReply, FindBlockReply, FolderReply, ItemsReply, LastBlocksReply, PanelReply, Port,
-    PortChipsReply, PortClosed, PortOpened, PortsReply, RecentCommand, Session, SessionEnded,
-    SessionReason, SessionStarted, SessionsReply, StyledRun, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
-    v0_5_0,
+    Block, BlockFinished, BlockStarted, BusyReply, CommandStateReply, CommandsReply,
+    CurrentSessionReply, CwdChanged, CwdReply, FindBlockReply, FolderReply, ItemsReply,
+    LastBlocksReply, PanelReply, Port, PortChipsReply, PortClosed, PortOpened, PortsReply,
+    RecentCommand, Session, SessionEnded, SessionReason, SessionStarted, SessionsReply, StyledRun,
+    v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 use mozaic_ui::{
     Block as Shown, Does, Entry, Item, Placing, Quiet, Sent, StreamItem, TerminalTuning,
@@ -260,6 +260,15 @@ impl mozaic_terminal::Fold for Terminal {
         self.blocks
             .iter()
             .any(|block| block.session == current && !block.finished)
+    }
+
+    fn command_state(&self) -> CommandStateReply {
+        let current = self.current();
+        self.blocks
+            .iter()
+            .rev()
+            .find(|block| block.session == current)
+            .and_then(ran::progress)
     }
 
     fn current_session(&self) -> CurrentSessionReply {
@@ -769,6 +778,25 @@ mod tests {
         assert_eq!(terminal.ask("busy", json!({})), false);
         terminal.started("make");
         assert_eq!(terminal.ask("busy", json!({})), true);
+    }
+
+    #[test]
+    fn a_terminal_stands_as_running_then_failed_until_the_next_command() {
+        let mut terminal = folded();
+        assert_eq!(terminal.ask("command-state", json!({})), Value::Null);
+        terminal.session_for("started");
+        assert_eq!(terminal.ask("command-state", json!({})), Value::Null);
+        let tests = terminal.started("bun test");
+        let running = terminal.ask("command-state", json!({}));
+        assert_eq!(running["state"], "working");
+        assert_eq!(running["doing"], "bun test");
+        terminal.finished(tests, 1);
+        let failed = terminal.ask("command-state", json!({}));
+        assert_eq!(failed["state"], "failed");
+        assert_eq!(failed["reason"], "exit 1");
+        let fine = terminal.started("ls");
+        terminal.finished(fine, 0);
+        assert_eq!(terminal.ask("command-state", json!({})), Value::Null);
     }
 
     #[test]

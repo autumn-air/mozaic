@@ -157,7 +157,7 @@ interface requests {
 interface queries {
   use types.{block, session, port, recent-command};
   use mozaic:ui/item@0.1.0.{item};
-  use mozaic:ui/section@0.1.0.{content};
+  use mozaic:ui/section@0.1.0.{content, progress};
   use mozaic:ui/streams@0.1.0.{stream-item};
 
   /// The terminal's latest shell session, with whether a command is running in it. Nothing before the first one.
@@ -184,6 +184,8 @@ interface queries {
   cwd: func() -> option<string>;
   /// Whether a command is running in the terminal.
   busy: func() -> bool;
+  /// How the terminal's latest command stands, for the dot on its title bar and tab and the mark on its row in the List: Running while it runs, Failed with its exit code once it has failed, which stays until the next command starts. Nothing when it finished well or you stopped it, or before a command.
+  command-state: func() -> option<progress>;
 }
 
 interface settings {

@@ -5,6 +5,7 @@ import { groupColorsAtom, swatchesAtom, workspaceColorsAtom } from "./atoms.ts"
 import { clearOf, frameOf, type Point, type Rect, under } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { GroupMenu, GroupName, UnlinkMenu } from "./GroupFrame.tsx"
+import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
 import {
   collapseGroup,
@@ -16,7 +17,7 @@ import {
   unlinkGroup,
   useLaying,
 } from "./panels.ts"
-import { panelType, TypeTag } from "./panelTypes.tsx"
+import { Edited, panelType, TypeTag } from "./panelTypes.tsx"
 
 const ROW = "application/x-mozaic-panel"
 
@@ -199,10 +200,14 @@ function Row({ panel, kind, onOpen }: { panel: string; kind: string; onOpen: () 
         if (event.key === "Enter") onOpen()
       }}
     >
+      <span className="list-mark">
+        <PanelDot kind={kind} panel={panel} />
+      </span>
       <TypeTag kind={kind} />
       <span className="list-name">
         <type.Name panel={panel} kind={kind} />
       </span>
+      <Edited panel={panel} />
     </button>
   )
 }

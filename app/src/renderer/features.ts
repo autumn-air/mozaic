@@ -29,6 +29,14 @@ export const FEATURES: readonly Feature[] = [
     ask: "draw how a right-click reaches an extension as a sketch",
   },
   {
+    key: "list-row-marks",
+    id: "list-row-marks",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Marks on the List's rows",
+    how: "The Overview's List now marks each panel the way its tab does: a dot while it works, amber while it waits on you, and ✕ when its last command failed. A ● after the name means unsaved edits.",
+  },
+  {
     key: "long-output-folds",
     id: "long-output-folds",
     date: "2026-12-05",

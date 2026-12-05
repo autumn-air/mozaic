@@ -2112,6 +2112,13 @@ button.segment[aria-expanded="true"] {
   outline-offset: 1px;
 }
 
+.list-mark {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 12px;
+}
+
 .list-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4274,6 +4281,10 @@ button.segment[aria-expanded="true"] {
   align-items: center;
   margin-right: 7px;
   vertical-align: 1px;
+}
+
+.list-mark .panel-dot {
+  margin-right: 0;
 }
 
 .progress-line {

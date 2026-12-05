@@ -1,4 +1,5 @@
 not-tools = [
+  "command-state",
   "find-block",
   "last-blocks",
   "open",
@@ -20,6 +21,10 @@ open = "start"
 here = true
 close = "close"
 reuse = "new-panel"
+
+[[panel-state]]
+query = "command-state"
+kinds = ["mozaic:terminal"]
 
 [[stream-source]]
 query = "items"

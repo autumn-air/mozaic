@@ -1,4 +1,4 @@
-import type { Progress } from "../generated/mozaic_ui.ts"
+import type { Progress, RunState } from "../generated/mozaic_ui.ts"
 import { secondsLeft } from "./stream.ts"
 
 const SECOND = 1000
@@ -71,3 +71,14 @@ export const lineOf = (progress: Progress, now: number, quietAfter: number): Lin
     .join(" · ")
   return { ...line, text }
 }
+
+const WORST_FIRST: readonly RunState[] = ["waiting", "failed", "working", "stopped", "cancelled", "done", "idle"]
+
+export const worstOf = <T extends { readonly progress: Progress }>(standings: readonly T[]): T | null =>
+  standings.reduce<T | null>(
+    (worst, each) =>
+      worst === null || WORST_FIRST.indexOf(each.progress.state) < WORST_FIRST.indexOf(worst.progress.state)
+        ? each
+        : worst,
+    null,
+  )

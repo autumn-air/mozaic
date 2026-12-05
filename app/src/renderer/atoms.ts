@@ -62,6 +62,7 @@ import { fallbackPalette } from "./palette.ts"
 import type { Opening } from "./panel.ts"
 import type { About } from "./pool.ts"
 import { offeredPresets } from "./presets.ts"
+import { worstOf } from "./progress.ts"
 import { answered, entriesAnswered } from "./requests.ts"
 import { heldWithSheet } from "./scratch.ts"
 import type { ActionRan, AskBox, Copied, PanelNote, Picked } from "./selections.ts"
@@ -168,10 +169,13 @@ export type Standing = { readonly pkg: string; readonly progress: Progress }
 const panelStanding = Atom.family((key: string) => {
   const [kind = "", panel = ""] = key.split("\n")
   return Atom.make((get): Standing | null => {
-    const source = get(panelStatesAtom).find(({ value }) => value.kinds.includes(kind))
-    if (!source) return null
-    const progress = answer(get(panelProgress(`${source.pkg}/${source.value.query}`, panel, "{}")))
-    return progress ? { pkg: source.pkg, progress } : null
+    const standings = get(panelStatesAtom)
+      .filter(({ value }) => value.kinds.includes(kind))
+      .flatMap(({ pkg, value }) => {
+        const progress = answer(get(panelProgress(`${pkg}/${value.query}`, panel, "{}")))
+        return progress ? [{ pkg, progress }] : []
+      })
+    return worstOf(standings)
   })
 })
 
