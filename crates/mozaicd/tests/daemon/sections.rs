@@ -11,7 +11,7 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
     let builtins = dir.path().join("builtins");
     std::fs::create_dir_all(&builtins).unwrap();
     for name in ["devtools", "catalog"] {
-        std::os::unix::fs::symlink(built("extensions").join(name), builtins.join(name)).unwrap();
+        copy_dir(&built("extensions").join(name), &builtins.join(name));
     }
     let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
@@ -57,7 +57,18 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
             .map(|blocks| {
                 blocks
                     .iter()
-                    .filter_map(|block| block["label"].as_str().or(block["value"].as_str()))
+                    .flat_map(|block| {
+                        let own = block["label"]
+                            .as_str()
+                            .or(block["value"].as_str())
+                            .or(block["title"].as_str());
+                        let rows = block["facts"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|fact| fact["label"].as_str());
+                        own.into_iter().chain(rows)
+                    })
                     .map(str::to_owned)
                     .collect()
             })
@@ -97,9 +108,10 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
         }))
         .await;
     let page = answer_where(&mut client, 2, |content| {
-        labels(content)
+        let labels = labels(content);
+        ["All extensions", "What it does"]
             .iter()
-            .any(|label| label == "All extensions")
+            .all(|expected| labels.iter().any(|label| label == expected))
     })
     .await;
     let header = page
@@ -124,7 +136,8 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
     for expected in [
         "New extension",
         "Add from a git URL…",
-        "About devtools",
+        "What it does",
+        "What it adds",
         "Settings",
     ] {
         assert!(
@@ -133,6 +146,20 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
         );
     }
 
+    client
+        .send(&ToDaemon::Request(Request {
+            id: 4,
+            strm: "mozaic:catalog".into(),
+            typ: "mozaic:catalog/show".into(),
+            payload: json!({"pkg": ":authors:mozaic:devtools"}).to_string(),
+        }))
+        .await;
+    answer_where(&mut client, 2, |content| {
+        labels(content)
+            .iter()
+            .any(|label| label == "For extension authors")
+    })
+    .await;
     watch(
         &mut client,
         5,
@@ -142,10 +169,17 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
     )
     .await;
     let offers = labels(&answer_where(&mut client, 5, |content| !labels(content).is_empty()).await);
-    for expected in ["**request `build`**", "**query `building`**"] {
+    for (heading, line) in [
+        ("What it does when asked", "- `build`: "),
+        ("What it answers", "- `building`: "),
+    ] {
         assert!(
-            offers.iter().any(|label| label.starts_with(expected)),
-            "{expected} isn't on {offers:?}"
+            offers.iter().any(|label| label == heading),
+            "{heading} isn't on {offers:?}"
+        );
+        assert!(
+            offers.iter().any(|label| label.contains(line)),
+            "{line} isn't on {offers:?}"
         );
     }
 }
@@ -157,7 +191,7 @@ async fn a_section_offers_its_status_and_one_whose_status_isnt_an_item_is_refuse
     let builtins = dir.path().join("builtins");
     std::fs::create_dir_all(&builtins).unwrap();
     for name in ["terminal", "agent", "catalog"] {
-        std::os::unix::fs::symlink(built("extensions").join(name), builtins.join(name)).unwrap();
+        copy_dir(&built("extensions").join(name), &builtins.join(name));
     }
     let yours = dir.path().join("config/extensions/catalog");
     copy_dir(&built("extensions/catalog"), &yours);

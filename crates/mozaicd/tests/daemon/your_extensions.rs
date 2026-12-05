@@ -18,7 +18,7 @@ fn builtins(dir: &Path) -> PathBuf {
     let builtins = dir.join("builtins");
     std::fs::create_dir_all(&builtins).unwrap();
     for name in ["devtools", "catalog"] {
-        std::os::unix::fs::symlink(built("extensions").join(name), builtins.join(name)).unwrap();
+        copy_dir(&built("extensions").join(name), &builtins.join(name));
     }
     builtins
 }
@@ -240,7 +240,7 @@ async fn customize_makes_your_copy_opens_its_workspace_and_rebuilds_it_as_it_cha
         "terminal",
         "git",
     ] {
-        std::os::unix::fs::symlink(built("extensions").join(name), builtins.join(name)).unwrap();
+        copy_dir(&built("extensions").join(name), &builtins.join(name));
     }
     let daemon = Daemon::start_with(dir, |paths| {
         paths.builtins = builtins;
@@ -321,7 +321,7 @@ async fn customize_makes_your_copy_opens_its_workspace_and_rebuilds_it_as_it_cha
             .as_array()
             .into_iter()
             .flatten()
-            .find(|block| block["_tag"] == "facts" && block["title"] == "Status")
+            .find(|block| block["_tag"] == "facts" && block["title"] == "Your copy")
             .cloned()
     };
     let shown = answer_where(&mut window, 5, |content| {
@@ -333,8 +333,14 @@ async fn customize_makes_your_copy_opens_its_workspace_and_rebuilds_it_as_it_cha
     })
     .await;
     let facts = status(&shown).unwrap();
-    assert_eq!(facts["facts"][0]["label"], "Build");
-    assert_eq!(facts["facts"][3]["value"], "Not offered");
+    let labels: Vec<&str> = facts["facts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|fact| fact["label"].as_str())
+        .collect();
+    assert_eq!(labels[..3], ["Build", "Tests", "Changes"], "{facts}");
+    assert!(!labels.contains(&"Upstream"), "{facts}");
 
     let again = ask(
         &mut page,
@@ -1237,7 +1243,7 @@ async fn a_new_extension_opens_its_workspace_builds_and_offers_its_app() {
         "terminal",
         "git",
     ] {
-        std::os::unix::fs::symlink(built("extensions").join(name), builtins.join(name)).unwrap();
+        copy_dir(&built("extensions").join(name), &builtins.join(name));
     }
     let daemon = Daemon::start_with(dir, |paths| {
         paths.builtins = builtins;
