@@ -63,6 +63,7 @@ import type { Opening } from "./panel.ts"
 import type { About } from "./pool.ts"
 import { offeredPresets } from "./presets.ts"
 import { answered, entriesAnswered } from "./requests.ts"
+import { heldWithSheet } from "./scratch.ts"
 import type { ActionRan, AskBox, Copied, PanelNote, Picked } from "./selections.ts"
 import { at, decodeValues } from "./settingRows.ts"
 import type { SidebarWidths } from "./sidebarWidth.ts"
@@ -458,9 +459,10 @@ export const aboutAtom = Atom.make((get): ReadonlyMap<string, About> => {
   }
   const given = new Map((answer(get(panelNamesAtom)) ?? []).map(({ panel, name }) => [panel, name] as const))
   const pooled = new Map(
-    [...(answer(get(workspacesAtom)) ?? []).flatMap(({ panels }) => panels), ...get(dockedPanelsAtom)].map(
-      ({ panel, kind }) => [panel, kind] as const,
-    ),
+    heldWithSheet(
+      [...(answer(get(workspacesAtom)) ?? []).flatMap(({ panels }) => panels), ...get(dockedPanelsAtom)],
+      get(scratchAtom),
+    ).map(({ panel, kind }) => [panel, kind] as const),
   )
   const found = [...pooled].map(([panel, kind]) => {
     const cwd = asked(panel, kind, ({ folder }) => folder)

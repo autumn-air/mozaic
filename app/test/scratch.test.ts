@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { noted, ranAs } from "../src/renderer/scratch.ts"
+import { heldWithSheet, noted, ranAs } from "../src/renderer/scratch.ts"
 
 describe("scratch", () => {
   it("quote what you type for the command", () => {
@@ -10,5 +10,28 @@ describe("scratch", () => {
 
   it("dates a note's entry", () => {
     expect(noted("  fix slot 2  ", new Date(2026, 10, 13, 10, 42))).toMatch(/^\n## .+2026.+\n\nfix slot 2\n$/)
+  })
+})
+
+describe("the panels a window knows the folders of", () => {
+  const held = [{ panel: "panel:a", kind: "mozaic:terminal" }]
+  const sheet = (panel: string | null) => ({
+    stage: "sheet" as const,
+    pkg: "mozaic:scratch",
+    sheet: { panel: "mozaic:terminal" },
+    panel,
+  })
+
+  it("include the panel a scratch sheet is showing, so its composer knows where to ask", () => {
+    expect(heldWithSheet(held, sheet("terminal:s"))).toEqual([
+      ...held,
+      { panel: "terminal:s", kind: "mozaic:terminal" },
+    ])
+  })
+
+  it("stay as they are while the sheet is starting, with no sheet, or with a note", () => {
+    expect(heldWithSheet(held, sheet(null))).toBe(held)
+    expect(heldWithSheet(held, null)).toBe(held)
+    expect(heldWithSheet(held, { stage: "note" })).toBe(held)
   })
 })
