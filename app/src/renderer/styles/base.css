@@ -2910,6 +2910,10 @@ button.segment[aria-expanded="true"] {
   scroll-snap-align: start;
 }
 
+.app[tabindex="-1"]:focus {
+  outline: none;
+}
+
 .app.docked {
   flex: 1 0 320px;
   min-height: 0;
@@ -4872,6 +4876,16 @@ button.progress-step {
   align-items: center;
   gap: 6px;
   font-weight: 600;
+}
+
+.whats-new-hide {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.whats-new-item:hover .whats-new-hide,
+.whats-new-hide:focus-visible {
+  opacity: 1;
 }
 
 .whats-new-how {

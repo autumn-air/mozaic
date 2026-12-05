@@ -8,6 +8,7 @@ import {
   unnoticed,
   unseen,
   welcomeApp,
+  withoutHidden,
 } from "../src/renderer/features.ts"
 
 const feature = (id: string, date: string): Feature => ({ key: id, id, date, area: "Mozaic", title: id, how: "" })
@@ -146,5 +147,13 @@ describe("the Earlier list", () => {
   it("shows every entry once opened, or when there are only a few", () => {
     expect(shownEarlier(listed, true)).toEqual({ shown: listed, hidden: 0 })
     expect(shownEarlier(listed.slice(0, 4), false)).toEqual({ shown: listed.slice(0, 4), hidden: 0 })
+  })
+})
+
+describe("hidden What's new entries", () => {
+  it("leave the list, and the rest stay in order", () => {
+    const listed = ["a", "b", "c"].map((key) => ({ key }))
+    expect(withoutHidden(listed, new Set(["b"]))).toEqual([{ key: "a" }, { key: "c" }])
+    expect(withoutHidden(listed, new Set())).toEqual(listed)
   })
 })

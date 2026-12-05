@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "hide-whats-new",
+    id: "hide-whats-new",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Hide a What's new entry",
+    how: "Point at an entry here and click × to hide it; Show hidden at the bottom brings them back.",
+  },
+  {
     key: "rail-button-menu",
     id: "rail-button-menu",
     date: "2026-12-05",
@@ -496,3 +504,6 @@ export const shownEarlier = <A>(listed: readonly A[], open: boolean) =>
   open
     ? { shown: listed, hidden: 0 }
     : { shown: listed.slice(0, EARLIER_SHOWN), hidden: Math.max(0, listed.length - EARLIER_SHOWN) }
+
+export const withoutHidden = <A extends { readonly key: string }>(listed: readonly A[], hidden: ReadonlySet<string>) =>
+  listed.filter(({ key }) => !hidden.has(key))

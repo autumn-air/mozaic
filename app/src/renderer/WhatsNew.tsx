@@ -4,11 +4,12 @@ import {
   appWantedAtom,
   featuresAtom,
   featuresSinceAtom,
+  hiddenFeaturesAtom,
   noticedFeaturesAtom,
   seenFeaturesAtom,
   settingsDialogAtom,
 } from "./atoms.ts"
-import { byWhen, type Feature, isSeen, shownEarlier, unnoticed, unseen } from "./features.ts"
+import { byWhen, type Feature, isSeen, shownEarlier, unnoticed, unseen, withoutHidden } from "./features.ts"
 import { useAskAgent } from "./inTerminal.ts"
 
 const WHENS = [
@@ -79,12 +80,28 @@ function AskAgent({ feature }: { feature: Feature }) {
   )
 }
 
+function HideEntry({ feature }: { feature: Feature }) {
+  const setHidden = useAtomSet(hiddenFeaturesAtom)
+  return (
+    <button
+      type="button"
+      className="app-action whats-new-hide"
+      aria-label={`Hide ${feature.title}`}
+      title="Hide this"
+      onClick={() => setHidden((hidden) => [...hidden, feature.key])}
+    >
+      ×
+    </button>
+  )
+}
+
 function Entry({ feature, fresh }: { feature: Feature; fresh: boolean }) {
   return (
     <div className="whats-new-item">
       <span className="whats-new-title">
         {fresh && <span className="dot info" title="New" />}
         {feature.title}
+        <HideEntry feature={feature} />
       </span>
       <span className="whats-new-how">{feature.how}</span>
       <span className="whats-new-actions">
@@ -99,7 +116,11 @@ function Entry({ feature, fresh }: { feature: Feature; fresh: boolean }) {
 const localDay = () => new Date().toLocaleDateString("sv")
 
 export function WhatsNewApp() {
-  const features = useAtomValue(featuresAtom)
+  const every = useAtomValue(featuresAtom)
+  const hidden = useAtomValue(hiddenFeaturesAtom)
+  const setHidden = useAtomSet(hiddenFeaturesAtom)
+  const features = withoutHidden(every, new Set(hidden))
+  const hiddenCount = every.length - features.length
   const seen = new Set(useAtomValue(seenFeaturesAtom))
   const since = useAtomValue(featuresSinceAtom)
   const setNoticed = useAtomSet(noticedFeaturesAtom)
@@ -128,6 +149,11 @@ export function WhatsNewApp() {
           <summary>For Mozaic developers ({when.developers.length})</summary>
           {entries(when.developers)}
         </details>
+      )}
+      {hiddenCount > 0 && (
+        <button type="button" className="btn sm ghost whats-new-more" onClick={() => setHidden([])}>
+          Show {hiddenCount} hidden
+        </button>
       )}
     </div>
   )

@@ -491,6 +491,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-05, slice 8: **A rail button's menu** (D386). Right-click a rail button for a Rail submenu and an Open as submenu; picking how it opens opens it that way now and remembers it. Window and canvas.
 - ✅ 2026-12-05, slice 8: **Build rules live in the repository** (D387). Agents run heavy builds through `scripts/heavy`, which keeps them quiet and two at a time, and `CLAUDE.md` and a new `AGENTS.md` say so.
 - ✅ 2026-12-05, slice 8: **Test windows never show on screen** (D388). The windows the e2e flows and `scripts/window` open stay hidden, so nothing pops up over your work.
+- ✅ 2026-12-05, slice 8: **Hide a What's new entry** (D389). Point at an entry and click × to hide it; Show N hidden at the bottom brings them back, and opening What's new no longer draws a blue box around it. Tests: hidden entries leave the list (unit).
 
 ## Done when
 

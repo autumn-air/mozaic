@@ -76,6 +76,7 @@ import type { ThemeChoice } from "./themes.ts"
 const STREAM_KEY = "mozaic-stream"
 const SEEN_FEATURES_KEY = "mozaic-seen-features"
 const NOTICED_FEATURES_KEY = "mozaic-noticed-features"
+const HIDDEN_FEATURES_KEY = "mozaic-hidden-features"
 const RECENT_PANEL_KINDS_KEY = "mozaic-recent-panel-kinds"
 const SIDEBAR_WIDTHS_KEY = "mozaic-sidebar-widths"
 const SETTINGS_FOLDS_KEY = "mozaic-settings-folds"
@@ -751,6 +752,12 @@ export const noticedFeaturesAtom = persisted<readonly string[]>(
   NOTICED_FEATURES_KEY,
   (stored) => (stored === null ? [] : decodeSeen(stored)),
   (noticed) => JSON.stringify(noticed),
+)
+
+export const hiddenFeaturesAtom = persisted<readonly string[]>(
+  HIDDEN_FEATURES_KEY,
+  (stored) => (stored === null ? [] : decodeSeen(stored)),
+  (hidden) => JSON.stringify(hidden),
 )
 
 export const welcomedAtom = persisted<boolean>(
