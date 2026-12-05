@@ -54,6 +54,7 @@ import { MarkAllSeen, useNewFeatures, WhatsNewApp } from "./WhatsNew.tsx"
 
 type Shown = {
   readonly title: string
+  readonly word?: string
   readonly about?: string
   readonly icon: string
   readonly badge?: number
@@ -76,11 +77,12 @@ export type RailItem =
       readonly pressed?: boolean
     })
 
-export function RailIcon({ item }: { item: Shown }) {
+export function RailIcon({ item, worded = false }: { item: Shown; worded?: boolean }) {
   const status = item.status?.text ? item.status : undefined
   return (
     <>
       <NamedIcon name={item.icon} title={item.title} />
+      {worded && !status && <span className="rail-word">{item.word ?? item.title}</span>}
       {status ? (
         <span className={`rail-status ${status.tone ?? "idle"}`}>{status.text}</span>
       ) : (
@@ -131,6 +133,7 @@ export const useCatalog = () => {
       {
         kind: "action",
         title: "Command palette (⌘P)",
+        word: "Find ⌘P",
         icon: "bolt",
         run: () => void setScratch((now) => (now === null ? { stage: "picking" } : null)),
       },
@@ -140,6 +143,7 @@ export const useCatalog = () => {
       {
         kind: "action",
         title: "New scratch: a quick shell, note, or question",
+        word: "Scratch",
         icon: "scratch",
         run: () => void setScratch((now) => (now === null ? { stage: "picking", from: SCRATCH } : null)),
       },

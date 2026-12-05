@@ -29,6 +29,14 @@ export const FEATURES: readonly Feature[] = [
     ask: "draw how a right-click reaches an extension as a sketch",
   },
   {
+    key: "title-bar-words",
+    id: "title-bar-words",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Words in the title bar",
+    how: "The buttons at the right end of the title bar now say what they are: Find, Scratch, Explain tool calls, Claude usage, and Inbox. In a narrow window the words drop out and the icons stay.",
+  },
+  {
     key: "list-row-marks",
     id: "list-row-marks",
     date: "2026-12-05",

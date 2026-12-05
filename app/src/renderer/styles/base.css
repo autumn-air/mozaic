@@ -4446,6 +4446,26 @@ button.progress-step {
   font-size: 9.5px;
 }
 
+.rail-word {
+  font: 500 var(--text-small) / 1 var(--font-ui);
+  white-space: nowrap;
+}
+
+@media (min-width: 800px) {
+  .titlebar .rail-toggle:has(.rail-word) {
+    grid-auto-flow: column;
+    gap: 6px;
+    width: auto;
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 799px) {
+  .rail-word {
+    display: none;
+  }
+}
+
 .tree {
   display: flex;
   flex-direction: column;

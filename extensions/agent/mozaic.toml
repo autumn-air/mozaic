@@ -148,7 +148,7 @@ empty = "Checked the first time you type @ in a terminal"
 
 [[rail-action]]
 id = "explain"
-title = "Claude explains its tool calls in plain words"
+title = "Explain tool calls"
 icon = "explain"
 rail = "top"
 toggles = "explain-tools"

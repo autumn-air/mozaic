@@ -771,7 +771,7 @@ function AppRail({ connection, side, rail, sorting, catalog, open, onToggle, onP
               {...sorting.item(app)}
               {...popoverAnchor(app)}
             >
-              <RailIcon item={known} />
+              <RailIcon item={known} worded={side === "top"} />
             </RailToggle>
           )
         })}

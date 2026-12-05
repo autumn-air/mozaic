@@ -21,12 +21,12 @@ const status = (text: string, tone: Item["tone"], detail: string): Item => ({
   placing: null,
 })
 
-const drawn = (item: { title: string; icon: string; badge?: number; status?: Item }) => {
+const drawn = (item: { title: string; word?: string; icon: string; badge?: number; status?: Item }, worded = false) => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
   const host = document.createElement("button")
   const root = createRoot(host)
   roots.push(root)
-  act(() => root.render(createElement(RailIcon, { item })))
+  act(() => root.render(createElement(RailIcon, { item, worded })))
   return host
 }
 
@@ -58,5 +58,39 @@ describe("a rail button's status", () => {
     expect(railLabel({ title: "Claude usage", status: status("78%", "warn", READ_OUT) })).toBe(READ_OUT)
     expect(railLabel({ title: "Inbox", badge: 2 })).toBe("Inbox, 2")
     expect(railLabel({ title: "Inbox", badge: 0 })).toBe("Inbox")
+  })
+})
+
+describe("a rail button's word", () => {
+  it("says the title beside the icon of a button on the top rail", () => {
+    const inbox = drawn({ title: "Inbox", icon: "bell", badge: 2 }, true)
+    expect(inbox.querySelector(".rail-word")?.textContent).toBe("Inbox")
+    expect(inbox.querySelector(".rail-badge")?.textContent).toBe("2")
+  })
+
+  it("says its own word where the title is long", () => {
+    const scratch = drawn(
+      { title: "New scratch: a quick shell, note, or question", word: "Scratch", icon: "scratch" },
+      true,
+    )
+    expect(scratch.querySelector(".rail-word")?.textContent).toBe("Scratch")
+  })
+
+  it("says nothing on the side rails", () => {
+    expect(drawn({ title: "Inbox", icon: "bell" }).querySelector(".rail-word")).toBeNull()
+  })
+
+  it("leaves it to a status that has text, and says it beside an empty one", () => {
+    const update = drawn(
+      { title: "Mozaic update", icon: "update", status: status("Update waiting", "warn", "Waits") },
+      true,
+    )
+    expect(update.querySelector(".rail-word")).toBeNull()
+    expect(update.querySelector(".rail-status")?.textContent).toBe("Update waiting")
+    const usage = drawn(
+      { title: "Claude usage", icon: "claude", status: status("", null, "Claude usage: no reading yet") },
+      true,
+    )
+    expect(usage.querySelector(".rail-word")?.textContent).toBe("Claude usage")
   })
 })
