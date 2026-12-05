@@ -48,7 +48,11 @@ test("Dock: a panel's tab dragged onto a rail lives in that sidebar until it's p
       await expect(tab).toHaveCount(0)
       await expect(page.getByRole("button", { name, exact: true })).toBeVisible()
 
-      await sidebar.getByRole("button", { name: `Put ${name} back on the canvas` }).click()
+      const putBack = sidebar.getByRole("button", { name: `Put ${name} back on the canvas` })
+      await expect(putBack).toHaveCSS("opacity", "0")
+      await sidebar.locator("header.app-head").hover()
+      await expect(putBack).toHaveCSS("opacity", "1")
+      await putBack.click()
       await expect(terminal).toBeVisible()
       await expect(sidebar.getByRole("textbox", { name: "Terminal input" })).toHaveCount(0)
 

@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sidebar-tidy",
+    id: "sidebar-tidy",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Sidebar tabs only when there are several",
+    how: "A sidebar with one app shows its title as before, and the tabs appear once a second app opens. A docked panel's Put back is now a small icon that shows when you point at its title or tab.",
+  },
+  {
     key: "sidebar-tabs",
     id: "sidebar-tabs",
     date: "2026-12-05",

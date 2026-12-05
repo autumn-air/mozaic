@@ -16,6 +16,7 @@ import {
   splitEnded,
   tabClosed,
   tabPressed,
+  tabStripShown,
   titleClicked,
 } from "../src/renderer/sidebarLayout.ts"
 
@@ -228,5 +229,15 @@ describe("rail keys", () => {
     expect(paneToggling("toggle-left-sidebar")).toBe("left")
     expect(paneToggling("toggle-right-sidebar")).toBe("right")
     expect(paneToggling("close")).toBeNull()
+  })
+})
+
+describe("the tab strip", () => {
+  it("shows only in tabs, and only once two apps are open", () => {
+    expect(tabStripShown("tabs", [])).toBe(false)
+    expect(tabStripShown("tabs", ["a"])).toBe(false)
+    expect(tabStripShown("tabs", ["a", "b"])).toBe(true)
+    expect(tabStripShown("folding", ["a", "b"])).toBe(false)
+    expect(tabStripShown("stack", ["a", "b"])).toBe(false)
   })
 })

@@ -168,3 +168,5 @@ export const railNumbered = (command: string) => {
 
 export const paneToggling = (command: string): PaneSide | null =>
   command === "toggle-left-sidebar" ? "left" : command === "toggle-right-sidebar" ? "right" : null
+
+export const tabStripShown = (layout: SidebarLayout, open: readonly string[]) => layout === "tabs" && open.length > 1

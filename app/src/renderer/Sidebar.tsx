@@ -52,7 +52,7 @@ import type { Connection } from "./connection.ts"
 import { useDockedItems } from "./docked.tsx"
 import { focusFront } from "./focus.ts"
 import { useHeld } from "./held.ts"
-import { NamedIcon } from "./icons.tsx"
+import { NamedIcon, PutBackIcon } from "./icons.tsx"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { Problem } from "./Problem.tsx"
 import { arrangeSections, dockPanels, useLaying } from "./panels.ts"
@@ -67,6 +67,7 @@ import {
   splitEnded,
   tabClosed,
   tabPressed,
+  tabStripShown,
   titleClicked,
 } from "./sidebarLayout.ts"
 import { clampedWidth, draggedWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP, withWidth } from "./sidebarWidth.ts"
@@ -335,6 +336,17 @@ function AppView({
   )
 }
 
+type PutBackProps = { title: string; className: string; onPutBack: () => void }
+
+function PutBackButton({ title, className, onPutBack }: PutBackProps) {
+  const label = `Put ${title} back on the canvas`
+  return (
+    <button type="button" className={`${className} hover-only`} aria-label={label} title={label} onClick={onPutBack}>
+      <PutBackIcon />
+    </button>
+  )
+}
+
 type TabsProps = {
   apps: readonly string[]
   catalog: ReturnType<typeof useCatalog>
@@ -343,11 +355,12 @@ type TabsProps = {
   base: string
   onSelect: (app: string, alt: boolean) => void
   onClose: (app: string) => void
+  onPutBack: (panel: string) => void
 }
 
 const tabId = (base: string, app: string) => `${base}-${app}`
 
-function SidebarTabs({ apps, catalog, upper, lower, base, onSelect, onClose }: TabsProps) {
+function SidebarTabs({ apps, catalog, upper, lower, base, onSelect, onClose, onPutBack }: TabsProps) {
   const step = (event: KeyboardEvent<HTMLDivElement>) => {
     const at = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0
     const edge = event.key === "Home" ? 0 : event.key === "End" ? apps.length - 1 : undefined
@@ -388,6 +401,13 @@ function SidebarTabs({ apps, catalog, upper, lower, base, onSelect, onClose }: T
               </span>
               {known.title}
             </button>
+            {known.docked !== undefined && (
+              <PutBackButton
+                title={known.title}
+                className="tab-close"
+                onPutBack={() => onPutBack(known.docked ?? "")}
+              />
+            )}
             <button
               type="button"
               className="tab-close"
@@ -487,6 +507,11 @@ export function Sidebar({ connection, side, apps }: SidebarProps) {
   const undock = useUndock(connection)
   const fail = (error: unknown) => setProblem(error instanceof Error ? error.message : String(error))
 
+  const putBack = (panel: string) => {
+    setProblem(undefined)
+    undock(panel).catch(fail)
+  }
+
   const close = (app: string) => {
     setProblem(undefined)
     setState(tabClosed(state, pane, apps, app))
@@ -511,18 +536,8 @@ export function Sidebar({ connection, side, apps }: SidebarProps) {
         actions={
           docked === undefined ? (
             known.actions
-          ) : (
-            <button
-              type="button"
-              className="btn sm ghost"
-              aria-label={`Put ${known.title} back on the canvas`}
-              onClick={() => {
-                setProblem(undefined)
-                undock(docked).catch(fail)
-              }}
-            >
-              Put back
-            </button>
+          ) : head === "bare" ? undefined : (
+            <PutBackButton title={known.title} className="tp-close" onPutBack={() => putBack(docked)} />
           )
         }
         onClose={() => close(app)}
@@ -534,19 +549,27 @@ export function Sidebar({ connection, side, apps }: SidebarProps) {
   }
 
   const share = state[pane].share
+  const stripped = tabStripShown(layout, apps)
   const tabbed = (
     <>
-      <SidebarTabs
-        apps={apps}
-        catalog={catalog}
-        upper={upper}
-        lower={lower}
-        base={base}
-        onSelect={(app, alt) => setState(tabPressed(state, pane, apps, app, alt))}
-        onClose={close}
-      />
+      {stripped && (
+        <SidebarTabs
+          apps={apps}
+          catalog={catalog}
+          upper={upper}
+          lower={lower}
+          base={base}
+          onSelect={(app, alt) => setState(tabPressed(state, pane, apps, app, alt))}
+          onClose={close}
+          onPutBack={putBack}
+        />
+      )}
       <div className="sidebar-panes" ref={panes}>
-        {upper !== null && draw(upper, "bare", { labelledBy: tabId(base, upper), grow: lower === null ? 1 : share })}
+        {upper !== null &&
+          draw(upper, stripped ? "bare" : "full", {
+            labelledBy: stripped ? tabId(base, upper) : undefined,
+            grow: lower === null ? 1 : share,
+          })}
         {lower !== null && upper !== null && (
           <>
             <SplitDivider holder={panes} share={share} onShare={(next) => setState(shared(state, pane, next))} />
