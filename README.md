@@ -91,7 +91,7 @@ Every extension it makes is a new tool your agent can use next time.
 
 ### Share
 
-An extension is a git repository. Push it to GitHub and anyone can add it to their Mozaic. The [extension guide](docs/extensions/README.md) covers the details.
+An extension is a git repository. Push it to GitHub and anyone can add it to their Mozaic, and the [extension store](docs/extensions/store.md) lists the ones people share. The [extension guide](docs/extensions/README.md) covers the details.
 
 ## Getting started
 
@@ -156,6 +156,7 @@ The first launch opens a Welcome panel that walks through running a command, ask
 ## Learn more
 
 - [Building extensions](docs/extensions/README.md): the extension guide and its [walkthrough](docs/extensions/walkthrough.md).
+- [Extension store](docs/extensions/store.md): extensions other people share, and how to list yours.
 - [Reference](docs/reference.md): every command and script.
 - [Contributing](CONTRIBUTING.md): reporting problems, changing Mozaic, and sending changes back.
 - [Vision](docs/vision.md) and [decisions](docs/decisions/README.md): why Mozaic is built the way it is.

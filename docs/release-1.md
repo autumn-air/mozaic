@@ -484,6 +484,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-05, slice 8: **Update waiting is an amber-tinted pill in every theme** (D376). Update waiting, and the usage percentage when it warns, now sit in an amber-tinted pill in every theme instead of amber words alone, so they read as a state without leaning on hue. Tests: the words' contrast on the pill's tint at rest and pointed at, on each ground of every shipped theme; the same window showed the pill.
 - ✅ 2026-12-05, slice 8: **What's new shows the newest ten of Earlier** (D377). Earlier lists its ten newest entries with Show more for the rest, and entries no longer carry a source tag. Tests: the cap and opening it (unit).
 - ✅ 2026-12-05, slice 8: **Scratch merges into ⌘P** (D378). Type a question or a command in ⌘P and its last two rows are Ask your agent and Run in a shell, with ⌘⏎ asking from any row; the answer shows in the floating sheet with Keep and Dismiss; the note box, HTTP / JSON, Recent scratches, Change kind, and the title-bar pencil are gone; Just dismissed brings back the last answer for ten minutes. Tests: the new fold and menu in the extension, the rows and sheets in the window, and the daemon's scratch tests; the same window asked, dismissed, brought back, and ran a command.
+- ✅ 2026-12-05, slice 8: **An extension store, as a list** (D380). `docs/extensions/store.md` is where extensions people share are listed, with how to add one to your Mozaic and how to list your own. Docs only.
 
 ## Done when
 
