@@ -68,7 +68,7 @@ import {
   RENAME_PANEL,
   UNLINK_GROUP,
 } from "./hosts.ts"
-import { APP } from "./kinds.ts"
+import { APP, TERMINAL } from "./kinds.ts"
 import { ownPanels } from "./pool.ts"
 import { answered } from "./requests.ts"
 import { members, opened, preferred, type TabState } from "./tabs.ts"
@@ -369,13 +369,13 @@ export const placeWanted = async (
   kept: OfferedPanel,
   { args, key, beside, second, claude }: WantedPanel,
 ) => {
-  const { laying, offered, keys, links, size, spreads, now, previewing } = placing
+  const { laying, keys, links, size, spreads, now, previewing } = placing
   const showing = workspace.panels.filter(
     (panel) => panel.kind === kept.kind && key !== null && keys.get(panel.panel) === key,
   )
   const existing = second ? undefined : preferred(tabs, showing)
   const kinds = new Map(workspace.panels.map(({ panel, kind }) => [panel, kind]))
-  const owns = (panel: string) => offered.get(kinds.get(panel) ?? "")?.panel.folder != null
+  const owns = (panel: string) => kinds.get(panel) === TERMINAL
   const owner = ownerOf(beside, owns, links)
   const sharing = previewable(kept)
   const wantsPreview = sharing && asksPreview(args)

@@ -73,6 +73,9 @@ impl Fold for Sketch {
     fn sketch_kept(&mut self, event: Event<SketchKept>) -> Result<(), String> {
         self.recent
             .retain(|recent| recent.file.path != event.payload.was);
+        if let Some(state) = self.remembered.remove(&event.payload.was) {
+            self.remembered.insert(event.payload.now, state);
+        }
         Ok(())
     }
 
@@ -588,6 +591,27 @@ mod tests {
             format
                 .as_str()
                 .is_some_and(|text| text.starts_with("# Sketch files"))
+        );
+    }
+
+    #[test]
+    fn what_a_sketch_remembers_goes_with_it_when_it_is_kept() {
+        let mut folded = mozaic_fold::folded!(Sketch, crate::mozaic_sketch).on("mozaic:sketch");
+        folded.fold(
+            "state-changed",
+            json!({ "path": "/recent/a.sketch.json", "state": { "key": "view", "value": r#""b""# } }),
+        );
+        folded.fold(
+            "sketch-kept",
+            json!({ "was": "/recent/a.sketch.json", "now": "/r/a.sketch.json" }),
+        );
+        assert_eq!(
+            folded.ask("remembered", json!({ "path": "/r/a.sketch.json" })),
+            json!([{ "key": "view", "value": r#""b""# }])
+        );
+        assert_eq!(
+            folded.ask("remembered", json!({ "path": "/recent/a.sketch.json" })),
+            json!([])
         );
     }
 

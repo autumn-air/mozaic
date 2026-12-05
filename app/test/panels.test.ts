@@ -128,6 +128,31 @@ describe("a panel wanted beside one in a workspace behind the one in front", () 
   })
 })
 
+describe("a panel wanted beside a sketch, which has a folder but is not a terminal", () => {
+  const sketched = (links: Placing["links"]): Placing => {
+    const base = placing(daemon().connection)
+    return { ...base, offered: new Map([...base.offered, offered("mozaic:sketch", { folder: "folder" })]), links }
+  }
+  const beside: WantedPanel = { ...page, kind: "mozaic:web", beside: "sketch:1" }
+  const workspace: Workspace = {
+    ...forms,
+    panels: [...forms.panels, { panel: "sketch:1", kind: "mozaic:sketch" }],
+  }
+
+  it("is never linked to the sketch as if the sketch were a terminal", async () => {
+    const { connection, asked } = daemon()
+    await placeWanted({ ...sketched([]), laying: placing(connection).laying }, into(workspace, NO_TABS), WEB, beside)
+    expect(asked.map(({ typ }) => typ)).not.toContain(LINK_PANEL)
+  })
+
+  it("is linked to the terminal the sketch is linked to", async () => {
+    const { connection, asked } = daemon()
+    const links = [{ panel: "sketch:1", terminal: "terminal:2" }]
+    await placeWanted({ ...sketched(links), laying: placing(connection).laying }, into(workspace, NO_TABS), WEB, beside)
+    expect(asked.find(({ typ }) => typ === LINK_PANEL)?.payload).toMatchObject({ terminal: "terminal:2" })
+  })
+})
+
 const claude: WantedPanel = { ...page, claude: true }
 
 const grouped = (panels: readonly string[]): Workspace => ({

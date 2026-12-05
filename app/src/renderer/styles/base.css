@@ -2965,6 +2965,8 @@ button.segment[aria-expanded="true"] {
 }
 
 .app-panel {
+  flex: 1;
+  min-width: 0;
   height: 100%;
   overflow: auto;
   padding: 12px 14px;
