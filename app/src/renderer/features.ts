@@ -54,6 +54,15 @@ export const FEATURES: readonly Feature[] = [
     how: "Each sidebar has a tab for every app open in it, so you switch instead of scrolling. ⌥-click a tab or rail button to split the sidebar, press the rail button of the app showing to hide it, and use ⌘B or ⌥⌘B to hide the left or right sidebar and ⌥⌘1 to ⌥⌘9 for the rail buttons. Settings has Sidebar layout for folding or the old stack.",
   },
   {
+    key: "sketch-prototypes",
+    id: "sketch-prototypes",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Sketches ask one question at a time",
+    how: "A sketch with options to pick is a prototype: it asks one question at a time under a row of questions, with Back, Next, and a review before Send my picks. Settings has a switch to see every question at once.",
+    ask: "draw a prototype with three questions I can pick through",
+  },
+  {
     key: "drag-panel-to-dock",
     id: "drag-panel-to-dock",
     date: "2026-12-05",

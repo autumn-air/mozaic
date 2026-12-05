@@ -15,12 +15,12 @@ use serde_json::{Value, json};
 use crate::banner::banner;
 use crate::expand::{Context, Terminal, expand, note_key, unreadable_pictures};
 use crate::mozaic_sketch::{
-    Blocks, BlocksReply, Choose, ChooseReply, Close, CloseReply, ContentRef, Drawing, Drawn, Home,
-    Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Maker, Note, NoteReply, Open,
-    OpenReply, PACKAGE, Pick, PickReply, Reactor, Recent, RecentMenu, RecentMenuReply,
+    Blocks, BlocksReply, Choose, ChooseReply, Close, CloseReply, ContentRef, Decisions, Drawing,
+    Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Maker, Note, NoteReply,
+    Open, OpenReply, PACKAGE, Pick, PickReply, Reactor, Recent, RecentMenu, RecentMenuReply,
     RecentSketch, Remembered, Settings, Show, ShowReply, Shown, SketchDrawn, SketchFile,
     SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed, StateChanged,
-    StateValue, Sweep, SweepReply,
+    StateValue, Step, StepReply, Sweep, SweepReply,
 };
 use crate::names::last_name;
 use crate::paths::cleaned;
@@ -28,6 +28,7 @@ use crate::picks;
 use crate::pictures::Pictures;
 use crate::reader::{self, Binding, Read};
 use crate::shape::shapes;
+use crate::steps;
 use crate::{LARGEST, MOST_BLOCKS, MOST_KEPT, NO_BLOCKS};
 
 const DRAWING: &str = "sketch-drawing";
@@ -99,6 +100,7 @@ struct Setting<'s> {
     terminals: &'s [Terminal],
     home: Home,
     maker: Option<Terminal>,
+    in_steps: bool,
 }
 
 struct Loaded {
@@ -410,7 +412,11 @@ fn drawn(
                 .maker
                 .as_ref()
                 .map(|maker| picks::send(&title, &blocks, &context, maker));
-            let (mut blocks, unresolved) = expand(blocks, &context);
+            let (mut blocks, unresolved) = if setting.in_steps {
+                steps::expand_in_steps(blocks, &context)
+            } else {
+                expand(blocks, &context)
+            };
             blocks.extend(sending.into_iter().flatten());
             problems.extend(unresolved);
             let bytes = serde_json::to_vec(&blocks).map_err(|error| error.to_string())?;
@@ -622,6 +628,7 @@ impl Sketches {
                 terminals: &terminals,
                 home,
                 maker,
+                in_steps: settings().decisions == Decisions::OneAtATime,
             },
         )?;
         Ok(Seen {
@@ -699,33 +706,40 @@ impl Sketches {
         mozaic_reactor::spawn(watching(self.clone(), panel.to_owned(), watch));
     }
 
+    fn path_of(&self, panel: &str) -> Result<String, String> {
+        self.panels
+            .borrow()
+            .get(panel)
+            .map(|watched| watched.path.clone())
+            .ok_or_else(|| "this panel isn't showing a sketch".to_owned())
+    }
+
     fn remember(
         &self,
         id: &str,
         panel: &str,
         key: &str,
         under: &str,
-        value: &Value,
-        accepts: impl Fn(&Binding) -> bool,
+        remembers: impl Fn(&Binding) -> Option<Value>,
     ) -> Result<(), String> {
-        let path = self
-            .panels
-            .borrow()
-            .get(panel)
-            .map(|watched| watched.path.clone())
-            .ok_or_else(|| "this panel isn't showing a sketch".to_owned())?;
+        let path = self.path_of(panel)?;
         let read = loaded(&path)?.read;
-        if !read
+        let value = read
             .bindings
             .iter()
-            .any(|binding| binding.key == key && accepts(binding))
-        {
-            return Err(format!(
-                "the sketch doesn't remember `{key}` as that, or it doesn't have what you picked"
-            ));
-        }
+            .filter(|binding| binding.key == key)
+            .find_map(remembers)
+            .ok_or_else(|| {
+                format!(
+                    "the sketch doesn't remember `{key}` as that, or it doesn't have what you picked"
+                )
+            })?;
+        self.keep_under(id, &path, under, &value)
+    }
+
+    fn keep_under(&self, id: &str, path: &str, under: &str, value: &Value) -> Result<(), String> {
         let value = value.to_string();
-        let before = self.remembered(&path);
+        let before = self.remembered(path);
         if before.get(under) == Some(&value) {
             return Ok(());
         }
@@ -735,7 +749,7 @@ impl Sketches {
         mozaic_reactor::emit(
             PACKAGE,
             &StateChanged {
-                path: path.clone(),
+                path: path.to_owned(),
                 state: StateValue {
                     key: under.to_owned(),
                     value: value.clone(),
@@ -745,10 +759,10 @@ impl Sketches {
         )?;
         self.kept
             .borrow_mut()
-            .entry(path.clone())
+            .entry(path.to_owned())
             .or_default()
             .insert(under.to_owned(), value);
-        for shown in self.showing(&path) {
+        for shown in self.showing(path) {
             if let Err(reason) = self.redraw(&shown) {
                 eprintln!("drawing {shown}'s sketch after {under} changed: {reason}");
             }
@@ -1232,11 +1246,9 @@ impl Reactor for Sketcher {
             ..
         } = event;
         let Pick { key, values } = payload;
-        let remembered =
-            self.sketches
-                .remember(&id, &stream, &key, &key, &json!(values), |binding| {
-                    binding.accepts_picks(&values)
-                });
+        let remembered = self
+            .sketches
+            .remember(&id, &stream, &key, &key, |binding| binding.picked(&values));
         Ok(Answer::Now(match remembered {
             Ok(()) => PickReply::Ok { value: () },
             Err(value) => PickReply::Err { value },
@@ -1251,11 +1263,9 @@ impl Reactor for Sketcher {
             ..
         } = event;
         let Choose { key, chosen } = payload;
-        let remembered =
-            self.sketches
-                .remember(&id, &stream, &key, &key, &json!(chosen), |binding| {
-                    binding.accepts_choice(&chosen)
-                });
+        let remembered = self.sketches.remember(&id, &stream, &key, &key, |binding| {
+            binding.accepts_choice(&chosen).then(|| json!(chosen))
+        });
         Ok(Answer::Now(match remembered {
             Ok(()) => ChooseReply::Ok { value: () },
             Err(value) => ChooseReply::Err { value },
@@ -1275,11 +1285,33 @@ impl Reactor for Sketcher {
             Err(format!("a note can be at most {LONGEST_NOTE} characters"))
         } else {
             self.sketches
-                .remember(&id, &stream, &key, &note_key(&key), &json!(text), |_| true)
+                .remember(&id, &stream, &key, &note_key(&key), |_| Some(json!(text)))
         };
         Ok(Answer::Now(match remembered {
             Ok(()) => NoteReply::Ok { value: () },
             Err(value) => NoteReply::Err { value },
+        }))
+    }
+
+    fn step(&mut self, event: Event<Step>) -> Result<Answer<StepReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let Step { chosen } = payload;
+        let moved = self.sketches.path_of(&stream).and_then(|path| {
+            let blocks = loaded(&path)?.read.blocks.unwrap_or_default();
+            if !steps::is_step(&chosen, &blocks) {
+                return Err(format!("the sketch has no step named `{chosen}`"));
+            }
+            self.sketches
+                .keep_under(&id, &path, steps::STEP_KEY, &json!(chosen))
+        });
+        Ok(Answer::Now(match moved {
+            Ok(()) => StepReply::Ok { value: () },
+            Err(value) => StepReply::Err { value },
         }))
     }
 }

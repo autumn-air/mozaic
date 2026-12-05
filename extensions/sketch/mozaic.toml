@@ -2,13 +2,14 @@ icon = "sketch"
 color = "purple"
 
 not-tools = [
-  "open", "close", "blocks", "pick", "choose", "note", "panel", "name", "key", "maker", "folder", "drawn",
+  "open", "close", "blocks", "pick", "choose", "note", "step", "panel", "name", "key", "maker", "folder", "drawn",
   "let-go", "sweep", "look", "recent-menu", "sketches", "remembered",
 ]
 
 [settings]
 project-folder = ".mozaic/sketches"
 recent-days = 14
+decisions = "one-at-a-time"
 
 [budgets]
 call-fuel = 300_000_000
@@ -59,6 +60,11 @@ order = 61
 title = "Sketch storage"
 settings = ["project-folder", "recent-days"]
 order = 50
+
+[[setting-group]]
+title = "Prototypes"
+settings = ["decisions"]
+order = 51
 
 [[panel]]
 title = "Sketch"

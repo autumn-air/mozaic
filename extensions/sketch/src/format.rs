@@ -83,6 +83,16 @@ My picks in “Seven design calls”:
 
 So give every choice you want an answer to a `state`, put a `heading` above it that says the question (a leading number such as `2. ` is dropped), write each option's `label` so it reads alone, and expect the picks to arrive as a prompt. You add neither button: don't write your own Send or note buttons.
 
+### Prototypes and panels
+
+There are two kinds of sketch. A **panel** has no `state`, and is drawn as a page, top to bottom. A **prototype** has at least one `picks`, `choice`, or `tabs` with a `state`, and asks one question at a time, as your own questions to the person do:
+
+- A row over it has a chip for each question, marked once answered, and a last one for the review. The person can jump to any of them.
+- A question is the blocks since the one before it, then its options listed with each `label` and `description`, then the blocks of the option picked, then Add a note…, then Back and Next.
+- The review lists each question with what was picked and its note, then any blocks after the last question, then Send my picks.
+
+So write each decision as a `heading` and a sentence saying what is being decided, followed by its `picks`, `choice`, or `tabs`. An option's `blocks` are its preview, shown while it is picked, so put the picture or the explanation of that option there, not above the question. Blocks before the first question show on its step, and blocks after the last show on the review. Give a question a short `label`, since it names its chip, or it takes its heading. Settings → Files and sketches → Prototypes can switch a person to every question at once.
+
 ## Buttons that run in a terminal
 
 A button can't know a terminal's panel, so it names a folder. Give an `action`, `primary`, `back`, or `ask` a `terminal`, such as `"~/source/acme/acme-stack"`: its request goes to the terminal open in that folder, or in a folder inside it, in the sketch's own workspace first. Without a terminal there, the button isn't drawn and the banner says so, and it's drawn once one opens.
@@ -379,6 +389,15 @@ mod tests {
         assert!(text.contains("### Notes and Send my picks\n"));
         assert!(text.contains("followed by an Add a note… button"));
         assert!(text.contains("Send my picks button"));
+    }
+
+    #[test]
+    fn the_format_names_a_prototype_and_a_panel_and_how_to_write_a_question() {
+        let text = format(shapes());
+        assert!(text.contains("### Prototypes and panels\n"));
+        assert!(text.contains("A **prototype** has at least one"));
+        assert!(text.contains("A **panel** has no `state`"));
+        assert!(text.contains("An option's `blocks` are its preview"));
     }
 
     #[test]

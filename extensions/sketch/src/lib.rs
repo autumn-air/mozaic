@@ -26,6 +26,8 @@ mod reactor;
 #[cfg(feature = "reactor")]
 mod reader;
 mod shape;
+#[cfg(feature = "reactor")]
+mod steps;
 
 const NO_BLOCKS: &[u8] = b"[]";
 const LARGEST: usize = 256 * 1024;

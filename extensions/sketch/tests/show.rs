@@ -3,7 +3,7 @@ use std::path::Path;
 use mozaic_sketch::{
     Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, Pick, Recent,
     RecentMenu, Remembered, Show, Shown, SketchDrawn, SketchKept, SketchLetGo, SketchMade,
-    SketchMoved, SketchOpened, Sketches, SketchesListed, StateChanged, Sweep,
+    SketchMoved, SketchOpened, Sketches, SketchesListed, StateChanged, Step, Sweep,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::Rig;
@@ -24,6 +24,18 @@ fn rig() -> Rig {
 
 fn rig_with_terminal() -> Rig {
     Rig::new(&["extensions/sketch", "extensions/terminal"])
+}
+
+fn all_at_once() -> &'static str {
+    "[extensions.\"mozaic:sketch\"]\ndecisions = \"all-at-once\"\n"
+}
+
+fn rig_all_at_once() -> Rig {
+    Rig::with_settings(&["extensions/sketch"], all_at_once())
+}
+
+fn rig_with_terminal_all_at_once() -> Rig {
+    Rig::with_settings(&["extensions/sketch", "extensions/terminal"], all_at_once())
 }
 
 fn terminal_in(rig: &Rig, folder: &Path) {
@@ -639,7 +651,7 @@ fn chosen_of(blocks: &[Block]) -> (String, Option<String>) {
 
 #[test]
 fn a_checklist_and_a_dropdown_remember_what_you_pick_and_draw_it_again_at_once() {
-    let rig = rig();
+    let rig = rig_all_at_once();
     let shown = shown(&rig, None, Some(&remembering()));
     opened(&rig, PANEL, &shown.path);
     let first = drawn_blocks(&rig, &drawing(&rig, PANEL));
@@ -695,6 +707,101 @@ fn a_checklist_and_a_dropdown_remember_what_you_pick_and_draw_it_again_at_once()
     assert_eq!(chosen_of(&again).0, "prod");
 }
 
+fn prototype() -> String {
+    serde_json::to_string_pretty(&json!({
+        "title": "Sidebar",
+        "blocks": [
+            { "heading": "1. Layout" },
+            { "text": "How apps share a sidebar" },
+            { "tabs": { "state": "layout", "label": "Layout", "options": [
+                { "value": "one", "label": "One at a time", "blocks": [{ "text": "One shows" }] },
+                { "value": "tiled", "label": "Tiled", "blocks": [{ "text": "Tiles show" }] },
+            ] } },
+            { "heading": "2. Also" },
+            { "picks": { "state": "also", "many": true, "options": [
+                { "value": "keys", "label": "Keys", "description": "A key per button" },
+            ] } },
+            { "text": "That is all" },
+        ],
+    }))
+    .expect("a sketch encodes")
+}
+
+fn texts_of(blocks: &[Block]) -> Vec<String> {
+    blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Text { value } | Block::Markdown { value } => Some(value.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_prototype_asks_one_question_at_a_time_and_remembers_the_step_after_a_restart() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&prototype()));
+    opened(&rig, PANEL, &shown.path);
+    let first = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert!(matches!(first[0], Block::Tabs(_)));
+    assert_eq!(texts_of(&first), ["How apps share a sidebar", "One shows"]);
+
+    let tiled = Pick {
+        key: "layout".to_owned(),
+        values: vec!["tiled".to_owned()],
+    };
+    assert_eq!(rig.request(PANEL, &tiled), WitResult::Ok { value: () });
+    let picked = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert_eq!(
+        texts_of(&picked),
+        ["How apps share a sidebar", "Tiles show"]
+    );
+
+    let later = Step {
+        chosen: "1".to_owned(),
+    };
+    assert_eq!(rig.request(PANEL, &later), WitResult::Ok { value: () });
+    let second = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert!(texts_of(&second).is_empty());
+    assert!(second.iter().any(|block| matches!(block, Block::Picks(_))));
+
+    opened(&rig, "panel:again", &shown.path);
+    let again = drawn_blocks(&rig, &drawing(&rig, "panel:again"));
+    assert!(again.iter().any(|block| matches!(block, Block::Picks(_))));
+
+    let review = Step {
+        chosen: "review".to_owned(),
+    };
+    assert_eq!(rig.request(PANEL, &review), WitResult::Ok { value: () });
+    let last = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert_eq!(
+        texts_of(&last),
+        [
+            "**Layout**\n\nTiled",
+            "**Also**\n\nnothing ticked",
+            "That is all"
+        ]
+    );
+
+    let nowhere = Step {
+        chosen: "7".to_owned(),
+    };
+    assert!(matches!(
+        rig.request(PANEL, &nowhere),
+        WitResult::Err { .. }
+    ));
+}
+
+#[test]
+fn a_panel_with_no_picks_is_drawn_as_a_page_whatever_the_setting() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&explanation()));
+    opened(&rig, PANEL, &shown.path);
+    let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert!(blocks.iter().all(|block| !matches!(block, Block::Tabs(_))));
+    assert_eq!(blocks.len(), 3);
+}
+
 fn note_under(blocks: &[Block]) -> (String, Option<String>) {
     let at = blocks
         .iter()
@@ -717,7 +824,7 @@ fn noted(key: &str, text: &str) -> Note {
 
 #[test]
 fn a_note_under_a_pick_is_remembered_drawn_changed_and_taken_away() {
-    let rig = rig();
+    let rig = rig_all_at_once();
     let shown = shown(&rig, None, Some(&remembering()));
     opened(&rig, PANEL, &shown.path);
     let first = drawn_blocks(&rig, &drawing(&rig, PANEL));
@@ -754,7 +861,7 @@ fn a_note_under_a_pick_is_remembered_drawn_changed_and_taken_away() {
 
 #[test]
 fn a_note_for_a_pick_the_file_does_not_have_or_too_long_is_refused() {
-    let rig = rig();
+    let rig = rig_all_at_once();
     let shown = shown(&rig, None, Some(&remembering()));
     opened(&rig, PANEL, &shown.path);
     assert!(matches!(
@@ -770,7 +877,7 @@ fn a_note_for_a_pick_the_file_does_not_have_or_too_long_is_refused() {
 
 #[test]
 fn a_sketch_made_in_a_terminal_ends_with_a_button_that_sends_its_picks_to_that_agent() {
-    let rig = rig_with_terminal();
+    let rig = rig_with_terminal_all_at_once();
     let repo = repo_in(&rig);
     terminal_in(&rig, &repo);
     let shown = shown(&rig, None, Some(&remembering()));
@@ -797,7 +904,7 @@ fn a_sketch_made_in_a_terminal_ends_with_a_button_that_sends_its_picks_to_that_a
 
 #[test]
 fn a_sketch_with_no_maker_or_no_picks_has_no_send_button() {
-    let rig = rig();
+    let rig = rig_all_at_once();
     let made = shown(&rig, None, Some(&remembering()));
     let open = Open {
         path: made.path.clone(),
@@ -812,7 +919,7 @@ fn a_sketch_with_no_maker_or_no_picks_has_no_send_button() {
             .all(|block| !matches!(block, Block::Primary(_)))
     );
 
-    let rig = rig_with_terminal();
+    let rig = rig_with_terminal_all_at_once();
     let repo = repo_in(&rig);
     terminal_in(&rig, &repo);
     let plain = shown(&rig, None, Some(&explanation()));
@@ -827,7 +934,7 @@ fn a_sketch_with_no_maker_or_no_picks_has_no_send_button() {
 
 #[test]
 fn a_pick_the_file_does_not_offer_is_refused_and_remembers_nothing() {
-    let rig = rig();
+    let rig = rig_all_at_once();
     let shown = shown(&rig, None, Some(&remembering()));
     opened(&rig, PANEL, &shown.path);
     let unknown_key = Pick {
@@ -863,7 +970,7 @@ fn a_pick_the_file_does_not_offer_is_refused_and_remembers_nothing() {
 
 #[test]
 fn a_button_for_a_terminal_that_is_not_open_is_left_out_and_the_banner_says_so() {
-    let rig = rig();
+    let rig = rig_all_at_once();
     let shown = shown(&rig, None, Some(&remembering()));
     opened(&rig, PANEL, &shown.path);
     let drawing = drawing(&rig, PANEL);

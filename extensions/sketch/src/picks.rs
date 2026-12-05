@@ -102,7 +102,7 @@ fn tag_of(object: &Map<String, Value>) -> &str {
         .unwrap_or_default()
 }
 
-fn unnumbered(heading: &str) -> String {
+pub fn unnumbered(heading: &str) -> String {
     let digits = heading.chars().take_while(char::is_ascii_digit).count();
     match heading[digits..].strip_prefix(". ") {
         Some(rest) if digits > 0 => rest.to_owned(),

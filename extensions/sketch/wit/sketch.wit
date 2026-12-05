@@ -150,6 +150,8 @@ interface requests {
   choose: func(key: string, chosen: string) -> result<_, string>;
   /// Remembers the `text` you wrote as the note under the pick `key` names in the panel's sketch, one a note button drawn under every dropdown, tabs, and checklist sends, and draws it under the pick. Blank text takes the note away. Refused when the file has no such pick, or the note is over 2,000 characters.
   note: func(key: string, text: string) -> result<_, string>;
+  /// Remembers which step the panel's sketch shows when it asks one question at a time: the number of a question counted from 0, or `review`, as the row of questions over it and its Back and Next send. The sketch draws that step, and draws it again after a restart. Refused when the sketch has no such step.
+  step: func(chosen: string) -> result<_, string>;
 }
 
 interface queries {
@@ -185,11 +187,21 @@ world optional {
 }
 
 interface settings {
+  /// How a prototype is shown: a sketch with a `picks`, `choice`, or `tabs` that names a `state`. A sketch with none is a panel, and is always drawn as a page.
+  enum decisions {
+    /// One question at a time, under a row of questions you can jump between, with Back, Next, and a last step that reviews your picks.
+    one-at-a-time,
+    /// Every question at once, top to bottom, as a panel is.
+    all-at-once,
+  }
+
   /// Sketches.
   record settings {
     /// Where a project keeps its sketches, from the repo's folder.
     project-folder: string,
     /// Days a recent sketch you didn't keep stays under Recent sketches.
     recent-days: u32,
+    /// How a prototype is shown.
+    decisions: decisions,
   }
 }
