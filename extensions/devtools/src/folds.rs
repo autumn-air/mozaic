@@ -773,7 +773,7 @@ mod tests {
         assert_eq!(status["tone"], "warn");
         assert_eq!(
             status["detail"],
-            "Update waiting: installs extension agent, the window once no Claude is mid-work"
+            "Mozaic update waiting: installs extension agent, the window once no Claude is mid-work"
         );
         let blocks = update_blocks(&folded);
         let waiting = banner(&blocks);

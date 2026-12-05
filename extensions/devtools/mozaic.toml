@@ -49,7 +49,7 @@ request = "deploy"
 
 [[section]]
 id = "update"
-title = "Update"
+title = "Mozaic update"
 icon = "update"
 query = "update"
 status = "update-status"
@@ -95,6 +95,13 @@ id = "update-chip"
 date = "2026-12-04"
 title = "See what a merge is waiting to install"
 how = "When a merge changes something that would restart every Claude, the top rail shows Update waiting beside a circular arrow: click it to see what waits and which terminals hold it up, and click Deploy now to install it without waiting. After an update lands it says Updated for a minute, and clicking it lists what landed and the merges that brought it, with their D numbers."
+
+[[feature]]
+id = "three-names"
+date = "2026-12-04"
+title = "Three names that no longer look alike"
+how = "What's new is what changed in Mozaic. The rail app that lists what finished while you were away is now called Finished while away, and clicking the chip for a waiting deploy opens Mozaic update. Typing upd in the command palette finds one thing."
+app = "update"
 
 [[feature]]
 id = "send-feedback"

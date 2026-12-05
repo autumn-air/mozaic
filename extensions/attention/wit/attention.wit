@@ -64,7 +64,7 @@ interface requests {
   run-finished: func(key: string, what: string, outcome: outcome, took-ms: u64, panel: option<string>) -> result<_, string>;
   /// Clears the caller's own signal under `key`.
   clear: func(key: string) -> result<_, string>;
-  /// Dismisses the signal that `source` raised under `key`, as you do from the Inbox or Updates.
+  /// Dismisses the signal that `source` raised under `key`, as you do from the Inbox or Finished while away.
   dismiss: func(source: string, key: string) -> result<_, string>;
 }
 
@@ -85,7 +85,7 @@ interface queries {
   waiting: func() -> count;
   /// A workspace's row: how many signals there need you, in the tone of the worst, each opening its panel.
   waiting-in: func(here: here) -> option<item>;
-  /// The Updates app: what finished, newest first, each with its own actions and a way to dismiss it.
+  /// The Finished while away app: what finished, newest first, each with its own actions and a way to dismiss it.
   updates: func() -> list<block>;
 }
 
@@ -96,7 +96,7 @@ interface settings {
     off,
   }
 
-  /// Signals: the Inbox, Updates, and macOS notifications.
+  /// Signals: the Inbox, Finished while away, and macOS notifications.
   record settings {
     /// Which new signals post a macOS notification while Mozaic isn't in front: anything that needs you, only Claude asking for your approval or asking you a question, or none.
     notify: notify,

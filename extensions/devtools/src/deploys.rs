@@ -127,7 +127,7 @@ impl Deploys {
     pub fn status(&self) -> Option<Item> {
         if let Some(held) = &self.held {
             let detail = format!(
-                "Update waiting: installs {} once no Claude is mid-work",
+                "Mozaic update waiting: installs {} once no Claude is mid-work",
                 listed(&held.held)
             );
             return Some(item("Update waiting", Tone::Warn, detail));

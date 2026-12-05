@@ -27,7 +27,7 @@ query = "waiting-in"
 
 [[section]]
 id = "updates"
-title = "Updates"
+title = "Finished while away"
 icon = "list"
 query = "updates"
 
@@ -41,8 +41,8 @@ app = "inbox"
 [[feature]]
 id = "attention"
 date = "2026-11-12"
-title = "Inbox and Updates"
-how = "Run sleep 12 in a terminal and switch away: the bell on the top rail and the workspace row count it, and Updates lists it when it ends."
+title = "Inbox and Finished while away"
+how = "Run sleep 12 in a terminal and switch away: the bell on the top rail and the workspace row count it, and Finished while away lists it when it ends."
 app = "updates"
 
 [[preset]]
