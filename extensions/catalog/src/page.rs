@@ -1,11 +1,13 @@
 use std::collections::BTreeSet;
 
-use crate::mozaic_catalog::{Checkout, Extension, Offered, Preview, Progress, Source, Template};
+use crate::mozaic_catalog::{
+    AboutRead, Checkout, Extension, Offered, Preview, Progress, Source, Template,
+};
 use crate::yours;
 use mozaic_ui::{
     Action, ActivityLog, ActivityShows, Badge, Banner, Block, Choice, ChoiceOption, Code,
     EdgeStyle, Editor, Fact, Facts, Filter, FilterChip, Form, FormField, FormInput, Graph,
-    GraphEdge, GraphNode, Grouping, Header, ListEntry, Listing, Row, SectionHeading, Split,
+    GraphEdge, GraphNode, Grouping, Header, Image, ListEntry, Listing, Row, SectionHeading, Split,
     TextView, Tone,
 };
 
@@ -13,6 +15,7 @@ const SHOW: &str = "mozaic:catalog/show";
 const CUSTOMIZE: &str = "mozaic:devtools/customize";
 const OFFERS: &str = "offers";
 const SOURCE: &str = "source";
+const IMAGE: &str = "image";
 const ACTIVITY: &str = "activity";
 const LOG: &str = "log";
 const YOURS: &str = "yours";
@@ -339,6 +342,7 @@ pub struct Known<'a> {
     pub templates: &'a [Template],
     pub preview: Option<&'a Preview>,
     pub checkout: Option<&'a Checkout>,
+    pub abouts: &'a [AboutRead],
     pub customizable: bool,
 }
 
@@ -408,6 +412,10 @@ pub fn shown<'a>(pkg: Option<&str>, extensions: &'a [Extension], customizable: b
 impl Known<'_> {
     fn progress_of(&self, extension: &Extension) -> Option<&Progress> {
         yours::of(extension, self.progress)
+    }
+
+    fn about_of(&self, extension: &Extension) -> Option<&AboutRead> {
+        self.abouts.iter().find(|about| about.pkg == extension.pkg)
     }
 }
 
@@ -621,6 +629,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
             shown,
             known.customizable,
             known.progress_of(shown),
+            known.about_of(shown),
         )),
         Shown::Authors(shown) => blocks.extend(authors(shown, chosen)),
         Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
@@ -793,6 +802,7 @@ pub fn extension(
     extension: &Extension,
     customizable: bool,
     progress: Option<&Progress>,
+    about: Option<&AboutRead>,
 ) -> Vec<Block> {
     let title = name(&extension.pkg);
     let mut blocks = vec![
@@ -807,6 +817,7 @@ pub fn extension(
         }
         blocks.extend(yours::copy(extension, title, progress));
     }
+    blocks.extend(about.into_iter().flat_map(described));
     blocks.extend(adds(extension, title));
     blocks.push(Block::Action(showing(
         "For extension authors ›".to_owned(),
@@ -868,6 +879,32 @@ pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
     blocks
 }
 
+fn described(about: &AboutRead) -> Vec<Block> {
+    let heading = Block::Section(SectionHeading {
+        title: "What it does".to_owned(),
+        count: None,
+        folds: None,
+        closed: None,
+        sort: None,
+        actions: Vec::new(),
+    });
+    let pictures = about.pictures.iter().map(|picture| {
+        Block::Image(Image {
+            alt: picture.alt.clone(),
+            caption: picture.caption.clone(),
+            width: None,
+            content: None,
+            format: None,
+            path: Some(picture.path.clone()),
+            load: Some(IMAGE.to_owned()),
+        })
+    });
+    std::iter::once(heading)
+        .chain((!about.text.is_empty()).then(|| markdown(about.text.clone())))
+        .chain(pictures)
+        .collect()
+}
+
 fn adds(extension: &Extension, title: &str) -> Vec<Block> {
     let mut rows: Vec<Fact> = Vec::new();
     rows.extend(
@@ -886,7 +923,7 @@ fn adds(extension: &Extension, title: &str) -> Vec<Block> {
         extension
             .tools
             .iter()
-            .map(|tool| fact("Tool for your agent", tool.clone(), None)),
+            .map(|tool| fact("A tool your agent can use", tool.replace('-', " "), None)),
     );
     if extension.settings {
         rows.push(fact("Settings", format!("Press ⌘, and pick {title}"), None));
@@ -1140,13 +1177,49 @@ mod tests {
     }
 
     #[test]
+    fn a_page_leads_with_what_it_does_and_its_pictures_before_what_it_adds() {
+        let about = AboutRead {
+            pkg: "mozaic:git".into(),
+            text: "Shows the branch you're on.".into(),
+            pictures: vec![crate::mozaic_catalog::Picture {
+                path: "/x/git/screenshots/chip.png".into(),
+                alt: "The branch chip".into(),
+                caption: Some("The chip".into()),
+            }],
+        };
+        let blocks = extension(&git(), true, None, Some(&about));
+        let kinds: Vec<&str> = blocks
+            .iter()
+            .map(|block| match block {
+                Block::Section(_) => "section",
+                Block::Markdown { .. } => "markdown",
+                Block::Image(_) => "image",
+                Block::Facts(_) => "facts",
+                _ => "other",
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "other", "other", "section", "markdown", "image", "facts", "other"
+            ]
+        );
+        let Block::Image(image) = &blocks[4] else {
+            panic!("an image")
+        };
+        assert_eq!(image.path.as_deref(), Some("/x/git/screenshots/chip.png"));
+        assert_eq!(image.load.as_deref(), Some("image"));
+        assert_eq!(image.caption.as_deref(), Some("The chip"));
+    }
+
+    #[test]
     fn an_extensions_page_says_what_it_adds_in_plain_words_and_points_authors_to_their_page() {
         assert_eq!(
-            labels(&extension(&git(), true, None)),
+            labels(&extension(&git(), true, None, None)),
             [
                 "[‹ All extensions] {\"pkg\":null}",
                 "[header git: Your copy of the core git · 0.1.0 | Customized]",
-                "[What it adds: Tool for your agent current-repo]",
+                "[What it adds: A tool your agent can use current repo]",
                 "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
             ]
         );
@@ -1155,7 +1228,7 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&quiet, true, None))[2],
+            labels(&extension(&quiet, true, None, None))[2],
             "Nothing on screen of its own. It works through the extensions that build on it."
         );
     }
@@ -1169,10 +1242,10 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&shipped, true, None))[1],
+            labels(&extension(&shipped, true, None, None))[1],
             "[header git: Core · 0.1.0, shipped with Mozaic |  | Customize…!]"
         );
-        let copied = labels(&extension(&git(), true, Some(&unchanged())));
+        let copied = labels(&extension(&git(), true, Some(&unchanged()), None));
         assert_eq!(
             copied[1],
             "[header git: Your copy of the core git · 0.1.0 | Customized | Change it with your agent…!]"
@@ -1186,7 +1259,7 @@ mod tests {
             "[Your copy: Build Built in 219 ms, Tests test result: ok. 5 passed, Changes None yet]"
         );
         assert_eq!(copied[4], "[Test] {\"name\":\"git\"}");
-        let changed = labels(&extension(&git(), true, Some(&with_changes())));
+        let changed = labels(&extension(&git(), true, Some(&with_changes()), None));
         assert_eq!(
             changed[1],
             "[header git: Your copy of the core git · 0.1.0 | Customized | Offer it back…!]"
@@ -1197,7 +1270,7 @@ mod tests {
                 "[Your copy: Build Built in 219 ms, Tests test result: ok. 5 passed, Changes 1 file, +9 −3]",
                 "[Test] {\"name\":\"git\"}",
                 "[See your changes] {\"pkg\":\":changed:mozaic:git\"}",
-                "[What it adds: Tool for your agent current-repo]",
+                "[What it adds: A tool your agent can use current repo]",
                 "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
             ]
         );
@@ -1523,6 +1596,7 @@ mod tests {
             templates: &[],
             preview: None,
             checkout: None,
+            abouts: &[],
             customizable: false,
         }
     }
@@ -1562,6 +1636,7 @@ mod tests {
             templates: &[],
             preview: None,
             checkout: None,
+            abouts: &[],
             customizable: true,
         };
         let blocks = section(&known, Shown::Overview, None);

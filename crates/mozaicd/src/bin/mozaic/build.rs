@@ -493,6 +493,9 @@ fn refuse_imports(folds: &Path) -> Result<(), String> {
     Ok(())
 }
 
+const ABOUT: &str = "ABOUT.md";
+const SCREENSHOTS: &str = "screenshots";
+
 fn copy_package(folder: &Path, into: &Path) -> Result<(), String> {
     copy(&folder.join("mozaic.toml"), &into.join("mozaic.toml"))?;
     let wit = into.join("wit");
@@ -502,6 +505,41 @@ fn copy_package(folder: &Path, into: &Path) -> Result<(), String> {
     }
     for file in wit_files(&folder.join("wit"))? {
         copy(&file, &wit.join(file.file_name().unwrap_or_default()))?;
+    }
+    copy_description(folder, into)
+}
+
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(|entry| Some(entry.ok()?.path()))
+                .filter(|path| path.is_file())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn copy_description(folder: &Path, into: &Path) -> Result<(), String> {
+    let about = folder.join(ABOUT);
+    let kept = into.join(ABOUT);
+    if about.is_file() {
+        copy(&about, &kept)?;
+    } else if kept.is_file() {
+        std::fs::remove_file(&kept).map_err(|error| format!("{}: {error}", kept.display()))?;
+    }
+    let pictures = into.join(SCREENSHOTS);
+    for old in files_in(&pictures) {
+        std::fs::remove_file(&old).map_err(|error| format!("{}: {error}", old.display()))?;
+    }
+    let shown = files_in(&folder.join(SCREENSHOTS));
+    if shown.is_empty() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(&pictures)
+        .map_err(|error| format!("{}: {error}", pictures.display()))?;
+    for file in shown {
+        copy(&file, &pictures.join(file.file_name().unwrap_or_default()))?;
     }
     Ok(())
 }
@@ -592,6 +630,33 @@ mod tests {
     fn a_folder_without_a_manifest_isnt_an_extension() {
         let error = arguments(&[repo().join("crates").display().to_string()]).unwrap_err();
         assert!(error.contains("has no mozaic.toml"), "{error}");
+    }
+
+    #[test]
+    fn a_built_package_carries_its_description_and_screenshots_and_drops_the_ones_removed() {
+        let root = std::env::temp_dir().join(format!("mozaic-describe-{}", std::process::id()));
+        let (source, built) = (root.join("source"), root.join("built"));
+        std::fs::create_dir_all(source.join("screenshots")).unwrap();
+        std::fs::create_dir_all(built.join("screenshots")).unwrap();
+        std::fs::write(source.join("ABOUT.md"), "It does a thing.").unwrap();
+        std::fs::write(source.join("screenshots/new.png"), "new").unwrap();
+        std::fs::write(built.join("screenshots/old.png"), "old").unwrap();
+        copy_description(&source, &built).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(built.join("ABOUT.md")).unwrap(),
+            "It does a thing."
+        );
+        assert!(built.join("screenshots/new.png").is_file());
+        assert!(!built.join("screenshots/old.png").exists());
+        std::fs::remove_file(source.join("ABOUT.md")).unwrap();
+        copy_description(&source, &built).unwrap();
+        assert!(!built.join("ABOUT.md").exists());
+        for file in [
+            built.join("screenshots/new.png"),
+            source.join("screenshots/new.png"),
+        ] {
+            std::fs::remove_file(file).unwrap();
+        }
     }
 
     #[test]

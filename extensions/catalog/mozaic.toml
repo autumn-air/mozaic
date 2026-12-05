@@ -1,5 +1,6 @@
 not-tools = [
   "drop-progress",
+  "image",
   "note-checkout",
   "note-preview",
   "note-progress",
@@ -36,6 +37,13 @@ id = "extensions-map-page"
 date = "2026-12-05"
 title = "How they fit together, from the list"
 how = "Click How they fit together › under the list in Extensions to see which extensions use which, even in the narrow sidebar."
+app = "extensions"
+
+[[feature]]
+id = "extension-says-what-it-does"
+date = "2026-12-05"
+title = "An extension's page says what it does"
+how = "Open an extension in Extensions: its page starts with what it does for you, in plain words, and a few pictures, before what it adds."
 app = "extensions"
 
 [[feature]]

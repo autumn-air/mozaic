@@ -3,6 +3,8 @@ mod mozaic_catalog {
     include!(concat!(env!("OUT_DIR"), "/package.rs"));
 }
 
+#[cfg(feature = "reactor")]
+mod about;
 #[cfg(feature = "folds")]
 mod folds;
 #[cfg(feature = "folds")]

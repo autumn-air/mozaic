@@ -1,0 +1,1 @@
+Lets you bookmark a command from its ⋮ menu in any terminal. Your bookmarks are listed in an app, each ready to copy, so a command you want again is one click away. Change this to say what your extension does, in two to four plain sentences.

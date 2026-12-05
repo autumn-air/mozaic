@@ -13,6 +13,7 @@ Before you build, check whether an installed extension already does this job. Th
 - `src/reactor.rs`: does things and records facts. Here it hears each `block-finished`, reads its settings with `mozaic_reactor::settings_or(Settings::defaults)`, asks the terminal for the command that finished, and records a `command-noted` when the settings say to. A reactor reads its settings each time, so a preset you pick applies to the next command.
 - `src/folds.rs`: state built from its facts, and the answers to its queries. Here `section` lists the logged commands newest first, a failed one marked.
 - Facts are kept, so once one is recorded its shape is a promise. Add a new fact rather than changing one, or run `mozaic ext bump`: it bumps the package version, keeps the old shape in `wit/history/`, and stubs the upcaster for you to finish.
+- `ABOUT.md`: what Extensions shows on its page as What it does: two to four plain sentences saying what it does for you, written for someone deciding whether to use it. Put pictures in `screenshots/` and add a line `![What it shows](screenshots/name.png "Caption")` for each; keep each small and free of personal names and paths.
 
 ## Seeing a change
 

@@ -1,0 +1,1 @@
+Gives your agent a place to jot notes while it works and read them back later, with two tools it can call and an app that shows what it wrote. Change this to say what your extension does, in two to four plain sentences.

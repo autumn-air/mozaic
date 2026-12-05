@@ -1,5 +1,5 @@
 use crate::mozaic_catalog::{
-    AboutReply, ChangedFile, Checkout, CheckoutNoted, Extension, ExtensionsLoaded, Fold,
+    AboutRead, AboutReply, ChangedFile, Checkout, CheckoutNoted, Extension, ExtensionsLoaded, Fold,
     InstalledReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress,
     ProgressDropped, ProgressNoted, SectionReply, Shown, Source, Template, TemplatesFound,
     Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0,
@@ -24,6 +24,8 @@ pub struct Catalog {
     preview: Option<Preview>,
     #[serde(default)]
     checkout: Option<Checkout>,
+    #[serde(default)]
+    abouts: Vec<AboutRead>,
 }
 
 impl Fold for Catalog {
@@ -65,6 +67,13 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn about_read(&mut self, event: Event<AboutRead>) -> Result<(), String> {
+        let about = event.payload;
+        self.abouts.retain(|each| each.pkg != about.pkg);
+        self.abouts.push(about);
+        Ok(())
+    }
+
     fn installed(&self) -> InstalledReply {
         self.extensions.clone()
     }
@@ -90,6 +99,7 @@ impl Fold for Catalog {
             templates: &self.templates,
             preview: self.preview.as_ref(),
             checkout: self.checkout.as_ref(),
+            abouts: &self.abouts,
             customizable,
         };
         let shown = page::shown(self.shown.as_deref(), &self.extensions, customizable);

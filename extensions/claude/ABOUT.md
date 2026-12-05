@@ -1,0 +1,1 @@
+Connects Claude Code to Mozaic. It installs the adapter that lets Mozaic talk to Claude and offers it to the agent extension as its provider, so you can start a terminal and ask Claude for something without setting anything up.
