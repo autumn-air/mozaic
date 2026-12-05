@@ -2,15 +2,20 @@ use crate::about;
 use crate::mozaic_catalog::{
     CheckoutNoted, DropProgress, DropProgressReply, ExtensionsLoaded, Image, ImageReply,
     NoteCheckout, NoteCheckoutReply, NotePreview, NotePreviewReply, NoteProgress,
-    NoteProgressReply, PACKAGE, PreviewNoted, ProgressDropped, ProgressNoted, Reactor, ReadWit,
-    ReadWitReply, Show, ShowReply, Shown, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
+    NoteProgressReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView, PickViewReply,
+    PreviewNoted, ProgressDropped, ProgressNoted, Reactor, ReadWit, ReadWitReply, RefreshStore,
+    RefreshStoreReply, Settings, Show, ShowReply, Shown, Template, TemplatesFound, WitDocs,
+    WitDocsReply, WitText,
 };
+use crate::{fetching, store};
 use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event};
 
 const WIT: &str = "wit";
 const TEMPLATES: &str = "templates";
 const PICTURE: &str = "picture";
+const INSTALLED: &str = "installed";
+const STORE: &str = "store";
 
 #[derive(Default)]
 pub struct Pages;
@@ -60,6 +65,21 @@ fn templates(sdk: &str) -> Result<Vec<Template>, String> {
         .collect();
     names.sort();
     Ok(names.into_iter().map(|name| Template { name }).collect())
+}
+
+fn refresh(stream: String, cause: String) -> Result<(), String> {
+    let Settings { store_links } = mozaic_reactor::settings()?;
+    mozaic_reactor::spawn(async move {
+        let fetched = fetching::stores(&store_links).await;
+        if let Err(reason) = mozaic_reactor::emit(&stream, &fetched, Some(&cause)) {
+            eprintln!("catalog: couldn't note the store: {reason}");
+        }
+    });
+    Ok(())
+}
+
+fn shown(stream: &str, pkg: Option<String>, cause: &str) -> Result<(), String> {
+    mozaic_reactor::emit(stream, &Shown { pkg }, Some(cause))
 }
 
 impl Reactor for Pages {
@@ -152,6 +172,59 @@ impl Reactor for Pages {
         } = event;
         mozaic_reactor::emit(&stream, &Shown { pkg: payload.pkg }, Some(&id))?;
         Ok(Answer::Now(ShowReply::Ok { value: () }))
+    }
+
+    fn pick_view(&mut self, event: Event<PickView>) -> Result<Answer<PickViewReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        match payload.chosen.as_str() {
+            INSTALLED => shown(&stream, None, &id)?,
+            STORE => {
+                shown(&stream, Some(store::store_pkg()), &id)?;
+                refresh(stream, id)?;
+            }
+            other => {
+                let value = format!("{other} isn't a view");
+                return Ok(Answer::Now(PickViewReply::Err { value }));
+            }
+        }
+        Ok(Answer::Now(PickViewReply::Ok { value: () }))
+    }
+
+    fn open_store_entry(
+        &mut self,
+        event: Event<OpenStoreEntry>,
+    ) -> Result<Answer<OpenStoreEntryReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let link = payload.link;
+        shown(&stream, Some(store::entry_pkg(&link)), &id)?;
+        mozaic_reactor::spawn(async move {
+            let read = fetching::about(&link).await;
+            if let Err(reason) = mozaic_reactor::emit(&stream, &read, Some(&id)) {
+                eprintln!("catalog: couldn't note {link}'s about: {reason}");
+            }
+        });
+        Ok(Answer::Now(OpenStoreEntryReply::Ok { value: () }))
+    }
+
+    fn refresh_store(
+        &mut self,
+        event: Event<RefreshStore>,
+    ) -> Result<Answer<RefreshStoreReply>, String> {
+        let Event { id, stream, .. } = event;
+        Ok(Answer::Now(match refresh(stream, id) {
+            Ok(()) => RefreshStoreReply::Ok { value: () },
+            Err(value) => RefreshStoreReply::Err { value },
+        }))
     }
 
     fn read_wit(&mut self, event: Event<ReadWit>) -> Result<Answer<ReadWitReply>, String> {

@@ -4,9 +4,15 @@ not-tools = [
   "note-checkout",
   "note-preview",
   "note-progress",
+  "open-store-entry",
+  "pick-view",
   "read-wit",
+  "refresh-store",
   "show",
 ]
+
+[settings]
+store-links = ["https://raw.githubusercontent.com/autumn-air/mozaic/main/docs/extensions/store.md"]
 
 [[section]]
 id = "extensions"
@@ -31,6 +37,13 @@ request = "wit-docs"
 
 [[swept-content]]
 kind = "wit"
+
+[[feature]]
+id = "extensions-store"
+date = "2026-12-05"
+title = "A store for extensions"
+how = "Pick Store in the dropdown at the top of Extensions to see what others made; open one and press Add…."
+app = "extensions"
 
 [[feature]]
 id = "extensions-map-page"

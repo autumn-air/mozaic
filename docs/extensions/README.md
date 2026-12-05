@@ -30,7 +30,7 @@ Extensions in the window, or `mozaic ext list`, shows what each installed extens
 | See what an extension does | Open **Extensions** in the right sidebar and pick it; **For extension authors ›** has what others can build on |
 | Change a built-in | **Customize…** on its page, then **Change it with your agent…** |
 | Make a new one | **New extension** under the list |
-| Use someone else's | **Add from a git URL…** under the list; the [store](store.md) lists shared ones |
+| Use someone else's | **Store** in the Show dropdown at the top of Extensions lists shared ones, each with **Add…**; **Add from a git URL…** under the list takes any link; the [store](store.md) says how to get yours listed |
 | Undo your change | **Undo your changes…** under ⋯ on its page |
 | Send your change back | **Offer it back…** on its page; after you've kept a change for a week, Mozaic quietly suggests it in the Inbox |
 

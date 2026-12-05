@@ -1,14 +1,18 @@
 use crate::mozaic_catalog::{
     AboutRead, AboutReply, ChangedFile, Checkout, CheckoutNoted, Extension, ExtensionsLoaded, Fold,
     InstalledReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress,
-    ProgressDropped, ProgressNoted, SectionReply, Shown, Source, Template, TemplatesFound,
-    Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0,
+    ProgressDropped, ProgressNoted, SectionReply, Shown, Source, Store, StoreAboutRead,
+    StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0,
+    v0_4_0, v0_5_0, v0_6_0,
 };
 use mozaic_ui::Here;
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::page;
+use crate::store_page;
+
+const KEPT_ABOUTS: usize = 20;
 
 const DEVTOOLS: &str = "mozaic:devtools";
 
@@ -26,6 +30,12 @@ pub struct Catalog {
     checkout: Option<Checkout>,
     #[serde(default)]
     abouts: Vec<AboutRead>,
+    #[serde(default)]
+    stores: Vec<Store>,
+    #[serde(default)]
+    fetched: Option<String>,
+    #[serde(default)]
+    store_abouts: Vec<StoreAboutRead>,
 }
 
 impl Fold for Catalog {
@@ -74,6 +84,22 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn stores_fetched(&mut self, event: Event<StoresFetched>) -> Result<(), String> {
+        let StoresFetched { stores, fetched } = event.payload;
+        self.stores = crate::store::settled(&self.stores, stores);
+        self.fetched = Some(fetched);
+        Ok(())
+    }
+
+    fn store_about_read(&mut self, event: Event<StoreAboutRead>) -> Result<(), String> {
+        let about = event.payload;
+        self.store_abouts.retain(|each| each.link != about.link);
+        self.store_abouts.push(about);
+        let surplus = self.store_abouts.len().saturating_sub(KEPT_ABOUTS);
+        self.store_abouts.drain(..surplus);
+        Ok(())
+    }
+
     fn installed(&self) -> InstalledReply {
         self.extensions.clone()
     }
@@ -100,6 +126,12 @@ impl Fold for Catalog {
             preview: self.preview.as_ref(),
             checkout: self.checkout.as_ref(),
             abouts: &self.abouts,
+            store: store_page::Known {
+                stores: &self.stores,
+                fetched: self.fetched.as_deref(),
+                abouts: &self.store_abouts,
+                customizable,
+            },
             customizable,
         };
         let shown = page::shown(self.shown.as_deref(), &self.extensions, customizable);
@@ -442,6 +474,41 @@ mod tests {
         assert_eq!(
             folded.ask("about", json!({"name": "mozaic:gone"})),
             Value::Null
+        );
+    }
+
+    #[test]
+    fn the_store_view_lists_what_was_fetched_and_keeps_a_stores_list_when_it_cannot_be_read() {
+        let mut folded = folded();
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git")]}),
+        );
+        let entry = json!({"name": "pr-board", "link": "https://github.com/jlee/pr-board", "summary": "Your pull requests."});
+        folded.fold(
+            "stores-fetched",
+            json!({"stores": [{"url": "a", "entries": [entry], "failed": null}], "fetched": "Dec 5, 14:03"}),
+        );
+        folded.fold(
+            "stores-fetched",
+            json!({"stores": [{"url": "a", "entries": [], "failed": "offline"}], "fetched": "Dec 5, 14:10"}),
+        );
+        folded.fold("shown", json!({"pkg": ":store"}));
+        let here =
+            json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/Users/me"}});
+        let section = folded.ask("section", here);
+        let blocks = section.as_array().unwrap();
+        let tags: Vec<_> = blocks.iter().map(|block| block["_tag"].clone()).collect();
+        assert!(tags.contains(&json!("banner")));
+        let listing = blocks
+            .iter()
+            .find(|block| block["_tag"] == "listing")
+            .unwrap();
+        assert_eq!(listing["entries"][0]["row"]["label"], "pr-board");
+        assert!(
+            blocks
+                .iter()
+                .any(|block| block["value"] == "Updated Dec 5, 14:10")
         );
     }
 

@@ -3,6 +3,8 @@ use std::collections::BTreeSet;
 use crate::mozaic_catalog::{
     AboutRead, Checkout, Extension, Offered, Preview, Progress, Source, Template,
 };
+use crate::store::{self, View};
+use crate::store_page;
 use crate::yours;
 use mozaic_ui::{
     Action, ActivityLog, ActivityShows, Badge, Banner, Block, Choice, ChoiceOption, Code,
@@ -24,6 +26,7 @@ const CORE: &str = "core";
 const NEEDS_YOU: &str = "needs-you";
 const NEW: &str = ":new";
 const ADD: &str = ":add";
+const ADD_FROM: &str = ":add:";
 const MAP: &str = ":map";
 const NEW_EXTENSION: &str = "mozaic:devtools/make-extension";
 const PREVIEW: &str = "mozaic:devtools/preview-extension";
@@ -48,17 +51,17 @@ fn heading(value: &str) -> Block {
     }
 }
 
-fn text(value: &str) -> Block {
+pub(crate) fn text(value: &str) -> Block {
     Block::Text {
         value: value.to_owned(),
     }
 }
 
-fn markdown(value: String) -> Block {
+pub(crate) fn markdown(value: String) -> Block {
     Block::Markdown { value }
 }
 
-fn showing(label: String, pkg: Option<&str>) -> Action {
+pub(crate) fn showing(label: String, pkg: Option<&str>) -> Action {
     Action {
         label,
         request: SHOW.to_owned(),
@@ -164,7 +167,7 @@ fn kind(extension: &Extension) -> String {
     }
 }
 
-fn initials(title: &str) -> String {
+pub(crate) fn initials(title: &str) -> String {
     let mut words = title.split(['-', '_']).filter(|word| !word.is_empty());
     match (words.next(), words.next()) {
         (Some(first), Some(second)) => first
@@ -177,12 +180,12 @@ fn initials(title: &str) -> String {
     }
 }
 
-fn color_of(title: &str) -> &'static str {
+pub(crate) fn color_of(title: &str) -> &'static str {
     let sum: usize = title.bytes().map(usize::from).sum();
     PALETTE[sum % PALETTE.len()]
 }
 
-fn badge(text: &str, color: &str) -> Badge {
+pub(crate) fn badge(text: &str, color: &str) -> Badge {
     Badge {
         text: text.to_owned(),
         tone: None,
@@ -343,6 +346,7 @@ pub struct Known<'a> {
     pub preview: Option<&'a Preview>,
     pub checkout: Option<&'a Checkout>,
     pub abouts: &'a [AboutRead],
+    pub store: store_page::Known<'a>,
     pub customizable: bool,
 }
 
@@ -385,13 +389,24 @@ pub enum Shown<'a> {
     Undo(&'a Extension),
     New,
     Add,
+    AddFrom(String),
     Map,
+    Store,
+    StoreEntry(String),
 }
 
 pub fn shown<'a>(pkg: Option<&str>, extensions: &'a [Extension], customizable: bool) -> Shown<'a> {
+    match store::view_of(pkg) {
+        View::Store => return Shown::Store,
+        View::Entry(link) => return Shown::StoreEntry(link.to_owned()),
+        View::Installed => {}
+    }
     match pkg {
         Some(NEW) if customizable => Shown::New,
         Some(ADD) if customizable => Shown::Add,
+        Some(from) if customizable && from.starts_with(ADD_FROM) => {
+            Shown::AddFrom(from[ADD_FROM.len()..].to_owned())
+        }
         Some(MAP) => Shown::Map,
         Some(pkg) => {
             let (part, pkg) = Part::split(pkg);
@@ -483,7 +498,7 @@ fn page_header(title: &str, subtitle: &str, description: &str, glyph: &str) -> B
     })
 }
 
-fn sending(label: &str, request: &str, payload: serde_json::Value) -> Action {
+pub(crate) fn sending(label: &str, request: &str, payload: serde_json::Value) -> Action {
     Action {
         label: label.to_owned(),
         request: request.to_owned(),
@@ -563,21 +578,30 @@ fn added(preview: &Preview) -> Banner {
     }
 }
 
-fn add_page(preview: Option<&Preview>) -> Vec<Block> {
+fn add_page(preview: Option<&Preview>, from: Option<&str>) -> Vec<Block> {
+    let previewed = preview.filter(|preview| from.is_none_or(|from| preview.url == from));
     let url = FormField {
         name: "url".to_owned(),
         label: "Its git URL".to_owned(),
         input: FormInput::Line {
             value: "https://github.com/…".to_owned(),
         },
-        value: preview
-            .filter(|preview| !preview.added)
-            .map(|preview| preview.url.clone())
+        value: from
+            .map(str::to_owned)
+            .or_else(|| {
+                preview
+                    .filter(|preview| !preview.added)
+                    .map(|preview| preview.url.clone())
+            })
             .unwrap_or_default(),
         segmented: None,
     };
+    let back = from.map_or_else(
+        || showing("All extensions".to_owned(), None),
+        |_| showing("Store".to_owned(), Some(&store::store_pkg())),
+    );
     vec![
-        Block::Back(showing("All extensions".to_owned(), None)),
+        Block::Back(back),
         page_header(
             "Add an extension",
             "Someone else's, from a git URL",
@@ -591,8 +615,25 @@ fn add_page(preview: Option<&Preview>) -> Vec<Block> {
         }),
     ]
     .into_iter()
-    .chain(preview.map(|preview| Block::Banner(added(preview))))
+    .chain(previewed.map(|preview| Block::Banner(added(preview))))
     .collect()
+}
+
+fn storefront(known: &Known, shown: &Shown) -> Vec<Block> {
+    let (view, link) = match shown {
+        Shown::StoreEntry(link) => (View::Entry(link), Some(link.as_str())),
+        _ => (View::Store, None),
+    };
+    let mut blocks = vec![store_page::switch(&view)];
+    blocks.extend(store_page::list(&known.store, link));
+    blocks.push(Block::Split(Split {
+        chosen: link.is_some(),
+    }));
+    blocks.extend(
+        link.map(|link| store_page::entry_page(&known.store, link))
+            .unwrap_or_default(),
+    );
+    blocks
 }
 
 pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> {
@@ -611,9 +652,19 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         | Shown::Authors(extension)
         | Shown::Changes(extension)
         | Shown::Undo(extension) => Some(extension.pkg.as_str()),
-        Shown::Overview | Shown::New | Shown::Add | Shown::Map => None,
+        Shown::Overview
+        | Shown::New
+        | Shown::Add
+        | Shown::AddFrom(_)
+        | Shown::Map
+        | Shown::Store
+        | Shown::StoreEntry(_) => None,
     };
-    let mut blocks = list(known, &sorted, current).to_vec();
+    if let Shown::Store | Shown::StoreEntry(_) = shown {
+        return storefront(known, &shown);
+    }
+    let mut blocks = vec![store_page::switch(&View::Installed)];
+    blocks.extend(list(known, &sorted, current));
     if known.customizable {
         blocks.extend(making());
     }
@@ -635,7 +686,9 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
         Shown::Undo(shown) => blocks.extend(undo_page(shown, known.progress_of(shown))),
         Shown::New => blocks.extend(new_page(known.templates)),
-        Shown::Add => blocks.extend(add_page(known.preview)),
+        Shown::Add => blocks.extend(add_page(known.preview, None)),
+        Shown::AddFrom(link) => blocks.extend(add_page(known.preview, Some(&link))),
+        Shown::Store | Shown::StoreEntry(_) => {}
         Shown::Map => {
             blocks.push(Block::Back(showing("All extensions".to_owned(), None)));
             blocks.extend(fitting_together(&sorted));
@@ -1584,8 +1637,8 @@ mod tests {
         );
         assert_eq!(listing.entries[0].glyph.as_deref(), Some("fc"));
         assert_eq!(listing.entries[1].glyph.as_deref(), Some("gi"));
-        assert!(matches!(blocks[0], Block::Filter(_)));
-        assert!(matches!(blocks[3], Block::Split(Split { chosen: false })));
+        assert!(matches!(blocks[1], Block::Filter(_)));
+        assert!(matches!(blocks[4], Block::Split(Split { chosen: false })));
         assert!(listing.entries.iter().all(|entry| !entry.current));
     }
 
@@ -1596,6 +1649,16 @@ mod tests {
             templates: &[],
             preview: None,
             checkout: None,
+            abouts: &[],
+            store: no_store(),
+            customizable: false,
+        }
+    }
+
+    fn no_store() -> store_page::Known<'static> {
+        store_page::Known {
+            stores: &[],
+            fetched: None,
             abouts: &[],
             customizable: false,
         }
@@ -1637,6 +1700,7 @@ mod tests {
             preview: None,
             checkout: None,
             abouts: &[],
+            store: no_store(),
             customizable: true,
         };
         let blocks = section(&known, Shown::Overview, None);
@@ -1689,7 +1753,7 @@ mod tests {
         };
         let listed = labels(&section(&customizing, Shown::Overview, None));
         assert_eq!(
-            listed[2..6],
+            listed[3..7],
             [
                 r#"[New extension!] {"pkg":":new"}"#,
                 r#"[Add from a git URL…] {"pkg":":add"}"#,
@@ -1709,7 +1773,7 @@ mod tests {
         let all = [git()];
         let listed = labels(&section(&known(&all), Shown::Overview, None));
         assert_eq!(
-            listed[2..4],
+            listed[3..5],
             [
                 r#"[How they fit together ›] {"pkg":":map"}"#,
                 "[split false]"
@@ -1787,9 +1851,9 @@ mod tests {
                 _ => None,
             })
         };
-        assert_eq!(banner(add_page(None)), None);
+        assert_eq!(banner(add_page(None, None)), None);
         assert_eq!(
-            banner(add_page(Some(&preview(true, false)))),
+            banner(add_page(Some(&preview(true, false)), None)),
             Some((
                 Tone::Info,
                 "Ready to add from https://github.com/kim/github-prs".into(),
@@ -1797,7 +1861,7 @@ mod tests {
             ))
         );
         assert_eq!(
-            banner(add_page(Some(&preview(true, true)))),
+            banner(add_page(Some(&preview(true, true)), None)),
             Some((
                 Tone::Ok,
                 "Added from https://github.com/kim/github-prs".into(),
@@ -1805,10 +1869,12 @@ mod tests {
             ))
         );
         assert_eq!(
-            banner(add_page(Some(&preview(false, false)))).unwrap().0,
+            banner(add_page(Some(&preview(false, false)), None))
+                .unwrap()
+                .0,
             Tone::Bad
         );
-        let Some(Block::Form(form)) = add_page(Some(&preview(true, false)))
+        let Some(Block::Form(form)) = add_page(Some(&preview(true, false)), None)
             .into_iter()
             .find(|block| matches!(block, Block::Form(_)))
         else {
@@ -1816,6 +1882,80 @@ mod tests {
         };
         assert_eq!(form.fields[0].value, "https://github.com/kim/github-prs");
         assert_eq!(form.buttons[0].request, PREVIEW);
+    }
+
+    #[test]
+    fn adding_from_the_store_fills_in_the_link_and_shows_only_that_links_check() {
+        let link = "https://github.com/jlee/pr-board";
+        let other = Preview {
+            url: "https://github.com/kim/github-prs".into(),
+            ok: true,
+            added: false,
+            said: "github-prs 0.3.0".into(),
+        };
+        let blocks = add_page(Some(&other), Some(link));
+        let Some(Block::Form(form)) = blocks.iter().find(|block| matches!(block, Block::Form(_)))
+        else {
+            panic!("a form")
+        };
+        assert_eq!(form.fields[0].value, link);
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Banner(_))));
+        let all = [git()];
+        let customizable = |pkg: &str| shown(Some(pkg), &all, true);
+        assert!(
+            matches!(customizable(&format!(":add:{link}")), Shown::AddFrom(from) if from == link)
+        );
+        assert!(matches!(
+            shown(Some(&format!(":add:{link}")), &all, false),
+            Shown::Overview
+        ));
+        assert!(matches!(customizable(":store"), Shown::Store));
+        assert!(
+            matches!(customizable(&format!(":store:{link}")), Shown::StoreEntry(from) if from == link)
+        );
+    }
+
+    #[test]
+    fn the_app_leads_with_a_view_dropdown_and_the_store_replaces_the_installed_list() {
+        let all = [git()];
+        let stores = [crate::mozaic_catalog::Store {
+            url: "a".into(),
+            entries: vec![crate::mozaic_catalog::StoreEntry {
+                name: "pr-board".into(),
+                link: "https://github.com/jlee/pr-board".into(),
+                summary: "Your pull requests.".into(),
+            }],
+            failed: None,
+        }];
+        let with_store = Known {
+            store: store_page::Known {
+                stores: &stores,
+                fetched: Some("Dec 5, 14:03"),
+                abouts: &[],
+                customizable: false,
+            },
+            ..known(&all)
+        };
+        let installed = section(&with_store, Shown::Overview, None);
+        assert!(matches!(&installed[0], Block::Choice(choice) if choice.chosen == "installed"));
+        let store = section(&with_store, Shown::Store, None);
+        assert!(matches!(&store[0], Block::Choice(choice) if choice.chosen == "store"));
+        assert!(store.iter().any(|block| matches!(
+            block,
+            Block::Listing(listing) if listing.entries[0].row.label == "pr-board"
+        )));
+        assert!(!store.iter().any(|block| matches!(
+            block,
+            Block::Listing(listing) if listing.entries[0].row.label == "git"
+        )));
+        assert!(labels(&store).contains(&"[split false]".to_owned()));
+        let opened = section(
+            &with_store,
+            Shown::StoreEntry("https://github.com/jlee/pr-board".into()),
+            None,
+        );
+        assert!(labels(&opened).contains(&"[split true]".to_owned()));
+        assert!(opened.iter().any(|block| matches!(block, Block::Header(_))));
     }
 
     #[test]
