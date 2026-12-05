@@ -413,4 +413,5 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D367 | Finished well goes nowhere | Attention keeps only what needs you: a command or turn that finishes well raises nothing, and the Finished while away section and its query are gone. |
 | D368 | Notes on every pick, and Send my picks | Every tab, dropdown, and checklist in a sketch has Add a note…, kept with the sketch, and a sketch an agent made in a terminal ends with Send my picks, which sends each pick and its note to that agent as a prompt. Sketch only. |
 | D369 | Naming the agent | Where an agent is at work the words name it, from its adapter; where Mozaic teaches or starts one they say your agent: three lines changed. Agent, devtools, sketch. |
+| D370 | What Send feedback sends | Send feedback says the issue is public and opens to the exact lines it adds, from `mozaic feedback --dry-run`. Devtools and the command line. |
 | D371 | Send my picks survives a restart | Sketch's fold answers a `maker` query from the panel's `sketch-opened` fact, and the reactor reads it when it resumes a panel after a restart, so a sketch of yours keeps its Send my picks button. |

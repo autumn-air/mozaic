@@ -8,10 +8,10 @@ use crate::mozaic_devtools::{
     BuildFinished, BuildStarted, BuildingReply, ChangeWithClaude, ChangesSeen, ClaudeTerminal,
     CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped, DeployFailed,
     DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding, ExtensionBuilt,
-    ExtensionMade, ExtensionTested, FeedbackKeyReply, FeedbackOpened, FeedbackReply, FeedbackSent,
-    Fold, LastBuildReply, MarksReply, Offered, PullRequestSeen, SendFeedback, ShippedSeen,
-    StartFeedback, Upcasters, UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0,
-    v0_2_0, v0_3_0,
+    ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply, FeedbackOpened, FeedbackReply,
+    FeedbackSent, Fold, LastBuildReply, MarksReply, Offered, PullRequestSeen, SendFeedback,
+    ShippedSeen, StartFeedback, Upcasters, UpdateReply, UpdateStatusReply, YourExtension,
+    YoursReply, v0_1_0, v0_2_0, v0_3_0,
 };
 use crate::page;
 
@@ -25,6 +25,8 @@ pub struct Builds {
     yours: Vec<YourExtension>,
     #[serde(default)]
     feedback: Option<FeedbackOpened>,
+    #[serde(default)]
+    added: Option<String>,
     #[serde(default)]
     sent: Vec<FeedbackSent>,
     #[serde(default)]
@@ -140,6 +142,12 @@ impl Fold for Builds {
 
     fn feedback_opened(&mut self, event: Event<FeedbackOpened>) -> Result<(), String> {
         self.feedback = Some(event.payload);
+        self.added = None;
+        Ok(())
+    }
+
+    fn feedback_added(&mut self, event: Event<FeedbackAdded>) -> Result<(), String> {
+        self.added = Some(event.payload.text);
         Ok(())
     }
 
@@ -191,7 +199,7 @@ impl Fold for Builds {
     }
 
     fn feedback(&self) -> FeedbackReply {
-        page::feedback(self.feedback.as_ref(), &self.sent)
+        page::feedback(self.feedback.as_ref(), self.added.as_deref(), &self.sent)
     }
 
     fn feedback_key(&self) -> FeedbackKeyReply {
@@ -412,6 +420,48 @@ mod tests {
         assert_eq!(
             blocks[1]["detail"],
             "In the Extension: git workspace. Try it as it rebuilds, then click Offer it back… on its page in Extensions."
+        );
+    }
+
+    #[test]
+    fn the_feedback_card_says_the_issue_is_public_and_opens_to_exactly_what_it_adds() {
+        let mut folded = folded();
+        folded.fold(
+            "feedback-opened",
+            json!({"about": "git", "extensions": ["git"], "terminals": []}),
+        );
+        assert_eq!(
+            folded.ask("feedback", json!({})).as_array().unwrap().len(),
+            1
+        );
+        folded.fold(
+            "feedback-added",
+            json!({"text": "Mozaic 0.1.0 · macOS 26.1 (arm64)\nYour extensions: git (customized)"}),
+        );
+        let blocks = folded.ask("feedback", json!({}));
+        assert_eq!(
+            blocks[1]["value"],
+            "Goes to Mozaic's GitHub as a public issue, with Mozaic's and macOS's versions and the names of your extensions."
+        );
+        assert_eq!(
+            (
+                &blocks[2]["title"],
+                &blocks[2]["folds"],
+                &blocks[2]["closed"]
+            ),
+            (&json!("What's sent"), &json!(1), &json!(true))
+        );
+        assert_eq!(
+            blocks[3]["text"],
+            "Your note\n\n---\nAbout: what you pick in About\nMozaic 0.1.0 · macOS 26.1 (arm64)\nYour extensions: git (customized)"
+        );
+        folded.fold(
+            "feedback-sent",
+            json!({"url": "https://github.com/autumn-air/mozaic/issues/42", "title": "Hi"}),
+        );
+        assert_ne!(
+            folded.ask("feedback", json!({}))[1]["value"],
+            blocks[1]["value"]
         );
     }
 

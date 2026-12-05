@@ -108,7 +108,7 @@ app = "update"
 id = "send-feedback"
 date = "2026-11-23"
 title = "Send feedback from Mozaic"
-how = "Choose Help → Send Feedback… or ⌘P → Send feedback…: a card opens at the bottom of the window about the extension of the panel you were looking at, and Esc closes it. Say what happened or what you'd like, pick what it's about at its top, and click Send as an issue or press ⌘↩: it goes to Mozaic's GitHub with your version and the extensions you've changed, and the card links to it. Without gh signed in, your browser opens with the issue filled in for you to submit. With Core changes set to checkout, Change it with your agent also works on Mozaic's window, in your checkout."
+how = "Choose Help → Send Feedback… or ⌘P → Send feedback…: a card opens at the bottom of the window about the extension of the panel you were looking at, and Esc closes it. Say what happened or what you'd like, pick what it's about at its top, and click Send as an issue or press ⌘↩: it goes to Mozaic's GitHub with your version and the extensions you've changed, and the card links to it. Under the buttons, a line says the issue is public, and What's sent opens to the exact lines it adds: Mozaic's and macOS's versions and the names of your extensions. Without gh signed in, your browser opens with the issue filled in for you to submit. With Core changes set to checkout, Change it with your agent also works on Mozaic's window, in your checkout."
 
 [[feature]]
 id = "feedback-about"

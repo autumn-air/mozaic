@@ -51,6 +51,14 @@ export const FEATURES: readonly Feature[] = [
     how: "If gh isn't installed or signed in, Send feedback now opens your issue in the browser already filled in, and says so: press Submit new issue there. mozaic doctor also checks that gh is signed in.",
   },
   {
+    key: "feedback-says-whats-sent",
+    id: "feedback-says-whats-sent",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Send feedback says what it sends",
+    how: "Under Send as an issue, a line says the issue is public on GitHub, and What's sent opens to the exact lines it adds: Mozaic's and macOS's versions and the names of your extensions.",
+  },
+  {
     key: "naming-the-agent",
     id: "naming-the-agent",
     date: "2026-12-05",

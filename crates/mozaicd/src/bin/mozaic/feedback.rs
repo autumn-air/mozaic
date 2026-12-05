@@ -37,6 +37,7 @@ struct Asked<'a> {
     text: &'a str,
     about: Option<&'a str>,
     changing: bool,
+    dry_run: bool,
 }
 
 fn asked(args: &[String]) -> Option<Asked<'_>> {
@@ -45,6 +46,7 @@ fn asked(args: &[String]) -> Option<Asked<'_>> {
         text,
         about: None,
         changing: false,
+        dry_run: false,
     };
     while let Some((flag, after)) = rest.split_first() {
         rest = match (flag.as_str(), after) {
@@ -54,6 +56,10 @@ fn asked(args: &[String]) -> Option<Asked<'_>> {
             }
             ("--changing", after) => {
                 asked.changing = true;
+                after
+            }
+            ("--dry-run", after) => {
+                asked.dry_run = true;
                 after
             }
             _ => return None,
@@ -74,24 +80,37 @@ fn changing(paths: &Paths, about: Option<&str>) -> Result<std::path::PathBuf, St
     }
 }
 
+fn about_mozaic(paths: &Paths) -> About {
+    About {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        system: system(),
+        arch: arch(std::env::consts::ARCH).to_owned(),
+        extensions: your_extensions(&paths.your_extensions(), &paths.sdk.join("extensions")),
+    }
+}
+
+fn dry_run_added(about: Option<&str>) -> Result<ExitCode, String> {
+    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    println!("{}", added(about, &about_mozaic(&paths)).join("\n"));
+    Ok(ExitCode::SUCCESS)
+}
+
 pub fn feedback(args: &[String]) -> Result<ExitCode, String> {
     let Asked {
         text,
         about,
         changing: is_changing,
+        dry_run,
     } = asked(args).ok_or_else(|| crate::USAGE.to_owned())?;
+    if dry_run {
+        return dry_run_added(about);
+    }
     let Some(title) = title(text) else {
         return Err("say what happened, or what you'd like".to_owned());
     };
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let copy = is_changing.then(|| changing(&paths, about)).transpose()?;
-    let extensions = your_extensions(&paths.your_extensions(), &paths.sdk.join("extensions"));
-    let about_mozaic = About {
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-        system: system(),
-        arch: arch(std::env::consts::ARCH).to_owned(),
-        extensions,
-    };
+    let about_mozaic = about_mozaic(&paths);
     let body = body(text, about, &about_mozaic);
     let repo = upstream::repo(upstream::configured().as_deref());
     let url = match filed("gh", &repo, &title, &body) {
@@ -223,14 +242,14 @@ fn about_line(about: &str, extensions: &[YourExtension]) -> String {
         .map_or_else(|| about.to_owned(), named)
 }
 
-pub fn body(text: &str, about: Option<&str>, mozaic: &About) -> String {
+pub fn added(about: Option<&str>, mozaic: &About) -> Vec<String> {
     let yours = if mozaic.extensions.is_empty() {
         "none".to_owned()
     } else {
         let names: Vec<String> = mozaic.extensions.iter().map(named).collect();
         names.join(", ")
     };
-    let mut lines = vec![text.trim().to_owned(), String::new(), "---".to_owned()];
+    let mut lines = Vec::new();
     if let Some(about) = about {
         lines.push(format!("About: {}", about_line(about, &mozaic.extensions)));
     }
@@ -239,6 +258,12 @@ pub fn body(text: &str, about: Option<&str>, mozaic: &About) -> String {
         mozaic.version, mozaic.system, mozaic.arch
     ));
     lines.push(format!("Your extensions: {yours}"));
+    lines
+}
+
+pub fn body(text: &str, about: Option<&str>, mozaic: &About) -> String {
+    let mut lines = vec![text.trim().to_owned(), String::new(), "---".to_owned()];
+    lines.extend(added(about, mozaic));
     lines.join("\n")
 }
 
@@ -326,6 +351,31 @@ mod tests {
         assert_eq!(
             body("Hi", None, &about(Vec::new())),
             "Hi\n\n---\nMozaic 0.1.0 · macOS 26.5.2 (arm64)\nYour extensions: none"
+        );
+    }
+
+    #[test]
+    fn a_dry_run_names_only_what_would_be_added() {
+        let flags = |args: &[&str]| {
+            asked(&args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>())
+                .map(|asked| asked.dry_run)
+        };
+        assert_eq!(flags(&["", "--dry-run"]), Some(true));
+        assert_eq!(flags(&["Hi"]), Some(false));
+        assert_eq!(
+            added(Some("window"), &about(Vec::new())),
+            [
+                "About: Mozaic's window",
+                "Mozaic 0.1.0 · macOS 26.5.2 (arm64)",
+                "Your extensions: none"
+            ]
+        );
+        assert_eq!(
+            added(None, &about(Vec::new())),
+            [
+                "Mozaic 0.1.0 · macOS 26.5.2 (arm64)",
+                "Your extensions: none"
+            ]
         );
     }
 

@@ -333,6 +333,11 @@ impl Reactor for Builder {
             payload.here.as_ref(),
             payload.context,
         );
+        if started.is_ok()
+            && let Some(tools) = Tools::from_env()
+        {
+            mozaic_reactor::spawn(feedback::added(tools, stream));
+        }
         Ok(Answer::Now(started.into()))
     }
 

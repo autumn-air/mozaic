@@ -1,4 +1,6 @@
-use mozaic_ui::{Action, Block, ChoiceOption, Form, FormField, FormInput, Row, Tone};
+use mozaic_ui::{
+    Action, Block, ChoiceOption, Code, Form, FormField, FormInput, Row, SectionHeading, Tone,
+};
 
 use crate::mozaic_devtools::{ClaudeTerminal, FeedbackOpened, FeedbackSent};
 use crate::names::{WINDOW, in_browser, in_workspace, issue_number, subject};
@@ -8,6 +10,9 @@ const CHANGE_WITH_CLAUDE: &str = "mozaic:devtools/change-with-claude";
 const ABOUT: &str = "about";
 const TERMINAL: &str = "terminal";
 const ITS_WORKSPACE: &str = "";
+const PUBLIC: &str = "Goes to Mozaic's GitHub as a public issue, with Mozaic's and macOS's versions and the names of your extensions.";
+const WHATS_SENT: &str = "What's sent";
+const YOUR_NOTE: &str = "Your note\n\n---\nAbout: what you pick in About\n";
 
 fn button(label: &str, request: &str) -> Action {
     Action {
@@ -145,7 +150,28 @@ fn fields(opened: &FeedbackOpened) -> Vec<FormField> {
         .collect()
 }
 
-pub fn feedback(opened: Option<&FeedbackOpened>, sent: &[FeedbackSent]) -> Vec<Block> {
+fn whats_sent(added: &str) -> [Block; 2] {
+    [
+        Block::Section(SectionHeading {
+            title: WHATS_SENT.to_owned(),
+            count: None,
+            folds: Some(1),
+            closed: Some(true),
+            sort: None,
+            actions: Vec::new(),
+        }),
+        Block::Code(Code {
+            text: format!("{YOUR_NOTE}{added}"),
+            language: None,
+        }),
+    ]
+}
+
+pub fn feedback(
+    opened: Option<&FeedbackOpened>,
+    added: Option<&str>,
+    sent: &[FeedbackSent],
+) -> Vec<Block> {
     if let Some(last) = sent.last() {
         return sent_blocks(last);
     }
@@ -154,12 +180,20 @@ pub fn feedback(opened: Option<&FeedbackOpened>, sent: &[FeedbackSent]) -> Vec<B
             value: "Opening…".to_owned(),
         }];
     };
-    vec![Block::Form(Form {
+    let form = Block::Form(Form {
         fields: fields(opened),
         buttons: vec![
             button("Send as an issue", SEND_FEEDBACK),
             button("Change it with your agent", CHANGE_WITH_CLAUDE),
         ],
         off: None,
-    })]
+    });
+    let disclosure = added.into_iter().flat_map(|added| {
+        let text = Block::Text {
+            value: PUBLIC.to_owned(),
+        };
+        let [heading, code] = whats_sent(added);
+        [text, heading, code]
+    });
+    std::iter::once(form).chain(disclosure).collect()
 }

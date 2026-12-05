@@ -11,8 +11,8 @@ use mozaic_workspace::{ListPanels, ListPanelsReply, Workspace, Workspaces};
 use crate::checkout;
 use crate::customizing::{self, Making, Tools, Watching};
 use crate::mozaic_devtools::{
-    ChangeWithClaude, ClaudeTerminal, FeedbackAbout, FeedbackOpened, FeedbackSent, SendFeedback,
-    Settings,
+    ChangeWithClaude, ClaudeTerminal, FeedbackAbout, FeedbackAdded, FeedbackOpened, FeedbackSent,
+    SendFeedback, Settings,
 };
 use crate::names::{WINDOW, folder_name, in_browser, in_workspace, issue_number, subject};
 
@@ -161,6 +161,20 @@ pub fn start(
             .collect(),
     };
     mozaic_reactor::emit(stream, &opened, Some(id))
+}
+
+pub async fn added(tools: Tools, stream: String) {
+    let output = Process::run(&tools.cli(&["feedback", "", "--dry-run"])).await;
+    if !output.succeeded() {
+        eprintln!("couldn't read what feedback adds: {}", output.tail(1));
+        return;
+    }
+    let added = FeedbackAdded {
+        text: output.text().trim().to_owned(),
+    };
+    if let Err(reason) = mozaic_reactor::emit(&stream, &added, None) {
+        eprintln!("couldn't show what feedback adds: {reason}");
+    }
 }
 
 pub enum Context {

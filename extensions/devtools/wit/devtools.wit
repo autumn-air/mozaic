@@ -185,6 +185,11 @@ interface facts {
     terminals: list<claude-terminal>,
   }
 
+  /// What an issue would add under your note besides what it's about: Mozaic's and macOS's versions and the names of your extensions, one to a line, as `mozaic feedback --dry-run` prints them.
+  record feedback-added {
+    text: string,
+  }
+
   /// What you wrote in a Send feedback panel went to GitHub as an issue.
   record feedback-sent {
     url: string,
@@ -282,7 +287,7 @@ interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
-    copy-retired, feedback-opened, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    copy-retired, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }
