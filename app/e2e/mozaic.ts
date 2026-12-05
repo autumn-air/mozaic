@@ -5,10 +5,11 @@ import type { AddressInfo } from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { _electron as electron, expect, type Locator, type Page } from "@playwright/test"
+import { listProcesses, TEST_WINDOW } from "../src/main/testWindow.ts"
 
 export const REPO = path.resolve(import.meta.dirname, "../..")
 const APP = path.join(REPO, "app")
-const ELECTRON = path.join(REPO, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
+export const ELECTRON = path.join(REPO, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
 const BUILT = path.resolve(REPO, process.env.MOZAIC_BUILT ?? "target/e2e")
 const AGENT = path.join(REPO, "target/agent")
 export const MOZAIC = path.join(REPO, "target/debug/mozaic")
@@ -50,7 +51,7 @@ export type Profile = {
   readonly gh: () => string
 }
 
-type Options = { readonly api?: string; readonly sdk?: string; readonly upstream?: string }
+export type Options = { readonly api?: string; readonly sdk?: string; readonly upstream?: string }
 
 const inherited = () =>
   Object.fromEntries(
@@ -104,6 +105,7 @@ export const profile = (name: string, { api, sdk, upstream }: Options = {}): Pro
     MOZAIC_CONFIG_DIR: config,
     MOZAIC_CACHE_DIR: cache,
     MOZAIC_BUILTINS: path.join(BUILT, "extensions"),
+    [TEST_WINDOW]: "1",
     ...(process.env.MOZAIC_DAEMON ? { MOZAIC_DAEMON: process.env.MOZAIC_DAEMON } : {}),
     ...(sdk ? { MOZAIC_SDK: sdk } : {}),
   }
@@ -118,11 +120,9 @@ export const profile = (name: string, { api, sdk, upstream }: Options = {}): Pro
 }
 
 const startedFor = (root: string) =>
-  execFileSync("/bin/ps", ["-A", "-E", "-ww", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
-    .split("\n")
-    .filter((line) => line.includes(root))
-    .map((line) => Number.parseInt(line.trim(), 10))
-    .filter((pid) => Number.isInteger(pid) && pid !== process.pid)
+  listProcesses()
+    .filter(({ pid, command }) => command.includes(root) && pid !== process.pid)
+    .map(({ pid }) => pid)
 
 export const removed = (profile: Profile) => {
   try {

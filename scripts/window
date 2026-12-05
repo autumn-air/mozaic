@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+here="$(dirname "$0")"
+bun "$here/../app/scripts/build.ts" > /dev/null
+exec bun "$here/../app/e2e/window.ts" "$@" < /dev/null

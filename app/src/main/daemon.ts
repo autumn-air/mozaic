@@ -165,11 +165,11 @@ const stop = (pid: number, attempts: number) =>
     ),
   )
 
+export const stopDaemon = ({ socket }: Pick<Place, "socket">, attempts = 200) =>
+  listening(socket).pipe(Effect.andThen((pid) => stop(pid, attempts)))
+
 const replace = (daemon: Daemon, attempts: number) =>
-  listening(daemon.socket).pipe(
-    Effect.andThen((pid) => stop(pid, attempts)),
-    Effect.andThen(start(daemon, attempts)),
-  )
+  stopDaemon(daemon, attempts).pipe(Effect.andThen(start(daemon, attempts)))
 
 export const ensureDaemon = (daemon: Daemon, restart: Effect.Effect<boolean> = Effect.succeed(false), attempts = 200) =>
   answers(daemon.socket).pipe(

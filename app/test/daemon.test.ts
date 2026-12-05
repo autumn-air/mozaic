@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
-import { ensureDaemon, place, reconnectWhenBack } from "../src/main/daemon.ts"
+import { ensureDaemon, place, reconnectWhenBack, stopDaemon } from "../src/main/daemon.ts"
 
 const scratch = () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "mozaic-app-"))
@@ -126,6 +126,13 @@ describe("starting the daemon", () => {
     const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, 2)))
     expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
   })
+
+  it("stops the daemon answering on a socket and waits for it to exit", async () => {
+    const { socket } = scratch()
+    const daemon = await running(socket, "server.close(); setTimeout(() => process.exit(), 300)")
+    await Effect.runPromise(stopDaemon({ socket }))
+    expect(() => process.kill(daemon.pid ?? 0, 0)).toThrow()
+  }, 15_000)
 
   it("finds the socket, binary, and window profile from the environment", () => {
     expect(place("/repo/app", { MOZAIC_DATA_DIR: "/data", MOZAIC_DAEMON: "/bin/mozaicd" })).toMatchObject({

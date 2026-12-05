@@ -38,7 +38,7 @@ When you are finished, run `scripts/worktree done <slug>`. It removes that slug'
 - Host and daemon tests read the worktree's own `target/extensions`, `target/fixtures`, and `target/debug/mozaic*`, so those links are needed. Never share a target folder between worktrees.
 - `--ignore-scripts` because the worktree shares git hooks with the main checkout. Every commit goes through lefthook; don't skip it.
 - To rebuild just one extension for a running daemon, use `mozaic build extensions/<name> --into target/extensions/<name>`.
-- Stop what you start: a test window needs its own `mozaicd` stopped too, found by its socket, never one that isn't yours.
+- Stop what you start: a window from `scripts/window` closes with its daemon and shells even when its script is killed; one you open another way needs its own `mozaicd` stopped too, found by its socket, never one that isn't yours.
 
 ## Long commands
 
@@ -75,7 +75,7 @@ Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun
 - `scripts/renderer-purity`: window code names an extension's request, query, fact, or place (`mozaic:<pkg>/...`) only in `app/src/renderer/hosts.ts`.
 - Keep reactor work bounded per message. Work that grows with history, such as reading whole turns, runs a reactor out of fuel and stops every Claude (issue #10).
 - Each block's styles go in their own `app/src/renderer/styles/kit/<block>.css`, written not to depend on file order.
-- UI you changed: render it with Playwright from the worktree's `package.json` and look at it before you say it works.
+- UI you changed: open it with `scripts/window <steps.ts>`, whose default export gets the Playwright `page`, and look at it before you say it works. Don't write your own launch script.
 
 ## Code style
 

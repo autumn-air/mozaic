@@ -18,7 +18,7 @@ import {
 } from "electron"
 import type { OpensOutside } from "../generated/mozaic_ui.ts"
 import { type Bounds, keepOnScreen, readBounds, writeBounds } from "./bounds.ts"
-import { ensureDaemon, place, reconnectWhenBack } from "./daemon.ts"
+import { ensureDaemon, place, reconnectWhenBack, stopDaemon } from "./daemon.ts"
 import { isEdit } from "./edits.ts"
 import { type HelpItem, isHelpItems, menuTitle } from "./help.ts"
 import { opensOutside } from "./links.ts"
@@ -36,12 +36,38 @@ import {
   STEPS,
   WORKSPACES,
 } from "./shortcuts.ts"
+import { isTestWindow, leftBehind, listProcesses, whenLauncherGone } from "./testWindow.ts"
 import { isOutside, leaves, PAGE_TEXT, STEPPING, STEPPING_WORLD, WEB_SESSION } from "./web.ts"
 
 const appPath = app.isPackaged ? app.getAppPath() : fs.realpathSync(app.getAppPath())
 const daemon = place(appPath, process.env, app.isPackaged ? process.resourcesPath : null)
 const dist = path.join(appPath, "dist")
 app.setPath("userData", daemon.profile)
+const testWindow = isTestWindow(process.env)
+
+const stopLeftBehind = () => {
+  for (const pid of leftBehind(path.dirname(daemon.socket), listProcesses(), process.pid)) {
+    try {
+      process.kill(pid, "SIGKILL")
+    } catch {}
+  }
+}
+
+const quitWithLauncher = () =>
+  whenLauncherGone(
+    process.ppid,
+    () => process.ppid,
+    () =>
+      Effect.runPromise(stopDaemon(daemon).pipe(Effect.ignore)).finally(() => {
+        stopLeftBehind()
+        app.quit()
+      }),
+  )
+
+if (testWindow) {
+  app.dock?.hide()
+  quitWithLauncher()
+}
 
 const RECHECK_MS = 1000
 
@@ -80,7 +106,7 @@ const reloadWhenQuiet = () => {
   check()
 }
 
-if (!app.isPackaged) watchBuilds(appPath, reloadWhenQuiet)
+if (!app.isPackaged && !testWindow) watchBuilds(appPath, reloadWhenQuiet)
 
 const SAVE_BOUNDS_MS = 500
 
