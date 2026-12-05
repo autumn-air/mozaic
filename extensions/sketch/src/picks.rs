@@ -5,8 +5,6 @@ use crate::expand::{
     picks_chosen,
 };
 
-const EXPLAINED: &str = "Sends each pick above, with its note, to the agent that made this sketch.";
-
 #[derive(Debug, PartialEq, Eq)]
 pub struct Pick {
     pub question: String,
@@ -24,17 +22,14 @@ pub fn send(title: &str, blocks: &[Value], context: &Context, maker: &Terminal) 
         "cwd": maker.folder,
         "excerpts": [],
     });
-    vec![
-        json!({ "_tag": "text", "value": EXPLAINED }),
-        json!({
-            "_tag": "primary",
-            "label": "Send my picks",
-            "request": AGENT_PROMPT,
-            "payload": payload.to_string(),
-            "strm": maker.panel,
-            "confirm": null,
-        }),
-    ]
+    vec![json!({
+        "_tag": "primary",
+        "label": "Send my picks",
+        "request": AGENT_PROMPT,
+        "payload": payload.to_string(),
+        "strm": maker.panel,
+        "confirm": null,
+    })]
 }
 
 pub fn walked(blocks: &[Value], context: &Context) -> Vec<Pick> {
@@ -277,12 +272,13 @@ mod tests {
             folder: "/work/app".to_owned(),
         };
         let sent = send("Calls", &[checklist()], &context, &maker);
-        assert_eq!(sent[1]["_tag"], "primary");
-        assert_eq!(sent[1]["label"], "Send my picks");
-        assert_eq!(sent[1]["request"], AGENT_PROMPT);
-        assert_eq!(sent[1]["strm"], "panel:claude");
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["_tag"], "primary");
+        assert_eq!(sent[0]["label"], "Send my picks");
+        assert_eq!(sent[0]["request"], AGENT_PROMPT);
+        assert_eq!(sent[0]["strm"], "panel:claude");
         let payload: Value =
-            serde_json::from_str(sent[1]["payload"].as_str().expect("text")).expect("JSON");
+            serde_json::from_str(sent[0]["payload"].as_str().expect("text")).expect("JSON");
         assert_eq!(
             payload,
             json!({

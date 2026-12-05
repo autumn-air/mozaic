@@ -434,3 +434,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D389 | Hide a What's new entry, and no focus box on opening | Each entry has an × that hides it for good and Show N hidden brings them back; a sidebar app focused on opening draws no outline. Window only. |
 | D390 | A panel's menu has Dock in | A panel's two Dock in the left/right sidebar entries become one Dock in submenu. Window only. |
 | D391 | How they fit together, from the list | How they fit together › under the Extensions list opens the map of which extensions use which as its own page, so the narrow sidebar has it too. Only catalog changed. |
+| D392 | Send my picks without the line above it | A sketch's Send my picks no longer has a line above it saying what it does; the button's name says so. Sketch only. |
