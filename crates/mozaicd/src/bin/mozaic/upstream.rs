@@ -1,4 +1,7 @@
+use mozaicd::{Paths, Settings};
+
 pub const REPO: &str = "autumn-air/mozaic";
+const DEVTOOLS: &str = "mozaic:devtools";
 const HOSTS: [&str; 3] = [
     "https://github.com/",
     "ssh://git@github.com/",
@@ -6,10 +9,25 @@ const HOSTS: [&str; 3] = [
 ];
 
 pub fn configured() -> Option<String> {
-    std::env::var("MOZAIC_UPSTREAM")
-        .ok()
-        .map(|url| url.trim().to_owned())
-        .filter(|url| !url.is_empty())
+    chosen(std::env::var("MOZAIC_UPSTREAM").ok(), set_in_settings)
+}
+
+fn chosen(given: Option<String>, set: impl FnOnce() -> Option<String>) -> Option<String> {
+    let named = |url: String| Some(url.trim().to_owned()).filter(|url| !url.is_empty());
+    given.and_then(named).or_else(|| set().and_then(named))
+}
+
+fn set_in_settings() -> Option<String> {
+    let paths = Paths::from_env().ok()?;
+    setting_in(&Settings::load(&paths.settings()).ok()?)
+}
+
+fn setting_in(settings: &Settings) -> Option<String> {
+    settings
+        .extension(DEVTOOLS)
+        .get("upstream")?
+        .as_str()
+        .map(str::to_owned)
 }
 
 pub fn repo(upstream: Option<&str>) -> String {
@@ -31,6 +49,8 @@ pub fn clone_url(upstream: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     #[test]
@@ -45,5 +65,27 @@ mod tests {
             clone_url(Some("file:///tmp/upstream.git")),
             "file:///tmp/upstream.git"
         );
+    }
+
+    #[test]
+    fn mozaic_upstream_wins_and_otherwise_devtools_upstream_setting_names_the_repository() {
+        let set = || Some("file:///tmp/set.git".to_owned());
+        let given = Some("file:///tmp/given.git".to_owned());
+        assert_eq!(chosen(given, set).as_deref(), Some("file:///tmp/given.git"));
+        assert_eq!(chosen(None, set).as_deref(), Some("file:///tmp/set.git"));
+        assert_eq!(
+            chosen(Some(" ".to_owned()), set).as_deref(),
+            Some("file:///tmp/set.git")
+        );
+        assert_eq!(chosen(None, || Some(String::new())), None);
+        assert_eq!(chosen(None, || None), None);
+    }
+
+    #[test]
+    fn devtools_upstream_setting_is_read_from_its_table_in_settings() {
+        let text = "[extensions.\"mozaic:devtools\"]\nupstream = \"file:///tmp/up.git\"\n";
+        let settings = Settings::parse(text, Path::new("settings.toml")).unwrap();
+        assert_eq!(setting_in(&settings).as_deref(), Some("file:///tmp/up.git"));
+        assert_eq!(setting_in(&Settings::default()), None);
     }
 }
