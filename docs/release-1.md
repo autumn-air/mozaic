@@ -493,6 +493,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-05, slice 8: **Test windows never show on screen** (D388). The windows the e2e flows and `scripts/window` open stay hidden, so nothing pops up over your work.
 - ✅ 2026-12-05, slice 8: **Hide a What's new entry** (D389). Point at an entry and click × to hide it; Show N hidden at the bottom brings them back, and opening What's new no longer draws a blue box around it. Tests: hidden entries leave the list (unit).
 - ✅ 2026-12-05, slice 8: **A panel's menu has Dock in** (D390). A panel's ⋮ menu offers Dock in ▸ Left sidebar or Right sidebar instead of two separate entries. Tests: the submenu's entries and what they dock (unit).
+- ✅ 2026-12-05, slice 8: **How they fit together, from the list** (D391). Click How they fit together › under the list in Extensions to see which extensions use which, even in the narrow sidebar; ‹ All extensions goes back. Tests: the link under the list and the map's own page (unit); the e2e See flow opens it.
 
 ## Done when
 

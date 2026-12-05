@@ -21,6 +21,7 @@ const CORE: &str = "core";
 const NEEDS_YOU: &str = "needs-you";
 const NEW: &str = ":new";
 const ADD: &str = ":add";
+const MAP: &str = ":map";
 const NEW_EXTENSION: &str = "mozaic:devtools/make-extension";
 const PREVIEW: &str = "mozaic:devtools/preview-extension";
 const ADD_EXTENSION: &str = "mozaic:devtools/add-extension";
@@ -380,12 +381,14 @@ pub enum Shown<'a> {
     Undo(&'a Extension),
     New,
     Add,
+    Map,
 }
 
 pub fn shown<'a>(pkg: Option<&str>, extensions: &'a [Extension], customizable: bool) -> Shown<'a> {
     match pkg {
         Some(NEW) if customizable => Shown::New,
         Some(ADD) if customizable => Shown::Add,
+        Some(MAP) => Shown::Map,
         Some(pkg) => {
             let (part, pkg) = Part::split(pkg);
             match (extensions.iter().find(|each| each.pkg == pkg), part) {
@@ -435,6 +438,10 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
             stacked: None,
         }),
     ]
+}
+
+fn fitting_together(sorted: &[&Extension]) -> [Block; 3] {
+    [heading("How they fit together"), text(LEGEND), map(sorted)]
 }
 
 fn making() -> [Block; 2] {
@@ -596,12 +603,16 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         | Shown::Authors(extension)
         | Shown::Changes(extension)
         | Shown::Undo(extension) => Some(extension.pkg.as_str()),
-        Shown::Overview | Shown::New | Shown::Add => None,
+        Shown::Overview | Shown::New | Shown::Add | Shown::Map => None,
     };
     let mut blocks = list(known, &sorted, current).to_vec();
     if known.customizable {
         blocks.extend(making());
     }
+    blocks.push(Block::Action(showing(
+        "How they fit together ›".to_owned(),
+        Some(MAP),
+    )));
     blocks.push(Block::Split(Split {
         chosen: !matches!(shown, Shown::Overview),
     }));
@@ -616,9 +627,11 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         Shown::Undo(shown) => blocks.extend(undo_page(shown, known.progress_of(shown))),
         Shown::New => blocks.extend(new_page(known.templates)),
         Shown::Add => blocks.extend(add_page(known.preview)),
-        Shown::Overview => {
-            blocks.extend([heading("How they fit together"), text(LEGEND), map(&sorted)]);
+        Shown::Map => {
+            blocks.push(Block::Back(showing("All extensions".to_owned(), None)));
+            blocks.extend(fitting_together(&sorted));
         }
+        Shown::Overview => blocks.extend(fitting_together(&sorted)),
     }
     blocks
 }
@@ -1498,7 +1511,7 @@ mod tests {
         assert_eq!(listing.entries[0].glyph.as_deref(), Some("fc"));
         assert_eq!(listing.entries[1].glyph.as_deref(), Some("gi"));
         assert!(matches!(blocks[0], Block::Filter(_)));
-        assert!(matches!(blocks[2], Block::Split(Split { chosen: false })));
+        assert!(matches!(blocks[3], Block::Split(Split { chosen: false })));
         assert!(listing.entries.iter().all(|entry| !entry.current));
     }
 
@@ -1599,10 +1612,11 @@ mod tests {
         };
         let listed = labels(&section(&customizing, Shown::Overview, None));
         assert_eq!(
-            listed[2..5],
+            listed[2..6],
             [
                 r#"[New extension!] {"pkg":":new"}"#,
                 r#"[Add from a git URL…] {"pkg":":add"}"#,
+                r#"[How they fit together ›] {"pkg":":map"}"#,
                 "[split false]",
             ]
         );
@@ -1610,6 +1624,35 @@ mod tests {
             !labels(&section(&known(&all), Shown::Overview, None))
                 .iter()
                 .any(|label| label.starts_with("[New extension"))
+        );
+    }
+
+    #[test]
+    fn how_they_fit_together_opens_from_under_the_list_as_its_own_page() {
+        let all = [git()];
+        let listed = labels(&section(&known(&all), Shown::Overview, None));
+        assert_eq!(
+            listed[2..4],
+            [
+                r#"[How they fit together ›] {"pkg":":map"}"#,
+                "[split false]"
+            ]
+        );
+        assert!(matches!(shown(Some(MAP), &all, false), Shown::Map));
+        let page = labels(&section(&known(&all), Shown::Map, None));
+        let split = page.iter().position(|label| label == "[split true]");
+        let after = &page[split.expect("a chosen split") + 1..];
+        assert_eq!(
+            after[..2],
+            [
+                r#"[‹ All extensions] {"pkg":null}"#,
+                "How they fit together"
+            ]
+        );
+        assert!(
+            after
+                .last()
+                .is_some_and(|last| last.starts_with("[graph 1:"))
         );
     }
 

@@ -32,6 +32,13 @@ request = "wit-docs"
 kind = "wit"
 
 [[feature]]
+id = "extensions-map-page"
+date = "2026-12-05"
+title = "How they fit together, from the list"
+how = "Click How they fit together › under the list in Extensions to see which extensions use which, even in the narrow sidebar."
+app = "extensions"
+
+[[feature]]
 id = "extension-next-step"
 date = "2026-12-04"
 title = "An extension's page shows one next step"
