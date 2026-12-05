@@ -1,3 +1,6 @@
+icon = "puzzle"
+color = "teal"
+
 not-tools = [
   "drop-progress",
   "image",

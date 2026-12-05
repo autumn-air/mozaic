@@ -28,6 +28,15 @@ export const FEATURES: readonly Feature[] = [
     how: "A sidebar with one app shows its title as before, and the tabs appear once a second app opens. A docked panel's Put back is now a small icon that shows when you point at its title or tab.",
   },
   {
+    key: "extension-icons",
+    id: "extension-icons",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Extensions have icons and colors",
+    how: "Open Extensions: each built-in extension now shows its own icon in its own color, in the list and on its page, instead of two letters.",
+    app: "extensions",
+  },
+  {
     key: "sidebar-tabs",
     id: "sidebar-tabs",
     date: "2026-12-05",

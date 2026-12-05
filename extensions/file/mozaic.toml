@@ -1,3 +1,6 @@
+icon = "file"
+color = "blue"
+
 not-tools = [
   "append",
   "append-note",

@@ -1,3 +1,6 @@
+icon = "claude"
+color = "purple"
+
 not-tools = [
   "answer-ask",
   "answer-question",

@@ -1,3 +1,6 @@
+icon = "branch"
+color = "orange"
+
 not-tools = ["branch-menu"]
 
 [[tool]]
