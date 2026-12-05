@@ -89,9 +89,16 @@ When a sketch is worth keeping, or you already know the tool you want, ask for a
 
 Every extension it makes is a new tool your agent can use next time.
 
-### Share
+### Share and update
 
-An extension is a git repository. Push it to GitHub and anyone can add it to their Mozaic, and the [extension store](docs/extensions/store.md) lists the ones people share. The [extension guide](docs/extensions/README.md) covers the details.
+**Your own extension.** An extension is a git repository. Push it to GitHub, and anyone can add it with `mozaic ext add <link>` after seeing what it's allowed to do. List it in the [extension store](docs/extensions/store.md) with a one-line pull request so people can find it.
+
+**A change to a built-in.** When you've changed one of Mozaic's own extensions in your copy, choose **Offer it back…** on its page in Extensions. Your agent reviews the change, then Mozaic forks Mozaic's repository for you if you can't push to it and opens a pull request with the review included. Working in your own checkout instead, tell your agent the branch is ready and it does the same. [CONTRIBUTING](CONTRIBUTING.md) has the details.
+
+**Updates.**
+- An extension you added: `mozaic ext update <name>` shows what its newest version adds before taking it in.
+- A built-in you changed: when Mozaic's version moves on, your copy's page in Extensions says so and offers to have your agent merge the new version into your copy.
+- Mozaic itself: `git pull`, then run the build steps below again from step 2.
 
 ## Getting started
 

@@ -485,6 +485,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-05, slice 8: **What's new shows the newest ten of Earlier** (D377). Earlier lists its ten newest entries with Show more for the rest, and entries no longer carry a source tag. Tests: the cap and opening it (unit).
 - ✅ 2026-12-05, slice 8: **Scratch merges into ⌘P** (D378). Type a question or a command in ⌘P and its last two rows are Ask your agent and Run in a shell, with ⌘⏎ asking from any row; the answer shows in the floating sheet with Keep and Dismiss; the note box, HTTP / JSON, Recent scratches, Change kind, and the title-bar pencil are gone; Just dismissed brings back the last answer for ten minutes. Tests: the new fold and menu in the extension, the rows and sheets in the window, and the daemon's scratch tests; the same window asked, dismissed, brought back, and ran a command.
 - ✅ 2026-12-05, slice 8: **An extension store, as a list** (D380). `docs/extensions/store.md` is where extensions people share are listed, with how to add one to your Mozaic and how to list your own. Docs only.
+- ✅ 2026-12-05, slice 8: **How changes go up and updates come down** (D383). The README says how to share your extension, send a change to a built-in back, and take in updates to extensions and Mozaic. Docs only.
 
 ## Done when
 
