@@ -175,3 +175,28 @@ export const takenOver = (
   if (held === undefined) return droppedApp(apps, placed, key, side, null, homes)
   return sideMap((each) => (each === held ? placed[each].map((app) => (app === old ? key : app)) : placed[each]))
 }
+
+type Held = { readonly panel: string }
+
+export const dockedStillOnCanvases = <W extends { readonly panels: readonly Held[] }>(
+  docked: readonly Held[],
+  workspaces: readonly W[],
+) =>
+  workspaces.flatMap((workspace) =>
+    workspace.panels
+      .filter(({ panel }) => docked.some((each) => each.panel === panel))
+      .map(({ panel }) => ({ workspace, panel })),
+  )
+
+export const leftTheDock = <D extends Held>(
+  before: readonly D[],
+  now: readonly Held[],
+  workspaces: readonly { readonly panels: readonly Held[] }[],
+  putBack: ReadonlySet<string>,
+) =>
+  before.filter(
+    ({ panel }) =>
+      !putBack.has(panel) &&
+      !now.some((each) => each.panel === panel) &&
+      !workspaces.some((workspace) => workspace.panels.some((each) => each.panel === panel)),
+  )

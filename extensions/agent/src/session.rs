@@ -54,10 +54,10 @@ use crate::restart::cut_off_reason;
 use crate::turn::{
     Change, Ended, Field, Murmur, Output, Pending, Run, accepted, allowing, approval,
     asked_questions, changes, config_options, context_note, explain, finished, given, last_tool,
-    locations, meta_at, patched, plan_entries, previewed, question_signal, ran_in_terminal,
-    remembered, reported, restored, resumed_mode, resumes, said_text, session_meta, setting,
-    signal_key, start_mode, steered_text, steering, subagent_title, text, turn_done, usage,
-    with_attachment, with_excerpts, with_note,
+    locations, meta_at, own_tool_title, patched, plan_entries, previewed, question_signal,
+    ran_in_terminal, remembered, reported, restored, resumed_mode, resumes, said_text,
+    session_meta, setting, signal_key, start_mode, steered_text, steering, subagent_title, text,
+    turn_done, usage, with_attachment, with_excerpts, with_note,
 };
 
 const START_MS: u32 = 30_000;
@@ -556,7 +556,8 @@ impl Calls {
         self.outputs.insert(id.clone(), output);
         let kind = update["kind"].as_str().unwrap_or("other").to_owned();
         let title = string(&update["title"]);
-        let explanation = given(&update["rawInput"]).map(|raw| explain(raw, &kind, &title, cwd));
+        let explanation = own_tool_title(update, &[READS, ACTS])
+            .or_else(|| given(&update["rawInput"]).map(|raw| explain(raw, &kind, &title, cwd)));
         self.calls.insert(id.clone(), (kind.clone(), title.clone()));
         ToolCall {
             id,
@@ -596,8 +597,10 @@ impl Calls {
             .flatten();
         let title = update["title"].as_str().map(ToOwned::to_owned);
         let (kind, called) = self.calls.get(&id).cloned().unwrap_or_default();
-        let explanation = given(&update["rawInput"])
-            .map(|raw| explain(raw, &kind, title.as_deref().unwrap_or(&called), cwd));
+        let explanation = own_tool_title(update, &[READS, ACTS]).or_else(|| {
+            given(&update["rawInput"])
+                .map(|raw| explain(raw, &kind, title.as_deref().unwrap_or(&called), cwd))
+        });
         if done {
             self.outputs.remove(&id);
             self.calls.remove(&id);

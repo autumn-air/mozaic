@@ -43,6 +43,14 @@ export const FEATURES: readonly Feature[] = [
     how: "If gh isn't installed or signed in, Send feedback now opens your issue in the browser already filled in, and says so: press Submit new issue there. mozaic doctor also checks that gh is signed in.",
   },
   {
+    key: "agent-does-what-you-do",
+    id: "agent-does-what-you-do",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "Your agent can do what you can",
+    how: "Ask your agent to dock a panel in the left or right sidebar and put it back, or to open Welcome. Its calls to Mozaic's own tools now read in plain words, such as Terminal command output, from the moment they start.",
+  },
+  {
     key: "first-run-welcome",
     id: "first-run-welcome",
     date: "2026-12-04",

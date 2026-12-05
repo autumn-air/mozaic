@@ -5,11 +5,13 @@ import {
   chosenOpening,
   closedApp,
   currentApp,
+  dockedStillOnCanvases,
   dockingSide,
   dockKey,
   droppedApp,
   dueToDock,
   hiddenApp,
+  leftTheDock,
   movedApp,
   openedApp,
   openingOf,
@@ -153,5 +155,25 @@ describe("a panel kind that starts docked", () => {
       "dock:panel:1",
     ])
     expect(takenOver([WORKSPACES], unplaced, null, "dock:panel:1", "left").left).toEqual([WORKSPACES, "dock:panel:1"])
+  })
+})
+
+describe("a panel docked or put back by someone other than the window", () => {
+  const terminal = { panel: "panel:t" }
+  const web = { panel: "panel:w" }
+  const forms = { name: "forms", panels: [terminal, web] }
+  const sales = { name: "sales", panels: [{ panel: "panel:s" }] }
+
+  it("is found on the canvases it still sits on once it is docked", () => {
+    expect(dockedStillOnCanvases([web], [forms, sales])).toEqual([{ workspace: forms, panel: "panel:w" }])
+    expect(dockedStillOnCanvases([], [forms, sales])).toEqual([])
+  })
+
+  it("is put back when it leaves the dock and sits on no canvas, unless the window is already putting it back", () => {
+    const before = [web, terminal]
+    expect(leftTheDock(before, [terminal], [sales], new Set())).toEqual([web])
+    expect(leftTheDock(before, [terminal], [forms], new Set())).toEqual([])
+    expect(leftTheDock(before, [terminal], [sales], new Set(["panel:w"]))).toEqual([])
+    expect(leftTheDock(before, before, [sales], new Set())).toEqual([])
   })
 })

@@ -3,6 +3,8 @@ mod mozaic_canvas {
     include!(concat!(env!("OUT_DIR"), "/package.rs"));
 }
 
+#[cfg(feature = "reactor")]
+mod docking;
 #[cfg(feature = "folds")]
 mod folds;
 #[cfg(feature = "reactor")]

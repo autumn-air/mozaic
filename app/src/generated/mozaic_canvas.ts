@@ -33,6 +33,9 @@ export const Tabs = Schema.Struct({
 })
 export type Tabs = typeof Tabs.Type
 
+export const DockSide = Schema.Literals(["left", "right"])
+export type DockSide = typeof DockSide.Type
+
 export const DockedPanel = Schema.Struct({
   panel: WitString,
   kind: WitString,
@@ -232,6 +235,24 @@ export type DockPanels = typeof DockPanels.Type
 export const DockPanelsReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type DockPanelsReply = typeof DockPanelsReply.Type
 
+export const DockPanel = Schema.Struct({
+  panel: WitString,
+  kind: WitString,
+  side: DockSide,
+})
+export type DockPanel = typeof DockPanel.Type
+
+export const DockPanelReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type DockPanelReply = typeof DockPanelReply.Type
+
+export const UndockPanel = Schema.Struct({
+  panel: WitString,
+})
+export type UndockPanel = typeof UndockPanel.Type
+
+export const UndockPanelReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type UndockPanelReply = typeof UndockPanelReply.Type
+
 export const RailEditor = Schema.Struct({
   rails: Rails,
 })
@@ -274,6 +295,8 @@ export const requests = {
   "mozaic:canvas/collapse-panel": { payload: CollapsePanel, reply: CollapsePanelReply },
   "mozaic:canvas/arrange-sections": { payload: ArrangeSections, reply: ArrangeSectionsReply },
   "mozaic:canvas/dock-panels": { payload: DockPanels, reply: DockPanelsReply },
+  "mozaic:canvas/dock-panel": { payload: DockPanel, reply: DockPanelReply },
+  "mozaic:canvas/undock-panel": { payload: UndockPanel, reply: UndockPanelReply },
   "mozaic:canvas/rail-editor": { payload: RailEditor, reply: RailEditorReply },
 } as const
 

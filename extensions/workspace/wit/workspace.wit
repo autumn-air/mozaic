@@ -242,7 +242,7 @@ interface requests {
   arrange-workspaces: func(order: list<string>) -> result<_, string>;
   /// Every workspace and its panels: terminals with their folder and whether a command is running, and files with their path, marking the terminal it's asked on.
   list-panels: func() -> result<all-panels, string>;
-  /// Add a panel of a `kind` to a workspace, where `kind` is the extension that draws it; nothing changes when the workspace already has that panel.
+  /// Add a panel of a `kind` to a workspace, where `kind` is the extension that draws it; nothing changes when the workspace already has that panel. Welcome is the panel `app:welcome` of kind `mozaic:app`.
   add-panel: func(workspace: string, panel: string, kind: string) -> result<_, string>;
   /// Remove a panel from a workspace and from any group it's in.
   remove-panel: func(workspace: string, panel: string) -> result<_, string>;

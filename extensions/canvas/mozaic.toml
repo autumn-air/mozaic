@@ -8,6 +8,14 @@ stream = "mozaic:workspace"
 [[tool]]
 function = "place-panels"
 
+[[tool]]
+function = "dock-panel"
+stream = "mozaic:workspace"
+
+[[tool]]
+function = "undock-panel"
+stream = "mozaic:workspace"
+
 [settings]
 theme = "frappe"
 light-theme = "latte"

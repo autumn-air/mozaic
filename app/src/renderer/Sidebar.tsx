@@ -178,6 +178,8 @@ export const useCatalog = () => {
   ])
 }
 
+export const windowPutBacks = new Set<string>()
+
 export const useUndock = (connection: Connection) => {
   const laying = useLaying(connection)
   const docked = useAtomValue(dockedPanelsAtom)
@@ -186,6 +188,7 @@ export const useUndock = (connection: Connection) => {
   return async (panel: string) => {
     const leaving = docked.find((each) => each.panel === panel)
     if (!leaving) return
+    windowPutBacks.add(panel)
     setUndocked(leaving)
     await dockPanels(
       laying,

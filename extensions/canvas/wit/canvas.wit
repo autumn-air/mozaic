@@ -34,6 +34,11 @@ interface types {
     tiling: tiling,
   }
 
+  enum dock-side {
+    left,
+    right,
+  }
+
   /// A panel taken off every workspace to live in a sidebar of its own, drawn as `kind` draws it.
   record docked-panel {
     panel: string,
@@ -108,7 +113,7 @@ interface facts {
 }
 
 interface requests {
-  use types.{tiling, placed, view, docked-panel};
+  use types.{tiling, placed, view, docked-panel, dock-side};
   use mozaic:ui/section@0.1.0.{block};
   use mozaic:ui/rail-action@0.1.0.{rails};
 
@@ -130,6 +135,10 @@ interface requests {
   arrange-sections: func(sections: option<list<string>>) -> result<_, string>;
   /// Dock these panels in the window's sidebars, each named once, in place of the ones docked before.
   dock-panels: func(panels: list<docked-panel>) -> result<_, string>;
+  /// Dock a panel in the left or right sidebar, asked on the workspaces' pool: it leaves its workspace and lives in that sidebar, drawn as `kind` draws it, until it is put back.
+  dock-panel: func(panel: string, kind: string, side: dock-side) -> result<_, string>;
+  /// Put a docked panel back on the canvas of the workspace in front, asked on the workspaces' pool.
+  undock-panel: func(panel: string) -> result<_, string>;
   /// Settings' rail editor: a list per rail, each button with a menu that moves it along its rail, to another, or off every rail.
   rail-editor: func(rails: rails) -> result<list<block>, string>;
 }

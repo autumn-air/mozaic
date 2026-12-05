@@ -1,13 +1,14 @@
 use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event};
 
+use crate::docking::{Rails, closed, dock_key, docked_with, docked_without, opened, railed};
 use crate::mozaic_canvas::{
     ArrangeSections, ArrangeSectionsReply, Camera, CameraMoved, CollapseGroup, CollapseGroupReply,
-    CollapsePanel, CollapsePanelReply, DockPanels, DockPanelsReply, GroupCollapsed, MoveCamera,
-    MoveCameraReply, PanelCollapsed, PanelPlaced, PanelsDocked, PanelsPlaced, PlacePanel,
-    PlacePanelReply, PlacePanels, PlacePanelsReply, Placed, RailEditor, RailEditorReply, Reactor,
-    SectionsArranged, SetTabs, SetTabsReply, Settings, ShowAs, ShowAsReply, Tabs, TabsChanged,
-    ViewChanged,
+    CollapsePanel, CollapsePanelReply, DockPanel, DockPanelReply, DockPanels, DockPanelsReply,
+    Docked, GroupCollapsed, Layout, MoveCamera, MoveCameraReply, PanelCollapsed, PanelPlaced,
+    PanelsDocked, PanelsPlaced, PlacePanel, PlacePanelReply, PlacePanels, PlacePanelsReply, Placed,
+    RailEditor, RailEditorReply, Reactor, SectionsArranged, SetTabs, SetTabsReply, Settings,
+    ShowAs, ShowAsReply, Tabs, TabsChanged, UndockPanel, UndockPanelReply, ViewChanged,
 };
 
 const SMALLEST: (u32, u32) = (160, 100);
@@ -244,6 +245,70 @@ impl Reactor for Canvas {
         };
         mozaic_reactor::emit(&stream, &docked, Some(&id))?;
         Ok(Answer::Now(DockPanelsReply::Ok { value: () }))
+    }
+
+    fn dock_panel(&mut self, event: Event<DockPanel>) -> Result<Answer<DockPanelReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload: DockPanel { panel, kind, side },
+            ..
+        } = event;
+        if panel.trim().is_empty() || kind.trim().is_empty() {
+            let value = "name the panel and its kind, from the panel list".to_owned();
+            return Ok(Answer::Now(DockPanelReply::Err { value }));
+        }
+        let docked = mozaic_reactor::query(&stream, &Docked {})?.panels;
+        let panels = docked_with(docked, &panel, &kind);
+        mozaic_reactor::emit(&stream, &PanelsDocked { panels }, Some(&id))?;
+        let key = dock_key(&panel);
+        let sections = mozaic_reactor::query(&stream, &Layout {})?.sections;
+        let arranged = SectionsArranged {
+            sections: Some(opened(sections, &key)),
+        };
+        mozaic_reactor::emit(&stream, &arranged, Some(&id))?;
+        let settings = mozaic_reactor::settings_or(Settings::defaults);
+        let before = Rails {
+            left: settings.left_rail,
+            top: settings.top_rail,
+            right: settings.right_rail,
+        };
+        let after = railed(before.clone(), &key, &side);
+        for (setting, was, now) in [
+            ("left-rail", &before.left, &after.left),
+            ("top-rail", &before.top, &after.top),
+            ("right-rail", &before.right, &after.right),
+        ] {
+            if was != now {
+                mozaic_reactor::save_setting(&[setting], now)?;
+            }
+        }
+        Ok(Answer::Now(DockPanelReply::Ok { value: () }))
+    }
+
+    fn undock_panel(
+        &mut self,
+        event: Event<UndockPanel>,
+    ) -> Result<Answer<UndockPanelReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let docked = mozaic_reactor::query(&stream, &Docked {})?.panels;
+        if !docked.iter().any(|each| each.panel == payload.panel) {
+            let value = format!("`{}` isn't docked", payload.panel);
+            return Ok(Answer::Now(UndockPanelReply::Err { value }));
+        }
+        let panels = docked_without(docked, &payload.panel);
+        mozaic_reactor::emit(&stream, &PanelsDocked { panels }, Some(&id))?;
+        let sections = mozaic_reactor::query(&stream, &Layout {})?.sections;
+        let arranged = SectionsArranged {
+            sections: Some(closed(sections, &dock_key(&payload.panel))),
+        };
+        mozaic_reactor::emit(&stream, &arranged, Some(&id))?;
+        Ok(Answer::Now(UndockPanelReply::Ok { value: () }))
     }
 
     fn show_as(&mut self, event: Event<ShowAs>) -> Result<Answer<ShowAsReply>, String> {

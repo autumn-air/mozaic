@@ -102,6 +102,20 @@ pub fn last_tool(update: &Value) -> Option<String> {
     Some(clipped(&said, LAST_TOOL))
 }
 
+pub fn own_tool_title(update: &Value, servers: &[&str]) -> Option<String> {
+    let named = update["_meta"]["claudeCode"]["toolName"]
+        .as_str()
+        .or_else(|| update["title"].as_str())?;
+    let tool = servers
+        .iter()
+        .find_map(|server| named.strip_prefix(&format!("mcp__{server}__")))?;
+    let mut words = tool.replace('_', " ");
+    if let Some(first) = words.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    Some(words)
+}
+
 pub fn said_text(content: &Value) -> String {
     let texts: Vec<&str> = content
         .as_array()
@@ -2476,6 +2490,26 @@ mod tests {
             given(&json!({"command": "ls"})),
             Some(&json!({"command": "ls"}))
         );
+    }
+
+    #[test]
+    fn a_mozaic_tool_is_titled_in_plain_words_from_its_name() {
+        let servers = ["mozaic", "mozaic-act"];
+        let called = |name: &str| json!({"title": name, "rawInput": {}, "_meta": {"claudeCode": {"toolName": name}}});
+        assert_eq!(
+            own_tool_title(&called("mcp__mozaic__terminal_command_output"), &servers).as_deref(),
+            Some("Terminal command output")
+        );
+        assert_eq!(
+            own_tool_title(&called("mcp__mozaic-act__file_open_at"), &servers).as_deref(),
+            Some("File open at")
+        );
+        assert_eq!(
+            own_tool_title(&json!({"title": "mcp__mozaic__git_branches"}), &servers).as_deref(),
+            Some("Git branches")
+        );
+        assert_eq!(own_tool_title(&called("Bash"), &servers), None);
+        assert_eq!(own_tool_title(&called("mcp__other__thing"), &servers), None);
     }
 
     #[test]

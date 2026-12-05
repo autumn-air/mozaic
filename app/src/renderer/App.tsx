@@ -8,9 +8,11 @@ import { AppPopover, popoverAnchor } from "./AppPopover.tsx"
 import {
   appKey,
   closedApp,
+  dockedStillOnCanvases,
   dockKey,
   dueToDock,
   HOMES,
+  leftTheDock,
   OPENINGS,
   openedApp,
   panelOfDock,
@@ -67,6 +69,7 @@ import {
   streamMenuTablesAtom,
   streamSourceTablesAtom,
   themesAtom,
+  undockedAtom,
   viewerTablesAtom,
   welcomedAtom,
   windowHookTablesAtom,
@@ -105,7 +108,7 @@ import { requested } from "./requests.ts"
 import { ScratchHost } from "./Scratch.tsx"
 import { SelectionHost } from "./Selections.tsx"
 import { SettingsHost } from "./SettingsHost.tsx"
-import { RailIcon, Sidebar, useCatalog, useStoredApps, useUndock } from "./Sidebar.tsx"
+import { RailIcon, Sidebar, useCatalog, useStoredApps, useUndock, windowPutBacks } from "./Sidebar.tsx"
 import { Lost } from "./StreamView.tsx"
 import { MOZAIC } from "./settingsPage.ts"
 import { shortcutsIn } from "./shortcutKeys.ts"
@@ -507,9 +510,6 @@ function Workbench({ connection }: { connection: Connection }) {
     const key = dockKey(panel)
     try {
       await dockPanels(laying, [...docked.filter((each) => each.panel !== panel), { panel, kind }])
-      for (const { workspace, panels } of workspaces) {
-        if (panels.some((each) => each.panel === panel)) await closePanel(connection, workspace, panel, undefined)
-      }
       rail.drop(key, side, before)
       arrange(openedApp(stored, key))
     } catch (error) {
@@ -520,6 +520,29 @@ function Workbench({ connection }: { connection: Connection }) {
   useEffect(() => {
     if (docking !== null) onDocking(docking)
   }, [docking])
+
+  const wasDocked = useRef<typeof docked>([])
+  const setUndocked = useAtomSet(undockedAtom)
+  const onDockChanged = useEffectEvent(async () => {
+    for (const { workspace, panel } of dockedStillOnCanvases(docked, workspaces)) {
+      await closePanel(connection, workspace.workspace, panel, undefined).catch((error: unknown) =>
+        setProblem(error instanceof Error ? error.message : String(error)),
+      )
+    }
+    for (const leaving of leftTheDock(wasDocked.current, docked, workspaces, windowPutBacks)) setUndocked(leaving)
+    for (const { panel } of wasDocked.current) {
+      if (!docked.some((each) => each.panel === panel)) windowPutBacks.delete(panel)
+    }
+    wasDocked.current = docked
+  })
+
+  const dockSignature = [
+    docked.map(({ panel }) => panel).join(" "),
+    workspaces.flatMap(({ panels }) => panels.map(({ panel }) => panel)).join(" "),
+  ].join("|")
+  useEffect(() => {
+    if (panelsLoaded && layoutsLoaded && dockedKnown && dockSignature !== "|") onDockChanged()
+  }, [dockSignature, panelsLoaded, layoutsLoaded, dockedKnown])
 
   const dockedKinds = useAtomValue(dockedKindsAtom)
   const setDockedKinds = useAtomSet(dockedKindsAtom)
