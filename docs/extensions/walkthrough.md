@@ -131,10 +131,10 @@ Fold tests read like what happens. Add one to `src/folds.rs`:
     }
 ```
 
-A `u64` is written as a string in JSON, so it survives JavaScript. Click **Test** on branch-log's page in Extensions (or run `mozaic test` in the extension's folder): its Status shows cargo's summary.
+A `u64` is written as a string in JSON, so it survives JavaScript. Click **Test** on branch-log's page in Extensions (or run `mozaic test` in the extension's folder): its Your copy shows cargo's summary.
 
 ## 5. See it, then keep or share it
 
 Save. Within a few seconds the Branch log app has a Clear button. Switch a branch, click Clear, and the log empties; restart Mozaic and it stays empty, because the fact is in the log.
 
-Commit in the extension's folder as you go. It's your extension, so it stays in `~/.config/mozaic/extensions/branch-log/`. Had you customized a shipped extension instead, **Offer upstream** on its page in Extensions would turn your commits into a pull request.
+Commit in the extension's folder as you go. It's your extension, so it stays in `~/.config/mozaic/extensions/branch-log/`. Had you customized a shipped extension instead, **Offer it back…** on its page in Extensions would turn your commits into a pull request.

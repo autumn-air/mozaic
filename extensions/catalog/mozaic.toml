@@ -12,7 +12,7 @@ id = "extensions"
 title = "Extensions"
 icon = "puzzle"
 query = "section"
-opens = "panel"
+rail = "right"
 here = true
 
 [[tool]]
@@ -30,6 +30,13 @@ request = "wit-docs"
 
 [[swept-content]]
 kind = "wit"
+
+[[feature]]
+id = "extension-next-step"
+date = "2026-12-04"
+title = "An extension's page shows one next step"
+how = "Extensions now opens in the right sidebar. Pick an extension and its page has one main button: Customize…, then Change it with your agent… while you work in your copy, then Offer it back… once it has changes. What it adds is a plain list, Your copy sums up its build, tests, and changes, and ⋯ has Undo your changes…. What it announces, does when asked, and answers sit under For extension authors ›."
+app = "extensions"
 
 [[feature]]
 id = "extensions-app"

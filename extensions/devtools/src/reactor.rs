@@ -12,13 +12,13 @@ use mozaic_ui::Printed;
 
 use crate::mozaic_devtools::{
     AddExtension, AddExtensionReply, Build, BuildFinished, BuildReply, BuildStarted, Building,
-    ChangeWithClaude, ChangeWithClaudeReply, Customize, CustomizeReply, Deploy, DeployAsked,
-    DeployForcing, DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, FeedbackAbout,
-    FeedbackAboutReply, Fix, FixReply, MakeExtension, MakeExtensionReply, Merge, MergeReply,
-    NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply, OpenFeedback,
-    OpenFeedbackReply, PreviewExtension, PreviewExtensionReply, Reactor, Reset, ResetReply,
-    RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings, StartFeedback,
-    StartFeedbackReply, Yours,
+    ChangeCopy, ChangeCopyReply, ChangeWithClaude, ChangeWithClaudeReply, Customize,
+    CustomizeReply, Deploy, DeployAsked, DeployForcing, DeployLandedSeen, DeployNow,
+    DeployNowReply, DeployReply, FeedbackAbout, FeedbackAboutReply, Fix, FixReply, MakeExtension,
+    MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream,
+    OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PreviewExtension, PreviewExtensionReply,
+    Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings,
+    StartFeedback, StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -284,6 +284,16 @@ impl Reactor for Builder {
             Err(value) => return Ok(Answer::Now(MergeReply::Err { value })),
         };
         mozaic_reactor::spawn(customizing::merge(tools, payload.name, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn change_copy(&mut self, event: Event<ChangeCopy>) -> Result<Answer<ChangeCopyReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(ChangeCopyReply::Err { value })),
+        };
+        mozaic_reactor::spawn(customizing::change(tools, payload.name, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 

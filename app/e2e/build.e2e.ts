@@ -1,12 +1,14 @@
 import path from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { EXTENSIONS, extensionRow, focusedPanel, inWindow, type Profile, profile, removed } from "./mozaic.ts"
+import { extensionRow, extensionsSidebar, inWindow, type Profile, profile, removed } from "./mozaic.ts"
 
 const NAME = "pr-watch"
 
 const opened = async (page: Page) => {
   await page.getByRole("button", { name: "Extensions", exact: true }).click()
-  return focusedPanel(page, EXTENSIONS)
+  const sidebar = extensionsSidebar(page)
+  await expect(sidebar).toBeVisible()
+  return sidebar
 }
 
 const makes = (you: Profile) =>
@@ -16,11 +18,11 @@ const makes = (you: Profile) =>
     await extensions.getByRole("textbox", { name: "Name" }).fill(NAME)
     await extensions.getByRole("button", { name: "Create" }).click()
 
-    const its = page.locator(`[data-panel="${EXTENSIONS}"]`)
-    const status = its.getByRole("region", { name: "Status" })
+    const its = extensionsSidebar(page)
+    const status = its.getByRole("region", { name: "Your copy" })
     await expect(status.getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
     await expect(its.getByRole("heading", { name: NAME, exact: true })).toBeVisible()
-    await (await focusedPanel(page, its)).getByRole("button", { name: "Test", exact: true }).click()
+    await its.getByRole("button", { name: "Test", exact: true }).click()
     await expect(status.getByText(/^test result: ok/)).toBeVisible({ timeout: 300_000 })
   })
 

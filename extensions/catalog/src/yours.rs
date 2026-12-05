@@ -1,15 +1,19 @@
 use std::path::Path;
 
-use mozaic_ui::{Action, Banner, Block, Diff, Does, Entry, Fact, Facts, Tone};
+use mozaic_ui::{Action, Banner, Block, Diff, Does, Entry, Fact, Facts, Sent, Tone};
 use serde_json::json;
 
 use crate::mozaic_catalog::{ChangedFile, Extension, Progress, Source};
+use crate::page::{Part, part_pkg};
 
 const TEST: &str = "mozaic:devtools/run-tests";
 const OFFER: &str = "mozaic:devtools/offer-upstream";
 const FIX: &str = "mozaic:devtools/fix";
 const MERGE: &str = "mozaic:devtools/merge";
 const RESET: &str = "mozaic:devtools/reset";
+const CHANGE: &str = "mozaic:devtools/change-copy";
+const SHOW: &str = "show";
+const SHOW_REQUEST: &str = "mozaic:catalog/show";
 const OPEN_AT: &str = "mozaic:file/open-at";
 const SPOTS: usize = 5;
 
@@ -57,28 +61,44 @@ fn asking(label: &str, request: &str, name: &str, confirm: Option<String>) -> Ac
     }
 }
 
-pub fn actions(extension: &Extension, progress: &Progress) -> Vec<Action> {
-    let name = folder_name(&extension.folder);
-    let failing = needs(progress).is_some_and(|(tone, _)| tone == Tone::Bad);
-    let offerable = extension.replaces_shipped && progress.upstream.is_none() && !failing;
-    std::iter::once(asking("Test", TEST, name, None))
-        .chain(offerable.then(|| asking("Offer upstream", OFFER, name, None)))
-        .collect()
+pub fn changed(progress: &Progress) -> bool {
+    progress
+        .changes
+        .as_ref()
+        .is_some_and(|files| !files.is_empty())
 }
 
-pub fn menu(progress: &Progress) -> Vec<Entry> {
-    progress
-        .upstream
-        .iter()
-        .map(|upstream| Entry {
-            label: "View pull request".to_owned(),
-            description: upstream.said.clone(),
-            current: false,
-            does: Does::Link {
-                value: upstream.url.clone(),
-            },
-        })
-        .collect()
+pub fn primary(extension: &Extension, progress: &Progress) -> Action {
+    let name = folder_name(&extension.folder);
+    let failing = needs(progress).is_some_and(|(tone, _)| tone == Tone::Bad);
+    let offerable =
+        extension.replaces_shipped && progress.upstream.is_none() && !failing && changed(progress);
+    if offerable {
+        asking("Offer it back…", OFFER, name, None)
+    } else {
+        asking("Change it with your agent…", CHANGE, name, None)
+    }
+}
+
+pub fn menu(extension: &Extension, progress: &Progress) -> Vec<Entry> {
+    let pull_request = progress.upstream.iter().map(|upstream| Entry {
+        label: "View pull request".to_owned(),
+        description: upstream.said.clone(),
+        current: false,
+        does: Does::Link {
+            value: upstream.url.clone(),
+        },
+    });
+    let undo = extension.replaces_shipped.then(|| Entry {
+        label: "Undo your changes…".to_owned(),
+        description: None,
+        current: false,
+        does: Does::Request(Sent {
+            request: SHOW.to_owned(),
+            payload: json!({ "pkg": part_pkg(Part::Undo, &extension.pkg) }).to_string(),
+        }),
+    });
+    pull_request.chain(undo).collect()
 }
 
 fn lines(files: &[ChangedFile]) -> String {
@@ -177,7 +197,7 @@ fn fact(label: &str, value: String, tone: Tone) -> Fact {
     }
 }
 
-pub fn status(extension: &Extension, progress: &Progress) -> Block {
+pub fn copy(extension: &Extension, title: &str, progress: &Progress) -> Vec<Block> {
     let build = match (&progress.built, progress.building) {
         (_, true) => fact("Build", "Building…".to_owned(), Tone::Info),
         (Some(built), false) => {
@@ -201,23 +221,37 @@ pub fn status(extension: &Extension, progress: &Progress) -> Block {
             Some(files) if !files.is_empty() => fact("Changes", lines(files), Tone::Info),
             _ => fact("Changes", "None yet".to_owned(), Tone::Idle),
         });
-        facts.push(match &progress.upstream {
-            Some(upstream) => fact(
+        facts.extend(progress.upstream.iter().map(|upstream| {
+            fact(
                 "Upstream",
                 upstream
                     .said
                     .clone()
                     .unwrap_or_else(|| "Offered".to_owned()),
                 Tone::Info,
-            ),
-            None => fact("Upstream", "Not offered".to_owned(), Tone::Idle),
-        });
+            )
+        }));
     }
-    Block::Facts(Facts {
-        title: "Status".to_owned(),
-        facts,
-        rows: None,
-    })
+    let name = folder_name(&extension.folder);
+    let seeing = (extension.replaces_shipped && changed(progress)).then(|| {
+        Block::Action(Action {
+            label: "See your changes".to_owned(),
+            request: SHOW_REQUEST.to_owned(),
+            payload: json!({ "pkg": part_pkg(Part::Changes, &extension.pkg) }).to_string(),
+            strm: None,
+            confirm: None,
+        })
+    });
+    banners(extension, title, progress)
+        .into_iter()
+        .chain([Block::Facts(Facts {
+            title: "Your copy".to_owned(),
+            facts,
+            rows: Some(true),
+        })])
+        .chain([Block::Action(asking("Test", TEST, name, None))])
+        .chain(seeing)
+        .collect()
 }
 
 fn diff(file: &ChangedFile, folder: &str) -> Block {
@@ -236,7 +270,6 @@ fn heading(value: String) -> Block {
 }
 
 pub fn changes(extension: &Extension, title: &str, progress: &Progress) -> Vec<Block> {
-    let name = folder_name(&extension.folder);
     let mut blocks = match progress.changes.as_deref() {
         Some(files) if !files.is_empty() => {
             std::iter::once(heading(format!("Your changes: {}", lines(files))))
@@ -254,15 +287,20 @@ pub fn changes(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
         )));
         blocks.extend(newer.iter().map(|file| diff(file, &extension.folder)));
     }
-    blocks.push(Block::Action(asking(
-        &format!("Reset to the core {title}…"),
-        RESET,
-        name,
-        Some(format!(
-            "Reset {title} to the core version? Your copy and its changes move to the Trash, and the core {title} runs again."
-        )),
-    )));
     blocks
+}
+
+pub fn undo(extension: &Extension, title: &str) -> Vec<Block> {
+    let name = folder_name(&extension.folder);
+    vec![
+        heading(format!("Undo your changes to {title}")),
+        Block::Text {
+            value: format!(
+                "Your copy of {title}, with the changes you made, moves to the Trash, and the core {title} runs again. You can take it back out of the Trash."
+            ),
+        },
+        Block::Action(asking("Move my copy to the Trash", RESET, name, None)),
+    ]
 }
 
 #[cfg(test)]
@@ -328,8 +366,8 @@ mod tests {
         }
     }
 
-    fn labels(actions: &[Action]) -> Vec<&str> {
-        actions.iter().map(|action| action.label.as_str()).collect()
+    fn primary_label(extension: &Extension, progress: &Progress) -> String {
+        primary(extension, progress).label
     }
 
     fn banner_titles(blocks: &[Block]) -> Vec<(Tone, String, Option<String>)> {
@@ -365,9 +403,14 @@ mod tests {
     #[test]
     fn a_copy_that_passes_is_tested_and_offered_and_once_offered_links_its_pull_request() {
         assert_eq!(needs(&progress()), None);
+        assert_eq!(primary_label(&copy(), &progress()), "Offer it back…");
+        let untouched = Progress {
+            changes: Some(Vec::new()),
+            ..progress()
+        };
         assert_eq!(
-            labels(&actions(&copy(), &progress())),
-            ["Test", "Offer upstream"]
+            primary_label(&copy(), &untouched),
+            "Change it with your agent…"
         );
         assert!(banners(&copy(), "git", &progress()).is_empty());
         let offered = Progress {
@@ -377,8 +420,11 @@ mod tests {
             }),
             ..progress()
         };
-        assert_eq!(labels(&actions(&copy(), &offered)), ["Test"]);
-        let entries = menu(&offered);
+        assert_eq!(
+            primary_label(&copy(), &offered),
+            "Change it with your agent…"
+        );
+        let entries = menu(&copy(), &offered);
         assert_eq!(entries[0].label, "View pull request");
         assert_eq!(
             entries[0].description.as_deref(),
@@ -388,7 +434,10 @@ mod tests {
             replaces_shipped: false,
             ..copy()
         };
-        assert_eq!(labels(&actions(&own, &progress())), ["Test"]);
+        assert_eq!(
+            primary_label(&own, &progress()),
+            "Change it with your agent…"
+        );
     }
 
     #[test]
@@ -399,7 +448,10 @@ mod tests {
             ..progress()
         };
         assert_eq!(needs(&failing), Some((Tone::Bad, "Tests failed")));
-        assert_eq!(labels(&actions(&copy(), &failing)), ["Test"]);
+        assert_eq!(
+            primary_label(&copy(), &failing),
+            "Change it with your agent…"
+        );
         assert_eq!(
             banner_titles(&banners(&copy(), "git", &failing)),
             [
@@ -463,15 +515,19 @@ mod tests {
     }
 
     #[test]
-    fn status_says_how_each_part_went_and_changes_show_both_diffs_then_reset() {
+    fn your_copy_says_how_each_part_went_and_changes_show_both_diffs_and_undo_waits_for_its_page() {
         let building = Progress {
             building: true,
             newer: Some(vec![file("src/lib.rs", 30, 8)]),
             ..progress()
         };
-        let Block::Facts(status) = status(&copy(), &building) else {
+        let blocks = copy_blocks(&building);
+        let Some(Block::Facts(status)) =
+            blocks.iter().find(|block| matches!(block, Block::Facts(_)))
+        else {
             panic!("facts")
         };
+        assert_eq!(status.title, "Your copy");
         let said: Vec<(&str, &str)> = status
             .facts
             .iter()
@@ -483,7 +539,6 @@ mod tests {
                 ("Build", "Building…"),
                 ("Tests", "test result: ok. 5 passed"),
                 ("Changes", "1 file, +9 −3"),
-                ("Upstream", "Not offered"),
             ]
         );
         let shown: Vec<String> = changes(&copy(), "git", &building)
@@ -491,7 +546,6 @@ mod tests {
             .map(|block| match block {
                 Block::Heading { value } => value.clone(),
                 Block::Diff(diff) => format!("[diff {}]", diff.path),
-                Block::Action(action) => format!("[{}] {}", action.label, action.payload),
                 _ => "?".into(),
             })
             .collect();
@@ -502,8 +556,25 @@ mod tests {
                 "[diff src/prompt.rs]",
                 "What the core git changed since you copied it: 1 file, +30 −8",
                 "[diff src/lib.rs]",
-                r#"[Reset to the core git…] {"name":"git"}"#,
             ]
         );
+        let menu: Vec<(String, Option<String>)> = menu(&copy(), &progress())
+            .into_iter()
+            .map(|entry| match entry.does {
+                Does::Request(sent) => (entry.label, Some(sent.payload)),
+                _ => (entry.label, None),
+            })
+            .collect();
+        assert_eq!(
+            menu,
+            [(
+                "Undo your changes…".to_owned(),
+                Some(r#"{"pkg":":undo:mozaic:git"}"#.to_owned())
+            )]
+        );
+    }
+
+    fn copy_blocks(progress: &Progress) -> Vec<Block> {
+        super::copy(&copy(), "git", progress)
     }
 }

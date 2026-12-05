@@ -258,6 +258,8 @@ interface requests {
   reset: func(name: string) -> result<string, string>;
   /// Asks Claude to merge Mozaic's newer shipped `name` into your copy, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went.
   merge: func(name: string) -> result<string, string>;
+  /// Opens the workspace of your copy `name`, or makes it when there is none, so your agent changes the copy in its terminal. Answers with where it went.
+  change-copy: func(name: string) -> result<string, string>;
   /// Asks Claude to fix what your extension `name`'s last build or test run found, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
   fix: func(name: string) -> result<string, string>;
   /// Opens the Send feedback panel, about the extension of the panel in front of you in `here`.
@@ -324,7 +326,7 @@ interface settings {
     checkout: folder-path,
     /// The command Build extensions runs there.
     build: string,
-    /// The repository Offer upstream sends your changes to, as a git URL. Empty means Mozaic's own, autumn-air/mozaic.
+    /// The repository Offer it back… sends your changes to, as a git URL. Empty means Mozaic's own, autumn-air/mozaic.
     upstream: string,
     /// Where Change it with Claude changes a core extension: your own Customize… copy, or Mozaic's checkout itself, on a branch.
     core-changes: core-changes,

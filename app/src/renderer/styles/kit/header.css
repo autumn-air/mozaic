@@ -1,5 +1,6 @@
 .kit-header {
   display: flex;
+  flex-wrap: wrap;
   align-self: stretch;
   align-items: flex-start;
   gap: 12px;
@@ -26,7 +27,7 @@
 
 .kit-header-text {
   display: flex;
-  flex: 1;
+  flex: 1 1 120px;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
@@ -57,6 +58,7 @@
 .kit-header-actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }

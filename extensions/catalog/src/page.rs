@@ -10,7 +10,6 @@ use mozaic_ui::{
 
 const SHOW: &str = "mozaic:catalog/show";
 const CUSTOMIZE: &str = "mozaic:devtools/customize";
-const ADDS: &str = "adds";
 const OFFERS: &str = "offers";
 const SOURCE: &str = "source";
 const ACTIVITY: &str = "activity";
@@ -25,8 +24,10 @@ const NEW_EXTENSION: &str = "mozaic:devtools/make-extension";
 const PREVIEW: &str = "mozaic:devtools/preview-extension";
 const ADD_EXTENSION: &str = "mozaic:devtools/add-extension";
 const FIRST_TEMPLATE: &str = "sidebar-app";
+const AUTHORS: &str = ":authors:";
+const CHANGED: &str = ":changed:";
+const UNDO: &str = ":undo:";
 const BUILD: &str = "mozaic:devtools/build";
-const CHANGES: &str = "changes";
 const PALETTE: [&str; 9] = [
     "purple", "orange", "cyan", "green", "yellow", "pink", "teal", "blue", "red",
 ];
@@ -50,15 +51,6 @@ fn text(value: &str) -> Block {
 
 fn markdown(value: String) -> Block {
     Block::Markdown { value }
-}
-
-fn row(tone: Option<Tone>, label: String, detail: Option<String>) -> Block {
-    Block::Row(Row {
-        tone,
-        label,
-        detail,
-        panel: None,
-    })
 }
 
 fn showing(label: String, pkg: Option<&str>) -> Action {
@@ -348,9 +340,43 @@ pub struct Known<'a> {
     pub customizable: bool,
 }
 
+#[derive(Clone, Copy)]
+pub enum Part {
+    Authors,
+    Changes,
+    Undo,
+}
+
+impl Part {
+    fn prefix(self) -> &'static str {
+        match self {
+            Part::Authors => AUTHORS,
+            Part::Changes => CHANGED,
+            Part::Undo => UNDO,
+        }
+    }
+
+    fn split(pkg: &str) -> (Option<Part>, &str) {
+        [Part::Authors, Part::Changes, Part::Undo]
+            .into_iter()
+            .find_map(|part| {
+                pkg.strip_prefix(part.prefix())
+                    .map(|rest| (Some(part), rest))
+            })
+            .unwrap_or((None, pkg))
+    }
+}
+
+pub fn part_pkg(part: Part, pkg: &str) -> String {
+    format!("{}{pkg}", part.prefix())
+}
+
 pub enum Shown<'a> {
     Overview,
     Extension(&'a Extension),
+    Authors(&'a Extension),
+    Changes(&'a Extension),
+    Undo(&'a Extension),
     New,
     Add,
 }
@@ -359,10 +385,18 @@ pub fn shown<'a>(pkg: Option<&str>, extensions: &'a [Extension], customizable: b
     match pkg {
         Some(NEW) if customizable => Shown::New,
         Some(ADD) if customizable => Shown::Add,
-        Some(pkg) => extensions
-            .iter()
-            .find(|extension| extension.pkg == pkg)
-            .map_or(Shown::Overview, Shown::Extension),
+        Some(pkg) => {
+            let (part, pkg) = Part::split(pkg);
+            match (extensions.iter().find(|each| each.pkg == pkg), part) {
+                (Some(found), Some(Part::Authors)) => Shown::Authors(found),
+                (Some(found), Some(Part::Changes)) if found.replaces_shipped => {
+                    Shown::Changes(found)
+                }
+                (Some(found), Some(Part::Undo)) if found.replaces_shipped => Shown::Undo(found),
+                (Some(found), _) => Shown::Extension(found),
+                (None, _) => Shown::Overview,
+            }
+        }
         None => Shown::Overview,
     }
 }
@@ -554,7 +588,10 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         )
     });
     let current = match shown {
-        Shown::Extension(extension) => Some(extension.pkg.as_str()),
+        Shown::Extension(extension)
+        | Shown::Authors(extension)
+        | Shown::Changes(extension)
+        | Shown::Undo(extension) => Some(extension.pkg.as_str()),
         Shown::Overview | Shown::New | Shown::Add => None,
     };
     let mut blocks = list(known, &sorted, current).to_vec();
@@ -568,9 +605,11 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         Shown::Extension(shown) => blocks.extend(extension(
             shown,
             known.customizable,
-            chosen,
             known.progress_of(shown),
         )),
+        Shown::Authors(shown) => blocks.extend(authors(shown, chosen)),
+        Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
+        Shown::Undo(shown) => blocks.extend(undo_page(shown, known.progress_of(shown))),
         Shown::New => blocks.extend(new_page(known.templates)),
         Shown::Add => blocks.extend(add_page(known.preview)),
         Shown::Overview => {
@@ -593,6 +632,13 @@ fn customizing(extension: &Extension) -> Option<Action> {
 
 fn header(extension: &Extension, customizable: bool, progress: Option<&Progress>) -> Header {
     let title = name(&extension.pkg);
+    let primary = match progress {
+        Some(progress) if customizable => Some(yours::primary(extension, progress)),
+        Some(_) => None,
+        None => (customizable && extension.source == Source::Shipped)
+            .then(|| customizing(extension))
+            .flatten(),
+    };
     Header {
         title: title.to_owned(),
         subtitle: Some(kind(extension)),
@@ -606,11 +652,9 @@ fn header(extension: &Extension, customizable: bool, progress: Option<&Progress>
         color: Some(tint(extension)),
         icon: extension.icon.clone(),
         badges: badges(extension),
-        primary: (customizable && extension.source == Source::Shipped)
-            .then(|| customizing(extension))
-            .flatten(),
-        actions: progress.map_or_else(Vec::new, |progress| yours::actions(extension, progress)),
-        menu: progress.map_or_else(Vec::new, yours::menu),
+        primary,
+        actions: Vec::new(),
+        menu: progress.map_or_else(Vec::new, |progress| yours::menu(extension, progress)),
     }
 }
 
@@ -676,18 +720,16 @@ fn using(extension: &Extension) -> Option<Block> {
     })
 }
 
-fn tabs(extension: &Extension, title: &str, chosen: &str, changes: bool) -> Block {
-    let all: Vec<(&str, &str)> = [(ADDS, "What it adds")]
-        .into_iter()
-        .chain(changes.then_some((CHANGES, "Changes")))
-        .chain([
-            (OFFERS, "What others can use"),
-            (SOURCE, "Interface (WIT)"),
-            (ACTIVITY, "Activity"),
-        ])
-        .chain(extension.reactor.then_some((LOG, "Log")))
-        .collect();
-    choices(&format!("About {title}"), &all, chosen)
+fn tabs(extension: &Extension, chosen: &str) -> Block {
+    let all: Vec<(&str, &str)> = [
+        (OFFERS, "Overview"),
+        (SOURCE, "WIT"),
+        (ACTIVITY, "Activity"),
+    ]
+    .into_iter()
+    .chain(extension.reactor.then_some((LOG, "Log")))
+    .collect();
+    choices("For extension authors", &all, chosen)
 }
 
 fn source(extension: &Extension) -> [Block; 2] {
@@ -723,10 +765,16 @@ fn activity(pkg: &str, shows: ActivityShows, about: &str) -> [Block; 2] {
     ]
 }
 
+fn back_to(extension: &Extension) -> Block {
+    Block::Back(showing(
+        name(&extension.pkg).to_owned(),
+        Some(&extension.pkg),
+    ))
+}
+
 pub fn extension(
     extension: &Extension,
     customizable: bool,
-    chosen: Option<&str>,
     progress: Option<&Progress>,
 ) -> Vec<Block> {
     let title = name(&extension.pkg);
@@ -735,90 +783,107 @@ pub fn extension(
         Block::Header(header(extension, customizable, progress)),
     ];
     if let Some(progress) = progress {
-        blocks.extend(yours::banners(extension, title, progress));
-        blocks.push(yours::status(extension, progress));
-    }
-    let copy = progress.filter(|_| extension.replaces_shipped);
-    let tabs = |chosen: &str| tabs(extension, title, chosen, copy.is_some());
-    if let (Some(CHANGES), Some(progress)) = (chosen, copy) {
-        blocks.push(tabs(CHANGES));
-        blocks.extend(yours::changes(extension, title, progress));
-        return blocks;
-    }
-    match chosen {
-        Some(OFFERS) => {
-            blocks.push(tabs(OFFERS));
-            blocks.extend(builds_on(extension));
-            return blocks;
+        if !yours::changed(progress) {
+            blocks.push(text(&format!(
+                "Your agent works in the terminal of the Extension: {title} workspace. {title} rebuilds each time a file changes, so you can try it as you go."
+            )));
         }
+        blocks.extend(yours::copy(extension, title, progress));
+    }
+    blocks.extend(adds(extension, title));
+    blocks.push(Block::Action(showing(
+        "For extension authors ›".to_owned(),
+        Some(&part_pkg(Part::Authors, &extension.pkg)),
+    )));
+    blocks
+}
+
+fn changes_page(extension: &Extension, progress: Option<&Progress>) -> Vec<Block> {
+    let title = name(&extension.pkg);
+    std::iter::once(back_to(extension))
+        .chain(
+            progress
+                .into_iter()
+                .flat_map(|progress| yours::changes(extension, title, progress)),
+        )
+        .collect()
+}
+
+fn undo_page(extension: &Extension, progress: Option<&Progress>) -> Vec<Block> {
+    let title = name(&extension.pkg);
+    std::iter::once(back_to(extension))
+        .chain(
+            progress
+                .into_iter()
+                .flat_map(|_| yours::undo(extension, title)),
+        )
+        .collect()
+}
+
+pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
+    let mut blocks = vec![back_to(extension), heading("For extension authors")];
+    match chosen {
         Some(SOURCE) => {
-            blocks.push(tabs(SOURCE));
+            blocks.push(tabs(extension, SOURCE));
             blocks.extend(source(extension));
-            return blocks;
         }
         Some(ACTIVITY) => {
-            blocks.push(tabs(ACTIVITY));
+            blocks.push(tabs(extension, ACTIVITY));
             blocks.extend(activity(
                 &extension.pkg,
                 ActivityShows::Records,
                 "The facts it logs, the requests it makes and is asked, and how it answers them, as they happen. Click one for its details.",
             ));
-            return blocks;
         }
         Some(LOG) if extension.reactor => {
-            blocks.push(tabs(LOG));
+            blocks.push(tabs(extension, LOG));
             blocks.extend(activity(
                 &extension.pkg,
                 ActivityShows::Log,
                 "What it prints while it runs, as it prints it.",
             ));
-            return blocks;
         }
-        _ => {}
+        _ => {
+            blocks.push(tabs(extension, OFFERS));
+            blocks.extend(offers(extension));
+        }
     }
-    blocks.push(tabs(ADDS));
-    blocks.extend(adds(extension, title));
-    blocks.push(about(extension));
-    blocks.extend(listening(extension));
-    blocks.extend(using(extension));
     blocks
 }
 
 fn adds(extension: &Extension, title: &str) -> Vec<Block> {
-    let mut rows: Vec<Block> = Vec::new();
+    let mut rows: Vec<Fact> = Vec::new();
     rows.extend(
         extension
             .apps
             .iter()
-            .map(|app| row(None, "Sidebar app".to_owned(), Some(app.clone()))),
+            .map(|app| fact("Sidebar app", app.clone(), None)),
     );
     rows.extend(
         extension
             .scratches
             .iter()
-            .map(|scratch| row(None, "Scratch kind".to_owned(), Some(scratch.name.clone()))),
+            .map(|scratch| fact("Scratch kind", scratch.name.clone(), None)),
     );
     rows.extend(
         extension
             .tools
             .iter()
-            .map(|tool| row(None, "Tool for Claude".to_owned(), Some(tool.clone()))),
+            .map(|tool| fact("Tool for your agent", tool.clone(), None)),
     );
     if extension.settings {
-        rows.push(row(
-            None,
-            "Settings".to_owned(),
-            Some(format!("Press ⌘, and pick {title}")),
-        ));
+        rows.push(fact("Settings", format!("Press ⌘, and pick {title}"), None));
     }
-    let mut blocks = Vec::new();
     if rows.is_empty() {
-        blocks.push(text(
+        return vec![text(
             "Nothing on screen of its own. It works through the extensions that build on it.",
-        ));
+        )];
     }
-    blocks.extend(rows);
-    blocks
+    vec![Block::Facts(Facts {
+        title: "What it adds".to_owned(),
+        facts: rows,
+        rows: Some(true),
+    })]
 }
 
 fn hearing(extension: &Extension) -> Option<Block> {
@@ -840,24 +905,32 @@ fn hearing(extension: &Extension) -> Option<Block> {
     })
 }
 
-fn builds_on(extension: &Extension) -> Vec<Block> {
+fn offers(extension: &Extension) -> Vec<Block> {
     let offered = [
-        ("fact", &extension.facts),
-        ("request", &extension.requests),
-        ("query", &extension.queries),
+        ("What it announces", &extension.facts),
+        ("What it does when asked", &extension.requests),
+        ("What it answers", &extension.queries),
     ];
-    if offered.iter().all(|(_, items)| items.is_empty()) {
-        return vec![text("It offers nothing for other extensions yet.")];
+    let mut blocks: Vec<Block> = offered
+        .iter()
+        .filter(|(_, items)| !items.is_empty())
+        .map(|(title, items)| {
+            let lines: Vec<String> = items
+                .iter()
+                .map(|item: &Offered| {
+                    let doc = item.doc.as_deref().unwrap_or("Not described yet.");
+                    format!("- `{}`: {doc}", item.name)
+                })
+                .collect();
+            markdown(format!("**{title}**\n{}", lines.join("\n")))
+        })
+        .collect();
+    if blocks.is_empty() {
+        blocks.push(text("It offers nothing for other extensions yet."));
     }
-    let mut blocks = vec![text(
-        "Other extensions can hear its facts, make its requests, and read its queries.",
-    )];
-    for (kind, items) in offered {
-        blocks.extend(items.iter().map(|item: &Offered| {
-            let doc = item.doc.as_deref().unwrap_or("Not described yet.");
-            markdown(format!("**{kind} `{}`**: {doc}", item.name))
-        }));
-    }
+    blocks.extend(listening(extension));
+    blocks.extend(using(extension));
+    blocks.push(about(extension));
     if let Some(code) = hearing(extension) {
         blocks.push(text("To hear its facts, add them to your WIT:"));
         blocks.push(code);
@@ -1032,35 +1105,125 @@ mod tests {
     }
 
     #[test]
-    fn an_extensions_page_says_what_it_adds_and_hears_on_one_tab_in_plain_words() {
-        let page = [
-            "[‹ All extensions] {\"pkg\":null}",
-            "[header git: Your copy of the core git · 0.1.0 | Customized]",
-            "About git: What it adds / What others can use / Interface (WIT) / Activity / Log (adds)",
-            "Tool for Claude | current-repo",
-            "[About: Package mozaic:git, Version 0.1.0, Folder /me/extensions/git]",
-            "[What it listens to: cwd-changed from terminal]",
-            "[What it uses: terminal Needs it to work, agent Does without it: it isn't installed]",
-        ];
-        assert_eq!(labels(&extension(&git(), true, None, None)), page);
+    fn an_extensions_page_says_what_it_adds_in_plain_words_and_points_authors_to_their_page() {
         assert_eq!(
-            labels(&extension(&git(), true, Some("elsewhere"), None)),
-            page
+            labels(&extension(&git(), true, None)),
+            [
+                "[‹ All extensions] {\"pkg\":null}",
+                "[header git: Your copy of the core git · 0.1.0 | Customized]",
+                "[What it adds: Tool for your agent current-repo]",
+                "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
+            ]
+        );
+        let quiet = Extension {
+            tools: Vec::new(),
+            ..git()
+        };
+        assert_eq!(
+            labels(&extension(&quiet, true, None))[2],
+            "Nothing on screen of its own. It works through the extensions that build on it."
         );
     }
 
     #[test]
-    fn the_other_tab_says_what_others_can_build_on_and_how_to_hear_its_facts() {
+    fn a_shipped_page_offers_customize_and_a_copys_page_one_next_step_and_its_own_summary() {
+        let shipped = Extension {
+            source: Source::Shipped,
+            replaces_shipped: false,
+            folder: "/Applications/Mozaic.app/extensions/git".into(),
+            ..git()
+        };
         assert_eq!(
-            labels(&extension(&git(), true, Some(OFFERS), None))[2..],
+            labels(&extension(&shipped, true, None))[1],
+            "[header git: Core · 0.1.0, shipped with Mozaic |  | Customize…!]"
+        );
+        let copied = labels(&extension(&git(), true, Some(&unchanged())));
+        assert_eq!(
+            copied[1],
+            "[header git: Your copy of the core git · 0.1.0 | Customized | Change it with your agent…!]"
+        );
+        assert_eq!(
+            copied[2],
+            "Your agent works in the terminal of the Extension: git workspace. git rebuilds each time a file changes, so you can try it as you go."
+        );
+        assert_eq!(
+            copied[3],
+            "[Your copy: Build Built in 219 ms, Tests test result: ok. 5 passed, Changes None yet]"
+        );
+        assert_eq!(copied[4], "[Test] {\"name\":\"git\"}");
+        let changed = labels(&extension(&git(), true, Some(&with_changes())));
+        assert_eq!(
+            changed[1],
+            "[header git: Your copy of the core git · 0.1.0 | Customized | Offer it back…!]"
+        );
+        assert_eq!(
+            changed[2..],
             [
-                "About git: What it adds / What others can use / Interface (WIT) / Activity / Log (offers)",
-                "Other extensions can hear its facts, make its requests, and read its queries.",
-                "**fact `repo-seen`**: A terminal's repo.",
-                "**query `current-repo`**: Not described yet.",
-                "To hear its facts, add them to your WIT:",
-                "```wit\ninterface reacts {\n  use mozaic:git/facts@0.1.0.{repo-seen};\n}",
+                "[Your copy: Build Built in 219 ms, Tests test result: ok. 5 passed, Changes 1 file, +9 −3]",
+                "[Test] {\"name\":\"git\"}",
+                "[See your changes] {\"pkg\":\":changed:mozaic:git\"}",
+                "[What it adds: Tool for your agent current-repo]",
+                "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
             ]
+        );
+    }
+
+    fn outcome(said: &str) -> Option<crate::mozaic_catalog::Outcome> {
+        Some(crate::mozaic_catalog::Outcome {
+            ok: true,
+            said: said.into(),
+            output: None,
+        })
+    }
+
+    fn unchanged() -> Progress {
+        Progress {
+            folder: "/me/extensions/git".into(),
+            building: false,
+            built: outcome("Built in 219 ms"),
+            tested: outcome("test result: ok. 5 passed"),
+            changes: Some(Vec::new()),
+            newer: Some(Vec::new()),
+            upstream: None,
+        }
+    }
+
+    fn with_changes() -> Progress {
+        Progress {
+            changes: Some(vec![crate::mozaic_catalog::ChangedFile {
+                path: "src/prompt.rs".into(),
+                patch: mozaic_common::ContentRef {
+                    hash: "patch".into(),
+                    bytes: mozaic_wit_json::U64(1),
+                },
+                added: 9,
+                removed: 3,
+            }]),
+            ..unchanged()
+        }
+    }
+
+    #[test]
+    fn the_authors_page_has_plain_headings_and_the_interface_activity_and_log_behind_tabs() {
+        let tabs = "For extension authors: Overview / WIT / Activity / Log";
+        assert_eq!(
+            labels(&authors(&git(), None)),
+            [
+                "[‹ git] {\"pkg\":\"mozaic:git\"}".to_owned(),
+                "For extension authors".to_owned(),
+                format!("{tabs} (offers)"),
+                "**What it announces**\n- `repo-seen`: A terminal's repo.".to_owned(),
+                "**What it answers**\n- `current-repo`: Not described yet.".to_owned(),
+                "[What it listens to: cwd-changed from terminal]".to_owned(),
+                "[What it uses: terminal Needs it to work, agent Does without it: it isn't installed]".to_owned(),
+                "[About: Package mozaic:git, Version 0.1.0, Folder /me/extensions/git]".to_owned(),
+                "To hear its facts, add them to your WIT:".to_owned(),
+                "```wit\ninterface reacts {\n  use mozaic:git/facts@0.1.0.{repo-seen};\n}".to_owned(),
+            ]
+        );
+        assert_eq!(
+            labels(&authors(&git(), Some("elsewhere"))),
+            labels(&authors(&git(), None))
         );
         let quiet = Extension {
             facts: Vec::new(),
@@ -1068,17 +1231,11 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&quiet, true, Some(OFFERS), None))[3..],
-            ["It offers nothing for other extensions yet."]
+            labels(&authors(&quiet, None))[3],
+            "It offers nothing for other extensions yet."
         );
-    }
-
-    #[test]
-    fn its_source_activity_and_log_tabs_and_only_a_reactor_has_a_log() {
-        let tabs =
-            "About git: What it adds / What others can use / Interface (WIT) / Activity / Log";
         assert_eq!(
-            labels(&extension(&git(), true, Some(ACTIVITY), None))[2..],
+            labels(&authors(&git(), Some(ACTIVITY)))[2..],
             [
                 format!("{tabs} (activity)"),
                 "The facts it logs, the requests it makes and is asked, and how it answers them, as they happen. Click one for its details.".to_owned(),
@@ -1086,7 +1243,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            labels(&extension(&git(), true, Some(LOG), None))[2..],
+            labels(&authors(&git(), Some(LOG)))[2..],
             [
                 format!("{tabs} (log)"),
                 "What it prints while it runs, as it prints it.".to_owned(),
@@ -1094,7 +1251,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            labels(&extension(&git(), true, Some(SOURCE), None))[2..],
+            labels(&authors(&git(), Some(SOURCE)))[2..],
             [
                 format!("{tabs} (source)"),
                 "How other extensions talk to it, written in WIT: the facts it records, the requests it carries out, and the queries it answers, each with what it says about it.".to_owned(),
@@ -1106,8 +1263,47 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&folds_only, true, Some(LOG), None))[2],
-            "About git: What it adds / What others can use / Interface (WIT) / Activity (adds)"
+            labels(&authors(&folds_only, Some(LOG)))[2],
+            "For extension authors: Overview / WIT / Activity (offers)"
+        );
+    }
+
+    #[test]
+    fn changes_and_undo_are_pages_of_a_copy_only_and_authors_are_a_page_of_any_extension() {
+        let all = [git()];
+        assert!(matches!(
+            shown(Some(":authors:mozaic:git"), &all, false),
+            Shown::Authors(_)
+        ));
+        assert!(matches!(
+            shown(Some(":changed:mozaic:git"), &all, false),
+            Shown::Changes(_)
+        ));
+        assert!(matches!(
+            shown(Some(":undo:mozaic:git"), &all, false),
+            Shown::Undo(_)
+        ));
+        let shipped = [Extension {
+            replaces_shipped: false,
+            ..git()
+        }];
+        assert!(matches!(
+            shown(Some(":undo:mozaic:git"), &shipped, false),
+            Shown::Extension(_)
+        ));
+        assert!(matches!(
+            shown(Some(":authors:mozaic:gone"), &all, false),
+            Shown::Overview
+        ));
+        let undo = undo_page(&git(), Some(&unchanged()));
+        assert_eq!(
+            labels(&undo),
+            [
+                "[‹ git] {\"pkg\":\"mozaic:git\"}",
+                "Undo your changes to git",
+                "Your copy of git, with the changes you made, moves to the Trash, and the core git runs again. You can take it back out of the Trash.",
+                "[Move my copy to the Trash] {\"name\":\"git\"}",
+            ]
         );
     }
 

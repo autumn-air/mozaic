@@ -69,7 +69,7 @@ fn changing_detail(name: &str, number: &str, sent: &FeedbackSent) -> String {
     let then = match &sent.in_checkout {
         Some(_) => format!("Claude will say how to try it, and its commit fixes #{number}."),
         None => format!(
-            "Try it as it rebuilds, then click Offer upstream on its page in Extensions: the pull request fixes #{number}."
+            "Try it as it rebuilds, then click Offer it back… on its page in Extensions: the pull request fixes #{number}."
         ),
     };
     format!("{place}. {then}")

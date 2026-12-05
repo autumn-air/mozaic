@@ -3,8 +3,8 @@ import path from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import {
   bareUpstream,
-  EXTENSIONS,
   extensionRow,
+  extensionsSidebar,
   fakeClaude,
   focusedPanel,
   inWindow,
@@ -37,7 +37,7 @@ const newPanelEntry = async (page: Page, label: string) => {
   return { entry, close: () => page.keyboard.press("Escape") }
 }
 
-test("Change: customize a built-in, change it with Claude, see it live, merge a shipped update, offer it upstream, and reset it", async () => {
+test("Change: customize a built-in, change it with Claude, see it live, merge a shipped update, offer it back, and undo it", async () => {
   const claude = await fakeClaude(({ prompt, toolResults }) => {
     if (toolResults > 0) return { text: "Done." }
     if (prompt.includes(MERGE))
@@ -53,13 +53,13 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
   const upstream = bareUpstream()
   const you = profile("change", { api: claude.url, sdk, upstream: upstream.url })
   const copy = path.join(you.config, "extensions/web")
-  const page$ = (page: Page) => page.locator(`[data-panel="${EXTENSIONS}"]`)
-  const status = (page: Page) => page$(page).getByRole("region", { name: "Status" })
+  const page$ = (page: Page) => extensionsSidebar(page)
+  const status = (page: Page) => page$(page).getByRole("region", { name: "Your copy" })
   try {
     await inWindow(you, async (page) => {
       await test.step("Customize… web", async () => {
         await page.getByRole("button", { name: "Extensions", exact: true }).click()
-        const extensions = await focusedPanel(page, EXTENSIONS)
+        const extensions = extensionsSidebar(page)
         await extensionRow(extensions, "web").click()
         await extensions.getByRole("button", { name: "Customize…" }).click()
         await expect(status(page).getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
@@ -100,23 +100,23 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
         fs.utimesSync(path.join(copy, "mozaic.toml"), now, now)
         const changed = page$(page).getByText("The core web changed since you copied it")
         await expect(changed).toBeVisible({ timeout: 60_000 })
-        await (await focusedPanel(page, page$(page))).getByRole("button", { name: "Merge with Claude" }).click()
+        await page$(page).getByRole("button", { name: "Merge with Claude" }).click()
         await allow(page)
         await expect(changed).toBeHidden({ timeout: 60_000 })
         expect(fs.readFileSync(path.join(copy, "mozaic.toml"), "utf8")).toContain(NEWER_TAB)
       })
 
       await test.step("Offer web upstream", async () => {
-        await (await focusedPanel(page, page$(page))).getByRole("button", { name: "Offer upstream" }).click()
-        await expect(status(page).getByText("Not offered")).toBeHidden({ timeout: 120_000 })
+        await page$(page).getByRole("button", { name: "Offer it back…" }).click()
+        await expect(status(page).getByText("Upstream")).toBeVisible({ timeout: 120_000 })
         expect(you.gh()).toContain("pr create")
       })
 
-      await test.step("Reset web… brings the shipped one back", async () => {
-        const its = await focusedPanel(page, page$(page))
-        await its.getByRole("tab", { name: "Changes" }).click()
-        await its.getByRole("button", { name: "Reset to the core web…" }).click()
-        await page.getByRole("alertdialog").getByRole("button", { name: "Reset to the core web" }).click()
+      await test.step("Undo your changes to web… brings the shipped one back", async () => {
+        const its = page$(page)
+        await its.getByRole("button", { name: "More actions" }).click()
+        await page.getByRole("menuitem", { name: "Undo your changes…" }).click()
+        await its.getByRole("button", { name: "Move my copy to the Trash" }).click()
         await expect.poll(() => fs.existsSync(copy), { timeout: 30_000 }).toBe(false)
         const shipped = await newPanelEntry(page, SHIPPED_LABEL)
         await expect(shipped.entry).toBeVisible({ timeout: 30_000 })

@@ -12,12 +12,13 @@ use mozaic_terminal::Close;
 use mozaic_wit_json::{Request, U64};
 use mozaic_workspace::{
     AllPanels, CloseWorkspace, CloseWorkspaceReply, ListPanels, ListPanelsReply, ListedPanel,
-    OpenTemplate, OpenTemplateReply, Template, TemplatePanel, Workspaces,
+    OpenTemplate, OpenTemplateReply, OpenWorkspace, OpenWorkspaceReply, Template, TemplatePanel,
+    Workspaces,
 };
 use serde::Deserialize;
 
 use crate::mozaic_devtools::{
-    ChangedFile, ChangesSeen, CopyReset, CopyRetired, Customized, ExtensionBuilding,
+    ChangeCopy, ChangedFile, ChangesSeen, CopyReset, CopyRetired, Customized, ExtensionBuilding,
     ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild, Fix, Merge, OfferUpstream,
     Offered, Problem, PullRequest, PullRequestSeen, PullRequestState, Reset, RunTests, Settings,
     ShippedSeen, TestRun, YourExtension, Yours,
@@ -29,7 +30,6 @@ const WORKSPACES: &str = mozaic_workspace::PACKAGE;
 const TERMINAL: &str = mozaic_terminal::PACKAGE;
 const FILE: &str = mozaic_file::PACKAGE;
 const APP: &str = "mozaic:app";
-const EXTENSIONS: &str = "mozaic:catalog/extensions";
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const PATCH: &str = "patch";
 const CHECK_EVERY_MS: u32 = 10 * 60 * 1000;
@@ -682,6 +682,40 @@ async fn merged(tools: &Tools, name: &str) -> Result<String, String> {
     ))
 }
 
+pub async fn change(tools: Tools, name: String, id: String) {
+    answer::<ChangeCopy>(&id, changed(&tools, &name).await);
+}
+
+async fn changed(tools: &Tools, name: &str) -> Result<String, String> {
+    let folder = tools.folder(name);
+    yours_at(&folder)?.ok_or_else(|| format!("{name} isn't one of your extensions"))?;
+    let named = workspace_name(name);
+    let workspaces = mozaic_reactor::query(WORKSPACES, &Workspaces {})?;
+    match workspaces
+        .into_iter()
+        .find(|workspace| workspace.name == named)
+    {
+        Some(workspace) => {
+            let opening = OpenWorkspace {
+                workspace: workspace.workspace,
+            };
+            match mozaic_reactor::request(WORKSPACES, &opening).await? {
+                OpenWorkspaceReply::Ok { .. } => {}
+                OpenWorkspaceReply::Err { value } => return Err(value),
+            }
+        }
+        None => {
+            let template = workspace(name, &folder);
+            if let OpenTemplateReply::Err { value } =
+                mozaic_reactor::request(WORKSPACES, &OpenTemplate { template }).await?
+            {
+                return Err(value);
+            }
+        }
+    }
+    Ok(format!("Opened {named}, where your agent changes {name}"))
+}
+
 pub async fn fix(tools: Tools, name: String, id: String) {
     answer::<Fix>(&id, fixed(&tools, &name).await);
 }
@@ -733,18 +767,11 @@ fn workspace(name: &str, folder: &str) -> Template {
         cwd: Some(folder.to_owned()),
         ..panel("terminal", TERMINAL)
     };
-    let extensions = TemplatePanel {
-        path: Some(EXTENSIONS.to_owned()),
-        ..panel("extensions", APP)
-    };
     Template {
         name: workspace_name(name),
         glyph: None,
         color: None,
-        panels: [Some(terminal), guided, Some(extensions)]
-            .into_iter()
-            .flatten()
-            .collect(),
+        panels: [Some(terminal), guided].into_iter().flatten().collect(),
         groups: Vec::new(),
         places: Vec::new(),
         collapsed: Vec::new(),
@@ -872,7 +899,7 @@ mod tests {
     }
 
     #[test]
-    fn an_extensions_workspace_has_a_terminal_in_its_folder_its_guide_and_extensions() {
+    fn an_extensions_workspace_has_a_terminal_in_its_folder_and_its_guide_only() {
         let folder = std::env::temp_dir().join("mozaic-guided-git");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("AGENTS.md"), "# git").unwrap();
@@ -881,16 +908,13 @@ mod tests {
         assert_eq!(template.name, "Extension: git");
         assert_eq!(template.panels[0].cwd.as_deref(), Some(folder));
         assert_eq!(template.panels[1].path, Some(format!("{folder}/AGENTS.md")));
-        assert_eq!(
-            template.panels[2].path.as_deref(),
-            Some("mozaic:catalog/extensions")
-        );
+        assert_eq!(template.panels.len(), 2);
         let unguided = workspace("git", "/checkout/extensions/git");
         let kinds: Vec<&str> = unguided
             .panels
             .iter()
             .map(|panel| panel.id.as_str())
             .collect();
-        assert_eq!(kinds, ["terminal", "extensions"]);
+        assert_eq!(kinds, ["terminal"]);
     }
 }

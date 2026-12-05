@@ -388,7 +388,7 @@ mod tests {
         assert_eq!(blocks[1]["label"], "Claude is changing git");
         assert_eq!(
             blocks[1]["detail"],
-            "In the Extension: git workspace. Try it as it rebuilds, then click Offer upstream on its page in Extensions: the pull request fixes #42."
+            "In the Extension: git workspace. Try it as it rebuilds, then click Offer it back… on its page in Extensions: the pull request fixes #42."
         );
         assert_eq!(blocks[1]["panel"], "terminal:1");
     }
@@ -439,7 +439,7 @@ mod tests {
         assert_eq!(row["label"], "Claude is changing git");
         assert_eq!(
             row["detail"],
-            "In mozaic in the Worktree workspace, working in your copy's folder. Try it as it rebuilds, then click Offer upstream on its page in Extensions: the pull request fixes #42."
+            "In mozaic in the Worktree workspace, working in your copy's folder. Try it as it rebuilds, then click Offer it back… on its page in Extensions: the pull request fixes #42."
         );
         assert_eq!(row["panel"], "terminal:3");
     }

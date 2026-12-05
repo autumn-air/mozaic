@@ -27,12 +27,12 @@ Extensions in the window, or `mozaic ext list`, shows what each installed extens
 
 | To | Do this |
 |---|---|
-| See what an extension does | Open **Extensions** and pick it |
-| Change a built-in | **Customize…** on its page |
+| See what an extension does | Open **Extensions** in the right sidebar and pick it; **For extension authors ›** has what others can build on |
+| Change a built-in | **Customize…** on its page, then **Change it with your agent…** |
 | Make a new one | **New extension** under the list |
 | Use someone else's | **Add from a git URL…** under the list |
-| Undo your change | **Reset** on its page's Changes tab |
-| Send your change back | **Offer upstream** on its page |
+| Undo your change | **Undo your changes…** under ⋯ on its page |
+| Send your change back | **Offer it back…** on its page |
 
 Every flow and its command line equivalent: [reference](reference.md#the-three-flows).
 

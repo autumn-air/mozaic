@@ -1,5 +1,6 @@
 not-tools = [
   "add-extension",
+  "change-copy",
   "change-with-claude",
   "customize",
   "deploy",
@@ -119,7 +120,7 @@ how = "Right-click selected text, a command or one of Claude's replies in a term
 id = "change-with-claude"
 date = "2026-11-23"
 title = "Have Claude change it"
-how = "In Send feedback, write what you'd like an extension to do and click Change it with Claude: Mozaic sends it as an issue, makes your own copy of the extension with Customize… when you have none, and Claude starts on it in the copy's workspace. When Claude is already running in a terminal, pick that terminal from Claude in, beside About at the card's top, and that Claude makes the change in your copy instead. Try the change as it rebuilds, then pick it in Extensions and click Offer upstream: the pull request says it fixes your issue. Working on Mozaic itself? Set Core changes to checkout in devtools' Settings, and Claude changes a core extension in Mozaic's checkout, on a branch, instead of in a copy."
+how = "In Send feedback, write what you'd like an extension to do and click Change it with Claude: Mozaic sends it as an issue, makes your own copy of the extension with Customize… when you have none, and Claude starts on it in the copy's workspace. When Claude is already running in a terminal, pick that terminal from Claude in, beside About at the card's top, and that Claude makes the change in your copy instead. Try the change as it rebuilds, then pick it in Extensions and click Offer it back…: the pull request says it fixes your issue. Working on Mozaic itself? Set Core changes to checkout in devtools' Settings, and Claude changes a core extension in Mozaic's checkout, on a branch, instead of in a copy."
 
 [[feature]]
 id = "problems-in-files"
@@ -139,7 +140,7 @@ app = "mozaic:catalog/extensions"
 id = "offer-upstream"
 date = "2026-11-16"
 title = "Offer your change upstream"
-how = "After you change an extension with Customize…, commit with a message that says what changed, then pick it in Extensions and click Offer upstream: Mozaic opens a pull request on autumn-air/mozaic with your changes, and its page links to it under ⋯."
+how = "After you change an extension with Customize…, commit with a message that says what changed, then pick it in Extensions and click Offer it back…: Mozaic opens a pull request on autumn-air/mozaic with your changes, and its page links to it under ⋯."
 app = "mozaic:catalog/extensions"
 
 [[feature]]

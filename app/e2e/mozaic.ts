@@ -321,7 +321,7 @@ export const openPalette = async (page: Page) => {
   return page.getByPlaceholder(/^Type a command/)
 }
 
-export const EXTENSIONS = "app:mozaic:catalog/extensions"
+export const extensionsSidebar = (page: Page) => page.getByRole("complementary", { name: "Right sidebar" })
 
 export const extensionRow = (extensions: Locator, name: string) =>
   extensions.locator(".split-list").getByRole("button", { name: `More about ${name}` })
