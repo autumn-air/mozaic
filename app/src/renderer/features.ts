@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "drag-panel-to-dock",
+    id: "drag-panel-to-dock",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Drag a panel's title into a sidebar",
+    how: "Drag a canvas panel by its title over the left or right sidebar or rail and let go: it docks there, before the rail button you let go over. Over the top rail it just moves.",
+  },
+  {
     key: "hide-whats-new",
     id: "hide-whats-new",
     date: "2026-12-05",

@@ -56,3 +56,28 @@ test("Dock: a panel's tab dragged onto a rail lives in that sidebar until it's p
     removed(you)
   }
 })
+
+test("Dock: a panel's title dragged onto a rail lives in that sidebar until it's put back", async () => {
+  const you = profile("dock-title")
+  try {
+    await inWindow(you, async (page) => {
+      const input = page.getByRole("textbox", { name: "Terminal input" })
+      const terminal = page.locator("section[data-panel]").filter({ has: input })
+      await expect(terminal).toBeVisible({ timeout: 60_000 })
+      await page.getByRole("button", { name: "Fit all panels" }).click()
+      const name = (await terminal.getAttribute("aria-label")) ?? ""
+
+      await dragged(page, terminal.locator("header .grow"), page.locator('nav[data-zone="left"]'))
+      const left = page.getByRole("complementary", { name: "Left sidebar" })
+      await expect(terminal).toHaveCount(0)
+      await expect(left.getByRole("textbox", { name: "Terminal input" })).toBeVisible()
+      await expect(page.getByRole("button", { name, exact: true })).toBeVisible()
+
+      await left.getByRole("button", { name: `Put ${name} back on the canvas` }).click()
+      await expect(terminal).toBeVisible()
+      await expect(left.getByRole("textbox", { name: "Terminal input" })).toHaveCount(0)
+    })
+  } finally {
+    removed(you)
+  }
+})

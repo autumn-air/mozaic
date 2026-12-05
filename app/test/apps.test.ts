@@ -18,8 +18,10 @@ import {
   PALETTE,
   panelOfDock,
   railsOf,
+  releasedOver,
   storedApps,
   takenOver,
+  WORKSPACE_ZONE,
 } from "../src/renderer/apps.ts"
 import { FINISHED_WHILE_AWAY, WORKSPACES } from "../src/renderer/hosts.ts"
 
@@ -201,5 +203,20 @@ describe("a panel docked or put back by someone other than the window", () => {
     expect(leftTheDock(before, [terminal], [forms], new Set())).toEqual([])
     expect(leftTheDock(before, [terminal], [sales], new Set(["panel:w"]))).toEqual([])
     expect(leftTheDock(before, before, [sales], new Set())).toEqual([])
+  })
+})
+
+describe("releasing a panel dragged by its title", () => {
+  it("docks into the sidebar or rail it is over, before the item under the pointer", () => {
+    expect(releasedOver({ zone: "right", before: "dock:panel:w" })).toEqual({
+      docks: { side: "right", before: "dock:panel:w" },
+    })
+    expect(releasedOver({ zone: "left", before: null })).toEqual({ docks: { side: "left", before: null } })
+  })
+
+  it("stays on the canvas anywhere else, including the top rail", () => {
+    expect(releasedOver({ zone: "top", before: null })).toEqual({ docks: undefined })
+    expect(releasedOver({ zone: WORKSPACE_ZONE, before: null })).toEqual({ docks: undefined })
+    expect(releasedOver(null)).toEqual({ docks: undefined })
   })
 })

@@ -435,3 +435,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D390 | A panel's menu has Dock in | A panel's two Dock in the left/right sidebar entries become one Dock in submenu. Window only. |
 | D391 | How they fit together, from the list | How they fit together › under the Extensions list opens the map of which extensions use which as its own page, so the narrow sidebar has it too. Only catalog changed. |
 | D392 | Send my picks without the line above it | A sketch's Send my picks no longer has a line above it saying what it does; the button's name says so. Sketch only. |
+| D393 | Drag a panel's title into a sidebar | Letting go of a canvas panel dragged by its title over the left or right sidebar or rail docks it there, before the rail button under the pointer; the side is outlined while you drag. Window only. |

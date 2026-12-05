@@ -16,15 +16,16 @@ import {
   type Side,
   takenOver,
 } from "./apps.ts"
-import { railAtom } from "./atoms.ts"
+import { dockHoverAtom, railAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { CANVAS } from "./kinds.ts"
 
 type RailProps = { side: Side; label: string; children?: ReactNode } & Omit<ComponentProps<"nav">, "className">
 
 export function Rail({ side, label, children, ...rest }: RailProps) {
+  const hovered = useAtomValue(dockHoverAtom) === side
   return (
-    <nav className={`rail ${side}`} aria-label={label} {...rest}>
+    <nav className={`rail ${side}`} aria-label={label} data-docking={hovered ? "" : undefined} {...rest}>
       {children}
     </nav>
   )

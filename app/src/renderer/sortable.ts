@@ -27,7 +27,7 @@ type Held = { readonly key: string; readonly element: HTMLElement; readonly x: n
 
 const STILL = 4
 
-const overAt = (x: number, y: number, key: string): Over | null => {
+export const overAt = (x: number, y: number, key: string): Over | null => {
   const zone = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-zone]")
   const id = zone?.dataset.zone
   if (!zone || !id) return null

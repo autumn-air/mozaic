@@ -422,6 +422,8 @@ export type Docking = {
 
 export const dockingAtom = Atom.make<Docking | null>(null).pipe(Atom.keepAlive)
 
+export const dockHoverAtom = Atom.make<DockingSide | null>(null).pipe(Atom.keepAlive)
+
 export const undockedAtom = Atom.make<DockedPanel | null>(null).pipe(Atom.keepAlive)
 
 export type EditorText = { readonly text: string; readonly base: string }

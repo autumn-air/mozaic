@@ -12,8 +12,10 @@ import {
 import { createPortal } from "react-dom"
 import type { Group, Workspace } from "../generated/mozaic_workspace.ts"
 import { confirmed, savesFirst } from "./alerts.ts"
+import { dockKey, type Release, releasedOver } from "./apps.ts"
 import {
   aboutAtom,
+  dockHoverAtom,
   dockingAtom,
   focusedPanelAtom,
   givenNamesAtom,
@@ -94,6 +96,7 @@ import { Edited, panelTitle, panelType } from "./panelTypes.tsx"
 import { itemsIn } from "./places.ts"
 import { elsewhere } from "./pool.ts"
 import { savedPanel } from "./saving.ts"
+import { overAt } from "./sortable.ts"
 import { useHere } from "./useHere.ts"
 
 const SETTLE_MS = 300
@@ -107,19 +110,37 @@ type Menu =
   | { readonly kind: "panel"; readonly at: Point; readonly panel: string; readonly group: Group | undefined }
 type Pressed = { readonly pointerId: number; readonly clientX: number; readonly clientY: number }
 
-const drag = (target: HTMLElement, pressed: Pressed, move: (by: Point) => void, done: (by: Point) => void) => {
+const drag = (
+  target: HTMLElement,
+  pressed: Pressed,
+  move: (by: Point, at: Point) => void,
+  done: (by: Point, at: Point) => void,
+  cancelled: () => void = () => {},
+) => {
   const start = { x: pressed.clientX, y: pressed.clientY }
   const by = (moving: globalThis.PointerEvent) => ({ x: moving.clientX - start.x, y: moving.clientY - start.y })
-  const onMove = (moving: globalThis.PointerEvent) => move(by(moving))
-  const onUp = (released: globalThis.PointerEvent) => {
+  const at = (moving: globalThis.PointerEvent) => ({ x: moving.clientX, y: moving.clientY })
+  const onMove = (moving: globalThis.PointerEvent) => move(by(moving), at(moving))
+  const stop = () => {
     target.removeEventListener("pointermove", onMove)
     target.removeEventListener("pointerup", onUp)
-    done(by(released))
+    target.removeEventListener("pointercancel", onCancel)
+  }
+  const onUp = (released: globalThis.PointerEvent) => {
+    stop()
+    done(by(released), at(released))
+  }
+  const onCancel = () => {
+    stop()
+    cancelled()
   }
   target.setPointerCapture(pressed.pointerId)
   target.addEventListener("pointermove", onMove)
   target.addEventListener("pointerup", onUp)
+  target.addEventListener("pointercancel", onCancel)
 }
+
+const dockingAt = (at: Point, panel: string) => releasedOver(overAt(at.x, at.y, dockKey(panel))).docks
 
 const still = (by: Point) => by.x === 0 && by.y === 0
 
@@ -553,6 +574,14 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
               onFocus={() => setFocused(panel)}
               onPlacing={(next) => setOverrides((current) => new Map(current).set(panel, next))}
               onPlaced={(next) => place(laying, id, panel, next).catch(failed)}
+              onDocked={({ side, before }) => {
+                setOverrides((current) => {
+                  const kept = new Map(current)
+                  kept.delete(panel)
+                  return kept
+                })
+                setDocking({ panel, kind: kinds.get(panel) ?? "", side, before })
+              }}
               ending={!elsewhere(workspaces, id, panel)}
               onOpenTab={() => onOpenTab(panel)}
               onMenu={(at) => {
@@ -708,6 +737,7 @@ type PanelProps = {
   onFocus: () => void
   onPlacing: (rect: Rect) => void
   onPlaced: (rect: Rect) => void
+  onDocked: (docks: NonNullable<Release["docks"]>) => void
   ending: boolean
   onClose: (end: (() => void) | undefined) => void
   onOpenTab: () => void
@@ -728,6 +758,7 @@ function Panel({
   onFocus,
   onPlacing,
   onPlaced,
+  onDocked,
   ending,
   onClose,
   onOpenTab,
@@ -775,17 +806,31 @@ function Panel({
     }
   }, [])
 
-  const reshape = (event: PointerEvent<HTMLElement>, change: (rect: Rect, by: Point, zoom: number) => Rect) => {
+  const setHover = useAtomSet(dockHoverAtom)
+
+  const reshape = (
+    event: PointerEvent<HTMLElement>,
+    change: (rect: Rect, by: Point, zoom: number) => Rect,
+    docking = false,
+  ) => {
     if (event.button !== 0 || !frame.current || !grabbed(event.target, event.currentTarget)) return
     const from = rect
     drag(
       frame.current,
       event,
-      (by) => onPlacing(change(from, by, zoom)),
-      (by) => {
-        onFocus()
-        if (!still(by)) onPlaced(change(from, by, zoom))
+      (by, at) => {
+        onPlacing(change(from, by, zoom))
+        if (docking) setHover(dockingAt(at, stream)?.side ?? null)
       },
+      (by, at) => {
+        onFocus()
+        setHover(null)
+        if (still(by)) return
+        const docks = docking ? dockingAt(at, stream) : undefined
+        if (docks) onDocked(docks)
+        else onPlaced(change(from, by, zoom))
+      },
+      () => setHover(null),
     )
   }
 
@@ -797,7 +842,7 @@ function Panel({
       data-panel={stream}
       style={{ left: rect.x, top: rect.y, width: rect.w, height: collapsed ? TITLE_H : rect.h, zIndex: layer }}
     >
-      <header onPointerDown={(event) => reshape(event, moved)}>
+      <header onPointerDown={(event) => reshape(event, moved, true)}>
         <span className="grow">
           {renaming ? (
             <NameField
@@ -852,7 +897,7 @@ function Panel({
         <>
           <div className="tp-body">
             <type.Body connection={connection} panel={stream} kind={kind} focused={focused} />
-            {!focused && <div className="tp-shield" onPointerDown={(event) => reshape(event, moved)} />}
+            {!focused && <div className="tp-shield" onPointerDown={(event) => reshape(event, moved, true)} />}
           </div>
           <button
             type="button"

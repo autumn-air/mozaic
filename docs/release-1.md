@@ -497,6 +497,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-05, slice 8: **A panel's menu has Dock in** (D390). A panel's ⋮ menu offers Dock in ▸ Left sidebar or Right sidebar instead of two separate entries. Tests: the submenu's entries and what they dock (unit).
 - ✅ 2026-12-05, slice 8: **How they fit together, from the list** (D391). Click How they fit together › under the list in Extensions to see which extensions use which, even in the narrow sidebar; ‹ All extensions goes back. Tests: the link under the list and the map's own page (unit); the e2e See flow opens it.
 - ✅ 2026-12-05, slice 8: **Send my picks without the line above it** (D392). A sketch your agent drew ends with Send my picks alone, without the sentence explaining it. Tests: the button is the only thing added at the end (unit).
+- ✅ 2026-12-05, slice 8: **Drag a panel's title into a sidebar** (D393). Drag a panel by its title over the left or right sidebar or rail and let go to dock it there; the side is outlined while you drag. Tests: what a release over each zone does (unit); the e2e dock flow drags a title onto the left rail and puts the panel back.
 
 ## Done when
 

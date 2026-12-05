@@ -22,6 +22,7 @@ import {
   badgesAtom,
   chosenAtom,
   dockedPanelsAtom,
+  dockHoverAtom,
   layoutAtom,
   listed,
   type OfferedAction,
@@ -264,6 +265,7 @@ export function Sidebar({ connection, side, apps }: SidebarProps) {
   const catalog = useCatalog()
   const stored = useStoredApps()
   const wanted = useAtomValue(appWantedAtom)
+  const hovered = useAtomValue(dockHoverAtom) === side
   const setWanted = useAtomSet(appWantedAtom)
   const holder = useRef<HTMLElement>(null)
   const [problem, setProblem] = useState<string>()
@@ -293,7 +295,7 @@ export function Sidebar({ connection, side, apps }: SidebarProps) {
   }
 
   return (
-    <div className={`sidebar-frame ${side}`}>
+    <div className={`sidebar-frame ${side}`} data-docking={hovered ? "" : undefined}>
       <aside
         ref={holder}
         className={`sidebar ${side}`}
