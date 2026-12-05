@@ -4421,11 +4421,13 @@ button.progress-step {
 }
 
 .rail-toggle:has(.rail-status.warn) {
-  color: var(--warn-text);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: color-mix(in srgb, var(--warn) 40%, var(--fg));
 }
 
-[data-appearance="dark"] .rail-toggle:has(.rail-status.warn) {
-  color: color-mix(in srgb, var(--warn) 85%, var(--fg));
+.rail-toggle:has(.rail-status.warn):hover {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
 }
 
 .rail-toggle:has(.rail-status.ok) {

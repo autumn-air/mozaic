@@ -86,9 +86,17 @@ describe("the shipped themes' text colors", () => {
       readable(theme, "muted line numbers", parse(at(theme, "muted")), [parse(at(theme, "terminal-background"))])
     })
 
-    it(`keep the update chip amber and readable in ${theme.id}`, () => {
-      if (!theme.dark) return
-      readable(theme, "update chip", mix(at(theme, "warn"), 85, fg), [bg, surface, sunken, group])
+    it(`keep the update pill readable on its tint, at rest and hovered, in ${theme.id}`, () => {
+      const warn = at(theme, "warn")
+      const pill = mix(warn, 40, fg)
+      for (const ground of [bg, surface, sunken, group]) {
+        for (const tint of [14, 18]) {
+          const tinted = mix(warn, tint, hex(ground))
+          expect(contrast(pill, tinted), `${theme.id} update pill ${tint}% on ${hex(ground)}`).toBeGreaterThanOrEqual(
+            4.5,
+          )
+        }
+      }
     })
 
     it(`keep badge and @ sign text readable on their tints in ${theme.id}`, () => {

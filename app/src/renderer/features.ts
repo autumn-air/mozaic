@@ -29,6 +29,14 @@ export const FEATURES: readonly Feature[] = [
     ask: "draw how a right-click reaches an extension as a sketch",
   },
   {
+    key: "update-pill",
+    id: "update-pill",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Update waiting in a pill",
+    how: "When an update waits, the title bar says Update waiting in an amber-tinted pill, readable in every theme.",
+  },
+  {
     key: "title-bar-words",
     id: "title-bar-words",
     date: "2026-12-05",
