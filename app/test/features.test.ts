@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { byDate, type Feature, offeredFeatures, unnoticed, unseen, welcomeApp } from "../src/renderer/features.ts"
+import { byWhen, type Feature, offeredFeatures, unnoticed, unseen, welcomeApp } from "../src/renderer/features.ts"
 
 const feature = (id: string, date: string): Feature => ({ key: id, id, date, area: "Mozaic", title: id, how: "" })
 
-const offered = (pkg: string, table: Record<string, string | null>) => ({ pkg, table: JSON.stringify(table) })
+const offered = (pkg: string, table: Record<string, string | boolean | null>) => ({ pkg, table: JSON.stringify(table) })
 
 const section = (pkg: string, id: string) => ({
   pkg,
@@ -20,12 +20,8 @@ const section = (pkg: string, id: string) => ({
 })
 
 describe("what's new", () => {
-  it("lists days newest first and counts what you haven't seen", () => {
+  it("counts what you haven't seen", () => {
     const features = [feature("old", "2026-11-09"), feature("new", "2026-11-12"), feature("newer", "2026-11-12")]
-    expect(byDate(features).map(({ date, features }) => [date, features.map(({ id }) => id)])).toEqual([
-      ["2026-11-12", ["new", "newer"]],
-      ["2026-11-09", ["old"]],
-    ])
     expect(unseen(features, new Set(["new"])).map(({ id }) => id)).toEqual(["old", "newer"])
   })
 
@@ -93,5 +89,40 @@ describe("what's new", () => {
     )
     if (!moved) throw new Error("the feature decodes")
     expect(unseen([moved], new Set(["git-chip"]))).toEqual([])
+  })
+
+  it("groups what you can try into today, this week, and earlier, newest first, with developer entries apart", () => {
+    const features = [
+      feature("old", "2026-11-20"),
+      feature("week", "2026-11-30"),
+      feature("edge", "2026-11-28"),
+      feature("today", "2026-12-05"),
+      feature("yesterday", "2026-12-04"),
+      { ...feature("deploys", "2026-12-05"), developer: true },
+      { ...feature("tool", "2026-11-01"), developer: true },
+    ]
+    const ids = (list: readonly Feature[]) => list.map(({ id }) => id)
+    const when = byWhen(features, "2026-12-05")
+    expect(ids(when.today)).toEqual(["today"])
+    expect(ids(when.week)).toEqual(["yesterday", "week"])
+    expect(ids(when.earlier)).toEqual(["edge", "old"])
+    expect(ids(when.developers)).toEqual(["deploys", "tool"])
+  })
+
+  it("takes an ask-your-agent prompt and a developer mark from a [[feature]] table", () => {
+    const [made] = offeredFeatures(
+      [
+        offered("mozaic:agent", {
+          id: "claudes",
+          date: "2026-12-04",
+          title: "Claudes",
+          how: "Run it",
+          developer: true,
+          ask: "run mozaic claudes",
+        }),
+      ],
+      [],
+    )
+    expect(made?.ask).toBe("run mozaic claudes")
   })
 })

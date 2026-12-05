@@ -36,7 +36,7 @@ app = "inbox"
 id = "attention"
 date = "2026-11-12"
 title = "The Inbox holds what needs you"
-how = "Run false after a long sleep in a terminal and switch away: the bell on the top rail and the workspace row count the failure. A command or Claude turn that finishes well goes nowhere, so the Inbox only ever holds what needs you."
+how = "A failed command after a long sleep counts on the bell; what finishes well goes nowhere, so the Inbox holds only what needs you."
 app = "inbox"
 
 [[preset]]

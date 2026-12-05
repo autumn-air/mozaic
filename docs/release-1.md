@@ -477,6 +477,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-05, slice 8: **Naming the agent** (D369). Where no agent has said its name, a command's menu says Ask your agent:, Send feedback's second button reads Change it with your agent, and the empty Sketches list says Ask your agent to draw one. Tests: the feedback card's buttons.
 - ✅ 2026-12-05, slice 8: **What Send feedback sends** (D370). Send feedback's card says under its buttons that the issue is public with Mozaic's and macOS's versions and your extensions' names, and What's sent opens to the exact lines; `mozaic feedback --dry-run` prints them. Tests: the card's line and fold once the lines are known and not before, and the dry run's flag and lines.
 - ✅ 2026-12-05, slice 8: **Send my picks survives a restart** (D371). A sketch shown from your own sketches folder keeps its Send my picks button after Mozaic restarts. Tests: the panel answers who made it (fold).
+- ✅ 2026-12-05, slice 8: **A friendlier What's new** (D372). What's new groups its entries under Today, This week, and Earlier, each a title and one line with Show me, or Ask your agent, which puts the entry's prompt after the `@` in your terminal for you to send; entries about deploys, restarts, and building Mozaic sit under a closed For Mozaic developers. Every entry's text was cut to one line, and a `[[feature]]` takes `developer` and `ask`. Tests: the groups by day with the week's edge and developer entries apart, and a feature table's `ask` and `developer` read.
 
 ## Done when
 

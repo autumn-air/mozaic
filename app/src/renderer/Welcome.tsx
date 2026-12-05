@@ -1,37 +1,12 @@
-import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { useContext } from "react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { appKey } from "./apps.ts"
-import {
-  appWantedAtom,
-  type ComposerState,
-  composerAtom,
-  featuresAtom,
-  inputModesAtom,
-  listed,
-  offeredSectionsAtom,
-  openedAtom,
-  revealAtom,
-  scratchAtom,
-  workspacesAtom,
-} from "./atoms.ts"
+import { appWantedAtom, featuresAtom, offeredSectionsAtom, scratchAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { welcomeApp } from "./features.ts"
-import { focusFront } from "./focus.ts"
-import { useHeld } from "./held.ts"
 import { CATALOG_SHOW } from "./hosts.ts"
-import { TERMINAL } from "./kinds.ts"
+import { useAskAgent, useInTerminal } from "./inTerminal.ts"
 import { requested } from "./requests.ts"
 import { EXTENSIONS_PAGES, GROUPS, type Showing, stepsIn } from "./welcome.ts"
-
-const CLAUDE = "@"
-
-const useTerminal = () => {
-  const workspaces = listed(useHeld(useAtomValue(workspacesAtom)))
-  const opened = useHeld(useAtomValue(openedAtom))
-  const current = opened && "value" in opened ? opened.value : null
-  const workspace = workspaces.find(({ workspace }) => workspace === current)
-  return workspace?.panels.find(({ kind }) => kind === TERMINAL)?.panel
-}
 
 const useExtensions = () => {
   const app = welcomeApp(useAtomValue(featuresAtom))
@@ -40,19 +15,11 @@ const useExtensions = () => {
 }
 
 const useShowMe = (connection: Connection) => {
-  const registry = useContext(RegistryContext)
-  const terminal = useTerminal()
+  const inTerminal = useInTerminal()
+  const askAgent = useAskAgent()
+  const picking = useAtomSet(scratchAtom)
   const extensions = useExtensions()
   const want = useAtomSet(appWantedAtom)
-  const claude = useAtomValue(inputModesAtom).some(({ value }) => value.prefix === CLAUDE)
-  const inTerminal = (composer: ComposerState) =>
-    terminal === undefined
-      ? undefined
-      : () => {
-          registry.set(composerAtom(terminal), composer)
-          registry.set(revealAtom, { panel: terminal, tab: false })
-          setTimeout(focusFront, 50)
-        }
   const onPage = (page: string) =>
     extensions &&
     (() => {
@@ -61,8 +28,8 @@ const useShowMe = (connection: Connection) => {
     })
   const shows: { readonly [show in Showing]: (() => void) | undefined } = {
     terminal: inTerminal({ mode: "shell" }),
-    claude: claude ? inTerminal({ mode: "field", prefix: CLAUDE }) : undefined,
-    palette: () => registry.set(scratchAtom, { stage: "picking" }),
+    claude: askAgent(),
+    palette: () => picking({ stage: "picking" }),
     extension: onPage(EXTENSIONS_PAGES.extension),
     customize: onPage(EXTENSIONS_PAGES.customize),
     new: onPage(EXTENSIONS_PAGES.new),

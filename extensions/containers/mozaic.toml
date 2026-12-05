@@ -31,7 +31,7 @@ show-chip = true
 id = "docker-projects"
 date = "2026-11-13"
 title = "Run a project in Docker"
-how = "Click This Mac under a terminal's input and pick Docker: the project gets its own container with its folder at the same path, and every terminal you open there joins it. Rebuild container starts it fresh. Settings → Terminal → Containers sets the image and ports."
+how = "Click This Mac under a terminal's input and pick Docker: the project gets its own container that every terminal there joins."
 
 [[settings-tab]]
 title = "Terminal"

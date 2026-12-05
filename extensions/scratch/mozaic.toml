@@ -67,7 +67,7 @@ example = "GET http://localhost:3000/api/health"
 id = "http-scratch"
 date = "2026-11-13"
 title = "HTTP / JSON scratch"
-how = "Press ⌘P, pick HTTP / JSON, and type GET :3000/api/health (or POST with JSON after the URL): the status and the JSON, indented and colored, show in the scratch. You can also run mozaic http in any terminal."
+how = "Press ⌘P, pick HTTP / JSON, and type GET :3000/api/health: the status and its indented, colored JSON show in the scratch."
 
 [[settings-tab]]
 title = "Terminal"

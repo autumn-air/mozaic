@@ -1354,6 +1354,10 @@ interface feature {
     settings: option<string>,
     /// Its `app` is where the Welcome guide's last step, Everything here is an extension, opens.
     welcome: option<bool>,
+    /// It is for people working on Mozaic itself, such as how a deploy lands, so What's new puts it under For Mozaic developers, closed.
+    developer: option<bool>,
+    /// What Ask your agent puts in the terminal in front for you to send, after the `@`, such as `draw how a right-click reaches an extension as a sketch`.
+    ask: option<string>,
   }
 }
 

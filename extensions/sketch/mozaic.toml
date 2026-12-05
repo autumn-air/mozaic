@@ -77,22 +77,25 @@ pick = "file"
 id = "sketches"
 date = "2026-12-02"
 title = "Claude draws sketches"
-how = "Ask Claude in a terminal to draw something as a sketch, such as how a right-click reaches an extension: a Sketch panel opens beside the terminal and draws again each time Claude saves the file, with a banner naming any problem in it. ⌘P → Open a sketch… opens any sketch file."
+how = "Ask Claude to draw something as a sketch: a panel opens beside the terminal and redraws each time Claude saves the file."
+ask = "draw how a right-click reaches an extension as a sketch"
 
 [[feature]]
 id = "sketch-state"
 date = "2026-12-02"
 title = "Sketches you can click"
-how = "A sketch's checklist keeps its ticks after a restart, and its tabs and dropdowns switch what it shows, each answering as you click. A sketch can name a terminal by its folder: a button such as Restart finance-ui runs in that terminal, and Ask Claude to… prompts the Claude there. Ask Claude to draw one."
+how = "A sketch's checklist keeps its ticks, its tabs and dropdowns switch what it shows, and its buttons can run in a terminal."
+ask = "draw a sketch with a checklist and tabs I can click"
 
 [[feature]]
 id = "sketch-bar"
 date = "2026-12-02"
 title = "Keep a sketch, and find it again"
-how = "A sketch Claude drew shows a bar naming the terminal it came from, which you can click to bring forward, and Live. Keep in a project moves it into that project's .mozaic/sketches. ⌘P → Recent sketches reopens one, and the Sketches app on the rail lists them, the project's, and yours, the ones you save in ~/.config/mozaic/sketches."
+how = "A sketch's bar names its terminal; Keep in a project saves it, and ⌘P → Recent sketches reopens one."
 
 [[feature]]
 id = "sketch-images"
 date = "2026-12-03"
 title = "Sketches can show pictures"
-how = "Ask Claude to put a render or a screenshot in a sketch: it appears as wide as the panel with its caption under it, and a click opens it full size. A sketch's pictures are PNG, JPEG, GIF, or SVG files of up to 5 MB, beside the sketch or inside its project."
+how = "A sketch can show a PNG, JPEG, GIF, or SVG picture up to 5 MB, as wide as the panel; click it for full size."
+ask = "draw a sketch that has a screenshot of this window in it"

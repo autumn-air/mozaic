@@ -25,4 +25,4 @@ order = 10
 id = "git-chip"
 date = "2026-11-12"
 title = "Branches on the prompt line"
-how = "cd into a git repo and switch off its default branch, or change a file: the prompt line above the input shows ⎇ and the branch, how far it is from upstream, and what changed. Click it to switch branches or make a new one; the terminal's menu always has the branch."
+how = "In a git repo off its default branch, the prompt line shows ⎇ and the branch; click it to switch branches or make one."

@@ -12,18 +12,30 @@ export type Feature = {
   readonly app?: string | null
   readonly settings?: string | null
   readonly welcome?: boolean | null
+  readonly developer?: boolean | null
+  readonly ask?: string | null
 }
 
 const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "friendlier-whats-new",
+    id: "friendlier-whats-new",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "A friendlier What's new",
+    how: "What's new now groups what you can try under Today, This week, and Earlier, one line each; Ask your agent puts the prompt in your terminal.",
+    ask: "draw how a right-click reaches an extension as a sketch",
+  },
+  {
     key: "sketch-notes",
     id: "sketch-notes",
     date: "2026-12-04",
     area: MOZAIC,
     title: "Notes on your picks, and Send my picks",
-    how: "In a sketch your agent drew, pick a tab, dropdown, or checklist option and choose Add a note… under it to say why or what you'd change. Send my picks at the bottom sends every pick and note back to your agent.",
+    how: "In a sketch your agent drew, choose Add a note… under a pick; Send my picks at the bottom sends every pick and note back.",
+    ask: "draw three layouts for my settings page as a sketch, then wait for my picks",
   },
   {
     key: "settings-nine-tabs",
@@ -31,7 +43,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "Settings in nine tabs",
-    how: "Settings now has Appearance, Workspaces and layout, Terminal, Your agent, Notifications, Files and sketches, Web pages, Advanced, and Shortcuts. Each presets row comes first on its tab with the settings it sets under Customize, Theme is one row, and where each app opens sits beside its rail button in Workspaces and layout.",
+    how: "Settings is now nine tabs, each with its presets row first and its settings under Customize.",
     settings: "theme",
   },
   {
@@ -40,7 +52,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "Make a sidebar wider",
-    how: "Drag the inner edge of either sidebar to make it wider or narrower, or double-click the edge to put it back. Each side remembers its width. Pages in a narrow sidebar now put each label above its value instead of squeezing both onto one line.",
+    how: "Drag a sidebar's inner edge to make it wider or narrower; double-click it to put it back.",
   },
   {
     key: "feedback-without-gh",
@@ -48,7 +60,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "Send feedback works without gh",
-    how: "If gh isn't installed or signed in, Send feedback now opens your issue in the browser already filled in, and says so: press Submit new issue there. mozaic doctor also checks that gh is signed in.",
+    how: "Without gh signed in, Send feedback opens your issue in the browser, filled in, for you to submit.",
   },
   {
     key: "feedback-says-whats-sent",
@@ -72,7 +84,8 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "Your agent can do what you can",
-    how: "Ask your agent to dock a panel in the left or right sidebar and put it back, or to open Welcome. Its calls to Mozaic's own tools now read in plain words, such as Terminal command output, from the moment they start.",
+    how: "Ask your agent to dock a panel in a sidebar and put it back, or to open Welcome; its Mozaic tool calls now read in plain words.",
+    ask: "dock my terminal in the left sidebar, then put it back",
   },
   {
     key: "first-run-welcome",
@@ -80,7 +93,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "A first launch you can start from",
-    how: "A new Mozaic shows your terminal and Welcome side by side, with the cursor ready in the terminal. Welcome now has Use it and Change it: see what an extension does, change one with your agent, and make your own, each with a Show me.",
+    how: "A new Mozaic shows your terminal and Welcome side by side: use it, change it, and make your own, each with a Show me.",
     app: "welcome",
   },
   {
@@ -89,7 +102,8 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "Daemon updates land by themselves",
-    how: "When a merge changes the daemon, it restarts once no Claude is mid-work, or when you click Deploy now in the Update chip. Terminals keep running, every Claude carries on, and the window says mozaicd restarting, then reconnects by itself instead of asking you to click Reconnect.",
+    how: "A merge that changes the daemon restarts it once no Claude is mid-work, or when you click Deploy now; terminals keep running.",
+    developer: true,
   },
   {
     key: "window-restarts-itself",
@@ -97,7 +111,8 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "The window restarts itself",
-    how: "After a new build that changes the window's main process, Mozaic closes and reopens once you pause for ten seconds, or at once while another app is in front. It opens where you left it, at the same size, on every launch.",
+    how: "After a build that changes the window's main process, Mozaic restarts once you pause for ten seconds, and opens where you left it.",
+    developer: true,
   },
   {
     key: "window-reloads-itself",
@@ -105,7 +120,8 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "The window reloads itself",
-    how: "After a new build of the window, Mozaic refreshes once you pause for ten seconds, or at once while another app is in front. Unsaved file edits, a Scratch note, and the field you were typing in come back as they were.",
+    how: "After a new build of the window, Mozaic refreshes once you pause for ten seconds, keeping your unsaved edits and what you were typing.",
+    developer: true,
   },
   {
     key: "kit-blocks",
@@ -113,7 +129,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "Bars, headings with folds, and empty states",
-    how: "Click your Claude usage on the top rail to see each limit as a bar. Open the Inbox with nothing waiting, or Files with no folders, for the new empty states, and open an extension's page, then See your changes, to fold its changes under a heading.",
+    how: "Click your Claude usage on the top rail to see each limit as a bar; empty Inbox and Files, and folds under headings, look new too.",
   },
   {
     key: "button-rows-segments",
@@ -121,7 +137,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "Choices as segments",
-    how: "Open Settings and look at Appearance or any setting with a few options: they sit side by side as segments instead of a dropdown, and buttons on a page share one row.",
+    how: "Settings options that have a few choices sit side by side as segments, and buttons on a page share one row.",
   },
   {
     key: "quiet-fills",
@@ -129,7 +145,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "A quieter look",
-    how: "Groups are soft fills instead of outlined boxes, headings are in sentence case, buttons are filled, and dim text is readable in every theme. Open Settings, Extensions, or the Inbox to see it; Latte's grey text and blue are darker.",
+    how: "Groups are soft fills instead of outlined boxes, buttons are filled, and dim text is readable in every theme.",
   },
   {
     key: "new-panel-menu",
@@ -137,7 +153,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "New panel in one place",
-    how: "Right-click the canvas and pick New panel: the last three kinds you made come first, then every kind A to Z. The New panel button beside Canvas and List, and ⇧⌘N, open the same list, in the List view too.",
+    how: "Right-click the canvas or press ⇧⌘N for New panel: your last three kinds first, then every kind A to Z.",
   },
   {
     key: "dock-panels",
@@ -145,7 +161,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-24",
     area: MOZAIC,
     title: "Dock a panel in a sidebar",
-    how: "Open a terminal as a tab and drag its tab onto the left or right rail, or pick Dock in the left sidebar from a panel's ⋮: it gets its own rail button and stays beside you in every workspace. Put back, or dragging its rail button onto the canvas, returns it to the workspace you're in.",
+    how: "Drag a terminal tab onto the left or right rail, or pick Dock in the left sidebar from its ⋮: it stays beside you in every workspace.",
   },
   {
     key: "mouse-back",
@@ -171,7 +187,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "One way to ask before closing",
-    how: "Close a panel while something runs in it, close a workspace, or reset a copy: Mozaic asks in one alert with buttons named for what they do, Cancel first for Return and Escape. Closing an edited file offers Save, Don't Save, or Cancel.",
+    how: "Closing a panel with something running, a workspace, or an edited file asks in one alert with buttons named for what they do.",
   },
   {
     key: "your-shortcuts",
@@ -179,7 +195,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "Shortcuts you choose",
-    how: "Settings → Shortcuts lists every menu command with its keys: click one and press new keys, with ⌘, ⌥, or ⌃ held, and the menu bar uses them at once. Reset goes back.",
+    how: "Settings → Shortcuts lists every menu command with its keys: click one and press new keys; Reset goes back.",
   },
   {
     key: "settings-tabs",
@@ -187,7 +203,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "Settings by what's in each tab",
-    how: "Settings' tabs say what they hold, like Appearance and layout or Notifications, with the theme picked from a menu. Notifications also shows when Terminal and Claude announce what finished.",
+    how: "Settings' tabs say what they hold, like Appearance and layout or Notifications, with the theme picked from a menu.",
   },
   {
     key: "panel-names",
@@ -211,7 +227,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "Mac shortcuts for workspaces, tabs, and panels",
-    how: "⌘N makes a workspace, ⌘T a terminal, and ⌘1 to ⌘9 open a workspace by its place in the list. ⌘⇧] and ⌘⇧[ go between tabs, ⌃Tab and ⌃⇧Tab between panels, ⌥⌘ and an arrow moves the panel you're in, and ⌥⌘⇧ and an arrow resizes it. The menu bar lists them all.",
+    how: "⌘N makes a workspace, ⌘T a terminal, ⌘1 to ⌘9 open a workspace, and ⌃Tab moves between panels; the menu bar lists them all.",
   },
   {
     key: "keyboard-throughout",
@@ -219,7 +235,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "Menus, trees, and dialogs from the keyboard",
-    how: "Every menu takes the arrow keys, Return, and Escape; the Files tree moves with the arrows, opening and closing folders with → and ←; dialogs and the Inbox start with the keyboard inside them and hand it back when they close; Escape in a sidebar goes back to the panel you were in.",
+    how: "Every menu, the Files tree, dialogs, and the Inbox work from the keyboard, and Escape in a sidebar goes back to your panel.",
   },
   {
     key: "scratch-button",
@@ -235,7 +251,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "An empty prompt says what @ and ? do",
-    how: "Click into a terminal whose prompt is empty: faint text after the cursor says @ asks Claude and ? searches your commands and prompts, when the line has room.",
+    how: "Click into a terminal with an empty prompt: faint text says @ asks Claude and ? searches your commands and prompts.",
   },
   {
     key: "numbered-names",
@@ -243,7 +259,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "Panels with one name are numbered",
-    how: "Open two terminals in one folder: they read home and home 2 in their headers, tabs, the list, and the palette, and the list tags each by its kind, like Terminal or File.",
+    how: "Two terminals in one folder read home and home 2 in headers, tabs, the list, and the palette.",
   },
   {
     key: "close-in-front",
@@ -251,7 +267,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "⌘W closes what's in front",
-    how: "Press ⌘W: it closes the open dialog or scratch, else the tab you're on, else the panel you're in, asking first when something's running or unsaved, with Save for a file. ⇧⌘W closes the window.",
+    how: "⌘W closes the open dialog or scratch, else your tab, else your panel, asking first when something's running or unsaved.",
   },
   {
     key: "unsaved-edits",
@@ -259,7 +275,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "Unsaved edits show",
-    how: "Edit a file: a dot beside its name says it isn't saved, ⌘S says Saved, and closing it asks to save. A note scratch you dismiss keeps its text for the next one.",
+    how: "A dot beside a file's name says it isn't saved, ⌘S says Saved, and closing it asks to save.",
   },
   {
     key: "find-bar",
@@ -267,7 +283,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-19",
     area: MOZAIC,
     title: "Find in a file or a terminal",
-    how: "In a file panel, reading or editing, or in a terminal's stream, press ⌘F and type: every match is marked, Return or ⌘G goes to the next (⇧ for the previous), Aa matches case, and Escape closes it. Select a word first to find that.",
+    how: "Press ⌘F in a file or a terminal's stream: matches are marked, Return or ⌘G goes to the next, and Escape closes it.",
   },
   {
     key: "extension-features",
@@ -275,7 +291,8 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-16",
     area: MOZAIC,
     title: "What's new comes from each extension, with Show me",
-    how: "Open What's new: each entry is tagged with the extension that added it, and Show me opens its app or its place in Settings. An extension lists its own as [[feature]] tables in its mozaic.toml; see extensions/git/mozaic.toml.",
+    how: "Each entry here names the extension that added it; an extension lists its own as [[feature]] tables in its mozaic.toml.",
+    developer: true,
   },
   {
     key: "ext-link",
@@ -283,7 +300,8 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-13",
     area: MOZAIC,
     title: "Your own extensions",
-    how: "Run target/debug/mozaic ext link <extension folder> from the Mozaic checkout: it builds the folder and Mozaic loads it within a few seconds. One with a built-in's package replaces the built-in. mozaic ext unlink <name> takes it back out.",
+    how: "Run mozaic ext link <extension folder> from the Mozaic checkout: it builds the folder and Mozaic loads it; ext unlink takes it out.",
+    developer: true,
   },
   {
     key: "mozaic-build",
@@ -291,7 +309,8 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-13",
     area: MOZAIC,
     title: "Build one extension",
-    how: "In a terminal at the Mozaic checkout, run target/debug/mozaic build extensions/git --into target/extensions/git: just git rebuilds, in seconds, and the running app reloads it. Without --into it builds beside the extension's mozaic.toml.",
+    how: "In the checkout, mozaic build extensions/git --into target/extensions/git rebuilds just git in seconds and the app reloads it.",
+    developer: true,
   },
   {
     key: "extension-tools",
@@ -299,7 +318,8 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-13",
     area: MOZAIC,
     title: "Extensions give Claude tools",
-    how: "Ask @ which branch is this? Claude can use the git extension's tools now, and any extension can offer its own. Turn on Settings → Agent → Quiet reads to let Claude use tools that only read without asking; tools that change something still ask.",
+    how: "Ask your agent which branch is this? Claude can use the git extension's tools, and any extension can offer its own.",
+    ask: "which branch is this?",
   },
   {
     key: "mozaic-tools",
@@ -307,7 +327,8 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-13",
     area: MOZAIC,
     title: "Claude can see Mozaic",
-    how: "Run a command that fails, then ask @ why did that fail? Claude reads the command's output itself; it can also list your panels, open a file beside you, and check git. Claude asks before each tool until you pick Always allow. Settings → Agent → Mozaic tools turns them off.",
+    how: "Run a command that fails and ask your agent why: Claude reads its output, lists your panels, opens files, and checks git.",
+    ask: "why did that fail?",
   },
   {
     key: "settings-batch-2",
@@ -315,7 +336,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-12",
     area: MOZAIC,
     title: "Even more settings",
-    how: "In Settings (⌘,): Agent → Announce after tells you when a long Claude turn finishes; Attention picks which signals notify; Terminal has Option as Meta and commands that never announce; Canvas sets new panel size.",
+    how: "In Settings, Agent → Announce after, Attention, Terminal's Option as Meta, and Canvas's new panel size are new.",
   },
   {
     key: "palette-repeat",
@@ -408,12 +429,22 @@ export const unnoticed = (
   noticed: ReadonlySet<string>,
 ) => unseen(features, seen, since).filter(({ key }) => !noticed.has(key))
 
-export const byDate = (features: readonly Feature[]) => {
-  const days: { date: string; features: Feature[] }[] = []
-  for (const feature of features) {
-    const day = days.find(({ date }) => date === feature.date)
-    if (day) day.features.push(feature)
-    else days.push({ date: feature.date, features: [feature] })
+const WEEK_DAYS = 7
+
+const daysBefore = (date: string, days: number) => {
+  const day = new Date(`${date}T12:00:00Z`)
+  day.setUTCDate(day.getUTCDate() - days)
+  return day.toISOString().slice(0, 10)
+}
+
+export const byWhen = (features: readonly Feature[], today: string) => {
+  const weekStart = daysBefore(today, WEEK_DAYS - 1)
+  const newestFirst = [...features].sort((one, other) => other.date.localeCompare(one.date))
+  const tried = newestFirst.filter(({ developer }) => developer !== true)
+  return {
+    today: tried.filter(({ date }) => date >= today),
+    week: tried.filter(({ date }) => date < today && date >= weekStart),
+    earlier: tried.filter(({ date }) => date < weekStart),
+    developers: newestFirst.filter(({ developer }) => developer === true),
   }
-  return days.sort((one, other) => other.date.localeCompare(one.date))
 }

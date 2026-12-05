@@ -28,13 +28,13 @@ page-context = "title-and-url"
 id = "web-panels"
 date = "2026-11-22"
 title = "Web pages in panels"
-how = "Click a server's chip on a terminal's prompt line and choose Open … in Mozaic, or ⌘P → Open a web page…. The page keeps its sign-ins apart from Mozaic, and links that open a new window go to your browser; Settings → Web can send other sites there too."
+how = "Click a server's chip on the prompt line and choose Open … in Mozaic, or ⌘P → Open a web page…; sign-ins stay apart from Mozaic."
 
 [[feature]]
 id = "page-context"
 date = "2026-11-30"
 title = "Right-click a web page"
-how = "Right-click a web page in a panel: with text selected you get Cut, Copy, Paste, and Select All, and with nothing selected Back, Forward, Reload, and Copy link on a link, then Agent ▸ for what the page shows. Settings → Web pages → Page context says what a page gives with nothing selected: its title and address, or the text it shows."
+how = "Right-click a web page for Cut, Copy, Paste, Back, Forward, and Agent ▸ for what the page shows."
 
 [[settings-tab]]
 title = "Web pages"

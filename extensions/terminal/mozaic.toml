@@ -155,58 +155,59 @@ panel = "mozaic:terminal"
 id = "presets"
 date = "2026-11-16"
 title = "Terminal presets"
-how = "Press ⌘, and open Terminal: Quiet, Detailed, Plain terminal, and Roomy at the top each set several settings at once. Save as preset… keeps your current terminal settings as one of yours, and ⌘P → Presets switches between them."
+how = "⌘, → Terminal has presets (Quiet, Detailed, Plain terminal, Roomy); Save as preset… keeps yours, and ⌘P → Presets switches."
 
 [[feature]]
 id = "chapters"
 date = "2026-11-13"
 title = "Chapters"
-how = "In Detailed, a terminal's stream groups into chapters by folder and break: the latest is open, and each older one shows what ran and when. Click one to open it. Settings → Terminal → Chapters sets the break length and which stay open."
+how = "In Detailed, a terminal's stream groups into chapters by folder and break; click an older one to open it."
 settings = "chapters"
 
 [[feature]]
 id = "density"
 date = "2026-11-12"
 title = "Detailed, Compact, and Raw"
-how = "Click Detailed under a terminal's input to cycle it: Compact drops shadows and badges and shows paths only outside the current folder; Raw reads like a plain terminal with path ❯ prefixes and every output open. Settings → Terminal → Density sets where new terminals start."
+how = "Click Detailed under a terminal's input to cycle Detailed, Compact, and Raw; Settings → Terminal → Density sets the start."
 settings = "density"
 
 [[feature]]
 id = "claude-ports"
 date = "2026-11-12"
 title = "Chips for servers Claude starts"
-how = "Ask Claude in a terminal to start a server: it shows on the right of that terminal's prompt line, and its menu opens or stops it, the same as a server you start yourself."
+how = "Ask Claude to start a server: it shows on the prompt line, and its menu opens or stops it like one you started."
+ask = "start a server in this folder"
 
 [[feature]]
 id = "search"
 date = "2026-11-12"
 title = "Search a terminal with ?"
-how = "Type ? at an empty prompt and then some words: commands and Claude prompts that don't match dim, ⏎ and ⇧⏎ jump between matches, and Esc goes back to the shell."
+how = "Type ? at an empty prompt and some words: non-matching commands and prompts dim, ⏎ and ⇧⏎ jump between matches."
 
 [[feature]]
 id = "block-menu"
 date = "2026-11-12"
 title = "A menu on every block"
-how = "Hover a finished command and click ⋮: Re-run, Copy command, Copy output, or Ask Claude, which sends your quick question with the block's output attached."
+how = "Hover a finished command and click ⋮ for Re-run, Copy command, Copy output, or Ask Claude with the block's output attached."
 
 [[feature]]
 id = "port-chips"
 date = "2026-11-12"
 title = "Servers on the prompt line"
-how = "Run a server, like python3 -m http.server 8765, and look at the prompt line above the input: its chip shows for ten seconds, and click it to open the page in Mozaic or your browser, or stop it. After that the server lives in the terminal's menu, under Servers."
+how = "Run a server and its chip shows on the prompt line for ten seconds: click it to open the page or stop it; after that, Servers in the menu."
 
 [[feature]]
 id = "prompt-line"
 date = "2026-11-16"
 title = "The prompt line"
-how = "Above each terminal's input, one line starts with the folder's name; click it for the terminal's menu, which has the full path, the branch, where the shell runs, the servers, and how dense the stream is. Git, the container, and a new server's port show on the line only when they matter. Extensions add parts as [[item]]s in the terminal's places, prompt.head, prompt.where and prompt.status, and a part's `placing` says when it shows on the line and how the menu lists it; see extensions/git/mozaic.toml."
+how = "One line above each terminal's input starts with the folder's name; click it for the terminal's menu with the path, branch, and servers."
 
 
 [[feature]]
 id = "running-commands"
 date = "2026-11-23"
 title = "A running command shows in the stream"
-how = "Run sleep 30 in a terminal: it shows at the end of the stream with how long it's been running and Stop (⌘.), and once stopped it reads interrupted, as a server you stop from its chip does."
+how = "A running command shows at the end of the stream with how long it's run and Stop (⌘.)."
 
 [[settings-tab]]
 title = "Terminal"

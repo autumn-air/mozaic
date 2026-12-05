@@ -35,14 +35,14 @@ kind = "wit"
 id = "extension-next-step"
 date = "2026-12-04"
 title = "An extension's page shows one next step"
-how = "Extensions now opens in the right sidebar. Pick an extension and its page has one main button: Customize…, then Change it with your agent… while you work in your copy, then Offer it back… once it has changes. What it adds is a plain list, Your copy sums up its build, tests, and changes, and ⋯ has Undo your changes…. What it announces, does when asked, and answers sit under For extension authors ›."
+how = "Extensions opens in the right sidebar, and an extension's page has one main button: Customize…, Change it with your agent…, then Offer it back…."
 app = "extensions"
 
 [[feature]]
 id = "extensions-app"
 date = "2026-11-16"
 title = "Extensions app"
-how = "Click the puzzle button on the rail (or ⌘P → Extensions): every installed extension with what it does. Click More about git to see what it adds, what it listens to, and the facts, requests, and queries other extensions can build on."
+how = "Click the puzzle button on the rail (or ⌘P → Extensions) to see every installed extension and what it does."
 app = "extensions"
 welcome = true
 
@@ -50,33 +50,33 @@ welcome = true
 id = "one-extensions-app"
 date = "2026-11-24"
 title = "One place for extensions"
-how = "The Extension builder is part of Extensions now. Under the list, New extension makes one of yours from a template you pick, and Add from a git URL… shows what someone's extension would add and ask for before you add it. When you run Mozaic from its source, This checkout at the end of the list rebuilds Mozaic's own."
+how = "Extensions now holds New extension and Add from a git URL… under its list, and This checkout when you run Mozaic from source."
 app = "extensions"
 
 [[feature]]
 id = "extensions-needs-you"
 date = "2026-11-24"
 title = "What needs you in Extensions"
-how = "When one of your extensions' build or tests fail, or Mozaic's version of a copy changes, it moves to Needs you at the top of Extensions. Its page says what happened, with Fix with Claude or Merge with Claude, its Status, and for a copy a Changes tab with your diffs and Reset."
+how = "An extension whose build or tests fail moves to Needs you at the top of Extensions, with Fix with Claude and its Status."
 app = "extensions"
 
 [[feature]]
 id = "extensions-side-by-side"
 date = "2026-11-24"
 title = "Extensions side by side"
-how = "Open Extensions and click one: its page opens beside the list, headed by what it is, with what it adds, listens to, and uses as cards. Before you pick one, the map shows how they fit together. In a narrow panel the list and the page take turns."
+how = "Click an extension in Extensions: its page opens beside the list with what it adds, listens to, and uses as cards."
 app = "extensions"
 
 [[feature]]
 id = "extensions-search"
 date = "2026-11-24"
 title = "Search Extensions"
-how = "Open Extensions: yours are listed first, then the core ones, each with its letters, what it does, and whether it's Customized, Yours, or Linked. Type to search, or click Yours, Customized, or Core to see only those."
+how = "Extensions lists yours first, then core ones; type to search, or click Yours, Customized, or Core to filter."
 app = "extensions"
 
 [[feature]]
 id = "extensions-panel"
 date = "2026-11-23"
 title = "Extensions in a panel"
-how = "Click the puzzle button on the rail: Extensions opens as a panel on the canvas, so its List, its Map, and an extension's page stay open beside the terminal you work in. Right-click the button → Open as a dialog to have it the old way."
+how = "Click the puzzle button on the rail to open Extensions as a panel beside your terminal; right-click it to open a dialog instead."
 app = "extensions"

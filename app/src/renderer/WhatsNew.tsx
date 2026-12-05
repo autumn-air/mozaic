@@ -8,10 +8,14 @@ import {
   seenFeaturesAtom,
   settingsDialogAtom,
 } from "./atoms.ts"
-import { byDate, type Feature, isSeen, unnoticed, unseen } from "./features.ts"
+import { byWhen, type Feature, isSeen, unnoticed, unseen } from "./features.ts"
+import { useAskAgent } from "./inTerminal.ts"
 
-const dayName = (date: string) =>
-  new Date(`${date}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
+const WHENS = [
+  { name: "today", label: "Today" },
+  { name: "week", label: "This week" },
+  { name: "earlier", label: "Earlier" },
+] as const
 
 export const useUnseenFeatures = () =>
   unseen(useAtomValue(featuresAtom), new Set(useAtomValue(seenFeaturesAtom)), useAtomValue(featuresSinceAtom)).length
@@ -64,6 +68,37 @@ function ShowMe({ feature }: { feature: Feature }) {
   return null
 }
 
+function AskAgent({ feature }: { feature: Feature }) {
+  const askAgent = useAskAgent()
+  const run = feature.ask ? askAgent(feature.ask) : undefined
+  if (!run) return null
+  return (
+    <button type="button" className="btn sm ghost" aria-label={`Ask your agent: ${feature.title}`} onClick={run}>
+      Ask your agent
+    </button>
+  )
+}
+
+function Entry({ feature, fresh }: { feature: Feature; fresh: boolean }) {
+  return (
+    <div className="whats-new-item">
+      <span className="whats-new-title">
+        {fresh && <span className="dot info" title="New" />}
+        {feature.title}
+        <span className="type-tag">{feature.area}</span>
+      </span>
+      <span className="whats-new-how">{feature.how}</span>
+      <span className="whats-new-actions">
+        <ShowMe feature={feature} />
+        <AskAgent feature={feature} />
+        {fresh && <Tried feature={feature} />}
+      </span>
+    </div>
+  )
+}
+
+const localDay = () => new Date().toLocaleDateString("sv")
+
 export function WhatsNewApp() {
   const features = useAtomValue(featuresAtom)
   const seen = new Set(useAtomValue(seenFeaturesAtom))
@@ -71,27 +106,23 @@ export function WhatsNewApp() {
   const setNoticed = useAtomSet(noticedFeaturesAtom)
   const keys = JSON.stringify(features.map(({ key }) => key))
   useEffect(() => setNoticed(JSON.parse(keys)), [keys, setNoticed])
+  const when = byWhen(features, localDay())
+  const entries = (list: readonly Feature[]) =>
+    list.map((feature) => <Entry key={feature.key} feature={feature} fresh={!isSeen(feature, seen, since)} />)
   return (
     <div className="whats-new">
-      {byDate(features).map(({ date, features }) => (
-        <section key={date} className="whats-new-day" aria-label={dayName(date)}>
-          <h4 className="whats-new-date">{dayName(date)}</h4>
-          {features.map((feature) => (
-            <div key={feature.key} className="whats-new-item">
-              <span className="whats-new-title">
-                {!isSeen(feature, seen, since) && <span className="dot info" title="New" />}
-                {feature.title}
-                <span className="type-tag">{feature.area}</span>
-              </span>
-              <span className="whats-new-how">{feature.how}</span>
-              <span className="whats-new-actions">
-                <ShowMe feature={feature} />
-                {!isSeen(feature, seen, since) && <Tried feature={feature} />}
-              </span>
-            </div>
-          ))}
+      {WHENS.filter(({ name }) => when[name].length > 0).map(({ name, label }) => (
+        <section key={name} className="whats-new-day" aria-label={label}>
+          <h4 className="whats-new-date">{label}</h4>
+          {entries(when[name])}
         </section>
       ))}
+      {when.developers.length > 0 && (
+        <details className="whats-new-developers">
+          <summary>For Mozaic developers ({when.developers.length})</summary>
+          {entries(when.developers)}
+        </details>
+      )}
     </div>
   )
 }

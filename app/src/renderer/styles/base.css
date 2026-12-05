@@ -4785,6 +4785,7 @@ button.progress-step {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 0 8px;
 }
 
 .whats-new-date {
@@ -4823,6 +4824,17 @@ button.progress-step {
 .rail.top .rail-badge {
   top: 0;
   right: -6px;
+}
+
+.whats-new-developers > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.whats-new-developers[open] > summary {
+  margin-bottom: 4px;
 }
 
 .whats-new-actions {

@@ -324,14 +324,15 @@ dim-foreground = "#a6adc8"
 id = "syntax-colors"
 date = "2026-12-03"
 title = "Code colored the same everywhere"
-how = "Code in Claude's answers, Markdown previews, sketches, changes, and the editor now shares one set of colors and one reading of the code, so the same code looks the same in each. Functions, parameters, types, macros, and self each have their own color, and every color stays readable on your theme. A block with no language is colored by what it is: a shebang, a terminal session, a diff, or JSON, then the file named just before it, then the turn's language. Settings → Appearance → Code colors still picks how much."
+how = "Code in answers, Markdown, sketches, changes, and the editor shares one set of colors, readable on every theme."
 settings = "code colors"
 
 [[feature]]
 id = "extension-themes"
 date = "2026-11-16"
 title = "Themes from extensions, with a color for each part"
-how = "Press ⌘P and type Themes: pick Frappé, Latte, Macchiato, Mocha, or Follow macOS. A theme is a [[theme]] table in an extension's mozaic.toml: a palette, then optional roles for the titlebar, rails, sidebar, canvas, panels, menus, inputs, buttons, blocks, chips, agent turns, diffs, and each kind of syntax; see extensions/canvas/mozaic.toml."
+how = "⌘P → Themes picks Frappé, Latte, Macchiato, Mocha, or Follow macOS; an extension offers one as a [[theme]] table in its mozaic.toml."
+developer = true
 
 [[feature]]
 id = "themes"
@@ -356,13 +357,13 @@ how = "Open a panel as a tab from its ⋮ menu, then pick Side by side or 2 × 2
 id = "app-opens"
 date = "2026-11-16"
 title = "Apps open where they fit"
-how = "Extensions opens as a panel on the canvas, and Settings as a dialog. Right-click any app's rail button and pick Open in a sidebar, Open as a dialog, or Open as a panel; Settings → Workspaces and layout keeps your choices."
+how = "Right-click an app's rail button and pick Open in a sidebar, as a dialog, or as a panel; Settings keeps your choices."
 
 [[feature]]
 id = "code-colors"
 date = "2026-11-12"
 title = "Quieter code in answers"
-how = "Inline code is plain, and only code blocks that name their language or show it, such as a shebang, a prompt, or a nearby file name, are colored. Settings → Appearance → Code colors changes it, for every extension's prose."
+how = "Inline code is plain, and only code blocks that name or show their language are colored; Settings → Appearance → Code colors changes it."
 settings = "code colors"
 
 [[preset]]

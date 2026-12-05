@@ -95,79 +95,86 @@ help = true
 id = "update-chip"
 date = "2026-12-04"
 title = "See what a merge is waiting to install"
-how = "When a merge changes something that would restart every Claude, the top rail shows Update waiting beside a circular arrow: click it to see what waits and which terminals hold it up, and click Deploy now to install it without waiting. After an update lands it says Updated for a minute, and clicking it lists what landed and the merges that brought it, with their D numbers."
+how = "When a merge would restart every Claude, the top rail shows Update waiting; click it to see what waits, and Deploy now to install it."
+developer = true
 
 [[feature]]
 id = "three-names"
 date = "2026-12-04"
 title = "Three names that no longer look alike"
-how = "What's new is what changed in Mozaic. Clicking the chip for a waiting deploy opens Mozaic update. Typing upd in the command palette finds one thing."
+how = "What's new lists changes in Mozaic, the Update chip opens Mozaic update, and upd in the palette finds one thing."
+developer = true
 app = "update"
 
 [[feature]]
 id = "send-feedback"
 date = "2026-11-23"
 title = "Send feedback from Mozaic"
-how = "Choose Help → Send Feedback… or ⌘P → Send feedback…: a card opens at the bottom of the window about the extension of the panel you were looking at, and Esc closes it. Say what happened or what you'd like, pick what it's about at its top, and click Send as an issue or press ⌘↩: it goes to Mozaic's GitHub with your version and the extensions you've changed, and the card links to it. Under the buttons, a line says the issue is public, and What's sent opens to the exact lines it adds: Mozaic's and macOS's versions and the names of your extensions. Without gh signed in, your browser opens with the issue filled in for you to submit. With Core changes set to checkout, Change it with your agent also works on Mozaic's window, in your checkout."
+how = "Choose Help → Send Feedback… or ⌘P → Send feedback…, say what happened, and press ⌘↩ to send it to Mozaic's GitHub as an issue."
 
 [[feature]]
 id = "feedback-about"
 date = "2026-11-30"
 title = "Send feedback about what you right-click"
-how = "Right-click selected text, a command or one of Claude's replies in a terminal, a web page, a row in Files, or a panel's title bar, and choose Agent ▸ Send feedback…: a card opens below it about the extension that drew it, with what you right-clicked above your note, named and quoted. Click the × on its name to leave it out; otherwise it goes in the issue below a rule. Change it with your agent greys out when it's about Mozaic's window, and Esc closes the card."
+how = "Right-click anything and choose Agent ▸ Send feedback…: a card opens about the extension that drew it, quoting what you clicked."
 
 [[feature]]
 id = "change-with-claude"
 date = "2026-11-23"
 title = "Have Claude change it"
-how = "In Send feedback, write what you'd like an extension to do and click Change it with your agent: Mozaic sends it as an issue, makes your own copy of the extension with Customize… when you have none, and Claude starts on it in the copy's workspace. When Claude is already running in a terminal, pick that terminal from Claude in, beside About at the card's top, and that Claude makes the change in your copy instead. Try the change as it rebuilds, then pick it in Extensions and click Offer it back…: the pull request says it fixes your issue. Working on Mozaic itself? Set Core changes to checkout in devtools' Settings, and Claude changes a core extension in Mozaic's checkout, on a branch, instead of in a copy."
+how = "In Send feedback, click Change it with your agent: Mozaic sends the issue, makes your copy of the extension, and your agent starts on it there."
 
 [[feature]]
 id = "problems-in-files"
 date = "2026-11-19"
 title = "Build problems where they are"
-how = "When a build of one of your extensions fails, it moves to Needs you in Extensions, its page naming each problem's file and line. Open that file: the problem's line is tinted, the word at its column is underlined, and pointing at either shows the compiler's message. The marks go once a build passes."
+how = "A failed build marks each problem's line in its file, with the compiler's message when you point at it."
+developer = true
 app = "mozaic:catalog/extensions"
 
 [[feature]]
 id = "customize"
 date = "2026-11-16"
 title = "Customize an extension"
-how = "Open Extensions, pick a core extension, and click Customize…: your own copy opens in a workspace named Extension: <name>, with a terminal in its folder, a guide to changing it, and Extensions. Each save rebuilds it, Mozaic loads the new build within a few seconds, and its page in Extensions says how the build went."
+how = "In Extensions, pick a core extension and click Customize…: your own copy opens in a workspace and rebuilds on each save."
 app = "mozaic:catalog/extensions"
 
 [[feature]]
 id = "offer-upstream"
 date = "2026-11-16"
 title = "Offer your change upstream"
-how = "After you change an extension with Customize…, commit with a message that says what changed, then pick it in Extensions and click Offer it back…: your agent reviews the change and offers it as a pull request on autumn-air/mozaic that carries its review (from your fork, when you can't push there), and its page links to it under ⋯."
+how = "After Customize…, commit and click Offer it back…: your agent reviews the change and offers it as a pull request."
+developer = true
 app = "mozaic:catalog/extensions"
 
 [[feature]]
 id = "offer-from-a-fork"
 date = "2026-12-04"
 title = "Offer it back from your fork, with a review"
-how = "Offer it back… on an extension's page now asks your agent to review your change, then offers it as a pull request that carries the review. If you can't push to Mozaic's repository, it forks it for you and opens the pull request from your fork."
+how = "Offer it back… has your agent review your change, then opens the pull request, from your fork when you can't push to Mozaic."
+developer = true
 app = "mozaic:catalog/extensions"
 
 [[feature]]
 id = "checkout-branch-to-pull-request"
 date = "2026-12-04"
 title = "Change Mozaic's window, and offer a branch from your checkout"
-how = "With Core changes set to checkout in devtools' Settings, Change it with your agent can change Mozaic's window as well as an extension: pick Mozaic's window under About. It works on a branch of your checkout, asks before touching the daemon, and ends by saying how to review the branch, push it to your fork, and open the pull request once you say it's ready."
+how = "With Core changes set to checkout, Change it with your agent can change Mozaic's window on a branch of your checkout and say how to offer it."
+developer = true
 
 [[feature]]
 id = "new-extension"
 date = "2026-11-16"
 title = "Make a new extension"
-how = "Open Extensions, click New extension, type a name like pr-watch, and pick a template: your extension starts as the template's example, such as the sidebar app's list of each branch you switch to, and opens in a workspace with a terminal, its guide, and Extensions. Then change it into what you want."
+how = "In Extensions, click New extension, name it, and pick a template: it opens in a workspace with a terminal and its guide."
 app = "mozaic:catalog/extensions"
 
 [[feature]]
 id = "test-extension"
 date = "2026-11-16"
 title = "Test your extension"
-how = "In Extensions, pick one of yours and click Test: Mozaic builds it and runs its tests, and its Status says whether they passed with cargo's summary. mozaic test <folder> does the same from a terminal, wherever the folder is."
+how = "In Extensions, pick one of yours and click Test: Mozaic builds it and runs its tests; mozaic test <folder> does the same."
+developer = true
 app = "mozaic:catalog/extensions"
 
 [[settings-tab]]

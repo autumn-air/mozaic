@@ -1013,6 +1013,8 @@ export const Feature = Schema.Struct({
   app: OptionalField(WitString),
   settings: OptionalField(WitString),
   welcome: OptionalField(WitBool),
+  developer: OptionalField(WitBool),
+  ask: OptionalField(WitString),
 })
 export type Feature = typeof Feature.Type
 
