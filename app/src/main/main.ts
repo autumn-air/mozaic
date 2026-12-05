@@ -36,7 +36,7 @@ import {
   STEPS,
   WORKSPACES,
 } from "./shortcuts.ts"
-import { isTestWindow, leftBehind, listProcesses, whenLauncherGone } from "./testWindow.ts"
+import { isTestWindow, leftBehind, listProcesses, whenLauncherGone, windowVisibility } from "./testWindow.ts"
 import { isOutside, leaves, PAGE_TEXT, STEPPING, STEPPING_WORLD, WEB_SESSION } from "./web.ts"
 
 const appPath = app.isPackaged ? app.getAppPath() : fs.realpathSync(app.getAppPath())
@@ -133,13 +133,14 @@ const savedBounds = (): Partial<Bounds> =>
   )
 
 const openWindow = () => {
+  const { showWhenReady, backgroundThrottling, ...visibility } = windowVisibility(testWindow)
   const window = new BrowserWindow({
     ...savedBounds(),
-    show: false,
+    ...visibility,
     backgroundColor: "#232634",
     title: "Mozaic",
     titleBarStyle: "hiddenInset",
-    webPreferences: { preload: path.join(dist, "preload.cjs"), webviewTag: true },
+    webPreferences: { preload: path.join(dist, "preload.cjs"), webviewTag: true, backgroundThrottling },
   })
   let stop = () => {}
   let cancelReconnect = () => {}
@@ -171,7 +172,7 @@ const openWindow = () => {
     cancelReconnect()
     stop()
   })
-  window.once("ready-to-show", () => window.show())
+  if (showWhenReady) window.once("ready-to-show", () => window.show())
   window.loadFile(path.join(dist, "index.html"), { query: { home: os.homedir() } })
 }
 
@@ -288,15 +289,17 @@ ipcMain.handle("page-text", async (_, id: unknown) => {
 })
 
 const restartRebuilt = Effect.promise(() =>
-  dialog.showMessageBox({
-    type: "question",
-    message: "Mozaic's daemon is older than this build",
-    detail:
-      "Restart it to run the new one. Terminals keep running and Claude's sessions pick up where they were, but a turn Claude is in the middle of stops.",
-    buttons: ["Restart", "Keep the running one"],
-    defaultId: 0,
-    cancelId: 1,
-  }),
+  testWindow
+    ? Promise.resolve({ response: 0 })
+    : dialog.showMessageBox({
+        type: "question",
+        message: "Mozaic's daemon is older than this build",
+        detail:
+          "Restart it to run the new one. Terminals keep running and Claude's sessions pick up where they were, but a turn Claude is in the middle of stops.",
+        buttons: ["Restart", "Keep the running one"],
+        defaultId: 0,
+        cancelId: 1,
+      }),
 ).pipe(Effect.map(({ response }) => response === 0))
 
 const started = (then: () => void) =>
@@ -304,7 +307,10 @@ const started = (then: () => void) =>
     ensureDaemon(daemon, restartRebuilt).pipe(
       Effect.match({
         onSuccess: then,
-        onFailure: (error) => dialog.showErrorBox("Mozaic couldn't start its daemon", error.message),
+        onFailure: (error) => {
+          if (testWindow) console.error("Mozaic couldn't start its daemon", error.message)
+          else dialog.showErrorBox("Mozaic couldn't start its daemon", error.message)
+        },
       }),
     ),
   )
@@ -324,7 +330,7 @@ ipcMain.on("edit", (event, action: unknown) => {
 
 ipcMain.on("notify", (event, title: string, body: string, bounce: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender)
-  if (!window || window.isFocused()) return
+  if (testWindow || !window || window.isFocused()) return
   const notification = new Notification({ title, body })
   notification.on("click", () => {
     window.show()

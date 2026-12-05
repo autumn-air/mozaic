@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { isTestWindow, leftBehind, parseProcesses, TEST_WINDOW, whenLauncherGone } from "../src/main/testWindow.ts"
+import {
+  isTestWindow,
+  leftBehind,
+  parseProcesses,
+  TEST_WINDOW,
+  whenLauncherGone,
+  windowVisibility,
+} from "../src/main/testWindow.ts"
 
 describe("a test window", () => {
   it("is one launched with the test flag and a data folder of its own", () => {
@@ -13,6 +20,26 @@ describe("a test window", () => {
   it("isn't one without the test flag", () => {
     expect(isTestWindow({ MOZAIC_DATA_DIR: "/tmp/mz-see/data" })).toBe(false)
     expect(isTestWindow({ [TEST_WINDOW]: "0", MOZAIC_DATA_DIR: "/tmp/mz-see/data" })).toBe(false)
+  })
+})
+
+describe("a test window's visibility", () => {
+  it("is never shown, so it doesn't pop up or take focus, but it still paints and isn't throttled", () => {
+    expect(windowVisibility(true)).toEqual({
+      show: false,
+      paintWhenInitiallyHidden: true,
+      showWhenReady: false,
+      backgroundThrottling: false,
+    })
+  })
+
+  it("is shown when ready for a window you use", () => {
+    expect(windowVisibility(false)).toEqual({
+      show: false,
+      paintWhenInitiallyHidden: true,
+      showWhenReady: true,
+      backgroundThrottling: true,
+    })
   })
 })
 

@@ -8,6 +8,13 @@ export type Process = { readonly pid: number; readonly parent: number; readonly 
 
 export const isTestWindow = (env: NodeJS.ProcessEnv) => env[TEST_WINDOW] === "1" && env.MOZAIC_DATA_DIR !== undefined
 
+export const windowVisibility = (test: boolean) => ({
+  show: false,
+  paintWhenInitiallyHidden: true,
+  showWhenReady: !test,
+  backgroundThrottling: !test,
+})
+
 export const whenLauncherGone = (launcher: number, parent: () => number, gone: () => void) => {
   const watching = setInterval(() => {
     if (parent() === launcher) return
