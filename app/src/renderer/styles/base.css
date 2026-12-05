@@ -4348,6 +4348,16 @@ button.segment[aria-expanded="true"] {
 .offered-row .panel-chip {
   grid-column: 2;
   justify-self: start;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--group-strong);
+  color: var(--chip-fg);
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.offered-row .panel-chip:hover {
+  color: var(--fg);
 }
 
 .listing-actions {

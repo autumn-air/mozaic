@@ -83,6 +83,7 @@ fn row(listed: &Listed, many: bool, current: bool) -> ListEntry {
             label: entry.name.clone(),
             detail: Some(entry.summary.clone()),
             panel: None,
+            at: None,
         },
         actions: Vec::new(),
         key: Some(entry.link.clone()),

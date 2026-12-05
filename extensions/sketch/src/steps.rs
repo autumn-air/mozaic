@@ -43,9 +43,15 @@ pub fn is_step(chosen: &str, blocks: &[Value]) -> bool {
     Plan::of(blocks).step_named(chosen).is_some()
 }
 
-pub fn expand_in_steps(blocks: Vec<Value>, context: &Context) -> (Vec<Value>, Vec<Problem>) {
+pub fn expand_in_steps(
+    blocks: Vec<Value>,
+    context: &Context,
+    closing: Vec<Value>,
+) -> (Vec<Value>, Vec<Problem>) {
     if !blocks.iter().any(|block| state_of(block).is_some()) {
-        return expand(blocks, context);
+        let (mut shown, problems) = expand(blocks, context);
+        shown.extend(closing);
+        return (shown, problems);
     }
     let plan = Plan::of(&blocks);
     let (_, problems) = expand(blocks.clone(), context);
@@ -53,7 +59,7 @@ pub fn expand_in_steps(blocks: Vec<Value>, context: &Context) -> (Vec<Value>, Ve
     let mut shown = vec![plan.chips(step, context)];
     shown.extend(match step {
         Step::Question(at) => plan.asking(at, context),
-        Step::Review => plan.reviewing(&blocks, context),
+        Step::Review => plan.reviewing(&blocks, context, closing),
     });
     (shown, problems)
 }
@@ -138,7 +144,7 @@ impl Plan {
         shown
     }
 
-    fn reviewing(&self, blocks: &[Value], context: &Context) -> Vec<Value> {
+    fn reviewing(&self, blocks: &[Value], context: &Context, closing: Vec<Value>) -> Vec<Value> {
         let mut shown: Vec<Value> = picks::walked(blocks, context)
             .iter()
             .map(|pick| json!({ "_tag": "markdown", "value": summary(pick) }))
@@ -147,6 +153,7 @@ impl Plan {
         shown.extend(back_from(
             self.questions.len().checked_sub(1).map(Step::Question),
         ));
+        shown.extend(closing);
         shown
     }
 }
@@ -307,7 +314,7 @@ mod tests {
             confirms: false,
             notes: true,
         };
-        expand_in_steps(blocks, &context).0
+        expand_in_steps(blocks, &context, vec![text("closing")]).0
     }
 
     fn tags(blocks: &[Value]) -> Vec<&str> {
@@ -403,13 +410,29 @@ mod tests {
         assert_eq!(shown[0]["chosen"], "review");
         assert_eq!(
             tags(&shown),
-            ["tabs", "markdown", "markdown", "markdown", "text", "action"]
+            [
+                "tabs", "markdown", "markdown", "markdown", "text", "action", "text"
+            ]
         );
         assert_eq!(shown[1]["value"], "**Layout**\n\nA");
         assert_eq!(shown[2]["value"], "**Drop**\n\nB\n\n> soft");
         assert_eq!(shown[3]["value"], "**Also**\n\nY");
         assert_eq!(shown[4]["value"], "that is all");
         assert_eq!(shown[5]["payload"], r#"{"chosen":"2"}"#);
+        assert_eq!(shown[6]["value"], "closing");
+    }
+
+    #[test]
+    fn what_closes_a_prototype_shows_on_the_review_and_on_no_question() {
+        for step in ["0", "1", "2"] {
+            let shown = drawn(sketch(), json!({}), &[(STEP_KEY, &format!("\"{step}\""))]);
+            assert!(shown.iter().all(|block| block["value"] != "closing"));
+        }
+        let shown = drawn(sketch(), json!({}), &[(STEP_KEY, r#""review""#)]);
+        assert_eq!(
+            shown.last().map(|block| &block["value"]),
+            Some(&json!("closing"))
+        );
     }
 
     #[test]
@@ -432,6 +455,8 @@ mod tests {
     #[test]
     fn a_sketch_with_no_state_draws_as_it_always_did() {
         let blocks = vec![heading("Hi"), text("there")];
-        assert_eq!(drawn(blocks.clone(), json!({}), &[]), blocks);
+        let mut expected = blocks.clone();
+        expected.push(text("closing"));
+        assert_eq!(drawn(blocks, json!({}), &[]), expected);
     }
 }

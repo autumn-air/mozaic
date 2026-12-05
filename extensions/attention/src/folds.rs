@@ -50,6 +50,7 @@ fn entry(signal: &Signal) -> ListEntry {
         label: signal.title.clone(),
         detail: None,
         panel: signal.panel.clone(),
+        at: None,
     };
     let actions = signal.actions.iter().map(|action| {
         button(

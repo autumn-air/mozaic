@@ -107,6 +107,7 @@ impl Pool {
                 label: workspace.name.clone(),
                 detail: None,
                 panel: None,
+                at: None,
             },
             actions: Vec::new(),
             key: Some(id.clone()),

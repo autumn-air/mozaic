@@ -54,6 +54,7 @@ fn row(file: &SketchFile, detail: String, group: &str) -> ListEntry {
             label: file.title.clone(),
             detail: Some(detail),
             panel: None,
+            at: None,
         },
         actions: Vec::new(),
         key: Some(file.path.clone()),

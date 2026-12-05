@@ -1,9 +1,10 @@
 use std::path::Path;
 
 use mozaic_sketch::{
-    Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, Pick, Recent,
-    RecentMenu, Remembered, Show, Shown, SketchDrawn, SketchKept, SketchLetGo, SketchMade,
-    SketchMoved, SketchOpened, Sketches, SketchesListed, StateChanged, Step, Sweep,
+    Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, Pick, PicksSent,
+    Recent, RecentMenu, Remembered, Send as SendPicks, Show, Shown, SketchDrawn, SketchKept,
+    SketchLetGo, SketchMade, SketchMoved, SketchOpened, Sketches, SketchesListed, StateChanged,
+    Step, Sweep,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::Rig;
@@ -793,6 +794,37 @@ fn a_prototype_asks_one_question_at_a_time_and_remembers_the_step_after_a_restar
 }
 
 #[test]
+fn a_prototype_made_in_a_terminal_offers_to_send_only_on_its_review() {
+    let rig = rig_with_terminal();
+    let repo = repo_in(&rig);
+    terminal_in(&rig, &repo);
+    let shown = shown(&rig, None, Some(&prototype()));
+    opened(&rig, PANEL, &shown.path);
+    let sends = |blocks: &[Block]| {
+        blocks
+            .iter()
+            .filter(|block| matches!(block, Block::Primary(send) if send.request == "mozaic:sketch/send"))
+            .count()
+    };
+    for step in ["0", "1"] {
+        let moved = Step {
+            chosen: step.to_owned(),
+        };
+        assert_eq!(rig.request(PANEL, &moved), WitResult::Ok { value: () });
+        assert_eq!(
+            sends(&drawn_blocks(&rig, &drawing(&rig, PANEL))),
+            0,
+            "step {step}"
+        );
+    }
+    let review = Step {
+        chosen: "review".to_owned(),
+    };
+    assert_eq!(rig.request(PANEL, &review), WitResult::Ok { value: () });
+    assert_eq!(sends(&drawn_blocks(&rig, &drawing(&rig, PANEL))), 1);
+}
+
+#[test]
 fn a_panel_with_no_picks_is_drawn_as_a_page_whatever_the_setting() {
     let rig = rig();
     let shown = shown(&rig, None, Some(&explanation()));
@@ -887,19 +919,39 @@ fn a_sketch_made_in_a_terminal_ends_with_a_button_that_sends_its_picks_to_that_a
         WitResult::Ok { value: () }
     );
     let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
-    let Some(Block::Primary(send)) = blocks.last() else {
-        panic!("expected Send my picks last, found {:?}", blocks.last());
+    let [.., Block::Primary(send), Block::Action(close)] = blocks.as_slice() else {
+        panic!(
+            "expected Send my picks and Send and close last, found {:?}",
+            blocks.last()
+        );
     };
     assert_eq!(send.label, "Send my picks");
-    assert_eq!(send.request, "mozaic:agent/prompt");
-    assert_eq!(send.strm.as_deref(), Some(CLAUDE));
-    let payload: Value = serde_json::from_str(&send.payload).expect("JSON");
-    assert_eq!(
-        payload["text"],
-        "My picks in “Acme stack”:\n1. Ready when: Sign-in redirects\n2. Environment: Dev. Note: keep it"
+    assert_eq!(send.request, "mozaic:sketch/send");
+    assert_eq!(send.payload, r#"{"close":false}"#);
+    assert_eq!(send.strm, None);
+    assert_eq!(close.label, "Send and close");
+    assert_eq!(close.payload, r#"{"close":true}"#);
+    let _ = repo;
+}
+
+#[test]
+fn sending_when_the_agent_cannot_take_the_picks_answers_the_problem_and_keeps_the_button() {
+    let rig = rig_with_terminal_all_at_once();
+    let repo = repo_in(&rig);
+    terminal_in(&rig, &repo);
+    let shown = shown(&rig, None, Some(&remembering()));
+    opened(&rig, PANEL, &shown.path);
+    let send = SendPicks { close: true };
+    assert!(matches!(rig.request(PANEL, &send), WitResult::Err { .. }));
+    assert!(rig.facts::<PicksSent>(PACKAGE).is_empty());
+    let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert!(matches!(blocks.last(), Some(Block::Action(_))));
+    assert!(
+        blocks
+            .iter()
+            .any(|block| matches!(block, Block::Primary(_)))
     );
-    assert_eq!(payload["cwd"], repo.display().to_string());
-    assert_eq!(payload["excerpts"], json!([]));
+    assert!(blocks.iter().all(|block| !matches!(block, Block::Row(_))));
 }
 
 #[test]

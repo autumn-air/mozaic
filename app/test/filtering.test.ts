@@ -13,7 +13,7 @@ import {
 } from "../src/renderer/filtering.ts"
 
 const entry = (label: string, detail: string, tags: readonly string[]): ListEntry => ({
-  row: { tone: null, label, detail, panel: null },
+  row: { tone: null, label, detail, panel: null, at: null },
   actions: [],
   key: null,
   glyph: null,

@@ -131,6 +131,7 @@ impl Pulse {
                     label: step.content.clone(),
                     detail: None,
                     panel: None,
+                    at: None,
                 };
                 listed(row, mark)
             })

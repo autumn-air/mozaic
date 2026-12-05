@@ -3135,6 +3135,7 @@ name = "sketch-extension"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "mozaic-agent",
  "mozaic-common",
  "mozaic-fold",
  "mozaic-reactor",

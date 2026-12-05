@@ -81,6 +81,8 @@ My picks in “Seven design calls”:
 2. Status on the List's rows: B · A second line. Note: only for terminals
 ```
 
+Once sent, the button is replaced by a line saying what was sent, what the agent did with it (started on it, added it to the turn it was in, or will read it after its current turn), and when (the window shows the time in the Mac's time zone), with a chip for the terminal, which stays where it is. The send buttons and this line show on the review, the last step, only. When the person changes a pick or a note after that, the button comes back as Send N changes and sends only what changed, each with the pick it replaces, such as `changed from A to B`. A Send and close button beside it sends the same and then closes the panel; the sketch stays in Recent sketches and shows the same line when it is opened again.
+
 So give every choice you want an answer to a `state`, put a `heading` above it that says the question (a leading number such as `2. ` is dropped), write each option's `label` so it reads alone, and expect the picks to arrive as a prompt. You add neither button: don't write your own Send or note buttons.
 
 ### Prototypes and panels
@@ -389,6 +391,8 @@ mod tests {
         assert!(text.contains("### Notes and Send my picks\n"));
         assert!(text.contains("followed by an Add a note… button"));
         assert!(text.contains("Send my picks button"));
+        assert!(text.contains("Send N changes"));
+        assert!(text.contains("A Send and close button"));
     }
 
     #[test]

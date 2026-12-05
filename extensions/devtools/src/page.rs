@@ -104,6 +104,7 @@ fn sent_blocks(sent: &FeedbackSent) -> Vec<Block> {
             label: format!("Claude is changing {}", subject(name)),
             detail: Some(changing_detail(name, sent)),
             panel: sent.terminal.clone(),
+            at: None,
         }));
     }
     blocks

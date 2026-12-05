@@ -21,6 +21,7 @@ export const Row = Schema.Struct({
   label: WitString,
   detail: OptionalField(WitString),
   panel: OptionalField(WitString),
+  at: OptionalField(U64),
 })
 export type Row = typeof Row.Type
 

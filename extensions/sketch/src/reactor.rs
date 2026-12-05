@@ -3,13 +3,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use mozaic_agent::{Prompt, PromptReply, Prompted};
 use mozaic_reactor::{FolderWatch, Restarted, Showing, Watch};
 use mozaic_terminal::Cwd;
 use mozaic_ui::{Block, Does, Entry, Sent};
-use mozaic_wit_json::{Answer, Event};
-use mozaic_workspace::Workspaces;
+use mozaic_wit_json::{Answer, Event, U64, WitResult};
+use mozaic_workspace::{RemovePanel, RemovePanelReply, Workspaces};
 use serde_json::{Value, json};
 
 use crate::banner::banner;
@@ -17,10 +18,11 @@ use crate::expand::{Context, Terminal, expand, note_key, unreadable_pictures};
 use crate::mozaic_sketch::{
     Blocks, BlocksReply, Choose, ChooseReply, Close, CloseReply, ContentRef, Decisions, Drawing,
     Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Maker, Note, NoteReply,
-    Open, OpenReply, PACKAGE, Pick, PickReply, Reactor, Recent, RecentMenu, RecentMenuReply,
-    RecentSketch, Remembered, Settings, Show, ShowReply, Shown, SketchDrawn, SketchFile,
-    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed, StateChanged,
-    StateValue, Step, StepReply, Sweep, SweepReply,
+    Open, OpenReply, PACKAGE, Pick, PickReply, PicksSent, Reactor, Recent, RecentMenu,
+    RecentMenuReply, RecentSketch, Remembered, Send as SendPicks, SendReply, Sent as SentBefore,
+    SentPicks, Settings, Show, ShowReply, Shown, SketchDrawn, SketchFile, SketchKept, SketchLetGo,
+    SketchMade, SketchMoved, SketchOpened, SketchesListed, StateChanged, StateValue, Step,
+    StepReply, Sweep, SweepReply, Taken,
 };
 use crate::names::last_name;
 use crate::paths::cleaned;
@@ -50,6 +52,7 @@ const HOUR_MS: u64 = 3_600_000;
 const TERMINALS_EVERY_MS: u32 = 2_000;
 const MOST_TERMINALS: usize = 32;
 const LONGEST_NOTE: usize = 2_000;
+const SEND_WITHIN: Duration = Duration::from_secs(120);
 
 thread_local! {
     static GENERATION: Cell<u64> = const { Cell::new(0) };
@@ -68,11 +71,13 @@ struct Watched {
 
 type Panels = Rc<RefCell<HashMap<String, Watched>>>;
 type Kept = Rc<RefCell<HashMap<String, BTreeMap<String, String>>>>;
+type Delivered = Rc<RefCell<HashMap<String, Option<SentPicks>>>>;
 
 #[derive(Clone, Default)]
 struct Sketches {
     panels: Panels,
     kept: Kept,
+    delivered: Delivered,
 }
 
 #[derive(Default)]
@@ -101,6 +106,7 @@ struct Setting<'s> {
     home: Home,
     maker: Option<Terminal>,
     in_steps: bool,
+    sent: Option<SentPicks>,
 }
 
 struct Loaded {
@@ -411,13 +417,15 @@ fn drawn(
             let sending = setting
                 .maker
                 .as_ref()
-                .map(|maker| picks::send(&title, &blocks, &context, maker));
-            let (mut blocks, unresolved) = if setting.in_steps {
-                steps::expand_in_steps(blocks, &context)
+                .map(|maker| picks::send(&blocks, &context, maker, setting.sent.as_ref()))
+                .unwrap_or_default();
+            let (blocks, unresolved) = if setting.in_steps {
+                steps::expand_in_steps(blocks, &context, sending)
             } else {
-                expand(blocks, &context)
+                let (mut blocks, unresolved) = expand(blocks, &context);
+                blocks.extend(sending);
+                (blocks, unresolved)
             };
-            blocks.extend(sending.into_iter().flatten());
             problems.extend(unresolved);
             let bytes = serde_json::to_vec(&blocks).map_err(|error| error.to_string())?;
             (kept(&bytes)?, title)
@@ -584,6 +592,89 @@ impl Sketches {
         kept
     }
 
+    fn sent_of(&self, path: &str) -> Option<SentPicks> {
+        if let Some(sent) = self.delivered.borrow().get(path) {
+            return sent.clone();
+        }
+        let sent = mozaic_reactor::query(
+            PACKAGE,
+            &SentBefore {
+                path: path.to_owned(),
+            },
+        )
+        .unwrap_or_default();
+        self.delivered
+            .borrow_mut()
+            .insert(path.to_owned(), sent.clone());
+        sent
+    }
+
+    fn picks_of(&self, path: &str) -> Result<(String, Vec<picks::Pick>), String> {
+        let read = loaded(path)?.read;
+        let remembered = self.remembered(path);
+        let pictures = pictures_of(path);
+        let context = Context {
+            pictures: &|written| pictures.fetch(written),
+            initial: &read.state,
+            remembered: &remembered,
+            terminals: &[],
+            home: None,
+            confirms: false,
+            notes: true,
+        };
+        let title = read
+            .title
+            .clone()
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or_else(|| named_after(path));
+        let picks = picks::walked(&read.blocks.unwrap_or_default(), &context);
+        Ok((title, picks))
+    }
+
+    async fn deliver(&self, id: &str, panel: &str, close: bool) -> Result<(), String> {
+        let path = self.path_of(panel)?;
+        let maker = self
+            .panels
+            .borrow()
+            .get(panel)
+            .and_then(|watched| watched.maker.clone())
+            .and_then(|maker| maker_terminal(&maker))
+            .ok_or_else(|| {
+                "this sketch wasn't made in a terminal to send its picks to".to_owned()
+            })?;
+        let (title, picks) = self.picks_of(&path)?;
+        let before = self.sent_of(&path);
+        let sending = picks::sending(&title, &picks, before.as_ref())
+            .ok_or_else(|| "there's nothing new to send".to_owned())?;
+        let took = prompted(&maker, sending.text).await?;
+        let sent = SentPicks {
+            terminal: maker.panel,
+            at: U64(now_ms()),
+            took,
+            picks: sending.picks,
+            notes: sending.notes,
+            standing: sending.standing,
+        };
+        mozaic_reactor::emit(
+            PACKAGE,
+            &PicksSent {
+                path: path.clone(),
+                sent: sent.clone(),
+            },
+            Some(id),
+        )?;
+        self.delivered.borrow_mut().insert(path.clone(), Some(sent));
+        for shown in self.showing(&path) {
+            if let Err(reason) = self.redraw(&shown) {
+                eprintln!("drawing {shown}'s sketch after its picks were sent: {reason}");
+            }
+        }
+        if close {
+            closed(panel).await?;
+        }
+        Ok(())
+    }
+
     fn showing(&self, path: &str) -> Vec<String> {
         let mut shown: Vec<String> = self
             .panels
@@ -614,6 +705,7 @@ impl Sketches {
         let maker = maker
             .filter(|_| !loaded.read.bindings.is_empty())
             .and_then(maker_terminal);
+        let sent = maker.as_ref().and_then(|_| self.sent_of(path));
         let home = home_of(
             Path::new(path),
             recent_folder().ok().as_deref(),
@@ -629,6 +721,7 @@ impl Sketches {
                 home,
                 maker,
                 in_steps: settings().decisions == Decisions::OneAtATime,
+                sent,
             },
         )?;
         Ok(Seen {
@@ -842,6 +935,39 @@ impl Sketches {
         self.watch(stream, &path, Some(drawing), sender);
         self.settled(stream, wants_terminals, terminals);
         Ok(())
+    }
+}
+
+async fn prompted(maker: &Terminal, text: String) -> Result<Taken, String> {
+    let prompt = Prompt {
+        text,
+        cwd: maker.folder.clone(),
+        attachment: None,
+        excerpts: Vec::new(),
+    };
+    match mozaic_reactor::request(&maker.panel, &prompt).await? {
+        PromptReply::Ok { value } => Ok(match value {
+            Prompted::Started => Taken::Started,
+            Prompted::Steered => Taken::Steered,
+            Prompted::Queued => Taken::Queued,
+        }),
+        PromptReply::Err { value } => Err(value),
+    }
+}
+
+async fn closed(panel: &str) -> Result<(), String> {
+    let workspace = mozaic_reactor::query(mozaic_workspace::PACKAGE, &Workspaces {})?
+        .into_iter()
+        .find(|workspace| workspace.panels.iter().any(|each| each.panel == panel))
+        .map(|workspace| workspace.workspace)
+        .ok_or_else(|| "this panel isn't in a workspace".to_owned())?;
+    let removed = RemovePanel {
+        workspace,
+        panel: panel.to_owned(),
+    };
+    match mozaic_reactor::request(mozaic_workspace::PACKAGE, &removed).await? {
+        RemovePanelReply::Ok { .. } => Ok(()),
+        RemovePanelReply::Err { value } => Err(value),
     }
 }
 
@@ -1127,6 +1253,7 @@ impl Restarted for Sketcher {
             watched.watch.stop();
         }
         self.sketches.kept.borrow_mut().clear();
+        self.sketches.delivered.borrow_mut().clear();
         let Ok(workspaces) = mozaic_reactor::query(mozaic_workspace::PACKAGE, &Workspaces {})
         else {
             return Ok(());
@@ -1291,6 +1418,23 @@ impl Reactor for Sketcher {
             Ok(()) => NoteReply::Ok { value: () },
             Err(value) => NoteReply::Err { value },
         }))
+    }
+
+    fn send(&mut self, event: Event<SendPicks>) -> Result<Answer<SendReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let sketches = self.sketches.clone();
+        mozaic_reactor::spawn(async move {
+            let reply = WitResult::from(sketches.deliver(&id, &stream, payload.close).await);
+            if let Err(reason) = mozaic_reactor::reply::<SendPicks>(&id, &reply) {
+                eprintln!("couldn't answer {id}: {reason}");
+            }
+        });
+        Ok(Answer::Later(SEND_WITHIN))
     }
 
     fn step(&mut self, event: Event<Step>) -> Result<Answer<StepReply>, String> {

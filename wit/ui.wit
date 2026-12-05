@@ -27,6 +27,8 @@ interface section {
     detail: option<string>,
     /// A panel the row is about: the window shows its name and opens it when clicked.
     panel: option<string>,
+    /// A moment, in milliseconds since 1970, which the window says as the time of day in your time zone, such as 14:32, after the label.
+    at: option<u64>,
   }
 
   record action {

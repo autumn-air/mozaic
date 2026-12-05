@@ -42,6 +42,7 @@ import { ProgressView } from "./ProgressView.tsx"
 import { pageSpans } from "./pages.ts"
 import { merged, type Placed } from "./places.ts"
 import { argued, requested } from "./requests.ts"
+import { labelAt } from "./rowTime.ts"
 import { SectionView } from "./SectionView.tsx"
 import { StepsView } from "./StepsView.tsx"
 import { StoredBlocks } from "./StoredBlocks.tsx"
@@ -160,7 +161,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       return (
         <div key={key} className="offered-row">
           <span className={`dot ${block.tone ?? "idle"}`} aria-hidden="true" />
-          <span className="grow">{block.label}</span>
+          <span className="grow">{labelAt(block.label, block.at)}</span>
           {block.detail && <span className="hint">{block.detail}</span>}
           {block.panel && <PanelChip connection={connection} panel={block.panel} onProblem={setProblem} />}
         </div>

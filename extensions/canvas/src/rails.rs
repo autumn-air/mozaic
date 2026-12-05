@@ -257,6 +257,7 @@ fn row(rails: &Rails, side: Side, button: &RailButton) -> ListEntry {
             label: button.title.clone(),
             detail: None,
             panel: None,
+            at: None,
         },
         actions: Vec::new(),
         key: None,

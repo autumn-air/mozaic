@@ -58,6 +58,34 @@ interface types {
     value: string,
   }
 
+  /// What the agent did with picks sent to it.
+  enum taken {
+    /// It started a turn on them.
+    started,
+    /// It added them to the turn it was in.
+    steered,
+    /// It will read them after the turn it's in.
+    queued,
+  }
+
+  /// One pick as it was sent: the `state` it was made under, the question it answered, what was picked, and the note beside it.
+  record sent-pick {
+    key: string,
+    question: string,
+    answer: string,
+    note: option<string>,
+  }
+
+  /// What was sent to the terminal's agent from a sketch, last: the terminal, when in milliseconds since 1970, what the agent did with it, how many picks and notes that message held, and every pick as it stood, so a later send can say what changed.
+  record sent-picks {
+    terminal: string,
+    at: u64,
+    took: taken,
+    picks: u32,
+    notes: u32,
+    standing: list<sent-pick>,
+  }
+
   /// A sketch shown in a panel: its path and what's wrong with it.
   record shown {
     path: string,
@@ -66,7 +94,7 @@ interface types {
 }
 
 interface facts {
-  use types.{sketch-file, drawing, home, state-value};
+  use types.{sketch-file, drawing, home, state-value, sent-picks};
 
   /// A panel opened on a sketch, made by Claude in the terminal `maker` when it was, and showing only the variant `pinned` when spread out.
   record sketch-opened {
@@ -111,6 +139,12 @@ interface facts {
     files: list<sketch-file>,
   }
 
+  /// The picks of the sketch file at `path` were sent to the terminal's agent, which took them as `sent` says. On `mozaic:sketch`, so what was sent survives a restart.
+  record picks-sent {
+    path: string,
+    sent: sent-picks,
+  }
+
   /// A value a sketch remembers changed: the file's `path` and the value's `key` in its `state` with the new value as JSON. On `mozaic:sketch`, since every panel showing that file shares it.
   record state-changed {
     path: string,
@@ -119,7 +153,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{sketch-opened, sketch-drawn, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed};
+  use facts.{sketch-opened, sketch-drawn, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent};
 }
 
 interface requests {
@@ -152,10 +186,12 @@ interface requests {
   note: func(key: string, text: string) -> result<_, string>;
   /// Remembers which step the panel's sketch shows when it asks one question at a time: the number of a question counted from 0, or `review`, as the row of questions over it and its Back and Next send. The sketch draws that step, and draws it again after a restart. Refused when the sketch has no such step.
   step: func(chosen: string) -> result<_, string>;
+  /// Sends the panel's picks and notes to the terminal that made its sketch, as agent's `prompt` does, once its Send my picks or Send and close is pressed: all of them the first time, and afterwards only what changed since, each with its earlier pick. Remembers what was sent and what the agent did with it, and draws that where the button was. With `close`, closes the panel once it's sent; when sending fails, the panel stays open and the problem is the answer.
+  send: func(close: bool) -> result<_, string>;
 }
 
 interface queries {
-  use types.{drawing, recent-sketch, state-value};
+  use types.{drawing, recent-sketch, state-value, sent-picks};
   use mozaic:ui/section@0.1.0.{block, here};
 
   /// A sketch panel's body: its blocks, under a banner naming what's wrong with the file when something is.
@@ -176,12 +212,16 @@ interface queries {
   recent: func() -> list<recent-sketch>;
   /// What the sketch file at `path` remembers: the value of each state key you've changed, asked on `mozaic:sketch`.
   remembered: func(path: string) -> list<state-value>;
+  /// What was last sent to the agent from the sketch file at `path`, asked on `mozaic:sketch`.
+  sent: func(path: string) -> option<sent-picks>;
   /// How to write a sketch file: its keys, every block and what each field holds, the fields that can be left out, and an example.
   format: func() -> string;
 }
 
 /// Sketch asks a terminal for its folder, to find the project Keep moves a sketch into.
 world optional {
+  import mozaic:agent/requests@0.13.0;
+  import mozaic:workspace/requests@0.9.0;
   import mozaic:terminal/queries@0.6.0;
   import mozaic:workspace/queries@0.9.0;
 }

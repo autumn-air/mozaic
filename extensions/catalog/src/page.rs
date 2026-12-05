@@ -277,6 +277,7 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
                 |(_, why)| why.to_owned(),
             )),
             panel: None,
+            at: None,
         },
         actions: Vec::new(),
         key: Some(extension.pkg.clone()),
@@ -317,6 +318,7 @@ fn checkout_row(checkout: &Checkout) -> ListEntry {
             label: "Mozaic's own extensions".to_owned(),
             detail: Some(detail),
             panel: None,
+            at: None,
         },
         actions: (!checkout.building)
             .then(|| Action {

@@ -63,6 +63,14 @@ export const FEATURES: readonly Feature[] = [
     ask: "draw a prototype with three questions I can pick through",
   },
   {
+    key: "sketch-sent-picks",
+    id: "sketch-sent-picks",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Send my picks, then Send and close",
+    how: "Once you send a prototype's picks, it says what was sent and what your agent did with it; change a pick and Send N changes sends just that. Send and close sends and closes the sketch.",
+  },
+  {
     key: "drag-panel-to-dock",
     id: "drag-panel-to-dock",
     date: "2026-12-05",
