@@ -489,6 +489,7 @@ fn new_page(templates: &[Template]) -> Vec<Block> {
             value: "Lowercase words with dashes, like pr-watch".to_owned(),
         },
         value: String::new(),
+        segmented: None,
     };
     let template = first.map(|first| FormField {
         name: "template".to_owned(),
@@ -503,6 +504,7 @@ fn new_page(templates: &[Template]) -> Vec<Block> {
                 .collect(),
         },
         value: first.name.clone(),
+        segmented: None,
     });
     vec![
         Block::Back(showing("All extensions".to_owned(), None)),
@@ -556,6 +558,7 @@ fn add_page(preview: Option<&Preview>) -> Vec<Block> {
             .filter(|preview| !preview.added)
             .map(|preview| preview.url.clone())
             .unwrap_or_default(),
+        segmented: None,
     };
     vec![
         Block::Back(showing("All extensions".to_owned(), None)),

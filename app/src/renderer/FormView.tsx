@@ -4,6 +4,7 @@ import { createPortal } from "react-dom"
 import type { Action, ChoiceOption, Form, FormField } from "../generated/mozaic_ui.ts"
 import { BUSY } from "./AskButton.tsx"
 import { formDraftAtom } from "./atoms.ts"
+import { segmented } from "./buttons.ts"
 import { Dropdown } from "./Dropdown.tsx"
 import {
   afterSending,
@@ -17,6 +18,7 @@ import {
   type Values,
 } from "./forms.ts"
 import { PicksView } from "./PicksView.tsx"
+import { SegmentedChoice } from "./SegmentedChoice.tsx"
 
 export type CardPlacing = { readonly slot: HTMLElement | null; readonly named: string | null }
 
@@ -80,6 +82,15 @@ function Field({ id, field, value, onChange }: FieldProps) {
         picks={input}
         chosen={pickedValues(value)}
         onPick={(option) => onChange(toggled(input, value, option))}
+      />
+    )
+  if (input._tag === "choice" && segmented(input.value.length, field.segmented))
+    return (
+      <SegmentedChoice
+        label={label}
+        options={input.value.map((option) => ({ value: option.value, name: option.label }))}
+        current={value}
+        onChoose={onChange}
       />
     )
   if (input._tag === "choice")

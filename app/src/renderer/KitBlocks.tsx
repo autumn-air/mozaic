@@ -6,6 +6,7 @@ import { AskButton, BUSY } from "./AskButton.tsx"
 import { actionName, confirmed, questionParts } from "./alerts.ts"
 import { sectionContentAtom, shownWhileAtom } from "./atoms.ts"
 import { BoardView } from "./BoardView.tsx"
+import { buttonRun } from "./buttons.ts"
 import { CardView, EventView } from "./CardView.tsx"
 import { ChoiceView } from "./ChoiceView.tsx"
 import { heldAfter, onRail } from "./cards.ts"
@@ -371,6 +372,16 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
         continue
       }
       railLaid(at)
+      const buttons = buttonRun(part, index)
+      if (buttons > 1) {
+        out.push(
+          <div key={`buttons:${at}`} className="kit-buttons">
+            {part.slice(index, index + buttons).map((each, offset) => draw(each, at + offset))}
+          </div>,
+        )
+        index += buttons - 1
+        continue
+      }
       if (block._tag === "card") {
         out.push(carded(block, at, holding))
         index += held

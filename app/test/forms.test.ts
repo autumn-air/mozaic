@@ -14,12 +14,13 @@ import {
 
 const form: Form = {
   fields: [
-    { name: "text", label: "What happened", input: { _tag: "lines", value: "Say it" }, value: "" },
+    { name: "text", label: "What happened", input: { _tag: "lines", value: "Say it" }, value: "", segmented: null },
     {
       name: "about",
       label: "About",
       input: { _tag: "choice", value: [{ value: "git", label: "git" }] },
       value: "git",
+      segmented: null,
     },
   ],
   buttons: [],
@@ -37,8 +38,8 @@ const checks: Picks = {
 
 const question: Form = {
   fields: [
-    { name: "picked", label: "Which checks?", input: { _tag: "picks", ...checks }, value: "[]" },
-    { name: "other", label: "Other", input: { _tag: "line", value: "Your own answer" }, value: "" },
+    { name: "picked", label: "Which checks?", input: { _tag: "picks", ...checks }, value: "[]", segmented: null },
+    { name: "other", label: "Other", input: { _tag: "line", value: "Your own answer" }, value: "", segmented: null },
   ],
   buttons: [
     {

@@ -523,6 +523,7 @@ fn answer_fields(question: &Question, answer: Option<&QuestionAnswer>) -> Vec<Fo
             many: question.many,
         }),
         value: json!(picked).to_string(),
+        segmented: None,
     };
     let placeholder = if question.many {
         "Your own answer, added to what you picked"
@@ -538,6 +539,7 @@ fn answer_fields(question: &Question, answer: Option<&QuestionAnswer>) -> Vec<Fo
         value: reply
             .and_then(|reply| reply.other.clone())
             .unwrap_or_default(),
+        segmented: None,
     };
     vec![picks, other]
 }

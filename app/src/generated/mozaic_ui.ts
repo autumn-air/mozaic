@@ -362,6 +362,7 @@ export const FormField = Schema.Struct({
   label: WitString,
   input: FormInput,
   value: WitString,
+  segmented: OptionalField(WitBool),
 })
 export type FormField = typeof FormField.Type
 

@@ -605,6 +605,8 @@ interface section {
     input: form-input,
     /// What it holds when the form shows, such as the option picked at first.
     value: string,
+    /// For a `choice` field: draws its options as segments side by side instead of a dropdown. Without it, the window draws segments for four options or fewer.
+    segmented: option<bool>,
   }
 
   /// A form's button that can't be used while one of its fields holds a value, greyed with why.

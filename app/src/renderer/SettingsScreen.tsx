@@ -22,6 +22,7 @@ import {
   themesAtom,
 } from "./atoms.ts"
 import { chooseFile } from "./bridge.ts"
+import { segmented } from "./buttons.ts"
 import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
 import { Dropdown, type DropdownChoice } from "./Dropdown.tsx"
@@ -32,6 +33,7 @@ import { PresetRow } from "./Presets.tsx"
 import { Problem } from "./Problem.tsx"
 import type { ArrangedRail } from "./Rail.tsx"
 import { failure } from "./requests.ts"
+import { SegmentedChoice } from "./SegmentedChoice.tsx"
 import { ShortcutsPage } from "./ShortcutsPage.tsx"
 import {
   decodeShape,
@@ -337,6 +339,10 @@ type OneOfProps = { row: SettingRow; choices: readonly DropdownChoice[]; onSave:
 
 function OneOf({ row, choices, onSave }: OneOfProps) {
   const current = String(row.value ?? "")
+  if (segmented(choices.length, undefined))
+    return (
+      <SegmentedChoice label={row.label} options={choices} current={current} onChoose={(value) => onSave(row, value)} />
+    )
   return (
     <Dropdown
       label={row.label}
@@ -404,18 +410,7 @@ function Control({ row, onSave }: { row: SettingRow; onSave: Save }) {
       description: null,
       group: null,
     }))
-    const current = String(row.value)
-    return (
-      <Dropdown
-        label={row.label}
-        current={current}
-        choices={choices}
-        className="btn sm"
-        onChoose={(value) => onSave(row, value)}
-      >
-        {choices.find(({ value }) => value === current)?.name ?? current}
-      </Dropdown>
-    )
+    return <OneOf row={row} choices={choices} onSave={onSave} />
   }
   if (kind === "text" || kind === "number") return <Typed row={row} onSave={onSave} />
   if (shape.kind === "list" && shape.of.kind === "choice") {

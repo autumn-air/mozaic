@@ -99,12 +99,14 @@ fn fields(opened: &FeedbackOpened) -> Vec<FormField> {
             value: "What you did and what happened, or what you'd like it to do".to_owned(),
         },
         value: String::new(),
+        segmented: None,
     };
     let context = opened.context.as_ref().map(|context| FormField {
         name: "context".to_owned(),
         label: "Context".to_owned(),
         input: FormInput::Removable,
         value: context.clone(),
+        segmented: None,
     });
     let about = FormField {
         name: ABOUT.to_owned(),
@@ -113,6 +115,7 @@ fn fields(opened: &FeedbackOpened) -> Vec<FormField> {
             value: about_options(&opened.extensions),
         },
         value: opened.about.clone(),
+        segmented: None,
     };
     let claude = (!opened.terminals.is_empty()).then(|| FormField {
         name: TERMINAL.to_owned(),
@@ -121,6 +124,7 @@ fn fields(opened: &FeedbackOpened) -> Vec<FormField> {
             value: terminal_options(&opened.terminals),
         },
         value: ITS_WORKSPACE.to_owned(),
+        segmented: None,
     });
     [context, Some(note), Some(about), claude]
         .into_iter()

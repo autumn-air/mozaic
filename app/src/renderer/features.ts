@@ -59,6 +59,14 @@ export const FEATURES: readonly Feature[] = [
     how: "After a new build of the window, Mozaic refreshes once you pause for ten seconds, or at once while another app is in front. Unsaved file edits, a Scratch note, and the field you were typing in come back as they were.",
   },
   {
+    key: "button-rows-segments",
+    id: "button-rows-segments",
+    date: "2026-12-04",
+    area: MOZAIC,
+    title: "Choices as segments",
+    how: "Open Settings and look at Appearance or any setting with a few options: they sit side by side as segments instead of a dropdown, and buttons on a page share one row.",
+  },
+  {
     key: "quiet-fills",
     id: "quiet-fills",
     date: "2026-12-04",
