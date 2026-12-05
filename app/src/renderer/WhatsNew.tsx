@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import {
   appWantedAtom,
   featuresAtom,
@@ -8,7 +8,7 @@ import {
   seenFeaturesAtom,
   settingsDialogAtom,
 } from "./atoms.ts"
-import { byWhen, type Feature, isSeen, unnoticed, unseen } from "./features.ts"
+import { byWhen, type Feature, isSeen, shownEarlier, unnoticed, unseen } from "./features.ts"
 import { useAskAgent } from "./inTerminal.ts"
 
 const WHENS = [
@@ -85,7 +85,6 @@ function Entry({ feature, fresh }: { feature: Feature; fresh: boolean }) {
       <span className="whats-new-title">
         {fresh && <span className="dot info" title="New" />}
         {feature.title}
-        <span className="type-tag">{feature.area}</span>
       </span>
       <span className="whats-new-how">{feature.how}</span>
       <span className="whats-new-actions">
@@ -106,7 +105,9 @@ export function WhatsNewApp() {
   const setNoticed = useAtomSet(noticedFeaturesAtom)
   const keys = JSON.stringify(features.map(({ key }) => key))
   useEffect(() => setNoticed(JSON.parse(keys)), [keys, setNoticed])
+  const [allEarlier, setAllEarlier] = useState(false)
   const when = byWhen(features, localDay())
+  const earlier = shownEarlier(when.earlier, allEarlier)
   const entries = (list: readonly Feature[]) =>
     list.map((feature) => <Entry key={feature.key} feature={feature} fresh={!isSeen(feature, seen, since)} />)
   return (
@@ -114,7 +115,12 @@ export function WhatsNewApp() {
       {WHENS.filter(({ name }) => when[name].length > 0).map(({ name, label }) => (
         <section key={name} className="whats-new-day" aria-label={label}>
           <h4 className="whats-new-date">{label}</h4>
-          {entries(when[name])}
+          {entries(name === "earlier" ? earlier.shown : when[name])}
+          {name === "earlier" && earlier.hidden > 0 && (
+            <button type="button" className="btn sm ghost whats-new-more" onClick={() => setAllEarlier(true)}>
+              Show {earlier.hidden} more
+            </button>
+          )}
         </section>
       ))}
       {when.developers.length > 0 && (

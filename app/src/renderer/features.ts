@@ -480,3 +480,10 @@ export const byWhen = (features: readonly Feature[], today: string) => {
     developers: newestFirst.filter(({ developer }) => developer === true),
   }
 }
+
+export const EARLIER_SHOWN = 10
+
+export const shownEarlier = <A>(listed: readonly A[], open: boolean) =>
+  open
+    ? { shown: listed, hidden: 0 }
+    : { shown: listed.slice(0, EARLIER_SHOWN), hidden: Math.max(0, listed.length - EARLIER_SHOWN) }

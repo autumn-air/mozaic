@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { byWhen, type Feature, offeredFeatures, unnoticed, unseen, welcomeApp } from "../src/renderer/features.ts"
+import {
+  byWhen,
+  EARLIER_SHOWN,
+  type Feature,
+  offeredFeatures,
+  shownEarlier,
+  unnoticed,
+  unseen,
+  welcomeApp,
+} from "../src/renderer/features.ts"
 
 const feature = (id: string, date: string): Feature => ({ key: id, id, date, area: "Mozaic", title: id, how: "" })
 
@@ -124,5 +133,18 @@ describe("what's new", () => {
       [],
     )
     expect(made?.ask).toBe("run mozaic claudes")
+  })
+})
+
+describe("the Earlier list", () => {
+  const listed = Array.from({ length: 25 }, (_, at) => at)
+
+  it("shows the newest few until you ask for the rest", () => {
+    expect(shownEarlier(listed, false)).toEqual({ shown: listed.slice(0, EARLIER_SHOWN), hidden: 25 - EARLIER_SHOWN })
+  })
+
+  it("shows every entry once opened, or when there are only a few", () => {
+    expect(shownEarlier(listed, true)).toEqual({ shown: listed, hidden: 0 })
+    expect(shownEarlier(listed.slice(0, 4), false)).toEqual({ shown: listed.slice(0, 4), hidden: 0 })
   })
 })
