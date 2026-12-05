@@ -77,6 +77,20 @@ export const logicalLines = (lines: readonly OutputLine[]): Line[] => {
   return joined.map(({ at, runs }) => ({ at, runs: placed(trimEnd(runs)) }))
 }
 
+const LONG_OUTPUT = 20
+const LAST_LINE_SHOWN = 80
+
+const textOf = (line: Line) => line.runs.map((run) => run.text).join("")
+
+const shortened = (text: string) => (text.length > LAST_LINE_SHOWN ? `${text.slice(0, LAST_LINE_SHOWN - 1)}…` : text)
+
+export const outputSummary = (pages: readonly (readonly OutputLine[] | null)[]): string | null => {
+  const lines = logicalLines(pages.flatMap((page) => page ?? []))
+  if (lines.length <= LONG_OUTPUT) return null
+  const last = lines.findLast((line) => textOf(line).trim() !== "")
+  return `${lines.length} lines${last ? ` · the last: ${shortened(textOf(last).trim())}` : ""}`
+}
+
 export const runStyle = (palette: Palette, run: StyledRun): CSSProperties => {
   const inverse = (run.flgs & INVERSE) !== 0
   const fg = inverse ? run.bg : run.fg

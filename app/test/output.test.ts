@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { StyledRun } from "../src/generated/mozaic_terminal.ts"
-import { duration, logicalLines, readPage, runStyle, stamped, tilde } from "../src/renderer/output.ts"
+import { duration, logicalLines, outputSummary, readPage, runStyle, stamped, tilde } from "../src/renderer/output.ts"
 import { fallbackPalette as frappe } from "../src/renderer/palette.ts"
 
 const run = (text: string, changes: Partial<StyledRun> = {}): StyledRun => ({
@@ -56,6 +56,35 @@ describe("block output", () => {
     expect(tilde("/Users/a/src", "/Users/a")).toBe("~/src")
     expect(tilde("/Users/ab", "/Users/a")).toBe("/Users/ab")
     expect([duration(42), duration(1530), duration(125_000)]).toEqual(["42 ms", "1.5 s", "2m 5s"])
+  })
+})
+
+describe("folded output", () => {
+  const rows = (texts: string[]) => texts.map((text) => ({ runs: [run(text)], wrapped: false }))
+  const numbered = (count: number) => rows(Array.from({ length: count }, (_, at) => `line ${at + 1}`))
+
+  it("leaves output of twenty lines or fewer unfolded", () => {
+    expect(outputSummary([numbered(20)])).toBeNull()
+  })
+
+  it("names the line count and the last line of longer output", () => {
+    expect(outputSummary([[...numbered(300), ...rows(["done"])]])).toBe("301 lines · the last: done")
+  })
+
+  it("counts lines across pages and skips blank lines at the end", () => {
+    expect(outputSummary([numbered(15), [...rows(["finished", "", "  "])], numbered(3)])).toBe(
+      "21 lines · the last: line 3",
+    )
+    expect(outputSummary([numbered(21), rows(["", ""])])).toBe("23 lines · the last: line 21")
+  })
+
+  it("shortens a long last line", () => {
+    const [summary] = [outputSummary([[...numbered(25), ...rows(["x".repeat(200)])]])]
+    expect(summary).toBe(`26 lines · the last: ${"x".repeat(79)}…`)
+  })
+
+  it("does not fold a cleared page", () => {
+    expect(outputSummary([null])).toBeNull()
   })
 })
 

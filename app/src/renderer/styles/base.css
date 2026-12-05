@@ -506,6 +506,32 @@ kbd {
   background: var(--term-bg);
 }
 
+.output-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: var(--term-font-size) / 1.4 var(--term-font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.output-summary-action {
+  margin-left: auto;
+  color: var(--muted);
+  font: var(--text-small) var(--font-ui);
+}
+
+.output-summary:hover .output-summary-action,
+.output-summary:focus-visible .output-summary-action {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
 .dropped {
   margin: 0 0 6px;
   color: var(--muted);

@@ -29,6 +29,14 @@ export const FEATURES: readonly Feature[] = [
     ask: "draw how a right-click reaches an extension as a sketch",
   },
   {
+    key: "long-output-folds",
+    id: "long-output-folds",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Long command output in one line",
+    how: "A command that prints more than 20 lines opens as one line, such as 301 lines · the last: done. Choose Show the output to open all of it; Copy output and your agent still get every line.",
+  },
+  {
     key: "sketch-notes",
     id: "sketch-notes",
     date: "2026-12-04",

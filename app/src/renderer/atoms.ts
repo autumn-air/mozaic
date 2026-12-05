@@ -2,7 +2,7 @@ import { fieldKey, toJson, U32 } from "@mozaic/wit-json"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Settings as CanvasSettings } from "../generated/mozaic_canvas.ts"
-import type { Density } from "../generated/mozaic_terminal.ts"
+import type { Density, OutputLine } from "../generated/mozaic_terminal.ts"
 import {
   Arrangement,
   BarItem,
@@ -779,6 +779,16 @@ export const pageAtom = Atom.family((hash: string) =>
       const connection = yield* get.result(connectionAtom)
       const text = yield* connection.read(hash)
       return text === null ? null : readPage(text)
+    }),
+  ),
+)
+
+export const outputPagesAtom = Atom.family((key: string) =>
+  Atom.make(
+    Effect.fnUntraced(function* (get) {
+      const pages: (readonly OutputLine[] | null)[] = []
+      for (const hash of key.split(" ").filter((each) => each !== "")) pages.push(yield* get.result(pageAtom(hash)))
+      return pages
     }),
   ),
 )
