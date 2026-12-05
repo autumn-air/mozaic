@@ -162,6 +162,8 @@ interface queries {
   name: func() -> string;
   /// The path of the sketch file a panel shows.
   key: func() -> option<string>;
+  /// The terminal whose agent made the panel's sketch, so Send my picks still reaches it after a restart.
+  maker: func() -> option<string>;
   /// The folder a sketch panel works in: its repo, or else the sketch file's folder.
   folder: func() -> option<string>;
   /// The panel's sketch as it was last drawn.

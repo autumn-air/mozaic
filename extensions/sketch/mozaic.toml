@@ -1,5 +1,5 @@
 not-tools = [
-  "open", "close", "blocks", "pick", "choose", "note", "panel", "name", "key", "folder", "drawn",
+  "open", "close", "blocks", "pick", "choose", "note", "panel", "name", "key", "maker", "folder", "drawn",
   "let-go", "sweep", "look", "recent-menu", "sketches", "remembered",
 ]
 

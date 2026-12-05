@@ -412,3 +412,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D366 | Ask Claude scratch sends what you type | The Ask Claude scratch sends what you type: its panel's folder is known to the window, so Return asks Claude from it. |
 | D367 | Finished well goes nowhere | Attention keeps only what needs you: a command or turn that finishes well raises nothing, and the Finished while away section and its query are gone. |
 | D368 | Notes on every pick, and Send my picks | Every tab, dropdown, and checklist in a sketch has Add a note…, kept with the sketch, and a sketch an agent made in a terminal ends with Send my picks, which sends each pick and its note to that agent as a prompt. Sketch only. |
+| D371 | Send my picks survives a restart | Sketch's fold answers a `maker` query from the panel's `sketch-opened` fact, and the reactor reads it when it resumes a panel after a restart, so a sketch of yours keeps its Send my picks button. |

@@ -16,11 +16,11 @@ use crate::banner::banner;
 use crate::expand::{Context, Terminal, expand, note_key, unreadable_pictures};
 use crate::mozaic_sketch::{
     Blocks, BlocksReply, Choose, ChooseReply, Close, CloseReply, ContentRef, Drawing, Drawn, Home,
-    Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Note, NoteReply, Open, OpenReply,
-    PACKAGE, Pick, PickReply, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch,
-    Remembered, Settings, Show, ShowReply, Shown, SketchDrawn, SketchFile, SketchKept, SketchLetGo,
-    SketchMade, SketchMoved, SketchOpened, SketchesListed, StateChanged, StateValue, Sweep,
-    SweepReply,
+    Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Maker, Note, NoteReply, Open,
+    OpenReply, PACKAGE, Pick, PickReply, Reactor, Recent, RecentMenu, RecentMenuReply,
+    RecentSketch, Remembered, Settings, Show, ShowReply, Shown, SketchDrawn, SketchFile,
+    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed, StateChanged,
+    StateValue, Sweep, SweepReply,
 };
 use crate::names::last_name;
 use crate::paths::cleaned;
@@ -781,7 +781,10 @@ impl Sketches {
             return Ok(());
         };
         let before = mozaic_reactor::query(panel, &Drawn {})?;
-        let maker = recent_entry(&path).and_then(|recent| recent.maker);
+        let maker = mozaic_reactor::query(panel, &Maker {})
+            .ok()
+            .flatten()
+            .or_else(|| recent_entry(&path).and_then(|recent| recent.maker));
         self.watch(panel, &path, before, maker);
         self.redraw(panel)
     }

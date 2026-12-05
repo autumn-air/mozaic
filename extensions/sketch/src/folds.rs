@@ -8,9 +8,10 @@ use crate::apps::{self, Listed};
 use crate::banner::banner;
 use crate::bar::bar;
 use crate::mozaic_sketch::{
-    Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, NameReply, PanelReply,
-    RecentReply, RecentSketch, RememberedReply, SketchDrawn, SketchKept, SketchLetGo, SketchMade,
-    SketchMoved, SketchOpened, SketchesListed, SketchesReply, StateChanged, StateValue, Upcasters,
+    Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
+    PanelReply, RecentReply, RecentSketch, RememberedReply, SketchDrawn, SketchKept, SketchLetGo,
+    SketchMade, SketchMoved, SketchOpened, SketchesListed, SketchesReply, StateChanged, StateValue,
+    Upcasters,
 };
 use crate::shape::shapes;
 use crate::{MOST_KEPT, NO_BLOCKS};
@@ -177,6 +178,10 @@ impl Fold for Sketch {
         self.opened.as_ref().map(|opened| opened.file.path.clone())
     }
 
+    fn maker(&self) -> MakerReply {
+        self.opened.as_ref().and_then(|opened| opened.maker.clone())
+    }
+
     fn folder(&self) -> FolderReply {
         let file = &self.opened.as_ref()?.file;
         file.project.clone().or_else(|| folder_of(&file.path))
@@ -237,10 +242,12 @@ mod tests {
         assert_eq!(folded.ask("panel", json!({}))[0]["_tag"], "text");
         assert_eq!(folded.ask("name", json!({})), "Sketch");
         assert_eq!(folded.ask("key", json!({})), Value::Null);
+        assert_eq!(folded.ask("maker", json!({})), Value::Null);
         let path = "/repo/.mozaic/sketches/flow.sketch.json";
         folded.fold("sketch-opened", opened(path, "flow", Some("/repo")));
         assert_eq!(folded.ask("name", json!({})), "flow");
         assert_eq!(folded.ask("key", json!({})), path);
+        assert_eq!(folded.ask("maker", json!({})), "panel:claude");
         assert_eq!(folded.ask("folder", json!({})), "/repo");
         folded.fold(
             "sketch-drawn",
