@@ -61,7 +61,7 @@ const sideMap = (pick: (side: Side) => readonly string[]) =>
 export const railsOf = (apps: readonly string[], placed: Rails, homes: ReadonlyMap<string, Side> = HOMES): Rails => {
   const taken = new Set<string>()
   const kept = sideMap((side) => {
-    const here = placed[side].filter((app) => apps.includes(app) && !taken.has(app))
+    const here = [...new Set(placed[side])].filter((app) => apps.includes(app) && !taken.has(app))
     for (const app of here) taken.add(app)
     return here
   })
@@ -91,7 +91,7 @@ export const droppedApp = (
 ): Rails => {
   const rails = railsOf(apps, placed, homes)
   const without = sideMap((each) => rails[each].filter((other) => other !== app))
-  return keeping(apps, placed, { ...without, [side]: placedBefore(without[side], app, before) })
+  return keeping([...apps, app], placed, { ...without, [side]: placedBefore(without[side], app, before) })
 }
 
 export const movedApp = (

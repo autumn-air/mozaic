@@ -132,6 +132,30 @@ describe("docked panels on the rails", () => {
     expect(dockingSide("top")).toBeUndefined()
     expect(dockingSide("tabs")).toBeUndefined()
   })
+
+  const docked = dockKey("panel:1")
+  const undocked = [WORKSPACES, CHANGES]
+
+  it("dock again with one button, where dropped, though Put back left the old one on its rail", () => {
+    expect(droppedApp(undocked, { left: [], top: [], right: [CHANGES, docked] }, docked, "right", CHANGES)).toEqual({
+      left: [WORKSPACES],
+      top: [],
+      right: [docked, CHANGES],
+    })
+    expect(droppedApp(undocked, { left: [], top: [], right: [CHANGES, docked] }, docked, "left", null)).toEqual({
+      left: [WORKSPACES, docked],
+      top: [],
+      right: [CHANGES],
+    })
+  })
+
+  it("show one button for a key a rail saved twice", () => {
+    expect(railsOf([CHANGES, docked], { left: [], top: [], right: [docked, CHANGES, docked] })).toEqual({
+      left: [],
+      top: [],
+      right: [docked, CHANGES],
+    })
+  })
 })
 
 describe("a panel kind that starts docked", () => {
