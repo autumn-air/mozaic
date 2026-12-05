@@ -1,7 +1,7 @@
 use crate::mozaic_catalog::{
     AboutRead, AboutReply, ChangedFile, Checkout, CheckoutNoted, Extension, ExtensionsLoaded, Fold,
     InstalledReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress,
-    ProgressDropped, ProgressNoted, SectionReply, Shown, Source, Store, StoreAboutRead,
+    ProgressDropped, ProgressNoted, SectionReply, Shown, ShowsRead, Source, Store, StoreAboutRead,
     StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0,
     v0_4_0, v0_5_0, v0_6_0,
 };
@@ -30,6 +30,8 @@ pub struct Catalog {
     checkout: Option<Checkout>,
     #[serde(default)]
     abouts: Vec<AboutRead>,
+    #[serde(default)]
+    shows: Vec<ShowsRead>,
     #[serde(default)]
     stores: Vec<Store>,
     #[serde(default)]
@@ -84,6 +86,13 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn shows_read(&mut self, event: Event<ShowsRead>) -> Result<(), String> {
+        let shows = event.payload;
+        self.shows.retain(|each| each.pkg != shows.pkg);
+        self.shows.push(shows);
+        Ok(())
+    }
+
     fn stores_fetched(&mut self, event: Event<StoresFetched>) -> Result<(), String> {
         let StoresFetched { stores, fetched } = event.payload;
         self.stores = crate::store::settled(&self.stores, stores);
@@ -126,6 +135,7 @@ impl Fold for Catalog {
             preview: self.preview.as_ref(),
             checkout: self.checkout.as_ref(),
             abouts: &self.abouts,
+            shows: &self.shows,
             store: store_page::Known {
                 stores: &self.stores,
                 fetched: self.fetched.as_deref(),
@@ -509,6 +519,40 @@ mod tests {
             blocks
                 .iter()
                 .any(|block| block["value"] == "Updated Dec 5, 14:10")
+        );
+    }
+
+    #[test]
+    fn the_list_groups_an_extension_by_what_its_manifest_was_read_to_add() {
+        let mut folded = folded();
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:web"), loaded("mozaic:git")]}),
+        );
+        folded.fold(
+            "shows-read",
+            json!({"pkg": "mozaic:web", "panels": 1, "promptLine": 0, "rail": 0, "palette": 0}),
+        );
+        let here =
+            json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/Users/me"}});
+        let section = folded.ask("section", here);
+        let blocks = section.as_array().unwrap();
+        let listing = blocks
+            .iter()
+            .find(|block| block["_tag"] == "listing")
+            .unwrap();
+        let groups: Vec<_> = listing["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| (entry["row"]["label"].clone(), entry["group"].clone()))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                (json!("web"), json!("Panels")),
+                (json!("git"), json!("Behind the scenes")),
+            ]
         );
     }
 

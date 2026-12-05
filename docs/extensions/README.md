@@ -46,7 +46,7 @@ An extension is a folder with up to three layers. Many need only the first.
 
 Each layer in full: [reference](reference.md#what-an-extension-is-made-of).
 
-Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain sentences on what it does for someone deciding whether to use it. Extensions shows them first on its page, under What it does, with any pictures you add in a `screenshots/` folder. [How](reference.md#its-description-and-pictures).
+Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain sentences on what it does for someone deciding whether to use it. Extensions shows its first sentence under the name in its list, and all of it first on its page, above What it adds and any pictures you add in a `screenshots/` folder. [How](reference.md#its-description-and-pictures).
 
 ## Templates
 

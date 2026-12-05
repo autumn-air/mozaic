@@ -173,6 +173,11 @@ interface settings {
     stack,
   }
 
+  enum filter-style {
+    dropdown,
+    chips,
+  }
+
   enum code-colors {
     quiet,
     plain,
@@ -224,6 +229,8 @@ interface settings {
     workspace-view: workspace-view,
     /// How apps open in a sidebar share it: tabs show one app at a time, folding keeps every title and folds apps to it, and stack puts them one under another to scroll through.
     sidebar-layout: sidebar-layout,
+    /// How a list's filter offers its choices: one dropdown button, or a row of chips.
+    filter-style: filter-style,
     /// The space between tiled tabs.
     tile-gap: pixels,
     /// How much of the width the main tab takes in Main + stack.

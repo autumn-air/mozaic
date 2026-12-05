@@ -131,12 +131,14 @@ export const FilterChip = Schema.Struct({
   label: WitString,
   tag: WitString,
   tone: OptionalField(Tone),
+  sends: OptionalField(Action),
 })
 export type FilterChip = typeof FilterChip.Type
 
 export const Filter = Schema.Struct({
   placeholder: WitString,
   chips: Schema.Array(FilterChip),
+  current: OptionalField(WitString),
 })
 export type Filter = typeof Filter.Type
 

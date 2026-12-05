@@ -250,12 +250,16 @@ interface section {
     tag: string,
     /// Colors the chip while it matches any row, such as bad for Needs you.
     tone: option<tone>,
+    /// When set, picking the choice sends this request instead of narrowing the rows, and it is listed after the others under a separator, uncounted, such as Store beside the installed choices.
+    sends: option<action>,
   }
 
   /// A search field and chips over the listings after it in the app. Typing keeps the rows whose label or detail has the text; a chip keeps the rows tagged with it. The window counts each chip's rows and adds All.
   record filter {
     placeholder: string,
     chips: list<filter-chip>,
+    /// The label of a chip that sends a request and is the one in force, shown as the picked choice in place of All, which is then left out.
+    current: option<string>,
   }
 
   /// Splits an app into a list and a detail: the blocks before it are the list, and the blocks after it the detail beside it. In a narrow panel or sidebar they take turns, the detail showing while `chosen`, and the detail's `back` block, hidden while the list is beside it, leads back to the list.

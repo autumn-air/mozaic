@@ -68,6 +68,8 @@
 .kit-header-actions {
   display: flex;
   flex: none;
+  min-width: 0;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;

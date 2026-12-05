@@ -27,6 +27,7 @@ code-colors = "quiet"
 diff-view = "unified"
 workspace-view = "canvas"
 sidebar-layout = "tabs"
+filter-style = "dropdown"
 tile-gap = 10
 main-share = 60
 panel-width = 720
@@ -429,6 +430,12 @@ doc = "How wide and tall a new panel is on the canvas."
 title = "Sidebars"
 settings = ["sidebar-layout"]
 order = 35
+on = "mozaic:workspace"
+
+[[setting-group]]
+title = "Lists"
+settings = ["filter-style"]
+order = 36
 on = "mozaic:workspace"
 
 [[setting-group]]

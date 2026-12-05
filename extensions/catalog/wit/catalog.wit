@@ -212,12 +212,21 @@ interface facts {
     text: string,
     pictures: list<picture>,
   }
+
+  /// What an extension's `mozaic.toml` adds to the window, counted when the extensions load: panels of its own, items on the prompt line, apps on the rail, and entries in the command palette.
+  record shows-read {
+    pkg: string,
+    panels: u32,
+    prompt-line: u32,
+    rail: u32,
+    palette: u32,
+  }
 }
 
 interface folds {
   use facts.{
     extensions-loaded, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
-    templates-found, about-read, stores-fetched, store-about-read,
+    templates-found, about-read, shows-read, stores-fetched, store-about-read,
   };
 }
 

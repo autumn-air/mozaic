@@ -180,6 +180,7 @@ pub fn sketches(
         Block::Filter(Filter {
             placeholder: "Search sketches".to_owned(),
             chips: Vec::new(),
+            current: None,
         }),
         Block::Listing(Listing {
             entries,

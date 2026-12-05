@@ -900,6 +900,12 @@ button.segment[aria-expanded="true"] {
   border: 0;
 }
 
+.option-run + .option-run:not(:has(> .option-group)) {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
 .option-group {
   padding: 0;
   margin: 6px 8px 2px;

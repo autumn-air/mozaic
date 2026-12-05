@@ -1,16 +1,18 @@
 use std::collections::BTreeSet;
 
+use crate::about;
+use crate::adds::{self, Where};
 use crate::mozaic_catalog::{
-    AboutRead, Checkout, Extension, Offered, Preview, Progress, Source, Template,
+    AboutRead, Checkout, Extension, Offered, Preview, Progress, ShowsRead, Source, Template,
 };
 use crate::store::{self, View};
 use crate::store_page;
 use crate::yours;
 use mozaic_ui::{
     Action, ActivityLog, ActivityShows, Badge, Banner, Block, Choice, ChoiceOption, Code,
-    EdgeStyle, Editor, Fact, Facts, Filter, FilterChip, Form, FormField, FormInput, Graph,
-    GraphEdge, GraphNode, Grouping, Header, Image, ListEntry, Listing, Row, SectionHeading, Split,
-    TextView, Tone,
+    EdgeStyle, Editor, Fact, Facts, FilterChip, Form, FormField, FormInput, Graph, GraphEdge,
+    GraphNode, Grouping, Header, Image, ListEntry, Listing, Row, SectionHeading, Split, TextView,
+    Tone,
 };
 
 const SHOW: &str = "mozaic:catalog/show";
@@ -152,18 +154,18 @@ fn source_tone(extension: &Extension) -> Option<Tone> {
 }
 
 fn kind(extension: &Extension) -> String {
-    let version = if extension.pkg.starts_with("mozaic:") {
-        extension.version.clone()
+    let whose = if extension.pkg.starts_with("mozaic:") {
+        String::new()
     } else {
-        format!("{} {}", extension.pkg, extension.version)
+        format!(" · {}", extension.pkg)
     };
     match (extension.source, extension.replaces_shipped) {
-        (Source::Shipped, _) => format!("Core · {version}, shipped with Mozaic"),
-        (Source::Linked, _) => format!("Linked · {version}"),
+        (Source::Shipped, _) => format!("Core, shipped with Mozaic{whose}"),
+        (Source::Linked, _) => format!("Linked{whose}"),
         (Source::Yours, true) => {
-            format!("Your copy of the core {} · {version}", name(&extension.pkg))
+            format!("Your copy of the core {}", name(&extension.pkg))
         }
-        (Source::Yours, false) => format!("Yours · {version}"),
+        (Source::Yours, false) => format!("Yours{whose}"),
     }
 }
 
@@ -207,35 +209,53 @@ fn badges(extension: &Extension) -> Vec<Badge> {
         .collect()
 }
 
-fn tags(extension: &Extension) -> Vec<String> {
-    let tags: &[&str] = match (extension.source, extension.replaces_shipped) {
+fn tags(extension: &Extension, place: Where) -> Vec<String> {
+    let whose: &[&str] = match (extension.source, extension.replaces_shipped) {
         (Source::Shipped, _) => &[CORE],
         (_, true) => &[YOURS, CUSTOMIZED, CORE],
         (_, false) => &[YOURS],
     };
-    tags.iter().map(|&tag| tag.to_owned()).collect()
+    whose
+        .iter()
+        .copied()
+        .chain([place.tag()])
+        .map(str::to_owned)
+        .collect()
 }
 
-fn rank(extension: &Extension, progress: Option<&Progress>) -> u8 {
+const FIRST_PLACE_RANK: usize = 2;
+
+fn rank(extension: &Extension, progress: Option<&Progress>, place: Where) -> usize {
     match (progress.and_then(yours::needs), extension.source) {
         (Some(_), _) => 0,
         (None, Source::Yours | Source::Linked) => 1,
-        (None, Source::Shipped) => 2,
+        (None, Source::Shipped) => FIRST_PLACE_RANK + place.order(),
     }
 }
 
-fn group(rank: u8) -> &'static str {
+fn group(rank: usize) -> &'static str {
     match rank {
         0 => "Needs you",
         1 => "Yours",
-        _ => "Core",
+        placed => adds::ALL
+            .get(placed - FIRST_PLACE_RANK)
+            .map_or("Core", |place| place.label()),
     }
 }
 
-fn entry(extension: &Extension, current: bool, progress: Option<&Progress>) -> ListEntry {
+fn plain_line(extension: &Extension, about: Option<&AboutRead>) -> String {
+    about
+        .and_then(|about| about::first_sentence(&about.text))
+        .or_else(|| extension.description.clone())
+        .unwrap_or_else(|| "It doesn't say what it does yet.".to_owned())
+}
+
+fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
     let title = name(&extension.pkg);
+    let progress = known.progress_of(extension);
+    let place = known.place_of(extension);
     let needs = progress.and_then(yours::needs);
-    let mut tags = tags(extension);
+    let mut tags = tags(extension, place);
     tags.extend(needs.map(|_| NEEDS_YOU.to_owned()));
     let mut badges = badges(extension);
     if progress.is_some_and(|progress| progress.building) {
@@ -253,12 +273,7 @@ fn entry(extension: &Extension, current: bool, progress: Option<&Progress>) -> L
             tone: None,
             label: title.to_owned(),
             detail: Some(needs.map_or_else(
-                || {
-                    extension
-                        .description
-                        .clone()
-                        .unwrap_or_else(|| "It doesn't say what it does yet.".to_owned())
-                },
+                || plain_line(extension, known.about_of(extension)),
                 |(_, why)| why.to_owned(),
             )),
             panel: None,
@@ -277,7 +292,7 @@ fn entry(extension: &Extension, current: bool, progress: Option<&Progress>) -> L
         badges,
         edge: needs.map(|(tone, _)| tone),
         tags,
-        group: Some(group(rank(extension, progress)).to_owned()),
+        group: Some(group(rank(extension, progress, place)).to_owned()),
         mark: None,
     }
 }
@@ -336,6 +351,7 @@ fn chip(label: &str, tag: &str, tone: Option<Tone>) -> FilterChip {
         label: label.to_owned(),
         tag: tag.to_owned(),
         tone,
+        sends: None,
     }
 }
 
@@ -346,6 +362,7 @@ pub struct Known<'a> {
     pub preview: Option<&'a Preview>,
     pub checkout: Option<&'a Checkout>,
     pub abouts: &'a [AboutRead],
+    pub shows: &'a [ShowsRead],
     pub store: store_page::Known<'a>,
     pub customizable: bool,
 }
@@ -432,25 +449,41 @@ impl Known<'_> {
     fn about_of(&self, extension: &Extension) -> Option<&AboutRead> {
         self.abouts.iter().find(|about| about.pkg == extension.pkg)
     }
+
+    fn place_of(&self, extension: &Extension) -> Where {
+        adds::place(self.shows.iter().find(|shows| shows.pkg == extension.pkg))
+    }
+
+    fn rank_of(&self, extension: &Extension) -> usize {
+        rank(
+            extension,
+            self.progress_of(extension),
+            self.place_of(extension),
+        )
+    }
 }
 
 fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Block; 2] {
     [
-        Block::Filter(Filter {
-            placeholder: "Search extensions".to_owned(),
-            chips: vec![
+        store_page::filter(
+            &View::Installed,
+            "Search extensions",
+            vec![
                 chip("Needs you", NEEDS_YOU, Some(Tone::Bad)),
                 chip("Yours", YOURS, None),
                 chip("Customized", CUSTOMIZED, None),
-                chip("Core", CORE, None),
+                chip("Panels", Where::Panels.tag(), None),
+                chip("Rail apps", Where::Rail.tag(), None),
+                chip("Prompt line", Where::PromptLine.tag(), None),
+                chip("Behind the scenes", Where::BehindTheScenes.tag(), None),
             ],
-        }),
+        ),
         Block::Listing(Listing {
             entries: extensions
                 .iter()
                 .map(|extension| {
                     let current = current == Some(extension.pkg.as_str());
-                    entry(extension, current, known.progress_of(extension))
+                    entry(known, extension, current)
                 })
                 .chain(known.checkout.map(checkout_row))
                 .collect(),
@@ -624,7 +657,7 @@ fn storefront(known: &Known, shown: &Shown) -> Vec<Block> {
         Shown::StoreEntry(link) => (View::Entry(link), Some(link.as_str())),
         _ => (View::Store, None),
     };
-    let mut blocks = vec![store_page::switch(&view)];
+    let mut blocks = vec![store_page::filter(&view, "Search the store", Vec::new())];
     blocks.extend(store_page::list(&known.store, link));
     blocks.push(Block::Split(Split {
         chosen: link.is_some(),
@@ -641,12 +674,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         return vec![text("Mozaic is still loading its extensions.")];
     }
     let mut sorted: Vec<&Extension> = known.extensions.iter().collect();
-    sorted.sort_by_key(|extension| {
-        (
-            rank(extension, known.progress_of(extension)),
-            name(&extension.pkg),
-        )
-    });
+    sorted.sort_by_key(|extension| (known.rank_of(extension), name(&extension.pkg)));
     let current = match shown {
         Shown::Extension(extension)
         | Shown::Authors(extension)
@@ -663,8 +691,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
     if let Shown::Store | Shown::StoreEntry(_) = shown {
         return storefront(known, &shown);
     }
-    let mut blocks = vec![store_page::switch(&View::Installed)];
-    blocks.extend(list(known, &sorted, current));
+    let mut blocks: Vec<Block> = list(known, &sorted, current).into();
     if known.customizable {
         blocks.extend(making());
     }
@@ -709,7 +736,12 @@ fn customizing(extension: &Extension) -> Option<Action> {
     })
 }
 
-fn header(extension: &Extension, customizable: bool, progress: Option<&Progress>) -> Header {
+fn header(
+    extension: &Extension,
+    customizable: bool,
+    progress: Option<&Progress>,
+    about: Option<&AboutRead>,
+) -> Header {
     let title = name(&extension.pkg);
     let primary = match progress {
         Some(progress) if customizable => Some(yours::primary(extension, progress)),
@@ -721,12 +753,12 @@ fn header(extension: &Extension, customizable: bool, progress: Option<&Progress>
     Header {
         title: title.to_owned(),
         subtitle: Some(kind(extension)),
-        description: Some(
+        description: about.is_none_or(|about| about.text.is_empty()).then(|| {
             extension
                 .description
                 .clone()
-                .unwrap_or_else(|| "Its WIT package doesn't say what it does yet.".to_owned()),
-        ),
+                .unwrap_or_else(|| "Its WIT package doesn't say what it does yet.".to_owned())
+        }),
         glyph: Some(initials(title)),
         color: Some(tint(extension)),
         icon: extension.icon.clone(),
@@ -860,7 +892,7 @@ pub fn extension(
     let title = name(&extension.pkg);
     let mut blocks = vec![
         Block::Back(showing("All extensions".to_owned(), None)),
-        Block::Header(header(extension, customizable, progress)),
+        Block::Header(header(extension, customizable, progress, about)),
     ];
     if let Some(progress) = progress {
         if !yours::changed(progress) {
@@ -870,8 +902,9 @@ pub fn extension(
         }
         blocks.extend(yours::copy(extension, title, progress));
     }
-    blocks.extend(about.into_iter().flat_map(described));
+    blocks.extend(about.and_then(described));
     blocks.extend(adds(extension, title));
+    blocks.extend(about.into_iter().flat_map(pictured));
     blocks.push(Block::Action(showing(
         "For extension authors ›".to_owned(),
         Some(&part_pkg(Part::Authors, &extension.pkg)),
@@ -932,29 +965,25 @@ pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
     blocks
 }
 
-fn described(about: &AboutRead) -> Vec<Block> {
-    let heading = Block::Section(SectionHeading {
-        title: "What it does".to_owned(),
-        count: None,
-        folds: None,
-        closed: None,
-        sort: None,
-        actions: Vec::new(),
-    });
-    let pictures = about.pictures.iter().map(|picture| {
-        Block::Image(Image {
-            alt: picture.alt.clone(),
-            caption: picture.caption.clone(),
-            width: None,
-            content: None,
-            format: None,
-            path: Some(picture.path.clone()),
-            load: Some(IMAGE.to_owned()),
+fn described(about: &AboutRead) -> Option<Block> {
+    (!about.text.is_empty()).then(|| markdown(about.text.clone()))
+}
+
+fn pictured(about: &AboutRead) -> Vec<Block> {
+    about
+        .pictures
+        .iter()
+        .map(|picture| {
+            Block::Image(Image {
+                alt: picture.alt.clone(),
+                caption: picture.caption.clone(),
+                width: None,
+                content: None,
+                format: None,
+                path: Some(picture.path.clone()),
+                load: Some(IMAGE.to_owned()),
+            })
         })
-    });
-    std::iter::once(heading)
-        .chain((!about.text.is_empty()).then(|| markdown(about.text.clone())))
-        .chain(pictures)
         .collect()
 }
 
@@ -1244,7 +1273,6 @@ mod tests {
         let kinds: Vec<&str> = blocks
             .iter()
             .map(|block| match block {
-                Block::Section(_) => "section",
                 Block::Markdown { .. } => "markdown",
                 Block::Image(_) => "image",
                 Block::Facts(_) => "facts",
@@ -1253,9 +1281,7 @@ mod tests {
             .collect();
         assert_eq!(
             kinds,
-            [
-                "other", "other", "section", "markdown", "image", "facts", "other"
-            ]
+            ["other", "other", "markdown", "facts", "image", "other"]
         );
         let Block::Image(image) = &blocks[4] else {
             panic!("an image")
@@ -1271,7 +1297,7 @@ mod tests {
             labels(&extension(&git(), true, None, None)),
             [
                 "[‹ All extensions] {\"pkg\":null}",
-                "[header git: Your copy of the core git · 0.1.0 | Customized]",
+                "[header git: Your copy of the core git | Customized]",
                 "[What it adds: A tool your agent can use current repo]",
                 "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
             ]
@@ -1296,12 +1322,12 @@ mod tests {
         };
         assert_eq!(
             labels(&extension(&shipped, true, None, None))[1],
-            "[header git: Core · 0.1.0, shipped with Mozaic |  | Customize…!]"
+            "[header git: Core, shipped with Mozaic |  | Customize…!]"
         );
         let copied = labels(&extension(&git(), true, Some(&unchanged()), None));
         assert_eq!(
             copied[1],
-            "[header git: Your copy of the core git · 0.1.0 | Customized | Change it with your agent…!]"
+            "[header git: Your copy of the core git | Customized | Change it with your agent…!]"
         );
         assert_eq!(
             copied[2],
@@ -1315,7 +1341,7 @@ mod tests {
         let changed = labels(&extension(&git(), true, Some(&with_changes()), None));
         assert_eq!(
             changed[1],
-            "[header git: Your copy of the core git · 0.1.0 | Customized | Offer it back…!]"
+            "[header git: Your copy of the core git | Customized | Offer it back…!]"
         );
         assert_eq!(
             changed[2..],
@@ -1480,7 +1506,7 @@ mod tests {
             ..git()
         };
         let primary = |extension: &Extension, customizable: bool| {
-            header(extension, customizable, None)
+            header(extension, customizable, None, None)
                 .primary
                 .map(|action| format!("{} {}", action.label, action.payload))
         };
@@ -1602,44 +1628,167 @@ mod tests {
                     "failed-commands",
                     Some("Yours"),
                     vec!["Linked"],
-                    vec!["yours"],
+                    vec!["yours", "behind-the-scenes"],
                     r#"{"pkg":"me:failed-commands"}"#
                 ),
                 (
                     "git",
                     Some("Yours"),
                     vec!["Customized"],
-                    vec!["yours", "customized", "core"],
+                    vec!["yours", "customized", "core", "behind-the-scenes"],
                     r#"{"pkg":"mozaic:git"}"#
                 ),
                 (
                     "pr-watch",
                     Some("Yours"),
                     vec!["Yours"],
-                    vec!["yours"],
+                    vec!["yours", "behind-the-scenes"],
                     r#"{"pkg":"me:pr-watch"}"#
                 ),
                 (
                     "agent",
-                    Some("Core"),
+                    Some("Behind the scenes"),
                     vec![],
-                    vec!["core"],
+                    vec!["core", "behind-the-scenes"],
                     r#"{"pkg":"mozaic:agent"}"#
                 ),
                 (
                     "terminal",
-                    Some("Core"),
+                    Some("Behind the scenes"),
                     vec![],
-                    vec!["core"],
+                    vec!["core", "behind-the-scenes"],
                     r#"{"pkg":"mozaic:terminal"}"#
                 ),
             ]
         );
         assert_eq!(listing.entries[0].glyph.as_deref(), Some("fc"));
         assert_eq!(listing.entries[1].glyph.as_deref(), Some("gi"));
-        assert!(matches!(blocks[1], Block::Filter(_)));
-        assert!(matches!(blocks[4], Block::Split(Split { chosen: false })));
+        assert!(matches!(blocks[0], Block::Filter(_)));
+        assert!(matches!(blocks[3], Block::Split(Split { chosen: false })));
         assert!(listing.entries.iter().all(|entry| !entry.current));
+    }
+
+    fn shipped(pkg: &str) -> Extension {
+        Extension {
+            pkg: pkg.into(),
+            source: Source::Shipped,
+            replaces_shipped: false,
+            description: Some("From its WIT.".into()),
+            ..git()
+        }
+    }
+
+    fn shows(pkg: &str, panels: u32, prompt_line: u32, rail: u32, palette: u32) -> ShowsRead {
+        ShowsRead {
+            pkg: pkg.into(),
+            panels,
+            prompt_line,
+            rail,
+            palette,
+        }
+    }
+
+    fn the_listing(blocks: &[Block]) -> &Listing {
+        blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::Listing(listing) => Some(listing),
+                _ => None,
+            })
+            .expect("a listing")
+    }
+
+    #[test]
+    fn core_extensions_are_grouped_by_where_you_see_them_after_yours_and_those_needing_you() {
+        let own = Extension {
+            pkg: "me:pr-watch".into(),
+            replaces_shipped: false,
+            folder: "/me/extensions/pr-watch".into(),
+            ..git()
+        };
+        let all = [
+            shipped("mozaic:claude"),
+            shipped("mozaic:git"),
+            own,
+            shipped("mozaic:web"),
+            shipped("mozaic:attention"),
+            shipped("mozaic:terminal"),
+        ];
+        let seen = [
+            shows("mozaic:terminal", 1, 3, 0, 1),
+            shows("mozaic:web", 1, 0, 0, 0),
+            shows("mozaic:git", 0, 2, 0, 0),
+            shows("mozaic:attention", 0, 0, 1, 0),
+            shows("mozaic:claude", 0, 0, 0, 0),
+        ];
+        let known = Known {
+            shows: &seen,
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let rows: Vec<(&str, &str)> = the_listing(&blocks)
+            .entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry.row.label.as_str(),
+                    entry.group.as_deref().unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("pr-watch", "Yours"),
+                ("terminal", "Panels"),
+                ("web", "Panels"),
+                ("attention", "Apps on the rail"),
+                ("git", "Prompt line and ⌘P"),
+                ("claude", "Behind the scenes"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_row_says_the_first_sentence_of_its_about_and_falls_back_to_its_description() {
+        let all = [shipped("mozaic:web"), shipped("mozaic:git")];
+        let abouts = [AboutRead {
+            pkg: "mozaic:web".into(),
+            text: "Shows a web page in a panel. Click a chip.\n\nMore.".into(),
+            pictures: Vec::new(),
+        }];
+        let known = Known {
+            abouts: &abouts,
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let lines: Vec<(&str, &str)> = the_listing(&blocks)
+            .entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry.row.label.as_str(),
+                    entry.row.detail.as_deref().unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                ("git", "From its WIT."),
+                ("web", "Shows a web page in a panel."),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_filter_offers_yours_problems_and_each_place_to_look() {
+        let all = [shipped("mozaic:web")];
+        let blocks = section(&known(&all), Shown::Overview, None);
+        assert_eq!(
+            labels(&blocks)[0],
+            "[Search extensions: Needs you / Yours / Customized / Panels / Rail apps / Prompt line / Behind the scenes / Store]"
+        );
     }
 
     fn known(extensions: &[Extension]) -> Known<'_> {
@@ -1650,6 +1799,7 @@ mod tests {
             preview: None,
             checkout: None,
             abouts: &[],
+            shows: &[],
             store: no_store(),
             customizable: false,
         }
@@ -1700,6 +1850,7 @@ mod tests {
             preview: None,
             checkout: None,
             abouts: &[],
+            shows: &[],
             store: no_store(),
             customizable: true,
         };
@@ -1727,7 +1878,12 @@ mod tests {
             [
                 ("git", "Needs you", Some(Tone::Bad), "Tests failed"),
                 ("pr-watch", "Yours", None, "Follows each terminal's repo."),
-                ("agent", "Core", None, "Follows each terminal's repo."),
+                (
+                    "agent",
+                    "Behind the scenes",
+                    None,
+                    "Follows each terminal's repo."
+                ),
             ]
         );
         assert!(listing.entries[0].tags.iter().any(|tag| tag == NEEDS_YOU));
@@ -1753,7 +1909,7 @@ mod tests {
         };
         let listed = labels(&section(&customizing, Shown::Overview, None));
         assert_eq!(
-            listed[3..7],
+            listed[2..6],
             [
                 r#"[New extension!] {"pkg":":new"}"#,
                 r#"[Add from a git URL…] {"pkg":":add"}"#,
@@ -1773,7 +1929,7 @@ mod tests {
         let all = [git()];
         let listed = labels(&section(&known(&all), Shown::Overview, None));
         assert_eq!(
-            listed[3..5],
+            listed[2..4],
             [
                 r#"[How they fit together ›] {"pkg":":map"}"#,
                 "[split false]"
@@ -1937,9 +2093,32 @@ mod tests {
             ..known(&all)
         };
         let installed = section(&with_store, Shown::Overview, None);
-        assert!(matches!(&installed[0], Block::Choice(choice) if choice.chosen == "installed"));
+        let filtering = |blocks: &[Block]| match &blocks[0] {
+            Block::Filter(filter) => (
+                filter.current.clone(),
+                filter
+                    .chips
+                    .iter()
+                    .filter_map(|chip| chip.sends.as_ref().map(|sent| sent.payload.clone()))
+                    .collect::<Vec<_>>(),
+            ),
+            _ => panic!("a filter"),
+        };
+        assert_eq!(
+            filtering(&installed),
+            (None, vec![r#"{"chosen":"store"}"#.to_owned()])
+        );
         let store = section(&with_store, Shown::Store, None);
-        assert!(matches!(&store[0], Block::Choice(choice) if choice.chosen == "store"));
+        assert_eq!(
+            filtering(&store),
+            (
+                Some("Store".to_owned()),
+                vec![
+                    r#"{"chosen":"installed"}"#.to_owned(),
+                    r#"{"chosen":"store"}"#.to_owned()
+                ]
+            )
+        );
         assert!(store.iter().any(|block| matches!(
             block,
             Block::Listing(listing) if listing.entries[0].row.label == "pr-board"

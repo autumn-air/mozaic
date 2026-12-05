@@ -1,4 +1,3 @@
-use crate::about;
 use crate::mozaic_catalog::{
     CheckoutNoted, DropProgress, DropProgressReply, ExtensionsLoaded, Image, ImageReply,
     NoteCheckout, NoteCheckoutReply, NotePreview, NotePreviewReply, NoteProgress,
@@ -7,11 +6,13 @@ use crate::mozaic_catalog::{
     RefreshStoreReply, Settings, Show, ShowReply, Shown, Template, TemplatesFound, WitDocs,
     WitDocsReply, WitText,
 };
+use crate::{about, adds};
 use crate::{fetching, store};
 use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event};
 
 const WIT: &str = "wit";
+const MANIFEST: &str = "mozaic.toml";
 const TEMPLATES: &str = "templates";
 const PICTURE: &str = "picture";
 const INSTALLED: &str = "installed";
@@ -44,6 +45,14 @@ fn about_of(pkg: &str, folder: &str) -> Option<crate::mozaic_catalog::AboutRead>
     let file = std::path::Path::new(folder).join(about::FILE);
     let markdown = std::fs::read_to_string(file).ok()?;
     Some(about::read(pkg, folder, &markdown))
+}
+
+fn shows_of(pkg: &str, folder: &str) -> Option<crate::mozaic_catalog::ShowsRead> {
+    let file = std::path::Path::new(folder).join(MANIFEST);
+    let manifest = std::fs::read_to_string(file).ok()?;
+    adds::read(pkg, &manifest)
+        .inspect_err(|reason| eprintln!("catalog: couldn't read {pkg}'s manifest: {reason}"))
+        .ok()
 }
 
 fn picture(path: &str) -> Result<mozaic_common::ContentRef, String> {
@@ -86,6 +95,9 @@ impl Reactor for Pages {
     fn extensions_loaded(&mut self, event: Event<ExtensionsLoaded>) -> Result<(), String> {
         for extension in &event.payload.extensions {
             if let Some(read) = about_of(&extension.pkg, &extension.folder) {
+                mozaic_reactor::emit(&event.stream, &read, Some(&event.id))?;
+            }
+            if let Some(read) = shows_of(&extension.pkg, &extension.folder) {
                 mozaic_reactor::emit(&event.stream, &read, Some(&event.id))?;
             }
         }

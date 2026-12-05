@@ -406,6 +406,7 @@ dependencies = [
  "mozaic-witgen",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

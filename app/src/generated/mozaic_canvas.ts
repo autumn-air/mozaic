@@ -111,6 +111,9 @@ export type WorkspaceView = typeof WorkspaceView.Type
 export const SidebarLayout = Schema.Literals(["tabs", "folding", "stack"])
 export type SidebarLayout = typeof SidebarLayout.Type
 
+export const FilterStyle = Schema.Literals(["dropdown", "chips"])
+export type FilterStyle = typeof FilterStyle.Type
+
 export const CodeColors = Schema.Literals(["quiet", "plain", "full"])
 export type CodeColors = typeof CodeColors.Type
 
@@ -142,6 +145,7 @@ export const Settings = Schema.Struct({
   selection: Selection,
   workspaceView: WorkspaceView,
   sidebarLayout: SidebarLayout,
+  filterStyle: FilterStyle,
   tileGap: Pixels,
   mainShare: Percent,
   panelWidth: Pixels,

@@ -174,6 +174,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           chips={counted(block, filtered, narrowing.text)}
           narrowing={narrowing}
           onNarrow={setNarrowing}
+          onSend={act}
         />
       )
     if (block._tag === "listing")

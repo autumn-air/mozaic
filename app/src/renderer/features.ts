@@ -28,6 +28,15 @@ export const FEATURES: readonly Feature[] = [
     how: "A sidebar with one app shows its title as before, and the tabs appear once a second app opens. A docked panel's Put back is now a small icon that shows when you point at its title or tab.",
   },
   {
+    key: "filter-dropdown",
+    id: "filter-dropdown",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Filters are a dropdown",
+    how: "Open Extensions: the chips are now one Show button above the search, such as Show: All 15, and Store is its last choice. Settings has Filter style to bring the chips back.",
+    app: "extensions",
+  },
+  {
     key: "extension-icons",
     id: "extension-icons",
     date: "2026-12-05",

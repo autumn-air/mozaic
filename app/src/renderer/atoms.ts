@@ -1,7 +1,7 @@
 import { fieldKey, toJson, U32 } from "@mozaic/wit-json"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
-import { Settings as CanvasSettings } from "../generated/mozaic_canvas.ts"
+import { Settings as CanvasSettings, type FilterStyle } from "../generated/mozaic_canvas.ts"
 import type { Density, OutputLine } from "../generated/mozaic_terminal.ts"
 import {
   Arrangement,
@@ -597,6 +597,10 @@ export const workspaceViewAtom = Atom.make(
 
 export const sidebarLayoutAtom = Atom.make(
   (get): SidebarLayout => answer(get(canvasSettingsAtom))?.sidebarLayout ?? DEFAULT_LAYOUT,
+)
+
+export const filterStyleAtom = Atom.make(
+  (get): FilterStyle => answer(get(canvasSettingsAtom))?.filterStyle ?? "dropdown",
 )
 
 export const panelSizeAtom = Atom.make((get) => {

@@ -42,10 +42,17 @@ request = "wit-docs"
 kind = "wit"
 
 [[feature]]
+id = "extensions-grouped"
+date = "2026-12-05"
+title = "Extensions grouped by where you see each"
+how = "Open Extensions: yours and any that need you come first, then Panels, Apps on the rail, Prompt line and ⌘P, and Behind the scenes, each with one plain line."
+app = "extensions"
+
+[[feature]]
 id = "extensions-store"
 date = "2026-12-05"
 title = "A store for extensions"
-how = "Pick Store in the dropdown at the top of Extensions to see what others made; open one and press Add…."
+how = "Pick Store at the end of the Show dropdown at the top of Extensions to see what others made; open one and press Add…."
 app = "extensions"
 
 [[feature]]
