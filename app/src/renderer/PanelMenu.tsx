@@ -1,9 +1,10 @@
 import type { Group } from "../generated/mozaic_workspace.ts"
-import { DOCKING_SIDES, type DockingSide } from "./apps.ts"
+import type { DockingSide } from "./apps.ts"
 import { MenuChoices, RightClickBox } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
+import { dockChoice } from "./dockMenu.ts"
 
 type Props = {
   connection: Connection
@@ -66,11 +67,7 @@ export function PanelMenu({
           <span className="option-name">Unlink from {group.name}</span>
         </button>
       )}
-      {DOCKING_SIDES.map((side) => (
-        <button key={side} type="button" role="menuitem" className="option-choice" onClick={() => onDock(side)}>
-          <span className="option-name">Dock in the {side} sidebar</span>
-        </button>
-      ))}
+      <MenuChoices choices={[dockChoice(onDock)]} onChosen={onClose} />
       {choices.length > 0 && <hr className="text-menu-line" />}
       <MenuChoices choices={choices} onChosen={onClose} />
     </RightClickBox>

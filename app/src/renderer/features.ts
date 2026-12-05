@@ -210,7 +210,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-24",
     area: MOZAIC,
     title: "Dock a panel in a sidebar",
-    how: "Drag a terminal tab onto the left or right rail, or pick Dock in the left sidebar from its ⋮: it stays beside you in every workspace.",
+    how: "Drag a terminal tab onto the left or right rail, or pick Dock in ▸ Left sidebar from its ⋮: it stays beside you in every workspace.",
   },
   {
     key: "mouse-back",

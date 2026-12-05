@@ -430,3 +430,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D387 | Build rules live in the repository | `scripts/heavy` runs heavy commands with stdin closed, a time limit, three-job caps, and one of two machine-wide slots; `CLAUDE.md` says to use it and to push from a worktree; `AGENTS.md` points to `CLAUDE.md`. |
 | D388 | Test windows never show on screen | A window started for a test is created hidden, painting and unthrottled, and never shown or focused; it skips notifications and alerts; a window you use is unchanged. |
 | D389 | Hide a What's new entry, and no focus box on opening | Each entry has an × that hides it for good and Show N hidden brings them back; a sidebar app focused on opening draws no outline. Window only. |
+| D390 | A panel's menu has Dock in | A panel's two Dock in the left/right sidebar entries become one Dock in submenu. Window only. |
