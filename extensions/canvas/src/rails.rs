@@ -129,7 +129,7 @@ fn opening(rails: &Rails, button: &RailButton) -> Option<Item> {
         .into_iter()
         .find(|place| Some(place.id()) == button.opens.as_deref())?;
     Some(Item {
-        text: format!("Opens as {}", now.name().to_lowercase()),
+        text: format!("Open as {}", now.name().to_lowercase()),
         detail: Some(format!("Where {} opens", button.title)),
         tone: None,
         menu: PLACES
@@ -501,7 +501,7 @@ mod tests {
                 .clone()
         };
         let files = opening("FILES");
-        assert_eq!(files.text, "Opens as sidebar");
+        assert_eq!(files.text, "Open as sidebar");
         let choices: Vec<(&str, bool)> = files
             .menu
             .iter()
@@ -543,6 +543,6 @@ mod tests {
             ])
         );
         assert_eq!(saves("Sidebar"), json!([]));
-        assert_eq!(opening("INBOX").text, "Opens as popover");
+        assert_eq!(opening("INBOX").text, "Open as popover");
     }
 }

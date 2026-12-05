@@ -13,7 +13,7 @@ import {
   dueToDock,
   HOMES,
   leftTheDock,
-  OPENINGS,
+  type Opens,
   openedApp,
   panelOfDock,
   railLabel,
@@ -104,6 +104,7 @@ import {
   useLaying,
 } from "./panels.ts"
 import { type ArrangedRail, Rail, RailToggle, useArrangedRail } from "./Rail.tsx"
+import { buttonMenu, RAIL_NAMES } from "./railMenu.ts"
 import { requested } from "./requests.ts"
 import { ScratchHost } from "./Scratch.tsx"
 import { SelectionHost } from "./Selections.tsx"
@@ -251,6 +252,7 @@ function Workbench({ connection }: { connection: Connection }) {
       open={apps}
       onToggle={toggleApp}
       onPutBack={putBack}
+      onOpenAs={openAs}
     />
   )
   const wanted = useAtomValue(appWantedAtom)
@@ -598,6 +600,15 @@ function Workbench({ connection }: { connection: Connection }) {
     setWanted(app)
   }
 
+  const openAs = (app: string, where: Opens) => {
+    rail.openIn(app, where)
+    setAppDialog((open) => (where === "dialog" ? app : open === app ? null : open))
+    setAppPopover((open) => (where === "popover" ? app : open === app ? null : open))
+    if (where === "panel") setAppPanel(app)
+    if (where === "sidebar") arrange(openedApp(stored, app))
+    else if (stored.includes(app)) arrange(closedApp(stored, app))
+  }
+
   const wantedOpen = wanted !== null && stored.includes(wanted)
   const wantedItem = wanted === null ? undefined : catalog.get(wanted)
   const wantedWhere =
@@ -704,15 +715,15 @@ type AppRailProps = {
   open: readonly string[]
   onToggle: (app: string) => void
   onPutBack: (panel: string) => void
+  onOpenAs: (app: string, where: Opens) => void
 }
 
-function AppRail({ connection, side, rail, sorting, catalog, open, onToggle, onPutBack }: AppRailProps) {
+function AppRail({ connection, side, rail, sorting, catalog, open, onToggle, onPutBack, onOpenAs }: AppRailProps) {
   const [menu, setMenu] = useState<Menu>()
   const dialog = useAtomValue(settingsDialogAtom)
   const setDialog = useAtomSet(settingsDialogAtom)
   const popover = useAtomValue(appPopoverAtom)
   const shown = rail.shown(side)
-  const along = side === "top" ? (["Move left", "Move right"] as const) : (["Move up", "Move down"] as const)
   const arrange: Choice = { label: "Rail buttons…", run: () => setDialog({ tab: WORKSPACE, query: "rail" }) }
 
   const press = (app: string) => {
@@ -729,23 +740,19 @@ function AppRail({ connection, side, rail, sorting, catalog, open, onToggle, onP
       setMenu({ at, label: RAIL_NAMES[side], choices: [arrange] })
       return
     }
-    const index = shown.indexOf(app)
-    const choices: Choice[] = []
-    if (index > 0) choices.push({ label: along[0], run: () => rail.move(app, -1) })
-    if (index < shown.length - 1) choices.push({ label: along[1], run: () => rail.move(app, 1) })
-    for (const other of SIDES) {
-      if (other !== side) choices.push({ label: `Move to the ${other} rail`, run: () => rail.drop(app, other, null) })
-    }
     const item = catalog.get(app)
-    const docked = item?.kind === "app" ? item.docked : undefined
-    if (docked !== undefined) choices.push({ label: "Put back on the canvas", run: () => onPutBack(docked) })
-    else if (item?.kind === "app") {
-      const now = rail.opening(app, item.opens ?? "sidebar")
-      for (const where of OPENINGS) {
-        if (where !== now) choices.push({ label: OPEN_IN[where], run: () => rail.openIn(app, where) })
-      }
-    }
-    choices.push({ label: "Hide from rail", run: () => rail.hide(app, true) }, arrange)
+    const choices = buttonMenu({
+      side,
+      position: { index: shown.indexOf(app), count: shown.length },
+      docked: item?.kind === "app" && item.docked !== undefined,
+      opening: item?.kind === "app" ? rail.opening(app, item.opens ?? "sidebar") : null,
+      move: (by) => rail.move(app, by),
+      moveTo: (to) => rail.drop(app, to, null),
+      hide: () => rail.hide(app, true),
+      openAs: (where) => onOpenAs(app, where),
+      putBack: () => item?.kind === "app" && item.docked !== undefined && onPutBack(item.docked),
+      arrange,
+    })
     setMenu({ at, label: catalog.get(app)?.title ?? app, choices })
   }
 
@@ -783,12 +790,3 @@ function AppRail({ connection, side, rail, sorting, catalog, open, onToggle, onP
     </>
   )
 }
-
-const RAIL_NAMES = { left: "Left rail", top: "Top rail", right: "Right rail" } as const
-
-const OPEN_IN = {
-  sidebar: "Open in a sidebar",
-  dialog: "Open as a dialog",
-  panel: "Open as a panel",
-  popover: "Open as a popover",
-} as const

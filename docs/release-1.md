@@ -488,6 +488,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-05, slice 8: **How changes go up and updates come down** (D383). The README says how to share your extension, send a change to a built-in back, and take in updates to extensions and Mozaic. Docs only.
 - ✅ 2026-12-05, slice 8: **Changes are additive** (D384). The rules every contributor's agent follows, and the review each pull request carries, now keep today's behavior as the default and flag anything removed or renamed. Docs only.
 - ✅ 2026-12-05, slice 8: **The extension is Ask and run** (D385). The extension behind ⌘P's Ask and Run rows is now `mozaic:ask-and-run`, so Extensions, Settings, and Claude's tool names say Ask and run instead of Scratch; Keep a shell ready goes back to its default once. Tests: the renamed extension's own, the daemon's scratch and your-extensions tests, the regenerated types, and the window checks.
+- ✅ 2026-12-05, slice 8: **A rail button's menu** (D386). Right-click a rail button for a Rail submenu and an Open as submenu; picking how it opens opens it that way now and remembers it. Window and canvas.
 - ✅ 2026-12-05, slice 8: **Build rules live in the repository** (D387). Agents run heavy builds through `scripts/heavy`, which keeps them quiet and two at a time, and `CLAUDE.md` and a new `AGENTS.md` say so.
 - ✅ 2026-12-05, slice 8: **Test windows never show on screen** (D388). The windows the e2e flows and `scripts/window` open stay hidden, so nothing pops up over your work.
 

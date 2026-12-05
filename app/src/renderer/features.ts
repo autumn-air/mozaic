@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "rail-button-menu",
+    id: "rail-button-menu",
+    date: "2026-12-05",
+    area: MOZAIC,
+    title: "Rail and Open as on a rail button",
+    how: "Right-click a rail button: Rail moves it to another rail or hides it, and Open as opens it as a sidebar, panel, dialog, or popover right now and remembers the choice.",
+    ask: "open Files as a dialog from the rail",
+  },
+  {
     key: "friendlier-whats-new",
     id: "friendlier-whats-new",
     date: "2026-12-05",
