@@ -34,6 +34,7 @@ main-share = 60
 panel-width = 720
 panel-height = 460
 hidden-apps = []
+hidden-actions = []
 left-rail = []
 top-rail = []
 right-rail = []
@@ -414,7 +415,7 @@ order = 20
 
 [[setting-group]]
 title = "Selection"
-settings = ["selection"]
+settings = ["selection", "hidden-actions"]
 order = 30
 
 [[setting-group]]

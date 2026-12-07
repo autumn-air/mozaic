@@ -256,6 +256,8 @@ interface settings {
     panel-height: pixels,
     /// Apps whose buttons are hidden from every rail.
     hidden-apps: list<string>,
+    /// Actions left out of every right-click menu, ⋯ menu, and selection bar, by the name they show, such as Copy as context.
+    hidden-actions: list<string>,
     /// The apps on the left rail, top to bottom. Empty means each app's own place.
     left-rail: list<string>,
     /// The apps on the top rail, left to right.

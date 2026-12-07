@@ -68,7 +68,7 @@ import { offeredPresets } from "./presets.ts"
 import { worstOf } from "./progress.ts"
 import { answered, entriesAnswered } from "./requests.ts"
 import { heldWithSheet } from "./scratch.ts"
-import type { ActionRan, AskBox, Copied, PanelNote, Picked } from "./selections.ts"
+import { type ActionRan, type AskBox, type Copied, type PanelNote, type Picked, shownActions } from "./selections.ts"
 import { at, decodeValues } from "./settingRows.ts"
 import { DEFAULT_LAYOUT, FRESH_STATE, type SidebarLayout, type SidebarState } from "./sidebarLayout.ts"
 import type { SidebarWidths } from "./sidebarWidth.ts"
@@ -277,7 +277,10 @@ export const selectionActionTablesAtom = Atom.make<readonly OfferedContribution[
 const decodeSelectionAction = Schema.decodeUnknownSync(SelectionAction)
 
 export const selectionActionsAtom = Atom.make((get) =>
-  decodedTables(get(selectionActionTablesAtom), decodeSelectionAction),
+  shownActions(
+    decodedTables(get(selectionActionTablesAtom), decodeSelectionAction),
+    answer(get(canvasSettingsAtom))?.hiddenActions ?? [],
+  ),
 )
 
 export const attachedAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(FieldAttachment))))

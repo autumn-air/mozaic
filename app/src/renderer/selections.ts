@@ -57,6 +57,13 @@ export const entrySelection = (panel: string, about: string, entry: string, titl
 const pointsAt = ({ text, path, url, entry }: Selection) =>
   text !== "" || path !== null || url !== null || entry !== null
 
+const actionName = (label: string) => label.trim().toLowerCase()
+
+export const shownActions = (offered: readonly OfferedAction[], hidden: readonly string[]) => {
+  const left = new Set(hidden.map(actionName))
+  return left.size === 0 ? offered : offered.filter(({ value }) => !left.has(actionName(value.label)))
+}
+
 export const offeredFor = (offered: readonly OfferedAction[], selection: Selection) =>
   offered.filter(({ value }) => value.bare === true || pointsAt(selection))
 

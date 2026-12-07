@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "hidden-actions",
+    id: "hidden-actions",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Hide actions you don't use",
+    how: "Settings → Appearance → Selection → Hidden actions: add an action's name, such as Copy as context, and it leaves every right-click menu, ⋯ menu, and selection bar.",
+    settings: "hidden actions",
+  },
+  {
     key: "reveal-in-files",
     id: "reveal-in-files",
     date: "2026-12-07",

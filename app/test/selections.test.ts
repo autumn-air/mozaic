@@ -11,6 +11,7 @@ import {
   offeredFor,
   pageSelection,
   previewOf,
+  shownActions,
   trimmedText,
   wholeFile,
 } from "../src/renderer/selections.ts"
@@ -133,5 +134,15 @@ describe("what a menu or card says you right-clicked", () => {
     expect(previewOf(text("1\n2\n3\n4\n5\n6"))).toBe("1\n2\n3\n4\n…")
     expect(previewOf(text("only\n\n"))).toBe("only")
     expect(previewOf(wholeFile("p", "/repo/app.rs"))).toBeNull()
+  })
+})
+
+describe("actions you hid", () => {
+  it("leaves out the actions named in Hidden actions, whatever their case or spaces", () => {
+    const offered = [action("Copy as context"), action("Add as context"), action("Prompt…")]
+    expect(shownActions(offered, [" copy as context", "ADD AS CONTEXT"]).map(({ value }) => value.label)).toEqual([
+      "Prompt…",
+    ])
+    expect(shownActions(offered, [])).toEqual(offered)
   })
 })

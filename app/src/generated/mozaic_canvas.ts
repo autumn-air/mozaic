@@ -159,6 +159,7 @@ export const Settings = Schema.Struct({
   panelWidth: Pixels,
   panelHeight: Pixels,
   hiddenApps: Schema.Array(WitString),
+  hiddenActions: Schema.Array(WitString),
   leftRail: Schema.Array(WitString),
   topRail: Schema.Array(WitString),
   rightRail: Schema.Array(WitString),
