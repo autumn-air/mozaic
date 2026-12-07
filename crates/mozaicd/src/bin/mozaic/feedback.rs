@@ -242,7 +242,7 @@ pub fn title(text: &str) -> Option<String> {
 
 fn named(extension: &YourExtension) -> String {
     match extension.how {
-        How::Customized => format!("{} (customized)", extension.name),
+        How::Customized => format!("{} (your copy)", extension.name),
         How::Linked => format!("{} (linked)", extension.name),
         How::Yours => extension.name.clone(),
     }
@@ -358,7 +358,7 @@ mod tests {
                 Some("git"),
                 &about(yours)
             ),
-            "Branches should show ahead and behind\n\n---\nAbout: git (customized)\nMozaic 0.1.0 · macOS 26.5.2 (arm64)\nYour extensions: git (customized), pr-watch"
+            "Branches should show ahead and behind\n\n---\nAbout: git (your copy)\nMozaic 0.1.0 · macOS 26.5.2 (arm64)\nYour extensions: git (your copy), pr-watch"
         );
         assert_eq!(
             body("The rail is too wide", Some("window"), &about(Vec::new())),

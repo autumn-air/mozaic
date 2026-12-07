@@ -536,6 +536,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **Tune-ups has its own icon** (D437). Tune-ups shows sliders on the rail and its page instead of What's new's sparkle. Tests: every manifest names an icon the window draws (unit).
 - ✅ 2026-12-07, slice 8: **One build at a time** (D438). Builds from helpers, deploys, and commit checks take turns instead of compiling together. Tests: a deploy step waits for the build slot (vitest); a heavy command inside another doesn't wait on itself (by hand).
 - ✅ 2026-12-07, slice 8: **A tune-up already in place clears itself** (D441). Accepting a card whose change is already there clears it instead of failing. Tests: a change already in place is noticed (unit).
+- ✅ 2026-12-07, slice 8: **Fewer names for changing an extension and offering it back** (D439). An extension's page says Change it with your agent… from the start, Your copy and Mozaic's in place of Customized and core, Offered in place of Upstream, and Merge with your agent and Fix it with your agent. Tests: the page, the list, and the banners with their new words, the Offered badge on the header, the card's Offered line, and the shipped notification.
 
 ## Done when
 

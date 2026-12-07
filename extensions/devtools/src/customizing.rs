@@ -178,6 +178,15 @@ fn final_state(yours: &YourExtension) -> bool {
     })
 }
 
+fn shipped_notice(name: &str) -> (String, String) {
+    (
+        format!("Your change to {name} shipped"),
+        format!(
+            "Mozaic's {name} now has everything yours had, so your copy went to the Trash and Mozaic's runs again."
+        ),
+    )
+}
+
 async fn retired(tools: &Tools, watching: &Watching, folder: &str) -> Result<(), String> {
     let name = name_of(folder);
     let output = Process::run(&tools.ext("retire", &name)).await;
@@ -191,13 +200,8 @@ async fn retired(tools: &Tools, watching: &Watching, folder: &str) -> Result<(),
     };
     mozaic_reactor::emit(STREAM, &retired, None)?;
     progress::reported(folder).await;
-    mozaic_reactor::notify(
-        &format!("Your change to {name} shipped"),
-        &format!(
-            "Mozaic now ships everything your copy of {name} had, so the copy moved to the Trash."
-        ),
-        false,
-    );
+    let (title, detail) = shipped_notice(&name);
+    mozaic_reactor::notify(&title, &detail, false);
     Ok(())
 }
 
@@ -482,7 +486,7 @@ async fn offered(tools: &Tools, name: &str) -> Result<String, String> {
     prompted(&terminal, &folder, offering(name, &review)).await?;
     mozaic_reactor::spawn(offer_followed(tools.clone(), name.to_owned(), before));
     Ok(format!(
-        "Asked Claude to review your {name} change and offer it, in the terminal in your copy's folder"
+        "Asked your agent to review your {name} change and offer it, in the terminal in your copy's folder"
     ))
 }
 
@@ -723,7 +727,7 @@ async fn merged(tools: &Tools, name: &str) -> Result<String, String> {
     let terminal = started_terminal(name, &folder).await?;
     prompted(&terminal, &folder, MERGING.replace("{name}", name)).await?;
     Ok(format!(
-        "Asked Claude to merge the shipped {name}, in the terminal in your copy's folder"
+        "Asked your agent to merge Mozaic's {name}, in the terminal in your copy's folder"
     ))
 }
 
@@ -789,7 +793,7 @@ async fn fixed(tools: &Tools, name: &str) -> Result<String, String> {
         .replace("{said}", &said);
     prompted(&terminal, &folder, text).await?;
     Ok(format!(
-        "Asked Claude to fix {name}, in the terminal in its folder"
+        "Asked your agent to fix {name}, in the terminal in its folder"
     ))
 }
 
@@ -830,6 +834,17 @@ mod tests {
     use mozaic_workspace::{ListedPanel, ListedWorkspace};
 
     use super::*;
+
+    #[test]
+    fn once_mozaic_ships_your_change_the_notice_says_whose_git_runs_again() {
+        assert_eq!(
+            shipped_notice("git"),
+            (
+                "Your change to git shipped".to_owned(),
+                "Mozaic's git now has everything yours had, so your copy went to the Trash and Mozaic's runs again.".to_owned()
+            )
+        );
+    }
 
     #[test]
     fn claude_reviews_the_change_and_offers_it_with_the_review_it_wrote() {

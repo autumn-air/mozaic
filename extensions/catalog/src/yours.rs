@@ -48,7 +48,7 @@ pub fn needs(progress: &Progress) -> Option<(Tone, &'static str)> {
         .as_ref()
         .is_some_and(|newer| !newer.is_empty())
     {
-        return Some((Tone::Warn, "Core update to merge"));
+        return Some((Tone::Warn, "Mozaic's update to merge"));
     }
     None
 }
@@ -136,7 +136,7 @@ fn spots(output: &str, folder: &str) -> Vec<Action> {
 
 pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<Block> {
     let name = folder_name(&extension.folder);
-    let fix = || Some(asking("Fix with Claude", FIX, name, None));
+    let fix = || Some(asking("Fix it with your agent", FIX, name, None));
     let opening = |output: &Option<String>| {
         output
             .as_deref()
@@ -175,13 +175,13 @@ pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
         .filter(|newer| !newer.is_empty())
         .map(|newer| Banner {
             tone: Tone::Warn,
-            title: format!("The core {title} changed since you copied it"),
+            title: format!("Mozaic's {title} changed since you copied it"),
             detail: Some(format!(
-                "{}. Claude can merge it into your copy, keeping your changes.",
+                "{}. Your agent can merge it into your copy, keeping your changes.",
                 summary(newer)
             )),
             output: None,
-            primary: Some(asking("Merge with Claude", MERGE, name, None)),
+            primary: Some(asking("Merge with your agent", MERGE, name, None)),
             actions: Vec::new(),
         });
     failed.into_iter().chain(newer).map(Block::Banner).collect()
@@ -225,11 +225,11 @@ pub fn copy(extension: &Extension, title: &str, progress: &Progress) -> Vec<Bloc
         });
         facts.extend(progress.upstream.iter().map(|upstream| {
             fact(
-                "Upstream",
+                "Offered",
                 upstream
                     .said
                     .clone()
-                    .unwrap_or_else(|| "Offered".to_owned()),
+                    .unwrap_or_else(|| "Sent for review".to_owned()),
                 Tone::Info,
             )
         }));
@@ -303,12 +303,12 @@ pub fn changes(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
                 .collect()
         }
         _ => vec![Block::Text {
-            value: format!("Your copy is the same as the core {title} so far."),
+            value: format!("Your copy is the same as Mozaic's {title} so far."),
         }],
     };
     if let Some(newer) = progress.newer.as_deref().filter(|newer| !newer.is_empty()) {
         blocks.push(section(
-            format!("What the core {title} changed since you copied it"),
+            format!("What Mozaic's {title} changed since you copied it"),
             newer,
         ));
         blocks.extend(newer.iter().map(|file| diff(file, &extension.folder)));
@@ -322,7 +322,7 @@ pub fn undo(extension: &Extension, title: &str) -> Vec<Block> {
         heading(format!("Undo your changes to {title}")),
         Block::Text {
             value: format!(
-                "Your copy of {title}, with the changes you made, moves to the Trash, and the core {title} runs again. You can take it back out of the Trash."
+                "Your copy of {title}, with the changes you made, moves to the Trash, and Mozaic's {title} runs again. You can take it back out of the Trash."
             ),
         },
         Block::Action(asking("Move my copy to the Trash", RESET, name, None)),
@@ -468,7 +468,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failure_needs_you_first_with_claude_to_fix_it_and_holds_back_the_offer() {
+    fn a_failure_needs_you_first_with_your_agent_to_fix_it_and_holds_back_the_offer() {
         let failing = Progress {
             tested: outcome(false, "mozaic test: cargo build for wasm32 failed"),
             newer: Some(vec![file("src/lib.rs", 30, 8)]),
@@ -485,12 +485,12 @@ mod tests {
                 (
                     Tone::Bad,
                     "Tests failed".into(),
-                    Some("Fix with Claude".into())
+                    Some("Fix it with your agent".into())
                 ),
                 (
                     Tone::Warn,
-                    "The core git changed since you copied it".into(),
-                    Some("Merge with Claude".into())
+                    "Mozaic's git changed since you copied it".into(),
+                    Some("Merge with your agent".into())
                 ),
             ]
         );
@@ -538,7 +538,10 @@ mod tests {
             newer: Some(vec![file("src/lib.rs", 30, 8)]),
             ..progress()
         };
-        assert_eq!(needs(&merging), Some((Tone::Warn, "Core update to merge")));
+        assert_eq!(
+            needs(&merging),
+            Some((Tone::Warn, "Mozaic's update to merge"))
+        );
     }
 
     #[test]
@@ -587,7 +590,7 @@ mod tests {
             [
                 "[section Your changes: 1 file, +9 −3 folding Some(1)]",
                 "[diff src/prompt.rs]",
-                "[section What the core git changed since you copied it: 1 file, +30 −8 folding Some(1)]",
+                "[section What Mozaic's git changed since you copied it: 1 file, +30 −8 folding Some(1)]",
                 "[diff src/lib.rs]",
             ]
         );
@@ -641,6 +644,39 @@ mod tests {
             ..kept
         };
         assert_eq!(kept_said(&offered), None);
+    }
+
+    #[test]
+    fn once_offered_the_card_says_offered_with_what_github_said_or_that_it_was_sent() {
+        let offered = |said: Option<&str>| Progress {
+            upstream: Some(Upstream {
+                url: "https://github.com/autumn-air/mozaic/pull/142".into(),
+                said: said.map(Into::into),
+            }),
+            ..progress()
+        };
+        let card = |progress: &Progress| -> Vec<(String, String)> {
+            let blocks = copy_blocks(progress);
+            let Some(Block::Facts(status)) =
+                blocks.iter().find(|block| matches!(block, Block::Facts(_)))
+            else {
+                panic!("facts")
+            };
+            status
+                .facts
+                .iter()
+                .skip(3)
+                .map(|fact| (fact.label.clone(), fact.value.clone()))
+                .collect()
+        };
+        assert_eq!(
+            card(&offered(Some("Waiting for review"))),
+            [("Offered".to_owned(), "Waiting for review".to_owned())]
+        );
+        assert_eq!(
+            card(&offered(None)),
+            [("Offered".to_owned(), "Sent for review".to_owned())]
+        );
     }
 
     fn copy_blocks(progress: &Progress) -> Vec<Block> {

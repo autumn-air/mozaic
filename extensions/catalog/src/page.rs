@@ -160,10 +160,10 @@ fn kind(extension: &Extension) -> String {
         format!(" · {}", extension.pkg)
     };
     match (extension.source, extension.replaces_shipped) {
-        (Source::Shipped, _) => format!("Core, shipped with Mozaic{whose}"),
+        (Source::Shipped, _) => format!("Comes with Mozaic{whose}"),
         (Source::Linked, _) => format!("Linked{whose}"),
         (Source::Yours, true) => {
-            format!("Your copy of the core {}", name(&extension.pkg))
+            format!("Your copy of Mozaic's {}", name(&extension.pkg))
         }
         (Source::Yours, false) => format!("Yours{whose}"),
     }
@@ -195,17 +195,21 @@ pub(crate) fn badge(text: &str, color: &str) -> Badge {
     }
 }
 
-fn badges(extension: &Extension) -> Vec<Badge> {
+fn badges(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
     let whose = match extension.source {
         Source::Linked => Some(badge("Linked", "blue")),
         Source::Yours if !extension.replaces_shipped => Some(badge("Yours", "teal")),
         Source::Yours | Source::Shipped => None,
     };
+    let offered = progress
+        .is_some_and(|progress| progress.upstream.is_some())
+        .then(|| badge("Offered", "cyan"));
     extension
         .replaces_shipped
-        .then(|| badge("Customized", "purple"))
+        .then(|| badge("Your copy", "purple"))
         .into_iter()
         .chain(whose)
+        .chain(offered)
         .collect()
 }
 
@@ -239,7 +243,7 @@ fn group(rank: usize) -> &'static str {
         1 => "Yours",
         placed => adds::ALL
             .get(placed - FIRST_PLACE_RANK)
-            .map_or("Core", |place| place.label()),
+            .map_or("Mozaic's", |place| place.label()),
     }
 }
 
@@ -257,16 +261,13 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
     let needs = progress.and_then(yours::needs);
     let mut tags = tags(extension, place);
     tags.extend(needs.map(|_| NEEDS_YOU.to_owned()));
-    let mut badges = badges(extension);
+    let mut badges = badges(extension, progress);
     if progress.is_some_and(|progress| progress.building) {
         badges.push(Badge {
             text: "Building".to_owned(),
             tone: Some(Tone::Info),
             color: None,
         });
-    }
-    if progress.is_some_and(|progress| progress.upstream.is_some()) {
-        badges.push(badge("Offered", "cyan"));
     }
     ListEntry {
         row: Row {
@@ -473,7 +474,7 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
             vec![
                 chip("Needs you", NEEDS_YOU, Some(Tone::Bad)),
                 chip("Yours", YOURS, None),
-                chip("Customized", CUSTOMIZED, None),
+                chip("Your copies", CUSTOMIZED, None),
                 chip("Panels", Where::Panels.tag(), None),
                 chip("Rail apps", Where::Rail.tag(), None),
                 chip("Prompt line", Where::PromptLine.tag(), None),
@@ -577,7 +578,7 @@ fn new_page(templates: &[Template]) -> Vec<Block> {
         page_header(
             "New extension",
             "Yours, from a template",
-            "Before you make one, look through the list: when one already does the job, Customize… it instead.",
+            "Before you make one, look through the list: when one already does the job, change it with your agent instead.",
             "+",
         ),
         Block::Form(Form {
@@ -732,7 +733,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
 fn customizing(extension: &Extension) -> Option<Action> {
     let folder = std::path::Path::new(&extension.folder).file_name()?;
     Some(Action {
-        label: "Customize…".to_owned(),
+        label: "Change it with your agent…".to_owned(),
         request: CUSTOMIZE.to_owned(),
         payload: serde_json::json!({ "name": folder.to_string_lossy() }).to_string(),
         strm: None,
@@ -766,7 +767,7 @@ fn header(
         glyph: Some(initials(title)),
         color: Some(tint(extension)),
         icon: extension.icon.clone(),
-        badges: badges(extension),
+        badges: badges(extension, progress),
         primary,
         actions: Vec::new(),
         menu: progress.map_or_else(Vec::new, |progress| yours::menu(extension, progress)),
@@ -1301,7 +1302,7 @@ mod tests {
             labels(&extension(&git(), true, None, None)),
             [
                 "[‹ All extensions] {\"pkg\":null}",
-                "[header git: Your copy of the core git | Customized]",
+                "[header git: Your copy of Mozaic's git | Your copy]",
                 "[What it adds: A tool your agent can use current repo]",
                 "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
             ]
@@ -1317,7 +1318,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shipped_page_offers_customize_and_a_copys_page_one_next_step_and_its_own_summary() {
+    fn a_shipped_page_offers_a_change_and_a_copys_page_one_next_step_and_its_own_summary() {
         let shipped = Extension {
             source: Source::Shipped,
             replaces_shipped: false,
@@ -1326,12 +1327,12 @@ mod tests {
         };
         assert_eq!(
             labels(&extension(&shipped, true, None, None))[1],
-            "[header git: Core, shipped with Mozaic |  | Customize…!]"
+            "[header git: Comes with Mozaic |  | Change it with your agent…!]"
         );
         let copied = labels(&extension(&git(), true, Some(&unchanged()), None));
         assert_eq!(
             copied[1],
-            "[header git: Your copy of the core git | Customized | Change it with your agent…!]"
+            "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…!]"
         );
         assert_eq!(
             copied[2],
@@ -1345,7 +1346,7 @@ mod tests {
         let changed = labels(&extension(&git(), true, Some(&with_changes()), None));
         assert_eq!(
             changed[1],
-            "[header git: Your copy of the core git | Customized | Offer it back…!]"
+            "[header git: Your copy of Mozaic's git | Your copy | Offer it back…!]"
         );
         assert_eq!(
             changed[2..],
@@ -1356,6 +1357,21 @@ mod tests {
                 "[What it adds: A tool your agent can use current repo]",
                 "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
             ]
+        );
+    }
+
+    #[test]
+    fn an_offered_copy_wears_the_offered_badge_on_its_page_as_in_the_list() {
+        let offered = Progress {
+            upstream: Some(crate::mozaic_catalog::Upstream {
+                url: "https://github.com/autumn-air/mozaic/pull/142".into(),
+                said: Some("Waiting for review".into()),
+            }),
+            ..with_changes()
+        };
+        assert_eq!(
+            labels(&extension(&git(), true, Some(&offered), None))[1],
+            "[header git: Your copy of Mozaic's git | Your copy, Offered | Change it with your agent…!]"
         );
     }
 
@@ -1495,14 +1511,14 @@ mod tests {
             [
                 "[‹ git] {\"pkg\":\"mozaic:git\"}",
                 "Undo your changes to git",
-                "Your copy of git, with the changes you made, moves to the Trash, and the core git runs again. You can take it back out of the Trash.",
+                "Your copy of git, with the changes you made, moves to the Trash, and Mozaic's git runs again. You can take it back out of the Trash.",
                 "[Move my copy to the Trash] {\"name\":\"git\"}",
             ]
         );
     }
 
     #[test]
-    fn a_shipped_extension_can_be_customized_when_the_extension_builder_is_installed() {
+    fn a_shipped_extension_can_be_changed_when_the_extension_builder_is_installed() {
         let shipped = Extension {
             source: Source::Shipped,
             replaces_shipped: false,
@@ -1516,7 +1532,7 @@ mod tests {
         };
         assert_eq!(
             primary(&shipped, true).as_deref(),
-            Some(r#"Customize… {"name":"git"}"#)
+            Some(r#"Change it with your agent… {"name":"git"}"#)
         );
         assert_eq!(primary(&shipped, false), None);
         assert_eq!(primary(&git(), true), None);
@@ -1638,7 +1654,7 @@ mod tests {
                 (
                     "git",
                     Some("Yours"),
-                    vec!["Customized"],
+                    vec!["Your copy"],
                     vec!["yours", "customized", "core", "behind-the-scenes"],
                     r#"{"pkg":"mozaic:git"}"#
                 ),
@@ -1791,7 +1807,7 @@ mod tests {
         let blocks = section(&known(&all), Shown::Overview, None);
         assert_eq!(
             labels(&blocks)[0],
-            "[Search extensions: Needs you / Yours / Customized / Panels / Rail apps / Prompt line / Behind the scenes / Store]"
+            "[Search extensions: Needs you / Yours / Your copies / Panels / Rail apps / Prompt line / Behind the scenes / Store]"
         );
     }
 

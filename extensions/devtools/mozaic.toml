@@ -131,7 +131,7 @@ how = "Right-click anything and choose Agent ▸ Send feedback…: a card opens 
 [[feature]]
 id = "change-with-claude"
 date = "2026-11-23"
-title = "Have Claude change it"
+title = "Have your agent change it"
 how = "In Send feedback, click Change it with your agent: Mozaic sends the issue, makes your copy of the extension, and your agent starts on it there."
 
 [[feature]]
@@ -145,15 +145,15 @@ app = "mozaic:catalog/extensions"
 [[feature]]
 id = "customize"
 date = "2026-11-16"
-title = "Customize an extension"
-how = "In Extensions, pick a core extension and click Customize…: your own copy opens in a workspace and rebuilds on each save."
+title = "Change one of Mozaic's extensions"
+how = "In Extensions, pick one of Mozaic's extensions and click Change it with your agent…: your own copy opens in a workspace and rebuilds on each save."
 app = "mozaic:catalog/extensions"
 
 [[feature]]
 id = "offer-upstream"
 date = "2026-11-16"
-title = "Offer your change upstream"
-how = "After Customize…, commit and click Offer it back…: your agent reviews the change and offers it as a pull request."
+title = "Offer your change back"
+how = "After changing it, commit and click Offer it back…: your agent reviews the change and offers it as a pull request."
 developer = true
 app = "mozaic:catalog/extensions"
 

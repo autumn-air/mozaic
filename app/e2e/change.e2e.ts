@@ -63,11 +63,11 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
   const status = (page: Page) => page$(page).getByRole("region", { name: "Your copy" })
   try {
     await inWindow(you, async (page) => {
-      await test.step("Customize… web", async () => {
+      await test.step("Change it with your agent… web", async () => {
         await page.getByRole("button", { name: "Extensions", exact: true }).click()
         const extensions = extensionsSidebar(page)
         await extensionRow(extensions, "web").click()
-        await extensions.getByRole("button", { name: "Customize…" }).click()
+        await extensions.getByRole("button", { name: "Change it with your agent…" }).click()
         await expect(status(page).getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
         await expect(page$(page).getByRole("heading", { name: "web", exact: true })).toBeVisible()
       })
@@ -97,25 +97,25 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
         expect(live).toBeLessThan(4_000)
       })
 
-      await test.step("Merge a newer shipped web with Claude", async () => {
+      await test.step("Merge a newer Mozaic's web with your agent", async () => {
         const newer = (text: string) => text.replace(SHIPPED_TAB, NEWER_TAB)
         const manifest = path.join(own, "mozaic.toml")
         fs.writeFileSync(manifest, newer(fs.readFileSync(manifest, "utf8")))
         upstream.ship("extensions/web/mozaic.toml", newer, "Name web's Settings tab Web browsing")
         const now = new Date()
         fs.utimesSync(path.join(copy, "mozaic.toml"), now, now)
-        const changed = page$(page).getByText("The core web changed since you copied it")
+        const changed = page$(page).getByText("Mozaic's web changed since you copied it")
         await expect(changed).toBeVisible({ timeout: 60_000 })
-        await page$(page).getByRole("button", { name: "Merge with Claude" }).click()
+        await page$(page).getByRole("button", { name: "Merge with your agent" }).click()
         await allow(page)
         await expect(changed).toBeHidden({ timeout: 60_000 })
         expect(fs.readFileSync(path.join(copy, "mozaic.toml"), "utf8")).toContain(NEWER_TAB)
       })
 
-      await test.step("Offer web upstream", async () => {
+      await test.step("Offer web back", async () => {
         await page$(page).getByRole("button", { name: "Offer it back…" }).click()
         await allow(page)
-        await expect(status(page).getByText("Upstream")).toBeVisible({ timeout: 120_000 })
+        await expect(status(page).getByText("Offered")).toBeVisible({ timeout: 120_000 })
         expect(you.gh()).toContain("pr create")
       })
 

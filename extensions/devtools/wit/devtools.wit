@@ -267,15 +267,15 @@ interface requests {
   add-extension: func(url: string) -> result<string, string>;
   /// Builds your extension `name` and runs its tests with mozaic test. Answers with cargo's summary.
   run-tests: func(name: string) -> result<string, string>;
-  /// Asks Claude to review your changes to the shipped extension `name` and offer them upstream as a pull request that carries the review, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went; the pull request is recorded when Claude has opened it.
+  /// Asks your agent to review your changes to your copy of Mozaic's extension `name` and offer them back as a pull request that carries the review, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went; the pull request is recorded when your agent has opened it.
   offer-upstream: func(name: string) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
   reset: func(name: string) -> result<string, string>;
-  /// Asks Claude to merge Mozaic's newer shipped `name` into your copy, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went.
+  /// Asks your agent to merge Mozaic's newer `name` into your copy, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went.
   merge: func(name: string) -> result<string, string>;
   /// Opens the workspace of your copy `name`, or makes it when there is none, so your agent changes the copy in its terminal. Answers with where it went.
   change-copy: func(name: string) -> result<string, string>;
-  /// Asks Claude to fix what your extension `name`'s last build or test run found, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
+  /// Asks your agent to fix what your extension `name`'s last build or test run found, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
   fix: func(name: string) -> result<string, string>;
   /// Opens the Send feedback panel, about the extension of the panel in front of you in `here`.
   open-feedback: func(here: option<here>) -> result<_, string>;
@@ -345,7 +345,7 @@ interface settings {
     build: string,
     /// The repository Offer it back… sends your changes to, as a git URL. Empty means Mozaic's own, autumn-air/mozaic.
     upstream: string,
-    /// Where Change it with your agent changes a core extension: your own Customize… copy, or Mozaic's checkout itself, on a branch.
+    /// Where your agent changes one of Mozaic's extensions: in your own copy of it, or in Mozaic's checkout itself, on a branch.
     core-changes: core-changes,
   }
 }
