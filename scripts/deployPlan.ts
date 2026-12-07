@@ -179,7 +179,9 @@ export const stillShipped = (staged: readonly string[], hasSource: (name: string
 
 export const BUILD_NICENESS = 10
 
+export const HEAVY_LOCK = "/tmp/mozaic-heavy.lock"
+
 export const niced = (command: string, args: readonly string[]): [string, string[]] => [
-  "nice",
-  ["-n", String(BUILD_NICENESS), command, ...args],
+  "lockf",
+  ["-s", HEAVY_LOCK, "nice", "-n", String(BUILD_NICENESS), command, ...args],
 ]

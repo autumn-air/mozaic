@@ -1,11 +1,10 @@
 #!/bin/sh
 set -u
 [ "$#" -gt 0 ] || { echo "usage: scripts/heavy <command…>" >&2; exit 2; }
+[ -n "${MOZAIC_HEAVY_HELD:-}" ] && exec "$@"
 while :; do
-  for slot in /tmp/mozaic-heavy.lock /tmp/mozaic-heavy-2.lock; do
-    lockf -s -t 0 "$slot" env MOZAIC_BUILD_JOBS=3 CARGO_BUILD_JOBS=3 NEXTEST_TEST_THREADS=3 perl -e 'alarm 2400; exec @ARGV' "$@" < /dev/null
-    status=$?
-    [ "$status" -ne 75 ] && exit "$status"
-  done
+  lockf -s -t 0 /tmp/mozaic-heavy.lock env MOZAIC_HEAVY_HELD=1 MOZAIC_BUILD_JOBS=3 CARGO_BUILD_JOBS=3 NEXTEST_TEST_THREADS=3 perl -e 'alarm 2400; exec @ARGV' "$@" < /dev/null
+  status=$?
+  [ "$status" -ne 75 ] && exit "$status"
   sleep 3
 done

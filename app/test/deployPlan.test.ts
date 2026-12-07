@@ -335,10 +335,10 @@ describe("which staged extensions still ship", () => {
 })
 
 describe("how a deploy step runs", () => {
-  it("runs a build step at a lower priority, so a build stays quiet", () => {
+  it("waits for the one build slot, then runs at a lower priority, so builds never overlap and stay quiet", () => {
     expect(niced("cargo", ["build", "-p", "mozaicd"])).toEqual([
-      "nice",
-      ["-n", "10", "cargo", "build", "-p", "mozaicd"],
+      "lockf",
+      ["-s", "/tmp/mozaic-heavy.lock", "nice", "-n", "10", "cargo", "build", "-p", "mozaicd"],
     ])
   })
 })
