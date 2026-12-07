@@ -6025,4 +6025,5 @@ button.graph-node:focus-visible {
 .web-layer > .web-view {
   position: absolute;
   transform-origin: 0 0;
+  pointer-events: auto;
 }

@@ -520,6 +520,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **A path in Claude's answer opens the file Claude meant** (D415). Clicking `settings-row.component.ts`, `src/lib.rs:12` from a worktree, or a removed worktree's file finds the file; several matches ask in a menu, open the nearest, or open all, as Settings says; nothing found says where it looked. Tests: the resolution steps (unit), the touched files (fold), the ref rule and the landing choice (vitest), and a window with a worktree, a bare name, two matches, and a missing file.
 - ✅ 2026-12-07, slice 8: **A file panel names its branch when it isn't the terminal's** (D416). A file opened from a worktree on another branch shows ⎇ and the branch in its title; files in the terminal's own checkout show nothing. Tests: the chip's rule (vitest), the folder a request looks in (unit), and the window with a worktree on another branch.
 - ✅ 2026-12-07, slice 8: **Sketches follow Code colors, and a diff colors the code in it** (D422). Code colors' Full now reaches sketches and pages, and a diff whose language is known, such as a sketch's `diff typescript`, colors its code on lines tinted like a file's changes. Tests: diff lines and the language in them (unit); a PR tour's diff before and after, in a window.
+- ✅ 2026-12-07, slice 8: **A web page takes clicks again** (D428). Links, buttons, and fields in a web panel respond to the mouse again. Tests: a real click on a link inside a page (e2e).
 
 ## Done when
 

@@ -9,6 +9,7 @@ const SHOTS = process.env.WEB_SHOTS
 const PAGES: Readonly<Record<string, string>> = {
   "/one": "<title>One</title><h1>one</h1>",
   "/two": '<title>Two</title><div style="height:4000px">tall</div><h1>two</h1>',
+  "/click": '<title>Click</title><a href="/two" style="display:block;height:100vh">go to two</a>',
 }
 
 type Kept = { readonly path: string; readonly marker: number | null; readonly scrolled: number }
@@ -109,6 +110,30 @@ test("Web: a page keeps its place when you look at another panel, dock it, or re
       await expect.poll(() => kept(page).then(({ scrolled }) => scrolled)).toBe(600)
       await expect(web.getByRole("button", { name: "Back", exact: true })).toBeEnabled()
       await shot(page, "6-after-the-window-reloaded")
+    })
+  } finally {
+    server.close()
+    removed(you)
+  }
+})
+
+test("Web: a click inside a page reaches the page", async () => {
+  const { server, origin } = await served()
+  const you = profile("web-click")
+  try {
+    await inWindow(you, async (page) => {
+      await page.getByRole("button", { name: "New panel" }).click()
+      await page.getByRole("menuitem", { name: /Open a web page/ }).click()
+      await page.getByPlaceholder(/A page to open/).fill(`${origin.replace("http://", "")}/click`)
+      await page.keyboard.press("Enter")
+      await expect.poll(() => pathOf(page)).toBe("/click")
+      await page.getByRole("button", { name: "Fit all panels" }).click()
+      await page.waitForTimeout(500)
+      const box = await page.locator(".web-layer > .web-view").first().boundingBox()
+      expect(box).not.toBeNull()
+      if (!box) return
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await expect.poll(() => pathOf(page), { timeout: 10_000 }).toBe("/two")
     })
   } finally {
     server.close()
