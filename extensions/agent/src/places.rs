@@ -79,6 +79,10 @@ pub fn places_in(text: &str, cwd: &str) -> Vec<Place> {
     found
 }
 
+pub fn opened_when_finished(cancelled: bool, wanted: bool) -> bool {
+    wanted && !cancelled
+}
+
 pub fn gathered(into: &mut Vec<Place>, more: Vec<Place>) {
     for place in more {
         if into.len() < MOST && !into.contains(&place) {
@@ -115,6 +119,13 @@ mod tests {
             places_in(text, "/repo/sub"),
             [place("/repo/sub/a.rs", 1), place("/repo/b.rs", 2)]
         );
+    }
+
+    #[test]
+    fn places_open_when_a_turn_finishes_unless_cancelled_or_turned_off() {
+        assert!(opened_when_finished(false, true));
+        assert!(!opened_when_finished(true, true));
+        assert!(!opened_when_finished(false, false));
     }
 
     #[test]

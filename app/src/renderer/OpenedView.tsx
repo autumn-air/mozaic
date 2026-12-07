@@ -31,6 +31,7 @@ export const useStillOpen = (panels: readonly string[]): readonly OpenedPanel[] 
         title: panelTitle(found.kind, abouts.get(panel)),
         noun: kindName(offered, found.kind),
         excerpt: excerpted.has(panel),
+        line: excerpted.get(panel),
       },
     ]
   })

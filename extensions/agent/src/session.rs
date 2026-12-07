@@ -17,7 +17,7 @@ use crate::mozaic_agent::{
     ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened,
     TurnStarted, TurnStatus, UsageChanged,
 };
-use crate::places::{Place, gathered, places_in};
+use crate::places::{Place, gathered, opened_when_finished, places_in};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::util::MatchDispatch;
 use agent_client_protocol::v1::schema::{
@@ -50,7 +50,7 @@ use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::reactor::{
     Command, Phase, Shared, announce_after, carry_on, carry_on_after, inside_containers,
-    mozaic_tools, name_opened_panels, quiet_reads, when_shell_moves,
+    mozaic_tools, name_opened_panels, open_excerpts, quiet_reads, when_shell_moves,
 };
 use crate::restart::cut_off_reason;
 use crate::tools::{ACTS, READS, instructions, quiet_tools};
@@ -1325,10 +1325,10 @@ impl Session {
                     duration_ms,
                 };
                 log(&self.stream, &finished, None);
-                if cancelled {
-                    self.places.clear();
-                } else {
+                if opened_when_finished(cancelled, open_excerpts()) {
                     self.open_places();
+                } else {
+                    self.places.clear();
                 }
             }
             Err(reason) => {

@@ -119,6 +119,10 @@ pub fn name_opened_panels() -> bool {
     settings().name_opened_panels
 }
 
+pub fn open_excerpts() -> bool {
+    settings().open_excerpts
+}
+
 pub fn carry_on() -> bool {
     settings().carry_on_a_cut_off_turn
 }

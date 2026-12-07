@@ -174,4 +174,9 @@ describe("what the notice says", () => {
       said: "opened beside this terminal",
     })
   })
+
+  it("names the line of one place in the code", () => {
+    const excerpt = { panel: "e", kind: "f", title: "reactor.rs", noun: "File", excerpt: true, line: 418 }
+    expect(openedWords([excerpt])).toEqual({ what: "reactor.rs:418", said: "opened beside this terminal" })
+  })
 })

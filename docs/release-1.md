@@ -509,6 +509,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **Code Claude points at opens as an excerpt** (D402). Clicking a `path:line` in Claude's messages, or `file_open_at` with a line, opens the file panel folded to the function or block the line is in, as the workspace's preview, with a bar at each cut and Whole file / Excerpt in its title bar.
 - ✅ 2026-12-07, slice 8: **Code excerpts open when Claude's answer ends** (D403). When Claude's answer ends, each `path:line` in its last stretch of text (at most six) opens as an excerpt panel beside the terminal, laid out as D303 does, together one set of previews that the next answer or a click in Files replaces.
 - ✅ 2026-12-07, slice 8: **Claude names the panels it opens** (D404). Settings → Agent → Name opened panels has Claude rename each panel it opens to say what it shows, without asking first. Tests: the instructions and the tools allowed without asking, with the setting on and off (unit).
+- ✅ 2026-12-07, slice 8: **Excerpts that open by themselves can be turned off, and one names its line** (D408). Settings → Agent → Open excerpts turns off excerpts opening when an answer ends; the notice under one excerpt names its line. Tests: when places open (unit); the notice's words for one excerpt (vitest).
 
 ## Done when
 

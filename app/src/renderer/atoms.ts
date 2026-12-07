@@ -443,7 +443,15 @@ export type Excerpting = { readonly path: string; readonly line: number; readonl
 export const excerptAtom = Atom.family((_panel: string) => Atom.make<Excerpting | null>(null).pipe(Atom.keepAlive))
 
 export const excerptedAtom = Atom.family((panels: string) =>
-  Atom.make((get) => new Set(panels.split("\n").filter((panel) => get(excerptAtom(panel)) !== null))),
+  Atom.make(
+    (get) =>
+      new Map(
+        panels.split("\n").flatMap((panel) => {
+          const excerpt = get(excerptAtom(panel))
+          return excerpt === null ? [] : [[panel, excerpt.line] as const]
+        }),
+      ),
+  ),
 )
 
 const answer = <A>(result: AsyncResult.AsyncResult<Answered<A>, unknown>) => {
