@@ -107,7 +107,7 @@ Mozaic is in early development. It runs on macOS with Apple silicon, is built fr
 ### Requirements
 
 - [Rust](https://rustup.rs) through rustup. The repository's `rust-toolchain.toml` picks the version and adds the two wasm targets.
-- [bun](https://bun.sh), plus node and npm.
+- [bun](https://bun.sh) 1.4 or newer, plus node and npm. An older bun rewrites `bun.lock`.
 - `wasm-tools` and git.
 - [Claude Code](https://claude.com/claude-code), signed in.
 
@@ -134,25 +134,19 @@ Step 3 below checks all of these and offers to install what's missing.
    cargo run -p mozaicd --bin mozaic -- doctor
    ```
 
-4. Fetch the Claude Code and adapter versions Mozaic's agent uses.
-
-   ```
-   scripts/fetch-agent
-   ```
-
-5. Build the daemon, the command line, and the shell holder.
+4. Build the daemon, the command line, and the shell holder.
 
    ```
    cargo build -p mozaicd --bins
    ```
 
-6. Build the extensions. Later runs rebuild only what changed.
+5. Build the extensions. The first run downloads their crates, and later runs rebuild only what changed.
 
    ```
    scripts/build-wasm
    ```
 
-7. Start the window.
+6. Start the window. The first start downloads Electron.
 
    ```
    cd app && bun run start
