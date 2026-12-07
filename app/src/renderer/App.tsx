@@ -129,6 +129,7 @@ import {
 import { sidebarStyle } from "./sidebarWidth.ts"
 import { useSortable } from "./sortable.ts"
 import { TextMenuHost } from "./TextMenu.tsx"
+import { useTextSizeCommands } from "./textSizing.ts"
 import { useTheme } from "./theme.ts"
 import { offeredThemes } from "./themes.ts"
 import { WorkspaceView } from "./WorkspaceView.tsx"
@@ -220,6 +221,7 @@ function Workbench({ connection }: { connection: Connection }) {
     }, LET_GO_AFTER_MS)
     return () => clearTimeout(waiting)
   }, [dockedLoaded, livePanelsKey, liveWorkspacesKey])
+  useTextSizeCommands()
   const lost = useAtomValue(lostAtom)
   const setOffered = useAtomSet(offeredSectionsAtom)
   const setThemes = useAtomSet(themesAtom)

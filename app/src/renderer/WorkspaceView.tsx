@@ -71,6 +71,7 @@ import {
 import { type BodyProps, Edited, panelTitle, panelType } from "./panelTypes.tsx"
 import { openPanelSheet } from "./sheets.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
+import { TextSizeChip } from "./TextSizeChip.tsx"
 import { closed, members, NO_TABS, only, opened, stepped, type TabState, TILINGS, tiled } from "./tabs.ts"
 import { useHere } from "./useHere.ts"
 import { firstPlaces } from "./welcome.ts"
@@ -674,6 +675,7 @@ function Tiles({ connection, tabs, kinds, onChange }: TilesProps) {
                   <PanelDot panel={cell.panel} kind={kinds.get(cell.panel) ?? ""} />
                   <TabName kinds={kinds} panel={cell.panel} />
                   <BranchChip connection={connection} panel={cell.panel} kind={kinds.get(cell.panel) ?? ""} />
+                  <TextSizeChip panel={cell.panel} />
                 </span>
                 <PanelTools kinds={kinds} connection={connection} panel={cell.panel} />
                 <button

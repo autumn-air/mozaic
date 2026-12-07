@@ -46,6 +46,14 @@ export const FEATURES: readonly Feature[] = [
     how: "Type @ then /: a menu lists your skills, the project's, plugins', and Claude Code's, narrowing as you type. ⇥ or ↩ puts the skill in the field with what it takes greyed after it.",
   },
   {
+    key: "panel-text-size",
+    id: "panel-text-size",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Zoom one panel's text",
+    how: "Click a panel and press ⌘+ or ⌘−: only that panel's text changes size, and ⌘0 sets it back. With no panel focused they zoom the window as before.",
+  },
+  {
     key: "panels-remember-scroll",
     id: "panels-remember-scroll",
     date: "2026-12-07",

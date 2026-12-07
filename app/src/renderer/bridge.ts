@@ -2,6 +2,7 @@ import type { OpensOutside } from "../generated/mozaic_ui.ts"
 import type { Edit } from "../main/edits.ts"
 import type { HelpItem } from "../main/help.ts"
 import type { Shortcuts } from "../main/shortcuts.ts"
+import type { ZoomWay } from "../main/zooming.ts"
 
 declare global {
   interface Window {
@@ -19,6 +20,7 @@ declare global {
       readonly shortcuts: (chosen: Shortcuts) => void
       readonly helpItems: (items: readonly HelpItem[]) => void
       readonly zoom: () => number
+      readonly zoomWindow: (way: ZoomWay) => void
     }
   }
 }
@@ -48,3 +50,5 @@ export const sendShortcuts = (chosen: Shortcuts) => window.mozaic.shortcuts(chos
 export const sendHelpItems = (items: readonly HelpItem[]) => window.mozaic.helpItems(items)
 
 export const windowZoom = () => window.mozaic.zoom()
+
+export const zoomWindow = (way: ZoomWay) => window.mozaic.zoomWindow(way)

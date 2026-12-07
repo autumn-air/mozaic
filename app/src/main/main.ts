@@ -35,11 +35,13 @@ import {
   type Shortcuts,
   SIDEBARS,
   STEPS,
+  VIEW,
   WORKSPACES,
 } from "./shortcuts.ts"
 import { isTestWindow, leftBehind, listProcesses, whenLauncherGone, windowVisibility } from "./testWindow.ts"
 import { isOutside, leaves, PAGE_TEXT, restoringKey, STEPPING, STEPPING_WORLD, WEB_SESSION } from "./web.ts"
 import { forgetOutside, recall, remember } from "./webHistory.ts"
+import { isZoomWay, zoomedLevel } from "./zooming.ts"
 
 const appPath = app.isPackaged ? app.getAppPath() : fs.realpathSync(app.getAppPath())
 const daemon = place(appPath, process.env, app.isPackaged ? process.resourcesPath : null)
@@ -206,7 +208,19 @@ const buildMenu = () =>
         ],
       },
       { role: "editMenu" },
-      { role: "viewMenu" },
+      {
+        label: "View",
+        submenu: [
+          { role: "reload" },
+          { role: "forceReload" },
+          { role: "toggleDevTools" },
+          { type: "separator" },
+          ...items(VIEW),
+          { label: "Zoom In", accelerator: "CmdOrCtrl+=", visible: false, click: menuCommand("zoom-in") },
+          { type: "separator" },
+          { role: "togglefullscreen" },
+        ],
+      },
       {
         label: "Go",
         submenu: [
@@ -380,6 +394,10 @@ ipcMain.handle("choose-file", async (event, what: unknown) => {
   const options = { properties: [what === "folder" ? ("openDirectory" as const) : ("openFile" as const)] }
   const chosen = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options))
   return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
+})
+
+ipcMain.on("zoom-window", (event, way: unknown) => {
+  if (isZoomWay(way)) event.sender.setZoomLevel(zoomedLevel(event.sender.getZoomLevel(), way))
 })
 
 ipcMain.on("edit", (event, action: unknown) => {

@@ -54,8 +54,15 @@ export const RESIZING: readonly MenuCommand[] = ARROWS.map(([key, way]) => ({
   keys: `Shift+Alt+CmdOrCtrl+${key}`,
 }))
 
+export const VIEW: readonly MenuCommand[] = [
+  { command: "zoom-reset", label: "Actual Size", keys: "CmdOrCtrl+0" },
+  { command: "zoom-in", label: "Zoom In", keys: "CmdOrCtrl+Plus" },
+  { command: "zoom-out", label: "Zoom Out", keys: "CmdOrCtrl+-" },
+]
+
 export const MENU_COMMANDS: readonly { readonly menu: string; readonly commands: readonly MenuCommand[] }[] = [
   { menu: "File", commands: [...NEW, ...CLOSING] },
+  { menu: "View", commands: VIEW },
   { menu: "Go", commands: [...STEPS, ...WORKSPACES, ...SIDEBARS] },
   { menu: "Window", commands: [...MOVES, ...RESIZING] },
 ]

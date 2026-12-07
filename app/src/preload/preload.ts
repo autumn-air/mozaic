@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron"
 import type { Edit } from "../main/edits.ts"
 import type { HelpItem } from "../main/help.ts"
+import type { ZoomWay } from "../main/zooming.ts"
 
 const ACTIVE_EVENTS = ["keydown", "pointerdown", "dragstart"] as const
 
@@ -45,4 +46,5 @@ contextBridge.exposeInMainWorld("mozaic", {
   shortcuts: (chosen: Readonly<Record<string, string>>) => ipcRenderer.send("shortcuts", chosen),
   helpItems: (items: readonly HelpItem[]) => ipcRenderer.send("help-items", items),
   zoom: () => webFrame.getZoomFactor(),
+  zoomWindow: (way: ZoomWay) => ipcRenderer.send("zoom-window", way),
 })
