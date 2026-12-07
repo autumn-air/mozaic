@@ -33,6 +33,18 @@ describe("an agent's markdown", () => {
     expect(html("See `https://example.com/a.rs`.")).toContain("<code>https://example.com/a.rs</code>")
   })
 
+  it("leaves names joined by hyphens, branches, and flags plain, though the turn has a language", () => {
+    const rendered = html(
+      "On `66256-standup-preference-settings`, pushed to `origin/66256-standup-preference-settings` and `origin/main` with `--no-verify`.",
+      "typescript",
+    )
+    expect(rendered).toContain("<code>66256-standup-preference-settings</code>")
+    expect(rendered).toContain("<code>origin/66256-standup-preference-settings</code>")
+    expect(rendered).toContain("<code>origin/main</code>")
+    expect(rendered).toContain("<code>--no-verify</code>")
+    expect(html("It returns `count - 1`.", "typescript")).toContain("tok-")
+  })
+
   it("when quiet, colors blocks whose language is named or evident, and plain colors nothing", () => {
     const text =
       "It prints `hello from <path>`.\n\n```ts\nconst port = 3000\n```\n\n```\nconst port = 3000\n```\n\nIn `a.ts`:\n\n```\nconst port = 3000\n```"

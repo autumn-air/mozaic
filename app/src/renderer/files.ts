@@ -39,7 +39,7 @@ const fileExtensions = /\.(txt|md|ts|tsx|js|jsx|mjs|json|rs|toml|ya?ml|py|go|sh|
 
 const gitRefs = /^(?:(?:refs|remotes)\/.|(?:origin|upstream)\/[^/]+(?:\/|$))/
 
-const isGitRef = (text: string) => gitRefs.test(text) && !text.endsWith("/") && !fileExtensions.test(text)
+export const isGitRef = (text: string) => gitRefs.test(text) && !text.endsWith("/") && !fileExtensions.test(text)
 
 export const looksLikePath = (text: string) =>
   !/\s/.test(text) && (text.includes("/") || fileExtensions.test(text)) && !isGitRef(text)

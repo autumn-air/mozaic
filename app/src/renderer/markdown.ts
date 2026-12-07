@@ -3,11 +3,15 @@ import { Marked } from "marked"
 import type { CodeColors } from "../generated/mozaic_canvas.ts"
 import type { Block } from "../generated/mozaic_ui.ts"
 import { detected, diffLanguage, lastPath } from "./detection.ts"
-import { isUrl, looksLikePath } from "./files.ts"
+import { isGitRef, isUrl, looksLikePath } from "./files.ts"
 import { codeHtml, diffParts, escaped, isDiff } from "./highlighting.ts"
 import { languageNamed } from "./languages.ts"
 
 const fenceOf = (lang: string | undefined) => (lang ?? "").split(/\s/)[0] ?? ""
+
+const hyphenatedName = /^-{0,2}[\w./]+(?:-[\w./]+)+$/
+
+const readsAsName = (text: string) => hyphenatedName.test(text) || isGitRef(text)
 
 const marked = (language: string | null, colors: CodeColors, brackets: boolean) => {
   let near: string | null = null
@@ -28,7 +32,8 @@ const marked = (language: string | null, colors: CodeColors, brackets: boolean) 
       },
       codespan({ text }) {
         if (looksLikePath(text) && !isUrl(text)) return `<code class="path">${escaped(text)}</code>`
-        return `<code>${colors === "full" && language ? codeHtml(text, language, null, brackets) : escaped(text)}</code>`
+        const colored = colors === "full" && language && !readsAsName(text)
+        return `<code>${colored ? codeHtml(text, language, null, brackets) : escaped(text)}</code>`
       },
     },
   })
