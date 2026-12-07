@@ -26,9 +26,40 @@
 }
 
 .skill-group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
   padding: 6px 8px 2px;
   color: var(--muted);
   font: 12px var(--font-ui);
+}
+
+.skill-group-head[data-collapsible] {
+  cursor: pointer;
+}
+
+.skill-group-head[aria-selected="true"] {
+  border-radius: 6px;
+  background: var(--surface-sunken);
+}
+
+.skill-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  transition: transform 0.1s;
+}
+
+.skill-group-head[data-open] .skill-chevron {
+  transform: rotate(90deg);
+}
+
+.skill-count {
+  margin-left: auto;
 }
 
 .skill-group-head b {

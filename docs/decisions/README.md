@@ -483,6 +483,7 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D443 | Agent ▸ Attach a screenshot takes any panel for Claude | Agent ▸ on a panel attaches a picture of it to the Claude it goes with. Never over selected text. |
 | D447 | A thread's reply holds a comment | `thread-replied` holds a `comment` instead of repeating its fields, as the held-records lint wants; threads is 0.2.0 with an upcaster for replies already logged. Threads only. |
 | D448 | Hidden actions | Canvas's `hidden-actions` lists actions, by name, left out of every right-click menu, ⋯ menu, and selection bar. Canvas and the window. |
+| D455 | Skills are grouped by plugin, and every group folds | The / menu has one group per plugin, with its count; a chevron, ⌥-click, and ← → fold them, the window remembers which, and a search opens the matches. Agent and the window. |
 | D456 | A sketch's inline code is colored in its language | A sketch or kit page takes the language most of its code is in, and colors its Markdown's inline code in it on Full. Window only. |
 | D457 | Builds run on the efficiency cores | `scripts/heavy` and the deploy watcher's build steps run under `taskpolicy -c background`. Scripts and CLAUDE.md only. |
 | D459 | A sketch is the opener of what it opens | What a sketch's actions and links open is placed beside it in order, kept, grouped with it, and brought into view. Window only. |

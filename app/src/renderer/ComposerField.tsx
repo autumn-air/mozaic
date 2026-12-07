@@ -25,7 +25,24 @@ import { onFirstLine, onLastLine, recalled, unsentAfterSending } from "./prompts
 import { answered, failure, requested } from "./requests.ts"
 import { MENU_ID, optionId, SkillMenu } from "./SkillMenu.tsx"
 import { pastedSelection } from "./selections.ts"
-import { type Chosen, chosen, entryAt, entryCount, hintAfter, menuWanted, stepped } from "./skillMenu.ts"
+import {
+  afterFolding,
+  type Chosen,
+  chosen,
+  type Folds,
+  foldingAll,
+  hintAfter,
+  isFolded,
+  itemAt,
+  itemCount,
+  type MenuSection,
+  menuWanted,
+  readFolds,
+  saveFolds,
+  searching,
+  sectioned,
+  stepped,
+} from "./skillMenu.ts"
 
 const NOTHING_SENT = Atom.make(AsyncResult.success<Answered<readonly string[]>>({ value: [] }))
 const NOTHING_ATTACHED = Atom.make(AsyncResult.success<Answered<readonly FieldAttachment[]>>({ value: [] }))
@@ -51,6 +68,7 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
   const [problem, setProblem] = useState<string>()
   const [menu, setMenu] = useState(NO_MENU)
   const [active, setActive] = useState(0)
+  const [folds, setFolds] = useState<Folds>(() => readFolds(localStorage))
   const [closedAt, setClosedAt] = useState<string>()
   const [last, setLast] = useState<Chosen>()
   const [dropping, setDropping] = useState(false)
@@ -87,7 +105,8 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
     }
   }, [connection, stream, pkg, menuRequest, cwd, asked])
 
-  const menuOpen = asked !== undefined && asked !== closedAt && entryCount(menu) > 0
+  const sections = sectioned(menu, folds, asked !== undefined && searching(asked))
+  const menuOpen = asked !== undefined && asked !== closedAt && menu.length > 0
   const hint = hintAfter(text, last)
 
   const opened = mode.opened
@@ -191,19 +210,46 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
     }
   }, [])
 
+  const changeFolds = (next: Folds, at: number) => {
+    saveFolds(localStorage, next)
+    setFolds(next)
+    setActive(at)
+  }
+
+  const fold = (title: string, folded: boolean) => {
+    const next = afterFolding(folds, menu, title, folded)
+    changeFolds(next.folds, next.at)
+  }
+
+  const toggle = ({ group, folded, collapsible }: MenuSection, all: boolean) => {
+    if (!collapsible) return
+    if (all) changeFolds(foldingAll(menu, folds), 0)
+    else fold(group.title, !folded)
+  }
+
   const pick = (at: number) => {
-    const entry = entryAt(menu, at)
-    if (!entry) return
-    const next = chosen(entry)
+    const item = itemAt(sections, at)
+    if (item?.kind === "group") fold(item.group.title, !isFolded(folds, item.group.title))
+    if (item?.kind !== "row") return
+    const next = chosen(item.entry)
     setLast(next)
     setUnsent(next.text)
     setAt(undefined)
   }
 
+  const onFoldKey = (key: string) => {
+    const item = itemAt(sections, active)
+    const section = sections.find((each) => each.group.title === item?.group.title)
+    if (!section?.collapsible) return
+    if (key === "ArrowLeft" && !section.folded) fold(section.group.title, true)
+    else if (key === "ArrowRight" && section.folded) fold(section.group.title, false)
+  }
+
   const onMenuKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    const count = entryCount(menu)
+    const count = itemCount(sections)
     if (event.key === "ArrowUp" || event.key === "ArrowDown")
       setActive((now) => stepped(now, event.key === "ArrowUp" ? -1 : 1, count))
+    else if (event.key === "ArrowLeft" || event.key === "ArrowRight") onFoldKey(event.key)
     else if (event.key === "Enter" || event.key === "Tab") pick(active)
     else if (event.key === "Escape") setClosedAt(text)
     else return false
@@ -242,7 +288,13 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
         </span>
       )}
       {menuOpen && (
-        <SkillMenu groups={menu} active={active} label={`${mode.title} skills`} onPick={({ at }) => pick(at)} />
+        <SkillMenu
+          sections={sections}
+          active={active}
+          label={`${mode.title} skills`}
+          onPick={({ at }) => pick(at)}
+          onToggle={toggle}
+        />
       )}
       <span className="at">
         {mode.prefix} {mode.title}

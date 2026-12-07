@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use mozaic_ui::{MenuEntry, MenuGroup};
@@ -9,7 +10,6 @@ use crate::mozaic_agent::OfferedCommand;
 const MOZAIC_CONTROLS: [&str; 3] = ["model", "effort", "fast"];
 const PROJECT: &str = "This project";
 const YOURS: &str = "Yours";
-const PLUGINS: &str = "Plugins";
 const MOZAIC: &str = "Mozaic";
 const CLAUDE_CODE: &str = "Claude Code";
 const SEND_TO: &str = "send-to";
@@ -120,8 +120,8 @@ pub fn menu(
         .filter(|command| matches(command, &typed))
         .collect();
     found.sort_by_key(|command| name_first(command, &typed));
-    let (mut project, mut yours, mut plugins, mut mozaic, mut claude) =
-        (vec![], vec![], vec![], vec![], vec![]);
+    let (mut project, mut yours, mut mozaic, mut claude) = (vec![], vec![], vec![], vec![]);
+    let mut plugins: BTreeMap<&str, Vec<MenuEntry>> = BTreeMap::new();
     for command in found {
         let name = command.name.as_str();
         let group = if command.name == SEND_TO {
@@ -134,8 +134,9 @@ pub fn menu(
             &mut project
         } else if lives_in(places.home, name, exists) {
             &mut yours
-        } else if name.contains(':') {
-            &mut plugins
+        } else if let Some((plugin, _)) = name.split_once(':') {
+            plugins.entry(plugin).or_default().push(shown(command));
+            continue;
         } else {
             &mut claude
         };
@@ -145,14 +146,16 @@ pub fn menu(
         .project
         .as_deref()
         .map(|root| detail(&folder_name(root), "skills"));
+    let plugin_groups = plugins
+        .into_iter()
+        .map(|(plugin, entries)| (plugin, None, entries));
     [
         (PROJECT, project_detail, project),
         (YOURS, Some(detail("~", "skills")), yours),
-        (PLUGINS, None, plugins),
-        (MOZAIC, None, mozaic),
-        (CLAUDE_CODE, None, claude),
     ]
     .into_iter()
+    .chain(plugin_groups)
+    .chain([(MOZAIC, None, mozaic), (CLAUDE_CODE, None, claude)])
     .filter(|(_, _, entries)| !entries.is_empty())
     .map(|(title, detail, entries)| MenuGroup {
         title: title.to_owned(),
@@ -190,6 +193,9 @@ mod tests {
             ),
             command("grilling", "Grill you about a plan", Some("")),
             command("ao-sdlc:plan", "Plan an Effort", None),
+            command("ao-sdlc:check", "Verify an Effort", None),
+            command("mattpocock-skills:tdd", "Test first", None),
+            command("anthropic-skills:docx", "Word files", None),
             command("old-prompt", "A command file of yours", None),
         ]
     }
@@ -248,12 +254,21 @@ mod tests {
         let groups = menu(&everything(), "/", &places(Some("/work/mozaic")), &files());
         assert_eq!(
             titles(&groups),
-            ["This project", "Yours", "Plugins", "Claude Code"]
+            [
+                "This project",
+                "Yours",
+                "anthropic-skills",
+                "ao-sdlc",
+                "mattpocock-skills",
+                "Claude Code"
+            ]
         );
         assert_eq!(names(&groups[0]), ["/review-pr"]);
         assert_eq!(names(&groups[1]), ["/pr-tour", "/grilling", "/old-prompt"]);
-        assert_eq!(names(&groups[2]), ["/ao-sdlc:plan"]);
-        assert_eq!(names(&groups[3]), ["/compact"]);
+        assert_eq!(names(&groups[2]), ["/anthropic-skills:docx"]);
+        assert_eq!(names(&groups[3]), ["/ao-sdlc:plan", "/ao-sdlc:check"]);
+        assert_eq!(names(&groups[4]), ["/mattpocock-skills:tdd"]);
+        assert_eq!(names(&groups[5]), ["/compact"]);
         assert_eq!(groups[0].detail.as_deref(), Some("mozaic/.claude/skills"));
         assert_eq!(groups[1].detail.as_deref(), Some("~/.claude/skills"));
     }
@@ -265,9 +280,17 @@ mod tests {
         let groups = menu(&commands, "/", &places(Some("/work/mozaic")), &files());
         assert_eq!(
             titles(&groups),
-            ["This project", "Yours", "Plugins", "Mozaic", "Claude Code"]
+            [
+                "This project",
+                "Yours",
+                "anthropic-skills",
+                "ao-sdlc",
+                "mattpocock-skills",
+                "Mozaic",
+                "Claude Code"
+            ]
         );
-        assert_eq!(names(&groups[3]), ["/send-to"]);
+        assert_eq!(names(&groups[5]), ["/send-to"]);
         assert!(is_send_to(" /send-to "));
         assert!(!is_send_to("/send-to-someone"));
     }
@@ -305,8 +328,9 @@ mod tests {
     #[test]
     fn what_is_typed_also_finds_a_description() {
         let groups = menu(&everything(), "/plan", &places(None), &files());
-        assert_eq!(titles(&groups), ["Yours", "Plugins"]);
+        assert_eq!(titles(&groups), ["Yours", "ao-sdlc"]);
         assert_eq!(names(&groups[0]), ["/grilling"]);
+        assert_eq!(names(&groups[1]), ["/ao-sdlc:plan"]);
     }
 
     #[test]

@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "skill-groups",
+    id: "skill-groups",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Skills are grouped by plugin, and each group folds",
+    how: "Type / in Claude's field: every plugin is its own group with its count. Click a heading, or press the left and right arrows, to fold or open it; Option-click folds or opens all. Mozaic remembers which are folded, and typing a search opens the groups that match.",
+  },
+  {
     key: "sketch-opens",
     id: "sketch-opens",
     date: "2026-12-07",
