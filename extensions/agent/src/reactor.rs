@@ -1558,6 +1558,7 @@ impl Reactor for Agent {
                     title: Some(front.title.clone()),
                     entry: None,
                     about: Some(front.kind.clone()),
+                    key: None,
                 };
                 self.stored(&selection)
                     .and_then(|excerpt| self.open_card(Some(excerpt), front.panel.clone()))

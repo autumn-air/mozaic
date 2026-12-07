@@ -1,7 +1,7 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
 import { Effect, Schema } from "effect"
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ContentRef } from "../generated/mozaic_common.ts"
 import { Content, type Editor as EditorBlockData, type TextView } from "../generated/mozaic_ui.ts"
 import {
@@ -13,9 +13,13 @@ import {
   lookAtom,
   marksAtom,
   type OfferedViewer,
+  openThreadsAtom,
+  panelSubjectsAtom,
   pickedAtom,
+  resolvedShownAtom,
   settingOnAtom,
   textMenuAtom,
+  threadsOfAtom,
   viewAtom,
   viewerAtom,
 } from "./atoms.ts"
@@ -41,6 +45,7 @@ import { useSaver } from "./saving.ts"
 import { fileLines, type Picked, wholeFile } from "./selections.ts"
 import { textMenuItems } from "./textMenu.ts"
 import { scaledSize, scaledStyle } from "./textSize.ts"
+import { threadSpots } from "./threads.ts"
 
 const decodeText = Schema.decodeUnknownSync(Schema.Struct({ content: ContentRef }))
 const encodeSave = Schema.encodeSync(Schema.Struct({ content: ContentRef, base: Schema.NullOr(Schema.String) }))
@@ -520,6 +525,20 @@ function Editing({
   const holder = useRef<HTMLDivElement>(null)
   const open = useRef<Editor>(undefined)
   const marks = useAtomValue(marksAtom(path))
+  const subject = useAtomValue(panelSubjectsAtom).get(stream)
+  const threads = useAtomValue(threadsOfAtom(subject ?? ""))
+  const resolved = useAtomValue(resolvedShownAtom(stream))
+  const openThreads = useAtomValue(openThreadsAtom)
+  const setOpenThreads = useAtomSet(openThreadsAtom)
+  const spots = useMemo(
+    () => threadSpots(text, threads, resolved, openThreads?.panel === stream ? openThreads.threads : []),
+    [text, threads, resolved, openThreads, stream],
+  )
+  const threadClicked = useEffectEvent((ids: readonly string[], anchor: DOMRect) => {
+    if (subject === undefined) return
+    const { left, top, bottom } = anchor
+    setOpenThreads({ panel: stream, subject, threads: ids, anchor: { left, top, bottom } })
+  })
   const findable = useEffectEvent(onFindable)
   const edit = useEffectEvent(onEdit)
   const save = useEffectEvent(onSave)
@@ -548,7 +567,7 @@ function Editing({
       parent,
       starting(),
       path,
-      { changed: edit, moved, save },
+      { changed: edit, moved, save, thread: threadClicked },
       startingTuning(),
       placing ? kept.recall(stream).cursor : undefined,
     )
@@ -579,6 +598,8 @@ function Editing({
   }, [focused])
 
   useEffect(() => open.current?.mark(marks), [marks])
+
+  useEffect(() => open.current?.threads(spots), [spots])
 
   const { wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth } = tuning
   useEffect(

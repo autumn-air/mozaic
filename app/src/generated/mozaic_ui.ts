@@ -1341,6 +1341,7 @@ export const Selection = Schema.Struct({
   title: OptionalField(WitString),
   entry: OptionalField(WitString),
   about: OptionalField(WitString),
+  key: OptionalField(WitString),
 })
 export type Selection = typeof Selection.Type
 
@@ -1350,6 +1351,7 @@ export const SelectionAction = Schema.Struct({
   description: OptionalField(WitString),
   request: RequestName,
   asks: OptionalField(WitString),
+  button: OptionalField(WitString),
   target: OptionalField(RequestName),
   wholeFile: OptionalField(WitString),
   group: OptionalField(WitString),

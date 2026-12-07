@@ -71,7 +71,7 @@ describe("brackets by depth", () => {
   })
 })
 
-const handlers = { changed: () => undefined, moved: () => undefined, save: () => undefined }
+const handlers = { changed: () => undefined, moved: () => undefined, save: () => undefined, thread: () => undefined }
 
 describe("the editor's brackets by depth", () => {
   it("marks each bracket like an answer does, and goes back when the setting does", async () => {

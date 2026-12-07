@@ -23,7 +23,7 @@ describe("the one highlighter", () => {
       parent,
       code,
       "a.rs",
-      { changed: () => undefined, moved: () => undefined, save: () => undefined },
+      { changed: () => undefined, moved: () => undefined, save: () => undefined, thread: () => undefined },
       {
         wrapLines: false,
         lineNumbers: false,

@@ -2164,6 +2164,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mozaic-threads"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mozaic-ui",
+ "mozaic-wit-json",
+ "mozaic-witgen",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mozaic-ui"
 version = "0.1.0"
 dependencies = [
@@ -3350,6 +3362,22 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "threads-extension"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mozaic-fold",
+ "mozaic-reactor",
+ "mozaic-test",
+ "mozaic-threads",
+ "mozaic-ui",
+ "mozaic-wit-json",
+ "mozaic-witgen",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

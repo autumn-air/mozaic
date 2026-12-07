@@ -23,7 +23,7 @@ const LINES = 5000
 
 const document_ = Array.from({ length: LINES }, (_, at) => `const value${at} = ${at}`).join("\n")
 
-const handlers = { changed: () => undefined, moved: () => undefined, save: () => undefined }
+const handlers = { changed: () => undefined, moved: () => undefined, save: () => undefined, thread: () => undefined }
 
 const tuning = { wrapLines: false, lineNumbers: false, closeBrackets: false, fontSize: 13 }
 

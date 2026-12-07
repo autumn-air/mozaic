@@ -2,12 +2,14 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/language"
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search"
-import { Compartment, EditorSelection, EditorState, StateEffect, StateField } from "@codemirror/state"
+import { Compartment, EditorSelection, EditorState, RangeSet, StateEffect, StateField } from "@codemirror/state"
 import {
   Decoration,
   type DecorationSet,
   drawSelection,
   EditorView,
+  GutterMarker,
+  gutter,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
@@ -135,9 +137,69 @@ const markRanges = (state: EditorState, marks: readonly Mark[]) =>
     true,
   )
 
+export type ThreadSpot = {
+  readonly threads: readonly string[]
+  readonly from: number
+  readonly to: number
+  readonly count: number
+  readonly open: boolean
+}
+
+type ThreadClicked = (threads: readonly string[], anchor: DOMRect) => void
+
+class ThreadMarker extends GutterMarker {
+  constructor(
+    private readonly spot: ThreadSpot,
+    private readonly clicked: ThreadClicked,
+  ) {
+    super()
+  }
+
+  override eq(other: GutterMarker) {
+    return (
+      other instanceof ThreadMarker &&
+      other.spot.count === this.spot.count &&
+      other.spot.threads.join() === this.spot.threads.join()
+    )
+  }
+
+  override toDOM() {
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "gutter-thread"
+    button.textContent = `💬${this.spot.count}`
+    button.setAttribute("aria-label", `Open thread · ${this.spot.count} comments`)
+    button.addEventListener("click", () => this.clicked(this.spot.threads, button.getBoundingClientRect()))
+    return button
+  }
+}
+
+const threadTint = (spot: ThreadSpot) =>
+  Decoration.mark({ class: spot.open ? "cm-thread cm-thread-open" : "cm-thread" }).range(spot.from, spot.to)
+
+const threadTints = decorated()
+
+const setThreadMarkers = StateEffect.define<RangeSet<GutterMarker>>()
+
+const threadMarkers = StateField.define<RangeSet<GutterMarker>>({
+  create: () => RangeSet.empty,
+  update: (shown, transaction) =>
+    transaction.effects.reduce(
+      (next, effect) => (effect.is(setThreadMarkers) ? effect.value : next),
+      shown.map(transaction.changes),
+    ),
+})
+
+const threadMarkersFor = (state: EditorState, spots: readonly ThreadSpot[], clicked: ThreadClicked) =>
+  RangeSet.of(
+    spots.map((spot) => new ThreadMarker(spot, clicked).range(state.doc.lineAt(spot.from).from)),
+    true,
+  )
+
 export type Editor = {
   readonly findable: Findable
   readonly mark: (marks: readonly Mark[]) => void
+  readonly threads: (spots: readonly ThreadSpot[]) => void
   readonly focus: () => void
   readonly scroller: HTMLElement
   readonly picked: (panel: string, path: string) => Picked | null
@@ -153,6 +215,7 @@ type Handlers = {
   readonly changed: (text: string) => void
   readonly moved: (cursor: Omit<Cursor, "path">) => void
   readonly save: () => void
+  readonly thread: ThreadClicked
 }
 
 const selectionAt = (cursor: Cursor | undefined, length: number) =>
@@ -185,6 +248,12 @@ export const editor = (
         excerptExtensions,
         found.field,
         marked.field,
+        threadTints.field,
+        threadMarkers,
+        gutter({
+          class: "cm-thread-gutter",
+          markers: (view) => view.state.field(threadMarkers),
+        }),
         coloring.of(syntaxHighlighting(mozaicHighlighter)),
         theme,
         language.of([]),
@@ -269,6 +338,13 @@ export const editor = (
       focus: () => view.focus(),
     },
     mark: (marks) => view.dispatch({ effects: marked.set.of(markRanges(view.state, marks)) }),
+    threads: (spots) =>
+      view.dispatch({
+        effects: [
+          threadTints.set.of(Decoration.set(spots.map(threadTint), true)),
+          setThreadMarkers.of(threadMarkersFor(view.state, spots, handlers.thread)),
+        ],
+      }),
     focus: () => view.focus(),
     scroller: view.scrollDOM,
     goTo: (line) => {

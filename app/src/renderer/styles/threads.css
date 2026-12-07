@@ -1,0 +1,122 @@
+::highlight(thread-tint) {
+  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+::highlight(thread-open) {
+  background-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.thread-count {
+  position: fixed;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--fg);
+  background: var(--accent-soft);
+  cursor: pointer;
+}
+
+.thread-count:hover,
+.thread-count:focus-visible {
+  border-color: var(--accent);
+}
+
+.thread-lost {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--menu-bg);
+}
+
+.thread-lost-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  color: var(--fg);
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.thread-lost-row:hover,
+.thread-lost-row:focus-visible {
+  background: var(--accent-soft);
+}
+
+.thread-lost-what {
+  flex: none;
+  color: var(--warn);
+}
+
+.thread-lost-row q {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-resolved-toggle {
+  align-self: flex-start;
+  padding: 0 4px;
+  border: 0;
+  font: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.thread-resolved-toggle:hover,
+.thread-resolved-toggle:focus-visible {
+  color: var(--fg);
+}
+
+.thread-box {
+  position: fixed;
+  z-index: 2000;
+  color: var(--menu-fg);
+  font: 12.5px var(--font-ui);
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--menu-border);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+}
+
+.cm-thread {
+  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.cm-thread.cm-thread-open {
+  background-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.gutter-thread {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: 11px;
+  color: var(--fg);
+  background: transparent;
+  cursor: pointer;
+}

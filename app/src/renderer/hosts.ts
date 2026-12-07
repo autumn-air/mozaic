@@ -55,3 +55,7 @@ export const NOTE_OPENED = "mozaic:agent/note-opened"
 export const GIT_REPO_OF = "mozaic:git/repo-of"
 
 export const GIT_CURRENT_REPO = "mozaic:git/current-repo"
+
+export const THREADS = "mozaic:threads/threads"
+
+export const THREAD_CARD = "mozaic:threads/thread-card"

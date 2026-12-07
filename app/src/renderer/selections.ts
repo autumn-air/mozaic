@@ -26,6 +26,7 @@ export const bareSelection = (panel: string, about: string | null = null): Selec
   title: null,
   entry: null,
   about,
+  key: null,
 })
 
 export const wholeFile = (panel: string, path: string, about: string | null = null): Selection => ({

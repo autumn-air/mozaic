@@ -4,6 +4,7 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Settings as CanvasSettings, type FilterStyle } from "../generated/mozaic_canvas.ts"
 import { Repo } from "../generated/mozaic_git.ts"
 import type { Density, OutputLine } from "../generated/mozaic_terminal.ts"
+import { Thread } from "../generated/mozaic_threads.ts"
 import {
   Arrangement,
   BarItem,
@@ -54,8 +55,9 @@ import { decodedTables } from "./contributions.ts"
 import { FEATURES, type Feature, offeredFeatures } from "./features.ts"
 import { fileType } from "./files.ts"
 import { type Folding, NOTHING_FOLDED } from "./fileTree.ts"
+import type { Anchor } from "./fitted.ts"
 import { nameOf } from "./home.ts"
-import { GIT_CURRENT_REPO, LINKS, OPENED, PANEL_NAMES, WORKSPACES_QUERY } from "./hosts.ts"
+import { GIT_CURRENT_REPO, LINKS, OPENED, PANEL_NAMES, THREADS, WORKSPACES_QUERY } from "./hosts.ts"
 import { type Kept, keptOf, withKept } from "./kept.ts"
 import { numbered } from "./naming.ts"
 import { readPage } from "./output.ts"
@@ -74,6 +76,7 @@ import { assigned, SWATCHES } from "./swatches.ts"
 import { inFront, NO_TABS } from "./tabs.ts"
 import type { MenuChoice, TextMenu } from "./textMenu.ts"
 import type { ThemeChoice } from "./themes.ts"
+import { panelSubject, subjectStream } from "./threads.ts"
 
 const STREAM_KEY = "mozaic-stream"
 const SEEN_FEATURES_KEY = "mozaic-seen-features"
@@ -474,6 +477,16 @@ export const givenNamesAtom = Atom.make(
   (get): ReadonlySet<string> => new Set((answer(get(panelNamesAtom)) ?? []).map(({ panel }) => panel)),
 )
 
+export const panelKindsAtom = Atom.make(
+  (get): ReadonlyMap<string, string> =>
+    new Map(
+      heldWithSheet(
+        [...(answer(get(workspacesAtom)) ?? []).flatMap(({ panels }) => panels), ...get(dockedPanelsAtom)],
+        get(scratchAtom),
+      ).map(({ panel, kind }) => [panel, kind] as const),
+    ),
+)
+
 export const aboutAtom = Atom.make((get): ReadonlyMap<string, About> => {
   const offered = get(offeredPanelsAtom)
   const asked = (panel: string, kind: string, query: (offered: Panel) => string | null): string | null => {
@@ -494,12 +507,7 @@ export const aboutAtom = Atom.make((get): ReadonlyMap<string, About> => {
     return folder !== null && cwd !== null ? nameOf(cwd) : title
   }
   const given = new Map((answer(get(panelNamesAtom)) ?? []).map(({ panel, name }) => [panel, name] as const))
-  const pooled = new Map(
-    heldWithSheet(
-      [...(answer(get(workspacesAtom)) ?? []).flatMap(({ panels }) => panels), ...get(dockedPanelsAtom)],
-      get(scratchAtom),
-    ).map(({ panel, kind }) => [panel, kind] as const),
-  )
+  const pooled = get(panelKindsAtom)
   const found = [...pooled].map(([panel, kind]) => {
     const cwd = asked(panel, kind, ({ folder }) => folder)
     return { panel, cwd, key: asked(panel, kind, ({ key }) => key), name: given.get(panel) ?? named(panel, kind, cwd) }
@@ -507,6 +515,37 @@ export const aboutAtom = Atom.make((get): ReadonlyMap<string, About> => {
   const names = numbered(found.map(({ panel, name }) => [panel, name] as const))
   return new Map(found.map(({ panel, cwd, key }) => [panel, { cwd, key, name: names.get(panel) ?? null }] as const))
 })
+
+const threadsOn = watching(THREADS, Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Thread))))
+
+export const threadsAtom = (subject: string) => threadsOn(subjectStream(subject), "{}")
+
+const NO_THREADS: readonly Thread[] = []
+
+export const threadsOfAtom = Atom.family((subject: string) =>
+  Atom.make((get): readonly Thread[] => answer(get(threadsAtom(subject))) ?? NO_THREADS),
+)
+
+export type OpenThreads = {
+  readonly panel: string
+  readonly subject: string
+  readonly threads: readonly string[]
+  readonly anchor: Anchor
+}
+
+export const openThreadsAtom = Atom.make<OpenThreads | null>(null).pipe(Atom.keepAlive)
+
+export const resolvedShownAtom = Atom.family((_panel: string) => Atom.make(false).pipe(Atom.keepAlive))
+
+export const panelSubjectsAtom = Atom.make(
+  (get): ReadonlyMap<string, string> =>
+    new Map(
+      [...get(aboutAtom)].flatMap(([panel, { key }]) => {
+        const kind = get(panelKindsAtom).get(panel)
+        return kind === undefined || key === null ? [] : [[panel, panelSubject(kind, key)] as const]
+      }),
+    ),
+)
 
 export const previewingAtom = Atom.make((get): ReadonlySet<string> => {
   const offered = get(offeredPanelsAtom)

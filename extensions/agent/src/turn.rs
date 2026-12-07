@@ -1631,6 +1631,7 @@ mod tests {
             title: None,
             entry: None,
             about: None,
+            key: None,
         };
         let text = ContentRef {
             hash: "abc".to_owned(),
@@ -1680,6 +1681,7 @@ mod tests {
             title: Some("npm test".to_owned()),
             entry: Some("17".to_owned()),
             about: Some(about.to_owned()),
+            key: None,
         }
     }
 
@@ -1728,6 +1730,7 @@ mod tests {
             title: Some("Inbox".to_owned()),
             entry: None,
             about: Some("mozaic:attention".to_owned()),
+            key: None,
         };
         let Pointed::Clicked(source) = pointed_at(&inbox) else {
             panic!("a label is what was clicked");

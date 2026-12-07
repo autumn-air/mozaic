@@ -541,6 +541,7 @@ mod tests {
             title: None,
             entry: None,
             about: None,
+            key: None,
         }
     }
 
@@ -561,6 +562,7 @@ mod tests {
             entry: Some("4".to_owned()),
             title: Some("why does it fail?".to_owned()),
             about: Some("mozaic:agent".to_owned()),
+            key: None,
             ..selection("")
         };
         assert_eq!(
@@ -569,6 +571,7 @@ mod tests {
         );
         let bare = Selection {
             about: Some("mozaic:git".to_owned()),
+            key: None,
             ..selection("")
         };
         assert_eq!(quoted_as(&bare), None);
@@ -580,6 +583,7 @@ mod tests {
             entry: Some("17".to_owned()),
             title: Some("npm test".to_owned()),
             about: Some("mozaic:terminal".to_owned()),
+            key: None,
             ..selection("")
         };
         assert!(matches!(context_of(&command), Context::Command(U64(17))));

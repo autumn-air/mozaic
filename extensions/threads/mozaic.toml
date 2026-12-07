@@ -1,0 +1,32 @@
+icon = "explain"
+color = "purple"
+
+not-tools = ["reopen-thread", "reply-thread", "resolve-thread", "start-thread", "thread-card", "threads"]
+
+[[selection-action]]
+label = "Start a thread…"
+icon = "explain"
+description = "A conversation pinned to these words"
+request = "start-thread"
+asks = "Write a comment"
+button = "Comment"
+group = "Agent"
+bare = true
+
+[settings]
+your-name = "You"
+
+[[feature]]
+id = "threads"
+date = "2026-12-07"
+title = "Start a thread on any words"
+how = "Select words in a file, a sketch, or Claude's answer, right-click, and choose Agent ▸ Start a thread…: the words are tinted, a count after them opens the conversation in place, and Resolve folds it away."
+
+[[settings-tab]]
+title = "Threads"
+order = 45
+
+[[setting-group]]
+title = "Your name"
+settings = ["your-name"]
+order = 10

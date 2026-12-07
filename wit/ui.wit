@@ -1879,6 +1879,8 @@ interface selection-action {
     entry: option<string>,
     /// The extension that drew it, such as `mozaic:terminal` for a command block, or the panel's for a panel; none for Mozaic's window's own parts, such as its rails.
     about: option<string>,
+    /// What the panel shows, named the same in every panel showing it: the panel's kind and what its kind's `key` says it shows, such as `mozaic:file|/a.rs` for a file or `mozaic:sketch|/a.sketch.json` for a sketch; none when its kind has no key.
+    key: option<string>,
   }
 
   record selection-action {
@@ -1892,6 +1894,8 @@ interface selection-action {
     request: request-name,
     /// Asks for text first, in a box with this placeholder, sent as `text`; without it, `text` is empty.
     asks: option<string>,
+    /// What the box's main button says, such as Comment; Send when left out. The box gains a Cancel button beside it.
+    button: option<string>,
     /// A request taking `panel` and answering an `item` shown in the bar and the box, such as which terminal Claude answers in.
     target: option<request-name>,
     /// Offers it for the whole file too, as a button in a file panel's header showing this, such as @.

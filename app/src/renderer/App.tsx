@@ -129,6 +129,7 @@ import {
 import { sidebarStyle } from "./sidebarWidth.ts"
 import { useSortable } from "./sortable.ts"
 import { TextMenuHost } from "./TextMenu.tsx"
+import { ThreadsHost } from "./Threads.tsx"
 import { useTextSizeCommands } from "./textSizing.ts"
 import { useTheme } from "./theme.ts"
 import { offeredThemes } from "./themes.ts"
@@ -776,6 +777,7 @@ function Workbench({ connection }: { connection: Connection }) {
           <PanelSheetHost connection={connection} />
         </Here>
         <SelectionHost connection={connection} />
+        <ThreadsHost connection={connection} />
         <TextMenuHost connection={connection} workspace={workspace?.workspace ?? null} />
       </div>
     </>

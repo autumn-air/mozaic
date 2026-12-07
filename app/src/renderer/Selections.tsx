@@ -8,6 +8,7 @@ import {
   askBoxAtom,
   copiedAtom,
   panelNoteAtom,
+  panelSubjectsAtom,
   pickedAtom,
   ranAtom,
   selectingAtom,
@@ -49,6 +50,7 @@ const sentTo = (connection: Connection, { pkg, value }: OfferedAction, selection
   )
 
 const useSend = (connection: Connection) => {
+  const subjects = useAtomValue(panelSubjectsAtom)
   const setNote = useAtomSet(panelNoteAtom)
   const setCopied = useAtomSet(copiedAtom)
   const said = (panel: string, answer: unknown) =>
@@ -59,7 +61,7 @@ const useSend = (connection: Connection) => {
   }
   return (offered: OfferedAction, selection: Selection, text: string) => {
     const { panel } = selection
-    sentTo(connection, offered, selection, text)
+    sentTo(connection, offered, { ...selection, key: subjects.get(panel) ?? selection.key }, text)
       .then((answer) => (offered.value.copies === true ? copied(selection, answer) : said(panel, answer)))
       .catch((error: unknown) => setNote({ panel, text: failure(error) }))
   }
@@ -354,8 +356,13 @@ function AskCard({ connection, box }: { connection: Connection; box: AskBox }) {
         {target && <Target connection={connection} panel={selection.panel} pkg={offered.pkg} request={target} />}
         <span className="grow" />
         <span className="hint">↩ new line · Esc</span>
+        {offered.value.button !== null && (
+          <button type="button" className="btn sm" onClick={close}>
+            Cancel
+          </button>
+        )}
         <button type="button" className="btn sm primary" disabled={text.trim() === ""} onClick={sent}>
-          Send ⌘↩
+          {offered.value.button ?? "Send"} ⌘↩
         </button>
       </div>
     </div>,
