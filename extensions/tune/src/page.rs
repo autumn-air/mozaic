@@ -1,6 +1,6 @@
 use mozaic_ui::{
-    Action, AskAction, Asked, Badge, Block, Card, Code, EmptyState, Fact, Facts, FoldedText,
-    Grouping, Header, ListEntry, Listing, Row, SectionHeading, Tone,
+    Action, AskAction, Asked, Badge, Block, Card, Code, Does, EmptyState, Entry, Fact, Facts,
+    FoldedText, Grouping, Header, Item, ListEntry, Listing, Row, SectionHeading, Sent, Tone,
 };
 use mozaic_wit_json::U64;
 use serde_json::json;
@@ -52,6 +52,39 @@ fn deny(id: &str) -> AskAction {
         },
         strm: None,
     }
+}
+
+fn more_choices(id: &str) -> Block {
+    let payload = json!({ "id": id }).to_string();
+    Block::Menu(Item {
+        text: "⋯".to_owned(),
+        detail: None,
+        tone: None,
+        menu: vec![
+            Entry {
+                label: "Not yet".to_owned(),
+                description: Some("Keep watching, and ask again later".to_owned()),
+                current: false,
+                does: Does::Request(Sent {
+                    request: "not-yet".to_owned(),
+                    payload: payload.clone(),
+                }),
+            },
+            Entry {
+                label: "Request changes…".to_owned(),
+                description: None,
+                current: false,
+                does: Does::Ask(Asked {
+                    request: "request-changes".to_owned(),
+                    payload,
+                    field: "comment".to_owned(),
+                    placeholder: "What should it change?".to_owned(),
+                }),
+            },
+        ],
+        more: None,
+        placing: None,
+    })
 }
 
 fn accept_with_comments(id: &str) -> AskAction {
@@ -301,6 +334,7 @@ pub fn open_card(proposal: &Proposal, revision: Option<&Revision>) -> Vec<Block>
     inside.push(Block::Action(action("Accept", "accept", &proposal.id)));
     inside.push(Block::Ask(accept_with_comments(&proposal.id)));
     inside.push(Block::Ask(deny(&proposal.id)));
+    inside.push(more_choices(&proposal.id));
     let mut blocks = vec![card(
         &proposal.title,
         inside.len(),
@@ -473,9 +507,14 @@ pub fn app(view: &View) -> Vec<Block> {
             _ => None,
         })
         .collect();
+    let watching: Vec<&Held> = view
+        .held
+        .iter()
+        .filter(|held| matches!(held.state, TuneUpState::Watching))
+        .collect();
     let mut blocks = vec![header(view, open.len())];
     blocks.extend(last_review(view));
-    if open.is_empty() && applied.is_empty() {
+    if open.is_empty() && applied.is_empty() && watching.is_empty() {
         blocks.push(Block::Empty(EmptyState {
             icon: Some("sliders".to_owned()),
             title: "Nothing to tune yet".to_owned(),
@@ -496,6 +535,18 @@ pub fn app(view: &View) -> Vec<Block> {
         blocks.push(section("Applied", applied.len()));
         blocks.extend(applied.iter().flat_map(|(held, applied)| {
             applied_card(&held.proposal, held.revision.as_ref(), applied, view.clock)
+        }));
+    }
+    if !watching.is_empty() {
+        blocks.push(section("Watching", watching.len()));
+        blocks.extend(watching.iter().map(|held| {
+            Block::Row(Row {
+                tone: Some(Tone::Idle),
+                label: held.proposal.title.clone(),
+                detail: Some("Not yet: kept under watch".to_owned()),
+                panel: None,
+                at: None,
+            })
         }));
     }
     blocks.extend(noticed(view));
@@ -578,6 +629,29 @@ mod tests {
         );
         assert!(
             matches!(&blocks[7], Block::Ask(ask) if ask.label == "Deny…" && ask.asked.field == "reason")
+        );
+        let Block::Menu(menu) = &blocks[8] else {
+            panic!("{:?}", blocks[8])
+        };
+        assert_eq!(menu.text, "⋯");
+        assert_eq!(menu.menu[0].label, "Not yet");
+        assert!(matches!(&menu.menu[0].does, Does::Request(sent) if sent.request == "not-yet"));
+        assert_eq!(menu.menu[1].label, "Request changes…");
+        assert!(
+            matches!(&menu.menu[1].does, Does::Ask(asked) if asked.request == "request-changes" && asked.field == "comment")
+        );
+    }
+
+    #[test]
+    fn a_tune_up_under_watch_leaves_the_cards_and_is_listed_as_watching() {
+        let held = [held(proposal(1, true), TuneUpState::Watching)];
+        let blocks = app(&view(&held, false));
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Card(_))));
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Empty(_))));
+        assert!(
+            blocks.iter().any(
+                |block| matches!(block, Block::Section(section) if section.title == "Watching")
+            )
         );
     }
 

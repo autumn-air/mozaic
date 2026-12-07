@@ -7,6 +7,8 @@ mod checks;
 #[cfg(feature = "reactor")]
 mod cli;
 #[cfg(feature = "reactor")]
+mod daily;
+#[cfg(feature = "reactor")]
 mod files;
 #[cfg(feature = "folds")]
 mod folds;

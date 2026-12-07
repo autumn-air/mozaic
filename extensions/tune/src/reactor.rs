@@ -5,22 +5,29 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use futures::future::{Either, select};
+use mozaic_agent::UsageLimits;
 use mozaic_agent::{
     AnswerChanged, CarryOnSent, PermissionAnswered, PermissionAsked, QuestionAnswered, Steered,
     TextAdded, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnStarted,
 };
+use mozaic_attention::{Clear, Raise, Severity};
 use mozaic_reactor::{Command, Output, Process, Restarted};
 use mozaic_sketch::PicksSent;
+use mozaic_terminal::BlockStarted;
 use mozaic_wit_json::{Answer, Event, U64};
+use mozaic_workspace::PanelAdded;
 
 use crate::checks::{self, Leaf, can_undo, yours};
 use crate::cli;
+use crate::daily::{self, Conditions};
 use crate::files::{self, Taken, Written};
 use crate::mozaic_tune::{
     Accept, AcceptReply, AcceptWithComments, AcceptWithCommentsReply, Applied, Change, Deny,
-    DenyReply, Digest, FileWritten, Held, Moment, MomentNoted, Proposal, Reactor, ReviewFailed,
-    ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, Settings,
-    TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, Undo, UndoReply,
+    DenyReply, Digest, FileWritten, Held, LastReview, Moment, MomentNoted, NotYet, NotYetReply,
+    Proposal, Reactor, RequestChanges, RequestChangesReply, ReviewFailed, ReviewFinished,
+    ReviewNow, ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, Settings, TuneUp,
+    TuneUpApplied, TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo,
+    UndoReply,
 };
 use crate::noticing::{Noticer, Said};
 use crate::review::{self, Material};
@@ -30,6 +37,7 @@ const STREAM: &str = crate::mozaic_tune::PACKAGE;
 const WITHIN: Duration = Duration::from_secs(1500);
 const REVIEW_TIMEOUT_MS: u32 = 1_200_000;
 const REVISION_TIMEOUT_MS: u32 = 300_000;
+const ATTENTION: &str = mozaic_attention::PACKAGE;
 const COMMENT_LIMIT: usize = 1_000;
 const FILE_KIND: &str = "tune-file";
 const PROMPT_KIND: &str = "tune-prompt";
@@ -41,9 +49,19 @@ const FAILED: &str = "failed";
 pub struct Tuner {
     noticer: Noticer,
     reviewing: Rc<Cell<bool>>,
+    active: Rc<Cell<u64>>,
 }
 
-impl Restarted for Tuner {}
+impl Restarted for Tuner {
+    fn restarted(&mut self, _reason: &str) -> Result<(), String> {
+        self.active.set(daily::now());
+        mozaic_reactor::spawn(follow_daily(
+            Rc::clone(&self.reviewing),
+            Rc::clone(&self.active),
+        ));
+        Ok(())
+    }
+}
 
 fn enabled() -> bool {
     mozaic_reactor::settings_or(Settings::defaults).enabled
@@ -68,10 +86,10 @@ fn data_folder() -> Result<PathBuf, String> {
         .ok_or_else(|| "the daemon gave this extension no data folder".to_owned())
 }
 
-fn reply_later<R>(id: &str, result: Result<String, String>)
+fn reply_later<R, T>(id: &str, result: Result<T, String>)
 where
     R: mozaic_wit_json::Request,
-    R::Reply: From<Result<String, String>>,
+    R::Reply: From<Result<T, String>>,
 {
     if let Err(reason) = mozaic_reactor::reply::<R>(id, &R::Reply::from(result)) {
         eprintln!("couldn't answer {id}: {reason}");
@@ -94,6 +112,7 @@ macro_rules! said {
 
 impl Reactor for Tuner {
     fn turn_started(&mut self, event: Event<TurnStarted>) -> Result<(), String> {
+        self.active.set(event.ts);
         if !enabled() {
             return Ok(());
         }
@@ -118,6 +137,7 @@ impl Reactor for Tuner {
     }
 
     fn steered(&mut self, event: Event<Steered>) -> Result<(), String> {
+        self.active.set(event.ts);
         if !enabled() {
             return Ok(());
         }
@@ -128,6 +148,7 @@ impl Reactor for Tuner {
     }
 
     fn turn_interrupted(&mut self, event: Event<TurnInterrupted>) -> Result<(), String> {
+        self.active.set(event.ts);
         if !enabled() {
             return Ok(());
         }
@@ -160,6 +181,7 @@ impl Reactor for Tuner {
     }
 
     fn permission_answered(&mut self, event: Event<PermissionAnswered>) -> Result<(), String> {
+        self.active.set(event.ts);
         if !enabled() {
             return Ok(());
         }
@@ -172,6 +194,7 @@ impl Reactor for Tuner {
     }
 
     fn question_answered(&mut self, event: Event<QuestionAnswered>) -> Result<(), String> {
+        self.active.set(event.ts);
         if !enabled() {
             return Ok(());
         }
@@ -182,6 +205,7 @@ impl Reactor for Tuner {
     }
 
     fn answer_changed(&mut self, event: Event<AnswerChanged>) -> Result<(), String> {
+        self.active.set(event.ts);
         if !enabled() {
             return Ok(());
         }
@@ -210,6 +234,16 @@ impl Reactor for Tuner {
 
     fn carry_on_sent(&mut self, event: Event<CarryOnSent>) -> Result<(), String> {
         self.noticer.carry_on(&event.stream);
+        Ok(())
+    }
+
+    fn block_started(&mut self, event: Event<BlockStarted>) -> Result<(), String> {
+        self.active.set(event.ts);
+        Ok(())
+    }
+
+    fn panel_added(&mut self, event: Event<PanelAdded>) -> Result<(), String> {
+        self.active.set(event.ts);
         Ok(())
     }
 
@@ -250,23 +284,129 @@ impl Reactor for Tuner {
         Ok(Answer::Later(WITHIN))
     }
 
+    fn not_yet(&mut self, event: Event<NotYet>) -> Result<Answer<NotYetReply>, String> {
+        mozaic_reactor::spawn(watched(event.id, event.payload.id));
+        Ok(Answer::Later(WITHIN))
+    }
+
+    fn request_changes(
+        &mut self,
+        event: Event<RequestChanges>,
+    ) -> Result<Answer<RequestChangesReply>, String> {
+        let Event { id, payload, .. } = event;
+        mozaic_reactor::spawn(changes_requested(id, payload.id, payload.comment));
+        Ok(Answer::Later(WITHIN))
+    }
+
     fn deny(&mut self, event: Event<Deny>) -> Result<Answer<DenyReply>, String> {
         let Event { id, payload, .. } = event;
-        let found = held(&payload.id).and_then(|held| match held.state {
-            TuneUpState::Open => Ok(()),
-            _ => Err("That tune-up was already decided".to_owned()),
-        });
-        let reason = Some(payload.reason.trim().to_owned()).filter(|reason| !reason.is_empty());
-        let denied = found.map(|()| TuneUpDenied {
-            id: payload.id,
-            reason,
-        });
-        mozaic_reactor::record(STREAM, &id, denied, ())
+        mozaic_reactor::spawn(denied(id, payload.id, payload.reason));
+        Ok(Answer::Later(WITHIN))
     }
 
     fn undo(&mut self, event: Event<Undo>) -> Result<Answer<UndoReply>, String> {
         mozaic_reactor::spawn(undone(event.id, event.payload.id, event.ts));
         Ok(Answer::Later(WITHIN))
+    }
+}
+
+fn open_held(id: &str) -> Result<Held, String> {
+    let found = held(id)?;
+    match found.state {
+        TuneUpState::Open => Ok(found),
+        _ => Err("That tune-up was already decided".to_owned()),
+    }
+}
+
+async fn denied(request: String, id: String, reason: String) {
+    let reason = Some(reason.trim().to_owned()).filter(|reason| !reason.is_empty());
+    let result = open_held(&id).and_then(|found| {
+        mozaic_reactor::emit(
+            STREAM,
+            &TuneUpDenied {
+                id: id.clone(),
+                reason,
+            },
+            Some(&request),
+        )?;
+        Ok(found)
+    });
+    if let Ok(found) = &result {
+        settle(&found.proposal).await;
+    }
+    reply_later::<Deny, ()>(&request, result.map(|_| ()));
+}
+
+async fn watched(request: String, id: String) {
+    let result = open_held(&id).and_then(|found| {
+        mozaic_reactor::emit(STREAM, &TuneUpWatched { id: id.clone() }, Some(&request))?;
+        Ok(found)
+    });
+    if let Ok(found) = &result {
+        settle(&found.proposal).await;
+    }
+    reply_later::<NotYet, ()>(&request, result.map(|_| ()));
+}
+
+async fn changes_requested(request: String, id: String, comment: String) {
+    let result = request_changes_run(&request, &id, &comment).await;
+    reply_later::<RequestChanges, _>(&request, result);
+}
+
+async fn request_changes_run(request: &str, id: &str, comment: &str) -> Result<String, String> {
+    let held = open_held(id)?;
+    let (revised, said) = revise(&held.proposal, comment).await?;
+    let revision = TuneUpRevised {
+        id: id.to_owned(),
+        comment: redact(comment, COMMENT_LIMIT),
+        proposal: revised,
+        said: said.clone(),
+    };
+    mozaic_reactor::emit(STREAM, &revision, Some(request))?;
+    Ok(if said.is_empty() {
+        "Revised. The card shows the new change.".to_owned()
+    } else {
+        format!("Revised: {said}")
+    })
+}
+
+fn review_key(review: u32) -> String {
+    format!("review-{review}")
+}
+
+async fn raise_for(review: u32, found: usize) {
+    let title = match found {
+        1 => "1 tune-up from today's review".to_owned(),
+        found => format!("{found} tune-ups from today's review"),
+    };
+    let raise = Raise {
+        key: review_key(review),
+        severity: Severity::Info,
+        title,
+        panel: None,
+        workspace: None,
+        actions: Vec::new(),
+    };
+    if let Err(reason) = mozaic_reactor::request(ATTENTION, &raise).await {
+        eprintln!("couldn't raise the review's Inbox line: {reason}");
+    }
+}
+
+async fn settle(decided: &Proposal) {
+    let Ok(reading) = mozaic_reactor::query(STREAM, &Digest {}) else {
+        return;
+    };
+    let prefix = format!("r{}-", decided.review);
+    let waiting = reading.known.iter().any(|known| {
+        known.id != decided.id
+            && known.id.starts_with(&prefix)
+            && matches!(known.state, TuneUpState::Open)
+    });
+    if !waiting {
+        let clear = Clear {
+            key: review_key(decided.review),
+        };
+        drop(mozaic_reactor::request(ATTENTION, &clear).await);
     }
 }
 
@@ -301,9 +441,9 @@ async fn all_settings() -> Vec<Leaf> {
 }
 
 async fn reviewed(id: String, reviewing: Rc<Cell<bool>>) {
-    let result = review_run().await;
+    let result = review_run(false).await;
     reviewing.set(false);
-    reply_later::<ReviewNow>(&id, result);
+    reply_later::<ReviewNow, _>(&id, result);
 }
 
 fn read_text(path: &Path) -> Option<String> {
@@ -352,7 +492,7 @@ async fn run_claude(command: &Command, timeout_ms: u32) -> Result<Output, String
     }
 }
 
-async fn review_run() -> Result<String, String> {
+async fn review_run(daily: bool) -> Result<String, String> {
     let settings = mozaic_reactor::settings_or(Settings::defaults);
     if !settings.enabled {
         return Err("Tune-ups is switched off in Settings".to_owned());
@@ -373,6 +513,9 @@ async fn review_run() -> Result<String, String> {
             let found = finished.proposals.len();
             let said = finished.note.clone();
             mozaic_reactor::emit(STREAM, &finished, None)?;
+            if daily && found > 0 {
+                raise_for(review, found).await;
+            }
             Ok(match found {
                 0 => format!("Nothing to change. {said}").trim().to_owned(),
                 1 => "Found 1 tune-up".to_owned(),
@@ -489,7 +632,7 @@ fn kept(written: &Written) -> Result<FileWritten, String> {
 const ALREADY_IN_PLACE: &str = "Already in place";
 
 async fn accepted(request: String, id: String, ts: u64) {
-    reply_later::<Accept>(&request, accept_run(&request, &id, ts).await);
+    reply_later::<Accept, _>(&request, accept_run(&request, &id, ts).await);
 }
 
 async fn accept_run(request: &str, id: &str, ts: u64) -> Result<String, String> {
@@ -507,7 +650,9 @@ async fn accept_run(request: &str, id: &str, ts: u64) -> Result<String, String> 
         return Ok("That's already in place, so this card is cleared.".to_owned());
     }
     let applied = write_change(proposal, ts).await?;
-    record_applied(request, proposal, applied)
+    let said = record_applied(request, proposal, applied)?;
+    settle(proposal).await;
+    Ok(said)
 }
 
 async fn write_change(proposal: &Proposal, ts: u64) -> Result<Applied, String> {
@@ -543,7 +688,7 @@ fn record_applied(request: &str, proposal: &Proposal, applied: Applied) -> Resul
 }
 
 async fn accepted_with_comments(request: String, id: String, comment: String, ts: u64) {
-    reply_later::<AcceptWithComments>(
+    reply_later::<AcceptWithComments, _>(
         &request,
         accept_with_comments_run(&request, &id, &comment, ts).await,
     );
@@ -568,7 +713,9 @@ async fn accept_with_comments_run(
         said,
     };
     mozaic_reactor::emit(STREAM, &revision, Some(request))?;
-    record_applied(request, &revised, applied)
+    let said = record_applied(request, &revised, applied)?;
+    settle(&revised).await;
+    Ok(said)
 }
 
 async fn revise(proposal: &Proposal, comment: &str) -> Result<(Proposal, String), String> {
@@ -647,7 +794,7 @@ async fn set_setting(extension: &str, key: &[String], value: &str) -> Result<(),
 }
 
 async fn undone(request: String, id: String, ts: u64) {
-    reply_later::<Undo>(&request, undo_run(&request, &id, ts).await);
+    reply_later::<Undo, _>(&request, undo_run(&request, &id, ts).await);
 }
 
 async fn undo_run(request: &str, id: &str, ts: u64) -> Result<String, String> {
@@ -689,4 +836,57 @@ async fn undo_run(request: &str, id: &str, ts: u64) -> Result<String, String> {
 fn text_of(content: &mozaic_common::ContentRef) -> Result<String, String> {
     let bytes = mozaic_reactor::content::read(content)?;
     String::from_utf8(bytes).map_err(|_| "a file it kept isn't text".to_owned())
+}
+
+fn usage_now() -> Option<u8> {
+    mozaic_reactor::query(mozaic_agent::PACKAGE, &UsageLimits {})
+        .ok()
+        .and_then(|limits| daily::peak_usage(&limits))
+}
+
+fn last_success(last_review: Option<u64>) -> Option<u64> {
+    match mozaic_reactor::query(STREAM, &LastReview {}) {
+        Ok(Some(note)) if note.failed.is_none() => Some(note.at.0),
+        _ => last_review,
+    }
+}
+
+async fn follow_daily(reviewing: Rc<Cell<bool>>, active: Rc<Cell<u64>>) {
+    let mut last_review = None;
+    let mut last_attempt = None;
+    let mut failures = 0;
+    loop {
+        mozaic_reactor::sleep(daily::CHECK_EVERY_MS).await;
+        if !mozaic_reactor::settings_or(Settings::defaults).daily_review || !enabled() {
+            continue;
+        }
+        last_review = last_success(last_review);
+        let Ok(reading) = mozaic_reactor::query(STREAM, &Digest {}) else {
+            continue;
+        };
+        let now = daily::now();
+        let conditions = Conditions {
+            now,
+            last_active: active.get(),
+            last_review,
+            last_attempt,
+            failures,
+            new_moments: daily::new_moments(&reading, last_review),
+            usage: usage_now(),
+            busy: reviewing.get(),
+        };
+        if !daily::due(&conditions) {
+            continue;
+        }
+        reviewing.set(true);
+        last_attempt = Some(now);
+        match review_run(true).await {
+            Ok(_) => failures = 0,
+            Err(reason) => {
+                failures += 1;
+                eprintln!("the daily review didn't finish: {reason}");
+            }
+        }
+        reviewing.set(false);
+    }
 }

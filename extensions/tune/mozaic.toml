@@ -1,12 +1,13 @@
 icon = "sliders"
 color = "teal"
 
-not-tools = ["review-now", "accept", "accept-with-comments", "deny", "undo", "app", "open", "digest", "tune-up", "last-review"]
+not-tools = ["review-now", "accept", "accept-with-comments", "request-changes", "not-yet", "deny", "undo", "app", "open", "digest", "tune-up", "last-review"]
 
 [settings]
 enabled = true
 model = "opus"
 effort = "high"
+daily-review = true
 
 [[section]]
 id = "tune-ups"
@@ -28,4 +29,11 @@ id = "tune-ups-comments"
 date = "2026-12-07"
 title = "Accept a tune-up with a comment"
 how = "On a Tune-ups card press Accept with comments… and say what should change, such as only for sketches: Claude rewrites the change to fit, it is written at once, and the card shows what changed from the proposal before Undo."
+app = "tune-ups"
+
+[[feature]]
+id = "tune-ups-daily"
+date = "2026-12-07"
+title = "Tune-ups reviews once a day by itself"
+how = "After you've been away 30 minutes, while your Claude usage is under 75%, Tune-ups reviews what it noted and puts one line in the Inbox when it finds tune-ups. Each card has Not yet and Request changes… under ⋯; turn the daily review off in Tune-ups' settings."
 app = "tune-ups"

@@ -114,9 +114,10 @@ interface types {
     setting: option<setting-edit>,
   }
 
-  /// Where a tune-up stands.
+  /// Where a tune-up stands: waiting for you, kept under watch because you said not yet, or decided.
   variant tune-up-state {
     open,
+    watching,
     applied(applied),
     denied(option<string>),
     undone,
@@ -222,6 +223,11 @@ interface facts {
     said: string,
   }
 
+  /// You said not yet to tune-up `id`: it stays on record, and a later review may propose it again when your words show it recurring.
+  record tune-up-watched {
+    id: string,
+  }
+
   /// You took back tune-up `id`, and what it changed is as it was.
   record tune-up-undone {
     id: string,
@@ -229,12 +235,14 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
   use mozaic:agent/facts@0.13.0.{turn-started, text-added, steered, turn-interrupted, turn-finished, permission-asked, permission-answered, question-answered, answer-changed, tool-called, tool-updated, carry-on-sent};
   use mozaic:sketch/facts@0.1.0.{picks-sent};
+  use mozaic:terminal/facts@0.6.0.{block-started};
+  use mozaic:workspace/facts@0.9.0.{panel-added};
 }
 
 interface requests {
@@ -244,6 +252,10 @@ interface requests {
   accept: func(id: string) -> result<string, string>;
   /// Has the reviewer rewrite tune-up `id` to fit `comment`, such as "only for sketches", then makes the rewritten change as accept does, and answers what it changed.
   accept-with-comments: func(id: string, comment: string) -> result<string, string>;
+  /// Has the reviewer rewrite tune-up `id` to fit `comment`, as accept-with-comments does, but writes nothing: the card stays open with the revised change for you to decide, and answers what it changed.
+  request-changes: func(id: string, comment: string) -> result<string, string>;
+  /// Keeps tune-up `id` under watch instead of deciding it: it leaves the open list, nothing is written, and a later review may propose it again.
+  not-yet: func(id: string) -> result<_, string>;
   /// Denies tune-up `id`, with `reason`, which may be empty. A change close to a denied one is never proposed again.
   deny: func(id: string, reason: string) -> result<_, string>;
   /// Takes back what accepting tune-up `id` changed, for 30 days after, while what it wrote is still there.
@@ -275,10 +287,16 @@ interface settings {
     model: string,
     /// How hard the model thinks about a review: low, medium, high, xhigh, or max.
     effort: string,
+    /// Whether Tune-ups reviews by itself once a day: after you've been away 30 minutes, while your Claude usage is under 75%, and only when something new was noted. It puts one line in the Inbox when a review finds tune-ups.
+    daily-review: bool,
   }
 }
 
 world optional {
   import mozaic:agent/facts@0.13.0;
   import mozaic:sketch/facts@0.1.0;
+  import mozaic:terminal/facts@0.6.0;
+  import mozaic:workspace/facts@0.9.0;
+  import mozaic:agent/queries@0.13.0;
+  import mozaic:attention/requests@0.1.0;
 }

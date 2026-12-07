@@ -17,12 +17,15 @@ reactor = ["dep:mozaic-reactor", "dep:futures"]
 [dependencies]
 futures = { workspace = true, optional = true }
 mozaic-agent.workspace = true
+mozaic-attention.workspace = true
 mozaic-common.workspace = true
 mozaic-fold = { workspace = true, optional = true }
 mozaic-reactor = { workspace = true, optional = true }
 mozaic-sketch.workspace = true
+mozaic-terminal.workspace = true
 mozaic-ui.workspace = true
 mozaic-wit-json.workspace = true
+mozaic-workspace.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

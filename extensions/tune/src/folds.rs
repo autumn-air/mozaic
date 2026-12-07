@@ -5,7 +5,8 @@ use crate::checks::change_text;
 use crate::mozaic_tune::{
     AppReply, DigestReply, Fold, Held, Kept, Known, LastReviewReply, MomentKind, MomentNoted,
     OpenReply, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou,
-    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, Upcasters,
+    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
+    TuneUpWatched, Upcasters,
 };
 use crate::page::{self, View};
 
@@ -212,6 +213,11 @@ impl Fold for Tuning {
         self.tick(event.ts);
         let TuneUpDenied { id, reason } = event.payload;
         self.deciding(&id, TuneUpState::Denied { value: reason })
+    }
+
+    fn tune_up_watched(&mut self, event: Event<TuneUpWatched>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.deciding(&event.payload.id, TuneUpState::Watching)
     }
 
     fn tune_up_undone(&mut self, event: Event<TuneUpUndone>) -> Result<(), String> {
@@ -426,6 +432,16 @@ mod tests {
                 )
                 .is_err()
         );
+    }
+
+    #[test]
+    fn not_yet_takes_a_tune_up_off_the_open_list_and_a_review_may_propose_it_again() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold("review-finished", finished(vec![proposal("r1-1")]));
+        folded.fold("tune-up-watched", json!({"id": "r1-1"}));
+        assert_eq!(folded.state.open(), 0);
+        let known = digest(&folded)["known"].clone();
+        assert_eq!(known[0]["state"]["_tag"], "watching");
     }
 
     #[test]
