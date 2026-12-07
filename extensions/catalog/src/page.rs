@@ -584,6 +584,7 @@ fn new_page(templates: &[Template]) -> Vec<Block> {
             fields: std::iter::once(name).chain(template).collect(),
             buttons: vec![sending("Create", NEW_EXTENSION, serde_json::json!({}))],
             off: None,
+            preview: None,
         }),
         text("Create builds it, then opens it in a workspace of its own with Claude ready."),
     ]
@@ -647,6 +648,7 @@ fn add_page(preview: Option<&Preview>, from: Option<&str>) -> Vec<Block> {
             fields: vec![url],
             buttons: vec![sending("Check it", PREVIEW, serde_json::json!({}))],
             off: None,
+        preview: None,
         }),
     ]
     .into_iter()

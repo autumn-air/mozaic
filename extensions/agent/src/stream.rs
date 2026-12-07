@@ -553,6 +553,7 @@ fn change_form(question: &Question, answer: &QuestionAnswer) -> Form {
             &json!({ "question": question.question }),
         )],
         off: None,
+        preview: None,
     }
 }
 
@@ -590,6 +591,7 @@ fn question_card(asked: &TurnQuestion) -> Block {
             answer_button("Skip", &asked.question, true),
         ],
         off: None,
+        preview: None,
     })
 }
 

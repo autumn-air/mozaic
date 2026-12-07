@@ -635,6 +635,8 @@ interface section {
     buttons: list<action>,
     /// Buttons greyed while a field holds a value, such as one that can't work for the option picked.
     off: option<list<button-off>>,
+    /// A request the window sends, with every field's value added to its payload, whenever the fields change while a line beside the buttons is open, labelled `label`; its answer, a string, is drawn under the form exactly as it came, such as the text of what the buttons would send.
+    preview: option<action>,
   }
 
   record money {

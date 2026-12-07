@@ -210,7 +210,16 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       return <FileTreeView key={key} connection={connection} stream={stream} pkg={pkg} tree={block} />
     if (block._tag === "choice") return <ChoiceView key={key} choice={block} onChoose={chooser(block)} />
     if (block._tag === "form")
-      return <FormView key={key} draft={draftKey(stream, key, block)} form={block} pending={pending} onAct={act} />
+      return (
+        <FormView
+          key={key}
+          draft={draftKey(stream, key, block)}
+          form={block}
+          pending={pending}
+          onAct={act}
+          answering={{ connection, stream }}
+        />
+      )
     if (block._tag === "menu")
       return (
         <span key={key} className="kit-menu">

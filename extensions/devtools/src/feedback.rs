@@ -11,7 +11,7 @@ use mozaic_workspace::{ListPanels, ListPanelsReply, Workspace, Workspaces};
 use crate::checkout;
 use crate::customizing::{self, Making, Tools, Watching};
 use crate::mozaic_devtools::{
-    ChangeWithClaude, ClaudeTerminal, FeedbackAbout, FeedbackAdded, FeedbackOpened, FeedbackSent,
+    ChangeWithClaude, ClaudeTerminal, FeedbackAbout, FeedbackOpened, FeedbackSent, PreviewFeedback,
     SendFeedback, Settings,
 };
 use crate::names::{WINDOW, folder_name, in_browser, in_workspace, issue_number, subject};
@@ -161,20 +161,6 @@ pub fn start(
             .collect(),
     };
     mozaic_reactor::emit(stream, &opened, Some(id))
-}
-
-pub async fn added(tools: Tools, stream: String) {
-    let output = Process::run(&tools.cli(&["feedback", "", "--dry-run"])).await;
-    if !output.succeeded() {
-        eprintln!("couldn't read what feedback adds: {}", output.tail(1));
-        return;
-    }
-    let added = FeedbackAdded {
-        text: output.text().trim().to_owned(),
-    };
-    if let Err(reason) = mozaic_reactor::emit(&stream, &added, None) {
-        eprintln!("couldn't show what feedback adds: {reason}");
-    }
 }
 
 pub enum Context {
@@ -331,8 +317,32 @@ pub fn quoted(text: &str) -> String {
     lines.join("\n")
 }
 
+fn issue_args<'a>(text: &'a str, about: &'a str) -> Vec<&'a str> {
+    vec!["feedback", text, "--about", about]
+}
+
+pub async fn preview(tools: Tools, id: String, payload: PreviewFeedback) {
+    let PreviewFeedback {
+        text,
+        about,
+        context,
+        ..
+    } = payload;
+    let issue = issue_text(&text, context.as_deref());
+    let mut args = issue_args(&issue, &about);
+    args.push("--preview");
+    let output = Process::run(&tools.cli(&args)).await;
+    let said = output.text();
+    let result = if output.succeeded() {
+        Ok(said.trim_end().to_owned())
+    } else {
+        Err(output.tail(1))
+    };
+    customizing::answer::<PreviewFeedback>(&id, result);
+}
+
 async fn sent(tools: &Tools, text: &str, about: &str, changing: bool) -> Result<String, String> {
-    let mut args = vec!["feedback", text, "--about", about];
+    let mut args = issue_args(text, about);
     if changing {
         args.push("--changing");
     }

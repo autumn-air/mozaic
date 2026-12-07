@@ -15,6 +15,7 @@ not-tools = [
   "new-extension",
   "offer-upstream",
   "preview-extension",
+  "preview-feedback",
   "reset",
   "send-feedback",
   "update",
@@ -108,6 +109,12 @@ title = "Three names that no longer look alike"
 how = "What's new lists changes in Mozaic, the Update chip opens Mozaic update, and upd in the palette finds one thing."
 developer = true
 app = "update"
+
+[[feature]]
+id = "whats-sent"
+date = "2026-12-07"
+title = "See exactly what Send feedback posts"
+how = "In Send feedback, click What's sent (public on GitHub) beside the buttons: it shows the issue as GitHub will get it, with your note, what it's about, and your versions and extensions."
 
 [[feature]]
 id = "send-feedback"

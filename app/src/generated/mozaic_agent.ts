@@ -660,6 +660,8 @@ export const Settings = Schema.Struct({
   announceAfter: Seconds,
   mozaicTools: WitBool,
   quietReads: WitBool,
+  nameOpenedPanels: WitBool,
+  openExcerpts: WitBool,
   insideContainers: WitBool,
   tellWhenCommandsFinish: WitBool,
   usageWarnings: UsageWarnings,

@@ -17,8 +17,8 @@ use crate::mozaic_devtools::{
     DeployNowReply, DeployReply, FeedbackAbout, FeedbackAboutReply, Fix, FixReply, MakeExtension,
     MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream,
     OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PreviewExtension, PreviewExtensionReply,
-    Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings,
-    StartFeedback, StartFeedbackReply, Yours,
+    PreviewFeedback, PreviewFeedbackReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply,
+    SendFeedback, SendFeedbackReply, Settings, StartFeedback, StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -333,11 +333,6 @@ impl Reactor for Builder {
             payload.here.as_ref(),
             payload.context,
         );
-        if started.is_ok()
-            && let Some(tools) = Tools::from_env()
-        {
-            mozaic_reactor::spawn(feedback::added(tools, stream));
-        }
         Ok(Answer::Now(started.into()))
     }
 
@@ -369,6 +364,23 @@ impl Reactor for Builder {
         };
         mozaic_reactor::spawn(feedback::send(tools, stream, id, payload));
         Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn preview_feedback(
+        &mut self,
+        event: Event<PreviewFeedback>,
+    ) -> Result<Answer<PreviewFeedbackReply>, String> {
+        let Event { id, payload, .. } = event;
+        match Tools::from_env() {
+            Some(tools) => {
+                mozaic_reactor::spawn(feedback::preview(tools, id, payload));
+                Ok(Answer::Later(SLOW_WITHIN))
+            }
+            None => {
+                let value = NO_TOOLS.to_owned();
+                Ok(Answer::Now(PreviewFeedbackReply::Err { value }))
+            }
+        }
     }
 
     fn change_with_claude(

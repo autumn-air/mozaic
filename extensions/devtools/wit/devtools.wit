@@ -285,6 +285,8 @@ interface requests {
   start-feedback: func(about: option<string>, here: option<here>, context: option<string>) -> result<_, string>;
   /// Sends `text` to Mozaic's GitHub as an issue about `about`, an extension's name or `window`, with `context` below a rule, your Mozaic's version, and your extensions. Takes `terminal` as `change-with-claude` does, since the Send feedback panel sends both the same fields, and leaves it out. Answers with its address.
   send-feedback: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
+  /// Answers with the exact text `send-feedback` would send as an issue for these fields, built by the same code, sending nothing, so the Send feedback panel can show what's sent before you send it.
+  preview-feedback: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
   /// Sends `text` as `send-feedback` does, then asks Claude to make the change in your copy of the extension `about`, with `context`, customizing it first when you have none, so offering the copy upstream fixes the issue. Claude works in a terminal in the copy's folder, opening the copy's workspace when none has one, or, when `terminal` names a terminal Claude is running in, there, told the copy's folder. Answers with where Claude is working.
   change-with-claude: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
   /// Asks a deploy that is holding something back to install it now, without waiting for Claude to be quiet. Restarts every Claude when it holds agent.

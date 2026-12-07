@@ -38,6 +38,7 @@ struct Asked<'a> {
     about: Option<&'a str>,
     changing: bool,
     dry_run: bool,
+    preview: bool,
 }
 
 fn asked(args: &[String]) -> Option<Asked<'_>> {
@@ -47,6 +48,7 @@ fn asked(args: &[String]) -> Option<Asked<'_>> {
         about: None,
         changing: false,
         dry_run: false,
+        preview: false,
     };
     while let Some((flag, after)) = rest.split_first() {
         rest = match (flag.as_str(), after) {
@@ -60,6 +62,10 @@ fn asked(args: &[String]) -> Option<Asked<'_>> {
             }
             ("--dry-run", after) => {
                 asked.dry_run = true;
+                after
+            }
+            ("--preview", after) => {
+                asked.preview = true;
                 after
             }
             _ => return None,
@@ -95,15 +101,25 @@ fn dry_run_added(about: Option<&str>) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn previewed(text: &str, about: Option<&str>) -> Result<ExitCode, String> {
+    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    println!("{}", body(text, about, &about_mozaic(&paths)));
+    Ok(ExitCode::SUCCESS)
+}
+
 pub fn feedback(args: &[String]) -> Result<ExitCode, String> {
     let Asked {
         text,
         about,
         changing: is_changing,
         dry_run,
+        preview,
     } = asked(args).ok_or_else(|| crate::USAGE.to_owned())?;
     if dry_run {
         return dry_run_added(about);
+    }
+    if preview {
+        return previewed(text, about);
     }
     let Some(title) = title(text) else {
         return Err("say what happened, or what you'd like".to_owned());
@@ -377,6 +393,16 @@ mod tests {
                 "Your extensions: none"
             ]
         );
+    }
+
+    #[test]
+    fn a_preview_prints_the_body_an_issue_would_have() {
+        let flags = |args: &[&str]| {
+            asked(&args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>())
+                .map(|asked| asked.preview)
+        };
+        assert_eq!(flags(&["Hi", "--about", "git", "--preview"]), Some(true));
+        assert_eq!(flags(&["Hi"]), Some(false));
     }
 
     #[test]
