@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "web-keeps-its-place",
+    id: "web-keeps-its-place",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "A web page keeps its place",
+    how: "A web panel stays on the same page and scroll when you open another panel as a tab, dock it, or switch workspaces, and returns there after the window reloads itself.",
+  },
+  {
     key: "code-excerpts-open",
     id: "code-excerpts-open",
     date: "2026-12-07",

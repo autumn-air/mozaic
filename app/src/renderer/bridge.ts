@@ -11,6 +11,10 @@ declare global {
       readonly chooseFile: (what: "file" | "folder") => Promise<string | null>
       readonly edit: (action: Edit) => void
       readonly webPage: (id: number, outside: OpensOutside) => void
+      readonly webHasHistory: (key: string) => boolean
+      readonly webKeep: (id: number, key: string) => void
+      readonly webSave: (id: number, key: string) => void
+      readonly webLive: (streams: readonly string[]) => void
       readonly pageText: (id: number) => Promise<string>
       readonly shortcuts: (chosen: Shortcuts) => void
       readonly helpItems: (items: readonly HelpItem[]) => void
@@ -28,6 +32,14 @@ export const chooseFile = (what: "file" | "folder" = "file") => window.mozaic.ch
 export const edit = (action: Edit) => window.mozaic.edit(action)
 
 export const webPage = (id: number, outside: OpensOutside) => window.mozaic.webPage(id, outside)
+
+export const webHasHistory = (key: string) => window.mozaic.webHasHistory(key)
+
+export const webKeep = (id: number, key: string) => window.mozaic.webKeep(id, key)
+
+export const webSave = (id: number, key: string) => window.mozaic.webSave(id, key)
+
+export const webLive = (streams: readonly string[]) => window.mozaic.webLive(streams)
 
 export const pageText = (id: number) => window.mozaic.pageText(id)
 

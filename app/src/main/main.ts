@@ -38,7 +38,8 @@ import {
   WORKSPACES,
 } from "./shortcuts.ts"
 import { isTestWindow, leftBehind, listProcesses, whenLauncherGone, windowVisibility } from "./testWindow.ts"
-import { isOutside, leaves, PAGE_TEXT, STEPPING, STEPPING_WORLD, WEB_SESSION } from "./web.ts"
+import { isOutside, leaves, PAGE_TEXT, restoringKey, STEPPING, STEPPING_WORLD, WEB_SESSION } from "./web.ts"
+import { forgetOutside, recall, remember } from "./webHistory.ts"
 
 const appPath = app.isPackaged ? app.getAppPath() : fs.realpathSync(app.getAppPath())
 const daemon = place(appPath, process.env, app.isPackaged ? process.resourcesPath : null)
@@ -256,6 +257,8 @@ ipcMain.on("help-items", (_, items: unknown) => {
 
 const outsides = new Map<number, OpensOutside>()
 
+let restoring: string | undefined
+
 const showing = (page: WebContents) => {
   page.setWindowOpenHandler(({ url }) => {
     if (opensOutside(url)) shell.openExternal(url)
@@ -280,15 +283,60 @@ app.on("web-contents-created", (_, contents) => {
     preferences.contextIsolation = true
     preferences.sandbox = true
     params.partition = WEB_SESSION
-    if (!opensOutside(params.src ?? "")) event.preventDefault()
+    const key = restoringKey(params.src ?? "")
+    if (key !== undefined && recall(key)) {
+      restoring = key
+      params.src = ""
+    } else if (!opensOutside(params.src ?? "")) event.preventDefault()
   })
-  contents.on("did-attach-webview", (_, page) => showing(page))
+  contents.on("did-attach-webview", (_, page) => {
+    showing(page)
+    const history = restoring === undefined ? undefined : recall(restoring)
+    restoring = undefined
+    if (history) page.navigationHistory.restore({ entries: [...history.entries], index: history.index }).catch(() => {})
+  })
 })
 
 ipcMain.on("active", (event) => touched(event.sender))
 
 ipcMain.on("web-page", (_, id: unknown, outside: unknown) => {
   if (typeof id === "number" && isOutside(outside)) outsides.set(id, outside)
+})
+
+const SAVE_EVERY_MS = 1500
+
+const savedPages = new Map<number, string>()
+
+const saveHistory = (id: number, key: string) => {
+  const page = webContents.fromId(id)
+  if (!page || page.isDestroyed()) return
+  const { navigationHistory } = page
+  remember(key, navigationHistory.getAllEntries(), navigationHistory.getActiveIndex())
+}
+
+setInterval(() => {
+  for (const [id, key] of savedPages) saveHistory(id, key)
+}, SAVE_EVERY_MS)
+
+ipcMain.on("web-has-history", (event, key: unknown) => {
+  event.returnValue = typeof key === "string" && recall(key) !== undefined
+})
+
+ipcMain.on("web-keep", (_, id: unknown, key: unknown) => {
+  if (typeof id !== "number" || typeof key !== "string") return
+  const page = webContents.fromId(id)
+  if (!page || page.isDestroyed()) return
+  savedPages.set(id, key)
+  page.once("destroyed", () => savedPages.delete(id))
+})
+
+ipcMain.on("web-save", (_, id: unknown, key: unknown) => {
+  if (typeof id === "number" && typeof key === "string") saveHistory(id, key)
+})
+
+ipcMain.on("web-live", (_, streams: unknown) => {
+  if (Array.isArray(streams))
+    forgetOutside(new Set(streams.filter((stream): stream is string => typeof stream === "string")))
 })
 
 ipcMain.handle("page-text", async (_, id: unknown) => {

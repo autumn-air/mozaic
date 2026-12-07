@@ -138,7 +138,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "web")
       return (
         <div key={key} className="kit-web">
-          <WebView connection={connection} stream={stream} pkg={pkg} page={block} />
+          <WebView connection={connection} stream={stream} pkg={pkg} page={block} block={key} />
         </div>
       )
     if (block._tag === "activity")

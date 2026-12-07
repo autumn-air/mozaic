@@ -131,6 +131,7 @@ import { TextMenuHost } from "./TextMenu.tsx"
 import { useTheme } from "./theme.ts"
 import { offeredThemes } from "./themes.ts"
 import { WorkspaceView } from "./WorkspaceView.tsx"
+import { letGoOfPagesOutside } from "./webPark.ts"
 import { welcomeDue } from "./welcome.ts"
 
 const decodeTemplateAsked = Schema.decodeUnknownSync(Schema.fromJsonString(TemplateAsked))
@@ -194,10 +195,24 @@ const firstWorkspace = async (laying: Laying) => {
   await include(connection, workspace, kept, TERMINAL)
 }
 
+const LET_GO_AFTER_MS = 10_000
+
 function Workbench({ connection }: { connection: Connection }) {
   const laying = useLaying(connection)
   const answered = useHeld(useAtomValue(workspacesAtom))
   const opened = useHeld(useAtomValue(openedAtom))
+  const dockedPanels = useAtomValue(dockedPanelsAtom)
+  const dockedLoaded = useAtomValue(dockedKnownAtom)
+  const livePanels = [
+    ...listed(answered).flatMap((workspace) => workspace.panels.map((panel) => panel.panel)),
+    ...dockedPanels.map(({ panel }) => panel),
+  ]
+  const livePanelsKey = livePanels.join(" ")
+  useEffect(() => {
+    if (!dockedLoaded || livePanelsKey === "") return
+    const waiting = setTimeout(() => letGoOfPagesOutside(new Set(livePanelsKey.split(" "))), LET_GO_AFTER_MS)
+    return () => clearTimeout(waiting)
+  }, [dockedLoaded, livePanelsKey])
   const lost = useAtomValue(lostAtom)
   const setOffered = useAtomSet(offeredSectionsAtom)
   const setThemes = useAtomSet(themesAtom)

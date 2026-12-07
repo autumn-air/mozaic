@@ -36,6 +36,11 @@ contextBridge.exposeInMainWorld("mozaic", {
   chooseFile: (what: "file" | "folder"): Promise<string | null> => ipcRenderer.invoke("choose-file", what),
   edit: (action: Edit) => ipcRenderer.send("edit", action),
   webPage: (id: number, outside: string) => ipcRenderer.send("web-page", id, outside),
+  webHasHistory: (key: string): boolean => ipcRenderer.sendSync("web-has-history", key),
+  webKeep: (id: number, key: string, restore: boolean): Promise<void> =>
+    ipcRenderer.invoke("web-keep", id, key, restore),
+  webSave: (id: number, key: string) => ipcRenderer.send("web-save", id, key),
+  webLive: (streams: readonly string[]) => ipcRenderer.send("web-live", streams),
   pageText: (id: number): Promise<string> => ipcRenderer.invoke("page-text", id),
   shortcuts: (chosen: Readonly<Record<string, string>>) => ipcRenderer.send("shortcuts", chosen),
   helpItems: (items: readonly HelpItem[]) => ipcRenderer.send("help-items", items),
