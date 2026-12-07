@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "vscode-colors",
+    id: "vscode-colors",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Code is colored the way VS Code does it",
+    how: "Ask Claude for code in C#, shell, Kotlin, or an Angular template, or open a diff: answers, sketches, diffs, and shell sessions now color with VS Code's own grammars in your theme's colors, and more of the code gets a color. It matches VS Code without its language servers' extra colors.",
+    settings: "code colors",
+  },
+  {
     key: "colored-diffs",
     id: "colored-diffs",
     date: "2026-12-07",

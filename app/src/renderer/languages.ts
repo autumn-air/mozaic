@@ -2,6 +2,8 @@ import { markdownLanguage, markdown as markdownSupport } from "@codemirror/lang-
 import { type Language, LanguageDescription, LanguageSupport, LRLanguage, StreamLanguage } from "@codemirror/language"
 import { languages as dataLanguages } from "@codemirror/language-data"
 import { styleTags, Tag, tags } from "@lezer/highlight"
+import { GRAMMARS } from "./syntaxGrammars.ts"
+import { grammarReady, loadGrammar } from "./textmate.ts"
 
 export type Parser = Language["parser"]
 
@@ -129,21 +131,67 @@ export const describePath = (path: string) => {
   return LanguageDescription.matchFilename(languages, file)
 }
 
+const GRAMMAR_FOR_NAME: Readonly<Record<string, string>> = {
+  html: "angular-html",
+  "properties files": "properties",
+  "vb.net": "vb",
+}
+
+const grammarAliases: ReadonlyMap<string, string> = new Map(
+  Object.entries(GRAMMARS).flatMap(([id, { aliases }]) => aliases.map((alias) => [alias, id] as const)),
+)
+
+const grammarNamed = (candidate: string) => {
+  const id = GRAMMAR_FOR_NAME[candidate] ?? (candidate in GRAMMARS ? candidate : grammarAliases.get(candidate))
+  return id === "html" ? "angular-html" : (id ?? null)
+}
+
+export const grammarFor = (name: string): string | null => {
+  const lower = name.trim().toLowerCase()
+  if (lower === "") return null
+  const description = languageNamed(lower)
+  const candidates = [lower, description?.name.toLowerCase(), ...(description?.alias ?? [])]
+  for (const candidate of candidates) {
+    const id = candidate ? grammarNamed(candidate) : null
+    if (id) return id
+  }
+  return null
+}
+
 export const preload = async (names: readonly string[]) => {
-  await Promise.all(names.map((name) => languageNamed(name)?.load()))
+  await Promise.all(
+    names.flatMap((name) => {
+      const id = grammarFor(name)
+      return [languageNamed(name)?.load(), id ? loadGrammar(id) : undefined]
+    }),
+  )
+}
+
+const loadForColors = async (names: readonly string[]) => {
+  await Promise.all(
+    names.map((name) => {
+      const id = grammarFor(name)
+      return id ? loadGrammar(id) : languageNamed(name)?.load()
+    }),
+  )
 }
 
 export const parserFor = (name: string): Parser | null => languageNamed(name)?.support?.language.parser ?? null
 
+export const canColor = (name: string) => {
+  const id = grammarFor(name)
+  return id ? grammarReady(id) : parserFor(name) !== null
+}
+
 export const requestLanguage = (name: string) => {
-  const description = languageNamed(name)
-  if (description && !description.support) unloaded.add(description.name)
+  const id = grammarFor(name)
+  if (id ? !grammarReady(id) : languageNamed(name) && !parserFor(name)) unloaded.add(name)
 }
 
 export const loadRequested = (then: () => void) => {
   const names = [...unloaded]
   unloaded.clear()
-  if (names.length > 0) void preload(names).then(then, () => undefined)
+  if (names.length > 0) void loadForColors(names).then(then, () => undefined)
 }
 
 export const drawWhenLoaded = (draw: () => void) => {

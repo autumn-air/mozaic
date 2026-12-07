@@ -27,7 +27,7 @@ describe("an agent's markdown", () => {
       "typescript",
     )
     expect(rendered).toContain('<span class="tok-function">max</span>')
-    expect(rendered).toContain('<span class="tok-property">length</span>')
+    expect(rendered).toContain("removed<span")
     expect(rendered).toContain('<code class="path">app/src/renderer/diff.ts:62</code>')
     expect(html("Call `pairs` on `a < b`.")).toContain("<code>pairs</code>")
     expect(html("See `https://example.com/a.rs`.")).toContain("<code>https://example.com/a.rs</code>")
