@@ -80,8 +80,53 @@ const sessionHtml = (code: string) => {
     .join("\n")
 }
 
-export const codeHtml = (code: string, fence: string | null) => {
+const DIFFS = new Set(["diff", "patch"])
+const DIFF_HEADER = /^(diff --git |index |--- |\+\+\+ |new file|deleted file|@@)/
+const DIFF_MARKS: Record<DiffLine["kind"], string> = { context: " ", add: "+", remove: "-" }
+
+type DiffRow = { readonly header: string } | { readonly line: DiffLine }
+
+const diffRow = (line: string): DiffRow => {
+  if (DIFF_HEADER.test(line)) return { header: line }
+  const kind = line.startsWith("+") ? "add" : line.startsWith("-") ? "remove" : "context"
+  const text = kind === "context" && !line.startsWith(" ") ? line : line.slice(1)
+  return { line: { kind, old: null, new: null, text } }
+}
+
+const diffHtml = (code: string, parser: Parser) => {
+  const rows = code.split("\n").map(diffRow)
+  const colored = highlightedHunk(
+    rows.flatMap((row) => ("line" in row ? [row.line] : [])),
+    parser,
+  )
+  return rows
+    .map((row) =>
+      "header" in row
+        ? span(row.header, "tok-meta")
+        : `<span class="code-diff ${row.line.kind}">${span(DIFF_MARKS[row.line.kind], "code-diff-mark")}${colored.get(row.line) ?? escaped(row.line.text)}</span>`,
+    )
+    .join("\n")
+}
+
+const innerParser = (inner: string | null) => {
+  if (!inner) return null
+  const parser = parserFor(inner)
+  if (!parser) requestLanguage(inner)
+  return parser
+}
+
+export const isDiff = (fence: string | null) => fence !== null && DIFFS.has(fence.toLowerCase())
+
+export const diffParts = (language: string | null | undefined) => {
+  const [first, second] = (language ?? "").trim().split(/\s+/)
+  const fence = first ? first : null
+  return { fence, inner: isDiff(fence) && second ? second : null }
+}
+
+export const codeHtml = (code: string, fence: string | null, inner: string | null = null) => {
   if (!fence) return escaped(code)
+  const within = isDiff(fence) ? innerParser(inner) : null
+  if (within) return diffHtml(code, within)
   if (isSession(fence, code)) return sessionHtml(code)
   const parser = parserFor(fence)
   if (!parser) requestLanguage(fence)

@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "colored-diffs",
+    id: "colored-diffs",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Diffs color the code in them",
+    how: "A diff in an answer or a sketch whose language is known, such as a code block marked diff typescript, now colors its code on lines tinted like a file's changes. Settings → Appearance → Code colors → Full also reaches sketches.",
+    settings: "code colors",
+  },
+  {
     key: "file-branch-chip",
     id: "file-branch-chip",
     date: "2026-12-07",

@@ -1,9 +1,9 @@
 import DOMPurify from "dompurify"
 import { Marked } from "marked"
 import type { CodeColors } from "../generated/mozaic_canvas.ts"
-import { detected, lastPath } from "./detection.ts"
+import { detected, diffLanguage, lastPath } from "./detection.ts"
 import { isUrl, looksLikePath } from "./files.ts"
-import { codeHtml, escaped } from "./highlighting.ts"
+import { codeHtml, diffParts, escaped, isDiff } from "./highlighting.ts"
 
 const fenceOf = (lang: string | undefined) => (lang ?? "").split(/\s/)[0] ?? ""
 
@@ -19,7 +19,10 @@ const marked = (language: string | null, colors: CodeColors) => {
     },
     renderer: {
       code({ text, lang }) {
-        return `<pre><code>${codeHtml(text, colors === "plain" ? null : fenceOf(lang))}</code></pre>`
+        const parts = diffParts(lang)
+        const fence = colors === "plain" ? null : parts.fence
+        const inner = isDiff(fence) ? (parts.inner ?? diffLanguage(text, colors === "full") ?? language) : null
+        return `<pre><code>${codeHtml(text, fence, inner)}</code></pre>`
       },
       codespan({ text }) {
         if (looksLikePath(text) && !isUrl(text)) return `<code class="path">${escaped(text)}</code>`
@@ -31,7 +34,8 @@ const marked = (language: string | null, colors: CodeColors) => {
 
 export const sanitized = (html: string) => DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true })
 
-export const codeFragment = (text: string, language: string | null) => sanitized(codeHtml(text, language))
+export const codeFragment = (text: string, language: string | null, inner: string | null = null) =>
+  sanitized(codeHtml(text, language, inner))
 
 export const markdown = (text: string, language: string | null = null, colors: CodeColors = "full") =>
   sanitized(marked(language, colors).parse(text) as string)

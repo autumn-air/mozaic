@@ -442,7 +442,7 @@ interface section {
   /// Code shown as it is, colored when Mozaic knows its language.
   record code {
     text: string,
-    /// Its language, such as `rust`, `toml`, or `wit`.
+    /// Its language, such as `rust`, `toml`, or `wit`; for a diff, `diff` and then the language of the code in it, such as `diff typescript`, so its lines are colored as that code.
     language: option<string>,
   }
 

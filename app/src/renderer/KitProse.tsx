@@ -5,7 +5,9 @@ import { lookAtom } from "./atoms.ts"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
+import { diffLanguage } from "./detection.ts"
 import { codeSpot, fileName, inFolder, linkedText, type Spot } from "./files.ts"
+import { diffParts, isDiff } from "./highlighting.ts"
 import { home, nameOf } from "./home.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { codeFragment, markdown } from "./markdown.ts"
@@ -16,8 +18,12 @@ import { useStreamed } from "./streaming.ts"
 
 export function MarkdownView({ text }: { text: string }) {
   const holder = useRef<HTMLDivElement>(null)
+  const { codeColors } = useAtomValue(lookAtom)
 
-  useLayoutEffect(() => drawWhenLoaded(() => holder.current?.replaceChildren(markdown(text, null, "quiet"))), [text])
+  useLayoutEffect(
+    () => drawWhenLoaded(() => holder.current?.replaceChildren(markdown(text, null, codeColors))),
+    [text, codeColors],
+  )
 
   useEffect(() => {
     const shown = holder.current
@@ -36,9 +42,12 @@ export function MarkdownView({ text }: { text: string }) {
 
 export function CodeView({ code }: { code: Code }) {
   const holder = useRef<HTMLElement>(null)
+  const { codeColors } = useAtomValue(lookAtom)
+  const { fence, inner: named } = diffParts(code.language)
+  const inner = isDiff(fence) ? (named ?? diffLanguage(code.text, codeColors === "full")) : null
   useLayoutEffect(
-    () => drawWhenLoaded(() => holder.current?.replaceChildren(codeFragment(code.text, code.language))),
-    [code.text, code.language],
+    () => drawWhenLoaded(() => holder.current?.replaceChildren(codeFragment(code.text, fence, inner))),
+    [code.text, fence, inner],
   )
   return (
     <pre className="kit-code">

@@ -125,3 +125,24 @@
   color: var(--syntax-punctuation);
   user-select: none;
 }
+
+.code-diff {
+  display: inline-block;
+  min-width: 100%;
+}
+
+.code-diff.add {
+  background: var(--diff-added-bg);
+}
+
+.code-diff.remove {
+  background: var(--diff-removed-bg);
+}
+
+.code-diff.add > .code-diff-mark {
+  color: var(--diff-added);
+}
+
+.code-diff.remove > .code-diff-mark {
+  color: var(--diff-removed);
+}
