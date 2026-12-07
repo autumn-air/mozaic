@@ -162,6 +162,8 @@ interface requests {
 
   /// Shows a sketch in a panel beside the panel it's asked on, such as Claude's terminal, or beside the panel `beside` names: the sketch file at the absolute `path`, or `sketch`, a sketch's JSON, saved first as a recent sketch. A panel already showing it comes in front, and it draws again each time the file is saved. Answers the file's path and what's wrong with it, each at its place in the file, so you can fix the file with your own edits and watch it draw. Read `format` before you write one.
   show: func(path: option<string>, sketch: option<string>, beside: option<string>) -> result<shown, string>;
+  /// Shows a sketch like `show` does, at its first question you haven't answered, or at its review when you've answered them all, beside the terminal the request is asked on: the button on a sketch's question waiting in the Inbox sends it.
+  show-unanswered: func(path: string) -> result<shown, string>;
   /// Starts a sketch panel on the file at `path`, made by Claude in the terminal `maker` when it was; the window sends it on a new panel's stream before the panel shows.
   open: func(path: string, maker: option<string>, pinned: option<string>) -> result<_, string>;
   /// Stops drawing the panel's sketch again when its file changes; the window sends it as the panel closes.
@@ -218,9 +220,10 @@ interface queries {
   format: func() -> string;
 }
 
-/// Sketch asks a terminal for its folder, to find the project Keep moves a sketch into.
+/// Sketch asks a terminal for its folder, to find the project Keep moves a sketch into, and raises a signal in the Inbox while a prototype's questions wait.
 world optional {
   import mozaic:agent/requests@0.13.0;
+  import mozaic:attention/requests@0.1.0;
   import mozaic:workspace/requests@0.9.0;
   import mozaic:terminal/queries@0.6.0;
   import mozaic:workspace/queries@0.9.0;

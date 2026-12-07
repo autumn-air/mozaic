@@ -20,9 +20,9 @@ use crate::mozaic_sketch::{
     Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Maker, Note, NoteReply,
     Open, OpenReply, PACKAGE, Pick, PickReply, PicksSent, Reactor, Recent, RecentMenu,
     RecentMenuReply, RecentSketch, Remembered, Send as SendPicks, SendReply, Sent as SentBefore,
-    SentPicks, Settings, Show, ShowReply, Shown, SketchDrawn, SketchFile, SketchKept, SketchLetGo,
-    SketchMade, SketchMoved, SketchOpened, SketchesListed, StateChanged, StateValue, Step,
-    StepReply, Sweep, SweepReply, Taken,
+    SentPicks, Settings, Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchDrawn,
+    SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed,
+    StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken,
 };
 use crate::names::last_name;
 use crate::paths::cleaned;
@@ -31,6 +31,7 @@ use crate::pictures::Pictures;
 use crate::reader::{self, Binding, Read};
 use crate::shape::shapes;
 use crate::steps;
+use crate::waiting;
 use crate::{LARGEST, MOST_BLOCKS, MOST_KEPT, NO_BLOCKS};
 
 const DRAWING: &str = "sketch-drawing";
@@ -170,6 +171,12 @@ fn made_in(maker: &str) -> Option<String> {
         .ok()
         .flatten()
         .and_then(|folder| repo_of_folder(&folder))
+}
+
+fn maker_asked(stream: &str, path: &str) -> Option<String> {
+    (stream != PACKAGE)
+        .then(|| stream.to_owned())
+        .or_else(|| recent_entry(path).and_then(|recent| recent.maker))
 }
 
 fn maker_terminal(maker: &str) -> Option<Terminal> {
@@ -664,6 +671,7 @@ impl Sketches {
             Some(id),
         )?;
         self.delivered.borrow_mut().insert(path.clone(), Some(sent));
+        waiting::clear(&path).await;
         for shown in self.showing(&path) {
             if let Err(reason) = self.redraw(&shown) {
                 eprintln!("drawing {shown}'s sketch after its picks were sent: {reason}");
@@ -673,6 +681,38 @@ impl Sketches {
             closed(panel).await?;
         }
         Ok(())
+    }
+
+    fn announce(&self, path: &str, maker: Option<&str>, revive: bool) {
+        let Some(maker) = maker.filter(|maker| maker_terminal(maker).is_some()) else {
+            return;
+        };
+        if self.sent_of(path).is_some() {
+            return;
+        }
+        let earlier = waiting::showing(path);
+        if earlier.is_none() && !revive {
+            return;
+        }
+        let Ok(Loaded { read, .. }) = loaded(path) else {
+            return;
+        };
+        let asking = steps::asking(&read.blocks.unwrap_or_default(), &self.remembered(path));
+        if asking.total == 0 {
+            if earlier.is_some() {
+                waiting::clear_later(path);
+            }
+            return;
+        }
+        let sketch = read
+            .title
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or_else(|| named_after(path));
+        let title = waiting::title(&sketch, &asking);
+        if earlier.is_some_and(|earlier| earlier.title == title) {
+            return;
+        }
+        waiting::send(waiting::raise(path, maker, title));
     }
 
     fn showing(&self, path: &str) -> Vec<String> {
@@ -777,6 +817,7 @@ impl Sketches {
         if let Some(watched) = self.panels.borrow_mut().get_mut(panel) {
             watched.drawn = Some(drawing);
         }
+        self.announce(&path, maker.as_deref(), false);
         Ok(())
     }
 
@@ -1154,6 +1195,9 @@ fn keeping(
     let folder = project_sketches(&project)?;
     let name = last_name(&from);
     let to = folder.join(name);
+    let waiting_for = waiting::showing(&from)
+        .and_then(|_| recent_entry(&from))
+        .and_then(|recent| recent.maker);
     if to.exists() {
         return Err(format!(
             "{} already has a sketch called {name}, so this one stays in Recent sketches",
@@ -1173,6 +1217,10 @@ fn keeping(
         None,
     )?;
     sketches.follow_move(&from, &to)?;
+    if let Some(maker) = waiting_for {
+        waiting::clear_later(&from);
+        sketches.announce(&to, Some(&maker), true);
+    }
     list_folder(listings, &folder, Home::Project, Some(&project))?;
     Ok(to)
 }
@@ -1185,6 +1233,7 @@ fn letting_go(path: &str) -> Result<(), String> {
         Err(error) if error.kind() == ErrorKind::NotFound => {}
         Err(error) => return Err(format!("removing {path}: {error}")),
     }
+    waiting::clear_later(&path);
     mozaic_reactor::emit(PACKAGE, &SketchLetGo { path }, None)
 }
 
@@ -1213,6 +1262,7 @@ fn sweeping(listings: &Listed) -> Result<(), String> {
     for recent in &known {
         let path = &recent.file.path;
         if !seen.contains(path) && !Path::new(path).exists() {
+            waiting::clear_later(path);
             mozaic_reactor::emit(PACKAGE, &SketchLetGo { path: path.clone() }, None)?;
         }
     }
@@ -1286,8 +1336,35 @@ impl Reactor for Sketcher {
             beside,
         } = payload;
         Ok(Answer::Now(match shown(&stream, path, sketch, beside) {
-            Ok(value) => ShowReply::Ok { value },
+            Ok(value) => {
+                let maker = maker_asked(&stream, &value.path);
+                self.sketches.announce(&value.path, maker.as_deref(), true);
+                ShowReply::Ok { value }
+            }
             Err(value) => ShowReply::Err { value },
+        }))
+    }
+
+    fn show_unanswered(
+        &mut self,
+        event: Event<ShowUnanswered>,
+    ) -> Result<Answer<ShowUnansweredReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let shown = located_here(&payload.path).and_then(|path| {
+            let blocks = loaded(&path)?.read.blocks.unwrap_or_default();
+            let step = steps::first_unanswered(&blocks, &self.sketches.remembered(&path));
+            self.sketches
+                .keep_under(&id, &path, steps::STEP_KEY, &json!(step))?;
+            shown(&stream, Some(path), None, None)
+        });
+        Ok(Answer::Now(match shown {
+            Ok(value) => ShowUnansweredReply::Ok { value },
+            Err(value) => ShowUnansweredReply::Err { value },
         }))
     }
 

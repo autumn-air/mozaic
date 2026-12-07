@@ -34,6 +34,9 @@ const LARGEST: usize = 256 * 1024;
 const MOST_BLOCKS: usize = 2_000;
 const MOST_KEPT: usize = 200;
 
+#[cfg(feature = "reactor")]
+mod waiting;
+
 #[cfg(feature = "folds")]
 mozaic_fold::fold!(folds::Sketch, mozaic_sketch);
 #[cfg(feature = "reactor")]

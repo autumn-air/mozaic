@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value, json};
 
 use crate::expand::{BLOCKS, Context, STATE, chosen_at, expand, is_picks, option_values, wanted};
@@ -37,6 +39,29 @@ impl Step {
 struct Plan {
     questions: Vec<Question>,
     tail: Vec<Value>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Asking {
+    pub total: usize,
+    pub answered: usize,
+}
+
+pub fn asking(blocks: &[Value], remembered: &BTreeMap<String, String>) -> Asking {
+    let plan = Plan::of(blocks);
+    Asking {
+        total: plan.questions.len(),
+        answered: plan.answered(remembered).count(),
+    }
+}
+
+pub fn first_unanswered(blocks: &[Value], remembered: &BTreeMap<String, String>) -> String {
+    let plan = Plan::of(blocks);
+    plan.questions
+        .iter()
+        .position(|question| !remembered.contains_key(&question.key))
+        .map_or(Step::Review, Step::Question)
+        .name()
 }
 
 pub fn is_step(chosen: &str, blocks: &[Value]) -> bool {
@@ -91,6 +116,15 @@ impl Plan {
             questions,
             tail: lead,
         }
+    }
+
+    fn answered<'a>(
+        &'a self,
+        remembered: &'a BTreeMap<String, String>,
+    ) -> impl Iterator<Item = &'a Question> {
+        self.questions
+            .iter()
+            .filter(|question| remembered.contains_key(&question.key))
     }
 
     fn step_named(&self, name: &str) -> Option<Step> {
@@ -458,5 +492,44 @@ mod tests {
         let mut expected = blocks.clone();
         expected.push(text("closing"));
         assert_eq!(drawn(blocks, json!({}), &[]), expected);
+    }
+
+    fn remembered(keys: &[&str]) -> BTreeMap<String, String> {
+        keys.iter()
+            .map(|key| ((*key).to_owned(), r#""x""#.to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn the_questions_asked_and_answered_count_only_the_ones_picked() {
+        assert_eq!(
+            asking(&sketch(), &remembered(&["drop", STEP_KEY])),
+            Asking {
+                total: 3,
+                answered: 1
+            }
+        );
+        assert_eq!(
+            asking(&[text("hi")], &remembered(&[])),
+            Asking {
+                total: 0,
+                answered: 0
+            }
+        );
+    }
+
+    #[test]
+    fn the_first_unanswered_question_is_where_the_sketch_opens_or_its_review_once_all_are_answered()
+    {
+        assert_eq!(first_unanswered(&sketch(), &remembered(&[])), "0");
+        assert_eq!(first_unanswered(&sketch(), &remembered(&["layout"])), "1");
+        assert_eq!(
+            first_unanswered(&sketch(), &remembered(&["layout", "also"])),
+            "1"
+        );
+        assert_eq!(
+            first_unanswered(&sketch(), &remembered(&["layout", "drop", "also"])),
+            "review"
+        );
     }
 }

@@ -3152,6 +3152,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "mozaic-agent",
+ "mozaic-attention",
  "mozaic-common",
  "mozaic-fold",
  "mozaic-reactor",

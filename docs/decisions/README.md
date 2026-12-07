@@ -487,5 +487,6 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D456 | A sketch's inline code is colored in its language | A sketch or kit page takes the language most of its code is in, and colors its Markdown's inline code in it on Full. Window only. |
 | D457 | Builds run on the efficiency cores | `scripts/heavy` and the deploy watcher's build steps run under `taskpolicy -c background`. Scripts and CLAUDE.md only. |
 | D459 | A sketch is the opener of what it opens | What a sketch's actions and links open is placed beside it in order, kept, grouped with it, and brought into view. Window only. |
+| D462 | A prototype's questions wait in the Inbox | A prototype shown from a terminal with its picks unsent raises an Inbox signal, "5 questions waiting · 2 of 5 answered", with an Open button at the first unanswered question; sending the picks, letting the sketch go, or Dismiss clears it. Sketch only. |
 | D467 | A kept answer lands in view | Keep in workspace places the answer in free space near the middle of the view, alone, kept and focused, pans to it at your zoom, and switches to the canvas from a list or tab. Window only. |
 | D472 | Names in inline code stay plain | Inline code that reads as a name (words joined by hyphens, a flag, or a git ref) isn't colored as code on Full. Window only. |
