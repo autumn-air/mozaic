@@ -651,6 +651,7 @@ fn copying_one_of_claudes_turns_as_context_copies_all_it_wrote_under_its_prompt(
         entry: Some(turn.seq.0.to_string()),
         about: Some(PROVIDERS.into()),
         key: None,
+        picture: None,
     };
     let copied = rig.request(
         STREAM,
@@ -684,6 +685,7 @@ fn copying_what_you_right_clicked_with_nothing_selected_copies_it_by_its_label()
         entry: None,
         about: Some("mozaic:attention".into()),
         key: None,
+        picture: None,
     };
     let copy = |selection: Selection| {
         rig.request(
@@ -1401,6 +1403,7 @@ fn a_turn_of_thousands_of_tool_updates_and_what_reads_it_back_stay_within_a_tent
                 entry: Some(said.seq.0.to_string()),
                 about: Some(PROVIDERS.into()),
                 key: None,
+                picture: None,
             },
             text: String::new(),
         },

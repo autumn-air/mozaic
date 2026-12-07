@@ -8,7 +8,10 @@ not-tools = [
   "ask-about",
   "ask-about-command",
   "asked-question",
+  "attach-capture",
+  "attach-picture",
   "attached-excerpts",
+  "attached-pictures",
   "cancel",
   "cancel-carry-on",
   "carry-on-now",
@@ -85,6 +88,7 @@ bar = "session-bar"
 attached = "attached"
 attach = "attach"
 detach = "detach"
+attach-picture = "attach-picture"
 menu = "skill-menu"
 
 [[selection-action]]
@@ -114,6 +118,16 @@ description = "Attach it to {target}"
 request = "add-to-prompt"
 target = "claude-target"
 group = "Agent"
+bare = true
+
+[[selection-action]]
+label = "Attach a screenshot"
+icon = "image"
+description = "Of {panel}, to {target}"
+request = "attach-capture"
+target = "claude-target"
+group = "Agent"
+captures = true
 bare = true
 
 [[selection-action]]
@@ -152,6 +166,9 @@ request = "command-menu"
 kind = "command-output"
 
 [[swept-content]]
+kind = "prompt-image"
+
+[[swept-content]]
 kind = "tool-output"
 
 [[swept-content]]
@@ -159,6 +176,9 @@ kind = "tool-input"
 
 [[swept-content]]
 kind = "tool-diff"
+
+[budgets]
+call-fuel = 500_000_000
 
 [settings]
 provider = ""
@@ -222,6 +242,20 @@ query = "claude-usage"
 status = "usage-status"
 opens = "popover"
 rail = "top"
+
+[[feature]]
+id = "attach-screenshot"
+date = "2026-12-07"
+title = "Show Claude any panel"
+how = "Right-click a panel, choose Agent ▸ Attach a screenshot, and the panel's picture joins Claude's next prompt as a chip."
+ask = "what does the panel I just attached say?"
+
+[[feature]]
+id = "pictures-for-claude"
+date = "2026-12-07"
+title = "Paste or drop a picture into Claude's field"
+how = "Press ⌃⇧⌘4 to copy part of your screen, then ⌘V in Claude's field, or drop a PNG, JPEG, or GIF there: it shows as a chip with a thumbnail, and the turn shows it above Claude's answer."
+ask = "what is in the picture I attached?"
 
 [[feature]]
 id = "claudes-message"

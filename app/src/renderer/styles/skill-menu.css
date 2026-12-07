@@ -79,7 +79,7 @@
   position: relative;
   display: flex;
   flex: 1;
-  min-width: 0;
+  min-width: min(100%, 14em);
 }
 
 .field-hint {

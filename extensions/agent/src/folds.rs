@@ -4,26 +4,26 @@ use std::collections::{HashMap, HashSet};
 
 use crate::mozaic_agent::{
     Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, AnswerMoved, Ask, AskOption,
-    AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedReply, Attachment,
-    AttachmentsSent, BusyReply, CarryOnCancelled, CarryOnDismissed, CarryOnPlanned, CarryOnSent,
-    CarryingOnReply, ClaudeStateReply, ClaudeUsageReply, CommandFinished, CommandStarted,
-    CommandsOffered, CommandsRunningReply, ContentRef, Cost, CurrentProviderReply,
-    CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached, FieldAttachment, Fold,
-    ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset, MessageAnswered,
-    MessageReceived, MessageSent, ModeChanged, OfferedCommand, OfferedCommandsReply, OpenedSeen,
-    OptionsChanged, OwedAnswer, PanelOpened, Part, PermissionAnswered, PermissionAsked, PlanReply,
-    PlanUpdated, Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged, ProviderReady,
-    ProviderState, ProviderStatus, ProviderStatusesReply, ProviderWanted, ProvidersReply,
-    QuestionAnswer, QuestionAnswered, QuestionAsked, QueuedPromptsReply, RunStepsReply,
-    RunningReply, Said, SaidAtReply, SendCardKeyReply, SendCardReply, SendDone, SendOpened,
-    SendPicked, Session, SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta,
-    SessionRestarted, SessionStarted, Steered, Subagent, SubagentBegan, SubagentChanged,
-    SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded,
-    ThoughtHeard, Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn,
-    TurnFilesReply, TurnFinished, TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted,
-    TurnStatus, Upcasters, Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable,
-    WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0,
-    v0_11_0,
+    AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedPicture,
+    AttachedPicturesReply, AttachedReply, Attachment, AttachmentsSent, BusyReply, CarryOnCancelled,
+    CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ClaudeStateReply,
+    ClaudeUsageReply, CommandFinished, CommandStarted, CommandsOffered, CommandsRunningReply,
+    ContentRef, Cost, CurrentProviderReply, CurrentSessionReply, Excerpt, ExcerptAttached,
+    ExcerptDetached, FieldAttachment, Fold, ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead,
+    LimitReset, MessageAnswered, MessageReceived, MessageSent, ModeChanged, OfferedCommand,
+    OfferedCommandsReply, OpenedSeen, OptionsChanged, OwedAnswer, PanelOpened, Part,
+    PermissionAnswered, PermissionAsked, PictureAttached, PicturesSent, PlanReply, PlanUpdated,
+    Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged, ProviderReady, ProviderState,
+    ProviderStatus, ProviderStatusesReply, ProviderWanted, ProvidersReply, QuestionAnswer,
+    QuestionAnswered, QuestionAsked, QueuedPromptsReply, RunStepsReply, RunningReply, Said,
+    SaidAtReply, SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked, Session,
+    SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
+    SessionStarted, Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost,
+    SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard,
+    Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply,
+    TurnFinished, TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters,
+    Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0,
+    v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,7 @@ use crate::progress::{Pulse, Standing};
 use crate::running::{Ran, Shown};
 use crate::runs::{Counted, Kept};
 use crate::send::{Earlier, Sending};
-use crate::{bar, excerpt, lines, names, questions, rail, send, stream};
+use crate::{bar, excerpt, lines, names, pictures, questions, rail, send, stream};
 
 const REMEMBERED: usize = 50;
 const TOUCHED: usize = 200;
@@ -54,6 +54,8 @@ pub struct Agent {
     turns: Vec<Turn>,
     #[serde(default)]
     attached: Vec<AttachedExcerpt>,
+    #[serde(default)]
+    pictures: Vec<AttachedPicture>,
     #[serde(default)]
     queued: Vec<String>,
     #[serde(default)]
@@ -122,6 +124,7 @@ fn begun(turn: u32, event: &Event<impl Sized>, cwd: String) -> Turn {
         context_note: None,
         attachment: None,
         excerpts: Vec::new(),
+        pictures: Vec::new(),
         sent_by: None,
         parts: Vec::new(),
         tools: Vec::new(),
@@ -994,14 +997,32 @@ impl Fold for Agent {
         Ok(())
     }
 
+    fn picture_attached(&mut self, event: Event<PictureAttached>) -> Result<(), String> {
+        let attached = event.payload.attached;
+        if self.pictures.iter().all(|each| each.key != attached.key) {
+            self.pictures.push(attached);
+        }
+        Ok(())
+    }
+
+    fn pictures_sent(&mut self, event: Event<PicturesSent>) -> Result<(), String> {
+        let PicturesSent { turn, pictures } = event.payload;
+        if let Some(found) = self.turns.iter_mut().rev().find(|found| found.turn == turn) {
+            found.pictures.extend(pictures);
+        }
+        Ok(())
+    }
+
     fn excerpt_detached(&mut self, event: Event<ExcerptDetached>) -> Result<(), String> {
         self.attached.retain(|each| each.key != event.payload.key);
+        self.pictures.retain(|each| each.key != event.payload.key);
         Ok(())
     }
 
     fn attachments_sent(&mut self, event: Event<AttachmentsSent>) -> Result<(), String> {
         let sent = event.payload.keys;
         self.attached.retain(|each| !sent.contains(&each.key));
+        self.pictures.retain(|each| !sent.contains(&each.key));
         Ok(())
     }
 
@@ -1105,17 +1126,25 @@ impl Fold for Agent {
     }
 
     fn attached(&self) -> AttachedReply {
-        self.attached
-            .iter()
-            .map(|each| FieldAttachment {
-                key: each.key.clone(),
-                label: excerpt::excerpt_label(&each.excerpt),
-            })
-            .collect()
+        let excerpts = self.attached.iter().map(|each| FieldAttachment {
+            key: each.key.clone(),
+            label: excerpt::excerpt_label(&each.excerpt),
+            image: None,
+        });
+        let pictures = self.pictures.iter().map(|each| FieldAttachment {
+            key: each.key.clone(),
+            label: pictures::chip_label(each),
+            image: Some(each.picture.image.hash.clone()),
+        });
+        excerpts.chain(pictures).collect()
     }
 
     fn attached_excerpts(&self) -> AttachedExcerptsReply {
         self.attached.clone()
+    }
+
+    fn attached_pictures(&self) -> AttachedPicturesReply {
+        self.pictures.clone()
     }
 
     fn latest_said(&self) -> LatestSaidReply {
@@ -2360,8 +2389,8 @@ mod tests {
         assert_eq!(
             folded.ask("attached", json!({})),
             json!([
-                {"key": "a", "label": "lines 3–9 of app.rs"},
-                {"key": "b", "label": "selected text"},
+                {"key": "a", "label": "lines 3–9 of app.rs", "image": null},
+                {"key": "b", "label": "selected text", "image": null},
             ])
         );
         folded.fold("excerpt-detached", json!({"key": "b"}));
@@ -2370,6 +2399,110 @@ mod tests {
         let left = folded.ask("attached-excerpts", json!({}));
         assert_eq!(left.as_array().map(Vec::len), Some(1));
         assert_eq!(left[0]["key"], "c");
+    }
+
+    fn picture_json(name: &str, hash: &str) -> Value {
+        json!({"name": name, "mime": "image/png", "image": {"hash": hash, "bytes": "9"}})
+    }
+
+    fn attach_picture(folded: &mut Folded<Agent>, name: &str, hash: &str) {
+        folded.fold(
+            "picture-attached",
+            json!({"attached": {"key": format!("picture:{hash}"), "picture": picture_json(name, hash)}}),
+        );
+    }
+
+    #[test]
+    fn a_picture_sits_in_the_field_as_a_chip_with_its_thumbnail_after_the_excerpts() {
+        let mut folded = folded();
+        attach_picture(&mut folded, "Screenshot of Extensions", "h1");
+        folded.fold(
+            "excerpt-attached",
+            json!({"attached": {"key": "a", "excerpt": {"path": "/repo/src/app.rs", "firstLine": 3, "lastLine": 9, "text": null}}}),
+        );
+        assert_eq!(
+            folded.ask("attached", json!({})),
+            json!([
+                {"key": "a", "label": "lines 3–9 of app.rs", "image": null},
+                {"key": "picture:h1", "label": "Screenshot of Extensions", "image": "h1"},
+            ])
+        );
+    }
+
+    #[test]
+    fn a_picture_attached_twice_is_one_chip() {
+        let mut folded = folded();
+        attach_picture(&mut folded, "Pasted picture", "h1");
+        attach_picture(&mut folded, "Pasted picture", "h1");
+        attach_picture(&mut folded, "bug.png", "h2");
+        let held = folded.ask("attached-pictures", json!({}));
+        assert_eq!(held.as_array().map(Vec::len), Some(2));
+        assert_eq!(held[1]["picture"]["name"], "bug.png");
+    }
+
+    #[test]
+    fn removing_a_picture_takes_it_out_of_the_field() {
+        let mut folded = folded();
+        attach_picture(&mut folded, "Pasted picture", "h1");
+        attach_picture(&mut folded, "bug.png", "h2");
+        folded.fold("excerpt-detached", json!({"key": "picture:h1"}));
+        let held = folded.ask("attached-pictures", json!({}));
+        assert_eq!(held.as_array().map(Vec::len), Some(1));
+        assert_eq!(held[0]["key"], "picture:h2");
+    }
+
+    #[test]
+    fn pictures_go_with_the_prompt_once() {
+        let mut folded = folded();
+        attach_picture(&mut folded, "Pasted picture", "h1");
+        attach_picture(&mut folded, "bug.png", "h2");
+        folded.fold("attachments-sent", json!({"keys": ["picture:h1"]}));
+        let held = folded.ask("attached-pictures", json!({}));
+        assert_eq!(held.as_array().map(Vec::len), Some(1));
+        assert_eq!(held[0]["key"], "picture:h2");
+    }
+
+    #[test]
+    fn a_turn_keeps_the_pictures_it_was_shown_and_draws_them_before_the_answer() {
+        let mut folded = folded();
+        folded.start_turn(1);
+        folded.fold(
+            "pictures-sent",
+            json!({"turn": 1, "pictures": [picture_json("Screenshot of Extensions", "h1")]}),
+        );
+        folded.fold("text-added", json!({"turn": 1, "text": "The test failed."}));
+        let turns = folded.ask("last-turns", json!({"count": 1}));
+        assert_eq!(turns[0]["pictures"][0]["name"], "Screenshot of Extensions");
+        let entry = &folded.ask("items", json!({"count": 1}))[0];
+        assert_eq!(
+            entry["about"],
+            json!(["showed the agent: a screenshot of Extensions"])
+        );
+        assert_eq!(entry["body"][0]["_tag"], "image");
+        assert_eq!(entry["body"][0]["content"], "h1");
+        assert_eq!(entry["body"][0]["format"], "png");
+        assert_eq!(entry["body"][0]["width"], 220);
+        assert_eq!(entry["body"][1]["_tag"], "prose");
+    }
+
+    #[test]
+    fn excerpts_and_pictures_are_named_together_under_a_turn() {
+        let mut folded = folded();
+        folded.fold(
+            "turn-started",
+            json!({"turn": 1, "prompt": "why?", "cwd": "/repo", "contextNote": null,
+                   "attachment": null,
+                   "excerpts": [{"path": "/repo/src/app.rs", "firstLine": 3, "lastLine": 9, "text": null, "source": null}]}),
+        );
+        folded.fold(
+            "pictures-sent",
+            json!({"turn": 1, "pictures": [picture_json("Pasted picture", "h1"), picture_json("bug.png", "h2")]}),
+        );
+        let entry = &folded.ask("items", json!({"count": 1}))[0];
+        assert_eq!(
+            entry["about"],
+            json!(["showed the agent: lines 3–9 of app.rs, a pasted picture, bug.png"])
+        );
     }
 
     #[test]

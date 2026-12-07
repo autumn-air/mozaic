@@ -25,6 +25,13 @@ export const Excerpt = Schema.Struct({
 })
 export type Excerpt = typeof Excerpt.Type
 
+export const Picture = Schema.Struct({
+  name: WitString,
+  mime: WitString,
+  image: ContentRef,
+})
+export type Picture = typeof Picture.Type
+
 export const ConfigChoice = Schema.Struct({
   value: WitString,
   name: WitString,
@@ -317,6 +324,7 @@ export const Turn = Schema.Struct({
   contextNote: OptionalField(WitString),
   attachment: OptionalField(Attachment),
   excerpts: Schema.Array(Excerpt),
+  pictures: Schema.Array(Picture),
   sentBy: OptionalField(WitString),
   parts: Schema.Array(Part),
   tools: Schema.Array(Tool),
@@ -344,6 +352,12 @@ export const AttachedExcerpt = Schema.Struct({
   excerpt: Excerpt,
 })
 export type AttachedExcerpt = typeof AttachedExcerpt.Type
+
+export const AttachedPicture = Schema.Struct({
+  key: WitString,
+  picture: Picture,
+})
+export type AttachedPicture = typeof AttachedPicture.Type
 
 export const Prompted = Schema.Literals(["started", "steered", "queued"])
 export type Prompted = typeof Prompted.Type
@@ -620,6 +634,17 @@ export const ExcerptAttached = Schema.Struct({
 })
 export type ExcerptAttached = typeof ExcerptAttached.Type
 
+export const PictureAttached = Schema.Struct({
+  attached: AttachedPicture,
+})
+export type PictureAttached = typeof PictureAttached.Type
+
+export const PicturesSent = Schema.Struct({
+  turn: U32,
+  pictures: Schema.Array(Picture),
+})
+export type PicturesSent = typeof PicturesSent.Type
+
 export const ExcerptDetached = Schema.Struct({
   key: WitString,
 })
@@ -849,6 +874,24 @@ export type Detach = typeof Detach.Type
 
 export const DetachReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type DetachReply = typeof DetachReply.Type
+
+export const AttachPicture = Schema.Struct({
+  path: WitString,
+  name: OptionalField(WitString),
+})
+export type AttachPicture = typeof AttachPicture.Type
+
+export const AttachPictureReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type AttachPictureReply = typeof AttachPictureReply.Type
+
+export const AttachCapture = Schema.Struct({
+  selection: Selection,
+  text: WitString,
+})
+export type AttachCapture = typeof AttachCapture.Type
+
+export const AttachCaptureReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type AttachCaptureReply = typeof AttachCaptureReply.Type
 
 export const TellClaude = Schema.Struct({
   selection: Selection,
@@ -1174,6 +1217,12 @@ export type AttachedExcerpts = typeof AttachedExcerpts.Type
 export const AttachedExcerptsReply = Schema.Array(AttachedExcerpt)
 export type AttachedExcerptsReply = typeof AttachedExcerptsReply.Type
 
+export const AttachedPictures = Schema.Struct({})
+export type AttachedPictures = typeof AttachedPictures.Type
+
+export const AttachedPicturesReply = Schema.Array(AttachedPicture)
+export type AttachedPicturesReply = typeof AttachedPicturesReply.Type
+
 export const Prompts = Schema.Struct({})
 export type Prompts = typeof Prompts.Type
 
@@ -1343,6 +1392,8 @@ export const facts = {
   "mozaic:agent/turn-finished": TurnFinished,
   "mozaic:agent/turn-interrupted": TurnInterrupted,
   "mozaic:agent/excerpt-attached": ExcerptAttached,
+  "mozaic:agent/picture-attached": PictureAttached,
+  "mozaic:agent/pictures-sent": PicturesSent,
   "mozaic:agent/excerpt-detached": ExcerptDetached,
   "mozaic:agent/attachments-sent": AttachmentsSent,
   "mozaic:agent/subagent-started": SubagentStarted,
@@ -1376,6 +1427,8 @@ export const requests = {
   "mozaic:agent/cancel": { payload: Cancel, reply: CancelReply },
   "mozaic:agent/attach": { payload: Attach, reply: AttachReply },
   "mozaic:agent/detach": { payload: Detach, reply: DetachReply },
+  "mozaic:agent/attach-picture": { payload: AttachPicture, reply: AttachPictureReply },
+  "mozaic:agent/attach-capture": { payload: AttachCapture, reply: AttachCaptureReply },
   "mozaic:agent/tell-claude": { payload: TellClaude, reply: TellClaudeReply },
   "mozaic:agent/ask-about": { payload: AskAbout, reply: AskAboutReply },
   "mozaic:agent/add-to-prompt": { payload: AddToPrompt, reply: AddToPromptReply },
@@ -1419,6 +1472,7 @@ export const queries = {
   "mozaic:agent/session-bar": { args: SessionBar, reply: SessionBarReply },
   "mozaic:agent/attached": { args: Attached, reply: AttachedReply },
   "mozaic:agent/attached-excerpts": { args: AttachedExcerpts, reply: AttachedExcerptsReply },
+  "mozaic:agent/attached-pictures": { args: AttachedPictures, reply: AttachedPicturesReply },
   "mozaic:agent/prompts": { args: Prompts, reply: PromptsReply },
   "mozaic:agent/busy": { args: Busy, reply: BusyReply },
   "mozaic:agent/would-cut-off": { args: WouldCutOff, reply: WouldCutOffReply },

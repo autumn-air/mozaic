@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -20,8 +21,10 @@ import type { OpensOutside } from "../generated/mozaic_ui.ts"
 import { type Bounds, keepOnScreen, readBounds, writeBounds } from "./bounds.ts"
 import { ensureDaemon, place, reconnectWhenBack, stopDaemon } from "./daemon.ts"
 import { isEdit } from "./edits.ts"
+import { type Fitted, fitted } from "./fitPicture.ts"
 import { type HelpItem, isHelpItems, menuTitle } from "./help.ts"
 import { opensOutside } from "./links.ts"
+import { discard, type Fits, isBox, pictureFolder, wholePixels, written } from "./pictures.ts"
 import { relay } from "./relay.ts"
 import { type Fingerprint, nextStep, readFingerprint, watchBuilds } from "./reload.ts"
 import {
@@ -394,6 +397,35 @@ ipcMain.handle("choose-file", async (event, what: unknown) => {
   const options = { properties: [what === "folder" ? ("openDirectory" as const) : ("openFile" as const)] }
   const chosen = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options))
   return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
+})
+
+const pictures = pictureFolder(daemon.profile)
+
+const kept = (made: Fitted): Fits =>
+  "problem" in made ? made : { path: written(pictures, made.bytes, made.extension, randomUUID()) }
+
+ipcMain.handle("keep-picture", (_, bytes: unknown): Fits => {
+  if (!(bytes instanceof Uint8Array)) return { problem: "That isn't a picture" }
+  return kept(fitted(bytes))
+})
+
+ipcMain.handle("fit-picture", async (_, file: unknown): Promise<Fits> => {
+  if (typeof file !== "string") return { problem: "That isn't a picture" }
+  try {
+    return kept(fitted(await fs.promises.readFile(file)))
+  } catch {
+    return { problem: `Couldn't read ${path.basename(file)}` }
+  }
+})
+
+ipcMain.handle("capture-panel", async (event, box: unknown): Promise<Fits> => {
+  if (!isBox(box)) return { problem: "There's no panel to take a picture of" }
+  const image = await event.sender.capturePage(wholePixels(box, event.sender.getZoomFactor()))
+  return image.isEmpty() ? { problem: "The window gave back an empty picture" } : kept(fitted(image.toPNG()))
+})
+
+ipcMain.on("discard-picture", (_, file: unknown) => {
+  if (typeof file === "string") discard(pictures, file)
 })
 
 ipcMain.on("zoom-window", (event, way: unknown) => {

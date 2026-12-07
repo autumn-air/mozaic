@@ -8,7 +8,8 @@ use crate::mozaic_agent::{
     AddToPrompt, AddToPromptReply, AgentListed, AgentWanted, AgentWantedReply, Agents, AgentsReply,
     AnswerAsk, AnswerAskReply, AnswerChanged, AnswerDue, AnswerHeard, AnswerQuestion,
     AnswerQuestionReply, AskAbout, AskAboutCommand, AskAboutCommandReply, AskAboutReply,
-    AskedQuestion, Attach, AttachReply, AttachedExcerpt, AttachedExcerpts, Attachment,
+    AskedQuestion, Attach, AttachCapture, AttachCaptureReply, AttachPicture, AttachPictureReply,
+    AttachReply, AttachedExcerpt, AttachedExcerpts, AttachedPicture, AttachedPictures, Attachment,
     AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply, CancelReply, CarryOnCancelled,
     CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply,
     ClaudeState, ClaudeTarget, ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened,
@@ -17,15 +18,15 @@ use crate::mozaic_agent::{
     Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
     LinkTerminalReply, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply,
     OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo,
-    PickSendToReply, Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChoices,
-    ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question,
-    QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
-    ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened,
-    SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply, SessionEnded, SessionOptions,
-    SessionOptionsReply, SetOption, SetOptionReply, Settings, SkillMenu, SkillMenuReply,
-    StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart, SubagentText,
-    SubagentTextReply, TellClaude, TellClaudeReply, ToolLines, ToolText, ToolTextReply,
-    TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
+    PickSendToReply, Picture, PictureAttached, Prompt, PromptReply, Prompted, Prompts, Provider,
+    ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted,
+    Providers, Question, QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath,
+    ResolvePathReply, ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard,
+    SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply,
+    SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply, Settings,
+    SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
+    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ToolLines,
+    ToolText, ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -40,6 +41,7 @@ use serde_json::json;
 
 use crate::account::Account;
 use crate::agents::{self, Terminal};
+use crate::attaching;
 use crate::claudes::{Holding, Standing, printed};
 use crate::excerpt::excerpt_label;
 use crate::looking;
@@ -79,6 +81,7 @@ pub enum Command {
         cwd: String,
         attachment: Option<Attachment>,
         excerpts: Vec<Excerpt>,
+        pictures: Vec<Picture>,
         from_agent: Option<Sender>,
         settled: oneshot::Sender<Prompted>,
     },
@@ -185,6 +188,7 @@ struct Handed {
     cwd: String,
     attachment: Option<Attachment>,
     excerpts: Vec<Excerpt>,
+    pictures: Vec<Picture>,
     from_agent: Option<Sender>,
 }
 
@@ -204,6 +208,7 @@ pub struct Shared {
     pub asks: HashMap<String, Vec<String>>,
     pub questions: HashMap<String, Question>,
     pub ending: Option<String>,
+    pub images: Option<bool>,
     pub gone: Option<oneshot::Sender<()>>,
     pub runs: Vec<Run>,
     pub subagents: HashMap<String, String>,
@@ -324,6 +329,32 @@ fn attach_to(stream: &str, excerpt: Excerpt, caused_by: &str) -> Result<(), Stri
     mozaic_reactor::emit(stream, &attached, Some(caused_by))
 }
 
+fn kept_picture(path: &str, name: Option<&str>) -> Result<Picture, String> {
+    let bytes = std::fs::read(path).map_err(|error| format!("Couldn't read {path}: {error}"))?;
+    let mime = attaching::vetted(&bytes)?;
+    Ok(Picture {
+        name: attaching::name_of(path, name),
+        mime: mime.to_owned(),
+        image: mozaic_reactor::content::put(attaching::KIND, &bytes)?,
+    })
+}
+
+fn attach_picture_to(stream: &str, picture: Picture, caused_by: &str) -> Result<(), String> {
+    let held = mozaic_reactor::query(stream, &AttachedPictures {})?;
+    let key = attaching::key_of(&picture);
+    if held.iter().any(|each| each.key == key) {
+        return Ok(());
+    }
+    attaching::room_for(
+        &held,
+        usize::try_from(picture.image.bytes.0).unwrap_or(usize::MAX),
+    )?;
+    let attached = PictureAttached {
+        attached: AttachedPicture { key, picture },
+    };
+    mozaic_reactor::emit(stream, &attached, Some(caused_by))
+}
+
 impl Agent {
     fn account(&mut self) -> Account {
         self.account.get_or_insert_with(Account::start).clone()
@@ -434,15 +465,29 @@ impl Agent {
             return Err(problem);
         }
         let attached = mozaic_reactor::query(stream, &AttachedExcerpts {}).unwrap_or_default();
-        let keys: Vec<String> = attached.iter().map(|each| each.key.clone()).collect();
+        let held = mozaic_reactor::query(stream, &AttachedPictures {}).unwrap_or_default();
+        let keys: Vec<String> = attached
+            .iter()
+            .map(|each| each.key.clone())
+            .chain(held.iter().map(|each| each.key.clone()))
+            .collect();
         let excerpts: Vec<Excerpt> = attached
             .into_iter()
             .map(|each| each.excerpt)
             .chain(excerpts)
             .collect();
+        let pictures: Vec<Picture> = held.into_iter().map(|each| each.picture).collect();
         self.last_asked = Some(stream.to_owned());
         let caused_by = request.clone();
-        let sent = self.sending(stream, request, text, cwd, attachment, excerpts)?;
+        let handed = Handed {
+            text,
+            cwd,
+            attachment,
+            excerpts,
+            pictures,
+            from_agent: None,
+        };
+        let sent = self.dispatch(stream, request, handed)?;
         if !keys.is_empty() {
             mozaic_reactor::emit(stream, &AttachmentsSent { keys }, Some(&caused_by))?;
         }
@@ -463,6 +508,7 @@ impl Agent {
             cwd,
             attachment,
             excerpts,
+            pictures: Vec::new(),
             from_agent: None,
         };
         self.dispatch(stream, request, handed)
@@ -479,6 +525,7 @@ impl Agent {
             cwd,
             attachment,
             excerpts,
+            pictures,
             from_agent,
         } = handed;
         self.renew_if_moved(stream, &cwd);
@@ -505,6 +552,7 @@ impl Agent {
             cwd,
             attachment,
             excerpts,
+            pictures,
             from_agent,
             settled,
         })?;
@@ -814,6 +862,7 @@ impl Agent {
             cwd: target.folder.clone(),
             attachment: None,
             excerpts,
+            pictures: Vec::new(),
             from_agent: Some(Sender {
                 preface: Some(agents::preface(&me.name, &me.folder, wants)),
                 terminal: stream.to_owned(),
@@ -861,6 +910,7 @@ impl Agent {
             cwd,
             attachment: None,
             excerpts: Vec::new(),
+            pictures: Vec::new(),
             from_agent: Some(Sender {
                 preface: None,
                 terminal: stream.to_owned(),
@@ -898,6 +948,34 @@ impl Agent {
             "Added {label} to {}'s prompt",
             folder_name(&cwd, &home())
         ))
+    }
+
+    fn capture(&mut self, request: &str, selection: &Selection) -> Result<String, String> {
+        let path = selection
+            .picture
+            .as_deref()
+            .ok_or_else(|| "The window couldn't take a picture of that".to_owned())?;
+        let (terminal, cwd) = self.target(&selection.panel)?;
+        self.pictures_allowed(&terminal)?;
+        let name = attaching::screenshot_name(selection.title.as_deref().unwrap_or_default());
+        let picture = kept_picture(path, Some(&name))?;
+        attach_picture_to(&terminal, picture, request)?;
+        Ok(format!(
+            "Attached {name} to {}'s prompt",
+            folder_name(&cwd, &home())
+        ))
+    }
+
+    fn pictures_allowed(&mut self, terminal: &str) -> Result<(), String> {
+        let refused = self
+            .streams
+            .get(terminal)
+            .filter(|entry| entry.alive())
+            .is_some_and(|entry| entry.shared.borrow().images == Some(false));
+        if refused {
+            return Err(format!("{} can't take pictures", self.name(UNNAMED)));
+        }
+        Ok(())
     }
 
     fn target_item(&self, panel: &str) -> Result<Item, String> {
@@ -1463,6 +1541,32 @@ impl Reactor for Agent {
         Ok(Answer::Now(WitResult::from(attached)))
     }
 
+    fn attach_picture(
+        &mut self,
+        event: Event<AttachPicture>,
+    ) -> Result<Answer<AttachPictureReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let attached = self
+            .pictures_allowed(&stream)
+            .and_then(|()| kept_picture(&payload.path, payload.name.as_deref()))
+            .and_then(|picture| attach_picture_to(&stream, picture, &id));
+        Ok(Answer::Now(WitResult::from(attached)))
+    }
+
+    fn attach_capture(
+        &mut self,
+        event: Event<AttachCapture>,
+    ) -> Result<Answer<AttachCaptureReply>, String> {
+        let selection = event.payload.selection;
+        let taken = self.capture(&event.id, &selection);
+        Ok(Answer::Now(WitResult::from(taken)))
+    }
+
     fn detach(&mut self, event: Event<Detach>) -> Result<Answer<DetachReply>, String> {
         let detached = ExcerptDetached {
             key: event.payload.key,
@@ -1559,6 +1663,7 @@ impl Reactor for Agent {
                     entry: None,
                     about: Some(front.kind.clone()),
                     key: None,
+                    picture: None,
                 };
                 self.stored(&selection)
                     .and_then(|excerpt| self.open_card(Some(excerpt), front.panel.clone()))
@@ -1658,6 +1763,7 @@ impl Reactor for Agent {
                     cwd: target.folder.clone(),
                     attachment: None,
                     excerpts,
+                    pictures: Vec::new(),
                     from_agent: None,
                 };
                 let done = SendDone {

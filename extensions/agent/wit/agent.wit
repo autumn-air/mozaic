@@ -21,6 +21,15 @@ interface types {
     source: option<string>,
   }
 
+  /// A picture shown to the agent with a prompt, kept in Mozaic's content store.
+  record picture {
+    /// What it's called, such as Screenshot of Extensions, Pasted picture, or a dropped file's name.
+    name: string,
+    /// Its kind, such as `image/png`.
+    mime: string,
+    image: content-ref,
+  }
+
   record config-choice {
     value: string,
     name: string,
@@ -355,6 +364,8 @@ interface types {
     context-note: option<string>,
     attachment: option<attachment>,
     excerpts: list<excerpt>,
+    /// The pictures that went with it, in the order they were attached.
+    pictures: list<picture>,
     /// Who sent the message that started it, such as Claude in explorer, when another Claude did.
     sent-by: option<string>,
     parts: list<part>,
@@ -383,6 +394,12 @@ interface types {
   record attached-excerpt {
     key: string,
     excerpt: excerpt,
+  }
+
+  /// A picture attached to the terminal's Claude field, by its key.
+  record attached-picture {
+    key: string,
+    picture: picture,
   }
 
   enum prompted {
@@ -448,7 +465,7 @@ interface types {
 }
 
 interface facts {
-  use types.{offered-command, attachment, excerpt, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed};
+  use types.{offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed};
 
   /// An agent provider was offered, such as Claude, with how to start it.
   record provider-ready {
@@ -695,6 +712,17 @@ interface facts {
     attached: attached-excerpt,
   }
 
+  /// A picture was attached to the terminal's Claude field, sent with the next prompt. Removing it sends `excerpt-detached` with its key.
+  record picture-attached {
+    attached: attached-picture,
+  }
+
+  /// These pictures went with the prompt or steering of turn `turn`, after its text.
+  record pictures-sent {
+    turn: u32,
+    pictures: list<picture>,
+  }
+
   /// An excerpt was removed from the terminal's Claude field before it was sent.
   record excerpt-detached {
     key: string,
@@ -834,6 +862,10 @@ interface requests {
   attach: func(selection: selection) -> result<_, string>;
   /// Removes an attachment from this terminal's Claude field.
   detach: func(key: string) -> result<_, string>;
+  /// Attaches the picture in the file at `path`, such as one pasted or dropped into Claude's field, to this terminal's field, sent with your next prompt. `name` is what it's called, or its file's name when left out. It reads the file and keeps the picture in Mozaic's store.
+  attach-picture: func(path: string, name: option<string>) -> result<_, string>;
+  /// Attaches the picture the window took of a panel, `selection`'s `picture`, to the Claude field of the terminal its panel goes with, as Screenshot of its title, answering where it went.
+  attach-capture: func(selection: selection, text: string) -> result<string, string>;
   /// Tells Claude `text` about what you selected, in the terminal its panel goes with, answering where it went.
   tell-claude: func(selection: selection, text: string) -> result<string, string>;
   /// Asks Claude your quick question about what you selected, in the terminal its panel goes with.
@@ -898,14 +930,14 @@ interface folds {
     session-failed, session-restarted, session-lost, carry-on-planned, carry-on-cancelled, carry-on-sent, carry-on-dismissed,
     turn-started, turn-opened, text-added, steered, prompt-queued, tool-called, tool-updated,
     permission-asked, permission-answered, question-asked, question-answered, answer-changed, turn-finished, turn-interrupted,
-    excerpt-attached, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-sent, answer-heard, message-answered,
+    excerpt-attached, picture-attached, pictures-sent, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-sent, answer-heard, message-answered,
     subagent-started, subagent-changed, subagent-progressed, subagent-began, plan-updated, thought-heard, panel-opened, answer-moved, opened-seen,
     command-started, command-finished, limit-read, limit-reset, subagent-cost
   };
 }
 
 interface queries {
-  use types.{attached-excerpt, offered-command, carry-on, mid-work, provider, provider-status, said, session, subagent, touched, turn, turn-question, usage-limit, owed-answer};
+  use types.{attached-excerpt, attached-picture, offered-command, carry-on, mid-work, provider, provider-status, said, session, subagent, touched, turn, turn-question, usage-limit, owed-answer};
   use mozaic:ui/streams@0.1.0.{stream-item};
   use mozaic:ui/section@0.1.0.{step};
   use mozaic:ui/input-mode@0.1.0.{field-attachment, bar-item};
@@ -936,6 +968,8 @@ interface queries {
   attached: func() -> list<field-attachment>;
   /// The same, with each excerpt, as the next prompt sends them.
   attached-excerpts: func() -> list<attached-excerpt>;
+  /// The pictures attached to this terminal's Claude field, as the next prompt sends them.
+  attached-pictures: func() -> list<attached-picture>;
   /// What you asked Claude in this terminal, newest first, the same question asked twice in a row once: Claude's field's history.
   prompts: func() -> list<string>;
   /// Whether the agent is working on a turn in this terminal, or a turn holding its subagents is still open, so closing the terminal asks first.

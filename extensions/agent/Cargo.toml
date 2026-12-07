@@ -15,6 +15,7 @@ folds = ["dep:mozaic-fold"]
 reactor = ["dep:mozaic-reactor", "dep:futures", "dep:agent-client-protocol", "dep:similar"]
 
 [dependencies]
+base64.workspace = true
 futures = { workspace = true, optional = true, features = ["async-await"] }
 mozaic-attention.workspace = true
 mozaic-common.workspace = true

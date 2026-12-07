@@ -27,6 +27,7 @@ export const bareSelection = (panel: string, about: string | null = null): Selec
   entry: null,
   about,
   key: null,
+  picture: null,
 })
 
 export const wholeFile = (panel: string, path: string, about: string | null = null): Selection => ({
@@ -65,7 +66,9 @@ export const shownActions = (offered: readonly OfferedAction[], hidden: readonly
 }
 
 export const offeredFor = (offered: readonly OfferedAction[], selection: Selection) =>
-  offered.filter(({ value }) => value.bare === true || pointsAt(selection))
+  offered.filter(
+    ({ value }) => (value.bare === true || pointsAt(selection)) && (value.captures !== true || selection.text === ""),
+  )
 
 export const labelled = (selection: Selection, title: string | null): Selection =>
   title === null || selection.title !== null || pointsAt(selection) ? selection : { ...selection, title }

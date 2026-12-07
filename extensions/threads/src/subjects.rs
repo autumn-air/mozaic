@@ -44,6 +44,7 @@ mod tests {
             entry: None,
             about: Some("mozaic:file".to_owned()),
             key: Some("mozaic:file|/a.rs".to_owned()),
+            picture: None,
         }
     }
 

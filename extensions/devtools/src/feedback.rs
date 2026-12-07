@@ -542,6 +542,7 @@ mod tests {
             entry: None,
             about: None,
             key: None,
+            picture: None,
         }
     }
 

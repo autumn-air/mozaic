@@ -1,6 +1,7 @@
 import type { OpensOutside } from "../generated/mozaic_ui.ts"
 import type { Edit } from "../main/edits.ts"
 import type { HelpItem } from "../main/help.ts"
+import type { Box, Fits } from "../main/pictures.ts"
 import type { Shortcuts } from "../main/shortcuts.ts"
 import type { ZoomWay } from "../main/zooming.ts"
 
@@ -19,6 +20,10 @@ declare global {
       readonly pageText: (id: number) => Promise<string>
       readonly shortcuts: (chosen: Shortcuts) => void
       readonly helpItems: (items: readonly HelpItem[]) => void
+      readonly keepPicture: (bytes: Uint8Array) => Promise<Fits>
+      readonly fitPicture: (file: File) => Promise<Fits>
+      readonly capturePanel: (box: Box) => Promise<Fits>
+      readonly discardPicture: (file: string) => void
       readonly zoom: () => number
       readonly zoomWindow: (way: ZoomWay) => void
     }
@@ -48,6 +53,14 @@ export const pageText = (id: number) => window.mozaic.pageText(id)
 export const sendShortcuts = (chosen: Shortcuts) => window.mozaic.shortcuts(chosen)
 
 export const sendHelpItems = (items: readonly HelpItem[]) => window.mozaic.helpItems(items)
+
+export const keepPicture = (bytes: Uint8Array) => window.mozaic.keepPicture(bytes)
+
+export const fitPicture = (file: File) => window.mozaic.fitPicture(file)
+
+export const capturePanel = (box: Box) => window.mozaic.capturePanel(box)
+
+export const discardPicture = (file: string) => window.mozaic.discardPicture(file)
 
 export const windowZoom = () => window.mozaic.zoom()
 

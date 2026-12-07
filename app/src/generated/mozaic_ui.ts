@@ -1342,6 +1342,7 @@ export const Selection = Schema.Struct({
   entry: OptionalField(WitString),
   about: OptionalField(WitString),
   key: OptionalField(WitString),
+  picture: OptionalField(WitString),
 })
 export type Selection = typeof Selection.Type
 
@@ -1357,6 +1358,7 @@ export const SelectionAction = Schema.Struct({
   group: OptionalField(WitString),
   copies: OptionalField(WitBool),
   bare: OptionalField(WitBool),
+  captures: OptionalField(WitBool),
 })
 export type SelectionAction = typeof SelectionAction.Type
 
@@ -1369,6 +1371,7 @@ export type BarItem = typeof BarItem.Type
 export const FieldAttachment = Schema.Struct({
   key: WitString,
   label: WitString,
+  image: OptionalField(WitString),
 })
 export type FieldAttachment = typeof FieldAttachment.Type
 
@@ -1397,6 +1400,7 @@ export const InputMode = Schema.Struct({
   attached: OptionalField(QueryName),
   attach: OptionalField(RequestName),
   detach: OptionalField(RequestName),
+  attachPicture: OptionalField(RequestName),
   menu: OptionalField(RequestName),
 })
 export type InputMode = typeof InputMode.Type

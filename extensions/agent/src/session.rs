@@ -6,28 +6,30 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::time::Instant;
 
+use crate::attaching;
 use crate::mozaic_agent::{
     AnswerMoved, Ask, AskOption, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn,
     CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange, LatestSaid,
-    MessageReceived, ModeChanged, OptionsChanged, PermissionAnswered, PermissionAsked, PlanEntry,
-    PlanUpdated, PromptQueued, Prompted, Provider, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QueuedPrompts, Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta,
-    SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan,
-    SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, Subagents,
-    TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished,
-    TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
+    MessageReceived, ModeChanged, OptionsChanged, PermissionAnswered, PermissionAsked, Picture,
+    PicturesSent, PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider, QuestionAnswer,
+    QuestionAnswered, QuestionAsked, QueuedPrompts, Session as Logged, SessionEnded, SessionFailed,
+    SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered,
+    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
+    SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
+    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
 };
 use crate::places::{Place, gathered, opened_when_finished, places_in};
 use crate::skills::offered;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::util::MatchDispatch;
 use agent_client_protocol::v1::schema::{
-    CancelNotification, ClientCapabilities, CreateElicitationRequest, CreateElicitationResponse,
-    ElicitationAcceptAction, ElicitationAction, ElicitationCapabilities, ElicitationContentValue,
-    ElicitationFormCapabilities, EnvVariable, InitializeRequest, McpServer, McpServerStdio,
-    NewSessionRequest, RequestPermissionOutcome, RequestPermissionRequest,
-    RequestPermissionResponse, ResumeSessionRequest, SelectedPermissionOutcome, SessionId,
-    SessionNotification, SetSessionModeRequest, SubagentCapabilities,
+    CancelNotification, ClientCapabilities, ContentBlock, CreateElicitationRequest,
+    CreateElicitationResponse, ElicitationAcceptAction, ElicitationAction, ElicitationCapabilities,
+    ElicitationContentValue, ElicitationFormCapabilities, EnvVariable, ImageContent,
+    InitializeRequest, McpServer, McpServerStdio, NewSessionRequest, RequestPermissionOutcome,
+    RequestPermissionRequest, RequestPermissionResponse, ResumeSessionRequest,
+    SelectedPermissionOutcome, SessionId, SessionNotification, SetSessionModeRequest,
+    SubagentCapabilities,
 };
 use agent_client_protocol::v1::{ActiveSession, SessionMessage, SessionSetup};
 use agent_client_protocol::{
@@ -63,7 +65,8 @@ use crate::turn::{
     locations, meta_at, own_tool_title, patched, plan_entries, previewed, question_signal,
     ran_in_terminal, remembered, reported, restored, resumed_mode, resumes, said_text,
     sending_title, session_meta, setting, signal_key, start_mode, steered_text, steering,
-    subagent_title, text, turn_done, usage, with_attachment, with_excerpts, with_note,
+    subagent_title, takes_pictures, text, turn_done, usage, with_attachment, with_excerpts,
+    with_note,
 };
 
 const START_MS: u32 = 30_000;
@@ -159,6 +162,44 @@ fn read(content: &ContentRef) -> Result<String, String> {
     mozaic_reactor::content::read(content).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
+fn read_bytes(content: &ContentRef) -> Result<Vec<u8>, String> {
+    mozaic_reactor::content::read(content)
+}
+
+fn readable(pictures: &[Picture]) -> Vec<(&Picture, Vec<u8>)> {
+    pictures
+        .iter()
+        .filter_map(|picture| match read_bytes(&picture.image) {
+            Ok(bytes) => Some((picture, bytes)),
+            Err(reason) => {
+                eprintln!("couldn't read {} to send it: {reason}", picture.name);
+                None
+            }
+        })
+        .collect()
+}
+
+fn prompt_blocks(text: String, pictures: &[Picture]) -> Vec<ContentBlock> {
+    std::iter::once(ContentBlock::from(text))
+        .chain(readable(pictures).into_iter().map(|(picture, bytes)| {
+            ContentBlock::Image(ImageContent::new(
+                attaching::encoded(&bytes),
+                picture.mime.clone(),
+            ))
+        }))
+        .collect()
+}
+
+fn steering_blocks(text: String, pictures: &[Picture]) -> Vec<Value> {
+    std::iter::once(json!({"type": "text", "text": text}))
+        .chain(
+            readable(pictures)
+                .into_iter()
+                .map(|(picture, bytes)| attaching::image_block(&picture.mime, &bytes)),
+        )
+        .collect()
+}
+
 fn interrupt_running(stream: &str, cut: &str) -> u32 {
     let last = mozaic_reactor::query(stream, &LatestSaid {}).ok().flatten();
     if let Some(turn) = &last
@@ -209,6 +250,7 @@ fn restored_queue(stream: &str, cwd: &str) -> VecDeque<Queued> {
             cwd: cwd.to_owned(),
             attachment: None,
             excerpts: Vec::new(),
+            pictures: Vec::new(),
             from_agent: None,
         })
         .collect()
@@ -768,6 +810,7 @@ struct Queued {
     cwd: String,
     attachment: Option<Attachment>,
     excerpts: Vec<Excerpt>,
+    pictures: Vec<Picture>,
     from_agent: Option<Sender>,
 }
 
@@ -858,6 +901,7 @@ impl Session {
                     .await?;
                 let initialized = wire(&initialized);
                 self.steering = steering(&initialized);
+                self.shared.borrow_mut().images = Some(takes_pictures(&initialized));
                 if let Some(resumed) = &resume {
                     let attempt = if resumes(&initialized) {
                         cx.resume_session_from(
@@ -1022,6 +1066,7 @@ impl Session {
             cwd: self.last_cwd.clone(),
             attachment: None,
             excerpts: Vec::new(),
+            pictures: Vec::new(),
             from_agent: None,
         };
         self.start_turn(session, queued)
@@ -1106,6 +1151,7 @@ impl Session {
                 cwd,
                 attachment,
                 excerpts,
+                pictures,
                 from_agent,
                 settled,
             } => {
@@ -1115,6 +1161,7 @@ impl Session {
                     cwd,
                     attachment,
                     excerpts,
+                    pictures,
                     from_agent,
                 };
                 let outcome = match &self.current {
@@ -1251,6 +1298,13 @@ impl Session {
             excerpts: queued.excerpts,
         };
         log(&self.stream, &started, queued.request.as_deref());
+        if !queued.pictures.is_empty() {
+            let shown = PicturesSent {
+                turn,
+                pictures: queued.pictures.clone(),
+            };
+            log(&self.stream, &shown, queued.request.as_deref());
+        }
         if let Some(sender) = queued.from_agent {
             let received = MessageReceived {
                 turn,
@@ -1261,7 +1315,10 @@ impl Session {
             };
             log(&self.stream, &received, queued.request.as_deref());
         }
-        session.send_prompt(with_note(note.as_deref(), &asked))?;
+        session.send_prompt_blocks(prompt_blocks(
+            with_note(note.as_deref(), &asked),
+            &queued.pictures,
+        ))?;
         self.current = Some(Current {
             turn,
             prompt,
@@ -1290,7 +1347,10 @@ impl Session {
         self.flush();
         let params = json!({
             "sessionId": session.session_id(),
-            "prompt": [{"type": "text", "text": with_excerpts(&queued.text, &queued.excerpts, read)}],
+            "prompt": steering_blocks(
+                with_excerpts(&queued.text, &queued.excerpts, read),
+                &queued.pictures,
+            ),
             "_meta": {"steering": {"idleBehavior": "promptRequired"}},
         });
         let steered = match UntypedMessage::new("_session/steering", params) {
@@ -1303,12 +1363,19 @@ impl Session {
             Err(_) => false,
         };
         if steered {
-            let text = steered_text(&queued.text, &queued.excerpts);
+            let text = steered_text(&queued.text, &queued.excerpts, &queued.pictures);
             log(
                 &self.stream,
                 &Steered { turn, text },
                 queued.request.as_deref(),
             );
+            if !queued.pictures.is_empty() {
+                let shown = PicturesSent {
+                    turn,
+                    pictures: queued.pictures.clone(),
+                };
+                log(&self.stream, &shown, queued.request.as_deref());
+            }
             Prompted::Steered
         } else {
             self.wait(queued);

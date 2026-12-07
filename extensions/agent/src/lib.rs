@@ -9,6 +9,8 @@ mod account;
 mod agents;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod answers;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod attaching;
 #[cfg(feature = "folds")]
 mod bar;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
@@ -44,6 +46,12 @@ mod opened;
     all(feature = "reactor", target_arch = "wasm32")
 ))]
 mod paths;
+#[cfg(any(
+    test,
+    feature = "folds",
+    all(feature = "reactor", target_arch = "wasm32")
+))]
+mod pictures;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod places;
 #[cfg(feature = "folds")]

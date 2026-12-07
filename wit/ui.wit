@@ -1881,6 +1881,8 @@ interface selection-action {
     about: option<string>,
     /// What the panel shows, named the same in every panel showing it: the panel's kind and what its kind's `key` says it shows, such as `mozaic:file|/a.rs` for a file or `mozaic:sketch|/a.sketch.json` for a sketch; none when its kind has no key.
     key: option<string>,
+    /// A picture of the panel the window took, as a file's path, when the action's `captures` asked for one.
+    picture: option<string>,
   }
 
   record selection-action {
@@ -1906,6 +1908,8 @@ interface selection-action {
     copies: option<bool>,
     /// Offers it with nothing selected too, on anything you right-click, where `selection` names only the panel or workspace, `about`, and `title`.
     bare: option<bool>,
+    /// Has the window take a picture of the panel you right-clicked first and send its file's path as `selection`'s `picture`. Offered only on a panel, never on selected text.
+    captures: option<bool>,
   }
 }
 
@@ -1924,6 +1928,8 @@ interface input-mode {
     key: string,
     /// What its chip says, such as lines 3–9 of app.rs.
     label: string,
+    /// The hash of a picture in Mozaic's content store, drawn as a small thumbnail at the start of the chip, which opens it full size when clicked.
+    image: option<string>,
   }
 
   /// One row of an input mode's menu: what you pick, what it takes, and what it does.
@@ -1965,6 +1971,8 @@ interface input-mode {
     attach: option<request-name>,
     /// A request taking `key`, sent when you remove an attachment.
     detach: option<request-name>,
+    /// A request taking `path` and `name`, sent when you paste or drop a picture into the field: a file the window wrote or the one you dropped, scaled down to at most 2,576 pixels on its long side.
+    attach-picture: option<request-name>,
     /// A request taking `text`, what's typed in the field, and `cwd`, answering `list<menu-group>`: a menu over the field while what's typed starts with `/` and has no space yet, narrowed as you type. ⇥ or ↩ on a row puts its name and a space in the field, with its `hint` greyed after the cursor.
     menu: option<request-name>,
   }

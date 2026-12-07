@@ -3,10 +3,11 @@ use std::time::{Duration, Instant};
 use crate::excerpt::excerpt_label;
 use crate::mozaic_agent::{
     AnswerAsk, AnswerQuestion, Ask, Attachment, ConfigChoice, ConfigOption, ConfigSelect,
-    ConfigSet, ConfigValue, ContentRef, Cost, Excerpt, PlanEntry, PlanStatus, Prompted, Provider,
-    ProviderState, ProviderStatus, Question, QuestionAnswer, QuestionOption, QuestionReply, Said,
-    SubagentPart, SubagentState, ToolPart, Usage, WhenShellMoves,
+    ConfigSet, ConfigValue, ContentRef, Cost, Excerpt, Picture, PlanEntry, PlanStatus, Prompted,
+    Provider, ProviderState, ProviderStatus, Question, QuestionAnswer, QuestionOption,
+    QuestionReply, Said, SubagentPart, SubagentState, ToolPart, Usage, WhenShellMoves,
 };
+use crate::pictures::phrases;
 use crate::questions;
 use mozaic_quote::Place;
 use mozaic_ui::{ChoiceOption, Does, Entry, Selection, Sent};
@@ -258,11 +259,15 @@ pub fn told(outcome: Prompted, folder: &str, name: &str) -> String {
     }
 }
 
-pub fn steered_text(text: &str, excerpts: &[Excerpt]) -> String {
-    if excerpts.is_empty() {
+pub fn steered_text(text: &str, excerpts: &[Excerpt], pictures: &[Picture]) -> String {
+    let shown: Vec<String> = excerpts
+        .iter()
+        .map(excerpt_label)
+        .chain(phrases(pictures))
+        .collect();
+    if shown.is_empty() {
         return text.to_owned();
     }
-    let shown: Vec<String> = excerpts.iter().map(excerpt_label).collect();
     format!("{text} · showed the agent: {}", shown.join(", "))
 }
 
@@ -1010,6 +1015,10 @@ pub fn steering(initialized: &Value) -> bool {
     initialized["_meta"]["steering"]["supported"].as_bool() == Some(true)
 }
 
+pub fn takes_pictures(initialized: &Value) -> bool {
+    initialized["agentCapabilities"]["promptCapabilities"]["image"].as_bool() == Some(true)
+}
+
 pub fn resumes(initialized: &Value) -> bool {
     !initialized["agentCapabilities"]["sessionCapabilities"]["resume"].is_null()
 }
@@ -1632,6 +1641,7 @@ mod tests {
             entry: None,
             about: None,
             key: None,
+            picture: None,
         };
         let text = ContentRef {
             hash: "abc".to_owned(),
@@ -1682,6 +1692,7 @@ mod tests {
             entry: Some("17".to_owned()),
             about: Some(about.to_owned()),
             key: None,
+            picture: None,
         }
     }
 
@@ -1731,6 +1742,7 @@ mod tests {
             entry: None,
             about: Some("mozaic:attention".to_owned()),
             key: None,
+            picture: None,
         };
         let Pointed::Clicked(source) = pointed_at(&inbox) else {
             panic!("a label is what was clicked");
@@ -2254,11 +2266,38 @@ mod tests {
             text: None,
             source: None,
         };
-        assert_eq!(steered_text("use pnpm", &[]), "use pnpm");
+        assert_eq!(steered_text("use pnpm", &[], &[]), "use pnpm");
         assert_eq!(
-            steered_text("Make this return a Result", &[excerpt]),
+            steered_text("Make this return a Result", &[excerpt], &[]),
             "Make this return a Result · showed the agent: lines 3–5 of app.rs"
         );
+    }
+
+    #[test]
+    fn a_steer_names_the_pictures_it_carried() {
+        let picture = Picture {
+            name: "Screenshot of Extensions".to_owned(),
+            mime: "image/png".to_owned(),
+            image: ContentRef {
+                hash: "h".to_owned(),
+                bytes: U64(1),
+            },
+        };
+        assert_eq!(
+            steered_text("what broke?", &[], &[picture]),
+            "what broke? · showed the agent: a screenshot of Extensions"
+        );
+    }
+
+    #[test]
+    fn pictures_are_offered_only_when_the_adapter_takes_them() {
+        assert!(takes_pictures(
+            &json!({"agentCapabilities": {"promptCapabilities": {"image": true}}})
+        ));
+        assert!(!takes_pictures(
+            &json!({"agentCapabilities": {"promptCapabilities": {"image": false}}})
+        ));
+        assert!(!takes_pictures(&json!({"agentCapabilities": {}})));
     }
 
     #[test]

@@ -716,10 +716,37 @@ button.segment[aria-expanded="true"] {
 }
 
 .agent-input {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
+}
+
+.agent-input .drop-target {
+  position: absolute;
+  inset: -6px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1.5px dashed var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent-soft) 85%, var(--surface));
+  color: var(--fg);
+  font: 600 13px var(--font-ui);
+  pointer-events: none;
+}
+
+.agent-input .drop-target svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .agent-input textarea {
@@ -2775,6 +2802,32 @@ button.segment[aria-expanded="true"] {
   color: var(--muted);
   font: inherit;
   cursor: pointer;
+}
+
+.context-chip > .chip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.context-chip > .chip-open:disabled {
+  cursor: default;
+}
+
+.picture-chip {
+  padding-left: 3px;
+}
+
+.chip-thumb {
+  width: 30px;
+  height: 20px;
+  border-radius: 4px;
+  object-fit: cover;
+  object-position: top left;
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 .ask-card-top > .context-chip {

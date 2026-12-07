@@ -14,9 +14,11 @@ import {
   listed,
   unsentAtom,
 } from "./atoms.ts"
+import { attachAll, dropped, dropWords, hasFiles, type Offered, pasted, picturesIn } from "./attachPictures.ts"
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
 import { keepsFocus } from "./keys.ts"
+import { PictureChip } from "./PictureChip.tsx"
 import { Problem } from "./Problem.tsx"
 import { Focused } from "./panel.ts"
 import { onFirstLine, onLastLine, recalled, unsentAfterSending } from "./prompts.ts"
@@ -42,6 +44,7 @@ type Props = {
 
 export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }: Props) {
   const field = useRef<HTMLTextAreaElement>(null)
+  const row = useRef<HTMLDivElement>(null)
   const sending = useRef(false)
   const [unsent, setUnsent] = useAtom(unsentAtom(stream))
   const [at, setAt] = useState<number>()
@@ -50,6 +53,7 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
   const [active, setActive] = useState(0)
   const [closedAt, setClosedAt] = useState<string>()
   const [last, setLast] = useState<Chosen>()
+  const [dropping, setDropping] = useState(false)
   const focused = useContext(Focused)
   const cwd = useAtomValue(aboutAtom).get(stream)?.cwd ?? undefined
   const history = mode.history === null ? NOTHING_SENT : historyAtom(`${pkg}/${mode.history}`, stream)
@@ -129,13 +133,63 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
     if (mode.detach !== null) requested(answering, `${pkg}/${mode.detach}`, toJson({ key })).then(setProblem)
   }
 
+  const attachPictures = (offered: readonly Offered[]) => {
+    const request = mode.attachPicture
+    if (request === null) return
+    attachAll(offered, (path, name) => requested(answering, `${pkg}/${request}`, toJson({ path, name }))).then(
+      setProblem,
+    )
+  }
+
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pictures = picturesIn(event.clipboardData.files)
+    if (pictures.length > 0 && mode.attachPicture !== null && event.clipboardData.getData("text/plain") === "") {
+      event.preventDefault()
+      attachPictures(pictures.map(pasted))
+      return
+    }
     const selection = pastedSelection(copied, event.clipboardData.getData("text/plain"))
     if (!selection || mode.attach === null) return
     event.preventDefault()
     const payload = toJson({ selection: encodeSelection(selection) })
     requested(answering, `${pkg}/${mode.attach}`, payload).then(setProblem)
   }
+
+  const takesDrop = (event: globalThis.DragEvent) => mode.attachPicture !== null && hasFiles(event.dataTransfer?.types)
+
+  const onDragOver = useEffectEvent((event: globalThis.DragEvent) => {
+    if (!takesDrop(event)) return
+    event.preventDefault()
+    setDropping(true)
+  })
+
+  const onDragLeave = useEffectEvent((event: globalThis.DragEvent) => {
+    if (!row.current?.contains(event.relatedTarget as Node | null)) setDropping(false)
+  })
+
+  const onDrop = useEffectEvent((event: globalThis.DragEvent) => {
+    if (!takesDrop(event)) return
+    event.preventDefault()
+    setDropping(false)
+    const pictures = picturesIn(event.dataTransfer?.files ?? [])
+    if (pictures.length === 0) setProblem("Drop a PNG, JPEG, or GIF picture")
+    else attachPictures(pictures.map(dropped))
+  })
+
+  useEffect(() => {
+    const held = row.current
+    if (!held) return
+    const listeners = [
+      ["dragenter", onDragOver],
+      ["dragover", onDragOver],
+      ["dragleave", onDragLeave],
+      ["drop", onDrop],
+    ] as const
+    for (const [name, listener] of listeners) held.addEventListener(name, listener)
+    return () => {
+      for (const [name, listener] of listeners) held.removeEventListener(name, listener)
+    }
+  }, [])
 
   const pick = (at: number) => {
     const entry = entryAt(menu, at)
@@ -178,21 +232,39 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
   }
 
   return (
-    <div className="agent-input">
+    <div className="agent-input" data-dropping={dropping || undefined} ref={row}>
+      {dropping && (
+        <span className="drop-target" role="status">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5.5v5M5.5 8h5" />
+          </svg>
+          {dropWords(mode.title)}
+        </span>
+      )}
       {menuOpen && (
         <SkillMenu groups={menu} active={active} label={`${mode.title} skills`} onPick={({ at }) => pick(at)} />
       )}
       <span className="at">
         {mode.prefix} {mode.title}
       </span>
-      {context.map((attachment) => (
-        <span key={attachment.key} className="context-chip">
-          {attachment.label}
-          <button type="button" aria-label={`Remove ${attachment.label}`} onClick={() => detach(attachment)}>
-            ×
-          </button>
-        </span>
-      ))}
+      {context.map((attachment) =>
+        attachment.image === null ? (
+          <span key={attachment.key} className="context-chip">
+            {attachment.label}
+            <button type="button" aria-label={`Remove ${attachment.label}`} onClick={() => detach(attachment)}>
+              ×
+            </button>
+          </span>
+        ) : (
+          <PictureChip
+            key={attachment.key}
+            connection={connection}
+            label={attachment.label}
+            image={attachment.image}
+            onRemove={() => detach(attachment)}
+          />
+        ),
+      )}
       <span className="field-text">
         <textarea
           ref={field}

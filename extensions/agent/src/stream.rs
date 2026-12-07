@@ -11,12 +11,13 @@ use crate::excerpt::excerpt_label;
 use crate::marks::{Failure, Mark, Restarts};
 use crate::names;
 use crate::opened::Notes;
+use crate::pictures;
 use crate::questions;
 use crate::restart;
 use crate::runs::{Counts, Kept, Run};
 use mozaic_ui::{
     Action, Banner, Block, Diff, Does, Entry, Fact, Facts, FoldedRun, FoldedText, Form, FormField,
-    FormInput, Opening, Pages, PickOption, Picks, Prose, Sent, Step, StepButton, StepText,
+    FormInput, Image, Opening, Pages, PickOption, Picks, Prose, Sent, Step, StepButton, StepText,
     StepTuning, Steps, StreamDivider, StreamEntry, StreamItem, Streaming, Tone,
 };
 use mozaic_wit_json::U64;
@@ -153,11 +154,33 @@ fn about(turn: &Turn) -> Vec<String> {
     if let Some(attachment) = &turn.attachment {
         about.push(format!("told the agent: {}", attachment_note(attachment)));
     }
-    if !turn.excerpts.is_empty() {
-        let shown: Vec<String> = turn.excerpts.iter().map(excerpt_label).collect();
+    let shown: Vec<String> = turn
+        .excerpts
+        .iter()
+        .map(excerpt_label)
+        .chain(pictures::phrases(&turn.pictures))
+        .collect();
+    if !shown.is_empty() {
         about.push(format!("showed the agent: {}", shown.join(", ")));
     }
     about
+}
+
+fn picture_blocks(turn: &Turn) -> Vec<Block> {
+    turn.pictures
+        .iter()
+        .map(|picture| {
+            Block::Image(Image {
+                alt: picture.name.clone(),
+                caption: None,
+                width: Some(pictures::THUMBNAIL_WIDTH),
+                content: Some(picture.image.hash.clone()),
+                format: pictures::format_of(&picture.mime),
+                path: None,
+                load: None,
+            })
+        })
+        .collect()
 }
 
 fn most_common(names: impl Iterator<Item = String>) -> Option<String> {
@@ -720,36 +743,38 @@ fn body(turn: &Turn, kept: &Kept, changed: &Changed, notes: &Notes) -> Vec<Block
         .iter()
         .map(|subagent| (subagent.session_id.as_str(), subagent))
         .collect();
-    let mut blocks: Vec<Block> = sections(&turn.parts, &kept.runs)
-        .into_iter()
-        .flat_map(|section| match section {
-            Section::Text(text) => vec![Block::Prose(prose(turn, text, language.as_ref()))],
-            Section::Steered(text) => vec![Block::Text {
-                value: format!("{SIGN} {text}"),
-            }],
-            Section::Run(index, found) => {
-                let tools = found.tools(turn);
-                let holds = |id: &str| tools.iter().any(|tool| tool.id == id);
-                std::iter::once(tool_run(turn, index, found, notes))
-                    .chain(cards(turn, changed, holds))
-                    .chain(notes.anchored(holds))
-                    .collect()
-            }
-            Section::Subagent(id) => subagents
-                .get(id)
-                .map(|subagent| {
-                    run(
-                        vec![subagent_step(turn, subagent, asking(turn, id))],
-                        &turn.cwd,
-                        "subagent",
-                        "subagents",
-                        None,
-                    )
-                })
-                .into_iter()
-                .collect(),
-        })
-        .collect();
+    let mut blocks = picture_blocks(turn);
+    blocks.extend(
+        sections(&turn.parts, &kept.runs)
+            .into_iter()
+            .flat_map(|section| match section {
+                Section::Text(text) => vec![Block::Prose(prose(turn, text, language.as_ref()))],
+                Section::Steered(text) => vec![Block::Text {
+                    value: format!("{SIGN} {text}"),
+                }],
+                Section::Run(index, found) => {
+                    let tools = found.tools(turn);
+                    let holds = |id: &str| tools.iter().any(|tool| tool.id == id);
+                    std::iter::once(tool_run(turn, index, found, notes))
+                        .chain(cards(turn, changed, holds))
+                        .chain(notes.anchored(holds))
+                        .collect()
+                }
+                Section::Subagent(id) => subagents
+                    .get(id)
+                    .map(|subagent| {
+                        run(
+                            vec![subagent_step(turn, subagent, asking(turn, id))],
+                            &turn.cwd,
+                            "subagent",
+                            "subagents",
+                            None,
+                        )
+                    })
+                    .into_iter()
+                    .collect(),
+            }),
+    );
     if running {
         let streaming = Streaming {
             update: TEXT_STREAMED.to_owned(),
@@ -1044,6 +1069,7 @@ mod tests {
             context_note: None,
             attachment: None,
             excerpts: Vec::new(),
+            pictures: Vec::new(),
             sent_by: None,
             parts: Vec::new(),
             tools: Vec::new(),

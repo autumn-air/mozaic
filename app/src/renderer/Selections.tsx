@@ -15,10 +15,12 @@ import {
   selectionActionsAtom,
 } from "./atoms.ts"
 import { useAway } from "./away.ts"
+import { discardPicture } from "./bridge.ts"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
+import { filled, takePicture } from "./panelPicture.ts"
 import { answered, failure, requested } from "./requests.ts"
 import { revealChoice } from "./revealInFiles.ts"
 import { Segment } from "./Segment.tsx"
@@ -44,12 +46,19 @@ const decodeItem = Schema.decodeUnknownOption(Item)
 
 type Point = Picked["at"]
 
-const sentTo = (connection: Connection, { pkg, value }: OfferedAction, selection: Selection, text: string) =>
-  answered(
-    { connection, stream: selection.panel },
-    `${pkg}/${value.request}`,
-    toJson({ selection: encodeSelection(selection), text }),
-  )
+const sentTo = async (connection: Connection, offered: OfferedAction, selection: Selection, text: string) => {
+  const { pkg, value } = offered
+  const picture = value.captures === true ? await takePicture(selection.panel) : null
+  try {
+    return await answered(
+      { connection, stream: selection.panel },
+      `${pkg}/${value.request}`,
+      toJson({ selection: encodeSelection({ ...selection, picture }), text }),
+    )
+  } finally {
+    if (picture !== null) discardPicture(picture)
+  }
+}
 
 const useSend = (connection: Connection) => {
   const subjects = useAtomValue(panelSubjectsAtom)
@@ -113,7 +122,7 @@ export const useSelectionMenu = (connection: Connection, { reveals = true } = {}
             label,
             group,
             icon,
-            description,
+            description: description === null ? description : filled(description, selection.title),
             target: target === null ? undefined : targetText(connection, selection.panel, `${each.pkg}/${target}`),
             run: () => run(each, selection, at),
           }
