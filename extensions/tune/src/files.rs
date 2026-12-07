@@ -29,18 +29,6 @@ fn read(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
-fn unchanged(path: &Path, text: &Option<String>, wanted: &str) -> Result<(), String> {
-    let now = text.as_deref().map(fingerprint).unwrap_or_default();
-    if now == wanted {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} has changed since this was proposed, so it's out of date",
-            path.display()
-        ))
-    }
-}
-
 fn within(before: &str, after: &str, budget: u32) -> Result<(), String> {
     let (was, now) = (before.chars().count() as u32, after.chars().count() as u32);
     if now > budget && now > was {
@@ -52,16 +40,19 @@ fn within(before: &str, after: &str, budget: u32) -> Result<(), String> {
     }
 }
 
-fn rule(home: &Path, path: &str, old: &str, new: &str, hash: &str) -> Result<Vec<Written>, String> {
+fn rule(home: &Path, path: &str, old: &str, new: &str) -> Result<Vec<Written>, String> {
     let wanted = rules_path(home);
     if Path::new(path) != wanted {
         return Err("this edit isn't to your rules".to_owned());
     }
     safe_path(home, &wanted)?;
     let text = read(&wanted)?;
-    unchanged(&wanted, &text, hash)?;
     let before = text.clone().unwrap_or_default();
-    let after = edited(&before, old, new)?;
+    if !new.trim().is_empty() && before.contains(new.trim()) {
+        return Err("that's already in the file".to_owned());
+    }
+    let after =
+        edited(&before, old, new).map_err(|error| format!("{error}, so it's out of date"))?;
     if has_secret(new) {
         return Err("the new text is shaped like a credential".to_owned());
     }
@@ -73,7 +64,7 @@ fn rule(home: &Path, path: &str, old: &str, new: &str, hash: &str) -> Result<Vec
     }])
 }
 
-fn memory(home: &Path, title: &str, note: &MemoryNote, hash: &str) -> Result<Vec<Written>, String> {
+fn memory(home: &Path, title: &str, note: &MemoryNote) -> Result<Vec<Written>, String> {
     plain_name(&note.file)?;
     if has_secret(&note.body) || has_secret(&note.description) {
         return Err("the note is shaped like a credential".to_owned());
@@ -87,7 +78,6 @@ fn memory(home: &Path, title: &str, note: &MemoryNote, hash: &str) -> Result<Vec
         return Err(format!("{} already exists", note.file));
     }
     let text = read(&index)?;
-    unchanged(&index, &text, hash)?;
     let before = text.clone().unwrap_or_default();
     let after = indexed(&before, &index_line(title, note));
     within(&before, &after, INDEX_BUDGET)?;
@@ -107,14 +97,8 @@ fn memory(home: &Path, title: &str, note: &MemoryNote, hash: &str) -> Result<Vec
 
 pub fn plan(home: &Path, proposal: &Proposal) -> Result<Vec<Written>, String> {
     match &proposal.change {
-        Change::Edit(edit) => rule(
-            home,
-            &edit.path,
-            &edit.old,
-            &edit.new,
-            &proposal.target_hash,
-        ),
-        Change::Memory(note) => memory(home, &proposal.title, note, &proposal.target_hash),
+        Change::Edit(edit) => rule(home, &edit.path, &edit.old, &edit.new),
+        Change::Memory(note) => memory(home, &proposal.title, note),
         Change::Setting(_) => Err("a setting isn't a file".to_owned()),
     }
 }
@@ -221,16 +205,38 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_changed_since_it_was_proposed_makes_the_tune_up_stale() {
+    fn a_rule_still_applies_after_an_unrelated_change_to_the_file() {
         let home = with_rules("changed\n");
         let proposal = proposal(
             rules_edit(home.path(), "", "- two"),
             &fingerprint("original\n"),
         );
+        write_all(&plan(home.path(), &proposal).unwrap()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(rules_path(home.path())).unwrap(),
+            "changed\n- two\n"
+        );
+    }
+
+    #[test]
+    fn a_rule_whose_text_to_replace_is_gone_is_out_of_date() {
+        let home = with_rules("changed\n");
+        let proposal = proposal(rules_edit(home.path(), "- one", "- uno"), "");
         assert!(
             plan(home.path(), &proposal)
                 .unwrap_err()
                 .contains("out of date")
+        );
+    }
+
+    #[test]
+    fn a_rule_already_in_the_file_is_not_added_twice() {
+        let home = with_rules("# Rules\n- two\n");
+        let proposal = proposal(rules_edit(home.path(), "", "- two"), "");
+        assert!(
+            plan(home.path(), &proposal)
+                .unwrap_err()
+                .contains("already")
         );
     }
 
@@ -248,6 +254,29 @@ mod tests {
             std::fs::read_to_string(rules_path(home.path())).unwrap(),
             "a\nsomething you added\n"
         );
+    }
+
+    #[test]
+    fn two_memories_from_one_review_both_apply() {
+        let home = tempfile::tempdir().unwrap();
+        let project = "/work/jis";
+        let dir = memory_dir(home.path(), project);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("MEMORY.md"), "- [A](a.md) — first\n").unwrap();
+        let hash = fingerprint("- [A](a.md) — first\n");
+        let note = |file: &str| MemoryNote {
+            project: project.to_owned(),
+            file: file.to_owned(),
+            description: format!("About {file}"),
+            body: "Remember it.".to_owned(),
+        };
+        let first = proposal(Change::Memory(note("one")), &hash);
+        let second = proposal(Change::Memory(note("two")), &hash);
+        write_all(&plan(home.path(), &first).unwrap()).unwrap();
+        write_all(&plan(home.path(), &second).unwrap()).unwrap();
+        let index = std::fs::read_to_string(dir.join("MEMORY.md")).unwrap();
+        assert!(index.contains("(one.md)") && index.contains("(two.md)"));
+        assert!(dir.join("two.md").exists());
     }
 
     #[test]

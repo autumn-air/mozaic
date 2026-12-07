@@ -527,6 +527,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **A web page takes clicks again** (D428). Links, buttons, and fields in a web panel respond to the mouse again. Tests: a real click on a link inside a page (e2e).
 - ✅ 2026-12-07, slice 8: **Long content wraps, cuts with a hover title, or scrolls in its own block** (D429). A sketch or page with long words, paths, badges, or code no longer runs past its panel: sentences wrap, single-line labels end in an ellipsis and show the whole text on hover, and code, diffs, and tables scroll inside their own block. Tests: an e2e that draws a long-content sketch at 320 points and measures every box.
 - ✅ 2026-12-07, slice 8: **A tool's saved output is swept like a command's** (D435). Tool calls nobody has opened for 30 days are cleared from storage, which stops the content store growing about 300 MB a day. Tests: every kind agent keeps for tools is declared swept (unit).
+- ✅ 2026-12-07, slice 8: **Accepting one tune-up no longer makes the next out of date** (D436). Several memories or rules from one review can all be accepted. Tests: a rule after an unrelated change, a rule whose text is gone, a rule already there, two memories from one review (unit).
 
 ## Done when
 
