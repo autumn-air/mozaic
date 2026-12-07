@@ -1,0 +1,562 @@
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use futures::StreamExt;
+use futures::future::{Either, select};
+use mozaic_agent::{
+    AnswerChanged, CarryOnSent, PermissionAnswered, PermissionAsked, QuestionAnswered, Steered,
+    TextAdded, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnStarted,
+};
+use mozaic_reactor::{Command, Output, Process, Restarted};
+use mozaic_sketch::PicksSent;
+use mozaic_wit_json::{Answer, Event, U64};
+
+use crate::checks::{self, Leaf, can_undo, yours};
+use crate::cli;
+use crate::files::{self, Taken, Written};
+use crate::mozaic_tune::{
+    Accept, AcceptReply, Applied, Change, Deny, DenyReply, Digest, FileWritten, Held, Moment,
+    MomentNoted, Reactor, ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted,
+    SentForYou, SettingEdit, Settings, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpState,
+    TuneUpUndone, Undo, UndoReply,
+};
+use crate::noticing::{Noticer, Said};
+use crate::review::{self, Material};
+use crate::words::fingerprint;
+
+const STREAM: &str = crate::mozaic_tune::PACKAGE;
+const WITHIN: Duration = Duration::from_secs(1500);
+const REVIEW_TIMEOUT_MS: u32 = 1_200_000;
+const FILE_KIND: &str = "tune-file";
+const PROMPT_KIND: &str = "tune-prompt";
+const ANSWER_KIND: &str = "tune-answer";
+const REMEMBERED_FOLDERS: usize = 5;
+const FAILED: &str = "failed";
+
+#[derive(Default)]
+pub struct Tuner {
+    noticer: Noticer,
+    reviewing: Rc<Cell<bool>>,
+}
+
+impl Restarted for Tuner {}
+
+fn enabled() -> bool {
+    mozaic_reactor::settings_or(Settings::defaults).enabled
+}
+
+fn note(moments: impl IntoIterator<Item = Moment>, caused_by: &str) -> Result<(), String> {
+    for moment in moments {
+        mozaic_reactor::emit(STREAM, &MomentNoted { moment }, Some(caused_by))?;
+    }
+    Ok(())
+}
+
+fn home() -> Result<PathBuf, String> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| "HOME isn't set".to_owned())
+}
+
+fn data_folder() -> Result<PathBuf, String> {
+    std::env::var_os("MOZAIC_EXTENSION_DATA")
+        .map(PathBuf::from)
+        .ok_or_else(|| "the daemon gave this extension no data folder".to_owned())
+}
+
+fn reply_later<R>(id: &str, result: Result<String, String>)
+where
+    R: mozaic_wit_json::Request,
+    R::Reply: From<Result<String, String>>,
+{
+    if let Err(reason) = mozaic_reactor::reply::<R>(id, &R::Reply::from(result)) {
+        eprintln!("couldn't answer {id}: {reason}");
+    }
+}
+
+fn now(ts: u64) -> U64 {
+    U64(ts)
+}
+
+macro_rules! said {
+    ($event:expr, $turn:expr) => {
+        Said {
+            terminal: &$event.stream,
+            ts: $event.ts,
+            turn: $turn,
+        }
+    };
+}
+
+impl Reactor for Tuner {
+    fn turn_started(&mut self, event: Event<TurnStarted>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let started = &event.payload;
+        let sources: Vec<Option<String>> = started
+            .excerpts
+            .iter()
+            .map(|each| each.source.clone())
+            .collect();
+        let moments = self.noticer.turn_started(
+            &said!(event, started.turn),
+            &started.prompt,
+            &started.cwd,
+            &sources,
+        );
+        note(moments, &event.id)
+    }
+
+    fn text_added(&mut self, event: Event<TextAdded>) -> Result<(), String> {
+        self.noticer.text_added(&event.stream, &event.payload.text);
+        Ok(())
+    }
+
+    fn steered(&mut self, event: Event<Steered>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let moment = self
+            .noticer
+            .steered(&said!(event, event.payload.turn), &event.payload.text);
+        note([moment], &event.id)
+    }
+
+    fn turn_interrupted(&mut self, event: Event<TurnInterrupted>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let moment = self
+            .noticer
+            .interrupted(&said!(event, event.payload.turn), &event.payload.reason);
+        note([moment], &event.id)
+    }
+
+    fn turn_finished(&mut self, event: Event<TurnFinished>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let moment = self
+            .noticer
+            .turn_finished(&said!(event, event.payload.turn));
+        note(moment, &event.id)
+    }
+
+    fn permission_asked(&mut self, event: Event<PermissionAsked>) -> Result<(), String> {
+        let ask = &event.payload.ask;
+        let options = ask
+            .options
+            .iter()
+            .map(|option| (option.id.clone(), option.kind.clone()))
+            .collect();
+        self.noticer
+            .permission_asked(&event.stream, &ask.ask, &ask.title, options);
+        Ok(())
+    }
+
+    fn permission_answered(&mut self, event: Event<PermissionAnswered>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let moment = self.noticer.permission_answered(
+            &said!(event, event.payload.turn),
+            &event.payload.ask,
+            event.payload.chosen.as_deref(),
+        );
+        note(moment, &event.id)
+    }
+
+    fn question_answered(&mut self, event: Event<QuestionAnswered>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let moment = self
+            .noticer
+            .question_answered(&said!(event, event.payload.turn), &event.payload.answer);
+        note(moment, &event.id)
+    }
+
+    fn answer_changed(&mut self, event: Event<AnswerChanged>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let moment = self
+            .noticer
+            .answer_changed(&said!(event, event.payload.turn), &event.payload.answer);
+        note([moment], &event.id)
+    }
+
+    fn tool_called(&mut self, event: Event<ToolCalled>) -> Result<(), String> {
+        self.noticer
+            .tool_called(&event.stream, &event.payload.tool.title);
+        Ok(())
+    }
+
+    fn tool_updated(&mut self, event: Event<ToolUpdated>) -> Result<(), String> {
+        if !enabled() || event.payload.status.as_deref() != Some(FAILED) {
+            return Ok(());
+        }
+        let moment = self.noticer.tool_failed(
+            &said!(event, event.payload.turn),
+            event.payload.title.as_deref(),
+        );
+        note(moment, &event.id)
+    }
+
+    fn carry_on_sent(&mut self, event: Event<CarryOnSent>) -> Result<(), String> {
+        self.noticer.carry_on(&event.stream);
+        Ok(())
+    }
+
+    fn picks_sent(&mut self, event: Event<PicksSent>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let sent = SentForYou {
+            terminal: event.payload.sent.terminal,
+            at: now(event.ts),
+        };
+        mozaic_reactor::emit(STREAM, &sent, Some(&event.id))
+    }
+
+    fn review_now(&mut self, event: Event<ReviewNow>) -> Result<Answer<ReviewNowReply>, String> {
+        if self.reviewing.get() {
+            let value = "A review is already running".to_owned();
+            return Ok(Answer::Now(ReviewNowReply::Err { value }));
+        }
+        self.reviewing.set(true);
+        mozaic_reactor::spawn(reviewed(event.id, Rc::clone(&self.reviewing)));
+        Ok(Answer::Later(WITHIN))
+    }
+
+    fn accept(&mut self, event: Event<Accept>) -> Result<Answer<AcceptReply>, String> {
+        mozaic_reactor::spawn(accepted(event.id, event.payload.id, event.ts));
+        Ok(Answer::Later(WITHIN))
+    }
+
+    fn deny(&mut self, event: Event<Deny>) -> Result<Answer<DenyReply>, String> {
+        let Event { id, payload, .. } = event;
+        let found = held(&payload.id).and_then(|held| match held.state {
+            TuneUpState::Open => Ok(()),
+            _ => Err("That tune-up was already decided".to_owned()),
+        });
+        let reason = Some(payload.reason.trim().to_owned()).filter(|reason| !reason.is_empty());
+        let denied = found.map(|()| TuneUpDenied {
+            id: payload.id,
+            reason,
+        });
+        mozaic_reactor::record(STREAM, &id, denied, ())
+    }
+
+    fn undo(&mut self, event: Event<Undo>) -> Result<Answer<UndoReply>, String> {
+        mozaic_reactor::spawn(undone(event.id, event.payload.id, event.ts));
+        Ok(Answer::Later(WITHIN))
+    }
+}
+
+fn held(id: &str) -> Result<Held, String> {
+    mozaic_reactor::query(STREAM, &TuneUp { id: id.to_owned() })?
+        .ok_or_else(|| format!("There's no tune-up {id}"))
+}
+
+async fn cli_output(args: &[&str]) -> Result<Output, String> {
+    let command = cli::command(args)?;
+    Ok(Process::run(&command).await)
+}
+
+async fn setting_value(extension: &str, key: &[String]) -> Result<String, String> {
+    let key = key.join(".");
+    let output = cli_output(&["setting", extension, &key]).await?;
+    if output.succeeded() {
+        Ok(output.text().trim().to_owned())
+    } else {
+        Err(format!(
+            "couldn't read {extension} {key}: {}",
+            output.tail(1)
+        ))
+    }
+}
+
+async fn all_settings() -> Vec<Leaf> {
+    match cli_output(&["setting"]).await {
+        Ok(output) if output.succeeded() => cli::leaves(&output.text()),
+        _ => Vec::new(),
+    }
+}
+
+async fn reviewed(id: String, reviewing: Rc<Cell<bool>>) {
+    let result = review_run().await;
+    reviewing.set(false);
+    reply_later::<ReviewNow>(&id, result);
+}
+
+fn read_text(path: &Path) -> Option<String> {
+    std::fs::read_to_string(path).ok()
+}
+
+async fn material(reading: &crate::mozaic_tune::Reading, home: &Path) -> Material {
+    let mut folders: Vec<String> = Vec::new();
+    for kept in reading.moments.iter().rev() {
+        if let Some(folder) = &kept.moment.folder
+            && !folders.contains(folder)
+            && folders.len() < REMEMBERED_FOLDERS
+        {
+            folders.push(folder.clone());
+        }
+    }
+    Material {
+        rules: read_text(&checks::rules_path(home)),
+        memories: folders
+            .into_iter()
+            .map(|folder| {
+                let index = read_text(&checks::memory_dir(home, &folder).join("MEMORY.md"));
+                (folder, index)
+            })
+            .collect(),
+        settings: all_settings().await,
+    }
+}
+
+async fn run_claude(command: &Command) -> Result<Output, String> {
+    let process = Process::start(command);
+    let finished = Box::pin(async move {
+        let lines: Vec<String> = process.lines().collect().await;
+        let code = process.exited().await;
+        Output { code, lines }
+    });
+    match select(finished, Box::pin(mozaic_reactor::sleep(REVIEW_TIMEOUT_MS))).await {
+        Either::Left((output, _)) => Ok(output),
+        Either::Right(_) => {
+            process.kill();
+            Err("Claude took more than 20 minutes".to_owned())
+        }
+    }
+}
+
+async fn review_run() -> Result<String, String> {
+    let settings = mozaic_reactor::settings_or(Settings::defaults);
+    if !settings.enabled {
+        return Err("Tune-ups is switched off in Settings".to_owned());
+    }
+    let reading = mozaic_reactor::query(STREAM, &Digest {})?;
+    if !reading.moments.iter().any(|kept| yours(kept.moment.kind)) {
+        return Err("Nothing noted yet: work with Claude for a while, then review".to_owned());
+    }
+    let review = reading.next_review;
+    let started = ReviewStarted {
+        review,
+        model: settings.model.clone(),
+        read: reading.moments.len() as u32,
+    };
+    mozaic_reactor::emit(STREAM, &started, None)?;
+    match run_review(&reading, &settings).await {
+        Ok(finished) => {
+            let found = finished.proposals.len();
+            let said = finished.note.clone();
+            mozaic_reactor::emit(STREAM, &finished, None)?;
+            Ok(match found {
+                0 => format!("Nothing to change. {said}").trim().to_owned(),
+                1 => "Found 1 tune-up".to_owned(),
+                found => format!("Found {found} tune-ups"),
+            })
+        }
+        Err(reason) => {
+            mozaic_reactor::emit(
+                STREAM,
+                &ReviewFailed {
+                    review,
+                    reason: reason.clone(),
+                },
+                None,
+            )?;
+            Err(reason)
+        }
+    }
+}
+
+async fn run_review(
+    reading: &crate::mozaic_tune::Reading,
+    settings: &Settings,
+) -> Result<ReviewFinished, String> {
+    let home = home()?;
+    let folder = data_folder()?.join("review");
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| format!("couldn't make {}: {error}", folder.display()))?;
+    let material = material(reading, &home).await;
+    let prompt = review::prompt(reading, &material);
+    let prompt_file = folder.join("prompt.txt");
+    std::fs::write(&prompt_file, &prompt)
+        .map_err(|error| format!("couldn't write the prompt: {error}"))?;
+    let arguments = review::arguments(
+        &prompt_file.display().to_string(),
+        &settings.model,
+        &settings.effort,
+    );
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let command = Command::new("/bin/sh", &arguments, &folder.display().to_string());
+    let output = run_claude(&command).await?;
+    let text = output.text();
+    let answer_ref = mozaic_reactor::content::put(ANSWER_KIND, text.as_bytes())?;
+    if !output.succeeded() {
+        return Err(format!(
+            "Claude didn't finish the review (exit {}): {}",
+            output
+                .code
+                .map_or("none".to_owned(), |code| code.to_string()),
+            output.tail(2)
+        ));
+    }
+    let answer = review::parse(&text)?;
+    let prompt_ref = mozaic_reactor::content::put(PROMPT_KIND, prompt.as_bytes())?;
+    let review = reading.next_review;
+    let context = checks::Context {
+        home: &home,
+        moments: &reading.moments,
+        known: &reading.known,
+        settings: &material.settings,
+    };
+    let (proposals, dropped) = checks::checked(&answer, review, &context);
+    Ok(ReviewFinished {
+        review,
+        read: reading.moments.len() as u32,
+        proposals,
+        note: answer.note,
+        dropped,
+        prompt: prompt_ref,
+        answer: answer_ref,
+    })
+}
+
+fn kept(written: &Written) -> Result<FileWritten, String> {
+    let before = written
+        .before
+        .as_ref()
+        .map(|text| mozaic_reactor::content::put(FILE_KIND, text.as_bytes()))
+        .transpose()?;
+    Ok(FileWritten {
+        path: written.path.display().to_string(),
+        before,
+        after: mozaic_reactor::content::put(FILE_KIND, written.after.as_bytes())?,
+        after_hash: fingerprint(&written.after),
+    })
+}
+
+async fn accepted(request: String, id: String, ts: u64) {
+    reply_later::<Accept>(&request, accept_run(&request, &id, ts).await);
+}
+
+async fn accept_run(request: &str, id: &str, ts: u64) -> Result<String, String> {
+    let held = held(id)?;
+    if !matches!(held.state, TuneUpState::Open) {
+        return Err("That tune-up was already decided".to_owned());
+    }
+    let proposal = &held.proposal;
+    let applied = match &proposal.change {
+        Change::Setting(setting) => apply_setting(setting, ts).await?,
+        _ => {
+            let written = files::plan(&home()?, proposal)?;
+            files::write_all(&written)?;
+            let files = written.iter().map(kept).collect::<Result<Vec<_>, _>>()?;
+            Applied {
+                at: now(ts),
+                files,
+                setting: None,
+            }
+        }
+    };
+    let said = match (&proposal.change, applied.files.len()) {
+        (Change::Setting(_), _) => format!("Changed {}", proposal.scope),
+        (_, _) => format!("Wrote {}", proposal.scope),
+    };
+    mozaic_reactor::emit(
+        STREAM,
+        &TuneUpApplied {
+            id: id.to_owned(),
+            applied,
+        },
+        Some(request),
+    )?;
+    Ok(format!("{said}. Undo is on the card for 30 days."))
+}
+
+async fn apply_setting(setting: &SettingEdit, ts: u64) -> Result<Applied, String> {
+    let current = setting_value(&setting.extension, &setting.key).await?;
+    if json_of(&current) != json_of(&setting.was) {
+        return Err(format!(
+            "{} is {current} now, not {} as when this was proposed, so it's out of date",
+            setting.key.join("."),
+            setting.was
+        ));
+    }
+    set_setting(&setting.extension, &setting.key, &setting.becomes).await?;
+    Ok(Applied {
+        at: now(ts),
+        files: Vec::new(),
+        setting: Some(setting.clone()),
+    })
+}
+
+fn json_of(text: &str) -> Option<serde_json::Value> {
+    serde_json::from_str(text.trim()).ok()
+}
+
+async fn set_setting(extension: &str, key: &[String], value: &str) -> Result<(), String> {
+    let joined = key.join(".");
+    let output = cli_output(&["setting", extension, &joined, value]).await?;
+    if output.succeeded() {
+        Ok(())
+    } else {
+        Err(format!(
+            "couldn't change {extension} {joined}: {}",
+            output.tail(1)
+        ))
+    }
+}
+
+async fn undone(request: String, id: String, ts: u64) {
+    reply_later::<Undo>(&request, undo_run(&request, &id, ts).await);
+}
+
+async fn undo_run(request: &str, id: &str, ts: u64) -> Result<String, String> {
+    let held = held(id)?;
+    let TuneUpState::Applied(applied) = &held.state else {
+        return Err("That tune-up isn't applied".to_owned());
+    };
+    if !can_undo(applied, ts) {
+        return Err("Undo lasts 30 days, and they're up".to_owned());
+    }
+    if let Some(setting) = &applied.setting {
+        let current = setting_value(&setting.extension, &setting.key).await?;
+        if json_of(&current) != json_of(&setting.becomes) {
+            return Err(format!(
+                "{} has changed since, so nothing was undone",
+                setting.key.join(".")
+            ));
+        }
+        set_setting(&setting.extension, &setting.key, &setting.was).await?;
+    } else {
+        let taken = applied
+            .files
+            .iter()
+            .map(|file| {
+                let before = file.before.as_ref().map(text_of).transpose()?;
+                Ok(Taken {
+                    path: PathBuf::from(&file.path),
+                    before,
+                    after_hash: file.after_hash.clone(),
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        files::undo_all(&taken)?;
+    }
+    mozaic_reactor::emit(STREAM, &TuneUpUndone { id: id.to_owned() }, Some(request))?;
+    Ok(format!("Put {} back", held.proposal.scope))
+}
+
+fn text_of(content: &mozaic_common::ContentRef) -> Result<String, String> {
+    let bytes = mozaic_reactor::content::read(content)?;
+    String::from_utf8(bytes).map_err(|_| "a file it kept isn't text".to_owned())
+}

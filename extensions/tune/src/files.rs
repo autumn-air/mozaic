@@ -1,0 +1,310 @@
+use std::path::{Path, PathBuf};
+
+use crate::checks::{
+    INDEX_BUDGET, RULES_BUDGET, edited, index_line, indexed, memory_dir, memory_text, plain_name,
+    rules_path, safe_path,
+};
+use crate::mozaic_tune::{Change, MemoryNote, Proposal};
+use crate::words::{fingerprint, has_secret};
+
+#[derive(Debug, PartialEq)]
+pub struct Written {
+    pub path: PathBuf,
+    pub before: Option<String>,
+    pub after: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Taken {
+    pub path: PathBuf,
+    pub before: Option<String>,
+    pub after_hash: String,
+}
+
+fn read(path: &Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("couldn't read {}: {error}", path.display())),
+    }
+}
+
+fn unchanged(path: &Path, text: &Option<String>, wanted: &str) -> Result<(), String> {
+    let now = text.as_deref().map(fingerprint).unwrap_or_default();
+    if now == wanted {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} has changed since this was proposed, so it's out of date",
+            path.display()
+        ))
+    }
+}
+
+fn within(before: &str, after: &str, budget: u32) -> Result<(), String> {
+    let (was, now) = (before.chars().count() as u32, after.chars().count() as u32);
+    if now > budget && now > was {
+        Err(format!(
+            "that would grow past its budget of {budget} characters"
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn rule(home: &Path, path: &str, old: &str, new: &str, hash: &str) -> Result<Vec<Written>, String> {
+    let wanted = rules_path(home);
+    if Path::new(path) != wanted {
+        return Err("this edit isn't to your rules".to_owned());
+    }
+    safe_path(home, &wanted)?;
+    let text = read(&wanted)?;
+    unchanged(&wanted, &text, hash)?;
+    let before = text.clone().unwrap_or_default();
+    let after = edited(&before, old, new)?;
+    if has_secret(new) {
+        return Err("the new text is shaped like a credential".to_owned());
+    }
+    within(&before, &after, RULES_BUDGET)?;
+    Ok(vec![Written {
+        path: wanted,
+        before: text,
+        after,
+    }])
+}
+
+fn memory(home: &Path, title: &str, note: &MemoryNote, hash: &str) -> Result<Vec<Written>, String> {
+    plain_name(&note.file)?;
+    if has_secret(&note.body) || has_secret(&note.description) {
+        return Err("the note is shaped like a credential".to_owned());
+    }
+    let dir = memory_dir(home, &note.project);
+    let file = dir.join(format!("{}.md", note.file));
+    let index = dir.join("MEMORY.md");
+    safe_path(home, &file)?;
+    safe_path(home, &index)?;
+    if file.exists() {
+        return Err(format!("{} already exists", note.file));
+    }
+    let text = read(&index)?;
+    unchanged(&index, &text, hash)?;
+    let before = text.clone().unwrap_or_default();
+    let after = indexed(&before, &index_line(title, note));
+    within(&before, &after, INDEX_BUDGET)?;
+    Ok(vec![
+        Written {
+            path: file,
+            before: None,
+            after: memory_text(note),
+        },
+        Written {
+            path: index,
+            before: text,
+            after,
+        },
+    ])
+}
+
+pub fn plan(home: &Path, proposal: &Proposal) -> Result<Vec<Written>, String> {
+    match &proposal.change {
+        Change::Edit(edit) => rule(
+            home,
+            &edit.path,
+            &edit.old,
+            &edit.new,
+            &proposal.target_hash,
+        ),
+        Change::Memory(note) => memory(home, &proposal.title, note, &proposal.target_hash),
+        Change::Setting(_) => Err("a setting isn't a file".to_owned()),
+    }
+}
+
+fn put(path: &Path, text: &str) -> Result<(), String> {
+    let parent = path.parent().ok_or("no folder to write in")?;
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("couldn't make {}: {error}", parent.display()))?;
+    let temporary = path.with_extension("tune-writing");
+    std::fs::write(&temporary, text)
+        .and_then(|()| std::fs::rename(&temporary, path))
+        .map_err(|error| format!("couldn't write {}: {error}", path.display()))
+}
+
+pub fn write_all(written: &[Written]) -> Result<(), String> {
+    written
+        .iter()
+        .try_for_each(|each| put(&each.path, &each.after))
+}
+
+pub fn undo_plan(taken: &[Taken]) -> Result<(), String> {
+    for each in taken {
+        let now = read(&each.path)?;
+        if now.as_deref().map(fingerprint).unwrap_or_default() != each.after_hash {
+            return Err(format!(
+                "{} has changed since it was written, so nothing was undone; take the change out by hand",
+                each.path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn undo_all(taken: &[Taken]) -> Result<(), String> {
+    undo_plan(taken)?;
+    for each in taken.iter().rev() {
+        match &each.before {
+            Some(before) => put(&each.path, before)?,
+            None => std::fs::remove_file(&each.path)
+                .map_err(|error| format!("couldn't remove {}: {error}", each.path.display()))?,
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mozaic_tune::{Edit, ProposalKind};
+
+    fn proposal(change: Change, hash: &str) -> Proposal {
+        Proposal {
+            id: "r1-1".to_owned(),
+            review: 1,
+            title: "Ask first".to_owned(),
+            why: "w".to_owned(),
+            kind: ProposalKind::Rule,
+            scope: "s".to_owned(),
+            quotes: Vec::new(),
+            days: 0,
+            change,
+            target_hash: hash.to_owned(),
+            size: None,
+            budget: None,
+        }
+    }
+
+    fn rules_edit(home: &Path, old: &str, new: &str) -> Change {
+        Change::Edit(Edit {
+            path: rules_path(home).display().to_string(),
+            old: old.to_owned(),
+            new: new.to_owned(),
+        })
+    }
+
+    fn with_rules(text: &str) -> tempfile::TempDir {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join(".claude")).unwrap();
+        std::fs::write(rules_path(home.path()), text).unwrap();
+        home
+    }
+
+    #[test]
+    fn accepting_a_rule_writes_it_and_undo_puts_the_file_back() {
+        let home = with_rules("# Rules\n- one\n");
+        let hash = fingerprint("# Rules\n- one\n");
+        let proposal = proposal(rules_edit(home.path(), "", "- two"), &hash);
+        let written = plan(home.path(), &proposal).unwrap();
+        write_all(&written).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(rules_path(home.path())).unwrap(),
+            "# Rules\n- one\n- two\n"
+        );
+        let taken = [Taken {
+            path: written[0].path.clone(),
+            before: written[0].before.clone(),
+            after_hash: fingerprint(&written[0].after),
+        }];
+        undo_all(&taken).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(rules_path(home.path())).unwrap(),
+            "# Rules\n- one\n"
+        );
+    }
+
+    #[test]
+    fn a_file_that_changed_since_it_was_proposed_makes_the_tune_up_stale() {
+        let home = with_rules("changed\n");
+        let proposal = proposal(
+            rules_edit(home.path(), "", "- two"),
+            &fingerprint("original\n"),
+        );
+        assert!(
+            plan(home.path(), &proposal)
+                .unwrap_err()
+                .contains("out of date")
+        );
+    }
+
+    #[test]
+    fn undo_refuses_when_the_file_holds_more_than_what_was_written() {
+        let home = with_rules("a\n");
+        let taken = [Taken {
+            path: rules_path(home.path()),
+            before: Some("old\n".to_owned()),
+            after_hash: fingerprint("a\n"),
+        }];
+        std::fs::write(rules_path(home.path()), "a\nsomething you added\n").unwrap();
+        assert!(undo_all(&taken).unwrap_err().contains("changed since"));
+        assert_eq!(
+            std::fs::read_to_string(rules_path(home.path())).unwrap(),
+            "a\nsomething you added\n"
+        );
+    }
+
+    #[test]
+    fn a_memory_writes_its_file_and_its_index_line_and_undo_removes_what_it_made() {
+        let home = tempfile::tempdir().unwrap();
+        let project = "/work/jis";
+        let dir = memory_dir(home.path(), project);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("MEMORY.md"), "- [A](a.md) — first\n").unwrap();
+        let note = MemoryNote {
+            project: project.to_owned(),
+            file: "ask-before-restart".to_owned(),
+            description: "Ask before restarting the stack".to_owned(),
+            body: "Ask first.".to_owned(),
+        };
+        let hash = fingerprint("- [A](a.md) — first\n");
+        let proposal = proposal(Change::Memory(note), &hash);
+        let written = plan(home.path(), &proposal).unwrap();
+        write_all(&written).unwrap();
+        let index = std::fs::read_to_string(dir.join("MEMORY.md")).unwrap();
+        assert!(
+            index.ends_with(
+                "- [Ask first](ask-before-restart.md) — Ask before restarting the stack\n"
+            )
+        );
+        let made = std::fs::read_to_string(dir.join("ask-before-restart.md")).unwrap();
+        assert!(
+            made.starts_with("---\nname: ask-before-restart\n") && made.ends_with("Ask first.\n")
+        );
+        let taken: Vec<Taken> = written
+            .iter()
+            .map(|each| Taken {
+                path: each.path.clone(),
+                before: each.before.clone(),
+                after_hash: fingerprint(&each.after),
+            })
+            .collect();
+        undo_all(&taken).unwrap();
+        assert!(!dir.join("ask-before-restart.md").exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("MEMORY.md")).unwrap(),
+            "- [A](a.md) — first\n"
+        );
+    }
+
+    #[test]
+    fn an_edit_to_any_other_file_is_refused_however_the_fact_was_written() {
+        let home = with_rules("x\n");
+        let change = Change::Edit(Edit {
+            path: home.path().join("elsewhere.md").display().to_string(),
+            old: String::new(),
+            new: "- two".to_owned(),
+        });
+        assert!(
+            plan(home.path(), &proposal(change, ""))
+                .unwrap_err()
+                .contains("isn't to your rules")
+        );
+    }
+}

@@ -1,0 +1,24 @@
+icon = "sparkle"
+color = "teal"
+
+not-tools = ["review-now", "accept", "deny", "undo", "app", "open", "digest", "tune-up", "last-review"]
+
+[settings]
+enabled = true
+model = "opus"
+effort = "high"
+
+[[section]]
+id = "tune-ups"
+title = "Tune-ups"
+icon = "sparkle"
+query = "app"
+opens = "sidebar"
+badge = "open"
+
+[[feature]]
+id = "tune-ups"
+date = "2026-12-07"
+title = "Tune-ups find what slows you down"
+how = "Open Tune-ups on the rail and press Review now: Claude reads what Mozaic noted, such as when you stopped it, and proposes a rule, a memory, or a setting, with your own words as the evidence."
+app = "tune-ups"
