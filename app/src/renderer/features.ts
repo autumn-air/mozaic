@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "paths-find-their-file",
+    id: "paths-find-their-file",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "A path in Claude's answer finds its file",
+    how: "Click a bare file name, a path from a subfolder, or a path in a worktree Claude worked in: it opens that copy. Several matches ask in a menu; Settings → Opening files can open the nearest or all. Nothing found says where it looked.",
+    settings: "open-files",
+  },
+  {
     key: "web-keeps-its-place",
     id: "web-keeps-its-place",
     date: "2026-12-07",

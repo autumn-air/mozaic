@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import {
+  allow,
   bareUpstream,
   extensionRow,
   extensionsSidebar,
@@ -29,13 +30,6 @@ const relabel = `sed -i '' 's/${SHIPPED_LABEL}/${CLAUDES_LABEL}/' mozaic.toml &&
 const reviewIn = (prompt: string) => /write the review to `([^`]+)`/.exec(prompt)?.[1] ?? ""
 
 const reviewAndOffer = (review: string) => `printf '${REVIEW}' > '${review}' && ${OFFER} '${review}'`
-
-const allow = async (page: Page) => {
-  const button = page.getByRole("button", { name: /^(Yes|Allow|Allow once)$/ }).first()
-  await button.waitFor({ timeout: 120_000 })
-  await focusedPanel(page, page.locator("[data-panel]").filter({ has: button }))
-  await button.click()
-}
 
 const newPanelEntry = async (page: Page, label: string) => {
   const field = await openPalette(page)

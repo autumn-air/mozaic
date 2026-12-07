@@ -17,10 +17,10 @@ use crate::mozaic_agent::{
     SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
     Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed,
     SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall,
-    ToolCalled, ToolLinesReply, ToolUpdated, Turn, TurnFinished, TurnInterrupted, TurnOpened,
-    TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged, UsageLimitsReply,
-    UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0,
-    v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished,
+    TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage,
+    UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0,
+    v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -28,12 +28,15 @@ use serde::{Deserialize, Serialize};
 use crate::cost::Costs;
 use crate::marks::{Mark, Restarts, Told};
 use crate::opened::Opened;
+use crate::paths::without_line;
 use crate::progress::{Pulse, Standing};
 use crate::running::{Ran, Shown};
 use crate::runs::{Counted, Kept};
 use crate::{bar, excerpt, questions, rail, stream};
 
 const REMEMBERED: usize = 50;
+const TOUCHED: usize = 200;
+const UNTOUCHING: [&str; 3] = ["execute", "fetch", "think"];
 const RESTARTED: &str = "its agent session started again before it finished";
 
 #[derive(Default, Serialize, Deserialize)]
@@ -958,6 +961,20 @@ impl Fold for Agent {
         self.turns.last().map(said)
     }
 
+    fn turn_files(&self, turn: u32) -> TurnFilesReply {
+        self.turns
+            .iter()
+            .rev()
+            .find(|found| found.turn == turn)
+            .map_or_else(
+                || Touched {
+                    paths: Vec::new(),
+                    inputs: Vec::new(),
+                },
+                touched,
+            )
+    }
+
     fn said_at(&self, seq: U64) -> SaidAtReply {
         self.turns
             .iter()
@@ -1028,6 +1045,33 @@ impl Fold for Agent {
         }
         asked
     }
+}
+
+fn touched(turn: &Turn) -> Touched {
+    let mut touched = Touched {
+        paths: Vec::new(),
+        inputs: Vec::new(),
+    };
+    for tool in &turn.tools {
+        let named: Vec<&String> = tool
+            .locations
+            .iter()
+            .chain(tool.changes.iter().map(|change| &change.path))
+            .collect();
+        if named.is_empty() && !UNTOUCHING.contains(&tool.kind.as_str()) {
+            touched.inputs.extend(tool.input.clone());
+        }
+        for path in named {
+            let path = without_line(path);
+            if path.starts_with('/') && !touched.paths.iter().any(|seen| seen == path) {
+                touched.paths.push(path.to_owned());
+            }
+        }
+        if touched.paths.len() + touched.inputs.len() >= TOUCHED {
+            break;
+        }
+    }
+    touched
 }
 
 fn said(turn: &Turn) -> Said {
@@ -2735,6 +2779,52 @@ mod tests {
             json!({"text": "why?", "cwd": "/repo", "attachment": null, "excerpts": [excerpt]}),
         );
         assert_eq!(prompt["excerpts"], json!([sourced]));
+    }
+
+    #[test]
+    fn a_turns_files_are_the_full_paths_its_tool_calls_touched_once_each() {
+        let mut folded = folded();
+        folded.start_turn(1);
+        folded.start_turn(2);
+        for (turn, id, location) in [
+            (1, "a", "/tmp/mozaic-wt-x/src/a.rs:12"),
+            (1, "b", "/tmp/mozaic-wt-x/src/a.rs"),
+            (1, "c", "src/relative.rs"),
+            (2, "d", "/repo/other.rs"),
+        ] {
+            folded.fold(
+                "tool-called",
+                json!({"turn": turn, "tool": {
+                    "id": id, "title": "Edit", "kind": "edit", "status": "pending",
+                    "locations": [location], "input": null, "explanation": null,
+                    "changes": [],
+                }}),
+            );
+        }
+        let files = |turn: u32| folded.ask("turn-files", json!({"turn": turn}))["paths"].clone();
+        assert_eq!(files(1), json!(["/tmp/mozaic-wt-x/src/a.rs"]));
+        assert_eq!(files(2), json!(["/repo/other.rs"]));
+        assert_eq!(files(9), json!([]));
+    }
+
+    #[test]
+    fn a_call_that_names_no_path_offers_its_input_unless_it_ran_a_command() {
+        let mut folded = folded();
+        folded.start_turn(1);
+        let input = json!({"hash": "h", "bytes": "4"});
+        for (id, kind) in [("a", "read"), ("b", "execute")] {
+            folded.fold(
+                "tool-called",
+                json!({"turn": 1, "tool": {
+                    "id": id, "title": "T", "kind": kind, "status": "pending",
+                    "locations": [], "input": input, "explanation": null,
+                    "changes": [],
+                }}),
+            );
+        }
+        let touched = folded.ask("turn-files", json!({"turn": 1}));
+        assert_eq!(touched["inputs"], json!([input]));
+        assert_eq!(touched["paths"], json!([]));
     }
 
     #[test]

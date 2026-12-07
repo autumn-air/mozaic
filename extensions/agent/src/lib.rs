@@ -14,14 +14,24 @@ mod container;
 #[cfg(feature = "folds")]
 mod cost;
 mod excerpt;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod finding;
 #[cfg(feature = "folds")]
 mod folds;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod limits;
+#[cfg(all(feature = "reactor", target_arch = "wasm32"))]
+mod looking;
 #[cfg(feature = "folds")]
 mod marks;
 #[cfg(feature = "folds")]
 mod opened;
+#[cfg(any(
+    test,
+    feature = "folds",
+    all(feature = "reactor", target_arch = "wasm32")
+))]
+mod paths;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod places;
 #[cfg(feature = "folds")]

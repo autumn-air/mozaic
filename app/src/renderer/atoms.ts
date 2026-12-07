@@ -598,7 +598,7 @@ export const lookAtom = Atom.make((get) => {
   return {
     codeColors: tuned?.codeColors ?? "quiet",
     diffView: tuned?.diffView ?? "unified",
-    openFiles: tuned?.openFiles ?? { markdownLinks: true, codePaths: true },
+    openFiles: tuned?.openFiles ?? { markdownLinks: true, codePaths: true, several: "menu" },
   } as const
 })
 

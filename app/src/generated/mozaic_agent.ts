@@ -276,6 +276,12 @@ export const CarryOn = Schema.Struct({
 })
 export type CarryOn = typeof CarryOn.Type
 
+export const Touched = Schema.Struct({
+  paths: Schema.Array(WitString),
+  inputs: Schema.Array(ContentRef),
+})
+export type Touched = typeof Touched.Type
+
 export const Turn = Schema.Struct({
   turn: U32,
   seq: U64,
@@ -903,6 +909,16 @@ export type ProviderChoices = typeof ProviderChoices.Type
 export const ProviderChoicesReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(ChoiceOption) }), Schema.TaggedStruct("err", { value: WitString })])
 export type ProviderChoicesReply = typeof ProviderChoicesReply.Type
 
+export const ResolvePath = Schema.Struct({
+  text: WitString,
+  folder: WitString,
+  turn: U32,
+})
+export type ResolvePath = typeof ResolvePath.Type
+
+export const ResolvePathReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(WitString) }), Schema.TaggedStruct("err", { value: WitString })])
+export type ResolvePathReply = typeof ResolvePathReply.Type
+
 export const Claudes = Schema.Struct({
   args: Schema.Array(WitString),
   cwd: WitString,
@@ -944,6 +960,14 @@ export type LastTurns = typeof LastTurns.Type
 
 export const LastTurnsReply = Schema.Array(Turn)
 export type LastTurnsReply = typeof LastTurnsReply.Type
+
+export const TurnFiles = Schema.Struct({
+  turn: U32,
+})
+export type TurnFiles = typeof TurnFiles.Type
+
+export const TurnFilesReply = Touched
+export type TurnFilesReply = typeof TurnFilesReply.Type
 
 export const Items = Schema.Struct({
   count: U32,
@@ -1171,6 +1195,7 @@ export const requests = {
   "mozaic:agent/recent-prompts": { payload: RecentPrompts, reply: RecentPromptsReply },
   "mozaic:agent/session-options": { payload: SessionOptions, reply: SessionOptionsReply },
   "mozaic:agent/provider-choices": { payload: ProviderChoices, reply: ProviderChoicesReply },
+  "mozaic:agent/resolve-path": { payload: ResolvePath, reply: ResolvePathReply },
   "mozaic:agent/claudes": { payload: Claudes, reply: ClaudesReply },
 } as const
 
@@ -1180,6 +1205,7 @@ export const queries = {
   "mozaic:agent/provider-statuses": { args: ProviderStatuses, reply: ProviderStatusesReply },
   "mozaic:agent/current-session": { args: CurrentSession, reply: CurrentSessionReply },
   "mozaic:agent/last-turns": { args: LastTurns, reply: LastTurnsReply },
+  "mozaic:agent/turn-files": { args: TurnFiles, reply: TurnFilesReply },
   "mozaic:agent/items": { args: Items, reply: ItemsReply },
   "mozaic:agent/run-steps": { args: RunSteps, reply: RunStepsReply },
   "mozaic:agent/session-bar": { args: SessionBar, reply: SessionBarReply },

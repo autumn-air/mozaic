@@ -10,7 +10,7 @@ pub struct Place {
     pub line: u32,
 }
 
-fn normalized(path: &str) -> String {
+pub fn normalized(path: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {
         match part {

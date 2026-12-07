@@ -253,6 +253,7 @@ export const Prose = Schema.Struct({
   folder: OptionalField(WitString),
   language: OptionalField(WitString),
   streaming: OptionalField(Streaming),
+  opens: OptionalField(Sent),
 })
 export type Prose = typeof Prose.Type
 

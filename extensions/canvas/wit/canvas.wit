@@ -189,12 +189,20 @@ interface settings {
     split,
   }
 
+  enum several-matches {
+    menu,
+    closest,
+    all,
+  }
+
   /// Which paths in prose, such as Claude's answers, open files beside the panel when clicked.
   record open-files {
     /// Markdown links to files.
     markdown-links: bool,
     /// Paths written as code, to the line when one is given.
     code-paths: bool,
+    /// What happens when a path matches several files: a menu to pick one, the nearest to the terminal's folder, or every one.
+    several: several-matches,
   }
 
   /// Where an action that asks for text opens its box.

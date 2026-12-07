@@ -29,6 +29,7 @@ const CHANGE_ANSWER: &str = "change-answer";
 const QUESTION: &str = "Question";
 const SUBAGENT_TEXT: &str = "subagent-text";
 const RUN_STEPS: &str = "run-steps";
+const RESOLVE_PATH: &str = "resolve-path";
 const SHOWN_STEPS: usize = 100;
 const MOZAIC_SIGN: &str = "Mozaic";
 const CARRY_TITLE: &str = "Carry on where you left off";
@@ -677,6 +678,7 @@ fn prose(turn: &Turn, text: &str, language: Option<&String>) -> Prose {
         folder: Some(turn.cwd.clone()),
         language: language.cloned(),
         streaming: None,
+        opens: Some(sent(RESOLVE_PATH, &json!({ "turn": turn.turn }))),
     }
 }
 
@@ -1566,6 +1568,23 @@ mod tests {
         assert_eq!(folded_in(&body[1]).summary, "Ran 2 commands");
         assert!(matches!(&body[2], Block::Text { value } if value == "@ use pnpm"));
         assert_eq!(steps_in(&body[3]).items.len(), 1);
+    }
+
+    #[test]
+    fn a_replys_paths_are_looked_for_by_the_turn_that_wrote_them() {
+        let said = Turn {
+            parts: vec![text("See `src/a.rs:3`.")],
+            ..turn()
+        };
+        let body = entry_of(&said).body;
+        let [Block::Prose(prose)] = body.as_slice() else {
+            panic!("one prose block, got {body:?}")
+        };
+        let opens = prose.opens.as_ref().unwrap();
+        assert_eq!(
+            (opens.request.as_str(), opens.payload.as_str()),
+            ("resolve-path", r#"{"turn":1}"#)
+        );
     }
 
     #[test]

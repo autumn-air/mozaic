@@ -464,6 +464,8 @@ interface section {
     language: option<string>,
     /// Where the rest arrives while it's still being written.
     streaming: option<streaming>,
+    /// A request the window sends when you click a file link or a path written as code, with the path as `text` and the prose's `folder` added to its payload, to find the files it names: it answers a list of full paths, and the window opens the one, or asks Settings → Canvas's choice when there are several. Without it the window looks for the path in `folder` only.
+    opens: option<sent>,
   }
 
   /// A file's changes, a unified diff in Mozaic's content store, shown in one column or side by side as Settings → Canvas says.

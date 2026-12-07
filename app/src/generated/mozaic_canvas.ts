@@ -120,9 +120,13 @@ export type CodeColors = typeof CodeColors.Type
 export const DiffView = Schema.Literals(["unified", "split"])
 export type DiffView = typeof DiffView.Type
 
+export const SeveralMatches = Schema.Literals(["menu", "closest", "all"])
+export type SeveralMatches = typeof SeveralMatches.Type
+
 export const OpenFiles = Schema.Struct({
   markdownLinks: WitBool,
   codePaths: WitBool,
+  several: SeveralMatches,
 })
 export type OpenFiles = typeof OpenFiles.Type
 

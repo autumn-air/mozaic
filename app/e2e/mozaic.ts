@@ -372,3 +372,10 @@ export const focusedPanel = async (page: Page, panel: string | Locator) => {
   }).toPass()
   return found
 }
+
+export const allow = async (page: Page) => {
+  const button = page.getByRole("button", { name: /^(Yes|Allow|Allow once)$/ }).first()
+  await button.waitFor({ timeout: 120_000 })
+  await focusedPanel(page, page.locator("[data-panel]").filter({ has: button }))
+  await button.click()
+}

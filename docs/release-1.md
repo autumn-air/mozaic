@@ -515,6 +515,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **Excerpts that open by themselves can be turned off, and one names its line** (D408). Settings → Agent → Open excerpts turns off excerpts opening when an answer ends; the notice under one excerpt names its line. Tests: when places open (unit); the notice's words for one excerpt (vitest).
 - ✅ 2026-12-07, slice 8: **A card's header wraps in a narrow place** (D409). Cards in the sidebar, such as Tune-ups', put their title, what they say, and their badges on lines of their own instead of squeezing. Checked in a window at 380 px, before and after.
 - ✅ 2026-12-07, slice 8: **What's sent shows the exact issue** (D410). Under Send feedback's form, "What's sent (public on GitHub)" opens to the issue exactly as it will be posted, updating as you type, built by the same function that files it. Tests: the command line's `--preview` flag, the card's preview action, the form's preview payload, and the window with a note typed.
+- ✅ 2026-12-07, slice 8: **A path in Claude's answer opens the file Claude meant** (D415). Clicking `settings-row.component.ts`, `src/lib.rs:12` from a worktree, or a removed worktree's file finds the file; several matches ask in a menu, open the nearest, or open all, as Settings says; nothing found says where it looked. Tests: the resolution steps (unit), the touched files (fold), the ref rule and the landing choice (vitest), and a window with a worktree, a bare name, two matches, and a missing file.
 
 ## Done when
 

@@ -16,10 +16,10 @@ use crate::mozaic_agent::{
     LinkTerminalReply, NoteOpened, NoteOpenedReply, OpenedSeen, PanelOpened, Prompt, PromptReply,
     Prompted, Prompts, Provider, ProviderChoices, ProviderChoicesReply, ProviderReady,
     ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer, Reactor, RecentPrompts,
-    RecentPromptsReply, ResumeWanted, ResumeWantedReply, SaidAt, SessionEnded, SessionOptions,
-    SessionOptionsReply, SetOption, SetOptionReply, Settings, StartFresh, StartFreshReply,
-    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ToolLines,
-    ToolText, ToolTextReply, WhenShellMoves, WouldCutOff,
+    RecentPromptsReply, ResolvePath, ResolvePathReply, ResumeWanted, ResumeWantedReply, SaidAt,
+    SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply, Settings,
+    StartFresh, StartFreshReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude,
+    TellClaudeReply, ToolLines, ToolText, ToolTextReply, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -35,6 +35,7 @@ use serde_json::json;
 use crate::account::Account;
 use crate::claudes::{Holding, Standing, printed};
 use crate::excerpt::excerpt_label;
+use crate::looking;
 use crate::questions::turn_of;
 use crate::restart::STARTED;
 use crate::session;
@@ -1140,6 +1141,27 @@ impl Reactor for Agent {
     fn start_fresh(&mut self, event: Event<StartFresh>) -> Result<Answer<StartFreshReply>, String> {
         let reply = self.starting_fresh(&event.stream, event.payload.turn, &event.id);
         Ok(Answer::Now(WitResult::from(reply)))
+    }
+
+    fn resolve_path(
+        &mut self,
+        event: Event<ResolvePath>,
+    ) -> Result<Answer<ResolvePathReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        mozaic_reactor::spawn(async move {
+            let ResolvePath { text, folder, turn } = payload;
+            let found = looking::find(&stream, &text, &folder, turn, &home()).await;
+            if let Err(reason) = mozaic_reactor::reply::<ResolvePath>(&id, &WitResult::from(found))
+            {
+                eprintln!("couldn't answer {id}: {reason}");
+            }
+        });
+        Ok(Answer::Later(looking::WITHIN))
     }
 
     fn tool_text(&mut self, event: Event<ToolText>) -> Result<Answer<ToolTextReply>, String> {

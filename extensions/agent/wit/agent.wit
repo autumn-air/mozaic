@@ -306,6 +306,12 @@ interface types {
     send-at: option<u64>,
   }
 
+  /// The files a turn touched.
+  record touched {
+    paths: list<string>,
+    inputs: list<content-ref>,
+  }
+
   record turn {
     turn: u32,
     seq: u64,
@@ -763,6 +769,8 @@ interface requests {
   session-options: func() -> result<list<choice-option>, string>;
   /// The providers you can choose to run the agent, each named with how it last said it was, after an automatic choice that takes the one offered last.
   provider-choices: func() -> result<list<choice-option>, string>;
+  /// The files `text`, a path or a file name from a reply of turn `turn`, names, as full paths, best match first. It looks first at the files the turn read, edited, or wrote that end with it, then in `folder`, then in the folder's git repository for files that end with it, nearest `folder` first, and for a full path that is gone, such as a removed worktree's, the repository's file at the end of it. Only the first of those that finds any answers; none found answers an empty list.
+  resolve-path: func(text: string, folder: string, turn: u32) -> result<list<string>, string>;
   /// `mozaic claudes`: lists each terminal where Claude is running a tool, has subagents working, or waits on you, and exits with 1. A terminal it couldn't read is listed as couldn't tell, and it exits with 2 whatever else it lists. It prints nothing and exits with 0 when every Claude is quiet, so a restart of agent would cut nothing off.
   claudes: func(args: list<string>, cwd: string, colored: bool) -> result<printed, string>;
 }
@@ -780,7 +788,7 @@ interface folds {
 }
 
 interface queries {
-  use types.{attached-excerpt, carry-on, mid-work, provider, provider-status, said, session, subagent, turn, turn-question, usage-limit};
+  use types.{attached-excerpt, carry-on, mid-work, provider, provider-status, said, session, subagent, touched, turn, turn-question, usage-limit};
   use mozaic:ui/streams@0.1.0.{stream-item};
   use mozaic:ui/section@0.1.0.{step};
   use mozaic:ui/input-mode@0.1.0.{field-attachment, bar-item};
@@ -797,6 +805,8 @@ interface queries {
   current-session: func() -> option<session>;
   /// The latest `count` turns of the terminal's session, oldest first, each with its prompt, text, tool calls, and status.
   last-turns: func(count: u32) -> list<turn>;
+  /// The files turn `turn` read, edited, or wrote, in the order it first touched them, at most 200: the full paths its tool calls and changes name, and the inputs of the calls that name none, since a call's path often arrives with its input.
+  turn-files: func(turn: u32) -> touched;
   /// The latest `count` turns as entries in the terminal's stream, oldest first. A run of tool calls is one line saying what it did, with only the calls waiting on you or still running, so a turn costs the same to draw however many tool calls it holds.
   items: func(count: u32) -> list<stream-item>;
   /// Every tool call in the `run`th run of the turn that started at `seq` in the log, counted from 0, drawn as steps, at most its latest 100: what a run shows once you open it.

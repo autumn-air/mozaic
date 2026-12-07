@@ -24,6 +24,7 @@ not-tools = [
   "provider-statuses",
   "providers",
   "queued-prompts",
+  "resolve-path",
   "resume-wanted",
   "run-steps",
   "running",
@@ -35,6 +36,7 @@ not-tools = [
   "subagents",
   "tool-lines",
   "tool-text",
+  "turn-files",
   "usage-limits",
   "would-cut-off",
 ]

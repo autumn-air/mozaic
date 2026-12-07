@@ -119,7 +119,9 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "table") return <TableView key={key} table={block} />
     if (block._tag === "output") return <OutputView key={key} output={block} />
     if (block._tag === "prose")
-      return <ProseView key={key} connection={connection} stream={stream} pkg={pkg} prose={block} />
+      return (
+        <ProseView key={key} connection={connection} stream={stream} pkg={pkg} prose={block} onProblem={setProblem} />
+      )
     if (block._tag === "diff") return <DiffView key={key} diff={block} />
     if (block._tag === "steps")
       return <StepsView key={key} connection={connection} stream={stream} pkg={pkg} steps={block} />
