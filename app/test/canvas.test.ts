@@ -28,6 +28,7 @@ import {
   SMALLEST,
   STARTING_CAMERA,
   shown,
+  shownWith,
   spreadSpot,
   stored,
   stretched,
@@ -106,6 +107,22 @@ describe("the canvas", () => {
     const big = { x: 0, y: 2000, w: 2000, h: 300 }
     expect(shown({ ...camera, zoom: 0.5 }, big, viewport)).toEqual({ x: 0, y: 400 - 1075, zoom: 0.5 })
     expect(shown(camera, big, viewport)).toEqual({ x: 40, y: 400 - 2150, zoom: 1 })
+  })
+
+  it("brings a panel into view with the one it came from when both fit, and alone when they don't, never changing the zoom", () => {
+    const camera = { x: 0, y: 0, zoom: 1 }
+    const viewport = { w: 1000, h: 800 }
+    const sketch = { x: 100, y: 100, w: 400, h: 300 }
+    const near = { x: 600, y: 400, w: 300, h: 300 }
+    const both = shownWith({ ...camera, x: -450 }, near, [sketch], viewport)
+    expect(both.zoom).toBe(1)
+    for (const rect of [sketch, near]) {
+      expect(both.x + rect.x).toBeGreaterThanOrEqual(0)
+      expect(both.x + rect.x + rect.w).toBeLessThanOrEqual(viewport.w)
+    }
+    const far = { x: 3000, y: 100, w: 400, h: 300 }
+    expect(shownWith(camera, far, [sketch], viewport)).toEqual(shown(camera, far, viewport))
+    expect(shownWith({ ...camera, zoom: 0.4 }, far, [sketch], viewport).zoom).toBe(0.4)
   })
 
   it("zooms around the cursor, keeping what's under it in place, within its limits", () => {

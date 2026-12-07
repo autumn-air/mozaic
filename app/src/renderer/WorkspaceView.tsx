@@ -35,7 +35,7 @@ import {
   workspaceViewAtom,
 } from "./atoms.ts"
 import { BranchChip } from "./BranchChip.tsx"
-import { Canvas } from "./Canvas.tsx"
+import { Canvas, type Focusing } from "./Canvas.tsx"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import { arranged, besideOf, type Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
@@ -43,7 +43,7 @@ import { usePanelChoices } from "./described.ts"
 import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
-import { APP, TERMINAL, WORKSPACE } from "./kinds.ts"
+import { APP, SKETCH, TERMINAL, WORKSPACE } from "./kinds.ts"
 import { ListView } from "./ListView.tsx"
 import { MenuBox } from "./MenuBox.tsx"
 import { useCloses, useMenuCommands } from "./menu.ts"
@@ -89,7 +89,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const [tools, setTools] = useState<HTMLElement | null>(null)
   const [choosing, setChoosing] = useState(false)
   const body = useRef<HTMLDivElement>(null)
-  const [focusing, setFocusing] = useState<{ readonly panel: string; readonly fit?: readonly string[] }>()
+  const [focusing, setFocusing] = useState<Focusing>()
   const spreads = useRef<Spreads>(new Map())
   const previewOpening = useRef<{ readonly path: string; readonly panel: Promise<string | undefined> }>(undefined)
   const [shownAs, setShownAs] = useState<Shown>()
@@ -146,8 +146,8 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (command === "new-panel") chooseNewPanel()
   })
 
-  const show = (panel: string) => {
-    if (tabs.active === null && view === "canvas") setFocusing({ panel })
+  const show = (panel: string, alongside?: readonly string[]) => {
+    if (tabs.active === null && view === "canvas") setFocusing({ panel, alongside })
     else change(opened(tabs, panel))
   }
 
@@ -231,7 +231,8 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
         wanted,
         workspace.panels.some((held) => held.panel === panel),
       )
-      if (!(wanted.claude && beside != null)) show(panel)
+      if (beside != null && kinds.get(beside) === SKETCH) show(panel, [beside])
+      else if (!(wanted.claude && beside != null)) show(panel)
       return panel
     } catch (error) {
       failed(error)

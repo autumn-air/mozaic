@@ -377,3 +377,160 @@ describe("a file opened as a preview", () => {
     expect(asked[0]?.strm).toBe(panel)
   })
 })
+
+describe("a panel opened from a sketch", () => {
+  const sketched = (connection: Connection, links: Placing["links"] = []): Placing => {
+    const base = placing(connection, ["file:9"])
+    return {
+      ...base,
+      offered: new Map([...base.offered, ["mozaic:file", FILE], offered("mozaic:sketch", { folder: "folder" })]),
+      links,
+      keys: new Map([["file:9", "/repo/old.rs"]]),
+    }
+  }
+  const workspace: Workspace = {
+    ...forms,
+    panels: [...forms.panels, { panel: "sketch:1", kind: "mozaic:sketch" }, { panel: "file:9", kind: "mozaic:file" }],
+  }
+  const arrangement: Arrangement = {
+    ...laid(NO_TABS),
+    panels: [
+      { panel: "terminal:2", x: 100, y: 50, w: 600, h: 400 },
+      { panel: "sketch:1", x: 100, y: 500, w: 600, h: 400 },
+      { panel: "file:9", x: 1800, y: 50, w: 400, h: 300 },
+    ],
+  }
+  const here = { workspace, placed: arrangement.panels, tabs: NO_TABS }
+  const open = (path: string, more: Partial<WantedPanel> = {}): WantedPanel => ({
+    kind: "mozaic:file",
+    args: JSON.stringify({ path, preview: true }),
+    key: path,
+    beside: "sketch:1",
+    line: 41,
+    second: false,
+    claude: true,
+    ...more,
+  })
+  const files = ["/repo/a.rs", "/repo/b.rs", "/repo/c.rs"]
+
+  it("is placed to the sketch's right, the next ones following in the order they were opened", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    const together = sketched(connection)
+    await Promise.all(files.map((path) => placeWanted(together, here, FILE, open(path))))
+    expect(placedRects(asked).map(({ x, y }) => [x, y])).toEqual([
+      [740, 500],
+      [1180, 500],
+      [740, 840],
+    ])
+  })
+
+  it("keeps following the sketch's first one however long you take between clicks", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    let clock = 0
+    const together = { ...sketched(connection), now: () => clock }
+    let now = here
+    for (const path of files.slice(0, 2)) {
+      const panel = await placeWanted(together, now, FILE, open(path))
+      const [rect] = placedRects(asked).slice(-1)
+      now = {
+        ...now,
+        workspace: { ...workspace, panels: [...now.workspace.panels, { panel, kind: "mozaic:file" }] },
+        placed: [...now.placed, { panel, ...(rect as object) } as (typeof now.placed)[number]],
+      }
+      clock += 60_000
+    }
+    expect(placedRects(asked).map(({ x, y }) => [x, y])).toEqual([
+      [740, 500],
+      [1180, 500],
+    ])
+  })
+
+  it("is its own panel, kept, not a preview the next one replaces", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    const together = sketched(connection)
+    const [first, second] = await Promise.all(
+      files.slice(0, 2).map((path) => placeWanted(together, here, FILE, open(path))),
+    )
+    expect(first).not.toBe("file:9")
+    expect(second).not.toBe(first)
+    const opens = asked.filter(({ typ }) => typ === "mozaic:file/open-path")
+    expect(opens.map(({ payload }) => payload)).toEqual([
+      { path: "/repo/a.rs", preview: false },
+      { path: "/repo/b.rs", preview: false },
+    ])
+  })
+
+  it("joins the sketch's group, or makes one with the sketch, and never the terminal's", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    const together = sketched(connection)
+    const panels = await Promise.all(files.map((path) => placeWanted(together, here, FILE, open(path))))
+    const made = asked.filter(({ typ }) => typ === MAKE_GROUP)
+    expect(made.map(({ payload }) => payload)).toEqual([
+      { workspace: "forms", panels: ["sketch:1", panels[0]], name: null },
+    ])
+    expect(asked.filter(({ typ }) => typ === JOIN_GROUP).map(({ payload }) => payload)).toEqual(
+      panels.slice(1).map((panel) => ({ workspace: "forms", group: "g1", panels: [panel] })),
+    )
+  })
+
+  it("joins the group the sketch is already in", async () => {
+    const { connection, asked } = daemon()
+    const inGroup = { ...workspace, groups: [{ group: "g0", name: "Tour", color: "teal", panels: ["sketch:1"] }] }
+    const panel = await placeWanted(
+      sketched(connection),
+      { ...here, workspace: inGroup },
+      FILE,
+      open(files[0] as string),
+    )
+    expect(asked.map(({ typ }) => typ)).not.toContain(MAKE_GROUP)
+    expect(asked.find(({ typ }) => typ === JOIN_GROUP)?.payload).toEqual({
+      workspace: "forms",
+      group: "g0",
+      panels: [panel],
+    })
+  })
+
+  it("brings a file that is already open forward instead of opening it twice", async () => {
+    const { connection, asked } = daemon()
+    const panel = await placeWanted(sketched(connection), here, FILE, open("/repo/old.rs"))
+    expect(panel).toBe("file:9")
+    expect(asked.map(({ typ }) => typ)).not.toContain("mozaic:file/open-path")
+  })
+
+  it("opens a second panel of the same file when asked to", async () => {
+    const { connection } = daemon({ [MAKE_GROUP]: "g1" })
+    const panel = await placeWanted(sketched(connection), here, FILE, open("/repo/old.rs", { second: true }))
+    expect(panel).not.toBe("file:9")
+  })
+
+  it("tells no terminal it opened a panel, and links it to the sketch's terminal only when the sketch has one", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    await placeWanted(sketched(connection), here, FILE, open(files[0] as string))
+    expect(asked.map(({ typ }) => typ)).not.toContain(NOTE_OPENED)
+    expect(asked.map(({ typ }) => typ)).not.toContain(LINK_PANEL)
+    const linked = daemon({ [MAKE_GROUP]: "g1" })
+    await placeWanted(
+      sketched(linked.connection, [{ panel: "sketch:1", terminal: "terminal:2" }]),
+      here,
+      FILE,
+      open(files[0] as string),
+    )
+    expect(linked.asked.find(({ typ }) => typ === LINK_PANEL)?.payload).toMatchObject({ terminal: "terminal:2" })
+  })
+
+  it("is placed beside the sketch even when the terminal it goes with is elsewhere", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    const links = [{ panel: "sketch:1", terminal: "terminal:2" }]
+    await placeWanted(sketched(connection, links), here, FILE, open(files[0] as string))
+    expect(placedRects(asked).map(({ x, y }) => [x, y])).toEqual([[740, 500]])
+  })
+
+  it("is left as it was for a panel that is not a sketch", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    await placeWanted(sketched(connection), here, FILE, open(files[0] as string, { beside: "terminal:2" }))
+    expect(asked.find(({ typ }) => typ === "mozaic:file/open-path")?.payload).toEqual({
+      path: "/repo/a.rs",
+      preview: true,
+    })
+  })
+})

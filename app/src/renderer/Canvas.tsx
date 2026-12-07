@@ -52,6 +52,7 @@ import {
   STARTING_CAMERA,
   sameRect,
   shown,
+  shownWith,
   stored,
   stretched,
   TITLE_H,
@@ -175,12 +176,18 @@ const cameraStore = (): CameraStore => {
   }
 }
 
+export type Focusing = {
+  readonly panel: string
+  readonly fit?: readonly string[]
+  readonly alongside?: readonly string[]
+}
+
 type Props = {
   connection: Connection
   workspace: Workspace
   workspaces: readonly Workspace[]
   tools: HTMLElement | null
-  focusing: { readonly panel: string; readonly fit?: readonly string[] } | undefined
+  focusing: Focusing | undefined
   newPanel: NewPanelFlow
   onOpenTab: (panel: string) => void
 }
@@ -299,13 +306,14 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     return { w: box?.width ?? 0, h: box?.height ?? 0 }
   }
 
-  const show = (panel: string) => {
+  const show = (panel: string, alongside: readonly string[] = []) => {
     setFocused(panel)
     const folded = workspace.groups.find((group) => collapsed.has(group.group) && group.panels.includes(panel))
     if (folded) collapseGroup(laying, id, folded.group, false).catch(failed)
     const rect = rects.get(panel)
     const from = current()
-    const to = rect && shown(from, rect, viewport())
+    const companions = alongside.flatMap((each) => rects.get(each) ?? [])
+    const to = rect && shownWith(from, rect, companions, viewport())
     if (to && to !== from) look(to)
   }
 
@@ -315,12 +323,13 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   }
 
   const reveal = useEffectEvent((wanted: NonNullable<Props["focusing"]>) => {
-    show(wanted.panel)
+    show(wanted.panel, wanted.alongside)
     if (wanted.fit) framing(wanted.fit)
   })
   const [revealing, setRevealing] = useState<Props["focusing"]>()
   const revealable =
-    revealing !== undefined && [revealing.panel, ...(revealing.fit ?? [])].every((panel) => rects.has(panel))
+    revealing !== undefined &&
+    [revealing.panel, ...(revealing.fit ?? []), ...(revealing.alongside ?? [])].every((panel) => rects.has(panel))
 
   useEffect(() => {
     if (focusing !== undefined) setRevealing(focusing)

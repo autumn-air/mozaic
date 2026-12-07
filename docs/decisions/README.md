@@ -482,3 +482,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D448 | Hidden actions | Canvas's `hidden-actions` lists actions, by name, left out of every right-click menu, ⋯ menu, and selection bar. Canvas and the window. |
 | D456 | A sketch's inline code is colored in its language | A sketch or kit page takes the language most of its code is in, and colors its Markdown's inline code in it on Full. Window only. |
 | D457 | Builds run on the efficiency cores | `scripts/heavy` and the deploy watcher's build steps run under `taskpolicy -c background`. Scripts and CLAUDE.md only. |
+| D459 | A sketch is the opener of what it opens | What a sketch's actions and links open is placed beside it in order, kept, grouped with it, and brought into view. Window only. |

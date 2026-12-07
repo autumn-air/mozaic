@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sketch-opens",
+    id: "sketch-opens",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "A sketch keeps what it opens beside it",
+    how: "Click files or links in a sketch, such as a PR tour: each opens as its own panel to the sketch's right, in the order you clicked, grouped with the sketch, and the canvas pans to it without changing your zoom.",
+  },
+  {
     key: "hidden-actions",
     id: "hidden-actions",
     date: "2026-12-07",

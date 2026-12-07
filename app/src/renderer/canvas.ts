@@ -86,6 +86,19 @@ export const shown = (camera: Camera, rect: Rect, viewport: { readonly w: number
   }
 }
 
+export const shownWith = (
+  camera: Camera,
+  rect: Rect,
+  companions: readonly Rect[],
+  viewport: { readonly w: number; readonly h: number },
+): Camera => {
+  const { left, top, right, bottom } = bounds([rect, ...companions])
+  const together = { x: left, y: top, w: right - left, h: bottom - top }
+  const fits =
+    together.w * camera.zoom <= viewport.w - 2 * MARGIN && together.h * camera.zoom <= viewport.h - 2 * MARGIN
+  return shown(camera, fits ? together : rect, viewport)
+}
+
 const FRAME = { side: 14, top: 40, bottom: 14 }
 export const CHIP = { w: 260, h: 40 }
 
