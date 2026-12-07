@@ -41,6 +41,7 @@ import { Problem } from "./Problem.tsx"
 import { ProgressView } from "./ProgressView.tsx"
 import { pageSpans } from "./pages.ts"
 import { merged, type Placed } from "./places.ts"
+import { isProseField } from "./prose.ts"
 import { argued, requested } from "./requests.ts"
 import { labelAt } from "./rowTime.ts"
 import { SectionView } from "./SectionView.tsx"
@@ -328,6 +329,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           label={block.label}
           placeholder={placeholder}
           busy={pending === block.label}
+          lines={isProseField(field)}
           onSend={(text) =>
             act({ label: block.label, request, payload: merged(payload, field, text), strm: block.strm, confirm: null })
           }

@@ -345,7 +345,7 @@ function AskCard({ connection, box }: { connection: Connection; box: AskBox }) {
         onChange={(event) => setText(event.currentTarget.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape") close()
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
+          if (event.key !== "Enter" || !event.metaKey || event.nativeEvent.isComposing) return
           event.preventDefault()
           sent()
         }}
@@ -353,9 +353,9 @@ function AskCard({ connection, box }: { connection: Connection; box: AskBox }) {
       <div className="ask-card-foot">
         {target && <Target connection={connection} panel={selection.panel} pkg={offered.pkg} request={target} />}
         <span className="grow" />
-        <span className="hint">⇧↩ new line · Esc</span>
+        <span className="hint">↩ new line · Esc</span>
         <button type="button" className="btn sm primary" disabled={text.trim() === ""} onClick={sent}>
-          Send ↩
+          Send ⌘↩
         </button>
       </div>
     </div>,

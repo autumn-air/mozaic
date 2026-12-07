@@ -423,7 +423,9 @@ export function CommandPalette({ connection, onShowApp, folder, start }: Palette
                       onClick={(event) => run(entry, event.shiftKey)}
                     >
                       <span className="grow">{entry.label}</span>
-                      <span className="hint">{entry.detail}</span>
+                      <span className="hint palette-detail" title={entry.detail}>
+                        {entry.detail}
+                      </span>
                     </button>
                   )
                 })}

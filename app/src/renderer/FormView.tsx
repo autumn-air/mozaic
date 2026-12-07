@@ -130,7 +130,7 @@ function Field({ id, field, value, onChange }: FieldProps) {
       <textarea
         id={id}
         className="kit-form-text"
-        rows={5}
+        rows={3}
         placeholder={input.value}
         value={value}
         onChange={(event) => onChange(event.target.value)}

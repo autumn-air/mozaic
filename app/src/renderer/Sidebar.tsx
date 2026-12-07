@@ -309,14 +309,18 @@ function AppView({
                 <span className="app-icon" aria-hidden="true">
                   {icon}
                 </span>
-                {title}
+                <span className="app-name" title={title}>
+                  {title}
+                </span>
               </button>
             ) : (
               <>
                 <span className="app-icon" aria-hidden="true">
                   {icon}
                 </span>
-                {title}
+                <span className="app-name" title={title}>
+                  {title}
+                </span>
               </>
             )}
           </h2>

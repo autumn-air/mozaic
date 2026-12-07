@@ -525,6 +525,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **⌘+, ⌘−, and ⌘0 size the focused panel's text** (D421). With a panel focused the zoom keys change only its text, in 10% steps, and it remembers; with none focused they zoom the window as before. Tests: the steps and limits (vitest), the window zoom steps, and a window flow that grows a terminal and shrinks a file.
 - ✅ 2026-12-07, slice 8: **Sketches follow Code colors, and a diff colors the code in it** (D422). Code colors' Full now reaches sketches and pages, and a diff whose language is known, such as a sketch's `diff typescript`, colors its code on lines tinted like a file's changes. Tests: diff lines and the language in them (unit); a PR tour's diff before and after, in a window.
 - ✅ 2026-12-07, slice 8: **A web page takes clicks again** (D428). Links, buttons, and fields in a web panel respond to the mouse again. Tests: a real click on a link inside a page (e2e).
+- ✅ 2026-12-07, slice 8: **Long content wraps, cuts with a hover title, or scrolls in its own block** (D429). A sketch or page with long words, paths, badges, or code no longer runs past its panel: sentences wrap, single-line labels end in an ellipsis and show the whole text on hover, and code, diffs, and tables scroll inside their own block. Tests: an e2e that draws a long-content sketch at 320 points and measures every box.
 
 ## Done when
 

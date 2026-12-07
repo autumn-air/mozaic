@@ -845,7 +845,7 @@ function Panel({
       style={{ left: rect.x, top: rect.y, width: rect.w, height: collapsed ? TITLE_H : rect.h, zIndex: layer }}
     >
       <header onPointerDown={(event) => reshape(event, moved, true)}>
-        <span className="grow">
+        <span className="grow" title={title}>
           {renaming ? (
             <NameField
               initial={title}
