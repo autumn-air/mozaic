@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "file-branch-chip",
+    id: "file-branch-chip",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "A file panel shows when it's on another branch",
+    how: "Open a file Claude changed in a worktree: its title says ⎇ and the branch, such as ⎇ tune, when that isn't the branch of the terminal it opened from.",
+  },
+  {
     key: "paths-find-their-file",
     id: "paths-find-their-file",
     date: "2026-12-07",

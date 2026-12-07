@@ -34,6 +34,7 @@ import {
   undockedAtom,
   workspaceViewAtom,
 } from "./atoms.ts"
+import { BranchChip } from "./BranchChip.tsx"
 import { Canvas } from "./Canvas.tsx"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import { arranged, besideOf, type Point } from "./canvas.ts"
@@ -477,6 +478,7 @@ function TabStrip({ connection, tabs, kinds, stripes, sorting, onChange }: TabSt
             <PanelDot panel={panel} kind={kinds.get(panel) ?? ""} />
             <TabName kinds={kinds} panel={panel} />
             <Edited panel={panel} />
+            <BranchChip connection={connection} panel={panel} kind={kinds.get(panel) ?? ""} />
           </Tab>
         ))}
       </div>
@@ -671,6 +673,7 @@ function Tiles({ connection, tabs, kinds, onChange }: TilesProps) {
                 <span className="grow">
                   <PanelDot panel={cell.panel} kind={kinds.get(cell.panel) ?? ""} />
                   <TabName kinds={kinds} panel={cell.panel} />
+                  <BranchChip connection={connection} panel={cell.panel} kind={kinds.get(cell.panel) ?? ""} />
                 </span>
                 <PanelTools kinds={kinds} connection={connection} panel={cell.panel} />
                 <button

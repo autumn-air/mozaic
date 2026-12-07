@@ -1,7 +1,7 @@
 icon = "branch"
 color = "orange"
 
-not-tools = ["branch-menu"]
+not-tools = ["branch-menu", "repo-of"]
 
 [[tool]]
 function = "branches"

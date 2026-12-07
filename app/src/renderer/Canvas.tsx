@@ -27,6 +27,7 @@ import {
   swatchesAtom,
   workspaceColorsAtom,
 } from "./atoms.ts"
+import { BranchChip } from "./BranchChip.tsx"
 import { RightClickBox, Submenu } from "./ChoiceMenu.tsx"
 import {
   arranged,
@@ -856,6 +857,7 @@ function Panel({
               <PanelDot panel={stream} kind={kind} />
               <type.Name panel={stream} kind={kind} />
               <Edited panel={stream} />
+              <BranchChip connection={connection} panel={stream} kind={kind} />
             </>
           )}
         </span>

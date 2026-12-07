@@ -2,6 +2,7 @@ import { fieldKey, toJson, U32 } from "@mozaic/wit-json"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { Settings as CanvasSettings, type FilterStyle } from "../generated/mozaic_canvas.ts"
+import { Repo } from "../generated/mozaic_git.ts"
 import type { Density, OutputLine } from "../generated/mozaic_terminal.ts"
 import {
   Arrangement,
@@ -54,7 +55,7 @@ import { FEATURES, type Feature, offeredFeatures } from "./features.ts"
 import { fileType } from "./files.ts"
 import { type Folding, NOTHING_FOLDED } from "./fileTree.ts"
 import { nameOf } from "./home.ts"
-import { LINKS, OPENED, PANEL_NAMES, WORKSPACES_QUERY } from "./hosts.ts"
+import { GIT_CURRENT_REPO, LINKS, OPENED, PANEL_NAMES, WORKSPACES_QUERY } from "./hosts.ts"
 import { type Kept, keptOf, withKept } from "./kept.ts"
 import { numbered } from "./naming.ts"
 import { readPage } from "./output.ts"
@@ -345,6 +346,16 @@ export const openedAtom = opened(POOL, toJson(Schema.encodeSync(Opened)({})))
 const links = watching(LINKS, Schema.decodeUnknownSync(Schema.fromJsonString(LinksReply)))
 
 export const linksAtom = links(POOL, toJson(Schema.encodeSync(Links)({})))
+
+const terminalRepos = watching(GIT_CURRENT_REPO, Schema.decodeUnknownSync(Schema.fromJsonString(Schema.NullOr(Repo))))
+
+export const linkedTerminalAtom = Atom.family((panel: string) =>
+  Atom.make((get) => (answer(get(linksAtom)) ?? []).find((link) => link.panel === panel)?.terminal ?? null),
+)
+
+export const terminalRepoAtom = Atom.family((terminal: string) =>
+  Atom.make((get) => answer(get(terminalRepos(terminal, "{}"))) ?? null),
+)
 
 const panelNames = watching(PANEL_NAMES, Schema.decodeUnknownSync(Schema.fromJsonString(PanelNamesReply)))
 

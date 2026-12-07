@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 import type { Group, Workspace } from "../generated/mozaic_workspace.ts"
 import { groupColorsAtom, swatchesAtom, workspaceColorsAtom } from "./atoms.ts"
+import { BranchChip } from "./BranchChip.tsx"
 import { clearOf, frameOf, type Point, type Rect, under } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { GroupMenu, GroupName, UnlinkMenu } from "./GroupFrame.tsx"
@@ -122,7 +123,13 @@ export function ListView({ connection, workspace, rects, collapsed, onOpenTabs }
 
   const rows = (panels: readonly string[]) =>
     panels.map((panel) => (
-      <Row key={panel} panel={panel} kind={kinds.get(panel) ?? ""} onOpen={() => onOpenTabs([panel])} />
+      <Row
+        key={panel}
+        connection={connection}
+        panel={panel}
+        kind={kinds.get(panel) ?? ""}
+        onOpen={() => onOpenTabs([panel])}
+      />
     ))
 
   return (
@@ -183,7 +190,9 @@ export function ListView({ connection, workspace, rects, collapsed, onOpenTabs }
   )
 }
 
-function Row({ panel, kind, onOpen }: { panel: string; kind: string; onOpen: () => void }) {
+type RowProps = { connection: Connection; panel: string; kind: string; onOpen: () => void }
+
+function Row({ connection, panel, kind, onOpen }: RowProps) {
   const type = panelType(kind)
   return (
     <button
@@ -208,6 +217,7 @@ function Row({ panel, kind, onOpen }: { panel: string; kind: string; onOpen: () 
         <type.Name panel={panel} kind={kind} />
       </span>
       <Edited panel={panel} />
+      <BranchChip connection={connection} panel={panel} kind={kind} />
     </button>
   )
 }

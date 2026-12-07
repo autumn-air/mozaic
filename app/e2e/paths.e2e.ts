@@ -86,12 +86,15 @@ test("Paths: a path in Claude's answer opens the copy Claude worked on, finds a 
         await follow(page.locator("code.path", { hasText: "src/lib.rs:1" }))
         await expect(shown(page, TUNE_LINE)).toBeVisible()
         await expect(shown(page, MAIN_LINE)).toHaveCount(0)
+        const chip = page.getByRole("region", { name: "lib.rs" }).getByRole("img", { name: /^On tune in .*app-tune/ })
+        await expect(chip).toHaveText("⎇ tune")
         await shot(page, "worktree-copy")
       })
 
       await test.step("A bare name opens the one file the repository has", async () => {
         await follow(page.locator("code.path", { hasText: "notes.md" }))
         await expect(page.getByRole("region", { name: "notes.md" })).toBeVisible()
+        await expect(page.getByRole("region", { name: "notes.md" }).getByRole("img", { name: /^On / })).toHaveCount(0)
         await shot(page, "bare-name")
       })
 
