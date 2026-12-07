@@ -28,6 +28,7 @@ export type EditorTuning = {
   readonly lineNumbers: boolean
   readonly closeBrackets: boolean
   readonly fontSize: number
+  readonly bracketsByDepth?: boolean
 }
 
 export const BASE_FONT_SIZE = 13
@@ -220,11 +221,17 @@ export const editor = (
     first = view.state.field(excerpted)
   })
   let destroyed = false
+  let grammarId: string | null = null
+  let byDepth = tuning.bracketsByDepth === true
   const grammar = described ? grammarFor(described.name) : null
+  const colored = () => {
+    if (grammarId && !destroyed) view.dispatch({ effects: coloring.reconfigure(textmateColors(grammarId, byDepth)) })
+  }
   if (grammar)
     void loadGrammar(grammar).then(
       () => {
-        if (!destroyed) view.dispatch({ effects: coloring.reconfigure(textmateColors(grammar)) })
+        grammarId = grammar
+        colored()
       },
       () => undefined,
     )
@@ -287,7 +294,13 @@ export const editor = (
     },
     text: () => view.state.doc.toString(),
     replace: (next) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } }),
-    tune: (next) => view.dispatch({ effects: tunable.reconfigure(tuned(next)) }),
+    tune: (next) => {
+      view.dispatch({ effects: tunable.reconfigure(tuned(next)) })
+      const depth = next.bracketsByDepth === true
+      if (depth === byDepth) return
+      byDepth = depth
+      colored()
+    },
     destroy: () => {
       destroyed = true
       view.destroy()

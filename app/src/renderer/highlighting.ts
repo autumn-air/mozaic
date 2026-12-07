@@ -1,4 +1,5 @@
 import { highlightCode, tagHighlighter, tags } from "@lezer/highlight"
+import { depthClass, depthRuns, splitBrackets } from "./brackets.ts"
 import type { DiffLine } from "./diff.ts"
 import { canColor, grammarFor, type Parser, parameter, parserFor, requestLanguage } from "./languages.ts"
 import { grammarReady, type Run, runsOf } from "./textmate.ts"
@@ -50,14 +51,26 @@ export const isSession = (fence: string, text: string) => SHELLS.has(fence.toLow
 const span = (text: string, classes: string) =>
   classes ? `<span class="${classes}">${escaped(text)}</span>` : escaped(text)
 
-export const highlightedLines = (code: string, parser: Parser): string[] => {
+const QUIET_CLASSES = new Set(["", "tok-punctuation", "tok-operator", "tok-meta", "tok-mark"])
+
+const withDepths = (text: string, classes: string, depth: { at: number }) => {
+  const split = splitBrackets(text, depth.at)
+  depth.at = split.end
+  return split.pieces
+    .map((piece) => span(piece.text, piece.depth === null ? classes : `${classes} ${depthClass(piece.depth)}`.trim()))
+    .join("")
+}
+
+export const highlightedLines = (code: string, parser: Parser, brackets = false): string[] => {
   const lines = [""]
+  const depth = { at: 0 }
   highlightCode(
     code,
     parser.parse(code),
     mozaicHighlighter,
     (text, classes) => {
-      lines[lines.length - 1] += span(text, classes)
+      lines[lines.length - 1] +=
+        brackets && QUIET_CLASSES.has(classes) ? withDepths(text, classes, depth) : span(text, classes)
     },
     () => {
       lines.push("")
@@ -68,42 +81,54 @@ export const highlightedLines = (code: string, parser: Parser): string[] => {
 
 type Colorer = (code: string) => string[]
 
-const runHtml = ({ text, role }: Run) => span(text, role ? `tok-${role}` : "")
+const runHtml = ({ text, role, depth }: Run & { readonly depth?: number | null }) => {
+  const classes = role ? `tok-${role}` : ""
+  return span(text, depth === null || depth === undefined ? classes : `${classes} ${depthClass(depth)}`.trim())
+}
 
 const textmateColorer =
-  (id: string): Colorer =>
-  (code) =>
-    (runsOf(code, id) ?? []).map((runs) => runs.map(runHtml).join(""))
+  (id: string, brackets: boolean): Colorer =>
+  (code) => {
+    const depth = { at: 0 }
+    return (runsOf(code, id) ?? []).map((runs) => {
+      if (!brackets) return runs.map(runHtml).join("")
+      const shown = depthRuns(runs, depth.at)
+      depth.at = shown.end
+      return shown.runs.map(runHtml).join("")
+    })
+  }
 
 const lezerColorer =
-  (parser: Parser): Colorer =>
+  (parser: Parser, brackets: boolean): Colorer =>
   (code) =>
-    highlightedLines(code, parser)
+    highlightedLines(code, parser, brackets)
 
-const colorer = (language: string): Colorer | null => {
+const colorer = (language: string, brackets: boolean): Colorer | null => {
   const id = grammarFor(language)
   if (id) {
-    if (grammarReady(id)) return textmateColorer(id)
+    if (grammarReady(id)) return textmateColorer(id, brackets)
     requestLanguage(language)
     return null
   }
   const parser = parserFor(language)
   if (!parser) requestLanguage(language)
-  return parser ? lezerColorer(parser) : null
+  return parser ? lezerColorer(parser, brackets) : null
 }
 
-export const coloredLines = (code: string, language: string): string[] | null => colorer(language)?.(code) ?? null
+export const coloredLines = (code: string, language: string, brackets = false): string[] | null =>
+  colorer(language, brackets)?.(code) ?? null
 
-const colored = (code: string, language: string) => coloredLines(code, language)?.join("\n") ?? null
+const colored = (code: string, language: string, brackets: boolean) =>
+  coloredLines(code, language, brackets)?.join("\n") ?? null
 
-const sessionHtml = (code: string) =>
+const sessionHtml = (code: string, brackets: boolean) =>
   code
     .split("\n")
     .map((line) => {
       const prompt = PROMPT.exec(line)
       if (!prompt) return line === "" ? "" : `<span class="tok-output">${escaped(line)}</span>`
       const command = line.slice(prompt[0].length)
-      return `<span class="tok-prompt">${escaped(prompt[0])}</span>${colored(command, "sh") ?? escaped(command)}`
+      return `<span class="tok-prompt">${escaped(prompt[0])}</span>${colored(command, "sh", brackets) ?? escaped(command)}`
     })
     .join("\n")
 
@@ -135,7 +160,7 @@ const diffHtml = (code: string, inner: Colorer) => {
     .join("\n")
 }
 
-const innerColorer = (inner: string | null) => (inner ? colorer(inner) : null)
+const innerColorer = (inner: string | null, brackets: boolean) => (inner ? colorer(inner, brackets) : null)
 
 export const isDiff = (fence: string | null) => fence !== null && DIFFS.has(fence.toLowerCase())
 
@@ -145,11 +170,11 @@ export const diffParts = (language: string | null | undefined) => {
   return { fence, inner: isDiff(fence) && second ? second : null }
 }
 
-const drawn = (code: string, fence: string, inner: string | null) => {
-  const within = isDiff(fence) ? innerColorer(inner) : null
+const drawn = (code: string, fence: string, inner: string | null, brackets: boolean) => {
+  const within = isDiff(fence) ? innerColorer(inner, brackets) : null
   if (within) return diffHtml(code, within)
-  if (isSession(fence, code)) return sessionHtml(code)
-  return colored(code, fence) ?? escaped(code)
+  if (isSession(fence, code)) return sessionHtml(code, brackets)
+  return colored(code, fence, brackets) ?? escaped(code)
 }
 
 const finished = (fence: string, inner: string | null, code: string) =>
@@ -158,12 +183,12 @@ const finished = (fence: string, inner: string | null, code: string) =>
 const REMEMBERED = 300
 const remembered = new Map<string, string>()
 
-export const codeHtml = (code: string, fence: string | null, inner: string | null = null) => {
+export const codeHtml = (code: string, fence: string | null, inner: string | null = null, brackets = false) => {
   if (!fence) return escaped(code)
-  const key = `${fence}\0${inner ?? ""}\0${code}`
+  const key = `${brackets ? "d" : "q"}\0${fence}\0${inner ?? ""}\0${code}`
   const known = remembered.get(key)
   if (known !== undefined) return known
-  const html = drawn(code, fence, inner)
+  const html = drawn(code, fence, inner, brackets)
   if (finished(fence, inner, code)) {
     if (remembered.size >= REMEMBERED) remembered.delete(remembered.keys().next().value as string)
     remembered.set(key, html)
@@ -181,7 +206,7 @@ const coloredSides = (lines: readonly DiffLine[], color: Colorer) => {
   return html
 }
 
-export const highlightedHunk = (lines: readonly DiffLine[], language: string) => {
-  const color = colorer(language)
+export const highlightedHunk = (lines: readonly DiffLine[], language: string, brackets = false) => {
+  const color = colorer(language, brackets)
   return color ? coloredSides(lines, color) : null
 }

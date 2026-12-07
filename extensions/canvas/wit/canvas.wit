@@ -184,6 +184,11 @@ interface settings {
     full,
   }
 
+  enum bracket-colors {
+    quiet,
+    by-depth,
+  }
+
   enum diff-view {
     unified,
     split,
@@ -229,6 +234,8 @@ interface settings {
     dark-theme: string,
     /// How much color code gets in prose, such as Claude's answers. Quiet colors a block whose language is named, or shown by its code, a file name just before it, or the turn's language, and leaves inline code plain; full also guesses a block's language and colors inline code in the turn's language.
     code-colors: code-colors,
+    /// How brackets are colored in code, in prose, sketches, changes, and the editor. Quiet gives every bracket the one muted color; by depth gives each level of nesting its own color from your theme, so a matching pair is easy to find.
+    bracket-colors: bracket-colors,
     /// How a file's changes show: one column, or before and after side by side.
     diff-view: diff-view,
     open-files: open-files,

@@ -7,7 +7,7 @@ import { codeHtml, diffParts, escaped, isDiff } from "./highlighting.ts"
 
 const fenceOf = (lang: string | undefined) => (lang ?? "").split(/\s/)[0] ?? ""
 
-const marked = (language: string | null, colors: CodeColors) => {
+const marked = (language: string | null, colors: CodeColors, brackets: boolean) => {
   let near: string | null = null
   return new Marked({
     async: false,
@@ -22,11 +22,11 @@ const marked = (language: string | null, colors: CodeColors) => {
         const parts = diffParts(lang)
         const fence = colors === "plain" ? null : parts.fence
         const inner = isDiff(fence) ? (parts.inner ?? diffLanguage(text, colors === "full") ?? language) : null
-        return `<pre><code>${codeHtml(text, fence, inner)}</code></pre>`
+        return `<pre><code>${codeHtml(text, fence, inner, brackets)}</code></pre>`
       },
       codespan({ text }) {
         if (looksLikePath(text) && !isUrl(text)) return `<code class="path">${escaped(text)}</code>`
-        return `<code>${colors === "full" && language ? codeHtml(text, language) : escaped(text)}</code>`
+        return `<code>${colors === "full" && language ? codeHtml(text, language, null, brackets) : escaped(text)}</code>`
       },
     },
   })
@@ -34,8 +34,8 @@ const marked = (language: string | null, colors: CodeColors) => {
 
 export const sanitized = (html: string) => DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true })
 
-export const codeFragment = (text: string, language: string | null, inner: string | null = null) =>
-  sanitized(codeHtml(text, language, inner))
+export const codeFragment = (text: string, language: string | null, inner: string | null = null, brackets = false) =>
+  sanitized(codeHtml(text, language, inner, brackets))
 
-export const markdown = (text: string, language: string | null = null, colors: CodeColors = "full") =>
-  sanitized(marked(language, colors).parse(text) as string)
+export const markdown = (text: string, language: string | null = null, colors: CodeColors = "full", brackets = false) =>
+  sanitized(marked(language, colors, brackets).parse(text) as string)

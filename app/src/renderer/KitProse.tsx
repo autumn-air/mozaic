@@ -18,11 +18,11 @@ import { useStreamed } from "./streaming.ts"
 
 export function MarkdownView({ text }: { text: string }) {
   const holder = useRef<HTMLDivElement>(null)
-  const { codeColors } = useAtomValue(lookAtom)
+  const { codeColors, bracketsByDepth } = useAtomValue(lookAtom)
 
   useLayoutEffect(
-    () => drawWhenLoaded(() => holder.current?.replaceChildren(markdown(text, null, codeColors))),
-    [text, codeColors],
+    () => drawWhenLoaded(() => holder.current?.replaceChildren(markdown(text, null, codeColors, bracketsByDepth))),
+    [text, codeColors, bracketsByDepth],
   )
 
   useEffect(() => {
@@ -42,12 +42,12 @@ export function MarkdownView({ text }: { text: string }) {
 
 export function CodeView({ code }: { code: Code }) {
   const holder = useRef<HTMLElement>(null)
-  const { codeColors } = useAtomValue(lookAtom)
+  const { codeColors, bracketsByDepth } = useAtomValue(lookAtom)
   const { fence, inner: named } = diffParts(code.language)
   const inner = isDiff(fence) ? (named ?? diffLanguage(code.text, codeColors === "full")) : null
   useLayoutEffect(
-    () => drawWhenLoaded(() => holder.current?.replaceChildren(codeFragment(code.text, fence, inner))),
-    [code.text, fence, inner],
+    () => drawWhenLoaded(() => holder.current?.replaceChildren(codeFragment(code.text, fence, inner, bracketsByDepth))),
+    [code.text, fence, inner, bracketsByDepth],
   )
   return (
     <pre className="kit-code">
@@ -100,13 +100,16 @@ type Picking = { readonly at: Point; readonly paths: readonly string[]; readonly
 export function ProseView({ connection, stream, pkg, prose, onProblem }: ProseProps) {
   const holder = useRef<HTMLDivElement>(null)
   const openBeside = useContext(OpenBeside)
-  const { codeColors, openFiles } = useAtomValue(lookAtom)
+  const { codeColors, bracketsByDepth, openFiles } = useAtomValue(lookAtom)
   const [picking, setPicking] = useState<Picking>()
   const folder = prose.folder ?? "/"
   const text = prose.text + useStreamed(connection, stream, pkg, prose.streaming)
   useLayoutEffect(
-    () => drawWhenLoaded(() => holder.current?.replaceChildren(markdown(text, prose.language, codeColors))),
-    [text, prose.language, codeColors],
+    () =>
+      drawWhenLoaded(() =>
+        holder.current?.replaceChildren(markdown(text, prose.language, codeColors, bracketsByDepth)),
+      ),
+    [text, prose.language, codeColors, bracketsByDepth],
   )
 
   const open = (path: string, line: number | null, second: boolean) => openBeside(path, stream, { line, second })

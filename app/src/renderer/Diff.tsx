@@ -24,7 +24,7 @@ export function Counts({ added, removed }: { added: number; removed: number }) {
 
 export function DiffView({ diff }: { diff: Diff }) {
   const text = useAtomValue(textAtom(diff.patch))
-  const view = useAtomValue(lookAtom).diffView
+  const { diffView: view, bracketsByDepth } = useAtomValue(lookAtom)
   return (
     <div className="tool-section diff">
       <div className="diff-file">
@@ -38,7 +38,13 @@ export function DiffView({ diff }: { diff: Diff }) {
           value === null ? (
             <p className="tool-label">This was cleared from storage.</p>
           ) : (
-            <Hunks patch={value} exact={diff.exact} view={view} language={describePath(diff.path)?.name ?? null} />
+            <Hunks
+              patch={value}
+              exact={diff.exact}
+              view={view}
+              language={describePath(diff.path)?.name ?? null}
+              brackets={bracketsByDepth}
+            />
           ),
       })}
     </div>
@@ -50,11 +56,13 @@ function Hunks({
   exact,
   view,
   language,
+  brackets,
 }: {
   patch: string
   exact: boolean
   view: Shown
   language: string | null
+  brackets: boolean
 }) {
   const parsed = hunks(patch)
   const [, loaded] = useState(0)
@@ -69,7 +77,7 @@ function Hunks({
   return (
     <div className={`diff-body ${view}`}>
       {parsed.map((hunk, index) => {
-        const colored = language ? highlightedHunk(hunk.lines, language) : null
+        const colored = language ? highlightedHunk(hunk.lines, language, brackets) : null
         const unchanged = exact ? unchangedBefore(parsed, index) : 0
         return (
           <Fragment key={`${hunk.oldStart}:${hunk.newStart}`}>

@@ -24,6 +24,7 @@ theme = "frappe"
 light-theme = "latte"
 dark-theme = "frappe"
 code-colors = "quiet"
+bracket-colors = "quiet"
 diff-view = "unified"
 workspace-view = "canvas"
 sidebar-layout = "tabs"
@@ -408,7 +409,7 @@ when = "system"
 
 [[setting-group]]
 title = "Code and changes"
-settings = ["code-colors", "diff-view"]
+settings = ["code-colors", "bracket-colors", "diff-view"]
 order = 20
 
 [[setting-group]]

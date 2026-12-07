@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "bracket-colors",
+    id: "bracket-colors",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Brackets colored by depth",
+    how: "Settings → Appearance → Bracket colors → By depth gives each level of nesting in code its own color, in answers, sketches, diffs, and the editor, from your theme's colors.",
+    settings: "bracket colors",
+  },
+  {
     key: "vscode-colors-more",
     id: "vscode-colors-more",
     date: "2026-12-07",

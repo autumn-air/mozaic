@@ -1,26 +1,34 @@
 import { type Extension, RangeSetBuilder, StateEffect, type Text } from "@codemirror/state"
 import { Decoration, type DecorationSet, type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view"
+import { depthClass, depthRuns } from "./brackets.ts"
 import type { Role } from "./syntaxRoles.ts"
 import { type LineState, type Run, sameState, tokenizedLine } from "./textmate.ts"
+
+type Depthed = Run & { readonly depth?: number | null }
 
 type Colored = {
   readonly text: string
   readonly start: LineState | null
   readonly end: LineState
-  readonly runs: readonly Run[]
+  readonly depth: number
+  readonly after: number
+  readonly runs: readonly Depthed[]
 }
 
 type Stop = (next: number) => boolean
 
 const SLICE_MS = 5
 
-const marks = new Map<Role, Decoration>()
+const marks = new Map<string, Decoration>()
 
-const markFor = (role: Role) => {
-  const known = marks.get(role)
+const markFor = (role: Role | null, depth: number | null | undefined) => {
+  const classes = [role ? `tok-${role}` : "", depth === null || depth === undefined ? "" : depthClass(depth)]
+    .filter(Boolean)
+    .join(" ")
+  const known = marks.get(classes)
   if (known) return known
-  const made = Decoration.mark({ class: `tok-${role}` })
-  marks.set(role, made)
+  const made = Decoration.mark({ class: classes })
+  marks.set(classes, made)
   return made
 }
 
@@ -50,6 +58,7 @@ class Coloring {
   constructor(
     readonly view: EditorView,
     readonly id: string,
+    readonly byDepth: boolean,
   ) {
     this.lines = new Array<Colored | undefined>(view.state.doc.lines).fill(undefined)
     this.catchUp(view.state.doc)
@@ -105,17 +114,20 @@ class Coloring {
   advance(doc: Text, stop: Stop) {
     let at = this.frontier
     let start = at === 0 ? null : (this.lines[at - 1]?.end ?? null)
+    let depth = at === 0 ? 0 : (this.lines[at - 1]?.after ?? 0)
     while (at < doc.lines) {
       const text = doc.line(at + 1).text
       const known = this.lines[at]
-      if (at < this.trusted && known && known.text === text && sameState(known.start, start)) {
+      if (at < this.trusted && known && known.text === text && sameState(known.start, start) && known.depth === depth) {
         at = this.trusted
         break
       }
       const made = tokenizedLine(this.id, text, start)
       if (!made) break
-      this.lines[at] = { text, start, end: made.end, runs: made.runs }
+      const shown = this.byDepth ? depthRuns(made.runs, depth) : { runs: made.runs, end: depth }
+      this.lines[at] = { text, start, end: made.end, depth, after: shown.end, runs: shown.runs }
       start = made.end
+      depth = shown.end
       at += 1
       if (stop(at)) break
     }
@@ -152,12 +164,12 @@ class Coloring {
     const colored = this.lines[at]
     if (!colored || colored.text !== line.text) return
     let offset = line.from
-    for (const { text, role } of colored.runs) {
-      if (role) builder.add(offset, offset + text.length, markFor(role))
+    for (const { text, role, depth } of colored.runs) {
+      if (role || depth !== null) builder.add(offset, offset + text.length, markFor(role, depth))
       offset += text.length
     }
   }
 }
 
-export const textmateColors = (id: string): Extension =>
-  ViewPlugin.define((view) => new Coloring(view, id), { decorations: (plugin) => plugin.decorations })
+export const textmateColors = (id: string, byDepth = false): Extension =>
+  ViewPlugin.define((view) => new Coloring(view, id, byDepth), { decorations: (plugin) => plugin.decorations })

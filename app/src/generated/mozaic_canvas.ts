@@ -117,6 +117,9 @@ export type FilterStyle = typeof FilterStyle.Type
 export const CodeColors = Schema.Literals(["quiet", "plain", "full"])
 export type CodeColors = typeof CodeColors.Type
 
+export const BracketColors = Schema.Literals(["quiet", "byDepth"])
+export type BracketColors = typeof BracketColors.Type
+
 export const DiffView = Schema.Literals(["unified", "split"])
 export type DiffView = typeof DiffView.Type
 
@@ -144,6 +147,7 @@ export const Settings = Schema.Struct({
   lightTheme: WitString,
   darkTheme: WitString,
   codeColors: CodeColors,
+  bracketColors: BracketColors,
   diffView: DiffView,
   openFiles: OpenFiles,
   selection: Selection,

@@ -10,6 +10,7 @@ import {
   editorTextAtom,
   excerptAtom,
   lineAtom,
+  lookAtom,
   marksAtom,
   type OfferedViewer,
   pickedAtom,
@@ -62,12 +63,14 @@ const useView = (stream: string, editor: EditorBlockData) => {
 const useTuning = (pkg: string, stream: string, editor: EditorBlockData): EditorTuning => {
   const on = useAtomValue(settingOnAtom(pkg))
   const scale = useTextScale(stream)
+  const { bracketsByDepth } = useAtomValue(lookAtom)
   const setting = (name: string | null, otherwise: boolean) => (name === null ? otherwise : on(name, otherwise))
   return {
     wrapLines: setting(editor.wrapLines, false),
     lineNumbers: setting(editor.lineNumbers, true),
     closeBrackets: setting(editor.closeBrackets, true),
     fontSize: scaledSize(BASE_FONT_SIZE, scale),
+    bracketsByDepth,
   }
 }
 
@@ -400,6 +403,7 @@ function Reading({ connection, text, path, stream, image, focused, onFindable, o
   const picked = useEffectEvent(onPicked)
   const findable = useEffectEvent(onFindable)
   const scale = useTextScale(stream)
+  const { bracketsByDepth } = useAtomValue(lookAtom)
 
   useEffect(() => {
     const held = holder.current
@@ -440,11 +444,11 @@ function Reading({ connection, text, path, stream, image, focused, onFindable, o
   useLayoutEffect(
     () =>
       drawWhenLoaded(() => {
-        const doc = markdown(text)
+        const doc = markdown(text, null, "full", bracketsByDepth)
         showImages(doc)
         holder.current?.replaceChildren(doc)
       }),
-    [text],
+    [text, bracketsByDepth],
   )
 
   const follow = useEffectEvent((event: MouseEvent) => {
@@ -576,10 +580,10 @@ function Editing({
 
   useEffect(() => open.current?.mark(marks), [marks])
 
-  const { wrapLines, lineNumbers, closeBrackets, fontSize } = tuning
+  const { wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth } = tuning
   useEffect(
-    () => open.current?.tune({ wrapLines, lineNumbers, closeBrackets, fontSize }),
-    [wrapLines, lineNumbers, closeBrackets, fontSize],
+    () => open.current?.tune({ wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth }),
+    [wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth],
   )
 
   const aimLine = aim?.line
