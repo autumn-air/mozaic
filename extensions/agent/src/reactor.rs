@@ -4,27 +4,30 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::mozaic_agent::{
-    AddToPrompt, AddToPromptReply, AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply,
-    AnswerChanged, AnswerQuestion, AnswerQuestionReply, AskAbout, AskAboutCommand,
-    AskAboutCommandReply, AskAboutReply, AskedQuestion, Attach, AttachReply, AttachedExcerpt,
-    AttachedExcerpts, Attachment, AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply,
-    CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn,
-    ChangeAnswer, ChangeAnswerReply, ClaudeTarget, ClaudeTargetReply, Claudes, ClaudesReply,
-    ClearOpened, ClearOpenedReply, CommandFinished, CommandMenu, CommandMenuReply, CommandStarted,
-    CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession,
-    Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
-    LinkTerminalReply, NoteOpened, NoteOpenedReply, OpenedSeen, PanelOpened, Prompt, PromptReply,
-    Prompted, Prompts, Provider, ProviderChoices, ProviderChoicesReply, ProviderReady,
-    ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer, Reactor, RecentPrompts,
-    RecentPromptsReply, ResolvePath, ResolvePathReply, ResumeWanted, ResumeWantedReply, SaidAt,
-    SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply, Settings,
-    StartFresh, StartFreshReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude,
-    TellClaudeReply, ToolLines, ToolText, ToolTextReply, WhenShellMoves, WouldCutOff,
+    AddToPrompt, AddToPromptReply, AgentListed, AgentWanted, AgentWantedReply, Agents, AgentsReply,
+    AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion, AnswerQuestionReply, AskAbout,
+    AskAboutCommand, AskAboutCommandReply, AskAboutReply, AskedQuestion, Attach, AttachReply,
+    AttachedExcerpt, AttachedExcerpts, Attachment, AttachmentsSent, Cancel, CancelCarryOn,
+    CancelCarryOnReply, CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow,
+    CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply, ClaudeState, ClaudeTarget,
+    ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened, ClearOpenedReply, CommandFinished,
+    CommandMenu, CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet, CopyAsContext,
+    CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply, Excerpt,
+    ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply, NoteOpened,
+    NoteOpenedReply, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo,
+    PickSendToReply, Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChoices,
+    ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question,
+    QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
+    ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened,
+    SendPicked, SendToAbout, SendToAboutReply, SessionEnded, SessionOptions, SessionOptionsReply,
+    SetOption, SetOptionReply, Settings, StartFresh, StartFreshReply, StartSendTo,
+    StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
+    ToolLines, ToolText, ToolTextReply, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
 use mozaic_pty::{ContentRef, InputSent, InputWanted, OutputPiped};
-use mozaic_reactor::Restarted;
+use mozaic_reactor::{Restarted, Showing};
 use mozaic_terminal::excerpt::{excerpt, page_lines};
 use mozaic_terminal::{BlockFinished, BlockStarted, FindBlock, SessionReason};
 use mozaic_ui::{Does, Entry, Item, Selection, Sent};
@@ -33,9 +36,11 @@ use mozaic_workspace::{LinkPanel, Links, Workspace, Workspaces};
 use serde_json::json;
 
 use crate::account::Account;
+use crate::agents::{self, Terminal};
 use crate::claudes::{Holding, Standing, printed};
 use crate::excerpt::excerpt_label;
 use crate::looking;
+use crate::names::{CARD_KEY, claude_in};
 use crate::questions::turn_of;
 use crate::restart::STARTED;
 use crate::session;
@@ -70,6 +75,7 @@ pub enum Command {
         cwd: String,
         attachment: Option<Attachment>,
         excerpts: Vec<Excerpt>,
+        from_agent: Option<Sender>,
         settled: oneshot::Sender<Prompted>,
     },
     Cancel,
@@ -153,6 +159,21 @@ pub enum Phase {
     Ended,
 }
 
+struct Handed {
+    text: String,
+    cwd: String,
+    attachment: Option<Attachment>,
+    excerpts: Vec<Excerpt>,
+    from_agent: Option<Sender>,
+}
+
+pub struct Sender {
+    pub preface: String,
+    pub terminal: String,
+    pub name: String,
+    pub reply: bool,
+}
+
 #[derive(Default)]
 pub struct Shared {
     pub cwd: String,
@@ -232,6 +253,20 @@ fn terminal_cwd(terminal: &str) -> Option<String> {
 
 fn terminal_name(terminal: &str) -> String {
     terminal_cwd(terminal).map_or_else(|| "terminal".to_owned(), |cwd| folder_name(&cwd, &home()))
+}
+
+fn agent_details(terminal: &str) -> Option<Terminal> {
+    let folder = terminal_cwd(terminal)?;
+    let state = mozaic_reactor::query(terminal, &ClaudeState {})
+        .ok()
+        .flatten()
+        .map(|progress| progress.label);
+    Some(Terminal { folder, state })
+}
+
+fn agents_near(near: Option<&str>) -> Result<Vec<AgentListed>, String> {
+    let workspaces = mozaic_reactor::query(WORKSPACES, &Workspaces {})?;
+    Ok(agents::listed(&workspaces, near, &home(), agent_details))
 }
 
 fn workspace_of(panel: &str) -> Result<Workspace, String> {
@@ -383,14 +418,39 @@ impl Agent {
         attachment: Option<Attachment>,
         excerpts: Vec<Excerpt>,
     ) -> Result<(Prompted, oneshot::Receiver<Prompted>), String> {
+        let handed = Handed {
+            text,
+            cwd,
+            attachment,
+            excerpts,
+            from_agent: None,
+        };
+        self.dispatch(stream, request, handed)
+    }
+
+    fn dispatch(
+        &mut self,
+        stream: &str,
+        request: String,
+        handed: Handed,
+    ) -> Result<(Prompted, oneshot::Receiver<Prompted>), String> {
+        let Handed {
+            text,
+            cwd,
+            attachment,
+            excerpts,
+            from_agent,
+        } = handed;
         self.renew_if_moved(stream, &cwd);
         let entry = self.ensure(stream, &cwd);
         let decision = {
             let mut shared = entry.shared.borrow_mut();
             let decision = match shared.phase {
-                Phase::Ready { steering } => {
-                    prompted(true, shared.running, steering && attachment.is_none())
-                }
+                Phase::Ready { steering } => prompted(
+                    true,
+                    shared.running,
+                    steering && attachment.is_none() && from_agent.is_none(),
+                ),
                 _ => Prompted::Queued,
             };
             if decision == Prompted::Started {
@@ -405,6 +465,7 @@ impl Agent {
             cwd,
             attachment,
             excerpts,
+            from_agent,
             settled,
         })?;
         Ok((decision, outcome))
@@ -627,7 +688,7 @@ impl Agent {
             _ => vec![self.stored(selection)?],
         };
         let running = self.running(&terminal);
-        let (decision, outcome) = self.prompting(
+        let taken = self.prompting(
             &terminal,
             request.clone(),
             text,
@@ -635,12 +696,22 @@ impl Agent {
             None,
             excerpts,
         )?;
-        let folder = folder_name(&cwd, &home());
+        Ok(self.told_when_taken::<R>(request, running, taken, folder_name(&cwd, &home())))
+    }
+
+    fn told_when_taken<R: Request<Reply = WitResult<String, String>>>(
+        &mut self,
+        request: String,
+        running: bool,
+        taken: (Prompted, oneshot::Receiver<Prompted>),
+        folder: String,
+    ) -> Answer<R::Reply> {
+        let (decision, outcome) = taken;
         let name = self.name("The agent");
         if !running || decision == Prompted::Started {
-            return Ok(Answer::Now(WitResult::Ok {
+            return Answer::Now(WitResult::Ok {
                 value: told(Prompted::Started, &folder, &name),
-            }));
+            });
         }
         mozaic_reactor::spawn(async move {
             let said = outcome
@@ -651,7 +722,31 @@ impl Agent {
                 eprintln!("couldn't answer {request}: {reason}");
             }
         });
-        Ok(Answer::Later(SET_WITHIN))
+        Answer::Later(SET_WITHIN)
+    }
+
+    fn hand_over<R: Request<Reply = WitResult<String, String>>>(
+        &mut self,
+        request: String,
+        target: &AgentListed,
+        handed: Handed,
+    ) -> Result<Answer<R::Reply>, String> {
+        if let Some(problem) = self.unavailable(&target.terminal) {
+            return Err(problem);
+        }
+        let running = self.running(&target.terminal);
+        let taken = self.dispatch(&target.terminal, request.clone(), handed)?;
+        Ok(self.told_when_taken::<R>(request, running, taken, target.name.clone()))
+    }
+
+    fn open_card(&mut self, excerpt: Option<Excerpt>, near: String) -> Result<(), String> {
+        let showing = Showing {
+            key: Some(CARD_KEY.to_owned()),
+            beside: Some(near.clone()),
+            line: None,
+        };
+        let args = json!({ "excerpt": excerpt, "near": near });
+        mozaic_reactor::show_panel(Some(CARD_KEY), &args, showing)
     }
 
     fn add(&mut self, request: &str, selection: &Selection) -> Result<String, String> {
@@ -1267,6 +1362,135 @@ impl Reactor for Agent {
                 .map(|(source, text)| copied(&selected(selection, source, None), &text)),
         };
         Ok(Answer::Now(WitResult::from(copy)))
+    }
+
+    fn send_to_about(
+        &mut self,
+        event: Event<SendToAbout>,
+    ) -> Result<Answer<SendToAboutReply>, String> {
+        let selection = event.payload.selection;
+        let opened = match pointed_at(&selection) {
+            Pointed::Nothing => Ok(None),
+            _ => self.stored(&selection).map(Some),
+        }
+        .and_then(|excerpt| self.open_card(excerpt, selection.panel))
+        .map(|()| String::new());
+        Ok(Answer::Now(WitResult::from(opened)))
+    }
+
+    fn open_send_to(
+        &mut self,
+        event: Event<OpenSendTo>,
+    ) -> Result<Answer<OpenSendToReply>, String> {
+        let Some(here) = event.payload.here else {
+            return Ok(Answer::Now(WitResult::Err {
+                value: NO_TERMINAL.to_owned(),
+            }));
+        };
+        let front = here.panels.iter().find(|panel| panel.front);
+        let opened = match (front, here.workspace) {
+            (Some(front), _) => {
+                let selection = Selection {
+                    panel: front.panel.clone(),
+                    path: None,
+                    first_line: None,
+                    last_line: None,
+                    text: String::new(),
+                    url: None,
+                    title: Some(front.title.clone()),
+                    entry: None,
+                    about: Some(front.kind.clone()),
+                };
+                self.stored(&selection)
+                    .and_then(|excerpt| self.open_card(Some(excerpt), front.panel.clone()))
+            }
+            (None, Some(workspace)) => self.open_card(None, workspace),
+            (None, None) => Err(NO_TERMINAL.to_owned()),
+        };
+        Ok(Answer::Now(WitResult::from(opened)))
+    }
+
+    fn start_send_to(
+        &mut self,
+        event: Event<StartSendTo>,
+    ) -> Result<Answer<StartSendToReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let opened = mozaic_reactor::query(WORKSPACES, &Workspaces {}).and_then(|workspaces| {
+            let near = payload.near.as_deref();
+            let from = near.and_then(|near| agents::terminal_among(&workspaces, near));
+            let agents = agents::listed(&workspaces, near, &home(), agent_details);
+            let picked = agents::first_pickable(&agents, from.as_deref());
+            let opened = SendOpened {
+                excerpt: payload.excerpt,
+                origin: from,
+                agents,
+                picked,
+            };
+            mozaic_reactor::emit(&stream, &opened, Some(&id))
+        });
+        Ok(Answer::Now(WitResult::from(opened)))
+    }
+
+    fn pick_send_to(
+        &mut self,
+        event: Event<PickSendTo>,
+    ) -> Result<Answer<PickSendToReply>, String> {
+        let picked = event
+            .payload
+            .values
+            .into_iter()
+            .next()
+            .map_or(Ok(()), |terminal| {
+                mozaic_reactor::emit(&event.stream, &SendPicked { terminal }, Some(&event.id))
+            });
+        Ok(Answer::Now(WitResult::from(picked)))
+    }
+
+    fn send_from_card(
+        &mut self,
+        event: Event<SendFromCard>,
+    ) -> Result<Answer<SendFromCardReply>, String> {
+        let SendFromCard {
+            to,
+            excerpt,
+            text,
+            context,
+        } = event.payload;
+        let excerpts: Vec<Excerpt> = excerpt
+            .into_iter()
+            .filter(|_| !context.trim().is_empty())
+            .collect();
+        let sent = agents::sendable(&text, &excerpts)
+            .and_then(|()| agents_near(None))
+            .and_then(|agents| agents::resolve(&agents, &to).cloned())
+            .and_then(|target| {
+                let handed = Handed {
+                    text,
+                    cwd: target.folder.clone(),
+                    attachment: None,
+                    excerpts,
+                    from_agent: None,
+                };
+                let done = SendDone {
+                    text: format!("Sent to {}", claude_in(&target.name)),
+                };
+                let handed_over =
+                    self.hand_over::<SendFromCard>(event.id.clone(), &target, handed)?;
+                mozaic_reactor::emit(&event.stream, &done, Some(&event.id))?;
+                Ok(handed_over)
+            });
+        Ok(sent.unwrap_or_else(|value| Answer::Now(WitResult::Err { value })))
+    }
+
+    fn agents(&mut self, event: Event<Agents>) -> Result<Answer<AgentsReply>, String> {
+        Ok(Answer::Now(WitResult::from(agents_near(Some(
+            &event.stream,
+        )))))
     }
 
     fn claude_target(

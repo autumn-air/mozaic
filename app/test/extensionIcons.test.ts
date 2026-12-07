@@ -32,3 +32,9 @@ describe("each built-in extension's icon and color", () => {
     })
   }
 })
+
+describe("the icons an extension's menu entries name", () => {
+  it("the window draws the arrow Send to… is listed with", () => {
+    expect(drawsIcon("send")).toBe(true)
+  })
+})

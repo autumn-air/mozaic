@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use crate::mozaic_agent::{
     Ask, AskOption, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, ConfigSet, ContentRef,
-    CurrentSession, Excerpt, FileChange, LatestSaid, ModeChanged, OptionsChanged,
+    CurrentSession, Excerpt, FileChange, LatestSaid, MessageReceived, ModeChanged, OptionsChanged,
     PermissionAnswered, PermissionAsked, PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider,
     QuestionAnswer, QuestionAnswered, QuestionAsked, QueuedPrompts, Session as Logged,
     SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
@@ -49,7 +49,7 @@ use crate::account::{Account, now};
 use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::reactor::{
-    Command, Phase, Shared, announce_after, carry_on, carry_on_after, inside_containers,
+    Command, Phase, Sender, Shared, announce_after, carry_on, carry_on_after, inside_containers,
     mozaic_tools, name_opened_panels, open_excerpts, quiet_reads, when_shell_moves,
 };
 use crate::restart::cut_off_reason;
@@ -206,6 +206,7 @@ fn restored_queue(stream: &str, cwd: &str) -> VecDeque<Queued> {
             cwd: cwd.to_owned(),
             attachment: None,
             excerpts: Vec::new(),
+            from_agent: None,
         })
         .collect()
 }
@@ -759,6 +760,7 @@ struct Queued {
     cwd: String,
     attachment: Option<Attachment>,
     excerpts: Vec<Excerpt>,
+    from_agent: Option<Sender>,
 }
 
 struct Elicited {
@@ -1012,6 +1014,7 @@ impl Session {
             cwd: self.last_cwd.clone(),
             attachment: None,
             excerpts: Vec::new(),
+            from_agent: None,
         };
         self.start_turn(session, queued)
     }
@@ -1095,6 +1098,7 @@ impl Session {
                 cwd,
                 attachment,
                 excerpts,
+                from_agent,
                 settled,
             } => {
                 let queued = Queued {
@@ -1103,13 +1107,18 @@ impl Session {
                     cwd,
                     attachment,
                     excerpts,
+                    from_agent,
                 };
                 let outcome = match &self.current {
                     None => {
                         self.start_turn(session, queued)?;
                         Prompted::Started
                     }
-                    Some(current) if self.steering && queued.attachment.is_none() => {
+                    Some(current)
+                        if self.steering
+                            && queued.attachment.is_none()
+                            && queued.from_agent.is_none() =>
+                    {
                         let turn = current.turn;
                         self.steer(session, turn, queued).await
                     }
@@ -1214,7 +1223,13 @@ impl Session {
             ),
             None => queued.text.clone(),
         };
-        let asked = with_excerpts(&asked, &queued.excerpts, read);
+        let asked = with_note(
+            queued
+                .from_agent
+                .as_ref()
+                .map(|sender| sender.preface.as_str()),
+            &with_excerpts(&asked, &queued.excerpts, read),
+        );
         let prompt = queued.text.clone();
         let started = TurnStarted {
             turn,
@@ -1225,6 +1240,16 @@ impl Session {
             excerpts: queued.excerpts,
         };
         log(&self.stream, &started, queued.request.as_deref());
+        if let Some(sender) = queued.from_agent {
+            let received = MessageReceived {
+                turn,
+                request: queued.request.clone().unwrap_or_default(),
+                terminal: sender.terminal,
+                name: sender.name,
+                reply: sender.reply,
+            };
+            log(&self.stream, &received, queued.request.as_deref());
+        }
         session.send_prompt(with_note(note.as_deref(), &asked))?;
         self.current = Some(Current {
             turn,

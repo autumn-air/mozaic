@@ -9,6 +9,7 @@ use crate::mozaic_agent::{
 
 use crate::excerpt::excerpt_label;
 use crate::marks::{Failure, Mark, Restarts};
+use crate::names;
 use crate::opened::Notes;
 use crate::questions;
 use crate::restart;
@@ -948,6 +949,11 @@ fn entry(
         about = vec![TOLD_ABOUT.to_owned()];
         menu = Vec::new();
     }
+    if let Some(sender) = &turn.sent_by {
+        sign = Some(names::signed(sender).to_owned());
+        about.insert(0, format!("from {sender}"));
+        menu = Vec::new();
+    }
     if let Some(mark) = restarts.of(turn.turn)
         && turn.status == TurnStatus::Interrupted
     {
@@ -1038,6 +1044,7 @@ mod tests {
             context_note: None,
             attachment: None,
             excerpts: Vec::new(),
+            sent_by: None,
             parts: Vec::new(),
             tools: Vec::new(),
             asking: Vec::new(),

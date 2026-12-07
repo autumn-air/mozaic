@@ -3,24 +3,25 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use crate::mozaic_agent::{
-    Adapter, Answer, AnswerChanged, Ask, AskOption, AskedQuestionReply, AttachedExcerpt,
-    AttachedExcerptsReply, AttachedReply, Attachment, AttachmentsSent, BusyReply, CarryOnCancelled,
-    CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ClaudeStateReply,
-    ClaudeUsageReply, CommandFinished, CommandStarted, CommandsRunningReply, ContentRef, Cost,
-    CurrentProviderReply, CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached,
-    FieldAttachment, Fold, ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset,
-    ModeChanged, OpenedSeen, OptionsChanged, PanelOpened, Part, PermissionAnswered,
-    PermissionAsked, PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply, Provider,
-    ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply,
-    ProviderWanted, ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QueuedPromptsReply, RunStepsReply, RunningReply, Said, SaidAtReply, Session, SessionBarReply,
-    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
-    Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed,
-    SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall,
-    ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished,
-    TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage,
-    UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0,
-    v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    Adapter, Answer, AnswerChanged, AnswerDueReply, Ask, AskOption, AskedQuestionReply,
+    AttachedExcerpt, AttachedExcerptsReply, AttachedReply, Attachment, AttachmentsSent, BusyReply,
+    CarryOnCancelled, CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply,
+    ClaudeStateReply, ClaudeUsageReply, CommandFinished, CommandStarted, CommandsRunningReply,
+    ContentRef, Cost, CurrentProviderReply, CurrentSessionReply, Excerpt, ExcerptAttached,
+    ExcerptDetached, FieldAttachment, Fold, ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead,
+    LimitReset, MessageAnswered, MessageReceived, ModeChanged, OpenedSeen, OptionsChanged,
+    OwedAnswer, PanelOpened, Part, PermissionAnswered, PermissionAsked, PlanReply, PlanUpdated,
+    Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged, ProviderReady, ProviderState,
+    ProviderStatus, ProviderStatusesReply, ProviderWanted, ProvidersReply, QuestionAnswer,
+    QuestionAnswered, QuestionAsked, QueuedPromptsReply, RunStepsReply, RunningReply, Said,
+    SaidAtReply, SendDone, SendOpened, SendPicked, SendToKeyReply, SendToReply, Session,
+    SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
+    SessionStarted, Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost,
+    SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard,
+    Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply,
+    TurnFinished, TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters,
+    Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0,
+    v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -32,7 +33,8 @@ use crate::paths::without_line;
 use crate::progress::{Pulse, Standing};
 use crate::running::{Ran, Shown};
 use crate::runs::{Counted, Kept};
-use crate::{bar, excerpt, questions, rail, stream};
+use crate::send::Sending;
+use crate::{bar, excerpt, names, questions, rail, send, stream};
 
 const REMEMBERED: usize = 50;
 const TOUCHED: usize = 200;
@@ -79,6 +81,10 @@ pub struct Agent {
     #[serde(default)]
     restarts: Restarts,
     changed: stream::Changed,
+    #[serde(default)]
+    sending: Option<Sending>,
+    #[serde(default)]
+    due: HashMap<u32, OwedAnswer>,
 }
 
 const UNSEEN_TOOL: &str = "Tool";
@@ -108,6 +114,7 @@ fn begun(turn: u32, event: &Event<impl Sized>, cwd: String) -> Turn {
         context_note: None,
         attachment: None,
         excerpts: Vec::new(),
+        sent_by: None,
         parts: Vec::new(),
         tools: Vec::new(),
         asking: Vec::new(),
@@ -484,6 +491,82 @@ impl Fold for Agent {
             ..turn
         });
         Ok(())
+    }
+
+    fn message_received(&mut self, event: Event<MessageReceived>) -> Result<(), String> {
+        let MessageReceived {
+            turn,
+            request,
+            terminal,
+            name,
+            reply,
+        } = event.payload;
+        let Some(started) = self.turn(turn) else {
+            return Ok(());
+        };
+        started.sent_by = Some(names::claude_in(&name));
+        let (seq, started_at) = (started.seq, started.started_at);
+        if reply {
+            self.due.insert(
+                turn,
+                OwedAnswer {
+                    terminal,
+                    name,
+                    seq,
+                    request,
+                    started_at,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    fn message_answered(&mut self, event: Event<MessageAnswered>) -> Result<(), String> {
+        self.due.remove(&event.payload.turn);
+        Ok(())
+    }
+
+    fn send_opened(&mut self, event: Event<SendOpened>) -> Result<(), String> {
+        let SendOpened {
+            excerpt,
+            origin,
+            agents,
+            picked,
+        } = event.payload;
+        self.sending = Some(Sending {
+            excerpt,
+            from: origin,
+            agents,
+            picked,
+            done: None,
+        });
+        Ok(())
+    }
+
+    fn send_done(&mut self, event: Event<SendDone>) -> Result<(), String> {
+        if let Some(sending) = &mut self.sending {
+            sending.done = Some(event.payload.text);
+        }
+        Ok(())
+    }
+
+    fn send_picked(&mut self, event: Event<SendPicked>) -> Result<(), String> {
+        if let Some(sending) = &mut self.sending {
+            sending.pick(&event.payload.terminal);
+        }
+        Ok(())
+    }
+
+    fn send_to(&self) -> SendToReply {
+        send::card(self.sending.as_ref())
+    }
+
+    fn send_to_key(&self) -> SendToKeyReply {
+        self.sending.as_ref().map(|_| names::CARD_KEY.to_owned())
+    }
+
+    fn answer_due(&self, turn: u32) -> AnswerDueReply {
+        self.due.get(&turn).cloned()
     }
 
     fn turn_opened(&mut self, event: Event<TurnOpened>) -> Result<(), String> {
@@ -3965,5 +4048,95 @@ mod tests {
         folded.fold("prompt-queued", json!({"text": "and the changelog"}));
         session_started(&mut folded);
         assert!(folded.state.queued.is_empty());
+    }
+
+    fn listed(terminal: &str, name: &str, here: bool, state: &str) -> Value {
+        json!({"terminal": terminal, "name": name, "folder": format!("/work/{name}"),
+               "workspace": if here { "w:m" } else { "w:jis" },
+               "workspaceName": if here { "Mozaic" } else { "JIS" },
+               "here": here, "state": state})
+    }
+
+    fn send_opened(folded: &mut Folded<Agent>) {
+        folded.fold(
+            "send-opened",
+            json!({"excerpt": {"path": "", "firstLine": null, "lastLine": null, "text": null,
+                               "source": "Claude's answer in mozaic"},
+                   "origin": "t:mozaic",
+                   "agents": [listed("t:mozaic", "mozaic", true, "Idle"),
+                              listed("t:explorer", "explorer", true, "Working"),
+                              listed("t:finance", "finance-ui", false, "Idle")],
+                   "picked": "t:explorer"}),
+        );
+    }
+
+    #[test]
+    fn a_send_card_is_empty_until_it_opens_then_lists_agents_and_keeps_the_pick() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("send-to-key", json!({})), Value::Null);
+        assert_eq!(folded.ask("send-to", json!({}))[0]["value"], "Opening…");
+        send_opened(&mut folded);
+        assert_eq!(folded.ask("send-to-key", json!({})), json!("send-to"));
+        let blocks = folded.ask("send-to", json!({}));
+        let here: Vec<&Value> = blocks[1]["picks"]["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .collect();
+        assert_eq!(here.len(), 1);
+        assert_eq!(here[0]["value"], "t:explorer");
+        assert_eq!(blocks[1]["chosen"], json!(["t:explorer"]));
+        folded.fold("send-picked", json!({"terminal": "t:finance"}));
+        let blocks = folded.ask("send-to", json!({}));
+        assert_eq!(blocks[1]["chosen"], json!([]));
+        assert_eq!(blocks[3]["chosen"], json!(["t:finance"]));
+        let form = blocks.as_array().unwrap().last().unwrap();
+        assert_eq!(form["fields"][0]["input"]["_tag"], "removable");
+        assert_eq!(form["fields"][0]["value"], "Claude's answer in mozaic");
+        assert_eq!(form["buttons"][0]["label"], "Send to finance-ui");
+        folded.fold("send-picked", json!({"terminal": "t:mozaic"}));
+        assert_eq!(
+            folded.ask("send-to", json!({}))[3]["chosen"],
+            json!(["t:finance"])
+        );
+    }
+
+    #[test]
+    fn a_turn_another_claude_started_is_signed_with_its_name_and_owes_an_answer_only_when_asked() {
+        let mut folded = folded();
+        folded.start_turn(1);
+        folded.fold(
+            "message-received",
+            json!({"turn": 1, "request": "r1", "terminal": "t:mozaic", "name": "mozaic",
+                   "reply": true}),
+        );
+        assert_eq!(folded.last_turn()["sentBy"], "Claude in mozaic");
+        let items = stream_items(&folded);
+        assert_eq!(items[0]["sign"], "mozaic");
+        assert_eq!(items[0]["title"], "fix it");
+        assert_eq!(items[0]["about"][0], "from Claude in mozaic");
+        assert_eq!(items[0]["menu"], json!([]));
+        let owed = folded.ask("answer-due", json!({"turn": 1}));
+        assert_eq!(owed["terminal"], "t:mozaic");
+        assert_eq!(owed["request"], "r1");
+        folded.fold("message-answered", json!({"turn": 1}));
+        assert_eq!(folded.ask("answer-due", json!({"turn": 1})), Value::Null);
+        folded.start_turn(2);
+        folded.fold(
+            "message-received",
+            json!({"turn": 2, "request": "r2", "terminal": "t:mozaic", "name": "mozaic",
+                   "reply": false}),
+        );
+        assert_eq!(folded.ask("answer-due", json!({"turn": 2})), Value::Null);
+        assert_eq!(stream_items(&folded)[1]["sign"], "mozaic");
+    }
+
+    #[test]
+    fn a_turn_you_typed_is_signed_as_you_and_owes_no_answer() {
+        let mut folded = folded();
+        folded.start_turn(1);
+        assert_eq!(folded.last_turn()["sentBy"], Value::Null);
+        assert_eq!(stream_items(&folded)[0]["sign"], "@");
+        assert_eq!(folded.ask("answer-due", json!({"turn": 1})), Value::Null);
     }
 }

@@ -5,6 +5,8 @@ mod mozaic_agent {
 
 #[cfg(all(feature = "reactor", target_arch = "wasm32"))]
 mod account;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod agents;
 #[cfg(feature = "folds")]
 mod bar;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
@@ -24,6 +26,12 @@ mod limits;
 mod looking;
 #[cfg(feature = "folds")]
 mod marks;
+#[cfg(any(
+    test,
+    feature = "folds",
+    all(feature = "reactor", target_arch = "wasm32")
+))]
+mod names;
 #[cfg(feature = "folds")]
 mod opened;
 #[cfg(any(
@@ -56,6 +64,8 @@ mod restart;
 mod running;
 #[cfg(feature = "folds")]
 mod runs;
+#[cfg(any(test, feature = "folds"))]
+mod send;
 #[cfg(all(feature = "reactor", target_arch = "wasm32"))]
 mod session;
 #[cfg(feature = "folds")]

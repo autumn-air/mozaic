@@ -3,6 +3,7 @@ color = "purple"
 
 not-tools = [
   "answer-ask",
+  "answer-due",
   "answer-question",
   "ask-about",
   "ask-about-command",
@@ -20,6 +21,8 @@ not-tools = [
   "latest-said",
   "link-terminal",
   "note-opened",
+  "open-send-to",
+  "pick-send-to",
   "plan",
   "provider-statuses",
   "providers",
@@ -29,9 +32,14 @@ not-tools = [
   "run-steps",
   "running",
   "said-at",
+  "send-from-card",
+  "send-to",
+  "send-to-about",
+  "send-to-key",
   "session-options",
   "set-option",
   "start-fresh",
+  "start-send-to",
   "subagent-text",
   "subagents",
   "tool-lines",
@@ -52,6 +60,10 @@ function = "prompts"
 
 [[tool]]
 function = "prompt"
+
+[[tool]]
+function = "agents"
+reads = true
 
 [[shell-command]]
 name = "claudes"
@@ -98,6 +110,24 @@ target = "claude-target"
 group = "Agent"
 bare = true
 
+[[selection-action]]
+label = "Send to…"
+icon = "send"
+description = "Hand it to Claude in any terminal"
+request = "send-to-about"
+group = "Agent"
+bare = true
+
+[[panel]]
+id = "send-to"
+title = "Send to"
+label = "Send to…"
+icon = "send"
+query = "send-to"
+key = "send-to-key"
+open = "start-send-to"
+sheet = true
+
 [[stream-source]]
 query = "items"
 one = "Claude turn"
@@ -141,6 +171,14 @@ warn-again-at = 90
 inbox = true
 
 [[command]]
+id = "send-to-agent"
+label = "Send to agent…"
+group = "Prompts"
+detail = "Hand the panel in front to Claude in any terminal"
+request = "open-send-to"
+here = true
+
+[[command]]
 id = "ask-again"
 label = "Ask Claude again"
 group = "Prompts"
@@ -168,6 +206,12 @@ query = "claude-usage"
 status = "usage-status"
 opens = "popover"
 rail = "top"
+
+[[feature]]
+id = "send-to"
+date = "2026-12-07"
+title = "Send anything to Claude in any terminal"
+how = "Right-click anything, choose Agent ▸ Send to…, pick an agent in any workspace, add a note, and it gets your note with a quote of where it's from. ⌘P → Send to agent… sends the panel in front."
 
 [[feature]]
 id = "named-panels"
