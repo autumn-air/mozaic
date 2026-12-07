@@ -151,6 +151,15 @@ request = "command-menu"
 [[swept-content]]
 kind = "command-output"
 
+[[swept-content]]
+kind = "tool-output"
+
+[[swept-content]]
+kind = "tool-input"
+
+[[swept-content]]
+kind = "tool-diff"
+
 [settings]
 provider = ""
 when-shell-moves = "note"

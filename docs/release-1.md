@@ -526,6 +526,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **Sketches follow Code colors, and a diff colors the code in it** (D422). Code colors' Full now reaches sketches and pages, and a diff whose language is known, such as a sketch's `diff typescript`, colors its code on lines tinted like a file's changes. Tests: diff lines and the language in them (unit); a PR tour's diff before and after, in a window.
 - ✅ 2026-12-07, slice 8: **A web page takes clicks again** (D428). Links, buttons, and fields in a web panel respond to the mouse again. Tests: a real click on a link inside a page (e2e).
 - ✅ 2026-12-07, slice 8: **Long content wraps, cuts with a hover title, or scrolls in its own block** (D429). A sketch or page with long words, paths, badges, or code no longer runs past its panel: sentences wrap, single-line labels end in an ellipsis and show the whole text on hover, and code, diffs, and tables scroll inside their own block. Tests: an e2e that draws a long-content sketch at 320 points and measures every box.
+- ✅ 2026-12-07, slice 8: **A tool's saved output is swept like a command's** (D435). Tool calls nobody has opened for 30 days are cleared from storage, which stops the content store growing about 300 MB a day. Tests: every kind agent keeps for tools is declared swept (unit).
 
 ## Done when
 
