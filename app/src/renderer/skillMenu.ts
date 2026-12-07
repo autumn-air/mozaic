@@ -27,6 +27,9 @@ export const menuWanted = (text: string) => /^\/\S*$/.test(text)
 
 export const searching = (text: string) => text.trim().replace(/^\/+/, "") !== ""
 
+export const arrowsFold = (text: string, start: number, end: number) =>
+  start === end && end === text.length && !searching(text)
+
 export const isFolded = (folds: Folds, title: string) => folds[title] ?? !OPEN_BY_DEFAULT.includes(title)
 
 export const sectioned = (groups: readonly MenuGroup[], folds: Folds, searched: boolean): readonly MenuSection[] => {

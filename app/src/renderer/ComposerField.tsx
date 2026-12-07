@@ -27,6 +27,7 @@ import { MENU_ID, optionId, SkillMenu } from "./SkillMenu.tsx"
 import { pastedSelection } from "./selections.ts"
 import {
   afterFolding,
+  arrowsFold,
   type Chosen,
   chosen,
   type Folds,
@@ -247,9 +248,10 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
 
   const onMenuKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const count = itemCount(sections)
+    const arrowsFolding = arrowsFold(text, event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
     if (event.key === "ArrowUp" || event.key === "ArrowDown")
       setActive((now) => stepped(now, event.key === "ArrowUp" ? -1 : 1, count))
-    else if (event.key === "ArrowLeft" || event.key === "ArrowRight") onFoldKey(event.key)
+    else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && arrowsFolding) onFoldKey(event.key)
     else if (event.key === "Enter" || event.key === "Tab") pick(active)
     else if (event.key === "Escape") setClosedAt(text)
     else return false

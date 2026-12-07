@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { MenuGroup } from "../src/generated/mozaic_ui.ts"
 import {
   afterFolding,
+  arrowsFold,
   chosen,
   decodedFolds,
   foldingAll,
@@ -88,6 +89,14 @@ describe("the menu on /", () => {
     const sections = sectioned(groups, {}, true)
     expect(sections.every(({ folded, collapsible }) => !folded && !collapsible)).toBe(true)
     expect(itemCount(sections)).toBe(6)
+  })
+
+  it("folds with the arrows only at the end of / with no search, and moves the caret otherwise", () => {
+    expect(arrowsFold("/", 1, 1)).toBe(true)
+    expect(arrowsFold("/pl", 3, 3)).toBe(false)
+    expect(arrowsFold("/pl", 1, 1)).toBe(false)
+    expect(arrowsFold("/", 0, 0)).toBe(false)
+    expect(arrowsFold("/", 0, 1)).toBe(false)
   })
 
   it("folds and opens one group and lands the selection on it", () => {
