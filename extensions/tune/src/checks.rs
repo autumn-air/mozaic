@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::mozaic_tune::{
     Applied, Change, Edit, Kept, Known, MemoryNote, MomentKind, Proposal, ProposalKind, Quote,
@@ -29,13 +29,13 @@ const CREDENTIAL_PLACES: [&str; 8] = [
     "credentials",
 ];
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RawQuote {
     pub moment: u32,
     pub words: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Raw {
     pub title: String,
     pub why: String,
@@ -466,6 +466,89 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
     })
 }
 
+pub fn raw_of(proposal: &Proposal) -> Raw {
+    let mut raw = Raw {
+        title: proposal.title.clone(),
+        why: proposal.why.clone(),
+        kind: String::new(),
+        project: String::new(),
+        quotes: proposal
+            .quotes
+            .iter()
+            .map(|quote| RawQuote {
+                moment: quote.moment,
+                words: quote.words.clone(),
+            })
+            .collect(),
+        old: String::new(),
+        new: String::new(),
+        name: String::new(),
+        description: String::new(),
+        body: String::new(),
+        extension: String::new(),
+        key: Vec::new(),
+        value: String::new(),
+    };
+    match &proposal.change {
+        Change::Edit(edit) => {
+            raw.kind = "rule".to_owned();
+            raw.old = edit.old.clone();
+            raw.new = edit.new.clone();
+        }
+        Change::Memory(note) => {
+            raw.kind = "memory".to_owned();
+            raw.project = note.project.clone();
+            raw.name = note.file.clone();
+            raw.description = note.description.clone();
+            raw.body = note.body.clone();
+        }
+        Change::Setting(setting) => {
+            raw.kind = "setting".to_owned();
+            raw.extension = setting.extension.clone();
+            raw.key = setting.key.clone();
+            raw.value = setting.becomes.clone();
+        }
+    }
+    raw
+}
+
+pub fn revised(
+    answer: &Answer,
+    held: &Proposal,
+    ctx: &Context,
+) -> Result<(Proposal, String), String> {
+    let [raw] = answer.proposals.as_slice() else {
+        return Err("Claude didn't answer with one revised change".to_owned());
+    };
+    let known: Vec<Known> = ctx
+        .known
+        .iter()
+        .filter(|known| known.id != held.id)
+        .cloned()
+        .collect();
+    let others = Context {
+        known: &known,
+        ..*ctx
+    };
+    let mut proposal = check(raw, held.review, 0, &others)?;
+    proposal.id = held.id.clone();
+    if !proposal.quotes.iter().any(|quote| quote.verified) {
+        proposal.quotes = held.quotes.clone();
+        proposal.days = held.days;
+    }
+    Ok((proposal, cap(answer.note.trim(), WHY_LIMIT)))
+}
+
+pub fn written_text(change: &Change) -> String {
+    match change {
+        Change::Edit(edit) => edit.new.clone(),
+        Change::Memory(note) => note.body.clone(),
+        Change::Setting(setting) => {
+            format!("{} = {}", setting.key.join("."), setting.becomes)
+        }
+    }
+}
+
 pub fn checked(answer: &Answer, review: u32, ctx: &Context) -> (Vec<Proposal>, Vec<String>) {
     let mut proposals: Vec<Proposal> = Vec::new();
     let mut dropped = Vec::new();
@@ -604,6 +687,87 @@ mod tests {
         assert!(proposal.quotes[0].verified);
         assert_eq!(proposal.days, 1);
         assert_eq!(proposal.budget, Some(RULES_BUDGET));
+    }
+
+    #[test]
+    fn a_revision_is_checked_like_a_review_keeps_the_id_and_its_own_card_isnt_a_repeat() {
+        let home = home_with_rules("# Rules\n- one\n");
+        let moments = moments();
+        let first = check(
+            &raw("rule"),
+            3,
+            0,
+            &Context {
+                home: home.path(),
+                moments: &moments,
+                known: &[],
+                settings: &[],
+            },
+        )
+        .unwrap();
+        let known = [Known {
+            id: first.id.clone(),
+            title: first.title.clone(),
+            text: change_text(&first.change),
+            state: TuneUpState::Open,
+        }];
+        let ctx = Context {
+            home: home.path(),
+            moments: &moments,
+            known: &known,
+            settings: &[],
+        };
+        let mut narrower = raw("rule");
+        narrower.new = "- For sketches only: ask before restarting the stack.".to_owned();
+        narrower.quotes.clear();
+        let answer = Answer {
+            proposals: vec![narrower.clone()],
+            note: "Limited it to sketches.".to_owned(),
+        };
+        let (proposal, said) = revised(&answer, &first, &ctx).unwrap();
+        assert_eq!(proposal.id, first.id);
+        assert_eq!(said, "Limited it to sketches.");
+        assert!(matches!(&proposal.change, Change::Edit(edit) if edit.new.contains("sketches")));
+        assert_eq!(proposal.quotes, first.quotes);
+        let mut leaking = narrower.clone();
+        leaking.new = "- token sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789".to_owned();
+        let leaked = Answer {
+            proposals: vec![leaking],
+            note: String::new(),
+        };
+        assert!(
+            revised(&leaked, &first, &ctx)
+                .unwrap_err()
+                .contains("credential")
+        );
+        let two = Answer {
+            proposals: vec![narrower.clone(), narrower],
+            note: String::new(),
+        };
+        assert!(revised(&two, &first, &ctx).is_err());
+        let none = Answer {
+            proposals: Vec::new(),
+            note: String::new(),
+        };
+        assert!(revised(&none, &first, &ctx).is_err());
+    }
+
+    #[test]
+    fn a_proposal_becomes_the_raw_shape_the_reviser_reads_and_answers_in() {
+        let home = home_with_rules("# Rules\n- one\n");
+        let moments = moments();
+        let ctx = Context {
+            home: home.path(),
+            moments: &moments,
+            known: &[],
+            settings: &[],
+        };
+        let proposal = check(&raw("rule"), 1, 0, &ctx).unwrap();
+        let again = raw_of(&proposal);
+        assert_eq!(again.kind, "rule");
+        assert_eq!(again.new, "- Ask before restarting the stack.");
+        assert_eq!(again.quotes[0].moment, 1);
+        assert!(check(&again, 1, 0, &ctx).is_ok());
     }
 
     #[test]

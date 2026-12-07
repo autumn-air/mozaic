@@ -1,14 +1,14 @@
 use mozaic_ui::{
-    Action, AskAction, Asked, Badge, Block, Card, Code, EmptyState, Fact, Facts, Grouping, Header,
-    ListEntry, Listing, Row, SectionHeading, Tone,
+    Action, AskAction, Asked, Badge, Block, Card, Code, EmptyState, Fact, Facts, FoldedText,
+    Grouping, Header, ListEntry, Listing, Row, SectionHeading, Tone,
 };
 use mozaic_wit_json::U64;
 use serde_json::json;
 
-use crate::checks::{can_undo, yours};
+use crate::checks::{can_undo, written_text, yours};
 use crate::mozaic_tune::{
-    Applied, Change, Held, MomentKind, Proposal, ProposalKind, Quote, ReviewNote, SettingEdit,
-    TuneUpState,
+    Applied, Change, Held, MomentKind, Proposal, ProposalKind, Quote, ReviewNote, Revision,
+    SettingEdit, TuneUpState,
 };
 
 pub struct View<'a> {
@@ -49,6 +49,19 @@ fn deny(id: &str) -> AskAction {
             payload: json!({ "id": id }).to_string(),
             field: "reason".to_owned(),
             placeholder: "Why not? (optional)".to_owned(),
+        },
+        strm: None,
+    }
+}
+
+fn accept_with_comments(id: &str) -> AskAction {
+    AskAction {
+        label: "Accept with comments…".to_owned(),
+        asked: Asked {
+            request: requested("accept-with-comments"),
+            payload: json!({ "id": id }).to_string(),
+            field: "comment".to_owned(),
+            placeholder: "What should change? For example: only for sketches".to_owned(),
         },
         strm: None,
     }
@@ -237,13 +250,56 @@ fn card(title: &str, holds: usize, said: String, badges: Vec<Badge>) -> Block {
     })
 }
 
-pub fn open_card(proposal: &Proposal) -> Vec<Block> {
+pub fn change_between(was: &Change, now: &Change) -> String {
+    let mut shown = lines('-', &written_text(was));
+    shown.extend(lines('+', &written_text(now)));
+    shown.join("\n")
+}
+
+fn revised_block(revision: &Revision, proposal: &Proposal) -> Block {
+    let said = if revision.said.is_empty() {
+        "Rewritten to fit your comment".to_owned()
+    } else {
+        revision.said.clone()
+    };
+    Block::Facts(Facts {
+        title: "Revised".to_owned(),
+        facts: vec![
+            Fact {
+                label: "You said".to_owned(),
+                value: revision.comment.clone(),
+                tone: None,
+                quoted: Some(true),
+                detail: None,
+                was: None,
+                change: None,
+            },
+            Fact {
+                label: "Revised".to_owned(),
+                value: said,
+                tone: None,
+                quoted: None,
+                detail: Some(FoldedText {
+                    label: "What changed from the proposal".to_owned(),
+                    text: change_between(&revision.was, &proposal.change),
+                }),
+                was: None,
+                change: None,
+            },
+        ],
+        rows: Some(true),
+    })
+}
+
+pub fn open_card(proposal: &Proposal, revision: Option<&Revision>) -> Vec<Block> {
     let mut inside = vec![Block::Markdown {
         value: format!("**Why:** {}", proposal.why),
     }];
+    inside.extend(revision.map(|revision| revised_block(revision, proposal)));
     inside.extend(words(proposal));
     inside.push(code(diff_of(&proposal.change), "diff"));
     inside.push(Block::Action(action("Accept", "accept", &proposal.id)));
+    inside.push(Block::Ask(accept_with_comments(&proposal.id)));
     inside.push(Block::Ask(deny(&proposal.id)));
     let mut blocks = vec![card(
         &proposal.title,
@@ -255,8 +311,14 @@ pub fn open_card(proposal: &Proposal) -> Vec<Block> {
     blocks
 }
 
-pub fn applied_card(proposal: &Proposal, applied: &Applied, clock: u64) -> Vec<Block> {
+pub fn applied_card(
+    proposal: &Proposal,
+    revision: Option<&Revision>,
+    applied: &Applied,
+    clock: u64,
+) -> Vec<Block> {
     let mut inside = Vec::new();
+    inside.extend(revision.map(|revision| revised_block(revision, proposal)));
     if can_undo(applied, clock) {
         inside.push(Block::Action(action("Undo", "undo", &proposal.id)));
         inside.push(Block::Markdown {
@@ -425,15 +487,16 @@ pub fn app(view: &View) -> Vec<Block> {
         }));
     } else if !open.is_empty() {
         blocks.push(section("Friction", open.len()));
-        blocks.extend(open.iter().flat_map(|held| open_card(&held.proposal)));
+        blocks.extend(
+            open.iter()
+                .flat_map(|held| open_card(&held.proposal, held.revision.as_ref())),
+        );
     }
     if !applied.is_empty() {
         blocks.push(section("Applied", applied.len()));
-        blocks.extend(
-            applied
-                .iter()
-                .flat_map(|(held, applied)| applied_card(&held.proposal, applied, view.clock)),
-        );
+        blocks.extend(applied.iter().flat_map(|(held, applied)| {
+            applied_card(&held.proposal, held.revision.as_ref(), applied, view.clock)
+        }));
     }
     blocks.extend(noticed(view));
     blocks
@@ -474,7 +537,11 @@ mod tests {
     }
 
     fn held(proposal: Proposal, state: TuneUpState) -> Held {
-        Held { proposal, state }
+        Held {
+            proposal,
+            state,
+            revision: None,
+        }
     }
 
     fn view<'a>(held: &'a [Held], reviewing: bool) -> View<'a> {
@@ -489,7 +556,7 @@ mod tests {
 
     #[test]
     fn a_card_holds_why_your_words_the_change_and_the_two_answers() {
-        let blocks = open_card(&proposal(2, true));
+        let blocks = open_card(&proposal(2, true), None);
         let Block::Card(card) = &blocks[0] else {
             panic!("{:?}", blocks[0])
         };
@@ -507,8 +574,55 @@ mod tests {
             matches!(&blocks[5], Block::Action(action) if action.label == "Accept" && action.request == "mozaic:tune/accept")
         );
         assert!(
-            matches!(&blocks[6], Block::Ask(ask) if ask.label == "Deny…" && ask.asked.field == "reason")
+            matches!(&blocks[6], Block::Ask(ask) if ask.label == "Accept with comments…" && ask.asked.field == "comment" && ask.asked.request == "mozaic:tune/accept-with-comments")
         );
+        assert!(
+            matches!(&blocks[7], Block::Ask(ask) if ask.label == "Deny…" && ask.asked.field == "reason")
+        );
+    }
+
+    fn revision() -> Revision {
+        Revision {
+            comment: "only for sketches".to_owned(),
+            was: Change::Edit(Edit {
+                path: "/home/.claude/CLAUDE.md".to_owned(),
+                old: String::new(),
+                new: "- Ask before restarting the stack.".to_owned(),
+            }),
+            said: "Limited the rule to sketches.".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_revised_card_quotes_the_comment_and_folds_what_changed_from_the_proposal() {
+        let mut revised = proposal(2, true);
+        revised.change = Change::Edit(Edit {
+            path: "/home/.claude/CLAUDE.md".to_owned(),
+            old: String::new(),
+            new: "- For sketches only: ask before restarting the stack.".to_owned(),
+        });
+        let applied = Applied {
+            at: U64(1_000),
+            files: Vec::new(),
+            setting: None,
+        };
+        let blocks = applied_card(&revised, Some(&revision()), &applied, 1_000);
+        let Block::Facts(facts) = &blocks[1] else {
+            panic!("{:?}", blocks[1])
+        };
+        assert_eq!(facts.title, "Revised");
+        assert_eq!(facts.facts[0].value, "only for sketches");
+        assert_eq!(facts.facts[0].quoted, Some(true));
+        assert_eq!(facts.facts[1].value, "Limited the rule to sketches.");
+        let detail = facts.facts[1].detail.as_ref().unwrap();
+        assert_eq!(detail.label, "What changed from the proposal");
+        assert_eq!(
+            detail.text,
+            "-- Ask before restarting the stack.\n+- For sketches only: ask before restarting the stack."
+        );
+        assert!(matches!(&blocks[2], Block::Action(action) if action.label == "Undo"));
+        let plain = applied_card(&revised, None, &applied, 1_000);
+        assert!(!plain.iter().any(|block| matches!(block, Block::Facts(_))));
     }
 
     #[test]

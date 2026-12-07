@@ -122,10 +122,18 @@ interface types {
     undone,
   }
 
-  /// A proposal and where it stands.
+  /// What your comment changed: the comment, the change as it was before the reviewer rewrote it to fit, and the one line the reviewer said about it.
+  record revision {
+    comment: string,
+    was: change,
+    said: string,
+  }
+
+  /// A proposal, where it stands, and how a comment of yours changed it when one did.
   record held {
     proposal: proposal,
     state: tune-up-state,
+    revision: option<revision>,
   }
 
   /// A tune-up the next review must not repeat: its id, title, the text of its change, and where it stands.
@@ -206,6 +214,14 @@ interface facts {
     reason: option<string>,
   }
 
+  /// The reviewer rewrote tune-up `id` to fit your `comment`, which `proposal` now holds in its place; `said` is the reviewer's one line about what it changed.
+  record tune-up-revised {
+    id: string,
+    comment: string,
+    proposal: proposal,
+    said: string,
+  }
+
   /// You took back tune-up `id`, and what it changed is as it was.
   record tune-up-undone {
     id: string,
@@ -213,7 +229,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, sent-for-you, review-started, review-finished, review-failed, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
@@ -226,6 +242,8 @@ interface requests {
   review-now: func() -> result<string, string>;
   /// Makes the change of tune-up `id`, after checking its target is as it was when proposed, and answers what it changed.
   accept: func(id: string) -> result<string, string>;
+  /// Has the reviewer rewrite tune-up `id` to fit `comment`, such as "only for sketches", then makes the rewritten change as accept does, and answers what it changed.
+  accept-with-comments: func(id: string, comment: string) -> result<string, string>;
   /// Denies tune-up `id`, with `reason`, which may be empty. A change close to a denied one is never proposed again.
   deny: func(id: string, reason: string) -> result<_, string>;
   /// Takes back what accepting tune-up `id` changed, for 30 days after, while what it wrote is still there.

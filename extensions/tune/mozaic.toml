@@ -1,7 +1,7 @@
 icon = "sliders"
 color = "teal"
 
-not-tools = ["review-now", "accept", "deny", "undo", "app", "open", "digest", "tune-up", "last-review"]
+not-tools = ["review-now", "accept", "accept-with-comments", "deny", "undo", "app", "open", "digest", "tune-up", "last-review"]
 
 [settings]
 enabled = true
@@ -21,4 +21,11 @@ id = "tune-ups"
 date = "2026-12-07"
 title = "Tune-ups find what slows you down"
 how = "Open Tune-ups on the rail and press Review now: Claude reads what Mozaic noted, such as when you stopped it, and proposes a rule, a memory, or a setting, with your own words as the evidence."
+app = "tune-ups"
+
+[[feature]]
+id = "tune-ups-comments"
+date = "2026-12-07"
+title = "Accept a tune-up with a comment"
+how = "On a Tune-ups card press Accept with comments… and say what should change, such as only for sketches: Claude rewrites the change to fit, it is written at once, and the card shows what changed from the proposal before Undo."
 app = "tune-ups"

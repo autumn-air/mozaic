@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use crate::checks::change_text;
 use crate::mozaic_tune::{
     AppReply, DigestReply, Fold, Held, Kept, Known, LastReviewReply, MomentKind, MomentNoted,
-    OpenReply, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, SentForYou, TuneUpApplied,
-    TuneUpDenied, TuneUpReply, TuneUpState, TuneUpUndone, Upcasters,
+    OpenReply, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou,
+    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, Upcasters,
 };
 use crate::page::{self, View};
 
@@ -159,6 +159,7 @@ impl Fold for Tuning {
                 self.held.push(Held {
                     proposal,
                     state: TuneUpState::Open,
+                    revision: None,
                 });
             }
         }
@@ -180,6 +181,24 @@ impl Fold for Tuning {
             answer: None,
             failed: Some(event.payload.reason),
         });
+        Ok(())
+    }
+
+    fn tune_up_revised(&mut self, event: Event<TuneUpRevised>) -> Result<(), String> {
+        self.tick(event.ts);
+        let TuneUpRevised {
+            id,
+            comment,
+            proposal,
+            said,
+        } = event.payload;
+        let held = self
+            .held
+            .iter_mut()
+            .find(|held| held.proposal.id == id)
+            .ok_or_else(|| format!("no tune-up {id}"))?;
+        let was = std::mem::replace(&mut held.proposal, proposal).change;
+        held.revision = Some(Revision { comment, was, said });
         Ok(())
     }
 
@@ -373,6 +392,39 @@ mod tests {
         assert_eq!(
             folded.state.last_review().unwrap().failed.as_deref(),
             Some("no sign-in")
+        );
+    }
+
+    #[test]
+    fn a_revision_replaces_the_proposal_and_keeps_what_it_was_and_the_comment() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold("review-finished", finished(vec![proposal("r1-1")]));
+        let mut revised = proposal("r1-1");
+        revised["change"]["new"] = json!("n, for sketches only");
+        folded.fold(
+            "tune-up-revised",
+            json!({"id": "r1-1", "comment": "only for sketches", "proposal": revised, "said": "Limited it to sketches."}),
+        );
+        let held = folded.state.tune_up("r1-1".to_owned()).unwrap();
+        assert_eq!(held.revision.as_ref().unwrap().comment, "only for sketches");
+        assert_eq!(
+            held.revision.as_ref().unwrap().said,
+            "Limited it to sketches."
+        );
+        assert!(
+            matches!(&held.revision.as_ref().unwrap().was, crate::mozaic_tune::Change::Edit(edit) if edit.new == "n")
+        );
+        assert!(
+            matches!(&held.proposal.change, crate::mozaic_tune::Change::Edit(edit) if edit.new == "n, for sketches only")
+        );
+        assert!(matches!(held.state, TuneUpState::Open));
+        assert!(
+            folded
+                .try_fold(
+                    "tune-up-revised",
+                    json!({"id": "nope", "comment": "c", "proposal": proposal("nope"), "said": ""}),
+                )
+                .is_err()
         );
     }
 

@@ -17,18 +17,20 @@ use crate::checks::{self, Leaf, can_undo, yours};
 use crate::cli;
 use crate::files::{self, Taken, Written};
 use crate::mozaic_tune::{
-    Accept, AcceptReply, Applied, Change, Deny, DenyReply, Digest, FileWritten, Held, Moment,
-    MomentNoted, Reactor, ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted,
-    SentForYou, SettingEdit, Settings, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpState,
-    TuneUpUndone, Undo, UndoReply,
+    Accept, AcceptReply, AcceptWithComments, AcceptWithCommentsReply, Applied, Change, Deny,
+    DenyReply, Digest, FileWritten, Held, Moment, MomentNoted, Proposal, Reactor, ReviewFailed,
+    ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, Settings,
+    TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, Undo, UndoReply,
 };
 use crate::noticing::{Noticer, Said};
 use crate::review::{self, Material};
-use crate::words::fingerprint;
+use crate::words::{fingerprint, redact};
 
 const STREAM: &str = crate::mozaic_tune::PACKAGE;
 const WITHIN: Duration = Duration::from_secs(1500);
 const REVIEW_TIMEOUT_MS: u32 = 1_200_000;
+const REVISION_TIMEOUT_MS: u32 = 300_000;
+const COMMENT_LIMIT: usize = 1_000;
 const FILE_KIND: &str = "tune-file";
 const PROMPT_KIND: &str = "tune-prompt";
 const ANSWER_KIND: &str = "tune-answer";
@@ -237,6 +239,17 @@ impl Reactor for Tuner {
         Ok(Answer::Later(WITHIN))
     }
 
+    fn accept_with_comments(
+        &mut self,
+        event: Event<AcceptWithComments>,
+    ) -> Result<Answer<AcceptWithCommentsReply>, String> {
+        let Event {
+            id, payload, ts, ..
+        } = event;
+        mozaic_reactor::spawn(accepted_with_comments(id, payload.id, payload.comment, ts));
+        Ok(Answer::Later(WITHIN))
+    }
+
     fn deny(&mut self, event: Event<Deny>) -> Result<Answer<DenyReply>, String> {
         let Event { id, payload, .. } = event;
         let found = held(&payload.id).and_then(|held| match held.state {
@@ -320,18 +333,21 @@ async fn material(reading: &crate::mozaic_tune::Reading, home: &Path) -> Materia
     }
 }
 
-async fn run_claude(command: &Command) -> Result<Output, String> {
+async fn run_claude(command: &Command, timeout_ms: u32) -> Result<Output, String> {
     let process = Process::start(command);
     let finished = Box::pin(async move {
         let lines: Vec<String> = process.lines().collect().await;
         let code = process.exited().await;
         Output { code, lines }
     });
-    match select(finished, Box::pin(mozaic_reactor::sleep(REVIEW_TIMEOUT_MS))).await {
+    match select(finished, Box::pin(mozaic_reactor::sleep(timeout_ms))).await {
         Either::Left((output, _)) => Ok(output),
         Either::Right(_) => {
             process.kill();
-            Err("Claude took more than 20 minutes".to_owned())
+            Err(format!(
+                "Claude took more than {} minutes",
+                timeout_ms / 60_000
+            ))
         }
     }
 }
@@ -377,27 +393,53 @@ async fn review_run() -> Result<String, String> {
     }
 }
 
-async fn run_review(
-    reading: &crate::mozaic_tune::Reading,
-    settings: &Settings,
-) -> Result<ReviewFinished, String> {
-    let home = home()?;
+fn review_folder() -> Result<PathBuf, String> {
     let folder = data_folder()?.join("review");
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("couldn't make {}: {error}", folder.display()))?;
-    let material = material(reading, &home).await;
-    let prompt = review::prompt(reading, &material);
-    let prompt_file = folder.join("prompt.txt");
-    std::fs::write(&prompt_file, &prompt)
+    Ok(folder)
+}
+
+type Arguments = fn(&str, &str, &str) -> Vec<String>;
+
+async fn confined(
+    folder: &Path,
+    file: &str,
+    prompt: &str,
+    arguments: Arguments,
+    settings: &Settings,
+    timeout_ms: u32,
+) -> Result<Output, String> {
+    let prompt_file = folder.join(file);
+    std::fs::write(&prompt_file, prompt)
         .map_err(|error| format!("couldn't write the prompt: {error}"))?;
-    let arguments = review::arguments(
+    let arguments = arguments(
         &prompt_file.display().to_string(),
         &settings.model,
         &settings.effort,
     );
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let command = Command::new("/bin/sh", &arguments, &folder.display().to_string());
-    let output = run_claude(&command).await?;
+    run_claude(&command, timeout_ms).await
+}
+
+async fn run_review(
+    reading: &crate::mozaic_tune::Reading,
+    settings: &Settings,
+) -> Result<ReviewFinished, String> {
+    let home = home()?;
+    let folder = review_folder()?;
+    let material = material(reading, &home).await;
+    let prompt = review::prompt(reading, &material);
+    let output = confined(
+        &folder,
+        "prompt.txt",
+        &prompt,
+        review::arguments,
+        settings,
+        REVIEW_TIMEOUT_MS,
+    )
+    .await?;
     let text = output.text();
     let answer_ref = mozaic_reactor::content::put(ANSWER_KIND, text.as_bytes())?;
     if !output.succeeded() {
@@ -464,32 +506,110 @@ async fn accept_run(request: &str, id: &str, ts: u64) -> Result<String, String> 
         mozaic_reactor::emit(STREAM, &cleared, Some(request))?;
         return Ok("That's already in place, so this card is cleared.".to_owned());
     }
-    let applied = match &proposal.change {
-        Change::Setting(setting) => apply_setting(setting, ts).await?,
+    let applied = write_change(proposal, ts).await?;
+    record_applied(request, proposal, applied)
+}
+
+async fn write_change(proposal: &Proposal, ts: u64) -> Result<Applied, String> {
+    match &proposal.change {
+        Change::Setting(setting) => apply_setting(setting, ts).await,
         _ => {
             let written = files::plan(&home()?, proposal)?;
             files::write_all(&written)?;
             let files = written.iter().map(kept).collect::<Result<Vec<_>, _>>()?;
-            Applied {
+            Ok(Applied {
                 at: now(ts),
                 files,
                 setting: None,
-            }
+            })
         }
-    };
-    let said = match (&proposal.change, applied.files.len()) {
-        (Change::Setting(_), _) => format!("Changed {}", proposal.scope),
-        (_, _) => format!("Wrote {}", proposal.scope),
+    }
+}
+
+fn record_applied(request: &str, proposal: &Proposal, applied: Applied) -> Result<String, String> {
+    let said = match &proposal.change {
+        Change::Setting(_) => format!("Changed {}", proposal.scope),
+        _ => format!("Wrote {}", proposal.scope),
     };
     mozaic_reactor::emit(
         STREAM,
         &TuneUpApplied {
-            id: id.to_owned(),
+            id: proposal.id.clone(),
             applied,
         },
         Some(request),
     )?;
     Ok(format!("{said}. Undo is on the card for 30 days."))
+}
+
+async fn accepted_with_comments(request: String, id: String, comment: String, ts: u64) {
+    reply_later::<AcceptWithComments>(
+        &request,
+        accept_with_comments_run(&request, &id, &comment, ts).await,
+    );
+}
+
+async fn accept_with_comments_run(
+    request: &str,
+    id: &str,
+    comment: &str,
+    ts: u64,
+) -> Result<String, String> {
+    let held = held(id)?;
+    if !matches!(held.state, TuneUpState::Open) {
+        return Err("That tune-up was already decided".to_owned());
+    }
+    let (revised, said) = revise(&held.proposal, comment).await?;
+    let applied = write_change(&revised, ts).await?;
+    let revision = TuneUpRevised {
+        id: id.to_owned(),
+        comment: redact(comment, COMMENT_LIMIT),
+        proposal: revised.clone(),
+        said,
+    };
+    mozaic_reactor::emit(STREAM, &revision, Some(request))?;
+    record_applied(request, &revised, applied)
+}
+
+async fn revise(proposal: &Proposal, comment: &str) -> Result<(Proposal, String), String> {
+    let settings = mozaic_reactor::settings_or(Settings::defaults);
+    if !settings.enabled {
+        return Err("Tune-ups is switched off in Settings".to_owned());
+    }
+    let comment = redact(comment, COMMENT_LIMIT);
+    if comment.trim().is_empty() {
+        return Err("Write what should change, or press Accept".to_owned());
+    }
+    let reading = mozaic_reactor::query(STREAM, &Digest {})?;
+    let home = home()?;
+    let material = material(&reading, &home).await;
+    let prompt = review::revision_prompt(proposal, &comment, &reading, &material);
+    let output = confined(
+        &review_folder()?,
+        "revision.txt",
+        &prompt,
+        review::revision_arguments,
+        &settings,
+        REVISION_TIMEOUT_MS,
+    )
+    .await?;
+    if !output.succeeded() {
+        return Err(format!(
+            "Claude didn't finish the revision (exit {}): {}",
+            output
+                .code
+                .map_or("none".to_owned(), |code| code.to_string()),
+            output.tail(2)
+        ));
+    }
+    let answer = review::parse(&output.text())?;
+    let context = checks::Context {
+        home: &home,
+        moments: &reading.moments,
+        known: &reading.known,
+        settings: &material.settings,
+    };
+    checks::revised(&answer, proposal, &context)
 }
 
 async fn apply_setting(setting: &SettingEdit, ts: u64) -> Result<Applied, String> {
