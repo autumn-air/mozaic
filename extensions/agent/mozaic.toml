@@ -23,6 +23,7 @@ not-tools = [
   "note-opened",
   "open-send-to",
   "pick-send-to",
+  "offered-commands",
   "plan",
   "provider-statuses",
   "providers",
@@ -38,6 +39,7 @@ not-tools = [
   "send-card-key",
   "session-options",
   "set-option",
+  "skill-menu",
   "start-fresh",
   "start-send-to",
   "subagent-text",
@@ -75,7 +77,7 @@ request = "claudes"
 [[input-mode]]
 prefix = "@"
 title = "Claude"
-placeholder = "Ask Claude · ⌫ for the shell"
+placeholder = "Ask Claude · / for skills · ⌫ for the shell"
 request = "prompt"
 opened = "agent-wanted"
 history = "prompts"
@@ -83,6 +85,7 @@ bar = "session-bar"
 attached = "attached"
 attach = "attach"
 detach = "detach"
+menu = "skill-menu"
 
 [[selection-action]]
 label = "Copy as context"

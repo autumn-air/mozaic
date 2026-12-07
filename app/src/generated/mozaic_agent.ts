@@ -1,11 +1,11 @@
 import { Schema } from "effect"
 import { F64, OptionalField, S32, U32, U64, U8, WitBool, WitString } from "@mozaic/wit-json"
 import { ContentRef } from "./mozaic_common.ts"
-import { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Here, Item, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem } from "./mozaic_ui.ts"
+import { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Here, Item, MenuGroup, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem } from "./mozaic_ui.ts"
 
 export { ContentRef }
 
-export { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Here, Item, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem }
+export { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Here, Item, MenuGroup, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem }
 
 export const Attachment = Schema.Struct({
   command: WitString,
@@ -302,6 +302,13 @@ export const OwedAnswer = Schema.Struct({
 })
 export type OwedAnswer = typeof OwedAnswer.Type
 
+export const OfferedCommand = Schema.Struct({
+  name: WitString,
+  description: WitString,
+  hint: OptionalField(WitString),
+})
+export type OfferedCommand = typeof OfferedCommand.Type
+
 export const Turn = Schema.Struct({
   turn: U32,
   seq: U64,
@@ -418,6 +425,11 @@ export const SessionEnded = Schema.Struct({
   reason: WitString,
 })
 export type SessionEnded = typeof SessionEnded.Type
+
+export const CommandsOffered = Schema.Struct({
+  commands: Schema.Array(OfferedCommand),
+})
+export type CommandsOffered = typeof CommandsOffered.Type
 
 export const ModeChanged = Schema.Struct({
   mode: WitString,
@@ -1051,6 +1063,15 @@ export type ResolvePath = typeof ResolvePath.Type
 export const ResolvePathReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(WitString) }), Schema.TaggedStruct("err", { value: WitString })])
 export type ResolvePathReply = typeof ResolvePathReply.Type
 
+export const SkillMenu = Schema.Struct({
+  text: WitString,
+  cwd: WitString,
+})
+export type SkillMenu = typeof SkillMenu.Type
+
+export const SkillMenuReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(MenuGroup) }), Schema.TaggedStruct("err", { value: WitString })])
+export type SkillMenuReply = typeof SkillMenuReply.Type
+
 export const Claudes = Schema.Struct({
   args: Schema.Array(WitString),
   cwd: WitString,
@@ -1084,6 +1105,12 @@ export type CurrentSession = typeof CurrentSession.Type
 
 export const CurrentSessionReply = Schema.NullOr(Session)
 export type CurrentSessionReply = typeof CurrentSessionReply.Type
+
+export const OfferedCommands = Schema.Struct({})
+export type OfferedCommands = typeof OfferedCommands.Type
+
+export const OfferedCommandsReply = Schema.Array(OfferedCommand)
+export type OfferedCommandsReply = typeof OfferedCommandsReply.Type
 
 export const LastTurns = Schema.Struct({
   count: U32,
@@ -1275,6 +1302,7 @@ export const facts = {
   "mozaic:agent/usage-changed": UsageChanged,
   "mozaic:agent/session-failed": SessionFailed,
   "mozaic:agent/session-ended": SessionEnded,
+  "mozaic:agent/commands-offered": CommandsOffered,
   "mozaic:agent/mode-changed": ModeChanged,
   "mozaic:agent/session-restarted": SessionRestarted,
   "mozaic:agent/session-lost": SessionLost,
@@ -1362,6 +1390,7 @@ export const requests = {
   "mozaic:agent/session-options": { payload: SessionOptions, reply: SessionOptionsReply },
   "mozaic:agent/provider-choices": { payload: ProviderChoices, reply: ProviderChoicesReply },
   "mozaic:agent/resolve-path": { payload: ResolvePath, reply: ResolvePathReply },
+  "mozaic:agent/skill-menu": { payload: SkillMenu, reply: SkillMenuReply },
   "mozaic:agent/claudes": { payload: Claudes, reply: ClaudesReply },
 } as const
 
@@ -1370,6 +1399,7 @@ export const queries = {
   "mozaic:agent/providers": { args: Providers, reply: ProvidersReply },
   "mozaic:agent/provider-statuses": { args: ProviderStatuses, reply: ProviderStatusesReply },
   "mozaic:agent/current-session": { args: CurrentSession, reply: CurrentSessionReply },
+  "mozaic:agent/offered-commands": { args: OfferedCommands, reply: OfferedCommandsReply },
   "mozaic:agent/last-turns": { args: LastTurns, reply: LastTurnsReply },
   "mozaic:agent/turn-files": { args: TurnFiles, reply: TurnFilesReply },
   "mozaic:agent/items": { args: Items, reply: ItemsReply },

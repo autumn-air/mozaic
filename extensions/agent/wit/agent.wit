@@ -338,6 +338,15 @@ interface types {
     started-at: u64,
   }
 
+  /// A command Claude Code offers in a session: a skill, or one of its own.
+  record offered-command {
+    /// Without the leading `/`, such as `pr-tour` or `ao-sdlc:plan`.
+    name: string,
+    description: string,
+    /// What it takes, such as `[PR number or URL]`.
+    hint: option<string>,
+  }
+
   record turn {
     turn: u32,
     seq: u64,
@@ -439,7 +448,7 @@ interface types {
 }
 
 interface facts {
-  use types.{attachment, excerpt, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed};
+  use types.{offered-command, attachment, excerpt, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed};
 
   /// An agent provider was offered, such as Claude, with how to start it.
   record provider-ready {
@@ -489,6 +498,11 @@ interface facts {
   /// A terminal's agent session ended, for `reason`.
   record session-ended {
     reason: string,
+  }
+
+  /// A session announced the commands it offers, again whenever they change.
+  record commands-offered {
+    commands: list<offered-command>,
   }
 
   /// A session moved to another mode, such as one that asks before each edit or one that plans first.
@@ -791,6 +805,7 @@ interface requests {
   use mozaic:ui/selection-action@0.1.0.{selection};
   use mozaic:ui/section@0.1.0.{here};
   use mozaic:ui/shell-command@0.1.0.{printed};
+  use mozaic:ui/input-mode@0.1.0.{menu-group};
 
   /// Wants the terminal's agent session started in the folder `cwd`, so it's ready before you send a prompt.
   agent-wanted: func(cwd: string) -> result<_, string>;
@@ -864,13 +879,15 @@ interface requests {
   provider-choices: func() -> result<list<choice-option>, string>;
   /// The files `text`, a path or a file name from a reply of turn `turn`, names, as full paths, best match first. It looks first at the files the turn read, edited, or wrote that end with it, then in `folder`, then in the folder's git repository for files that end with it, nearest `folder` first, and for a full path that is gone, such as a removed worktree's, the repository's file at the end of it. Only the first of those that finds any answers; none found answers an empty list.
   resolve-path: func(text: string, folder: string, turn: u32) -> result<list<string>, string>;
+  /// The menu over Claude's field while you type `/`: the commands Claude Code offers in the terminal's session whose name or description holds `text` after its `/`, grouped by where each lives: This project (a skill in a `.claude/skills` or `.claude/commands` folder at or above `cwd`), Yours (in `~/.claude`), Plugins (named `plugin:skill`), and Claude Code's own, leaving out those Mozaic has a control for. Groups with nothing in them are left out.
+  skill-menu: func(text: string, cwd: string) -> result<list<menu-group>, string>;
   /// `mozaic claudes`: lists each terminal where Claude is running a tool, has subagents working, or waits on you, and exits with 1. A terminal it couldn't read is listed as couldn't tell, and it exits with 2 whatever else it lists. It prints nothing and exits with 0 when every Claude is quiet, so a restart of agent would cut nothing off.
   claudes: func(args: list<string>, cwd: string, colored: bool) -> result<printed, string>;
 }
 
 interface folds {
   use facts.{
-    provider-ready, provider-changed, session-started, session-ended, mode-changed, options-changed, usage-changed,
+    provider-ready, provider-changed, session-started, session-ended, mode-changed, commands-offered, options-changed, usage-changed,
     session-failed, session-restarted, session-lost, carry-on-planned, carry-on-cancelled, carry-on-sent, carry-on-dismissed,
     turn-started, turn-opened, text-added, steered, prompt-queued, tool-called, tool-updated,
     permission-asked, permission-answered, question-asked, question-answered, answer-changed, turn-finished, turn-interrupted,
@@ -881,7 +898,7 @@ interface folds {
 }
 
 interface queries {
-  use types.{attached-excerpt, carry-on, mid-work, provider, provider-status, said, session, subagent, touched, turn, turn-question, usage-limit, owed-answer};
+  use types.{attached-excerpt, offered-command, carry-on, mid-work, provider, provider-status, said, session, subagent, touched, turn, turn-question, usage-limit, owed-answer};
   use mozaic:ui/streams@0.1.0.{stream-item};
   use mozaic:ui/section@0.1.0.{step};
   use mozaic:ui/input-mode@0.1.0.{field-attachment, bar-item};
@@ -896,6 +913,8 @@ interface queries {
   provider-statuses: func() -> list<provider-status>;
   /// The terminal's current agent session: its provider, folder, mode, options, usage, and why it ended if it did. Nothing before one has started.
   current-session: func() -> option<session>;
+  /// The commands Claude Code last offered in this terminal's session, in the order it listed them.
+  offered-commands: func() -> list<offered-command>;
   /// The latest `count` turns of the terminal's session, oldest first, each with its prompt, text, tool calls, and status.
   last-turns: func(count: u32) -> list<turn>;
   /// The files turn `turn` read, edited, or wrote, in the order it first touched them, at most 200: the full paths its tool calls and changes name, and the inputs of the calls that name none, since a call's path often arrives with its input.

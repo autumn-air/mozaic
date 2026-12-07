@@ -7,17 +7,18 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crate::mozaic_agent::{
-    Ask, AskOption, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, ConfigSet, ContentRef,
-    CurrentSession, Excerpt, FileChange, LatestSaid, MessageReceived, ModeChanged, OptionsChanged,
-    PermissionAnswered, PermissionAsked, PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider,
-    QuestionAnswer, QuestionAnswered, QuestionAsked, QueuedPrompts, Session as Logged,
-    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
-    SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost,
-    SubagentProgressed, SubagentStarted, SubagentState, Subagents, TextAdded, TextStreamed,
-    ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened,
-    TurnStarted, TurnStatus, UsageChanged,
+    Ask, AskOption, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, CommandsOffered,
+    ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange, LatestSaid, MessageReceived,
+    ModeChanged, OptionsChanged, PermissionAnswered, PermissionAsked, PlanEntry, PlanUpdated,
+    PromptQueued, Prompted, Provider, QuestionAnswer, QuestionAnswered, QuestionAsked,
+    QueuedPrompts, Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta,
+    SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan,
+    SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, Subagents,
+    TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished,
+    TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
 };
 use crate::places::{Place, gathered, opened_when_finished, places_in};
+use crate::skills::offered;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::util::MatchDispatch;
 use agent_client_protocol::v1::schema::{
@@ -1438,6 +1439,11 @@ impl Session {
             Some("current_mode_update") => {
                 let mode = string(&update["currentModeId"]);
                 log(&self.stream, &ModeChanged { mode }, None);
+                true
+            }
+            Some("available_commands_update") => {
+                let commands = offered(&update["availableCommands"]);
+                log(&self.stream, &CommandsOffered { commands }, None);
                 true
             }
             Some("config_option_update") => {

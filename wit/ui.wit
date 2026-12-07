@@ -1922,6 +1922,23 @@ interface input-mode {
     label: string,
   }
 
+  /// One row of an input mode's menu: what you pick, what it takes, and what it does.
+  record menu-entry {
+    /// What picking it puts in the field, such as `/pr-tour`.
+    name: string,
+    /// What it takes, greyed after the cursor in the field once it's picked.
+    hint: option<string>,
+    description: string,
+  }
+
+  /// Rows of an input mode's menu under one heading.
+  record menu-group {
+    title: string,
+    /// Where they live, shown beside the title.
+    detail: option<string>,
+    entries: list<menu-entry>,
+  }
+
   /// A character that hands what you type at a terminal's prompt to this extension instead of the shell, written `[[input-mode]]` in its `mozaic.toml`. Typed first at an empty prompt in Mozaic, it opens the extension's field; typed in the shell, what follows is sent as `mozaic:pty`'s `input-sent`, and typed after `|`, as in `make | @ why?`, the command runs and its output and what follows go as `output-piped`; `input-wanted` comes as you start typing it.
   record input-mode {
     /// One character that isn't a letter, a digit, a space, or `|`, such as `@`.
@@ -1944,6 +1961,8 @@ interface input-mode {
     attach: option<request-name>,
     /// A request taking `key`, sent when you remove an attachment.
     detach: option<request-name>,
+    /// A request taking `text`, what's typed in the field, and `cwd`, answering `list<menu-group>`: a menu over the field while what's typed starts with `/` and has no space yet, narrowed as you type. ⇥ or ↩ on a row puts its name and a space in the field, with its `hint` greyed after the cursor.
+    menu: option<request-name>,
   }
 }
 

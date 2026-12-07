@@ -1370,6 +1370,20 @@ export const FieldAttachment = Schema.Struct({
 })
 export type FieldAttachment = typeof FieldAttachment.Type
 
+export const MenuEntry = Schema.Struct({
+  name: WitString,
+  hint: OptionalField(WitString),
+  description: WitString,
+})
+export type MenuEntry = typeof MenuEntry.Type
+
+export const MenuGroup = Schema.Struct({
+  title: WitString,
+  detail: OptionalField(WitString),
+  entries: Schema.Array(MenuEntry),
+})
+export type MenuGroup = typeof MenuGroup.Type
+
 export const InputMode = Schema.Struct({
   prefix: WitString,
   title: WitString,
@@ -1381,6 +1395,7 @@ export const InputMode = Schema.Struct({
   attached: OptionalField(QueryName),
   attach: OptionalField(RequestName),
   detach: OptionalField(RequestName),
+  menu: OptionalField(RequestName),
 })
 export type InputMode = typeof InputMode.Type
 

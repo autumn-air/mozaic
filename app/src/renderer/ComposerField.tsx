@@ -3,7 +3,7 @@ import { toJson } from "@mozaic/wit-json"
 import { Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { type ClipboardEvent, type KeyboardEvent, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
-import { type FieldAttachment, type InputMode, Selection } from "../generated/mozaic_ui.ts"
+import { type FieldAttachment, type InputMode, MenuGroup, Selection } from "../generated/mozaic_ui.ts"
 import {
   type Answered,
   aboutAtom,
@@ -20,12 +20,16 @@ import { keepsFocus } from "./keys.ts"
 import { Problem } from "./Problem.tsx"
 import { Focused } from "./panel.ts"
 import { onFirstLine, onLastLine, recalled, unsentAfterSending } from "./prompts.ts"
-import { requested } from "./requests.ts"
+import { answered, failure, requested } from "./requests.ts"
+import { MENU_ID, optionId, SkillMenu } from "./SkillMenu.tsx"
 import { pastedSelection } from "./selections.ts"
+import { type Chosen, chosen, entryAt, entryCount, hintAfter, menuWanted, stepped } from "./skillMenu.ts"
 
 const NOTHING_SENT = Atom.make(AsyncResult.success<Answered<readonly string[]>>({ value: [] }))
 const NOTHING_ATTACHED = Atom.make(AsyncResult.success<Answered<readonly FieldAttachment[]>>({ value: [] }))
 const encodeSelection = Schema.encodeSync(Selection)
+const decodeMenu = Schema.decodeUnknownSync(Schema.Array(MenuGroup))
+const NO_MENU: readonly MenuGroup[] = []
 
 type Props = {
   connection: Connection
@@ -42,6 +46,10 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
   const [unsent, setUnsent] = useAtom(unsentAtom(stream))
   const [at, setAt] = useState<number>()
   const [problem, setProblem] = useState<string>()
+  const [menu, setMenu] = useState(NO_MENU)
+  const [active, setActive] = useState(0)
+  const [closedAt, setClosedAt] = useState<string>()
+  const [last, setLast] = useState<Chosen>()
   const focused = useContext(Focused)
   const cwd = useAtomValue(aboutAtom).get(stream)?.cwd ?? undefined
   const history = mode.history === null ? NOTHING_SENT : historyAtom(`${pkg}/${mode.history}`, stream)
@@ -52,6 +60,31 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
   const setLastAsked = useAtomSet(lastAskedAtom)
   const answering = { connection, stream }
   const text = at === undefined ? unsent : (sent[at] ?? "")
+
+  const menuRequest = mode.menu
+  const typing = at === undefined ? unsent : undefined
+  const asked = menuRequest !== null && cwd && typing !== undefined && menuWanted(typing) ? typing : undefined
+  useEffect(() => {
+    if (asked === undefined || menuRequest === null || !cwd) {
+      setMenu(NO_MENU)
+      return
+    }
+    let current = true
+    answered({ connection, stream }, `${pkg}/${menuRequest}`, toJson({ text: asked, cwd })).then(
+      (groups) => {
+        if (!current) return
+        setMenu(decodeMenu(groups))
+        setActive(0)
+      },
+      (error: unknown) => current && setProblem(failure(error)),
+    )
+    return () => {
+      current = false
+    }
+  }, [connection, stream, pkg, menuRequest, cwd, asked])
+
+  const menuOpen = asked !== undefined && asked !== closedAt && entryCount(menu) > 0
+  const hint = hintAfter(text, last)
 
   const opened = mode.opened
   useEffect(() => {
@@ -104,8 +137,29 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
     requested(answering, `${pkg}/${mode.attach}`, payload).then(setProblem)
   }
 
+  const pick = (at: number) => {
+    const entry = entryAt(menu, at)
+    if (!entry) return
+    const next = chosen(entry)
+    setLast(next)
+    setUnsent(next.text)
+    setAt(undefined)
+  }
+
+  const onMenuKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    const count = entryCount(menu)
+    if (event.key === "ArrowUp" || event.key === "ArrowDown")
+      setActive((now) => stepped(now, event.key === "ArrowUp" ? -1 : 1, count))
+    else if (event.key === "Enter" || event.key === "Tab") pick(active)
+    else if (event.key === "Escape") setClosedAt(text)
+    else return false
+    event.preventDefault()
+    return true
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return
+    if (menuOpen && !event.shiftKey && onMenuKey(event)) return
     const { selectionStart, selectionEnd } = event.currentTarget
     const caret = selectionStart === selectionEnd
     if (event.key === "Enter" && !event.shiftKey) {
@@ -125,6 +179,9 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
 
   return (
     <div className="agent-input">
+      {menuOpen && (
+        <SkillMenu groups={menu} active={active} label={`${mode.title} skills`} onPick={({ at }) => pick(at)} />
+      )}
       <span className="at">
         {mode.prefix} {mode.title}
       </span>
@@ -136,19 +193,29 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
           </button>
         </span>
       ))}
-      <textarea
-        ref={field}
-        rows={1}
-        value={text}
-        aria-label={mode.title}
-        placeholder={mode.placeholder}
-        onChange={(event) => {
-          setUnsent(event.currentTarget.value)
-          setAt(undefined)
-        }}
-        onKeyDown={onKeyDown}
-        onPaste={onPaste}
-      />
+      <span className="field-text">
+        <textarea
+          ref={field}
+          rows={1}
+          value={text}
+          aria-label={mode.title}
+          aria-controls={menuOpen ? MENU_ID : undefined}
+          aria-activedescendant={menuOpen ? optionId(active) : undefined}
+          placeholder={mode.placeholder}
+          onChange={(event) => {
+            setUnsent(event.currentTarget.value)
+            setAt(undefined)
+          }}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+        />
+        {hint !== null && (
+          <span className="field-hint" aria-hidden="true">
+            <span className="field-hint-typed">{text}</span>
+            {hint}
+          </span>
+        )}
+      </span>
       {problem && <Problem text={problem} inline />}
     </div>
   )

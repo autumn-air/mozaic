@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -14,16 +15,16 @@ use crate::mozaic_agent::{
     ClearOpenedReply, CommandFinished, CommandMenu, CommandMenuReply, CommandStarted,
     CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession,
     Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
-    LinkTerminalReply, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OpenSendTo,
-    OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo, PickSendToReply, Prompt, PromptReply,
-    Prompted, Prompts, Provider, ProviderChoices, ProviderChoicesReply, ProviderReady,
+    LinkTerminalReply, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OfferedCommands,
+    OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo, PickSendToReply, Prompt,
+    PromptReply, Prompted, Prompts, Provider, ProviderChoices, ProviderChoicesReply, ProviderReady,
     ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer, Reactor, RecentPrompts,
     RecentPromptsReply, ResolvePath, ResolvePathReply, ResumeWanted, ResumeWantedReply, SaidAt,
     SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout,
     SendToAboutReply, SendToReply, SessionEnded, SessionOptions, SessionOptionsReply, SetOption,
-    SetOptionReply, Settings, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
-    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ToolLines,
-    ToolText, ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
+    SetOptionReply, Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
+    StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
+    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -45,6 +46,7 @@ use crate::names::{CARD_KEY, claude_in};
 use crate::questions::turn_of;
 use crate::restart::STARTED;
 use crate::session;
+use crate::skills::{self, Places};
 use crate::turn::{
     Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note, chosen, claimed,
     copied, folder_name, holding, looking_at, offered_options, pointed_at, prompted,
@@ -1307,6 +1309,10 @@ impl Reactor for Agent {
             payload,
             ..
         } = event;
+        if skills::is_send_to(&payload.text) {
+            let opened = self.open_card(None, stream).map(|()| Prompted::Started);
+            return Ok(Answer::Now(WitResult::from(opened)));
+        }
         let decided = self
             .prompting(
                 &stream,
@@ -1377,6 +1383,20 @@ impl Reactor for Agent {
             }
         });
         Ok(Answer::Later(looking::WITHIN))
+    }
+
+    fn skill_menu(&mut self, event: Event<SkillMenu>) -> Result<Answer<SkillMenuReply>, String> {
+        let SkillMenu { text, cwd } = event.payload;
+        let mut commands = mozaic_reactor::query(&event.stream, &OfferedCommands {})?;
+        commands.extend(skills::own());
+        let home = PathBuf::from(home());
+        let exists = |path: &Path| path.exists();
+        let places = Places {
+            project: skills::project_root(Path::new(&cwd), &home, &exists),
+            home: &home,
+        };
+        let value = skills::menu(&commands, &text, &places, &exists);
+        Ok(Answer::Now(SkillMenuReply::Ok { value }))
     }
 
     fn tool_text(&mut self, event: Event<ToolText>) -> Result<Answer<ToolTextReply>, String> {

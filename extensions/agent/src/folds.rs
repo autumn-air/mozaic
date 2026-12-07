@@ -7,22 +7,23 @@ use crate::mozaic_agent::{
     AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedReply, Attachment,
     AttachmentsSent, BusyReply, CarryOnCancelled, CarryOnDismissed, CarryOnPlanned, CarryOnSent,
     CarryingOnReply, ClaudeStateReply, ClaudeUsageReply, CommandFinished, CommandStarted,
-    CommandsRunningReply, ContentRef, Cost, CurrentProviderReply, CurrentSessionReply, Excerpt,
-    ExcerptAttached, ExcerptDetached, FieldAttachment, Fold, ItemsReply, LastTurnsReply,
-    LatestSaidReply, LimitRead, LimitReset, MessageAnswered, MessageReceived, MessageSent,
-    ModeChanged, OpenedSeen, OptionsChanged, OwedAnswer, PanelOpened, Part, PermissionAnswered,
-    PermissionAsked, PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply, Provider,
-    ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply,
-    ProviderWanted, ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QueuedPromptsReply, RunStepsReply, RunningReply, Said, SaidAtReply, SendCardKeyReply,
-    SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply, SessionEnded,
-    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, Steered, Subagent,
-    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
-    SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
-    ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
-    TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
-    UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
-    v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    CommandsOffered, CommandsRunningReply, ContentRef, Cost, CurrentProviderReply,
+    CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached, FieldAttachment, Fold,
+    ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset, MessageAnswered,
+    MessageReceived, MessageSent, ModeChanged, OfferedCommand, OfferedCommandsReply, OpenedSeen,
+    OptionsChanged, OwedAnswer, PanelOpened, Part, PermissionAnswered, PermissionAsked, PlanReply,
+    PlanUpdated, Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged, ProviderReady,
+    ProviderState, ProviderStatus, ProviderStatusesReply, ProviderWanted, ProvidersReply,
+    QuestionAnswer, QuestionAnswered, QuestionAsked, QueuedPromptsReply, RunStepsReply,
+    RunningReply, Said, SaidAtReply, SendCardKeyReply, SendCardReply, SendDone, SendOpened,
+    SendPicked, Session, SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta,
+    SessionRestarted, SessionStarted, Steered, Subagent, SubagentBegan, SubagentChanged,
+    SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded,
+    ThoughtHeard, Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn,
+    TurnFilesReply, TurnFinished, TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted,
+    TurnStatus, Upcasters, Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable,
+    WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0,
+    v0_11_0,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -81,6 +82,8 @@ pub struct Agent {
     opened: Opened,
     #[serde(default)]
     restarts: Restarts,
+    #[serde(default)]
+    commands: Vec<OfferedCommand>,
     changed: stream::Changed,
     #[serde(default)]
     sending: Option<Sending>,
@@ -440,6 +443,11 @@ impl Fold for Agent {
         if let Some(session) = &mut self.session {
             session.mode = Some(event.payload.mode);
         }
+        Ok(())
+    }
+
+    fn commands_offered(&mut self, event: Event<CommandsOffered>) -> Result<(), String> {
+        self.commands = event.payload.commands;
         Ok(())
     }
 
@@ -993,6 +1001,10 @@ impl Fold for Agent {
 
     fn current_session(&self) -> CurrentSessionReply {
         self.session.clone()
+    }
+
+    fn offered_commands(&self) -> OfferedCommandsReply {
+        self.commands.clone()
     }
 
     fn last_turns(&self, count: u32) -> LastTurnsReply {
@@ -2703,6 +2715,27 @@ mod tests {
         assert_eq!(
             folded.ask("latest-said", json!({})),
             json!({"turn": 2, "seq": "5", "prompt": "fix it", "texts": [], "status": "running"})
+        );
+    }
+
+    #[test]
+    fn the_commands_claude_last_offered_are_kept_as_listed() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("offered-commands", json!({})), json!([]));
+        folded.fold(
+            "commands-offered",
+            json!({"commands": [
+                {"name": "compact", "description": "Free up context", "hint": null},
+                {"name": "pr-tour", "description": "Explain a pull request", "hint": "[PR]"},
+            ]}),
+        );
+        folded.fold(
+            "commands-offered",
+            json!({"commands": [{"name": "init", "description": "Write a CLAUDE.md", "hint": null}]}),
+        );
+        assert_eq!(
+            folded.ask("offered-commands", json!({})),
+            json!([{"name": "init", "description": "Write a CLAUDE.md", "hint": null}])
         );
     }
 

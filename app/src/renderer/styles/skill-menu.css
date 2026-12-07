@@ -1,0 +1,97 @@
+.composer:has(.skill-menu) {
+  position: relative;
+}
+
+.skill-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+  padding: 4px;
+  border: 1px solid var(--menu-border);
+  border-radius: 8px;
+  background: var(--menu-bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  color: var(--menu-fg);
+  font: 13px var(--font-ui);
+}
+
+.skill-menu-list {
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.skill-group-head {
+  padding: 6px 8px 2px;
+  color: var(--muted);
+  font: 12px var(--font-ui);
+}
+
+.skill-group-head b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.skill-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.skill-row[aria-selected="true"] {
+  background: var(--surface-sunken);
+}
+
+.skill-name {
+  flex: none;
+  font: 600 13px var(--font-mono);
+}
+
+.skill-hint {
+  flex: none;
+  color: var(--muted);
+  font: 12px var(--font-mono);
+}
+
+.skill-about {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-keys {
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font: 12px var(--font-ui);
+}
+
+.field-text {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.field-hint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--placeholder);
+  font: 13px / 1.4 var(--font-mono);
+  pointer-events: none;
+  white-space: pre;
+}
+
+.field-hint-typed {
+  visibility: hidden;
+}
