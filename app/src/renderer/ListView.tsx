@@ -6,6 +6,7 @@ import { BranchChip } from "./BranchChip.tsx"
 import { clearOf, frameOf, type Point, type Rect, under } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { GroupMenu, GroupName, UnlinkMenu } from "./GroupFrame.tsx"
+import { keepScroll } from "./keptScroll.ts"
 import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
 import {
@@ -18,6 +19,7 @@ import {
   unlinkGroup,
   useLaying,
 } from "./panels.ts"
+import { listKey } from "./panelsKept.ts"
 import { Edited, panelType, TypeTag } from "./panelTypes.tsx"
 
 const ROW = "application/x-mozaic-panel"
@@ -48,6 +50,8 @@ export function ListView({ connection, workspace, rects, collapsed, onOpenTabs }
   const grouped = new Set(workspace.groups.flatMap((group) => group.panels))
   const loose = workspace.panels.map((panel) => panel.panel).filter((panel) => !grouped.has(panel))
   const groupOf = (panel: string) => workspace.groups.find((group) => group.panels.includes(panel))
+
+  useEffect(() => (holder.current ? keepScroll(listKey(id), "list", holder.current) : undefined), [id])
 
   const failed = (error: unknown) => setProblem(error instanceof Error ? error.message : String(error))
 

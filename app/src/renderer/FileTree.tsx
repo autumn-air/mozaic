@@ -25,13 +25,16 @@ import {
   within,
 } from "./fileTree.ts"
 import { ItemSegment } from "./ItemSegment.tsx"
+import { useKeptScroll } from "./keptScroll.ts"
 import { Problem } from "./Problem.tsx"
 import { OpenBeside, type Opening } from "./panel.ts"
 import { addFolder, removeFolder } from "./panels.ts"
+import { useTextScale } from "./panelsKept.ts"
 import { itemsIn } from "./places.ts"
 import { failure, requested, settingsSaved } from "./requests.ts"
 import { useSelectionMenu } from "./Selections.tsx"
 import { wholeFile } from "./selections.ts"
+import { scaledStyle } from "./textSize.ts"
 import { useTreeKeys } from "./treeKeys.ts"
 
 const COLLAPSE = "M5.5 2.5h8v8M2.5 5.5h8v8h-8zM4.5 9.5h4"
@@ -153,6 +156,8 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
   const actionsFor = useSelectionMenu(connection)
   const roots = tree.roots.map(({ path }) => path)
   const owner = tree.panel ?? stream
+  const keepScroll = useKeptScroll(stream, "tree")
+  const scale = useTextScale(stream)
   const changed = tree.changed === null ? null : `${pkg}/${tree.changed}`
 
   useEffect(
@@ -283,7 +288,7 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
           </button>
         )}
       </div>
-      <div className="explorer-scroll">
+      <div ref={keepScroll} className="explorer-scroll" style={scaledStyle(scale)}>
         <div ref={holder} className="tree" role="tree" aria-label={tree.label}>
           {tree.roots.map((root) => (
             <RootView

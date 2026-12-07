@@ -20,22 +20,26 @@ import {
 } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useDescribes } from "./described.ts"
-import { type Editor, type EditorTuning, editor as makeEditor } from "./editor.ts"
+import { BASE_FONT_SIZE, type Editor, type EditorTuning, editor as makeEditor } from "./editor.ts"
 import type { Aim } from "./excerpt.ts"
 import { useFinding } from "./FindBar.tsx"
 import { fileName, folderOf, linkedPath } from "./files.ts"
 import { type Findable, textFinder } from "./find.ts"
 import { imageUrl } from "./images.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { keepScroll } from "./keptScroll.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { markdown } from "./markdown.ts"
 import { Problem } from "./Problem.tsx"
 import { Focused, KeepPreview, OpenBeside } from "./panel.ts"
+import type { Cursor } from "./panelMemory.ts"
+import { kept, useTextScale } from "./panelsKept.ts"
 import { answered, argued, requested } from "./requests.ts"
 import { useSelectionMenu, WholeFile } from "./Selections.tsx"
 import { useSaver } from "./saving.ts"
 import { fileLines, type Picked, wholeFile } from "./selections.ts"
 import { textMenuItems } from "./textMenu.ts"
+import { scaledSize, scaledStyle } from "./textSize.ts"
 
 const decodeText = Schema.decodeUnknownSync(Schema.Struct({ content: ContentRef }))
 const encodeSave = Schema.encodeSync(Schema.Struct({ content: ContentRef, base: Schema.NullOr(Schema.String) }))
@@ -55,13 +59,15 @@ const useView = (stream: string, editor: EditorBlockData) => {
   return { offered, view }
 }
 
-const useTuning = (pkg: string, editor: EditorBlockData): EditorTuning => {
+const useTuning = (pkg: string, stream: string, editor: EditorBlockData): EditorTuning => {
   const on = useAtomValue(settingOnAtom(pkg))
+  const scale = useTextScale(stream)
   const setting = (name: string | null, otherwise: boolean) => (name === null ? otherwise : on(name, otherwise))
   return {
     wrapLines: setting(editor.wrapLines, false),
     lineNumbers: setting(editor.lineNumbers, true),
     closeBrackets: setting(editor.closeBrackets, true),
+    fontSize: scaledSize(BASE_FONT_SIZE, scale),
   }
 }
 
@@ -115,7 +121,7 @@ export function EditorBlock(props: Props) {
   const pick = useSwitch(props)
   const line = useAtomValue(lineAtom(stream))
   const { excerpt } = useExcerpt(stream, editor.path)
-  const tuning = useTuning(pkg, editor)
+  const tuning = useTuning(pkg, stream, editor)
   const loaded = useAtomValue(editorTextAtom(stream))
   const setLoaded = useAtomSet(editorTextAtom(stream))
   const draft = useAtomValue(draftAtom(stream))
@@ -315,6 +321,7 @@ function Viewed({ connection, stream, path, text, kind, offered, focused, onFind
   const findable = useEffectEvent(onFindable)
   const drawn = useEffectEvent(onDrawn)
   const { pkg, viewer } = offered
+  const scale = useTextScale(stream)
 
   const view = useEffectEvent(async (asked: string, shown: string) => {
     const content = await Effect.runPromise(connection.put(kind, shown))
@@ -364,8 +371,10 @@ function Viewed({ connection, stream, path, text, kind, offered, focused, onFind
     if (focused) holder.current?.focus({ preventScroll: true })
   }, [focused])
 
+  useEffect(() => (holder.current ? keepScroll(stream, "read", holder.current) : undefined), [stream])
+
   return (
-    <div ref={holder} className="editor-read" tabIndex={-1}>
+    <div ref={holder} className="editor-read" tabIndex={-1} style={scaledStyle(scale)}>
       {problem && <Problem text={problem} />}
       {blocks === undefined ? (
         <p className="hint">Loading…</p>
@@ -390,6 +399,7 @@ function Reading({ connection, text, path, stream, image, focused, onFindable, o
   const openBeside = useContext(OpenBeside)
   const picked = useEffectEvent(onPicked)
   const findable = useEffectEvent(onFindable)
+  const scale = useTextScale(stream)
 
   useEffect(() => {
     const held = holder.current
@@ -397,6 +407,8 @@ function Reading({ connection, text, path, stream, image, focused, onFindable, o
     findable(textFinder(held))
     return () => findable(null)
   }, [])
+
+  useEffect(() => (holder.current ? keepScroll(stream, "read", holder.current) : undefined), [stream])
 
   useEffect(() => {
     if (focused) holder.current?.focus({ preventScroll: true })
@@ -474,7 +486,7 @@ function Reading({ connection, text, path, stream, image, focused, onFindable, o
     }
   }, [])
 
-  return <div ref={holder} className="editor-read markdown" data-picks tabIndex={-1} />
+  return <div ref={holder} className="editor-read markdown" data-picks tabIndex={-1} style={scaledStyle(scale)} />
 }
 
 type EditingProps = {
@@ -519,12 +531,25 @@ function Editing({
   const startingAim = useEffectEvent(() => aim)
   const line = useAtomValue(lineAtom(stream))
   const setLine = useAtomSet(lineAtom(stream))
+  const startingLine = useEffectEvent(() => line)
+  const moved = useEffectEvent((cursor: Omit<Cursor, "path">) => kept.remember(stream, { cursor: { path, ...cursor } }))
 
   useEffect(() => {
     const parent = holder.current
     if (!parent) return
-    const made = makeEditor(parent, starting(), path, { changed: edit, save }, startingTuning())
+    const placing = startingAim() === null && startingLine() === null
+    if (kept.recall(stream).cursor?.path !== path)
+      kept.remember(stream, { cursor: { path, anchor: 0, head: 0 }, scrolls: { edit: { top: 0, left: 0 } } })
+    const made = makeEditor(
+      parent,
+      starting(),
+      path,
+      { changed: edit, moved, save },
+      startingTuning(),
+      placing ? kept.recall(stream).cursor : undefined,
+    )
     open.current = made
+    const keeping = placing ? keepScroll(stream, "edit", made.scroller) : undefined
     made.aim(startingAim())
     findable(made.findable)
     parent.addEventListener("mouseup", picked)
@@ -535,9 +560,10 @@ function Editing({
       parent.removeEventListener("keyup", picked)
       parent.removeEventListener("contextmenu", menu)
       findable(null)
+      keeping?.()
       made.destroy()
     }
-  }, [path])
+  }, [path, stream])
 
   useEffect(() => {
     const made = open.current
@@ -550,10 +576,10 @@ function Editing({
 
   useEffect(() => open.current?.mark(marks), [marks])
 
-  const { wrapLines, lineNumbers, closeBrackets } = tuning
+  const { wrapLines, lineNumbers, closeBrackets, fontSize } = tuning
   useEffect(
-    () => open.current?.tune({ wrapLines, lineNumbers, closeBrackets }),
-    [wrapLines, lineNumbers, closeBrackets],
+    () => open.current?.tune({ wrapLines, lineNumbers, closeBrackets, fontSize }),
+    [wrapLines, lineNumbers, closeBrackets, fontSize],
   )
 
   const aimLine = aim?.line

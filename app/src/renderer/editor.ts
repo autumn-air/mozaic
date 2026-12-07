@@ -2,7 +2,7 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/language"
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search"
-import { Compartment, EditorState, StateEffect, StateField } from "@codemirror/state"
+import { Compartment, EditorSelection, EditorState, StateEffect, StateField } from "@codemirror/state"
 import {
   Decoration,
   type DecorationSet,
@@ -18,23 +18,28 @@ import { type Aim, aimed, type Excerpt, excerptExtensions, excerpted } from "./e
 import { type Findable, type Match, matchesIn } from "./find.ts"
 import { mozaicHighlighter } from "./highlighting.ts"
 import { describePath } from "./languages.ts"
+import type { Cursor } from "./panelMemory.ts"
 import { fileLines, type Picked } from "./selections.ts"
 
 export type EditorTuning = {
   readonly wrapLines: boolean
   readonly lineNumbers: boolean
   readonly closeBrackets: boolean
+  readonly fontSize: number
 }
+
+export const BASE_FONT_SIZE = 13
 
 const tuned = (tuning: EditorTuning) => [
   tuning.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
   tuning.closeBrackets ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : [],
   tuning.wrapLines ? EditorView.lineWrapping : [],
+  EditorView.theme({ "&": { fontSize: `${tuning.fontSize}px` } }),
 ]
 
 const theme = EditorView.theme(
   {
-    "&": { height: "100%", backgroundColor: "var(--term-bg)", color: "var(--fg)", fontSize: "13px" },
+    "&": { height: "100%", backgroundColor: "var(--term-bg)", color: "var(--fg)" },
     "&.cm-focused": { outline: "none" },
     ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.5" },
     ".cm-content": { caretColor: "var(--accent)" },
@@ -131,6 +136,7 @@ export type Editor = {
   readonly findable: Findable
   readonly mark: (marks: readonly Mark[]) => void
   readonly focus: () => void
+  readonly scroller: HTMLElement
   readonly picked: (panel: string, path: string) => Picked | null
   readonly goTo: (line: number) => void
   readonly aim: (aim: Aim | null) => void
@@ -140,7 +146,14 @@ export type Editor = {
   readonly destroy: () => void
 }
 
-type Handlers = { readonly changed: (text: string) => void; readonly save: () => void }
+type Handlers = {
+  readonly changed: (text: string) => void
+  readonly moved: (cursor: Omit<Cursor, "path">) => void
+  readonly save: () => void
+}
+
+const selectionAt = (cursor: Cursor | undefined, length: number) =>
+  cursor && EditorSelection.single(Math.min(cursor.anchor, length), Math.min(cursor.head, length))
 
 export const editor = (
   parent: HTMLElement,
@@ -148,6 +161,7 @@ export const editor = (
   path: string,
   handlers: Handlers,
   tuning: EditorTuning,
+  cursor?: Cursor,
 ): Editor => {
   const language = new Compartment()
   const tunable = new Compartment()
@@ -155,6 +169,7 @@ export const editor = (
     parent,
     state: EditorState.create({
       doc: text,
+      selection: selectionAt(cursor, text.length),
       extensions: [
         tunable.of(tuned(tuning)),
         history(),
@@ -185,6 +200,10 @@ export const editor = (
         ]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) handlers.changed(update.state.doc.toString())
+          if (update.selectionSet) {
+            const { anchor, head } = update.state.selection.main
+            handlers.moved({ anchor, head })
+          }
         }),
       ],
     }),
@@ -233,6 +252,7 @@ export const editor = (
     },
     mark: (marks) => view.dispatch({ effects: marked.set.of(markRanges(view.state, marks)) }),
     focus: () => view.focus(),
+    scroller: view.scrollDOM,
     goTo: (line) => {
       const at = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines)).from
       view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })

@@ -46,6 +46,14 @@ export const FEATURES: readonly Feature[] = [
     how: "Type @ then /: a menu lists your skills, the project's, plugins', and Claude Code's, narrowing as you type. ⇥ or ↩ puts the skill in the field with what it takes greyed after it.",
   },
   {
+    key: "panels-remember-scroll",
+    id: "panels-remember-scroll",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Panels remember where you were",
+    how: "Scroll a terminal, a file, or a page, then open another panel as a tab, dock it, or let the window reload: each comes back where you left it, and a file keeps its cursor.",
+  },
+  {
     key: "file-branch-chip",
     id: "file-branch-chip",
     date: "2026-12-07",

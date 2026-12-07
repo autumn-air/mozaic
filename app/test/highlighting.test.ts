@@ -23,11 +23,12 @@ describe("the one highlighter", () => {
       parent,
       code,
       "a.rs",
-      { changed: () => undefined, save: () => undefined },
+      { changed: () => undefined, moved: () => undefined, save: () => undefined },
       {
         wrapLines: false,
         lineNumbers: false,
         closeBrackets: false,
+        fontSize: 13,
       },
     )
     await languageNamed("rust")?.load()

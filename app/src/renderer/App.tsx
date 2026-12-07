@@ -105,6 +105,7 @@ import {
   startedPanel,
   useLaying,
 } from "./panels.ts"
+import { kept, listKey } from "./panelsKept.ts"
 import { type ArrangedRail, Rail, RailToggle, useArrangedRail } from "./Rail.tsx"
 import { buttonMenu, RAIL_NAMES } from "./railMenu.ts"
 import { requested } from "./requests.ts"
@@ -208,11 +209,17 @@ function Workbench({ connection }: { connection: Connection }) {
     ...dockedPanels.map(({ panel }) => panel),
   ]
   const livePanelsKey = livePanels.join(" ")
+  const liveWorkspacesKey = listed(answered)
+    .map(({ workspace }) => listKey(workspace))
+    .join(" ")
   useEffect(() => {
     if (!dockedLoaded || livePanelsKey === "") return
-    const waiting = setTimeout(() => letGoOfPagesOutside(new Set(livePanelsKey.split(" "))), LET_GO_AFTER_MS)
+    const waiting = setTimeout(() => {
+      letGoOfPagesOutside(new Set(livePanelsKey.split(" ")))
+      kept.forgetOutside([...livePanelsKey.split(" "), ...liveWorkspacesKey.split(" ")])
+    }, LET_GO_AFTER_MS)
     return () => clearTimeout(waiting)
-  }, [dockedLoaded, livePanelsKey])
+  }, [dockedLoaded, livePanelsKey, liveWorkspacesKey])
   const lost = useAtomValue(lostAtom)
   const setOffered = useAtomSet(offeredSectionsAtom)
   const setThemes = useAtomSet(themesAtom)
