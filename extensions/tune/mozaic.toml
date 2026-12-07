@@ -1,4 +1,4 @@
-icon = "sparkle"
+icon = "sliders"
 color = "teal"
 
 not-tools = ["review-now", "accept", "deny", "undo", "app", "open", "digest", "tune-up", "last-review"]
@@ -11,7 +11,7 @@ effort = "high"
 [[section]]
 id = "tune-ups"
 title = "Tune-ups"
-icon = "sparkle"
+icon = "sliders"
 query = "app"
 opens = "sidebar"
 badge = "open"

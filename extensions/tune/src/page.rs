@@ -387,7 +387,7 @@ fn header(view: &View, open: usize) -> Block {
         ),
         glyph: None,
         color: Some("teal".to_owned()),
-        icon: Some("sparkle".to_owned()),
+        icon: Some("sliders".to_owned()),
         badges,
         primary,
         actions: Vec::new(),
@@ -415,7 +415,7 @@ pub fn app(view: &View) -> Vec<Block> {
     blocks.extend(last_review(view));
     if open.is_empty() && applied.is_empty() {
         blocks.push(Block::Empty(EmptyState {
-            icon: Some("sparkle".to_owned()),
+            icon: Some("sliders".to_owned()),
             title: "Nothing to tune yet".to_owned(),
             detail: Some(
                 "Press Review now after you've worked with Claude for a while. A review that finds nothing says so."

@@ -98,6 +98,8 @@ const NAMED: Record<string, string> = {
   globe: "M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2zM2 8h12M8 2c-2.2 2.2-2.2 9.8 0 12M8 2c2.2 2.2 2.2 9.8 0 12",
   send: "M2.5 8h10M9 4l4 4-4 4",
   sketch: "M2 12.5c1.6-1.6 2.6-1.6 3.6 0s2 1.6 3.4 0M7.5 8.5l5-5 1.5 1.5-5 5-2 .5z",
+  sliders:
+    "M2.5 4h6M11.5 4h2M10 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM2.5 8h1.5M7 8h6.5M5.5 6.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM2.5 12h5M10.5 12h3M9 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z",
 }
 
 export function NamedIcon({ name, title }: { name: string; title: string }) {
