@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crate::attaching;
+use crate::looking;
 use crate::mozaic_agent::{
     AnswerMoved, Ask, AskOption, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn,
     CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange, LatestSaid,
@@ -53,7 +54,7 @@ use crate::answers;
 use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::reactor::{
-    Command, Phase, Sender, Shared, announce_after, answers_folder, carry_on, carry_on_after,
+    Command, Phase, Sender, Shared, announce_after, answers_folder, carry_on, carry_on_after, home,
     inside_containers, long_answers_in_panels, mozaic_tools, name_opened_panels, open_excerpts,
     quiet_reads, when_shell_moves,
 };
@@ -1433,7 +1434,7 @@ impl Session {
                     self.places.clear();
                     self.show_answer(path);
                 } else if opened_when_finished(cancelled, open_excerpts()) {
-                    self.open_places();
+                    self.open_places(current.turn);
                 } else {
                     self.places.clear();
                 }
@@ -1492,7 +1493,7 @@ impl Session {
         let turn = self.current.as_ref().map(|current| current.turn);
         let turn = turn.or_else(|| self.held.as_ref().map(|held| held.turn));
         if let (Some(turn), Some(text)) = (turn, text) {
-            gathered(&mut self.places, places_in(&text, &self.last_cwd));
+            gathered(&mut self.places, places_in(&text));
             if let Some(current) = self.current.as_mut().filter(|current| current.turn == turn) {
                 current.answer.push_str(&text);
             }
@@ -1526,11 +1527,30 @@ impl Session {
         });
     }
 
-    fn open_places(&mut self) {
+    fn open_places(&mut self, turn: u32) {
         let places = std::mem::take(&mut self.places);
+        if places.is_empty() {
+            return;
+        }
         let stream = self.stream.clone();
+        let folder = self.last_cwd.clone();
         mozaic_reactor::spawn(async move {
-            for Place { path, line } in places {
+            let texts: Vec<String> = places.iter().map(|place| place.path.clone()).collect();
+            let found = looking::find_closest(&stream, &texts, &folder, turn, &home()).await;
+            let mut opened: Vec<Place> = Vec::new();
+            for (place, path) in places.into_iter().zip(found) {
+                let Some(path) = path else {
+                    continue;
+                };
+                let at = Place {
+                    path,
+                    line: place.line,
+                };
+                if !opened.contains(&at) {
+                    opened.push(at);
+                }
+            }
+            for Place { path, line } in opened {
                 let at = OpenAt { path, line };
                 drop(mozaic_reactor::request(&stream, &at).await);
             }
@@ -1783,7 +1803,7 @@ impl Session {
         if cancelled {
             self.places.clear();
         } else {
-            self.open_places();
+            self.open_places(held.turn);
         }
     }
 

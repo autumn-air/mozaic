@@ -53,6 +53,10 @@ fn apart(folder: &str, file: &str) -> usize {
     folder.len() - shared + file.len() - shared
 }
 
+pub fn closest(folder: &str, found: Vec<String>) -> Option<String> {
+    found.into_iter().min_by_key(|file| apart(folder, file))
+}
+
 pub fn among_tracked(wanted: &str, folder: &str, root: &str, tracked: &[String]) -> Vec<String> {
     let tail = normalized(wanted).trim_start_matches('/').to_owned();
     if wanted.starts_with('/') || tail.is_empty() || wanted.starts_with("../") {
@@ -127,6 +131,39 @@ mod tests {
         );
         assert!(among_touched("src/x.r", &edited).is_empty());
         assert!(among_touched("gent/src/x.rs", &edited).is_empty());
+    }
+
+    #[test]
+    fn the_closest_match_is_the_nearest_to_the_folder_and_the_first_of_a_tie() {
+        let found = files(&[
+            "/tmp/mozaic-wt-x/extensions/agent/src/x.rs",
+            "/repo/extensions/agent/src/x.rs",
+            "/repo/extensions/other/x.rs",
+        ]);
+        assert_eq!(
+            closest("/repo/extensions/agent", found.clone()).as_deref(),
+            Some("/repo/extensions/agent/src/x.rs")
+        );
+        assert_eq!(
+            closest("/elsewhere", found).as_deref(),
+            Some("/repo/extensions/other/x.rs")
+        );
+        assert_eq!(closest("/repo", Vec::new()), None);
+    }
+
+    #[test]
+    fn a_relative_name_finds_the_worktree_copy_the_turn_edited_before_the_terminals() {
+        let edited = files(&["/tmp/mozaic-wt-x/extensions/agent/src/new.rs"]);
+        let found = among_touched("extensions/agent/src/new.rs", &edited);
+        assert_eq!(
+            closest("/repo", found).as_deref(),
+            Some("/tmp/mozaic-wt-x/extensions/agent/src/new.rs")
+        );
+        let bare = among_touched("new.rs", &edited);
+        assert_eq!(
+            closest("/repo", bare).as_deref(),
+            Some("/tmp/mozaic-wt-x/extensions/agent/src/new.rs")
+        );
     }
 
     #[test]

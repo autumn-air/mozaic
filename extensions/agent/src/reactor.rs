@@ -269,7 +269,7 @@ pub struct Agent {
     account: Option<Account>,
 }
 
-fn home() -> String {
+pub(crate) fn home() -> String {
     std::env::var("HOME").unwrap_or_default()
 }
 

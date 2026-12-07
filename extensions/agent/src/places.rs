@@ -35,7 +35,7 @@ fn looks_like_path(text: &str) -> bool {
             .is_some_and(|ext| KNOWN.contains(&ext))
 }
 
-fn place_in(code: &str, cwd: &str) -> Option<Place> {
+fn place_in(code: &str) -> Option<Place> {
     let mut pieces = code.rsplitn(3, ':');
     let last = pieces.next()?;
     let (path, line) = match (pieces.next(), pieces.next()) {
@@ -53,24 +53,19 @@ fn place_in(code: &str, cwd: &str) -> Option<Place> {
     if path.contains("://") {
         return None;
     }
-    let full = if path.starts_with('/') {
-        normalized(path)
-    } else {
-        normalized(&format!("{cwd}/{path}"))
-    };
     Some(Place {
-        path: full,
+        path: path.to_owned(),
         line: line.parse().ok().filter(|line| *line > 0)?,
     })
 }
 
-pub fn places_in(text: &str, cwd: &str) -> Vec<Place> {
+pub fn places_in(text: &str) -> Vec<Place> {
     let mut found: Vec<Place> = Vec::new();
     for (index, code) in text.split('`').enumerate() {
         if index % 2 == 0 {
             continue;
         }
-        if let Some(place) = place_in(code, cwd)
+        if let Some(place) = place_in(code)
             && !found.contains(&place)
         {
             found.push(place);
@@ -103,22 +98,19 @@ mod tests {
     }
 
     #[test]
-    fn it_finds_the_path_and_line_in_code_spans() {
+    fn it_finds_the_path_and_line_in_code_spans_as_written() {
         let text =
             "It is in `src/a.rs:12` and `/abs/b.ts:7:3`, not `plain` or `a.rs` or `x y.rs:3`.";
         assert_eq!(
-            places_in(text, "/repo"),
-            [place("/repo/src/a.rs", 12), place("/abs/b.ts", 7)]
+            places_in(text),
+            [place("src/a.rs", 12), place("/abs/b.ts", 7)]
         );
     }
 
     #[test]
-    fn it_resolves_dots_against_the_folder_and_leaves_out_repeats_and_links() {
-        let text = "`./a.rs:1` `../b.rs:2` `a.rs:1` `https://x.dev/a.rs:4`";
-        assert_eq!(
-            places_in(text, "/repo/sub"),
-            [place("/repo/sub/a.rs", 1), place("/repo/b.rs", 2)]
-        );
+    fn it_keeps_a_bare_name_and_leaves_out_repeats_and_links() {
+        let text = "`./a.rs:1` `x.rs:2` `x.rs:2` `https://x.dev/a.rs:4`";
+        assert_eq!(places_in(text), [place("./a.rs", 1), place("x.rs", 2)]);
     }
 
     #[test]
@@ -132,7 +124,7 @@ mod tests {
     fn it_keeps_at_most_six() {
         let mut into = Vec::new();
         let text: String = (1..=9).map(|n| format!("`f.rs:{n}` ")).collect();
-        gathered(&mut into, places_in(&text, "/r"));
+        gathered(&mut into, places_in(&text));
         assert_eq!(into.len(), 6);
     }
 }
