@@ -188,6 +188,11 @@ interface facts {
     checkout: option<checkout>,
   }
 
+  /// Where your agent changes one of Mozaic's extensions, as devtools' Core changes setting says: the Mozaic checkout's folder (empty when none is set) when it changes them there, on a branch, or none when it makes your own copy.
+  record core-changes-noted {
+    checkout: option<string>,
+  }
+
   /// The templates a new extension can start from, found when the catalog starts.
   record templates-found {
     templates: list<template>,
@@ -226,7 +231,7 @@ interface facts {
 interface folds {
   use facts.{
     extensions-loaded, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
-    templates-found, about-read, shows-read, stores-fetched, store-about-read,
+    core-changes-noted, templates-found, about-read, shows-read, stores-fetched, store-about-read,
   };
 }
 
@@ -248,6 +253,8 @@ interface requests {
   note-preview: func(preview: preview) -> result<_, string>;
   /// Notes the Mozaic checkout whose own extensions are rebuilt from source, and how its last build went, or none.
   note-checkout: func(checkout: option<checkout>) -> result<_, string>;
+  /// Notes where your agent changes one of Mozaic's extensions, as devtools' Core changes setting says: the Mozaic checkout's folder (empty when none is set) or none for your own copy, for a shipped extension's page.
+  note-core-changes: func(checkout: option<string>) -> result<_, string>;
   /// Switches the Extensions app between `installed` and `store`, reading the store pages when it shows the store.
   pick-view: func(chosen: string) -> result<_, string>;
   /// Shows a stored extension's page in the Extensions app and reads its `ABOUT.md` from its repository.

@@ -1,9 +1,9 @@
 use crate::mozaic_catalog::{
-    AboutRead, AboutReply, ChangedFile, Checkout, CheckoutNoted, Extension, ExtensionsLoaded, Fold,
-    InstalledReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress,
-    ProgressDropped, ProgressNoted, SectionReply, Shown, ShowsRead, Source, Store, StoreAboutRead,
-    StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0,
-    v0_4_0, v0_5_0, v0_6_0,
+    AboutRead, AboutReply, ChangedFile, Checkout, CheckoutNoted, CoreChangesNoted, Extension,
+    ExtensionsLoaded, Fold, InstalledReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted,
+    Progress, ProgressDropped, ProgressNoted, SectionReply, Shown, ShowsRead, Source, Store,
+    StoreAboutRead, StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0,
+    v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0,
 };
 use mozaic_ui::Here;
 use mozaic_wit_json::Event;
@@ -28,6 +28,8 @@ pub struct Catalog {
     preview: Option<Preview>,
     #[serde(default)]
     checkout: Option<Checkout>,
+    #[serde(default)]
+    core_changes: Option<String>,
     #[serde(default)]
     abouts: Vec<AboutRead>,
     #[serde(default)]
@@ -71,6 +73,11 @@ impl Fold for Catalog {
 
     fn checkout_noted(&mut self, event: Event<CheckoutNoted>) -> Result<(), String> {
         self.checkout = event.payload.checkout;
+        Ok(())
+    }
+
+    fn core_changes_noted(&mut self, event: Event<CoreChangesNoted>) -> Result<(), String> {
+        self.core_changes = event.payload.checkout;
         Ok(())
     }
 
@@ -134,6 +141,7 @@ impl Fold for Catalog {
             templates: &self.templates,
             preview: self.preview.as_ref(),
             checkout: self.checkout.as_ref(),
+            core_changes: self.core_changes.as_deref(),
             abouts: &self.abouts,
             shows: &self.shows,
             store: store_page::Known {
@@ -588,5 +596,35 @@ mod tests {
         assert_eq!(detail(&folded).0, json!(false));
         folded.fold("shown", json!({"pkg": null}));
         assert_eq!(detail(&folded).0, json!(false));
+    }
+
+    #[test]
+    fn a_shipped_page_follows_where_devtools_says_core_changes_go() {
+        let mut folded = folded();
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git"), loaded("mozaic:devtools")]}),
+        );
+        folded.fold("shown", json!({"pkg": "mozaic:git"}));
+        let asked = |folded: &Folded<Catalog>| {
+            let here = json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/Users/me"}});
+            let section = folded.ask("section", here);
+            let header = section
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|block| block["_tag"] == "header")
+                .unwrap()
+                .clone();
+            header["primary"]["request"].clone()
+        };
+        assert_eq!(asked(&folded), json!("mozaic:devtools/customize"));
+        folded.fold(
+            "core-changes-noted",
+            json!({"checkout": "/Users/me/source/mozaic"}),
+        );
+        assert_eq!(asked(&folded), json!("mozaic:devtools/change-core"));
+        folded.fold("core-changes-noted", json!({"checkout": null}));
+        assert_eq!(asked(&folded), json!("mozaic:devtools/customize"));
     }
 }

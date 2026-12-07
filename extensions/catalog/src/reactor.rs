@@ -1,10 +1,10 @@
 use crate::mozaic_catalog::{
-    CheckoutNoted, DropProgress, DropProgressReply, ExtensionsLoaded, Image, ImageReply,
-    NoteCheckout, NoteCheckoutReply, NotePreview, NotePreviewReply, NoteProgress,
-    NoteProgressReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView, PickViewReply,
-    PreviewNoted, ProgressDropped, ProgressNoted, Reactor, ReadWit, ReadWitReply, RefreshStore,
-    RefreshStoreReply, Settings, Show, ShowReply, Shown, Template, TemplatesFound, WitDocs,
-    WitDocsReply, WitText,
+    CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply, ExtensionsLoaded, Image,
+    ImageReply, NoteCheckout, NoteCheckoutReply, NoteCoreChanges, NoteCoreChangesReply,
+    NotePreview, NotePreviewReply, NoteProgress, NoteProgressReply, OpenStoreEntry,
+    OpenStoreEntryReply, PACKAGE, PickView, PickViewReply, PreviewNoted, ProgressDropped,
+    ProgressNoted, Reactor, ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show,
+    ShowReply, Shown, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds};
 use crate::{fetching, store};
@@ -154,6 +154,22 @@ impl Reactor for Pages {
             ..
         } = event;
         let noted = CheckoutNoted {
+            checkout: payload.checkout,
+        };
+        mozaic_reactor::record(&stream, &id, Ok(noted), ())
+    }
+
+    fn note_core_changes(
+        &mut self,
+        event: Event<NoteCoreChanges>,
+    ) -> Result<Answer<NoteCoreChangesReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let noted = CoreChangesNoted {
             checkout: payload.checkout,
         };
         mozaic_reactor::record(&stream, &id, Ok(noted), ())

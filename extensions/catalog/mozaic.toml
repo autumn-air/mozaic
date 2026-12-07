@@ -5,6 +5,7 @@ not-tools = [
   "drop-progress",
   "image",
   "note-checkout",
+  "note-core-changes",
   "note-preview",
   "note-progress",
   "open-store-entry",
@@ -40,6 +41,13 @@ request = "wit-docs"
 
 [[swept-content]]
 kind = "wit"
+
+[[feature]]
+id = "offer-beside-change"
+date = "2026-12-07"
+title = "Offer it back… beside Change it with your agent…"
+how = "Once your copy of one of Mozaic's extensions has a change that passes, its page shows Offer it back… beside Change it with your agent…, and makes Offer it back… the main button after you've kept it a week."
+app = "extensions"
 
 [[feature]]
 id = "extension-words"

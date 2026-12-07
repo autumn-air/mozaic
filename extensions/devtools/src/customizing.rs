@@ -17,11 +17,12 @@ use mozaic_workspace::{
 };
 use serde::Deserialize;
 
+use crate::checkout;
 use crate::mozaic_devtools::{
-    ChangeCopy, ChangedFile, ChangesSeen, CopyReset, CopyRetired, Customized, ExtensionBuilding,
-    ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild, Fix, Merge, OfferUpstream,
-    Offered, Problem, PullRequest, PullRequestSeen, PullRequestState, Reset, RunTests, Settings,
-    ShippedSeen, TestRun, YourExtension, Yours,
+    ChangeCopy, ChangeCore, ChangedFile, ChangesSeen, CopyReset, CopyRetired, Customized,
+    ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild, Fix, Merge,
+    OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen, PullRequestState, Reset,
+    RunTests, Settings, ShippedSeen, TestRun, YourExtension, Yours,
 };
 use crate::names::{WINDOW, subject};
 use crate::progress;
@@ -763,6 +764,28 @@ async fn changed(tools: &Tools, name: &str) -> Result<String, String> {
         }
     }
     Ok(format!("Opened {named}, where your agent changes {name}"))
+}
+
+pub async fn change_core(tools: Tools, name: String, id: String) {
+    answer::<ChangeCore>(&id, changed_in_checkout(&tools, &name).await);
+}
+
+async fn changed_in_checkout(tools: &Tools, name: &str) -> Result<String, String> {
+    let settings: Settings = mozaic_reactor::settings()?;
+    let home = std::env::var("HOME").unwrap_or_default();
+    let checkout = checkout::core_checkout(&settings, tools.sdk(), &home, name)?
+        .ok_or_else(|| {
+            format!(
+                "Core changes says your own copy, or Mozaic's checkout has no {name} extension to change"
+            )
+        })?;
+    let terminal = started_terminal(name, &checkout.folder).await?;
+    let prompt = checkout::changing_from_page(name, &checkout, &settings.build);
+    prompted(&terminal, &checkout.folder, prompt).await?;
+    Ok(format!(
+        "Asked your agent to change {name} in {}, on a branch of Mozaic's checkout",
+        checkout.folder
+    ))
 }
 
 pub async fn fix(tools: Tools, name: String, id: String) {

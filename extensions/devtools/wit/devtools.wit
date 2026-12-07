@@ -275,6 +275,8 @@ interface requests {
   merge: func(name: string) -> result<string, string>;
   /// Opens the workspace of your copy `name`, or makes it when there is none, so your agent changes the copy in its terminal. Answers with where it went.
   change-copy: func(name: string) -> result<string, string>;
+  /// Asks your agent to change Mozaic's extension `name` in a new branch of Mozaic's checkout, as Core changes says, in a terminal in its folder there, opening a workspace for it when none has one, and makes no copy. Refuses when Core changes says your own copy. Answers with where it went.
+  change-core: func(name: string) -> result<string, string>;
   /// Asks your agent to fix what your extension `name`'s last build or test run found, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
   fix: func(name: string) -> result<string, string>;
   /// Opens the Send feedback panel, about the extension of the panel in front of you in `here`.

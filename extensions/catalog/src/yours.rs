@@ -70,15 +70,34 @@ pub fn changed(progress: &Progress) -> bool {
         .is_some_and(|files| !files.is_empty())
 }
 
-pub fn primary(extension: &Extension, progress: &Progress) -> Action {
+pub struct Buttons {
+    pub primary: Action,
+    pub beside: Vec<Action>,
+}
+
+pub fn buttons(extension: &Extension, progress: &Progress) -> Buttons {
     let name = folder_name(&extension.folder);
     let failing = needs(progress).is_some_and(|(tone, _)| tone == Tone::Bad);
     let offerable =
         extension.replaces_shipped && progress.upstream.is_none() && !failing && changed(progress);
-    if offerable {
-        asking("Offer it back…", OFFER, name, None)
+    let change = asking("Change it with your agent…", CHANGE, name, None);
+    if !offerable {
+        return Buttons {
+            primary: change,
+            beside: Vec::new(),
+        };
+    }
+    let offer = asking("Offer it back…", OFFER, name, None);
+    if progress.kept.is_some() {
+        Buttons {
+            primary: offer,
+            beside: vec![change],
+        }
     } else {
-        asking("Change it with your agent…", CHANGE, name, None)
+        Buttons {
+            primary: change,
+            beside: vec![offer],
+        }
     }
 }
 
@@ -393,8 +412,33 @@ mod tests {
         }
     }
 
-    fn primary_label(extension: &Extension, progress: &Progress) -> String {
-        primary(extension, progress).label
+    fn button_labels(extension: &Extension, progress: &Progress) -> (String, Vec<String>) {
+        let shown = buttons(extension, progress);
+        (
+            shown.primary.label,
+            shown
+                .beside
+                .into_iter()
+                .map(|button| button.label)
+                .collect(),
+        )
+    }
+
+    fn change_beside(offer: bool) -> (String, Vec<String>) {
+        (
+            "Change it with your agent…".to_owned(),
+            offer
+                .then(|| "Offer it back…".to_owned())
+                .into_iter()
+                .collect(),
+        )
+    }
+
+    fn offer_beside() -> (String, Vec<String>) {
+        (
+            "Offer it back…".to_owned(),
+            vec!["Change it with your agent…".to_owned()],
+        )
     }
 
     fn banner_titles(blocks: &[Block]) -> Vec<(Tone, String, Option<String>)> {
@@ -428,17 +472,15 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_that_passes_is_tested_and_offered_and_once_offered_links_its_pull_request() {
+    fn a_copy_that_passes_is_tested_and_offered_beside_change_it_and_once_offered_links_its_pull_request()
+     {
         assert_eq!(needs(&progress()), None);
-        assert_eq!(primary_label(&copy(), &progress()), "Offer it back…");
+        assert_eq!(button_labels(&copy(), &progress()), change_beside(true));
         let untouched = Progress {
             changes: Some(Vec::new()),
             ..progress()
         };
-        assert_eq!(
-            primary_label(&copy(), &untouched),
-            "Change it with your agent…"
-        );
+        assert_eq!(button_labels(&copy(), &untouched), change_beside(false));
         assert!(banners(&copy(), "git", &progress()).is_empty());
         let offered = Progress {
             upstream: Some(Upstream {
@@ -447,10 +489,7 @@ mod tests {
             }),
             ..progress()
         };
-        assert_eq!(
-            primary_label(&copy(), &offered),
-            "Change it with your agent…"
-        );
+        assert_eq!(button_labels(&copy(), &offered), change_beside(false));
         let entries = menu(&copy(), &offered);
         assert_eq!(entries[0].label, "View pull request");
         assert_eq!(
@@ -461,10 +500,7 @@ mod tests {
             replaces_shipped: false,
             ..copy()
         };
-        assert_eq!(
-            primary_label(&own, &progress()),
-            "Change it with your agent…"
-        );
+        assert_eq!(button_labels(&own, &progress()), change_beside(false));
     }
 
     #[test]
@@ -475,10 +511,7 @@ mod tests {
             ..progress()
         };
         assert_eq!(needs(&failing), Some((Tone::Bad, "Tests failed")));
-        assert_eq!(
-            primary_label(&copy(), &failing),
-            "Change it with your agent…"
-        );
+        assert_eq!(button_labels(&copy(), &failing), change_beside(false));
         assert_eq!(
             banner_titles(&banners(&copy(), "git", &failing)),
             [
@@ -625,13 +658,13 @@ mod tests {
     }
 
     #[test]
-    fn a_change_kept_a_while_says_how_long_beside_offer_it_back_until_it_is_offered() {
+    fn a_change_kept_a_week_makes_offer_it_back_the_main_button_until_it_is_offered() {
         assert_eq!(kept_said(&progress()), None);
         let kept = Progress {
             kept: Some("8 days".into()),
             ..progress()
         };
-        assert_eq!(primary_label(&copy(), &kept), "Offer it back…");
+        assert_eq!(button_labels(&copy(), &kept), offer_beside());
         assert_eq!(
             kept_said(&kept).as_deref(),
             Some("You've kept this change for 8 days.")

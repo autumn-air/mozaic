@@ -17,6 +17,7 @@ use mozaic_ui::{
 
 const SHOW: &str = "mozaic:catalog/show";
 const CUSTOMIZE: &str = "mozaic:devtools/customize";
+const CHANGE_CORE: &str = "mozaic:devtools/change-core";
 const OFFERS: &str = "offers";
 const SOURCE: &str = "source";
 const IMAGE: &str = "image";
@@ -364,6 +365,7 @@ pub struct Known<'a> {
     pub templates: &'a [Template],
     pub preview: Option<&'a Preview>,
     pub checkout: Option<&'a Checkout>,
+    pub core_changes: Option<&'a str>,
     pub abouts: &'a [AboutRead],
     pub shows: &'a [ShowsRead],
     pub store: store_page::Known<'a>,
@@ -713,6 +715,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
             known.customizable,
             known.progress_of(shown),
             known.about_of(shown),
+            known.core_changes,
         )),
         Shown::Authors(shown) => blocks.extend(authors(shown, chosen)),
         Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
@@ -730,11 +733,16 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
     blocks
 }
 
-fn customizing(extension: &Extension) -> Option<Action> {
+fn customizing(extension: &Extension, checkout: Option<&str>) -> Option<Action> {
     let folder = std::path::Path::new(&extension.folder).file_name()?;
+    let request = if checkout.is_some() {
+        CHANGE_CORE
+    } else {
+        CUSTOMIZE
+    };
     Some(Action {
         label: "Change it with your agent…".to_owned(),
-        request: CUSTOMIZE.to_owned(),
+        request: request.to_owned(),
         payload: serde_json::json!({ "name": folder.to_string_lossy() }).to_string(),
         strm: None,
         confirm: None,
@@ -746,14 +754,21 @@ fn header(
     customizable: bool,
     progress: Option<&Progress>,
     about: Option<&AboutRead>,
+    checkout: Option<&str>,
 ) -> Header {
     let title = name(&extension.pkg);
-    let primary = match progress {
-        Some(progress) if customizable => Some(yours::primary(extension, progress)),
-        Some(_) => None,
-        None => (customizable && extension.source == Source::Shipped)
-            .then(|| customizing(extension))
-            .flatten(),
+    let (primary, actions) = match progress {
+        Some(progress) if customizable => {
+            let buttons = yours::buttons(extension, progress);
+            (Some(buttons.primary), buttons.beside)
+        }
+        Some(_) => (None, Vec::new()),
+        None => (
+            (customizable && extension.source == Source::Shipped)
+                .then(|| customizing(extension, checkout))
+                .flatten(),
+            Vec::new(),
+        ),
     };
     Header {
         title: title.to_owned(),
@@ -769,7 +784,7 @@ fn header(
         icon: extension.icon.clone(),
         badges: badges(extension, progress),
         primary,
-        actions: Vec::new(),
+        actions,
         menu: progress.map_or_else(Vec::new, |progress| yours::menu(extension, progress)),
     }
 }
@@ -881,6 +896,18 @@ fn activity(pkg: &str, shows: ActivityShows, about: &str) -> [Block; 2] {
     ]
 }
 
+fn changing_in_checkout(title: &str, root: &str) -> String {
+    if root.is_empty() {
+        format!(
+            "Your agent changes {title} on a new branch of your Mozaic checkout, as Core changes says. Set Checkout in Settings first."
+        )
+    } else {
+        format!(
+            "Your agent changes {title} in {root}/extensions/{title}, on a new branch of your checkout, as Core changes says."
+        )
+    }
+}
+
 fn back_to(extension: &Extension) -> Block {
     Block::Back(showing(
         name(&extension.pkg).to_owned(),
@@ -893,12 +920,18 @@ pub fn extension(
     customizable: bool,
     progress: Option<&Progress>,
     about: Option<&AboutRead>,
+    checkout: Option<&str>,
 ) -> Vec<Block> {
     let title = name(&extension.pkg);
     let mut blocks = vec![
         Block::Back(showing("All extensions".to_owned(), None)),
-        Block::Header(header(extension, customizable, progress, about)),
+        Block::Header(header(extension, customizable, progress, about, checkout)),
     ];
+    if let (None, Some(root), true, Source::Shipped) =
+        (progress, checkout, customizable, extension.source)
+    {
+        blocks.push(text(&changing_in_checkout(title, root)));
+    }
     if let Some(progress) = progress {
         if !yours::changed(progress) {
             blocks.push(text(&format!(
@@ -1178,6 +1211,11 @@ mod tests {
                         .as_ref()
                         .map(|primary| format!(" | {}!", primary.label))
                         .unwrap_or_default()
+                        + &header
+                            .actions
+                            .iter()
+                            .map(|action| format!(" + {}", action.label))
+                            .collect::<String>()
                 ),
                 Block::Banner(banner) => format!("[{:?} {}]", banner.tone, banner.title),
                 Block::Facts(facts) => format!(
@@ -1274,7 +1312,7 @@ mod tests {
                 caption: Some("The chip".into()),
             }],
         };
-        let blocks = extension(&git(), true, None, Some(&about));
+        let blocks = extension(&git(), true, None, Some(&about), None);
         let kinds: Vec<&str> = blocks
             .iter()
             .map(|block| match block {
@@ -1299,7 +1337,7 @@ mod tests {
     #[test]
     fn an_extensions_page_says_what_it_adds_in_plain_words_and_points_authors_to_their_page() {
         assert_eq!(
-            labels(&extension(&git(), true, None, None)),
+            labels(&extension(&git(), true, None, None, None)),
             [
                 "[‹ All extensions] {\"pkg\":null}",
                 "[header git: Your copy of Mozaic's git | Your copy]",
@@ -1312,7 +1350,7 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&quiet, true, None, None))[2],
+            labels(&extension(&quiet, true, None, None, None))[2],
             "Nothing on screen of its own. It works through the extensions that build on it."
         );
     }
@@ -1326,10 +1364,10 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&shipped, true, None, None))[1],
+            labels(&extension(&shipped, true, None, None, None))[1],
             "[header git: Comes with Mozaic |  | Change it with your agent…!]"
         );
-        let copied = labels(&extension(&git(), true, Some(&unchanged()), None));
+        let copied = labels(&extension(&git(), true, Some(&unchanged()), None, None));
         assert_eq!(
             copied[1],
             "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…!]"
@@ -1343,10 +1381,18 @@ mod tests {
             "[Your copy: Build Built in 219 ms, Tests test result: ok. 5 passed, Changes None yet]"
         );
         assert_eq!(copied[4], "[Test] {\"name\":\"git\"}");
-        let changed = labels(&extension(&git(), true, Some(&with_changes()), None));
+        let changed = labels(&extension(&git(), true, Some(&with_changes()), None, None));
         assert_eq!(
             changed[1],
-            "[header git: Your copy of Mozaic's git | Your copy | Offer it back…!]"
+            "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…! + Offer it back…]"
+        );
+        let kept = Progress {
+            kept: Some("8 days".into()),
+            ..with_changes()
+        };
+        assert_eq!(
+            labels(&extension(&git(), true, Some(&kept), None, None))[1],
+            "[header git: Your copy of Mozaic's git | Your copy | Offer it back…! + Change it with your agent…]"
         );
         assert_eq!(
             changed[2..],
@@ -1370,7 +1416,7 @@ mod tests {
             ..with_changes()
         };
         assert_eq!(
-            labels(&extension(&git(), true, Some(&offered), None))[1],
+            labels(&extension(&git(), true, Some(&offered), None, None))[1],
             "[header git: Your copy of Mozaic's git | Your copy, Offered | Change it with your agent…!]"
         );
     }
@@ -1526,7 +1572,7 @@ mod tests {
             ..git()
         };
         let primary = |extension: &Extension, customizable: bool| {
-            header(extension, customizable, None, None)
+            header(extension, customizable, None, None, None)
                 .primary
                 .map(|action| format!("{} {}", action.label, action.payload))
         };
@@ -1536,6 +1582,58 @@ mod tests {
         );
         assert_eq!(primary(&shipped, false), None);
         assert_eq!(primary(&git(), true), None);
+    }
+
+    #[test]
+    fn with_core_changes_on_checkout_a_shipped_page_changes_it_there_and_says_where() {
+        let shipped = Extension {
+            source: Source::Shipped,
+            replaces_shipped: false,
+            folder: "/Applications/Mozaic.app/extensions/git".into(),
+            ..git()
+        };
+        let asked = |checkout: Option<&str>| {
+            header(&shipped, true, None, None, checkout)
+                .primary
+                .map(|action| format!("{} {} {}", action.label, action.request, action.payload))
+        };
+        assert_eq!(
+            asked(None).as_deref(),
+            Some(r#"Change it with your agent… mozaic:devtools/customize {"name":"git"}"#)
+        );
+        assert_eq!(
+            asked(Some("/Users/me/source/mozaic")).as_deref(),
+            Some(r#"Change it with your agent… mozaic:devtools/change-core {"name":"git"}"#)
+        );
+        let said = |checkout: Option<&str>| {
+            labels(&extension(&shipped, true, None, None, checkout))[2].clone()
+        };
+        assert_eq!(
+            said(Some("/Users/me/source/mozaic")),
+            "Your agent changes git in /Users/me/source/mozaic/extensions/git, on a new branch of your checkout, as Core changes says."
+        );
+        assert_eq!(
+            said(Some("")),
+            "Your agent changes git on a new branch of your Mozaic checkout, as Core changes says. Set Checkout in Settings first."
+        );
+        assert!(
+            !labels(&extension(&shipped, true, None, None, None))
+                .iter()
+                .any(|line| line.contains("Core changes"))
+        );
+        assert_eq!(
+            header(
+                &git(),
+                true,
+                Some(&unchanged()),
+                None,
+                Some("/Users/me/source/mozaic")
+            )
+            .primary
+            .map(|action| action.request)
+            .as_deref(),
+            Some("mozaic:devtools/change-copy")
+        );
     }
 
     #[test]
@@ -1818,6 +1916,7 @@ mod tests {
             templates: &[],
             preview: None,
             checkout: None,
+            core_changes: None,
             abouts: &[],
             shows: &[],
             store: no_store(),
@@ -1869,6 +1968,7 @@ mod tests {
             templates: &[],
             preview: None,
             checkout: None,
+            core_changes: None,
             abouts: &[],
             shows: &[],
             store: no_store(),

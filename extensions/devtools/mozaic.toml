@@ -4,6 +4,7 @@ color = "pink"
 not-tools = [
   "add-extension",
   "change-copy",
+  "change-core",
   "change-with-claude",
   "customize",
   "deploy",
@@ -173,6 +174,14 @@ how = "With Core changes set to checkout, Change it with your agent can change M
 developer = true
 
 [[feature]]
+id = "core-changes-on-the-page"
+date = "2026-12-07"
+title = "Change one of Mozaic's extensions in your checkout from its page"
+how = "Settings → Advanced → Building extensions has Core changes beside Checkout: set it to checkout and Change it with your agent… on an extension's page changes it on a branch of your checkout, with no copy."
+developer = true
+app = "mozaic:catalog/extensions"
+
+[[feature]]
 id = "offer-nudge"
 date = "2026-12-05"
 title = "Offered back after a week"
@@ -201,10 +210,10 @@ order = 100
 
 [[setting-group]]
 title = "Building extensions"
-settings = ["checkout", "build"]
+settings = ["checkout", "core-changes", "build"]
 order = 10
 
 [[setting-group]]
 title = "Offer it back"
-settings = ["upstream", "core-changes"]
+settings = ["upstream"]
 order = 20
