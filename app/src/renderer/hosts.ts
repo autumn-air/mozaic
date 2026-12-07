@@ -59,3 +59,5 @@ export const GIT_CURRENT_REPO = "mozaic:git/current-repo"
 export const THREADS = "mozaic:threads/threads"
 
 export const THREAD_CARD = "mozaic:threads/thread-card"
+
+export const FILES_PANEL = "mozaic:file/explorer"

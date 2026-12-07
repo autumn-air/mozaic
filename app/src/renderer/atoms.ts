@@ -57,7 +57,7 @@ import { fileType } from "./files.ts"
 import { type Folding, NOTHING_FOLDED } from "./fileTree.ts"
 import type { Anchor } from "./fitted.ts"
 import { nameOf } from "./home.ts"
-import { GIT_CURRENT_REPO, LINKS, OPENED, PANEL_NAMES, THREADS, WORKSPACES_QUERY } from "./hosts.ts"
+import { FILES_PANEL, GIT_CURRENT_REPO, LINKS, OPENED, PANEL_NAMES, THREADS, WORKSPACES_QUERY } from "./hosts.ts"
 import { type Kept, keptOf, withKept } from "./kept.ts"
 import { numbered } from "./naming.ts"
 import { readPage } from "./output.ts"
@@ -426,6 +426,10 @@ export const dockedAtom = Atom.make((get) => {
 })
 
 export const dockedPanelsAtom = Atom.make((get): readonly DockedPanel[] => answer(get(dockedAtom))?.panels ?? [])
+
+export const filesPanelAtom = Atom.make(
+  (get): string | null => get(dockedPanelsAtom).find(({ kind }) => kind === FILES_PANEL)?.panel ?? null,
+)
 
 export const dockedKnownAtom = Atom.make((get) => answer(get(dockedAtom)) !== undefined)
 
@@ -881,6 +885,8 @@ export const featuresSinceAtom = Atom.make(() => {
 }).pipe(Atom.keepAlive)
 
 export const appWantedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
+
+export const revealWantedAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive)
 
 export type SettingsPlace = { readonly tab?: string; readonly query?: string }
 

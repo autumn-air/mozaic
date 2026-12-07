@@ -9,7 +9,9 @@ import {
   aboutAtom,
   choicesAtom,
   commandTablesAtom,
+  focusedPanelAtom,
   frontAtom,
+  keysAtom,
   listed,
   offeredPanelsAtom,
   openedAtom,
@@ -49,11 +51,13 @@ import { hereFor, newOfferedPanel, newPanelLabel, openPayload, openWorkspace, us
 import { kindName, panelTitle } from "./panelTypes.tsx"
 import { merged } from "./places.ts"
 import { answered, entriesAnswered, failure, requested, settingsSaved } from "./requests.ts"
+import { frontFile, REVEAL_IN_FILES } from "./revealInFiles.ts"
 import { useCatalog } from "./Sidebar.tsx"
 import { ASK_AND_RUN } from "./scratch.ts"
 import { tabTitle } from "./settingsPage.ts"
 import { openSheet } from "./sheets.ts"
 import { useHere } from "./useHere.ts"
+import { useRevealInFiles } from "./useRevealInFiles.ts"
 
 const DIALOGS: ReadonlyArray<readonly [string, SettingsPlace, string]> = [
   ["all", {}, "Settings…"],
@@ -242,6 +246,21 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
     ]
   })
 
+  const revealInFiles = useRevealInFiles()
+  const focusedFile = frontFile(here?.panels ?? [], useAtomValue(focusedPanelAtom), useAtomValue(keysAtom))
+  const revealing: Entry[] =
+    revealInFiles === null || focusedFile === null
+      ? []
+      : [
+          {
+            key: "reveal-in-files",
+            group: "Actions",
+            label: REVEAL_IN_FILES,
+            detail: tilde(focusedFile, home),
+            run: () => revealInFiles(focusedFile),
+          },
+        ]
+
   const dialogs: Entry[] = DIALOGS.map(([key, place, label]) => ({
     key: `dialog/${key}`,
     group: "Actions",
@@ -289,6 +308,7 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
     ...extended,
     ...sidebar,
     ...actions,
+    ...revealing,
     ...dialogs,
     ...theming,
     ...presetting,

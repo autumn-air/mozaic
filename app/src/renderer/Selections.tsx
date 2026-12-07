@@ -20,6 +20,7 @@ import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
 import { answered, failure, requested } from "./requests.ts"
+import { revealChoice } from "./revealInFiles.ts"
 import { Segment } from "./Segment.tsx"
 import {
   type AskBox,
@@ -33,6 +34,7 @@ import {
   wholeFile,
 } from "./selections.ts"
 import { grouped, type MenuChoice, selectedInPanel, type TargetText } from "./textMenu.ts"
+import { useRevealInFiles } from "./useRevealInFiles.ts"
 
 const NOTE_MS = 3000
 const CARD_WIDTH = 420
@@ -97,24 +99,30 @@ const targetText = (connection: Connection, panel: string, request: string): Tar
   text: () => targetOf(connection, panel, request).then((item) => item?.text ?? ""),
 })
 
-export const useSelectionMenu = (connection: Connection) => {
+export const useSelectionMenu = (connection: Connection, { reveals = true } = {}) => {
   const offered = useAtomValue(selectionActionsAtom)
   const run = useRun(connection)
-  return (selection: Selection, at: Point): readonly MenuChoice[] =>
-    grouped(
-      offeredFor(offered, selection).map((each) => {
-        const { label, group, icon, description, target } = each.value
-        return {
-          label,
-          group,
-          icon,
-          description,
-          target: target === null ? undefined : targetText(connection, selection.panel, `${each.pkg}/${target}`),
-          run: () => run(each, selection, at),
-        }
-      }),
+  const revealInFiles = useRevealInFiles()
+  return (selection: Selection, at: Point): readonly MenuChoice[] => {
+    const revealing = reveals ? revealChoice(revealInFiles, selection.path) : null
+    return grouped(
+      [
+        ...offeredFor(offered, selection).map((each) => {
+          const { label, group, icon, description, target } = each.value
+          return {
+            label,
+            group,
+            icon,
+            description,
+            target: target === null ? undefined : targetText(connection, selection.panel, `${each.pkg}/${target}`),
+            run: () => run(each, selection, at),
+          }
+        }),
+        ...(revealing === null ? [] : [{ ...revealing, group: null }]),
+      ],
       headingOf(selection),
     )
+  }
 }
 
 export function WholeFile({ connection, panel, path }: { connection: Connection; panel: string; path: string }) {
@@ -169,7 +177,7 @@ export function SelectionHost({ connection }: { connection: Connection }) {
 
 function SelectionBar({ connection, picked, onDone }: { connection: Connection; picked: Picked; onDone: () => void }) {
   const offered = offeredFor(useAtomValue(selectionActionsAtom), picked.selection)
-  const choices = useSelectionMenu(connection)(picked.selection, picked.at)
+  const choices = useSelectionMenu(connection, { reveals: false })(picked.selection, picked.at)
   const [opened, setOpened] = useState<{ readonly label: string; readonly at: Point }>()
   const bar = useRef<HTMLDivElement>(null)
   useAway(bar, onDone)

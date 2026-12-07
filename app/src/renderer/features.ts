@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "reveal-in-files",
+    id: "reveal-in-files",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Reveal a file in Files",
+    how: "Right-click a file, open a file panel's ⋯ menu, or press ⌘P and choose Reveal in Files: Files opens, shows the file in its folders, and takes keyboard focus there.",
+  },
+  {
     key: "bracket-colors",
     id: "bracket-colors",
     date: "2026-12-07",

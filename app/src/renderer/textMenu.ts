@@ -170,9 +170,17 @@ export const labelOf = (target: Element) =>
 
 const tabOf = (target: Element) => target.closest<HTMLElement>("[data-tab]")?.dataset.tab ?? null
 
+const pathOf = (target: Element) =>
+  (
+    target.closest<HTMLElement>("[data-path]") ??
+    target.closest("[data-panel]")?.querySelector<HTMLElement>("[data-path]")
+  )?.dataset.path ?? null
+
 export const clickedSelection = (target: Element, workspace: string | null): Selection | null => {
   const panel = panelOf(target) ?? tabOf(target) ?? workspace
-  return panel === null ? null : { ...bareSelection(panel, aboutOf(target)), title: labelOf(target) }
+  return panel === null
+    ? null
+    : { ...bareSelection(panel, aboutOf(target)), path: pathOf(target), title: labelOf(target) }
 }
 
 export const notOffered = (clicked: readonly MenuChoice[], offered: readonly MenuChoice[]) =>

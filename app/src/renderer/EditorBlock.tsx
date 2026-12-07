@@ -237,7 +237,7 @@ export function EditorBlock(props: Props) {
   }, [text])
 
   return (
-    <div className="editor" onKeyDownCapture={finding.keyed}>
+    <div className="editor" data-path={editor.path} onKeyDownCapture={finding.keyed}>
       {finding.bar}
       {saved !== undefined && (
         <p className="editor-saved" role="status">

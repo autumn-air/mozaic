@@ -6104,3 +6104,33 @@ button.graph-node:focus-visible {
   transform-origin: 0 0;
   pointer-events: auto;
 }
+
+.explorer-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 4px 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--fg);
+  font: 12px var(--font-ui);
+}
+
+.explorer-offer p {
+  margin: 0;
+}
+
+.explorer-offer-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.explorer-offer-button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
