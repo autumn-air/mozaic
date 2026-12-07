@@ -2169,6 +2169,8 @@ name = "mozaic-threads"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "mozaic-agent",
+ "mozaic-attention",
  "mozaic-ui",
  "mozaic-wit-json",
  "mozaic-witgen",
@@ -3370,6 +3372,8 @@ name = "threads-extension"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "mozaic-agent",
+ "mozaic-attention",
  "mozaic-fold",
  "mozaic-reactor",
  "mozaic-test",

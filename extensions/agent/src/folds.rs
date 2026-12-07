@@ -520,7 +520,7 @@ impl Fold for Agent {
         let Some(started) = self.turn(turn) else {
             return Ok(());
         };
-        started.sent_by = Some(names::claude_in(&name));
+        started.sent_by = Some(names::sender_signed(&terminal, &name));
         let (seq, started_at) = (started.seq, started.started_at);
         if reply {
             self.due.insert(
@@ -4386,6 +4386,22 @@ mod tests {
         );
         assert_eq!(folded.ask("answer-due", json!({"turn": 2})), Value::Null);
         assert_eq!(stream_items(&folded)[1]["sign"], "mozaic");
+    }
+
+    #[test]
+    fn a_turn_a_thread_started_is_signed_with_who_said_it_and_owes_its_answer_to_the_thread() {
+        let mut folded = folded();
+        folded.start_turn(1);
+        folded.fold(
+            "message-received",
+            json!({"turn": 1, "request": "thread1", "terminal": "thread:mozaic:file|/a.rs",
+                   "name": "Autumn", "reply": true}),
+        );
+        assert_eq!(folded.last_turn()["sentBy"], "Autumn");
+        assert_eq!(stream_items(&folded)[0]["sign"], "Autumn");
+        let owed = folded.ask("answer-due", json!({"turn": 1}));
+        assert_eq!(owed["terminal"], "thread:mozaic:file|/a.rs");
+        assert_eq!(owed["request"], "thread1");
     }
 
     #[test]

@@ -8,25 +8,26 @@ use crate::mozaic_agent::{
     AddToPrompt, AddToPromptReply, AgentListed, AgentWanted, AgentWantedReply, Agents, AgentsReply,
     AnswerAsk, AnswerAskReply, AnswerChanged, AnswerDue, AnswerHeard, AnswerQuestion,
     AnswerQuestionReply, AskAbout, AskAboutCommand, AskAboutCommandReply, AskAboutReply,
-    AskedQuestion, Attach, AttachCapture, AttachCaptureReply, AttachPicture, AttachPictureReply,
-    AttachReply, AttachedExcerpt, AttachedExcerpts, AttachedPicture, AttachedPictures, Attachment,
-    AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply, CancelReply, CarryOnCancelled,
-    CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply,
-    ClaudeState, ClaudeTarget, ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened,
-    ClearOpenedReply, CommandFinished, CommandMenu, CommandMenuReply, CommandStarted,
-    CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession,
-    Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
-    LinkTerminalReply, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply,
-    OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo,
-    PickSendToReply, Picture, PictureAttached, Prompt, PromptReply, Prompted, Prompts, Provider,
-    ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted,
-    Providers, Question, QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath,
-    ResolvePathReply, ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard,
-    SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply,
-    SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply, Settings,
-    SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
-    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ToolLines,
-    ToolText, ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
+    AskInThread, AskInThreadReply, AskedQuestion, Attach, AttachCapture, AttachCaptureReply,
+    AttachPicture, AttachPictureReply, AttachReply, AttachedExcerpt, AttachedExcerpts,
+    AttachedPicture, AttachedPictures, Attachment, AttachmentsSent, Cancel, CancelCarryOn,
+    CancelCarryOnReply, CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow,
+    CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply, ClaudeState, ClaudeTarget,
+    ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened, ClearOpenedReply, CommandFinished,
+    CommandMenu, CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet, CopyAsContext,
+    CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply, Excerpt,
+    ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply,
+    LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OfferedCommands,
+    OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo, PickSendToReply, Picture,
+    PictureAttached, Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChoices,
+    ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question,
+    QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
+    ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened,
+    SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply, SessionEnded, SessionOptions,
+    SessionOptionsReply, SetOption, SetOptionReply, Settings, SkillMenu, SkillMenuReply,
+    StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart, SubagentText,
+    SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent, ThreadAnswered, ThreadQuestion,
+    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -45,7 +46,7 @@ use crate::attaching;
 use crate::claudes::{Holding, Standing, printed};
 use crate::excerpt::excerpt_label;
 use crate::looking;
-use crate::names::{CARD_KEY, claude_in};
+use crate::names::{CARD_KEY, claude_in, is_thread};
 use crate::questions::turn_of;
 use crate::restart::STARTED;
 use crate::session;
@@ -899,6 +900,16 @@ impl Agent {
         let said = mozaic_reactor::query(stream, &SaidAt { seq: owed.seq })?;
         let texts = said.map(|said| said.texts).unwrap_or_default();
         let name = terminal_name(stream);
+        if is_thread(&owed.terminal) {
+            let answered = ThreadAnswered {
+                thread: owed.request,
+                strm: owed.terminal,
+                name: claude_in(&name),
+                text: agents::answer_body(&texts, stopped),
+            };
+            mozaic_reactor::emit(stream, &answered, Some(caused_by))?;
+            return mozaic_reactor::emit(stream, &MessageAnswered { turn }, Some(caused_by));
+        }
         let took = at.saturating_sub(owed.started_at.0);
         let cwd = terminal_cwd(&owed.terminal).ok_or_else(|| NO_TERMINAL.to_owned())?;
         let handed = Handed {
@@ -927,6 +938,53 @@ impl Agent {
             took_ms: U64(took),
         };
         mozaic_reactor::emit(&owed.terminal, &heard, Some(caused_by))
+    }
+
+    fn thread_terminal(
+        &mut self,
+        near: Option<&str>,
+        to: Option<&str>,
+    ) -> Result<(String, String), String> {
+        match (to, near) {
+            (Some(to), _) => agents_near(None).and_then(|agents| {
+                agents::resolve(&agents, to)
+                    .map(|target| (target.terminal.clone(), target.folder.clone()))
+            }),
+            (None, Some(near)) => self.target(near),
+            (None, None) => Err(NO_TERMINAL.to_owned()),
+        }
+    }
+
+    fn asking_in_thread(
+        &mut self,
+        question: ThreadQuestion,
+        near: Option<&str>,
+        to: Option<&str>,
+    ) -> Result<ThreadAgent, String> {
+        let (terminal, cwd) = self.thread_terminal(near, to)?;
+        if let Some(problem) = self.unavailable(&terminal) {
+            return Err(problem);
+        }
+        let handed = Handed {
+            text: agents::thread_prompt(&question),
+            cwd: cwd.clone(),
+            attachment: None,
+            excerpts: Vec::new(),
+            pictures: Vec::new(),
+            from_agent: Some(Sender {
+                preface: Some(agents::thread_preface()),
+                terminal: question.strm,
+                name: question.author,
+                reply: true,
+                answer: false,
+            }),
+        };
+        self.dispatch(&terminal, question.thread, handed)?;
+        Ok(ThreadAgent {
+            name: claude_in(&terminal_name(&terminal)),
+            folder: cwd,
+            terminal,
+        })
     }
 
     fn open_card(&mut self, excerpt: Option<Excerpt>, near: String) -> Result<(), String> {
@@ -1775,6 +1833,15 @@ impl Reactor for Agent {
                 Ok(handed_over)
             });
         Ok(sent.unwrap_or_else(|value| Answer::Now(WitResult::Err { value })))
+    }
+
+    fn ask_in_thread(
+        &mut self,
+        event: Event<AskInThread>,
+    ) -> Result<Answer<AskInThreadReply>, String> {
+        let AskInThread { question, near, to } = event.payload;
+        let asked = self.asking_in_thread(question, near.as_deref(), to.as_deref());
+        Ok(Answer::Now(WitResult::from(asked)))
     }
 
     fn agents(&mut self, event: Event<Agents>) -> Result<Answer<AgentsReply>, String> {

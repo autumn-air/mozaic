@@ -21,6 +21,7 @@ import {
 } from "./panels.ts"
 import { listKey } from "./panelsKept.ts"
 import { Edited, panelType, TypeTag } from "./panelTypes.tsx"
+import { ThreadChip } from "./Threads.tsx"
 
 const ROW = "application/x-mozaic-panel"
 
@@ -222,6 +223,7 @@ function Row({ connection, panel, kind, onOpen }: RowProps) {
       </span>
       <Edited panel={panel} />
       <BranchChip connection={connection} panel={panel} kind={kind} />
+      <ThreadChip panel={panel} />
     </button>
   )
 }

@@ -2,7 +2,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { focusedPanel, inWindow, profile, removed } from "./mozaic.ts"
+import { fakeClaude, focusedPanel, inWindow, profile, removed } from "./mozaic.ts"
 
 const SHOTS = process.env.THREADS_SHOTS
 
@@ -102,6 +102,51 @@ test("Threads: a thread in the reading view tints its words, counts at the end, 
       await shot(page, "reading-thread-open")
     })
   } finally {
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+test("Threads: the agent answers in the thread, the exchange is signed in its terminal, and the chip says answering then answered until you open it", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
+  const file = path.join(folder, "paths.rs")
+  fs.writeFileSync(file, "fn a() {}\nfn resolve_path() {}\nlet x = resolve_path();\n")
+  const claude = await fakeClaude(({ prompt }) => ({
+    text: prompt.includes("Why this order?") ? "Because the turn's files come first." : "ok",
+  }))
+  const you = profile("threads-agent", { api: claude.url })
+  try {
+    await inWindow(you, async (page) => {
+      const editor = await opened(page, file, (on) =>
+        on.locator("section[data-panel]").filter({ has: on.locator(".cm-editor") }),
+      )
+      const words = editor.locator(".cm-line", { hasText: "fn resolve_path" }).getByText("resolve_path")
+      await words.dblclick()
+      await words.click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Agent" }).click()
+      await page.getByRole("menuitem", { name: /Start a thread/ }).click()
+      const popover = page.getByRole("dialog", { name: /Start a thread/ })
+      await expect(popover.getByText(/^Claude in /)).toBeVisible()
+      await shot(page, "popover-names-the-agent")
+      await popover.getByRole("textbox").fill("Why this order?")
+      await popover.getByRole("button", { name: /^Comment/ }).click()
+
+      const chip = page.locator(".thread-chip")
+      await expect(chip).toContainText("answered", { timeout: 120_000 })
+      await shot(page, "chip-answered")
+      const mark = editor.locator(".gutter-thread")
+      await expect(mark).toHaveText("💬2")
+      await expect(page.getByText(/started a thread on .*paths\.rs:2/).first()).toBeVisible()
+      await shot(page, "terminal-exchange")
+      await mark.click()
+      const thread = page.getByRole("dialog", { name: "Thread" })
+      await expect(thread).toContainText("Because the turn's files come first.")
+      await expect(thread).toContainText("Claude in ")
+      await shot(page, "answered-thread")
+      await expect(chip).toHaveCount(0)
+    })
+  } finally {
+    await claude.close()
     removed(you)
     fs.rmSync(folder, { recursive: true, force: true })
   }

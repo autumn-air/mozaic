@@ -100,6 +100,7 @@ import { elsewhere } from "./pool.ts"
 import { savedPanel } from "./saving.ts"
 import { overAt } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
+import { ThreadChip } from "./Threads.tsx"
 import { useHere } from "./useHere.ts"
 
 const SETTLE_MS = 300
@@ -868,6 +869,7 @@ function Panel({
               <type.Name panel={stream} kind={kind} />
               <Edited panel={stream} />
               <BranchChip connection={connection} panel={stream} kind={kind} />
+              <ThreadChip panel={stream} />
               <TextSizeChip panel={stream} />
             </>
           )}

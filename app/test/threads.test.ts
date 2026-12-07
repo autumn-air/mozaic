@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest"
 import type { Thread } from "../src/generated/mozaic_threads.ts"
-import { countOf, placeThreads, subjectStream, textMap } from "../src/renderer/threads.ts"
+import { chipOf, countOf, placeThreads, subjectStream, textMap } from "../src/renderer/threads.ts"
 
 const thread = (id: string, quote: string, line: number | null = null, resolved = false): Thread => ({
   id,
@@ -9,6 +9,11 @@ const thread = (id: string, quote: string, line: number | null = null, resolved 
   line,
   resolved,
   comments: [{ author: "Autumn", agent: false, text: "Why?" }],
+  agent: null,
+  agentName: null,
+  place: null,
+  answering: false,
+  unread: false,
 })
 
 describe("placing threads", () => {
@@ -84,5 +89,23 @@ describe("the text of a panel", () => {
     const range = map.range(6, 9)
     expect(range?.toString()).toBe("big")
     expect(map.range(0, 15)?.toString()).toBe("Hello bigworld")
+  })
+})
+
+describe("the title-bar chip", () => {
+  it("says answering while an agent works on an open thread, then answered until it is opened", () => {
+    expect(chipOf([thread("t1", "a")])).toBeNull()
+    expect(chipOf([{ ...thread("t1", "a"), answering: true }])).toBe("answering")
+    expect(chipOf([{ ...thread("t1", "a"), unread: true }])).toBe("answered")
+    expect(
+      chipOf([
+        { ...thread("t1", "a"), unread: true },
+        { ...thread("t2", "b"), answering: true },
+      ]),
+    ).toBe("answering")
+  })
+
+  it("ignores a resolved thread", () => {
+    expect(chipOf([{ ...thread("t1", "a", null, true), unread: true }])).toBeNull()
   })
 })

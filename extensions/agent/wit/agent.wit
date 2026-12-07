@@ -335,6 +335,33 @@ interface types {
     state: string,
   }
 
+  /// What a thread asks an agent: who said it and what, with the words the thread is on and where they are.
+  record thread-question {
+    /// The thread, as its extension knows it.
+    thread: string,
+    /// The stream the thread is on, which the answer goes back to.
+    strm: string,
+    /// Who said it, as the turn is signed.
+    author: string,
+    /// Where the words are, such as a file and line, or a page's name.
+    place: string,
+    /// The words the thread is on.
+    quote: string,
+    /// What was said.
+    text: string,
+    /// Said as a reply in a thread that already has comments.
+    reply: bool,
+  }
+
+  /// The agent a thread's question went to.
+  record thread-agent {
+    terminal: string,
+    /// Who it signs its answers as, such as Claude in explorer.
+    name: string,
+    /// The folder it works in.
+    folder: string,
+  }
+
   /// Who a turn's message came from, when its answer is wanted back when the turn ends.
   record owed-answer {
     terminal: string,
@@ -643,6 +670,14 @@ interface facts {
     turn: u32,
   }
 
+  /// The turn a thread's question began ended, and its last message, `text`, is the answer of `name`, such as Claude in explorer, to thread `thread` on `stream`.
+  record thread-answered {
+    thread: string,
+    strm: string,
+    name: string,
+    text: string,
+  }
+
   /// Claude called a tool in a turn.
   record tool-called {
     turn: u32,
@@ -835,7 +870,7 @@ interface live {
 }
 
 interface requests {
-  use types.{attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed};
+  use types.{attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent};
   use mozaic:ui/section@0.1.0.{entry, choice-option, item};
   use mozaic:ui/selection-action@0.1.0.{selection};
   use mozaic:ui/section@0.1.0.{here};
@@ -888,6 +923,8 @@ interface requests {
   send-to: func(to: string, text: string, quote: option<string>, reply: option<bool>) -> result<string, string>;
   /// Every agent you can hand something to: each terminal in every workspace, with its folder and how its Claude stands, those in this terminal's workspace first. A terminal with no Claude yet is listed as No session.
   agents: func() -> result<list<agent-listed>, string>;
+  /// Asks Claude about the words a thread is on, as that thread's question: in the terminal `to`, or else the one panel `near` goes with. The turn is signed with whoever said it, and when it ends its last message comes back as `thread-answered` on this terminal's stream. A Claude mid-turn takes it after that turn.
+  ask-in-thread: func(question: thread-question, near: option<string>, to: option<string>) -> result<thread-agent, string>;
   /// The terminal a panel's selections go to, as an item whose menu switches it to another in the workspace.
   claude-target: func(panel: string) -> result<item, string>;
   /// Makes `terminal` the one panel `panel`'s selections go to.

@@ -20,6 +20,16 @@ interface types {
     line: option<u32>,
     resolved: bool,
     comments: list<comment>,
+    /// The terminal of the agent that answers it, once one has been asked.
+    agent: option<string>,
+    /// Who that agent signs as, such as Claude in explorer.
+    agent-name: option<string>,
+    /// Where the words are, such as a file and line, as the agent was told.
+    place: option<string>,
+    /// An agent is working on an answer.
+    answering: bool,
+    /// An agent answered and you haven't opened the thread since.
+    unread: bool,
   }
 }
 
@@ -40,6 +50,19 @@ interface facts {
     comment: comment,
   }
 
+  /// The thread `thread` was put to `name`, the agent in `terminal`, who answers it, about `place`, where the words are.
+  record thread-asked {
+    thread: string,
+    terminal: string,
+    name: string,
+    place: string,
+  }
+
+  /// You opened the thread `thread` after an agent answered it.
+  record thread-seen {
+    thread: string,
+  }
+
   /// A thread was folded away as done.
   record thread-resolved {
     thread: string,
@@ -52,16 +75,28 @@ interface facts {
 }
 
 interface folds {
-  use facts.{thread-started, thread-replied, thread-resolved, thread-reopened};
+  use facts.{thread-started, thread-replied, thread-asked, thread-seen, thread-resolved, thread-reopened};
+}
+
+interface reacts {
+  use facts.{thread-started};
+  use mozaic:agent/facts@0.13.0.{thread-answered};
 }
 
 interface requests {
   use mozaic:ui/selection-action@0.1.0.{selection};
+  use mozaic:ui/section@0.1.0.{item};
 
   /// Starts a thread on the words you selected, or on the line or block you right-clicked when nothing was selected, with `text` as your first comment. It lives with what the panel shows.
   start-thread: func(selection: selection, text: string) -> result<string, string>;
   /// Adds your comment to a thread, on the stream of what it is on.
   reply-thread: func(thread: string, text: string) -> result<_, string>;
+  /// Notes that you opened a thread, so an agent's answer to it is no longer new.
+  see-thread: func(thread: string) -> result<_, string>;
+  /// The terminal whose agent answers a thread started in `panel`, as an item whose menu switches it to another in the workspace. It is agent's, asked for the thread's popover.
+  claude-target: func(panel: string) -> result<item, string>;
+  /// Makes `terminal` the one panel `panel`'s threads are put to, as agent does for its own selections.
+  link-terminal: func(panel: string, terminal: string) -> result<_, string>;
   /// Folds a thread away, on the stream of what it is on.
   resolve-thread: func(thread: string) -> result<_, string>;
   /// Brings a resolved thread back, on the stream of what it is on.
@@ -83,5 +118,13 @@ interface settings {
   record settings {
     /// What your comments are signed with.
     your-name: string,
+    /// Put a line in the Inbox when an agent answers one of your threads, which notifies you as Settings → Notifications says.
+    inbox: bool,
   }
+}
+
+world optional {
+  import mozaic:agent/requests@0.13.0;
+  import mozaic:agent/facts@0.13.0;
+  import mozaic:attention/requests@0.1.0;
 }

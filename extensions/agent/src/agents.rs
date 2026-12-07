@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use mozaic_workspace::Workspace;
 
-use crate::mozaic_agent::{AgentListed, Excerpt, Prompted};
+use crate::mozaic_agent::{AgentListed, Excerpt, Prompted, ThreadQuestion};
 use crate::names::claude_in;
 use crate::turn::{TERMINAL, folder_name};
 
@@ -167,6 +167,27 @@ pub fn preface(from: &str, folder: &str, reply: bool) -> String {
     )
 }
 
+const THREAD_NOTE: &str = "This is a comment in a thread Mozaic keeps on those words. What you say last in this turn goes into the thread as your reply, so answer there.";
+
+pub fn thread_preface() -> String {
+    THREAD_NOTE.to_owned()
+}
+
+pub fn thread_prompt(question: &ThreadQuestion) -> String {
+    let said = if question.reply {
+        "replied in a thread"
+    } else {
+        "started a thread"
+    };
+    format!(
+        "{} {said} on {}: “{}”\n\n{}",
+        question.author,
+        question.place,
+        question.quote.trim(),
+        question.text.trim()
+    )
+}
+
 pub fn answer_text(from: &str, took: Duration, said: &str) -> String {
     format!(
         "{} answered your message ({}):\n{}",
@@ -223,6 +244,32 @@ mod tests {
                 &["t:mozaic", "t:explorer", "t:bare", "t:gone"],
             ),
         ]
+    }
+
+    fn question(reply: bool) -> ThreadQuestion {
+        ThreadQuestion {
+            thread: "t1".to_owned(),
+            strm: "thread:mozaic:file|/a.rs".to_owned(),
+            author: "Autumn".to_owned(),
+            place: "src/a.rs:4".to_owned(),
+            quote: " resolve_path ".to_owned(),
+            text: "Why this order?".to_owned(),
+            reply,
+        }
+    }
+
+    #[test]
+    fn a_thread_turn_tells_claude_its_last_message_is_the_reply() {
+        assert!(thread_preface().contains("What you say last in this turn goes into the thread"));
+    }
+
+    #[test]
+    fn a_thread_question_says_who_said_what_on_which_words() {
+        assert_eq!(
+            thread_prompt(&question(false)),
+            "Autumn started a thread on src/a.rs:4: “resolve_path”\n\nWhy this order?"
+        );
+        assert!(thread_prompt(&question(true)).starts_with("Autumn replied in a thread on"));
     }
 
     #[test]

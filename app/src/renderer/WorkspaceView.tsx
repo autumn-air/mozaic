@@ -72,6 +72,7 @@ import { type BodyProps, Edited, panelTitle, panelType } from "./panelTypes.tsx"
 import { openPanelSheet } from "./sheets.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
+import { ThreadChip } from "./Threads.tsx"
 import { closed, members, NO_TABS, only, opened, stepped, type TabState, TILINGS, tiled } from "./tabs.ts"
 import { useHere } from "./useHere.ts"
 import { firstPlaces } from "./welcome.ts"
@@ -481,6 +482,7 @@ function TabStrip({ connection, tabs, kinds, stripes, sorting, onChange }: TabSt
             <TabName kinds={kinds} panel={panel} />
             <Edited panel={panel} />
             <BranchChip connection={connection} panel={panel} kind={kinds.get(panel) ?? ""} />
+            <ThreadChip panel={panel} />
           </Tab>
         ))}
       </div>
@@ -676,6 +678,7 @@ function Tiles({ connection, tabs, kinds, onChange }: TilesProps) {
                   <PanelDot panel={cell.panel} kind={kinds.get(cell.panel) ?? ""} />
                   <TabName kinds={kinds} panel={cell.panel} />
                   <BranchChip connection={connection} panel={cell.panel} kind={kinds.get(cell.panel) ?? ""} />
+                  <ThreadChip panel={cell.panel} />
                   <TextSizeChip panel={cell.panel} />
                 </span>
                 <PanelTools kinds={kinds} connection={connection} panel={cell.panel} />

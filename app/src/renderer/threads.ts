@@ -50,6 +50,14 @@ export const groupedByWords = (placed: readonly Anchored[]) => {
   return [...groups].map(([key, found]) => ({ key, found }))
 }
 
+export type Chip = "answering" | "answered"
+
+export const chipOf = (threads: readonly Thread[]): Chip | null => {
+  const open = threads.filter((thread) => !thread.resolved)
+  if (open.some((thread) => thread.answering)) return "answering"
+  return open.some((thread) => thread.unread) ? "answered" : null
+}
+
 export const countOf = (threads: readonly Thread[]) =>
   threads.filter((thread) => !thread.resolved).reduce((total, thread) => total + thread.comments.length, 0)
 

@@ -1,4 +1,17 @@
 pub const CARD_KEY: &str = "send-to";
+pub const THREAD_STREAM: &str = "thread:";
+
+pub fn is_thread(stream: &str) -> bool {
+    stream.starts_with(THREAD_STREAM)
+}
+
+pub fn sender_signed(terminal: &str, name: &str) -> String {
+    if is_thread(terminal) {
+        name.to_owned()
+    } else {
+        claude_in(name)
+    }
+}
 
 pub fn claude_in(name: &str) -> String {
     format!("Claude in {name}")
@@ -22,6 +35,16 @@ mod tests {
         assert_eq!(claude_in("mozaic"), "Claude in mozaic");
         assert_eq!(signed(&claude_in("mozaic")), "mozaic");
         assert_eq!(signed("mozaic"), "mozaic");
+    }
+
+    #[test]
+    fn a_thread_turn_is_signed_with_who_said_it_and_a_terminals_with_claude_in() {
+        assert_eq!(
+            sender_signed("thread:mozaic:file|/a.rs", "Autumn"),
+            "Autumn"
+        );
+        assert_eq!(sender_signed("terminal:1", "mozaic"), "Claude in mozaic");
+        assert!(is_thread("thread:x") && !is_thread("terminal:1"));
     }
 
     #[test]

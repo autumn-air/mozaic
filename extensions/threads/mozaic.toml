@@ -1,13 +1,14 @@
 icon = "explain"
 color = "purple"
 
-not-tools = ["reopen-thread", "reply-thread", "resolve-thread", "start-thread", "thread-card", "threads"]
+not-tools = ["claude-target", "link-terminal", "reopen-thread", "reply-thread", "resolve-thread", "see-thread", "start-thread", "thread-card", "threads"]
 
 [[selection-action]]
 label = "Start a thread…"
 icon = "explain"
-description = "A conversation pinned to these words"
+description = "A conversation with {target} on these words"
 request = "start-thread"
+target = "claude-target"
 asks = "Write a comment"
 button = "Comment"
 group = "Agent"
@@ -15,6 +16,7 @@ bare = true
 
 [settings]
 your-name = "You"
+inbox = false
 
 [[feature]]
 id = "threads"
@@ -30,3 +32,14 @@ order = 45
 title = "Your name"
 settings = ["your-name"]
 order = 10
+
+[[setting-group]]
+title = "Answers"
+settings = ["inbox"]
+order = 20
+
+[[feature]]
+id = "threads-answers"
+date = "2026-12-07"
+title = "Your agent answers in the thread"
+how = "Start a thread and the popover names the agent that answers, such as Claude in home; its answer comes into the thread, and the panel's title bar says answering… and then answered ● until you open it."

@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { OptionalField, U32, WitBool, WitString } from "@mozaic/wit-json"
-import { Block, Selection } from "./mozaic_ui.ts"
+import { Block, Item, Selection } from "./mozaic_ui.ts"
 
-export { Block, Selection }
+export { Block, Item, Selection }
 
 export const Comment = Schema.Struct({
   author: WitString,
@@ -17,6 +17,11 @@ export const Thread = Schema.Struct({
   line: OptionalField(U32),
   resolved: WitBool,
   comments: Schema.Array(Comment),
+  agent: OptionalField(WitString),
+  agentName: OptionalField(WitString),
+  place: OptionalField(WitString),
+  answering: WitBool,
+  unread: WitBool,
 })
 export type Thread = typeof Thread.Type
 
@@ -34,6 +39,19 @@ export const ThreadReplied = Schema.Struct({
 })
 export type ThreadReplied = typeof ThreadReplied.Type
 
+export const ThreadAsked = Schema.Struct({
+  thread: WitString,
+  terminal: WitString,
+  name: WitString,
+  place: WitString,
+})
+export type ThreadAsked = typeof ThreadAsked.Type
+
+export const ThreadSeen = Schema.Struct({
+  thread: WitString,
+})
+export type ThreadSeen = typeof ThreadSeen.Type
+
 export const ThreadResolved = Schema.Struct({
   thread: WitString,
 })
@@ -46,6 +64,7 @@ export type ThreadReopened = typeof ThreadReopened.Type
 
 export const Settings = Schema.Struct({
   yourName: WitString,
+  inbox: WitBool,
 })
 export type Settings = typeof Settings.Type
 
@@ -66,6 +85,31 @@ export type ReplyThread = typeof ReplyThread.Type
 
 export const ReplyThreadReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type ReplyThreadReply = typeof ReplyThreadReply.Type
+
+export const SeeThread = Schema.Struct({
+  thread: WitString,
+})
+export type SeeThread = typeof SeeThread.Type
+
+export const SeeThreadReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type SeeThreadReply = typeof SeeThreadReply.Type
+
+export const ClaudeTarget = Schema.Struct({
+  panel: WitString,
+})
+export type ClaudeTarget = typeof ClaudeTarget.Type
+
+export const ClaudeTargetReply = Schema.Union([Schema.TaggedStruct("ok", { value: Item }), Schema.TaggedStruct("err", { value: WitString })])
+export type ClaudeTargetReply = typeof ClaudeTargetReply.Type
+
+export const LinkTerminal = Schema.Struct({
+  panel: WitString,
+  terminal: WitString,
+})
+export type LinkTerminal = typeof LinkTerminal.Type
+
+export const LinkTerminalReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type LinkTerminalReply = typeof LinkTerminalReply.Type
 
 export const ResolveThread = Schema.Struct({
   thread: WitString,
@@ -100,6 +144,8 @@ export type ThreadCardReply = typeof ThreadCardReply.Type
 export const facts = {
   "mozaic:threads/thread-started": ThreadStarted,
   "mozaic:threads/thread-replied": ThreadReplied,
+  "mozaic:threads/thread-asked": ThreadAsked,
+  "mozaic:threads/thread-seen": ThreadSeen,
   "mozaic:threads/thread-resolved": ThreadResolved,
   "mozaic:threads/thread-reopened": ThreadReopened,
 } as const
@@ -107,6 +153,9 @@ export const facts = {
 export const requests = {
   "mozaic:threads/start-thread": { payload: StartThread, reply: StartThreadReply },
   "mozaic:threads/reply-thread": { payload: ReplyThread, reply: ReplyThreadReply },
+  "mozaic:threads/see-thread": { payload: SeeThread, reply: SeeThreadReply },
+  "mozaic:threads/claude-target": { payload: ClaudeTarget, reply: ClaudeTargetReply },
+  "mozaic:threads/link-terminal": { payload: LinkTerminal, reply: LinkTerminalReply },
   "mozaic:threads/resolve-thread": { payload: ResolveThread, reply: ResolveThreadReply },
   "mozaic:threads/reopen-thread": { payload: ReopenThread, reply: ReopenThreadReply },
 } as const

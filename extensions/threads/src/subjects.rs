@@ -1,6 +1,6 @@
 use mozaic_ui::Selection;
 
-const STREAM: &str = "thread:";
+pub const STREAM: &str = "thread:";
 
 pub fn stream_of(subject: &str) -> String {
     format!("{STREAM}{subject}")
@@ -26,6 +26,19 @@ pub fn quote_of(selection: &Selection) -> Option<String> {
         selected => selected,
     };
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+pub fn place_of(selection: &Selection) -> String {
+    match (&selection.path, selection.first_line) {
+        (Some(path), Some(line)) => format!("{path}:{line}"),
+        (Some(path), None) => path.clone(),
+        (None, _) => selection
+            .url
+            .as_deref()
+            .or(selection.title.as_deref())
+            .unwrap_or("the words in a panel")
+            .to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -63,6 +76,19 @@ mod tests {
         turn.about = Some("mozaic:agent".to_owned());
         turn.panel = "terminal:1".to_owned();
         assert_eq!(subject_of(&turn), "mozaic:agent|terminal:1|turn:3");
+    }
+
+    #[test]
+    fn the_place_is_the_file_and_line_or_else_the_page_or_its_title() {
+        assert_eq!(place_of(&selection()), "/a.rs:4");
+        let mut page = selection();
+        page.path = None;
+        page.url = Some("https://example.com/docs".to_owned());
+        assert_eq!(place_of(&page), "https://example.com/docs");
+        page.url = None;
+        assert_eq!(place_of(&page), "a.rs");
+        page.title = None;
+        assert_eq!(place_of(&page), "the words in a panel");
     }
 
     #[test]

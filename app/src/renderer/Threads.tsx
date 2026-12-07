@@ -15,9 +15,10 @@ import type { Connection } from "./connection.ts"
 import { useAnchored } from "./fitted.ts"
 import { useTakesFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
-import { THREAD_CARD } from "./hosts.ts"
+import { SEE_THREAD, THREAD_CARD } from "./hosts.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
-import { countOf, groupedByWords, placeThreads, subjectStream, textMap } from "./threads.ts"
+import { requested } from "./requests.ts"
+import { type Chip, chipOf, countOf, groupedByWords, placeThreads, subjectStream, textMap } from "./threads.ts"
 
 const PKG = "mozaic:threads"
 const TINT = "thread-tint"
@@ -232,9 +233,40 @@ function ThreadCardBlocks({
   return <KitBlocks connection={connection} stream={stream} pkg={PKG} blocks={blocks} className="thread-card-body" />
 }
 
+const CHIP_WORDS: Record<Chip, string> = { answering: "answering…", answered: "answered" }
+
+function PanelThreadChip({ subject }: { subject: string }) {
+  const chip = chipOf(useAtomValue(threadsOfAtom(subject)))
+  if (chip === null) return null
+  return (
+    <span className={`thread-chip ${chip}`} role="status">
+      <span aria-hidden="true">💬</span> {CHIP_WORDS[chip]}
+      {chip === "answered" && <span aria-hidden="true"> ●</span>}
+    </span>
+  )
+}
+
+export function ThreadChip({ panel }: { panel: string }) {
+  const subject = useAtomValue(panelSubjectsAtom).get(panel)
+  return subject === undefined ? null : <PanelThreadChip subject={subject} />
+}
+
 function ThreadBox({ connection }: { connection: Connection }) {
   const open = useAtomValue(openThreadsAtom)
   const setOpen = useAtomSet(openThreadsAtom)
+  const held = useAtomValue(threadsOfAtom(open?.subject ?? ""))
+  const unseen =
+    open === null
+      ? ""
+      : held
+          .filter((thread) => thread.unread && open.threads.includes(thread.id))
+          .map(({ id }) => id)
+          .join()
+  useEffect(() => {
+    if (open === null || unseen === "") return
+    for (const thread of unseen.split(","))
+      requested({ connection, stream: subjectStream(open.subject) }, SEE_THREAD, JSON.stringify({ thread }))
+  }, [connection, open, unseen])
   const box = useRef<HTMLDivElement>(null)
   const placed = useAnchored(box, open?.anchor ?? null)
   const close = () => setOpen(null)

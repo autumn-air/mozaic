@@ -61,3 +61,5 @@ export const THREADS = "mozaic:threads/threads"
 export const THREAD_CARD = "mozaic:threads/thread-card"
 
 export const FILES_PANEL = "mozaic:file/explorer"
+
+export const SEE_THREAD = "mozaic:threads/see-thread"

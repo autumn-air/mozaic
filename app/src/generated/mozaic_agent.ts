@@ -300,6 +300,24 @@ export const AgentListed = Schema.Struct({
 })
 export type AgentListed = typeof AgentListed.Type
 
+export const ThreadQuestion = Schema.Struct({
+  thread: WitString,
+  strm: WitString,
+  author: WitString,
+  place: WitString,
+  quote: WitString,
+  text: WitString,
+  reply: WitBool,
+})
+export type ThreadQuestion = typeof ThreadQuestion.Type
+
+export const ThreadAgent = Schema.Struct({
+  terminal: WitString,
+  name: WitString,
+  folder: WitString,
+})
+export type ThreadAgent = typeof ThreadAgent.Type
+
 export const OwedAnswer = Schema.Struct({
   terminal: WitString,
   name: WitString,
@@ -564,6 +582,14 @@ export const MessageAnswered = Schema.Struct({
   turn: U32,
 })
 export type MessageAnswered = typeof MessageAnswered.Type
+
+export const ThreadAnswered = Schema.Struct({
+  thread: WitString,
+  strm: WitString,
+  name: WitString,
+  text: WitString,
+})
+export type ThreadAnswered = typeof ThreadAnswered.Type
 
 export const ToolCalled = Schema.Struct({
   turn: U32,
@@ -991,6 +1017,16 @@ export type Agents = typeof Agents.Type
 export const AgentsReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(AgentListed) }), Schema.TaggedStruct("err", { value: WitString })])
 export type AgentsReply = typeof AgentsReply.Type
 
+export const AskInThread = Schema.Struct({
+  question: ThreadQuestion,
+  near: OptionalField(WitString),
+  to: OptionalField(WitString),
+})
+export type AskInThread = typeof AskInThread.Type
+
+export const AskInThreadReply = Schema.Union([Schema.TaggedStruct("ok", { value: ThreadAgent }), Schema.TaggedStruct("err", { value: WitString })])
+export type AskInThreadReply = typeof AskInThreadReply.Type
+
 export const ClaudeTarget = Schema.Struct({
   panel: WitString,
 })
@@ -1382,6 +1418,7 @@ export const facts = {
   "mozaic:agent/answer-heard": AnswerHeard,
   "mozaic:agent/message-received": MessageReceived,
   "mozaic:agent/message-answered": MessageAnswered,
+  "mozaic:agent/thread-answered": ThreadAnswered,
   "mozaic:agent/tool-called": ToolCalled,
   "mozaic:agent/tool-updated": ToolUpdated,
   "mozaic:agent/permission-asked": PermissionAsked,
@@ -1440,6 +1477,7 @@ export const requests = {
   "mozaic:agent/send-from-card": { payload: SendFromCard, reply: SendFromCardReply },
   "mozaic:agent/send-to": { payload: SendTo, reply: SendToReply },
   "mozaic:agent/agents": { payload: Agents, reply: AgentsReply },
+  "mozaic:agent/ask-in-thread": { payload: AskInThread, reply: AskInThreadReply },
   "mozaic:agent/claude-target": { payload: ClaudeTarget, reply: ClaudeTargetReply },
   "mozaic:agent/link-terminal": { payload: LinkTerminal, reply: LinkTerminalReply },
   "mozaic:agent/carry-on-now": { payload: CarryOnNow, reply: CarryOnNowReply },

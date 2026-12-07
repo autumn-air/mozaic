@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::mozaic_threads::{
-    Comment, Fold, PACKAGE, Thread, ThreadCardReply, ThreadReopened, ThreadReplied, ThreadResolved,
-    ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
+    Comment, Fold, PACKAGE, Thread, ThreadAsked, ThreadCardReply, ThreadReopened, ThreadReplied,
+    ThreadResolved, ThreadSeen, ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
 };
 
 const REPLY: &str = "Reply";
@@ -70,6 +70,11 @@ fn card(thread: &Thread) -> Vec<Block> {
         .enumerate()
         .flat_map(|(index, comment)| comment_blocks(thread, index, comment))
         .collect();
+    if let (true, Some(name)) = (thread.answering, &thread.agent_name) {
+        blocks.push(Block::Text {
+            value: format!("{name} is answering…"),
+        });
+    }
     if thread.resolved {
         blocks.push(Block::Action(button(REOPEN, "reopen-thread", &thread.id)));
     } else {
@@ -111,13 +116,43 @@ impl Fold for Threads {
                 agent: false,
                 text,
             }],
+            agent: None,
+            agent_name: None,
+            place: None,
+            answering: false,
+            unread: false,
         });
         Ok(())
     }
 
     fn thread_replied(&mut self, event: Event<ThreadReplied>) -> Result<(), String> {
         let ThreadReplied { thread, comment } = event.payload;
-        self.thread(&thread)?.comments.push(comment);
+        let thread = self.thread(&thread)?;
+        if comment.agent {
+            thread.answering = false;
+            thread.unread = true;
+        }
+        thread.comments.push(comment);
+        Ok(())
+    }
+
+    fn thread_asked(&mut self, event: Event<ThreadAsked>) -> Result<(), String> {
+        let ThreadAsked {
+            thread,
+            terminal,
+            name,
+            place,
+        } = event.payload;
+        let thread = self.thread(&thread)?;
+        thread.agent = Some(terminal);
+        thread.agent_name = Some(name);
+        thread.place = Some(place);
+        thread.answering = true;
+        Ok(())
+    }
+
+    fn thread_seen(&mut self, event: Event<ThreadSeen>) -> Result<(), String> {
+        self.thread(&event.payload.thread)?.unread = false;
         Ok(())
     }
 
@@ -194,6 +229,11 @@ mod tests {
                 "line": 4,
                 "resolved": false,
                 "comments": [{"author": "Autumn", "agent": false, "text": "Why?"}],
+                "agent": null,
+                "agentName": null,
+                "place": null,
+                "answering": false,
+                "unread": false,
             }])
         );
     }
@@ -262,6 +302,43 @@ mod tests {
             folded.ask("threads", json!({}))[0]["comments"][1],
             json!({"author": "Claude in mozaic", "agent": true, "text": "Because."})
         );
+    }
+
+    #[test]
+    fn a_thread_put_to_an_agent_is_answering_until_it_answers_and_unread_until_opened() {
+        let mut folded = folded();
+        let id = started(&mut folded, "a");
+        folded.fold(
+            "thread-asked",
+            json!({"thread": id, "terminal": "terminal:1", "name": "Claude in mozaic", "place": "/a.rs:4"}),
+        );
+        let thread = &folded.ask("threads", json!({}))[0];
+        assert_eq!(thread["agent"], "terminal:1");
+        assert_eq!(thread["agentName"], "Claude in mozaic");
+        assert_eq!(thread["answering"], true);
+        assert_eq!(thread["unread"], false);
+        let blocks = folded.ask("thread-card", json!({"thread": id}));
+        assert_eq!(blocks[2]["value"], "Claude in mozaic is answering…");
+        folded.fold(
+            "thread-replied",
+            json!({"thread": id, "comment": {"author": "Claude in mozaic", "agent": true, "text": "Because."}}),
+        );
+        let thread = &folded.ask("threads", json!({}))[0];
+        assert_eq!(thread["answering"], false);
+        assert_eq!(thread["unread"], true);
+        folded.fold("thread-seen", json!({"thread": id}));
+        assert_eq!(folded.ask("threads", json!({}))[0]["unread"], false);
+    }
+
+    #[test]
+    fn your_own_reply_does_not_make_a_thread_unread() {
+        let mut folded = folded();
+        let id = started(&mut folded, "a");
+        folded.fold(
+            "thread-replied",
+            json!({"thread": id, "comment": {"author": "Autumn", "agent": false, "text": "Thanks"}}),
+        );
+        assert_eq!(folded.ask("threads", json!({}))[0]["unread"], false);
     }
 
     #[test]
