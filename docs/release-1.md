@@ -513,6 +513,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **Tune-ups finds what slows you down and proposes changes you accept or deny** (D406). A new app on the rail, Tune-ups, notes where working with Claude slows you down, such as stopping it or steering it, and Review now asks Claude on Opus, with no tools, for a rule, a memory, or a setting, each a card with your own words and the exact change. Accept writes it, Deny… skips it for good, and Undo puts it back for 30 days.
 - ✅ 2026-12-07, slice 8: **Mozaic setting reads and changes any extension's setting from the command line** (D407). `mozaic setting` lists every extension's settings, reads one with `mozaic setting <extension> <key>`, and changes one with a value after it, as Settings would.
 - ✅ 2026-12-07, slice 8: **Excerpts that open by themselves can be turned off, and one names its line** (D408). Settings → Agent → Open excerpts turns off excerpts opening when an answer ends; the notice under one excerpt names its line. Tests: when places open (unit); the notice's words for one excerpt (vitest).
+- ✅ 2026-12-07, slice 8: **A card's header wraps in a narrow place** (D409). Cards in the sidebar, such as Tune-ups', put their title, what they say, and their badges on lines of their own instead of squeezing. Checked in a window at 380 px, before and after.
 
 ## Done when
 
