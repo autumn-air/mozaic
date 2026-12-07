@@ -484,3 +484,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D457 | Builds run on the efficiency cores | `scripts/heavy` and the deploy watcher's build steps run under `taskpolicy -c background`. Scripts and CLAUDE.md only. |
 | D459 | A sketch is the opener of what it opens | What a sketch's actions and links open is placed beside it in order, kept, grouped with it, and brought into view. Window only. |
 | D472 | Names in inline code stay plain | Inline code that reads as a name (words joined by hyphens, a flag, or a git ref) isn't colored as code on Full. Window only. |
+| D447 | A thread's reply holds a comment | `thread-replied` holds a `comment` instead of repeating its fields, as the held-records lint wants; threads is 0.2.0 with an upcaster for replies already logged. Threads only. |

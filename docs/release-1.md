@@ -546,6 +546,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **Builds run on the efficiency cores** (D457). Builds, tests, and test windows run on the Mac's efficiency cores, so the fans stay quiet. Tests: a deploy step runs on them (vitest).
 - ✅ 2026-12-07, slice 8: **A sketch is the opener of what it opens** (D459). Files, excerpts, and pages opened from a sketch sit beside it in the order you opened them, each its own panel in the sketch's group, and the canvas pans to them at your zoom. Tests: placement beside a sketch (vitest) and a window flow with three file actions.
 - ✅ 2026-12-07, slice 8: **Names in inline code stay plain** (D472). A branch name such as `66256-standup-preference-settings`, a flag, or `origin/main` in inline code is no longer colored as an expression. Tests: names, branches, and flags stay plain while an expression is colored (vitest).
+- ✅ 2026-12-07, slice 8: **A thread's reply holds a comment** (D447). The CLI lint passes again, and a reply logged before still reads. Tests: an old reply upcasts (unit), the lint.
 
 ## Done when
 

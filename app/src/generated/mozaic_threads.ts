@@ -30,9 +30,7 @@ export type ThreadStarted = typeof ThreadStarted.Type
 
 export const ThreadReplied = Schema.Struct({
   thread: WitString,
-  author: WitString,
-  agent: WitBool,
-  text: WitString,
+  comment: Comment,
 })
 export type ThreadReplied = typeof ThreadReplied.Type
 

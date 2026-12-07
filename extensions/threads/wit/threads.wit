@@ -1,5 +1,5 @@
 /// Conversations pinned to words in what Mozaic shows, such as a line in a file, words in a sketch, or part of an answer. A thread belongs to what it is on, not to a panel, so every panel showing the same thing shows it, and it stays across restarts.
-package mozaic:threads@0.1.0;
+package mozaic:threads@0.2.0;
 
 interface types {
   /// One thing said in a thread.
@@ -24,6 +24,8 @@ interface types {
 }
 
 interface facts {
+  use types.{comment};
+
   /// A thread started on `quote`, with its first comment.
   record thread-started {
     quote: string,
@@ -35,9 +37,7 @@ interface facts {
   /// A comment was added to the thread `thread`.
   record thread-replied {
     thread: string,
-    author: string,
-    agent: bool,
-    text: string,
+    comment: comment,
   }
 
   /// A thread was folded away as done.

@@ -2,9 +2,9 @@ use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event, WitResult};
 
 use crate::mozaic_threads::{
-    Reactor, ReopenThread, ReopenThreadReply, ReplyThread, ReplyThreadReply, ResolveThread,
-    ResolveThreadReply, Settings, StartThread, StartThreadReply, ThreadReopened, ThreadReplied,
-    ThreadResolved, ThreadStarted,
+    Comment, Reactor, ReopenThread, ReopenThreadReply, ReplyThread, ReplyThreadReply,
+    ResolveThread, ResolveThreadReply, Settings, StartThread, StartThreadReply, ThreadReopened,
+    ThreadReplied, ThreadResolved, ThreadStarted,
 };
 use crate::subjects::{quote_of, stream_of, subject_of};
 
@@ -58,9 +58,11 @@ impl Reactor for Threads {
         let replied = said(text).and_then(|text| {
             let fact = ThreadReplied {
                 thread: thread.clone(),
-                author: author(),
-                agent: false,
-                text: text.to_owned(),
+                comment: Comment {
+                    author: author(),
+                    agent: false,
+                    text: text.to_owned(),
+                },
             };
             mozaic_reactor::emit(&event.stream, &fact, Some(&event.id))
         });

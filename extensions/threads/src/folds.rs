@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::mozaic_threads::{
     Comment, Fold, PACKAGE, Thread, ThreadCardReply, ThreadReopened, ThreadReplied, ThreadResolved,
-    ThreadStarted, ThreadsReply, Upcasters,
+    ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
 };
 
 const REPLY: &str = "Reply";
@@ -116,17 +116,8 @@ impl Fold for Threads {
     }
 
     fn thread_replied(&mut self, event: Event<ThreadReplied>) -> Result<(), String> {
-        let ThreadReplied {
-            thread,
-            author,
-            agent,
-            text,
-        } = event.payload;
-        self.thread(&thread)?.comments.push(Comment {
-            author,
-            agent,
-            text,
-        });
+        let ThreadReplied { thread, comment } = event.payload;
+        self.thread(&thread)?.comments.push(comment);
         Ok(())
     }
 
@@ -154,7 +145,18 @@ impl Fold for Threads {
     }
 }
 
-impl Upcasters for Threads {}
+impl Upcasters for Threads {
+    fn thread_replied_0_1_0(old: v0_1_0::ThreadReplied) -> ThreadReplied {
+        ThreadReplied {
+            thread: old.thread,
+            comment: Comment {
+                author: old.author,
+                agent: old.agent,
+                text: old.text,
+            },
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -203,7 +205,7 @@ mod tests {
         let second = started(&mut folded, "b");
         folded.fold(
             "thread-replied",
-            json!({"thread": first, "author": "Claude in mozaic", "agent": true, "text": "Because."}),
+            json!({"thread": first, "comment": {"author": "Claude in mozaic", "agent": true, "text": "Because."}}),
         );
         folded.fold("thread-resolved", json!({"thread": first}));
         let all = folded.ask("threads", json!({}));
@@ -222,7 +224,7 @@ mod tests {
         let id = started(&mut folded, "resolve_path");
         folded.fold(
             "thread-replied",
-            json!({"thread": id, "author": "Claude in mozaic", "agent": true, "text": "Because."}),
+            json!({"thread": id, "comment": {"author": "Claude in mozaic", "agent": true, "text": "Because."}}),
         );
         let blocks = folded.ask("thread-card", json!({"thread": id}));
         let tags: Vec<&str> = blocks
@@ -244,6 +246,21 @@ mod tests {
         assert_eq!(
             folded.ask("thread-card", json!({"thread": "x"}))[0]["_tag"],
             "text"
+        );
+    }
+
+    #[test]
+    fn a_reply_logged_before_0_2_0_still_reads() {
+        let mut folded = folded();
+        let id = started(&mut folded, "a");
+        folded.fold_at(
+            "thread-replied",
+            "0.1.0",
+            json!({"thread": id, "author": "Claude in mozaic", "agent": true, "text": "Because."}),
+        );
+        assert_eq!(
+            folded.ask("threads", json!({}))[0]["comments"][1],
+            json!({"author": "Claude in mozaic", "agent": true, "text": "Because."})
         );
     }
 
