@@ -535,6 +535,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **Accepting one tune-up no longer makes the next out of date** (D436). Several memories or rules from one review can all be accepted. Tests: a rule after an unrelated change, a rule whose text is gone, a rule already there, two memories from one review (unit).
 - ✅ 2026-12-07, slice 8: **Tune-ups has its own icon** (D437). Tune-ups shows sliders on the rail and its page instead of What's new's sparkle. Tests: every manifest names an icon the window draws (unit).
 - ✅ 2026-12-07, slice 8: **One build at a time** (D438). Builds from helpers, deploys, and commit checks take turns instead of compiling together. Tests: a deploy step waits for the build slot (vitest); a heavy command inside another doesn't wait on itself (by hand).
+- ✅ 2026-12-07, slice 8: **A tune-up already in place clears itself** (D441). Accepting a card whose change is already there clears it instead of failing. Tests: a change already in place is noticed (unit).
 
 ## Done when
 

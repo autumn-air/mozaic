@@ -444,6 +444,8 @@ fn kept(written: &Written) -> Result<FileWritten, String> {
     })
 }
 
+const ALREADY_IN_PLACE: &str = "Already in place";
+
 async fn accepted(request: String, id: String, ts: u64) {
     reply_later::<Accept>(&request, accept_run(&request, &id, ts).await);
 }
@@ -454,6 +456,14 @@ async fn accept_run(request: &str, id: &str, ts: u64) -> Result<String, String> 
         return Err("That tune-up was already decided".to_owned());
     }
     let proposal = &held.proposal;
+    if files::already_in_place(&home()?, proposal)? {
+        let cleared = TuneUpDenied {
+            id: id.to_owned(),
+            reason: Some(ALREADY_IN_PLACE.to_owned()),
+        };
+        mozaic_reactor::emit(STREAM, &cleared, Some(request))?;
+        return Ok("That's already in place, so this card is cleared.".to_owned());
+    }
     let applied = match &proposal.change {
         Change::Setting(setting) => apply_setting(setting, ts).await?,
         _ => {

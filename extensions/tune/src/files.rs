@@ -95,6 +95,22 @@ fn memory(home: &Path, title: &str, note: &MemoryNote) -> Result<Vec<Written>, S
     ])
 }
 
+pub fn already_in_place(home: &Path, proposal: &Proposal) -> Result<bool, String> {
+    match &proposal.change {
+        Change::Edit(edit) => {
+            let new = edit.new.trim();
+            Ok(!new.is_empty() && read(&rules_path(home))?.is_some_and(|text| text.contains(new)))
+        }
+        Change::Memory(note) => {
+            plain_name(&note.file)?;
+            Ok(memory_dir(home, &note.project)
+                .join(format!("{}.md", note.file))
+                .exists())
+        }
+        Change::Setting(_) => Ok(false),
+    }
+}
+
 pub fn plan(home: &Path, proposal: &Proposal) -> Result<Vec<Written>, String> {
     match &proposal.change {
         Change::Edit(edit) => rule(home, &edit.path, &edit.old, &edit.new),
@@ -254,6 +270,38 @@ mod tests {
             std::fs::read_to_string(rules_path(home.path())).unwrap(),
             "a\nsomething you added\n"
         );
+    }
+
+    #[test]
+    fn a_change_already_in_place_is_noticed() {
+        let home = with_rules("# Rules\n- two\n");
+        assert!(
+            already_in_place(
+                home.path(),
+                &proposal(rules_edit(home.path(), "", "- two"), "")
+            )
+            .unwrap()
+        );
+        assert!(
+            !already_in_place(
+                home.path(),
+                &proposal(rules_edit(home.path(), "", "- three"), "")
+            )
+            .unwrap()
+        );
+        let project = "/work/jis";
+        let dir = memory_dir(home.path(), project);
+        std::fs::create_dir_all(&dir).unwrap();
+        let note = MemoryNote {
+            project: project.to_owned(),
+            file: "kept".to_owned(),
+            description: "Kept".to_owned(),
+            body: "Kept.".to_owned(),
+        };
+        let memory = proposal(Change::Memory(note), "");
+        assert!(!already_in_place(home.path(), &memory).unwrap());
+        std::fs::write(dir.join("kept.md"), "written by hand\n").unwrap();
+        assert!(already_in_place(home.path(), &memory).unwrap());
     }
 
     #[test]

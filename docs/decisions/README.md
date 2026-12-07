@@ -473,3 +473,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D436 | Accepting one tune-up no longer makes the next out of date | A tune-up checks content, not a file's fingerprint: a memory appends to the index as it is now; a rules edit applies while its old text is there once and isn't already in the file. Tune-ups only. |
 | D437 | Tune-ups has its own icon | The window's named icons gain `sliders`, which Tune-ups uses instead of What's new's `sparkle`. Window and Tune-ups' manifest. |
 | D438 | One build at a time | `scripts/heavy` has one slot that the deploy watcher's steps and the hooks' clippy also wait for; a heavy command inside another takes its parent's slot. Scripts and CLAUDE.md only. |
+| D441 | A tune-up already in place clears itself | Accept on a tune-up whose memory file exists or whose rule is already in the file clears the card as declined, Already in place. Tune-ups only. |
