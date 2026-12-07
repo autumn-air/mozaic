@@ -200,6 +200,7 @@ mod tests {
         let reading = |moments| Reading {
             moments,
             known: Vec::new(),
+            counters: Vec::new(),
             next_review: 1,
         };
         let old = reading(vec![kept(MomentKind::Prompt, 5)]);

@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_tune::{
-    Applied, Change, Edit, Kept, Known, MemoryNote, MomentKind, Proposal, ProposalKind, Quote,
-    SettingEdit, TuneUpState,
+    Applied, Change, Counter, Edit, FixKind, Kept, Known, MemoryNote, MomentKind, Proposal,
+    ProposalKind, Quote, SettingEdit, SkillNote, Task, TuneUpState,
 };
 use crate::words::{cap, fingerprint, has_secret, neutralize, overlaps, word_set};
 
@@ -16,7 +16,7 @@ pub const MAX_CHANGE: usize = 1500;
 pub const TITLE_LIMIT: usize = 90;
 pub const WHY_LIMIT: usize = 600;
 const GAP: char = '…';
-const DAY_MS: u64 = 86_400_000;
+pub const DAY_MS: u64 = 86_400_000;
 pub const UNDO_MS: u64 = 30 * DAY_MS;
 const CREDENTIAL_PLACES: [&str; 8] = [
     ".ssh",
@@ -50,6 +50,12 @@ pub struct Raw {
     pub extension: String,
     pub key: Vec<String>,
     pub value: String,
+    #[serde(default)]
+    pub counter: String,
+    #[serde(default)]
+    pub fix: String,
+    #[serde(default)]
+    pub prompt: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -71,6 +77,7 @@ pub struct Context<'a> {
     pub moments: &'a [Kept],
     pub known: &'a [Known],
     pub settings: &'a [Leaf],
+    pub counters: &'a [Counter],
 }
 
 pub fn can_undo(applied: &Applied, clock: u64) -> bool {
@@ -86,6 +93,22 @@ pub fn yours(kind: MomentKind) -> bool {
 
 pub fn rules_path(home: &Path) -> PathBuf {
     home.join(".claude").join("CLAUDE.md")
+}
+
+pub fn skill_path(home: &Path, name: &str) -> PathBuf {
+    home.join(".claude")
+        .join("skills")
+        .join(name)
+        .join("SKILL.md")
+}
+
+pub fn skill_text(note: &SkillNote) -> String {
+    format!(
+        "---\nname: {}\ndescription: {}\n---\n\n{}\n",
+        note.name,
+        note.description.replace('\n', " "),
+        note.body.trim()
+    )
 }
 
 pub fn project_key(folder: &str) -> String {
@@ -277,6 +300,8 @@ pub fn change_text(change: &Change) -> String {
             setting.key.join("."),
             setting.becomes
         ),
+        Change::Skill(note) => format!("{}\n{}\n{}", note.name, note.description, note.body),
+        Change::Task(task) => task.prompt.clone(),
     }
 }
 
@@ -306,6 +331,7 @@ struct Planned {
     target_hash: String,
     size: Option<u32>,
     budget: Option<u32>,
+    evidence: Option<Counter>,
 }
 
 fn plan_rule(raw: &Raw, home: &Path) -> Result<Planned, String> {
@@ -329,6 +355,7 @@ fn plan_rule(raw: &Raw, home: &Path) -> Result<Planned, String> {
         target_hash: before.map(|text| fingerprint(&text)).unwrap_or_default(),
         size: Some(after.chars().count() as u32),
         budget: Some(RULES_BUDGET),
+        evidence: None,
     })
 }
 
@@ -381,6 +408,7 @@ fn plan_memory(raw: &Raw, title: &str, ctx: &Context) -> Result<Planned, String>
         target_hash: before.map(|text| fingerprint(&text)).unwrap_or_default(),
         size: Some(after.chars().count() as u32),
         budget: Some(INDEX_BUDGET),
+        evidence: None,
     })
 }
 
@@ -418,6 +446,66 @@ fn plan_setting(raw: &Raw, ctx: &Context) -> Result<Planned, String> {
         target_hash: String::new(),
         size: None,
         budget: None,
+        evidence: None,
+    })
+}
+
+fn counted(raw: &Raw, ctx: &Context) -> Result<Counter, String> {
+    ctx.counters
+        .iter()
+        .find(|counter| counter.id == raw.counter)
+        .cloned()
+        .ok_or_else(|| format!("`{}` isn't one of the counts Tune-ups kept", raw.counter))
+}
+
+fn plan_skill(raw: &Raw, ctx: &Context) -> Result<Planned, String> {
+    let evidence = counted(raw, ctx)?;
+    plain_name(&raw.name)?;
+    if raw.body.trim().is_empty() || raw.description.trim().is_empty() {
+        return Err("a skill needs a description and a body".to_owned());
+    }
+    let file = skill_path(ctx.home, &raw.name);
+    safe_path(ctx.home, &file)?;
+    if file.exists() {
+        return Err(format!("the skill {} already exists", raw.name));
+    }
+    Ok(Planned {
+        kind: ProposalKind::Skill,
+        scope: shown_path(ctx.home, &file),
+        change: Change::Skill(SkillNote {
+            name: raw.name.clone(),
+            description: cap(&raw.description, 200),
+            body: raw.body.clone(),
+        }),
+        target_hash: String::new(),
+        size: None,
+        budget: None,
+        evidence: Some(evidence),
+    })
+}
+
+fn plan_task(raw: &Raw, ctx: &Context) -> Result<Planned, String> {
+    let evidence = counted(raw, ctx)?;
+    let fix = match raw.fix.as_str() {
+        "panel" => FixKind::Panel,
+        "command" => FixKind::Command,
+        "extension" => FixKind::Extension,
+        other => return Err(format!("`{other}` isn't a fix for your agent to make")),
+    };
+    if raw.prompt.trim().is_empty() {
+        return Err("a task needs a prompt".to_owned());
+    }
+    Ok(Planned {
+        kind: ProposalKind::Task,
+        scope: "Your agent".to_owned(),
+        change: Change::Task(Task {
+            fix,
+            prompt: raw.prompt.clone(),
+        }),
+        target_hash: String::new(),
+        size: None,
+        budget: None,
+        evidence: Some(evidence),
     })
 }
 
@@ -426,11 +514,17 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
     if title.is_empty() || raw.why.trim().is_empty() {
         return Err("a tune-up needs a title and a reason".to_owned());
     }
-    let written = [&raw.new, &raw.body, &raw.description, &raw.value];
+    let written = [
+        &raw.new,
+        &raw.body,
+        &raw.description,
+        &raw.value,
+        &raw.prompt,
+    ];
     if written.iter().any(|text| has_secret(text)) {
         return Err(format!("“{title}” has text shaped like a credential"));
     }
-    if [&raw.old, &raw.new, &raw.body]
+    if [&raw.old, &raw.new, &raw.body, &raw.prompt]
         .iter()
         .any(|text| text.chars().count() > MAX_CHANGE)
     {
@@ -440,6 +534,8 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         "rule" => plan_rule(raw, ctx.home),
         "memory" => plan_memory(raw, &title, ctx),
         "setting" => plan_setting(raw, ctx),
+        "skill" => plan_skill(raw, ctx),
+        "task" => plan_task(raw, ctx),
         other => Err(format!("`{other}` isn't a kind of tune-up")),
     }
     .map_err(|reason| format!("“{title}”: {reason}"))?;
@@ -457,12 +553,16 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         why: cap(raw.why.trim(), WHY_LIMIT),
         kind: planned.kind,
         scope: planned.scope,
-        days: days_of(&quotes),
+        days: planned
+            .evidence
+            .as_ref()
+            .map_or_else(|| days_of(&quotes), |counter| counter.days),
         quotes,
         change: planned.change,
         target_hash: planned.target_hash,
         size: planned.size,
         budget: planned.budget,
+        evidence: planned.evidence,
     })
 }
 
@@ -488,6 +588,13 @@ pub fn raw_of(proposal: &Proposal) -> Raw {
         extension: String::new(),
         key: Vec::new(),
         value: String::new(),
+        counter: proposal
+            .evidence
+            .as_ref()
+            .map(|counter| counter.id.clone())
+            .unwrap_or_default(),
+        fix: String::new(),
+        prompt: String::new(),
     };
     match &proposal.change {
         Change::Edit(edit) => {
@@ -508,8 +615,38 @@ pub fn raw_of(proposal: &Proposal) -> Raw {
             raw.key = setting.key.clone();
             raw.value = setting.becomes.clone();
         }
+        Change::Skill(note) => {
+            raw.kind = "skill".to_owned();
+            raw.name = note.name.clone();
+            raw.description = note.description.clone();
+            raw.body = note.body.clone();
+        }
+        Change::Task(task) => {
+            raw.kind = "task".to_owned();
+            raw.fix = fix_name(task.fix).to_owned();
+            raw.prompt = task.prompt.clone();
+        }
     }
     raw
+}
+
+pub fn fix_name(fix: FixKind) -> &'static str {
+    match fix {
+        FixKind::Panel => "panel",
+        FixKind::Skill => "skill",
+        FixKind::Setting => "setting",
+        FixKind::Command => "command",
+        FixKind::Extension => "extension",
+    }
+}
+
+pub fn fix_of(change: &Change) -> Option<FixKind> {
+    match change {
+        Change::Edit(_) | Change::Memory(_) => None,
+        Change::Setting(_) => Some(FixKind::Setting),
+        Change::Skill(_) => Some(FixKind::Skill),
+        Change::Task(task) => Some(task.fix),
+    }
 }
 
 pub fn revised(
@@ -526,8 +663,10 @@ pub fn revised(
         .filter(|known| known.id != held.id)
         .cloned()
         .collect();
+    let counters: Vec<Counter> = held.evidence.iter().cloned().collect();
     let others = Context {
         known: &known,
+        counters: &counters,
         ..*ctx
     };
     let mut proposal = check(raw, held.review, 0, &others)?;
@@ -546,6 +685,8 @@ pub fn written_text(change: &Change) -> String {
         Change::Setting(setting) => {
             format!("{} = {}", setting.key.join("."), setting.becomes)
         }
+        Change::Skill(note) => note.body.clone(),
+        Change::Task(task) => task.prompt.clone(),
     }
 }
 
@@ -624,6 +765,9 @@ mod tests {
             extension: String::new(),
             key: Vec::new(),
             value: String::new(),
+            counter: String::new(),
+            fix: String::new(),
+            prompt: String::new(),
         }
     }
 
@@ -679,6 +823,7 @@ mod tests {
             moments: &moments,
             known: &[],
             settings: &[],
+            counters: &[],
         };
         let proposal = check(&raw("rule"), 3, 0, &ctx).unwrap();
         assert_eq!(proposal.id, "r3-1");
@@ -702,6 +847,7 @@ mod tests {
                 moments: &moments,
                 known: &[],
                 settings: &[],
+                counters: &[],
             },
         )
         .unwrap();
@@ -716,6 +862,7 @@ mod tests {
             moments: &moments,
             known: &known,
             settings: &[],
+            counters: &[],
         };
         let mut narrower = raw("rule");
         narrower.new = "- For sketches only: ask before restarting the stack.".to_owned();
@@ -752,6 +899,84 @@ mod tests {
         assert!(revised(&none, &first, &ctx).is_err());
     }
 
+    fn counter(id: &str) -> Counter {
+        Counter {
+            id: id.to_owned(),
+            kind: crate::mozaic_tune::CounterKind::Pair,
+            what: vec!["jis restart".to_owned(), "jis logs api".to_owned()],
+            folder: Some("/work/jis".to_owned()),
+            runs: 9,
+            days: 5,
+            last: vec![U64(9)],
+        }
+    }
+
+    fn automation(kind: &str) -> Raw {
+        let mut raw = raw(kind);
+        raw.quotes.clear();
+        raw.title = "Make a skill for restart then logs".to_owned();
+        raw.counter = "c1".to_owned();
+        raw.new = String::new();
+        raw.name = "restart-then-logs".to_owned();
+        raw.description = "Restart a service, then read its logs.".to_owned();
+        raw.body = "Run `jis restart <service>`, then `jis logs <service>`.".to_owned();
+        raw.fix = "command".to_owned();
+        raw.prompt =
+            "Make a ⌘P command that restarts a service and then shows its logs.".to_owned();
+        raw
+    }
+
+    #[test]
+    fn an_automation_rests_on_a_counter_tune_ups_kept_and_takes_its_days_from_it() {
+        let home = home_with_rules("");
+        let counters = [counter("c1")];
+        let ctx = Context {
+            home: home.path(),
+            moments: &[],
+            known: &[],
+            settings: &[],
+            counters: &counters,
+        };
+        let skill = check(&automation("skill"), 1, 0, &ctx).unwrap();
+        assert_eq!(skill.kind, ProposalKind::Skill);
+        assert_eq!(skill.days, 5);
+        assert_eq!(skill.evidence.as_ref().unwrap().runs, 9);
+        assert!(
+            skill
+                .scope
+                .ends_with(".claude/skills/restart-then-logs/SKILL.md")
+        );
+        assert_eq!(fix_of(&skill.change), Some(FixKind::Skill));
+        let task = check(&automation("task"), 1, 1, &ctx).unwrap();
+        assert_eq!(task.kind, ProposalKind::Task);
+        assert_eq!(fix_of(&task.change), Some(FixKind::Command));
+        let mut unknown = automation("skill");
+        unknown.counter = "c9".to_owned();
+        assert!(check(&unknown, 1, 0, &ctx).unwrap_err().contains("c9"));
+        let mut extension = automation("task");
+        extension.fix = "hook".to_owned();
+        assert!(check(&extension, 1, 0, &ctx).unwrap_err().contains("hook"));
+        let mut leaking = automation("task");
+        leaking.prompt = "use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789".to_owned();
+        assert!(
+            check(&leaking, 1, 0, &ctx)
+                .unwrap_err()
+                .contains("credential")
+        );
+        std::fs::create_dir_all(
+            skill_path(home.path(), "restart-then-logs")
+                .parent()
+                .unwrap(),
+        )
+        .unwrap();
+        std::fs::write(skill_path(home.path(), "restart-then-logs"), "x").unwrap();
+        assert!(
+            check(&automation("skill"), 1, 0, &ctx)
+                .unwrap_err()
+                .contains("already exists")
+        );
+    }
+
     #[test]
     fn a_proposal_becomes_the_raw_shape_the_reviser_reads_and_answers_in() {
         let home = home_with_rules("# Rules\n- one\n");
@@ -761,6 +986,7 @@ mod tests {
             moments: &moments,
             known: &[],
             settings: &[],
+            counters: &[],
         };
         let proposal = check(&raw("rule"), 1, 0, &ctx).unwrap();
         let again = raw_of(&proposal);
@@ -779,6 +1005,7 @@ mod tests {
             moments: &moments,
             known: &[],
             settings: &[],
+            counters: &[],
         };
         let mut edit = raw("rule");
         edit.old = "- a".to_owned();
@@ -807,6 +1034,7 @@ mod tests {
             moments: &moments,
             known: &[],
             settings: &[],
+            counters: &[],
         };
         let mut secret = raw("rule");
         secret.new = "- use ghp_abcdefghijklmnopqrstuvwxyz0123 always".to_owned();
@@ -850,6 +1078,7 @@ mod tests {
             moments: &moments,
             known: &[],
             settings: &[],
+            counters: &[],
         };
         assert!(
             check(&raw("rule"), 1, 0, &ctx)
@@ -878,6 +1107,7 @@ mod tests {
             moments: &moments,
             known: std::slice::from_ref(&denied_known),
             settings: &[],
+            counters: &[],
         };
         assert!(
             check(&raw("rule"), 2, 0, &ctx)
@@ -913,6 +1143,7 @@ mod tests {
             moments: &moments,
             known: &[],
             settings: &leaves,
+            counters: &[],
         };
         let mut setting = raw("setting");
         setting.extension = "agent".to_owned();
@@ -946,6 +1177,7 @@ mod tests {
             moments: &moments,
             known: &[],
             settings: &[],
+            counters: &[],
         };
         let proposals = (0..8)
             .map(|n| {

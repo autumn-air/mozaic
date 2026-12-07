@@ -1,17 +1,19 @@
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
-use crate::checks::change_text;
+use crate::checks::{change_text, yours};
+use crate::counting::{self, KEPT_COMMANDS, KEPT_PAIRS, KEPT_PANELS};
 use crate::mozaic_tune::{
-    AppReply, DigestReply, Fold, Held, Kept, Known, LastReviewReply, MomentKind, MomentNoted,
-    OpenReply, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou,
-    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
-    TuneUpWatched, Upcasters,
+    AppReply, CommandTyped, Counter, CounterKind, DigestReply, Fold, Held, Kept, Known,
+    LastReviewReply, MomentKind, MomentNoted, OpenReply, PanelsOpened, ReviewFailed,
+    ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TuneUpApplied, TuneUpDenied,
+    TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters,
 };
 use crate::page::{self, View};
 
 pub const KEPT_MOMENTS: usize = 400;
 pub const KEPT_CHARS: usize = 60_000;
+const KEPT_CLAUDES: usize = 6;
 const KEPT_TUNE_UPS: usize = 60;
 const RELABEL_WITHIN_MS: u64 = 120_000;
 
@@ -25,6 +27,12 @@ pub struct Tuning {
     last: Option<ReviewNote>,
     reviewing: bool,
     clock: u64,
+    #[serde(default)]
+    commands: Vec<Counter>,
+    #[serde(default)]
+    pairs: Vec<Counter>,
+    #[serde(default)]
+    panels: Vec<Counter>,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -73,6 +81,39 @@ impl Tuning {
         Ok(())
     }
 
+    fn claudes(&self) -> Vec<(String, String)> {
+        let mut found: Vec<(String, String)> = Vec::new();
+        for kept in self.moments.iter().rev() {
+            let moment = &kept.moment;
+            if !yours(moment.kind)
+                || found
+                    .iter()
+                    .any(|(terminal, _)| *terminal == moment.terminal)
+            {
+                continue;
+            }
+            let place = moment
+                .folder
+                .as_deref()
+                .and_then(|folder| folder.rsplit('/').next())
+                .filter(|name| !name.is_empty())
+                .unwrap_or("a terminal");
+            let same = found
+                .iter()
+                .filter(|(_, label)| label.starts_with(&format!("Claude in {place}")))
+                .count();
+            let label = match same {
+                0 => format!("Claude in {place}"),
+                again => format!("Claude in {place} ({})", again + 1),
+            };
+            found.push((moment.terminal.clone(), label));
+            if found.len() == KEPT_CLAUDES {
+                break;
+            }
+        }
+        found
+    }
+
     fn counts(&self) -> Vec<(MomentKind, u32)> {
         const KINDS: [MomentKind; 10] = [
             MomentKind::Prompt,
@@ -111,6 +152,48 @@ impl Fold for Tuning {
         self.chars += weight(&kept);
         self.moments.push(kept);
         self.drop_oldest_moments();
+        Ok(())
+    }
+
+    fn command_typed(&mut self, event: Event<CommandTyped>) -> Result<(), String> {
+        self.tick(event.ts);
+        let CommandTyped {
+            line,
+            folder,
+            after,
+        } = event.payload;
+        if let Some(earlier) = after {
+            counting::bump(
+                &mut self.pairs,
+                KEPT_PAIRS,
+                CounterKind::Pair,
+                vec![earlier, line.clone()],
+                Some(folder.clone()),
+                event.ts,
+            );
+        }
+        counting::bump(
+            &mut self.commands,
+            KEPT_COMMANDS,
+            CounterKind::Command,
+            vec![line],
+            Some(folder),
+            event.ts,
+        );
+        Ok(())
+    }
+
+    fn panels_opened(&mut self, event: Event<PanelsOpened>) -> Result<(), String> {
+        self.tick(event.ts);
+        let PanelsOpened { workspace, kind } = event.payload;
+        counting::bump(
+            &mut self.panels,
+            KEPT_PANELS,
+            CounterKind::Panel,
+            vec![kind],
+            Some(workspace),
+            event.ts,
+        );
         Ok(())
     }
 
@@ -233,6 +316,7 @@ impl Fold for Tuning {
             reviewing: self.reviewing,
             clock: self.clock,
             noticed: &noticed,
+            claudes: &self.claudes(),
         })
     }
 
@@ -256,6 +340,7 @@ impl Fold for Tuning {
                     state: held.state.clone(),
                 })
                 .collect(),
+            counters: counting::shown(&self.commands, &self.pairs, &self.panels, &self.moments),
             next_review: self.reviews + 1,
         }
     }
@@ -432,6 +517,65 @@ mod tests {
                 )
                 .is_err()
         );
+    }
+
+    #[test]
+    fn commands_pairs_and_panels_are_counted_as_they_are_typed_and_opened() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        for _ in 0..3 {
+            folded.fold(
+                "command-typed",
+                json!({"line": "scripts/heavy build", "folder": "/work", "after": "bun install"}),
+            );
+            folded.fold(
+                "panels-opened",
+                json!({"workspace": "jis", "kind": "mozaic:git"}),
+            );
+        }
+        folded.fold(
+            "command-typed",
+            json!({"line": "bun install", "folder": "/work", "after": null}),
+        );
+        let state = &folded.state;
+        assert_eq!(state.commands.len(), 2);
+        assert_eq!(state.commands[0].runs, 3);
+        assert_eq!(state.pairs.len(), 1);
+        assert_eq!(state.pairs[0].what, ["bun install", "scripts/heavy build"]);
+        assert_eq!(state.panels[0].what, ["mozaic:git"]);
+        assert_eq!(state.panels[0].folder.as_deref(), Some("jis"));
+        assert!(digest(&folded)["counters"].as_array().is_some());
+    }
+
+    #[test]
+    fn the_claudes_a_task_can_go_to_are_the_terminals_you_used_newest_first_and_named_by_folder() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        let moment = |terminal: &str, folder: &str, kind: &str| {
+            json!({"moment": {"kind": kind, "terminal": terminal, "folder": folder, "turn": 1,
+                "at": "1", "words": "w", "before": null, "marks": []}})
+        };
+        folded.fold("moment-noted", moment("terminal:a", "/work/jis", "prompt"));
+        folded.fold(
+            "moment-noted",
+            moment("terminal:b", "/work/mozaic", "prompt"),
+        );
+        folded.fold("moment-noted", moment("terminal:c", "/other/jis", "prompt"));
+        folded.fold(
+            "moment-noted",
+            moment("terminal:c", "/other/jis", "stopped"),
+        );
+        folded.fold(
+            "moment-noted",
+            moment("terminal:b", "/work/mozaic", "steered"),
+        );
+        let claudes = folded.state.claudes();
+        let terminals: Vec<&str> = claudes
+            .iter()
+            .map(|(terminal, _)| terminal.as_str())
+            .collect();
+        assert_eq!(terminals, ["terminal:b", "terminal:c", "terminal:a"]);
+        assert_eq!(claudes[0].1, "Claude in mozaic");
+        assert_eq!(claudes[1].1, "Claude in jis");
+        assert_eq!(claudes[2].1, "Claude in jis (2)");
     }
 
     #[test]

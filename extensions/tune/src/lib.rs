@@ -6,12 +6,16 @@ mod mozaic_tune {
 mod checks;
 #[cfg(feature = "reactor")]
 mod cli;
+#[cfg(feature = "folds")]
+mod counting;
 #[cfg(feature = "reactor")]
 mod daily;
 #[cfg(feature = "reactor")]
 mod files;
 #[cfg(feature = "folds")]
 mod folds;
+#[cfg(feature = "reactor")]
+mod habits;
 #[cfg(feature = "reactor")]
 mod noticing;
 #[cfg(feature = "folds")]

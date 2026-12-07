@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 
 use crate::checks::{
     INDEX_BUDGET, RULES_BUDGET, edited, index_line, indexed, memory_dir, memory_text, plain_name,
-    rules_path, safe_path,
+    rules_path, safe_path, skill_path, skill_text,
 };
-use crate::mozaic_tune::{Change, MemoryNote, Proposal};
+use crate::mozaic_tune::{Change, MemoryNote, Proposal, SkillNote};
 use crate::words::{fingerprint, has_secret};
 
 #[derive(Debug, PartialEq)]
@@ -95,6 +95,23 @@ fn memory(home: &Path, title: &str, note: &MemoryNote) -> Result<Vec<Written>, S
     ])
 }
 
+fn skill(home: &Path, note: &SkillNote) -> Result<Vec<Written>, String> {
+    plain_name(&note.name)?;
+    if has_secret(&note.body) || has_secret(&note.description) {
+        return Err("the skill is shaped like a credential".to_owned());
+    }
+    let file = skill_path(home, &note.name);
+    safe_path(home, &file)?;
+    if file.exists() {
+        return Err(format!("the skill {} already exists", note.name));
+    }
+    Ok(vec![Written {
+        path: file,
+        before: None,
+        after: skill_text(note),
+    }])
+}
+
 pub fn already_in_place(home: &Path, proposal: &Proposal) -> Result<bool, String> {
     match &proposal.change {
         Change::Edit(edit) => {
@@ -107,7 +124,11 @@ pub fn already_in_place(home: &Path, proposal: &Proposal) -> Result<bool, String
                 .join(format!("{}.md", note.file))
                 .exists())
         }
-        Change::Setting(_) => Ok(false),
+        Change::Skill(note) => {
+            plain_name(&note.name)?;
+            Ok(skill_path(home, &note.name).exists())
+        }
+        Change::Setting(_) | Change::Task(_) => Ok(false),
     }
 }
 
@@ -115,7 +136,9 @@ pub fn plan(home: &Path, proposal: &Proposal) -> Result<Vec<Written>, String> {
     match &proposal.change {
         Change::Edit(edit) => rule(home, &edit.path, &edit.old, &edit.new),
         Change::Memory(note) => memory(home, &proposal.title, note),
+        Change::Skill(note) => skill(home, note),
         Change::Setting(_) => Err("a setting isn't a file".to_owned()),
+        Change::Task(_) => Err("a task for your agent isn't a file".to_owned()),
     }
 }
 
@@ -179,6 +202,7 @@ mod tests {
             target_hash: hash.to_owned(),
             size: None,
             budget: None,
+            evidence: None,
         }
     }
 

@@ -1,14 +1,15 @@
 use mozaic_ui::{
-    Action, AskAction, Asked, Badge, Block, Card, Code, Does, EmptyState, Entry, Fact, Facts,
-    FoldedText, Grouping, Header, Item, ListEntry, Listing, Row, SectionHeading, Sent, Tone,
+    Action, AskAction, Asked, Badge, Block, Card, ChoiceOption, Code, Does, EmptyState, Entry,
+    Fact, Facts, FoldedText, Form, FormField, FormInput, Grouping, Header, Item, ListEntry,
+    Listing, Row, SectionHeading, Sent, Tone,
 };
 use mozaic_wit_json::U64;
 use serde_json::json;
 
-use crate::checks::{can_undo, written_text, yours};
+use crate::checks::{can_undo, fix_of, written_text, yours};
 use crate::mozaic_tune::{
-    Applied, Change, Held, MomentKind, Proposal, ProposalKind, Quote, ReviewNote, Revision,
-    SettingEdit, TuneUpState,
+    Applied, Change, Counter, CounterKind, FixKind, Held, MomentKind, Proposal, ProposalKind,
+    Quote, ReviewNote, Revision, SettingEdit, TuneUpState,
 };
 
 pub struct View<'a> {
@@ -17,6 +18,7 @@ pub struct View<'a> {
     pub reviewing: bool,
     pub clock: u64,
     pub noticed: &'a [(MomentKind, u32)],
+    pub claudes: &'a [(String, String)],
 }
 
 fn requested(name: &str) -> String {
@@ -151,7 +153,98 @@ pub fn diff_of(change: &Change) -> String {
             shown.join("\n")
         }
         Change::Setting(setting) => setting_diff(setting),
+        Change::Skill(note) => {
+            let mut shown = vec![format!("+ ~/.claude/skills/{}/SKILL.md", note.name)];
+            shown.extend(lines('+', crate::checks::skill_text(note).trim_end()));
+            shown.join("\n")
+        }
+        Change::Task(task) => task.prompt.clone(),
     }
+}
+
+fn preview_language(change: &Change) -> &'static str {
+    match change {
+        Change::Task(_) => "markdown",
+        _ => "diff",
+    }
+}
+
+fn fix_label(fix: FixKind) -> &'static str {
+    match fix {
+        FixKind::Panel => "A panel or sketch page",
+        FixKind::Skill => "A skill",
+        FixKind::Setting => "A setting",
+        FixKind::Command => "A ⌘P command",
+        FixKind::Extension => "An extension",
+    }
+}
+
+fn accept_label(change: &Change) -> &'static str {
+    match change {
+        Change::Task(_) => "Ask your agent to make it",
+        _ => "Accept",
+    }
+}
+
+fn place_name(folder: &str) -> &str {
+    folder.rsplit('/').next().unwrap_or(folder)
+}
+
+fn plain_fact(label: &str, value: String) -> Fact {
+    Fact {
+        label: label.to_owned(),
+        value,
+        tone: None,
+        quoted: None,
+        detail: None,
+        was: None,
+        change: None,
+    }
+}
+
+fn evidence_blocks(counter: &Counter) -> Vec<Block> {
+    let mut facts = vec![plain_fact(
+        match counter.kind {
+            CounterKind::Panel => "Opened",
+            CounterKind::OlderReply | CounterKind::LongSkill => "Times",
+            _ => "Runs",
+        },
+        format!("{} times, on {} days", counter.runs, counter.days),
+    )];
+    if counter.kind == CounterKind::Pair {
+        facts.push(plain_fact(
+            "Always together",
+            "within 2 minutes of each other".to_owned(),
+        ));
+    }
+    let mut blocks = vec![Block::Facts(Facts {
+        title: "What it saw".to_owned(),
+        facts,
+        rows: Some(true),
+    })];
+    match counter.kind {
+        CounterKind::Command | CounterKind::Pair => {
+            blocks.push(code(counter.what.join("\n"), "bash"));
+        }
+        CounterKind::Panel | CounterKind::LongSkill => {
+            blocks.push(code(counter.what.join("\n"), "text"));
+        }
+        CounterKind::OlderReply => {}
+    }
+    let place = counter
+        .folder
+        .as_deref()
+        .map(|folder| place_name(folder).to_owned());
+    for (at, label) in counter.last.iter().zip(["Last run", "Run before that"]) {
+        blocks.push(Block::Row(Row {
+            tone: None,
+            label: label.to_owned(),
+            detail: place.clone(),
+            panel: None,
+            at: Some(U64(at.0)),
+        }));
+    }
+    blocks
 }
 
 fn kind_name(kind: ProposalKind) -> &'static str {
@@ -159,17 +252,29 @@ fn kind_name(kind: ProposalKind) -> &'static str {
         ProposalKind::Rule => "Friction · ",
         ProposalKind::Memory => "Friction · memory · ",
         ProposalKind::Setting => "Friction · a setting · ",
+        ProposalKind::Skill | ProposalKind::Task => "Automation · ",
     }
 }
 
 fn said_of(proposal: &Proposal) -> String {
     match proposal.kind {
         ProposalKind::Setting => "Friction · a setting".to_owned(),
+        ProposalKind::Skill | ProposalKind::Task => "Automation".to_owned(),
         kind => format!("{}{}", kind_name(kind), proposal.scope),
     }
 }
 
 fn evidence(proposal: &Proposal) -> Badge {
+    if let Some(counter) = &proposal.evidence {
+        return match counter.days {
+            0 | 1 => badge(
+                format!("{} runs · 1 day", counter.runs),
+                Some(Tone::Idle),
+                None,
+            ),
+            days => badge(format!("Recurring · {days} days"), Some(Tone::Ok), None),
+        };
+    }
     match (
         proposal.days,
         proposal.quotes.iter().any(|quote| quote.verified),
@@ -182,6 +287,9 @@ fn evidence(proposal: &Proposal) -> Badge {
 
 fn badges_of(proposal: &Proposal) -> Vec<Badge> {
     let mut badges = vec![evidence(proposal)];
+    if let Some(fix) = fix_of(&proposal.change) {
+        badges.push(badge(fix_label(fix).to_owned(), None, Some("purple")));
+    }
     if let (Some(size), ProposalKind::Rule | ProposalKind::Memory) = (proposal.size, proposal.kind)
     {
         badges.push(badge(
@@ -324,14 +432,52 @@ fn revised_block(revision: &Revision, proposal: &Proposal) -> Block {
     })
 }
 
-pub fn open_card(proposal: &Proposal, revision: Option<&Revision>) -> Vec<Block> {
+fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
+    let label = accept_label(&proposal.change);
+    let Some((latest, _)) = claudes
+        .first()
+        .filter(|_| matches!(proposal.change, Change::Task(_)))
+    else {
+        return Block::Action(action(label, "accept", &proposal.id));
+    };
+    Block::Form(Form {
+        fields: vec![FormField {
+            name: "terminal".to_owned(),
+            label: "Claude in".to_owned(),
+            input: FormInput::Choice {
+                value: claudes
+                    .iter()
+                    .map(|(terminal, name)| ChoiceOption {
+                        value: terminal.clone(),
+                        label: name.clone(),
+                    })
+                    .collect(),
+            },
+            value: latest.clone(),
+            segmented: None,
+        }],
+        buttons: vec![action(label, "accept-in", &proposal.id)],
+        off: None,
+        preview: None,
+    })
+}
+
+pub fn open_card(
+    proposal: &Proposal,
+    revision: Option<&Revision>,
+    claudes: &[(String, String)],
+) -> Vec<Block> {
     let mut inside = vec![Block::Markdown {
         value: format!("**Why:** {}", proposal.why),
     }];
     inside.extend(revision.map(|revision| revised_block(revision, proposal)));
+    inside.extend(proposal.evidence.iter().flat_map(evidence_blocks));
     inside.extend(words(proposal));
-    inside.push(code(diff_of(&proposal.change), "diff"));
-    inside.push(Block::Action(action("Accept", "accept", &proposal.id)));
+    inside.push(code(
+        diff_of(&proposal.change),
+        preview_language(&proposal.change),
+    ));
+    inside.push(accept_block(proposal, claudes));
     inside.push(Block::Ask(accept_with_comments(&proposal.id)));
     inside.push(Block::Ask(deny(&proposal.id)));
     inside.push(more_choices(&proposal.id));
@@ -353,7 +499,11 @@ pub fn applied_card(
 ) -> Vec<Block> {
     let mut inside = Vec::new();
     inside.extend(revision.map(|revision| revised_block(revision, proposal)));
-    if can_undo(applied, clock) {
+    if matches!(proposal.change, Change::Task(_)) {
+        inside.push(Block::Markdown {
+            value: "Sent to your agent as a prompt. What it makes is a change in your copy, which Undo your changes… in Extensions covers.".to_owned(),
+        });
+    } else if can_undo(applied, clock) {
         inside.push(Block::Action(action("Undo", "undo", &proposal.id)));
         inside.push(Block::Markdown {
             value: format!(
@@ -365,7 +515,10 @@ pub fn applied_card(
     let mut blocks = vec![card(
         &proposal.title,
         inside.len(),
-        format!("Applied · {}", proposal.scope),
+        match proposal.change {
+            Change::Task(_) => "Sent to your agent".to_owned(),
+            _ => format!("Applied · {}", proposal.scope),
+        },
         vec![badge("Applied".to_owned(), Some(Tone::Ok), None)],
     )];
     blocks.extend(inside);
@@ -373,7 +526,8 @@ pub fn applied_card(
 }
 
 pub fn rank(proposal: &Proposal) -> (u8, std::cmp::Reverse<u32>) {
-    let verified = proposal.quotes.iter().any(|quote| quote.verified);
+    let verified =
+        proposal.evidence.is_some() || proposal.quotes.iter().any(|quote| quote.verified);
     (u8::from(!verified), std::cmp::Reverse(proposal.days))
 }
 
@@ -528,7 +682,7 @@ pub fn app(view: &View) -> Vec<Block> {
         blocks.push(section("Friction", open.len()));
         blocks.extend(
             open.iter()
-                .flat_map(|held| open_card(&held.proposal, held.revision.as_ref())),
+                .flat_map(|held| open_card(&held.proposal, held.revision.as_ref(), view.claudes)),
         );
     }
     if !applied.is_empty() {
@@ -584,6 +738,7 @@ mod tests {
             target_hash: String::new(),
             size: Some(120),
             budget: Some(6000),
+            evidence: None,
         }
     }
 
@@ -602,12 +757,13 @@ mod tests {
             reviewing,
             clock: 0,
             noticed: &[],
+            claudes: &[],
         }
     }
 
     #[test]
     fn a_card_holds_why_your_words_the_change_and_the_two_answers() {
-        let blocks = open_card(&proposal(2, true), None);
+        let blocks = open_card(&proposal(2, true), None, &[]);
         let Block::Card(card) = &blocks[0] else {
             panic!("{:?}", blocks[0])
         };
@@ -639,6 +795,133 @@ mod tests {
         assert_eq!(menu.menu[1].label, "Request changes…");
         assert!(
             matches!(&menu.menu[1].does, Does::Ask(asked) if asked.request == "request-changes" && asked.field == "comment")
+        );
+    }
+
+    fn automation() -> Proposal {
+        use crate::mozaic_tune::{SkillNote, Task};
+        let mut made = proposal(5, false);
+        made.title = "Make a skill for restart then logs".to_owned();
+        made.kind = ProposalKind::Skill;
+        made.quotes.clear();
+        made.size = None;
+        made.change = Change::Skill(SkillNote {
+            name: "restart-then-logs".to_owned(),
+            description: "Restart, then read logs.".to_owned(),
+            body: "Run `jis restart`, then `jis logs`.".to_owned(),
+        });
+        made.evidence = Some(Counter {
+            id: "c1".to_owned(),
+            kind: CounterKind::Pair,
+            what: vec!["jis restart".to_owned(), "jis logs api".to_owned()],
+            folder: Some("/work/jis".to_owned()),
+            runs: 9,
+            days: 5,
+            last: vec![U64(1_000), U64(500)],
+        });
+        let _ = Task {
+            fix: FixKind::Command,
+            prompt: String::new(),
+        };
+        made
+    }
+
+    #[test]
+    fn an_automation_card_shows_the_counts_the_fix_and_what_accept_writes() {
+        let blocks = open_card(&automation(), None, &[]);
+        let Block::Card(card) = &blocks[0] else {
+            panic!("{:?}", blocks[0])
+        };
+        assert_eq!(card.said.as_deref(), Some("Automation"));
+        assert_eq!(card.badges[0].text, "Recurring · 5 days");
+        assert_eq!(card.badges[1].text, "A skill");
+        assert_eq!(card.holds as usize, blocks.len() - 1);
+        let Block::Facts(facts) = &blocks[2] else {
+            panic!("{:?}", blocks[2])
+        };
+        assert_eq!(facts.title, "What it saw");
+        assert_eq!(facts.facts[0].value, "9 times, on 5 days");
+        assert_eq!(facts.facts[1].label, "Always together");
+        assert!(
+            matches!(&blocks[3], Block::Code(code) if code.language.as_deref() == Some("bash") && code.text == "jis restart\njis logs api")
+        );
+        let rows: Vec<&str> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Row(row) => Some(row.label.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows, ["Last run", "Run before that"]);
+        assert!(blocks.iter().any(|block| matches!(block, Block::Code(code) if code.text.starts_with("+ ~/.claude/skills/restart-then-logs/SKILL.md"))));
+        assert!(
+            blocks
+                .iter()
+                .any(|block| matches!(block, Block::Action(action) if action.label == "Accept"))
+        );
+    }
+
+    #[test]
+    fn a_task_card_asks_which_claude_and_defaults_to_the_one_used_last() {
+        use crate::mozaic_tune::Task;
+        let mut made = automation();
+        made.kind = ProposalKind::Task;
+        made.change = Change::Task(Task {
+            fix: FixKind::Command,
+            prompt: "Make a ⌘P command.".to_owned(),
+        });
+        let claudes = [
+            ("terminal:b".to_owned(), "Claude in mozaic".to_owned()),
+            ("terminal:a".to_owned(), "Claude in jis".to_owned()),
+        ];
+        let blocks = open_card(&made, None, &claudes);
+        let form = blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::Form(form) => Some(form),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(form.fields[0].name, "terminal");
+        assert_eq!(form.fields[0].label, "Claude in");
+        assert_eq!(form.fields[0].value, "terminal:b");
+        assert!(
+            matches!(&form.fields[0].input, FormInput::Choice { value } if value.len() == 2 && value[1].label == "Claude in jis")
+        );
+        assert_eq!(form.buttons[0].label, "Ask your agent to make it");
+        assert_eq!(form.buttons[0].request, "mozaic:tune/accept-in");
+        assert!(!blocks.iter().any(
+            |block| matches!(block, Block::Action(action) if action.request == "mozaic:tune/accept")
+        ));
+        let friction = open_card(&proposal(2, true), None, &claudes);
+        assert!(!friction.iter().any(|block| matches!(block, Block::Form(_))));
+    }
+
+    #[test]
+    fn a_task_for_the_agent_says_so_on_its_button_and_has_no_undo() {
+        use crate::mozaic_tune::Task;
+        let mut made = automation();
+        made.kind = ProposalKind::Task;
+        made.change = Change::Task(Task {
+            fix: FixKind::Command,
+            prompt: "Make a ⌘P command.".to_owned(),
+        });
+        let blocks = open_card(&made, None, &[]);
+        let Block::Card(card) = &blocks[0] else {
+            panic!("{:?}", blocks[0])
+        };
+        assert_eq!(card.badges[1].text, "A ⌘P command");
+        assert!(blocks.iter().any(|block| matches!(block, Block::Action(action) if action.label == "Ask your agent to make it")));
+        let applied = Applied {
+            at: U64(1),
+            files: Vec::new(),
+            setting: None,
+        };
+        let done = applied_card(&made, None, &applied, 1);
+        assert!(
+            !done
+                .iter()
+                .any(|block| matches!(block, Block::Action(action) if action.label == "Undo"))
         );
     }
 
