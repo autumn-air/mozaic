@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "vscode-colors-editor",
+    id: "vscode-colors-editor",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "The editor colors like answers do",
+    how: "Open a file in C#, shell, or another language: the editor now uses the same VS Code grammars and your theme's colors as answers and sketches, and typing in a large file stays instant.",
+    settings: "code colors",
+  },
+  {
     key: "vscode-colors",
     id: "vscode-colors",
     date: "2026-12-07",

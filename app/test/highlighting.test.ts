@@ -14,7 +14,7 @@ const classesIn = (html: string) =>
   )
 
 describe("the one highlighter", () => {
-  it.skip("names every part of Rust the way Claude's messages and the editor do", async () => {
+  it("names every part of Rust the way Claude's messages and the editor do", async () => {
     const code =
       "pub fn open<T: Into<String>>(name: T, mut seen: u32) -> Self {\n    Self::new(name.into(), seen); // done\n}\n"
     const parent = document.createElement("div")

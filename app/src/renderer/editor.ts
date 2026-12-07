@@ -17,9 +17,11 @@ import type { Mark } from "../generated/mozaic_ui.ts"
 import { type Aim, aimed, type Excerpt, excerptExtensions, excerpted } from "./excerpt.ts"
 import { type Findable, type Match, matchesIn } from "./find.ts"
 import { mozaicHighlighter } from "./highlighting.ts"
-import { describePath } from "./languages.ts"
+import { describePath, grammarFor } from "./languages.ts"
 import type { Cursor } from "./panelMemory.ts"
 import { fileLines, type Picked } from "./selections.ts"
+import { loadGrammar } from "./textmate.ts"
+import { textmateColors } from "./textmateView.ts"
 
 export type EditorTuning = {
   readonly wrapLines: boolean
@@ -164,6 +166,7 @@ export const editor = (
   cursor?: Cursor,
 ): Editor => {
   const language = new Compartment()
+  const coloring = new Compartment()
   const tunable = new Compartment()
   const view = new EditorView({
     parent,
@@ -181,7 +184,7 @@ export const editor = (
         excerptExtensions,
         found.field,
         marked.field,
-        syntaxHighlighting(mozaicHighlighter),
+        coloring.of(syntaxHighlighting(mozaicHighlighter)),
         theme,
         language.of([]),
         keymap.of([
@@ -210,13 +213,21 @@ export const editor = (
   })
   let aim: Aim | null = null
   let first: Excerpt | null = null
-  describePath(path)
-    ?.load()
-    .then((support) => {
-      const untouched = aim !== null && view.state.field(excerpted) === first
-      view.dispatch({ effects: [language.reconfigure(support), ...(untouched ? [aimed.of(aim)] : [])] })
-      first = view.state.field(excerpted)
-    })
+  const described = describePath(path)
+  described?.load().then((support) => {
+    const untouched = aim !== null && view.state.field(excerpted) === first
+    view.dispatch({ effects: [language.reconfigure(support), ...(untouched ? [aimed.of(aim)] : [])] })
+    first = view.state.field(excerpted)
+  })
+  let destroyed = false
+  const grammar = described ? grammarFor(described.name) : null
+  if (grammar)
+    void loadGrammar(grammar).then(
+      () => {
+        if (!destroyed) view.dispatch({ effects: coloring.reconfigure(textmateColors(grammar)) })
+      },
+      () => undefined,
+    )
   let matches: readonly Match[] = []
   const paint = (at: number | null) =>
     view.dispatch({
@@ -277,6 +288,9 @@ export const editor = (
     text: () => view.state.doc.toString(),
     replace: (next) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } }),
     tune: (next) => view.dispatch({ effects: tunable.reconfigure(tuned(next)) }),
-    destroy: () => view.destroy(),
+    destroy: () => {
+      destroyed = true
+      view.destroy()
+    },
   }
 }

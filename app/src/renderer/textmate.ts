@@ -1,4 +1,4 @@
-import { createHighlighterCore, type HighlighterCore } from "shiki/core"
+import { createHighlighterCore, type GrammarState, type HighlighterCore, type ThemedToken } from "shiki/core"
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
 import { GRAMMARS } from "./syntaxGrammars.ts"
 import { ROLE_THEME, type Role, roleOfColor, roleTheme } from "./syntaxRoles.ts"
@@ -7,6 +7,7 @@ import { SCOPES } from "./syntaxScopes.ts"
 export type Run = { readonly text: string; readonly role: Role | null }
 
 const MAX_LINE = 20_000
+const LINE_TIME_LIMIT = 50
 
 const loaded = new Set<string>()
 const loading = new Map<string, Promise<void>>()
@@ -53,11 +54,39 @@ const merged = (runs: readonly Run[]): Run[] => {
   return out
 }
 
+const runsFrom = (tokens: readonly ThemedToken[]) =>
+  merged(tokens.map((token) => ({ text: token.content, role: roleOfColor(token.color) })))
+
 export const runsOf = (code: string, id: string): Run[][] | null => {
   if (!highlighter || !loaded.has(id)) return null
   return highlighter
     .codeToTokensBase(code, { lang: id, theme: ROLE_THEME, tokenizeMaxLineLength: MAX_LINE })
-    .map((line) => merged(line.map((token) => ({ text: token.content, role: roleOfColor(token.color) }))))
+    .map(runsFrom)
+}
+
+export type LineState = GrammarState
+
+type Stacked = { getInternalStack(): { equals(other: unknown): boolean } }
+
+export const sameState = (a: LineState | null, b: LineState | null) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    (a as unknown as Stacked).getInternalStack().equals((b as unknown as Stacked).getInternalStack()))
+
+export type TokenizedLine = { readonly runs: readonly Run[]; readonly end: LineState }
+
+export const tokenizedLine = (id: string, text: string, start: LineState | null): TokenizedLine | null => {
+  if (!highlighter || !loaded.has(id)) return null
+  const tokens = highlighter.codeToTokensBase(text, {
+    lang: id,
+    theme: ROLE_THEME,
+    grammarState: start ?? undefined,
+    tokenizeMaxLineLength: MAX_LINE,
+    tokenizeTimeLimit: LINE_TIME_LIMIT,
+  })
+  const end = highlighter.getLastGrammarState(tokens)
+  return end ? { runs: runsFrom(tokens[0] ?? []), end } : null
 }
 
 export const COMMON = ["typescript", "rust", "shellscript", "markdown", "json"] as const
