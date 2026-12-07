@@ -183,5 +183,5 @@ export const HEAVY_LOCK = "/tmp/mozaic-heavy.lock"
 
 export const niced = (command: string, args: readonly string[]): [string, string[]] => [
   "lockf",
-  ["-s", HEAVY_LOCK, "nice", "-n", String(BUILD_NICENESS), command, ...args],
+  ["-s", HEAVY_LOCK, "taskpolicy", "-c", "background", "nice", "-n", String(BUILD_NICENESS), command, ...args],
 ]

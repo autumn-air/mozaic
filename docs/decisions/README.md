@@ -478,3 +478,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D440 | Offer it back… sits beside Change it with your agent…, and Core changes decides copy or checkout | A second header button, filled by Kept, and Core changes beside Checkout: with Checkout the page's button changes the extension on a branch of the checkout through a new `change-core` request, told to catalog by a new `core-changes-noted` fact. |
 | D441 | A tune-up already in place clears itself | Accept on a tune-up whose memory file exists or whose rule is already in the file clears the card as declined, Already in place. Tune-ups only. |
 | D448 | Hidden actions | Canvas's `hidden-actions` lists actions, by name, left out of every right-click menu, ⋯ menu, and selection bar. Canvas and the window. |
+| D457 | Builds run on the efficiency cores | `scripts/heavy` and the deploy watcher's build steps run under `taskpolicy -c background`. Scripts and CLAUDE.md only. |
