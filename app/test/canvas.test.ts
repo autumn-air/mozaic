@@ -17,6 +17,7 @@ import {
   grouped,
   mostTouched,
   moved,
+  nearestFree,
   nextPlace,
   nudged,
   overlap,
@@ -37,6 +38,7 @@ import {
   touched,
   toWorld,
   under,
+  viewCenter,
   wheelPan,
   wheelZoom,
   zoomAround,
@@ -331,5 +333,35 @@ describe("panels opened together", () => {
       placed.push(spot)
       spread = { origin: spread?.origin ?? spot, rects: [...(spread?.rects ?? []), spot], at: 0 }
     }
+  })
+})
+
+describe("nearestFree", () => {
+  const size = { w: 200, h: 100 }
+  const viewport = { w: 1000, h: 800 }
+
+  it("centers on the middle of the view when it is empty there", () => {
+    const camera = { x: -500, y: 100, zoom: 0.5 }
+    const place = nearestFree(viewCenter(camera, viewport), size, [])
+    expect({ x: place.x + place.w / 2, y: place.y + place.h / 2 }).toEqual({ x: 2000, y: 600 })
+    expect(place).toMatchObject(size)
+  })
+
+  it("finds the closest clear spot to the middle when something covers it", () => {
+    const covering = { x: 0, y: 0, w: 1000, h: 800 }
+    const place = nearestFree({ x: 500, y: 400 }, size, [covering])
+    expect(overlap(place, covering)).toBe(0)
+    const far = Math.hypot(place.x + 100 - 500, place.y + 50 - 400)
+    expect(far).toBeLessThan(700)
+  })
+
+  it("never overlaps anything and stays next to what is nearest", () => {
+    const rects = [
+      { x: 400, y: 340, w: 200, h: 120 },
+      { x: 640, y: 340, w: 200, h: 120 },
+    ]
+    const place = nearestFree({ x: 500, y: 400 }, size, rects)
+    expect(rects.every((rect) => overlap(place, rect) === 0)).toBe(true)
+    expect(Math.abs(place.y + 50 - 400)).toBeLessThanOrEqual(190)
   })
 })

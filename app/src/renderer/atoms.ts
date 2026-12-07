@@ -381,6 +381,10 @@ export const panelNoteAtom = Atom.make<PanelNote | null>(null).pipe(Atom.keepAli
 
 export const revealAtom = Atom.make<{ readonly panel: string; readonly tab: boolean } | null>(null).pipe(Atom.keepAlive)
 
+export type Keeper = (panel: string, kind: string) => Promise<void>
+
+export const keeperAtom = Atom.make<Keeper | null>(null).pipe(Atom.keepAlive)
+
 export const revealAllAtom = Atom.make<{ readonly panels: readonly string[]; readonly canvas: boolean } | null>(
   null,
 ).pipe(Atom.keepAlive)

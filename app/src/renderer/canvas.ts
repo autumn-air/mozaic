@@ -173,6 +173,36 @@ export type PanelSize = { readonly w: number; readonly h: number }
 export const besideOf = (near: Rect | undefined, rects: readonly Rect[], size: PanelSize = PANEL_SIZE): Rect =>
   near ? clearSpot(near, size, [], rects) : nextPlace(rects, size)
 
+export const viewCenter = (camera: Camera, viewport: { readonly w: number; readonly h: number }): Point =>
+  toWorld(camera, { x: viewport.w / 2, y: viewport.h / 2 })
+
+const centeredOn = (middle: Point, size: PanelSize): Rect => ({
+  ...size,
+  x: middle.x - size.w / 2,
+  y: middle.y - size.h / 2,
+})
+
+const aroundRect = (near: Rect, size: PanelSize, middle: Point): readonly Rect[] => {
+  const level = middle.y - size.h / 2
+  const across = middle.x - size.w / 2
+  return [
+    { ...size, x: near.x + near.w + GAP, y: level },
+    { ...size, x: near.x - size.w - GAP, y: level },
+    { ...size, x: across, y: near.y + near.h + GAP },
+    { ...size, x: across, y: near.y - size.h - GAP },
+  ]
+}
+
+const apart = (spot: Rect, middle: Point) => Math.hypot(spot.x + spot.w / 2 - middle.x, spot.y + spot.h / 2 - middle.y)
+
+export const nearestFree = (middle: Point, size: PanelSize, rects: readonly Rect[]): Rect => {
+  const wanted = centeredOn(middle, size)
+  if (clear(wanted, rects)) return wanted
+  const candidates = rects.flatMap((rect) => aroundRect(rect, size, middle)).filter((spot) => clear(spot, rects))
+  const [closest] = candidates.sort((a, b) => apart(a, middle) - apart(b, middle))
+  return closest ?? nextPlace(rects, size)
+}
+
 export const nextPlace = (rects: readonly Rect[], size: PanelSize = PANEL_SIZE): Rect => {
   if (rects.length === 0) return { x: 0, y: 0, ...size }
   const { top, right } = bounds(rects)

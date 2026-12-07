@@ -16,6 +16,7 @@ import {
   firstLaunchAtom,
   focusedPanelAtom,
   groupColorsAtom,
+  keeperAtom,
   keysAtom,
   layoutAtom,
   lineAtom,
@@ -37,7 +38,7 @@ import {
 import { BranchChip } from "./BranchChip.tsx"
 import { Canvas, type Focusing } from "./Canvas.tsx"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
-import { arranged, besideOf, type Point } from "./canvas.ts"
+import { arranged, besideOf, nearestFree, type Point, restored, viewCenter } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
 import { focusFront } from "./focus.ts"
@@ -90,6 +91,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const [tools, setTools] = useState<HTMLElement | null>(null)
   const [choosing, setChoosing] = useState(false)
   const body = useRef<HTMLDivElement>(null)
+  const shell = useRef<HTMLDivElement>(null)
   const [focusing, setFocusing] = useState<Focusing>()
   const spreads = useRef<Spreads>(new Map())
   const previewOpening = useRef<{ readonly path: string; readonly panel: Promise<string | undefined> }>(undefined)
@@ -151,6 +153,22 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (tabs.active === null && view === "canvas") setFocusing({ panel, alongside })
     else change(opened(tabs, panel))
   }
+
+  const keepAnswer = async (panel: string, kind: string) => {
+    const laid = await arrangementOf(registry, id)
+    const box = (body.current ?? shell.current)?.getBoundingClientRect()
+    const middle = viewCenter(restored(laid.camera), { w: box?.width ?? 0, h: box?.height ?? 0 })
+    const place = nearestFree(middle, panelSize, [...arranged(panels, laid.panels).values()])
+    await includeAt(laying, id, panel, kind, place)
+    if (view === "lst") shownAsChanged("canvas")
+    if (tabs.active !== null) change({ ...tabs, active: null })
+    setFocusing({ panel })
+  }
+
+  useEffect(() => {
+    registry.set(keeperAtom, keepAnswer)
+  })
+  useEffect(() => () => registry.set(keeperAtom, null), [registry])
 
   const newPanel = useNewPanel({
     connection,
@@ -391,7 +409,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     <Here value={workspace}>
       <OpenBeside value={openBeside}>
         <KeepPreview value={keepPanel}>
-          <div className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x">
+          <div ref={shell} className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x">
             <TabStrip
               connection={connection}
               tabs={tabs}

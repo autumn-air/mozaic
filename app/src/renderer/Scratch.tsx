@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import {
@@ -105,6 +105,7 @@ type SheetProps = { connection: Connection; shown: Shown }
 function SheetView({ connection, shown }: SheetProps) {
   const setState = useAtomSet(scratchAtom)
   const workspace = useContext(Here)
+  const registry = useContext(RegistryContext)
   const [problem, setProblem] = useState(shown.problem)
   const { pkg, sheet, panel } = shown
   const offered = useAtomValue(offeredPanelsAtom).get(sheet.panel)
@@ -115,7 +116,7 @@ function SheetView({ connection, shown }: SheetProps) {
   }
 
   const keep = (panel: string) =>
-    keepSheet(connection, pkg, sheet, panel, workspace?.workspace).then(
+    keepSheet(connection, registry, pkg, sheet, panel, workspace?.workspace).then(
       () => setState(null),
       (error: unknown) => setProblem(failure(error)),
     )
