@@ -22,6 +22,8 @@ mod limits;
 mod marks;
 #[cfg(feature = "folds")]
 mod opened;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod places;
 #[cfg(feature = "folds")]
 mod progress;
 #[cfg(any(

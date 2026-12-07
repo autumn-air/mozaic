@@ -329,6 +329,45 @@ describe("a file opened as a preview", () => {
     expect(asked.map(({ strm }) => strm)).not.toContain("file:1")
   })
 
+  it("closes the other previews of an earlier set when the next preview takes the first", async () => {
+    const { connection, asked } = daemon()
+    const panel = await placeWanted(
+      placing(connection, ["file:1", "file:2"]),
+      into(showing("file:1", "file:2"), NO_TABS),
+      FILE,
+      preview("/repo/b.rs"),
+    )
+    expect(panel).toBe("file:1")
+    expect(asked.filter(({ typ }) => typ === "mozaic:workspace/remove-panel").map(({ payload }) => payload)).toEqual([
+      { workspace: "forms", panel: "file:2" },
+    ])
+  })
+
+  it("gives each place in one answer a panel of its own, the first taking the old preview", async () => {
+    const { connection, asked } = daemon()
+    const together = { ...placing(connection, ["file:1"]), now: () => 0 }
+    const workspace = into(showing("file:1"), NO_TABS)
+    const wanted = (path: string) => ({ ...preview(path), claude: true })
+    const first = await placeWanted(together, workspace, FILE, wanted("/repo/b.rs"))
+    const second = await placeWanted(together, workspace, FILE, wanted("/repo/c.rs"))
+    const third = await placeWanted(together, workspace, FILE, wanted("/repo/b.rs"))
+    expect(first).toBe("file:1")
+    expect(second).not.toBe("file:1")
+    expect(third).not.toBe(second)
+    expect(asked.filter(({ typ }) => typ === "mozaic:file/open-path")).toHaveLength(3)
+  })
+
+  it("lets the next answer's first place take the preview again", async () => {
+    const { connection } = daemon()
+    let clock = 0
+    const together = { ...placing(connection, ["file:1"]), now: () => clock }
+    const workspace = into(showing("file:1"), NO_TABS)
+    const wanted = { ...preview("/repo/b.rs"), claude: true }
+    await placeWanted(together, workspace, FILE, wanted)
+    clock = 60_000
+    expect(await placeWanted(together, workspace, FILE, { ...wanted, key: "/repo/d.rs" })).toBe("file:1")
+  })
+
   it("is left as an ordinary open for a kind with no preview", async () => {
     const { connection, asked } = daemon()
     const panel = await placeWanted(placing(connection), into(forms, NO_TABS), WEB, {

@@ -64,6 +64,7 @@ dependencies = [
  "mozaic-attention",
  "mozaic-common",
  "mozaic-containers",
+ "mozaic-file",
  "mozaic-fold",
  "mozaic-pty",
  "mozaic-quote",

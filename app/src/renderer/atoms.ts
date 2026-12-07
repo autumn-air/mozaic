@@ -442,6 +442,10 @@ export type Excerpting = { readonly path: string; readonly line: number; readonl
 
 export const excerptAtom = Atom.family((_panel: string) => Atom.make<Excerpting | null>(null).pipe(Atom.keepAlive))
 
+export const excerptedAtom = Atom.family((panels: string) =>
+  Atom.make((get) => new Set(panels.split("\n").filter((panel) => get(excerptAtom(panel)) !== null))),
+)
+
 const answer = <A>(result: AsyncResult.AsyncResult<Answered<A>, unknown>) => {
   const answered = Option.getOrUndefined(AsyncResult.value(result))
   return answered && "value" in answered ? answered.value : undefined

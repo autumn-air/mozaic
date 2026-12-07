@@ -17,6 +17,7 @@ use crate::mozaic_agent::{
     ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened,
     TurnStarted, TurnStatus, UsageChanged,
 };
+use crate::places::{Place, gathered, places_in};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::util::MatchDispatch;
 use agent_client_protocol::v1::schema::{
@@ -38,6 +39,7 @@ use futures::future::{self, Either};
 use futures::{FutureExt, StreamExt, pin_mut, select_biased};
 use mozaic_attention::Clear;
 use mozaic_containers::{AdapterCommand, RunAdapter};
+use mozaic_file::OpenAt;
 use mozaic_reactor::Process;
 use mozaic_wit_json::{Fact, U64, WitResult};
 use serde::Serialize;
@@ -319,6 +321,7 @@ async fn run(
         session_id: String::new(),
         children: HashMap::new(),
         held: None,
+        places: Vec::new(),
         progress_at: None,
         account,
     };
@@ -805,6 +808,7 @@ struct Session {
     session_id: String,
     children: HashMap<String, Child>,
     held: Option<Held>,
+    places: Vec<Place>,
     progress_at: Option<Pin<Box<dyn Future<Output = ()>>>>,
     account: Account,
 }
@@ -1298,6 +1302,7 @@ impl Session {
         self.withdraw_all(spared);
         match ended {
             Ok(stop_reason) => {
+                let cancelled = stop_reason == "cancelled";
                 let took = current.started.elapsed();
                 let duration_ms = U64(u64::try_from(took.as_millis()).unwrap_or(u64::MAX));
                 let after = announce_after();
@@ -1319,8 +1324,14 @@ impl Session {
                     duration_ms,
                 };
                 log(&self.stream, &finished, None);
+                if cancelled {
+                    self.places.clear();
+                } else {
+                    self.open_places();
+                }
             }
             Err(reason) => {
+                self.places.clear();
                 log(
                     &self.stream,
                     &TurnInterrupted {
@@ -1373,8 +1384,20 @@ impl Session {
         let turn = self.current.as_ref().map(|current| current.turn);
         let turn = turn.or_else(|| self.held.as_ref().map(|held| held.turn));
         if let (Some(turn), Some(text)) = (turn, text) {
+            gathered(&mut self.places, places_in(&text, &self.last_cwd));
             log(&self.stream, &TextAdded { turn, text }, None);
         }
+    }
+
+    fn open_places(&mut self) {
+        let places = std::mem::take(&mut self.places);
+        let stream = self.stream.clone();
+        mozaic_reactor::spawn(async move {
+            for Place { path, line } in places {
+                let at = OpenAt { path, line };
+                drop(mozaic_reactor::request(&stream, &at).await);
+            }
+        });
     }
 
     fn session_update(&self, update: &Value) -> bool {
@@ -1503,6 +1526,7 @@ impl Session {
             Some("plan") => self.plan(turn, &update["entries"]),
             Some("tool_call") => {
                 self.flush();
+                self.places.clear();
                 self.remember_run(update);
                 self.plan(turn, &update["rawInput"]["todos"]);
                 let tool = self.calls.called(turn, update, &self.last_cwd);
@@ -1609,7 +1633,13 @@ impl Session {
             .to_owned(),
             duration_ms: U64(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
         };
+        let cancelled = held.cancelled;
         log(&self.stream, &finished, None);
+        if cancelled {
+            self.places.clear();
+        } else {
+            self.open_places();
+        }
     }
 
     fn subagent_update(&mut self, on: &str, update: &Value) {

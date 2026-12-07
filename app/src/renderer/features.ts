@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "code-excerpts-open",
+    id: "code-excerpts-open",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Excerpts open when Claude's answer ends",
+    how: "When Claude's answer names places like src/lib.rs:42 in code marks, each opens beside its terminal as an excerpt. The next answer, or a click in Files, replaces them; edit one or double-click its title to keep it.",
+  },
+  {
     key: "code-excerpts",
     id: "code-excerpts",
     date: "2026-12-07",
