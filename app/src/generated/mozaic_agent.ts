@@ -670,6 +670,13 @@ export const PanelOpened = Schema.Struct({
 })
 export type PanelOpened = typeof PanelOpened.Type
 
+export const AnswerMoved = Schema.Struct({
+  turn: U32,
+  lines: U32,
+  path: WitString,
+})
+export type AnswerMoved = typeof AnswerMoved.Type
+
 export const OpenedSeen = Schema.Struct({
   panels: Schema.Array(WitString),
 })
@@ -737,6 +744,9 @@ export type ToolCalls = typeof ToolCalls.Type
 export const OpenedNotice = Schema.Literals(["line", "chip"])
 export type OpenedNotice = typeof OpenedNotice.Type
 
+export const LongSkillAnswers = Schema.Literals(["inAPanel", "inTheTurn"])
+export type LongSkillAnswers = typeof LongSkillAnswers.Type
+
 export const Settings = Schema.Struct({
   provider: WitString,
   whenShellMoves: WhenShellMoves,
@@ -755,6 +765,7 @@ export const Settings = Schema.Struct({
   usageWarnings: UsageWarnings,
   noActivityAfter: Seconds,
   openedNotice: OpenedNotice,
+  longSkillAnswers: LongSkillAnswers,
   carryOnACutOffTurn: WitBool,
   carryOnAfter: Seconds,
 })
@@ -1340,6 +1351,7 @@ export const facts = {
   "mozaic:agent/plan-updated": PlanUpdated,
   "mozaic:agent/thought-heard": ThoughtHeard,
   "mozaic:agent/panel-opened": PanelOpened,
+  "mozaic:agent/answer-moved": AnswerMoved,
   "mozaic:agent/opened-seen": OpenedSeen,
   "mozaic:agent/command-started": CommandStarted,
   "mozaic:agent/command-finished": CommandFinished,

@@ -3,7 +3,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use crate::mozaic_agent::{
-    Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, Ask, AskOption,
+    Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, AnswerMoved, Ask, AskOption,
     AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedReply, Attachment,
     AttachmentsSent, BusyReply, CarryOnCancelled, CarryOnDismissed, CarryOnPlanned, CarryOnSent,
     CarryingOnReply, ClaudeStateReply, ClaudeUsageReply, CommandFinished, CommandStarted,
@@ -36,7 +36,7 @@ use crate::progress::{Pulse, Standing};
 use crate::running::{Ran, Shown};
 use crate::runs::{Counted, Kept};
 use crate::send::{Earlier, Sending};
-use crate::{bar, excerpt, names, questions, rail, send, stream};
+use crate::{bar, excerpt, lines, names, questions, rail, send, stream};
 
 const REMEMBERED: usize = 50;
 const TOUCHED: usize = 200;
@@ -84,6 +84,8 @@ pub struct Agent {
     restarts: Restarts,
     #[serde(default)]
     commands: Vec<OfferedCommand>,
+    #[serde(default)]
+    moved: Option<u32>,
     changed: stream::Changed,
     #[serde(default)]
     sending: Option<Sending>,
@@ -930,8 +932,24 @@ impl Fold for Agent {
         let Some(turn) = self.turns.last() else {
             return Ok(());
         };
-        let tool = turn.tools.last().map(|tool| tool.id.clone());
+        let moved = self.moved.take_if(|moved| *moved == turn.turn);
+        let tool = turn
+            .tools
+            .last()
+            .filter(|_| moved.is_none())
+            .map(|tool| tool.id.clone());
         self.opened.land(event.payload.panel, turn.turn, tool);
+        Ok(())
+    }
+
+    fn answer_moved(&mut self, event: Event<AnswerMoved>) -> Result<(), String> {
+        let moved = event.payload;
+        if let Some(Part::Text { value }) =
+            self.turn(moved.turn).and_then(|turn| turn.parts.last_mut())
+        {
+            *value = lines::first_line(value).to_owned();
+        }
+        self.moved = Some(moved.turn);
         Ok(())
     }
 
@@ -2737,6 +2755,31 @@ mod tests {
             folded.ask("offered-commands", json!({})),
             json!([{"name": "init", "description": "Write a CLAUDE.md", "hint": null}])
         );
+    }
+
+    #[test]
+    fn a_moved_answer_leaves_its_first_line_and_a_notice_after_it() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        folded.call_tool(1, "read");
+        folded.fold(
+            "text-added",
+            json!({"turn": 1, "text": "Seven changes this week.\n- one\n- two"}),
+        );
+        folded.fold(
+            "answer-moved",
+            json!({"turn": 1, "lines": 46, "path": "/cache/release-notes.md"}),
+        );
+        open_panel(&mut folded, "panel:notes");
+        let turn = folded.last_turn();
+        assert_eq!(
+            turn["parts"].as_array().and_then(|parts| parts.last()),
+            Some(&json!({"_tag": "text", "value": "Seven changes this week."}))
+        );
+        let body = folded.ask("items", json!({"count": 1}))[0]["body"].clone();
+        assert_eq!(body[0]["items"][0]["opened"], json!(null));
+        assert_eq!(notices(&folded).len(), 1);
     }
 
     #[test]

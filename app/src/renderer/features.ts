@@ -29,6 +29,15 @@ export const FEATURES: readonly Feature[] = [
     settings: "code colors",
   },
   {
+    key: "long-skill-answers",
+    id: "long-skill-answers",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "A skill's long answer opens as a panel",
+    how: "Run a skill whose answer runs past 40 lines: it opens beside the terminal as a page, and the turn keeps its first line. Settings → Agent → Long skill answers → In the turn keeps it in the terminal.",
+    settings: "long-skill-answers",
+  },
+  {
     key: "skills-menu",
     id: "skills-menu",
     date: "2026-12-07",

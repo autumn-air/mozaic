@@ -7,10 +7,10 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crate::mozaic_agent::{
-    Ask, AskOption, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, CommandsOffered,
-    ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange, LatestSaid, MessageReceived,
-    ModeChanged, OptionsChanged, PermissionAnswered, PermissionAsked, PlanEntry, PlanUpdated,
-    PromptQueued, Prompted, Provider, QuestionAnswer, QuestionAnswered, QuestionAsked,
+    AnswerMoved, Ask, AskOption, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn,
+    CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange, LatestSaid,
+    MessageReceived, ModeChanged, OptionsChanged, PermissionAnswered, PermissionAsked, PlanEntry,
+    PlanUpdated, PromptQueued, Prompted, Provider, QuestionAnswer, QuestionAnswered, QuestionAsked,
     QueuedPrompts, Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta,
     SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan,
     SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, Subagents,
@@ -40,18 +40,20 @@ use futures::future::{self, Either};
 use futures::{FutureExt, StreamExt, pin_mut, select_biased};
 use mozaic_attention::Clear;
 use mozaic_containers::{AdapterCommand, RunAdapter};
-use mozaic_file::OpenAt;
+use mozaic_file::{OpenAt, Show};
 use mozaic_reactor::Process;
 use mozaic_wit_json::{Fact, U64, WitResult};
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::account::{Account, now};
+use crate::answers;
 use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::reactor::{
-    Command, Phase, Sender, Shared, announce_after, carry_on, carry_on_after, inside_containers,
-    mozaic_tools, name_opened_panels, open_excerpts, quiet_reads, when_shell_moves,
+    Command, Phase, Sender, Shared, announce_after, answers_folder, carry_on, carry_on_after,
+    inside_containers, long_answers_in_panels, mozaic_tools, name_opened_panels, open_excerpts,
+    quiet_reads, when_shell_moves,
 };
 use crate::restart::cut_off_reason;
 use crate::tools::{ACTS, READS, instructions, quiet_tools};
@@ -544,6 +546,7 @@ struct Current {
     prompt: String,
     started: Instant,
     streamed: u32,
+    answer: String,
 }
 
 #[derive(Default)]
@@ -1264,6 +1267,7 @@ impl Session {
             prompt,
             started: Instant::now(),
             streamed: 0,
+            answer: String::new(),
         });
         self.shared.borrow_mut().running = true;
         Ok(())
@@ -1358,7 +1362,10 @@ impl Session {
                     duration_ms,
                 };
                 log(&self.stream, &finished, None);
-                if opened_when_finished(cancelled, open_excerpts()) {
+                if let Some(path) = self.moved_answer(&current, cancelled) {
+                    self.places.clear();
+                    self.show_answer(path);
+                } else if opened_when_finished(cancelled, open_excerpts()) {
                     self.open_places();
                 } else {
                     self.places.clear();
@@ -1419,8 +1426,37 @@ impl Session {
         let turn = turn.or_else(|| self.held.as_ref().map(|held| held.turn));
         if let (Some(turn), Some(text)) = (turn, text) {
             gathered(&mut self.places, places_in(&text, &self.last_cwd));
+            if let Some(current) = self.current.as_mut().filter(|current| current.turn == turn) {
+                current.answer.push_str(&text);
+            }
             log(&self.stream, &TextAdded { turn, text }, None);
         }
+    }
+
+    fn moved_answer(&self, current: &Current, cancelled: bool) -> Option<String> {
+        if cancelled || !long_answers_in_panels() || !answers::is_long(&current.answer) {
+            return None;
+        }
+        let skill = answers::skill_of(&current.prompt)?;
+        let folder = answers_folder(&self.stream, current.turn)?;
+        let written = answers::written(&folder, skill, &current.answer)
+            .inspect_err(|reason| eprintln!("couldn't write the answer: {reason}"))
+            .ok()?;
+        let path = written.to_string_lossy().into_owned();
+        let moved = AnswerMoved {
+            turn: current.turn,
+            lines: answers::lines_in(&current.answer),
+            path: path.clone(),
+        };
+        log(&self.stream, &moved, None);
+        Some(path)
+    }
+
+    fn show_answer(&self, path: String) {
+        let stream = self.stream.clone();
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(&stream, &Show { path }).await);
+        });
     }
 
     fn open_places(&mut self) {
@@ -1565,6 +1601,9 @@ impl Session {
             Some("plan") => self.plan(turn, &update["entries"]),
             Some("tool_call") => {
                 self.flush();
+                if let Some(current) = &mut self.current {
+                    current.answer.clear();
+                }
                 self.places.clear();
                 self.remember_run(update);
                 self.plan(turn, &update["rawInput"]["todos"]);

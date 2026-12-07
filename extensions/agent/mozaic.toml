@@ -168,6 +168,7 @@ inside-containers = true
 tell-when-commands-finish = true
 no-activity-after = 180
 opened-notice = "line"
+long-skill-answers = "in-a-panel"
 carry-on-a-cut-off-turn = true
 carry-on-after = 5
 
@@ -408,7 +409,7 @@ under = true
 
 [[setting-group]]
 title = "Notices"
-settings = ["opened-notice", "no-activity-after"]
+settings = ["opened-notice", "long-skill-answers", "no-activity-after"]
 order = 50
 
 [[setting-group]]

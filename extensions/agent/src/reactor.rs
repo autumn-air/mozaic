@@ -15,16 +15,17 @@ use crate::mozaic_agent::{
     ClearOpenedReply, CommandFinished, CommandMenu, CommandMenuReply, CommandStarted,
     CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession,
     Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
-    LinkTerminalReply, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OfferedCommands,
-    OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo, PickSendToReply, Prompt,
-    PromptReply, Prompted, Prompts, Provider, ProviderChoices, ProviderChoicesReply, ProviderReady,
-    ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer, Reactor, RecentPrompts,
-    RecentPromptsReply, ResolvePath, ResolvePathReply, ResumeWanted, ResumeWantedReply, SaidAt,
-    SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout,
-    SendToAboutReply, SendToReply, SessionEnded, SessionOptions, SessionOptionsReply, SetOption,
-    SetOptionReply, Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
-    StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
-    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
+    LinkTerminalReply, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply,
+    OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo,
+    PickSendToReply, Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChoices,
+    ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question,
+    QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
+    ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened,
+    SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply, SessionEnded, SessionOptions,
+    SessionOptionsReply, SetOption, SetOptionReply, Settings, SkillMenu, SkillMenuReply,
+    StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart, SubagentText,
+    SubagentTextReply, TellClaude, TellClaudeReply, ToolLines, ToolText, ToolTextReply,
+    TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -143,6 +144,23 @@ pub fn carry_on_after() -> Duration {
 
 fn tell_when_commands_finish() -> bool {
     settings().tell_when_commands_finish
+}
+
+pub fn long_answers_in_panels() -> bool {
+    settings().long_skill_answers == LongSkillAnswers::InAPanel
+}
+
+pub fn answers_folder(stream: &str, turn: u32) -> Option<std::path::PathBuf> {
+    let cache = std::env::var("MOZAIC_EXTENSION_CACHE").ok()?;
+    let terminal: String = stream
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    Some(
+        Path::new(&cache)
+            .join("answers")
+            .join(format!("{terminal}-{turn}")),
+    )
 }
 
 pub fn announce_after() -> Duration {

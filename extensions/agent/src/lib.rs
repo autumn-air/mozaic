@@ -7,6 +7,8 @@ mod mozaic_agent {
 mod account;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod agents;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod answers;
 #[cfg(feature = "folds")]
 mod bar;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
@@ -22,6 +24,8 @@ mod finding;
 mod folds;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod limits;
+#[cfg(feature = "folds")]
+mod lines;
 #[cfg(all(feature = "reactor", target_arch = "wasm32"))]
 mod looking;
 #[cfg(feature = "folds")]
