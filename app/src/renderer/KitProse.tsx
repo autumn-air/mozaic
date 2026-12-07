@@ -16,13 +16,13 @@ import { landing, missing, pathsFound, shownFolder } from "./pathLinks.ts"
 import { failure } from "./requests.ts"
 import { useStreamed } from "./streaming.ts"
 
-export function MarkdownView({ text }: { text: string }) {
+export function MarkdownView({ text, language = null }: { text: string; language?: string | null }) {
   const holder = useRef<HTMLDivElement>(null)
   const { codeColors, bracketsByDepth } = useAtomValue(lookAtom)
 
   useLayoutEffect(
-    () => drawWhenLoaded(() => holder.current?.replaceChildren(markdown(text, null, codeColors, bracketsByDepth))),
-    [text, codeColors, bracketsByDepth],
+    () => drawWhenLoaded(() => holder.current?.replaceChildren(markdown(text, language, codeColors, bracketsByDepth))),
+    [text, language, codeColors, bracketsByDepth],
   )
 
   useEffect(() => {

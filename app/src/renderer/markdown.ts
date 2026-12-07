@@ -1,9 +1,11 @@
 import DOMPurify from "dompurify"
 import { Marked } from "marked"
 import type { CodeColors } from "../generated/mozaic_canvas.ts"
+import type { Block } from "../generated/mozaic_ui.ts"
 import { detected, diffLanguage, lastPath } from "./detection.ts"
 import { isUrl, looksLikePath } from "./files.ts"
 import { codeHtml, diffParts, escaped, isDiff } from "./highlighting.ts"
+import { languageNamed } from "./languages.ts"
 
 const fenceOf = (lang: string | undefined) => (lang ?? "").split(/\s/)[0] ?? ""
 
@@ -39,3 +41,36 @@ export const codeFragment = (text: string, language: string | null, inner: strin
 
 export const markdown = (text: string, language: string | null = null, colors: CodeColors = "full", brackets = false) =>
   sanitized(marked(language, colors, brackets).parse(text) as string)
+
+const PLAIN = new Set(["text", "plain", "plaintext", "txt"])
+
+const fencesIn = (text: string) =>
+  [...text.matchAll(/```([\w+#-]+)(?:[ \t]+([\w+#-]+))?/g)].map(([, first = "", second]) =>
+    isDiff(first) ? (second ?? "") : first,
+  )
+
+const codeLanguage = (language: string | null) => {
+  const { fence, inner } = diffParts(language)
+  return inner ?? (isDiff(fence) ? null : fence)
+}
+
+export const pageLanguage = (blocks: readonly Block[]): string | null => {
+  const counts = new Map<string, { readonly name: string; count: number }>()
+  const names = blocks.flatMap((block) => {
+    if (block._tag === "code") return [codeLanguage(block.language)]
+    if (block._tag === "markdown") return fencesIn(block.value)
+    return []
+  })
+  for (const name of names) {
+    if (!name || PLAIN.has(name.toLowerCase())) continue
+    const key = languageNamed(name)?.name ?? name.toLowerCase()
+    const seen = counts.get(key)
+    if (seen) seen.count += 1
+    else counts.set(key, { name, count: 1 })
+  }
+  const most = [...counts.values()].reduce<{ readonly name: string; count: number } | null>(
+    (best, each) => (best === null || each.count > best.count ? each : best),
+    null,
+  )
+  return most?.name ?? null
+}

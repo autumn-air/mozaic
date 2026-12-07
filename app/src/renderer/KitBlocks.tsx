@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 import type { Action, Block, Card, Choice, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
 import { AskButton, BUSY } from "./AskButton.tsx"
@@ -31,6 +31,7 @@ import { BannerView, FactsView, HeaderView, HeadlineView } from "./KitPage.tsx"
 import { CodeView, MarkdownView, ProseView, TableView } from "./KitProse.tsx"
 import { ListingView } from "./ListingView.tsx"
 import { MadeBarView } from "./MadeBar.tsx"
+import { pageLanguage } from "./markdown.ts"
 import { OpenedView } from "./OpenedView.tsx"
 import { OutputView } from "./OutputView.tsx"
 import { PagesView } from "./PagesView.tsx"
@@ -66,6 +67,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   const [problem, setProblem] = useState<string>()
   const [pending, setPending] = useState<string>()
   const [narrowing, setNarrowing] = useState<Narrowing>(EVERYTHING)
+  const language = useMemo(() => pageLanguage(blocks), [blocks])
   const filterAt = blocks.findIndex((block) => block._tag === "filter")
   const narrowed = (at: number) => filterAt >= 0 && at > filterAt
   const filtered = blocks.flatMap((block, at) => {
@@ -114,7 +116,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
         />
       )
     if (block._tag === "heading") return <h3 key={key}>{block.value}</h3>
-    if (block._tag === "markdown") return <MarkdownView key={key} text={block.value} />
+    if (block._tag === "markdown") return <MarkdownView key={key} text={block.value} language={language} />
     if (block._tag === "code") return <CodeView key={key} code={block} />
     if (block._tag === "tabs") return <TabsView key={key} tabs={block} onChoose={chooser(block)} />
     if (block._tag === "table") return <TableView key={key} table={block} />
