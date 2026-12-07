@@ -18,6 +18,7 @@ declare global {
       readonly webSave: (id: number, key: string) => void
       readonly webLive: (streams: readonly string[]) => void
       readonly pageText: (id: number) => Promise<string>
+      readonly pageThreads: (id: number, quotes: readonly string[], open: readonly string[]) => Promise<boolean[]>
       readonly shortcuts: (chosen: Shortcuts) => void
       readonly helpItems: (items: readonly HelpItem[]) => void
       readonly keepPicture: (bytes: Uint8Array) => Promise<Fits>
@@ -49,6 +50,9 @@ export const webSave = (id: number, key: string) => window.mozaic.webSave(id, ke
 export const webLive = (streams: readonly string[]) => window.mozaic.webLive(streams)
 
 export const pageText = (id: number) => window.mozaic.pageText(id)
+
+export const pageThreads = (id: number, quotes: readonly string[], open: readonly string[]) =>
+  window.mozaic.pageThreads(id, quotes, open)
 
 export const sendShortcuts = (chosen: Shortcuts) => window.mozaic.shortcuts(chosen)
 

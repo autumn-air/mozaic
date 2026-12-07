@@ -150,3 +150,6 @@ export const letGoOfPagesOutside = (live: ReadonlySet<string>) => {
   }
   webLive([...live])
 }
+
+export const viewInside = (frame: Element): WebviewTag | undefined =>
+  [...kept.values()].find((entry) => entry.slot !== null && frame.contains(entry.slot))?.shown

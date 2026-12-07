@@ -176,11 +176,18 @@ const pathOf = (target: Element) =>
     target.closest("[data-panel]")?.querySelector<HTMLElement>("[data-path]")
   )?.dataset.path ?? null
 
+const threadKeyOf = (target: Element) => target.closest<HTMLElement>("[data-thread]")?.dataset.thread ?? null
+
 export const clickedSelection = (target: Element, workspace: string | null): Selection | null => {
   const panel = panelOf(target) ?? tabOf(target) ?? workspace
   return panel === null
     ? null
-    : { ...bareSelection(panel, aboutOf(target)), path: pathOf(target), title: labelOf(target) }
+    : {
+        ...bareSelection(panel, aboutOf(target)),
+        path: pathOf(target),
+        title: labelOf(target),
+        key: threadKeyOf(target),
+      }
 }
 
 export const notOffered = (clicked: readonly MenuChoice[], offered: readonly MenuChoice[]) =>
@@ -190,7 +197,7 @@ export const selectedInPanel = (target: Element): Selection | null => {
   const panel = panelOf(target)
   const text = getSelection()?.toString() ?? ""
   if (panel === null || target.closest(EDITABLE) || text.trim() === "") return null
-  return { ...bareSelection(panel, aboutOf(target)), text }
+  return { ...bareSelection(panel, aboutOf(target)), text, key: threadKeyOf(target) }
 }
 
 type ActionsFor = (selection: Selection) => readonly MenuChoice[]

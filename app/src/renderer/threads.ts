@@ -8,6 +8,13 @@ const STREAM = "thread:"
 
 export const panelSubject = (kind: string, key: string) => `${kind}|${key}`
 
+export const entrySubject = (about: string, panel: string, entry: string) => `${about}|${panel}|${entry}`
+
+export const subjectOf = (
+  selection: { readonly panel: string; readonly about: string | null; readonly key: string | null },
+  shown: string | undefined,
+) => (selection.key?.startsWith(`${selection.about}|${selection.panel}|`) ? selection.key : (shown ?? selection.key))
+
 export const subjectStream = (subject: string) => `${STREAM}${subject}`
 
 const escaped = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")

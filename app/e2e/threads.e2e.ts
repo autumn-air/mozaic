@@ -1,4 +1,6 @@
 import fs from "node:fs"
+import http from "node:http"
+import type { AddressInfo } from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
@@ -149,5 +151,89 @@ test("Threads: the agent answers in the thread, the exchange is signed in its te
     await claude.close()
     removed(you)
     fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+const guest = (page: Page, code: string) =>
+  page.evaluate(
+    (run) =>
+      (
+        document.querySelector("webview") as unknown as { executeJavaScript: (code: string) => Promise<unknown> }
+      ).executeJavaScript(run),
+    code,
+  )
+
+test("Threads: a thread on a web page's words tints them inside the page and is listed on the panel", async () => {
+  const server = http.createServer((_, response) => {
+    response.setHeader("content-type", "text/html")
+    response.end(
+      "<title>Docs</title><h1>Docs</h1><p id=w style='font-size:28px'>The plan reads the turn's files first.</p>",
+    )
+  })
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
+  const origin = `127.0.0.1:${(server.address() as AddressInfo).port}`
+  const you = profile("threads-web")
+  try {
+    await inWindow(you, async (page) => {
+      await page.getByRole("button", { name: "New panel" }).click()
+      await page.getByRole("menuitem", { name: /Open a web page/ }).click()
+      await page.getByPlaceholder(/A page to open/).fill(origin)
+      await page.keyboard.press("Enter")
+      await expect.poll(() => guest(page, "document.title").catch(() => "")).toBe("Docs")
+      await page.getByRole("button", { name: "Fit all panels" }).click()
+      const spot = (await guest(
+        page,
+        "(() => { const text = document.getElementById('w').firstChild; const range = document.createRange(); range.setStart(text, 4); range.setEnd(text, 28); getSelection().removeAllRanges(); getSelection().addRange(range); const { left, top, width, height } = range.getBoundingClientRect(); return [left + width / 2, top + height / 2] })()",
+      )) as [number, number]
+      const box = await page.locator("webview").boundingBox()
+      if (!box) throw new Error("the page isn't on screen")
+      const scale = box.width / ((await guest(page, "innerWidth")) as number)
+      await page.mouse.click(box.x + spot[0] * scale, box.y + spot[1] * scale, { button: "right" })
+      await page.getByRole("menuitem", { name: "Agent" }).click()
+      await page.getByRole("menuitem", { name: /Start a thread/ }).click()
+      await page.getByRole("textbox", { name: /Start a thread/ }).fill("Is that right?")
+      await page.getByRole("button", { name: /^Comment/ }).click()
+      const row = page.getByRole("region", { name: "Threads" }).getByRole("button", { name: /1 comment/ })
+      await expect(row).toBeVisible({ timeout: 30_000 })
+      await expect.poll(() => guest(page, "CSS.highlights.get('mozaic-thread')?.size ?? 0")).toBe(1)
+      await shot(page, "web-thread")
+      await row.click()
+      await expect(page.getByRole("dialog", { name: "Thread" })).toContainText("Is that right?")
+      await expect.poll(() => guest(page, "CSS.highlights.get('mozaic-thread-open')?.size ?? 0")).toBe(1)
+    })
+  } finally {
+    await new Promise((done) => server.close(done))
+    removed(you)
+  }
+})
+
+test("Threads: a thread on a command's output and on Claude's answer stays on that block", async () => {
+  const claude = await fakeClaude(() => ({ text: "The plan reads the turn's files before the folder." }))
+  const you = profile("threads-out", { api: claude.url })
+  try {
+    await inWindow(you, async (page) => {
+      const input = page.getByRole("textbox", { name: "Terminal input" })
+      await input.click()
+      await page.keyboard.type("echo reading the turn files")
+      await page.keyboard.press("Enter")
+      const output = page.locator("article.block", { hasText: "reading the turn files" }).first()
+      await expect(output).toBeVisible({ timeout: 30_000 })
+      await startedOn(page, output.locator(".entry-body").getByText("reading the turn files").first(), "Why echo?")
+      await expect(page.getByRole("button", { name: /Open thread/ })).toContainText("1")
+      await shot(page, "terminal-thread")
+
+      await input.click()
+      await page.keyboard.type("@")
+      await page.getByRole("textbox", { name: "Claude" }).fill("What does the plan read?")
+      await page.keyboard.press("Enter")
+      const answer = page.getByText("The plan reads the turn's files before the folder.").first()
+      await expect(answer).toBeVisible({ timeout: 120_000 })
+      await startedOn(page, answer, "Is that so?")
+      await expect(page.getByRole("button", { name: /Open thread/ })).toHaveCount(2)
+      await shot(page, "answer-thread")
+    })
+  } finally {
+    await claude.close()
+    removed(you)
   }
 })

@@ -24,6 +24,7 @@ import { isEdit } from "./edits.ts"
 import { type Fitted, fitted } from "./fitPicture.ts"
 import { type HelpItem, isHelpItems, menuTitle } from "./help.ts"
 import { opensOutside } from "./links.ts"
+import { PAGE_THREADS, TINT_CSS } from "./pageThreads.ts"
 import { discard, type Fits, isBox, pictureFolder, wholePixels, written } from "./pictures.ts"
 import { relay } from "./relay.ts"
 import { type Fingerprint, nextStep, readFingerprint, watchBuilds } from "./reload.ts"
@@ -361,6 +362,24 @@ ipcMain.handle("page-text", async (_, id: unknown) => {
   if (!page) return ""
   const text: unknown = await page.executeJavaScriptInIsolatedWorld(STEPPING_WORLD, [{ code: PAGE_TEXT }])
   return typeof text === "string" ? text : ""
+})
+
+const tintedPages = new Set<number>()
+
+ipcMain.handle("page-threads", async (_, id: unknown, quotes: unknown, open: unknown) => {
+  const page = typeof id === "number" && outsides.has(id) ? webContents.fromId(id) : undefined
+  const asked = Array.isArray(quotes) && quotes.every((quote) => typeof quote === "string")
+  if (!page || page.isDestroyed() || !asked) return []
+  const shown = Array.isArray(open) ? open.filter((index): index is string => typeof index === "string") : []
+  if (!tintedPages.has(id as number)) {
+    tintedPages.add(id as number)
+    page.once("destroyed", () => tintedPages.delete(id as number))
+    await page.insertCSS(TINT_CSS)
+  }
+  const found: unknown = await page.executeJavaScriptInIsolatedWorld(STEPPING_WORLD, [
+    { code: PAGE_THREADS({ quotes: quotes as string[], open: shown }) },
+  ])
+  return Array.isArray(found) ? found : []
 })
 
 const restartRebuilt = Effect.promise(() =>

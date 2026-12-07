@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld("mozaic", {
   webSave: (id: number, key: string) => ipcRenderer.send("web-save", id, key),
   webLive: (streams: readonly string[]) => ipcRenderer.send("web-live", streams),
   pageText: (id: number): Promise<string> => ipcRenderer.invoke("page-text", id),
+  pageThreads: (id: number, quotes: readonly string[], open: readonly string[]): Promise<boolean[]> =>
+    ipcRenderer.invoke("page-threads", id, quotes, open),
   shortcuts: (chosen: Readonly<Record<string, string>>) => ipcRenderer.send("shortcuts", chosen),
   helpItems: (items: readonly HelpItem[]) => ipcRenderer.send("help-items", items),
   keepPicture: (bytes: Uint8Array): Promise<Fits> => ipcRenderer.invoke("keep-picture", bytes),

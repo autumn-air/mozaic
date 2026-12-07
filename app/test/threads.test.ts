@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest"
 import type { Thread } from "../src/generated/mozaic_threads.ts"
-import { chipOf, countOf, placeThreads, subjectStream, textMap } from "../src/renderer/threads.ts"
+import {
+  chipOf,
+  countOf,
+  entrySubject,
+  placeThreads,
+  subjectOf,
+  subjectStream,
+  textMap,
+} from "../src/renderer/threads.ts"
 
 const thread = (id: string, quote: string, line: number | null = null, resolved = false): Thread => ({
   id,
@@ -107,5 +115,20 @@ describe("the title-bar chip", () => {
 
   it("ignores a resolved thread", () => {
     expect(chipOf([{ ...thread("t1", "a", null, true), unread: true }])).toBeNull()
+  })
+})
+
+describe("what a selection's thread is on", () => {
+  const selection = { panel: "terminal:1", about: "mozaic:agent", key: null as string | null }
+
+  it("is the turn or command it was made in, not the panel", () => {
+    const key = entrySubject("mozaic:agent", "terminal:1", "turn:3")
+    expect(key).toBe("mozaic:agent|terminal:1|turn:3")
+    expect(subjectOf({ ...selection, key }, "mozaic:terminal|home")).toBe(key)
+  })
+
+  it("is what the panel shows otherwise", () => {
+    expect(subjectOf({ ...selection, key: "stale" }, "mozaic:file|/a.rs")).toBe("mozaic:file|/a.rs")
+    expect(subjectOf(selection, undefined)).toBeNull()
   })
 })

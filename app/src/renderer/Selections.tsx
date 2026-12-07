@@ -36,6 +36,7 @@ import {
   wholeFile,
 } from "./selections.ts"
 import { grouped, type MenuChoice, selectedInPanel, type TargetText } from "./textMenu.ts"
+import { subjectOf } from "./threads.ts"
 import { useRevealInFiles } from "./useRevealInFiles.ts"
 
 const NOTE_MS = 3000
@@ -72,7 +73,7 @@ const useSend = (connection: Connection) => {
   }
   return (offered: OfferedAction, selection: Selection, text: string) => {
     const { panel } = selection
-    sentTo(connection, offered, { ...selection, key: subjects.get(panel) ?? selection.key }, text)
+    sentTo(connection, offered, { ...selection, key: subjectOf(selection, subjects.get(panel)) }, text)
       .then((answer) => (offered.value.copies === true ? copied(selection, answer) : said(panel, answer)))
       .catch((error: unknown) => setNote({ panel, text: failure(error) }))
   }
