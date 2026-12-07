@@ -33,9 +33,9 @@ not-tools = [
   "running",
   "said-at",
   "send-from-card",
-  "send-to",
   "send-to-about",
-  "send-to-key",
+  "send-card",
+  "send-card-key",
   "session-options",
   "set-option",
   "start-fresh",
@@ -64,6 +64,9 @@ function = "prompt"
 [[tool]]
 function = "agents"
 reads = true
+
+[[tool]]
+function = "send-to"
 
 [[shell-command]]
 name = "claudes"
@@ -123,8 +126,8 @@ id = "send-to"
 title = "Send to"
 label = "Send to…"
 icon = "send"
-query = "send-to"
-key = "send-to-key"
+query = "send-card"
+key = "send-card-key"
 open = "start-send-to"
 sheet = true
 
@@ -206,6 +209,14 @@ query = "claude-usage"
 status = "usage-status"
 opens = "popover"
 rail = "top"
+
+[[feature]]
+id = "claudes-message"
+date = "2026-12-07"
+title = "Claude messages another Claude"
+how = "Ask your agent to hand something to the Claude in another terminal: it sends it signed with its name, and gets the answer back when it asks for one. Needs Mozaic tools on."
+ask = "ask the Claude in my other terminal to run the tests and tell me how they went"
+settings = "mozaic tools"
 
 [[feature]]
 id = "send-to"

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use mozaic_workspace::Workspace;
 
-use crate::mozaic_agent::{AgentListed, Excerpt};
+use crate::mozaic_agent::{AgentListed, Excerpt, Prompted};
 use crate::names::claude_in;
 use crate::turn::{TERMINAL, folder_name};
 
@@ -108,6 +108,51 @@ pub fn sendable(text: &str, excerpts: &[Excerpt]) -> Result<(), String> {
         return Err("Write a note, or keep what you picked, to send".to_owned());
     }
     Ok(())
+}
+
+pub const MESSAGES_PER_TURN: u32 = 10;
+
+pub fn counted(previous: Option<(u32, u32)>, turn: u32) -> Result<(u32, u32), String> {
+    let sent = match previous {
+        Some((counted_turn, sent)) if counted_turn == turn => sent,
+        _ => 0,
+    };
+    if sent >= MESSAGES_PER_TURN {
+        return Err(format!(
+            "You've sent {MESSAGES_PER_TURN} messages to other agents in this turn, which is the most. Finish the turn, and send more in the next."
+        ));
+    }
+    Ok((turn, sent + 1))
+}
+
+pub fn sent_note(to: &AgentListed, decision: Prompted, reply: bool) -> String {
+    let went = match decision {
+        Prompted::Queued => format!(
+            "Queued for {}: it reads your message when its turn ends.",
+            claude_in(&to.name)
+        ),
+        Prompted::Started | Prompted::Steered => format!("Sent to {}.", claude_in(&to.name)),
+    };
+    if reply {
+        format!("{went} Its answer comes to you when its turn ends.")
+    } else {
+        went
+    }
+}
+
+pub fn answer_body(texts: &[String], stopped: bool) -> String {
+    let said = texts
+        .iter()
+        .map(|text| text.trim())
+        .rfind(|text| !text.is_empty());
+    match (said, stopped) {
+        (Some(said), false) => said.to_owned(),
+        (Some(said), true) => {
+            format!("It was stopped before it finished. What it had said:\n{said}")
+        }
+        (None, false) => "It finished without saying anything.".to_owned(),
+        (None, true) => "It was stopped before it said anything.".to_owned(),
+    }
 }
 
 pub fn preface(from: &str, folder: &str, reply: bool) -> String {
@@ -226,6 +271,64 @@ mod tests {
     fn a_card_with_no_note_and_nothing_quoted_has_nothing_to_send() {
         assert!(sendable("  ", &[]).is_err());
         assert!(sendable("fix it", &[]).is_ok());
+    }
+
+    fn listed_agent(name: &str) -> AgentListed {
+        AgentListed {
+            terminal: format!("t:{name}"),
+            name: name.to_owned(),
+            folder: format!("/work/{name}"),
+            workspace: "w".to_owned(),
+            workspace_name: "W".to_owned(),
+            here: true,
+            state: "Idle".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_turn_sends_ten_messages_and_the_eleventh_is_refused_until_the_next_turn() {
+        let mut counted_so_far = None;
+        for sent in 1..=MESSAGES_PER_TURN {
+            counted_so_far = Some(counted(counted_so_far, 4).unwrap());
+            assert_eq!(counted_so_far, Some((4, sent)));
+        }
+        let refused = counted(counted_so_far, 4).unwrap_err();
+        assert!(refused.contains("10 messages"), "{refused}");
+        assert_eq!(counted(counted_so_far, 5).unwrap(), (5, 1));
+        assert_eq!(counted(None, 1).unwrap(), (1, 1));
+    }
+
+    #[test]
+    fn the_sender_is_told_whether_it_went_or_waits_and_that_an_answer_is_coming() {
+        let to = listed_agent("explorer");
+        assert_eq!(
+            sent_note(&to, Prompted::Started, false),
+            "Sent to Claude in explorer."
+        );
+        assert_eq!(
+            sent_note(&to, Prompted::Queued, true),
+            "Queued for Claude in explorer: it reads your message when its turn ends. Its answer comes to you when its turn ends."
+        );
+    }
+
+    #[test]
+    fn an_answer_is_what_the_other_said_last_or_says_it_said_nothing_or_was_stopped() {
+        let said = vec![
+            "First.".to_owned(),
+            " ".to_owned(),
+            "Last one.\n".to_owned(),
+            String::new(),
+        ];
+        assert_eq!(answer_body(&said, false), "Last one.");
+        assert!(answer_body(&said, true).starts_with("It was stopped before it finished."));
+        assert_eq!(
+            answer_body(&[], false),
+            "It finished without saying anything."
+        );
+        assert_eq!(
+            answer_body(&[], true),
+            "It was stopped before it said anything."
+        );
     }
 
     #[test]

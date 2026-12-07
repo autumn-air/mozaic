@@ -116,6 +116,18 @@ pub fn own_tool_title(update: &Value, servers: &[&str]) -> Option<String> {
     Some(words)
 }
 
+pub fn sending_title(update: &Value, done: bool) -> Option<Option<String>> {
+    let named = update["_meta"]["claudeCode"]["toolName"]
+        .as_str()
+        .or_else(|| update["title"].as_str())?;
+    named.ends_with("__agent_send_to").then_some(())?;
+    Some(
+        update["rawInput"]["to"]
+            .as_str()
+            .map(|to| crate::names::sent_to_title(to, done)),
+    )
+}
+
 pub fn said_text(content: &Value) -> String {
     let texts: Vec<&str> = content
         .as_array()
@@ -2489,6 +2501,27 @@ mod tests {
         assert_eq!(
             given(&json!({"command": "ls"})),
             Some(&json!({"command": "ls"}))
+        );
+    }
+
+    #[test]
+    fn the_send_to_tool_is_titled_by_who_it_sent_to_and_never_by_its_name() {
+        let call = |input: Value| {
+            json!({"title": "mcp__mozaic-act__agent_send_to", "rawInput": input,
+                   "_meta": {"claudeCode": {"toolName": "mcp__mozaic-act__agent_send_to"}}})
+        };
+        assert_eq!(
+            sending_title(&call(json!({"to": "explorer", "text": "go"})), false),
+            Some(Some("Send to Claude in explorer".to_owned()))
+        );
+        assert_eq!(
+            sending_title(&call(json!({"to": "explorer"})), true),
+            Some(Some("Sent to Claude in explorer".to_owned()))
+        );
+        assert_eq!(sending_title(&call(json!({})), true), Some(None));
+        assert_eq!(
+            sending_title(&json!({"title": "mcp__mozaic__git_branches"}), true),
+            None
         );
     }
 

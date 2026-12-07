@@ -5,24 +5,25 @@ use std::time::{Duration, Instant};
 
 use crate::mozaic_agent::{
     AddToPrompt, AddToPromptReply, AgentListed, AgentWanted, AgentWantedReply, Agents, AgentsReply,
-    AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion, AnswerQuestionReply, AskAbout,
-    AskAboutCommand, AskAboutCommandReply, AskAboutReply, AskedQuestion, Attach, AttachReply,
-    AttachedExcerpt, AttachedExcerpts, Attachment, AttachmentsSent, Cancel, CancelCarryOn,
-    CancelCarryOnReply, CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow,
-    CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply, ClaudeState, ClaudeTarget,
-    ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened, ClearOpenedReply, CommandFinished,
-    CommandMenu, CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet, CopyAsContext,
-    CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply, Excerpt,
-    ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply, NoteOpened,
-    NoteOpenedReply, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo,
-    PickSendToReply, Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChoices,
-    ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question,
-    QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
-    ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened,
-    SendPicked, SendToAbout, SendToAboutReply, SessionEnded, SessionOptions, SessionOptionsReply,
-    SetOption, SetOptionReply, Settings, StartFresh, StartFreshReply, StartSendTo,
-    StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
-    ToolLines, ToolText, ToolTextReply, WhenShellMoves, WouldCutOff,
+    AnswerAsk, AnswerAskReply, AnswerChanged, AnswerDue, AnswerHeard, AnswerQuestion,
+    AnswerQuestionReply, AskAbout, AskAboutCommand, AskAboutCommandReply, AskAboutReply,
+    AskedQuestion, Attach, AttachReply, AttachedExcerpt, AttachedExcerpts, Attachment,
+    AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply, CancelReply, CarryOnCancelled,
+    CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply,
+    ClaudeState, ClaudeTarget, ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened,
+    ClearOpenedReply, CommandFinished, CommandMenu, CommandMenuReply, CommandStarted,
+    CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession,
+    Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
+    LinkTerminalReply, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OpenSendTo,
+    OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo, PickSendToReply, Prompt, PromptReply,
+    Prompted, Prompts, Provider, ProviderChoices, ProviderChoicesReply, ProviderReady,
+    ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer, Reactor, RecentPrompts,
+    RecentPromptsReply, ResolvePath, ResolvePathReply, ResumeWanted, ResumeWantedReply, SaidAt,
+    SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout,
+    SendToAboutReply, SendToReply, SessionEnded, SessionOptions, SessionOptionsReply, SetOption,
+    SetOptionReply, Settings, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
+    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ToolLines,
+    ToolText, ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -168,10 +169,11 @@ struct Handed {
 }
 
 pub struct Sender {
-    pub preface: String,
+    pub preface: Option<String>,
     pub terminal: String,
     pub name: String,
     pub reply: bool,
+    pub answer: bool,
 }
 
 #[derive(Default)]
@@ -236,6 +238,7 @@ pub struct Agent {
     streams: HashMap<String, Stream>,
     retiring: HashMap<String, oneshot::Receiver<()>>,
     last_asked: Option<String>,
+    messages: HashMap<String, (u32, u32)>,
     watching: HashMap<String, Watched>,
     account: Option<Account>,
 }
@@ -267,6 +270,23 @@ fn agent_details(terminal: &str) -> Option<Terminal> {
 fn agents_near(near: Option<&str>) -> Result<Vec<AgentListed>, String> {
     let workspaces = mozaic_reactor::query(WORKSPACES, &Workspaces {})?;
     Ok(agents::listed(&workspaces, near, &home(), agent_details))
+}
+
+fn quoted_text(stream: &str, quote: &str) -> Result<Excerpt, String> {
+    let name = agents_near(Some(stream))?
+        .into_iter()
+        .find(|agent| agent.terminal == stream)
+        .map_or_else(
+            || "another agent".to_owned(),
+            |agent| claude_in(&agent.name),
+        );
+    Ok(Excerpt {
+        path: String::new(),
+        first_line: None,
+        last_line: None,
+        text: Some(mozaic_reactor::content::put(EXCERPT, quote.as_bytes())?),
+        source: Some(format!("{name}'s quote")),
+    })
 }
 
 fn workspace_of(panel: &str) -> Result<Workspace, String> {
@@ -737,6 +757,106 @@ impl Agent {
         let running = self.running(&target.terminal);
         let taken = self.dispatch(&target.terminal, request.clone(), handed)?;
         Ok(self.told_when_taken::<R>(request, running, taken, target.name.clone()))
+    }
+
+    fn messaging(&mut self, id: &str, stream: &str, payload: SendTo) -> Result<String, String> {
+        let SendTo {
+            to,
+            text,
+            quote,
+            reply,
+        } = payload;
+        let excerpts = match quote.filter(|quote| !quote.trim().is_empty()) {
+            Some(quote) => vec![quoted_text(stream, &quote)?],
+            None => Vec::new(),
+        };
+        agents::sendable(&text, &excerpts)?;
+        let agents = agents_near(Some(stream))?;
+        let target = agents::resolve(&agents, &to)?.clone();
+        let me = agents
+            .iter()
+            .find(|agent| agent.terminal == stream)
+            .ok_or_else(|| NO_TERMINAL.to_owned())?;
+        if target.terminal == stream {
+            return Err("That's this terminal; say which other agent to send it to".to_owned());
+        }
+        let turn = mozaic_reactor::query(stream, &LatestSaid {})
+            .ok()
+            .flatten()
+            .map_or(0, |said| said.turn);
+        let counted = agents::counted(self.messages.get(stream).copied(), turn)?;
+        if let Some(problem) = self.unavailable(&target.terminal) {
+            return Err(problem);
+        }
+        let wants = reply.unwrap_or(false);
+        let handed = Handed {
+            text,
+            cwd: target.folder.clone(),
+            attachment: None,
+            excerpts,
+            from_agent: Some(Sender {
+                preface: Some(agents::preface(&me.name, &me.folder, wants)),
+                terminal: stream.to_owned(),
+                name: me.name.clone(),
+                reply: wants,
+                answer: false,
+            }),
+        };
+        let (decision, _) = self.dispatch(&target.terminal, id.to_owned(), handed)?;
+        self.messages.insert(stream.to_owned(), counted);
+        let sent = MessageSent {
+            turn,
+            request: id.to_owned(),
+            asked: to,
+            terminal: target.terminal.clone(),
+            name: target.name.clone(),
+            reply: wants,
+        };
+        mozaic_reactor::emit(stream, &sent, Some(id))?;
+        Ok(agents::sent_note(&target, decision, wants))
+    }
+
+    fn answering(
+        &mut self,
+        stream: &str,
+        turn: u32,
+        at: u64,
+        caused_by: &str,
+        stopped: bool,
+    ) -> Result<(), String> {
+        let Some(owed) = mozaic_reactor::query(stream, &AnswerDue { turn })? else {
+            return Ok(());
+        };
+        let said = mozaic_reactor::query(stream, &SaidAt { seq: owed.seq })?;
+        let texts = said.map(|said| said.texts).unwrap_or_default();
+        let name = terminal_name(stream);
+        let took = at.saturating_sub(owed.started_at.0);
+        let cwd = terminal_cwd(&owed.terminal).ok_or_else(|| NO_TERMINAL.to_owned())?;
+        let handed = Handed {
+            text: agents::answer_text(
+                &name,
+                Duration::from_millis(took),
+                &agents::answer_body(&texts, stopped),
+            ),
+            cwd,
+            attachment: None,
+            excerpts: Vec::new(),
+            from_agent: Some(Sender {
+                preface: None,
+                terminal: stream.to_owned(),
+                name: name.clone(),
+                reply: false,
+                answer: true,
+            }),
+        };
+        self.dispatch(&owed.terminal, caused_by.to_owned(), handed)?;
+        mozaic_reactor::emit(stream, &MessageAnswered { turn }, Some(caused_by))?;
+        let heard = AnswerHeard {
+            request: owed.request,
+            name,
+            took_ms: U64(took),
+        };
+        mozaic_reactor::emit(&owed.terminal, &heard, Some(caused_by))
     }
 
     fn open_card(&mut self, excerpt: Option<Excerpt>, near: String) -> Result<(), String> {
@@ -1449,6 +1569,31 @@ impl Reactor for Agent {
                 mozaic_reactor::emit(&event.stream, &SendPicked { terminal }, Some(&event.id))
             });
         Ok(Answer::Now(WitResult::from(picked)))
+    }
+
+    fn send_to(&mut self, event: Event<SendTo>) -> Result<Answer<SendToReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let sent = self.messaging(&id, &stream, payload);
+        Ok(Answer::Now(WitResult::from(sent)))
+    }
+
+    fn turn_finished(&mut self, event: Event<TurnFinished>) -> Result<(), String> {
+        self.answering(
+            &event.stream,
+            event.payload.turn,
+            event.ts,
+            &event.id,
+            false,
+        )
+    }
+
+    fn turn_interrupted(&mut self, event: Event<TurnInterrupted>) -> Result<(), String> {
+        self.answering(&event.stream, event.payload.turn, event.ts, &event.id, true)
     }
 
     fn send_from_card(

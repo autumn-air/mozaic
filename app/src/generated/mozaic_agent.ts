@@ -1,11 +1,11 @@
 import { Schema } from "effect"
 import { F64, OptionalField, S32, U32, U64, U8, WitBool, WitString } from "@mozaic/wit-json"
 import { ContentRef } from "./mozaic_common.ts"
-import { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Item, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem } from "./mozaic_ui.ts"
+import { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Here, Item, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem } from "./mozaic_ui.ts"
 
 export { ContentRef }
 
-export { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Item, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem }
+export { BarItem, Block, ChoiceOption, Entry, FieldAttachment, Here, Item, Percent, Printed, Progress, Seconds, Selection, Step, StreamItem }
 
 export const Attachment = Schema.Struct({
   command: WitString,
@@ -282,6 +282,26 @@ export const Touched = Schema.Struct({
 })
 export type Touched = typeof Touched.Type
 
+export const AgentListed = Schema.Struct({
+  terminal: WitString,
+  name: WitString,
+  folder: WitString,
+  workspace: WitString,
+  workspaceName: WitString,
+  here: WitBool,
+  state: WitString,
+})
+export type AgentListed = typeof AgentListed.Type
+
+export const OwedAnswer = Schema.Struct({
+  terminal: WitString,
+  name: WitString,
+  seq: U64,
+  request: WitString,
+  startedAt: U64,
+})
+export type OwedAnswer = typeof OwedAnswer.Type
+
 export const Turn = Schema.Struct({
   turn: U32,
   seq: U64,
@@ -290,6 +310,7 @@ export const Turn = Schema.Struct({
   contextNote: OptionalField(WitString),
   attachment: OptionalField(Attachment),
   excerpts: Schema.Array(Excerpt),
+  sentBy: OptionalField(WitString),
   parts: Schema.Array(Part),
   tools: Schema.Array(Tool),
   asking: Schema.Array(Ask),
@@ -468,6 +489,55 @@ export const PromptQueued = Schema.Struct({
   text: WitString,
 })
 export type PromptQueued = typeof PromptQueued.Type
+
+export const SendOpened = Schema.Struct({
+  excerpt: OptionalField(Excerpt),
+  origin: OptionalField(WitString),
+  agents: Schema.Array(AgentListed),
+  picked: OptionalField(WitString),
+})
+export type SendOpened = typeof SendOpened.Type
+
+export const SendDone = Schema.Struct({
+  text: WitString,
+})
+export type SendDone = typeof SendDone.Type
+
+export const SendPicked = Schema.Struct({
+  terminal: WitString,
+})
+export type SendPicked = typeof SendPicked.Type
+
+export const MessageSent = Schema.Struct({
+  turn: U32,
+  request: WitString,
+  asked: WitString,
+  terminal: WitString,
+  name: WitString,
+  reply: WitBool,
+})
+export type MessageSent = typeof MessageSent.Type
+
+export const AnswerHeard = Schema.Struct({
+  request: WitString,
+  name: WitString,
+  tookMs: U64,
+})
+export type AnswerHeard = typeof AnswerHeard.Type
+
+export const MessageReceived = Schema.Struct({
+  turn: U32,
+  request: WitString,
+  terminal: WitString,
+  name: WitString,
+  reply: WitBool,
+})
+export type MessageReceived = typeof MessageReceived.Type
+
+export const MessageAnswered = Schema.Struct({
+  turn: U32,
+})
+export type MessageAnswered = typeof MessageAnswered.Type
 
 export const ToolCalled = Schema.Struct({
   turn: U32,
@@ -793,6 +863,68 @@ export type CopyAsContext = typeof CopyAsContext.Type
 export const CopyAsContextReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
 export type CopyAsContextReply = typeof CopyAsContextReply.Type
 
+export const SendToAbout = Schema.Struct({
+  selection: Selection,
+  text: WitString,
+})
+export type SendToAbout = typeof SendToAbout.Type
+
+export const SendToAboutReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type SendToAboutReply = typeof SendToAboutReply.Type
+
+export const OpenSendTo = Schema.Struct({
+  here: OptionalField(Here),
+})
+export type OpenSendTo = typeof OpenSendTo.Type
+
+export const OpenSendToReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type OpenSendToReply = typeof OpenSendToReply.Type
+
+export const StartSendTo = Schema.Struct({
+  excerpt: OptionalField(Excerpt),
+  near: OptionalField(WitString),
+})
+export type StartSendTo = typeof StartSendTo.Type
+
+export const StartSendToReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type StartSendToReply = typeof StartSendToReply.Type
+
+export const PickSendTo = Schema.Struct({
+  values: Schema.Array(WitString),
+})
+export type PickSendTo = typeof PickSendTo.Type
+
+export const PickSendToReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type PickSendToReply = typeof PickSendToReply.Type
+
+export const SendFromCard = Schema.Struct({
+  to: WitString,
+  excerpt: OptionalField(Excerpt),
+  text: WitString,
+  context: WitString,
+})
+export type SendFromCard = typeof SendFromCard.Type
+
+export const SendFromCardReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type SendFromCardReply = typeof SendFromCardReply.Type
+
+export const SendTo = Schema.Struct({
+  to: WitString,
+  text: WitString,
+  quote: OptionalField(WitString),
+  reply: OptionalField(WitBool),
+})
+export type SendTo = typeof SendTo.Type
+
+export const SendToReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type SendToReply = typeof SendToReply.Type
+
+export const Agents = Schema.Struct({})
+export type Agents = typeof Agents.Type
+
+export const AgentsReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(AgentListed) }), Schema.TaggedStruct("err", { value: WitString })])
+export type AgentsReply = typeof AgentsReply.Type
+
 export const ClaudeTarget = Schema.Struct({
   panel: WitString,
 })
@@ -1050,6 +1182,26 @@ export type CarryingOn = typeof CarryingOn.Type
 export const CarryingOnReply = Schema.NullOr(CarryOn)
 export type CarryingOnReply = typeof CarryingOnReply.Type
 
+export const SendCard = Schema.Struct({})
+export type SendCard = typeof SendCard.Type
+
+export const SendCardReply = Schema.Array(Block)
+export type SendCardReply = typeof SendCardReply.Type
+
+export const SendCardKey = Schema.Struct({})
+export type SendCardKey = typeof SendCardKey.Type
+
+export const SendCardKeyReply = Schema.NullOr(WitString)
+export type SendCardKeyReply = typeof SendCardKeyReply.Type
+
+export const AnswerDue = Schema.Struct({
+  turn: U32,
+})
+export type AnswerDue = typeof AnswerDue.Type
+
+export const AnswerDueReply = Schema.NullOr(OwedAnswer)
+export type AnswerDueReply = typeof AnswerDueReply.Type
+
 export const QueuedPrompts = Schema.Struct({})
 export type QueuedPrompts = typeof QueuedPrompts.Type
 
@@ -1135,6 +1287,13 @@ export const facts = {
   "mozaic:agent/text-added": TextAdded,
   "mozaic:agent/steered": Steered,
   "mozaic:agent/prompt-queued": PromptQueued,
+  "mozaic:agent/send-opened": SendOpened,
+  "mozaic:agent/send-done": SendDone,
+  "mozaic:agent/send-picked": SendPicked,
+  "mozaic:agent/message-sent": MessageSent,
+  "mozaic:agent/answer-heard": AnswerHeard,
+  "mozaic:agent/message-received": MessageReceived,
+  "mozaic:agent/message-answered": MessageAnswered,
   "mozaic:agent/tool-called": ToolCalled,
   "mozaic:agent/tool-updated": ToolUpdated,
   "mozaic:agent/permission-asked": PermissionAsked,
@@ -1181,6 +1340,13 @@ export const requests = {
   "mozaic:agent/ask-about": { payload: AskAbout, reply: AskAboutReply },
   "mozaic:agent/add-to-prompt": { payload: AddToPrompt, reply: AddToPromptReply },
   "mozaic:agent/copy-as-context": { payload: CopyAsContext, reply: CopyAsContextReply },
+  "mozaic:agent/send-to-about": { payload: SendToAbout, reply: SendToAboutReply },
+  "mozaic:agent/open-send-to": { payload: OpenSendTo, reply: OpenSendToReply },
+  "mozaic:agent/start-send-to": { payload: StartSendTo, reply: StartSendToReply },
+  "mozaic:agent/pick-send-to": { payload: PickSendTo, reply: PickSendToReply },
+  "mozaic:agent/send-from-card": { payload: SendFromCard, reply: SendFromCardReply },
+  "mozaic:agent/send-to": { payload: SendTo, reply: SendToReply },
+  "mozaic:agent/agents": { payload: Agents, reply: AgentsReply },
   "mozaic:agent/claude-target": { payload: ClaudeTarget, reply: ClaudeTargetReply },
   "mozaic:agent/link-terminal": { payload: LinkTerminal, reply: LinkTerminalReply },
   "mozaic:agent/carry-on-now": { payload: CarryOnNow, reply: CarryOnNowReply },
@@ -1218,6 +1384,9 @@ export const queries = {
   "mozaic:agent/said-at": { args: SaidAt, reply: SaidAtReply },
   "mozaic:agent/subagents": { args: Subagents, reply: SubagentsReply },
   "mozaic:agent/carrying-on": { args: CarryingOn, reply: CarryingOnReply },
+  "mozaic:agent/send-card": { args: SendCard, reply: SendCardReply },
+  "mozaic:agent/send-card-key": { args: SendCardKey, reply: SendCardKeyReply },
+  "mozaic:agent/answer-due": { args: AnswerDue, reply: AnswerDueReply },
   "mozaic:agent/queued-prompts": { args: QueuedPrompts, reply: QueuedPromptsReply },
   "mozaic:agent/claude-state": { args: ClaudeState, reply: ClaudeStateReply },
   "mozaic:agent/plan": { args: Plan, reply: PlanReply },

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use mozaic_ui::{
     Action, Block, Form, FormField, FormInput, PickList, PickOption, Picks, SectionHeading, Sent,
 };
@@ -6,7 +8,7 @@ use serde_json::json;
 
 use crate::excerpt::excerpt_label;
 use crate::mozaic_agent::{AgentListed, Excerpt, PACKAGE};
-use crate::names::claude_in;
+use crate::names::{claude_in, sent_to_title};
 
 const PICK: &str = "pick-send-to";
 const SEND: &str = "send-from-card";
@@ -16,6 +18,21 @@ pub const NO_AGENTS: &str = "There's no other terminal to send this to.";
 const TO: &str = "To";
 const CONTEXT: &str = "Context";
 const NOTE_LABEL: &str = "Note";
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Earlier {
+    pub turn: u32,
+    pub request: String,
+    pub asked: String,
+}
+
+pub fn answered_title(asked: &str, name: &str, took_ms: u64) -> String {
+    format!(
+        "{} · {name} answered · {}",
+        sent_to_title(asked, true),
+        mozaic_quote::took(Duration::from_millis(took_ms))
+    )
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Sending {
@@ -128,6 +145,7 @@ fn form(sending: &Sending) -> Block {
             confirm: None,
         }],
         off: None,
+        preview: None,
     })
 }
 
@@ -253,6 +271,14 @@ mod tests {
         let payload: serde_json::Value = serde_json::from_str(&form.buttons[0].payload).unwrap();
         assert_eq!(payload["to"], "t:mozaic");
         assert_eq!(payload["excerpt"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_row_that_was_answered_says_who_answered_and_how_long_it_took() {
+        assert_eq!(
+            answered_title("explorer", "explorer", 130_000),
+            "Sent to Claude in explorer · explorer answered · 2m 10s"
+        );
     }
 
     #[test]

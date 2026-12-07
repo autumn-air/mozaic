@@ -581,6 +581,23 @@ interface facts {
     terminal: string,
   }
 
+  /// This terminal's Claude, in turn `turn`, sent a message to the agent in terminal `terminal`, by `request`, naming it `asked` as it did and `name` as Claude in `name` says it; `reply` says it wants the answer back.
+  record message-sent {
+    turn: u32,
+    request: string,
+    asked: string,
+    terminal: string,
+    name: string,
+    reply: bool,
+  }
+
+  /// The answer to the message sent by `request` came back from Claude in `name`, `took-ms` after it was sent.
+  record answer-heard {
+    request: string,
+    name: string,
+    took-ms: u64,
+  }
+
   /// Turn `turn` began with a message another Claude sent, by `request`: the turn is signed with `name`, and `reply` says whether its answer goes back when the turn ends.
   record message-received {
     turn: u32,
@@ -813,6 +830,8 @@ interface requests {
   pick-send-to: func(values: list<string>) -> result<_, string>;
   /// Sends `excerpt`, unless `context` is empty because you took it out, with your note `text`, to terminal `to`'s agent, and answers where it went.
   send-from-card: func(to: string, excerpt: option<excerpt>, text: string, context: string) -> result<string, string>;
+  /// Hands a message to Claude in another terminal, which reads it as from the Claude that sent it. `to` is a terminal's id or its name as agent_agents lists it, `text` is what to say, `quote` is text to hand over with it, shown as a quote, and `reply` true hears the other's answer back, handed to you when its turn ends, so say so only when you need it. A message to a Claude mid-turn waits for that turn to end. At most 10 messages go in one turn.
+  send-to: func(to: string, text: string, quote: option<string>, reply: option<bool>) -> result<string, string>;
   /// Every agent you can hand something to: each terminal in every workspace, with its folder and how its Claude stands, those in this terminal's workspace first. A terminal with no Claude yet is listed as No session.
   agents: func() -> result<list<agent-listed>, string>;
   /// The terminal a panel's selections go to, as an item whose menu switches it to another in the workspace.
@@ -855,7 +874,7 @@ interface folds {
     session-failed, session-restarted, session-lost, carry-on-planned, carry-on-cancelled, carry-on-sent, carry-on-dismissed,
     turn-started, turn-opened, text-added, steered, prompt-queued, tool-called, tool-updated,
     permission-asked, permission-answered, question-asked, question-answered, answer-changed, turn-finished, turn-interrupted,
-    excerpt-attached, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-answered,
+    excerpt-attached, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-sent, answer-heard, message-answered,
     subagent-started, subagent-changed, subagent-progressed, subagent-began, plan-updated, thought-heard, panel-opened, opened-seen,
     command-started, command-finished, limit-read, limit-reset, subagent-cost
   };
@@ -906,9 +925,9 @@ interface queries {
   /// The turn a restart cut off that still waits to be carried on, with what Claude would be told and whether Mozaic may carry on by itself at `now`, in milliseconds since 1970. Nothing once it's carried on, dismissed, or another turn started.
   carrying-on: func(now: u64) -> option<carry-on>;
   /// The Send to card's body: the agents to pick from, then your note.
-  send-to: func() -> list<block>;
+  send-card: func() -> list<block>;
   /// What the Send to card is about, so opening one again brings it in front. Nothing before it's started.
-  send-to-key: func() -> option<string>;
+  send-card-key: func() -> option<string>;
   /// Who sent the message that started turn `turn`, when they want its answer back and it hasn't gone yet. Nothing otherwise.
   answer-due: func(turn: u32) -> option<owed-answer>;
   /// The prompts that waited behind the turn a restart cut off, which go after it once the session is back. Nothing otherwise.
@@ -1005,7 +1024,7 @@ interface settings {
 }
 
 interface reacts {
-  use facts.{provider-ready};
+  use facts.{provider-ready, turn-finished, turn-interrupted};
   use mozaic:terminal/facts@0.6.0.{
     session-started as terminal-session-started, session-ended as terminal-session-ended, block-started, block-finished
   };
