@@ -50,9 +50,10 @@ use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::reactor::{
     Command, Phase, Shared, announce_after, carry_on, carry_on_after, inside_containers,
-    mozaic_tools, quiet_reads, when_shell_moves,
+    mozaic_tools, name_opened_panels, quiet_reads, when_shell_moves,
 };
 use crate::restart::cut_off_reason;
+use crate::tools::{ACTS, READS, instructions, quiet_tools};
 use crate::turn::{
     Change, Ended, Field, Murmur, Output, Pending, Run, accepted, allowing, approval,
     asked_questions, changes, config_options, context_note, explain, finished, given, last_tool,
@@ -63,9 +64,6 @@ use crate::turn::{
 };
 
 const START_MS: u32 = 30_000;
-const READS: &str = "mozaic";
-const INSTRUCTIONS: &str = "You are running inside Mozaic, a terminal app. These tools see its workspaces, panels, and terminals, and the extensions Mozaic is built from. When the person mentions something they ran, read it with terminal_command_output instead of asking them to paste it. When they ask what Mozaic or one of its extensions does, look it up with these tools rather than answering from memory: a name like git or terminal may mean Mozaic's extension rather than the program.";
-const ACTS: &str = "mozaic-act";
 const TERMINAL_RUN: &str = "terminal_run";
 const ATTENTION: &str = mozaic_attention::PACKAGE;
 const FLUSH_MS: u32 = 200;
@@ -496,7 +494,10 @@ fn mozaic_servers(stream: &str, inside: bool) -> Vec<McpServer> {
                 .env(vec![
                     EnvVariable::new("MOZAIC_SOCKET", socket.clone()),
                     EnvVariable::new("MOZAIC_TERMINAL", stream),
-                    EnvVariable::new("MOZAIC_MCP_INSTRUCTIONS", INSTRUCTIONS),
+                    EnvVariable::new(
+                        "MOZAIC_MCP_INSTRUCTIONS",
+                        instructions(name_opened_panels()),
+                    ),
                 ]),
         )
     };
@@ -504,10 +505,10 @@ fn mozaic_servers(stream: &str, inside: bool) -> Vec<McpServer> {
 }
 
 fn quieted(servers: &[McpServer]) -> Vec<String> {
-    if servers.is_empty() || !quiet_reads() {
+    if servers.is_empty() {
         return Vec::new();
     }
-    vec![format!("mcp__{READS}")]
+    quiet_tools(quiet_reads(), name_opened_panels())
 }
 
 async fn waiting(timer: &mut Option<Pin<Box<dyn Future<Output = ()>>>>) {

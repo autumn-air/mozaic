@@ -124,6 +124,7 @@ quick-question = "What does this mean?"
 announce-after = 30
 mozaic-tools = true
 quiet-reads = false
+name-opened-panels = false
 inside-containers = true
 tell-when-commands-finish = true
 no-activity-after = 180
@@ -164,6 +165,13 @@ query = "claude-usage"
 status = "usage-status"
 opens = "popover"
 rail = "top"
+
+[[feature]]
+id = "named-panels"
+date = "2026-12-07"
+title = "Claude names the panels it opens"
+how = "Turn on Settings → Agent → Name opened panels, then ask your agent to show you a page or a file: it renames the panel to say what it shows for the task, without asking first."
+settings = "name opened panels"
 
 [[feature]]
 id = "claudes-command"
@@ -330,11 +338,11 @@ when = "true"
 
 [[setting-group]]
 title = "Mozaic tools"
-settings = ["mozaic-tools", "quiet-reads", "tell-when-commands-finish"]
+settings = ["mozaic-tools", "quiet-reads", "name-opened-panels", "tell-when-commands-finish"]
 order = 40
 
 [[setting-row]]
-settings = ["mozaic-tools", "quiet-reads"]
+settings = ["mozaic-tools", "quiet-reads", "name-opened-panels"]
 under = true
 
 [[setting-group]]

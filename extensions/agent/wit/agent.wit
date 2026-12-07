@@ -894,6 +894,8 @@ interface settings {
     mozaic-tools: bool,
     /// Let Claude use Mozaic's read-only tools, like reading what a terminal ran, without asking each time. Tools that change something still ask. Starts with the next session.
     quiet-reads: bool,
+    /// Have Claude rename each panel it opens to a short title that says what the panel shows for the task at hand, and let it rename those without asking. Starts with the next session.
+    name-opened-panels: bool,
     /// Run Claude inside a terminal's container when the terminal runs in Docker, so its commands run there too. Sign in once by running claude in a container terminal.
     inside-containers: bool,
     /// Tell Claude when a command it ran in one of your terminals finishes, with how it ended and how long it took: into the turn it's working on, or starting one when it's idle.

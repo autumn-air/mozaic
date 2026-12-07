@@ -51,6 +51,8 @@ mod session;
 #[cfg(feature = "folds")]
 mod stream;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod tools;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod turn;
 #[cfg(any(
     test,

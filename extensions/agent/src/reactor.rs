@@ -115,6 +115,10 @@ pub fn mozaic_tools() -> bool {
     settings().mozaic_tools
 }
 
+pub fn name_opened_panels() -> bool {
+    settings().name_opened_panels
+}
+
 pub fn carry_on() -> bool {
     settings().carry_on_a_cut_off_turn
 }
