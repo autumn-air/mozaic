@@ -102,7 +102,7 @@ export const SCOPES: readonly Scoped[] = [
   ["support.type.property-name.json", "property"],
   ["punctuation.support.type.property-name.toml", "property"],
   ["support.type.property-name.toml", "property"],
-  ["entity.name.tag.yaml", "tag"],
+  ["entity.name.tag.yaml", "property"],
   ["punctuation.support.type.property-name.yaml", "property"],
   ["support.type.property-name.yaml", "property"],
   ["constant.language.json", "constant"],

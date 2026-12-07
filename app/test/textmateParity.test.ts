@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest"
 import { GRAMMARS } from "../src/renderer/syntaxGrammars.ts"
 import { ROLE_THEME, roleTheme } from "../src/renderer/syntaxRoles.ts"
 import { SCOPES } from "../src/renderer/syntaxScopes.ts"
+import { VENDORED } from "../src/renderer/vendoredGrammars.ts"
 
 const root = join(import.meta.dirname, "../..")
 
@@ -19,10 +20,12 @@ const FIXTURES: readonly (readonly [string, string])[] = [
   ["json", "app/package.json"],
   ["css", "app/src/renderer/styles/syntax.css"],
   ["angular-html", "app/src/renderer/index.html"],
+  ["toml", "extensions/canvas/mozaic.toml"],
+  ["yaml", "lefthook.yml"],
 ]
 
 const colored = async (engine: Parameters<typeof createHighlighterCore>[0]["engine"], id: string) => {
-  const grammar = await GRAMMARS[id]?.load()
+  const grammar = await { ...GRAMMARS, ...VENDORED }[id]?.load()
   if (!grammar) throw new Error(`no grammar ${id}`)
   return createHighlighterCore({ themes: [roleTheme(SCOPES) as never], langs: [grammar.default], engine })
 }

@@ -1,9 +1,17 @@
 import { markdownLanguage, markdown as markdownSupport } from "@codemirror/lang-markdown"
-import { type Language, LanguageDescription, LanguageSupport, LRLanguage, StreamLanguage } from "@codemirror/language"
+import {
+  type Language,
+  LanguageDescription,
+  LanguageSupport,
+  LRLanguage,
+  StreamLanguage,
+  type StringStream,
+} from "@codemirror/language"
 import { languages as dataLanguages } from "@codemirror/language-data"
 import { styleTags, Tag, tags } from "@lezer/highlight"
-import { GRAMMARS } from "./syntaxGrammars.ts"
+import { GRAMMARS as SHIKI } from "./syntaxGrammars.ts"
 import { grammarReady, loadGrammar } from "./textmate.ts"
+import { VENDORED } from "./vendoredGrammars.ts"
 
 export type Parser = Language["parser"]
 
@@ -82,6 +90,78 @@ const witLanguage = StreamLanguage.define<{ naming: boolean }>({
   },
 })
 
+type GrammarOnly = {
+  readonly name: string
+  readonly id: string
+  readonly extensions?: readonly string[]
+  readonly filename?: RegExp
+}
+
+export const GRAMMAR_ONLY: readonly GrammarOnly[] = [
+  { name: "Svelte", id: "svelte", extensions: ["svelte"] },
+  { name: "Astro", id: "astro", extensions: ["astro"] },
+  { name: "Razor", id: "razor", extensions: ["cshtml", "razor"] },
+  { name: "Blade", id: "blade", filename: /\.blade\.php$/ },
+  { name: "Bicep", id: "bicep", extensions: ["bicep", "bicepparam"] },
+  { name: "GraphQL", id: "graphql", extensions: ["graphql", "gql", "graphqls"] },
+  { name: "Prisma", id: "prisma", extensions: ["prisma"] },
+  { name: "Zig", id: "zig", extensions: ["zig"] },
+  { name: "Nix", id: "nix", extensions: ["nix"] },
+  { name: "Solidity", id: "solidity", extensions: ["sol"] },
+  { name: "Gleam", id: "gleam", extensions: ["gleam"] },
+  { name: "Mermaid", id: "mermaid", extensions: ["mmd", "mermaid"] },
+  { name: "MDX", id: "mdx", extensions: ["mdx"] },
+  { name: "JSONC", id: "jsonc", extensions: ["jsonc"] },
+  { name: "JSON Lines", id: "jsonl", extensions: ["jsonl", "ndjson"] },
+  { name: "Makefile", id: "make", extensions: ["mk", "mak"], filename: /^(GNU)?[Mm]akefile$/ },
+  { name: "Batch", id: "bat", extensions: ["bat", "cmd"] },
+  { name: "Fish", id: "fish", extensions: ["fish"] },
+  { name: "Dotenv", id: "dotenv", extensions: ["env"], filename: /^\.env(\..+)?$/ },
+  { name: "CSV", id: "csv", extensions: ["csv"] },
+  { name: "TSV", id: "tsv", extensions: ["tsv"] },
+  { name: "BibTeX", id: "bibtex", extensions: ["bib"] },
+  { name: "Log", id: "log", extensions: ["log"] },
+  { name: "HLSL", id: "hlsl", extensions: ["hlsl"] },
+  { name: "WGSL", id: "wgsl", extensions: ["wgsl"] },
+  { name: "GDScript", id: "gdscript", extensions: ["gd"] },
+  { name: "Haml", id: "haml", extensions: ["haml"] },
+  { name: "Odin", id: "odin", extensions: ["odin"] },
+  { name: "Vala", id: "vala", extensions: ["vala"] },
+  { name: "Mojo", id: "mojo", extensions: ["mojo"] },
+  { name: "Nushell", id: "nushell", extensions: ["nu"] },
+  { name: "Templ", id: "templ", extensions: ["templ"] },
+  { name: "TypeSpec", id: "typespec", extensions: ["tsp"] },
+  { name: "Lean", id: "lean", extensions: ["lean"] },
+  { name: "Jsonnet", id: "jsonnet", extensions: ["jsonnet", "libsonnet"] },
+  { name: "Pkl", id: "pkl", extensions: ["pkl"] },
+  { name: "KDL", id: "kdl", extensions: ["kdl"] },
+  { name: "Raku", id: "raku", extensions: ["raku", "rakumod"] },
+  { name: "PostCSS", id: "postcss", extensions: ["pcss", "postcss"] },
+  { name: "RON", id: "ron", extensions: ["ron"] },
+  { name: "Emacs Lisp", id: "emacs-lisp", extensions: ["el"] },
+  { name: "Fennel", id: "fennel", extensions: ["fnl"] },
+  { name: "systemd", id: "systemd", extensions: ["service", "timer", "socket"] },
+  { name: "Desktop entry", id: "desktop", extensions: ["desktop"] },
+  { name: "Code owners", id: "codeowners", filename: /^CODEOWNERS$/ },
+  { name: "Git commit", id: "git-commit", filename: /^COMMIT_EDITMSG$/ },
+]
+
+const skipped = (stream: StringStream) => {
+  stream.skipToEnd()
+  return null
+}
+
+const unstructured = new LanguageSupport(StreamLanguage.define({ token: skipped }))
+
+const grammarOnly = ({ name, id, extensions, filename }: GrammarOnly) =>
+  LanguageDescription.of({
+    name,
+    alias: [id],
+    extensions: extensions ? [...extensions] : undefined,
+    filename,
+    support: unstructured,
+  })
+
 const unloaded = new Set<string>()
 
 const nestedLanguage = (info: string) => {
@@ -111,6 +191,7 @@ const tuned = (description: LanguageDescription) =>
 export const languages: readonly LanguageDescription[] = [
   ...dataLanguages.map(tuned),
   LanguageDescription.of({ name: "WIT", extensions: ["wit"], support: new LanguageSupport(witLanguage) }),
+  ...GRAMMAR_ONLY.map(grammarOnly),
 ]
 
 export const languageNamed = (name: string) => {
@@ -130,6 +211,8 @@ export const describePath = (path: string) => {
       .at(-1) ?? ""
   return LanguageDescription.matchFilename(languages, file)
 }
+
+const GRAMMARS = { ...SHIKI, ...VENDORED }
 
 const GRAMMAR_FOR_NAME: Readonly<Record<string, string>> = {
   html: "angular-html",

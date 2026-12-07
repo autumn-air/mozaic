@@ -83,27 +83,29 @@ const BY_HUE: Readonly<Record<string, Split>> = {
               ? "escape"
               : "type",
   blue: (last, selector) =>
-    /^entity\.name\.tag/.test(last)
-      ? "tag"
-      : LINK(last)
-        ? "link"
-        : /macro/.test(selector)
-          ? "macro"
-          : /lifetime/.test(last)
-            ? "builtin"
-            : /^(support\.type\.property-name|punctuation\.support\.type\.property-name|entity\.name\.tag\.yaml|keyword\.other\.definition\.ini|variable\.other\.env|entity\.other\.attribute-name|tomlArrayKey|tomlTableKey)/.test(
-                  last,
-                ) || /meta\.property-list variable/.test(selector)
-              ? "property"
-              : /^(meta\.diff|punctuation\.definition\.(from|to)-file)/.test(last)
-                ? "meta"
-                : /^support\.function\.builtin/.test(last)
-                  ? "builtin"
-                  : /(look-ahead|no-capture)/.test(last)
-                    ? "escape"
-                    : /^constant\.other\.haskell|^meta\.declaration\.data/.test(last)
-                      ? "type"
-                      : "function",
+    /^entity\.name\.tag\.yaml/.test(last)
+      ? "property"
+      : /^entity\.name\.tag/.test(last)
+        ? "tag"
+        : LINK(last)
+          ? "link"
+          : /macro/.test(selector)
+            ? "macro"
+            : /lifetime/.test(last)
+              ? "builtin"
+              : /^(support\.type\.property-name|punctuation\.support\.type\.property-name|entity\.name\.tag\.yaml|keyword\.other\.definition\.ini|variable\.other\.env|entity\.other\.attribute-name|tomlArrayKey|tomlTableKey)/.test(
+                    last,
+                  ) || /meta\.property-list variable/.test(selector)
+                ? "property"
+                : /^(meta\.diff|punctuation\.definition\.(from|to)-file)/.test(last)
+                  ? "meta"
+                  : /^support\.function\.builtin/.test(last)
+                    ? "builtin"
+                    : /(look-ahead|no-capture)/.test(last)
+                      ? "escape"
+                      : /^constant\.other\.haskell|^meta\.declaration\.data/.test(last)
+                        ? "type"
+                        : "function",
   red: (last, selector) =>
     /constant\.character\.entity|constant\.charactger\.entity/.test(selector)
       ? "escape"

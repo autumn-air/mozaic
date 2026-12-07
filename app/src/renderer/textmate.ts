@@ -1,8 +1,9 @@
 import { createHighlighterCore, type GrammarState, type HighlighterCore, type ThemedToken } from "shiki/core"
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
-import { GRAMMARS } from "./syntaxGrammars.ts"
+import { GRAMMARS as SHIKI } from "./syntaxGrammars.ts"
 import { ROLE_THEME, type Role, roleOfColor, roleTheme } from "./syntaxRoles.ts"
 import { SCOPES } from "./syntaxScopes.ts"
+import { VENDORED } from "./vendoredGrammars.ts"
 
 export type Run = { readonly text: string; readonly role: Role | null }
 
@@ -25,6 +26,8 @@ const started = () => {
   })
   return starting
 }
+
+const GRAMMARS = { ...SHIKI, ...VENDORED }
 
 export const grammarIds = Object.keys(GRAMMARS)
 

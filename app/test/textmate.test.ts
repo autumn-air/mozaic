@@ -2,12 +2,14 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { beforeAll, describe, expect, it } from "vitest"
 import { coloredLines } from "../src/renderer/highlighting.ts"
-import { grammarFor, preload } from "../src/renderer/languages.ts"
+import { describePath, GRAMMAR_ONLY, grammarFor, preload } from "../src/renderer/languages.ts"
 import { GRAMMARS } from "../src/renderer/syntaxGrammars.ts"
 import { ROLES, roleOfColor, roleTheme, sentinel } from "../src/renderer/syntaxRoles.ts"
 import { SCOPES } from "../src/renderer/syntaxScopes.ts"
 
-beforeAll(() => preload(["rust", "typescript", "csharp", "html", "json", "sh", "markdown", "diff", "python", "go"]))
+beforeAll(() =>
+  preload(["rust", "typescript", "csharp", "html", "json", "sh", "markdown", "diff", "python", "go", "toml", "yaml"]),
+)
 
 const roleOf = (selector: string) => SCOPES.find(([scope]) => scope === selector)?.[1]
 
@@ -47,10 +49,25 @@ describe("the scope-to-role map", () => {
 })
 
 describe("which grammars ship", () => {
-  it("leaves out WIT, TOML, and YAML, which keep today's colors", () => {
+  it("leaves out WIT, which keeps Mozaic's own colors, and the unlicensed TOML and YAML, which are vendored", () => {
     expect(GRAMMARS.wit).toBeUndefined()
     expect(GRAMMARS.toml).toBeUndefined()
     expect(GRAMMARS.yaml).toBeUndefined()
+    expect(grammarFor("wit")).toBeNull()
+    expect(grammarFor("toml")).toBe("toml")
+    expect(grammarFor("YAML")).toBe("yaml")
+    expect(grammarFor("yml")).toBe("yaml")
+  })
+
+  it("has a grammar for every language CodeMirror doesn't know and a file name finds", () => {
+    for (const { name, id } of GRAMMAR_ONLY) expect(grammarFor(name)).toBe(id)
+    expect(describePath("Pages/Home.cshtml")?.name).toBe("Razor")
+    expect(describePath("src/App.svelte")?.name).toBe("Svelte")
+    expect(describePath("infra/main.bicep")?.name).toBe("Bicep")
+    expect(describePath("schema.graphql")?.name).toBe("GraphQL")
+    expect(describePath("Makefile")?.name).toBe("Makefile")
+    expect(describePath(".env.local")?.name).toBe("Dotenv")
+    expect(describePath("lefthook.yml")?.name).toBe("YAML")
   })
 
   it("sends HTML through Angular's grammar and names the others the way CodeMirror does", () => {
@@ -60,7 +77,6 @@ describe("which grammars ship", () => {
     expect(grammarFor("C#")).toBe("csharp")
     expect(grammarFor("ts")).toBe("typescript")
     expect(grammarFor("Dockerfile")).toBe("docker")
-    expect(grammarFor("toml")).toBeNull()
     expect(grammarFor("nonsense")).toBeNull()
   })
 })
@@ -140,7 +156,28 @@ describe("colored lines", () => {
     )
   })
 
+  it("colors TOML's tables, keys, and values from the vendored taplo grammar", () => {
+    const html = marked('[package]\nname = "x"\nversion = 1', "toml")
+    expect(html).toContain("[property|name]")
+    expect(html).toContain("[string|")
+    expect(html).toContain("[number|1]")
+  })
+
+  it("colors YAML's keys, strings, and constants from the vendored grammar", () => {
+    const html = marked("jobs:\n  - name: fast\n    on: true # why", "yaml")
+    expect(html).toContain("[property|jobs]")
+    expect(html).toContain("[string|fast]")
+    expect(html).toContain("[constant|true]")
+    expect(html).toContain("[comment|")
+  })
+
+  it("reads YAML block scalars with either order of indentation and chomp indicators", () => {
+    for (const indicator of ["|2-", "|-2", ">+1"])
+      expect(marked(`a: ${indicator}\n    text\nb: 1`, "yaml")).toContain("[property|b]")
+  })
+
   it("falls back to today's colors where no grammar ships", () => {
-    expect(coloredLines('[package]\nname = "x"', "toml")).toBeNull()
+    expect(coloredLines("record turn { seq: u64 }", "wit")?.join("")).toContain('<span class="tok-type">u64</span>')
+    expect(coloredLines("x", "nonsense")).toBeNull()
   })
 })

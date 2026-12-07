@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "vscode-colors-more",
+    id: "vscode-colors-more",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "TOML, YAML, and more languages get VS Code's colors",
+    how: "Open a .toml, .yaml, .cshtml, .svelte, .bicep, or Makefile, or ask Claude for a toml or yaml block: they color with VS Code's grammars in your theme's colors, as do about forty languages CodeMirror doesn't know.",
+    settings: "code colors",
+  },
+  {
     key: "vscode-colors-editor",
     id: "vscode-colors-editor",
     date: "2026-12-07",
