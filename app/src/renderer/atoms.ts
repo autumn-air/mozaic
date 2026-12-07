@@ -438,6 +438,10 @@ export const editorTextAtom = Atom.family((_panel: string) =>
 
 export const lineAtom = Atom.family((_panel: string) => Atom.make<number | null>(null).pipe(Atom.keepAlive))
 
+export type Excerpting = { readonly path: string; readonly line: number; readonly whole: boolean }
+
+export const excerptAtom = Atom.family((_panel: string) => Atom.make<Excerpting | null>(null).pipe(Atom.keepAlive))
+
 const answer = <A>(result: AsyncResult.AsyncResult<Answered<A>, unknown>) => {
   const answered = Option.getOrUndefined(AsyncResult.value(result))
   return answered && "value" in answered ? answered.value : undefined

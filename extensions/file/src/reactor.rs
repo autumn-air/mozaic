@@ -137,7 +137,11 @@ fn shown(path: String, beside: Option<String>, line: Option<u32>) -> Result<(), 
         beside,
         line,
     };
-    mozaic_reactor::show_panel(None, &json!({ "path": path }), showing)
+    let args = match line {
+        Some(_) => json!({ "path": path, "preview": true }),
+        None => json!({ "path": path }),
+    };
+    mozaic_reactor::show_panel(None, &args, showing)
 }
 
 fn opens_as() -> View {

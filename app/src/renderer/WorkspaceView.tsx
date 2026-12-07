@@ -12,6 +12,7 @@ import {
   composerAtom,
   dockHoverAtom,
   dockingAtom,
+  excerptAtom,
   firstLaunchAtom,
   focusedPanelAtom,
   groupColorsAtom,
@@ -132,7 +133,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     const offered = offeredPanels.get(TERMINAL)
     if (!offered) return setProblem(`No installed extension draws ${TERMINAL} panels`)
     newOfferedPanel(laying, id, offered, openPayload(offered, null, hereFor(offered, where)), nextPlace())
-      .then((panel) => show(panel, null))
+      .then((panel) => show(panel))
       .catch(failed)
   }
 
@@ -143,8 +144,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (command === "new-panel") chooseNewPanel()
   })
 
-  const show = (panel: string, line: number | null) => {
-    if (line !== null) registry.set(lineAtom(panel), line)
+  const show = (panel: string) => {
     if (tabs.active === null && view === "canvas") setFocusing({ panel })
     else change(opened(tabs, panel))
   }
@@ -157,7 +157,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
       const box = body.current?.getBoundingClientRect()
       return { w: box?.width ?? 0, h: box?.height ?? 0 }
     },
-    onMade: (panel) => show(panel, null),
+    onMade: (panel) => show(panel),
     onProblem: setProblem,
   })
 
@@ -196,18 +196,27 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     previewing,
   }
 
+  const pointAt = (panel: string, { key, line }: WantedPanel, wasThere: boolean) => {
+    if (line === null) return
+    registry.set(lineAtom(panel), line)
+    if (key === null) return
+    const excerpt = registry.get(excerptAtom(panel))
+    if (!wasThere || previewing.has(panel) || excerpt?.path === key)
+      registry.set(excerptAtom(panel), { path: key, line, whole: false })
+  }
+
   const placedBehind = async (behind: Workspace, offered: OfferedPanel, wanted: WantedPanel) => {
     const laid = await arrangementOf(registry, behind.workspace)
     const panel = await placeBehind(placing, behind, laid, offered, wanted)
-    if (wanted.line !== null) registry.set(lineAtom(panel), wanted.line)
-  }
-
-  const noted = (panel: string, line: number | null) => {
-    if (line !== null) registry.set(lineAtom(panel), line)
+    pointAt(
+      panel,
+      wanted,
+      behind.panels.some((held) => held.panel === panel),
+    )
   }
 
   const showWanted = async (wanted: WantedPanel): Promise<string | undefined> => {
-    const { kind, args, beside, line } = wanted
+    const { kind, args, beside } = wanted
     const offered = offeredPanels.get(kind)
     if (!offered) return void setProblem(`No installed extension draws ${kind} panels`)
     if (offered.panel.sheet === true) return void openPanelSheet(connection, registry, offered, args, beside)
@@ -215,8 +224,12 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     try {
       if (behind) return void (await placedBehind(behind, offered, wanted))
       const panel = await placeWanted(placing, { workspace, placed: arrangement?.panels ?? [], tabs }, offered, wanted)
-      if (wanted.claude && beside != null) noted(panel, line)
-      else show(panel, line)
+      pointAt(
+        panel,
+        wanted,
+        workspace.panels.some((held) => held.panel === panel),
+      )
+      if (!(wanted.claude && beside != null)) show(panel)
       return panel
     } catch (error) {
       failed(error)
@@ -228,8 +241,9 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const openBeside = (
     path: string,
     beside: string | null,
-    { line = null, second = false, preview = false }: Opening = {},
+    { line = null, second = false, preview: asked = false }: Opening = {},
   ) => {
+    const preview = asked || (line !== null && !second)
     if (!opener) return setProblem("No installed extension opens files")
     const settling = previewOpening.current
     if (settling?.path === path && !preview) {
@@ -257,11 +271,11 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     registry.set(appPanelAtom, null)
     const panel = appPanel(app)
     if (panels.includes(panel)) {
-      show(panel, null)
+      show(panel)
       return
     }
     includeAt(laying, id, panel, APP, nextPlace())
-      .then(() => show(panel, null))
+      .then(() => show(panel))
       .catch(failed)
   })
 
@@ -294,7 +308,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const onUndocked = useEffectEvent(({ panel, kind }: { panel: string; kind: string }) => {
     registry.set(undockedAtom, null)
     includeAt(laying, id, panel, kind, nextPlace())
-      .then(() => show(panel, null))
+      .then(() => show(panel))
       .catch(failed)
   })
 
@@ -332,7 +346,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     registry.set(revealAtom, null)
     if (!panels.includes(panel)) return
     if (tab) change(opened(tabs, panel))
-    else show(panel, null)
+    else show(panel)
   })
 
   useEffect(() => {

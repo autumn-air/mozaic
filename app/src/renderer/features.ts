@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "code-excerpts",
+    id: "code-excerpts",
+    date: "2026-12-07",
+    area: MOZAIC,
+    title: "Code Claude points at opens as an excerpt",
+    how: "Click a path:line in Claude's message and its file opens folded to the function the line is in. Click a bar to show 20 more lines, ⌥-click for all, or press Whole file.",
+  },
+  {
     key: "sidebar-tidy",
     id: "sidebar-tidy",
     date: "2026-12-05",

@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
 import { Effect, Schema } from "effect"
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
@@ -8,6 +8,7 @@ import {
   draftAtom,
   draftBaseAtom,
   editorTextAtom,
+  excerptAtom,
   lineAtom,
   marksAtom,
   type OfferedViewer,
@@ -20,6 +21,7 @@ import {
 import type { Connection } from "./connection.ts"
 import { useDescribes } from "./described.ts"
 import { type Editor, type EditorTuning, editor as makeEditor } from "./editor.ts"
+import type { Aim } from "./excerpt.ts"
 import { useFinding } from "./FindBar.tsx"
 import { fileName, folderOf, linkedPath } from "./files.ts"
 import { type Findable, textFinder } from "./find.ts"
@@ -72,12 +74,24 @@ const useSwitch = ({ connection, stream, pkg, editor }: Props) => {
   }
 }
 
+const useExcerpt = (stream: string, path: string) => {
+  const [excerpt, setExcerpt] = useAtom(excerptAtom(stream))
+  const here = excerpt?.path === path ? excerpt : null
+  return { excerpt: here, setWhole: (whole: boolean) => here && setExcerpt({ ...here, whole }) }
+}
+
 export function EditorSwitch(props: Props) {
   const { connection, stream, editor } = props
   const { offered, view } = useView(stream, editor)
   const pick = useSwitch(props)
+  const { excerpt, setWhole } = useExcerpt(stream, editor.path)
   return (
     <>
+      {excerpt && view === "edit" && (
+        <button type="button" className="ask-button excerpt-whole" onClick={() => setWhole(!excerpt.whole)}>
+          {excerpt.whole ? "Excerpt" : "Whole file"}
+        </button>
+      )}
       <WholeFile connection={connection} panel={stream} path={editor.path} />
       {editor.setView !== null && offered && (
         <fieldset className="view-switch" aria-label="View">
@@ -100,6 +114,7 @@ export function EditorBlock(props: Props) {
   const { offered, view } = useView(stream, editor)
   const pick = useSwitch(props)
   const line = useAtomValue(lineAtom(stream))
+  const { excerpt } = useExcerpt(stream, editor.path)
   const tuning = useTuning(pkg, editor)
   const loaded = useAtomValue(editorTextAtom(stream))
   const setLoaded = useAtomSet(editorTextAtom(stream))
@@ -263,6 +278,7 @@ export function EditorBlock(props: Props) {
             text={text}
             focused={focused}
             tuning={tuning}
+            aim={excerpt && { line: excerpt.line, whole: excerpt.whole }}
             onEdit={edited}
             onSave={() => save(false)}
             onFindable={finding.register}
@@ -467,11 +483,24 @@ type EditingProps = {
   text: string
   focused: boolean
   tuning: EditorTuning
+  aim: Aim | null
   onEdit: (text: string) => void
   onSave: () => void
 } & Picking
 
-function Editing({ stream, path, text, focused, tuning, onEdit, onSave, onFindable, onPicked, onMenu }: EditingProps) {
+function Editing({
+  stream,
+  path,
+  text,
+  focused,
+  tuning,
+  aim,
+  onEdit,
+  onSave,
+  onFindable,
+  onPicked,
+  onMenu,
+}: EditingProps) {
   const holder = useRef<HTMLDivElement>(null)
   const open = useRef<Editor>(undefined)
   const marks = useAtomValue(marksAtom(path))
@@ -487,6 +516,7 @@ function Editing({ stream, path, text, focused, tuning, onEdit, onSave, onFindab
   })
   const starting = useEffectEvent(() => text)
   const startingTuning = useEffectEvent(() => tuning)
+  const startingAim = useEffectEvent(() => aim)
   const line = useAtomValue(lineAtom(stream))
   const setLine = useAtomSet(lineAtom(stream))
 
@@ -495,6 +525,7 @@ function Editing({ stream, path, text, focused, tuning, onEdit, onSave, onFindab
     if (!parent) return
     const made = makeEditor(parent, starting(), path, { changed: edit, save }, startingTuning())
     open.current = made
+    made.aim(startingAim())
     findable(made.findable)
     parent.addEventListener("mouseup", picked)
     parent.addEventListener("keyup", picked)
@@ -524,6 +555,12 @@ function Editing({ stream, path, text, focused, tuning, onEdit, onSave, onFindab
     () => open.current?.tune({ wrapLines, lineNumbers, closeBrackets }),
     [wrapLines, lineNumbers, closeBrackets],
   )
+
+  const aimLine = aim?.line
+  const aimWhole = aim?.whole
+  useEffect(() => {
+    open.current?.aim(aimLine === undefined ? null : { line: aimLine, whole: aimWhole === true })
+  }, [aimLine, aimWhole])
 
   useEffect(() => {
     if (line === null || !open.current) return

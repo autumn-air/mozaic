@@ -2717,6 +2717,13 @@ button.segment[aria-expanded="true"] {
   color: var(--accent);
 }
 
+.ask-button.excerpt-whole {
+  width: auto;
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .context-chip {
   display: inline-flex;
   align-items: center;

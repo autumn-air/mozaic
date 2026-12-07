@@ -14,6 +14,7 @@ import {
   lineNumbers,
 } from "@codemirror/view"
 import type { Mark } from "../generated/mozaic_ui.ts"
+import { type Aim, aimed, type Excerpt, excerptExtensions, excerpted } from "./excerpt.ts"
 import { type Findable, type Match, matchesIn } from "./find.ts"
 import { mozaicHighlighter } from "./highlighting.ts"
 import { describePath } from "./languages.ts"
@@ -57,6 +58,27 @@ const theme = EditorView.theme(
     ".cm-mark.cm-mark-idle": { textDecorationColor: "var(--faint)" },
     ".cm-mark-line.cm-mark-bad": { backgroundColor: "color-mix(in srgb, var(--bad) 10%, transparent)" },
     ".cm-mark-line.cm-mark-warn": { backgroundColor: "color-mix(in srgb, var(--warn) 10%, transparent)" },
+    ".cm-line.cm-excerpt-line, .cm-gutterElement.cm-excerpt-line": {
+      backgroundColor: "color-mix(in srgb, var(--accent) 16%, transparent)",
+    },
+    ".cm-excerpt-bar": {
+      display: "flex",
+      alignItems: "center",
+      gap: "8px",
+      width: "100%",
+      padding: "4px 12px",
+      border: "none",
+      borderRadius: "0",
+      font: "inherit",
+      fontSize: "12px",
+      textAlign: "left",
+      color: "var(--muted)",
+      cursor: "pointer",
+      backgroundColor: "color-mix(in srgb, var(--surface) 70%, var(--term-bg))",
+    },
+    ".cm-excerpt-bar:hover, .cm-excerpt-bar:focus-visible": { color: "var(--fg)" },
+    ".cm-excerpt-hint": { marginLeft: "auto", visibility: "hidden" },
+    ".cm-excerpt-bar:hover .cm-excerpt-hint, .cm-excerpt-bar:focus-visible .cm-excerpt-hint": { visibility: "visible" },
     ".cm-panels": { backgroundColor: "var(--surface)", color: "var(--fg)" },
   },
   { dark: true },
@@ -111,6 +133,7 @@ export type Editor = {
   readonly focus: () => void
   readonly picked: (panel: string, path: string) => Picked | null
   readonly goTo: (line: number) => void
+  readonly aim: (aim: Aim | null) => void
   readonly text: () => string
   readonly replace: (text: string) => void
   readonly tune: (tuning: EditorTuning) => void
@@ -140,6 +163,7 @@ export const editor = (
         bracketMatching(),
         highlightActiveLine(),
         highlightSelectionMatches(),
+        excerptExtensions,
         found.field,
         marked.field,
         syntaxHighlighting(mozaicHighlighter),
@@ -165,9 +189,15 @@ export const editor = (
       ],
     }),
   })
+  let aim: Aim | null = null
+  let first: Excerpt | null = null
   describePath(path)
     ?.load()
-    .then((support) => view.dispatch({ effects: language.reconfigure(support) }))
+    .then((support) => {
+      const untouched = aim !== null && view.state.field(excerpted) === first
+      view.dispatch({ effects: [language.reconfigure(support), ...(untouched ? [aimed.of(aim)] : [])] })
+      first = view.state.field(excerpted)
+    })
   let matches: readonly Match[] = []
   const paint = (at: number | null) =>
     view.dispatch({
@@ -206,6 +236,11 @@ export const editor = (
     goTo: (line) => {
       const at = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines)).from
       view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })
+    },
+    aim: (next) => {
+      aim = next
+      view.dispatch({ effects: aimed.of(next) })
+      first = view.state.field(excerpted)
     },
     picked: (panel, path) => {
       const range = view.state.selection.main
