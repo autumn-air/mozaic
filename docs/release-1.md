@@ -568,6 +568,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-08, slice 8: **Keeping a ⌘P answer doesn't offer to group it** (D487). Keep in workspace no longer offers to group the kept answer. Tests: a panel dismissed on its own is left out of the offers (workspace unit test).
 - ✅ 2026-12-08, slice 8: **A usage-limit test no longer races the clock** (D489). The usage-limit reset test no longer fails when the whole agent suite runs. Tests: the full agent suite passes with it.
 - ✅ 2026-12-08, slice 8: **A commit's checks skip the build queue** (D490). A commit's clippy runs at once instead of waiting behind builds. Tests: a commit's check ran beside a build holding the slot.
+- ✅ 2026-12-08, slice 8: **The rebuilt-agent test sets its fuel inside agent's own budget** (D495). It failed every push since D442. Tests: the test itself passes again.
 
 ## Done when
 
