@@ -100,6 +100,16 @@ Every extension it makes is a new tool your agent can use next time.
 - A built-in you changed: when Mozaic's version moves on, your copy's page in Extensions says so and offers to have your agent merge the new version into your copy.
 - Mozaic itself: `git pull`, then run the build steps below again from step 2.
 
+### Find files and arrange panels
+
+Your agent opens and arranges things for you, and you can do it yourself from the keyboard and mouse.
+
+- **Open a file.** Press ⌘O (File → Open File…), type a few letters of its name, and press Return. It lists the files in your workspace's folders, leaving out what git ignores, and opens your pick beside the panel you're in.
+- **Snap a panel.** ⌃⌘← and ⌃⌘→ fit the panel you're in to the left or right half of what's in view, and ⌃⌘↑ and ⌃⌘↓ to the top or bottom half.
+- **Resize a panel.** Drag any edge or corner. The opposite side stays where it was.
+
+The menu bar lists every shortcut.
+
 ## Getting started
 
 Mozaic is in early development. It runs on macOS with Apple silicon, is built from source, and uses Claude Code as its agent.
