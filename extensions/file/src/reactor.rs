@@ -10,19 +10,22 @@ use mozaic_wit_json::{Answer, Event, U64};
 use serde_json::json;
 
 use crate::browse::branch;
+use crate::finding;
 use crate::listings::{self, Listings, Stamp};
 use crate::mozaic_file::{
     Append, AppendNote, AppendNoteReply, AppendReply, CloseFile, CloseFileReply, ContentRef, File,
-    FileChanged, FileKept, FileOpened, FilePreviewed, FileSaved, FoldersChanged, Image, ImageReply,
-    Keep, KeepReply, ListFolder, ListFolderReply, Load, LoadReply, Loaded, NotesPath,
-    NotesPathReply, Open, OpenAt, OpenAtReply, OpenFile, OpenFileReply, OpenPath, OpenPathReply,
-    OpenReply, OpenedFile, OpensAs, PACKAGE, Previewing, Reactor, Save, SaveReply, SetView,
-    SetViewReply, Settings, Show, ShowReply, Table, TableReply, View, ViewChanged,
+    FileChanged, FileKept, FileOpened, FilePreviewed, FileSaved, FindFiles, FindFilesReply,
+    FoldersChanged, Image, ImageReply, Keep, KeepReply, ListFolder, ListFolderReply, Load,
+    LoadReply, Loaded, NotesPath, NotesPathReply, Open, OpenAt, OpenAtReply, OpenFile,
+    OpenFileReply, OpenPath, OpenPathReply, OpenReply, OpenedFile, OpensAs, PACKAGE, Previewing,
+    Reactor, Save, SaveReply, SetView, SetViewReply, Settings, Show, ShowReply, Table, TableReply,
+    View, ViewChanged,
 };
 use crate::{TEXT, is_image};
 
 const LISTED_AT_MOST: usize = 5_000;
 const LOOKING_WITHIN: Duration = Duration::from_secs(10);
+const FINDING_WITHIN: Duration = Duration::from_secs(20);
 const LINKS: &str = r#"for each; do if [ -d "$each" ]; then kind=folder; else kind=file; fi; printf '%s\t%s\n' "$kind" "$(readlink "$each")"; done"#;
 const IMAGE: &str = "image";
 const LARGEST_IMAGE: u64 = 20 << 20;
@@ -369,6 +372,25 @@ async fn read_links(folder: &str, entries: &mut [Listed]) {
     links_read(entries, folder, &names, &output.text());
 }
 
+async fn files_under(
+    folder: &str,
+    left_out: &[String],
+    show_hidden: bool,
+) -> Result<ContentRef, String> {
+    let tracked = Process::run(&Command::new("git", &finding::GIT_ARGS, folder)).await;
+    let output = if tracked.succeeded() {
+        tracked
+    } else {
+        let args = finding::find_args(left_out, show_hidden);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        Process::run(&Command::new("find", &args, folder)).await
+    };
+    if !output.succeeded() {
+        return Err(format!("couldn't list the files in {folder}"));
+    }
+    keep(finding::found(&output.lines, left_out, show_hidden).as_bytes())
+}
+
 fn listed(path: &str) -> Result<Vec<Listed>, String> {
     std::fs::read_dir(path)
         .map_err(|error| format!("couldn't read {path}: {error}"))?
@@ -591,6 +613,31 @@ impl Reactor for Files {
             }
         });
         Ok(Answer::Later(LOOKING_WITHIN))
+    }
+
+    fn find_files(&mut self, event: Event<FindFiles>) -> Result<Answer<FindFilesReply>, String> {
+        let Event { id, payload, .. } = event;
+        let FindFiles { folder } = payload;
+        if !Path::new(&folder).is_dir() {
+            return Ok(Answer::Now(FindFilesReply::Err {
+                value: format!("{folder} isn't a folder"),
+            }));
+        }
+        let Settings {
+            left_out,
+            show_hidden,
+            ..
+        } = mozaic_reactor::settings_or(Settings::defaults);
+        mozaic_reactor::spawn(async move {
+            let reply = match files_under(&folder, &left_out, show_hidden).await {
+                Ok(value) => FindFilesReply::Ok { value },
+                Err(value) => FindFilesReply::Err { value },
+            };
+            if let Err(reason) = mozaic_reactor::reply::<FindFiles>(&id, &reply) {
+                eprintln!("couldn't list the files in {folder}: {reason}");
+            }
+        });
+        Ok(Answer::Later(FINDING_WITHIN))
     }
 
     fn close_file(&mut self, event: Event<CloseFile>) -> Result<Answer<CloseFileReply>, String> {

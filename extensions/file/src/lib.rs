@@ -18,6 +18,8 @@ fn is_image(path: &str) -> bool {
         .is_some_and(|extension| IMAGES.contains(&extension.to_ascii_lowercase().as_str()))
 }
 
+#[cfg(feature = "reactor")]
+mod finding;
 #[cfg(feature = "folds")]
 mod folds;
 #[cfg(feature = "reactor")]

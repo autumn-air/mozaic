@@ -6187,3 +6187,9 @@ button.graph-node:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.palette-mark {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}

@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "palette-files",
+    id: "palette-files",
+    date: "2026-12-08",
+    area: MOZAIC,
+    title: "⌘P opens files by name",
+    how: "Press ⌘P and type / and part of a file's name, such as /authts. Files from this workspace's folders show with the ones you opened lately first; Return opens one in the free space nearest the middle of your view, or brings it forward if it is open.",
+  },
+  {
     key: "skill-groups",
     id: "skill-groups",
     date: "2026-12-07",

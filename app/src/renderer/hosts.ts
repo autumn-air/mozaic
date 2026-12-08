@@ -66,3 +66,5 @@ export const FILES_PANEL = "mozaic:file/explorer"
 
 export const SEE_THREAD = "mozaic:threads/see-thread"
 export const START_THREAD = "mozaic:threads/start-thread"
+
+export const FIND_FILES = "mozaic:file/find-files"

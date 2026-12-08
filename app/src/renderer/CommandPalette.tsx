@@ -31,6 +31,8 @@ import {
   commandKey,
   commandPayload,
   type Entry,
+  fileQuery,
+  filesWithAsking,
   grouped,
   matching,
   offeredCommands,
@@ -42,6 +44,7 @@ import { useHeld } from "./held.ts"
 import { frontOf } from "./here.ts"
 import { home } from "./home.ts"
 import { CANVAS, WORKSPACE } from "./kinds.ts"
+import { Marked } from "./Marked.tsx"
 import { tilde } from "./output.ts"
 import { useShowPanel } from "./PanelChip.tsx"
 import { applyPreset } from "./Presets.tsx"
@@ -56,6 +59,7 @@ import { useCatalog } from "./Sidebar.tsx"
 import { ASK_AND_RUN } from "./scratch.ts"
 import { tabTitle } from "./settingsPage.ts"
 import { openSheet } from "./sheets.ts"
+import { useFileEntries } from "./useFileEntries.ts"
 import { useHere } from "./useHere.ts"
 import { useRevealInFiles } from "./useRevealInFiles.ts"
 
@@ -339,7 +343,14 @@ export function CommandPalette({ connection, onShowApp, folder, start }: Palette
           openSheet(connection, registry, ASK_AND_RUN, sheet, keeping, current ?? undefined),
         )
       : []
-  const groups = step?.kind === "ask" ? [] : grouped([...matching(listing, query), ...asking])
+  const wanted = step === null ? fileQuery(query) : null
+  const files = useFileEntries(connection, current, wanted)
+  const groups =
+    step?.kind === "ask"
+      ? []
+      : grouped(
+          wanted === null ? [...matching(listing, query), ...asking] : filesWithAsking(files.entries, asking, said),
+        )
   const shown = groups.flatMap(({ entries }) => entries)
   const field = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -403,7 +414,8 @@ export function CommandPalette({ connection, onShowApp, folder, start }: Palette
     if (event.key.startsWith("Arrow") || event.key === "Enter" || event.key === "Escape") event.preventDefault()
   }
 
-  const prompt = step?.kind === "ask" ? step.placeholder : "Type a command, or a question for your agent"
+  const prompt =
+    step?.kind === "ask" ? step.placeholder : "Type a command, / and a file name, or a question for your agent"
   return createPortal(
     <div className="scrim" onPointerDown={(event) => event.target === event.currentTarget && setState(null)}>
       <div className="command-palette" role="dialog" aria-label="Command palette">
@@ -442,9 +454,11 @@ export function CommandPalette({ connection, onShowApp, folder, start }: Palette
                       onMouseEnter={() => setAt(index)}
                       onClick={(event) => run(entry, event.shiftKey)}
                     >
-                      <span className="grow">{entry.label}</span>
+                      <span className="grow">
+                        <Marked text={entry.label} marks={entry.marks?.label} />
+                      </span>
                       <span className="hint palette-detail" title={entry.detail}>
-                        {entry.detail}
+                        <Marked text={entry.detail} marks={entry.marks?.detail} />
                       </span>
                     </button>
                   )
@@ -453,7 +467,9 @@ export function CommandPalette({ connection, onShowApp, folder, start }: Palette
             ))}
             {shown.length === 0 && (
               <p className="hint">
-                Nothing matches. Try fewer letters, or a word for what it does, like terminal or theme.
+                {wanted === null
+                  ? "Nothing matches. Try fewer letters, or a word for what it does, like terminal or theme."
+                  : files.note}
               </p>
             )}
           </div>

@@ -500,6 +500,7 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D475 | The / menu's arrows fold only at the end | ← and → fold a skills group only with the caret at the end and no search typed, and move the caret otherwise. Window only. |
 | D479 | A test window waits for a slow daemon | A test window waits up to two minutes for its daemon to answer, so it opens on the efficiency cores; a window you use still waits ten seconds. Window only. |
 | D480 | Claude puts the file's name first when it names a file panel | Agent's naming sentence asks Claude to start a file panel's name with the file's name, as in `auth.ts · Token refresh`; your own names are kept as typed. Agent only. |
+| D481 | ⌘P opens files by name after a slash | `/auth.ts` in ⌘P lists the workspace's files, fuzzy, recent first, and opens one as a kept panel near the middle of your view; one Run row stays last. Window and file. |
 | D482 | A thread's count stays on its words as you move around | Counts and a page's thread list sit in a layer inside their panel, in its own pixels, so they stay on their words through pan, zoom, drag, and resize; the open box follows its count. Window only. |
 | D485 | A picture opens as a picture | A file panel for a PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, or ICO draws the picture through the `image` block instead of the editor. File only. |
 | D486 | A web page under another panel no longer blinks | A page covered by another panel stays hidden on every frame instead of blinking, and one being moved is checked each frame. Window only. |
