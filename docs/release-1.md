@@ -571,6 +571,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-08, slice 8: **A test window skips the build queue** (D491). A test window opens beside a build instead of holding the queue for the whole flow. Tests: a window opened by hand while another command held the slot.
 - ✅ 2026-12-08, slice 8: **Build slots are a setting** (D492). Heavy commands can run two at a time, each on its own lock, once the count is set; today's one slot is the default. Tests: the slot choice with temporary locks (one slot waits, two run together, the count from the environment and the file), and the deploy step runs through `scripts/heavy` (vitest).
 - ✅ 2026-12-08, slice 8: **A hook refuses waiting loops** (D493). A helper that loops on sleep is told to run the command in the background. Tests: the loop forms refused, and plain commands, a lone sleep, and sleep in a quoted string or heredoc allowed (vitest).
+- ✅ 2026-12-08, slice 8: **The push suite's tests take a build slot** (D494). The push's tests wait for a build slot instead of running beside a build. Tests: by hand, with another command holding the slot, test-rust's nextest runs waited for it.
 - ✅ 2026-12-08, slice 8: **The rebuilt-agent test sets its fuel inside agent's own budget** (D495). It failed every push since D442. Tests: the test itself passes again.
 
 ## Done when
