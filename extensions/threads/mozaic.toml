@@ -49,3 +49,9 @@ id = "threads-everywhere"
 date = "2026-12-07"
 title = "Threads on web pages, command output, and Claude's answers"
 how = "Select words on a web page, in a command's output, or in one of Claude's answers, right-click, and choose Agent ▸ Start a thread…: a page's words are tinted inside it and its threads are listed on the panel, and a block's thread shows a count at its words."
+
+[[feature]]
+id = "threads-key"
+date = "2026-12-08"
+title = "⌥⌘M starts a thread, and a file's thread opens between the lines"
+how = "Select words and press ⌥⌘M, from the Agent menu, to start a thread. In a file, click a thread's mark in the gutter and the conversation opens as a block under its line; click the mark again, press Escape, or use × to close it."

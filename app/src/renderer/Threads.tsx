@@ -2,12 +2,14 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { type KeyboardEvent, type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { Thread } from "../generated/mozaic_threads.ts"
+import type { ThreadBlockSlot } from "./atoms.ts"
 import {
   editorTextAtom,
   openThreadsAtom,
   panelSubjectsAtom,
   resolvedShownAtom,
   sectionContentAtom,
+  threadBlocksAtom,
   threadsOfAtom,
 } from "./atoms.ts"
 import { useAway } from "./away.ts"
@@ -372,6 +374,12 @@ function ThreadCardBlocks({
   return <KitBlocks connection={connection} stream={stream} pkg={PKG} blocks={blocks} className="thread-card-body" />
 }
 
+const closedByEscape = (close: () => void) => (event: KeyboardEvent) => {
+  if (event.key !== "Escape") return
+  event.stopPropagation()
+  close()
+}
+
 const CHIP_WORDS: Record<Chip, string> = { answering: "answering…", answered: "answered" }
 
 function PanelThreadChip({ subject }: { subject: string }) {
@@ -390,33 +398,29 @@ export function ThreadChip({ panel }: { panel: string }) {
   return subject === undefined ? null : <PanelThreadChip subject={subject} />
 }
 
+const useSeen = (connection: Connection, subject: string, ids: readonly string[]) => {
+  const held = useAtomValue(threadsOfAtom(subject))
+  const unseen = held
+    .filter((thread) => thread.unread && ids.includes(thread.id))
+    .map(({ id }) => id)
+    .join()
+  useEffect(() => {
+    if (unseen === "") return
+    for (const thread of unseen.split(","))
+      requested({ connection, stream: subjectStream(subject) }, SEE_THREAD, JSON.stringify({ thread }))
+  }, [connection, subject, unseen])
+}
+
 function ThreadBox({ connection }: { connection: Connection }) {
   const open = useAtomValue(openThreadsAtom)
   const setOpen = useAtomSet(openThreadsAtom)
-  const held = useAtomValue(threadsOfAtom(open?.subject ?? ""))
-  const unseen =
-    open === null
-      ? ""
-      : held
-          .filter((thread) => thread.unread && open.threads.includes(thread.id))
-          .map(({ id }) => id)
-          .join()
-  useEffect(() => {
-    if (open === null || unseen === "") return
-    for (const thread of unseen.split(","))
-      requested({ connection, stream: subjectStream(open.subject) }, SEE_THREAD, JSON.stringify({ thread }))
-  }, [connection, open, unseen])
+  useSeen(connection, open?.subject ?? "", open?.threads ?? [])
   const box = useRef<HTMLDivElement>(null)
   const placed = useAnchored(box, open?.anchor ?? null)
-  const close = () => setOpen(null)
+  const close = () => setOpen((held) => (held?.inline === true ? held : null))
   useAway(box, close, ".floating-menu, .thread-count, .thread-lost-row, .gutter-thread")
   useTakesFocus(box)
-  if (open === null) return null
-  const escaped = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return
-    event.stopPropagation()
-    close()
-  }
+  if (open === null || open.inline === true) return null
   return createPortal(
     <div
       ref={box}
@@ -424,7 +428,7 @@ function ThreadBox({ connection }: { connection: Connection }) {
       role="dialog"
       aria-label="Thread"
       style={{ ...placed, width: BOX_WIDTH }}
-      onKeyDown={escaped}
+      onKeyDown={closedByEscape(close)}
     >
       {open.threads.map((thread) => (
         <ThreadCardBlocks key={thread} connection={connection} subject={open.subject} thread={thread} />
@@ -434,12 +438,60 @@ function ThreadBox({ connection }: { connection: Connection }) {
   )
 }
 
+function InlineThread({
+  connection,
+  panel,
+  subject,
+  slot,
+}: {
+  connection: Connection
+  panel: string
+  subject: string
+  slot: ThreadBlockSlot
+}) {
+  const setOpen = useAtomSet(openThreadsAtom)
+  const section = useRef<HTMLElement>(null)
+  useSeen(connection, subject, slot.threads)
+  useTakesFocus(section)
+  return createPortal(
+    <section
+      ref={section}
+      className="thread-inline"
+      aria-label="Thread"
+      onKeyDown={closedByEscape(() => setOpen((held) => (held?.panel === panel ? null : held)))}
+    >
+      <button
+        type="button"
+        className="thread-inline-close"
+        aria-label="Close thread"
+        onClick={() => setOpen((held) => (held?.panel === panel ? null : held))}
+      >
+        ×
+      </button>
+      {slot.threads.map((thread) => (
+        <ThreadCardBlocks key={thread} connection={connection} subject={subject} thread={thread} />
+      ))}
+    </section>,
+    slot.element,
+  )
+}
+
+function InlineThreads({ connection, panel, subject }: { connection: Connection; panel: string; subject: string }) {
+  const slots = useAtomValue(threadBlocksAtom(panel))
+  return slots.map((slot) => (
+    <InlineThread key={slot.threads.join()} connection={connection} panel={panel} subject={subject} slot={slot} />
+  ))
+}
+
 export function ThreadsHost({ connection }: { connection: Connection }) {
   const subjects = useAtomValue(panelSubjectsAtom)
   return (
     <>
       {[...subjects].map(([panel, subject]) => (
         <PanelThreads key={panel} panel={panel} subject={subject} />
+      ))}
+      {[...subjects].map(([panel, subject]) => (
+        <InlineThreads key={panel} connection={connection} panel={panel} subject={subject} />
       ))}
       <ThreadBox connection={connection} />
     </>

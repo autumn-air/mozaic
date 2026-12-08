@@ -20,6 +20,7 @@ import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
+import { useMenuCommands } from "./menu.ts"
 import { filled, takePicture } from "./panelPicture.ts"
 import { answered, failure, requested } from "./requests.ts"
 import { revealChoice } from "./revealInFiles.ts"
@@ -33,6 +34,7 @@ import {
   type Picked,
   previewOf,
   targetsOf,
+  threadStarter,
   wholeFile,
 } from "./selections.ts"
 import { grouped, type MenuChoice, selectedInPanel, type TargetText } from "./textMenu.ts"
@@ -155,12 +157,32 @@ export function WholeFile({ connection, panel, path }: { connection: Connection;
   ))
 }
 
+const START_THREAD_COMMAND = "start-thread"
+
+const liveSelection = (picked: Picked | null): Picked | null => {
+  const range = getSelection()?.rangeCount ? getSelection()?.getRangeAt(0) : null
+  const node = range?.commonAncestorContainer
+  const target = node instanceof Element ? node : node?.parentElement
+  const live = target ? selectedInPanel(target) : null
+  if (live !== null && range)
+    return { selection: live, at: { x: range.getBoundingClientRect().left, y: range.getBoundingClientRect().top } }
+  return picked
+}
+
 export function SelectionHost({ connection }: { connection: Connection }) {
   const picked = useAtomValue(pickedAtom)
   const setPicked = useAtomSet(pickedAtom)
   const box = useAtomValue(askBoxAtom)
   const { bar } = useAtomValue(selectingAtom)
   const offered = useAtomValue(selectionActionsAtom)
+  const run = useRun(connection)
+
+  useMenuCommands((command) => {
+    if (command !== START_THREAD_COMMAND) return
+    const chosen = liveSelection(picked)
+    const starter = chosen && threadStarter(offered, chosen.selection)
+    if (chosen && starter) run(starter, chosen.selection, chosen.at)
+  })
 
   const pick = useEffectEvent((event: MouseEvent) => {
     if (!(event.target instanceof Element) || event.target.closest(PICKS)) return

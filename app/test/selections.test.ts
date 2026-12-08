@@ -13,6 +13,7 @@ import {
   pageSelection,
   previewOf,
   shownActions,
+  threadStarter,
   trimmedText,
   wholeFile,
 } from "../src/renderer/selections.ts"
@@ -173,5 +174,24 @@ describe("actions you hid", () => {
       "Prompt…",
     ])
     expect(shownActions(offered, [])).toEqual(offered)
+  })
+})
+
+describe("the key that starts a thread", () => {
+  const thread = {
+    pkg: "mozaic:threads",
+    value: Schema.decodeUnknownSync(SelectionAction)({ label: "Start a thread…", request: "start-thread", bare: true }),
+  }
+  const offered = [action("Prompt…", { group: "Agent" }), thread]
+  const selected = { ...bareSelection("p"), text: "resolve_path" }
+
+  it("starts it on the words selected, with the threads extension's own action", () => {
+    expect(threadStarter(offered, selected)).toBe(thread)
+  })
+
+  it("starts nothing without words, or when threads isn't there to offer it", () => {
+    expect(threadStarter(offered, bareSelection("p"))).toBeUndefined()
+    expect(threadStarter(offered, { ...bareSelection("p"), text: "  \n" })).toBeUndefined()
+    expect(threadStarter([action("Start a thread…")], selected)).toBeUndefined()
   })
 })

@@ -29,6 +29,7 @@ import { discard, type Fits, isBox, pictureFolder, wholePixels, written } from "
 import { relay } from "./relay.ts"
 import { type Fingerprint, nextStep, readFingerprint, watchBuilds } from "./reload.ts"
 import {
+  AGENT,
   CLOSING,
   isShortcuts,
   keysFor,
@@ -242,6 +243,7 @@ const buildMenu = () =>
           ...items(SIDEBARS),
         ],
       },
+      { label: "Agent", submenu: items(AGENT) },
       {
         role: "windowMenu",
         submenu: [

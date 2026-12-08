@@ -1,5 +1,6 @@
 import type { Selection, SelectionAction } from "../generated/mozaic_ui.ts"
 import type { Anchor } from "./fitted.ts"
+import { START_THREAD } from "./hosts.ts"
 import type { Heading } from "./textMenu.ts"
 
 type Point = { readonly x: number; readonly y: number }
@@ -69,6 +70,11 @@ export const offeredFor = (offered: readonly OfferedAction[], selection: Selecti
   offered.filter(
     ({ value }) => (value.bare === true || pointsAt(selection)) && (value.captures !== true || selection.text === ""),
   )
+
+export const threadStarter = (offered: readonly OfferedAction[], selection: Selection) =>
+  selection.text.trim() === ""
+    ? undefined
+    : offeredFor(offered, selection).find(({ pkg, value }) => `${pkg}/${value.request}` === START_THREAD)
 
 export const labelled = (selection: Selection, title: string | null): Selection =>
   title === null || selection.title !== null || pointsAt(selection) ? selection : { ...selection, title }

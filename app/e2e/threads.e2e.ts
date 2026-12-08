@@ -55,8 +55,10 @@ test("Threads: a thread on a file line is marked in the gutter, answered in plac
       await expect(mark).toHaveText("💬1")
       await expect(editor.locator(".cm-thread")).toHaveText("resolve_path")
       await mark.click()
-      const thread = page.getByRole("dialog", { name: "Thread" })
+      const thread = editor.getByRole("region", { name: "Thread" })
       await expect(thread).toContainText("Why this order?")
+      await expect(editor.locator(".cm-thread-block")).toHaveCount(1)
+      await expect(page.getByRole("dialog", { name: "Thread" })).toHaveCount(0)
       await shot(page, "file-thread-open")
       await thread.getByRole("textbox").fill("Because the turn's files come first")
       await thread.getByRole("button", { name: "Reply" }).click()
@@ -68,8 +70,9 @@ test("Threads: a thread on a file line is marked in the gutter, answered in plac
       await page.getByRole("button", { name: /Show resolved/ }).click()
       await expect(mark).toHaveText("💬2")
       await mark.click()
-      await page.getByRole("dialog", { name: "Thread" }).getByRole("button", { name: "Reopen" }).click()
-      await page.keyboard.press("Escape")
+      await editor.getByRole("region", { name: "Thread" }).getByRole("button", { name: "Reopen" }).click()
+      await editor.getByRole("button", { name: "Close thread" }).click()
+      await expect(editor.locator(".cm-thread-block")).toHaveCount(0)
       await expect(page.getByRole("button", { name: /resolved/ })).toHaveCount(0)
       await expect(mark).toHaveText("💬2")
 
@@ -141,11 +144,48 @@ test("Threads: the agent answers in the thread, the exchange is signed in its te
       await expect(page.getByText(/started a thread on .*paths\.rs:2/).first()).toBeVisible()
       await shot(page, "terminal-exchange")
       await mark.click()
-      const thread = page.getByRole("dialog", { name: "Thread" })
+      const thread = editor.getByRole("region", { name: "Thread" })
       await expect(thread).toContainText("Because the turn's files come first.")
       await expect(thread).toContainText("Claude in ")
       await shot(page, "answered-thread")
       await expect(chip).toHaveCount(0)
+    })
+  } finally {
+    await claude.close()
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+test("Threads: the Agent menu's shortcut starts a thread on the selected words, and Claude's answer opens as a block under their line", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
+  const file = path.join(folder, "paths.rs")
+  fs.writeFileSync(file, "fn a() {}\nfn resolve_path() {}\nlet x = resolve_path();\n")
+  const claude = await fakeClaude(({ prompt }) => ({
+    text: prompt.includes("Which one first?") ? "The one on line two." : "ok",
+  }))
+  const you = profile("threads-key", { api: claude.url })
+  try {
+    await inWindow(you, async (page) => {
+      const editor = await opened(page, file, (on) =>
+        on.locator("section[data-panel]").filter({ has: on.locator(".cm-editor") }),
+      )
+      await editor.locator(".cm-line", { hasText: "fn resolve_path" }).getByText("resolve_path").dblclick()
+      await page.evaluate(() => window.postMessage({ menu: "start-thread" }, "*"))
+      const popover = page.getByRole("dialog", { name: /Start a thread/ })
+      await expect(popover).toBeVisible()
+      await popover.getByRole("textbox").fill("Which one first?")
+      await popover.getByRole("button", { name: /^Comment/ }).click()
+      const mark = editor.locator(".gutter-thread")
+      await expect(mark).toHaveText("💬2", { timeout: 120_000 })
+      await mark.click()
+      const block = editor.getByRole("region", { name: "Thread" })
+      await expect(block).toContainText("The one on line two.")
+      const lines = editor.locator(".cm-content > *")
+      const at = await lines.evaluateAll((all) => all.findIndex((each) => each.classList.contains("cm-thread-block")))
+      await expect(lines.nth(at - 1)).toContainText("fn resolve_path")
+      await expect(lines.nth(at + 1)).toContainText("let x")
+      await shot(page, "shortcut-block-between-lines")
     })
   } finally {
     await claude.close()

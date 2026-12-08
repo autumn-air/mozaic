@@ -542,7 +542,14 @@ export type OpenThreads = {
   readonly subject: string
   readonly threads: readonly string[]
   readonly anchor: Anchor
+  readonly inline?: boolean
 }
+
+export type ThreadBlockSlot = { readonly element: HTMLElement; readonly threads: readonly string[] }
+
+export const threadBlocksAtom = Atom.family((_panel: string) =>
+  Atom.make<readonly ThreadBlockSlot[]>([]).pipe(Atom.keepAlive),
+)
 
 export const openThreadsAtom = Atom.make<OpenThreads | null>(null).pipe(Atom.keepAlive)
 

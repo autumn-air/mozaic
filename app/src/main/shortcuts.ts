@@ -60,10 +60,15 @@ export const VIEW: readonly MenuCommand[] = [
   { command: "zoom-out", label: "Zoom Out", keys: "CmdOrCtrl+-" },
 ]
 
+export const AGENT: readonly MenuCommand[] = [
+  { command: "start-thread", label: "Start a Thread…", keys: "Alt+CmdOrCtrl+M" },
+]
+
 export const MENU_COMMANDS: readonly { readonly menu: string; readonly commands: readonly MenuCommand[] }[] = [
   { menu: "File", commands: [...NEW, ...CLOSING] },
   { menu: "View", commands: VIEW },
   { menu: "Go", commands: [...STEPS, ...WORKSPACES, ...SIDEBARS] },
+  { menu: "Agent", commands: AGENT },
   { menu: "Window", commands: [...MOVES, ...RESIZING] },
 ]
 

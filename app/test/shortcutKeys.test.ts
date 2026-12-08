@@ -41,3 +41,15 @@ describe("shortcuts", () => {
     ])
   })
 })
+
+describe("the Agent menu's shortcut", () => {
+  const commands = MENU_COMMANDS.flatMap(({ commands }) => commands)
+
+  it("starts a thread on ⌥⌘M, which no other command has", () => {
+    const start = commands.find(({ command }) => command === "start-thread")
+    if (!start) throw new Error("no Start a Thread")
+    expect(shownKeys(start.keys)).toBe("⌥⌘M")
+    expect(clashes(commands, {}, start)).toEqual([])
+    expect(MENU_COMMANDS.find(({ commands }) => commands.includes(start))?.menu).toBe("Agent")
+  })
+})

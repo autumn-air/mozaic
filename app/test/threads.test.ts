@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { EditorState } from "@codemirror/state"
 import { describe, expect, it } from "vitest"
 import type { Thread } from "../src/generated/mozaic_threads.ts"
+import { type ThreadSpot, threadBlocksFor } from "../src/renderer/editor.ts"
 import {
   chipOf,
   countOf,
@@ -130,5 +132,32 @@ describe("what a selection's thread is on", () => {
   it("is what the panel shows otherwise", () => {
     expect(subjectOf({ ...selection, key: "stale" }, "mozaic:file|/a.rs")).toBe("mozaic:file|/a.rs")
     expect(subjectOf(selection, undefined)).toBeNull()
+  })
+})
+
+describe("a file's thread as a block between the lines", () => {
+  const state = EditorState.create({ doc: "fn a() {}\nfn resolve_path() {}\nlet x = 1;\n" })
+  const home = { attach: () => undefined, detach: () => undefined }
+  const spot = (open: boolean, from: number): ThreadSpot => ({ threads: ["t1"], from, to: from + 4, count: 1, open })
+  const blocksAt = (spots: readonly ThreadSpot[]) => {
+    const found: { at: number; block: boolean }[] = []
+    const cursor = threadBlocksFor(state, spots, home).iter()
+    for (; cursor.value; cursor.next()) found.push({ at: cursor.from, block: cursor.value.spec.block === true })
+    return found
+  }
+
+  it("opens under the line the words are on, at the end of the whole line", () => {
+    expect(blocksAt([spot(true, 13)])).toEqual([{ at: state.doc.line(2).to, block: true }])
+  })
+
+  it("is there only while the thread is open", () => {
+    expect(blocksAt([spot(false, 13)])).toEqual([])
+  })
+
+  it("holds one block for each open spot, in line order", () => {
+    expect(blocksAt([spot(true, 33), spot(true, 2)]).map(({ at }) => at)).toEqual([
+      state.doc.line(1).to,
+      state.doc.line(3).to,
+    ])
   })
 })

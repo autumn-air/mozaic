@@ -14,6 +14,7 @@ import {
   highlightActiveLineGutter,
   keymap,
   lineNumbers,
+  WidgetType,
 } from "@codemirror/view"
 import type { Mark } from "../generated/mozaic_ui.ts"
 import { type Aim, aimed, type Excerpt, excerptExtensions, excerpted } from "./excerpt.ts"
@@ -196,6 +197,55 @@ const threadMarkersFor = (state: EditorState, spots: readonly ThreadSpot[], clic
     true,
   )
 
+export type ThreadBlockHome = {
+  readonly attach: (element: HTMLElement, threads: readonly string[]) => void
+  readonly detach: (element: HTMLElement, threads: readonly string[]) => void
+}
+
+const BLOCK_HEIGHT = 140
+
+class ThreadBlock extends WidgetType {
+  constructor(
+    private readonly threads: readonly string[],
+    private readonly home: ThreadBlockHome,
+  ) {
+    super()
+  }
+
+  override eq(other: WidgetType) {
+    return other instanceof ThreadBlock && other.threads.join() === this.threads.join()
+  }
+
+  override get estimatedHeight() {
+    return BLOCK_HEIGHT
+  }
+
+  override toDOM() {
+    const element = document.createElement("div")
+    element.className = "cm-thread-block"
+    this.home.attach(element, this.threads)
+    return element
+  }
+
+  override destroy(element: HTMLElement) {
+    this.home.detach(element, this.threads)
+  }
+}
+
+const threadBlocks = decorated()
+
+export const threadBlocksFor = (state: EditorState, spots: readonly ThreadSpot[], home: ThreadBlockHome) =>
+  Decoration.set(
+    spots
+      .filter((spot) => spot.open)
+      .map((spot) =>
+        Decoration.widget({ widget: new ThreadBlock(spot.threads, home), block: true, side: 1 }).range(
+          state.doc.lineAt(spot.from).to,
+        ),
+      ),
+    true,
+  )
+
 export type Editor = {
   readonly findable: Findable
   readonly mark: (marks: readonly Mark[]) => void
@@ -216,6 +266,7 @@ type Handlers = {
   readonly moved: (cursor: Omit<Cursor, "path">) => void
   readonly save: () => void
   readonly thread: ThreadClicked
+  readonly blocks: ThreadBlockHome
 }
 
 const selectionAt = (cursor: Cursor | undefined, length: number) =>
@@ -249,6 +300,7 @@ export const editor = (
         found.field,
         marked.field,
         threadTints.field,
+        threadBlocks.field,
         threadMarkers,
         gutter({
           class: "cm-thread-gutter",
@@ -342,6 +394,7 @@ export const editor = (
       view.dispatch({
         effects: [
           threadTints.set.of(Decoration.set(spots.map(threadTint), true)),
+          threadBlocks.set.of(threadBlocksFor(view.state, spots, handlers.blocks)),
           setThreadMarkers.of(threadMarkersFor(view.state, spots, handlers.thread)),
         ],
       }),

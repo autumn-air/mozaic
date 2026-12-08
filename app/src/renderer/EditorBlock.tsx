@@ -19,6 +19,7 @@ import {
   resolvedShownAtom,
   settingOnAtom,
   textMenuAtom,
+  threadBlocksAtom,
   threadsOfAtom,
   viewAtom,
   viewerAtom,
@@ -534,11 +535,27 @@ function Editing({
     () => threadSpots(text, threads, resolved, openThreads?.panel === stream ? openThreads.threads : []),
     [text, threads, resolved, openThreads, stream],
   )
+  const setBlocks = useAtomSet(threadBlocksAtom(stream))
   const threadClicked = useEffectEvent((ids: readonly string[], anchor: DOMRect) => {
     if (subject === undefined) return
+    if (openThreads?.panel === stream && openThreads.threads.join() === ids.join()) return setOpenThreads(null)
     const { left, top, bottom } = anchor
-    setOpenThreads({ panel: stream, subject, threads: ids, anchor: { left, top, bottom } })
+    setOpenThreads({ panel: stream, subject, threads: ids, anchor: { left, top, bottom }, inline: true })
   })
+  const attached = useEffectEvent((element: HTMLElement, threads: readonly string[]) =>
+    setBlocks((held) => [...held.filter((slot) => slot.element !== element), { element, threads }]),
+  )
+  const detached = useEffectEvent((element: HTMLElement) =>
+    setBlocks((held) => held.filter((slot) => slot.element !== element)),
+  )
+  const inlineOpen = openThreads?.panel === stream && openThreads.inline === true ? openThreads.threads.join() : null
+  const foldedAway =
+    inlineOpen !== null &&
+    !resolved &&
+    inlineOpen.split(",").every((id) => threads.some((thread) => thread.id === id && thread.resolved))
+  useEffect(() => {
+    if (foldedAway) setOpenThreads(null)
+  }, [foldedAway, setOpenThreads])
   const findable = useEffectEvent(onFindable)
   const edit = useEffectEvent(onEdit)
   const save = useEffectEvent(onSave)
@@ -567,7 +584,7 @@ function Editing({
       parent,
       starting(),
       path,
-      { changed: edit, moved, save, thread: threadClicked },
+      { changed: edit, moved, save, thread: threadClicked, blocks: { attach: attached, detach: detached } },
       startingTuning(),
       placing ? kept.recall(stream).cursor : undefined,
     )
