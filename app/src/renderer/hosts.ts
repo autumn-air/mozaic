@@ -44,6 +44,8 @@ export const RENAME_PANEL = "mozaic:workspace/rename-panel"
 
 export const LINK_PANEL = "mozaic:workspace/link-panel"
 
+export const DISMISS_SUGGESTION = "mozaic:workspace/dismiss-suggestion"
+
 export const ADD_FOLDER = "mozaic:workspace/add-folder"
 
 export const REMOVE_FOLDER = "mozaic:workspace/remove-folder"

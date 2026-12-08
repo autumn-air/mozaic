@@ -66,6 +66,7 @@ import {
   type Spreads,
   setTabs,
   showAs,
+  standAlone,
   useLaying,
   type WantedPanel,
 } from "./panels.ts"
@@ -159,6 +160,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     const box = (body.current ?? shell.current)?.getBoundingClientRect()
     const middle = viewCenter(restored(laid.camera), { w: box?.width ?? 0, h: box?.height ?? 0 })
     const place = nearestFree(middle, panelSize, [...arranged(panels, laid.panels).values()])
+    await standAlone(laying.connection, id, panel)
     await includeAt(laying, id, panel, kind, place)
     if (view === "lst") shownAsChanged("canvas")
     if (tabs.active !== null) change({ ...tabs, active: null })

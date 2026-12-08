@@ -18,6 +18,7 @@ import {
   AddPanel,
   ColorGroup,
   CreateWorkspace,
+  DismissSuggestion,
   JoinGroup,
   LeaveGroup,
   type Link,
@@ -56,6 +57,7 @@ import {
   CLOSE_WORKSPACE,
   COLOR_GROUP,
   CREATE_WORKSPACE,
+  DISMISS_SUGGESTION,
   JOIN_GROUP,
   LEAVE_GROUP,
   LINK_PANEL,
@@ -191,6 +193,13 @@ export const colorGroup = (connection: Connection, workspace: string, group: str
 
 export const linkPanel = (connection: Connection, panel: string, terminal: string) =>
   answered(pool(connection), LINK_PANEL, toJson(Schema.encodeSync(LinkPanel)({ panel, terminal })))
+
+export const standAlone = (connection: Connection, workspace: string, panel: string) =>
+  answered(
+    pool(connection),
+    DISMISS_SUGGESTION,
+    toJson(Schema.encodeSync(DismissSuggestion)({ workspace, key: panel })),
+  )
 
 export const unlinkGroup = (connection: Connection, workspace: string, group: string) =>
   answered(pool(connection), UNLINK_GROUP, toJson(Schema.encodeSync(UnlinkGroup)({ workspace, group })))
