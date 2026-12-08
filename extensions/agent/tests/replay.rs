@@ -2178,6 +2178,8 @@ fn three_subagents_making_thousands_of_tool_updates_stay_within_a_tenth_of_the_d
 const ACCOUNT: &str = "mozaic:agent";
 const ATTENTION: &str = "mozaic:attention";
 const DETROIT: &str = "-0500";
+const SECONDS_UNTIL_A_RESET_IS_DUE: u64 = 8;
+const RESET_GRACE_SECONDS: u64 = 60;
 
 fn now_seconds() -> u64 {
     SystemTime::now()
@@ -2483,7 +2485,7 @@ fn a_plain_rate_limit_isnt_a_reached_limit() {
 #[ignore = "loads the built agent and attention extensions, which the real tier builds"]
 fn a_limit_resets_a_minute_after_its_reset_time_clearing_its_signal() {
     let rig = with_attention("");
-    let resets = Resets::at(now_seconds() - 58);
+    let resets = Resets::at(now_seconds() + SECONDS_UNTIL_A_RESET_IS_DUE - RESET_GRACE_SECONDS);
     prompt(&rig, "What does hello.txt say?");
     let mut player = play(&rig, with_readings(vec![resets.reading("uuid-3", 0.80)]));
     clock(&rig);
@@ -2491,7 +2493,9 @@ fn a_limit_resets_a_minute_after_its_reset_time_clearing_its_signal() {
     read(&rig, LimitWindow::FiveHour, 80);
     rig.wait_for::<TurnFinished>(STREAM, |_| true);
     player.finished().unwrap();
-    let reset = rig.wait_for::<LimitReset>(ACCOUNT, |_| true);
+    let reset = until_within(Duration::from_secs(30), "the limit to reset", || {
+        rig.facts::<LimitReset>(ACCOUNT).into_iter().next()
+    });
     assert_eq!(reset.window, LimitWindow::FiveHour);
     until_within(Duration::from_secs(10), "the warning to clear", || {
         rig.query(ATTENTION, &Signals {})
