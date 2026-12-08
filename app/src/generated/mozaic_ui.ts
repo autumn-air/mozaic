@@ -1264,6 +1264,7 @@ export type Viewer = typeof Viewer.Type
 
 export const Marker = Schema.Struct({
   query: QueryName,
+  chip: OptionalField(QueryName),
 })
 export type Marker = typeof Marker.Type
 

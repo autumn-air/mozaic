@@ -1733,6 +1733,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "language-servers-extension"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "futures",
+ "mozaic-file",
+ "mozaic-fold",
+ "mozaic-reactor",
+ "mozaic-ui",
+ "mozaic-wit-json",
+ "mozaic-witgen",
+ "mozaic-workspace",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

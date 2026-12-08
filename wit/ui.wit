@@ -1765,6 +1765,8 @@ interface marker {
   record marker {
     /// A query taking `path` and answering `list<mark>`.
     query: query-name,
+    /// A query taking `path` and answering `option<item>`, drawn in the header of an editor showing that file with the item's menu, such as the language server working on it.
+    chip: option<query-name>,
   }
 }
 

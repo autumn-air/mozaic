@@ -17,6 +17,7 @@ import {
   WidgetType,
 } from "@codemirror/view"
 import type { Mark } from "../generated/mozaic_ui.ts"
+import { type Glyph, glyphsByLine } from "./diagnostics.ts"
 import { type Aim, aimed, type Excerpt, excerptExtensions, excerpted } from "./excerpt.ts"
 import { type Findable, type Match, matchesIn } from "./find.ts"
 import { mozaicHighlighter } from "./highlighting.ts"
@@ -67,6 +68,15 @@ const theme = EditorView.theme(
     ".cm-mark.cm-mark-ok": { textDecorationColor: "var(--ok)" },
     ".cm-mark.cm-mark-info": { textDecorationColor: "var(--accent)" },
     ".cm-mark.cm-mark-idle": { textDecorationColor: "var(--faint)" },
+    ".cm-problem-gutter .cm-gutterElement": {
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "0 3px 0 5px",
+    },
+    ".cm-problem-glyph": { fontSize: "9px", lineHeight: "1" },
+    ".cm-problem-bad": { color: "var(--bad)" },
+    ".cm-problem-warn": { color: "var(--warn)" },
     ".cm-mark-line.cm-mark-bad": { backgroundColor: "color-mix(in srgb, var(--bad) 10%, transparent)" },
     ".cm-mark-line.cm-mark-warn": { backgroundColor: "color-mix(in srgb, var(--warn) 10%, transparent)" },
     ".cm-line.cm-excerpt-line, .cm-gutterElement.cm-excerpt-line": {
@@ -180,16 +190,55 @@ const threadTint = (spot: ThreadSpot) =>
 
 const threadTints = decorated()
 
-const setThreadMarkers = StateEffect.define<RangeSet<GutterMarker>>()
+const gutterMarkers = () => {
+  const set = StateEffect.define<RangeSet<GutterMarker>>()
+  const field = StateField.define<RangeSet<GutterMarker>>({
+    create: () => RangeSet.empty,
+    update: (shown, transaction) =>
+      transaction.effects.reduce(
+        (next, effect) => (effect.is(set) ? effect.value : next),
+        shown.map(transaction.changes),
+      ),
+  })
+  return { set, field }
+}
 
-const threadMarkers = StateField.define<RangeSet<GutterMarker>>({
-  create: () => RangeSet.empty,
-  update: (shown, transaction) =>
-    transaction.effects.reduce(
-      (next, effect) => (effect.is(setThreadMarkers) ? effect.value : next),
-      shown.map(transaction.changes),
-    ),
-})
+const threadMarkers = gutterMarkers()
+
+const problemMarkers = gutterMarkers()
+
+class ProblemMarker extends GutterMarker {
+  constructor(private readonly glyph: Glyph) {
+    super()
+  }
+
+  override eq(other: GutterMarker) {
+    return (
+      other instanceof ProblemMarker &&
+      other.glyph.tone === this.glyph.tone &&
+      other.glyph.message === this.glyph.message
+    )
+  }
+
+  override toDOM() {
+    const error = this.glyph.tone === "bad"
+    const shape = document.createElement("span")
+    shape.className = `cm-problem-glyph cm-problem-${this.glyph.tone}`
+    shape.setAttribute("role", "img")
+    shape.setAttribute("aria-label", error ? "Error" : "Warning")
+    shape.title = this.glyph.message
+    shape.textContent = error ? "■" : "▲"
+    return shape
+  }
+}
+
+const problemGlyphs = (state: EditorState, marks: readonly Mark[]) =>
+  RangeSet.of(
+    [...glyphsByLine(marks)]
+      .filter(([line]) => line >= 1 && line <= state.doc.lines)
+      .map(([line, glyph]) => new ProblemMarker(glyph).range(state.doc.line(line).from)),
+    true,
+  )
 
 const threadMarkersFor = (state: EditorState, spots: readonly ThreadSpot[], clicked: ThreadClicked) =>
   RangeSet.of(
@@ -289,6 +338,12 @@ export const editor = (
       doc: text,
       selection: selectionAt(cursor, text.length),
       extensions: [
+        problemMarkers.field,
+        gutter({
+          class: "cm-problem-gutter",
+          markers: (view) => view.state.field(problemMarkers.field),
+          initialSpacer: () => new ProblemMarker({ tone: "bad", message: "" }),
+        }),
         tunable.of(tuned(tuning)),
         history(),
         drawSelection(),
@@ -301,10 +356,10 @@ export const editor = (
         marked.field,
         threadTints.field,
         threadBlocks.field,
-        threadMarkers,
+        threadMarkers.field,
         gutter({
           class: "cm-thread-gutter",
-          markers: (view) => view.state.field(threadMarkers),
+          markers: (view) => view.state.field(threadMarkers.field),
         }),
         coloring.of(syntaxHighlighting(mozaicHighlighter)),
         theme,
@@ -389,13 +444,19 @@ export const editor = (
       },
       focus: () => view.focus(),
     },
-    mark: (marks) => view.dispatch({ effects: marked.set.of(markRanges(view.state, marks)) }),
+    mark: (marks) =>
+      view.dispatch({
+        effects: [
+          marked.set.of(markRanges(view.state, marks)),
+          problemMarkers.set.of(problemGlyphs(view.state, marks)),
+        ],
+      }),
     threads: (spots) =>
       view.dispatch({
         effects: [
           threadTints.set.of(Decoration.set(spots.map(threadTint), true)),
           threadBlocks.set.of(threadBlocksFor(view.state, spots, handlers.blocks)),
-          setThreadMarkers.of(threadMarkersFor(view.state, spots, handlers.thread)),
+          threadMarkers.set.of(threadMarkersFor(view.state, spots, handlers.thread)),
         ],
       }),
     focus: () => view.focus(),

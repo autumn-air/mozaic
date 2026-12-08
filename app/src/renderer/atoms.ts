@@ -63,6 +63,7 @@ import { numbered } from "./naming.ts"
 import { readPage } from "./output.ts"
 import { fallbackPalette } from "./palette.ts"
 import type { Opening } from "./panel.ts"
+import type { Placed } from "./places.ts"
 import type { About } from "./pool.ts"
 import { offeredPresets } from "./presets.ts"
 import { worstOf } from "./progress.ts"
@@ -257,6 +258,12 @@ export const viewerAtom = Atom.family((path: string) =>
 )
 
 const decodeMarker = Schema.decodeUnknownSync(Marker)
+
+export const markerChipsAtom = Atom.make((get): readonly Placed[] =>
+  decodedTables(get(markerTablesAtom), decodeMarker).flatMap(({ pkg, value }) =>
+    value.chip === null ? [] : [{ pkg, query: value.chip, order: 0, stream: pkg, shownWhile: null }],
+  ),
+)
 
 const marksOfAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Mark))))
 

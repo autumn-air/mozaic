@@ -26,6 +26,7 @@ import {
 } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useDescribes } from "./described.ts"
+import { EditorProblems } from "./EditorProblems.tsx"
 import { BASE_FONT_SIZE, type Editor, type EditorTuning, editor as makeEditor } from "./editor.ts"
 import type { Aim } from "./excerpt.ts"
 import { useFinding } from "./FindBar.tsx"
@@ -107,6 +108,7 @@ export function EditorSwitch(props: Props) {
           {excerpt.whole ? "Excerpt" : "Whole file"}
         </button>
       )}
+      <EditorProblems connection={connection} path={editor.path} />
       <WholeFile connection={connection} panel={stream} path={editor.path} />
       {editor.setView !== null && offered && (
         <fieldset className="view-switch" aria-label="View">
