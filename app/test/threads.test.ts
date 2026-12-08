@@ -47,6 +47,14 @@ describe("placing threads", () => {
     expect(unlined?.from).toBe(text.indexOf("resolve_path"))
   })
 
+  it("prefers a match from where the output starts, and falls back to the title only when the words are not there", () => {
+    const entry = "echo plan\nthe plan reads files\n"
+    const [inOutput] = placeThreads(entry, [thread("t1", "plan")], false, 10).placed
+    expect(inOutput?.from).toBe(entry.indexOf("the plan") + 4)
+    const [inTitle] = placeThreads(entry, [thread("t1", "echo")], false, 10).placed
+    expect(inTitle?.from).toBe(0)
+  })
+
   it("follows its words when the text above them changes", () => {
     const edited = `// new\n// lines\n${text}`
     const [moved] = placeThreads(edited, [thread("t1", "let x", 3)]).placed
@@ -102,6 +110,13 @@ describe("the text of a panel", () => {
     const range = map.range(6, 9)
     expect(range?.toString()).toBe("big")
     expect(map.range(0, 15)?.toString()).toBe("Hello bigworld")
+  })
+
+  it("says where the text of an element starts", () => {
+    document.body.innerHTML = "<div id=r><p>echo plan</p><div id=o><p>the plan</p></div></div>"
+    const map = textMap(document.getElementById("r") as HTMLElement)
+    expect(map.startOf(document.getElementById("o") as HTMLElement)).toBe(map.text.indexOf("the plan"))
+    expect(map.startOf(document.createElement("i"))).toBeUndefined()
   })
 })
 

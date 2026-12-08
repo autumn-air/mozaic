@@ -140,7 +140,9 @@ const measure = (
     return { ...NOTHING, overlay, strip, view }
   }
   const map = textMap(frame)
-  const { placed, lost } = placeThreads(inEditor ? "" : map.text, threads, resolved)
+  const body = frame.querySelector(".entry-body")
+  const after = (body && map.startOf(body)) || 0
+  const { placed, lost } = placeThreads(inEditor ? "" : map.text, threads, resolved, after)
   const tint: Range[] = []
   const tintOpen: Range[] = []
   const spots = groupedByWords(placed).flatMap(({ key, found }) => {

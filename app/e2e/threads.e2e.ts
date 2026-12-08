@@ -371,6 +371,11 @@ test("Threads: a thread on a command's output and on Claude's answer stays on th
       await expect(output).toBeVisible({ timeout: 30_000 })
       await startedOn(page, output.locator(".entry-body").getByText("reading the turn files").first(), "Why echo?")
       await expect(page.getByRole("button", { name: /Open thread/ })).toContainText("1")
+      const tintedInOutput = await page.evaluate(() => {
+        const ranges = [...(CSS.highlights.get("thread-tint") ?? [])] as Range[]
+        return ranges.length > 0 && ranges.every((range) => range.startContainer.parentElement?.closest(".entry-body"))
+      })
+      expect(tintedInOutput).toBe(true)
       await shot(page, "terminal-thread")
 
       await input.click()

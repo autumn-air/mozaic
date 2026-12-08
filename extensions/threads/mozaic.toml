@@ -58,6 +58,12 @@ title = "Threads on web pages, command output, and Claude's answers"
 how = "Select words on a web page, in a command's output, or in one of Claude's answers, right-click, and choose Agent ▸ Start a thread…: a page's words are tinted inside it and its threads are listed on the panel, and a block's thread shows a count at its words."
 
 [[feature]]
+id = "threads-output"
+date = "2026-12-08"
+title = "A thread on command output tints the output"
+how = "Start a thread on words that are in both a command and what it printed: the tint and count now sit on the output, and on the command only when the output lacks the words."
+
+[[feature]]
 id = "threads-key"
 date = "2026-12-08"
 title = "⌥⌘M starts a thread, and a file's thread opens between the lines"

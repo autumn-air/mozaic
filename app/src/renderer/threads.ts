@@ -39,9 +39,17 @@ const nearest = (text: string, found: readonly { from: number; to: number }[], l
   return found.reduce((best, each) => (away(each) < away(best) ? each : best))
 }
 
-export const placeThreads = (text: string, threads: readonly Thread[], resolved = false): Placement => {
+const preferred = (found: readonly { from: number; to: number }[], after: number) => {
+  const later = found.filter(({ from }) => from >= after)
+  return later.length > 0 ? later : found
+}
+
+export const placeThreads = (text: string, threads: readonly Thread[], resolved = false, after = 0): Placement => {
   const shown = threads.filter((thread) => resolved || !thread.resolved)
-  const found = shown.map((thread) => ({ thread, at: nearest(text, occurrences(text, thread.quote), thread.line) }))
+  const found = shown.map((thread) => ({
+    thread,
+    at: nearest(text, preferred(occurrences(text, thread.quote), after), thread.line),
+  }))
   return {
     placed: found.flatMap(({ thread, at }) => (at === undefined ? [] : [{ thread, from: at.from, to: at.to }])),
     lost: found.flatMap(({ thread, at }) => (at === undefined && !thread.resolved ? [thread] : [])),
@@ -104,7 +112,11 @@ const blockOf = (node: Node) => {
   return null
 }
 
-export type TextMap = { readonly text: string; readonly range: (from: number, to: number) => Range | null }
+export type TextMap = {
+  readonly text: string
+  readonly range: (from: number, to: number) => Range | null
+  readonly startOf: (within: Element) => number | undefined
+}
 
 export const textMap = (root: Element): TextMap => {
   const pieces: { node: Text; start: number }[] = []
@@ -126,6 +138,7 @@ export const textMap = (root: Element): TextMap => {
     )
   return {
     text,
+    startOf: (within) => pieces.find(({ node }) => within.contains(node))?.start,
     range: (from, to) => {
       const first = within(from, false)
       const last = within(to, true)
