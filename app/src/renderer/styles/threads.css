@@ -7,8 +7,8 @@
 }
 
 .thread-count {
-  position: fixed;
-  z-index: 40;
+  position: absolute;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -29,8 +29,8 @@
 }
 
 .thread-lost {
-  position: fixed;
-  z-index: 40;
+  position: absolute;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -178,4 +178,16 @@
 .thread-inline-close:hover,
 .thread-inline-close:focus-visible {
   color: var(--fg);
+}
+
+.thread-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.thread-overlay > * {
+  pointer-events: auto;
 }

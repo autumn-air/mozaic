@@ -112,6 +112,90 @@ test("Threads: a thread in the reading view tints its words, counts at the end, 
   }
 })
 
+const tintedWords = (page: Page) =>
+  page.evaluate(() => {
+    const [range] = [...(CSS.highlights.get("thread-tint") ?? [])] as Range[]
+    const { right, top, height } = (range as Range).getBoundingClientRect()
+    return { right, middle: top + height / 2 }
+  })
+
+const staysBeside = async (page: Page, count: Locator) => {
+  const apart = async () => {
+    const [words, mark] = [await tintedWords(page), await count.boundingBox()]
+    if (!mark) throw new Error("the count isn't on screen")
+    return { across: Math.abs(mark.x - words.right), down: Math.abs(mark.y + mark.height / 2 - words.middle) }
+  }
+  await expect.poll(async () => (await apart()).across).toBeLessThan(8)
+  await expect.poll(async () => (await apart()).down).toBeLessThan(10)
+}
+
+test("Threads: a count stays beside its words as the canvas pans and zooms and the panel is dragged and resized", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
+  const file = path.join(folder, "notes.md")
+  fs.writeFileSync(file, "# Notes\n\nThe plan reads the turn's files before the folder.\n")
+  const you = profile("threads-move")
+  try {
+    await inWindow(you, async (page) => {
+      const reading = await opened(page, file, (on) =>
+        on.locator("section[data-panel]").filter({ has: on.locator(".editor-read") }),
+      )
+      const words = reading.getByText("turn's files")
+      await startedOn(page, words, "Is that right?")
+      const count = page.getByRole("button", { name: /Open thread/ })
+      await expect(count).toContainText("1")
+      await shot(page, "move-0-start")
+      await staysBeside(page, count)
+
+      await page.mouse.move(700, 120)
+      await page.mouse.wheel(0, 90)
+      await shot(page, "move-1-panned")
+      await staysBeside(page, count)
+
+      await page.keyboard.down("Meta")
+      await page.mouse.wheel(0, -120)
+      await page.keyboard.up("Meta")
+      await shot(page, "move-2-zoomed")
+      await staysBeside(page, count)
+
+      const header = reading.locator(":scope > header")
+      const bar = await header.boundingBox()
+      if (!bar) throw new Error("the panel has no title bar on screen")
+      await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(bar.x + bar.width / 2 + 60, bar.y + bar.height / 2 + 40, { steps: 6 })
+      await page.mouse.up()
+      await shot(page, "move-3-dragged")
+      await staysBeside(page, count)
+
+      const frame = await reading.boundingBox()
+      if (!frame) throw new Error("the panel isn't on screen")
+      await page.mouse.move(frame.x + frame.width - 2, frame.y + frame.height - 2)
+      await page.mouse.down()
+      await page.mouse.move(frame.x + frame.width + 50, frame.y + frame.height + 30, { steps: 6 })
+      await page.mouse.up()
+      await shot(page, "move-4-resized")
+      await staysBeside(page, count)
+
+      await count.click()
+      const box = page.getByRole("dialog", { name: "Thread" })
+      await expect(box).toBeVisible()
+      const before = await count.boundingBox()
+      await page.evaluate(() => window.postMessage({ menu: "move-down" }, "*"))
+      await expect.poll(async () => (await count.boundingBox())?.y).not.toBe(before?.y)
+      await shot(page, "move-5-box-follows")
+      await expect
+        .poll(async () => {
+          const [at, under] = [await box.boundingBox(), await count.boundingBox()]
+          return at && under ? Math.abs(at.y - (under.y + under.height)) : Number.POSITIVE_INFINITY
+        })
+        .toBeLessThan(16)
+    })
+  } finally {
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
+
 test("Threads: the agent answers in the thread, the exchange is signed in its terminal, and the chip says answering then answered until you open it", async () => {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
   const file = path.join(folder, "paths.rs")

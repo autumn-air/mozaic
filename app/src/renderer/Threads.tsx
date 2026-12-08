@@ -5,6 +5,7 @@ import type { Thread } from "../generated/mozaic_threads.ts"
 import type { ThreadBlockSlot } from "./atoms.ts"
 import {
   editorTextAtom,
+  type OpenThreads,
   openThreadsAtom,
   panelSubjectsAtom,
   resolvedShownAtom,
@@ -15,19 +16,32 @@ import {
 import { useAway } from "./away.ts"
 import { pageThreads } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
-import { useAnchored } from "./fitted.ts"
+import { type Anchor, useAnchored } from "./fitted.ts"
 import { useTakesFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { SEE_THREAD, THREAD_CARD } from "./hosts.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { requested } from "./requests.ts"
-import { type Chip, chipOf, countOf, groupedByWords, placeThreads, subjectStream, textMap } from "./threads.ts"
+import {
+  type Chip,
+  chipOf,
+  countOf,
+  groupedByWords,
+  type HostBox,
+  inHost,
+  placeThreads,
+  scaleOf,
+  subjectStream,
+  textMap,
+} from "./threads.ts"
 import { viewInside } from "./webPark.ts"
 
 const PKG = "mozaic:threads"
 const TINT = "thread-tint"
 const OPEN_TINT = "thread-open"
 const BOX_WIDTH = 380
+const STRIP_GAP = 6
+const MIN_STRIP = 160
 
 const frameOf = (panel: string) =>
   [...document.querySelectorAll<HTMLElement>(`[data-panel="${CSS.escape(panel)}"]`)].find(
@@ -55,17 +69,43 @@ const retinted = (panel: string, tint: Range[], open: Range[]) => {
   )
 }
 
+type Strip = { readonly right: number; readonly top: number; readonly maxWidth: number }
+
 type Spot = { readonly key: string; readonly threads: readonly Thread[]; readonly left: number; readonly top: number }
 
 type Measured = {
   readonly spots: readonly Spot[]
   readonly lost: readonly Thread[]
-  readonly strip: DOMRect | null
+  readonly overlay: HTMLElement | null
+  readonly strip: Strip | null
   readonly inEditor: boolean
   readonly view: HTMLElement | null
 }
 
 type Rooted = () => Element | undefined
+
+const NOTHING: Measured = { spots: [], lost: [], overlay: null, strip: null, inEditor: false, view: null }
+
+const overlayOf = (host: HTMLElement, below: number) => {
+  const found = host.querySelector<HTMLElement>(":scope > .thread-overlay")
+  const overlay = found ?? host.appendChild(document.createElement("div"))
+  if (found === null) {
+    overlay.className = "thread-overlay"
+    overlay.setAttribute("data-threads-skip", "")
+  }
+  if (getComputedStyle(host).position === "static") host.style.position = "relative"
+  overlay.style.top = `${below}px`
+  return overlay
+}
+
+const hostBox = (host: HTMLElement): HostBox => {
+  const { left, top, width } = host.getBoundingClientRect()
+  return {
+    rect: { left, top, width },
+    layoutWidth: host.offsetWidth,
+    border: { left: host.clientLeft, top: host.clientTop },
+  }
+}
 
 const measure = (
   tintKey: string,
@@ -75,18 +115,29 @@ const measure = (
   open: readonly string[],
 ): Measured => {
   const frame = rooted()
-  if (frame === undefined) {
+  const host = frame?.closest<HTMLElement>("[data-panel]") ?? null
+  if (frame === undefined || host === null) {
     retinted(tintKey, [], [])
-    return { spots: [], lost: [], strip: null, inEditor: false, view: null }
+    return NOTHING
   }
   const inEditor = frame.querySelector(".cm-editor") !== null
   const header = frame.querySelector(":scope > header")?.getBoundingClientRect()
   const bounds = frame.getBoundingClientRect()
   const top = header?.bottom ?? bounds.top
+  const box = hostBox(host)
+  const below = header ? inHost({ left: 0, top: header.bottom }, box).top : 0
+  const overlay = overlayOf(host, below)
+  const scale = scaleOf(box)
+  const corner = inHost({ left: bounds.left, top }, box, below)
+  const strip = {
+    right: host.clientWidth - corner.left - bounds.width / scale + STRIP_GAP,
+    top: corner.top + STRIP_GAP,
+    maxWidth: Math.max(MIN_STRIP, bounds.width / scale / 2),
+  }
   const view = (frame.querySelector(".web-frame") === null ? undefined : viewInside(frame)) ?? null
   if (view !== null) {
     retinted(tintKey, [], [])
-    return { spots: [], lost: [], strip: new DOMRect(bounds.left, top, bounds.width, 0), inEditor: false, view }
+    return { ...NOTHING, overlay, strip, view }
   }
   const map = textMap(frame)
   const { placed, lost } = placeThreads(inEditor ? "" : map.text, threads, resolved)
@@ -101,10 +152,10 @@ const measure = (
     const rects = [...range.getClientRects()]
     const end = rects[rects.length - 1]
     if (end === undefined || end.bottom < top || end.top > bounds.bottom) return []
-    return [{ key, threads: own, left: end.right, top: end.top }]
+    return [{ key, threads: own, ...inHost({ left: end.right, top: end.top }, box, below) }]
   })
   retinted(tintKey, tint, tintOpen)
-  return { spots, lost, strip: new DOMRect(bounds.left, top, bounds.width, 0), inEditor, view: null }
+  return { spots, lost, overlay, strip, inEditor, view: null }
 }
 
 const useMeasured = (
@@ -114,7 +165,7 @@ const useMeasured = (
   resolved: boolean,
   open: readonly string[],
 ) => {
-  const [measured, setMeasured] = useState<Measured>({ spots: [], lost: [], strip: null, inEditor: false, view: null })
+  const [measured, setMeasured] = useState<Measured>(NOTHING)
   const opened = open.join()
   const redo = useEffectEvent(() => setMeasured(measure(tintKey, rooted, threads, resolved, open)))
   const root = useEffectEvent(rooted)
@@ -128,14 +179,21 @@ const useMeasured = (
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(redo)
     }
-    const changes = new MutationObserver(schedule)
+    const changes = new MutationObserver((records) => {
+      if (records.some(({ target }) => !(target as Node).parentElement?.closest(".thread-overlay"))) schedule()
+    })
+    const resizes = new ResizeObserver(schedule)
     const watched = root()?.closest("[data-panel]") ?? root()
-    if (watched) changes.observe(watched, { childList: true, subtree: true, characterData: true })
+    if (watched) {
+      changes.observe(watched, { childList: true, subtree: true, characterData: true })
+      resizes.observe(watched)
+    }
     addEventListener("scroll", schedule, true)
     addEventListener("resize", schedule)
     return () => {
       cancelAnimationFrame(frame)
       changes.disconnect()
+      resizes.disconnect()
       removeEventListener("scroll", schedule, true)
       removeEventListener("resize", schedule)
       retinted(tintKey, [], [])
@@ -154,6 +212,26 @@ const useMeasured = (
 
 const label = (count: number) => `${count} comment${count === 1 ? "" : "s"}`
 
+const anchorOf = (element: HTMLElement): Anchor => {
+  const { left, top, bottom } = element.getBoundingClientRect()
+  return { left, top, bottom }
+}
+
+const opened = (
+  setOpen: (open: OpenThreads) => void,
+  panel: string,
+  subject: string,
+  threads: readonly Thread[],
+  element: HTMLElement,
+) =>
+  setOpen({
+    panel,
+    subject,
+    threads: threads.map(({ id }) => id),
+    anchor: anchorOf(element),
+    anchorOf: () => anchorOf(element),
+  })
+
 function Count({ spot, panel, subject }: { spot: Spot; panel: string; subject: string }) {
   const setOpen = useAtomSet(openThreadsAtom)
   const count = countOf(spot.threads)
@@ -163,10 +241,7 @@ function Count({ spot, panel, subject }: { spot: Spot; panel: string; subject: s
       className="thread-count"
       aria-label={`Open thread · ${label(count)}`}
       style={{ left: spot.left + 3, top: spot.top }}
-      onClick={(event) => {
-        const { left, bottom, top } = event.currentTarget.getBoundingClientRect()
-        setOpen({ panel, subject, threads: spot.threads.map(({ id }) => id), anchor: { left, top, bottom } })
-      }}
+      onClick={(event) => opened(setOpen, panel, subject, spot.threads, event.currentTarget)}
     >
       <span aria-hidden="true">💬</span>
       {count}
@@ -180,6 +255,7 @@ export function LostThreads({
   lost,
   listed = [],
   resolvedCount,
+  overlay,
   strip,
 }: {
   panel: string
@@ -187,31 +263,22 @@ export function LostThreads({
   lost: readonly Thread[]
   listed?: readonly Thread[]
   resolvedCount: number
-  strip: DOMRect | null
+  overlay: HTMLElement | null
+  strip: Strip | null
 }) {
   const shown = useAtomValue(resolvedShownAtom(panel))
   const setShown = useAtomSet(resolvedShownAtom(panel))
   const setOpen = useAtomSet(openThreadsAtom)
-  if (strip === null || (lost.length === 0 && listed.length === 0 && resolvedCount === 0)) return null
+  if (overlay === null || strip === null || (lost.length === 0 && listed.length === 0 && resolvedCount === 0))
+    return null
   return createPortal(
-    <section
-      className="thread-lost"
-      aria-label="Threads"
-      style={{
-        right: innerWidth - (strip.left + strip.width) + 8,
-        top: strip.top + 6,
-        maxWidth: Math.max(160, strip.width / 2),
-      }}
-    >
+    <section className="thread-lost" aria-label="Threads" style={strip}>
       {listed.map((thread) => (
         <button
           key={thread.id}
           type="button"
           className="thread-lost-row"
-          onClick={(event) => {
-            const { left, top, bottom } = event.currentTarget.getBoundingClientRect()
-            setOpen({ panel, subject, threads: [thread.id], anchor: { left, top, bottom } })
-          }}
+          onClick={(event) => opened(setOpen, panel, subject, [thread], event.currentTarget)}
         >
           <span className="thread-lost-what">
             <span aria-hidden="true">💬</span> {label(countOf([thread]))}
@@ -224,10 +291,7 @@ export function LostThreads({
           key={thread.id}
           type="button"
           className="thread-lost-row"
-          onClick={(event) => {
-            const { left, top, bottom } = event.currentTarget.getBoundingClientRect()
-            setOpen({ panel, subject, threads: [thread.id], anchor: { left, top, bottom } })
-          }}
+          onClick={(event) => opened(setOpen, panel, subject, [thread], event.currentTarget)}
         >
           <span className="thread-lost-what">
             <span aria-hidden="true">💬</span> lost its place
@@ -241,7 +305,7 @@ export function LostThreads({
         </button>
       )}
     </section>,
-    document.body,
+    overlay,
   )
 }
 
@@ -250,13 +314,15 @@ function WebThreads({
   subject,
   view,
   threads,
+  overlay,
   strip,
 }: {
   panel: string
   subject: string
   view: HTMLElement
   threads: readonly Thread[]
-  strip: DOMRect | null
+  overlay: HTMLElement | null
+  strip: Strip | null
 }) {
   const shown = useAtomValue(resolvedShownAtom(panel))
   const open = useAtomValue(openThreadsAtom)
@@ -298,6 +364,7 @@ function WebThreads({
       lost={found.length === 0 ? [] : lost}
       listed={placed}
       resolvedCount={resolvedCount}
+      overlay={overlay}
       strip={strip}
     />
   )
@@ -316,11 +383,32 @@ function PanelThreads({ panel, subject }: { panel: string; subject: string }) {
   const lost = inEditor ? placeThreads(editing?.text ?? "", threads, false).lost : measured.lost
   if (threads.length === 0) return null
   if (measured.view !== null)
-    return <WebThreads panel={panel} subject={subject} view={measured.view} threads={threads} strip={measured.strip} />
+    return (
+      <WebThreads
+        panel={panel}
+        subject={subject}
+        view={measured.view}
+        threads={threads}
+        overlay={measured.overlay}
+        strip={measured.strip}
+      />
+    )
   return (
     <>
-      {!inEditor && measured.spots.map((spot) => <Count key={spot.key} spot={spot} panel={panel} subject={subject} />)}
-      <LostThreads panel={panel} subject={subject} lost={lost} resolvedCount={resolvedCount} strip={measured.strip} />
+      {!inEditor &&
+        measured.overlay !== null &&
+        createPortal(
+          measured.spots.map((spot) => <Count key={spot.key} spot={spot} panel={panel} subject={subject} />),
+          measured.overlay,
+        )}
+      <LostThreads
+        panel={panel}
+        subject={subject}
+        lost={lost}
+        resolvedCount={resolvedCount}
+        overlay={measured.overlay}
+        strip={measured.strip}
+      />
     </>
   )
 }
@@ -341,7 +429,7 @@ export function EntryThreads({
   const rooted = useCallback(() => holder.current ?? undefined, [holder])
   const measured = useMeasured(subject, rooted, threads, resolved, opened)
   const resolvedCount = threads.filter((thread) => thread.resolved).length
-  if (threads.length === 0) return null
+  if (threads.length === 0 || measured.overlay === null) return null
   return createPortal(
     <>
       {measured.spots.map((spot) => (
@@ -352,10 +440,11 @@ export function EntryThreads({
         subject={subject}
         lost={measured.lost}
         resolvedCount={resolvedCount}
+        overlay={measured.overlay}
         strip={measured.strip}
       />
     </>,
-    document.body,
+    measured.overlay,
   )
 }
 
@@ -411,12 +500,35 @@ const useSeen = (connection: Connection, subject: string, ids: readonly string[]
   }, [connection, subject, unseen])
 }
 
+const sameAnchor = (one: Anchor, other: Anchor) =>
+  Math.abs(one.left - other.left) < 0.5 &&
+  Math.abs(one.top - other.top) < 0.5 &&
+  Math.abs(one.bottom - other.bottom) < 0.5
+
+const useFollowing = (open: OpenThreads | null): Anchor | null => {
+  const [anchor, setAnchor] = useState(open?.anchor ?? null)
+  const follow = open?.anchorOf
+  useEffect(() => setAnchor(open?.anchor ?? null), [open])
+  useEffect(() => {
+    if (follow === undefined) return
+    let frame = 0
+    const tick = () => {
+      const now = follow()
+      if (now !== undefined) setAnchor((held) => (held !== null && sameAnchor(held, now) ? held : now))
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [follow])
+  return anchor
+}
+
 function ThreadBox({ connection }: { connection: Connection }) {
   const open = useAtomValue(openThreadsAtom)
   const setOpen = useAtomSet(openThreadsAtom)
   useSeen(connection, open?.subject ?? "", open?.threads ?? [])
   const box = useRef<HTMLDivElement>(null)
-  const placed = useAnchored(box, open?.anchor ?? null)
+  const placed = useAnchored(box, useFollowing(open))
   const close = () => setOpen((held) => (held?.inline === true ? held : null))
   useAway(box, close, ".floating-menu, .thread-count, .thread-lost-row, .gutter-thread")
   useTakesFocus(box)

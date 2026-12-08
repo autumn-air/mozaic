@@ -150,3 +150,22 @@ export const threadSpots = (text: string, threads: readonly Thread[], resolved: 
       open: own.some(({ id }) => open.includes(id)),
     }
   })
+
+export type Corner = { readonly left: number; readonly top: number }
+
+export type HostBox = {
+  readonly rect: { readonly left: number; readonly top: number; readonly width: number }
+  readonly layoutWidth: number
+  readonly border: Corner
+}
+
+export const scaleOf = ({ rect, layoutWidth }: HostBox) =>
+  layoutWidth > 0 && rect.width > 0 ? rect.width / layoutWidth : 1
+
+export const inHost = (at: Corner, host: HostBox, below = 0): Corner => {
+  const scale = scaleOf(host)
+  return {
+    left: (at.left - host.rect.left) / scale - host.border.left,
+    top: (at.top - host.rect.top) / scale - host.border.top - below,
+  }
+}

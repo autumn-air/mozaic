@@ -7,7 +7,10 @@ import {
   chipOf,
   countOf,
   entrySubject,
+  type HostBox,
+  inHost,
   placeThreads,
+  scaleOf,
   subjectOf,
   subjectStream,
   textMap,
@@ -159,5 +162,36 @@ describe("a file's thread as a block between the lines", () => {
       state.doc.line(1).to,
       state.doc.line(3).to,
     ])
+  })
+})
+
+describe("placing a count in its panel's own coordinates", () => {
+  const panel = (left: number, top: number, width: number, layoutWidth: number): HostBox => ({
+    rect: { left, top, width },
+    layoutWidth,
+    border: { left: 1, top: 1 },
+  })
+
+  it("is the same distance from the panel's corner at any zoom, in the panel's own pixels", () => {
+    const whole = inHost({ left: 300, top: 250 }, panel(100, 200, 400, 400))
+    const half = inHost({ left: 200, top: 225 }, panel(100, 200, 200, 400))
+    expect(whole).toEqual({ left: 199, top: 49 })
+    expect(half).toEqual({ left: 199, top: 49 })
+  })
+
+  it("reads the zoom from how much wider the panel is on screen than in layout", () => {
+    expect(scaleOf(panel(0, 0, 300, 600))).toBe(0.5)
+    expect(scaleOf(panel(0, 0, 600, 600))).toBe(1)
+    expect(scaleOf(panel(0, 0, 0, 0))).toBe(1)
+  })
+
+  it("moves with the panel, since only the distance from its corner counts", () => {
+    const here = inHost({ left: 360, top: 330 }, panel(100, 200, 400, 400))
+    const moved = inHost({ left: 560, top: 380 }, panel(300, 250, 400, 400))
+    expect(moved).toEqual(here)
+  })
+
+  it("leaves room for a title bar above the words", () => {
+    expect(inHost({ left: 10, top: 100 }, panel(0, 0, 400, 400), 30)).toEqual({ left: 9, top: 69 })
   })
 })

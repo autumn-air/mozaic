@@ -542,6 +542,7 @@ export type OpenThreads = {
   readonly subject: string
   readonly threads: readonly string[]
   readonly anchor: Anchor
+  readonly anchorOf?: () => Anchor | undefined
   readonly inline?: boolean
 }
 
