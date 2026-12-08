@@ -42,7 +42,14 @@ import {
   VIEW,
   WORKSPACES,
 } from "./shortcuts.ts"
-import { isTestWindow, leftBehind, listProcesses, whenLauncherGone, windowVisibility } from "./testWindow.ts"
+import {
+  daemonWaitAttempts,
+  isTestWindow,
+  leftBehind,
+  listProcesses,
+  whenLauncherGone,
+  windowVisibility,
+} from "./testWindow.ts"
 import { isOutside, leaves, PAGE_TEXT, restoringKey, STEPPING, STEPPING_WORLD, WEB_SESSION } from "./web.ts"
 import { forgetOutside, recall, remember } from "./webHistory.ts"
 import { isZoomWay, zoomedLevel } from "./zooming.ts"
@@ -398,7 +405,7 @@ const restartRebuilt = Effect.promise(() =>
 
 const started = (then: () => void) =>
   Effect.runPromise(
-    ensureDaemon(daemon, restartRebuilt).pipe(
+    ensureDaemon(daemon, restartRebuilt, daemonWaitAttempts(testWindow)).pipe(
       Effect.match({
         onSuccess: then,
         onFailure: (error) => {

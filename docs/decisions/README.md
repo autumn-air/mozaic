@@ -492,3 +492,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D468 | Excerpts that open by themselves find the file Claude meant | Auto-opened excerpts resolve like a clicked path: files the turn touched, then the folder, then the repository; with several matches the closest opens, and nothing found is skipped quietly. |
 | D472 | Names in inline code stay plain | Inline code that reads as a name (words joined by hyphens, a flag, or a git ref) isn't colored as code on Full. Window only. |
 | D475 | The / menu's arrows fold only at the end | ← and → fold a skills group only with the caret at the end and no search typed, and move the caret otherwise. Window only. |
+| D479 | A test window waits for a slow daemon | A test window waits up to two minutes for its daemon to answer, so it opens on the efficiency cores; a window you use still waits ten seconds. Window only. |
