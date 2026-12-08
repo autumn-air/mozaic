@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { clipOf, insetOf, keepsDrawing, keyOf, scaleOf, stale, streamOf, stylesOf } from "../src/renderer/webPlace.ts"
+import {
+  clipOf,
+  coverageOf,
+  insetOf,
+  keepsDrawing,
+  keyOf,
+  scaleOf,
+  stale,
+  streamOf,
+  stylesOf,
+} from "../src/renderer/webPlace.ts"
 
 const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom })
 
@@ -60,5 +70,26 @@ describe("when pages are drawn", () => {
     expect(keepsDrawing([])).toBe(false)
     expect(keepsDrawing([null, null])).toBe(false)
     expect(keepsDrawing([null, "slot"])).toBe(true)
+  })
+})
+
+describe("whether another panel covers a kept page", () => {
+  it("reads the elements under the page on a check frame", () => {
+    expect(coverageOf(false, true, () => true)).toBe(true)
+    expect(coverageOf(true, true, () => false)).toBe(false)
+  })
+
+  it("stays covered between checks without reading anything", () => {
+    const read = () => {
+      throw new Error("read between checks")
+    }
+    expect(coverageOf(true, false, read)).toBe(true)
+  })
+
+  it("stays uncovered between checks without reading anything", () => {
+    const read = () => {
+      throw new Error("read between checks")
+    }
+    expect(coverageOf(false, false, read)).toBe(false)
   })
 })

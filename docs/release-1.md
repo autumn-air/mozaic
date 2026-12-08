@@ -565,6 +565,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-08, slice 8: **A thread's count stays on its words as you move around** (D482). Pan, zoom, drag, and resize a panel with a thread on it and the 💬 stays at the end of its words. Tests: the placement in a panel's coordinates at any zoom and after a move (unit); a window flow pans, zooms, drags, and resizes a panel and moves it by key with the box open, checking the count and box stay beside the words.
 - ✅ 2026-12-08, slice 8: **A picture opens as a picture** (D485). Opening a PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, or ICO shows the picture instead of the editor. Tests: a picture file's panel is its picture (fold test), and a window opening one.
 - ✅ 2026-12-08, slice 8: **A commit's checks skip the build queue** (D490). A commit's clippy runs at once instead of waiting behind builds. Tests: a commit's check ran beside a build holding the slot.
+- ✅ 2026-12-08, slice 8: **A web page under another panel no longer blinks** (D486). A web page under another panel stays hidden. Tests: the covered answer is kept between checks (vitest), and a window test samples a covered page over many frames and a page being dragged against its panel.
 
 ## Done when
 

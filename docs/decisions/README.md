@@ -503,3 +503,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D482 | A thread's count stays on its words as you move around | Counts and a page's thread list sit in a layer inside their panel, in its own pixels, so they stay on their words through pan, zoom, drag, and resize; the open box follows its count. Window only. |
 | D485 | A picture opens as a picture | A file panel for a PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, or ICO draws the picture through the `image` block instead of the editor. File only. |
 | D490 | A commit's checks skip the build queue | The pre-commit clippy runs at once on the efficiency cores instead of waiting for `scripts/heavy`'s slot; push checks still wait. Scripts only. |
+| D486 | A web page under another panel no longer blinks | A page covered by another panel stays hidden on every frame instead of blinking, and one being moved is checked each frame. Window only. |

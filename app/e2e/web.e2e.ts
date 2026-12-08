@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "@playwright/test"
 import { inWindow, profile, removed } from "./mozaic.ts"
 
 const SHOTS = process.env.WEB_SHOTS
@@ -134,6 +134,122 @@ test("Web: a click inside a page reaches the page", async () => {
       if (!box) return
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
       await expect.poll(() => pathOf(page), { timeout: 10_000 }).toBe("/two")
+    })
+  } finally {
+    server.close()
+    removed(you)
+  }
+})
+
+type Sampled = {
+  readonly frames: number
+  readonly visible: number
+  readonly off: number
+  readonly worst: number
+  readonly first: number
+}
+
+const SAMPLER = `(() => {
+  const view = document.querySelector(".web-layer > .web-view")
+  const slot = document.querySelector(".web-frame")
+  const seen = { frames: 0, visible: 0, off: 0, worst: 0, first: 0 }
+  window.__sampled = seen
+  const sample = () => {
+    seen.frames += 1
+    if (view.style.visibility === "visible") seen.visible += 1
+    const rect = slot.getBoundingClientRect()
+    if (seen.frames > 1 && view.style.visibility === "visible") {
+      const apart = Math.max(Math.abs(parseFloat(view.style.left) - rect.left), Math.abs(parseFloat(view.style.top) - rect.top))
+      if (apart > 0.5) {
+        seen.off += 1
+        if (seen.first === 0) seen.first = seen.frames
+      }
+      seen.worst = Math.max(seen.worst, apart)
+    }
+    window.__sampling = requestAnimationFrame(sample)
+  }
+  window.__sampling = requestAnimationFrame(sample)
+})()`
+
+const sampled = (page: Page) =>
+  page.evaluate(() => {
+    cancelAnimationFrame((window as unknown as { __sampling: number }).__sampling)
+    return (window as unknown as { __sampled: Sampled }).__sampled
+  })
+
+const middleOf = async (over: Locator) => {
+  const box = await over.boundingBox()
+  if (!box) throw new Error("it isn't on screen")
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+const openedPage = async (page: Page, origin: string) => {
+  await page.getByRole("button", { name: "New panel" }).click()
+  await page.getByRole("menuitem", { name: /Open a web page/ }).click()
+  await page.getByPlaceholder(/A page to open/).fill(`${origin.replace("http://", "")}/one`)
+  await page.keyboard.press("Enter")
+  await expect.poll(() => pathOf(page)).toBe("/one")
+  await page.getByRole("button", { name: "Fit all panels" }).click()
+  return page.locator("section[data-panel]").filter({ has: page.locator(".web-frame") })
+}
+
+test("Web: a page under another panel stays hidden on every frame", async () => {
+  const { server, origin } = await served()
+  const you = profile("web-covered")
+  try {
+    await inWindow(you, async (page) => {
+      const web = await openedPage(page, origin)
+      const terminal = page
+        .locator("section[data-panel]")
+        .filter({ has: page.getByRole("textbox", { name: "Terminal input" }) })
+      await expect(web).toBeVisible()
+      await page.waitForTimeout(500)
+      await terminal.evaluate(
+        (el, under) => {
+          const [moved, beneath] = [el as HTMLElement, under as HTMLElement]
+          moved.style.left = `${parseFloat(beneath.style.left) + 20}px`
+          moved.style.top = `${parseFloat(beneath.style.top) + 20}px`
+          moved.style.zIndex = "9999"
+        },
+        await web.elementHandle(),
+      )
+      await expect(page.locator(".web-layer > .web-view")).toHaveCSS("visibility", "hidden")
+      await shot(page, "covered")
+      await page.evaluate(SAMPLER)
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as { __sampled: Sampled }).__sampled.frames), {
+          timeout: 30_000,
+        })
+        .toBeGreaterThan(40)
+      const seen = await sampled(page)
+      expect(seen.frames).toBeGreaterThan(20)
+      expect(seen.visible).toBe(0)
+    })
+  } finally {
+    server.close()
+    removed(you)
+  }
+})
+
+test("Web: a page being dragged stays on its panel on every frame", async () => {
+  const { server, origin } = await served()
+  const you = profile("web-moved")
+  try {
+    await inWindow(you, async (page) => {
+      const web = await openedPage(page, origin)
+      await expect(web).toBeVisible()
+      await expect(page.locator(".web-layer > .web-view")).toHaveCSS("visibility", "visible")
+      const from = await middleOf(web.locator("header .grow"))
+      await page.evaluate(SAMPLER)
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(from.x + 150, from.y + 120, { steps: 60 })
+      await page.mouse.up()
+      await page.waitForTimeout(300)
+      const seen = await sampled(page)
+      expect(seen.frames).toBeGreaterThan(20)
+      expect(seen.visible).toBeGreaterThan(20)
+      expect(seen.off, JSON.stringify(seen)).toBe(0)
     })
   } finally {
     server.close()

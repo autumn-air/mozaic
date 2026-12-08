@@ -1,7 +1,7 @@
 import type { WebviewTag } from "electron"
 import { restoringSrc, WEB_SESSION } from "../main/web.ts"
 import { webHasHistory, webKeep, webLive, webSave } from "./bridge.ts"
-import { type Box, clipOf, keepsDrawing, stale, stylesOf } from "./webPlace.ts"
+import { type Box, clipOf, coverageOf, keepsDrawing, stale, stylesOf } from "./webPlace.ts"
 
 export type Kept = {
   readonly key: string
@@ -11,6 +11,9 @@ export type Kept = {
   attached: boolean
   applied: string
   styled: string
+  covered: boolean
+  clippers: readonly Element[] | null
+  at: string
 }
 
 const OCCLUSION_EVERY = 4
@@ -39,13 +42,18 @@ const webview = (url: string) => {
 
 const boxOf = ({ left, top, right, bottom }: DOMRect): Box => ({ left, top, right, bottom })
 
-const clipsOf = (slot: HTMLElement) => {
-  const around: Box[] = []
+const clippersOf = (slot: HTMLElement) => {
+  const around: Element[] = []
   for (let up = slot.parentElement; up; up = up.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(up)
-    if (overflowX !== "visible" || overflowY !== "visible") around.push(boxOf(up.getBoundingClientRect()))
+    if (overflowX !== "visible" || overflowY !== "visible") around.push(up)
   }
   return around
+}
+
+const clipsOf = (entry: Kept, slot: HTMLElement, refresh: boolean) => {
+  if (refresh || entry.clippers === null) entry.clippers = clippersOf(slot)
+  return entry.clippers.map((up) => boxOf(up.getBoundingClientRect()))
 }
 
 const topAt = (x: number, y: number) =>
@@ -81,9 +89,14 @@ const draw = (entry: Kept) => {
   const layout = { w: slot.offsetWidth, h: slot.offsetHeight }
   if (layout.w === 0 || layout.h === 0 || rect.width === 0) return hide(entry)
   const box = boxOf(rect)
-  const clip = clipOf(box, clipsOf(slot))
+  const checking = frames % OCCLUSION_EVERY === 0
+  const clip = clipOf(box, clipsOf(entry, slot, checking))
   if (!clip) return hide(entry)
-  if (frames % OCCLUSION_EVERY === 0 && coveredAt(entry, box)) return hide(entry)
+  const at = JSON.stringify(box)
+  const moving = at !== entry.at
+  entry.at = at
+  entry.covered = coverageOf(entry.covered, checking || moving, () => coveredAt(entry, box))
+  if (entry.covered) return hide(entry)
   const styles = stylesOf(box, layout, clip)
   const next = JSON.stringify(styles)
   if (entry.styled === next) return
@@ -114,7 +127,18 @@ export const keptPage = (key: string, url: string): Kept => {
   if (have) return have
   const restoring = webHasHistory(key)
   const shown = webview(restoring ? restoringSrc(key) : url)
-  const entry: Kept = { key, shown, restoring, slot: null, attached: false, applied: url, styled: "" }
+  const entry: Kept = {
+    key,
+    shown,
+    restoring,
+    slot: null,
+    attached: false,
+    applied: url,
+    styled: "",
+    covered: false,
+    clippers: null,
+    at: "",
+  }
   const keep = () => webKeep(shown.getWebContentsId(), key)
   shown.addEventListener("did-attach", () => {
     entry.attached = true
@@ -132,6 +156,8 @@ export const keptPage = (key: string, url: string): Kept => {
 
 export const placeKept = (entry: Kept, slot: HTMLElement) => {
   entry.slot = slot
+  entry.clippers = null
+  entry.covered = false
   if (frame === 0) frame = requestAnimationFrame(run)
 }
 

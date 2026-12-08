@@ -19,6 +19,8 @@ const intersect = (a: Box, b: Box): Box | null => {
 
 export const keepsDrawing = (slots: Iterable<unknown>) => [...slots].some((slot) => slot !== null)
 
+export const coverageOf = (was: boolean, checking: boolean, covered: () => boolean) => (checking ? covered() : was)
+
 export const clipOf = (box: Box, around: readonly Box[]): Box | null =>
   around.reduce<Box | null>((shown, each) => (shown ? intersect(shown, each) : null), box)
 
