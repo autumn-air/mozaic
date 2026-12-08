@@ -496,3 +496,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D472 | Names in inline code stay plain | Inline code that reads as a name (words joined by hyphens, a flag, or a git ref) isn't colored as code on Full. Window only. |
 | D475 | The / menu's arrows fold only at the end | ← and → fold a skills group only with the caret at the end and no search typed, and move the caret otherwise. Window only. |
 | D479 | A test window waits for a slow daemon | A test window waits up to two minutes for its daemon to answer, so it opens on the efficiency cores; a window you use still waits ten seconds. Window only. |
+| D480 | Claude puts the file's name first when it names a file panel | Agent's naming sentence asks Claude to start a file panel's name with the file's name, as in `auth.ts · Token refresh`; your own names are kept as typed. Agent only. |

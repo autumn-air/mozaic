@@ -558,6 +558,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-07, slice 8: **Names in inline code stay plain** (D472). A branch name such as `66256-standup-preference-settings`, a flag, or `origin/main` in inline code is no longer colored as an expression. Tests: names, branches, and flags stay plain while an expression is colored (vitest).
 - ✅ 2026-12-07, slice 8: **The / menu's arrows fold only at the end** (D475). In the / menu, ← and → fold a group only with the caret at the end and no search typed; otherwise they move the caret. Tests: when the arrows fold (vitest).
 - ✅ 2026-12-08, slice 8: **A test window waits for a slow daemon** (D479). Test windows from `scripts/window` wait up to two minutes for their daemon, so they open on the efficiency cores instead of closing. Tests: the wait for a test window and for yours (vitest), and a test window opened through `scripts/heavy`.
+- ✅ 2026-12-08, slice 8: **Claude puts the file's name first when it names a file panel** (D480). A file panel Claude names reads like `auth.ts · Token refresh`. Tests: the naming sentence asks for it (agent unit test).
 
 ## Done when
 
