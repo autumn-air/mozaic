@@ -107,7 +107,7 @@ Mozaic is in early development. It runs on macOS with Apple silicon, is built fr
 ### Requirements
 
 - [Rust](https://rustup.rs) through rustup. The repository's `rust-toolchain.toml` picks the version and adds the two wasm targets.
-- [bun](https://bun.sh), plus node and npm.
+- [bun](https://bun.sh) 1.4.0 or newer, plus node and npm. An older bun can't read `bun.lock` and installs other versions; `bun upgrade` gets a newer one.
 - `wasm-tools` and git.
 - [Claude Code](https://claude.com/claude-code), signed in.
 
@@ -146,9 +146,10 @@ Step 3 below checks all of these and offers to install what's missing.
    cargo build -p mozaicd --bins
    ```
 
-6. Build the extensions. Later runs rebuild only what changed.
+6. Build the extensions. `cargo fetch` downloads the crates they use, which `scripts/build-wasm` doesn't do itself. Later runs rebuild only what changed.
 
    ```
+   cargo fetch
    scripts/build-wasm
    ```
 
