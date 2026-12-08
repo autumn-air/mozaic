@@ -7,6 +7,17 @@ mod browse;
 
 const TEXT: &str = "file-text";
 
+const IMAGES: [&str; 9] = [
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "ico",
+];
+
+fn is_image(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| IMAGES.contains(&extension.to_ascii_lowercase().as_str()))
+}
+
 #[cfg(feature = "folds")]
 mod folds;
 #[cfg(feature = "reactor")]

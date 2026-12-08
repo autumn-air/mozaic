@@ -9,7 +9,6 @@ use mozaic_ui::{Action, TreeNode};
 use mozaic_wit_json::{Answer, Event, U64};
 use serde_json::json;
 
-use crate::TEXT;
 use crate::browse::branch;
 use crate::listings::{self, Listings, Stamp};
 use crate::mozaic_file::{
@@ -20,14 +19,12 @@ use crate::mozaic_file::{
     OpenReply, OpenedFile, OpensAs, PACKAGE, Previewing, Reactor, Save, SaveReply, SetView,
     SetViewReply, Settings, Show, ShowReply, Table, TableReply, View, ViewChanged,
 };
+use crate::{TEXT, is_image};
 
 const LISTED_AT_MOST: usize = 5_000;
 const LOOKING_WITHIN: Duration = Duration::from_secs(10);
 const LINKS: &str = r#"for each; do if [ -d "$each" ]; then kind=folder; else kind=file; fi; printf '%s\t%s\n' "$kind" "$(readlink "$each")"; done"#;
 const IMAGE: &str = "image";
-const IMAGES: [&str; 9] = [
-    "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "ico",
-];
 const LARGEST_IMAGE: u64 = 20 << 20;
 
 type Watched = Rc<RefCell<HashMap<String, (String, u64, Watch)>>>;
@@ -114,11 +111,7 @@ fn notes_path() -> Result<String, String> {
 }
 
 fn image(path: &str) -> Result<ContentRef, String> {
-    let shown = Path::new(path)
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| IMAGES.contains(&extension.to_ascii_lowercase().as_str()));
-    if !shown {
+    if !is_image(path) {
         return Err(format!("{path} isn't an image"));
     }
     openable(path)?;
