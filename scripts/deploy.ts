@@ -157,7 +157,7 @@ const run = (label: string, command: string, args: readonly string[], env: NodeJ
   const ran = spawnSync(...niced(command, args), {
     cwd: root,
     stdio: ["ignore", "inherit", "inherit"],
-    env: { ...process.env, MOZAIC_HEAVY_HELD: "1", ...env },
+    env: { ...process.env, ...env },
     timeout: STEP_LIMIT_MS,
     killSignal: "SIGKILL",
   })

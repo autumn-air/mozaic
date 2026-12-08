@@ -507,4 +507,5 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D489 | A usage-limit test no longer races the clock | The usage-limit reset test gives its reading a reset time eight seconds from due instead of two, so a busy machine no longer drops it. Agent tests only. |
 | D490 | A commit's checks skip the build queue | The pre-commit clippy runs at once on the efficiency cores instead of waiting for `scripts/heavy`'s slot; push checks still wait. Scripts only. |
 | D491 | A test window skips the build queue | `scripts/window` takes the build slot only to build the window, then opens at background priority beside a build; Playwright flows run the same way. Scripts only. |
+| D492 | Build slots are a setting | `scripts/heavy` takes `MOZAIC_HEAVY_SLOTS` or `~/.config/mozaic/build-slots` slots, one by default, each with its own lock and three-job caps; the deploy watcher uses them too. Scripts only. |
 | D495 | The rebuilt-agent test sets its fuel inside agent's own budget | The daemon test that rebuilds agent edits `call-fuel` in agent's existing `[budgets]` table instead of appending a second, invalid one. Test only. |
