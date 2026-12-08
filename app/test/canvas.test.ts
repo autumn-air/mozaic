@@ -22,12 +22,14 @@ import {
   overlap,
   ownerOf,
   PANEL_SIZE,
+  pulled,
   readingOrder,
   resized,
   restored,
   SMALLEST,
   STARTING_CAMERA,
   shown,
+  snapped,
   spreadSpot,
   stored,
   stretched,
@@ -156,6 +158,18 @@ describe("the canvas", () => {
     expect(resized(rect, { x: -1000, y: -1000 }, 1)).toEqual({ x: 0, y: 0, ...SMALLEST })
   })
 
+  it("resizes from any edge or corner, keeping the opposite side where it was", () => {
+    const rect = { x: 100, y: 100, w: 400, h: 300 }
+    expect(pulled("right")(rect, { x: 50, y: 70 }, 1)).toEqual({ ...rect, w: 450 })
+    expect(pulled("bottom")(rect, { x: 50, y: 70 }, 1)).toEqual({ ...rect, h: 370 })
+    expect(pulled("left")(rect, { x: -50, y: 70 }, 1)).toEqual({ x: 50, y: 100, w: 450, h: 300 })
+    expect(pulled("top")(rect, { x: 50, y: 40 }, 2)).toEqual({ x: 100, y: 120, w: 400, h: 280 })
+    expect(pulled("top-right")(rect, { x: 20, y: -30 }, 1)).toEqual({ x: 100, y: 70, w: 420, h: 330 })
+    expect(pulled("bottom-left")(rect, { x: 20, y: -30 }, 1)).toEqual({ x: 120, y: 100, w: 380, h: 270 })
+    expect(pulled("top-left")(rect, { x: 1000, y: 1000 }, 1)).toEqual({ x: 340, y: 300, ...SMALLEST })
+    expect(pulled("bottom-right")(rect, { x: 10, y: 10 }, 1)).toEqual(resized(rect, { x: 10, y: 10 }, 1))
+  })
+
   it("drags from a handle, even one that's a button, but not from a button or field inside it", () => {
     const panel = document.createElement("section")
     const header = panel.appendChild(document.createElement("header"))
@@ -214,6 +228,17 @@ describe("arranging from the keyboard", () => {
     expect(stretched(rect, "right")).toEqual({ ...rect, w: 440 })
     expect(stretched(rect, "up")).toEqual({ ...rect, h: 260 })
     expect(stretched({ ...rect, ...SMALLEST }, "left")).toEqual({ ...rect, ...SMALLEST })
+  })
+
+  it("snaps a panel to a half of what's in view, clear of the view's tools, at any zoom and pan", () => {
+    const viewport = { w: 1000, h: 800 }
+    const camera = { x: 0, y: 0, zoom: 1 }
+    expect(snapped(camera, viewport, "left")).toEqual({ x: 8, y: 54, w: 484, h: 738 })
+    expect(snapped(camera, viewport, "right")).toEqual({ x: 508, y: 54, w: 484, h: 738 })
+    expect(snapped(camera, viewport, "up")).toEqual({ x: 8, y: 54, w: 984, h: 361 })
+    expect(snapped(camera, viewport, "down")).toEqual({ x: 8, y: 431, w: 984, h: 361 })
+    expect(snapped({ x: 100, y: -200, zoom: 0.5 }, viewport, "right")).toEqual({ x: 816, y: 508, w: 968, h: 1476 })
+    expect(snapped(camera, { w: 200, h: 100 }, "left")).toEqual({ x: 8, y: 54, ...SMALLEST })
   })
 
   it("goes through panels in reading order, rows first, wrapping around", () => {

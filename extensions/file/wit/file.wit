@@ -97,6 +97,8 @@ interface requests {
   notes-path: func() -> result<string, string>;
   /// Lists a folder for Files: folders first, then files, by name, leaving out what Settings → File → Left out names and marking dotfiles hidden and links as links. A file opens beside the panel `beside` names, a link's file where it points. The folder is watched from then on, and `folders-changed` names it on the stream that listed it when its entries change.
   list-folder: func(path: string, beside: option<string>) -> result<list<tree-node>, string>;
+  /// Lists the files under `folder` for Open File…, each as its path from the folder: what git tracks or would, leaving out what it ignores, or outside a repository every file that isn't hidden or under a hidden folder, `node_modules`, or `target`. At most 10,000.
+  list-files: func(folder: string) -> result<list<string>, string>;
 }
 
 interface folds {

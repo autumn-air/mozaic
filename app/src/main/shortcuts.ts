@@ -17,6 +17,8 @@ export const NEW: readonly MenuCommand[] = [
   { command: "new-panel", label: "New Panel…", keys: "Shift+CmdOrCtrl+N" },
 ]
 
+export const OPENING: readonly MenuCommand[] = [{ command: "open-file", label: "Open File…", keys: "CmdOrCtrl+O" }]
+
 export const CLOSING: readonly MenuCommand[] = [{ command: "close", label: "Close", keys: "CmdOrCtrl+W" }]
 
 export const STEPS: readonly MenuCommand[] = [
@@ -44,10 +46,16 @@ export const RESIZING: readonly MenuCommand[] = ARROWS.map(([key, way]) => ({
   keys: `Shift+Alt+CmdOrCtrl+${key}`,
 }))
 
+export const SNAPS: readonly MenuCommand[] = ARROWS.map(([key, way]) => ({
+  command: `snap-${way}`,
+  label: `Snap Panel ${key}`,
+  keys: `Ctrl+CmdOrCtrl+${key}`,
+}))
+
 export const MENU_COMMANDS: readonly { readonly menu: string; readonly commands: readonly MenuCommand[] }[] = [
-  { menu: "File", commands: [...NEW, ...CLOSING] },
+  { menu: "File", commands: [...NEW, ...OPENING, ...CLOSING] },
   { menu: "Go", commands: [...STEPS, ...WORKSPACES] },
-  { menu: "Window", commands: [...MOVES, ...RESIZING] },
+  { menu: "Window", commands: [...MOVES, ...RESIZING, ...SNAPS] },
 ]
 
 export const keysFor = ({ command, keys }: MenuCommand, chosen: Shortcuts) => chosen[command] ?? keys

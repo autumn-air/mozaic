@@ -4,6 +4,7 @@ not-tools = [
   "file",
   "image",
   "keep",
+  "list-files",
   "list-folder",
   "load",
   "notes-path",

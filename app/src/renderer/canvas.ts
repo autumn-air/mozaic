@@ -246,6 +246,31 @@ export const resized = (rect: Rect, by: Point, zoom: number): Rect => ({
   h: Math.max(SMALLEST.h, rect.h + by.y / zoom),
 })
 
+const EDGES = ["top", "right", "bottom", "left", "top-left", "top-right", "bottom-left", "bottom-right"] as const
+
+export type Edge = (typeof EDGES)[number]
+
+export const OTHER_EDGES = EDGES.filter((edge) => edge !== "bottom-right")
+
+const outward = (edge: Edge, towards: string, back: string, by: number) =>
+  edge.includes(towards) ? by : edge.includes(back) ? -by : 0
+
+export const pulled =
+  (edge: Edge) =>
+  (rect: Rect, by: Point, zoom: number): Rect => {
+    const { w, h } = resized(
+      rect,
+      { x: outward(edge, "right", "left", by.x), y: outward(edge, "bottom", "top", by.y) },
+      zoom,
+    )
+    return {
+      x: edge.includes("left") ? rect.x + rect.w - w : rect.x,
+      y: edge.includes("top") ? rect.y + rect.h - h : rect.y,
+      w,
+      h,
+    }
+  }
+
 export const grabbed = (target: EventTarget, handle: Element) => {
   const control = target instanceof Element ? target.closest("button, input") : null
   return control === null || control === handle
@@ -271,6 +296,24 @@ const TOWARDS: Readonly<Record<Direction, Point>> = {
 export const nudged = (rect: Rect, direction: Direction): Rect => moved(rect, TOWARDS[direction], 1)
 
 export const stretched = (rect: Rect, direction: Direction): Rect => resized(rect, TOWARDS[direction], 1)
+
+const SNAP_GAP = 8
+const VIEW_TOOLS = 46
+
+export const snapped = (camera: Camera, viewport: PanelSize, direction: Direction): Rect => {
+  const sideways = direction === "left" || direction === "right"
+  const below = viewport.h - VIEW_TOOLS
+  const room = { w: sideways ? viewport.w / 2 : viewport.w, h: sideways ? below : below / 2 }
+  const corner = toWorld(camera, {
+    x: (direction === "right" ? room.w : 0) + SNAP_GAP,
+    y: VIEW_TOOLS + (direction === "down" ? room.h : 0) + SNAP_GAP,
+  })
+  return {
+    ...corner,
+    w: Math.max(SMALLEST.w, (room.w - 2 * SNAP_GAP) / camera.zoom),
+    h: Math.max(SMALLEST.h, (room.h - 2 * SNAP_GAP) / camera.zoom),
+  }
+}
 
 export const readingOrder = (rects: ReadonlyMap<string, Rect>): readonly string[] =>
   [...rects].sort(([, a], [, b]) => (Math.abs(a.y - b.y) < ROW_SLACK ? a.x - b.x : a.y - b.y)).map(([panel]) => panel)

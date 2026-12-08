@@ -15,13 +15,15 @@ use crate::listings::{self, Listings, Stamp};
 use crate::mozaic_file::{
     Append, AppendNote, AppendNoteReply, AppendReply, CloseFile, CloseFileReply, ContentRef, File,
     FileChanged, FileKept, FileOpened, FilePreviewed, FileSaved, FoldersChanged, Image, ImageReply,
-    Keep, KeepReply, ListFolder, ListFolderReply, Load, LoadReply, Loaded, NotesPath,
-    NotesPathReply, Open, OpenAt, OpenAtReply, OpenFile, OpenFileReply, OpenPath, OpenPathReply,
-    OpenReply, OpenedFile, OpensAs, PACKAGE, Previewing, Reactor, Save, SaveReply, SetView,
-    SetViewReply, Settings, Show, ShowReply, Table, TableReply, View, ViewChanged,
+    Keep, KeepReply, ListFiles, ListFilesReply, ListFolder, ListFolderReply, Load, LoadReply,
+    Loaded, NotesPath, NotesPathReply, Open, OpenAt, OpenAtReply, OpenFile, OpenFileReply,
+    OpenPath, OpenPathReply, OpenReply, OpenedFile, OpensAs, PACKAGE, Previewing, Reactor, Save,
+    SaveReply, SetView, SetViewReply, Settings, Show, ShowReply, Table, TableReply, View,
+    ViewChanged,
 };
 
 const LISTED_AT_MOST: usize = 5_000;
+const FILES: &str = "{ git ls-files -co --exclude-standard 2>/dev/null || find . \\( -name '.?*' -o -name node_modules -o -name target \\) -prune -o -type f -print | sed 's|^\\./||'; } | head -n 10000";
 const LOOKING_WITHIN: Duration = Duration::from_secs(10);
 const LINKS: &str = r#"for each; do if [ -d "$each" ]; then kind=folder; else kind=file; fi; printf '%s\t%s\n' "$kind" "$(readlink "$each")"; done"#;
 const IMAGE: &str = "image";
@@ -596,6 +598,25 @@ impl Reactor for Files {
         Ok(Answer::Later(LOOKING_WITHIN))
     }
 
+    fn list_files(&mut self, event: Event<ListFiles>) -> Result<Answer<ListFilesReply>, String> {
+        let Event { id, payload, .. } = event;
+        let ListFiles { folder } = payload;
+        if !Path::new(&folder).is_dir() {
+            let value = format!("{folder} isn't a folder");
+            return Ok(Answer::Now(ListFilesReply::Err { value }));
+        }
+        mozaic_reactor::spawn(async move {
+            let output = Process::run(&Command::new("/bin/sh", &["-c", FILES], &folder)).await;
+            let reply = ListFilesReply::Ok {
+                value: output.lines,
+            };
+            if let Err(reason) = mozaic_reactor::reply::<ListFiles>(&id, &reply) {
+                eprintln!("couldn't list the files in {folder}: {reason}");
+            }
+        });
+        Ok(Answer::Later(LOOKING_WITHIN))
+    }
+
     fn close_file(&mut self, event: Event<CloseFile>) -> Result<Answer<CloseFileReply>, String> {
         let closed = self.watched.borrow_mut().remove(&event.stream);
         if let Some((_, _, watch)) = closed {
@@ -616,6 +637,49 @@ mod tests {
         assert_eq!(notes_file("", "/Users/me"), "/Users/me/Notes/Mozaic.md");
         assert_eq!(notes_file(" ~/log.md ", "/Users/me"), "/Users/me/log.md");
         assert_eq!(notes_file("/tmp/notes.md", "/Users/me"), "/tmp/notes.md");
+    }
+
+    fn files_in(folder: &Path) -> Vec<String> {
+        let output = std::process::Command::new("/bin/sh")
+            .args(["-c", FILES])
+            .current_dir(folder)
+            .output()
+            .unwrap();
+        let mut files: Vec<String> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(ToOwned::to_owned)
+            .collect();
+        files.sort();
+        files
+    }
+
+    #[test]
+    fn a_repository_lists_what_git_doesnt_ignore_and_any_other_folder_skips_hidden_and_built_ones()
+    {
+        let home = tempfile::tempdir().unwrap();
+        let repo = home.path().join("repo");
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::create_dir_all(repo.join("target")).unwrap();
+        std::fs::write(repo.join(".gitignore"), "target\n").unwrap();
+        std::fs::write(repo.join("src/main.rs"), "fn main() {}\n").unwrap();
+        std::fs::write(repo.join("target/built"), "").unwrap();
+        let made = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&repo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let plain = home.path().join("plain");
+        std::fs::create_dir_all(plain.join("docs")).unwrap();
+        std::fs::create_dir_all(plain.join("node_modules/left-pad")).unwrap();
+        std::fs::create_dir_all(plain.join(".cache")).unwrap();
+        std::fs::write(plain.join("docs/plan.md"), "# Plan\n").unwrap();
+        std::fs::write(plain.join("notes.txt"), "").unwrap();
+        std::fs::write(plain.join(".env"), "").unwrap();
+        std::fs::write(plain.join("node_modules/left-pad/index.js"), "").unwrap();
+        std::fs::write(plain.join(".cache/seen"), "").unwrap();
+        assert_eq!(files_in(&repo), [".gitignore", "src/main.rs"]);
+        assert_eq!(files_in(&plain), ["docs/plan.md", "notes.txt"]);
     }
 
     fn entry(name: &str, folder: bool) -> Listed {

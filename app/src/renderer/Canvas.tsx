@@ -40,8 +40,10 @@ import {
   mostTouched,
   moved,
   nudged,
+  OTHER_EDGES,
   type Point,
   panned,
+  pulled,
   type Rect,
   readingOrder,
   resized,
@@ -49,6 +51,7 @@ import {
   STARTING_CAMERA,
   sameRect,
   shown,
+  snapped,
   stored,
   stretched,
   TITLE_H,
@@ -67,7 +70,7 @@ import { useHeld } from "./held.ts"
 import { SUGGESTIONS } from "./hosts.ts"
 import { FitIcon } from "./icons.tsx"
 import { PlacedBlocks } from "./KitBlocks.tsx"
-import { panelArranged, useCloses, useMenuCommands } from "./menu.ts"
+import { panelArranged, panelSnapped, useCloses, useMenuCommands } from "./menu.ts"
 import { NameField } from "./NameField.tsx"
 import type { NewPanelFlow } from "./newPanel.tsx"
 import { PanelDot } from "./PanelDot.tsx"
@@ -123,7 +126,7 @@ const drag = (target: HTMLElement, pressed: Pressed, move: (by: Point) => void, 
 
 const still = (by: Point) => by.x === 0 && by.y === 0
 
-const HANDLES = "header, .tp-shield, .tp-resize"
+const HANDLES = "header, .tp-shield, .tp-edge, .tp-resize"
 
 const onBackground = (event: { target: EventTarget; currentTarget: EventTarget }) =>
   event.target === event.currentTarget || (event.target instanceof Element && event.target.classList.contains("world"))
@@ -323,6 +326,8 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
       if (next !== undefined) show(next)
       return
     }
+    const snapping = panelSnapped(command)
+    if (snapping !== null && focused !== undefined) return arrange(focused, snapped(current(), viewport(), snapping))
     const arranging = panelArranged(command)
     const rect = focused === undefined ? undefined : rects.get(focused)
     if (!arranging || focused === undefined || !rect) return
@@ -854,6 +859,9 @@ function Panel({
             <type.Body connection={connection} panel={stream} kind={kind} focused={focused} />
             {!focused && <div className="tp-shield" onPointerDown={(event) => reshape(event, moved)} />}
           </div>
+          {OTHER_EDGES.map((edge) => (
+            <div key={edge} className={`tp-edge ${edge}`} onPointerDown={(event) => reshape(event, pulled(edge))} />
+          ))}
           <button
             type="button"
             className="tp-resize"

@@ -20,6 +20,11 @@ export const panelArranged = (command: string) => {
   return how === undefined || !isDirection(direction) ? null : { resize: how === "resize", direction }
 }
 
+export const panelSnapped = (command: string) => {
+  const direction = /^snap-(left|right|up|down)$/.exec(command)?.[1]
+  return isDirection(direction) ? direction : null
+}
+
 export const workspaceNumbered = (command: string) => {
   const number = /^workspace-([1-9])$/.exec(command)?.[1]
   return number === undefined ? null : Number(number) - 1

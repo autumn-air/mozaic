@@ -51,3 +51,5 @@ export const REMOVE_FOLDER = "mozaic:workspace/remove-folder"
 export const CATALOG_SHOW = "mozaic:catalog/show"
 
 export const NOTE_OPENED = "mozaic:agent/note-opened"
+
+export const LIST_FILES = "mozaic:file/list-files"

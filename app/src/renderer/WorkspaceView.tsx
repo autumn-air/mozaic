@@ -37,6 +37,7 @@ import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import { arranged, besideOf, type Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
+import { FileFinder } from "./FileFinder.tsx"
 import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
@@ -84,6 +85,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const [problem, setProblem] = useState<string>()
   const [tools, setTools] = useState<HTMLElement | null>(null)
   const [choosing, setChoosing] = useState(false)
+  const [finding, setFinding] = useState(false)
   const body = useRef<HTMLDivElement>(null)
   const [focusing, setFocusing] = useState<{ readonly panel: string; readonly fit?: readonly string[] }>()
   const spreads = useRef<Spreads>(new Map())
@@ -140,6 +142,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (command === "previous-tab") change(stepped(tabs, -1))
     if (command === "new-terminal") newTerminal()
     if (command === "new-panel") chooseNewPanel()
+    if (command === "open-file") setFinding(true)
   })
 
   const show = (panel: string, line: number | null) => {
@@ -365,6 +368,19 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     <Here value={workspace}>
       <OpenBeside value={openBeside}>
         <KeepPreview value={keepPanel}>
+          {finding && (
+            <FileFinder
+              connection={connection}
+              stream={id}
+              folders={workspace.folders}
+              onOpen={(path) => {
+                setFinding(false)
+                const front = registry.get(focusedPanelAtom)
+                openBeside(path, front !== null && panels.includes(front) ? front : null)
+              }}
+              onClose={() => setFinding(false)}
+            />
+          )}
           <div className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x">
             <TabStrip
               connection={connection}

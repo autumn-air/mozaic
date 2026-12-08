@@ -40,4 +40,30 @@ describe("shortcuts", () => {
       "New Workspace…",
     ])
   })
+
+  it("open the file finder with command and O, in the File menu", () => {
+    const file = MENU_COMMANDS.find(({ menu }) => menu === "File")?.commands ?? []
+    const open = file.find(({ command }) => command === "open-file")
+    expect(open && `${open.label} ${shownKeys(open.keys)}`).toBe("Open File… ⌘O")
+    expect(
+      open &&
+        clashes(
+          MENU_COMMANDS.flatMap(({ commands }) => commands),
+          {},
+          open,
+        ),
+    ).toEqual([])
+  })
+
+  it("snap a panel with control, command, and an arrow, on no other command's keys", () => {
+    const commands = MENU_COMMANDS.flatMap(({ commands }) => commands)
+    const snaps = commands.filter(({ command }) => command.startsWith("snap-"))
+    expect(snaps.map(({ label, keys }) => `${label} ${shownKeys(keys)}`)).toEqual([
+      "Snap Panel Left ⌃⌘←",
+      "Snap Panel Right ⌃⌘→",
+      "Snap Panel Up ⌃⌘↑",
+      "Snap Panel Down ⌃⌘↓",
+    ])
+    expect(snaps.flatMap((snap) => clashes(commands, {}, snap))).toEqual([])
+  })
 })

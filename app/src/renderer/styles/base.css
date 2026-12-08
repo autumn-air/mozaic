@@ -1860,6 +1860,64 @@ button.segment[aria-expanded="true"] {
   cursor: grab;
 }
 
+.tp-edge {
+  position: absolute;
+}
+
+.tp-edge.top,
+.tp-edge.bottom {
+  right: 0;
+  left: 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.tp-edge.left,
+.tp-edge.right {
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.tp-edge.top-left,
+.tp-edge.top-right,
+.tp-edge.bottom-left {
+  width: 10px;
+  height: 10px;
+}
+
+.tp-edge.top,
+.tp-edge.top-left,
+.tp-edge.top-right {
+  top: 0;
+}
+
+.tp-edge.bottom,
+.tp-edge.bottom-left {
+  bottom: 0;
+}
+
+.tp-edge.left,
+.tp-edge.top-left,
+.tp-edge.bottom-left {
+  left: 0;
+}
+
+.tp-edge.right,
+.tp-edge.top-right {
+  right: 0;
+}
+
+.tp-edge.top-left {
+  cursor: nwse-resize;
+}
+
+.tp-edge.top-right,
+.tp-edge.bottom-left {
+  cursor: nesw-resize;
+}
+
 .tp-resize {
   position: absolute;
   right: 0;

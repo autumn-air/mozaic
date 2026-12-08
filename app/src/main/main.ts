@@ -31,8 +31,10 @@ import {
   type MenuCommand,
   MOVES,
   NEW,
+  OPENING,
   RESIZING,
   type Shortcuts,
+  SNAPS,
   STEPS,
   WORKSPACES,
 } from "./shortcuts.ts"
@@ -199,6 +201,8 @@ const buildMenu = () =>
         submenu: [
           ...items(NEW),
           { type: "separator" },
+          ...items(OPENING),
+          { type: "separator" },
           ...items(CLOSING),
           { role: "close", label: "Close Window", accelerator: "Shift+CmdOrCtrl+W" },
         ],
@@ -215,6 +219,8 @@ const buildMenu = () =>
           ...items(MOVES),
           { type: "separator" },
           ...items(RESIZING),
+          { type: "separator" },
+          ...items(SNAPS),
           { type: "separator" },
           { role: "front" },
         ],

@@ -1,4 +1,4 @@
-use mozaic_file::{ListFolder, Open};
+use mozaic_file::{ListFiles, ListFolder, Open};
 use mozaic_test::Rig;
 use mozaic_ui::TreeNode;
 use mozaic_wit_json::WitResult;
@@ -47,4 +47,17 @@ fn files_marks_dotfiles_and_opens_a_link_out_of_the_folder_where_it_points() {
         },
     );
     assert_eq!(opened, WitResult::Ok { value: () });
+}
+
+#[test]
+fn open_file_refuses_to_list_what_isnt_a_folder() {
+    let home = tempfile::tempdir().unwrap();
+    let rig = Rig::new(&["extensions/file"]);
+    let missing: WitResult<Vec<String>, String> = rig.request(
+        "workspace:main",
+        &ListFiles {
+            folder: home.path().join("gone").display().to_string(),
+        },
+    );
+    assert!(matches!(missing, WitResult::Err { .. }), "{missing:?}");
 }
