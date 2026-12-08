@@ -109,6 +109,7 @@ pub fn menu(extension: &Extension, progress: &Progress) -> Vec<Entry> {
         does: Does::Link {
             value: upstream.url.clone(),
         },
+        fold: None,
     });
     let undo = extension.replaces_shipped.then(|| Entry {
         label: "Undo your changes…".to_owned(),
@@ -118,6 +119,7 @@ pub fn menu(extension: &Extension, progress: &Progress) -> Vec<Entry> {
             request: SHOW.to_owned(),
             payload: json!({ "pkg": part_pkg(Part::Undo, &extension.pkg) }).to_string(),
         }),
+        fold: None,
     });
     pull_request.chain(undo).collect()
 }

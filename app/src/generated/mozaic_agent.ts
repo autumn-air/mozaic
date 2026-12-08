@@ -1035,6 +1035,15 @@ export type ClaudeTarget = typeof ClaudeTarget.Type
 export const ClaudeTargetReply = Schema.Union([Schema.TaggedStruct("ok", { value: Item }), Schema.TaggedStruct("err", { value: WitString })])
 export type ClaudeTargetReply = typeof ClaudeTargetReply.Type
 
+export const ThreadTarget = Schema.Struct({
+  panel: WitString,
+  everyone: WitBool,
+})
+export type ThreadTarget = typeof ThreadTarget.Type
+
+export const ThreadTargetReply = Schema.Union([Schema.TaggedStruct("ok", { value: Item }), Schema.TaggedStruct("err", { value: WitString })])
+export type ThreadTargetReply = typeof ThreadTargetReply.Type
+
 export const LinkTerminal = Schema.Struct({
   panel: WitString,
   terminal: WitString,
@@ -1479,6 +1488,7 @@ export const requests = {
   "mozaic:agent/agents": { payload: Agents, reply: AgentsReply },
   "mozaic:agent/ask-in-thread": { payload: AskInThread, reply: AskInThreadReply },
   "mozaic:agent/claude-target": { payload: ClaudeTarget, reply: ClaudeTargetReply },
+  "mozaic:agent/thread-target": { payload: ThreadTarget, reply: ThreadTargetReply },
   "mozaic:agent/link-terminal": { payload: LinkTerminal, reply: LinkTerminalReply },
   "mozaic:agent/carry-on-now": { payload: CarryOnNow, reply: CarryOnNowReply },
   "mozaic:agent/cancel-carry-on": { payload: CancelCarryOn, reply: CancelCarryOnReply },

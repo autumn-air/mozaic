@@ -99,6 +99,7 @@ fn recent_row(recent: &RecentSketch) -> ListEntry {
             request: "let-go".to_owned(),
             payload: json!({ "path": file.path }).to_string(),
         }),
+        fold: None,
     });
     entry
 }

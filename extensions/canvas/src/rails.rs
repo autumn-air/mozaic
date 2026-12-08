@@ -228,6 +228,7 @@ fn entry(label: &str, current: bool, changes: Vec<SettingChange>) -> Entry {
         description: None,
         current,
         does: Does::Setting { value: changes },
+        fold: None,
     }
 }
 

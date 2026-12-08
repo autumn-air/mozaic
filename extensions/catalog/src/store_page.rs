@@ -223,6 +223,7 @@ pub fn entry_page(known: &Known, link: &str) -> Vec<Block> {
         does: Does::Link {
             value: entry.link.clone(),
         },
+        fold: None,
     };
     let mut blocks = vec![
         Block::Back(showing("Store".to_owned(), Some(&store::store_pkg()))),

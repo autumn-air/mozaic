@@ -101,6 +101,12 @@ export const SubEntry = Schema.Struct({
 })
 export type SubEntry = typeof SubEntry.Type
 
+export const FoldGroup = Schema.Struct({
+  title: WitString,
+  closed: WitBool,
+})
+export type FoldGroup = typeof FoldGroup.Type
+
 export const Quiet = Schema.Union([
   Schema.TaggedStruct("menuOnly", {}),
   Schema.TaggedStruct("afterSeconds", { value: U32 }),
@@ -448,6 +454,7 @@ export const Entry = Schema.Struct({
   description: OptionalField(WitString),
   current: WitBool,
   does: Does,
+  fold: OptionalField(FoldGroup),
 })
 export type Entry = typeof Entry.Type
 

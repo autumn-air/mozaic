@@ -1,12 +1,15 @@
 use std::time::Duration;
 
-use mozaic_workspace::Workspace;
+use mozaic_ui::{Does, Entry, FoldGroup, Sent};
+use mozaic_workspace::{Link, Workspace};
+use serde_json::json;
 
 use crate::mozaic_agent::{AgentListed, Excerpt, Prompted, ThreadQuestion};
 use crate::names::claude_in;
-use crate::turn::{TERMINAL, folder_name};
+use crate::turn::{TERMINAL, asked_terminal, folder_name};
 
 pub const NO_SESSION: &str = "No session";
+pub const OTHER_WORKSPACES: &str = "Other workspaces";
 
 pub struct Terminal {
     pub folder: String,
@@ -94,6 +97,71 @@ fn names(agents: &[AgentListed]) -> String {
         .map(|agent| agent.name.as_str())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+pub fn thread_chosen(
+    panel: &str,
+    workspace: &Workspace,
+    links: &[Link],
+    last_asked: Option<&str>,
+    agents: &[AgentListed],
+) -> Option<String> {
+    let own = asked_terminal(panel, workspace, links, last_asked)?;
+    let is_terminal = workspace
+        .panels
+        .iter()
+        .any(|each| each.panel == panel && each.kind == TERMINAL);
+    if is_terminal {
+        return Some(own);
+    }
+    let linked = links
+        .iter()
+        .find(|link| link.panel == panel)
+        .map(|link| link.terminal.as_str())
+        .filter(|terminal| agents.iter().any(|agent| agent.terminal == *terminal));
+    Some(linked.map_or(own, ToOwned::to_owned))
+}
+
+fn link_entry(
+    panel: &str,
+    agent: &AgentListed,
+    chosen: &str,
+    description: String,
+    fold: Option<FoldGroup>,
+) -> Entry {
+    Entry {
+        label: claude_in(&agent.name),
+        description: Some(description),
+        current: agent.terminal == chosen,
+        does: Does::Request(Sent {
+            request: "link-terminal".to_owned(),
+            payload: json!({ "panel": panel, "terminal": agent.terminal }).to_string(),
+        }),
+        fold,
+    }
+}
+
+pub fn every_agent_entries(panel: &str, chosen: &str, agents: &[AgentListed]) -> Vec<Entry> {
+    let (here, elsewhere): (Vec<&AgentListed>, Vec<&AgentListed>) =
+        agents.iter().partition(|agent| agent.here);
+    let closed = !elsewhere.iter().any(|agent| agent.terminal == chosen);
+    let fold = || FoldGroup {
+        title: OTHER_WORKSPACES.to_owned(),
+        closed,
+    };
+    here.into_iter()
+        .map(|agent| {
+            let place = format!("{} · {}", agent.state, agent.folder);
+            link_entry(panel, agent, chosen, place, None)
+        })
+        .chain(elsewhere.into_iter().map(|agent| {
+            let place = format!(
+                "{} · {} · {}",
+                agent.workspace_name, agent.state, agent.folder
+            );
+            link_entry(panel, agent, chosen, place, Some(fold()))
+        }))
+        .collect()
 }
 
 pub fn first_pickable(agents: &[AgentListed], from: Option<&str>) -> Option<String> {
@@ -330,6 +398,127 @@ mod tests {
             here: true,
             state: "Idle".to_owned(),
         }
+    }
+
+    fn agent_in(terminal: &str, workspace: &str, here: bool, state: &str) -> AgentListed {
+        AgentListed {
+            terminal: terminal.to_owned(),
+            name: terminal.trim_start_matches("terminal:").to_owned(),
+            folder: format!("/work/{terminal}"),
+            workspace: workspace.to_owned(),
+            workspace_name: workspace.to_uppercase(),
+            here,
+            state: state.to_owned(),
+        }
+    }
+
+    #[test]
+    fn every_agent_is_listed_with_its_state_and_folder_and_other_workspaces_fold_shut() {
+        let agents = [
+            agent_in("terminal:api", "a", true, "Idle"),
+            agent_in("terminal:docs", "b", false, "Working"),
+            agent_in("terminal:ops", "c", false, "No session"),
+        ];
+        let entries = every_agent_entries("file:plan", "terminal:api", &agents);
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].label, "Claude in api");
+        assert_eq!(
+            entries[0].description.as_deref(),
+            Some("Idle · /work/terminal:api")
+        );
+        assert!(entries[0].current);
+        assert!(entries[0].fold.is_none());
+        let fold = entries[1].fold.as_ref().unwrap();
+        assert_eq!(
+            (fold.title.as_str(), fold.closed),
+            ("Other workspaces", true)
+        );
+        assert_eq!(
+            entries[1].description.as_deref(),
+            Some("B · Working · /work/terminal:docs")
+        );
+        assert_eq!(
+            entries[2].fold.as_ref().map(|each| each.title.as_str()),
+            Some("Other workspaces")
+        );
+        assert!(!entries[1].current);
+    }
+
+    #[test]
+    fn the_fold_is_open_when_the_chosen_agent_is_in_it() {
+        let agents = [
+            agent_in("terminal:api", "a", true, "Idle"),
+            agent_in("terminal:docs", "b", false, "Idle"),
+        ];
+        let entries = every_agent_entries("file:plan", "terminal:docs", &agents);
+        assert!(entries[1].current);
+        assert!(!entries[1].fold.as_ref().unwrap().closed);
+    }
+
+    #[test]
+    fn picking_an_agent_links_the_panel_to_its_terminal() {
+        let agents = [agent_in("terminal:docs", "b", false, "Idle")];
+        let entries = every_agent_entries("file:plan", "terminal:docs", &agents);
+        let Does::Request(sent) = &entries[0].does else {
+            panic!("not a request")
+        };
+        assert_eq!(sent.request, "link-terminal");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&sent.payload).unwrap(),
+            json!({"panel": "file:plan", "terminal": "terminal:docs"})
+        );
+    }
+
+    fn workspace_a() -> Workspace {
+        let panel = |panel: &str, kind: &str| mozaic_workspace::Panel {
+            panel: panel.to_owned(),
+            kind: kind.to_owned(),
+        };
+        Workspace {
+            workspace: "workspace:a".to_owned(),
+            name: "A".to_owned(),
+            glyph: "◆".to_owned(),
+            color: "peach".to_owned(),
+            panels: vec![
+                panel("terminal:api", TERMINAL),
+                panel("file:plan", "mozaic:file"),
+            ],
+            groups: Vec::new(),
+            folders: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_thread_goes_to_the_terminal_in_another_workspace_its_panel_was_linked_to() {
+        let agents = [
+            agent_in("terminal:api", "a", true, "Idle"),
+            agent_in("terminal:docs", "b", false, "Idle"),
+        ];
+        let link = Link {
+            panel: "file:plan".to_owned(),
+            terminal: "terminal:docs".to_owned(),
+        };
+        let chosen = thread_chosen("file:plan", &workspace_a(), &[link], None, &agents);
+        assert_eq!(chosen.as_deref(), Some("terminal:docs"));
+        let unlinked = thread_chosen("file:plan", &workspace_a(), &[], None, &agents);
+        assert_eq!(unlinked.as_deref(), Some("terminal:api"));
+    }
+
+    #[test]
+    fn a_link_to_a_terminal_that_is_gone_is_ignored_and_a_terminal_goes_to_itself() {
+        let agents = [agent_in("terminal:api", "a", true, "Idle")];
+        let gone = Link {
+            panel: "file:plan".to_owned(),
+            terminal: "terminal:docs".to_owned(),
+        };
+        let chosen = thread_chosen("file:plan", &workspace_a(), &[gone], None, &agents);
+        assert_eq!(chosen.as_deref(), Some("terminal:api"));
+        let own = Link {
+            panel: "terminal:api".to_owned(),
+            terminal: "terminal:docs".to_owned(),
+        };
+        let itself = thread_chosen("terminal:api", &workspace_a(), &[own], None, &agents);
+        assert_eq!(itself.as_deref(), Some("terminal:api"));
     }
 
     #[test]

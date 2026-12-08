@@ -109,6 +109,7 @@ fn opening(signal: &Signal) -> Entry {
         description: None,
         current: false,
         does,
+        fold: None,
     }
 }
 

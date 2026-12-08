@@ -62,9 +62,13 @@ export const ThreadReopened = Schema.Struct({
 })
 export type ThreadReopened = typeof ThreadReopened.Type
 
+export const AgentsOffered = Schema.Literals(["thisWorkspace", "everyAgent"])
+export type AgentsOffered = typeof AgentsOffered.Type
+
 export const Settings = Schema.Struct({
   yourName: WitString,
   inbox: WitBool,
+  agents: AgentsOffered,
 })
 export type Settings = typeof Settings.Type
 

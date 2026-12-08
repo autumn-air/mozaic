@@ -17,6 +17,7 @@ bare = true
 [settings]
 your-name = "You"
 inbox = false
+agents = "this-workspace"
 
 [[feature]]
 id = "threads"
@@ -35,7 +36,7 @@ order = 10
 
 [[setting-group]]
 title = "Answers"
-settings = ["inbox"]
+settings = ["inbox", "agents"]
 order = 20
 
 [[feature]]
@@ -43,6 +44,12 @@ id = "threads-answers"
 date = "2026-12-07"
 title = "Your agent answers in the thread"
 how = "Start a thread and the popover names the agent that answers, such as Claude in home; its answer comes into the thread, and the panel's title bar says answering… and then answered ● until you open it."
+
+[[feature]]
+id = "threads-agents"
+date = "2026-12-08"
+title = "Put a thread to any agent"
+how = "In Settings ▸ Threads, set Agents to every agent: the popover for a new thread then lists each agent with its state and folder, as Send to… does, and the agents of other workspaces fold under a heading."
 
 [[feature]]
 id = "threads-everywhere"

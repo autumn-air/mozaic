@@ -821,6 +821,7 @@ fn ask_again(turn: &Turn) -> Entry {
             "prompt",
             &json!({ "text": turn.prompt, "cwd": turn.cwd, "excerpts": [] }),
         )),
+        fold: None,
     }
 }
 
@@ -830,6 +831,7 @@ fn turn_button(label: &str, request: &str, turn: u32) -> Entry {
         description: None,
         current: false,
         does: Does::Request(sent(request, &json!({ "turn": turn }))),
+        fold: None,
     }
 }
 

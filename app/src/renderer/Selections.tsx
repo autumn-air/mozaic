@@ -21,6 +21,7 @@ import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
 import { useMenuCommands } from "./menu.ts"
+import { foldingOf } from "./options.ts"
 import { filled, takePicture } from "./panelPicture.ts"
 import { answered, failure, requested } from "./requests.ts"
 import { revealChoice } from "./revealInFiles.ts"
@@ -320,6 +321,7 @@ function Target({ connection, panel, pkg, request }: TargetProps) {
     label: entry.label,
     description: entry.description,
     current: entry.current,
+    ...foldingOf(entry),
     run: () => {
       const { does } = entry
       if (does._tag !== "request") return run(entry)

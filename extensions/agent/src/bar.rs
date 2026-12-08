@@ -57,6 +57,7 @@ fn heading(option: &ConfigOption) -> Entry {
         description: None,
         current: false,
         does: Does::Heading,
+        fold: None,
     }
 }
 
@@ -67,6 +68,7 @@ fn inline(option: &ConfigOption, select: &ConfigSelect) -> Vec<Entry> {
             description: choice.description.clone(),
             current: choice.value == select.current,
             does: Does::Request(choose(option, &choice.value)),
+            fold: None,
         }))
         .collect()
 }
@@ -88,6 +90,7 @@ fn nested(option: &ConfigOption, select: &ConfigSelect) -> Entry {
                 })
                 .collect(),
         },
+        fold: None,
     }
 }
 
@@ -98,6 +101,7 @@ fn entries(option: &ConfigOption) -> Vec<Entry> {
             description: option.description.clone(),
             current: *value,
             does: Does::Request(set(&option.id, &ConfigSet::Boolean { value: !value })),
+            fold: None,
         }],
         ConfigValue::Select(select) if in_category(option, MODE) => inline(option, select),
         ConfigValue::Select(select) => vec![nested(option, select)],
@@ -121,6 +125,7 @@ fn claude_menu(options: &[ConfigOption], whole: Option<Meter>) -> Option<BarItem
         description: None,
         current: false,
         does: Does::Detail(meter),
+        fold: None,
     });
     let picks = options.iter().flat_map(entries).chain(context).collect();
     Some(menu(text, shown, picks))

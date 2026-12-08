@@ -927,6 +927,8 @@ interface requests {
   ask-in-thread: func(question: thread-question, near: option<string>, to: option<string>) -> result<thread-agent, string>;
   /// The terminal a panel's selections go to, as an item whose menu switches it to another in the workspace.
   claude-target: func(panel: string) -> result<item, string>;
+  /// The terminal a panel's threads are put to, as an item whose menu switches it to another: this workspace's terminals, or with `everyone` every agent with its state and folder, the agents of other workspaces under a heading that folds. A thread honors a terminal in another workspace that `link-terminal` made the panel's.
+  thread-target: func(panel: string, everyone: bool) -> result<item, string>;
   /// Makes `terminal` the one panel `panel`'s selections go to.
   link-terminal: func(panel: string, terminal: string) -> result<_, string>;
   /// Asks Claude to carry on turn `turn`, a restart cut off, right now: Send now on the countdown, or Continue.

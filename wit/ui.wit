@@ -142,6 +142,14 @@ interface section {
     sent: sent,
   }
 
+  /// A group of entries in a menu that folds, such as the agents of the other workspaces.
+  record fold-group {
+    /// The heading the group's entries are listed under, which folds and opens them.
+    title: string,
+    /// Starts folded, so its entries show only once the heading is opened.
+    closed: bool,
+  }
+
   /// Something to pick from an item's menu.
   record entry {
     label: string,
@@ -149,6 +157,8 @@ interface section {
     /// Marks the entry in effect now, such as the current branch.
     current: bool,
     does: does,
+    /// Lists the entry under a heading that folds, in any dropdown or menu that shows entries. Entries next to each other with the same title share one heading; entries without a group are listed as before.
+    fold: option<fold-group>,
   }
 
   /// When an item stays out of the terminal's row, leaving it only in the terminal's menu.

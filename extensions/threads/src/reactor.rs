@@ -2,16 +2,16 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use mozaic_agent::{
-    AskInThread, ClaudeTarget as AgentClaudeTarget, LinkTerminal as AgentLinkTerminal,
-    ThreadAnswered, ThreadQuestion,
+    AskInThread, LinkTerminal as AgentLinkTerminal, ThreadAnswered, ThreadQuestion,
+    ThreadTarget as AgentThreadTarget,
 };
 use mozaic_attention::{Clear, Raise, Severity};
 use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event, WitResult};
 
 use crate::mozaic_threads::{
-    ClaudeTarget, ClaudeTargetReply, Comment, LinkTerminal, LinkTerminalReply, Reactor,
-    ReopenThread, ReopenThreadReply, ReplyThread, ReplyThreadReply, ResolveThread,
+    AgentsOffered, ClaudeTarget, ClaudeTargetReply, Comment, LinkTerminal, LinkTerminalReply,
+    Reactor, ReopenThread, ReopenThreadReply, ReplyThread, ReplyThreadReply, ResolveThread,
     ResolveThreadReply, SeeThread, SeeThreadReply, Settings, StartThread, StartThreadReply, Thread,
     ThreadAsked, ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted,
     Threads as AllThreads,
@@ -237,9 +237,11 @@ impl Reactor for Threads {
             payload,
             ..
         } = event;
+        let everyone = matches!(settings().agents, AgentsOffered::EveryAgent);
         mozaic_reactor::spawn(async move {
-            let asked = AgentClaudeTarget {
+            let asked = AgentThreadTarget {
                 panel: payload.panel,
+                everyone,
             };
             let answer = match mozaic_reactor::request(&stream, &asked).await {
                 Ok(answer) => answer,

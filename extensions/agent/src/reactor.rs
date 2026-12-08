@@ -27,7 +27,8 @@ use crate::mozaic_agent::{
     SessionOptionsReply, SetOption, SetOptionReply, Settings, SkillMenu, SkillMenuReply,
     StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart, SubagentText,
     SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent, ThreadAnswered, ThreadQuestion,
-    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
+    ThreadTarget, ThreadTargetReply, ToolLines, ToolText, ToolTextReply, TurnFinished,
+    TurnInterrupted, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -950,9 +951,75 @@ impl Agent {
                 agents::resolve(&agents, to)
                     .map(|target| (target.terminal.clone(), target.folder.clone()))
             }),
-            (None, Some(near)) => self.target(near),
+            (None, Some(near)) => {
+                let (terminal, _) = self.thread_chosen(near)?;
+                let cwd = terminal_cwd(&terminal).ok_or_else(|| {
+                    format!(
+                        "{} isn't ready for {} yet",
+                        terminal_name(&terminal),
+                        self.name(UNNAMED)
+                    )
+                })?;
+                Ok((terminal, cwd))
+            }
             (None, None) => Err(NO_TERMINAL.to_owned()),
         }
+    }
+
+    fn thread_chosen(&self, panel: &str) -> Result<(String, Workspace), String> {
+        let workspace = workspace_of(panel)?;
+        let links = mozaic_reactor::query(WORKSPACES, &Links {}).unwrap_or_default();
+        let agents = agents_near(Some(panel)).unwrap_or_default();
+        let chosen = agents::thread_chosen(
+            panel,
+            &workspace,
+            &links,
+            self.last_asked.as_deref(),
+            &agents,
+        )
+        .ok_or_else(|| NO_TERMINAL.to_owned())?;
+        Ok((chosen, workspace))
+    }
+
+    fn thread_target_item(&self, panel: &str, everyone: bool) -> Result<Item, String> {
+        let (chosen, workspace) = self.thread_chosen(panel)?;
+        let menu = if everyone {
+            let agents = agents_near(Some(panel))?;
+            agents::every_agent_entries(panel, &chosen, &agents)
+        } else {
+            self.workspace_terminal_entries(panel, &workspace, &chosen)
+        };
+        Ok(Item {
+            text: claude_in(&terminal_name(&chosen)),
+            detail: None,
+            tone: None,
+            menu,
+            more: None,
+            placing: None,
+        })
+    }
+
+    fn workspace_terminal_entries(
+        &self,
+        panel: &str,
+        workspace: &Workspace,
+        chosen: &str,
+    ) -> Vec<Entry> {
+        workspace
+            .panels
+            .iter()
+            .filter(|each| each.kind == TERMINAL)
+            .map(|each| Entry {
+                label: terminal_name(&each.panel),
+                description: None,
+                current: each.panel == chosen,
+                does: Does::Request(Sent {
+                    request: "link-terminal".to_owned(),
+                    payload: json!({ "panel": panel, "terminal": each.panel }).to_string(),
+                }),
+                fold: None,
+            })
+            .collect()
     }
 
     fn asking_in_thread(
@@ -1041,20 +1108,7 @@ impl Agent {
         let links = mozaic_reactor::query(WORKSPACES, &Links {}).unwrap_or_default();
         let chosen = asked_terminal(panel, &workspace, &links, self.last_asked.as_deref())
             .ok_or_else(|| NO_TERMINAL.to_owned())?;
-        let menu = workspace
-            .panels
-            .iter()
-            .filter(|each| each.kind == TERMINAL)
-            .map(|each| Entry {
-                label: terminal_name(&each.panel),
-                description: None,
-                current: each.panel == chosen,
-                does: Does::Request(Sent {
-                    request: "link-terminal".to_owned(),
-                    payload: json!({ "panel": panel, "terminal": each.panel }).to_string(),
-                }),
-            })
-            .collect();
+        let menu = self.workspace_terminal_entries(panel, &workspace, &chosen);
         Ok(Item {
             text: format!("Claude in {}", terminal_name(&chosen)),
             detail: None,
@@ -1412,6 +1466,7 @@ impl Reactor for Agent {
             description: None,
             current: false,
             does: Does::Request(ask),
+            fold: None,
         };
         Ok(Answer::Now(CommandMenuReply::Ok { value: vec![entry] }))
     }
@@ -1856,6 +1911,16 @@ impl Reactor for Agent {
     ) -> Result<Answer<ClaudeTargetReply>, String> {
         Ok(Answer::Now(WitResult::from(
             self.target_item(&event.payload.panel),
+        )))
+    }
+
+    fn thread_target(
+        &mut self,
+        event: Event<ThreadTarget>,
+    ) -> Result<Answer<ThreadTargetReply>, String> {
+        let ThreadTarget { panel, everyone } = event.payload;
+        Ok(Answer::Now(WitResult::from(
+            self.thread_target_item(&panel, everyone),
         )))
     }
 

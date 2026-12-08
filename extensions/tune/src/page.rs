@@ -71,6 +71,7 @@ fn more_choices(id: &str) -> Block {
                     request: "not-yet".to_owned(),
                     payload: payload.clone(),
                 }),
+                fold: None,
             },
             Entry {
                 label: "Request changes…".to_owned(),
@@ -82,6 +83,7 @@ fn more_choices(id: &str) -> Block {
                     field: "comment".to_owned(),
                     placeholder: "What should it change?".to_owned(),
                 }),
+                fold: None,
             },
         ],
         more: None,

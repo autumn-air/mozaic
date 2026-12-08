@@ -114,12 +114,20 @@ interface queries {
 }
 
 interface settings {
+  /// Which agents the popover for a new thread offers to put it to.
+  enum agents-offered {
+    this-workspace,
+    every-agent,
+  }
+
   /// Threads.
   record settings {
     /// What your comments are signed with.
     your-name: string,
     /// Put a line in the Inbox when an agent answers one of your threads, which notifies you as Settings → Notifications says.
     inbox: bool,
+    /// The agents the popover lists to answer a thread: the terminals of this workspace, as Agent ▸ Prompt… lists them, or every agent with its state and folder, as Send to… lists them, with the agents of other workspaces folded.
+    agents: agents-offered,
   }
 }
 

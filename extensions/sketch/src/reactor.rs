@@ -1293,6 +1293,7 @@ fn recent_entries() -> Result<Vec<Entry>, String> {
                 request: "show".to_owned(),
                 payload: json!({ "path": recent.file.path }).to_string(),
             }),
+            fold: None,
         })
         .collect())
 }

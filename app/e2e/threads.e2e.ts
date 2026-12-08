@@ -278,6 +278,33 @@ test("Threads: the Agent menu's shortcut starts a thread on the selected words, 
   }
 })
 
+test("Threads: with every agent offered, the popover lists each agent with its state and folder", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
+  const file = path.join(folder, "paths.rs")
+  fs.writeFileSync(file, "fn a() {}\nfn resolve_path() {}\nlet x = resolve_path();\n")
+  const you = profile("threads-every")
+  fs.writeFileSync(path.join(you.config, "settings.toml"), '[extensions."mozaic:threads"]\nagents = "every-agent"\n')
+  try {
+    await inWindow(you, async (page) => {
+      const editor = await opened(page, file, (on) =>
+        on.locator("section[data-panel]").filter({ has: on.locator(".cm-editor") }),
+      )
+      const words = editor.locator(".cm-line", { hasText: "fn resolve_path" }).getByText("resolve_path")
+      await words.dblclick()
+      await words.click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Agent" }).click()
+      await page.getByRole("menuitem", { name: /Start a thread/ }).click()
+      const popover = page.getByRole("dialog", { name: /Start a thread/ })
+      await popover.getByText(/^Claude in /).click()
+      await expect(page.getByRole("menuitemradio").first()).toContainText(" · ")
+      await shot(page, "popover-every-agent")
+    })
+  } finally {
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
+
 const guest = (page: Page, code: string) =>
   page.evaluate(
     (run) =>
