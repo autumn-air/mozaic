@@ -511,3 +511,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D493 | A hook refuses waiting loops | A PreToolUse hook in worktrees refuses Bash commands that wait by looping on sleep and says to run in the background instead; a single sleep is fine. Scripts only. |
 | D494 | The push suite's tests take a build slot | `scripts/test-rust` runs its nextest commands through `scripts/heavy`, so the push's tests wait for a build slot and don't run beside a build. Scripts only. |
 | D495 | The rebuilt-agent test sets its fuel inside agent's own budget | The daemon test that rebuilds agent edits `call-fuel` in agent's existing `[budgets]` table instead of appending a second, invalid one. Test only. |
+| D496 | Agent's reactor build is clean under the push's clippy | Two fold-only helpers are gated to the fold, and two dispatch calls drop their receiver explicitly, so `scripts/check-rust` passes. Agent only. |

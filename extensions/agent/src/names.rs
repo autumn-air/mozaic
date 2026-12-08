@@ -5,6 +5,7 @@ pub fn is_thread(stream: &str) -> bool {
     stream.starts_with(THREAD_STREAM)
 }
 
+#[cfg(any(test, feature = "folds"))]
 pub fn sender_signed(terminal: &str, name: &str) -> String {
     if is_thread(terminal) {
         name.to_owned()
@@ -17,6 +18,7 @@ pub fn claude_in(name: &str) -> String {
     format!("Claude in {name}")
 }
 
+#[cfg(any(test, feature = "folds"))]
 pub fn signed(sender: &str) -> &str {
     sender.strip_prefix("Claude in ").unwrap_or(sender)
 }

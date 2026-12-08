@@ -931,7 +931,7 @@ impl Agent {
                 answer: true,
             }),
         };
-        self.dispatch(&owed.terminal, caused_by.to_owned(), handed)?;
+        let _ = self.dispatch(&owed.terminal, caused_by.to_owned(), handed)?;
         mozaic_reactor::emit(stream, &MessageAnswered { turn }, Some(caused_by))?;
         let heard = AnswerHeard {
             request: owed.request,
@@ -1046,7 +1046,7 @@ impl Agent {
                 answer: false,
             }),
         };
-        self.dispatch(&terminal, question.thread, handed)?;
+        let _ = self.dispatch(&terminal, question.thread, handed)?;
         Ok(ThreadAgent {
             name: claude_in(&terminal_name(&terminal)),
             folder: cwd,
