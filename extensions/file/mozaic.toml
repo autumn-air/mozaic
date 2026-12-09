@@ -13,6 +13,7 @@ not-tools = [
   "notes-path",
   "open",
   "open-file",
+  "open-folder",
   "previewing",
   "save",
   "set-view",
@@ -83,6 +84,22 @@ follows-here = true
 dock = "left"
 replaces = "files"
 
+[[panel]]
+id = "folder"
+title = "Folder"
+label = "Open a folder…"
+icon = "folder"
+query = "folder-explorer"
+name = "folder-name"
+key = "folder-path"
+open = "open-folder"
+follows-here = true
+
+[panel.ask]
+field = "path"
+placeholder = "A folder to open"
+pick = "folder"
+
 [[place]]
 id = "root"
 scope = "terminal"
@@ -93,6 +110,12 @@ id = "files-panel"
 date = "2026-12-02"
 title = "Files shows the workspace's folders"
 how = "Files is docked on the left and shows each workspace's own folders; Add a folder… adds another and ⋯ takes one out."
+
+[[feature]]
+id = "folder-panel"
+date = "2026-12-09"
+title = "Drag a folder from Files onto the canvas"
+how = "Drag a folder from Files onto the canvas, and it opens a panel of just that folder; drag a file there and it opens in its own panel. Dropped on a group it joins the group, and on the tab strip it opens as a tab."
 
 [[feature]]
 id = "files-preview"

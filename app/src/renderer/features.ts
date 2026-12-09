@@ -38,6 +38,14 @@ export const FEATURES: readonly Feature[] = [
     app: "queue",
   },
   {
+    key: "folder-panel",
+    id: "folder-panel",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "Drag a folder from Files onto your workspace",
+    how: "Drag a folder row from Files onto the canvas or a workspace tab: a panel opens with just that folder's tree, where you drop it. Drag a file row to open its panel the same way.",
+  },
+  {
     key: "link-opening",
     id: "link-opening",
     date: "2026-12-09",

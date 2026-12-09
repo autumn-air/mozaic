@@ -47,6 +47,11 @@ interface facts {
   record file-saved {
     content: content-ref,
   }
+
+  /// A folder panel opened the folder at `folder`, and shows just that folder as Files' tree does.
+  record folder-opened {
+    folder: string,
+  }
 }
 
 interface live {
@@ -75,6 +80,8 @@ interface requests {
   open-file: func(path: string, view: view) -> result<_, string>;
   /// Opens the file at absolute `path` in a new file panel, as `view` or else as Settings → File says Markdown opens. With `preview`, and Settings → File → Preview on, it opens as the workspace's preview.
   open-path: func(path: string, view: option<view>, preview: option<bool>) -> result<_, string>;
+  /// Opens the folder at absolute `path` in a folder panel, which shows just that folder as Files' tree does.
+  open-folder: func(path: string) -> result<_, string>;
   /// Keeps a preview panel's file: the next preview opens in a panel of its own. Nothing happens to a panel that isn't a preview.
   keep: func() -> result<_, string>;
   /// Reads the file the panel shows and starts watching it for changes on disk.
@@ -102,7 +109,7 @@ interface requests {
 }
 
 interface folds {
-  use facts.{file-opened, file-previewed, file-kept, view-changed, file-saved};
+  use facts.{file-opened, file-previewed, file-kept, view-changed, file-saved, folder-opened};
 }
 
 interface queries {
@@ -121,6 +128,12 @@ interface queries {
   panel: func() -> list<block>;
   /// Files: the workspace's folders as a file tree, each listed as it opens, its files opening beside the terminal in front.
   explorer: func(here: here) -> list<block>;
+  /// A folder panel's name: its folder's name.
+  folder-name: func() -> string;
+  /// The path of the folder a folder panel shows.
+  folder-path: func() -> option<string>;
+  /// A folder panel's body: the file tree of just its folder, its files opening beside the terminal in front.
+  folder-explorer: func(here: here) -> list<block>;
 }
 
 interface settings {

@@ -52,6 +52,7 @@ import { appKey, appOfPanel, currentApp, type DockingSide, ownAppTitle } from ".
 import { PANEL_SIZE } from "./canvas.ts"
 import { Connection, type Watched } from "./connection.ts"
 import { decodedTables } from "./contributions.ts"
+import type { DraggedEntry } from "./entryDrop.ts"
 import { FEATURES, type Feature, offeredFeatures } from "./features.ts"
 import { fileType } from "./files.ts"
 import { type Folding, NOTHING_FOLDED } from "./fileTree.ts"
@@ -233,6 +234,8 @@ export const windowHooksAtom = Atom.make((get) =>
 export type PathWanted = { readonly path: string; readonly beside?: string | null; readonly opening?: Opening }
 
 export const pathWantedAtom = Atom.make<PathWanted | null>(null).pipe(Atom.keepAlive)
+
+export const draggedEntryAtom = Atom.make<DraggedEntry | null>(null).pipe(Atom.keepAlive)
 
 export type LinkWanted = { readonly url: string; readonly beside: string | null }
 

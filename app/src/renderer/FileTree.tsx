@@ -3,7 +3,15 @@ import { Schema } from "effect"
 import { type KeyboardEvent, type MouseEvent, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Repo } from "../generated/mozaic_git.ts"
 import type { Action, FileTree, TreeNode, TreeRoot } from "../generated/mozaic_ui.ts"
-import { focusedPanelAtom, foldingAtom, keysAtom, placedItemsAtom, revealWantedAtom, settingOnAtom } from "./atoms.ts"
+import {
+  draggedEntryAtom,
+  focusedPanelAtom,
+  foldingAtom,
+  keysAtom,
+  placedItemsAtom,
+  revealWantedAtom,
+  settingOnAtom,
+} from "./atoms.ts"
 import { badgesOf } from "./Badges.tsx"
 import { chooseFile } from "./bridge.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
@@ -101,6 +109,13 @@ function RootView({ connection, root, rows, onToggle, onMenu, onProblem }: RootP
           onToggle()
         }}
         onContextMenu={menuAt}
+        draggable
+        onDragStart={(event) => {
+          event.dataTransfer.setData("text/plain", root.path)
+          event.dataTransfer.effectAllowed = "copy"
+          rows.onDragged({ path: root.path, name: root.label, folder: true })
+        }}
+        onDragEnd={() => rows.onDragged(null)}
       >
         <span className="tree-mark" aria-hidden="true" />
         <span className="root-icon" aria-hidden="true">
@@ -151,8 +166,8 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
   const holder = useRef<HTMLDivElement>(null)
   useTreeKeys(holder)
   const workspace = tree.workspace
-  const folding = useAtomValue(foldingAtom(workspace ?? ""))
-  const setFolding = useAtomSet(foldingAtom(workspace ?? ""))
+  const folding = useAtomValue(foldingAtom(workspace ?? stream))
+  const setFolding = useAtomSet(foldingAtom(workspace ?? stream))
   const settingOn = useAtomValue(settingOnAtom(pkg))
   const hidden = tree.hidden === null ? false : settingOn(tree.hidden, false)
   const [selected, setSelected] = useState<string | null>(null)
@@ -166,6 +181,7 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
   const wantReveal = useAtomSet(revealWantedAtom)
   const focusedPanel = useAtomValue(focusedPanelAtom)
   const focused = useAtomValue(keysAtom).get(focusedPanel ?? "") ?? null
+  const dragged = useAtomSet(draggedEntryAtom)
   const actionsFor = useSelectionMenu(connection)
   const roots = tree.roots.map(({ path }) => path)
   const owner = tree.panel ?? stream
@@ -307,6 +323,7 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
     onOpen,
     onMenu,
     onGone,
+    onDragged: dragged,
   }
   return (
     <div className="explorer">

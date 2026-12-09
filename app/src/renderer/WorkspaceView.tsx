@@ -44,6 +44,7 @@ import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import { arranged, besideOf, nearestFree, type Point, restored, viewCenter } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
+import { droppedRect, groupAt, offeredForEntry, panelShowing, worldAt } from "./entryDrop.ts"
 import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
@@ -60,6 +61,7 @@ import { Here, KeepPreview, OpenBeside, type Opening } from "./panel.ts"
 import {
   hereFor,
   includeAt,
+  joinGroup,
   keepPreview,
   newOfferedPanel,
   openPayload,
@@ -81,6 +83,7 @@ import { placedBefore, useSortable } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
 import { ThreadChip } from "./Threads.tsx"
 import { closed, members, NO_TABS, only, opened, stepped, type TabState, TILINGS, tiled } from "./tabs.ts"
+import { type Dropped, useEntryDrop } from "./useEntryDrop.tsx"
 import { useHere } from "./useHere.ts"
 import { firstPlaces } from "./welcome.ts"
 
@@ -161,6 +164,30 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (tabs.active === null && view === "canvas") setFocusing({ panel, alongside })
     else change(opened(tabs, panel))
   }
+
+  const openDropped = async ({ entry, at, onTabs }: Dropped) => {
+    const offered = offeredForEntry(offeredPanels.values(), entry)
+    if (!offered) return setProblem(`No installed extension opens ${entry.folder ? "folders" : "files"}`)
+    try {
+      const held = panelShowing(workspace.panels, keys, offered.kind, entry.path)
+      if (held !== undefined) return show(held)
+      const laid = await arrangementOf(registry, id)
+      const rects = arranged(panels, laid.panels)
+      const box = body.current?.getBoundingClientRect()
+      const onCanvas = box !== undefined && !onTabs && tabs.active === null && view === "canvas"
+      const world = box && worldAt(restored(laid.camera), box, at)
+      const spot = onCanvas && world ? droppedRect(world, panelSize, [...rects.values()]) : nextPlace()
+      const panel = await newOfferedPanel(laying, id, offered, openPayload(offered, entry.path), spot)
+      const group = onCanvas && world ? groupAt(world, workspace.groups, rects) : undefined
+      if (group !== undefined) await joinGroup(connection, id, group, [panel])
+      if (onTabs) change(opened(tabs, panel))
+      else show(panel)
+    } catch (error) {
+      failed(error)
+    }
+  }
+
+  const dropping = useEntryDrop(openDropped)
 
   const keepAnswer = async (panel: string, kind: string) => {
     const laid = await arrangementOf(registry, id)
@@ -433,7 +460,8 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     <Here value={workspace}>
       <OpenBeside value={openBeside}>
         <KeepPreview value={keepPanel}>
-          <div ref={shell} className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x">
+          <div ref={shell} className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x" {...dropping.target}>
+            {dropping.hint}
             <TabStrip
               connection={connection}
               tabs={tabs}

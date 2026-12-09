@@ -15,11 +15,11 @@ use crate::listings::{self, Listings, Stamp};
 use crate::mozaic_file::{
     Append, AppendNote, AppendNoteReply, AppendReply, CloseFile, CloseFileReply, ContentRef, File,
     FileChanged, FileKept, FileOpened, FilePreviewed, FileSaved, FindFiles, FindFilesReply,
-    FoldersChanged, Image, ImageReply, Keep, KeepReply, ListFolder, ListFolderReply, Load,
-    LoadReply, Loaded, NotesPath, NotesPathReply, Open, OpenAt, OpenAtReply, OpenFile,
-    OpenFileReply, OpenPath, OpenPathReply, OpenReply, OpenedFile, OpensAs, PACKAGE, Previewing,
-    Reactor, Save, SaveReply, SetView, SetViewReply, Settings, Show, ShowReply, Table, TableReply,
-    View, ViewChanged,
+    FolderOpened, FoldersChanged, Image, ImageReply, Keep, KeepReply, ListFolder, ListFolderReply,
+    Load, LoadReply, Loaded, NotesPath, NotesPathReply, Open, OpenAt, OpenAtReply, OpenFile,
+    OpenFileReply, OpenFolder, OpenFolderReply, OpenPath, OpenPathReply, OpenReply, OpenedFile,
+    OpensAs, PACKAGE, Previewing, Reactor, Save, SaveReply, SetView, SetViewReply, Settings, Show,
+    ShowReply, Table, TableReply, View, ViewChanged,
 };
 use crate::{TEXT, is_image};
 
@@ -59,6 +59,16 @@ fn openable(path: &str) -> Result<(), String> {
         return Err(format!("{path} isn't an absolute path"));
     }
     modified(path).map(drop)
+}
+
+fn openable_folder(path: &str) -> Result<(), String> {
+    if !path.starts_with('/') {
+        return Err(format!("{path} isn't an absolute path"));
+    }
+    if !Path::new(path).is_dir() {
+        return Err(format!("{path} isn't a folder"));
+    }
+    Ok(())
 }
 
 fn keep(bytes: &[u8]) -> Result<ContentRef, String> {
@@ -494,6 +504,23 @@ impl Reactor for Files {
             mozaic_reactor::emit(&stream, &FileOpened { file }, Some(&id))?;
         }
         Ok(Answer::Now(OpenPathReply::Ok { value: () }))
+    }
+
+    fn open_folder(&mut self, event: Event<OpenFolder>) -> Result<Answer<OpenFolderReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        if let Err(value) = openable_folder(&payload.path) {
+            return Ok(Answer::Now(OpenFolderReply::Err { value }));
+        }
+        let folder = FolderOpened {
+            folder: payload.path,
+        };
+        mozaic_reactor::emit(&stream, &folder, Some(&id))?;
+        Ok(Answer::Now(OpenFolderReply::Ok { value: () }))
     }
 
     fn keep(&mut self, event: Event<Keep>) -> Result<Answer<KeepReply>, String> {

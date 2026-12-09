@@ -3,6 +3,7 @@ import { type CSSProperties, type MouseEvent, useEffect, useEffectEvent, useRef,
 import { type Branch, TreeNode } from "../generated/mozaic_ui.ts"
 import type { Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
+import type { DraggedEntry } from "./entryDrop.ts"
 import { FileIcon, FolderIcon, LinkMark } from "./fileIcons.tsx"
 import { type Folding, goneFrom, isOpen, nodeKey, type Relisting, shown, timesChanged } from "./fileTree.ts"
 import { type Answering, answered, failure } from "./requests.ts"
@@ -24,6 +25,12 @@ export type Rows = {
   readonly onOpen: (node: TreeNode) => void
   readonly onMenu: (node: TreeNode, at: Point) => void
   readonly onGone: (paths: readonly string[]) => void
+  readonly onDragged: (entry: DraggedEntry | null) => void
+}
+
+const draggedFrom = ({ path, opens, branch, label }: TreeNode): DraggedEntry | null => {
+  if (branch !== null && path !== null) return { path, name: label, folder: true }
+  return opens === null ? null : { path: opens, name: label, folder: false }
 }
 
 const indented = (depth: number) => ({ "--depth": depth }) as CSSProperties
@@ -61,6 +68,15 @@ export function FileRow({ node, depth, open, rows }: RowProps) {
       style={indented(depth)}
       title={node.path ?? undefined}
       onClick={(event) => rows.onClick(node, event.detail)}
+      draggable={draggedFrom(node) !== null}
+      onDragStart={(event) => {
+        const entry = draggedFrom(node)
+        if (entry === null) return event.preventDefault()
+        event.dataTransfer.setData("text/plain", entry.path)
+        event.dataTransfer.effectAllowed = "copy"
+        rows.onDragged(entry)
+      }}
+      onDragEnd={() => rows.onDragged(null)}
       onDoubleClick={() => rows.onOpen(node)}
       onContextMenu={(event: MouseEvent) => {
         if (node.path === null) return

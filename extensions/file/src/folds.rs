@@ -8,9 +8,10 @@ use crate::browse::{branch, inside, short};
 use crate::{TEXT, is_image};
 
 use crate::mozaic_file::{
-    ExplorerReply, FileKept, FileOpened, FilePreviewed, FileReply, FileSaved, Fold, OpenPath,
-    OpenedFile, PACKAGE, PanelReply, PathReply, PreviewingReply, TitleReply, Upcasters, View,
-    ViewChanged, v0_3_0, v0_4_0,
+    ExplorerReply, FileKept, FileOpened, FilePreviewed, FileReply, FileSaved, Fold,
+    FolderExplorerReply, FolderNameReply, FolderOpened, FolderPathReply, OpenPath, OpenedFile,
+    PACKAGE, PanelReply, PathReply, PreviewingReply, TitleReply, Upcasters, View, ViewChanged,
+    v0_3_0, v0_4_0,
 };
 
 const NO_FOLDERS_TITLE: &str = "No folders yet";
@@ -20,6 +21,7 @@ const NO_WORKSPACE: &str = "Open a workspace to see its folders.";
 const NO_ROOTS_ICON: &str = "folder";
 const TERMINAL: &str = "mozaic:terminal";
 const UNNAMED: &str = "File";
+const FOLDER: &str = "Folder";
 const ROOT: &str = "root";
 const HIDDEN: &str = "show-hidden";
 const CHANGED: &str = "folders-changed";
@@ -125,12 +127,15 @@ fn root(folder: &str, here: &Here, terminals: &[&NearbyPanel], several: bool) ->
     }
 }
 
-fn explorer(here: &Here) -> Vec<Block> {
-    let terminals: Vec<&NearbyPanel> = here
-        .panels
+fn terminals_in(here: &Here) -> Vec<&NearbyPanel> {
+    here.panels
         .iter()
         .filter(|panel| panel.kind == TERMINAL && panel.folder.is_some())
-        .collect();
+        .collect()
+}
+
+fn explorer(here: &Here) -> Vec<Block> {
+    let terminals = terminals_in(here);
     let folders = here.folders.as_deref().unwrap_or_default();
     let (no_roots_title, no_roots) = if here.workspace.is_some() {
         (NO_FOLDERS_TITLE, NO_FOLDERS)
@@ -154,11 +159,32 @@ fn explorer(here: &Here) -> Vec<Block> {
     })]
 }
 
+fn folder_explorer(folder: Option<&str>, here: &Here) -> Vec<Block> {
+    let terminals = terminals_in(here);
+    vec![Block::FileTree(FileTree {
+        label: folder.map_or_else(|| FOLDER.to_owned(), folder_name),
+        roots: folder
+            .map(|folder| root(folder, here, &terminals, false))
+            .into_iter()
+            .collect(),
+        empty: Some("Empty".to_owned()),
+        no_roots: None,
+        no_roots_title: None,
+        no_roots_icon: None,
+        panel: front(&terminals).map(|terminal| terminal.panel.clone()),
+        hidden: Some(HIDDEN.to_owned()),
+        workspace: None,
+        changed: named(CHANGED),
+    })]
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct FilePanel {
     file: Option<OpenedFile>,
     #[serde(default)]
     previewing: bool,
+    #[serde(default)]
+    folder: Option<String>,
 }
 
 impl Fold for FilePanel {
@@ -171,6 +197,11 @@ impl Fold for FilePanel {
     fn file_previewed(&mut self, event: Event<FilePreviewed>) -> Result<(), String> {
         self.file = Some(event.payload.file);
         self.previewing = true;
+        Ok(())
+    }
+
+    fn folder_opened(&mut self, event: Event<FolderOpened>) -> Result<(), String> {
+        self.folder = Some(event.payload.folder);
         Ok(())
     }
 
@@ -220,6 +251,20 @@ impl Fold for FilePanel {
 
     fn explorer(&self, here: Here) -> ExplorerReply {
         explorer(&here)
+    }
+
+    fn folder_name(&self) -> FolderNameReply {
+        self.folder
+            .as_deref()
+            .map_or_else(|| FOLDER.to_owned(), folder_name)
+    }
+
+    fn folder_path(&self) -> FolderPathReply {
+        self.folder.clone()
+    }
+
+    fn folder_explorer(&self, here: Here) -> FolderExplorerReply {
+        folder_explorer(self.folder.as_deref(), &here)
     }
 }
 
@@ -459,5 +504,46 @@ mod tests {
             .unwrap();
         assert_eq!(folded.ask("title", json!({})), "plan.md");
         assert_eq!(folded.ask("path", json!({})), "/tmp/notes/plan.md");
+    }
+
+    #[test]
+    fn a_folder_panel_is_named_for_its_folder_and_keyed_by_its_path() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("folder-name", json!({})), "Folder");
+        assert_eq!(folded.ask("folder-path", json!({})), Value::Null);
+        folded
+            .try_fold("folder-opened", json!({"folder": "/Users/me/web"}))
+            .unwrap();
+        assert_eq!(folded.ask("folder-name", json!({})), "web");
+        assert_eq!(folded.ask("folder-path", json!({})), "/Users/me/web");
+    }
+
+    #[test]
+    fn a_folder_panel_shows_the_tree_of_just_its_folder() {
+        let mut folded = folded();
+        folded
+            .try_fold("folder-opened", json!({"folder": "/Users/me/web"}))
+            .unwrap();
+        let tree = &folded.ask(
+            "folder-explorer",
+            here(json!(["/Users/me/web", "/Users/me/Notes"])),
+        )[0];
+        assert_eq!(tree["_tag"], "fileTree");
+        assert_eq!(tree["workspace"], Value::Null);
+        assert_eq!(tree["panel"], "terminal:2");
+        assert_eq!(tree["hidden"], "show-hidden");
+        assert_eq!(tree["changed"], "folders-changed");
+        assert_eq!(tree["roots"].as_array().map(Vec::len), Some(1));
+        let web = &tree["roots"][0];
+        assert_eq!(web["label"], "web");
+        assert_eq!(web["badges"], json!([]));
+        assert_eq!(web["top"]["lists"], "/Users/me/web");
+    }
+
+    #[test]
+    fn a_folder_panel_with_no_folder_yet_shows_no_roots() {
+        let folded = folded();
+        let tree = &folded.ask("folder-explorer", here(json!([])))[0];
+        assert_eq!(tree["roots"], json!([]));
     }
 }
