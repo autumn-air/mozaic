@@ -110,3 +110,27 @@ describe("the change colors", () => {
     })
   }
 })
+
+describe("a diagram's shapes on the canvas", () => {
+  for (const theme of themes) {
+    const at = (name: string) => theme.colors[name] ?? "#000000"
+    const fill = parse(theme.colors["panel-bg"] ?? at("surface"))
+    const canvas = parse(theme.colors["canvas-bg"] ?? at("bg"))
+
+    it(`keep a shape's label and detail readable on its fill in ${theme.id}`, () => {
+      expect(contrast(parse(at("fg")), fill), `${theme.id} label`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(parse(at("muted")), fill), `${theme.id} detail`).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it(`keep a tinted shape's words readable on its fill in ${theme.id}`, () => {
+      for (const [change, name] of Object.entries(COLORS)) {
+        const words = mix(at(name), 40, at("fg"))
+        expect(contrast(words, mix(at(name), 18, fill)), `${theme.id} ${change}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    it(`keep the diagram's name readable on the canvas in ${theme.id}`, () => {
+      expect(contrast(parse(at("muted")), canvas), `${theme.id} name`).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})

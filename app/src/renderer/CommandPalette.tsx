@@ -44,6 +44,7 @@ import { frontOf } from "./here.ts"
 import { home } from "./home.ts"
 import { CANVAS, WORKSPACE } from "./kinds.ts"
 import { Marked } from "./Marked.tsx"
+import { madeByHand } from "./newPanelMenu.ts"
 import { Overlay } from "./Overlay.tsx"
 import { tilde } from "./output.ts"
 import { useShowPanel } from "./PanelChip.tsx"
@@ -206,7 +207,7 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
   const making: Entry[] =
     current === null
       ? []
-      : [...offeredPanels.values()].map((offered): Entry => {
+      : [...offeredPanels.values()].filter(madeByHand).map((offered): Entry => {
           const base = {
             key: `new/${offered.kind}`,
             group: "New panel",

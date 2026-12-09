@@ -3,7 +3,7 @@ export const EDGE_LABEL = { maxLetters: 26, h: 18 }
 const PASS_W = 12
 const GAP = { x: 24, y: 64 }
 const LABELLED_GAP_Y = 84
-const APART = 16
+export const APART = 16
 const SWEEPS = 4
 const LETTER_W = 6.5
 const NODE_PAD = 16
@@ -14,7 +14,7 @@ const NEAR = 2
 const NODE_CLEARANCE = 4
 const SHARES = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8]
 
-type Arrow = { readonly from: string; readonly to: string; readonly label?: string | null | undefined }
+export type Arrow = { readonly from: string; readonly to: string; readonly label?: string | null | undefined }
 
 export type Point = { readonly x: number; readonly y: number }
 
@@ -23,6 +23,7 @@ export type Rect = Point & { readonly w: number; readonly h: number }
 export type Laid = {
   readonly at: ReadonlyMap<string, Point>
   readonly paths: ReadonlyMap<string, string>
+  readonly samples: ReadonlyMap<string, readonly Point[]>
   readonly labels: ReadonlyMap<string, Rect>
   readonly width: number
   readonly height: number
@@ -140,18 +141,33 @@ export const layered = (ids: readonly string[], arrows: readonly Arrow[]): reado
   return layers
 }
 
-type Route = { readonly d: string; readonly samples: readonly Point[] }
+export type Route = { readonly d: string; readonly samples: readonly Point[] }
+
+const cubic = (from: Point, first: Point, second: Point, to: Point, at: number): Point => {
+  const rest = 1 - at
+  const mixed = (a: number, b: number, c: number, d: number) =>
+    rest ** 3 * a + 3 * rest ** 2 * at * b + 3 * rest * at ** 2 * c + at ** 3 * d
+  return { x: mixed(from.x, first.x, second.x, to.x), y: mixed(from.y, first.y, second.y, to.y) }
+}
 
 const along = (from: Point, to: Point, at: number): Point => {
   const bend = (to.y - from.y) / 2
-  const rest = 1 - at
-  const x = rest ** 3 * from.x + 3 * rest ** 2 * at * from.x + 3 * rest * at ** 2 * to.x + at ** 3 * to.x
-  const y =
-    rest ** 3 * from.y + 3 * rest ** 2 * at * (from.y + bend) + 3 * rest * at ** 2 * (to.y - bend) + at ** 3 * to.y
-  return { x, y }
+  return cubic(from, { x: from.x, y: from.y + bend }, { x: to.x, y: to.y - bend }, to, at)
 }
 
-const route = (points: readonly Point[]): Route => {
+export const sideRoute = (from: Point, to: Point): Route => {
+  const bend = (to.x - from.x) / 2
+  const first = { x: from.x + bend, y: from.y }
+  const second = { x: to.x - bend, y: to.y }
+  const samples = [from]
+  for (let step = 1; step <= SAMPLE_STEPS; step++) samples.push(cubic(from, first, second, to, step / SAMPLE_STEPS))
+  return {
+    d: `M ${from.x} ${from.y} C ${first.x} ${first.y} ${second.x} ${second.y} ${to.x} ${to.y}`,
+    samples,
+  }
+}
+
+export const route = (points: readonly Point[]): Route => {
   const [first, ...rest] = points
   if (!first) return { d: "", samples: [] }
   let d = `M ${first.x} ${first.y}`
@@ -216,7 +232,19 @@ export const placedLabels = (
   return placed
 }
 
-const opposite = (arrow: Arrow, keys: ReadonlySet<string>) => keys.has(arrowKey({ from: arrow.to, to: arrow.from }))
+export const opposite = (arrow: Arrow, keys: ReadonlySet<string>) =>
+  keys.has(arrowKey({ from: arrow.to, to: arrow.from }))
+
+export const labelsFor = (
+  arrows: readonly Arrow[],
+  samples: ReadonlyMap<string, readonly Point[]>,
+  nodes: readonly Rect[],
+): ReadonlyMap<string, Rect> => {
+  const chips = arrows
+    .filter((arrow) => arrow.label && samples.has(arrowKey(arrow)))
+    .map((arrow) => ({ key: arrowKey(arrow), w: chipWidth(arrow.label ?? ""), h: EDGE_LABEL.h }))
+  return placedLabels(chips, samples, nodes)
+}
 
 const gapsHolding = (layers: readonly (readonly string[])[], arrows: readonly Arrow[]): ReadonlySet<number> => {
   const layerOf = new Map(layers.flatMap((layer, at) => layer.map((id) => [id, at] as const)))
@@ -297,11 +325,9 @@ export const laidOut = (
   }
   const at = new Map([...corner].filter(([id]) => real.has(id)))
   const nodes = [...at].map(([id, point]) => ({ ...point, w: widthOf(id), h: NODE.h }))
-  const chips = arrows
-    .filter((arrow) => arrow.label && routes.has(arrowKey(arrow)))
-    .map((arrow) => ({ key: arrowKey(arrow), w: chipWidth(arrow.label ?? ""), h: EDGE_LABEL.h }))
-  const labels = placedLabels(chips, new Map([...routes].map(([key, found]) => [key, found.samples])), nodes)
+  const samples = new Map([...routes].map(([key, found]) => [key, found.samples]))
+  const labels = labelsFor(arrows, samples, nodes)
   const paths = new Map([...routes].map(([key, found]) => [key, found.d]))
   const last = tops[tops.length - 1] ?? 0
-  return { at, paths, labels, width, height: last + NODE.h }
+  return { at, paths, samples, labels, width, height: last + NODE.h }
 }

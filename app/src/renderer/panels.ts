@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { useMemo } from "react"
 import { ContentRef } from "../generated/mozaic_common.ts"
 import {
@@ -36,7 +36,7 @@ import {
 } from "../generated/mozaic_workspace.ts"
 import { confirmed } from "./alerts.ts"
 import { appPanel } from "./apps.ts"
-import { layoutProviderAtom, type OfferedLayout, type OfferedPanel, POOL } from "./atoms.ts"
+import { layoutProviderAtom, type OfferedLayout, type OfferedPanel, POOL, shownContent } from "./atoms.ts"
 import {
   arranged,
   besideOf,
@@ -52,6 +52,7 @@ import {
   whole,
 } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
+import { drawnSize } from "./diagram.ts"
 import {
   ADD_FOLDER,
   ADD_PANEL,
@@ -316,6 +317,17 @@ export const measuredSize = async (
   return sizedFor(sizing, most, content)
 }
 
+export const bareSize = async (connection: Connection, { pkg, panel }: OfferedPanel, started: string) => {
+  const first = await Effect.runPromise(connection.watch(started, `${pkg}/${panel.query}`, "{}").pipe(Stream.runHead))
+  const shown = Option.map(first, shownContent)
+  return drawnSize(Option.isSome(shown) && "value" in shown.value ? shown.value.value : [])
+}
+
+const sizeOf = (connection: Connection, fitting: Fitting, offered: OfferedPanel, started: string, payload: string) =>
+  offered.panel.bare === true
+    ? bareSize(connection, offered, started)
+    : measuredSize(connection, fitting, offered.kind, started, payload)
+
 export const newOfferedPanel = async (
   laying: Laying,
   workspace: string,
@@ -480,7 +492,7 @@ export const placeWanted = async (
     return replaced.panel
   }
   const started = await startedPanel(laying.connection, kept, args)
-  const size = await measuredSize(laying.connection, { sizing, most }, kept.kind, started, args)
+  const size = await sizeOf(laying.connection, { sizing, most }, kept, started, args)
   const near = beside === null ? undefined : rects.get(beside)
   if (owner === undefined) {
     const place = besideOf(near, [...rects.values()], size)

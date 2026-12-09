@@ -39,6 +39,7 @@
   --panel-header-bg: transparent;
   --panel-header-fg: var(--fg);
   --group-frame: var(--accent);
+  --shape-shadow: drop-shadow(0 1px 1px rgb(0 0 0 / 0.22)) drop-shadow(0 3px 9px rgb(0 0 0 / 0.26));
   --menu-bg: var(--surface);
   --menu-fg: var(--fg);
   --menu-border: var(--line);

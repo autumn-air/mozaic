@@ -1,0 +1,102 @@
+.diagram {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  user-select: none;
+  pointer-events: none;
+}
+
+.diagram-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 55%, transparent);
+  border-radius: var(--radius-overlay);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast);
+}
+
+.diagram:hover > .diagram-frame,
+.diagram.focused > .diagram-frame {
+  opacity: 1;
+}
+
+.diagram-name {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  max-width: var(--overlay-xl);
+  padding: 0 var(--space-half);
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-detail);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.diagram-body {
+  position: absolute;
+}
+
+.diagram-empty {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--text-detail);
+  white-space: nowrap;
+}
+
+.diagram-problem {
+  position: absolute;
+  padding-top: var(--space-1);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.diagram-problem > .status {
+  margin: 0;
+}
+
+.graph.on-canvas {
+  margin: 0;
+}
+
+.graph.on-canvas .graph-world {
+  overflow: visible;
+}
+
+.graph.on-canvas .graph-node {
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.graph.on-canvas .graph-edge-label {
+  pointer-events: auto;
+}
+
+.graph.on-canvas .graph-node.moving {
+  cursor: grabbing;
+}
+
+.graph.on-canvas .graph-shape {
+  filter: var(--shape-shadow);
+}
+
+.graph.on-canvas .graph-shape-fill {
+  fill: var(--panel-bg);
+}
+
+.graph.on-canvas .graph-node.selected {
+  overflow: visible;
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--panel-focus-border);
+  outline-offset: 3px;
+}
+
+.graph.on-canvas.tint .graph-node.shaped[class*="change-"] .graph-shape-fill {
+  fill: color-mix(in srgb, var(--change) 18%, var(--panel-bg));
+}

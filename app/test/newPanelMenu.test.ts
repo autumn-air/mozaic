@@ -98,6 +98,18 @@ describe("the New panel menu", () => {
     expect(typed).toBe(1)
   })
 
+  it("leaves out a bare kind, such as a diagram, even when it was made last", () => {
+    const withDiagram = new Map([...kinds, ["diagram", offered("diagram", "Diagram", { bare: true })]])
+    const entries = newPanelEntries(
+      withDiagram,
+      ["diagram", "file"],
+      () => {},
+      () => {},
+    )
+    expect(labels(entries)).not.toContain("New Diagram")
+    expect(labels(entries).slice(0, 2)).toEqual(["Open a file…", "---"])
+  })
+
   it("shows only Panel types… when no extension offers a panel", () => {
     expect(
       labels(

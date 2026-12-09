@@ -19,3 +19,10 @@ key = "key"
 open = "open"
 bare = true
 shape-moved = "move-shape"
+
+[[feature]]
+id = "diagrams"
+date = "2026-12-09"
+title = "Your agent draws diagrams on the canvas"
+how = "Ask your agent to draw a flow as a diagram: its shapes sit on the canvas beside the terminal, with no panel around them. Drag a shape to move it alone, or the diagram's name to move it all."
+ask = "draw how a request reaches an extension as a diagram on the canvas"

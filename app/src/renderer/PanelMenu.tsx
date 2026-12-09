@@ -20,6 +20,7 @@ type Props = {
   onForget: () => void
   onUnlink: () => void
   onDock: (side: DockingSide) => void
+  onRemove?: (() => void) | undefined
   onClose: () => void
 }
 
@@ -37,6 +38,7 @@ export function PanelMenu({
   onForget,
   onUnlink,
   onDock,
+  onRemove,
   onClose,
 }: Props) {
   const choices = usePanelChoices(connection, panel, kind)
@@ -59,15 +61,23 @@ export function PanelMenu({
           <span className="option-name">Use its own name</span>
         </button>
       )}
-      <button type="button" role="menuitem" className="option-choice" onClick={onToggle}>
-        <span className="option-name">{collapsed ? "Expand" : "Collapse"}</span>
-      </button>
+      {!onRemove && (
+        <button type="button" role="menuitem" className="option-choice" onClick={onToggle}>
+          <span className="option-name">{collapsed ? "Expand" : "Collapse"}</span>
+        </button>
+      )}
       {group && (
         <button type="button" role="menuitem" className="option-choice" onClick={onUnlink}>
           <span className="option-name">Unlink from {group.name}</span>
         </button>
       )}
-      <MenuChoices choices={[dockChoice(onDock)]} onChosen={onClose} />
+      {onRemove ? (
+        <button type="button" role="menuitem" className="option-choice" onClick={onRemove}>
+          <span className="option-name">Remove from the canvas</span>
+        </button>
+      ) : (
+        <MenuChoices choices={[dockChoice(onDock)]} onChosen={onClose} />
+      )}
       {choices.length > 0 && <hr className="text-menu-line" />}
       <MenuChoices choices={choices} onChosen={onClose} />
     </RightClickBox>

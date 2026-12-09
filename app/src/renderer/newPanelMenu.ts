@@ -9,6 +9,8 @@ export const rememberedKinds = (recent: readonly string[], kind: string) =>
 
 const byLabel = (a: MenuAction, b: MenuAction) => a.label.localeCompare(b.label)
 
+export const madeByHand = ({ panel }: OfferedPanel) => panel.bare !== true
+
 export const newPanelEntries = (
   offered: ReadonlyMap<string, OfferedPanel>,
   recent: readonly string[],
@@ -20,8 +22,11 @@ export const newPanelEntries = (
     icon: each.panel.icon,
     run: () => choose(each),
   })
-  const recents = recent.flatMap((kind) => offered.get(kind) ?? []).map(action)
-  const all = [...offered.values()].map(action).sort(byLabel)
+  const recents = recent
+    .flatMap((kind) => offered.get(kind) ?? [])
+    .filter(madeByHand)
+    .map(action)
+  const all = [...offered.values()].filter(madeByHand).map(action).sort(byLabel)
   return [
     ...(recents.length > 0 ? [...recents, RULE] : []),
     ...all,

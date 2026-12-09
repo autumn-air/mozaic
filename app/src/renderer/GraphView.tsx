@@ -1,12 +1,33 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type CSSProperties, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import type { Action, Change, Graph, GraphEdge, GraphNode, NodeShape } from "../generated/mozaic_ui.ts"
 import { lookAtom } from "./atoms.ts"
-import { arrowKey, laidOut, NODE, nodeWidth, shownEdgeLabel } from "./graph.ts"
-import { CHANGES, changesIn, changeWords, chipText, MARKS } from "./graphChanges.ts"
+import { placedDiagram, shiftedBy } from "./diagram.ts"
+import { drag, still } from "./dragging.ts"
+import { arrowKey, type Laid, laidOut, NODE, nodeWidth, type Point, type Rect, shownEdgeLabel } from "./graph.ts"
+import { CHANGES, changesIn, changeWords, chipText, type GraphChanges, MARKS } from "./graphChanges.ts"
 import { outlines } from "./graphShapes.ts"
 
-type Props = { graph: Graph; onAct: (action: Action) => void }
+export type OnCanvas = {
+  readonly zoom: number
+  readonly selected: string | null
+  readonly onSelect: (node: string) => void
+  readonly onMoved?: (node: string, at: Point) => Promise<void>
+  readonly onBox: (box: Rect) => void
+}
+
+type Props = { graph: Graph; onAct: (action: Action) => void; canvas?: OnCanvas }
 
 const kebab = (name: string) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
 
@@ -33,13 +54,106 @@ const lit = (edge: GraphEdge, hovered: string | null) => {
   return edge.from === hovered || edge.to === hovered ? " lit" : " dim"
 }
 
-export function GraphView({ graph, onAct }: Props) {
+const nodeClass = (shown: GraphNode, shape: NodeShape | null) =>
+  `graph-node${shown.tone ? ` ${shown.tone}` : ""}${shape ? ` shaped s-${kebab(shape)}` : ""}${changeClass(shown.change)}`
+
+const nodeTitle = (shown: GraphNode) => {
+  const named = shown.detail ? `${shown.label}: ${shown.detail}` : shown.label
+  return shown.change ? `${changeWords[shown.change]}: ${named}` : named
+}
+
+type ContentProps = { shown: GraphNode; shape: NodeShape | null; width: number; graphChanges: GraphChanges }
+
+function NodeContent({ shown, shape, width, graphChanges }: ContentProps) {
+  return (
+    <>
+      {shape && <ShapeOutline shape={shape} width={width} />}
+      <span className="graph-label">{shown.label}</span>
+      {shown.detail && <span className="graph-detail">{shown.detail}</span>}
+      {shown.change && graphChanges === "outlines" && (
+        <span className="graph-mark" aria-hidden="true">
+          {MARKS[shown.change]}
+        </span>
+      )}
+      {shown.change && <span className="sr-only">{changeWords[shown.change]}</span>}
+    </>
+  )
+}
+
+const useDrawn = (graph: Graph) => {
   const { graphChanges } = useAtomValue(lookAtom)
   const widths = useMemo(() => new Map(graph.nodes.map((node) => [node.id, nodeWidth(node)])), [graph])
   const chipped = useMemo(
     () => graph.edges.map((edge) => ({ ...edge, label: chipText(edge, graphChanges) })),
     [graph, graphChanges],
   )
+  return { graphChanges, widths, chipped }
+}
+
+type WorldProps = {
+  laid: Laid
+  chipped: readonly GraphEdge[]
+  hovered: string | null
+  style: CSSProperties
+  children: ReactNode
+}
+
+function GraphWorld({ laid, chipped, hovered, style, children }: WorldProps) {
+  const arrow = useId().replace(/:/g, "")
+  return (
+    <div className="graph-world" style={style}>
+      <svg width={laid.width} height={laid.height} aria-hidden="true">
+        <defs>
+          {[null, ...CHANGES].map((change) => (
+            <marker
+              key={change ?? "none"}
+              id={arrowId(arrow, change)}
+              viewBox="0 0 8 8"
+              refX="7"
+              refY="4"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 0 L 8 4 L 0 8 z" className={`graph-arrow${changeClass(change)}`} />
+            </marker>
+          ))}
+        </defs>
+        {chipped.map((edge) => {
+          const d = laid.paths.get(arrowKey(edge))
+          if (!d) return null
+          return (
+            <path
+              key={arrowKey(edge)}
+              d={d}
+              className={`graph-edge ${edge.style}${edge.faint ? " faint" : ""}${changeClass(edge.change)}${lit(edge, hovered)}`}
+              markerEnd={ends(edge) === "none" ? undefined : `url(#${arrowId(arrow, edge.change)})`}
+              markerStart={ends(edge) === "both" ? `url(#${arrowId(arrow, edge.change)})` : undefined}
+            />
+          )
+        })}
+      </svg>
+      {children}
+      {chipped.map((edge) => {
+        const spot = laid.labels.get(arrowKey(edge))
+        if (!edge.label || !spot) return null
+        return (
+          <span
+            key={`label-${arrowKey(edge)}`}
+            className={`graph-edge-label${changeClass(edge.change)}${lit(edge, hovered)}`}
+            style={{ left: spot.x, top: spot.y, height: spot.h }}
+            title={edge.label}
+          >
+            {shownEdgeLabel(edge.label)}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+function PanelGraph({ graph, onAct }: Props) {
+  const { graphChanges, widths, chipped } = useDrawn(graph)
   const laid = useMemo(
     () =>
       laidOut(
@@ -50,7 +164,6 @@ export function GraphView({ graph, onAct }: Props) {
     [graph, chipped, widths],
   )
   const used = useMemo(() => changesIn(graph), [graph])
-  const arrow = useId().replace(/:/g, "")
   const frame = useRef<HTMLElement>(null)
   const [scale, setScale] = useState(1)
   const [hovered, setHovered] = useState<string | null>(null)
@@ -70,26 +183,13 @@ export function GraphView({ graph, onAct }: Props) {
     if (!at) return null
     const width = widths.get(shown.id) ?? NODE.w
     const style: CSSProperties = { left: at.x, top: at.y, width, height: NODE.h }
-    const className = `graph-node${shown.tone ? ` ${shown.tone}` : ""}${shown.shape ? ` shaped s-${kebab(shown.shape)}` : ""}${changeClass(shown.change)}`
-    const named = shown.detail ? `${shown.label}: ${shown.detail}` : shown.label
-    const title = shown.change ? `${changeWords[shown.change]}: ${named}` : named
-    const content = (
-      <>
-        {shown.shape && <ShapeOutline shape={shown.shape} width={width} />}
-        <span className="graph-label">{shown.label}</span>
-        {shown.detail && <span className="graph-detail">{shown.detail}</span>}
-        {shown.change && graphChanges === "outlines" && (
-          <span className="graph-mark" aria-hidden="true">
-            {MARKS[shown.change]}
-          </span>
-        )}
-        {shown.change && <span className="sr-only">{changeWords[shown.change]}</span>}
-      </>
-    )
+    const shape = shown.shape ?? null
+    const className = nodeClass(shown, shape)
+    const content = <NodeContent shown={shown} shape={shape} width={width} graphChanges={graphChanges} />
     const { action } = shown
     if (!action) {
       return (
-        <div key={shown.id} className={className} style={style} title={title}>
+        <div key={shown.id} className={className} style={style} title={nodeTitle(shown)}>
           {content}
         </div>
       )
@@ -100,7 +200,7 @@ export function GraphView({ graph, onAct }: Props) {
         type="button"
         className={className}
         style={style}
-        title={title}
+        title={nodeTitle(shown)}
         aria-label={action.label}
         onClick={() => onAct(action)}
         onMouseEnter={() => setHovered(shown.id)}
@@ -116,54 +216,14 @@ export function GraphView({ graph, onAct }: Props) {
   return (
     <figure ref={frame} className={`graph ${graphChanges}`} aria-label={graph.label}>
       <div className="graph-stage" style={{ height: laid.height * scale }}>
-        <div className="graph-world" style={{ width: laid.width, height: laid.height, transform: `scale(${scale})` }}>
-          <svg width={laid.width} height={laid.height} aria-hidden="true">
-            <defs>
-              {[null, ...CHANGES].map((change) => (
-                <marker
-                  key={change ?? "none"}
-                  id={arrowId(arrow, change)}
-                  viewBox="0 0 8 8"
-                  refX="7"
-                  refY="4"
-                  markerWidth="7"
-                  markerHeight="7"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 0 L 8 4 L 0 8 z" className={`graph-arrow${changeClass(change)}`} />
-                </marker>
-              ))}
-            </defs>
-            {chipped.map((edge) => {
-              const d = laid.paths.get(arrowKey(edge))
-              if (!d) return null
-              return (
-                <path
-                  key={arrowKey(edge)}
-                  d={d}
-                  className={`graph-edge ${edge.style}${edge.faint ? " faint" : ""}${changeClass(edge.change)}${lit(edge, hovered)}`}
-                  markerEnd={ends(edge) === "none" ? undefined : `url(#${arrowId(arrow, edge.change)})`}
-                  markerStart={ends(edge) === "both" ? `url(#${arrowId(arrow, edge.change)})` : undefined}
-                />
-              )
-            })}
-          </svg>
+        <GraphWorld
+          laid={laid}
+          chipped={chipped}
+          hovered={hovered}
+          style={{ width: laid.width, height: laid.height, transform: `scale(${scale})` }}
+        >
           {graph.nodes.map(node)}
-          {chipped.map((edge) => {
-            const spot = laid.labels.get(arrowKey(edge))
-            if (!edge.label || !spot) return null
-            return (
-              <span
-                key={`label-${arrowKey(edge)}`}
-                className={`graph-edge-label${changeClass(edge.change)}${lit(edge, hovered)}`}
-                style={{ left: spot.x, top: spot.y, height: spot.h }}
-                title={edge.label}
-              >
-                {shownEdgeLabel(edge.label)}
-              </span>
-            )
-          })}
-        </div>
+        </GraphWorld>
       </div>
       {used.length > 0 && (
         <figcaption className={`graph-key ${graphChanges}`}>
@@ -179,4 +239,92 @@ export function GraphView({ graph, onAct }: Props) {
       )}
     </figure>
   )
+}
+
+type Moving = { readonly id: string; readonly at: Point }
+
+const sameAt = (shown: Point | null | undefined, at: Point) => shown != null && shown.x === at.x && shown.y === at.y
+
+const without = (moves: ReadonlyMap<string, Point>, id: string) => new Map([...moves].filter(([each]) => each !== id))
+
+function CanvasGraph({ graph, canvas }: { graph: Graph; canvas: OnCanvas }) {
+  const { zoom, selected, onSelect, onMoved, onBox } = canvas
+  const { graphChanges, widths, chipped } = useDrawn(graph)
+  const [moving, setMoving] = useState<Moving | null>(null)
+  const [pending, setPending] = useState<ReadonlyMap<string, Point>>(new Map())
+
+  useEffect(() => {
+    setPending((now) => {
+      const kept = new Map([...now].filter(([id, at]) => !sameAt(graph.nodes.find((node) => node.id === id)?.at, at)))
+      return kept.size === now.size ? now : kept
+    })
+  }, [graph])
+
+  const laid = useMemo(
+    () =>
+      placedDiagram(
+        graph.nodes.map((node) => ({
+          id: node.id,
+          at: moving?.id === node.id ? moving.at : (pending.get(node.id) ?? node.at),
+        })),
+        chipped,
+        widths,
+      ),
+    [graph, chipped, widths, moving, pending],
+  )
+
+  const report = useEffectEvent(onBox)
+  useLayoutEffect(() => report(laid.box), [laid.box])
+
+  const press = (id: string) => (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return
+    onSelect(id)
+    const from = laid.at.get(id)
+    if (!from || !onMoved) return
+    drag(
+      event.currentTarget,
+      event,
+      (by) => setMoving({ id, at: shiftedBy(from, by, zoom) }),
+      (by) => {
+        setMoving(null)
+        if (still(by)) return
+        const at = shiftedBy(from, by, zoom)
+        setPending((now) => new Map(now).set(id, at))
+        onMoved(id, at).catch(() => setPending((now) => without(now, id)))
+      },
+      () => setMoving(null),
+    )
+  }
+
+  const node = (shown: GraphNode) => {
+    const at = laid.at.get(shown.id)
+    if (!at) return null
+    const width = widths.get(shown.id) ?? NODE.w
+    const shape = shown.shape ?? "rectangle"
+    const marks = `${shown.id === selected ? " selected" : ""}${moving?.id === shown.id ? " moving" : ""}`
+    return (
+      <div
+        key={shown.id}
+        className={`${nodeClass(shown, shape)}${marks}`}
+        style={{ left: at.x, top: at.y, width, height: NODE.h }}
+        title={nodeTitle(shown)}
+        data-node={shown.id}
+        onPointerDown={press(shown.id)}
+      >
+        <NodeContent shown={shown} shape={shape} width={width} graphChanges={graphChanges} />
+      </div>
+    )
+  }
+
+  return (
+    <figure className={`graph on-canvas ${graphChanges}`} aria-label={graph.label}>
+      <GraphWorld laid={laid} chipped={chipped} hovered={null} style={{ width: laid.width, height: laid.height }}>
+        {graph.nodes.map(node)}
+      </GraphWorld>
+    </figure>
+  )
+}
+
+export function GraphView({ graph, onAct, canvas }: Props) {
+  return canvas ? <CanvasGraph graph={graph} canvas={canvas} /> : <PanelGraph graph={graph} onAct={onAct} />
 }

@@ -27,6 +27,7 @@ import {
   swatchesAtom,
   workspaceColorsAtom,
 } from "./atoms.ts"
+import { BarePanel } from "./BarePanel.tsx"
 import { BranchChip } from "./BranchChip.tsx"
 import { RightClickBox, Submenu } from "./ChoiceMenu.tsx"
 import {
@@ -69,6 +70,8 @@ import {
   zoomAround,
 } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
+import { onCanvas } from "./diagram.ts"
+import { drag, type Pressed, still } from "./dragging.ts"
 import { GroupFrame, GroupMenu } from "./GroupFrame.tsx"
 import { useHeld } from "./held.ts"
 import { SUGGESTIONS } from "./hosts.ts"
@@ -116,41 +119,12 @@ type Menu =
   | { readonly kind: "canvas"; readonly at: Point; readonly world: Point }
   | { readonly kind: "group"; readonly at: Point; readonly group: Group }
   | { readonly kind: "panel"; readonly at: Point; readonly panel: string; readonly group: Group | undefined }
-type Pressed = { readonly pointerId: number; readonly clientX: number; readonly clientY: number }
-
-const drag = (
-  target: HTMLElement,
-  pressed: Pressed,
-  move: (by: Point, at: Point) => void,
-  done: (by: Point, at: Point) => void,
-  cancelled: () => void = () => {},
-) => {
-  const start = { x: pressed.clientX, y: pressed.clientY }
-  const by = (moving: globalThis.PointerEvent) => ({ x: moving.clientX - start.x, y: moving.clientY - start.y })
-  const at = (moving: globalThis.PointerEvent) => ({ x: moving.clientX, y: moving.clientY })
-  const onMove = (moving: globalThis.PointerEvent) => move(by(moving), at(moving))
-  const stop = () => {
-    target.removeEventListener("pointermove", onMove)
-    target.removeEventListener("pointerup", onUp)
-    target.removeEventListener("pointercancel", onCancel)
-  }
-  const onUp = (released: globalThis.PointerEvent) => {
-    stop()
-    done(by(released), at(released))
-  }
-  const onCancel = () => {
-    stop()
-    cancelled()
-  }
-  target.setPointerCapture(pressed.pointerId)
-  target.addEventListener("pointermove", onMove)
-  target.addEventListener("pointerup", onUp)
-  target.addEventListener("pointercancel", onCancel)
+const boxedIn = (boxes: ReadonlyMap<string, Rect>, panel: string, box: Rect) => {
+  const was = boxes.get(panel)
+  return was && sameRect(was, box) ? boxes : new Map(boxes).set(panel, box)
 }
 
 const dockingAt = (at: Point, panel: string) => releasedOver(overAt(at.x, at.y, dockKey(panel))).docks
-
-const still = (by: Point) => by.x === 0 && by.y === 0
 
 const HANDLES = "header, .tp-shield, .tp-resize"
 
@@ -224,15 +198,27 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   const released = useRef(false)
   const only = workspace.panels.length === 1 ? workspace.panels[0]?.panel : undefined
   const kinds = new Map(workspace.panels.map((panel) => [panel.panel, panel.kind]))
+  const offeredPanels = useAtomValue(offeredPanelsAtom)
+  const bareOf = (panel: string) => {
+    const offered = offeredPanels.get(kinds.get(panel) ?? "")
+    return offered?.panel.bare === true ? offered : undefined
+  }
+  const [boxes, setBoxes] = useState<ReadonlyMap<string, Rect>>(new Map())
 
   const placed = arranged(
     workspace.panels.map((panel) => panel.panel),
     arrangement?.panels ?? [],
   )
   const rects = new Map([...placed].map(([panel, rect]) => [panel, overrides.get(panel) ?? rect]))
+  const drawn = new Map(
+    [...rects].map(([panel, rect]) => {
+      const box = bareOf(panel) && boxes.get(panel)
+      return [panel, box ? onCanvas(rect, box) : rect] as const
+    }),
+  )
   const collapsed = new Set(arrangement?.collapsed ?? [])
   const shut = new Set(arrangement?.collapsedPanels ?? [])
-  const { frames, visible } = grouped(workspace.groups, collapsed, folded(rects, shut))
+  const { frames, visible } = grouped(workspace.groups, collapsed, folded(drawn, shut))
   const here = useHere(workspace)
   const zoom = settled?.zoom ?? 1
 
@@ -321,7 +307,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     setFocused(panel)
     const folded = workspace.groups.find((group) => collapsed.has(group.group) && group.panels.includes(panel))
     if (folded) collapseGroup(laying, id, folded.group, false).catch(failed)
-    const rect = rects.get(panel)
+    const rect = drawn.get(panel)
     const from = current()
     const companions = alongside.flatMap((each) => rects.get(each) ?? [])
     const to = rect && shownWith(from, rect, companions, viewport())
@@ -329,7 +315,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   }
 
   const framing = (panels: readonly string[]) => {
-    const frame = frameOf(panels.flatMap((panel) => rects.get(panel) ?? []))
+    const frame = frameOf(panels.flatMap((panel) => drawn.get(panel) ?? []))
     if (frame) look(fitAll([frame], viewport()))
   }
 
@@ -435,6 +421,20 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     }
   }, [])
 
+  const renamedPanel = (panel: string, name: string | undefined) => {
+    setRenamingPanel(undefined)
+    if (name !== undefined) renamePanel(connection, panel, name).catch(failed)
+  }
+
+  const removed = (panel: string) => {
+    if (panel === focused) setFocused(undefined)
+    const kind = kinds.get(panel) ?? ""
+    const end = elsewhere(workspaces, id, panel)
+      ? undefined
+      : () => panelType(kind).end(connection, panel, offeredPanels.get(kind))
+    closePanel(connection, id, panel, end).catch(failed)
+  }
+
   const gather = (area: Rect) => {
     const hit = touched(area, visible)
     if (hit.length === 0) return
@@ -511,7 +511,9 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     const target = event.target instanceof Element ? event.target : null
     const framed = target?.closest<HTMLElement>(".gframe")?.dataset.group
     const group = workspace.groups.find((each) => each.group === framed)
-    const titled = target?.closest(".tp > header") ? target.closest<HTMLElement>(".tp")?.dataset.panel : undefined
+    const titled = target?.closest(".tp > header, .diagram-name, .diagram .graph-node")
+      ? target.closest<HTMLElement>(".tp, .diagram")?.dataset.panel
+      : undefined
     const holder = titled === undefined ? undefined : workspace.groups.find((each) => each.panels.includes(titled))
     if (group) setMenu({ kind: "group", at, group })
     else if (titled) setMenu({ kind: "panel", at, panel: titled, group: holder })
@@ -580,45 +582,66 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
               )
             )
           })}
-          {[...visible].map(([panel, seen]) => (
-            <Panel
-              key={panel}
-              connection={connection}
-              stream={panel}
-              kind={kinds.get(panel) ?? ""}
-              rect={rects.get(panel) ?? seen}
-              collapsed={shut.has(panel)}
-              layer={raised.indexOf(panel) + 1}
-              zoom={zoom}
-              focused={panel === focused}
-              renaming={panel === renamingPanel}
-              onRenamed={(name) => {
-                setRenamingPanel(undefined)
-                if (name !== undefined) renamePanel(connection, panel, name).catch(failed)
-              }}
-              onFocus={() => setFocused(panel)}
-              onPlacing={(next) => setOverrides((current) => new Map(current).set(panel, next))}
-              onPlaced={(next) => place(laying, id, panel, next).catch(failed)}
-              onDocked={({ side, before }) => {
-                setOverrides((current) => {
-                  const kept = new Map(current)
-                  kept.delete(panel)
-                  return kept
-                })
-                setDocking({ panel, kind: kinds.get(panel) ?? "", side, before })
-              }}
-              ending={!elsewhere(workspaces, id, panel)}
-              onOpenTab={() => onOpenTab(panel)}
-              onMenu={(at) => {
-                const group = workspace.groups.find((each) => each.panels.includes(panel))
-                setMenu({ kind: "panel", at: besideButton(pointOf(at.x, at.y)), panel, group })
-              }}
-              onClose={(end) => {
-                if (panel === focused) setFocused(undefined)
-                closePanel(connection, id, panel, end).catch(failed)
-              }}
-            />
-          ))}
+          {[...visible].map(([panel, seen]) => {
+            const bare = bareOf(panel)
+            if (bare)
+              return (
+                <BarePanel
+                  key={panel}
+                  connection={connection}
+                  stream={panel}
+                  offered={bare}
+                  rect={rects.get(panel) ?? seen}
+                  layer={raised.indexOf(panel) + 1}
+                  zoom={zoom}
+                  focused={panel === focused}
+                  renaming={panel === renamingPanel}
+                  onRenamed={(name) => renamedPanel(panel, name)}
+                  onFocus={() => setFocused(panel)}
+                  onPlacing={(next) => setOverrides((current) => new Map(current).set(panel, next))}
+                  onPlaced={(next) => place(laying, id, panel, next).catch(failed)}
+                  onBox={(box) => setBoxes((now) => boxedIn(now, panel, box))}
+                  onOpenTab={() => onOpenTab(panel)}
+                  onClose={() => removed(panel)}
+                />
+              )
+            return (
+              <Panel
+                key={panel}
+                connection={connection}
+                stream={panel}
+                kind={kinds.get(panel) ?? ""}
+                rect={rects.get(panel) ?? seen}
+                collapsed={shut.has(panel)}
+                layer={raised.indexOf(panel) + 1}
+                zoom={zoom}
+                focused={panel === focused}
+                renaming={panel === renamingPanel}
+                onRenamed={(name) => renamedPanel(panel, name)}
+                onFocus={() => setFocused(panel)}
+                onPlacing={(next) => setOverrides((current) => new Map(current).set(panel, next))}
+                onPlaced={(next) => place(laying, id, panel, next).catch(failed)}
+                onDocked={({ side, before }) => {
+                  setOverrides((current) => {
+                    const kept = new Map(current)
+                    kept.delete(panel)
+                    return kept
+                  })
+                  setDocking({ panel, kind: kinds.get(panel) ?? "", side, before })
+                }}
+                ending={!elsewhere(workspaces, id, panel)}
+                onOpenTab={() => onOpenTab(panel)}
+                onMenu={(at) => {
+                  const group = workspace.groups.find((each) => each.panels.includes(panel))
+                  setMenu({ kind: "panel", at: besideButton(pointOf(at.x, at.y)), panel, group })
+                }}
+                onClose={(end) => {
+                  if (panel === focused) setFocused(undefined)
+                  closePanel(connection, id, panel, end).catch(failed)
+                }}
+              />
+            )
+          })}
         </div>
       </Zoom>
       {itemsIn(placedItems, SUGGESTIONS).map((placed) => (
@@ -669,6 +692,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
           onOpenTab={chose(() => onOpenTab(menu.panel))}
           onToggle={chose(() => collapsePanel(laying, id, menu.panel, !shut.has(menu.panel)).catch(failed))}
           named={givenNames.has(menu.panel)}
+          onRemove={bareOf(menu.panel) ? chose(() => removed(menu.panel)) : undefined}
           onRename={chose(() => setRenamingPanel(menu.panel))}
           onForget={chose(() => renamePanel(connection, menu.panel, null).catch(failed))}
           onUnlink={chose(() => leaveGroup(connection, id, menu.panel).catch(failed))}

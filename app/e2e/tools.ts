@@ -36,7 +36,14 @@ export const tool = (profile: Profile, server: "reads" | "acts", name: string, a
     send({ id: 2, method: "tools/call", params: { name, arguments: args } })
   })
 
-export const showSketch = async (page: Page, profile: Profile, path: string) => {
-  const panel = await page.locator("section[data-panel]").first().getAttribute("data-panel")
-  return tool(profile, "acts", "sketch_show", { path, terminal: panel?.replace(/^panel:/, "") })
-}
+const firstPanel = async (page: Page) =>
+  (await page.locator("section[data-panel]").first().getAttribute("data-panel"))?.replace(/^panel:/, "")
+
+export const showSketch = async (page: Page, profile: Profile, path: string) =>
+  tool(profile, "acts", "sketch_show", { path, terminal: await firstPanel(page) })
+
+export const drawDiagram = async (page: Page, profile: Profile, drawing: object) =>
+  tool(profile, "acts", "diagram_draw", { ...drawing, terminal: await firstPanel(page) })
+
+export const readDiagram = async (page: Page, profile: Profile, diagram: string) =>
+  tool(profile, "reads", "diagram_read", { diagram, terminal: await firstPanel(page) })

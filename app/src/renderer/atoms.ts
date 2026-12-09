@@ -1187,7 +1187,7 @@ export const keepComposersOfAtom = Atom.writable(
 
 const decodeContent = Schema.decodeUnknownSync(Schema.fromJsonString(Content))
 
-const shownContent = (watched: Watched): Answered<Content> => {
+export const shownContent = (watched: Watched): Answered<Content> => {
   if (watched._tag !== "answer") return { unanswered: watched.reason }
   try {
     return { value: decodeContent(watched.answer) }
