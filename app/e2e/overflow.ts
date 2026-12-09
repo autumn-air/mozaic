@@ -12,7 +12,7 @@ export const SCROLLS_SIDEWAYS = [
   "pre",
 ].join(", ")
 
-export const NOT_BY_WIDTH = ["input", "textarea", ".graph", ".sidebar-frame"].join(", ")
+export const NOT_BY_WIDTH = ["input", "textarea", ".graph-stage", ".sidebar-frame"].join(", ")
 
 export type Overflow = { readonly at: string; readonly why: string }
 

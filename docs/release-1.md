@@ -620,6 +620,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **Four window tests time their own work, not the machine's load** (D536). Checked: the whole window suite three times in a row at load 13 to 19, with a window flow running, passed every time.
 - ✅ 2026-12-09, slice 8: **The Theme dropdown names Dark once** (D537). Settings → Appearance's Theme lists Follow macOS, then Dark with Frappé, Macchiato, and Mocha, then Light with Latte. Tests: the shipped order through the dropdown's grouping names each appearance once (vitest).
 - ✅ 2026-12-09, slice 8: **The window's `.tsx` tests run** (D538). Checked: the window suite runs both files, 8 tests, and passes.
+- ✅ 2026-12-09, slice 8: **The overflow flow measures a graph by what it shows** (D539). Checked: the overflow window flow passes.
 
 ## Done when
 
