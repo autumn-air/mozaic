@@ -189,6 +189,7 @@ describe("Settings' combined rows", () => {
   const rows = rowsFor("p", {
     carryOnATurn: SWITCH,
     carryOnAfter: NUMBER,
+    panelSizing: SWITCH,
     panelWidth: NUMBER,
     panelHeight: NUMBER,
     tools: SWITCH,
@@ -223,6 +224,15 @@ describe("Settings' combined rows", () => {
       ["panel-width", "panel-height"],
     )
     expect(line?.captions).toEqual(["width", "height"])
+    expect(line?.when).toBeNull()
+  })
+
+  it("lead a size with how it is sized, and read the width and height as the most when it fits", () => {
+    const [line] = lines(
+      [{ settings: ["panel-sizing", "panel-width", "panel-height"], label: "New panel size" }],
+      ["panel-sizing", "panel-width", "panel-height"],
+    )
+    expect(line?.captions).toEqual(["sizing", "width", "height"])
     expect(line?.when).toBeNull()
   })
 

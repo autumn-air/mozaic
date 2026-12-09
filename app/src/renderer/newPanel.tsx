@@ -6,6 +6,7 @@ import {
   newPanelAtom,
   type OfferedPanel,
   offeredPanelsAtom,
+  panelSizingAtom,
   recentPanelKindsAtom,
   settingsDialogAtom,
 } from "./atoms.ts"
@@ -71,6 +72,7 @@ export const useNewPanel = ({ connection, workspace, workspaces, bounds, onMade,
   const policies = useAtomValue(newPanelAtom)
   const offeredPanels = useAtomValue(offeredPanelsAtom)
   const keys = useAtomValue(keysAtom)
+  const sizing = useAtomValue(panelSizingAtom)
   const recent = useAtomValue(recentPanelKindsAtom)
   const setRecentKinds = useAtomSet(recentPanelKindsAtom)
   const setDialog = useAtomSet(settingsDialogAtom)
@@ -107,7 +109,7 @@ export const useNewPanel = ({ connection, workspace, workspaces, bounds, onMade,
     if (plan?.kind === "here") return onMade(plan.panel)
     if (plan?.kind === "include") return includeHere(plan.panel, place)
     const payload = openPayload(offered, answer, hereFor(offered, here))
-    return newOfferedPanel(laying, id, offered, payload, place).then(onMade, failed)
+    return newOfferedPanel(laying, id, offered, payload, place, { sizing, most: place }).then(onMade, failed)
   }
 
   const askAndMake = (offered: OfferedPanel, at: Point, place: Rect) => {

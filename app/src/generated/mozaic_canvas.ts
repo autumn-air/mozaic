@@ -120,6 +120,9 @@ export type CodeColors = typeof CodeColors.Type
 export const GraphChanges = Schema.Literals(["tint", "outlines"])
 export type GraphChanges = typeof GraphChanges.Type
 
+export const PanelSizing = Schema.Literals(["fixed", "fitToContent"])
+export type PanelSizing = typeof PanelSizing.Type
+
 export const BracketColors = Schema.Literals(["quiet", "byDepth"])
 export type BracketColors = typeof BracketColors.Type
 
@@ -164,6 +167,7 @@ export const Settings = Schema.Struct({
   filterStyle: FilterStyle,
   tileGap: Pixels,
   mainShare: Percent,
+  panelSizing: PanelSizing,
   panelWidth: Pixels,
   panelHeight: Pixels,
   hiddenApps: Schema.Array(WitString),

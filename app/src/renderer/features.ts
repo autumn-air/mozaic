@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panel-sizing",
+    id: "panel-sizing",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "Let new panels fit their content",
+    how: "Settings → Canvas → New panel size: choose Fit to content and a new panel opens only as big as it needs, up to the width and height beside it, so a short file opens short and a long one scrolls. Fixed keeps every panel the same size.",
+    settings: "new panel size",
+  },
+  {
     key: "link-opening",
     id: "link-opening",
     date: "2026-12-09",

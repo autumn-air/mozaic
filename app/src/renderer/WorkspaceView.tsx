@@ -28,6 +28,7 @@ import {
   offeredPanelsAtom,
   type PathWanted,
   panelSizeAtom,
+  panelSizingAtom,
   pathWantedAtom,
   previewingAtom,
   revealAllAtom,
@@ -115,6 +116,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const tabs = members(chosen ?? stored, panels)
   const view = shownAs ?? arrangement?.view ?? startingView
   const panelSize = useAtomValue(panelSizeAtom)
+  const sizing = useAtomValue(panelSizingAtom)
 
   const failed = (error: unknown) => setProblem(error instanceof Error ? error.message : String(error))
 
@@ -218,6 +220,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     keys,
     links,
     size: panelSize,
+    sizing,
     spreads: spreads.current,
     now: Date.now,
     titleOf,

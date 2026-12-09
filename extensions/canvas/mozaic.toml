@@ -33,6 +33,7 @@ filter-style = "dropdown"
 links-you-click = "open-in-browser"
 tile-gap = 10
 main-share = 60
+panel-sizing = "fixed"
 panel-width = 720
 panel-height = 460
 hidden-apps = []
@@ -422,14 +423,14 @@ order = 30
 
 [[setting-group]]
 title = "Canvas"
-settings = ["workspace-view", "panel-width", "panel-height"]
+settings = ["workspace-view", "panel-sizing", "panel-width", "panel-height"]
 order = 20
 on = "mozaic:workspace"
 
 [[setting-row]]
-settings = ["panel-width", "panel-height"]
+settings = ["panel-sizing", "panel-width", "panel-height"]
 label = "New panel size"
-doc = "How wide and tall a new panel is on the canvas."
+doc = "Fixed makes a new panel exactly this wide and tall. Fit to content makes it only as big as what it shows needs, so a short file opens short; then the width and height are the most it grows to, and a longer file scrolls."
 
 [[setting-group]]
 title = "Sidebars"

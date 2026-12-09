@@ -597,6 +597,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **A folder nested inside another in Files can be removed from its own row, and a folder is found however its path is written** (D510). Tests: the folder match, which folders Files can remove, and a window flow that removes three nested folders.
 - ✅ 2026-12-09, slice 8: **⌘P's `/` search no longer draws an empty first row** (D511). Tests: a listing ending in a newline offers no blank file (vitest), and the palette window flow checks the first row is a file and Return opens it.
 - ✅ 2026-12-09, slice 8: **A late Keep no longer closes a ⌘P you opened right after it** (D512). Tests: a window flow that reopens ⌘P after Escape, a file, a command, and Keep, including straight after Keep.
+- ✅ 2026-12-09, slice 8: **A new panel can be sized to its content, with the width and height as its most** (D513). Tests: the size for fixed, fit, the most, and the least, and what a file, sketch, and terminal need (vitest); a window flow that opens a short and a long file in each mode.
 
 ## Done when
 

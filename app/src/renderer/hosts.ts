@@ -70,3 +70,7 @@ export const SEE_THREAD = "mozaic:threads/see-thread"
 export const START_THREAD = "mozaic:threads/start-thread"
 
 export const FIND_FILES = "mozaic:file/find-files"
+
+export const FILE_LOAD = "mozaic:file/load"
+
+export const SKETCH_BLOCKS = "mozaic:sketch/blocks"

@@ -192,6 +192,14 @@ interface settings {
     outlines,
   }
 
+  /// How big a new panel is on the canvas.
+  enum panel-sizing {
+    /// Exactly the width and height below.
+    fixed,
+    /// As big as its content needs, up to the width and height below: a short file opens short, and a long one stops at the height and scrolls.
+    fit-to-content,
+  }
+
   enum bracket-colors {
     quiet,
     by-depth,
@@ -272,9 +280,11 @@ interface settings {
     tile-gap: pixels,
     /// How much of the width the main tab takes in Main + stack.
     main-share: percent,
-    /// How wide a new panel is on the canvas.
+    /// Whether a new panel is exactly the width and height below, or only as big as its content needs.
+    panel-sizing: panel-sizing,
+    /// How wide a new panel is on the canvas; with Fit to content, the most it grows to.
     panel-width: pixels,
-    /// How tall a new panel is on the canvas.
+    /// How tall a new panel is on the canvas; with Fit to content, the most it grows to.
     panel-height: pixels,
     /// Apps whose buttons are hidden from every rail.
     hidden-apps: list<string>,

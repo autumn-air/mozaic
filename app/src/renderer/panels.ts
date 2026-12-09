@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { useMemo } from "react"
+import { ContentRef } from "../generated/mozaic_common.ts"
 import {
   type Arrangement,
   Camera,
@@ -58,6 +59,7 @@ import {
   COLOR_GROUP,
   CREATE_WORKSPACE,
   DISMISS_SUGGESTION,
+  FILE_LOAD,
   JOIN_GROUP,
   LEAVE_GROUP,
   LINK_PANEL,
@@ -68,9 +70,11 @@ import {
   REMOVE_PANEL,
   RENAME_GROUP,
   RENAME_PANEL,
+  SKETCH_BLOCKS,
   UNLINK_GROUP,
 } from "./hosts.ts"
 import { APP, SKETCH, TERMINAL } from "./kinds.ts"
+import { contentOf, type Sizing, sizedFor } from "./panelSizing.ts"
 import { ownPanels } from "./pool.ts"
 import { answered } from "./requests.ts"
 import { members, opened, preferred, type TabState } from "./tabs.ts"
@@ -282,17 +286,50 @@ export const startedPanel = async (connection: Connection, { pkg, panel: offered
   return panel
 }
 
+export type Fitting = { readonly sizing: Sizing; readonly most: PanelSize }
+
+const decodeLoaded = Schema.decodeUnknownSync(Schema.Struct({ content: ContentRef }))
+
+const decodeBlocks = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))
+
+const decodeSketchPath = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ path: Schema.String })))
+
+export const measuredSize = async (
+  connection: Connection,
+  { sizing, most }: Fitting,
+  kind: string,
+  panel: string,
+  payload: string,
+): Promise<PanelSize> => {
+  if (sizing === "fixed") return most
+  const asking = { connection, stream: panel }
+  const content = await contentOf({
+    kind,
+    fileText: async () => {
+      const { content } = decodeLoaded(await answered(asking, FILE_LOAD, "{}"))
+      return (await Effect.runPromise(connection.read(content.hash))) ?? ""
+    },
+    sketchBlocks: async () =>
+      decodeBlocks(await answered(asking, SKETCH_BLOCKS, JSON.stringify({ path: decodeSketchPath(payload).path })))
+        .length,
+  })
+  return sizedFor(sizing, most, content)
+}
+
 export const newOfferedPanel = async (
   laying: Laying,
   workspace: string,
   offered: OfferedPanel,
   payload: string,
   rect?: Rect,
+  fitting?: Fitting,
 ) => {
   const { connection } = laying
   const panel = await startedPanel(connection, offered, payload)
-  if (rect) await includeAt(laying, workspace, panel, offered.kind, rect)
-  else await include(connection, workspace, panel, offered.kind)
+  if (rect) {
+    const size = fitting ? await measuredSize(connection, fitting, offered.kind, panel, payload) : rect
+    await includeAt(laying, workspace, panel, offered.kind, { ...rect, w: size.w, h: size.h })
+  } else await include(connection, workspace, panel, offered.kind)
   return panel
 }
 
@@ -313,6 +350,7 @@ export type Placing = {
   readonly keys: ReadonlyMap<string, string>
   readonly links: readonly Link[]
   readonly size: PanelSize
+  readonly sizing: Sizing
   readonly spreads: Spreads
   readonly now: () => number
   readonly titleOf: (panel: string) => string
@@ -392,7 +430,7 @@ export const placeWanted = async (
   wanted: WantedPanel,
 ) => {
   const { key, beside, second, claude } = wanted
-  const { laying, keys, links, size, spreads, now, previewing } = placing
+  const { laying, keys, links, size: most, sizing, spreads, now, previewing } = placing
   const showing = workspace.panels.filter(
     (panel) => panel.kind === kept.kind && key !== null && keys.get(panel.panel) === key,
   )
@@ -435,12 +473,14 @@ export const placeWanted = async (
     }
     return replaced.panel
   }
+  const started = await startedPanel(laying.connection, kept, args)
+  const size = await measuredSize(laying.connection, { sizing, most }, kept.kind, started, args)
   const near = beside === null ? undefined : rects.get(beside)
   if (owner === undefined) {
     const place = besideOf(near, [...rects.values()], size)
-    const panel = await newOfferedPanel(laying, workspace.workspace, kept, args, place)
-    if (terminal) await linkPanel(laying.connection, panel, terminal)
-    return panel
+    await includeAt(laying, workspace.workspace, started, kept.kind, place)
+    if (terminal) await linkPanel(laying.connection, started, terminal)
+    return started
   }
   const ownerRect = rects.get(owner)
   const group = workspace.groups.find((each) => each.panels.includes(owner))
@@ -463,11 +503,11 @@ export const placeWanted = async (
     group: joins.ready,
     preview: wantsPreview,
   })
-  const panel = await newOfferedPanel(laying, workspace.workspace, kept, args, place)
-  if (terminal) await linkPanel(laying.connection, panel, terminal)
-  await groupFor(placing, workspace.workspace, owner, panel, joins)
-  if (sketch === undefined) await noteOpened(laying.connection, owner, panel)
-  return panel
+  await includeAt(laying, workspace.workspace, started, kept.kind, place)
+  if (terminal) await linkPanel(laying.connection, started, terminal)
+  await groupFor(placing, workspace.workspace, owner, started, joins)
+  if (sketch === undefined) await noteOpened(laying.connection, owner, started)
+  return started
 }
 
 export const placeBehind = async (
