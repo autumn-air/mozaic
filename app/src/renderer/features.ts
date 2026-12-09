@@ -29,6 +29,14 @@ export const FEATURES: readonly Feature[] = [
     settings: "links you click",
   },
   {
+    key: "graph-shapes",
+    id: "graph-shapes",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "Diagrams in sketches take shapes, arrow labels, and arrowheads",
+    how: "Ask Claude for a diagram and name what each box is: a cylinder for something stored, a rhombus for a decision, and so on through Mermaid's fourteen flowchart shapes. Words sit on the arrows in small chips, and an arrow can have a head at one end, both, or neither.",
+  },
+  {
     key: "resize-edges",
     id: "resize-edges",
     date: "2026-12-08",

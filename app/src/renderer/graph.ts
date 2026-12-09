@@ -1,18 +1,67 @@
 export const NODE = { w: 136, h: 40 }
+export const EDGE_LABEL = { maxLetters: 26, h: 18 }
 const PASS_W = 12
 const GAP = { x: 24, y: 64 }
+const LABELLED_GAP_Y = 84
+const APART = 16
 const SWEEPS = 4
+const LETTER_W = 6.5
+const NODE_PAD = 16
+const CHIP_PAD = 16
+const CHIP_LETTER_W = 6
+const SAMPLE_STEPS = 40
+const NEAR = 2
+const NODE_CLEARANCE = 4
+const SHARES = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8]
 
-type Arrow = { readonly from: string; readonly to: string }
+type Arrow = { readonly from: string; readonly to: string; readonly label?: string | null | undefined }
 
 export type Point = { readonly x: number; readonly y: number }
+
+export type Rect = Point & { readonly w: number; readonly h: number }
 
 export type Laid = {
   readonly at: ReadonlyMap<string, Point>
   readonly paths: ReadonlyMap<string, string>
+  readonly labels: ReadonlyMap<string, Rect>
   readonly width: number
   readonly height: number
 }
+
+type Sized = {
+  readonly label: string
+  readonly detail?: string | null | undefined
+  readonly shape?: string | null | undefined
+}
+
+const INSET: Readonly<Record<string, number>> = {
+  stadium: 16,
+  subroutine: 20,
+  circle: 24,
+  asymmetric: 20,
+  rhombus: 68,
+  hexagon: 32,
+  parallelogram: 28,
+  "parallelogram-alt": 28,
+  trapezoid: 30,
+  "trapezoid-alt": 30,
+  "double-circle": 32,
+}
+
+const ROUND = new Set(["circle", "double-circle"])
+const ROUND_MIN_W = 64
+
+export const shownEdgeLabel = (label: string) =>
+  label.length > EDGE_LABEL.maxLetters ? `${label.slice(0, EDGE_LABEL.maxLetters)}…` : label
+
+export const nodeWidth = ({ label, detail, shape }: Sized) => {
+  const text = Math.max(label.length * LETTER_W, (detail?.length ?? 0) * (LETTER_W - 0.5))
+  const wanted = Math.ceil(text) + NODE_PAD + (INSET[shape ?? ""] ?? 0)
+  const least = ROUND.has(shape ?? "") ? ROUND_MIN_W : NODE.w
+  return Math.min(2 * NODE.w, Math.max(least, wanted))
+}
+
+const chipWidth = (label: string) => shownEdgeLabel(label).length * CHIP_LETTER_W + CHIP_PAD
 
 export const arrowKey = ({ from, to }: Arrow) => `${from}->${to}`
 
@@ -91,55 +140,143 @@ export const layered = (ids: readonly string[], arrows: readonly Arrow[]): reado
   return layers
 }
 
-const widthOf = (id: string, real: ReadonlySet<string>) => (real.has(id) ? NODE.w : PASS_W)
+type Route = { readonly d: string; readonly samples: readonly Point[] }
 
-const route = (points: readonly Point[]) => {
+const along = (from: Point, to: Point, at: number): Point => {
+  const bend = (to.y - from.y) / 2
+  const rest = 1 - at
+  const x = rest ** 3 * from.x + 3 * rest ** 2 * at * from.x + 3 * rest * at ** 2 * to.x + at ** 3 * to.x
+  const y =
+    rest ** 3 * from.y + 3 * rest ** 2 * at * (from.y + bend) + 3 * rest * at ** 2 * (to.y - bend) + at ** 3 * to.y
+  return { x, y }
+}
+
+const route = (points: readonly Point[]): Route => {
   const [first, ...rest] = points
-  if (!first) return ""
-  let path = `M ${first.x} ${first.y}`
+  if (!first) return { d: "", samples: [] }
+  let d = `M ${first.x} ${first.y}`
   let from = first
+  const samples: Point[] = [first]
   rest.forEach((to, at) => {
-    if (at % 2 === 1) path += ` L ${to.x} ${to.y}`
-    else {
+    if (at % 2 === 1) {
+      d += ` L ${to.x} ${to.y}`
+      for (let step = 1; step <= SAMPLE_STEPS; step++) {
+        const share = step / SAMPLE_STEPS
+        samples.push({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share })
+      }
+    } else {
       const bend = (to.y - from.y) / 2
-      path += ` C ${from.x} ${from.y + bend} ${to.x} ${to.y - bend} ${to.x} ${to.y}`
+      d += ` C ${from.x} ${from.y + bend} ${to.x} ${to.y - bend} ${to.x} ${to.y}`
+      for (let step = 1; step <= SAMPLE_STEPS; step++) samples.push(along(from, to, step / SAMPLE_STEPS))
     }
     from = to
   })
-  return path
+  return { d, samples }
 }
 
-export const laidOut = (ids: readonly string[], arrows: readonly Arrow[]): Laid => {
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+const covers = (rect: Rect, point: Point) =>
+  point.x > rect.x - NEAR &&
+  point.x < rect.x + rect.w + NEAR &&
+  point.y > rect.y - NEAR &&
+  point.y < rect.y + rect.h + NEAR
+
+export const placedLabels = (
+  chips: readonly { readonly key: string; readonly w: number; readonly h: number }[],
+  routes: ReadonlyMap<string, readonly Point[]>,
+  nodes: readonly Rect[],
+): ReadonlyMap<string, Rect> => {
+  const taken: Rect[] = nodes.map((node) => ({
+    x: node.x - NODE_CLEARANCE,
+    y: node.y - NODE_CLEARANCE,
+    w: node.w + 2 * NODE_CLEARANCE,
+    h: node.h + 2 * NODE_CLEARANCE,
+  }))
+  const placed = new Map<string, Rect>()
+  for (const { key, w, h } of chips) {
+    const mine = routes.get(key) ?? []
+    const others = [...routes].filter(([other]) => other !== key).map(([, points]) => points)
+    const at = (share: number) => mine[Math.min(mine.length - 1, Math.round(share * (mine.length - 1)))]
+    const box = (share: number, shift: number): Rect | null => {
+      const point = at(share)
+      return point ? { x: point.x - w / 2 + shift, y: point.y - h / 2, w, h } : null
+    }
+    const tried = [0, w / 2 + NODE_CLEARANCE, -(w / 2 + NODE_CLEARANCE)]
+      .flatMap((shift) => SHARES.map((share) => box(share, shift)))
+      .filter((rect): rect is Rect => rect !== null)
+    const clearOfNodes = (rect: Rect) => !taken.some((other) => overlaps(rect, other))
+    const clearOfLines = (rect: Rect) => !others.some((points) => points.some((point) => covers(rect, point)))
+    const chosen =
+      tried.find((rect) => clearOfNodes(rect) && clearOfLines(rect)) ?? tried.find(clearOfNodes) ?? box(0.5, 0)
+    if (!chosen) continue
+    taken.push(chosen)
+    placed.set(key, chosen)
+  }
+  return placed
+}
+
+const opposite = (arrow: Arrow, keys: ReadonlySet<string>) => keys.has(arrowKey({ from: arrow.to, to: arrow.from }))
+
+const gapsHolding = (layers: readonly (readonly string[])[], arrows: readonly Arrow[]): ReadonlySet<number> => {
+  const layerOf = new Map(layers.flatMap((layer, at) => layer.map((id) => [id, at] as const)))
+  const holding = new Set<number>()
+  for (const arrow of arrows) {
+    if (!arrow.label) continue
+    const start = layerOf.get(arrow.from)
+    const end = layerOf.get(arrow.to)
+    if (start === undefined || end === undefined) continue
+    for (let gap = Math.min(start, end); gap < Math.max(start, end); gap++) holding.add(gap)
+  }
+  return holding
+}
+
+export const laidOut = (
+  ids: readonly string[],
+  arrows: readonly Arrow[],
+  widths: ReadonlyMap<string, number> = new Map(),
+): Laid => {
   const layers = layered(ids, arrows)
   const real = new Set(ids)
+  const widthOf = (id: string) => (real.has(id) ? (widths.get(id) ?? NODE.w) : PASS_W)
   const spanOf = (layer: readonly string[]) =>
-    layer.reduce((sum, id) => sum + widthOf(id, real), 0) + Math.max(0, layer.length - 1) * GAP.x
+    layer.reduce((sum, id) => sum + widthOf(id), 0) + Math.max(0, layer.length - 1) * GAP.x
   const width = Math.max(NODE.w, ...layers.map(spanOf))
+  const labelled = gapsHolding(layers, arrows)
+  const tops: number[] = []
+  layers.forEach((_, row) => {
+    const above = tops[row - 1]
+    tops.push(above === undefined ? 0 : above + NODE.h + (labelled.has(row - 1) ? LABELLED_GAP_Y : GAP.y))
+  })
   const corner = new Map<string, Point>()
   layers.forEach((layer, row) => {
     let x = (width - spanOf(layer)) / 2
     for (const id of layer) {
-      corner.set(id, { x, y: row * (NODE.h + GAP.y) })
-      x += widthOf(id, real) + GAP.x
+      corner.set(id, { x, y: tops[row] ?? 0 })
+      x += widthOf(id) + GAP.x
     }
   })
-  const middle = (id: string) => (corner.get(id)?.x ?? 0) + widthOf(id, real) / 2
-  const paths = new Map<string, string>()
+  const middle = (id: string) => (corner.get(id)?.x ?? 0) + widthOf(id) / 2
+  const keys = new Set(arrows.map(arrowKey))
+  const routes = new Map<string, Route>()
   for (const arrow of arrows) {
     const from = corner.get(arrow.from)
     const to = corner.get(arrow.to)
     if (!from || !to || arrow.from === arrow.to) continue
-    if (to.y <= from.y) {
-      paths.set(
-        arrowKey(arrow),
+    const key = arrowKey(arrow)
+    const down = to.y > from.y
+    const shift = opposite(arrow, keys) ? (down ? -APART : APART) : 0
+    if (!down) {
+      routes.set(
+        key,
         route([
-          { x: middle(arrow.from), y: from.y },
-          { x: middle(arrow.to), y: to.y + NODE.h },
+          { x: middle(arrow.from) + shift, y: from.y },
+          { x: middle(arrow.to) + shift, y: to.y + NODE.h },
         ]),
       )
       continue
     }
-    const passes = layers.flatMap((layer) => layer.filter((id) => id.startsWith(`${arrowKey(arrow)}#`)))
+    const passes = layers.flatMap((layer) => layer.filter((id) => id.startsWith(`${key}#`)))
     const through = passes.flatMap((pass) => {
       const at = corner.get(pass)
       return at
@@ -149,11 +286,22 @@ export const laidOut = (ids: readonly string[], arrows: readonly Arrow[]): Laid 
           ]
         : []
     })
-    paths.set(
-      arrowKey(arrow),
-      route([{ x: middle(arrow.from), y: from.y + NODE.h }, ...through, { x: middle(arrow.to), y: to.y }]),
+    routes.set(
+      key,
+      route([
+        { x: middle(arrow.from) + shift, y: from.y + NODE.h },
+        ...through,
+        { x: middle(arrow.to) + shift, y: to.y },
+      ]),
     )
   }
   const at = new Map([...corner].filter(([id]) => real.has(id)))
-  return { at, paths, width, height: layers.length * NODE.h + (layers.length - 1) * GAP.y }
+  const nodes = [...at].map(([id, point]) => ({ ...point, w: widthOf(id), h: NODE.h }))
+  const chips = arrows
+    .filter((arrow) => arrow.label && routes.has(arrowKey(arrow)))
+    .map((arrow) => ({ key: arrowKey(arrow), w: chipWidth(arrow.label ?? ""), h: EDGE_LABEL.h }))
+  const labels = placedLabels(chips, new Map([...routes].map(([key, found]) => [key, found.samples])), nodes)
+  const paths = new Map([...routes].map(([key, found]) => [key, found.d]))
+  const last = tops[tops.length - 1] ?? 0
+  return { at, paths, labels, width, height: last + NODE.h }
 }

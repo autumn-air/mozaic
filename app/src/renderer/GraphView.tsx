@@ -1,8 +1,25 @@
 import { type CSSProperties, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
-import type { Action, Graph, GraphEdge, GraphNode } from "../generated/mozaic_ui.ts"
-import { arrowKey, laidOut, NODE } from "./graph.ts"
+import type { Action, Graph, GraphEdge, GraphNode, NodeShape } from "../generated/mozaic_ui.ts"
+import { arrowKey, laidOut, NODE, nodeWidth, shownEdgeLabel } from "./graph.ts"
+import { outlines } from "./graphShapes.ts"
 
 type Props = { graph: Graph; onAct: (action: Action) => void }
+
+const kebab = (name: string) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+
+function ShapeOutline({ shape, width }: { shape: NodeShape; width: number }) {
+  const [outer, ...inner] = outlines(shape, width)
+  return (
+    <svg className="graph-shape" width={width} height={NODE.h} viewBox={`0 0 ${width} ${NODE.h}`} aria-hidden="true">
+      <path className="graph-shape-fill" d={outer} />
+      {inner.map((d) => (
+        <path key={d} className="graph-shape-line" d={d} />
+      ))}
+    </svg>
+  )
+}
+
+const ends = (edge: GraphEdge) => edge.ends ?? "forward"
 
 const lit = (edge: GraphEdge, hovered: string | null) => {
   if (hovered === null) return ""
@@ -10,15 +27,17 @@ const lit = (edge: GraphEdge, hovered: string | null) => {
 }
 
 export function GraphView({ graph, onAct }: Props) {
+  const widths = useMemo(() => new Map(graph.nodes.map((node) => [node.id, nodeWidth(node)])), [graph])
   const laid = useMemo(
     () =>
       laidOut(
         graph.nodes.map((node) => node.id),
         graph.edges,
+        widths,
       ),
-    [graph],
+    [graph, widths],
   )
-  const arrow = useId()
+  const arrow = useId().replace(/:/g, "")
   const frame = useRef<HTMLElement>(null)
   const [scale, setScale] = useState(1)
   const [hovered, setHovered] = useState<string | null>(null)
@@ -36,11 +55,13 @@ export function GraphView({ graph, onAct }: Props) {
   const node = (shown: GraphNode) => {
     const at = laid.at.get(shown.id)
     if (!at) return null
-    const style: CSSProperties = { left: at.x, top: at.y, width: NODE.w, height: NODE.h }
-    const className = `graph-node${shown.tone ? ` ${shown.tone}` : ""}`
+    const width = widths.get(shown.id) ?? NODE.w
+    const style: CSSProperties = { left: at.x, top: at.y, width, height: NODE.h }
+    const className = `graph-node${shown.tone ? ` ${shown.tone}` : ""}${shown.shape ? ` shaped s-${kebab(shown.shape)}` : ""}`
     const title = shown.detail ? `${shown.label}: ${shown.detail}` : shown.label
     const content = (
       <>
+        {shown.shape && <ShapeOutline shape={shown.shape} width={width} />}
         <span className="graph-label">{shown.label}</span>
         {shown.detail && <span className="graph-detail">{shown.detail}</span>}
       </>
@@ -77,7 +98,15 @@ export function GraphView({ graph, onAct }: Props) {
       <div className="graph-world" style={{ width: laid.width, height: laid.height, transform: `scale(${scale})` }}>
         <svg width={laid.width} height={laid.height} aria-hidden="true">
           <defs>
-            <marker id={arrow} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+            <marker
+              id={arrow}
+              viewBox="0 0 8 8"
+              refX="7"
+              refY="4"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
               <path d="M 0 0 L 8 4 L 0 8 z" className="graph-arrow" />
             </marker>
           </defs>
@@ -89,12 +118,27 @@ export function GraphView({ graph, onAct }: Props) {
                 key={arrowKey(edge)}
                 d={d}
                 className={`graph-edge ${edge.style}${edge.faint ? " faint" : ""}${lit(edge, hovered)}`}
-                markerEnd={`url(#${arrow})`}
+                markerEnd={ends(edge) === "none" ? undefined : `url(#${arrow})`}
+                markerStart={ends(edge) === "both" ? `url(#${arrow})` : undefined}
               />
             )
           })}
         </svg>
         {graph.nodes.map(node)}
+        {graph.edges.map((edge) => {
+          const spot = laid.labels.get(arrowKey(edge))
+          if (!edge.label || !spot) return null
+          return (
+            <span
+              key={`label-${arrowKey(edge)}`}
+              className={`graph-edge-label${lit(edge, hovered)}`}
+              style={{ left: spot.x, top: spot.y, height: spot.h }}
+              title={edge.label}
+            >
+              {shownEdgeLabel(edge.label)}
+            </span>
+          )
+        })}
       </div>
     </figure>
   )

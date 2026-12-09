@@ -1,0 +1,209 @@
+.graph {
+  margin: 8px 0;
+  overflow: hidden;
+}
+
+.graph-world {
+  position: relative;
+  transform-origin: top left;
+}
+
+.graph-world > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.graph-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  transition: opacity 120ms;
+}
+
+.graph-edge.dashed {
+  stroke-dasharray: 5 4;
+}
+
+.graph-edge.faint {
+  opacity: 0.4;
+}
+
+.graph-edge.dim {
+  opacity: 0.1;
+}
+
+.graph-edge.lit {
+  stroke: var(--accent);
+  opacity: 1;
+}
+
+.graph-arrow {
+  fill: var(--muted);
+}
+
+.graph-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--fg);
+  font: 12.5px var(--font-ui);
+  white-space: nowrap;
+}
+
+button.graph-node {
+  cursor: pointer;
+}
+
+button.graph-node:hover,
+button.graph-node:focus-visible {
+  border-color: var(--accent);
+}
+
+.graph-node.info {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.graph-node.warn {
+  border-color: var(--warn);
+}
+
+.graph-node.bad {
+  border-color: var(--bad);
+}
+
+.graph-label,
+.graph-detail {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.graph-detail {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.graph-edge-label {
+  position: absolute;
+  box-sizing: border-box;
+  max-width: 172px;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--muted);
+  font: 11px / 16px var(--font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: opacity 120ms;
+}
+
+.graph-edge-label.dim {
+  opacity: 0.1;
+}
+
+.graph-edge-label.lit {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.graph .graph-node.shaped {
+  overflow: visible;
+  border-color: transparent;
+  background: transparent;
+}
+
+.graph-shape {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.graph-shape-fill {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.graph-shape-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.graph-node.shaped > .graph-label,
+.graph-node.shaped > .graph-detail {
+  position: relative;
+}
+
+.graph-node.shaped.info .graph-shape-fill,
+.graph-node.shaped.info .graph-shape-line {
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.graph-node.shaped.warn .graph-shape-fill,
+.graph-node.shaped.warn .graph-shape-line {
+  stroke: var(--warn);
+}
+
+.graph-node.shaped.bad .graph-shape-fill,
+.graph-node.shaped.bad .graph-shape-line {
+  stroke: var(--bad);
+}
+
+button.graph-node.shaped:hover .graph-shape-fill,
+button.graph-node.shaped:hover .graph-shape-line,
+button.graph-node.shaped:focus-visible .graph-shape-fill,
+button.graph-node.shaped:focus-visible .graph-shape-line {
+  stroke: var(--accent);
+}
+
+.graph-node.s-round-edges {
+  padding: 2px 13px;
+}
+
+.graph-node.s-stadium {
+  padding: 2px 20px;
+}
+
+.graph-node.s-subroutine,
+.graph-node.s-hexagon,
+.graph-node.s-parallelogram,
+.graph-node.s-parallelogram-alt,
+.graph-node.s-trapezoid,
+.graph-node.s-trapezoid-alt {
+  padding: 2px 16px;
+}
+
+.graph-node.s-asymmetric {
+  padding: 2px 8px 2px 18px;
+}
+
+.graph-node.s-cylinder {
+  padding-top: 10px;
+}
+
+.graph-node.s-rhombus {
+  padding: 2px 34px;
+}
+
+.graph-node.s-circle,
+.graph-node.s-double-circle {
+  padding: 2px 16px;
+}
+
+.graph-node.s-double-circle {
+  padding-inline: 20px;
+}

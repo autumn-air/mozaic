@@ -513,12 +513,19 @@ export const Listing = Schema.Struct({
 })
 export type Listing = typeof Listing.Type
 
+export const NodeShape = Schema.Literals(["rectangle", "roundEdges", "stadium", "subroutine", "cylinder", "circle", "asymmetric", "rhombus", "hexagon", "parallelogram", "parallelogramAlt", "trapezoid", "trapezoidAlt", "doubleCircle"])
+export type NodeShape = typeof NodeShape.Type
+
+export const ArrowEnds = Schema.Literals(["forward", "both", "none"])
+export type ArrowEnds = typeof ArrowEnds.Type
+
 export const GraphNode = Schema.Struct({
   id: WitString,
   label: WitString,
   detail: OptionalField(WitString),
   tone: OptionalField(Tone),
   action: OptionalField(Action),
+  shape: OptionalField(NodeShape),
 })
 export type GraphNode = typeof GraphNode.Type
 
@@ -530,6 +537,8 @@ export const GraphEdge = Schema.Struct({
   to: WitString,
   style: EdgeStyle,
   faint: WitBool,
+  label: OptionalField(WitString),
+  ends: OptionalField(ArrowEnds),
 })
 export type GraphEdge = typeof GraphEdge.Type
 

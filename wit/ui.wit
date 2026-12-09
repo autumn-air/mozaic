@@ -674,6 +674,48 @@ interface section {
     breakdown: option<list<cost-line>>,
   }
 
+  /// The outline of a graph node, named as Mermaid's flowchart names them. Each doc says what it usually means; a diagram can use a shape for another meaning if it says so.
+  enum node-shape {
+    /// A step or a thing, such as a function or a service. What a node with no shape is drawn as.
+    rectangle,
+    /// A step with softer corners, such as a screen or a page.
+    round-edges,
+    /// Where something starts or ends, such as a trigger or a result.
+    stadium,
+    /// A step defined elsewhere, such as a call to another flow.
+    subroutine,
+    /// Something stored, such as a database table or a file.
+    cylinder,
+    /// A small event or a connector, such as a start. Holds a word or two.
+    circle,
+    /// A signal or a message, such as an event someone raises.
+    asymmetric,
+    /// A decision, such as a question with a yes and a no. Holds a word or two.
+    rhombus,
+    /// A preparation, such as setup before a step.
+    hexagon,
+    /// Input or output, such as data read in.
+    parallelogram,
+    /// Input or output the other way, such as data written out.
+    parallelogram-alt,
+    /// A step done by hand, or a way of narrowing.
+    trapezoid,
+    /// A step done by hand the other way, or a way of widening.
+    trapezoid-alt,
+    /// Where a flow ends for good. Holds a word or two.
+    double-circle,
+  }
+
+  /// Which ends of an arrow get an arrowhead.
+  enum arrow-ends {
+    /// An arrowhead where it points to, as every arrow has today.
+    forward,
+    /// An arrowhead at both ends, such as something read and written back.
+    both,
+    /// A plain line with no direction, such as two things that belong together.
+    none,
+  }
+
   /// A box in a graph, such as an extension in the connections map.
   record graph-node {
     /// Unique within the graph; edges name it.
@@ -684,6 +726,8 @@ interface section {
     tone: option<tone>,
     /// Sent when you click it.
     action: option<action>,
+    /// Its outline; left out, a rectangle. A node grows up to twice as wide for a long label, then cuts it, with the whole label on hover.
+    shape: option<node-shape>,
   }
 
   enum edge-style {
@@ -698,6 +742,10 @@ interface section {
     style: edge-style,
     /// Drawn faint, such as a connection that holds only while the other is installed.
     faint: bool,
+    /// Words on the arrow, drawn as a small chip near its middle, slid along until it covers no other arrow, label, or node. One line, cut at about 26 letters, whole on hover.
+    label: option<string>,
+    /// Where it has arrowheads; left out, `forward`. Two arrows between the same pair in opposite directions are drawn apart.
+    ends: option<arrow-ends>,
   }
 
   /// Nodes and arrows between them, laid out by the window in layers: a node above the ones it points to.

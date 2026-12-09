@@ -116,6 +116,8 @@ fn edges(extension: &Extension, installed: &BTreeSet<&str>) -> Vec<GraphEdge> {
                 .uses
                 .iter()
                 .any(|used| used.pkg == pkg && used.optional),
+            label: None,
+            ends: None,
         })
         .collect()
 }
@@ -138,6 +140,7 @@ pub fn map(extensions: &[&Extension]) -> Block {
                     format!("More about {}", name(&extension.pkg)),
                     Some(&extension.pkg),
                 )),
+                shape: None,
             })
             .collect(),
         edges: extensions

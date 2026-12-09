@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { laidOut, layered, NODE, ranks } from "../src/renderer/graph.ts"
+import {
+  arrowKey,
+  laidOut,
+  layered,
+  NODE,
+  nodeWidth,
+  placedLabels,
+  ranks,
+  shownEdgeLabel,
+} from "../src/renderer/graph.ts"
 
 const arrow = (from: string, to: string) => ({ from, to })
 
@@ -41,5 +50,84 @@ describe("a graph's layout", () => {
     const middle = laid.at.get("middle")?.x ?? 0
     const through = Number(skip.split(" L ")[1]?.split(" ")[0])
     expect(through < middle || through > middle + NODE.w).toBe(true)
+  })
+
+  it("grows a node for a long label, up to twice as wide, and for shapes that hold less", () => {
+    expect(nodeWidth({ label: "Plan" })).toBe(NODE.w)
+    expect(nodeWidth({ label: "Court's saved settings for every run" })).toBeGreaterThan(NODE.w)
+    expect(nodeWidth({ label: "x".repeat(200) })).toBe(2 * NODE.w)
+    expect(nodeWidth({ label: "Member of a court?", shape: "rhombus" })).toBeGreaterThan(
+      nodeWidth({ label: "Member of a court?" }),
+    )
+    expect(nodeWidth({ label: "Start", shape: "circle" })).toBeLessThan(NODE.w)
+    expect(nodeWidth({ label: "Start", detail: "a long detail line that needs room too" })).toBeGreaterThan(NODE.w)
+  })
+
+  it("lays boxes of different widths side by side without overlap", () => {
+    const widths = new Map([
+      ["a", 200],
+      ["b", 80],
+    ])
+    const laid = laidOut(["top", "a", "b"], [arrow("top", "a"), arrow("top", "b")], widths)
+    const a = laid.at.get("a")?.x ?? 0
+    const b = laid.at.get("b")?.x ?? 0
+    expect(Math.abs(a - b)).toBeGreaterThanOrEqual(80)
+    expect(laid.width).toBe(200 + 80 + 24)
+  })
+
+  it("cuts an edge label at 26 letters and keeps a shorter one whole", () => {
+    expect(shownEdgeLabel("renew / release")).toBe("renew / release")
+    expect(shownEdgeLabel("DocumentFor: split address, then lay out the rest")).toBe("DocumentFor: split address…")
+    expect(shownEdgeLabel("a".repeat(26))).toBe("a".repeat(26))
+  })
+
+  it("leaves a larger gap between layers that hold a label", () => {
+    const plain = laidOut(["a", "b"], [arrow("a", "b")])
+    const labelled = laidOut(["a", "b"], [{ from: "a", to: "b", label: "yes" }])
+    expect((labelled.at.get("b")?.y ?? 0) - (plain.at.get("b")?.y ?? 0)).toBe(20)
+    expect(labelled.height).toBe(plain.height + 20)
+  })
+
+  it("draws two opposite arrows apart, on either side of the middle", () => {
+    const laid = laidOut(["a", "b"], [arrow("a", "b"), arrow("b", "a")])
+    const down = laid.paths.get(arrowKey(arrow("a", "b"))) ?? ""
+    const up = laid.paths.get(arrowKey(arrow("b", "a"))) ?? ""
+    const x = (path: string) => Number(path.split(" ")[1])
+    const middle = (laid.at.get("a")?.x ?? 0) + NODE.w / 2
+    expect(x(down)).toBeLessThan(middle)
+    expect(x(up)).toBeGreaterThan(middle)
+    const alone = laidOut(["a", "b"], [arrow("a", "b")])
+    expect(x(alone.paths.get(arrowKey(arrow("a", "b"))) ?? "")).toBe(middle)
+  })
+
+  it("puts a label chip near the middle of its line, clear of nodes and other lines", () => {
+    const arrows = [
+      { from: "top", to: "left", label: "yes, clerk confirms" },
+      { from: "top", to: "right", label: "no" },
+    ]
+    const laid = laidOut(["top", "left", "right"], arrows)
+    const nodes = [...laid.at.values()].map((point) => ({ ...point, w: NODE.w, h: NODE.h }))
+    const chips = [...laid.labels.values()]
+    expect(chips).toHaveLength(2)
+    const overlaps = (a: (typeof chips)[number], b: (typeof chips)[number]) =>
+      a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+    for (const chip of chips) for (const node of nodes) expect(overlaps(chip, node)).toBe(false)
+    const [first, second] = chips
+    if (first && second) expect(overlaps(first, second)).toBe(false)
+  })
+
+  it("slides a chip along its line when the middle is taken by another line", () => {
+    const line = (x: number) => Array.from({ length: 21 }, (_, at) => ({ x, y: at * 10 }))
+    const crossing = Array.from({ length: 21 }, (_, at) => ({ x: at * 10, y: 100 }))
+    const routes = new Map([
+      ["mine", line(100)],
+      ["other", crossing],
+    ])
+    const chip = placedLabels([{ key: "mine", w: 40, h: 18 }], routes, []).get("mine")
+    expect(chip).toBeDefined()
+    const touches = crossing.some(
+      (p) => p.x > (chip?.x ?? 0) - 2 && p.x < (chip?.x ?? 0) + 42 && Math.abs(p.y - ((chip?.y ?? 0) + 9)) < 11,
+    )
+    expect(touches).toBe(false)
   })
 })
