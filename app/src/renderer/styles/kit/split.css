@@ -28,7 +28,13 @@
   display: inline-flex;
 }
 
-@container (min-width: 641px) {
+@container (max-width: 859px) {
+  .kit-split[data-chosen="true"]:has(> .split-list .kit-board) > .split-list {
+    display: none;
+  }
+}
+
+@container (min-width: 860px) {
   .kit-split:has(> .split-list .kit-board) > .split-detail {
     flex: none;
     width: 400px;

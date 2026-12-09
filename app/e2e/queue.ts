@@ -168,7 +168,7 @@ export const queueBoardTakesYourOrder = async (page: Page, shots?: string) => {
 
 const widthOf = async (locator: Locator) => (await locator.boundingBox())?.width ?? 0
 
-export const queueFillsAPanel = async (page: Page, shots?: string) => {
+export const queueFillsAPanel = async (page: Page, shots?: string, wide = false) => {
   await page
     .getByRole("button", { name: /^Queue/ })
     .first()
@@ -177,7 +177,7 @@ export const queueFillsAPanel = async (page: Page, shots?: string) => {
   await page.getByRole("menuitemradio", { name: "Panel" }).click()
   const board = page.getByRole("region", { name: "Build queue" })
   await expect(board).toBeVisible({ timeout: 60_000 })
-  const panel = page.locator(".app-panel").filter({ has: board })
+  const panel = page.locator(".app-panel").filter({ has: page.locator(".kit-board") })
   await shot(page, shots, "panel-board")
   expect(await widthOf(board)).toBeGreaterThan((await widthOf(panel)) * 0.8)
 
@@ -186,12 +186,15 @@ export const queueFillsAPanel = async (page: Page, shots?: string) => {
     .click()
   const detail = page.getByRole("region", { name: "Where it stands" })
   await expect(detail).toBeVisible()
-  await shot(page, shots, "panel-page")
-  await expect(board).toBeVisible()
-  expect(await widthOf(board)).toBeGreaterThan((await widthOf(panel)) * 0.4)
+  await shot(page, shots, wide ? "panel-page-wide" : "panel-page")
+  if (wide) {
+    await expect(board).toBeVisible()
+    expect(await widthOf(board)).toBeGreaterThan((await widthOf(panel)) * 0.4)
+  } else await expect(board).toBeHidden()
 
   await page.getByRole("button", { name: /Queue/ }).filter({ hasText: "‹" }).click()
   await expect(detail).toBeHidden()
+  await expect(board).toBeVisible()
   expect(await widthOf(board)).toBeGreaterThan((await widthOf(panel)) * 0.8)
 
   const first = up(page, /Item first/)
