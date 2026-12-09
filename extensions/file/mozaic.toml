@@ -40,7 +40,7 @@ notes = ""
 show-hidden = false
 left-out = [".git", ".DS_Store"]
 preview = true
-auto-save = false
+auto-save = true
 
 [[panel]]
 title = "File"
