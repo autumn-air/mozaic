@@ -598,6 +598,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **⌘P's `/` search no longer draws an empty first row** (D511). Tests: a listing ending in a newline offers no blank file (vitest), and the palette window flow checks the first row is a file and Return opens it.
 - ✅ 2026-12-09, slice 8: **A late Keep no longer closes a ⌘P you opened right after it** (D512). Tests: a window flow that reopens ⌘P after Escape, a file, a command, and Keep, including straight after Keep.
 - ✅ 2026-12-09, slice 8: **A new panel can be sized to its content, with the width and height as its most** (D513). Tests: the size for fixed, fit, the most, and the least, and what a file, sketch, and terminal need (vitest); a window flow that opens a short and a long file in each mode.
+- ✅ 2026-12-09, slice 8: **A build queue any agent can keep** (D514). Claude can add, list, update, and move queue items, and ask for the next one that fits a lane. Tests: the fold's order, moves, and drops, and each tool (cargo).
 
 ## Done when
 

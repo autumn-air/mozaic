@@ -1,0 +1,22 @@
+icon = "list"
+color = "teal"
+
+[[tool]]
+function = "add"
+stream = "mozaic:queue"
+
+[[tool]]
+function = "update"
+stream = "mozaic:queue"
+
+[[tool]]
+function = "move"
+stream = "mozaic:queue"
+
+[[tool]]
+function = "list-items"
+stream = "mozaic:queue"
+
+[[tool]]
+function = "next"
+stream = "mozaic:queue"
