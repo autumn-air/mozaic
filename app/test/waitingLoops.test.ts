@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { waitsInALoop } from "../../scripts/waitingLoops.ts"
+import { refusesWaiting, waitsInALoop } from "../../scripts/waitingLoops.ts"
 
 describe("which commands wait by looping on sleep", () => {
   it("refuses an until loop", () => {
@@ -59,5 +59,21 @@ describe("which commands wait by looping on sleep", () => {
 
   it("allows a file or word that merely contains sleep", () => {
     expect(waitsInALoop("for f in a; do bun sleepy.ts; done")).toBe(false)
+  })
+})
+
+describe("when the hook refuses a waiting loop", () => {
+  const loop = "until [ -f /tmp/done ]; do sleep 5; done"
+
+  it("refuses one that would hold the agent in the foreground", () => {
+    expect(refusesWaiting(loop, false)).toBe(true)
+  })
+
+  it("lets one run in the background, as its refusal asks", () => {
+    expect(refusesWaiting(loop, true)).toBe(false)
+  })
+
+  it("never refuses a command that doesn't loop", () => {
+    expect(refusesWaiting("sleep 2", false)).toBe(false)
   })
 })

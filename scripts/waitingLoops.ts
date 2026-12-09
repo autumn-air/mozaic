@@ -15,5 +15,7 @@ export const waitsInALoop = (command: string) => {
   return false
 }
 
+export const refusesWaiting = (command: string, background: boolean) => !background && waitsInALoop(command)
+
 export const REFUSAL =
   "Don't wait by looping on sleep: it holds you for the whole wait. Start the command with run_in_background and move on to your next item; you get a notice when it ends."
