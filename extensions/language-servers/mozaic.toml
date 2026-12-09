@@ -14,6 +14,10 @@ servers = [
   "rust = rust-analyzer ; roots = Cargo.toml contains [workspace], Cargo.toml",
 ]
 
+[[tool]]
+function = "diagnostics"
+stream = "mozaic:language-servers"
+
 [[marker]]
 query = "marks"
 chip = "chip"
@@ -31,6 +35,12 @@ id = "language-servers-hover"
 date = "2026-12-08"
 title = "Hover cards and go to definition in your files"
 how = "In a TypeScript, JavaScript, Angular, C#, or Rust file, rest the pointer on a name for its type and docs. ⌘-click it, press F12, or right-click and pick Go to definition to open where it's defined in a panel beside the file."
+
+[[feature]]
+id = "language-servers-agent"
+date = "2026-12-09"
+title = "Claude sees the problems in your files"
+how = "Ask Claude about lines of a file and the problems the language server found on them go along. Claude can also ask for the problems in one file or every open file."
 
 [[settings-tab]]
 title = "Language servers"

@@ -22,6 +22,7 @@ mozaic-common.workspace = true
 mozaic-containers.workspace = true
 mozaic-file.workspace = true
 mozaic-fold = { workspace = true, optional = true }
+mozaic-language-servers.workspace = true
 mozaic-pty.workspace = true
 mozaic-quote.workspace = true
 mozaic-reactor = { workspace = true, optional = true }

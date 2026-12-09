@@ -25,6 +25,7 @@ mozaic-content = { path = "crates/mozaic-content" }
 mozaic-file = { path = "crates/mozaic-file" }
 mozaic-fold = { path = "crates/mozaic-fold" }
 mozaic-git = { path = "crates/mozaic-git" }
+mozaic-language-servers = { path = "crates/mozaic-language-servers" }
 mozaic-holder = { path = "crates/mozaic-holder" }
 mozaic-reactor = { path = "crates/mozaic-reactor" }
 mozaic-host = { path = "crates/mozaic-host" }

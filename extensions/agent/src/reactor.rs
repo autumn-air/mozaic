@@ -32,6 +32,7 @@ use crate::mozaic_agent::{
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
+use mozaic_language_servers::Diagnostics;
 use mozaic_pty::{ContentRef, InputSent, InputWanted, OutputPiped};
 use mozaic_reactor::{Restarted, Showing};
 use mozaic_terminal::excerpt::{excerpt, page_lines};
@@ -48,6 +49,7 @@ use crate::claudes::{Holding, Standing, printed};
 use crate::excerpt::excerpt_label;
 use crate::looking;
 use crate::names::{CARD_KEY, claude_in, is_thread};
+use crate::problems::with_problems;
 use crate::questions::turn_of;
 use crate::restart::STARTED;
 use crate::session;
@@ -62,6 +64,7 @@ use crate::turn::{
 pub const PROVIDERS: &str = crate::mozaic_agent::PACKAGE;
 const CLEARED: &str = "the terminal was cleared";
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
+const LANGUAGE_SERVERS: &str = mozaic_language_servers::PACKAGE;
 const EXCERPT: &str = "excerpt";
 const NO_TERMINAL: &str = "There's no terminal in this workspace to ask";
 const CLOSED: &str = "the terminal closed";
@@ -390,6 +393,28 @@ fn attach_picture_to(stream: &str, picture: Picture, caused_by: &str) -> Result<
     mozaic_reactor::emit(stream, &attached, Some(caused_by))
 }
 
+fn with_problems_on_lines(selection: &Selection, text: String) -> String {
+    let (Some(path), Some(first_line), Some(last_line)) = (
+        selection.path.clone(),
+        selection.first_line,
+        selection.last_line,
+    ) else {
+        return text;
+    };
+    if text.is_empty() {
+        return text;
+    }
+    let asked = Diagnostics {
+        path: Some(path),
+        first_line: Some(first_line),
+        last_line: Some(last_line),
+    };
+    match mozaic_reactor::query(LANGUAGE_SERVERS, &asked) {
+        Ok(report) => with_problems(text, &report),
+        Err(_) => text,
+    }
+}
+
 impl Agent {
     fn account(&mut self) -> Account {
         self.account.get_or_insert_with(Account::start).clone()
@@ -417,6 +442,10 @@ impl Agent {
 
     fn stored(&mut self, selection: &Selection) -> Result<Excerpt, String> {
         let (source, text) = self.shown(selection)?;
+        let text = match source {
+            None => with_problems_on_lines(selection, text),
+            Some(_) => text,
+        };
         let text = if text.is_empty() {
             None
         } else {

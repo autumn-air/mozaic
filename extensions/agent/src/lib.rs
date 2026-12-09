@@ -54,6 +54,8 @@ mod paths;
 mod pictures;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod places;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod problems;
 #[cfg(feature = "folds")]
 mod progress;
 #[cfg(any(

@@ -6,12 +6,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::mozaic_language_servers::{
-    ChipReply, DocumentClosed, DocumentOpened, Fold, MarksReply, Problem, ProblemsPublished,
-    Reported, Server, ServerMissing, ServerStarted, ServerStopped, ServersLost, Severity,
-    StoppedWhy, Upcasters,
+    ChipReply, DiagnosticsReply, DocumentClosed, DocumentOpened, Fold, Located, MarksReply,
+    Problem, ProblemsPublished, Report, Reported, Server, ServerMissing, ServerStarted,
+    ServerStopped, ServersLost, Severity, StoppedWhy, Upcasters,
 };
 
 const MOST_DOCUMENTS: usize = 500;
+const MOST_REPORTED: usize = 100;
+const MOST_MESSAGE: usize = 400;
 
 #[derive(Clone, Serialize, Deserialize)]
 enum Standing {
@@ -51,6 +53,32 @@ fn mark(problem: &Problem) -> Mark {
         column: Some(problem.column),
         tone: tone_of(problem.severity),
         message,
+    }
+}
+
+fn severity_rank(severity: Severity) -> u8 {
+    match severity {
+        Severity::Error => 0,
+        Severity::Warning => 1,
+        Severity::Information => 2,
+    }
+}
+
+fn shortened(message: &str) -> String {
+    match message.char_indices().nth(MOST_MESSAGE) {
+        Some((end, _)) => format!("{}…", &message[..end]),
+        None => message.to_owned(),
+    }
+}
+
+fn located(path: &str, problem: &Problem) -> Located {
+    Located {
+        path: path.to_owned(),
+        severity: problem.severity,
+        line: problem.line,
+        column: problem.column,
+        message: shortened(&mark(problem).message),
+        code: problem.code.clone(),
     }
 }
 
@@ -229,6 +257,33 @@ impl Fold for Servers {
             .get(&path)
             .map(|problems| problems.iter().map(mark).collect())
             .unwrap_or_default()
+    }
+
+    fn diagnostics(
+        &self,
+        path: Option<String>,
+        first_line: Option<u32>,
+        last_line: Option<u32>,
+    ) -> DiagnosticsReply {
+        let lines = first_line.unwrap_or(1)..=last_line.unwrap_or(u32::MAX);
+        let mut found: Vec<Located> = self
+            .problems
+            .iter()
+            .filter(|(held, _)| path.as_ref().is_none_or(|wanted| wanted == *held))
+            .flat_map(|(held, problems)| {
+                problems
+                    .iter()
+                    .filter(|problem| lines.contains(&problem.line))
+                    .map(|problem| located(held, problem))
+            })
+            .collect();
+        found.sort_by_key(|one| (severity_rank(one.severity), one.path.clone(), one.line));
+        let total = found.len() as u32;
+        found.truncate(MOST_REPORTED);
+        Report {
+            problems: found,
+            total,
+        }
     }
 
     fn chip(&self, path: String) -> ChipReply {
@@ -469,6 +524,84 @@ mod tests {
                 json!({"path": format!("/work/f{:04}.rs", MOST_DOCUMENTS + 4)})
             ),
             Value::Null
+        );
+    }
+
+    fn opened_with_problems(folded: &mut mozaic_fold::testing::Folded<Servers>) {
+        opened(folded, "/work/b.rs", "k");
+        published(
+            folded,
+            "/work/a.rs",
+            vec![
+                problem("warning", 2, Value::Null, "unused"),
+                problem("error", 8, json!("E1"), "bad"),
+            ],
+        );
+        published(
+            folded,
+            "/work/b.rs",
+            vec![problem("error", 1, Value::Null, "worse")],
+        );
+    }
+
+    #[test]
+    fn the_diagnostics_of_every_open_file_list_errors_first_with_file_line_severity_and_message() {
+        let mut folded = running();
+        opened_with_problems(&mut folded);
+        let said = folded.ask("diagnostics", json!({}));
+        assert_eq!(said["total"], 3);
+        let found = said["problems"].as_array().unwrap();
+        let lines: Vec<(&str, u64, &str, &str)> = found
+            .iter()
+            .map(|one| {
+                (
+                    one["path"].as_str().unwrap(),
+                    one["line"].as_u64().unwrap(),
+                    one["severity"].as_str().unwrap(),
+                    one["message"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                ("/work/a.rs", 8, "error", "E1: bad"),
+                ("/work/b.rs", 1, "error", "worse"),
+                ("/work/a.rs", 2, "warning", "unused"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_diagnostics_of_one_file_can_be_cut_to_a_range_of_lines() {
+        let mut folded = running();
+        opened_with_problems(&mut folded);
+        let whole = folded.ask("diagnostics", json!({"path": "/work/a.rs"}));
+        assert_eq!(whole["problems"].as_array().unwrap().len(), 2);
+        let cut = folded.ask(
+            "diagnostics",
+            json!({"path": "/work/a.rs", "firstLine": 5, "lastLine": 9}),
+        );
+        assert_eq!(cut["total"], 1);
+        assert_eq!(cut["problems"][0]["line"], 8);
+        let none = folded.ask("diagnostics", json!({"path": "/work/c.rs"}));
+        assert_eq!(none, json!({"problems": [], "total": 0}));
+    }
+
+    #[test]
+    fn the_diagnostics_are_bounded_and_say_how_many_there_were() {
+        let mut folded = running();
+        let many: Vec<Value> = (1..=MOST_REPORTED as u32 + 20)
+            .map(|line| problem("error", line, Value::Null, &"x".repeat(MOST_MESSAGE + 50)))
+            .collect();
+        published(&mut folded, "/work/a.rs", many);
+        let said = folded.ask("diagnostics", json!({}));
+        assert_eq!(said["total"], MOST_REPORTED + 20);
+        let found = said["problems"].as_array().unwrap();
+        assert_eq!(found.len(), MOST_REPORTED);
+        assert_eq!(
+            found[0]["message"].as_str().unwrap().chars().count(),
+            MOST_MESSAGE + 1
         );
     }
 }

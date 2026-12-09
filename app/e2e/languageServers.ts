@@ -7,6 +7,11 @@ import { tool } from "./tools.ts"
 
 const FAKE = path.join(REPO, "fixtures/language-servers/fake-lsp.mjs")
 
+type Reported = {
+  readonly total: number
+  readonly problems: readonly { readonly line: number; readonly severity: string }[]
+}
+
 export type Project = {
   readonly folder: string
   readonly file: string
@@ -51,6 +56,15 @@ export const problemsShown = async (panel: Locator) => {
   await expect(panel.locator(".cm-mark.cm-mark-bad")).toHaveCount(1)
   await expect(panel.locator(".editor-problems")).toHaveAccessibleName("1 error, 2 warnings")
   await expect(panel.locator(".editor-problems")).toHaveText("⚠ 2 · ✕ 1")
+}
+
+const diagnosticsTool = async (you: Profile, file: string) => {
+  const whole = JSON.parse(await tool(you, "reads", "language_servers_diagnostics", {})) as Reported
+  expect(whole.total).toBe(3)
+  const cut = JSON.parse(
+    await tool(you, "reads", "language_servers_diagnostics", { path: file, firstLine: 4, lastLine: 4 }),
+  ) as Reported
+  expect(cut.problems.map(({ line, severity }) => [line, severity])).toEqual([[4, "error"]])
 }
 
 const wordCenter = (line: Locator, word: string) =>
@@ -110,6 +124,7 @@ export const languageServers = async (page: Page, you: Profile, shots?: string) 
   try {
     const panel = await openFile(page, you, made.file)
     await problemsShown(panel)
+    await diagnosticsTool(you, made.file)
     const chip = panel.locator(".editor-chip .segment")
     await expect(chip).toContainText("fake-lsp")
     await expect(chip).toContainText("running")

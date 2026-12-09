@@ -67,6 +67,7 @@ dependencies = [
  "mozaic-containers",
  "mozaic-file",
  "mozaic-fold",
+ "mozaic-language-servers",
  "mozaic-pty",
  "mozaic-quote",
  "mozaic-reactor",
@@ -2070,6 +2071,20 @@ dependencies = [
  "ulid",
  "wasmtime",
  "wasmtime-wasi",
+]
+
+[[package]]
+name = "mozaic-language-servers"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mozaic-file",
+ "mozaic-ui",
+ "mozaic-wit-json",
+ "mozaic-witgen",
+ "mozaic-workspace",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

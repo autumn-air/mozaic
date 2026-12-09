@@ -47,6 +47,25 @@ interface types {
     server: string,
   }
 
+  /// One problem in one file, as the diagnostics tool reports it.
+  record located {
+    path: string,
+    severity: severity,
+    /// The line, from 1.
+    line: u32,
+    /// The column, from 1, counted as the editor counts, in UTF-16 code units.
+    column: u32,
+    /// The server's message, with its code in front when it has one, cut when it is very long.
+    message: string,
+    code: option<string>,
+  }
+
+  /// The problems found, errors first, and how many there are in all when the list is cut.
+  record report {
+    problems: list<located>,
+    total: u32,
+  }
+
   /// A file's problems, as the server last said them.
   record reported {
     path: string,
@@ -120,10 +139,13 @@ interface requests {
 }
 
 interface queries {
+  use types.{report};
   use mozaic:ui/section@0.1.0.{item, mark};
 
   /// The problems language servers found in the file at `path`, for its editor to mark.
   marks: func(path: string) -> list<mark>;
+  /// What language servers say is wrong in the files open in panels: every file's problems, or only the file at `path`, or only its lines `first-line` to `last-line`, both from 1. Each is a file, line, column, severity, and message, errors first; a long list is cut and `total` says how many there were. A file no server works on, or whose server isn't running, has none.
+  diagnostics: func(path: option<string>, first-line: option<u32>, last-line: option<u32>) -> report;
   /// The language server working on the file at `path`, for its panel's header: what it is, whether it runs, and what you can do with it.
   chip: func(path: string) -> option<item>;
 }

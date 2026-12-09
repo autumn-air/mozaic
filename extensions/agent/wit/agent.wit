@@ -1144,6 +1144,7 @@ world uses {
 world optional {
   import mozaic:attention/requests@0.1.0;
   import mozaic:containers/requests@0.1.0;
+  import mozaic:language-servers/queries@0.1.0;
   import mozaic:workspace/queries@0.9.0;
   import mozaic:workspace/requests@0.9.0;
 }
