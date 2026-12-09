@@ -117,6 +117,9 @@ export type FilterStyle = typeof FilterStyle.Type
 export const CodeColors = Schema.Literals(["quiet", "plain", "full"])
 export type CodeColors = typeof CodeColors.Type
 
+export const GraphChanges = Schema.Literals(["tint", "outlines"])
+export type GraphChanges = typeof GraphChanges.Type
+
 export const BracketColors = Schema.Literals(["quiet", "byDepth"])
 export type BracketColors = typeof BracketColors.Type
 
@@ -150,6 +153,7 @@ export const Settings = Schema.Struct({
   lightTheme: WitString,
   darkTheme: WitString,
   codeColors: CodeColors,
+  graphChanges: GraphChanges,
   bracketColors: BracketColors,
   diffView: DiffView,
   openFiles: OpenFiles,

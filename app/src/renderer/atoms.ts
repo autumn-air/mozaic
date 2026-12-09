@@ -691,6 +691,7 @@ export const lookAtom = Atom.make((get) => {
   const tuned = answer(get(canvasSettingsAtom))
   return {
     codeColors: tuned?.codeColors ?? "quiet",
+    graphChanges: tuned?.graphChanges ?? "tint",
     bracketsByDepth: tuned?.bracketColors === "byDepth",
     diffView: tuned?.diffView ?? "unified",
     openFiles: tuned?.openFiles ?? { markdownLinks: true, codePaths: true, several: "menu" },

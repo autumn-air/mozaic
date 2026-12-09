@@ -184,6 +184,14 @@ interface settings {
     full,
   }
 
+  /// How a graph shows what a change did to its nodes and arrows.
+  enum graph-changes {
+    /// Added in green, changed in blue, removed in red and struck through.
+    tint,
+    /// Colored outlines with a + for added, a ~ for changed, and a − for removed.
+    outlines,
+  }
+
   enum bracket-colors {
     quiet,
     by-depth,
@@ -244,6 +252,8 @@ interface settings {
     dark-theme: string,
     /// How much color code gets in prose, such as Claude's answers. Quiet colors a block whose language is named, or shown by its code, a file name just before it, or the turn's language, and leaves inline code plain; full also guesses a block's language and colors inline code in the turn's language.
     code-colors: code-colors,
+    /// How a graph, such as in a sketch, shows nodes and arrows that were added, changed, or removed: tinted green, blue, or red, or outlined with a +, ~, or − mark. A key under the graph says which is which, and only when it uses them.
+    graph-changes: graph-changes,
     /// How brackets are colored in code, in prose, sketches, changes, and the editor. Quiet gives every bracket the one muted color; by depth gives each level of nesting its own color from your theme, so a matching pair is easy to find.
     bracket-colors: bracket-colors,
     /// How a file's changes show: one column, or before and after side by side.

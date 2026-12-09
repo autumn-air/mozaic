@@ -1,5 +1,8 @@
 .graph {
   margin: 8px 0;
+}
+
+.graph-stage {
   overflow: hidden;
 }
 
@@ -206,4 +209,132 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
 
 .graph-node.s-double-circle {
   padding-inline: 20px;
+}
+
+.change-added {
+  --change: var(--green);
+}
+
+.change-changed {
+  --change: var(--blue);
+}
+
+.change-removed {
+  --change: var(--red);
+}
+
+.graph [class*="change-"] {
+  --change-ink: color-mix(in srgb, var(--change) 40%, var(--fg));
+  --change-line: color-mix(in srgb, var(--change) 50%, var(--fg));
+}
+
+.graph-edge[class*="change-"] {
+  stroke: var(--change-line);
+}
+
+.graph-arrow[class*="change-"] {
+  fill: var(--change-line);
+}
+
+.graph-edge-label[class*="change-"] {
+  border-color: var(--change-line);
+  color: var(--change-ink);
+}
+
+.graph-node.change-removed .graph-label,
+.graph-node.change-removed .graph-detail,
+.graph-edge-label.change-removed {
+  text-decoration: line-through;
+}
+
+.graph.tint .graph-node[class*="change-"] {
+  border-color: var(--change-line);
+  background: color-mix(in srgb, var(--change) 18%, var(--surface));
+  color: var(--change-ink);
+}
+
+.graph.tint .graph-node[class*="change-"] .graph-detail {
+  color: var(--change-ink);
+}
+
+.graph.tint .graph-node.shaped[class*="change-"] {
+  background: transparent;
+}
+
+.graph.tint .graph-node.shaped[class*="change-"] .graph-shape-fill {
+  fill: color-mix(in srgb, var(--change) 18%, var(--surface));
+}
+
+.graph.tint .graph-edge-label[class*="change-"] {
+  background: color-mix(in srgb, var(--change) 18%, var(--surface-sunken));
+}
+
+.graph.outlines .graph-node[class*="change-"] {
+  border-width: 2px;
+  border-color: var(--change-line);
+}
+
+.graph.tint .graph-node.shaped[class*="change-"],
+.graph.outlines .graph-node.shaped[class*="change-"] {
+  border-color: transparent;
+}
+
+.graph.outlines .graph-node.shaped[class*="change-"] .graph-shape-fill,
+.graph.outlines .graph-node.shaped[class*="change-"] .graph-shape-line {
+  stroke: var(--change-line);
+  stroke-width: 2;
+}
+
+.graph.tint .graph-node.shaped[class*="change-"] .graph-shape-fill,
+.graph.tint .graph-node.shaped[class*="change-"] .graph-shape-line {
+  stroke: var(--change-line);
+}
+
+.graph-mark {
+  position: absolute;
+  top: 1px;
+  left: 5px;
+  color: var(--change-ink);
+  font: 700 12px / 14px var(--font-ui);
+  pointer-events: none;
+}
+
+.graph-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  color: var(--muted);
+  font: 11px / 16px var(--font-ui);
+}
+
+.graph-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.graph-key-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 14px;
+  border: 1px solid var(--change-line);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--change) 18%, var(--surface));
+  color: var(--change-ink);
+  font-weight: 700;
+}
+
+.graph-key.outlines .graph-key-swatch {
+  border-width: 2px;
+  background: transparent;
+}
+
+.graph-key.tint .change-removed .graph-key-swatch::after {
+  content: "";
+  width: 10px;
+  border-top: 1px solid var(--change-ink);
 }

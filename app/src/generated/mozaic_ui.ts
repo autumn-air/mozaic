@@ -519,6 +519,9 @@ export type NodeShape = typeof NodeShape.Type
 export const ArrowEnds = Schema.Literals(["forward", "both", "none"])
 export type ArrowEnds = typeof ArrowEnds.Type
 
+export const Change = Schema.Literals(["added", "changed", "removed"])
+export type Change = typeof Change.Type
+
 export const GraphNode = Schema.Struct({
   id: WitString,
   label: WitString,
@@ -526,6 +529,7 @@ export const GraphNode = Schema.Struct({
   tone: OptionalField(Tone),
   action: OptionalField(Action),
   shape: OptionalField(NodeShape),
+  change: OptionalField(Change),
 })
 export type GraphNode = typeof GraphNode.Type
 
@@ -539,6 +543,7 @@ export const GraphEdge = Schema.Struct({
   faint: WitBool,
   label: OptionalField(WitString),
   ends: OptionalField(ArrowEnds),
+  change: OptionalField(Change),
 })
 export type GraphEdge = typeof GraphEdge.Type
 

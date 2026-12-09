@@ -29,6 +29,15 @@ export const FEATURES: readonly Feature[] = [
     settings: "links you click",
   },
   {
+    key: "graph-changes",
+    id: "graph-changes",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "Diagrams show what was added, changed, or removed",
+    how: "Ask Claude to mark a diagram's boxes and arrows as added, changed, or removed. They show in green, blue, and red, with a key under the graph; Settings → Appearance → Graph changes outlines them with a +, ~, or − instead.",
+    settings: "graph changes",
+  },
+  {
     key: "graph-shapes",
     id: "graph-shapes",
     date: "2026-12-09",

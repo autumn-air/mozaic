@@ -716,6 +716,16 @@ interface section {
     none,
   }
 
+  /// What a change did to a graph node or arrow, such as between two versions of a flow.
+  enum change {
+    /// It is new.
+    added,
+    /// It is there before and after, and differs.
+    changed,
+    /// It is gone.
+    removed,
+  }
+
   /// A box in a graph, such as an extension in the connections map.
   record graph-node {
     /// Unique within the graph; edges name it.
@@ -728,6 +738,8 @@ interface section {
     action: option<action>,
     /// Its outline; left out, a rectangle. A node grows up to twice as wide for a long label, then cuts it, with the whole label on hover.
     shape: option<node-shape>,
+    /// What a change did to it; left out, it is drawn as it is. How it shows follows the Graph changes setting: tinted green, blue, or red, or outlined with a mark. A key under the graph says which is which.
+    change: option<change>,
   }
 
   enum edge-style {
@@ -746,6 +758,8 @@ interface section {
     label: option<string>,
     /// Where it has arrowheads; left out, `forward`. Two arrows between the same pair in opposite directions are drawn apart.
     ends: option<arrow-ends>,
+    /// What a change did to it, shown as it is on a node.
+    change: option<change>,
   }
 
   /// Nodes and arrows between them, laid out by the window in layers: a node above the ones it points to.
