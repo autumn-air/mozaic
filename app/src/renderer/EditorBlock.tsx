@@ -20,6 +20,7 @@ import {
   pickedAtom,
   resolvedShownAtom,
   settingOnAtom,
+  shownAtom,
   textMenuAtom,
   threadBlocksAtom,
   threadsOfAtom,
@@ -626,6 +627,7 @@ function Editing({
   const startingAim = useEffectEvent(() => aim)
   const line = useAtomValue(lineAtom(stream))
   const setLine = useAtomSet(lineAtom(stream))
+  const setShown = useAtomSet(shownAtom(stream))
   const startingLine = useEffectEvent(() => line)
   const moved = useEffectEvent((cursor: Omit<Cursor, "path">) => kept.remember(stream, { cursor: { path, ...cursor } }))
 
@@ -647,6 +649,7 @@ function Editing({
         blocks: { attach: attached, detach: detached },
         help: helper,
         define: defining,
+        shown: setShown,
       },
       startingTuning(),
       placing ? kept.recall(stream).cursor : undefined,
@@ -665,8 +668,9 @@ function Editing({
       findable(null)
       keeping?.()
       made.destroy()
+      setShown(null)
     }
-  }, [path, stream])
+  }, [path, stream, setShown])
 
   useEffect(() => {
     const made = open.current

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { EditorState } from "@codemirror/state"
 import { beforeAll, describe, expect, it } from "vitest"
-import { around, excerptLines, grownLines } from "../src/renderer/excerpt.ts"
+import { around, excerptLines, grownLines, inView } from "../src/renderer/excerpt.ts"
 import { languageNamed, preload } from "../src/renderer/languages.ts"
 
 beforeAll(() => preload(["rust"]))
@@ -65,5 +65,21 @@ describe("showing more", () => {
   it("shows every line that way with all", () => {
     expect(grownLines({ first: 30, last: 40 }, "above", "all", 100)).toEqual({ first: 1, last: 40 })
     expect(grownLines({ first: 30, last: 40 }, "below", "all", 100)).toEqual({ first: 30, last: 100 })
+  })
+})
+
+describe("a line in view", () => {
+  it("is in view when the panel shows the whole file", () => {
+    expect(inView(null, 400)).toBe(true)
+  })
+
+  it("is in view between an excerpt's first and last lines, ends included", () => {
+    expect(inView({ first: 10, last: 20 }, 10)).toBe(true)
+    expect(inView({ first: 10, last: 20 }, 20)).toBe(true)
+  })
+
+  it("is out of view above and below an excerpt", () => {
+    expect(inView({ first: 10, last: 20 }, 9)).toBe(false)
+    expect(inView({ first: 10, last: 20 }, 21)).toBe(false)
   })
 })

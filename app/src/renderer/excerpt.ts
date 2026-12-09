@@ -51,6 +51,9 @@ export const grownLines = ({ first, last }: Lines, side: Side, more: number | "a
   return { first, last: more === "all" ? total : Math.min(last + more, total) }
 }
 
+export const inView = (shown: Lines | null, line: number) =>
+  shown === null || (shown.first <= line && line <= shown.last)
+
 export const wholeLines = (total: number): Lines => ({ first: 1, last: total })
 
 const toExcerpt = (doc: Text, anchor: number, { first, last }: Lines): Excerpt => ({
@@ -59,7 +62,7 @@ const toExcerpt = (doc: Text, anchor: number, { first, last }: Lines): Excerpt =
   to: doc.line(last).to,
 })
 
-const linesOf = (doc: Text, { from, to }: Excerpt): Lines => ({
+export const linesOf = (doc: Text, { from, to }: Excerpt): Lines => ({
   first: doc.lineAt(from).number,
   last: doc.lineAt(to).number,
 })
@@ -96,6 +99,11 @@ export const excerpted = StateField.define<Excerpt | null>({
     return next
   },
 })
+
+export const shownLines = (state: EditorState): Lines | null => {
+  const value = state.field(excerpted)
+  return value && linesOf(state.doc, value)
+}
 
 export const hiddenAbove = (doc: Text, { from }: Excerpt) => doc.lineAt(from).number - 1
 

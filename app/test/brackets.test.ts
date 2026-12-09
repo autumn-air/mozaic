@@ -79,6 +79,7 @@ const handlers = {
   blocks: { attach: () => undefined, detach: () => undefined },
   help: () => null,
   define: () => undefined,
+  shown: () => undefined,
 }
 
 describe("the editor's brackets by depth", () => {

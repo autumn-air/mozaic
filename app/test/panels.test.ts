@@ -5,6 +5,7 @@ import { type Arrangement, Layout, Panel } from "../src/generated/mozaic_ui.ts"
 import type { Workspace } from "../src/generated/mozaic_workspace.ts"
 import { overlap } from "../src/renderer/canvas.ts"
 import { Connection } from "../src/renderer/connection.ts"
+import { inView } from "../src/renderer/excerpt.ts"
 import {
   ADD_PANEL,
   JOIN_GROUP,
@@ -580,5 +581,70 @@ describe("a definition opened from a file", () => {
     await placeWanted(hosted(connection), here, FILE, definition("/repo/a.rs"))
     const opens = asked.filter(({ typ }) => typ === "mozaic:file/open-path")
     expect(opens.map(({ payload }) => payload)).toEqual([{ path: "/repo/a.rs", preview: false }])
+  })
+})
+
+describe("a definition opened from a file panel", () => {
+  const files: Workspace = {
+    ...forms,
+    panels: [...forms.panels, { panel: "file:1", kind: "mozaic:file" }, { panel: "file:2", kind: "mozaic:file" }],
+  }
+  const shown = new Map([
+    ["file:1", { first: 10, last: 20 }],
+    ["file:2", null],
+  ])
+  const keyed = (connection: Connection): Placing => ({
+    ...placing(connection),
+    keys: new Map([
+      ["file:1", "/repo/a.rs"],
+      ["file:2", "/repo/b.rs"],
+    ]),
+  })
+  const definition = (path: string, line: number): WantedPanel => ({
+    kind: "mozaic:file",
+    args: JSON.stringify({ path }),
+    key: path,
+    beside: "file:1",
+    line,
+    second: false,
+    claude: false,
+    owned: true,
+    reaches: (panel) => inView(shown.get(panel) ?? null, line),
+  })
+  const tabs = { open: [], active: null, tiling: "one" } as const
+
+  it("goes to the same panel when the line is inside what it shows", async () => {
+    const { connection } = daemon()
+    expect(await placeWanted(keyed(connection), into(files, tabs), FILE, definition("/repo/a.rs", 15))).toBe("file:1")
+  })
+
+  it("prefers the panel it was asked from over another that shows the same file", async () => {
+    const { connection } = daemon()
+    const both: Workspace = { ...files, panels: [...files.panels, { panel: "file:3", kind: "mozaic:file" }] }
+    const placed: Placing = {
+      ...keyed(connection),
+      keys: new Map([
+        ["file:1", "/repo/a.rs"],
+        ["file:3", "/repo/a.rs"],
+      ]),
+    }
+    expect(await placeWanted(placed, into(both, tabs), FILE, definition("/repo/a.rs", 15))).toBe("file:1")
+  })
+
+  it("opens a new panel when the line is outside what the same panel shows", async () => {
+    const { connection } = daemon()
+    const panel = await placeWanted(keyed(connection), into(files, tabs), FILE, definition("/repo/a.rs", 40))
+    expect(panel).not.toBe("file:1")
+  })
+
+  it("goes to another open panel that shows the whole file", async () => {
+    const { connection } = daemon()
+    expect(await placeWanted(keyed(connection), into(files, tabs), FILE, definition("/repo/b.rs", 90))).toBe("file:2")
+  })
+
+  it("opens a new panel for a file that is not open", async () => {
+    const { connection } = daemon()
+    const panel = await placeWanted(keyed(connection), into(files, tabs), FILE, definition("/repo/c.rs", 3))
+    expect(["file:1", "file:2"]).not.toContain(panel)
   })
 })

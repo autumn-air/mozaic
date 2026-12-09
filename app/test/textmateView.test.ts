@@ -31,6 +31,7 @@ const handlers = {
   blocks: { attach: () => undefined, detach: () => undefined },
   help: () => null,
   define: () => undefined,
+  shown: () => undefined,
 }
 
 const tuning = { wrapLines: false, lineNumbers: false, closeBrackets: false, fontSize: 13 }

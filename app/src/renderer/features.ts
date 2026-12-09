@@ -29,6 +29,14 @@ export const FEATURES: readonly Feature[] = [
     settings: "new panel size",
   },
   {
+    key: "definition-keeps-view",
+    id: "definition-keeps-view",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "Go to definition keeps a file's excerpt or whole-file view",
+    how: "Go to definition no longer resets a panel you set to an excerpt or the whole file. A definition in view moves there in place, and one outside an excerpt opens in a new panel beside.",
+  },
+  {
     key: "build-queue",
     id: "build-queue",
     date: "2026-12-09",

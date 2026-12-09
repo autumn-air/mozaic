@@ -18,7 +18,7 @@ import {
 } from "@codemirror/view"
 import type { Mark } from "../generated/mozaic_ui.ts"
 import { type Glyph, glyphsByLine } from "./diagnostics.ts"
-import { type Aim, aimed, type Excerpt, excerptExtensions, excerpted } from "./excerpt.ts"
+import { type Aim, aimed, type Excerpt, excerptExtensions, excerpted, type Lines, shownLines } from "./excerpt.ts"
 import { type Findable, type Match, matchesIn } from "./find.ts"
 import { mozaicHighlighter } from "./highlighting.ts"
 import { hoverCards } from "./hoverCard.ts"
@@ -321,6 +321,7 @@ type Handlers = {
   readonly blocks: ThreadBlockHome
   readonly help: () => LanguageHelp | null
   readonly define: (spot: Spot) => void
+  readonly shown: (lines: Lines | null) => void
 }
 
 const definitionKeys = (handlers: Handlers) => [
@@ -411,6 +412,8 @@ export const editor = (
         ]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) handlers.changed(update.state.doc.toString())
+          if (update.startState.field(excerpted) !== update.state.field(excerpted))
+            handlers.shown(shownLines(update.state))
           if (update.selectionSet) {
             const { anchor, head } = update.state.selection.main
             handlers.moved({ anchor, head })

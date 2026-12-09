@@ -67,7 +67,7 @@ const diagnosticsTool = async (you: Profile, file: string) => {
   expect(cut.problems.map(({ line, severity }) => [line, severity])).toEqual([[4, "error"]])
 }
 
-const wordCenter = (line: Locator, word: string) =>
+export const wordCenter = (line: Locator, word: string) =>
   line.evaluate((element, wanted) => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {

@@ -53,6 +53,7 @@ import { PANEL_SIZE } from "./canvas.ts"
 import { Connection, type Watched } from "./connection.ts"
 import { decodedTables } from "./contributions.ts"
 import type { DraggedEntry } from "./entryDrop.ts"
+import type { Lines } from "./excerpt.ts"
 import { FEATURES, type Feature, offeredFeatures } from "./features.ts"
 import { fileType } from "./files.ts"
 import { type Folding, NOTHING_FOLDED } from "./fileTree.ts"
@@ -495,6 +496,8 @@ export const lineAtom = Atom.family((_panel: string) => Atom.make<number | null>
 export type Excerpting = { readonly path: string; readonly line: number; readonly whole: boolean }
 
 export const excerptAtom = Atom.family((_panel: string) => Atom.make<Excerpting | null>(null).pipe(Atom.keepAlive))
+
+export const shownAtom = Atom.family((_panel: string) => Atom.make<Lines | null>(null).pipe(Atom.keepAlive))
 
 export const excerptedAtom = Atom.family((panels: string) =>
   Atom.make(

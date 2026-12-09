@@ -34,6 +34,7 @@ import {
   revealAllAtom,
   revealAtom,
   settingsDialogAtom,
+  shownAtom,
   tilingAtom,
   undockedAtom,
   workspaceViewAtom,
@@ -45,6 +46,7 @@ import { arranged, besideOf, nearestFree, type Point, restored, viewCenter } fro
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
 import { droppedRect, groupAt, offeredForEntry, panelShowing, worldAt } from "./entryDrop.ts"
+import { inView } from "./excerpt.ts"
 import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
@@ -254,10 +256,11 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     previewing,
   }
 
-  const pointAt = (panel: string, { key, line }: WantedPanel, wasThere: boolean) => {
+  const pointAt = (panel: string, { key, line, owned }: WantedPanel, wasThere: boolean) => {
     if (line === null) return
     registry.set(lineAtom(panel), line)
     if (key === null) return
+    if (wasThere && owned) return
     const excerpt = registry.get(excerptAtom(panel))
     if (!wasThere || previewing.has(panel) || excerpt?.path === key)
       registry.set(excerptAtom(panel), { path: key, line, whole: false })
@@ -310,7 +313,18 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
       return
     }
     const args = openPayload(opener, path, preview ? { preview } : {})
-    const panel = showWanted({ kind: opener.kind, args, key: path, beside, line, second, owned, claude: false })
+    const reaches = owned && line !== null ? (shown: string) => inView(registry.get(shownAtom(shown)), line) : undefined
+    const panel = showWanted({
+      kind: opener.kind,
+      args,
+      key: path,
+      beside,
+      line,
+      second,
+      owned,
+      reaches,
+      claude: false,
+    })
     if (!preview) return
     previewOpening.current = { path, panel }
     panel.finally(() => {

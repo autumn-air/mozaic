@@ -337,6 +337,7 @@ export type WantedPanel = PanelWanted & {
   readonly second: boolean
   readonly claude: boolean
   readonly owned?: boolean
+  readonly reaches?: (panel: string) => boolean
   readonly clicked?: boolean
 }
 
@@ -432,7 +433,11 @@ export const placeWanted = async (
   const { key, beside, second, claude } = wanted
   const { laying, keys, links, size: most, sizing, spreads, now, previewing } = placing
   const showing = workspace.panels.filter(
-    (panel) => panel.kind === kept.kind && key !== null && keys.get(panel.panel) === key,
+    (panel) =>
+      panel.kind === kept.kind &&
+      key !== null &&
+      keys.get(panel.panel) === key &&
+      (wanted.reaches?.(panel.panel) ?? true),
   )
   const kinds = new Map(workspace.panels.map(({ panel, kind }) => [panel, kind]))
   const owns = (panel: string) => kinds.get(panel) === TERMINAL
@@ -444,7 +449,8 @@ export const placeWanted = async (
   const wantsPreview = sharing && asksPreview(args)
   const continuing =
     wantsPreview && claude && terminal !== undefined && freshSpread(spreads.get(terminal), now())?.preview === true
-  const existing = second || continuing ? undefined : preferred(tabs, showing)
+  const origin = wanted.owned === true ? showing.find(({ panel }) => panel === beside) : undefined
+  const existing = second || continuing ? undefined : (origin ?? preferred(tabs, showing))
   if (existing) {
     if (sharing && !wantsPreview && previewing.has(existing.panel))
       await keepPreview(laying.connection, kept, existing.panel)
