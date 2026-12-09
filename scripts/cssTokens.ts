@@ -1,6 +1,6 @@
 const STRIPPED_COMMENTS = /\/\*[\s\S]*?\*\//g
 const DECLARATION =
-  /(?:^|[;{\s])(padding(?:-[a-z]+)*|margin(?:-[a-z]+)*|gap|row-gap|column-gap|border(?:-[a-z]+)*-radius|box-shadow|z-index|font-size)\s*:\s*([^;{}]+)/g
+  /(?:^|[;{\s])(padding(?:-[a-z]+)*|margin(?:-[a-z]+)*|gap|row-gap|column-gap|border(?:-[a-z]+)*-radius|box-shadow|z-index|font-size|font)\s*:\s*([^;{}]+)/g
 const VARIABLE_USE = /var\([^()]*\)/g
 const RAW_PIXELS = /(?<![\w.-])(?:\d*\.\d+|[1-9]\d*)px\b/
 const RAW_LAYER = /(?<![\w.-])-?[1-9]\d*(?![\w.])/
@@ -53,7 +53,7 @@ export const judge = (
   const grown = [...counts].flatMap(([file, count]) => {
     const allowed = baseline[file] ?? 0
     return count > allowed
-      ? [`${file} has ${count} raw values for spacing, radius, shadow, z-index, and font size, up from ${allowed}`]
+      ? [`${file} has ${count} raw values for spacing, radius, shadow, z-index, and font, up from ${allowed}`]
       : []
   })
   const lowered = [...counts].flatMap(([file, count]) => {

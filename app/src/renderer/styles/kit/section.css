@@ -12,8 +12,6 @@
 .kit-section .kit-section-head {
   display: flex;
   margin: 0;
-  font-size: var(--text);
-  font-weight: 600;
 }
 
 .kit-section-toggle {

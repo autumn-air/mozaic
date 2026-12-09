@@ -48,7 +48,7 @@ import { labelAt } from "./rowTime.ts"
 import { SectionView } from "./SectionView.tsx"
 import { StepsView } from "./StepsView.tsx"
 import { StoredBlocks } from "./StoredBlocks.tsx"
-import { foldedAfter } from "./section.ts"
+import { foldedAfter, sectionRole } from "./section.ts"
 import type { Chose } from "./settled.ts"
 import { TabsView, tabId } from "./TabsView.tsx"
 import { TreeView } from "./TreeView.tsx"
@@ -115,7 +115,12 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           stored={block}
         />
       )
-    if (block._tag === "heading") return <h3 key={key}>{block.value}</h3>
+    if (block._tag === "heading")
+      return (
+        <h3 key={key} className="role-section">
+          {block.value}
+        </h3>
+      )
     if (block._tag === "markdown") return <MarkdownView key={key} text={block.value} language={language} />
     if (block._tag === "code") return <CodeView key={key} code={block} />
     if (block._tag === "tabs") return <TabsView key={key} tabs={block} onChoose={chooser(block)} />
@@ -264,8 +269,8 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           onProblem={setProblem}
         />
       )
-    if (block._tag === "card") return carded(block, at, [])
-    if (block._tag === "section") return sectioned(block, at, [])
+    if (block._tag === "card") return carded(block, at, [], 0)
+    if (block._tag === "section") return sectioned(block, at, [], 0)
     if (block._tag === "bar") return <BarView key={key} bar={block} />
     if (block._tag === "checklist") return <ChecklistView key={key} checklist={block} />
     if (block._tag === "empty") return <EmptyView key={key} empty={block} pending={pending} onAct={act} />
@@ -345,24 +350,25 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       </button>
     )
   }
-  const carded = (card: Card, at: number, held: readonly Block[]) => (
+  const carded = (card: Card, at: number, held: readonly Block[], depth: number) => (
     <CardView key={`card:${at}`} card={card} pending={pending} onAct={act}>
-      {drawn(held, at + 1)}
+      {drawn(held, at + 1, depth)}
     </CardView>
   )
-  const sectioned = (section: SectionHeading, at: number, held: readonly Block[]) => (
+  const sectioned = (section: SectionHeading, at: number, held: readonly Block[], depth: number) => (
     <SectionView
       key={`section:${at}`}
       section={section}
+      role={sectionRole(depth)}
       folded={section.folds !== null}
       pending={pending}
       onAct={act}
       onChoose={section.sort === null ? onChoose : chooser(section.sort)}
     >
-      {drawn(held, at + 1)}
+      {drawn(held, at + 1, depth + 1)}
     </SectionView>
   )
-  const drawn = (part: readonly Block[], from: number): ReactNode[] => {
+  const drawn = (part: readonly Block[], from: number, depth = 0): ReactNode[] => {
     const out: ReactNode[] = []
     let cards: ReactNode[] = []
     let railed: ReactNode[] = []
@@ -405,7 +411,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       const held = block._tag === "card" ? heldAfter(block, part, index) : 0
       const holding = part.slice(index + 1, index + 1 + held)
       if (onRail(block)) {
-        railed.push(block._tag === "card" ? carded(block, at, holding) : draw(block, at))
+        railed.push(block._tag === "card" ? carded(block, at, holding, depth) : draw(block, at))
         index += held
         continue
       }
@@ -421,13 +427,13 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
         continue
       }
       if (block._tag === "card") {
-        out.push(carded(block, at, holding))
+        out.push(carded(block, at, holding, depth))
         index += held
         continue
       }
       if (block._tag === "section") {
         const folded = foldedAfter(block, part, index)
-        out.push(sectioned(block, at, part.slice(index + 1, index + 1 + folded)))
+        out.push(sectioned(block, at, part.slice(index + 1, index + 1 + folded), depth))
         index += folded
         continue
       }
@@ -439,7 +445,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
             <PagesView key={`pages:${at}:${block.start}`} pages={block} count={spans.length}>
               {(shown) => {
                 const [first, end] = spans[shown] ?? last
-                return drawn(part.slice(first, end), from + first)
+                return drawn(part.slice(first, end), from + first, depth)
               }}
             </PagesView>,
           )

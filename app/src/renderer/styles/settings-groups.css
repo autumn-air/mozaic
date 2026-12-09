@@ -4,8 +4,7 @@
 
 .settings-pane .settings-group > h4 {
   margin: 0 0 2px;
-  font-size: var(--text-title);
-  font-weight: 600;
+  font: var(--role-section);
 }
 
 .settings-pane .settings-group > .setting-doc {

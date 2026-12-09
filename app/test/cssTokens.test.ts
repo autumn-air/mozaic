@@ -16,6 +16,15 @@ describe("which style values are raw", () => {
     expect(found(".a { border-top-left-radius: 4px; row-gap: 2px }")).toHaveLength(2)
   })
 
+  it("refuses pixels in a font shorthand but not a role", () => {
+    expect(found(".a { font: 600 11.5px var(--font-ui) }")).toEqual(["font: 600 11.5px var(--font-ui)"])
+    expect(found(".a { font: 12px / 16px var(--font-mono) }")).toHaveLength(1)
+    expect(
+      found(".a { font: var(--role-label); font: inherit; font-weight: 600; font-family: var(--font-ui) }"),
+    ).toEqual([])
+    expect(found(".a { font: 700 calc(var(--size) * 0.42) / 1 var(--font-ui) }")).toEqual([])
+  })
+
   it("refuses a number for z-index but not a layer", () => {
     expect(found(".a { z-index: 10 }")).toEqual(["z-index: 10"])
     expect(found(".a { z-index: calc(var(--layer) * 100) }")).toHaveLength(1)

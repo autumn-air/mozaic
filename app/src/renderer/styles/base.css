@@ -96,7 +96,6 @@
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --text: 13px;
   --text-small: 12px;
-  --text-title: 15px;
   --group: color-mix(in srgb, var(--fg) 4%, var(--surface));
   --group-strong: var(--surface-sunken);
   --ok-text: color-mix(in srgb, var(--ok) 50%, var(--fg));
@@ -1081,9 +1080,8 @@ button.segment[aria-expanded="true"] {
 }
 
 .markdown {
-  font: 13.5px / 1.55 var(--font-ui);
+  font: var(--role-body);
   overflow-wrap: anywhere;
-  font-size: var(--text);
 }
 
 .markdown > :first-child {
@@ -1094,23 +1092,24 @@ button.segment[aria-expanded="true"] {
   margin-bottom: 0;
 }
 
-.markdown h1,
-.markdown h2,
-.markdown h3 {
+.markdown :is(h1, h2, h3, h4, h5, h6) {
   margin: 1.2em 0 0.5em;
-  line-height: 1.25;
 }
 
 .markdown h1 {
-  font-size: 17px;
+  font: var(--role-title);
 }
 
 .markdown h2 {
-  font-size: 15px;
+  font: var(--role-section);
 }
 
 .markdown h3 {
-  font-size: 14px;
+  font: var(--role-subsection);
+}
+
+.markdown :is(h4, h5, h6) {
+  font: var(--role-label);
 }
 
 .markdown p,
@@ -1127,8 +1126,7 @@ button.segment[aria-expanded="true"] {
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--surface-sunken);
-  font: 12.5px var(--font-mono);
-  font-size: var(--text-small);
+  font: var(--role-code);
 }
 
 .markdown pre {
@@ -1147,7 +1145,7 @@ button.segment[aria-expanded="true"] {
 .markdown table {
   margin: 0 0 1em;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 
 .markdown th,
@@ -3161,8 +3159,7 @@ button.segment[aria-expanded="true"] {
   gap: 8px;
   min-width: 0;
   margin: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font: var(--role-subsection);
 }
 
 .app-fold {
@@ -3290,8 +3287,7 @@ button.segment[aria-expanded="true"] {
 .slot-title {
   margin: 0;
   color: var(--fg);
-  font-size: var(--text);
-  font-weight: 600;
+  font: var(--role-subsection);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -3325,8 +3321,6 @@ button.segment[aria-expanded="true"] {
 
 .offered h3 {
   margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
 }
 
 .offered .hint,
@@ -3600,7 +3594,7 @@ button.segment[aria-expanded="true"] {
 
 .alert h3 {
   margin: 0;
-  font-size: 14px;
+  font: var(--role-section);
 }
 
 .alert p {
@@ -3624,8 +3618,7 @@ button.segment[aria-expanded="true"] {
 
 .settings-head h3 {
   margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
+  font: var(--role-title);
 }
 
 .dialog-title {
@@ -3747,8 +3740,7 @@ button.segment[aria-expanded="true"] {
 
 .settings-extension-head h4 {
   margin: 10px 0 2px;
-  font-size: var(--text-title);
-  font-weight: 600;
+  font: var(--role-section);
 }
 
 .settings-section {
@@ -3767,8 +3759,7 @@ button.segment[aria-expanded="true"] {
 
 .settings-section-head h5 {
   margin: 0;
-  font-size: var(--text-small);
-  font-weight: 600;
+  font: var(--role-label);
 }
 
 .settings-drawn {
@@ -3780,8 +3771,7 @@ button.segment[aria-expanded="true"] {
 
 .settings-drawn h3 {
   margin: 8px 0 0;
-  font-size: 13.5px;
-  font-weight: 600;
+  font: var(--role-subsection);
 }
 
 .settings-drawn .hint {
@@ -5215,8 +5205,7 @@ button.progress-step {
 .whats-new-date {
   margin: 0 0 4px;
   color: var(--muted);
-  font-size: var(--text-small);
-  font-weight: 600;
+  font: var(--role-label);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -5286,8 +5275,7 @@ button.progress-step {
 .welcome-heading {
   margin: 0;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
+  font: var(--role-label);
 }
 
 .welcome-steps {

@@ -52,7 +52,8 @@
   border-radius: 50%;
   background: var(--surface-sunken);
   color: var(--muted);
-  font: 700 12px var(--font-ui);
+  font: var(--role-label);
+  font-weight: 700;
 }
 
 .kit-event-mark.ok {

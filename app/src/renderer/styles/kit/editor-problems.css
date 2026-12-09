@@ -5,7 +5,7 @@
   gap: var(--space-1);
   align-self: center;
   color: var(--muted);
-  font: 600 11.5px var(--font-ui);
+  font: var(--role-label);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

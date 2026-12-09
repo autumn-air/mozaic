@@ -22,12 +22,13 @@ function SortView({ sort, onChoose }: { sort: NonNullable<SectionHeading["sort"]
 
 type Props = Acting & {
   section: SectionHeading
+  role: string
   folded: boolean
   onChoose: Chose
   children: readonly ReactNode[]
 }
 
-export function SectionView({ section, folded, onChoose, children, ...acting }: Props) {
+export function SectionView({ section, role, folded, onChoose, children, ...acting }: Props) {
   const { title, count, sort, actions } = section
   const [closed, setClosed] = useState(section.closed === true)
   const named = (
@@ -39,7 +40,7 @@ export function SectionView({ section, folded, onChoose, children, ...acting }: 
   return (
     <>
       <div className="kit-section">
-        <h3 className="kit-section-head">
+        <h3 className={`kit-section-head ${role}`}>
           {folded ? (
             <button
               type="button"

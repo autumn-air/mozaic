@@ -13,10 +13,9 @@
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
-  font: 600 11.5px var(--font-ui);
-  cursor: pointer;
-  font-size: var(--text-small);
+  font: var(--role-detail);
   font-weight: 500;
+  cursor: pointer;
 }
 
 .kit-tabs button:hover {
@@ -53,7 +52,8 @@
   padding: 0 var(--space-4);
   border-bottom: 2px solid transparent;
   border-radius: 0;
-  font: 500 13px var(--font-ui);
+  font: var(--role-body);
+  font-weight: 500;
 }
 
 .kit-headline + .kit-tabs button[aria-selected="true"] {

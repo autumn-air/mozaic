@@ -58,7 +58,8 @@
   border-radius: var(--radius-group);
   background: var(--surface);
   color: var(--fg);
-  font: 12.5px var(--font-ui);
+  font: var(--role-detail);
+  line-height: normal;
   white-space: nowrap;
 }
 
@@ -106,7 +107,8 @@ button.graph-node:focus-visible {
   border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   color: var(--muted);
-  font: 11px / 16px var(--font-ui);
+  font: var(--role-detail);
+  line-height: 16px;
   white-space: nowrap;
   text-overflow: ellipsis;
   transition: opacity var(--motion-fast);
@@ -295,7 +297,9 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
   top: 1px;
   left: 5px;
   color: var(--change-ink);
-  font: 700 12px / 14px var(--font-ui);
+  font: var(--role-label);
+  font-weight: 700;
+  line-height: 14px;
   pointer-events: none;
 }
 
@@ -305,7 +309,8 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
   gap: var(--space-1) var(--space-4);
   margin-top: var(--space-2);
   color: var(--muted);
-  font: 11px / 16px var(--font-ui);
+  font: var(--role-detail);
+  line-height: 16px;
 }
 
 .graph-key-item {

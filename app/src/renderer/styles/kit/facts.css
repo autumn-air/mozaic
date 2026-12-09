@@ -16,10 +16,9 @@
 .kit-facts h4 {
   margin: 0 0 var(--space-2);
   color: var(--muted);
-  font-size: var(--text-small);
+  font: var(--role-label);
   letter-spacing: 0;
   text-transform: none;
-  font-weight: 600;
   margin-bottom: var(--space-1);
 }
 
@@ -42,7 +41,7 @@
   grid-template-columns: fit-content(40%) minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
   margin: 0;
-  font-size: var(--text);
+  font: var(--role-body);
 }
 
 .kit-facts dt {
@@ -115,7 +114,6 @@
 
 .kit-facts.rows dl {
   display: block;
-  font-size: var(--text);
 }
 
 .kit-facts.rows dl > div {
@@ -198,9 +196,8 @@
   border: 0;
   background: none;
   color: var(--muted);
-  font: 400 11.5px / 1.6 var(--font-ui);
+  font: var(--role-detail);
   cursor: pointer;
-  font-size: var(--text-small);
 }
 
 .kit-fact-change:hover {

@@ -10,8 +10,8 @@
   width: 40px;
   height: 40px;
   border-radius: var(--radius-group);
-  font: 700 15px var(--font-mono);
-  font-size: var(--text-small);
+  font: var(--role-code);
+  font-weight: 700;
 }
 
 .kit-header-icon {
@@ -45,8 +45,7 @@
 
 .kit-header-text h2 {
   margin: 0;
-  font-size: var(--text-title);
-  font-weight: 600;
+  font: var(--role-title);
 }
 
 .kit-header-text p {

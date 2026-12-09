@@ -1,0 +1,28 @@
+.role-title {
+  font: var(--role-title);
+}
+
+.role-section {
+  font: var(--role-section);
+}
+
+.role-subsection {
+  font: var(--role-subsection);
+}
+
+.role-body {
+  font: var(--role-body);
+}
+
+.role-detail {
+  color: var(--muted);
+  font: var(--role-detail);
+}
+
+.role-label {
+  font: var(--role-label);
+}
+
+.role-code {
+  font: var(--role-code);
+}

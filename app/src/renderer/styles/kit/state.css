@@ -6,7 +6,8 @@
   border-radius: var(--radius-pill);
   background: var(--c, var(--muted));
   color: var(--bg);
-  font: 700 12px var(--font-ui);
+  font: var(--role-label);
+  font-weight: 700;
 }
 
 .kit-state.ok {
