@@ -9,6 +9,7 @@ import {
   sectionDocs,
   sectioned,
   shownText,
+  spoken,
   typed,
   unset,
 } from "../src/renderer/settingRows.ts"
@@ -102,5 +103,12 @@ describe("settings rows", () => {
     expect(typed({ kind: "number", whole: true, wide: false }, "2m", "seconds")).toBe(120)
     expect(typed({ kind: "optional", of: { kind: "text" } }, "  ")).toBeNull()
     expect(typed({ kind: "text" }, "opus")).toBe("opus")
+  })
+})
+
+describe("a setting's name said in words", () => {
+  it("capitalizes the first word and Mozaic wherever it stands", () => {
+    expect(spoken("open-in-mozaic")).toBe("Open in Mozaic")
+    expect(spoken("links-you-click")).toBe("Links you click")
   })
 })

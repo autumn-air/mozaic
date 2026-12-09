@@ -4,7 +4,7 @@ import http from "node:http"
 import type { AddressInfo } from "node:net"
 import os from "node:os"
 import path from "node:path"
-import { _electron as electron, expect, type Locator, type Page } from "@playwright/test"
+import { type ElectronApplication, _electron as electron, expect, type Locator, type Page } from "@playwright/test"
 import { listProcesses, TEST_WINDOW } from "../src/main/testWindow.ts"
 
 export const REPO = path.resolve(import.meta.dirname, "../..")
@@ -149,12 +149,15 @@ const ready = async (page: Page) => {
   await expect(welcome).toBeHidden()
 }
 
-export const inWindow = async <A>(profile: Profile, use: (page: Page) => Promise<A>): Promise<A> => {
+export const inWindow = async <A>(
+  profile: Profile,
+  use: (page: Page, app: ElectronApplication) => Promise<A>,
+): Promise<A> => {
   const app = await electron.launch({ executablePath: ELECTRON, args: [APP], env: profile.env, cwd: APP })
   try {
     const page = await app.firstWindow({ timeout: 120_000 })
     await ready(page)
-    return await use(page)
+    return await use(page, app)
   } finally {
     await app.close().catch(() => undefined)
   }

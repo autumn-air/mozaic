@@ -61,7 +61,7 @@ export type SettingRow = {
 export type Section = { readonly title: string; readonly doc: string; readonly rows: readonly SettingRow[] }
 
 export const spoken = (name: string) => {
-  const words = name.replaceAll("-", " ")
+  const words = name.replaceAll("-", " ").replace(/\bmozaic\b/g, "Mozaic")
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 

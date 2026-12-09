@@ -126,6 +126,9 @@ export type DiffView = typeof DiffView.Type
 export const SeveralMatches = Schema.Literals(["menu", "closest", "all"])
 export type SeveralMatches = typeof SeveralMatches.Type
 
+export const LinkOpening = Schema.Literals(["openInBrowser", "openInMozaic", "ask"])
+export type LinkOpening = typeof LinkOpening.Type
+
 export const OpenFiles = Schema.Struct({
   markdownLinks: WitBool,
   codePaths: WitBool,
@@ -150,6 +153,7 @@ export const Settings = Schema.Struct({
   bracketColors: BracketColors,
   diffView: DiffView,
   openFiles: OpenFiles,
+  linksYouClick: LinkOpening,
   selection: Selection,
   workspaceView: WorkspaceView,
   sidebarLayout: SidebarLayout,

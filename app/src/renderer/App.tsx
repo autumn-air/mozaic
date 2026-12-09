@@ -86,6 +86,7 @@ import { DialogFrame } from "./DialogFrame.tsx"
 import { useHeld } from "./held.ts"
 import { NEW_WORKSPACE, TEMPLATE_ASKED, WORKSPACES } from "./hosts.ts"
 import { TERMINAL, WORKSPACE } from "./kinds.ts"
+import { LinkHost } from "./LinkHost.tsx"
 import { useMenuCommands, workspaceNumbered } from "./menu.ts"
 import { steppedBy } from "./mouse.ts"
 import { PanelSheetHost } from "./PanelCard.tsx"
@@ -779,6 +780,7 @@ function Workbench({ connection }: { connection: Connection }) {
         <SelectionHost connection={connection} />
         <ThreadsHost connection={connection} />
         <TextMenuHost connection={connection} workspace={workspace?.workspace ?? null} />
+        <LinkHost />
       </div>
     </>
   )

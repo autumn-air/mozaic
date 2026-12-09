@@ -200,6 +200,16 @@ interface settings {
     all,
   }
 
+  /// Where a web link you click in Mozaic's own pages, such as Claude's answers and sketches, opens.
+  enum link-opening {
+    /// In your browser.
+    open-in-browser,
+    /// In a web panel beside the panel you clicked it in.
+    open-in-mozaic,
+    /// A small menu at the link offers both.
+    ask,
+  }
+
   /// Which paths in prose, such as Claude's answers, open files beside the panel when clicked.
   record open-files {
     /// Markdown links to files.
@@ -239,6 +249,8 @@ interface settings {
     /// How a file's changes show: one column, or before and after side by side.
     diff-view: diff-view,
     open-files: open-files,
+    /// Where a web link you click opens: in your browser, in a web panel beside the one you clicked it in, or ask each time. Links inside a web panel follow Web pages' settings instead.
+    links-you-click: link-opening,
     selection: selection,
     /// How a workspace shows its panels until you switch it: on a canvas, or as a list.
     workspace-view: workspace-view,

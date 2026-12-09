@@ -1,7 +1,7 @@
 import { fieldKey, toJson, U32 } from "@mozaic/wit-json"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
-import { Settings as CanvasSettings, type FilterStyle } from "../generated/mozaic_canvas.ts"
+import { Settings as CanvasSettings, type FilterStyle, type LinkOpening } from "../generated/mozaic_canvas.ts"
 import { Repo } from "../generated/mozaic_git.ts"
 import type { Density, OutputLine } from "../generated/mozaic_terminal.ts"
 import { Thread } from "../generated/mozaic_threads.ts"
@@ -232,6 +232,10 @@ export const windowHooksAtom = Atom.make((get) =>
 export type PathWanted = { readonly path: string; readonly beside?: string | null; readonly opening?: Opening }
 
 export const pathWantedAtom = Atom.make<PathWanted | null>(null).pipe(Atom.keepAlive)
+
+export type LinkWanted = { readonly url: string; readonly beside: string | null }
+
+export const linkWantedAtom = Atom.make<LinkWanted | null>(null).pipe(Atom.keepAlive)
 
 export const streamItemsAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(StreamItem))))
 
@@ -692,6 +696,10 @@ export const lookAtom = Atom.make((get) => {
     openFiles: tuned?.openFiles ?? { markdownLinks: true, codePaths: true, several: "menu" },
   } as const
 })
+
+export const linkOpeningAtom = Atom.make(
+  (get): LinkOpening => answer(get(canvasSettingsAtom))?.linksYouClick ?? "openInBrowser",
+)
 
 export const selectingAtom = Atom.make((get) => {
   const tuned = answer(get(canvasSettingsAtom))?.selection

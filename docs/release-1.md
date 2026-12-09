@@ -589,6 +589,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **Four Rust tests wait for their condition instead of a fixed time** (D505). Checked: each passes through `scripts/heavy` while another heavy command runs.
 - ✅ 2026-12-09, slice 8: **The deploy watcher tells you in the Inbox when GitHub's main has commits yours lacks** (D506). Tests: a temporary bare repo as origin; new commits raise once, merging clears, a failed fetch is quiet (vitest); `mozaic deploy behind` and `caught-up` parse (cargo).
 - ✅ 2026-12-09, slice 8: **⌘P's file search lists a folder of many repositories without running the file extension out of fuel** (D507). Tests: the listing script on temporary folders shaped like a folder of repositories, and a huge listing and a too-big one through the test rig.
+- ✅ 2026-12-09, slice 8: **A setting says where a web link you click opens** (D508). Tests: the choice for each address and setting, and the Ask popover's keys (vitest); a window flow that sets each value, clicks a link in a sketch, and checks where it opened.
 
 ## Done when
 

@@ -300,6 +300,7 @@ export type WantedPanel = PanelWanted & {
   readonly second: boolean
   readonly claude: boolean
   readonly owned?: boolean
+  readonly clicked?: boolean
 }
 
 export type Batch = Spread & { readonly group: Promise<string | undefined>; readonly preview?: boolean }

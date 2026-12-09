@@ -18,9 +18,11 @@ import {
   groupColorsAtom,
   keeperAtom,
   keysAtom,
+  type LinkWanted,
   layoutAtom,
   lineAtom,
   linksAtom,
+  linkWantedAtom,
   listed,
   type OfferedPanel,
   offeredPanelsAtom,
@@ -44,6 +46,7 @@ import { usePanelChoices } from "./described.ts"
 import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
+import { WEB_SHOW } from "./hosts.ts"
 import { APP, SKETCH, TERMINAL, WORKSPACE } from "./kinds.ts"
 import { ListView } from "./ListView.tsx"
 import { MenuBox } from "./MenuBox.tsx"
@@ -71,6 +74,7 @@ import {
   type WantedPanel,
 } from "./panels.ts"
 import { type BodyProps, Edited, panelTitle, panelType } from "./panelTypes.tsx"
+import { answered } from "./requests.ts"
 import { openPanelSheet } from "./sheets.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
@@ -95,6 +99,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const shell = useRef<HTMLDivElement>(null)
   const [focusing, setFocusing] = useState<Focusing>()
   const spreads = useRef<Spreads>(new Map())
+  const linkAsked = useRef<string | null>(null)
   const previewOpening = useRef<{ readonly path: string; readonly panel: Promise<string | undefined> }>(undefined)
   const [shownAs, setShownAs] = useState<Shown>()
   const startingView = useAtomValue(workspaceViewAtom)
@@ -253,7 +258,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
         workspace.panels.some((held) => held.panel === panel),
       )
       if (beside != null && (kinds.get(beside) === SKETCH || wanted.owned === true)) show(panel, [beside])
-      else if (!(wanted.claude && beside != null)) show(panel)
+      else if (!(wanted.claude && beside != null && wanted.clicked !== true)) show(panel)
       return panel
     } catch (error) {
       failed(error)
@@ -355,6 +360,17 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     return () => setDockHover(null)
   }, [hoveredSide, setDockHover])
 
+  const wantedLink = useAtomValue(linkWantedAtom)
+  const onWantedLink = useEffectEvent(({ url, beside }: LinkWanted) => {
+    registry.set(linkWantedAtom, null)
+    linkAsked.current = url
+    answered({ connection, stream: beside ?? id }, WEB_SHOW, JSON.stringify({ url, beside })).catch(failed)
+  })
+
+  useEffect(() => {
+    if (wantedLink) onWantedLink(wantedLink)
+  }, [wantedLink])
+
   const wantedPath = useAtomValue(pathWantedAtom)
   const onWantedPath = useEffectEvent(({ path, beside = null, opening }: PathWanted) => {
     registry.set(pathWantedAtom, null)
@@ -396,7 +412,10 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   useEffect(
     () =>
       connection.listen((message) => {
-        if (message._tag === "panelWanted") onWanted({ ...message, second: false, claude: true })
+        if (message._tag !== "panelWanted") return
+        const clicked = message.key != null && message.key === linkAsked.current
+        if (clicked) linkAsked.current = null
+        onWanted({ ...message, second: false, claude: true, clicked })
       }),
     [connection],
   )

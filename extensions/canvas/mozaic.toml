@@ -29,6 +29,7 @@ diff-view = "unified"
 workspace-view = "canvas"
 sidebar-layout = "tabs"
 filter-style = "dropdown"
+links-you-click = "open-in-browser"
 tile-gap = 10
 main-share = 60
 panel-width = 720
@@ -459,3 +460,9 @@ title = "Opening files"
 settings = ["open-files"]
 order = 21
 on = "mozaic:file"
+
+[[setting-group]]
+title = "Opening links"
+settings = ["links-you-click"]
+order = 22
+on = "mozaic:web"

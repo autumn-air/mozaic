@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "link-opening",
+    id: "link-opening",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "Choose where links you click open",
+    how: "Settings → Appearance → Opening links → Links you click: Open in browser, as before, Open in Mozaic, a web panel beside the one you clicked in, or Ask, a small menu at the link.",
+    settings: "links you click",
+  },
+  {
     key: "resize-edges",
     id: "resize-edges",
     date: "2026-12-08",
