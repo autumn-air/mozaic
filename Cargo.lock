@@ -1307,6 +1307,7 @@ name = "git-extension"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "mozaic-file",
  "mozaic-fold",
  "mozaic-reactor",
  "mozaic-terminal",
@@ -2037,6 +2038,7 @@ name = "mozaic-git"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "mozaic-file",
  "mozaic-terminal",
  "mozaic-ui",
  "mozaic-wit-json",

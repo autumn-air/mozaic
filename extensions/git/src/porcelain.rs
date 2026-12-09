@@ -1,4 +1,4 @@
-use crate::mozaic_git::{Branch, BranchChanged, Repo};
+use crate::mozaic_git::{Branch, BranchChanged, FileState, Repo};
 
 pub fn repo(root: &str, status: &str) -> Option<Repo> {
     let root = root.trim();
@@ -35,6 +35,15 @@ pub fn folder_of(path: &str) -> String {
     match path.rsplit_once('/') {
         Some(("", _)) | None => "/".to_owned(),
         Some((folder, _)) => folder.to_owned(),
+    }
+}
+
+pub fn file_state(status: &str) -> FileState {
+    let mut marks = status.lines().next().unwrap_or_default().chars();
+    let (index, tree) = (marks.next().unwrap_or(' '), marks.next().unwrap_or(' '));
+    FileState {
+        unstaged: tree != ' ',
+        staged: index != ' ' && index != '?',
     }
 }
 
@@ -125,6 +134,20 @@ mod tests {
             (clean.branch.as_str(), clean.ahead, clean.changed),
             ("(detached)", 0, 0)
         );
+    }
+
+    #[test]
+    fn a_files_status_says_what_is_added_and_what_is_not() {
+        let seen = |status| {
+            let state = file_state(status);
+            (state.unstaged, state.staged)
+        };
+        assert_eq!(seen(""), (false, false));
+        assert_eq!(seen(" M src/app.rs\n"), (true, false));
+        assert_eq!(seen("M  src/app.rs\n"), (false, true));
+        assert_eq!(seen("MM src/app.rs\n"), (true, true));
+        assert_eq!(seen("A  notes.md\n"), (false, true));
+        assert_eq!(seen("?? notes.md\n"), (true, false));
     }
 
     #[test]

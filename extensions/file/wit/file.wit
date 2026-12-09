@@ -153,5 +153,7 @@ interface settings {
     left-out: list<string>,
     /// A single click on a file in Files shows it in a preview that the next click replaces; off, a click opens it to keep.
     preview: bool,
+    /// Save a file by itself a moment after you stop typing in it, instead of only when you press ⌘S.
+    auto-save: bool,
   }
 }

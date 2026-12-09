@@ -1,7 +1,7 @@
 icon = "branch"
 color = "orange"
 
-not-tools = ["branch-menu", "repo-of"]
+not-tools = ["branch-menu", "commit-file", "file-status", "repo-of", "stage-file"]
 
 [[tool]]
 function = "branches"
@@ -22,6 +22,11 @@ order = 30
 [[item]]
 place = "mozaic:file/root"
 query = "current-branch"
+order = 10
+
+[[item]]
+place = "mozaic:file/tools"
+query = "file-tools"
 order = 10
 
 [[feature]]

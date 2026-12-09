@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { OptionalField, U32, WitBool, WitString } from "@mozaic/wit-json"
-import { Entry, Item } from "./mozaic_ui.ts"
+import { Block, Entry, Item } from "./mozaic_ui.ts"
 
-export { Entry, Item }
+export { Block, Entry, Item }
 
 export const Repo = Schema.Struct({
   root: WitString,
@@ -18,6 +18,17 @@ export const Branch = Schema.Struct({
   current: WitBool,
 })
 export type Branch = typeof Branch.Type
+
+export const FileState = Schema.Struct({
+  unstaged: WitBool,
+  staged: WitBool,
+})
+export type FileState = typeof FileState.Type
+
+export const FileSeen = Schema.Struct({
+  state: OptionalField(FileState),
+})
+export type FileSeen = typeof FileSeen.Type
 
 export const RepoSeen = Schema.Struct({
   repo: OptionalField(Repo),
@@ -65,6 +76,20 @@ export type BranchMenu = typeof BranchMenu.Type
 export const BranchMenuReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(Entry) }), Schema.TaggedStruct("err", { value: WitString })])
 export type BranchMenuReply = typeof BranchMenuReply.Type
 
+export const StageFile = Schema.Struct({})
+export type StageFile = typeof StageFile.Type
+
+export const StageFileReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type StageFileReply = typeof StageFileReply.Type
+
+export const CommitFile = Schema.Struct({
+  message: WitString,
+})
+export type CommitFile = typeof CommitFile.Type
+
+export const CommitFileReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type CommitFileReply = typeof CommitFileReply.Type
+
 export const CurrentRepo = Schema.Struct({})
 export type CurrentRepo = typeof CurrentRepo.Type
 
@@ -77,7 +102,20 @@ export type CurrentBranch = typeof CurrentBranch.Type
 export const CurrentBranchReply = Schema.NullOr(Item)
 export type CurrentBranchReply = typeof CurrentBranchReply.Type
 
+export const FileStatus = Schema.Struct({})
+export type FileStatus = typeof FileStatus.Type
+
+export const FileStatusReply = Schema.NullOr(FileState)
+export type FileStatusReply = typeof FileStatusReply.Type
+
+export const FileTools = Schema.Struct({})
+export type FileTools = typeof FileTools.Type
+
+export const FileToolsReply = Schema.Array(Block)
+export type FileToolsReply = typeof FileToolsReply.Type
+
 export const facts = {
+  "mozaic:git/file-seen": FileSeen,
   "mozaic:git/repo-seen": RepoSeen,
   "mozaic:git/default-branch-seen": DefaultBranchSeen,
   "mozaic:git/branch-changed": BranchChanged,
@@ -88,9 +126,13 @@ export const requests = {
   "mozaic:git/switch-branch": { payload: SwitchBranch, reply: SwitchBranchReply },
   "mozaic:git/repo-of": { payload: RepoOf, reply: RepoOfReply },
   "mozaic:git/branch-menu": { payload: BranchMenu, reply: BranchMenuReply },
+  "mozaic:git/stage-file": { payload: StageFile, reply: StageFileReply },
+  "mozaic:git/commit-file": { payload: CommitFile, reply: CommitFileReply },
 } as const
 
 export const queries = {
   "mozaic:git/current-repo": { args: CurrentRepo, reply: CurrentRepoReply },
   "mozaic:git/current-branch": { args: CurrentBranch, reply: CurrentBranchReply },
+  "mozaic:git/file-status": { args: FileStatus, reply: FileStatusReply },
+  "mozaic:git/file-tools": { args: FileTools, reply: FileToolsReply },
 } as const

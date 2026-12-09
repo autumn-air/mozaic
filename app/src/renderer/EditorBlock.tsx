@@ -16,6 +16,7 @@ import {
   openThreadsAtom,
   panelSubjectsAtom,
   pickedAtom,
+  placedItemsAtom,
   resolvedShownAtom,
   settingOnAtom,
   textMenuAtom,
@@ -33,7 +34,7 @@ import { useFinding } from "./FindBar.tsx"
 import { fileName, folderOf, linkedPath } from "./files.ts"
 import { type Findable, textFinder } from "./find.ts"
 import { imageUrl } from "./images.ts"
-import { KitBlocks } from "./KitBlocks.tsx"
+import { KitBlocks, PlacedBlocks } from "./KitBlocks.tsx"
 import { keepScroll } from "./keptScroll.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { markdown } from "./markdown.ts"
@@ -41,9 +42,10 @@ import { Problem } from "./Problem.tsx"
 import { Focused, KeepPreview, OpenBeside } from "./panel.ts"
 import type { Cursor } from "./panelMemory.ts"
 import { kept, useTextScale } from "./panelsKept.ts"
+import { itemsIn } from "./places.ts"
 import { answered, argued, requested } from "./requests.ts"
 import { useSelectionMenu, WholeFile } from "./Selections.tsx"
-import { useSaver } from "./saving.ts"
+import { AUTO_SAVE_AFTER_MS, autoSaveDue, draftAfterSave, useSaver } from "./saving.ts"
 import { fileLines, type Picked, wholeFile } from "./selections.ts"
 import { textMenuItems } from "./textMenu.ts"
 import { scaledSize, scaledStyle } from "./textSize.ts"
@@ -101,6 +103,7 @@ export function EditorSwitch(props: Props) {
   const { offered, view } = useView(stream, editor)
   const pick = useSwitch(props)
   const { excerpt, setWhole } = useExcerpt(stream, editor.path)
+  const tools = itemsIn(useAtomValue(placedItemsAtom), editor.tools)
   return (
     <>
       {excerpt && view === "edit" && (
@@ -109,6 +112,16 @@ export function EditorSwitch(props: Props) {
         </button>
       )}
       <EditorProblems connection={connection} path={editor.path} />
+      {editor.tools !== null &&
+        tools.map((placed) => (
+          <PlacedBlocks
+            key={`${placed.pkg}/${placed.query}`}
+            connection={connection}
+            placed={{ ...placed, stream }}
+            args="{}"
+            className="editor-tools"
+          />
+        ))}
       <WholeFile connection={connection} panel={stream} path={editor.path} />
       {editor.setView !== null && offered && (
         <fieldset className="view-switch" aria-label="View">
@@ -141,6 +154,10 @@ export function EditorBlock(props: Props) {
   const [trouble, setTrouble] = useState<Trouble>()
   const [problem, setProblem] = useState<string>()
   const [saved, setSaved] = useState<number>()
+  const [saving, setSaving] = useState(false)
+  const autoSaves = useAtomValue(settingOnAtom(pkg))(editor.autoSave ?? "", false)
+  const latest = useRef(draft)
+  latest.current = draft
   const setPicked = useAtomSet(pickedAtom)
   const setMenu = useAtomSet(textMenuAtom)
   const actionsFor = useSelectionMenu(connection)
@@ -174,20 +191,21 @@ export function EditorBlock(props: Props) {
       .catch(failed)
   })
 
-  const save = useEffectEvent((over: boolean): Promise<boolean> => {
+  const save = useEffectEvent((over: boolean, quietly = false): Promise<boolean> => {
     const text = draft ?? loaded?.text
     if (text === undefined || editor.save === null) return Promise.resolve(false)
     const base = over ? null : (loaded?.base ?? null)
     setProblem(undefined)
+    setSaving(true)
     return Effect.runPromise(connection.put(editor.contentKind, text))
       .then((content) =>
         answered(answering, request(editor.save ?? ""), argued(editor.args, toJson(encodeSave({ content, base })))),
       )
       .then((reply) => {
         setLoaded({ text, base: decodeText(reply).content.hash })
-        setDraft(undefined)
+        setDraft(draftAfterSave(latest.current, text))
         setTrouble(undefined)
-        setSaved(Date.now())
+        if (!quietly) setSaved(Date.now())
         return true
       })
       .catch(async (error: unknown) => {
@@ -196,8 +214,17 @@ export function EditorBlock(props: Props) {
         else failed(error)
         return false
       })
+      .finally(() => setSaving(false))
   })
   useSaver(stream, () => save(false))
+
+  const autoSaving = autoSaves && editor.save !== null
+  const held = saving || trouble !== undefined
+  useEffect(() => {
+    if (!autoSaveDue(autoSaving, draft, held)) return
+    const waited = setTimeout(() => void save(false, true), AUTO_SAVE_AFTER_MS)
+    return () => clearTimeout(waited)
+  }, [autoSaving, draft, held])
 
   useEffect(() => {
     if (saved === undefined) return
