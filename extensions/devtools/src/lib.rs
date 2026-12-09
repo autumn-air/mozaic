@@ -16,6 +16,8 @@ mod feedback;
 #[cfg(feature = "folds")]
 mod folds;
 mod names;
+#[cfg(feature = "reactor")]
+mod origin;
 #[cfg(feature = "folds")]
 mod page;
 #[cfg(feature = "reactor")]

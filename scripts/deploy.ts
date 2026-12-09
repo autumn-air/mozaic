@@ -40,6 +40,7 @@ import {
   stillShipped,
   waitUntilQuiet,
 } from "./deployPlan.ts"
+import { ORIGIN_EVERY_MS, type OriginSay, type OriginWatch, readAhead, START, watchOrigin } from "./originAhead.ts"
 
 const USAGE = "usage: scripts/deploy [--watch] [--now]"
 const BUILDING = ".building"
@@ -494,13 +495,25 @@ const attempt = async (forced: () => boolean, watching: boolean) => {
   return true
 }
 
+const originSay: OriginSay = {
+  behind: (title) => reportDeploy("behind", title),
+  caughtUp: () => reportDeploy("caught-up"),
+  log: say,
+}
+
 const watch = async (forced: () => boolean) => {
   const started = headCommit()
   let settled: string | null = null
   let seen: string | null = null
   let seenAt = 0
+  let origin: OriginWatch = START
+  let originCheckedAt = 0
   say(`watching ${branch}; Ctrl-C stops`)
   for (;;) {
+    if (Date.now() - originCheckedAt >= ORIGIN_EVERY_MS) {
+      originCheckedAt = Date.now()
+      origin = watchOrigin(origin, readAhead(root, branch), branch, originSay)
+    }
     const head = headCommit()
     if (head !== seen) {
       seen = head

@@ -7,6 +7,7 @@ use mozaic_wit_json::{Answer, Event, U64};
 
 use crate::customizing::{self, Making, Tools, Watching};
 use crate::feedback;
+use crate::origin;
 use crate::reports::{Report, parse};
 use mozaic_ui::Printed;
 
@@ -112,6 +113,8 @@ fn record_report(report: Report, caused_by: &str) -> Result<Printed, String> {
         Report::Failed(failed) => mozaic_reactor::emit(STREAM, &failed, Some(caused_by))?,
         Report::Dropped(dropped) => mozaic_reactor::emit(STREAM, &dropped, Some(caused_by))?,
         Report::Asked => return take_deploy_now(caused_by),
+        Report::Behind(title) => mozaic_reactor::spawn(origin::behind(title)),
+        Report::CaughtUp => mozaic_reactor::spawn(origin::caught_up()),
     }
     Ok(answered(0))
 }

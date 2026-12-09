@@ -1,6 +1,6 @@
 use crate::mozaic_devtools::{DeployDropped, DeployFailed, DeployHeld, DeployLanded, MergedChange};
 
-const USAGE: &str = "usage: mozaic deploy held --held <name>... --why <text> | landed [--landed <name>]... [--merged <commit> <title> <decision>]... | failed <problem> | dropped <reason> | asked";
+const USAGE: &str = "usage: mozaic deploy held --held <name>... --why <text> | landed [--landed <name>]... [--merged <commit> <title> <decision>]... | failed <problem> | dropped <reason> | asked | behind <what> | caught-up";
 
 #[derive(Debug, PartialEq)]
 pub enum Report {
@@ -9,6 +9,8 @@ pub enum Report {
     Failed(DeployFailed),
     Dropped(DeployDropped),
     Asked,
+    Behind(String),
+    CaughtUp,
 }
 
 #[derive(Default)]
@@ -94,6 +96,8 @@ pub fn parse(args: &[String]) -> Result<Report, String> {
             reason: sentence(rest, "dropped")?,
         })),
         "asked" if rest.is_empty() => Ok(Report::Asked),
+        "behind" => Ok(Report::Behind(sentence(rest, "behind")?)),
+        "caught-up" if rest.is_empty() => Ok(Report::CaughtUp),
         other => Err(format!("{other} isn't a mozaic deploy report\n{USAGE}")),
     }
 }
@@ -182,6 +186,17 @@ mod tests {
             })
         );
         assert!(parse(&words("failed")).is_err());
+    }
+
+    #[test]
+    fn behind_takes_the_words_that_follow_and_caught_up_takes_nothing() {
+        assert_eq!(
+            parse(&words("behind|GitHub|has|2|commits")).unwrap(),
+            Report::Behind("GitHub has 2 commits".to_owned())
+        );
+        assert!(parse(&words("behind")).is_err());
+        assert_eq!(parse(&words("caught-up")).unwrap(), Report::CaughtUp);
+        assert!(parse(&words("caught-up|now")).is_err());
     }
 
     #[test]
