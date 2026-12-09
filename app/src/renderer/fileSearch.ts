@@ -113,10 +113,13 @@ export const candidatesIn = (listed: readonly Listed[]): readonly Candidate[] =>
   listed.flatMap(({ folder, text }) =>
     text === ""
       ? []
-      : text.split("\n").map((path) => ({
-          path: within(folder, path),
-          shown: listed.length > 1 ? `${leaf(folder)}/${path}` : path,
-        })),
+      : text
+          .split("\n")
+          .filter((path) => path !== "")
+          .map((path) => ({
+            path: within(folder, path),
+            shown: listed.length > 1 ? `${leaf(folder)}/${path}` : path,
+          })),
   )
 
 export const recentFiles = (

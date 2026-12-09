@@ -30,6 +30,22 @@ const addFolder = async (you: Profile, folder: string) => {
 export const paletteFiles = async (page: Page, you: Profile, folder: string, shots?: string) => {
   await expect(page.locator(".canvas")).toBeVisible()
   await addFolder(you, folder)
+  const bare = await openPalette(page)
+  await bare.fill("/")
+  await expect(page.getByRole("option", { name: /authorize\.ts/ })).toBeVisible()
+  const first = page.getByRole("option").first()
+  await expect(first).toHaveText(/^[\w-]+\.\w+/)
+  await expect(first).toHaveAttribute("aria-selected", "true")
+  const name = ((await first.locator(".grow").textContent()) ?? "").trim()
+  await bare.press("Enter")
+  await expect(bare).toHaveCount(0)
+  await expect(
+    page
+      .locator("section[data-panel]")
+      .filter({ hasText: name.split("/").pop() ?? name })
+      .first(),
+  ).toBeVisible()
+
   const field = await openPalette(page)
   await field.fill("/")
   await expect(page.getByRole("option", { name: /authorize\.ts/ })).toBeVisible()

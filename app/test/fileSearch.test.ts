@@ -99,6 +99,16 @@ describe("what a workspace offers", () => {
     expect(candidatesIn(listed).map(({ shown }) => shown)).toEqual(["app/a.ts", "app/src/b.ts", "docs/c.md"])
   })
 
+  it("drops the empty line a listing ends with, so no blank file is offered or ranked first", () => {
+    const listed = [
+      { folder: "/work/app", text: "a.ts\nsrc/b.ts\n" },
+      { folder: "/work/docs", text: "c.md\n\n" },
+    ]
+    const shown = candidatesIn(listed).map((each) => each.shown)
+    expect(shown).toEqual(["app/a.ts", "app/src/b.ts", "docs/c.md"])
+    expect(ranked(shown, "")[0]).toBe("app/a.ts")
+  })
+
   it("lists the files open in this workspace, the focused one and then the newest first, as recent", () => {
     const panels = [
       { panel: "p1", kind: "mozaic:file" },
