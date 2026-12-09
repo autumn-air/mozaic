@@ -107,6 +107,11 @@ export const textMenuItems = ({ editable, selected, choices }: Offered): readonl
   ...separated("actions", choiceItems(choices)),
 ]
 
+export const withDefinition = (items: readonly Item[], define: (() => void) | null): readonly Item[] =>
+  define === null
+    ? items
+    : [...items, ...separated("language", [{ kind: "action", label: "Go to definition", run: define }])]
+
 type Viewport = {
   readonly innerWidth: number
   readonly innerHeight: number

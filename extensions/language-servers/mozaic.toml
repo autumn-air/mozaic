@@ -1,7 +1,7 @@
 icon = "server"
 color = "cyan"
 
-not-tools = ["chip", "marks", "restart", "start", "stop"]
+not-tools = ["chip", "go-to-definition", "hover", "marks", "restart", "start", "stop"]
 
 [settings]
 enabled = true
@@ -17,12 +17,20 @@ servers = [
 [[marker]]
 query = "marks"
 chip = "chip"
+hover = "hover"
+definition = "go-to-definition"
 
 [[feature]]
 id = "language-servers"
 date = "2026-12-08"
 title = "Problems show in your files"
 how = "Open a TypeScript, JavaScript, Angular, C#, or Rust file: its language server starts, and problems it finds show as squiggles, a mark in the gutter, and a count in the panel's title bar. The chip in the header restarts or stops the server."
+
+[[feature]]
+id = "language-servers-hover"
+date = "2026-12-08"
+title = "Hover cards and go to definition in your files"
+how = "In a TypeScript, JavaScript, Angular, C#, or Rust file, rest the pointer on a name for its type and docs. ⌘-click it, press F12, or right-click and pick Go to definition to open where it's defined in a panel beside the file."
 
 [[settings-tab]]
 title = "Language servers"

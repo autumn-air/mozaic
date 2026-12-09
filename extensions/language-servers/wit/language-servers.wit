@@ -105,12 +105,18 @@ interface reacts {
 }
 
 interface requests {
+  use mozaic:ui/section@0.1.0.{definition};
+
   /// Stops the language server `server` names and starts it again, reading its command from the setting afresh, so a command you installed since is found.
   restart: func(server: string) -> result<_, string>;
   /// Stops the language server `server` names, and it stays stopped until you start or restart it.
   stop: func(server: string) -> result<_, string>;
   /// Starts the language server `server` names, when it was stopped.
   start: func(server: string) -> result<_, string>;
+  /// What the server says about the name at `line` and `column`, both from 1, in the file at `path`, as Markdown: its type and its docs. None when the server has nothing to say or isn't running.
+  hover: func(path: string, line: u32, column: u32) -> result<option<string>, string>;
+  /// Where the server says the name at `line` and `column`, both from 1, in the file at `path` is defined. None when it can't tell or isn't running.
+  go-to-definition: func(path: string, line: u32, column: u32) -> result<option<definition>, string>;
 }
 
 interface queries {

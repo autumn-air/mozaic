@@ -971,6 +971,16 @@ interface section {
     message: string,
   }
 
+  /// Where something is defined, for an editor's go to definition.
+  record definition {
+    /// The file, as an absolute path.
+    path: string,
+    /// The line, from 1.
+    line: u32,
+    /// The column, from 1, counted as the editor counts, in UTF-16 code units.
+    column: u32,
+  }
+
   /// How an editor shows its text: rendered as Markdown to read, or as it is to edit.
   enum text-view {
     read,
@@ -1762,13 +1772,17 @@ interface viewer {
 
 /// Marks an extension puts on text Mozaic shows, as `[[marker]]` in its `mozaic.toml`. The window asks `query` on the extension's own stream for each editor's path, and again whenever its answer changes.
 interface marker {
-  use names.{query-name};
+  use names.{query-name, request-name};
 
   record marker {
     /// A query taking `path` and answering `list<mark>`.
     query: query-name,
     /// A query taking `path` and answering `option<item>`, drawn in the header of an editor showing that file with the item's menu, such as the language server working on it.
     chip: option<query-name>,
+    /// A request taking `path`, `line`, and `column`, both from 1, and answering `option<string>`: Markdown for a card shown when you point at that spot in an editor, such as a name's type and its docs.
+    hover: option<request-name>,
+    /// A request taking `path`, `line`, and `column` as `hover` does, and answering `option<definition>`: where the name there is defined. An editor opens it beside the file on ⌘-click, on F12, and from its right-click menu.
+    definition: option<request-name>,
   }
 }
 

@@ -715,6 +715,13 @@ export const Mark = Schema.Struct({
 })
 export type Mark = typeof Mark.Type
 
+export const Definition = Schema.Struct({
+  path: WitString,
+  line: U32,
+  column: U32,
+})
+export type Definition = typeof Definition.Type
+
 export const TextView = Schema.Literals(["read", "edit"])
 export type TextView = typeof TextView.Type
 
@@ -1266,6 +1273,8 @@ export type Viewer = typeof Viewer.Type
 export const Marker = Schema.Struct({
   query: QueryName,
   chip: OptionalField(QueryName),
+  hover: OptionalField(RequestName),
+  definition: OptionalField(RequestName),
 })
 export type Marker = typeof Marker.Type
 

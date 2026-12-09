@@ -29,6 +29,8 @@ const handlers = {
   save: () => undefined,
   thread: () => undefined,
   blocks: { attach: () => undefined, detach: () => undefined },
+  help: () => null,
+  define: () => undefined,
 }
 
 const tuning = { wrapLines: false, lineNumbers: false, closeBrackets: false, fontSize: 13 }

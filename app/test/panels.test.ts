@@ -534,3 +534,50 @@ describe("a panel opened from a sketch", () => {
     })
   })
 })
+
+describe("a definition opened from a file", () => {
+  const hosted = (connection: Connection): Placing => {
+    const base = placing(connection, [])
+    return { ...base, offered: new Map([...base.offered, ["mozaic:file", FILE]]), keys: new Map() }
+  }
+  const workspace: Workspace = {
+    ...forms,
+    panels: [...forms.panels, { panel: "file:9", kind: "mozaic:file" }],
+  }
+  const arrangement: Arrangement = {
+    ...laid(NO_TABS),
+    panels: [
+      { panel: "terminal:2", x: 100, y: 50, w: 600, h: 400 },
+      { panel: "file:9", x: 100, y: 500, w: 600, h: 400 },
+    ],
+  }
+  const here = { workspace, placed: arrangement.panels, tabs: NO_TABS }
+  const definition = (path: string, more: Partial<WantedPanel> = {}): WantedPanel => ({
+    kind: "mozaic:file",
+    args: JSON.stringify({ path, preview: true }),
+    key: path,
+    beside: "file:9",
+    line: 12,
+    second: false,
+    claude: false,
+    owned: true,
+    ...more,
+  })
+
+  it("is placed to the file's right, the next ones following in the order they were opened", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    const together = hosted(connection)
+    await Promise.all(["/repo/a.rs", "/repo/b.rs"].map((path) => placeWanted(together, here, FILE, definition(path))))
+    expect(placedRects(asked).map(({ x, y }) => [x, y])).toEqual([
+      [740, 500],
+      [1180, 500],
+    ])
+  })
+
+  it("is a kept panel of its own, not a preview the next one replaces", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    await placeWanted(hosted(connection), here, FILE, definition("/repo/a.rs"))
+    const opens = asked.filter(({ typ }) => typ === "mozaic:file/open-path")
+    expect(opens.map(({ payload }) => payload)).toEqual([{ path: "/repo/a.rs", preview: false }])
+  })
+})

@@ -252,7 +252,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
         wanted,
         workspace.panels.some((held) => held.panel === panel),
       )
-      if (beside != null && kinds.get(beside) === SKETCH) show(panel, [beside])
+      if (beside != null && (kinds.get(beside) === SKETCH || wanted.owned === true)) show(panel, [beside])
       else if (!(wanted.claude && beside != null)) show(panel)
       return panel
     } catch (error) {
@@ -265,9 +265,9 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const openBeside = (
     path: string,
     beside: string | null,
-    { line = null, second = false, preview: asked = false }: Opening = {},
+    { line = null, second = false, preview: asked = false, owned = false }: Opening = {},
   ) => {
-    const preview = asked || (line !== null && !second)
+    const preview = asked || (line !== null && !second && !owned)
     if (!opener) return setProblem("No installed extension opens files")
     const settling = previewOpening.current
     if (settling?.path === path && !preview) {
@@ -275,7 +275,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
       return
     }
     const args = openPayload(opener, path, preview ? { preview } : {})
-    const panel = showWanted({ kind: opener.kind, args, key: path, beside, line, second, claude: false })
+    const panel = showWanted({ kind: opener.kind, args, key: path, beside, line, second, owned, claude: false })
     if (!preview) return
     previewOpening.current = { path, panel }
     panel.finally(() => {

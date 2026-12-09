@@ -29,6 +29,8 @@ describe("the one highlighter", () => {
         save: () => undefined,
         thread: () => undefined,
         blocks: { attach: () => undefined, detach: () => undefined },
+        help: () => null,
+        define: () => undefined,
       },
       {
         wrapLines: false,

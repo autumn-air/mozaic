@@ -11,6 +11,8 @@ import {
   excerptAtom,
   lineAtom,
   lookAtom,
+  markerDefinitionsAtom,
+  markerHoversAtom,
   marksAtom,
   type OfferedViewer,
   openThreadsAtom,
@@ -35,6 +37,7 @@ import { type Findable, textFinder } from "./find.ts"
 import { imageUrl } from "./images.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { keepScroll } from "./keptScroll.ts"
+import { type LanguageHelp, languageHelp, type Spot } from "./languageHelp.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { markdown } from "./markdown.ts"
 import { Problem } from "./Problem.tsx"
@@ -45,7 +48,7 @@ import { answered, argued, requested } from "./requests.ts"
 import { useSelectionMenu, WholeFile } from "./Selections.tsx"
 import { useSaver } from "./saving.ts"
 import { fileLines, type Picked, wholeFile } from "./selections.ts"
-import { textMenuItems } from "./textMenu.ts"
+import { clickedSelection, textMenuItems, withDefinition } from "./textMenu.ts"
 import { scaledSize, scaledStyle } from "./textSize.ts"
 import { threadSpots } from "./threads.ts"
 
@@ -150,6 +153,33 @@ export function EditorBlock(props: Props) {
       label: "Text",
       items: textMenuItems({ editable, selected: true, choices: actionsFor(chosen.selection, chosen.at) }),
     })
+  const editMenu = ({ picked, at, target, define }: EditMenu) => {
+    const selection = picked?.selection ?? clickedSelection(target, null)
+    const choices = selection === null ? [] : actionsFor(selection, picked?.at ?? at)
+    setMenu({
+      at,
+      label: "Text",
+      items: withDefinition(textMenuItems({ editable: true, selected: picked !== null, choices }), define),
+    })
+  }
+  const openBeside = useContext(OpenBeside)
+  const hovers = useAtomValue(markerHoversAtom)
+  const definitions = useAtomValue(markerDefinitionsAtom)
+  const help = useMemo(
+    () => languageHelp(connection, editor.path, hovers, definitions),
+    [connection, editor.path, hovers, definitions],
+  )
+  const define = (spot: Spot) => {
+    setProblem(undefined)
+    help
+      ?.definition(spot)
+      .then((found) =>
+        found
+          ? openBeside(found.path, stream, { line: found.line, owned: true })
+          : setProblem("No definition found there"),
+      )
+      .catch(failed)
+  }
   const finding = useFinding("Find in this file")
   const answering = { connection, stream }
   const request = (name: string) => `${pkg}/${name}`
@@ -298,9 +328,11 @@ export function EditorBlock(props: Props) {
             aim={excerpt && { line: excerpt.line, whole: excerpt.whole }}
             onEdit={edited}
             onSave={() => save(false)}
+            help={help}
+            onDefine={define}
             onFindable={finding.register}
             onPicked={setPicked}
-            onMenu={menuFor(true)}
+            onMenu={editMenu}
           />
         ))}
     </div>
@@ -310,7 +342,13 @@ export function EditorBlock(props: Props) {
 type Picking = {
   onFindable: (findable: Findable | null) => void
   onPicked: (picked: Picked | null) => void
-  onMenu: (picked: Picked, at: { x: number; y: number }) => void
+}
+
+type EditMenu = {
+  picked: Picked | null
+  at: { x: number; y: number }
+  target: Element
+  define: (() => void) | null
 }
 
 type ViewedProps = {
@@ -397,6 +435,7 @@ function Viewed({ connection, stream, path, text, kind, offered, focused, onFind
 }
 
 type ReadingProps = Picking & {
+  onMenu: (picked: Picked, at: { x: number; y: number }) => void
   connection: Connection
   text: string
   path: string
@@ -510,6 +549,9 @@ type EditingProps = {
   aim: Aim | null
   onEdit: (text: string) => void
   onSave: () => void
+  help: LanguageHelp | null
+  onDefine: (spot: Spot) => void
+  onMenu: (menu: EditMenu) => void
 } & Picking
 
 function Editing({
@@ -521,6 +563,8 @@ function Editing({
   aim,
   onEdit,
   onSave,
+  help,
+  onDefine,
   onFindable,
   onPicked,
   onMenu,
@@ -562,11 +606,20 @@ function Editing({
   const edit = useEffectEvent(onEdit)
   const save = useEffectEvent(onSave)
   const picked = useEffectEvent(() => onPicked(open.current?.picked(stream, path) ?? null))
+  const helper = useEffectEvent(() => help)
+  const defining = useEffectEvent(onDefine)
   const menu = useEffectEvent((event: MouseEvent) => {
-    const now = open.current?.picked(stream, path)
-    if (!now) return
+    const picked = open.current?.picked(stream, path) ?? null
+    const spot = help === null ? null : (open.current?.spotAt(event.clientX, event.clientY) ?? null)
+    if (!picked && !spot) return
+    if (!(event.target instanceof Element)) return
     event.preventDefault()
-    onMenu(now, { x: event.clientX, y: event.clientY })
+    onMenu({
+      picked,
+      at: { x: event.clientX, y: event.clientY },
+      target: event.target,
+      define: spot && (() => defining(spot)),
+    })
   })
   const starting = useEffectEvent(() => text)
   const startingTuning = useEffectEvent(() => tuning)
@@ -586,7 +639,15 @@ function Editing({
       parent,
       starting(),
       path,
-      { changed: edit, moved, save, thread: threadClicked, blocks: { attach: attached, detach: detached } },
+      {
+        changed: edit,
+        moved,
+        save,
+        thread: threadClicked,
+        blocks: { attach: attached, detach: detached },
+        help: helper,
+        define: defining,
+      },
       startingTuning(),
       placing ? kept.recall(stream).cursor : undefined,
     )

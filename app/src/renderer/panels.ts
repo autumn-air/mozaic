@@ -296,7 +296,11 @@ export const newOfferedPanel = async (
   return panel
 }
 
-export type WantedPanel = PanelWanted & { readonly second: boolean; readonly claude: boolean }
+export type WantedPanel = PanelWanted & {
+  readonly second: boolean
+  readonly claude: boolean
+  readonly owned?: boolean
+}
 
 export type Batch = Spread & { readonly group: Promise<string | undefined>; readonly preview?: boolean }
 
@@ -394,7 +398,7 @@ export const placeWanted = async (
   const kinds = new Map(workspace.panels.map(({ panel, kind }) => [panel, kind]))
   const owns = (panel: string) => kinds.get(panel) === TERMINAL
   const terminal = ownerOf(beside, owns, links)
-  const sketch = beside !== null && kinds.get(beside) === SKETCH ? beside : undefined
+  const sketch = beside !== null && (kinds.get(beside) === SKETCH || wanted.owned === true) ? beside : undefined
   const owner = sketch ?? (claude ? terminal : undefined)
   const args = sketch === undefined ? wanted.args : keptArgs(wanted.args)
   const sharing = previewable(kept)

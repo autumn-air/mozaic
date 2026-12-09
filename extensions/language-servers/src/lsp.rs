@@ -1,8 +1,10 @@
+use mozaic_ui::Definition;
 use serde_json::{Value, json};
 
 use crate::mozaic_language_servers::{Problem, Severity};
 
 pub const MOST_PROBLEMS: usize = 200;
+pub const MOST_HOVER_CHARS: usize = 20_000;
 
 pub fn uri_of(path: &str) -> String {
     let mut uri = String::from("file://");
@@ -110,6 +112,28 @@ pub fn did_save(path: &str) -> Value {
     )
 }
 
+fn at_position(id: i64, method: &str, path: &str, line: u32, column: u32) -> Value {
+    request(
+        id,
+        method,
+        json!({
+            "textDocument": {"uri": uri_of(path)},
+            "position": {
+                "line": line.saturating_sub(1),
+                "character": column.saturating_sub(1)
+            }
+        }),
+    )
+}
+
+pub fn hover(id: i64, path: &str, line: u32, column: u32) -> Value {
+    at_position(id, "textDocument/hover", path, line, column)
+}
+
+pub fn definition(id: i64, path: &str, line: u32, column: u32) -> Value {
+    at_position(id, "textDocument/definition", path, line, column)
+}
+
 pub fn did_close(path: &str) -> Value {
     notification(
         "textDocument/didClose",
@@ -152,6 +176,51 @@ fn problem(found: &Value) -> Option<Problem> {
         column: u32::try_from(start["character"].as_u64().unwrap_or(0) + 1).ok()?,
         message: found["message"].as_str()?.to_owned(),
         code: code_of(&found["code"]),
+    })
+}
+
+fn marked(content: &Value) -> Option<String> {
+    let text = match content {
+        Value::String(text) => text.clone(),
+        Value::Object(object) => {
+            let value = object.get("value")?.as_str()?;
+            match object.get("language").and_then(Value::as_str) {
+                Some(language) => format!("```{language}\n{value}\n```"),
+                None => value.to_owned(),
+            }
+        }
+        _ => return None,
+    };
+    (!text.trim().is_empty()).then_some(text)
+}
+
+pub fn hover_text(result: &Value) -> Option<String> {
+    let contents = result.get("contents")?;
+    let text = match contents {
+        Value::Array(parts) => parts
+            .iter()
+            .filter_map(marked)
+            .collect::<Vec<_>>()
+            .join("\n\n"),
+        one => marked(one)?,
+    };
+    (!text.is_empty()).then(|| text.chars().take(MOST_HOVER_CHARS).collect())
+}
+
+pub fn definition_place(result: &Value) -> Option<Definition> {
+    let first = match result {
+        Value::Array(found) => found.first()?,
+        one => one,
+    };
+    let uri = first.get("targetUri").or_else(|| first.get("uri"))?;
+    let range = first
+        .get("targetSelectionRange")
+        .or_else(|| first.get("range"))?;
+    let start = &range["start"];
+    Some(Definition {
+        path: path_of(uri.as_str()?)?,
+        line: u32::try_from(start["line"].as_u64()? + 1).ok()?,
+        column: u32::try_from(start["character"].as_u64().unwrap_or(0) + 1).ok()?,
     })
 }
 
@@ -225,6 +294,65 @@ mod tests {
         assert_eq!(problems[0].code.as_deref(), Some("CS8602"));
         assert_eq!(problems[1].code.as_deref(), Some("308"));
         assert_eq!(problems[2].severity, Severity::Error);
+    }
+
+    #[test]
+    fn a_position_is_sent_from_zero_and_a_hover_is_read_in_each_shape_a_server_answers_in() {
+        let asked = hover(7, "/w/a.rs", 3, 5);
+        assert_eq!(asked["method"], "textDocument/hover");
+        assert_eq!(
+            asked["params"]["position"],
+            json!({"line": 2, "character": 4})
+        );
+        let markup =
+            json!({"contents": {"kind": "markdown", "value": "```rust\nfn a()\n```\n\ndocs"}});
+        assert_eq!(
+            hover_text(&markup).as_deref(),
+            Some("```rust\nfn a()\n```\n\ndocs")
+        );
+        let plain = json!({"contents": "just words"});
+        assert_eq!(hover_text(&plain).as_deref(), Some("just words"));
+        let several =
+            json!({"contents": [{"language": "ts", "value": "let a: number"}, "docs", ""]});
+        assert_eq!(
+            hover_text(&several).as_deref(),
+            Some("```ts\nlet a: number\n```\n\ndocs")
+        );
+        assert_eq!(
+            hover_text(&json!({"contents": {"kind": "plaintext", "value": " "}})),
+            None
+        );
+        assert_eq!(hover_text(&Value::Null), None);
+    }
+
+    #[test]
+    fn a_hover_is_cut_to_a_bounded_length() {
+        let long = "x".repeat(MOST_HOVER_CHARS + 500);
+        let text = hover_text(&json!({"contents": long})).unwrap();
+        assert_eq!(text.chars().count(), MOST_HOVER_CHARS);
+    }
+
+    #[test]
+    fn a_definition_is_the_first_place_in_any_shape_with_lines_and_columns_from_one() {
+        let range =
+            json!({"start": {"line": 9, "character": 3}, "end": {"line": 9, "character": 6}});
+        let one = json!({"uri": "file:///w/My%20Dir/b.ts", "range": range});
+        let place = definition_place(&one).unwrap();
+        assert_eq!(
+            (place.path.as_str(), place.line, place.column),
+            ("/w/My Dir/b.ts", 10, 4)
+        );
+        let many = json!([one, {"uri": "file:///w/c.ts", "range": range}]);
+        assert_eq!(definition_place(&many).unwrap().path, "/w/My Dir/b.ts");
+        let link = json!([{
+            "targetUri": "file:///w/d.ts",
+            "targetRange": {"start": {"line": 0, "character": 0}},
+            "targetSelectionRange": range
+        }]);
+        let place = definition_place(&link).unwrap();
+        assert_eq!((place.path.as_str(), place.line), ("/w/d.ts", 10));
+        assert!(definition_place(&json!([])).is_none());
+        assert!(definition_place(&Value::Null).is_none());
     }
 
     #[test]

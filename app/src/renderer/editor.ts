@@ -21,6 +21,8 @@ import { type Glyph, glyphsByLine } from "./diagnostics.ts"
 import { type Aim, aimed, type Excerpt, excerptExtensions, excerpted } from "./excerpt.ts"
 import { type Findable, type Match, matchesIn } from "./find.ts"
 import { mozaicHighlighter } from "./highlighting.ts"
+import { hoverCards } from "./hoverCard.ts"
+import { type LanguageHelp, type Spot, spotAt } from "./languageHelp.ts"
 import { describePath, grammarFor } from "./languages.ts"
 import type { Cursor } from "./panelMemory.ts"
 import { fileLines, type Picked } from "./selections.ts"
@@ -303,6 +305,7 @@ export type Editor = {
   readonly scroller: HTMLElement
   readonly picked: (panel: string, path: string) => Picked | null
   readonly goTo: (line: number) => void
+  readonly spotAt: (x: number, y: number) => Spot | null
   readonly aim: (aim: Aim | null) => void
   readonly text: () => string
   readonly replace: (text: string) => void
@@ -316,7 +319,33 @@ type Handlers = {
   readonly save: () => void
   readonly thread: ThreadClicked
   readonly blocks: ThreadBlockHome
+  readonly help: () => LanguageHelp | null
+  readonly define: (spot: Spot) => void
 }
+
+const definitionKeys = (handlers: Handlers) => [
+  EditorView.domEventHandlers({
+    mousedown: (event, view) => {
+      if (!event.metaKey || event.button !== 0 || handlers.help() === null) return false
+      const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
+      if (at === null) return false
+      event.preventDefault()
+      handlers.define(spotAt(view.state.doc, at))
+      return true
+    },
+  }),
+  keymap.of([
+    {
+      key: "F12",
+      preventDefault: true,
+      run: (view) => {
+        if (handlers.help() === null) return false
+        handlers.define(spotAt(view.state.doc, view.state.selection.main.head))
+        return true
+      },
+    },
+  ]),
+]
 
 const selectionAt = (cursor: Cursor | undefined, length: number) =>
   cursor && EditorSelection.single(Math.min(cursor.anchor, length), Math.min(cursor.head, length))
@@ -357,6 +386,8 @@ export const editor = (
         threadTints.field,
         threadBlocks.field,
         threadMarkers.field,
+        definitionKeys(handlers),
+        hoverCards(handlers.help, () => byDepth),
         gutter({
           class: "cm-thread-gutter",
           markers: (view) => view.state.field(threadMarkers.field),
@@ -461,6 +492,10 @@ export const editor = (
       }),
     focus: () => view.focus(),
     scroller: view.scrollDOM,
+    spotAt: (x, y) => {
+      const at = view.posAtCoords({ x, y })
+      return at === null ? null : spotAt(view.state.doc, at)
+    },
     goTo: (line) => {
       const at = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines)).from
       view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })

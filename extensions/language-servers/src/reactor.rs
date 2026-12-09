@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use mozaic_file::{FileOpened, FilePreviewed, Path as FilePath};
 use mozaic_reactor::{Command, Process, Restarted, Watch};
@@ -12,9 +13,10 @@ use serde_json::Value;
 use crate::frames::{Framer, frame};
 use crate::lsp;
 use crate::mozaic_language_servers::{
-    Document, DocumentClosed, DocumentOpened, Problem, ProblemsPublished, Reactor, Reported,
-    Restart, RestartReply, Server, ServerMissing, ServerStarted, ServerStopped, ServersLost,
-    Settings, Start, StartReply, Stop, StopReply, StoppedWhy,
+    Document, DocumentClosed, DocumentOpened, GoToDefinition, GoToDefinitionReply, Hover,
+    HoverReply, Problem, ProblemsPublished, Reactor, Reported, Restart, RestartReply, Server,
+    ServerMissing, ServerStarted, ServerStopped, ServersLost, Settings, Start, StartReply, Stop,
+    StopReply, StoppedWhy,
 };
 use crate::servers::{self, Entry};
 
@@ -26,6 +28,19 @@ const INITIALIZE: i64 = 1;
 const IDLE_CHECK_MS: u32 = 30_000;
 const ADOPT_AFTER_MS: u32 = 3_000;
 const KILL_AFTER_MS: u32 = 1_500;
+const ANSWER_WITHIN: Duration = Duration::from_secs(10);
+const MOST_ASKED: usize = 64;
+
+#[derive(Clone, Copy)]
+enum Question {
+    Hover,
+    Definition,
+}
+
+struct Asked {
+    request: String,
+    question: Question,
+}
 
 struct Wanted {
     entry: Entry,
@@ -53,6 +68,7 @@ struct Hub {
     documents: HashMap<String, Open>,
     panels: HashMap<String, String>,
     published: HashMap<String, Vec<Problem>>,
+    asked: HashMap<(String, i64), Asked>,
     said_missing: HashSet<String>,
     held_off: HashSet<String>,
 }
@@ -134,11 +150,102 @@ impl Reactor for Keeper {
         Ok(Answer::Now(StopReply::from(Ok(()))))
     }
 
+    fn hover(&mut self, event: Event<Hover>) -> Result<Answer<HoverReply>, String> {
+        let Event { id, payload, .. } = event;
+        let Hover { path, line, column } = payload;
+        let put = put_question(&self.hub, &path, id, Question::Hover, |id| {
+            lsp::hover(id, &path, line, column)
+        });
+        Ok(if put {
+            Answer::Later(ANSWER_WITHIN)
+        } else {
+            Answer::Now(HoverReply::from(Ok(None)))
+        })
+    }
+
+    fn go_to_definition(
+        &mut self,
+        event: Event<GoToDefinition>,
+    ) -> Result<Answer<GoToDefinitionReply>, String> {
+        let Event { id, payload, .. } = event;
+        let GoToDefinition { path, line, column } = payload;
+        let put = put_question(&self.hub, &path, id, Question::Definition, |id| {
+            lsp::definition(id, &path, line, column)
+        });
+        Ok(if put {
+            Answer::Later(ANSWER_WITHIN)
+        } else {
+            Answer::Now(GoToDefinitionReply::from(Ok(None)))
+        })
+    }
+
     fn start(&mut self, event: Event<Start>) -> Result<Answer<StartReply>, String> {
         let key = event.payload.server;
         self.hub.borrow_mut().held_off.remove(&key);
         mozaic_reactor::spawn(ensure_started(Rc::clone(&self.hub), key));
         Ok(Answer::Now(StartReply::from(Ok(()))))
+    }
+}
+
+fn put_question(
+    hub: &Shared,
+    path: &str,
+    request: String,
+    question: Question,
+    message: impl FnOnce(i64) -> Value,
+) -> bool {
+    let mut held = hub.borrow_mut();
+    if held.asked.len() >= MOST_ASKED {
+        return false;
+    }
+    let Some(key) = held
+        .documents
+        .get(path)
+        .filter(|open| open.sent)
+        .map(|open| open.server.clone())
+    else {
+        return false;
+    };
+    let Some(live) = held.live.get_mut(&key) else {
+        return false;
+    };
+    let id = live.next_id;
+    live.next_id += 1;
+    send(live.process, &message(id));
+    held.used.insert(key.clone(), now());
+    held.asked.insert((key, id), Asked { request, question });
+    true
+}
+
+fn answer_question(asked: &Asked, result: &Value) {
+    let sent = match asked.question {
+        Question::Hover => mozaic_reactor::reply::<Hover>(
+            &asked.request,
+            &HoverReply::from(Ok(lsp::hover_text(result))),
+        ),
+        Question::Definition => mozaic_reactor::reply::<GoToDefinition>(
+            &asked.request,
+            &GoToDefinitionReply::from(Ok(lsp::definition_place(result))),
+        ),
+    };
+    if let Err(reason) = sent {
+        eprintln!("couldn't answer {}: {reason}", asked.request);
+    }
+}
+
+fn give_up_questions(hub: &Shared, key: &str) {
+    let given_up: Vec<Asked> = {
+        let mut held = hub.borrow_mut();
+        let ids: Vec<(String, i64)> = held
+            .asked
+            .keys()
+            .filter(|(server, _)| server == key)
+            .cloned()
+            .collect();
+        ids.iter().filter_map(|id| held.asked.remove(id)).collect()
+    };
+    for asked in &given_up {
+        answer_question(asked, &Value::Null);
     }
 }
 
@@ -385,7 +492,15 @@ fn heard(hub: &Shared, key: &str, process: Process, message: &Value) {
         (Some("textDocument/publishDiagnostics"), None) => published(hub, &message["params"]),
         (Some(_), None) => {}
         (None, Some(id)) if id.as_i64() == Some(INITIALIZE) => ready(hub, key, process),
-        (None, _) => {}
+        (None, Some(id)) => {
+            let asked = id
+                .as_i64()
+                .and_then(|id| hub.borrow_mut().asked.remove(&(key.to_owned(), id)));
+            if let Some(asked) = asked {
+                answer_question(&asked, &message["result"]);
+            }
+        }
+        (None, None) => {}
     }
 }
 
@@ -446,6 +561,7 @@ fn ended(hub: &Shared, key: &str, process: Process) {
         held.used.remove(key);
         forget_documents_sent(&mut held, key);
     }
+    give_up_questions(hub, key);
     say(&ServerStopped {
         key: key.to_owned(),
         why: StoppedWhy::Exited,
@@ -482,6 +598,7 @@ fn stop_server(hub: &Shared, key: &str, why: StoppedWhy) {
         send(live.process, &lsp::notification("exit", Value::Null));
         live.process
     };
+    give_up_questions(hub, key);
     say(&ServerStopped {
         key: key.to_owned(),
         why,

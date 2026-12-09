@@ -265,6 +265,20 @@ export const markerChipsAtom = Atom.make((get): readonly Placed[] =>
   ),
 )
 
+export type MarkerHelp = { readonly pkg: string; readonly request: string }
+
+export const markerHoversAtom = Atom.make((get): readonly MarkerHelp[] =>
+  decodedTables(get(markerTablesAtom), decodeMarker).flatMap(({ pkg, value }) =>
+    value.hover === null ? [] : [{ pkg, request: value.hover }],
+  ),
+)
+
+export const markerDefinitionsAtom = Atom.make((get): readonly MarkerHelp[] =>
+  decodedTables(get(markerTablesAtom), decodeMarker).flatMap(({ pkg, value }) =>
+    value.definition === null ? [] : [{ pkg, request: value.definition }],
+  ),
+)
+
 const marksOfAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Mark))))
 
 export const marksAtom = Atom.family((path: string) =>
