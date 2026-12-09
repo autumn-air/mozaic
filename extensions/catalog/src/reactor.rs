@@ -1,13 +1,13 @@
 use crate::mozaic_catalog::{
-    About, CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply, ExtensionsLoaded,
-    Guide, GuideReply, Image, ImageReply, Installed, NoteCheckout, NoteCheckoutReply,
-    NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress,
-    NoteProgressReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView, PickViewReply,
-    PreviewNoted, PrintGuide, PrintGuideReply, ProgressDropped, ProgressNoted, Reactor, ReadWit,
-    ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowReply, Shown, Source,
-    Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
+    About, CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply, Extension,
+    ExtensionsLoaded, Guide, GuideReply, Image, ImageReply, Installed, NoteCheckout,
+    NoteCheckoutReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply,
+    NoteProgress, NoteProgressReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView,
+    PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, ProgressDropped, ProgressNoted,
+    Reactor, ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowReply,
+    Shown, Source, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
-use crate::{about, adds, guide};
+use crate::{about, adds, guide, parts};
 use crate::{fetching, store};
 use mozaic_reactor::Restarted;
 use mozaic_ui::Printed;
@@ -96,9 +96,21 @@ fn source_word(source: Source) -> Option<&'static str> {
     }
 }
 
-fn guide_index() -> Result<String, String> {
+fn installed_by_name() -> Result<Vec<Extension>, String> {
     let mut installed = mozaic_reactor::query(PACKAGE, &Installed {})?;
     installed.sort_by(|a, b| short_name(&a.pkg).cmp(short_name(&b.pkg)));
+    Ok(installed)
+}
+
+fn docs_folder(sdk: Option<&str>) -> String {
+    sdk.map_or_else(
+        || "docs/extensions in the Mozaic checkout".to_owned(),
+        |sdk| format!("{sdk}/docs/extensions"),
+    )
+}
+
+fn guide_index() -> Result<String, String> {
+    let installed = installed_by_name()?;
     let lines: Vec<guide::Line> = installed
         .iter()
         .map(|extension| guide::Line {
@@ -124,10 +136,7 @@ fn guide_index() -> Result<String, String> {
         .into_iter()
         .map(|template| template.name)
         .collect();
-    let docs = sdk.map_or_else(
-        || "docs/extensions in the Mozaic checkout".to_owned(),
-        |sdk| format!("{sdk}/docs/extensions"),
-    );
+    let docs = docs_folder(sdk.as_deref());
     Ok(guide::index(
         &lines,
         &guide::Where {
@@ -141,6 +150,25 @@ fn short_name(pkg: &str) -> &str {
     pkg.rsplit(':').next().unwrap_or(pkg)
 }
 
+fn guide_tables(asked: Option<&str>) -> Result<String, String> {
+    let installed = installed_by_name()?;
+    let manifests: Vec<String> = installed
+        .iter()
+        .map(|extension| manifest_text(&extension.folder).unwrap_or_default())
+        .collect();
+    let listed: Vec<parts::Installed> = installed
+        .iter()
+        .zip(&manifests)
+        .map(|(extension, manifest)| parts::Installed {
+            name: short_name(&extension.pkg),
+            pkg: &extension.pkg,
+            manifest,
+        })
+        .collect();
+    let sdk = std::env::var("MOZAIC_SDK").ok();
+    parts::tables(&parts::words(asked), &listed, &docs_folder(sdk.as_deref()))
+}
+
 fn guide_of(name: Option<&str>, part: Option<&str>) -> Result<String, String> {
     let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
         return match part {
@@ -148,6 +176,11 @@ fn guide_of(name: Option<&str>, part: Option<&str>) -> Result<String, String> {
             None => guide_index(),
         };
     };
+    match name {
+        parts::TABLES => return guide_tables(part),
+        parts::BLOCKS => return parts::blocks(&parts::words(part)),
+        _ => {}
+    }
     let found = mozaic_reactor::query(
         PACKAGE,
         &About {
@@ -177,11 +210,17 @@ fn guide_of(name: Option<&str>, part: Option<&str>) -> Result<String, String> {
 fn printed_guide(args: &[String]) -> Result<Printed, String> {
     let (name, part) = match args {
         [] => (None, None),
+        [name, names @ ..] if parts::is_part(name) => (Some(name.as_str()), Some(names.join(" "))),
         [name] => (Some(name.as_str()), None),
-        [name, part] => (Some(name.as_str()), Some(part.as_str())),
-        _ => return Err("mozaic guide takes an extension's name and, after it, a part".to_owned()),
+        [name, part] => (Some(name.as_str()), Some(part.clone())),
+        _ => {
+            return Err(
+                "mozaic guide takes an extension's name and, after it, a part, or tables or blocks and the names of some"
+                    .to_owned(),
+            );
+        }
     };
-    let text = guide_of(name, part)?;
+    let text = guide_of(name, part.as_deref())?;
     Ok(Printed { text, code: 0 })
 }
 

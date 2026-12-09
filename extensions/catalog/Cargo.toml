@@ -19,10 +19,12 @@ mozaic-common.workspace = true
 mozaic-fold = { workspace = true, optional = true }
 mozaic-reactor = { workspace = true, optional = true }
 mozaic-ui.workspace = true
+mozaic-ui-shapes.workspace = true
 mozaic-wit-json.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+toml_edit.workspace = true
 
 [build-dependencies]
 anyhow.workspace = true

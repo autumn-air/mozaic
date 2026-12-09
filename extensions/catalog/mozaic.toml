@@ -53,6 +53,13 @@ request = "wit-docs"
 kind = "wit"
 
 [[feature]]
+id = "mozaic-guide-parts"
+date = "2026-12-09"
+title = "mozaic guide tables and mozaic guide blocks"
+how = "In a terminal, run mozaic guide tables to see every table a mozaic.toml can hold and who uses each now, or mozaic guide blocks for the blocks an app can draw. Name some, as in mozaic guide tables item shell-command, to see only those."
+app = "extensions"
+
+[[feature]]
 id = "mozaic-guide"
 date = "2026-12-09"
 title = "mozaic guide, what your agent reads first"

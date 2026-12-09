@@ -405,11 +405,13 @@ dependencies = [
  "mozaic-fold",
  "mozaic-reactor",
  "mozaic-ui",
+ "mozaic-ui-shapes",
  "mozaic-wit-json",
  "mozaic-witgen",
  "serde",
  "serde_json",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -2236,6 +2238,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mozaic-ui-shapes"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mozaic-witgen",
+ "serde",
+ "serde_json",
+ "wit-parser 0.263.0",
+]
+
+[[package]]
 name = "mozaic-vt"
 version = "0.1.0"
 dependencies = [
@@ -3221,13 +3234,13 @@ dependencies = [
  "mozaic-terminal",
  "mozaic-test",
  "mozaic-ui",
+ "mozaic-ui-shapes",
  "mozaic-wit-json",
  "mozaic-witgen",
  "mozaic-workspace",
  "serde",
  "serde_json",
  "tempfile",
- "wit-parser 0.263.0",
 ]
 
 [[package]]

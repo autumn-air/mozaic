@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use crate::shape::{Case, Def, Field, Named, Shapes, Ty};
+use mozaic_ui_shapes::{Shapes, every_block};
+
 use crate::{LARGEST, MOST_BLOCKS};
 
 const INTRO: &str = r#"# Sketch files
@@ -118,229 +118,11 @@ An `image` shows a picture from a file: `{ "image": { "path": "shots/bar.png", "
 - The picture is drawn as wide as the panel, and never larger than it is, unless `width` gives a width in pixels. Click it to open it full size. An SVG is drawn as a picture, so it runs no script.
 - A missing, oversized, or misplaced file is named in the banner at its `path`, and the picture isn't drawn. A sketch shows its first 24 pictures, 20 MB in all, and draws again when its own file is saved, not when a picture's changes.
 "#;
-const PARTS: &str = "\n## Parts of blocks\n\nWhat the blocks' fields hold, by name.\n";
-
-fn article(name: &str) -> &'static str {
-    if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
-        "an"
-    } else {
-        "a"
-    }
-}
-
-fn described(ty: &Ty, shapes: &Shapes) -> String {
-    match ty {
-        Ty::Named(name) if !is_enum(name, shapes) => format!("{} `{name}`", article(name)),
-        Ty::Bool | Ty::String | Ty::Named(_) => listed(ty, shapes),
-        Ty::U8 | Ty::U16 | Ty::U32 | Ty::U64 | Ty::S8 | Ty::S16 | Ty::S32 | Ty::S64 => {
-            "a whole number".to_owned()
-        }
-        Ty::F32 | Ty::F64 => "a number".to_owned(),
-        Ty::Char => "one letter".to_owned(),
-        Ty::Option(inner) => described(inner, shapes),
-        Ty::List(item) => format!("a list of {}", listed(item, shapes)),
-        Ty::Tuple(items) => format!(
-            "a list of {}",
-            items
-                .iter()
-                .map(|item| described(item, shapes))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
-}
-
-fn is_enum(name: &str, shapes: &Shapes) -> bool {
-    matches!(
-        shapes.named(name).map(|named| &named.def),
-        Some(Def::Enum(_))
-    )
-}
-
-fn listed(ty: &Ty, shapes: &Shapes) -> String {
-    match ty {
-        Ty::Bool => "true or false".to_owned(),
-        Ty::U8 | Ty::U16 | Ty::U32 | Ty::U64 | Ty::S8 | Ty::S16 | Ty::S32 | Ty::S64 => {
-            "whole numbers".to_owned()
-        }
-        Ty::F32 | Ty::F64 => "numbers".to_owned(),
-        Ty::Char => "letters".to_owned(),
-        Ty::String => "text".to_owned(),
-        Ty::Option(inner) => listed(inner, shapes),
-        Ty::List(item) => format!("lists of {}", listed(item, shapes)),
-        Ty::Tuple(items) => format!(
-            "lists of {}",
-            items
-                .iter()
-                .map(|item| listed(item, shapes))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-        Ty::Named(name) => match shapes.named(name).map(|named| &named.def) {
-            Some(Def::Enum(cases)) => format!(
-                "one of {}",
-                cases
-                    .iter()
-                    .map(|case| format!("`{}`", case.name))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-            _ => format!("`{name}`"),
-        },
-    }
-}
-
 fn grouped(number: usize) -> String {
     if number < 1000 {
         number.to_string()
     } else {
         format!("{},{:03}", grouped(number / 1000), number % 1000)
-    }
-}
-
-fn said(doc: Option<&str>) -> String {
-    doc.map(|doc| doc.split_whitespace().collect::<Vec<_>>().join(" "))
-        .unwrap_or_default()
-}
-
-fn field_line(text: &mut String, field: &Field, shapes: &Shapes) {
-    let optional = if matches!(field.ty, Ty::Option(_)) {
-        ", optional"
-    } else {
-        ""
-    };
-    let doc = said(field.doc.as_deref());
-    let _ = write!(
-        text,
-        "- `{}` ({}{optional})",
-        field.name,
-        described(&field.ty, shapes)
-    );
-    if !doc.is_empty() {
-        let _ = write!(text, ": {doc}");
-    }
-    text.push('\n');
-}
-
-fn paragraph(text: &mut String, doc: Option<&str>) {
-    let doc = said(doc);
-    if !doc.is_empty() {
-        let _ = writeln!(text, "{doc}\n");
-    }
-}
-
-fn record_of<'t, 's>(ty: &'t Ty, shapes: &'s Shapes) -> Option<(&'t str, &'s Named, &'s [Field])> {
-    let Ty::Named(name) = ty else {
-        return None;
-    };
-    let named = shapes.named(name)?;
-    match &named.def {
-        Def::Record(fields) => Some((name, named, fields)),
-        _ => None,
-    }
-}
-
-fn block(text: &mut String, case: &Case, shapes: &Shapes, printed: &mut BTreeMap<String, String>) {
-    let _ = writeln!(text, "\n### `{}`\n", case.name);
-    paragraph(text, case.doc.as_deref());
-    let Some(ty) = &case.ty else {
-        let _ = writeln!(text, "Holds nothing: `\"{}\"`.", case.name);
-        return;
-    };
-    let Some((name, named, fields)) = record_of(ty, shapes) else {
-        let _ = writeln!(
-            text,
-            "`{{ \"{}\": … }}`, holding {}.",
-            case.name,
-            described(ty, shapes)
-        );
-        return;
-    };
-    if let Some(first) = printed.get(name) {
-        let _ = writeln!(
-            text,
-            "`{{ \"{}\": {{ … }} }}`, with the fields of `{first}` above.",
-            case.name
-        );
-        return;
-    }
-    printed.insert(name.to_owned(), case.name.clone());
-    paragraph(text, named.doc.as_deref());
-    let _ = writeln!(text, "`{{ \"{}\": {{ … }} }}`, with:\n", case.name);
-    for field in fields {
-        field_line(text, field, shapes);
-    }
-}
-
-fn named_in(ty: &Ty, names: &mut BTreeSet<String>) {
-    match ty {
-        Ty::Named(name) => {
-            names.insert(name.clone());
-        }
-        Ty::Option(inner) | Ty::List(inner) => named_in(inner, names),
-        Ty::Tuple(items) => items.iter().for_each(|item| named_in(item, names)),
-        _ => {}
-    }
-}
-
-fn parts(shapes: &Shapes) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
-    for (name, named) in &shapes.types {
-        if *name == shapes.root {
-            continue;
-        }
-        match &named.def {
-            Def::Record(fields) => fields
-                .iter()
-                .for_each(|field| named_in(&field.ty, &mut names)),
-            Def::Variant(cases) => cases
-                .iter()
-                .filter_map(|case| case.ty.as_ref())
-                .for_each(|ty| named_in(ty, &mut names)),
-            Def::Enum(_) => {}
-        }
-    }
-    names.retain(|name| {
-        !matches!(
-            shapes.named(name).map(|named| &named.def),
-            Some(Def::Enum(_)) | None
-        )
-    });
-    names
-}
-
-fn part(text: &mut String, name: &str, shapes: &Shapes) {
-    let Some(named) = shapes.named(name) else {
-        return;
-    };
-    let _ = writeln!(text, "\n### `{name}`\n");
-    paragraph(text, named.doc.as_deref());
-    match &named.def {
-        Def::Record(fields) => {
-            for field in fields {
-                field_line(text, field, shapes);
-            }
-        }
-        Def::Variant(cases) => {
-            text.push_str("One of:\n\n");
-            for case in cases {
-                let holds = match &case.ty {
-                    Some(ty) => format!(
-                        "`{{ \"{}\": … }}`, holding {}",
-                        case.name,
-                        described(ty, shapes)
-                    ),
-                    None => format!("`\"{}\"`", case.name),
-                };
-                let doc = said(case.doc.as_deref());
-                if doc.is_empty() {
-                    let _ = writeln!(text, "- {holds}");
-                } else {
-                    let _ = writeln!(text, "- {holds}: {doc}");
-                }
-            }
-        }
-        Def::Enum(_) => {}
     }
 }
 
@@ -355,35 +137,15 @@ pub fn format(shapes: &Shapes) -> String {
     text.push_str(BLOCKS);
     text.push_str(REMEMBERING);
     text.push_str(PICTURES);
-    let mut printed = BTreeMap::new();
-    for case in shapes.blocks() {
-        block(&mut text, case, shapes, &mut printed);
-    }
-    text.push_str(PARTS);
-    let headed = |name: &String| printed.get(name).is_some_and(|case| case == name);
-    for name in parts(shapes).iter().filter(|name| !headed(name)) {
-        part(&mut text, name, shapes);
-    }
+    text.push_str(&every_block(shapes));
     text
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::shape::shapes;
+    use mozaic_ui_shapes::shapes;
 
-    #[test]
-    fn every_block_is_in_the_format() {
-        let shapes = shapes();
-        let text = format(shapes);
-        for case in shapes.blocks() {
-            assert!(
-                text.contains(&format!("\n### `{}`\n", case.name)),
-                "{} isn't in the format",
-                case.name
-            );
-        }
-    }
+    use super::*;
 
     #[test]
     fn the_format_says_every_choice_gets_a_note_and_the_picks_arrive_as_a_prompt() {
@@ -405,20 +167,12 @@ mod tests {
     }
 
     #[test]
-    fn a_block_lists_its_fields_and_a_part_its_own() {
+    fn the_format_is_sketchs_own_sections_then_every_block() {
         let text = format(shapes());
-        assert!(text.contains("### `code`\n\nCode shown as it is"));
-        assert!(text.contains("- `language` (text, optional): Its language"));
-        assert!(text.contains("\n### `list-entry`\n"));
-        assert!(text.contains("- `grouping` (one of `as-given`, `by-workspace`, `by-group`)"));
-        assert!(text.contains("- `{ \"request\": … }`, holding a `sent`"));
-        assert!(text.contains("- `buttons` (a list of `action`)"));
-        assert!(text.contains("- `primary` (an `action`, optional)"));
-        assert!(text.contains("`{ \"back\": { … } }`, with the fields of `action` above."));
         assert!(text.contains("its first 2,000 blocks"));
         assert!(text.contains("## Picks that are remembered\n"));
         assert!(text.contains("## Pictures\n"));
         assert!(text.contains("## Buttons that run in a terminal\n"));
-        assert!(!text.contains("\n### `action`\n\n- `label`"));
+        assert!(text.ends_with(&every_block(shapes())));
     }
 }

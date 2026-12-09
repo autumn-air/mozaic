@@ -27,7 +27,7 @@ const SKIPPED_TABLES: [&str; 12] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Kind {
+pub enum Kind {
     Use,
     Import,
     Type,
@@ -40,18 +40,18 @@ enum Kind {
 }
 
 #[derive(Debug, Clone)]
-struct Member {
-    text: String,
-    doc: Option<String>,
+pub struct Member {
+    pub text: String,
+    pub doc: Option<String>,
 }
 
 #[derive(Debug, Clone)]
-struct Item {
-    kind: Kind,
-    name: String,
-    doc: Option<String>,
-    members: Vec<Member>,
-    text: String,
+pub struct Item {
+    pub kind: Kind,
+    pub name: String,
+    pub doc: Option<String>,
+    pub members: Vec<Member>,
+    pub text: String,
     ret: String,
 }
 
@@ -69,14 +69,15 @@ impl Item {
 }
 
 #[derive(Debug, Default)]
-struct Wit {
+pub struct Wit {
     doc: Option<String>,
     package: String,
-    interfaces: Vec<(String, Vec<Item>)>,
+    pub interfaces: Vec<(String, Vec<Item>)>,
+    pub interface_docs: Vec<String>,
 }
 
 impl Wit {
-    fn items(&self, interface: &str) -> &[Item] {
+    pub fn items(&self, interface: &str) -> &[Item] {
         self.interfaces
             .iter()
             .find(|(name, _)| name == interface)
@@ -272,7 +273,7 @@ fn parsed(chunk: &[&str], doc: Option<String>) -> Item {
     item
 }
 
-fn read(text: &str) -> Wit {
+pub fn read(text: &str) -> Wit {
     let lines: Vec<&str> = text.lines().collect();
     let mut wit = Wit::default();
     let mut docs: Vec<String> = Vec::new();
@@ -305,6 +306,7 @@ fn read(text: &str) -> Wit {
         {
             if is_interface {
                 wit.interfaces.push((name, Vec::new()));
+                wit.interface_docs.append(&mut docs);
             }
             inside = Some((is_interface, wit.interfaces.len().saturating_sub(1)));
             docs.clear();
@@ -359,7 +361,11 @@ fn described(doc: Option<&String>) -> String {
     doc.map_or_else(String::new, |doc| format!(" {doc}"))
 }
 
-fn shape_lines(item: &Item) -> Vec<String> {
+pub fn member_line(member: &Member) -> String {
+    format!("- `{}`{}", member.text, described(member.doc.as_ref()))
+}
+
+pub fn shape_lines(item: &Item) -> Vec<String> {
     let doc = described(item.doc.as_ref());
     let cases = || {
         item.members
@@ -376,11 +382,7 @@ fn shape_lines(item: &Item) -> Vec<String> {
     }
     let mut lines = vec![format!("- `{}`{doc}", item.name)];
     for member in &item.members {
-        lines.push(format!(
-            "  - `{}`{}",
-            member.text,
-            described(member.doc.as_ref())
-        ));
+        lines.push(format!("  {}", member_line(member)));
     }
     lines
 }
@@ -400,7 +402,24 @@ fn function_line(item: &Item) -> String {
 }
 
 fn json_of(value: &toml::Value) -> String {
-    serde_json::to_string(value).unwrap_or_default()
+    let listed = |items: Vec<String>| items.join(", ");
+    match value {
+        toml::Value::Array(items) => format!("[{}]", listed(items.iter().map(json_of).collect())),
+        toml::Value::Table(table) => format!(
+            "{{{}}}",
+            listed(
+                table
+                    .iter()
+                    .map(|(key, value)| format!(
+                        "{}: {}",
+                        serde_json::to_string(key).unwrap_or_default(),
+                        json_of(value)
+                    ))
+                    .collect()
+            )
+        ),
+        other => serde_json::to_string(other).unwrap_or_default(),
+    }
 }
 
 fn setting_lines(wit: &Wit, defaults: &toml::Table) -> Vec<String> {
@@ -504,11 +523,11 @@ fn table_line(kind: &str, table: &toml::Table) -> String {
     format!("- `[[{kind}]]` {}", parts.join(", "))
 }
 
-fn text_of<'a>(table: &'a toml::Table, key: &str) -> Option<&'a str> {
+pub fn text_of<'a>(table: &'a toml::Table, key: &str) -> Option<&'a str> {
     table.get(key).and_then(toml::Value::as_str)
 }
 
-fn tables_of<'a>(manifest: &'a toml::Table, kind: &str) -> Vec<&'a toml::Table> {
+pub fn tables_of<'a>(manifest: &'a toml::Table, kind: &str) -> Vec<&'a toml::Table> {
     manifest
         .get(kind)
         .and_then(toml::Value::as_array)
@@ -518,7 +537,14 @@ fn tables_of<'a>(manifest: &'a toml::Table, kind: &str) -> Vec<&'a toml::Table> 
         .collect()
 }
 
-fn adds_lines(manifest: &toml::Table) -> Vec<String> {
+fn kinds_in_order(manifest: &str) -> Vec<String> {
+    manifest
+        .parse::<toml_edit::DocumentMut>()
+        .map(|document| document.iter().map(|(kind, _)| kind.to_owned()).collect())
+        .unwrap_or_default()
+}
+
+fn adds_lines(manifest: &toml::Table, order: &[String]) -> Vec<String> {
     let mut lines = Vec::new();
     let tools = tables_of(manifest, "tool");
     if !tools.is_empty() {
@@ -536,8 +562,8 @@ fn adds_lines(manifest: &toml::Table) -> Vec<String> {
             .collect();
         lines.push(format!("- `[[tool]]` {}", listed.join(", ")));
     }
-    for (kind, value) in manifest {
-        if SKIPPED_TABLES.contains(&kind.as_str()) || !value.is_array() {
+    for kind in order {
+        if SKIPPED_TABLES.contains(&kind.as_str()) {
             continue;
         }
         for table in tables_of(manifest, kind) {
@@ -595,7 +621,7 @@ struct Part {
     text: String,
 }
 
-fn parts_of(wit: &Wit, manifest: &toml::Table) -> Vec<Part> {
+fn parts_of(wit: &Wit, manifest: &toml::Table, order: &[String]) -> Vec<Part> {
     let mut parts = Vec::new();
     let mut facts = Vec::new();
     let recorded: Vec<&Item> = wit.of_kind("facts", &Kind::Record);
@@ -674,7 +700,7 @@ fn parts_of(wit: &Wit, manifest: &toml::Table) -> Vec<Part> {
         text.push_str("```\n");
         more.push(text);
     }
-    let adds = adds_lines(manifest);
+    let adds = adds_lines(manifest, order);
     if !adds.is_empty() {
         more.push(section("What its mozaic.toml adds", adds));
     }
@@ -714,7 +740,7 @@ fn header(reading: &Reading, wit: &Wit) -> String {
     text
 }
 
-fn fitted(text: String) -> String {
+pub fn fitted(text: String) -> String {
     if text.chars().count() <= LIMIT {
         return text;
     }
@@ -733,7 +759,7 @@ pub fn extension(reading: &Reading, part: Option<&str>) -> Result<String, String
         .manifest
         .parse()
         .map_err(|error| format!("couldn't read {}'s mozaic.toml: {error}", reading.name))?;
-    let parts = parts_of(&wit, &manifest);
+    let parts = parts_of(&wit, &manifest, &kinds_in_order(reading.manifest));
     let top = header(reading, &wit);
     if let Some(wanted) = part {
         let Some(found) = parts.iter().find(|each| each.key == wanted) else {
@@ -837,7 +863,7 @@ pub fn index(lines: &[Line], at: &Where) -> String {
     let mut text = format!(
         "# Building Mozaic extensions
 
-This is `mozaic guide`, made just now from the {count} extensions this Mozaic has loaded. `mozaic guide <name>` prints one of them in full: its facts, requests, queries, types, settings, and what its mozaic.toml adds.
+This is `mozaic guide`, made just now from the {count} extensions this Mozaic has loaded. `mozaic guide <name>` prints one of them in full: its facts, requests, queries, types, settings, and what its mozaic.toml adds. `mozaic guide tables` lists what a mozaic.toml can add, and `mozaic guide blocks` what an app can draw.
 
 ## Rule one: build on what's there
 
@@ -910,6 +936,8 @@ interface settings {
     look: mood,
     /// Limits.
     nest: nested,
+    /// Commands it leaves alone.
+    quiet: list<string>,
   }
   record nested {
     /// How many.
@@ -926,6 +954,7 @@ interface reacts {
     const MANIFEST: &str = r#"
 [settings]
 look = "calm"
+quiet = ["vim", "less"]
 
 [settings.nest]
 count = 3
@@ -946,6 +975,10 @@ order = 30
 id = "root"
 scope = "file"
 description = "The root."
+
+[[command]]
+id = "switch"
+label = "Switch branch"
 "#;
 
     fn reading<'a>(wit: &'a str, manifest: &'a str) -> Reading<'a> {
@@ -996,6 +1029,28 @@ description = "The root."
     fn it_gives_the_lines_to_hear_it_and_ask_it_from_your_own_wit() {
         let text = extension(&reading(WIT, MANIFEST), None).unwrap();
         assert!(text.contains("```wit\ninterface reacts { use mozaic:git/facts@0.1.0.{repo-seen, branch-changed}; }\nworld uses { import mozaic:git/requests@0.1.0; import mozaic:git/queries@0.1.0; }\n```"));
+    }
+
+    #[test]
+    fn a_list_setting_shows_its_default_with_a_space_after_each_comma() {
+        let text = extension(&reading(WIT, MANIFEST), None).unwrap();
+        assert!(
+            text.contains(
+                "- `quiet: list<string> = [\"vim\", \"less\"]` Commands it leaves alone."
+            )
+        );
+    }
+
+    #[test]
+    fn what_its_manifest_adds_is_in_the_files_order() {
+        let text = extension(&reading(WIT, MANIFEST), None).unwrap();
+        let at = |table: &str| {
+            text.find(table)
+                .unwrap_or_else(|| panic!("no {table} in\n{text}"))
+        };
+        assert!(at("- `[[tool]]`") < at("- `[[item]]`"));
+        assert!(at("- `[[item]]`") < at("- `[[place]] root`"));
+        assert!(at("- `[[place]] root`") < at("- `[[command]]`"));
     }
 
     #[test]
@@ -1082,6 +1137,9 @@ description = "The root."
         assert!(text.contains("Templates: sidebar-app, theme."));
         assert!(text.contains("/sdk/docs/extensions/README.md"));
         assert!(text.contains("## Installed now (2)"));
+        assert!(text.contains(
+            "`mozaic guide tables` lists what a mozaic.toml can add, and `mozaic guide blocks` what an app can draw."
+        ));
         assert!(text.contains(
             "- **git** (mozaic:git@0.1.0): Follows repos. 3 facts, 1 request, 2 queries.\n"
         ));

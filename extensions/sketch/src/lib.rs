@@ -25,7 +25,6 @@ mod pictures;
 mod reactor;
 #[cfg(feature = "reactor")]
 mod reader;
-mod shape;
 #[cfg(feature = "reactor")]
 mod steps;
 

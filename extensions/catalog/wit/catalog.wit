@@ -268,9 +268,9 @@ interface requests {
   image: func(path: string) -> result<content-ref, string>;
   /// Reads WIT as documentation: each interface under a heading, and each item's doc comment above its definition. The Docs view of a `.wit` file.
   wit-docs: func(path: string, content: content-ref) -> result<list<block>, string>;
-  /// What to read before making or changing an extension, made now from the extensions Mozaic has loaded. With no `name`: how to build one and a line for each installed extension. With a name or package, such as `git` or `mozaic:git`: that extension's facts, requests, queries, types, what it hears, settings with their defaults, the lines to hear it and ask it from your own WIT, and what its `mozaic.toml` adds. One that is too long for one read answers what each of its parts holds until you name a `part`: facts, requests, queries, types, or more.
+  /// What to read before making or changing an extension, made now from the extensions Mozaic has loaded. With no `name`: how to build one and a line for each installed extension. With a name or package, such as `git` or `mozaic:git`: that extension's facts, requests, queries, types, what it hears, settings with their defaults, the lines to hear it and ask it from your own WIT, and what its `mozaic.toml` adds. One that is too long for one read answers what each of its parts holds until you name a `part`: facts, requests, queries, types, or more. With `tables` or `blocks`: the tables a `mozaic.toml` can hold, each with who uses it now, or the blocks an app can draw, both made from Mozaic's `wit/ui.wit`; name some in `part`, such as `item shell-command`, for only those.
   guide: func(name: option<string>, part: option<string>) -> result<string, string>;
-  /// `mozaic guide [name] [part]`: prints what `guide` answers.
+  /// `mozaic guide [name] [part]`, or `mozaic guide tables` or `mozaic guide blocks` followed by the names of some: prints what `guide` answers.
   print-guide: func(args: list<string>, cwd: string, colored: bool) -> result<printed, string>;
 }
 

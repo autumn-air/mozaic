@@ -28,15 +28,7 @@ pub enum Ty {
 #[derive(Debug, Deserialize)]
 pub struct Field {
     pub name: String,
-    #[cfg_attr(
-        not(feature = "reactor"),
-        expect(dead_code, reason = "only the reader writes keys")
-    )]
     pub key: String,
-    #[cfg_attr(
-        not(feature = "folds"),
-        expect(dead_code, reason = "only the format reads docs")
-    )]
     pub doc: Option<String>,
     pub ty: Ty,
 }
@@ -44,15 +36,7 @@ pub struct Field {
 #[derive(Debug, Deserialize)]
 pub struct Case {
     pub name: String,
-    #[cfg_attr(
-        not(feature = "reactor"),
-        expect(dead_code, reason = "only the reader writes keys")
-    )]
     pub key: String,
-    #[cfg_attr(
-        not(feature = "folds"),
-        expect(dead_code, reason = "only the format reads docs")
-    )]
     pub doc: Option<String>,
     #[serde(default)]
     pub ty: Option<Ty>,
@@ -68,10 +52,6 @@ pub enum Def {
 
 #[derive(Debug, Deserialize)]
 pub struct Named {
-    #[cfg_attr(
-        not(feature = "folds"),
-        expect(dead_code, reason = "only the format reads docs")
-    )]
     pub doc: Option<String>,
     pub def: Def,
 }
@@ -89,6 +69,18 @@ static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
 
 pub fn shapes() -> &'static Shapes {
     &SHAPES
+}
+
+impl Field {
+    pub fn named(&self, written: &str) -> bool {
+        self.name == written || self.key == written
+    }
+}
+
+impl Case {
+    pub fn named(&self, written: &str) -> bool {
+        self.name == written || self.key == written
+    }
 }
 
 impl Shapes {

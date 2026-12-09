@@ -1,8 +1,8 @@
+use mozaic_ui_shapes::{Case, Def, Field, Shapes, Ty};
 use serde_json::{Map, Value, json};
 
 use crate::expand::{BLOCKS, IMAGE, STATE, TERMINAL};
 use crate::mozaic_sketch::Problem;
-use crate::shape::{Case, Def, Field, Shapes, Ty};
 use crate::{LARGEST, MOST_BLOCKS};
 
 pub const MOST_PROBLEMS: usize = 50;
@@ -131,18 +131,6 @@ fn taken(object: &mut Map<String, Value>, field: &Field) -> Option<Value> {
         .remove(&field.name)
         .or_else(|| object.remove(&field.key))
         .filter(|value| !value.is_null())
-}
-
-impl Field {
-    fn named(&self, written: &str) -> bool {
-        self.name == written || self.key == written
-    }
-}
-
-impl Case {
-    fn named(&self, written: &str) -> bool {
-        self.name == written || self.key == written
-    }
 }
 
 fn keyed(place: &mut String, key: &str) {
@@ -912,10 +900,10 @@ pub fn read(shapes: &Shapes, bytes: &[u8]) -> Read {
 #[cfg(test)]
 mod tests {
     use mozaic_ui::Block;
+    use mozaic_ui_shapes::shapes;
     use serde_json::json;
 
     use super::*;
-    use crate::shape::shapes;
 
     fn read_json(value: &Value) -> Read {
         read(shapes(), value.to_string().as_bytes())

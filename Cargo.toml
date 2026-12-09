@@ -40,6 +40,7 @@ mozaic-test = { path = "crates/mozaic-test" }
 mozaic-threads = { path = "crates/mozaic-threads" }
 mozaic-testing = { path = "crates/mozaic-testing" }
 mozaic-ui = { path = "crates/mozaic-ui" }
+mozaic-ui-shapes = { path = "crates/mozaic-ui-shapes" }
 mozaic-vt = { path = "crates/mozaic-vt" }
 mozaic-web = { path = "crates/mozaic-web" }
 mozaic-window = { path = "crates/mozaic-window" }

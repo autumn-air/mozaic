@@ -18,6 +18,8 @@ mod guide;
 #[cfg(feature = "folds")]
 mod page;
 #[cfg(feature = "reactor")]
+mod parts;
+#[cfg(feature = "reactor")]
 mod reactor;
 #[cfg(any(feature = "folds", feature = "reactor"))]
 #[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]

@@ -9,6 +9,7 @@ use mozaic_agent::{Prompt, PromptReply, Prompted};
 use mozaic_reactor::{FolderWatch, Restarted, Showing, Watch};
 use mozaic_terminal::Cwd;
 use mozaic_ui::{Block, Does, Entry, Sent};
+use mozaic_ui_shapes::shapes;
 use mozaic_wit_json::{Answer, Event, U64, WitResult};
 use mozaic_workspace::{
     PanelName, PanelNames, PanelRenamed, RemovePanel, RemovePanelReply, Workspaces,
@@ -31,7 +32,6 @@ use crate::paths::cleaned;
 use crate::picks;
 use crate::pictures::Pictures;
 use crate::reader::{self, Binding, Read};
-use crate::shape::shapes;
 use crate::steps;
 use crate::waiting;
 use crate::{LARGEST, MOST_BLOCKS, MOST_KEPT, NO_BLOCKS};

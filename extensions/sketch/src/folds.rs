@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use mozaic_ui::{Block, Here, Stored};
+use mozaic_ui_shapes::shapes;
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
 
@@ -13,7 +14,6 @@ use crate::mozaic_sketch::{
     SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed,
     SketchesReply, StateChanged, StateValue, TerminalNamed, Upcasters,
 };
-use crate::shape::shapes;
 use crate::{MOST_KEPT, NO_BLOCKS};
 
 const TITLE: &str = "Sketch";

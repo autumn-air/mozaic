@@ -51,7 +51,7 @@ query = "section"
 opens = "sidebar"
 ```
 
-Every table besides `[[section]]`, `[[tool]]`, and `[[preset]]` is a record in `wit/ui.wit`, named in its `interface tables`; Mozaic checks yours against that record when your extension loads. A field typed `request-name`, `query-name`, `setting-name`, or `bool-setting` must name one of your own, and the load says which one doesn't.
+Every table besides `[[section]]`, `[[tool]]`, and `[[preset]]` is a record in `wit/ui.wit`, named in its `interface tables`; Mozaic checks yours against that record when your extension loads. `mozaic guide tables` prints each one's fields from that record, with who uses it now. A field typed `request-name`, `query-name`, `setting-name`, or `bool-setting` must name one of your own, and the load says which one doesn't.
 
 | Table | Adds | Fields |
 |---|---|---|

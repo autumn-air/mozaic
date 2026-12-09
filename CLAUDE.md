@@ -6,7 +6,7 @@ Mozaic is a highly extendable agentic development environment for macOS, for tin
 
 - `crates/mozaicd`: the daemon, and the `mozaic` command line under `src/bin/mozaic/`. `mozaic-pty` runs shells.
 - `crates/mozaic-host`: the wasmtime host that loads extensions. `mozaic-reactor` is the guest side of a reactor, `mozaic-fold` and `mozaic-fold-test` are folds and their harness.
-- `crates/mozaic-<name>`: each shipped extension's generated package (`agent`, `git`, `terminal`, `workspace`, and so on), built from its WIT. `mozaic-ui` is the generated `mozaic:ui` types.
+- `crates/mozaic-<name>`: each shipped extension's generated package (`agent`, `git`, `terminal`, `workspace`, and so on), built from its WIT. `mozaic-ui` is the generated `mozaic:ui` types, and `mozaic-ui-shapes` its blocks in words, for sketch's format and `mozaic guide blocks`.
 - `crates/mozaic-witgen`: generates Rust and TypeScript from `wit/*.wit`. `mozaic-wit-json` and `packages/wit-json` carry the JSON form.
 - `crates/mozaic-log`, `mozaic-vt`, `mozaic-content`, `mozaic-testing`, `mozaic-test`: the event log, the terminal emulator, content storage, and test helpers.
 - `extensions/<name>/`: each shipped extension's source (`mozaic.toml`, `wit/`, `src/`, tests). Find the one that owns a job with `mozaic ext list` before writing code.

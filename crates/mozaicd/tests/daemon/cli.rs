@@ -5,8 +5,12 @@ use std::process::Command;
 use common::Daemon;
 
 fn mozaic(daemon: &Daemon, command: &str) -> std::process::Output {
+    mozaic_with(daemon, &[command])
+}
+
+fn mozaic_with(daemon: &Daemon, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_mozaic"))
-        .arg(command)
+        .args(args)
         .env("MOZAIC_DATA_DIR", &daemon.paths.data)
         .output()
         .unwrap()
@@ -113,11 +117,7 @@ fn mozaic_guide_lists_the_loaded_extensions_and_prints_one_in_full() {
         "{}",
         printed.chars().count()
     );
-    let git = Command::new(env!("CARGO_BIN_EXE_mozaic"))
-        .args(["guide", "git"])
-        .env("MOZAIC_DATA_DIR", &daemon.paths.data)
-        .output()
-        .unwrap();
+    let git = mozaic_with(&daemon, &["guide", "git"]);
     let printed = String::from_utf8_lossy(&git.stdout);
     assert!(git.status.success(), "{git:?}");
     assert!(printed.starts_with("## git (mozaic:git@"), "{printed}");
@@ -125,14 +125,50 @@ fn mozaic_guide_lists_the_loaded_extensions_and_prints_one_in_full() {
         printed.contains("### Requests: what it does when asked"),
         "{printed}"
     );
-    let unknown = Command::new(env!("CARGO_BIN_EXE_mozaic"))
-        .args(["guide", "nope"])
-        .env("MOZAIC_DATA_DIR", &daemon.paths.data)
-        .output()
-        .unwrap();
+    let unknown = mozaic_with(&daemon, &["guide", "nope"]);
     assert!(!unknown.status.success());
     assert!(
         String::from_utf8_lossy(&unknown.stderr).contains("no installed extension is called nope"),
+        "{unknown:?}"
+    );
+}
+
+#[test]
+#[ignore = "loads the built extensions, which the real tier builds"]
+fn mozaic_guide_prints_mozaics_own_tables_and_blocks_from_ui_wit() {
+    let daemon = Daemon::start();
+    let printed = |args: &[&str]| {
+        let output = mozaic_with(&daemon, args);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    let tables = printed(&["guide", "tables"]);
+    assert!(
+        tables.starts_with("# Tables a mozaic.toml can hold"),
+        "{tables}"
+    );
+    assert!(
+        tables.chars().count() < 30_000,
+        "{}",
+        tables.chars().count()
+    );
+    let some = printed(&["guide", "tables", "item", "shell-command"]);
+    assert!(some.starts_with("## [[item]]\n"), "{some}");
+    assert!(some.contains("Places installed now: `mozaic:"), "{some}");
+    assert!(some.contains("`mozaic guide` (catalog)"), "{some}");
+    let blocks = printed(&["guide", "blocks"]);
+    assert!(blocks.starts_with("# Blocks an app can draw"), "{blocks}");
+    assert!(
+        blocks.chars().count() < 30_000,
+        "{}",
+        blocks.chars().count()
+    );
+    let code = printed(&["guide", "blocks", "code"]);
+    assert!(code.starts_with("### `code`\n"), "{code}");
+    let unknown = mozaic_with(&daemon, &["guide", "tables", "nope"]);
+    assert!(!unknown.status.success());
+    assert!(
+        String::from_utf8_lossy(&unknown.stderr).contains("no table is called nope"),
         "{unknown:?}"
     );
 }
