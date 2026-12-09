@@ -139,6 +139,19 @@ impl Rig {
             .unwrap_or_else(|_| panic!("`{}` was answered {reply}", R::TYPE))
     }
 
+    pub fn request_driving<R: Request>(
+        &self,
+        stream: &str,
+        request: &R,
+        drive: impl FnOnce(Spawned) + Send + 'static,
+    ) -> R::Reply {
+        let scripted = Arc::clone(&self.scripted);
+        let driver = std::thread::spawn(move || drive(scripted.next()));
+        let reply = self.request(stream, request);
+        driver.join().expect("the process driver finished");
+        reply
+    }
+
     pub fn log<F: Fact>(&self, stream: &str, fact: &F) {
         let payload = serde_json::to_value(fact).expect("a fact encodes");
         self.runtime

@@ -4,7 +4,7 @@ use mozaic_ui::{Badge, Block, Editor, FileTree, Here, Image, NearbyPanel, TextVi
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
-use crate::browse::{branch, inside};
+use crate::browse::{branch, inside, short};
 use crate::{TEXT, is_image};
 
 use crate::mozaic_file::{
@@ -68,15 +68,6 @@ fn editor(file: &OpenedFile) -> Editor {
         wrap_lines: named("wrap-lines"),
         line_numbers: named("line-numbers"),
         close_brackets: named("close-brackets"),
-    }
-}
-
-fn short(path: &str, home: &str) -> String {
-    match path.strip_prefix(home) {
-        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
-            format!("~{rest}")
-        }
-        _ => path.to_owned(),
     }
 }
 

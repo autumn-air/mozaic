@@ -9,7 +9,7 @@ use mozaic_ui::{Action, TreeNode};
 use mozaic_wit_json::{Answer, Event, U64};
 use serde_json::json;
 
-use crate::browse::branch;
+use crate::browse::{branch, short};
 use crate::finding;
 use crate::listings::{self, Listings, Stamp};
 use crate::mozaic_file::{
@@ -26,6 +26,7 @@ use crate::{TEXT, is_image};
 const LISTED_AT_MOST: usize = 5_000;
 const LOOKING_WITHIN: Duration = Duration::from_secs(10);
 const FINDING_WITHIN: Duration = Duration::from_secs(20);
+const LISTING_FOR: Duration = Duration::from_secs(10);
 const LINKS: &str = r#"for each; do if [ -d "$each" ]; then kind=folder; else kind=file; fi; printf '%s\t%s\n' "$kind" "$(readlink "$each")"; done"#;
 const IMAGE: &str = "image";
 const LARGEST_IMAGE: u64 = 20 << 20;
@@ -377,18 +378,26 @@ async fn files_under(
     left_out: &[String],
     show_hidden: bool,
 ) -> Result<ContentRef, String> {
-    let tracked = Process::run(&Command::new("git", &finding::GIT_ARGS, folder)).await;
-    let output = if tracked.succeeded() {
-        tracked
-    } else {
-        let args = finding::find_args(left_out, show_hidden);
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        Process::run(&Command::new("find", &args, folder)).await
-    };
-    if !output.succeeded() {
-        return Err(format!("couldn't list the files in {folder}"));
+    let process = Process::start(&finding::command(folder, left_out, show_hidden));
+    mozaic_reactor::spawn(stop_if_slow(process));
+    let mut listing = Vec::new();
+    while let Some(chunk) = process.read().await {
+        listing.extend(chunk);
     }
-    keep(finding::found(&output.lines, left_out, show_hidden).as_bytes())
+    let shown = short(folder, &std::env::var("HOME").unwrap_or_default());
+    match process.exited().await {
+        Some(0) => keep(&listing),
+        Some(finding::TOO_MANY) => Err(format!("Too many files to search in {shown}")),
+        None => Err(format!("Listing the files in {shown} took too long")),
+        Some(_) => Err(format!("couldn't list the files in {shown}")),
+    }
+}
+
+async fn stop_if_slow(process: Process) {
+    mozaic_reactor::sleep(u32::try_from(LISTING_FOR.as_millis()).unwrap_or(u32::MAX)).await;
+    if process.exit_code().is_none() {
+        process.kill();
+    }
 }
 
 fn listed(path: &str) -> Result<Vec<Listed>, String> {

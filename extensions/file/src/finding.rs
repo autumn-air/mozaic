@@ -1,99 +1,221 @@
-pub const FOUND_AT_MOST: usize = 200_000;
+use mozaic_reactor::Command;
 
-pub const GIT_ARGS: [&str; 6] = [
-    "-c",
-    "core.quotepath=off",
-    "ls-files",
-    "--cached",
-    "--others",
-    "--exclude-standard",
+pub const FOUND_AT_MOST: usize = 200_000;
+pub const TOO_MANY: i32 = 3;
+
+const REPOSITORY_DEPTH: usize = 5;
+
+const NOT_WORTH_WALKING: [&str; 7] = [
+    "node_modules",
+    "bin",
+    "obj",
+    "dist",
+    "build",
+    "target",
+    ".venv",
 ];
 
-pub fn find_args(left_out: &[String], show_hidden: bool) -> Vec<String> {
-    let mut pruned: Vec<&str> = left_out.iter().map(String::as_str).collect();
-    if !show_hidden {
-        pruned.push(".*");
-    }
-    let mut args: Vec<String> = [".", "-mindepth", "1"].map(ToOwned::to_owned).to_vec();
-    if !pruned.is_empty() {
-        args.push("(".to_owned());
-        for (at, name) in pruned.iter().enumerate() {
-            if at > 0 {
-                args.push("-o".to_owned());
-            }
-            args.extend(["-name".to_owned(), (*name).to_owned()]);
-        }
-        args.extend([")", "-prune", "-o"].map(ToOwned::to_owned));
-    }
-    args.extend(["-type", "f", "-print"].map(ToOwned::to_owned));
-    args
+const SCRIPT: &str = r#"
+most=$1; show_hidden=$2; depth=$3; shift 3
+LEFT_OUT=$(printf '%s\n' "$@")
+SHOW_HIDDEN=$show_hidden
+LC_ALL=C
+export LEFT_OUT SHOW_HIDDEN LC_ALL
+IFS='
+'
+set -f
+git_files() {
+  git -c core.quotepath=off ls-files --cached --others --exclude-standard
+}
+skipped_names() {
+  printf '%s\n' $LEFT_OUT $WALK_SKIPS
+  [ "$SHOW_HIDDEN" = 1 ] || printf '.*\n'
+}
+repositories() {
+  set --
+  for name in $(skipped_names); do set -- "$@" -o -name "$name"; done
+  shift
+  find . -mindepth 1 -maxdepth "$depth" -name .git -prune -print -o \( "$@" \) -prune 2>/dev/null
+}
+outside_repositories() {
+  set --
+  for name in $(skipped_names); do set -- "$@" -o -name "$name"; done
+  shift
+  find . -mindepth 1 \( "$@" \) -prune -o -type d -exec test -e '{}/.git' \; -prune -o -type f -print 2>/dev/null
+}
+listing() {
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git_files
+    return
+  fi
+  for marker in $(repositories); do
+    repository=${marker%/.git}
+    (cd "$repository" && git_files) | awk -v at="$repository/" '{ print at $0 }'
+  done
+  outside_repositories
+}
+listing | sort -u | awk -v most="$most" '
+BEGIN {
+  names = split(ENVIRON["LEFT_OUT"], left, "\n")
+  for (at = 1; at <= names; at++) if (left[at] != "") out[left[at]] = 1
+  shown = ENVIRON["SHOW_HIDDEN"] == "1"
+}
+{
+  path = $0
+  sub(/^\.\//, "", path)
+  if (path == "" || path ~ /\/$/) next
+  parts = split(path, part, "/")
+  for (at = 1; at <= parts; at++) {
+    if (part[at] in out) next
+    if (!shown && substr(part[at], 1, 1) == ".") next
+  }
+  if (++count > most) exit 3
+  print path
+}'
+"#;
+
+pub fn command(folder: &str, left_out: &[String], show_hidden: bool) -> Command {
+    command_for_at_most(folder, left_out, show_hidden, FOUND_AT_MOST)
 }
 
-fn wanted(path: &str, left_out: &[String], show_hidden: bool) -> bool {
-    path.split('/').all(|part| {
-        !left_out.iter().any(|name| name == part) && (show_hidden || !part.starts_with('.'))
-    })
-}
-
-pub fn found(lines: &[String], left_out: &[String], show_hidden: bool) -> String {
-    let mut paths: Vec<&str> = lines
-        .iter()
-        .map(|line| line.strip_prefix("./").unwrap_or(line))
-        .filter(|path| !path.is_empty() && wanted(path, left_out, show_hidden))
-        .take(FOUND_AT_MOST)
+fn command_for_at_most(
+    folder: &str,
+    left_out: &[String],
+    show_hidden: bool,
+    at_most: usize,
+) -> Command {
+    let script = format!("WALK_SKIPS='{}'\n{SCRIPT}", NOT_WORTH_WALKING.join("\n"));
+    let most = at_most.to_string();
+    let hidden = if show_hidden { "1" } else { "0" };
+    let depth = REPOSITORY_DEPTH.to_string();
+    let args: Vec<&str> = ["-c", &script, "sh", &most, hidden, &depth]
+        .into_iter()
+        .chain(left_out.iter().map(String::as_str))
         .collect();
-    paths.sort_unstable();
-    paths.join("\n")
+    Command::new("/bin/sh", &args, folder)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::fs;
+    use std::path::Path;
+    use std::process::Command as Process;
 
-    fn lines(text: &str) -> Vec<String> {
-        text.lines().map(ToOwned::to_owned).collect()
-    }
+    use super::*;
 
     fn left_out() -> Vec<String> {
         [".git", ".DS_Store"].map(ToOwned::to_owned).to_vec()
     }
 
-    #[test]
-    fn a_walk_prunes_what_files_leaves_out_and_dotfiles_unless_they_are_shown() {
-        assert_eq!(
-            find_args(&left_out(), false).join(" "),
-            ". -mindepth 1 ( -name .git -o -name .DS_Store -o -name .* ) -prune -o -type f -print"
-        );
-        assert_eq!(
-            find_args(&left_out(), true).join(" "),
-            ". -mindepth 1 ( -name .git -o -name .DS_Store ) -prune -o -type f -print"
-        );
-        assert_eq!(
-            find_args(&[], true).join(" "),
-            ". -mindepth 1 -type f -print"
-        );
+    fn write(root: &Path, path: &str) {
+        let at = root.join(path);
+        fs::create_dir_all(at.parent().expect("a file has a folder")).expect("making folders");
+        fs::write(at, "x").expect("writing a file");
     }
 
-    #[test]
-    fn found_paths_drop_the_dot_slash_what_is_left_out_and_hidden_files_then_sort() {
-        let printed = lines(
-            "./src/b.rs\n./.git/HEAD\nsrc/a.rs\n.github/ci.yml\n./src/.env\n.DS_Store\nREADME.md",
-        );
-        assert_eq!(
-            found(&printed, &left_out(), false),
-            "README.md\nsrc/a.rs\nsrc/b.rs"
-        );
-        assert_eq!(
-            found(&printed, &left_out(), true),
-            ".github/ci.yml\nREADME.md\nsrc/.env\nsrc/a.rs\nsrc/b.rs"
-        );
+    fn repository(root: &Path, name: &str) {
+        let folder = root.join(name);
+        fs::create_dir_all(&folder).expect("making a repository folder");
+        let made = Process::new("git")
+            .args(["init", "-q"])
+            .current_dir(&folder)
+            .status()
+            .expect("running git");
+        assert!(made.success());
+        fs::write(
+            folder.join(".gitignore"),
+            "secret.txt\ngenerated/\nnode_modules/\n",
+        )
+        .expect("ignoring");
+        for path in [
+            "src/main.rs",
+            "secret.txt",
+            "generated/out.js",
+            "node_modules/m/i.js",
+        ] {
+            write(&folder, path);
+        }
     }
 
-    #[test]
-    fn a_huge_listing_stops_at_the_most() {
-        let printed: Vec<String> = (0..FOUND_AT_MOST + 10)
-            .map(|at| format!("f/{at}"))
+    fn run(folder: &Path, show_hidden: bool, at_most: usize) -> (Option<i32>, Vec<String>) {
+        let command = command_for_at_most(
+            &folder.display().to_string(),
+            &left_out(),
+            show_hidden,
+            at_most,
+        );
+        let args: Vec<&String> = command.args.iter().collect();
+        let output = Process::new(&command.program)
+            .args(args)
+            .current_dir(&command.cwd)
+            .output()
+            .expect("running the listing");
+        let lines = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(ToOwned::to_owned)
             .collect();
-        assert_eq!(found(&printed, &[], true).lines().count(), FOUND_AT_MOST);
+        (output.status.code(), lines)
+    }
+
+    fn shaped_like_a_services_folder() -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        repository(root.path(), "Finance.Ui");
+        repository(root.path(), "CaseSearch.Api");
+        for path in [
+            "notes.md",
+            "docs/plan.md",
+            "docs/node_modules/skipped.js",
+            "scratch/bin/skipped.dll",
+            "scratch/obj/skipped.o",
+            ".hidden/x.txt",
+            ".DS_Store",
+        ] {
+            write(root.path(), path);
+        }
+        root
+    }
+
+    #[test]
+    fn a_folder_that_is_not_a_repository_lists_each_repository_by_what_git_ignores() {
+        let root = shaped_like_a_services_folder();
+        let (code, lines) = run(root.path(), false, FOUND_AT_MOST);
+        assert_eq!(code, Some(0));
+        assert_eq!(
+            lines,
+            [
+                "CaseSearch.Api/src/main.rs",
+                "Finance.Ui/src/main.rs",
+                "docs/plan.md",
+                "notes.md",
+            ]
+        );
+    }
+
+    #[test]
+    fn hidden_files_come_back_when_they_are_shown_but_never_what_is_left_out() {
+        let root = shaped_like_a_services_folder();
+        let (_, lines) = run(root.path(), true, FOUND_AT_MOST);
+        assert!(lines.contains(&".hidden/x.txt".to_owned()));
+        assert!(lines.contains(&"Finance.Ui/.gitignore".to_owned()));
+        assert!(!lines.iter().any(|line| line.contains(".DS_Store")));
+        assert!(!lines.iter().any(|line| line.contains("secret.txt")));
+        assert!(!lines.iter().any(|line| line.contains("node_modules")));
+    }
+
+    #[test]
+    fn a_repository_lists_what_git_lists_and_nothing_it_ignores() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        repository(root.path(), "only");
+        let (code, lines) = run(&root.path().join("only"), false, FOUND_AT_MOST);
+        assert_eq!(code, Some(0));
+        assert_eq!(lines, ["src/main.rs"]);
+    }
+
+    #[test]
+    fn a_listing_past_the_most_stops_with_the_too_many_code() {
+        let root = shaped_like_a_services_folder();
+        let (code, lines) = run(root.path(), false, 2);
+        assert_eq!(code, Some(TOO_MANY));
+        assert_eq!(lines.len(), 2);
     }
 }

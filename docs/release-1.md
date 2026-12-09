@@ -587,6 +587,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **The window's tests color code without a time limit** (D504). Checked: the whole window suite, three times in a row at load 28 to 32, passed every time; before, one run at load 3 to 28 failed 7 tests in 4 files.
 - ✅ 2026-12-09, slice 8: **Four Rust tests wait for their condition instead of a fixed time** (D505). Checked: each passes through `scripts/heavy` while another heavy command runs.
 - ✅ 2026-12-09, slice 8: **The deploy watcher tells you in the Inbox when GitHub's main has commits yours lacks** (D506). Tests: a temporary bare repo as origin; new commits raise once, merging clears, a failed fetch is quiet (vitest); `mozaic deploy behind` and `caught-up` parse (cargo).
+- ✅ 2026-12-09, slice 8: **⌘P's file search lists a folder of many repositories without running the file extension out of fuel** (D507). Tests: the listing script on temporary folders shaped like a folder of repositories, and a huge listing and a too-big one through the test rig.
 
 ## Done when
 

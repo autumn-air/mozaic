@@ -60,3 +60,75 @@ fn find_files_refuses_what_is_not_a_folder() {
     );
     assert!(matches!(found, WitResult::Err { value } if value.contains("isn't a folder")));
 }
+
+const A_BIG_LISTING: usize = 190_000;
+
+fn finding_in(rig: &Rig, folder: &str, lines: usize, code: i32) -> WitResult<ContentRef, String> {
+    rig.request_driving(
+        "mozaic:file",
+        &FindFiles {
+            folder: folder.to_owned(),
+        },
+        move |listing| {
+            let mut chunk = String::new();
+            for at in 0..lines {
+                chunk.push_str(&format!("service/src/deeply/nested/folder/file-{at}.ts\n"));
+                if chunk.len() > 64 * 1024 {
+                    listing.send_line(chunk.trim_end());
+                    chunk.clear();
+                }
+            }
+            listing.send_line(chunk.trim_end());
+            listing.exit(Some(code));
+        },
+    )
+}
+
+#[test]
+fn find_files_keeps_a_huge_listing_out_of_the_reactors_fuel() {
+    let rig = Rig::new(&["extensions/file"]);
+    let folder = rig.dir().display().to_string();
+    let found = finding_in(&rig, &folder, A_BIG_LISTING, 0);
+    let WitResult::Ok { value } = found else {
+        panic!("the listing wasn't answered: {found:?}");
+    };
+    assert!(rig.read(&value.hash).lines().count() >= A_BIG_LISTING);
+}
+
+#[test]
+fn find_files_says_when_a_listing_has_too_many_files_instead_of_crashing() {
+    let rig = Rig::new(&["extensions/file"]);
+    let folder = rig.dir().display().to_string();
+    let found = finding_in(&rig, &folder, 10, 3);
+    assert!(
+        matches!(&found, WitResult::Err { value } if value == "Too many files to search in ~"),
+        "{found:?}"
+    );
+    let rig = Rig::new(&["extensions/file"]);
+    let found = finding_in(&rig, &rig.dir().display().to_string(), 0, 1);
+    assert!(matches!(found, WitResult::Err { value } if value.contains("couldn't list")));
+}
+
+#[test]
+fn find_files_stops_a_listing_that_runs_past_its_time() {
+    let rig = Rig::new(&["extensions/file"]);
+    let folder = rig.dir().display().to_string();
+    let found = rig.request_driving(
+        "mozaic:file",
+        &FindFiles {
+            folder: folder.clone(),
+        },
+        |listing| {
+            mozaic_test::until_within(
+                std::time::Duration::from_secs(30),
+                "the listing's kill",
+                || listing.killed().then_some(()),
+            );
+            listing.exit(None);
+        },
+    );
+    assert!(
+        matches!(&found, WitResult::Err { value } if value.contains("took too long")),
+        "{found:?}"
+    );
+}
