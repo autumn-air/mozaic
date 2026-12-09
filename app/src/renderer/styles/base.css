@@ -5623,6 +5623,67 @@ button.graph-node:focus-visible {
   cursor: default;
 }
 
+.kit-board.compact .board-column {
+  flex-basis: 208px;
+  min-width: 0;
+  gap: 6px;
+  padding: 6px;
+}
+
+.kit-board.compact .board-cards {
+  gap: 4px;
+}
+
+.kit-board.compact .board-card {
+  min-width: 0;
+  gap: 3px;
+  padding: 5px 8px 6px 10px;
+}
+
+.kit-board.compact .board-card-open {
+  min-width: 0;
+  gap: 2px;
+}
+
+.kit-board.compact .board-card-top {
+  min-height: 16px;
+  justify-content: flex-start;
+  overflow: hidden;
+}
+
+.kit-board.compact .board-card-kind {
+  flex: none;
+}
+
+.kit-board.compact .board-card-badges {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.kit-board.compact .board-card-badges .kit-badge {
+  flex: none;
+  height: 15px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+.kit-board.compact .board-people {
+  margin-left: auto;
+}
+
+.kit-board.compact .board-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .activity {
   display: flex;
   flex-direction: column;

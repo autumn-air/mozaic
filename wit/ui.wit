@@ -756,6 +756,8 @@ interface section {
     columns: list<board-column>,
     /// A request taking `card`, the dragged card's key, `column`, the key of the column it's dropped in, and `before`, the key of the card it now sits above or none at the column's end, sent when you drag a card elsewhere. Without one, cards can't be dragged.
     move: option<string>,
+    /// Draws the board denser when true: tighter cards, titles cut at two lines with the whole title on hover, kind, people, and badges on one line, and narrower columns. Left out, it's drawn as it always was.
+    compact: option<bool>,
   }
 
   /// A piece of a headline's byline.

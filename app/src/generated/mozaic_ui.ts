@@ -570,6 +570,7 @@ export const Board = Schema.Struct({
   label: WitString,
   columns: Schema.Array(BoardColumn),
   move: OptionalField(WitString),
+  compact: OptionalField(WitBool),
 })
 export type Board = typeof Board.Type
 
