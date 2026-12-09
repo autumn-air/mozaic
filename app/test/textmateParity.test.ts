@@ -32,7 +32,7 @@ const colored = async (engine: Parameters<typeof createHighlighterCore>[0]["engi
 
 const flat = (highlighter: Awaited<ReturnType<typeof colored>>, code: string, lang: string) =>
   highlighter
-    .codeToTokensBase(code, { lang, theme: ROLE_THEME })
+    .codeToTokensBase(code, { lang, theme: ROLE_THEME, tokenizeTimeLimit: 0 })
     .map((line) => line.map((token) => `${token.content}\u0000${token.color}`).join("\u0001"))
 
 describe("the JavaScript regex engine against Oniguruma, VS Code's own", () => {

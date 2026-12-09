@@ -8,7 +8,15 @@ import { VENDORED } from "./vendoredGrammars.ts"
 export type Run = { readonly text: string; readonly role: Role | null }
 
 const MAX_LINE = 20_000
-const LINE_TIME_LIMIT = 50
+const DEFAULT_RUN_TIME_LIMIT = 500
+const DEFAULT_LINE_TIME_LIMIT = 50
+
+const limits = { run: DEFAULT_RUN_TIME_LIMIT, line: DEFAULT_LINE_TIME_LIMIT }
+
+export const limitTokenizingTo = (run: number, line: number) => {
+  limits.run = run
+  limits.line = line
+}
 
 const loaded = new Set<string>()
 const loading = new Map<string, Promise<void>>()
@@ -63,7 +71,12 @@ const runsFrom = (tokens: readonly ThemedToken[]) =>
 export const runsOf = (code: string, id: string): Run[][] | null => {
   if (!highlighter || !loaded.has(id)) return null
   return highlighter
-    .codeToTokensBase(code, { lang: id, theme: ROLE_THEME, tokenizeMaxLineLength: MAX_LINE })
+    .codeToTokensBase(code, {
+      lang: id,
+      theme: ROLE_THEME,
+      tokenizeMaxLineLength: MAX_LINE,
+      tokenizeTimeLimit: limits.run,
+    })
     .map(runsFrom)
 }
 
@@ -86,7 +99,7 @@ export const tokenizedLine = (id: string, text: string, start: LineState | null)
     theme: ROLE_THEME,
     grammarState: start ?? undefined,
     tokenizeMaxLineLength: MAX_LINE,
-    tokenizeTimeLimit: LINE_TIME_LIMIT,
+    tokenizeTimeLimit: limits.line,
   })
   const end = highlighter.getLastGrammarState(tokens)
   return end ? { runs: runsFrom(tokens[0] ?? []), end } : null
