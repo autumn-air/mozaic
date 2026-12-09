@@ -2,25 +2,25 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   align-self: stretch;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .kit-facts {
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-group);
   background: var(--group);
 }
 
 .kit-facts h4 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   color: var(--muted);
   font-size: var(--text-small);
   letter-spacing: 0;
   text-transform: none;
   font-weight: 600;
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
 }
 
 .kit-pages .kit-facts-grid {
@@ -40,7 +40,7 @@
 .kit-facts dl {
   display: grid;
   grid-template-columns: fit-content(40%) minmax(0, 1fr);
-  gap: 5px 12px;
+  gap: var(--space-1) var(--space-3);
   margin: 0;
   font-size: var(--text);
 }
@@ -58,18 +58,18 @@
 
 .kit-pages .kit-facts dl {
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .kit-pages .kit-facts dt {
   color: inherit;
-  font-size: 13.5px;
+  font-size: var(--text-body);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .kit-pages .kit-facts dd {
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 600;
 }
 
@@ -103,14 +103,14 @@
 
 .kit-facts.rows {
   align-self: stretch;
-  padding: 12px;
+  padding: var(--space-3);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-group);
   background: var(--group);
 }
 
 .kit-facts.rows h4 {
-  margin-bottom: 2px;
+  margin-bottom: var(--space-half);
 }
 
 .kit-facts.rows dl {
@@ -121,8 +121,8 @@
 .kit-facts.rows dl > div {
   display: grid;
   grid-template-columns: 86px minmax(0, 1fr);
-  gap: 10px;
-  padding: 8px 0;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
   border-top-color: var(--rule);
 }
@@ -132,8 +132,8 @@
 }
 
 .kit-facts.rows dt {
-  padding-top: 1px;
-  font-size: 12px;
+  padding-top: var(--space-half);
+  font-size: var(--text-detail);
   overflow-wrap: anywhere;
 }
 
@@ -148,7 +148,7 @@
 }
 
 .kit-facts details {
-  margin-top: 3px;
+  margin-top: var(--space-half);
   color: var(--muted);
   font-size: var(--text-small);
   font-style: normal;
@@ -185,7 +185,7 @@
 }
 
 .kit-fact-was {
-  margin-left: 8px;
+  margin-left: var(--space-2);
   color: var(--muted);
   font-style: normal;
   font-weight: 400;
@@ -193,7 +193,7 @@
 
 .kit-fact-change {
   float: right;
-  margin-left: 10px;
+  margin-left: var(--space-3);
   padding: 0;
   border: 0;
   background: none;
@@ -215,7 +215,7 @@
 @container (max-width: 480px) {
   .kit-facts,
   .kit-facts.rows {
-    padding: 10px 12px;
+    padding: var(--space-3) var(--space-3);
   }
 
   .kit-facts dl {
@@ -224,13 +224,13 @@
   }
 
   .kit-facts dd {
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2);
   }
 
   .kit-facts.rows dl > div {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    padding: 7px 0;
+    gap: var(--space-half);
+    padding: var(--space-2) 0;
   }
 
   .kit-facts.rows dt {

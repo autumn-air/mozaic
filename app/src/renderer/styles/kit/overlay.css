@@ -8,6 +8,7 @@
   --layer-alert: 60;
   --layer-toast: 70;
   --layer-tooltip: 80;
+  --layer-step: 100;
   --stack-1: 1;
   --stack-2: 2;
   --stack-3: 3;
@@ -17,7 +18,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: calc(var(--layer) * 100 + var(--lift, 0));
+  z-index: calc(var(--layer) * var(--layer-step) + var(--lift, 0));
   pointer-events: none;
 }
 

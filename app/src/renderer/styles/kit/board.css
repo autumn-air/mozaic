@@ -2,15 +2,15 @@
   display: flex;
   align-self: stretch;
   align-items: flex-start;
-  gap: 10px;
-  padding-bottom: 8px;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
   overflow-x: auto;
 }
 
 .board-card-detail {
   overflow: hidden;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--text-detail);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;

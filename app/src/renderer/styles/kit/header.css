@@ -3,13 +3,13 @@
   flex-wrap: wrap;
   align-self: stretch;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .kit-header-glyph {
   width: 40px;
   height: 40px;
-  border-radius: 8px;
+  border-radius: var(--radius-group);
   font: 700 15px var(--font-mono);
   font-size: var(--text-small);
 }
@@ -20,7 +20,7 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 11px;
+  border-radius: var(--radius-overlay);
   background: color-mix(in srgb, var(--c, var(--accent)) 18%, var(--surface));
   color: var(--c, var(--accent));
 }
@@ -39,7 +39,7 @@
   display: flex;
   flex: 1 1 120px;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -56,7 +56,7 @@
 .kit-header-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .kit-header-description {
@@ -72,26 +72,26 @@
   max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .kit-header-actions .segment {
-  padding: 3px 9px;
+  padding: var(--space-half) var(--space-2);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--button-bg);
   color: var(--button-fg);
 }
 
 @container (max-width: 480px) {
   .kit-header {
-    gap: 10px;
+    gap: var(--space-3);
   }
 
   .kit-header .kit-header-glyph,
   .kit-header .kit-header-icon {
     width: 32px;
     height: 32px;
-    border-radius: 7px;
+    border-radius: var(--radius-control);
   }
 }

@@ -11,8 +11,8 @@
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto;
   align-items: start;
-  gap: 8px;
-  padding: 8px 4px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
   border-top: 1px solid var(--rule);
   font-size: var(--text);
 }
@@ -23,18 +23,18 @@
 
 .kit-check > .run-mark {
   justify-self: center;
-  margin-top: 5px;
+  margin-top: var(--space-1);
 }
 
 .kit-check > .run-mark.done,
 .kit-check > .run-mark.failed {
-  margin-top: 3px;
+  margin-top: var(--space-half);
 }
 
 .kit-check-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-half);
   min-width: 0;
 }
 
@@ -47,6 +47,6 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 4px;
-  max-width: 220px;
+  gap: var(--space-1);
+  max-width: var(--overlay-sm);
 }

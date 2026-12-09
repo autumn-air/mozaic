@@ -1,5 +1,5 @@
 .graph {
-  margin: 8px 0;
+  margin: var(--space-2) 0;
 }
 
 .graph-stage {
@@ -21,7 +21,7 @@
   fill: none;
   stroke: var(--muted);
   stroke-width: 1.5;
-  transition: opacity 120ms;
+  transition: opacity var(--motion-fast);
 }
 
 .graph-edge.dashed {
@@ -51,11 +51,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
-  padding: 2px 8px;
+  gap: var(--space-half);
+  padding: var(--space-half) var(--space-2);
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-group);
   background: var(--surface);
   color: var(--fg);
   font: 12.5px var(--font-ui);
@@ -93,23 +93,23 @@ button.graph-node:focus-visible {
 
 .graph-detail {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-detail);
 }
 
 .graph-edge-label {
   position: absolute;
   box-sizing: border-box;
   max-width: 172px;
-  padding: 0 7px;
+  padding: 0 var(--space-2);
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   color: var(--muted);
   font: 11px / 16px var(--font-ui);
   white-space: nowrap;
   text-overflow: ellipsis;
-  transition: opacity 120ms;
+  transition: opacity var(--motion-fast);
 }
 
 .graph-edge-label.dim {
@@ -174,11 +174,11 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
 }
 
 .graph-node.s-round-edges {
-  padding: 2px 13px;
+  padding: var(--space-half) var(--space-3);
 }
 
 .graph-node.s-stadium {
-  padding: 2px 20px;
+  padding: var(--space-half) var(--space-6);
 }
 
 .graph-node.s-subroutine,
@@ -187,28 +187,28 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
 .graph-node.s-parallelogram-alt,
 .graph-node.s-trapezoid,
 .graph-node.s-trapezoid-alt {
-  padding: 2px 16px;
+  padding: var(--space-half) var(--space-4);
 }
 
 .graph-node.s-asymmetric {
-  padding: 2px 8px 2px 18px;
+  padding: var(--space-half) var(--space-2) var(--space-half) var(--space-4);
 }
 
 .graph-node.s-cylinder {
-  padding-top: 10px;
+  padding-top: var(--space-3);
 }
 
 .graph-node.s-rhombus {
-  padding: 2px 34px;
+  padding: var(--space-half) var(--space-8);
 }
 
 .graph-node.s-circle,
 .graph-node.s-double-circle {
-  padding: 2px 16px;
+  padding: var(--space-half) var(--space-4);
 }
 
 .graph-node.s-double-circle {
-  padding-inline: 20px;
+  padding-inline: var(--space-6);
 }
 
 .change-added {
@@ -302,8 +302,8 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
 .graph-key {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 6px;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-2);
   color: var(--muted);
   font: 11px / 16px var(--font-ui);
 }
@@ -311,7 +311,7 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
 .graph-key-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
 }
 
 .graph-key-swatch {
@@ -322,7 +322,7 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
   width: 18px;
   height: 14px;
   border: 1px solid var(--change-line);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--change) 18%, var(--surface));
   color: var(--change-ink);
   font-weight: 700;

@@ -3,7 +3,7 @@
   display: flex;
   flex-direction: column;
   align-self: stretch;
-  gap: 14px;
+  gap: var(--space-4);
 }
 
 .kit-timeline::before {
@@ -21,7 +21,7 @@
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
   align-items: start;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .kit-rail-item.event {
@@ -38,7 +38,7 @@
 .kit-rail-dot {
   width: 10px;
   height: 10px;
-  margin-top: 13px;
+  margin-top: var(--space-3);
   border-radius: 50%;
   background: var(--line);
 }
@@ -79,7 +79,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 6px;
+  gap: 0 var(--space-2);
   margin: 0;
   color: var(--muted);
   font-size: var(--text);

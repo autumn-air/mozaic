@@ -24,6 +24,10 @@ fast:
       glob: ["app/src/renderer/**"]
       run: scripts/renderer-purity
 
+    - name: css tokens
+      glob: ["app/src/renderer/styles/**", "scripts/cssTokens*", "scripts/css-tokens"]
+      run: scripts/css-tokens
+
 real:
   piped: true
   jobs:

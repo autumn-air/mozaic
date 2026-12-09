@@ -1,7 +1,7 @@
 .kit-picks {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .kit-pick-list {
@@ -13,8 +13,8 @@
 
 .kit-pick-list > legend {
   padding: 0;
-  margin-bottom: 6px;
-  font-size: 12px;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-detail);
   font-weight: 600;
   color: var(--muted);
 }
@@ -22,30 +22,30 @@
 .kit-pick {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  font-size: 12.5px;
+  gap: var(--space-2);
+  font-size: var(--text-detail);
   cursor: pointer;
 }
 
 .kit-pick > input {
-  margin: 2px 0 0;
+  margin: var(--space-half) 0 0;
   accent-color: var(--accent);
 }
 
 .kit-pick-text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--space-half);
 }
 
 :is(.kit-pages, .kit-fact-changing) .kit-picks {
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 :is(.kit-pages, .kit-fact-changing) .kit-pick {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-group);
   background: var(--surface-sunken);
 }
 
@@ -59,7 +59,7 @@
 }
 
 :is(.kit-pages, .kit-fact-changing) .kit-pick-text {
-  gap: 2px;
+  gap: var(--space-half);
 }
 
 :is(.kit-pages, .kit-fact-changing) .kit-pick .hint {

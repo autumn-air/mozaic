@@ -3,9 +3,9 @@
   flex-wrap: wrap;
   align-items: center;
   align-self: stretch;
-  gap: 8px;
-  margin-top: 4px;
-  padding-bottom: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding-bottom: var(--space-1);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -19,7 +19,7 @@
 .kit-section-toggle {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-2);
   padding: 0;
   border: 0;
   background: none;
@@ -29,7 +29,7 @@
 }
 
 .kit-section-head:not(:has(button)) {
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .kit-section-caret {

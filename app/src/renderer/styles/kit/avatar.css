@@ -16,5 +16,5 @@
 }
 
 .kit-rail-gutter .kit-avatar {
-  box-shadow: 0 0 0 3px var(--surface);
+  box-shadow: 0 0 0 var(--space-1) var(--surface);
 }

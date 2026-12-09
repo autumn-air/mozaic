@@ -1,7 +1,7 @@
 .option-fold {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  gap: var(--space-1);
   width: 100%;
   padding: 0;
   border: 0;

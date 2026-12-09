@@ -7,8 +7,8 @@
   overflow: hidden;
   height: 18px;
   text-overflow: ellipsis;
-  padding: 0 7px;
-  border-radius: 999px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--c, var(--muted)) 14%, transparent);
   color: color-mix(in srgb, var(--c, var(--muted)) 55%, var(--fg));
   font: 600 11px var(--font-ui);

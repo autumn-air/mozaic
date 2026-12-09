@@ -9,8 +9,8 @@
 
 @container (max-width: 480px) {
   .kit-split .split-detail {
-    gap: 10px;
-    padding: 12px 14px;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
   }
 }
 

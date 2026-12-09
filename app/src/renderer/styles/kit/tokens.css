@@ -1,0 +1,28 @@
+:root {
+  --space-half: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --control-sm: 24px;
+  --control: 28px;
+  --control-lg: 32px;
+  --radius-control: 6px;
+  --radius-group: 8px;
+  --radius-overlay: 10px;
+  --radius-pill: 999px;
+  --overlay-sm: 220px;
+  --overlay-md: 320px;
+  --overlay-lg: 440px;
+  --overlay-xl: 760px;
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 20%);
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 28%);
+  --motion-fast: 120ms;
+  --motion: 180ms;
+  --text-title: 18px;
+  --text-section: 15px;
+  --text-body: 13px;
+  --text-detail: 12px;
+}
