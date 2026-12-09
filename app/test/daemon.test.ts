@@ -167,17 +167,15 @@ describe("reconnecting to a daemon that restarts", () => {
     await settled(600)
     expect(seen).toEqual([])
     const server = net.createServer((client) => client.destroy()).listen(socket)
-    await settled(600)
+    await expect.poll(() => seen, { timeout: 5_000 }).toEqual(["back"])
     server.close()
-    expect(seen).toEqual(["back"])
   }, 10_000)
 
   it("gives up when no daemon answers within the time", async () => {
     const { socket } = scratch()
     const { seen, outcome } = outcomes()
     reconnectWhenBack(socket, outcome, 500)
-    await settled(1200)
-    expect(seen).toEqual(["gave up"])
+    await expect.poll(() => seen, { timeout: 5_000 }).toEqual(["gave up"])
   }, 10_000)
 
   it("does nothing once cancelled", async () => {

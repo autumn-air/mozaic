@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdtempSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { describeAhead, type OriginSay, readAhead, START, watchOrigin } from "../../scripts/originAhead.ts"
 
+let template: string
 let base: string
 let origin: string
 let checkout: string
@@ -18,11 +19,12 @@ const git = (cwd: string, ...args: string[]) => {
   return ran.stdout.trim()
 }
 
-const commitIn = (folder: string, name: string, subject: string) => {
-  writeFileSync(path.join(folder, name), subject)
-  git(folder, "add", name)
-  git(folder, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-m", subject)
-}
+const AUTHOR = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+
+const commitIn = (folder: string, subject: string) =>
+  git(folder, ...AUTHOR, "commit", "--quiet", "--allow-empty", "-m", subject)
+
+const ORIGIN = "../origin.git"
 
 const recorder = () => {
   const lines: string[] = []
@@ -34,17 +36,28 @@ const recorder = () => {
   return { lines, say }
 }
 
+beforeAll(() => {
+  template = mkdtempSync(path.join(os.tmpdir(), "mozaic-origin-"))
+  const first = path.join(template, "checkout")
+  git(template, "init", "--quiet", "--bare", "--initial-branch=main", "origin.git")
+  git(template, "init", "--quiet", "--initial-branch=main", "checkout")
+  commitIn(first, "first")
+  git(first, "remote", "add", "origin", ORIGIN)
+  git(first, "push", "--quiet", "--set-upstream", "origin", "main")
+  git(template, "clone", "--quiet", "origin.git", "elsewhere")
+  git(path.join(template, "elsewhere"), "remote", "set-url", "origin", ORIGIN)
+}, 30_000)
+
+afterAll(() => {
+  rmSync(template, { recursive: true, force: true })
+})
+
 beforeEach(() => {
   base = mkdtempSync(path.join(os.tmpdir(), "mozaic-origin-"))
+  cpSync(template, base, { recursive: true })
   origin = path.join(base, "origin.git")
   checkout = path.join(base, "checkout")
   elsewhere = path.join(base, "elsewhere")
-  git(base, "init", "--bare", "--initial-branch=main", origin)
-  git(base, "clone", "--quiet", origin, checkout)
-  git(checkout, "checkout", "-B", "main")
-  commitIn(checkout, "a", "first")
-  git(checkout, "push", "--quiet", "origin", "main")
-  git(base, "clone", "--quiet", origin, elsewhere)
 })
 
 afterEach(() => {
@@ -62,8 +75,8 @@ describe("telling you GitHub is ahead", () => {
 
   it("raises once for new commits on origin and again only for a new set", () => {
     const { lines, say } = recorder()
-    commitIn(elsewhere, "b", "Merge pull request #1 from bo-french/panels")
-    commitIn(elsewhere, "c", "Second")
+    commitIn(elsewhere, "Merge pull request #1 from bo-french/panels")
+    commitIn(elsewhere, "Second")
     git(elsewhere, "push", "--quiet", "origin", "main")
 
     let watch = watchOrigin(START, readAhead(checkout, "main"), "main", say)
@@ -72,7 +85,7 @@ describe("telling you GitHub is ahead", () => {
       "behind: GitHub has 2 commits main doesn't: Second; Merge pull request #1 from bo-french/panels",
     ])
 
-    commitIn(elsewhere, "d", "Third")
+    commitIn(elsewhere, "Third")
     git(elsewhere, "push", "--quiet", "origin", "main")
     watchOrigin(watch, readAhead(checkout, "main"), "main", say)
     expect(lines).toHaveLength(2)
@@ -81,7 +94,7 @@ describe("telling you GitHub is ahead", () => {
 
   it("clears once main contains them", () => {
     const { lines, say } = recorder()
-    commitIn(elsewhere, "b", "Merge pull request #1")
+    commitIn(elsewhere, "Merge pull request #1")
     git(elsewhere, "push", "--quiet", "origin", "main")
     const watch = watchOrigin(START, readAhead(checkout, "main"), "main", say)
 
@@ -108,7 +121,7 @@ describe("telling you GitHub is ahead", () => {
 
   it("keeps what it reported across a failed fetch", () => {
     const { lines, say } = recorder()
-    commitIn(elsewhere, "b", "Merge pull request #1")
+    commitIn(elsewhere, "Merge pull request #1")
     git(elsewhere, "push", "--quiet", "origin", "main")
     const watch = watchOrigin(START, readAhead(checkout, "main"), "main", say)
     const failed = watchOrigin(watch, null, "main", say)

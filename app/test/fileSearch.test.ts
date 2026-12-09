@@ -3,6 +3,13 @@ import { type Candidate, candidatesIn, fuzzy, rankFiles, recentFiles } from "../
 
 const candidate = (shown: string): Candidate => ({ path: `/work/${shown}`, shown })
 
+const timed = <A>(run: () => A) => {
+  const before = process.threadCpuUsage()
+  const value = run()
+  const { user, system } = process.threadCpuUsage(before)
+  return { value, ms: (user + system) / 1000 }
+}
+
 const ranked = (shown: readonly string[], query: string, recent: readonly string[] = [], limit = 50) =>
   rankFiles(shown.map(candidate), query, recent, limit).map(({ path }) => path.slice("/work/".length))
 
@@ -72,17 +79,13 @@ describe("finding files", () => {
     expect(ranked(["a.ts", "b.ts", "c.ts"], "", [], 2)).toHaveLength(2)
   })
 
-  it("stays quick over fifty thousand files", () => {
+  it("stays quick over fifty thousand files, counting only the time it runs", () => {
     const many = Array.from({ length: 50_000 }, (_, at) => `packages/pkg${at % 300}/src/module${at}/file${at}.ts`)
     const files = many.map(candidate)
-    const started = performance.now()
-    const found = rankFiles(files, "mod12file", [], 50)
-    const took = performance.now() - started
-    expect(found.length).toBeGreaterThan(0)
-    expect(took).toBeLessThan(500)
-    const nothing = performance.now()
-    rankFiles(files, "", [], 50)
-    expect(performance.now() - nothing).toBeLessThan(500)
+    const found = timed(() => rankFiles(files, "mod12file", [], 50))
+    expect(found.value.length).toBeGreaterThan(0)
+    expect(found.ms).toBeLessThan(500)
+    expect(timed(() => rankFiles(files, "", [], 50)).ms).toBeLessThan(500)
   })
 })
 
