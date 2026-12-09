@@ -13,6 +13,8 @@ mod adds;
 mod fetching;
 #[cfg(feature = "folds")]
 mod folds;
+#[cfg(feature = "reactor")]
+mod guide;
 #[cfg(feature = "folds")]
 mod page;
 #[cfg(feature = "reactor")]

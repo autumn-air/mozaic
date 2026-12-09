@@ -10,6 +10,7 @@ not-tools = [
   "note-progress",
   "open-store-entry",
   "pick-view",
+  "print-guide",
   "read-wit",
   "refresh-store",
   "show",
@@ -34,6 +35,15 @@ stream = "mozaic:catalog"
 function = "about"
 stream = "mozaic:catalog"
 
+[[tool]]
+function = "guide"
+stream = "mozaic:catalog"
+reads = true
+
+[[shell-command]]
+name = "guide"
+request = "print-guide"
+
 [[viewer]]
 title = "Docs"
 types = ["wit"]
@@ -41,6 +51,13 @@ request = "wit-docs"
 
 [[swept-content]]
 kind = "wit"
+
+[[feature]]
+id = "mozaic-guide"
+date = "2026-12-09"
+title = "mozaic guide, what your agent reads first"
+how = "In a terminal, run mozaic guide to see how to build an extension and a line for each one, or mozaic guide git for one in full. Your agent reads the same with its catalog_guide tool."
+app = "extensions"
 
 [[feature]]
 id = "offer-beside-change"

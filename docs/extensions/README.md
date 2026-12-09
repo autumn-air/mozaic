@@ -21,7 +21,7 @@ Your agent finds the extension that already does the job, or starts a new one fr
 - To make it work differently, add a setting for your way and keep today's behavior as the default. Two people who want different things get one extension with a setting, not two.
 - A new extension is for a job no extension does yet.
 
-Extensions in the window, or `mozaic ext list`, shows what each installed extension does.
+Extensions in the window, or `mozaic ext list`, shows what each installed extension does. `mozaic guide` prints what your agent reads first: how to build one and a line for each extension, and `mozaic guide <name>` prints one in full, such as its facts, requests, queries, and settings.
 
 ## In the window
 

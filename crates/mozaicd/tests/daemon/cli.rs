@@ -95,3 +95,44 @@ fn mozaic_http_is_ask_and_runs_command_and_an_unknown_one_is_refused() {
         "{unknown:?}"
     );
 }
+
+#[test]
+#[ignore = "loads the built extensions, which the real tier builds"]
+fn mozaic_guide_lists_the_loaded_extensions_and_prints_one_in_full() {
+    let daemon = Daemon::start();
+    let index = mozaic(&daemon, "guide");
+    let printed = String::from_utf8_lossy(&index.stdout);
+    assert!(index.status.success(), "{index:?}");
+    assert!(
+        printed.starts_with("# Building Mozaic extensions"),
+        "{printed}"
+    );
+    assert!(printed.contains("- **git** (mozaic:git@"), "{printed}");
+    assert!(
+        printed.chars().count() < 30_000,
+        "{}",
+        printed.chars().count()
+    );
+    let git = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        .args(["guide", "git"])
+        .env("MOZAIC_DATA_DIR", &daemon.paths.data)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&git.stdout);
+    assert!(git.status.success(), "{git:?}");
+    assert!(printed.starts_with("## git (mozaic:git@"), "{printed}");
+    assert!(
+        printed.contains("### Requests: what it does when asked"),
+        "{printed}"
+    );
+    let unknown = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        .args(["guide", "nope"])
+        .env("MOZAIC_DATA_DIR", &daemon.paths.data)
+        .output()
+        .unwrap();
+    assert!(!unknown.status.success());
+    assert!(
+        String::from_utf8_lossy(&unknown.stderr).contains("no installed extension is called nope"),
+        "{unknown:?}"
+    );
+}

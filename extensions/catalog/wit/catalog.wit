@@ -242,6 +242,7 @@ interface reacts {
 interface requests {
   use types.{wit-text, content-ref, progress, preview, checkout};
   use mozaic:ui/section@0.1.0.{block};
+  use mozaic:ui/shell-command@0.1.0.{printed};
 
   /// Shows an extension's page in the Extensions app, `:add` or `:new` for adding or making one, or none for how they all fit together.
   show: func(pkg: option<string>) -> result<_, string>;
@@ -267,6 +268,10 @@ interface requests {
   image: func(path: string) -> result<content-ref, string>;
   /// Reads WIT as documentation: each interface under a heading, and each item's doc comment above its definition. The Docs view of a `.wit` file.
   wit-docs: func(path: string, content: content-ref) -> result<list<block>, string>;
+  /// What to read before making or changing an extension, made now from the extensions Mozaic has loaded. With no `name`: how to build one and a line for each installed extension. With a name or package, such as `git` or `mozaic:git`: that extension's facts, requests, queries, types, what it hears, settings with their defaults, the lines to hear it and ask it from your own WIT, and what its `mozaic.toml` adds. One that is too long for one read answers what each of its parts holds until you name a `part`: facts, requests, queries, types, or more.
+  guide: func(name: option<string>, part: option<string>) -> result<string, string>;
+  /// `mozaic guide [name] [part]`: prints what `guide` answers.
+  print-guide: func(args: list<string>, cwd: string, colored: bool) -> result<printed, string>;
 }
 
 interface queries {

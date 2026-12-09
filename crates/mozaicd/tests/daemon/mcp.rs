@@ -199,6 +199,8 @@ async fn claude_reads_what_a_terminal_ran_and_an_extensions_tools_through_mozaic
             called(4, "git_current_repo", &json!({})),
             called(5, "catalog_about", &json!({"name": "git"})),
             json!({"jsonrpc": "2.0", "id": 6, "method": "tools/list"}).to_string(),
+            called(7, "catalog_guide", &json!({})),
+            called(8, "catalog_guide", &json!({"name": "git"})),
         ],
     )
     .await;
@@ -250,7 +252,13 @@ async fn claude_reads_what_a_terminal_ran_and_an_extensions_tools_through_mozaic
             .any(|tool| tool["name"] == name && tool["annotations"]["readOnlyHint"] == true)
     };
     assert!(read_only("terminal_command_output") && read_only("workspace_list_panels"));
-    assert!(read_only("catalog_about"));
+    assert!(read_only("catalog_about") && read_only("catalog_guide"));
+    assert!(
+        text(6).starts_with("# Building Mozaic extensions"),
+        "{}",
+        text(6)
+    );
+    assert!(text(7).starts_with("## git (mozaic:git@"), "{}", text(7));
     assert!(read_only("git_branches") && read_only("workspace_workspaces"));
     assert!(read_only("mozaic_commands"));
     assert!(!read_only("file_show") && !read_only("terminal_run"));

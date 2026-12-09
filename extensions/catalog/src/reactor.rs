@@ -1,15 +1,17 @@
 use crate::mozaic_catalog::{
-    CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply, ExtensionsLoaded, Image,
-    ImageReply, NoteCheckout, NoteCheckoutReply, NoteCoreChanges, NoteCoreChangesReply,
-    NotePreview, NotePreviewReply, NoteProgress, NoteProgressReply, OpenStoreEntry,
-    OpenStoreEntryReply, PACKAGE, PickView, PickViewReply, PreviewNoted, ProgressDropped,
-    ProgressNoted, Reactor, ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show,
-    ShowReply, Shown, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
+    About, CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply, ExtensionsLoaded,
+    Guide, GuideReply, Image, ImageReply, Installed, NoteCheckout, NoteCheckoutReply,
+    NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress,
+    NoteProgressReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView, PickViewReply,
+    PreviewNoted, PrintGuide, PrintGuideReply, ProgressDropped, ProgressNoted, Reactor, ReadWit,
+    ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowReply, Shown, Source,
+    Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
-use crate::{about, adds};
+use crate::{about, adds, guide};
 use crate::{fetching, store};
 use mozaic_reactor::Restarted;
-use mozaic_wit_json::{Answer, Event};
+use mozaic_ui::Printed;
+use mozaic_wit_json::{Answer, Event, WitResult};
 
 const WIT: &str = "wit";
 const MANIFEST: &str = "mozaic.toml";
@@ -22,22 +24,7 @@ const STORE: &str = "store";
 pub struct Pages;
 
 fn wit_text(folder: &str) -> Result<WitText, String> {
-    let wit = std::path::Path::new(folder).join(WIT);
-    let listed = std::fs::read_dir(&wit)
-        .map_err(|error| format!("couldn't read {}: {error}", wit.display()))?;
-    let mut files: Vec<std::path::PathBuf> = listed
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|extension| extension == WIT))
-        .collect();
-    files.sort();
-    let texts = files
-        .iter()
-        .map(|path| {
-            std::fs::read_to_string(path)
-                .map_err(|error| format!("couldn't read {}: {error}", path.display()))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let content = mozaic_reactor::content::put(WIT, texts.join("\n").as_bytes())?;
+    let content = mozaic_reactor::content::put(WIT, wit_files(folder)?.as_bytes())?;
     Ok(WitText { content })
 }
 
@@ -74,6 +61,128 @@ fn templates(sdk: &str) -> Result<Vec<Template>, String> {
         .collect();
     names.sort();
     Ok(names.into_iter().map(|name| Template { name }).collect())
+}
+
+fn manifest_text(folder: &str) -> Result<String, String> {
+    let file = std::path::Path::new(folder).join(MANIFEST);
+    std::fs::read_to_string(&file)
+        .map_err(|error| format!("couldn't read {}: {error}", file.display()))
+}
+
+fn wit_files(folder: &str) -> Result<String, String> {
+    let wit = std::path::Path::new(folder).join(WIT);
+    let listed = std::fs::read_dir(&wit)
+        .map_err(|error| format!("couldn't read {}: {error}", wit.display()))?;
+    let mut files: Vec<std::path::PathBuf> = listed
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|extension| extension == WIT))
+        .collect();
+    files.sort();
+    let texts = files
+        .iter()
+        .map(|path| {
+            std::fs::read_to_string(path)
+                .map_err(|error| format!("couldn't read {}: {error}", path.display()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(texts.join("\n"))
+}
+
+fn source_word(source: Source) -> Option<&'static str> {
+    match source {
+        Source::Shipped => None,
+        Source::Yours => Some("yours"),
+        Source::Linked => Some("linked"),
+    }
+}
+
+fn guide_index() -> Result<String, String> {
+    let mut installed = mozaic_reactor::query(PACKAGE, &Installed {})?;
+    installed.sort_by(|a, b| short_name(&a.pkg).cmp(short_name(&b.pkg)));
+    let lines: Vec<guide::Line> = installed
+        .iter()
+        .map(|extension| guide::Line {
+            name: short_name(&extension.pkg),
+            pkg: &extension.pkg,
+            version: &extension.version,
+            source: source_word(extension.source),
+            doc: extension.description.as_deref().unwrap_or(""),
+            facts: extension.facts.len(),
+            requests: extension.requests.len(),
+            queries: extension.queries.len(),
+            places: manifest_text(&extension.folder)
+                .ok()
+                .map_or(0, |text| guide::places(&text)),
+            settings: extension.settings,
+        })
+        .collect();
+    let sdk = std::env::var("MOZAIC_SDK").ok();
+    let templates: Vec<String> = sdk
+        .as_deref()
+        .and_then(|sdk| templates(sdk).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|template| template.name)
+        .collect();
+    let docs = sdk.map_or_else(
+        || "docs/extensions in the Mozaic checkout".to_owned(),
+        |sdk| format!("{sdk}/docs/extensions"),
+    );
+    Ok(guide::index(
+        &lines,
+        &guide::Where {
+            templates: &templates,
+            docs: &docs,
+        },
+    ))
+}
+
+fn short_name(pkg: &str) -> &str {
+    pkg.rsplit(':').next().unwrap_or(pkg)
+}
+
+fn guide_of(name: Option<&str>, part: Option<&str>) -> Result<String, String> {
+    let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+        return match part {
+            Some(_) => Err("name an extension to ask for one of its parts".to_owned()),
+            None => guide_index(),
+        };
+    };
+    let found = mozaic_reactor::query(
+        PACKAGE,
+        &About {
+            name: name.to_owned(),
+        },
+    )?;
+    let Some(extension) = found else {
+        return Err(format!(
+            "no installed extension is called {name}; `mozaic guide` lists them"
+        ));
+    };
+    let wit = wit_files(&extension.folder)?;
+    let manifest = manifest_text(&extension.folder)?;
+    guide::extension(
+        &guide::Reading {
+            name: short_name(&extension.pkg),
+            pkg: &extension.pkg,
+            version: &extension.version,
+            folder: &extension.folder,
+            wit: &wit,
+            manifest: &manifest,
+        },
+        part,
+    )
+}
+
+fn printed_guide(args: &[String]) -> Result<Printed, String> {
+    let (name, part) = match args {
+        [] => (None, None),
+        [name] => (Some(name.as_str()), None),
+        [name, part] => (Some(name.as_str()), Some(part.as_str())),
+        _ => return Err("mozaic guide takes an extension's name and, after it, a part".to_owned()),
+    };
+    let text = guide_of(name, part)?;
+    Ok(Printed { text, code: 0 })
 }
 
 fn refresh(stream: String, cause: String) -> Result<(), String> {
@@ -260,6 +369,20 @@ impl Reactor for Pages {
             Ok(value) => ReadWitReply::Ok { value },
             Err(value) => ReadWitReply::Err { value },
         }))
+    }
+
+    fn guide(&mut self, event: Event<Guide>) -> Result<Answer<GuideReply>, String> {
+        let Guide { name, part } = event.payload;
+        Ok(Answer::Now(WitResult::from(guide_of(
+            name.as_deref(),
+            part.as_deref(),
+        ))))
+    }
+
+    fn print_guide(&mut self, event: Event<PrintGuide>) -> Result<Answer<PrintGuideReply>, String> {
+        Ok(Answer::Now(WitResult::from(printed_guide(
+            &event.payload.args,
+        ))))
     }
 
     fn wit_docs(&mut self, event: Event<WitDocs>) -> Result<Answer<WitDocsReply>, String> {
