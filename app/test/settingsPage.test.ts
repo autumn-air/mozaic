@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { SettingChoices, SettingEditor } from "../src/generated/mozaic_ui.ts"
+import { grouped } from "../src/renderer/options.ts"
 import { rowsOf, type SettingRow, type Shape } from "../src/renderer/settingRows.ts"
 import {
   alsoOn,
@@ -15,6 +16,9 @@ import {
   tabsOf,
   themeChoicesFor,
 } from "../src/renderer/settingsPage.ts"
+
+const theme = (id: string, appearance: "light" | "dark") =>
+  ({ id, name: id.toUpperCase(), appearance }) as unknown as Parameters<typeof themeChoicesFor>[0][number]
 
 describe("an extension's part of Settings", () => {
   it("tells a rail editor each rail's buttons, what its setting keeps for absent ones, and what's hidden", () => {
@@ -105,8 +109,6 @@ describe("Settings' tabs", () => {
   })
 
   it("offer the installed themes for the theme settings, and following macOS for the main one", () => {
-    const theme = (id: string, appearance: "light" | "dark") =>
-      ({ id, name: id.toUpperCase(), appearance }) as unknown as Parameters<typeof themeChoicesFor>[0][number]
     const themes = [theme("latte", "light"), theme("mocha", "dark")]
     expect(themeChoicesFor(themes, ["theme"])?.map(({ value, group }) => [value, group])).toEqual([
       ["system", null],
@@ -115,6 +117,20 @@ describe("Settings' tabs", () => {
     ])
     expect(themeChoicesFor(themes, ["darkTheme"])?.map(({ value }) => value)).toEqual(["latte", "mocha"])
     expect(themeChoicesFor(themes, ["fontSize"])).toBeUndefined()
+  })
+
+  it("name each appearance once in the theme dropdown, whatever order the themes come in", () => {
+    const shipped = [
+      theme("frappe", "dark"),
+      theme("latte", "light"),
+      theme("macchiato", "dark"),
+      theme("mocha", "dark"),
+    ]
+    expect(grouped(themeChoicesFor(shipped, ["theme"]) ?? []).map(({ group }) => group)).toEqual([
+      null,
+      "Dark",
+      "Light",
+    ])
   })
 })
 

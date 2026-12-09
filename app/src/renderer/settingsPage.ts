@@ -15,6 +15,7 @@ import type { OfferedContribution } from "../generated/mozaic_window.ts"
 import type { Openings, Rails, Side } from "./apps.ts"
 import { decodedTables } from "./contributions.ts"
 import type { DropdownChoice } from "./Dropdown.tsx"
+import { byGroup } from "./grouping.ts"
 import { extensionName, type SettingRow } from "./settingRows.ts"
 
 export const MOZAIC = "mozaic"
@@ -139,13 +140,15 @@ const THEMED = new Set(["theme", "lightTheme", "darkTheme"])
 export const themeChoicesFor = (themes: readonly Theme[], key: readonly string[]) => {
   const [only, ...more] = key
   if (only === undefined || more.length > 0 || !THEMED.has(only)) return undefined
-  const listed = themes.map(
-    ({ id, name, appearance }): DropdownChoice => ({
-      value: id,
-      name,
-      description: null,
-      group: appearance === "dark" ? "Dark" : "Light",
-    }),
+  const listed = byGroup(themes, ({ appearance }) => appearance).flatMap(({ items }) =>
+    items.map(
+      ({ id, name, appearance }): DropdownChoice => ({
+        value: id,
+        name,
+        description: null,
+        group: appearance === "dark" ? "Dark" : "Light",
+      }),
+    ),
   )
   const following: DropdownChoice = { value: "system", name: "Follow macOS", description: null, group: null }
   return only === "theme" ? [following, ...listed] : listed
