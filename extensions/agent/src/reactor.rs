@@ -34,6 +34,7 @@ use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
 use mozaic_language_servers::Diagnostics;
 use mozaic_pty::{ContentRef, InputSent, InputWanted, OutputPiped};
+use mozaic_queue::Waiting;
 use mozaic_reactor::{Restarted, Showing};
 use mozaic_terminal::excerpt::{excerpt, page_lines};
 use mozaic_terminal::{BlockFinished, BlockStarted, FindBlock, SessionReason};
@@ -65,6 +66,7 @@ pub const PROVIDERS: &str = crate::mozaic_agent::PACKAGE;
 const CLEARED: &str = "the terminal was cleared";
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
 const LANGUAGE_SERVERS: &str = mozaic_language_servers::PACKAGE;
+const QUEUE: &str = mozaic_queue::PACKAGE;
 const EXCERPT: &str = "excerpt";
 const NO_TERMINAL: &str = "There's no terminal in this workspace to ask";
 const CLOSED: &str = "the terminal closed";
@@ -136,6 +138,10 @@ pub fn mozaic_tools() -> bool {
 
 pub fn name_opened_panels() -> bool {
     settings().name_opened_panels
+}
+
+pub fn add_asks_to_queue() -> bool {
+    settings().add_asks_to_queue && mozaic_reactor::query(QUEUE, &Waiting {}).is_ok()
 }
 
 pub fn open_excerpts() -> bool {

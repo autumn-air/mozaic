@@ -194,6 +194,7 @@ announce-after = 30
 mozaic-tools = true
 quiet-reads = false
 name-opened-panels = false
+add-asks-to-queue = false
 open-excerpts = true
 inside-containers = true
 tell-when-commands-finish = true
@@ -244,6 +245,13 @@ query = "claude-usage"
 status = "usage-status"
 opens = "popover"
 rail = "top"
+
+[[feature]]
+id = "asks-to-queue"
+date = "2026-12-09"
+title = "Every ask lands on your queue by itself"
+how = "Turn on Settings → Your agent → Add asks to queue, then ask your agent to build, fix, or change something: it adds your ask to Queue in your words, with a summary, and ends its answer with Added to the queue and the column it landed in."
+settings = "add asks to queue"
 
 [[feature]]
 id = "attach-screenshot"
@@ -445,11 +453,11 @@ when = "true"
 
 [[setting-group]]
 title = "Mozaic tools"
-settings = ["mozaic-tools", "quiet-reads", "name-opened-panels", "open-excerpts", "tell-when-commands-finish"]
+settings = ["mozaic-tools", "quiet-reads", "name-opened-panels", "add-asks-to-queue", "open-excerpts", "tell-when-commands-finish"]
 order = 40
 
 [[setting-row]]
-settings = ["mozaic-tools", "quiet-reads", "name-opened-panels"]
+settings = ["mozaic-tools", "quiet-reads", "name-opened-panels", "add-asks-to-queue"]
 under = true
 
 [[setting-group]]

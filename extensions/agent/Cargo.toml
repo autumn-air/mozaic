@@ -24,6 +24,7 @@ mozaic-file.workspace = true
 mozaic-fold = { workspace = true, optional = true }
 mozaic-language-servers.workspace = true
 mozaic-pty.workspace = true
+mozaic-queue.workspace = true
 mozaic-quote.workspace = true
 mozaic-reactor = { workspace = true, optional = true }
 mozaic-terminal.workspace = true

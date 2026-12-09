@@ -1109,6 +1109,8 @@ interface settings {
     quiet-reads: bool,
     /// Have Claude rename each panel it opens to a short title that says what the panel shows for the task at hand, and let it rename those without asking. Starts with the next session.
     name-opened-panels: bool,
+    /// Have Claude add each thing you ask it to build, fix, or change to Queue, in your words with a plain summary, and end its answer with a line saying which column it landed in; it adds them without asking. Only when the queue extension is installed. Starts with the next session.
+    add-asks-to-queue: bool,
     /// Once Claude's answer ends, open each place in the code it names, a path and line, as an excerpt beside the terminal. Clicking a path and line in an answer opens one either way.
     open-excerpts: bool,
     /// Run Claude inside a terminal's container when the terminal runs in Docker, so its commands run there too. Sign in once by running claude in a container terminal.
@@ -1145,6 +1147,7 @@ world optional {
   import mozaic:attention/requests@0.1.0;
   import mozaic:containers/requests@0.1.0;
   import mozaic:language-servers/queries@0.1.0;
+  import mozaic:queue/queries@0.2.0;
   import mozaic:workspace/queries@0.9.0;
   import mozaic:workspace/requests@0.9.0;
 }

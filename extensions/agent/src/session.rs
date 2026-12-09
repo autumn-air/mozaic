@@ -54,12 +54,12 @@ use crate::answers;
 use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::reactor::{
-    Command, Phase, Sender, Shared, announce_after, answers_folder, carry_on, carry_on_after, home,
-    inside_containers, long_answers_in_panels, mozaic_tools, name_opened_panels, open_excerpts,
-    quiet_reads, when_shell_moves,
+    Command, Phase, Sender, Shared, add_asks_to_queue, announce_after, answers_folder, carry_on,
+    carry_on_after, home, inside_containers, long_answers_in_panels, mozaic_tools,
+    name_opened_panels, open_excerpts, quiet_reads, when_shell_moves,
 };
 use crate::restart::cut_off_reason;
-use crate::tools::{ACTS, READS, instructions, quiet_tools};
+use crate::tools::{ACTS, Habits, READS, instructions, quiet_tools};
 use crate::turn::{
     Change, Ended, Field, Murmur, Output, Pending, Run, accepted, allowing, approval,
     asked_questions, changes, config_options, context_note, explain, finished, given, last_tool,
@@ -523,7 +523,14 @@ async fn deadline(shared: &Rc<RefCell<Shared>>, provider: &str) -> Result<(), St
     future::pending().await
 }
 
-fn mozaic_servers(stream: &str, inside: bool) -> Vec<McpServer> {
+fn habits() -> Habits {
+    Habits {
+        naming: name_opened_panels(),
+        queueing: add_asks_to_queue(),
+    }
+}
+
+fn mozaic_servers(stream: &str, inside: bool, habits: Habits) -> Vec<McpServer> {
     if inside {
         return Vec::new();
     }
@@ -541,21 +548,18 @@ fn mozaic_servers(stream: &str, inside: bool) -> Vec<McpServer> {
                 .env(vec![
                     EnvVariable::new("MOZAIC_SOCKET", socket.clone()),
                     EnvVariable::new("MOZAIC_TERMINAL", stream),
-                    EnvVariable::new(
-                        "MOZAIC_MCP_INSTRUCTIONS",
-                        instructions(name_opened_panels()),
-                    ),
+                    EnvVariable::new("MOZAIC_MCP_INSTRUCTIONS", instructions(habits)),
                 ]),
         )
     };
     vec![server(READS, "reads"), server(ACTS, "acts")]
 }
 
-fn quieted(servers: &[McpServer]) -> Vec<String> {
+fn quieted(servers: &[McpServer], habits: Habits) -> Vec<String> {
     if servers.is_empty() {
         return Vec::new();
     }
-    quiet_tools(quiet_reads(), name_opened_panels())
+    quiet_tools(quiet_reads(), habits)
 }
 
 async fn waiting(timer: &mut Option<Pin<Box<dyn Future<Output = ()>>>>) {
@@ -881,13 +885,14 @@ impl Session {
             .meta(json!({"terminal_output": true}).as_object().cloned());
         let (sessions, mut messages) = mpsc::unbounded();
         let cwd = self.last_cwd.clone();
-        let servers = mozaic_servers(&self.stream, self.inside);
+        let habits = habits();
+        let servers = mozaic_servers(&self.stream, self.inside, habits);
         let allowed_at = self
             .provider
             .meta
             .as_ref()
             .map_or(&[][..], |meta| meta.allowed_tools.as_slice());
-        let meta = session_meta(allowing(&quieted(&servers), allowed_at));
+        let meta = session_meta(allowing(&quieted(&servers, habits), allowed_at));
         Client
             .v1()
             .name("mozaic")
