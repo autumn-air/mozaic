@@ -1,0 +1,9 @@
+.sk-maker {
+  max-width: 100%;
+}
+
+.sk-maker span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

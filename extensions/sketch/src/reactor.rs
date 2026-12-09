@@ -10,7 +10,9 @@ use mozaic_reactor::{FolderWatch, Restarted, Showing, Watch};
 use mozaic_terminal::Cwd;
 use mozaic_ui::{Block, Does, Entry, Sent};
 use mozaic_wit_json::{Answer, Event, U64, WitResult};
-use mozaic_workspace::{RemovePanel, RemovePanelReply, Workspaces};
+use mozaic_workspace::{
+    PanelName, PanelNames, PanelRenamed, RemovePanel, RemovePanelReply, Workspaces,
+};
 use serde_json::{Value, json};
 
 use crate::banner::banner;
@@ -22,9 +24,9 @@ use crate::mozaic_sketch::{
     RecentMenuReply, RecentSketch, Remembered, Send as SendPicks, SendReply, Sent as SentBefore,
     SentPicks, Settings, Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchDrawn,
     SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed,
-    StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken,
+    StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken, TerminalNamed,
 };
-use crate::names::last_name;
+use crate::names::{last_name, maker_said};
 use crate::paths::cleaned;
 use crate::picks;
 use crate::pictures::Pictures;
@@ -1269,15 +1271,20 @@ fn sweeping(listings: &Listed) -> Result<(), String> {
     scan(listings, None)
 }
 
-fn maker_name(recent: &RecentSketch) -> String {
-    recent.file.project.as_deref().map_or_else(
-        || "Claude".to_owned(),
-        |project| format!("Claude in {}", last_name(project)),
-    )
+fn maker_name(recent: &RecentSketch, given: &[PanelName]) -> String {
+    let named = recent.maker.as_deref().and_then(|maker| {
+        given
+            .iter()
+            .find(|each| each.panel == maker)
+            .map(|each| each.name.as_str())
+    });
+    maker_said(recent.file.project.as_deref(), named)
 }
 
 fn recent_entries() -> Result<Vec<Entry>, String> {
     let now = now_ms();
+    let given =
+        mozaic_reactor::query(mozaic_workspace::PACKAGE, &PanelNames {}).unwrap_or_default();
     Ok(mozaic_reactor::query(PACKAGE, &Recent {})?
         .iter()
         .take(MOST_RECENT_SHOWN)
@@ -1285,7 +1292,7 @@ fn recent_entries() -> Result<Vec<Entry>, String> {
             label: recent.file.title.clone(),
             description: Some(format!(
                 "{} · {}",
-                maker_name(recent),
+                maker_name(recent, &given),
                 ago(now.saturating_sub(recent.at.0))
             )),
             current: false,
@@ -1327,6 +1334,18 @@ impl Restarted for Sketcher {
 }
 
 impl Reactor for Sketcher {
+    fn panel_renamed(&mut self, event: Event<PanelRenamed>) -> Result<(), String> {
+        let PanelRenamed { panel, name } = event.payload;
+        mozaic_reactor::emit(
+            PACKAGE,
+            &TerminalNamed {
+                terminal: panel,
+                name,
+            },
+            Some(&event.id),
+        )
+    }
+
     fn show(&mut self, event: Event<Show>) -> Result<Answer<ShowReply>, String> {
         let Event {
             stream, payload, ..

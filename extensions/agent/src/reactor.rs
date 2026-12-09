@@ -38,11 +38,11 @@ use mozaic_terminal::excerpt::{excerpt, page_lines};
 use mozaic_terminal::{BlockFinished, BlockStarted, FindBlock, SessionReason};
 use mozaic_ui::{Does, Entry, Item, Selection, Sent};
 use mozaic_wit_json::{Answer, Event, Request, U64, WitResult};
-use mozaic_workspace::{LinkPanel, Links, Workspace, Workspaces};
+use mozaic_workspace::{LinkPanel, Links, PanelName, PanelNames, Workspace, Workspaces};
 use serde_json::json;
 
 use crate::account::Account;
-use crate::agents::{self, Terminal};
+use crate::agents::{self, Terminal, Titled, given_name, titles};
 use crate::attaching;
 use crate::claudes::{Holding, Standing, printed};
 use crate::excerpt::excerpt_label;
@@ -281,8 +281,35 @@ fn terminal_cwd(terminal: &str) -> Option<String> {
         .map(|session| session.cwd)
 }
 
+fn panel_names() -> Vec<PanelName> {
+    mozaic_reactor::query(WORKSPACES, &PanelNames {}).unwrap_or_default()
+}
+
 fn terminal_name(terminal: &str) -> String {
-    terminal_cwd(terminal).map_or_else(|| "terminal".to_owned(), |cwd| folder_name(&cwd, &home()))
+    let given = panel_names();
+    let workspaces = mozaic_reactor::query(WORKSPACES, &Workspaces {}).unwrap_or_default();
+    let folders: Vec<(String, String)> = workspaces
+        .iter()
+        .flat_map(|workspace| &workspace.panels)
+        .filter(|panel| panel.kind == TERMINAL)
+        .filter_map(|panel| {
+            let cwd = terminal_cwd(&panel.panel)?;
+            Some((panel.panel.clone(), folder_name(&cwd, &home())))
+        })
+        .collect();
+    let mut titled = titles(
+        &folders
+            .iter()
+            .map(|(panel, folder)| Titled {
+                panel,
+                given: given_name(&given, panel),
+                folder,
+            })
+            .collect::<Vec<_>>(),
+    );
+    titled.remove(terminal).unwrap_or_else(|| {
+        given_name(&given, terminal).map_or_else(|| "terminal".to_owned(), ToOwned::to_owned)
+    })
 }
 
 fn agent_details(terminal: &str) -> Option<Terminal> {
@@ -296,7 +323,13 @@ fn agent_details(terminal: &str) -> Option<Terminal> {
 
 fn agents_near(near: Option<&str>) -> Result<Vec<AgentListed>, String> {
     let workspaces = mozaic_reactor::query(WORKSPACES, &Workspaces {})?;
-    Ok(agents::listed(&workspaces, near, &home(), agent_details))
+    Ok(agents::listed(
+        &workspaces,
+        near,
+        &home(),
+        &panel_names(),
+        agent_details,
+    ))
 }
 
 fn quoted_text(stream: &str, quote: &str) -> Result<Excerpt, String> {
@@ -786,7 +819,7 @@ impl Agent {
             None,
             excerpts,
         )?;
-        Ok(self.told_when_taken::<R>(request, running, taken, folder_name(&cwd, &home())))
+        Ok(self.told_when_taken::<R>(request, running, taken, terminal_name(&terminal)))
     }
 
     fn told_when_taken<R: Request<Reply = WitResult<String, String>>>(
@@ -1065,13 +1098,13 @@ impl Agent {
     }
 
     fn add(&mut self, request: &str, selection: &Selection) -> Result<String, String> {
-        let (terminal, cwd) = self.target(&selection.panel)?;
+        let (terminal, _) = self.target(&selection.panel)?;
         let excerpt = self.stored(selection)?;
         let label = excerpt_label(&excerpt);
         attach_to(&terminal, excerpt, request)?;
         Ok(format!(
             "Added {label} to {}'s prompt",
-            folder_name(&cwd, &home())
+            terminal_name(&terminal)
         ))
     }
 
@@ -1080,14 +1113,14 @@ impl Agent {
             .picture
             .as_deref()
             .ok_or_else(|| "The window couldn't take a picture of that".to_owned())?;
-        let (terminal, cwd) = self.target(&selection.panel)?;
+        let (terminal, _) = self.target(&selection.panel)?;
         self.pictures_allowed(&terminal)?;
         let name = attaching::screenshot_name(selection.title.as_deref().unwrap_or_default());
         let picture = kept_picture(path, Some(&name))?;
         attach_picture_to(&terminal, picture, request)?;
         Ok(format!(
             "Attached {name} to {}'s prompt",
-            folder_name(&cwd, &home())
+            terminal_name(&terminal)
         ))
     }
 
@@ -1800,7 +1833,7 @@ impl Reactor for Agent {
         let opened = mozaic_reactor::query(WORKSPACES, &Workspaces {}).and_then(|workspaces| {
             let near = payload.near.as_deref();
             let from = near.and_then(|near| agents::terminal_among(&workspaces, near));
-            let agents = agents::listed(&workspaces, near, &home(), agent_details);
+            let agents = agents::listed(&workspaces, near, &home(), &panel_names(), agent_details);
             let picked = agents::first_pickable(&agents, from.as_deref());
             let opened = SendOpened {
                 excerpt: payload.excerpt,

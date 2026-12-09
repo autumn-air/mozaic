@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::bar::KEEP;
 use crate::mozaic_sketch::{Home, RecentSketch, SketchFile};
-use crate::names::last_name;
+use crate::names::{last_name, maker_said};
 
 const SHOW: &str = "mozaic:sketch/show";
 const ICON: &str = "sketch";
@@ -75,12 +75,15 @@ fn row(file: &SketchFile, detail: String, group: &str) -> ListEntry {
     }
 }
 
-fn recent_row(recent: &RecentSketch) -> ListEntry {
+fn recent_row(recent: &RecentSketch, named: &[(String, String)]) -> ListEntry {
     let file = &recent.file;
-    let detail = file.project.as_deref().map_or_else(
-        || "Claude".to_owned(),
-        |project| format!("Claude in {}", last_name(project)),
-    );
+    let given = recent.maker.as_deref().and_then(|maker| {
+        named
+            .iter()
+            .find(|(terminal, _)| terminal == maker)
+            .map(|(_, name)| name.as_str())
+    });
+    let detail = maker_said(file.project.as_deref(), given);
     let mut entry = row(file, detail, RECENT);
     if let Some(project) = &file.project {
         entry.actions.push(Action {
@@ -170,11 +173,12 @@ fn your_rows(listed: &BTreeMap<String, Listed>, here: &Here) -> Vec<ListEntry> {
 pub fn sketches(
     recent: &[RecentSketch],
     listed: &BTreeMap<String, Listed>,
+    named: &[(String, String)],
     here: &Here,
 ) -> Vec<Block> {
     let entries = recent
         .iter()
-        .map(recent_row)
+        .map(|recent| recent_row(recent, named))
         .chain(project_rows(listed, here))
         .chain(your_rows(listed, here))
         .collect();

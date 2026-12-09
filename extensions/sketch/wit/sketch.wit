@@ -130,6 +130,12 @@ interface facts {
     path: string,
   }
 
+  /// A terminal's panel was named `name`, or lost its name when none, so Recent sketches says which Claude made a sketch by it. On `mozaic:sketch`.
+  record terminal-named {
+    terminal: string,
+    name: option<string>,
+  }
+
   /// What sketch files `folder` holds now, the whole list, in the Sketches app: your own sketches' folder, or a project's. A folder with none leaves the app. On `mozaic:sketch`.
   record sketches-listed {
     folder: string,
@@ -153,7 +159,11 @@ interface facts {
 }
 
 interface folds {
-  use facts.{sketch-opened, sketch-drawn, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent};
+  use facts.{sketch-opened, sketch-drawn, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, terminal-named};
+}
+
+interface reacts {
+  use mozaic:workspace/facts@0.9.0.{panel-renamed};
 }
 
 interface requests {
@@ -227,6 +237,7 @@ world optional {
   import mozaic:workspace/requests@0.9.0;
   import mozaic:terminal/queries@0.6.0;
   import mozaic:workspace/queries@0.9.0;
+  import mozaic:workspace/facts@0.9.0;
 }
 
 interface settings {

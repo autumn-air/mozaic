@@ -1,7 +1,8 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use mozaic_ui::{Does, Entry, FoldGroup, Sent};
-use mozaic_workspace::{Link, Workspace};
+use mozaic_workspace::{Link, PanelName, Workspace};
 use serde_json::json;
 
 use crate::mozaic_agent::{AgentListed, Excerpt, Prompted, ThreadQuestion};
@@ -16,19 +17,50 @@ pub struct Terminal {
     pub state: Option<String>,
 }
 
+pub struct Titled<'a> {
+    pub panel: &'a str,
+    pub given: Option<&'a str>,
+    pub folder: &'a str,
+}
+
+pub fn given_name<'a>(given: &'a [PanelName], panel: &str) -> Option<&'a str> {
+    given
+        .iter()
+        .find(|named| named.panel == panel)
+        .map(|named| named.name.as_str())
+}
+
+pub fn titles(terminals: &[Titled]) -> HashMap<String, String> {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut titled: HashMap<String, String> = HashMap::new();
+    for terminal in terminals {
+        if titled.contains_key(terminal.panel) {
+            continue;
+        }
+        let name = terminal.given.unwrap_or(terminal.folder);
+        let count = seen.entry(name.to_owned()).or_insert(0);
+        *count += 1;
+        let title = if *count == 1 {
+            name.to_owned()
+        } else {
+            format!("{name} {count}")
+        };
+        titled.insert(terminal.panel.to_owned(), title);
+    }
+    titled
+}
+
 pub fn listed(
     workspaces: &[Workspace],
     asker: Option<&str>,
     home: &str,
+    given: &[PanelName],
     details: impl Fn(&str) -> Option<Terminal>,
 ) -> Vec<AgentListed> {
-    let here = |workspace: &Workspace| asker.is_some_and(|asker| holds(workspace, asker));
-    let mut ordered: Vec<&Workspace> = workspaces.iter().collect();
-    ordered.sort_by_key(|workspace| !here(workspace));
-    ordered
-        .into_iter()
+    let mut agents: Vec<AgentListed> = workspaces
+        .iter()
         .flat_map(|workspace| {
-            let together = here(workspace);
+            let together = asker.is_some_and(|asker| holds(workspace, asker));
             let details = &details;
             workspace
                 .panels
@@ -47,7 +79,24 @@ pub fn listed(
                     })
                 })
         })
-        .collect()
+        .collect();
+    let titled = titles(
+        &agents
+            .iter()
+            .map(|agent| Titled {
+                panel: &agent.terminal,
+                given: given_name(given, &agent.terminal),
+                folder: &agent.name,
+            })
+            .collect::<Vec<_>>(),
+    );
+    for agent in &mut agents {
+        if let Some(title) = titled.get(&agent.terminal) {
+            agent.name.clone_from(title);
+        }
+    }
+    agents.sort_by_key(|agent| !agent.here);
+    agents
 }
 
 pub fn terminal_among(workspaces: &[Workspace], panel: &str) -> Option<String> {
@@ -326,6 +375,42 @@ mod tests {
         }
     }
 
+    fn terminal<'a>(panel: &'a str, given: Option<&'a str>, folder: &'a str) -> Titled<'a> {
+        Titled {
+            panel,
+            given,
+            folder,
+        }
+    }
+
+    #[test]
+    fn a_terminal_goes_by_the_name_you_gave_its_panel_and_else_by_its_folder() {
+        let titled = titles(&[
+            terminal("t:1", Some("Lakes board"), "mozaic"),
+            terminal("t:2", None, "jis"),
+        ]);
+        assert_eq!(titled["t:1"], "Lakes board");
+        assert_eq!(titled["t:2"], "jis");
+    }
+
+    #[test]
+    fn terminals_with_the_same_name_are_numbered_and_one_in_two_workspaces_counts_once() {
+        let titled = titles(&[
+            terminal("t:1", None, "jis"),
+            terminal("t:2", Some("jis"), "mozaic"),
+            terminal("t:1", None, "jis"),
+            terminal("t:3", None, "jis"),
+        ]);
+        assert_eq!(
+            (
+                titled["t:1"].as_str(),
+                titled["t:2"].as_str(),
+                titled["t:3"].as_str()
+            ),
+            ("jis", "jis 2", "jis 3")
+        );
+    }
+
     #[test]
     fn a_thread_turn_tells_claude_its_last_message_is_the_reply() {
         assert!(thread_preface().contains("What you say last in this turn goes into the thread"));
@@ -342,7 +427,7 @@ mod tests {
 
     #[test]
     fn the_askers_workspace_comes_first_and_a_terminal_with_no_claude_is_no_session() {
-        let agents = listed(&world(), Some("t:mozaic"), "/Users/a", found);
+        let agents = listed(&world(), Some("t:mozaic"), "/Users/a", &[], found);
         let order: Vec<&str> = agents.iter().map(|agent| agent.terminal.as_str()).collect();
         assert_eq!(order, ["t:mozaic", "t:explorer", "t:bare", "t:finance"]);
         assert!(agents[..3].iter().all(|agent| agent.here));
@@ -350,6 +435,34 @@ mod tests {
         assert_eq!(agents[1].name, "mozaic-wt-explorer");
         assert_eq!(agents[1].state, "Working");
         assert_eq!(agents[2].state, NO_SESSION);
+    }
+
+    #[test]
+    fn a_renamed_terminal_is_listed_by_its_panels_name_and_two_alike_are_numbered() {
+        let given = [
+            PanelName {
+                panel: "t:mozaic".to_owned(),
+                name: "Lakes board".to_owned(),
+            },
+            PanelName {
+                panel: "t:bare".to_owned(),
+                name: "Lakes board".to_owned(),
+            },
+        ];
+        let agents = listed(&world(), None, "/Users/a", &given, found);
+        let names: Vec<(&str, &str)> = agents
+            .iter()
+            .map(|agent| (agent.terminal.as_str(), agent.name.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("t:finance", "finance-ui"),
+                ("t:mozaic", "Lakes board"),
+                ("t:explorer", "mozaic-wt-explorer"),
+                ("t:bare", "Lakes board 2"),
+            ]
+        );
     }
 
     #[test]
@@ -365,7 +478,7 @@ mod tests {
 
     #[test]
     fn a_terminal_is_found_by_its_id_or_its_name_and_a_shared_name_asks_which() {
-        let agents = listed(&world(), None, "/Users/a", found);
+        let agents = listed(&world(), None, "/Users/a", &[], found);
         assert_eq!(resolve(&agents, "t:bare").unwrap().terminal, "t:bare");
         assert_eq!(
             resolve(&agents, "FINANCE-UI").unwrap().terminal,

@@ -6,8 +6,8 @@ use crate::counting::{self, KEPT_COMMANDS, KEPT_PAIRS, KEPT_PANELS};
 use crate::mozaic_tune::{
     AppReply, CommandTyped, Counter, CounterKind, DigestReply, Fold, Held, Kept, Known,
     LastReviewReply, MomentKind, MomentNoted, OpenReply, PanelsOpened, ReviewFailed,
-    ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TuneUpApplied, TuneUpDenied,
-    TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters,
+    ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed, TuneUpApplied,
+    TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters,
 };
 use crate::page::{self, View};
 
@@ -33,6 +33,8 @@ pub struct Tuning {
     pairs: Vec<Counter>,
     #[serde(default)]
     panels: Vec<Counter>,
+    #[serde(default)]
+    named: Vec<(String, String)>,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -92,11 +94,19 @@ impl Tuning {
             {
                 continue;
             }
-            let place = moment
-                .folder
-                .as_deref()
-                .and_then(|folder| folder.rsplit('/').next())
-                .filter(|name| !name.is_empty())
+            let given = self
+                .named
+                .iter()
+                .find(|(terminal, _)| *terminal == moment.terminal)
+                .map(|(_, name)| name.as_str());
+            let place = given
+                .or_else(|| {
+                    moment
+                        .folder
+                        .as_deref()
+                        .and_then(|folder| folder.rsplit('/').next())
+                        .filter(|name| !name.is_empty())
+                })
                 .unwrap_or("a terminal");
             let same = found
                 .iter()
@@ -194,6 +204,15 @@ impl Fold for Tuning {
             Some(workspace),
             event.ts,
         );
+        Ok(())
+    }
+
+    fn terminal_named(&mut self, event: Event<TerminalNamed>) -> Result<(), String> {
+        let TerminalNamed { terminal, name } = event.payload;
+        self.named.retain(|(named, _)| *named != terminal);
+        if let Some(name) = name {
+            self.named.push((terminal, name));
+        }
         Ok(())
     }
 
@@ -576,6 +595,26 @@ mod tests {
         assert_eq!(claudes[0].1, "Claude in mozaic");
         assert_eq!(claudes[1].1, "Claude in jis");
         assert_eq!(claudes[2].1, "Claude in jis (2)");
+    }
+
+    #[test]
+    fn a_terminal_you_renamed_is_named_by_its_panel_and_goes_back_to_its_folder_when_unnamed() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold(
+            "moment-noted",
+            json!({"moment": {"kind": "prompt", "terminal": "terminal:a", "folder": "/work/jis", "turn": 1,
+                "at": "1", "words": "w", "before": null, "marks": []}}),
+        );
+        folded.fold(
+            "terminal-named",
+            json!({"terminal": "terminal:a", "name": "Lakes board"}),
+        );
+        assert_eq!(folded.state.claudes()[0].1, "Claude in Lakes board");
+        folded.fold(
+            "terminal-named",
+            json!({"terminal": "terminal:a", "name": null}),
+        );
+        assert_eq!(folded.state.claudes()[0].1, "Claude in jis");
     }
 
     #[test]

@@ -15,7 +15,7 @@ use mozaic_reactor::{Command, Output, Process, Restarted};
 use mozaic_sketch::PicksSent;
 use mozaic_terminal::BlockStarted;
 use mozaic_wit_json::{Answer, Event, U64};
-use mozaic_workspace::PanelAdded;
+use mozaic_workspace::{PanelAdded, PanelRenamed};
 
 use crate::checks::{self, Leaf, can_undo, yours};
 use crate::cli;
@@ -264,6 +264,15 @@ impl Reactor for Tuner {
         let fact = crate::mozaic_tune::PanelsOpened {
             workspace: event.payload.workspace,
             kind: event.payload.panel.kind,
+        };
+        mozaic_reactor::emit(STREAM, &fact, Some(&event.id))
+    }
+
+    fn panel_renamed(&mut self, event: Event<PanelRenamed>) -> Result<(), String> {
+        let PanelRenamed { panel, name } = event.payload;
+        let fact = crate::mozaic_tune::TerminalNamed {
+            terminal: panel,
+            name,
         };
         mozaic_reactor::emit(STREAM, &fact, Some(&event.id))
     }

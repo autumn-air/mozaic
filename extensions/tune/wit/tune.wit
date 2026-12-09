@@ -241,6 +241,12 @@ interface facts {
     kind: string,
   }
 
+  /// A terminal's panel was named `name`, or lost its name when none.
+  record terminal-named {
+    terminal: string,
+    name: option<string>,
+  }
+
   /// A review started on `read` moments with `model`.
   record review-started {
     review: u32,
@@ -297,14 +303,14 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, command-typed, panels-opened, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
   use mozaic:agent/facts@0.13.0.{turn-started, text-added, steered, turn-interrupted, turn-finished, permission-asked, permission-answered, question-answered, answer-changed, tool-called, tool-updated, carry-on-sent};
   use mozaic:sketch/facts@0.1.0.{picks-sent};
   use mozaic:terminal/facts@0.6.0.{block-started};
-  use mozaic:workspace/facts@0.9.0.{panel-added};
+  use mozaic:workspace/facts@0.9.0.{panel-added, panel-renamed};
 }
 
 interface requests {

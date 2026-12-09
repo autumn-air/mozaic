@@ -11,7 +11,7 @@ use crate::mozaic_sketch::{
     Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
     PanelReply, PicksSent, RecentReply, RecentSketch, RememberedReply, SentPicks, SentReply,
     SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed,
-    SketchesReply, StateChanged, StateValue, Upcasters,
+    SketchesReply, StateChanged, StateValue, TerminalNamed, Upcasters,
 };
 use crate::shape::shapes;
 use crate::{MOST_KEPT, NO_BLOCKS};
@@ -28,6 +28,8 @@ pub struct Sketch {
     drawing: Option<Drawing>,
     #[serde(default)]
     recent: Vec<RecentSketch>,
+    #[serde(default)]
+    named: Vec<(String, String)>,
     #[serde(default)]
     listed: BTreeMap<String, Listed>,
     remembered: BTreeMap<String, BTreeMap<String, String>>,
@@ -89,6 +91,15 @@ impl Fold for Sketch {
     fn sketch_let_go(&mut self, event: Event<SketchLetGo>) -> Result<(), String> {
         self.recent
             .retain(|recent| recent.file.path != event.payload.path);
+        Ok(())
+    }
+
+    fn terminal_named(&mut self, event: Event<TerminalNamed>) -> Result<(), String> {
+        let TerminalNamed { terminal, name } = event.payload;
+        self.named.retain(|(named, _)| *named != terminal);
+        if let Some(name) = name {
+            self.named.push((terminal, name));
+        }
         Ok(())
     }
 
@@ -215,7 +226,7 @@ impl Fold for Sketch {
     }
 
     fn sketches(&self, here: Here) -> SketchesReply {
-        apps::sketches(&self.recent, &self.listed, &here)
+        apps::sketches(&self.recent, &self.listed, &self.named, &here)
     }
 
     fn format(&self) -> FormatReply {
@@ -557,6 +568,27 @@ mod tests {
                 group("Yours", "Release checklist"),
             ]
         );
+    }
+
+    #[test]
+    fn a_recent_row_says_the_name_of_the_terminal_that_made_it_while_it_has_one() {
+        let mut app = app();
+        made(&mut app, "/d/recent/a.sketch.json", "A flow");
+        app.fold(
+            "terminal-named",
+            json!({ "terminal": "panel:claude", "name": "Lakes board" }),
+        );
+        let blocks = app.ask("sketches", json!({ "here": here(&[]) }));
+        assert_eq!(
+            blocks[1]["entries"][0]["row"]["detail"],
+            "Claude in Lakes board"
+        );
+        app.fold(
+            "terminal-named",
+            json!({ "terminal": "panel:claude", "name": null }),
+        );
+        let blocks = app.ask("sketches", json!({ "here": here(&[]) }));
+        assert_eq!(blocks[1]["entries"][0]["row"]["detail"], "Claude in mozaic");
     }
 
     #[test]

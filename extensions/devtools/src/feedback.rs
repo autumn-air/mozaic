@@ -6,7 +6,7 @@ use mozaic_reactor::{Process, Showing};
 use mozaic_terminal::{CommandOutput, CommandOutputReply};
 use mozaic_ui::{Here, Selection};
 use mozaic_wit_json::U64;
-use mozaic_workspace::{ListPanels, ListPanelsReply, Workspace, Workspaces};
+use mozaic_workspace::{ListPanels, ListPanelsReply, PanelName, PanelNames, Workspace, Workspaces};
 
 use crate::checkout;
 use crate::customizing::{self, Making, Tools, Watching};
@@ -56,7 +56,10 @@ fn installed() -> Result<Vec<Extension>, String> {
     mozaic_reactor::query(CATALOG, &Installed {})
 }
 
-fn terminal_name(cwd: &str, home: &str) -> String {
+fn terminal_name(panel: &str, cwd: &str, home: &str, given: &[PanelName]) -> String {
+    if let Some(named) = given.iter().find(|named| named.panel == panel) {
+        return named.name.clone();
+    }
     if !home.is_empty() && cwd == home {
         return "~".to_owned();
     }
@@ -72,6 +75,7 @@ pub fn running_claudes(
     workspaces: &[Workspace],
     claude_cwd: impl Fn(&str) -> Option<String>,
     home: &str,
+    given: &[PanelName],
 ) -> Vec<Running> {
     let mut running: Vec<Running> = Vec::new();
     for workspace in workspaces {
@@ -92,7 +96,7 @@ pub fn running_claudes(
             running.push(Running {
                 terminal: ClaudeTerminal {
                     terminal: panel.panel.clone(),
-                    name: terminal_name(&cwd, home),
+                    name: terminal_name(&panel.panel, &cwd, home, given),
                     workspace: workspace.name.clone(),
                 },
                 cwd,
@@ -119,7 +123,8 @@ fn home() -> String {
 
 fn claudes() -> Vec<Running> {
     let workspaces = mozaic_reactor::query(WORKSPACES, &Workspaces {}).unwrap_or_default();
-    running_claudes(&workspaces, claude_cwd, &home())
+    let given = mozaic_reactor::query(WORKSPACES, &PanelNames {}).unwrap_or_default();
+    running_claudes(&workspaces, claude_cwd, &home(), &given)
 }
 
 fn running_in(terminal: &str) -> Result<Running, String> {
@@ -664,7 +669,7 @@ mod tests {
             "terminal:3" => Some("/Users/me".to_owned()),
             _ => Some("/Users/me/source/mozaic".to_owned()),
         };
-        let running = running_claudes(&workspaces, claude_cwd, "/Users/me");
+        let running = running_claudes(&workspaces, claude_cwd, "/Users/me", &[]);
         let listed: Vec<(&str, &str, &str, &str)> = running
             .iter()
             .map(|each| {
@@ -683,6 +688,22 @@ mod tests {
                 ("terminal:3", "~", "Notes", "/Users/me"),
             ]
         );
+    }
+
+    #[test]
+    fn a_terminal_you_renamed_is_offered_by_its_panels_name() {
+        let workspaces = [workspace("Main", &[("terminal:1", TERMINAL)])];
+        let given = [PanelName {
+            panel: "terminal:1".to_owned(),
+            name: "Lakes board".to_owned(),
+        }];
+        let running = running_claudes(
+            &workspaces,
+            |_| Some("/Users/me/source/mozaic".to_owned()),
+            "/Users/me",
+            &given,
+        );
+        assert_eq!(running[0].terminal.name, "Lakes board");
     }
 
     #[test]
