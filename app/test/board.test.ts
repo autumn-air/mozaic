@@ -7,6 +7,7 @@ import { SWATCHES } from "../src/renderer/swatches.ts"
 const card = (key: string, title: string, tags: readonly string[] = [], people: readonly string[] = []): BoardCard => ({
   key,
   title,
+  detail: null,
   kind: `Story ${key}`,
   color: "blue",
   people,
@@ -66,16 +67,17 @@ describe("a board", () => {
     expect(staysPut(doing, "9", null)).toBe(false)
   })
 
-  it("lets a filter keep cards by title, kind, person, or chip", () => {
+  it("lets a filter keep cards by title, kind, detail, person, or chip", () => {
     const cards = [
       card("1201", "Show the export page", ["mine"], ["Autumn Rockwell"]),
-      card("1202", "Change Owner opens a form", ["bug"], ["Grace Hopper"]),
+      { ...card("1202", "Change Owner opens a form", ["bug"], ["Grace Hopper"]), detail: "Replaces the dialog" },
     ]
     const keys = (text: string, tag: string | null) =>
       cards.filter((each) => kept({ text, tag })(ofCard(each))).map(({ key }) => key)
     expect(keys("export", null)).toEqual(["1201"])
     expect(keys("story 1202", null)).toEqual(["1202"])
     expect(keys("grace", null)).toEqual(["1202"])
+    expect(keys("dialog", null)).toEqual(["1202"])
     expect(keys("", "mine")).toEqual(["1201"])
   })
 

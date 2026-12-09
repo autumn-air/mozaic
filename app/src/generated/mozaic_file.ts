@@ -47,6 +47,11 @@ export const FileSaved = Schema.Struct({
 })
 export type FileSaved = typeof FileSaved.Type
 
+export const FolderOpened = Schema.Struct({
+  folder: WitString,
+})
+export type FolderOpened = typeof FolderOpened.Type
+
 export const FileChanged = Schema.Struct({
   modified: U64,
 })
@@ -120,6 +125,14 @@ export type OpenPath = typeof OpenPath.Type
 
 export const OpenPathReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type OpenPathReply = typeof OpenPathReply.Type
+
+export const OpenFolder = Schema.Struct({
+  path: WitString,
+})
+export type OpenFolder = typeof OpenFolder.Type
+
+export const OpenFolderReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type OpenFolderReply = typeof OpenFolderReply.Type
 
 export const Keep = Schema.Struct({})
 export type Keep = typeof Keep.Type
@@ -251,12 +264,33 @@ export type Explorer = typeof Explorer.Type
 export const ExplorerReply = Schema.Array(Block)
 export type ExplorerReply = typeof ExplorerReply.Type
 
+export const FolderName = Schema.Struct({})
+export type FolderName = typeof FolderName.Type
+
+export const FolderNameReply = WitString
+export type FolderNameReply = typeof FolderNameReply.Type
+
+export const FolderPath = Schema.Struct({})
+export type FolderPath = typeof FolderPath.Type
+
+export const FolderPathReply = Schema.NullOr(WitString)
+export type FolderPathReply = typeof FolderPathReply.Type
+
+export const FolderExplorer = Schema.Struct({
+  here: Here,
+})
+export type FolderExplorer = typeof FolderExplorer.Type
+
+export const FolderExplorerReply = Schema.Array(Block)
+export type FolderExplorerReply = typeof FolderExplorerReply.Type
+
 export const facts = {
   "mozaic:file/file-opened": FileOpened,
   "mozaic:file/file-previewed": FilePreviewed,
   "mozaic:file/file-kept": FileKept,
   "mozaic:file/view-changed": ViewChanged,
   "mozaic:file/file-saved": FileSaved,
+  "mozaic:file/folder-opened": FolderOpened,
 } as const
 
 export const live = {
@@ -270,6 +304,7 @@ export const requests = {
   "mozaic:file/open-at": { payload: OpenAt, reply: OpenAtReply },
   "mozaic:file/open-file": { payload: OpenFile, reply: OpenFileReply },
   "mozaic:file/open-path": { payload: OpenPath, reply: OpenPathReply },
+  "mozaic:file/open-folder": { payload: OpenFolder, reply: OpenFolderReply },
   "mozaic:file/keep": { payload: Keep, reply: KeepReply },
   "mozaic:file/load": { payload: Load, reply: LoadReply },
   "mozaic:file/save": { payload: Save, reply: SaveReply },
@@ -291,4 +326,7 @@ export const queries = {
   "mozaic:file/previewing": { args: Previewing, reply: PreviewingReply },
   "mozaic:file/panel": { args: Panel, reply: PanelReply },
   "mozaic:file/explorer": { args: Explorer, reply: ExplorerReply },
+  "mozaic:file/folder-name": { args: FolderName, reply: FolderNameReply },
+  "mozaic:file/folder-path": { args: FolderPath, reply: FolderPathReply },
+  "mozaic:file/folder-explorer": { args: FolderExplorer, reply: FolderExplorerReply },
 } as const

@@ -2,8 +2,9 @@ use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_queue::{
-    Changes, Fold, Item, ItemAdded, ItemChanged, ItemDropped, ItemMoved, ItemShown, ListItemsReply,
-    NextReply, SectionReply, Size, Stage, Upcasters, WaitingReply,
+    Add, Changes, Fold, Item, ItemAdded, ItemChanged, ItemDropped, ItemMoved, ItemShown,
+    ListItemsReply, Newcomer, NextReply, Origin, Restarts, SectionReply, Size, Stage, Upcasters,
+    Update, WaitingReply, v0_1_0,
 };
 use crate::page;
 
@@ -52,6 +53,8 @@ fn text(old: Option<String>, change: Option<String>) -> Option<String> {
 
 fn change(item: &mut Item, changes: Changes) {
     let Changes {
+        said,
+        summary,
         size,
         restarts,
         numbers,
@@ -60,6 +63,8 @@ fn change(item: &mut Item, changes: Changes) {
         note,
         question,
     } = changes;
+    item.said = text(item.said.take(), said);
+    item.summary = text(item.summary.take(), summary);
     item.size = size.or_else(|| item.size.take());
     item.restarts = restarts.or_else(|| item.restarts.take());
     item.numbers = text(item.numbers.take(), numbers);
@@ -183,7 +188,134 @@ impl Fold for Queue {
     }
 }
 
-impl Upcasters for Queue {}
+impl Upcasters for Queue {
+    fn add_0_1_0(old: v0_1_0::Add) -> Add {
+        Add {
+            items: old.items.into_iter().map(newcomer_0_1_0).collect(),
+        }
+    }
+
+    fn item_added_0_1_0(old: v0_1_0::ItemAdded) -> ItemAdded {
+        ItemAdded {
+            item: item_0_1_0(old.item),
+        }
+    }
+
+    fn item_changed_0_1_0(old: v0_1_0::ItemChanged) -> ItemChanged {
+        ItemChanged {
+            id: old.id,
+            changes: changes_0_1_0(old.changes),
+        }
+    }
+
+    fn update_0_1_0(old: v0_1_0::Update) -> Update {
+        Update {
+            id: old.id,
+            stage: old.stage.map(stage_0_1_0),
+            size: old.size.map(size_0_1_0),
+            restarts: old.restarts.map(restarts_0_1_0),
+            numbers: old.numbers,
+            brief: old.brief,
+            sketch: old.sketch,
+            note: old.note,
+            question: old.question,
+            said: None,
+            summary: None,
+        }
+    }
+}
+
+fn stage_0_1_0(old: v0_1_0::Stage) -> Stage {
+    match old {
+        v0_1_0::Stage::Idea => Stage::Idea,
+        v0_1_0::Stage::Sketch => Stage::Sketch,
+        v0_1_0::Stage::Waiting => Stage::Waiting,
+        v0_1_0::Stage::Next => Stage::Next,
+        v0_1_0::Stage::Building => Stage::Building,
+        v0_1_0::Stage::Checking => Stage::Checking,
+        v0_1_0::Stage::Merged => Stage::Merged,
+        v0_1_0::Stage::OnHold => Stage::OnHold,
+        v0_1_0::Stage::Dropped => Stage::Dropped,
+    }
+}
+
+fn size_0_1_0(old: v0_1_0::Size) -> Size {
+    match old {
+        v0_1_0::Size::S => Size::S,
+        v0_1_0::Size::M => Size::M,
+        v0_1_0::Size::L => Size::L,
+    }
+}
+
+fn restarts_0_1_0(old: v0_1_0::Restarts) -> Restarts {
+    match old {
+        v0_1_0::Restarts::Yes => Restarts::Yes,
+        v0_1_0::Restarts::No => Restarts::No,
+        v0_1_0::Restarts::Maybe => Restarts::Maybe,
+    }
+}
+
+fn origin_0_1_0(old: v0_1_0::Origin) -> Origin {
+    match old {
+        v0_1_0::Origin::Asked => Origin::Asked,
+        v0_1_0::Origin::FollowUp => Origin::FollowUp,
+    }
+}
+
+fn item_0_1_0(old: v0_1_0::Item) -> Item {
+    Item {
+        id: old.id,
+        title: old.title,
+        summary: None,
+        said: old.said,
+        asked: old.asked,
+        project: old.project,
+        stage: stage_0_1_0(old.stage),
+        size: old.size.map(size_0_1_0),
+        restarts: old.restarts.map(restarts_0_1_0),
+        numbers: old.numbers,
+        brief: old.brief,
+        sketch: old.sketch,
+        origin: origin_0_1_0(old.origin),
+        note: old.note,
+        question: old.question,
+        touches: old.touches,
+    }
+}
+
+fn newcomer_0_1_0(old: v0_1_0::Newcomer) -> Newcomer {
+    Newcomer {
+        title: old.title,
+        summary: None,
+        said: old.said,
+        asked: old.asked,
+        project: old.project,
+        stage: old.stage.map(stage_0_1_0),
+        size: old.size.map(size_0_1_0),
+        restarts: old.restarts.map(restarts_0_1_0),
+        numbers: old.numbers,
+        brief: old.brief,
+        sketch: old.sketch,
+        origin: old.origin.map(origin_0_1_0),
+        note: old.note,
+        question: old.question,
+        touches: old.touches,
+    }
+}
+
+fn changes_0_1_0(old: v0_1_0::Changes) -> Changes {
+    Changes {
+        said: None,
+        summary: None,
+        size: old.size.map(size_0_1_0),
+        restarts: old.restarts.map(restarts_0_1_0),
+        numbers: old.numbers,
+        brief: old.brief,
+        sketch: old.sketch,
+        note: old.note,
+        question: old.question,
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -286,6 +418,48 @@ mod tests {
         assert_eq!(item["numbers"], "D458");
         assert_eq!(item["note"], "second");
         assert!(item["question"].is_null());
+    }
+
+    #[test]
+    fn a_change_sets_her_words_and_the_summary_and_an_empty_one_clears_it() {
+        let mut folded = folded();
+        add(&mut folded, "a", "idea");
+        folded.fold(
+            "item-changed",
+            json!({"id": "a", "changes": {"said": "Make it so", "summary": "Shows what each item is."}}),
+        );
+        let item = &folded.ask("list-items", json!({"stage": "idea"}))[0];
+        assert_eq!(item["said"], "Make it so");
+        assert_eq!(item["summary"], "Shows what each item is.");
+        folded.fold(
+            "item-changed",
+            json!({"id": "a", "changes": {"summary": ""}}),
+        );
+        let item = &folded.ask("list-items", json!({"stage": "idea"}))[0];
+        assert_eq!(item["said"], "Make it so");
+        assert!(item["summary"].is_null());
+    }
+
+    #[test]
+    fn an_item_and_a_change_logged_before_summaries_read_with_none() {
+        let mut folded = folded();
+        let mut old = item("a", "waiting");
+        old["size"] = json!("m");
+        old["restarts"] = json!("maybe");
+        old["origin"] = json!("followUp");
+        old["note"] = json!("first");
+        folded.fold_at("item-added", "0.1.0", json!({"item": old}));
+        folded.fold_at(
+            "item-changed",
+            "0.1.0",
+            json!({"id": "a", "changes": {"size": "l", "note": "second"}}),
+        );
+        let item = &folded.ask("list-items", json!({"stage": "waiting"}))[0];
+        assert!(item["summary"].is_null());
+        assert_eq!(item["size"], "l");
+        assert_eq!(item["restarts"], "maybe");
+        assert_eq!(item["origin"], "followUp");
+        assert_eq!(item["note"], "second");
     }
 
     #[test]

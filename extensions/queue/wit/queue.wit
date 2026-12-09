@@ -1,5 +1,5 @@
 /// A queue of everything a person has asked an agent to build, fix, or change, as a board by where each item stands, in the person's own order. Any project's agent adds what it is asked and finds the next item that fits.
-package mozaic:queue@0.1.0;
+package mozaic:queue@0.2.0;
 
 interface types {
   /// Where an item stands, in the order of the board's columns, then on hold and dropped.
@@ -39,6 +39,8 @@ interface types {
   record item {
     id: string,
     title: string,
+    /// What it is and what building it would change for the person, in one to three plain sentences.
+    summary: option<string>,
     /// The person's own words, as they said them.
     said: option<string>,
     /// The day they asked, such as 2026-12-09.
@@ -65,6 +67,7 @@ interface types {
   /// An item to add. A missing stage is idea and a missing origin is asked.
   record newcomer {
     title: string,
+    summary: option<string>,
     said: option<string>,
     asked: option<string>,
     project: option<string>,
@@ -82,6 +85,8 @@ interface types {
 
   /// The parts of an item that changed; what is left out stays. An empty string clears a text part.
   record changes {
+    said: option<string>,
+    summary: option<string>,
     size: option<size>,
     restarts: option<restarts>,
     numbers: option<string>,
@@ -131,10 +136,10 @@ interface folds {
 interface requests {
   use types.{newcomer, stage, size, restarts};
 
-  /// Adds what the person asked for to the queue, several at once when you have a list. Quote their words in `said`, give the day in `asked` and the folder in `project`, and leave `stage` out for an idea. Answers each new item's id, in order.
+  /// Adds what the person asked for to the queue, several at once when you have a list. Say in `summary` what it is and what it would change for them, in one to three plain sentences; quote their words in `said`, give the day in `asked` and the folder in `project`, and leave `stage` out for an idea. Answers each new item's id, in order.
   add: func(items: list<newcomer>) -> result<list<string>, string>;
-  /// Changes an item you know by its id: its stage, size, whether it restarts agents, its decision numbers, its brief or sketch path, its note, or the question you are unsure of. A text part left out stays as it was, and an empty one clears it. A new stage puts the item at the end of that column.
-  update: func(id: string, stage: option<stage>, size: option<size>, restarts: option<restarts>, numbers: option<string>, brief: option<string>, sketch: option<string>, note: option<string>, question: option<string>) -> result<_, string>;
+  /// Changes an item you know by its id: its stage, size, whether it restarts agents, its decision numbers, its brief or sketch path, its note, the question you are unsure of, its summary, or the person's own words in `said`. A text part left out stays as it was, and an empty one clears it. A new stage puts the item at the end of that column.
+  update: func(id: string, stage: option<stage>, size: option<size>, restarts: option<restarts>, numbers: option<string>, brief: option<string>, sketch: option<string>, note: option<string>, question: option<string>, said: option<string>, summary: option<string>) -> result<_, string>;
   /// Moves an item to a column, to a place in it counting from 0, or to its end when you leave the place out. Moving to dropped drops it.
   move: func(id: string, stage: stage, place: option<u32>) -> result<_, string>;
   /// Shows the page of item `id` beside the board in the Queue app, or only the board when there is none.

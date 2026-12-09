@@ -7,6 +7,7 @@ const STREAM: &str = "mozaic:queue";
 fn newcomer(title: &str) -> Newcomer {
     Newcomer {
         title: title.to_owned(),
+        summary: Some("What it is.".to_owned()),
         said: Some("Please".to_owned()),
         asked: Some("2026-12-09".to_owned()),
         project: Some("/work/mozaic".to_owned()),
@@ -34,6 +35,8 @@ fn update(id: &str) -> Update {
         sketch: None,
         note: None,
         question: None,
+        said: None,
+        summary: None,
     }
 }
 
@@ -65,6 +68,7 @@ fn a_list_of_items_is_added_at_once_as_ideas_with_their_own_ids() {
     );
     assert_eq!(items.len(), 3);
     assert_eq!(items[0].said.as_deref(), Some("Please"));
+    assert_eq!(items[0].summary.as_deref(), Some("What it is."));
     assert_eq!(items[0].project.as_deref(), Some("/work/mozaic"));
 }
 
@@ -95,6 +99,8 @@ fn update_changes_parts_and_a_new_stage_goes_to_the_end_of_its_column() {
     change.numbers = Some("D520".to_owned());
     change.note = Some("Started".to_owned());
     change.stage = Some(Stage::Next);
+    change.said = Some("Make it so".to_owned());
+    change.summary = Some("What it is now.".to_owned());
     assert!(matches!(rig.request(STREAM, &change), WitResult::Ok { .. }));
     let mut other = update("two");
     other.stage = Some(Stage::Next);
@@ -108,6 +114,8 @@ fn update_changes_parts_and_a_new_stage_goes_to_the_end_of_its_column() {
     assert_eq!(one[0].id, "one");
     assert_eq!(one[0].numbers.as_deref(), Some("D520"));
     assert_eq!(one[0].size, Some(Size::M));
+    assert_eq!(one[0].said.as_deref(), Some("Make it so"));
+    assert_eq!(one[0].summary.as_deref(), Some("What it is now."));
     assert_eq!(ids(&rig, Some(Stage::Next)), ["one", "two"]);
     assert!(matches!(
         rig.request(STREAM, &update("missing")),

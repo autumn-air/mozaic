@@ -7,6 +7,9 @@ import { eventRow, seedLog } from "./seed.ts"
 const NOW = Date.now()
 const MOZAIC = "/work/mozaic"
 const JIS = "/work/JIS"
+const QUEUE_VERSION = "0.2.0"
+const FIRST_SUMMARY = "Builds the first thing on the list, so you can try it today."
+const FIRST_NOTE = "Waits for D458 to merge."
 
 type Seeded = {
   readonly id: string
@@ -18,6 +21,7 @@ type Seeded = {
 const item = ({ id, stage, project = MOZAIC, extra = {} }: Seeded) => ({
   id,
   title: `Item ${id}`,
+  summary: null,
   said: null,
   asked: "2026-12-09",
   project,
@@ -37,7 +41,11 @@ const item = ({ id, stage, project = MOZAIC, extra = {} }: Seeded) => ({
 const merged = Array.from({ length: 12 }, (_, at) => item({ id: `done-${at}`, stage: "merged" }))
 
 const seeded = [
-  item({ id: "first", stage: "next", extra: { size: "m", numbers: "D900" } }),
+  item({
+    id: "first",
+    stage: "next",
+    extra: { size: "m", numbers: "D900", summary: FIRST_SUMMARY, note: FIRST_NOTE, touches: ["queue", "app"] },
+  }),
   item({ id: "second", stage: "next", extra: { restarts: "yes" } }),
   item({ id: "third", stage: "next", project: JIS }),
   item({
@@ -59,7 +67,14 @@ export const seededQueue = (you: Profile) =>
   seedLog(
     you,
     seeded.map((each, at) =>
-      eventRow(String(at + 1).padStart(26, "0"), NOW - 60_000 + at, "mozaic:queue", "item-added", { item: each }),
+      eventRow(
+        String(at + 1).padStart(26, "0"),
+        NOW - 60_000 + at,
+        "mozaic:queue",
+        "item-added",
+        { item: each },
+        QUEUE_VERSION,
+      ),
     ),
   )
 
@@ -178,4 +193,15 @@ export const queueFillsAPanel = async (page: Page, shots?: string) => {
   await page.getByRole("button", { name: /Queue/ }).filter({ hasText: "‹" }).click()
   await expect(detail).toBeHidden()
   expect(await widthOf(board)).toBeGreaterThan((await widthOf(panel)) * 0.8)
+
+  const first = up(page, /Item first/)
+  await expect(first).toContainText(FIRST_SUMMARY)
+  await first.click()
+  const opened = panel.locator(".split-detail")
+  await expect(opened.locator(".kit-header-description")).toHaveText(FIRST_SUMMARY)
+  await expect(opened.getByRole("heading", { name: "Notes" })).toBeVisible()
+  await expect(opened).toContainText(FIRST_NOTE)
+  await expect(detail).toContainText("Changes")
+  await expect(detail).toContainText("queue, app")
+  await shot(page, shots, "panel-notes")
 }

@@ -775,6 +775,8 @@ interface section {
     /// Names the card for `move`.
     key: string,
     title: string,
+    /// Muted text under the title, such as a line saying what the card is, cut short with the whole text on hover.
+    detail: option<string>,
     /// Said small with the title, such as Story 1201.
     kind: option<string>,
     /// A palette color for the stripe along the card's leading edge, such as blue for a story and red for a bug.

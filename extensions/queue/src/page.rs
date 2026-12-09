@@ -244,6 +244,7 @@ fn card(item: &Item, color: &str, shown: Option<&str>) -> BoardCard {
     BoardCard {
         key: item.id.clone(),
         title: item.title.clone(),
+        detail: item.summary.clone(),
         kind: item.numbers.clone(),
         color: Some(color.to_owned()),
         people: Vec::new(),
@@ -380,6 +381,7 @@ fn facts_of(item: &Item) -> Block {
             .as_ref()
             .map(|restarts| fact("Restarts Claudes", restarts_words(restarts).to_owned())),
         item.numbers.clone().map(|numbers| fact("Numbers", numbers)),
+        (!item.touches.is_empty()).then(|| fact("Changes", item.touches.join(", "))),
         left,
     ];
     Block::Facts(Facts {
@@ -411,6 +413,20 @@ fn said_blocks(item: &Item) -> Vec<Block> {
             value: quoted(said),
         },
     ]
+}
+
+fn note_blocks(item: &Item) -> Vec<Block> {
+    match &item.note {
+        Some(note) if item.stage != Stage::Waiting => vec![
+            Block::Heading {
+                value: "Notes".to_owned(),
+            },
+            Block::Markdown {
+                value: note.clone(),
+            },
+        ],
+        _ => Vec::new(),
+    }
 }
 
 fn unsure_block(item: &Item) -> Option<Block> {
@@ -465,7 +481,7 @@ fn page(item: &Item) -> Vec<Block> {
         Block::Header(Header {
             title: item.title.clone(),
             subtitle: project_name(item),
-            description: None,
+            description: item.summary.clone(),
             glyph: None,
             color: None,
             icon: None,
@@ -477,6 +493,7 @@ fn page(item: &Item) -> Vec<Block> {
         facts_of(item),
     ];
     blocks.extend(said_blocks(item));
+    blocks.extend(note_blocks(item));
     blocks.extend(unsure_block(item));
     blocks.extend(opens(item));
     blocks.extend(move_actions(item));
@@ -531,6 +548,7 @@ mod tests {
         Item {
             id: id.to_owned(),
             title: format!("Item {id}"),
+            summary: None,
             said: None,
             asked: None,
             project: Some("/work/mozaic".to_owned()),
@@ -675,6 +693,77 @@ mod tests {
                 .any(|block| matches!(block, Block::Split(Split { chosen: false })))
         );
         assert!(!blocks.iter().any(|block| matches!(block, Block::Facts(_))));
+    }
+
+    fn page_of(item: Item) -> Vec<Block> {
+        section(std::slice::from_ref(&item), Some(&item.id))
+    }
+
+    fn facts_in(blocks: &[Block]) -> Vec<(String, String)> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Facts(facts) => Some(facts),
+                _ => None,
+            })
+            .flat_map(|facts| facts.facts.iter())
+            .map(|each| (each.label.clone(), each.value.clone()))
+            .collect()
+    }
+
+    fn after_notes(blocks: &[Block]) -> Option<&Block> {
+        let at = blocks
+            .iter()
+            .position(|block| matches!(block, Block::Heading { value } if value == "Notes"))?;
+        blocks.get(at + 1)
+    }
+
+    #[test]
+    fn a_page_says_what_the_item_is_its_notes_and_what_building_it_changes() {
+        let mut described = item("a", Stage::Next);
+        described.summary = Some("Shows what each item is.".to_owned());
+        described.note = Some("Wait for D458.".to_owned());
+        described.touches = vec!["queue".to_owned(), "app".to_owned()];
+        let blocks = page_of(described);
+        let Some(Block::Header(header)) = blocks
+            .iter()
+            .find(|block| matches!(block, Block::Header(_)))
+        else {
+            panic!("no header");
+        };
+        assert_eq!(
+            header.description.as_deref(),
+            Some("Shows what each item is.")
+        );
+        assert!(matches!(
+            after_notes(&blocks),
+            Some(Block::Markdown { value }) if value == "Wait for D458."
+        ));
+        let facts = facts_in(&blocks);
+        assert!(facts.contains(&("Changes".to_owned(), "queue, app".to_owned())));
+        assert!(!facts.iter().any(|(label, _)| label == "Left to pick"));
+    }
+
+    #[test]
+    fn a_waiting_items_note_is_what_is_left_to_pick_and_no_touches_is_no_changes_row() {
+        let mut waiting = item("w", Stage::Waiting);
+        waiting.note = Some("7 choices".to_owned());
+        let blocks = page_of(waiting);
+        assert!(after_notes(&blocks).is_none());
+        let facts = facts_in(&blocks);
+        assert!(facts.contains(&("Left to pick".to_owned(), "7 choices".to_owned())));
+        assert!(!facts.iter().any(|(label, _)| label == "Changes"));
+    }
+
+    #[test]
+    fn a_card_shows_the_summary_under_its_title() {
+        let mut described = item("a", Stage::Next);
+        described.summary = Some("Shows what each item is.".to_owned());
+        assert_eq!(
+            card(&described, "blue", None).detail.as_deref(),
+            Some("Shows what each item is.")
+        );
+        assert_eq!(card(&item("b", Stage::Next), "blue", None).detail, None);
     }
 
     #[test]

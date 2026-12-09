@@ -13,8 +13,8 @@ const SCHEMA = [
 
 const sql = (value: unknown) => `'${JSON.stringify(value).replaceAll("'", "''")}'`
 
-export const eventRow = (id: string, ts: number, stream: string, type: string, payload: unknown) =>
-  `INSERT INTO events (id, ts, stream, source, type, version, payload) VALUES ('${id}', ${ts}, '${stream}', '${stream}', '${stream}/${type}', '0.1.0', ${sql(payload)});`
+export const eventRow = (id: string, ts: number, stream: string, type: string, payload: unknown, version = "0.1.0") =>
+  `INSERT INTO events (id, ts, stream, source, type, version, payload) VALUES ('${id}', ${ts}, '${stream}', '${stream}', '${stream}/${type}', '${version}', ${sql(payload)});`
 
 export const seedLog = (you: Profile, rows: readonly string[]) =>
   execFileSync("/usr/bin/sqlite3", [path.join(you.env.MOZAIC_DATA_DIR as string, "log.sqlite")], {

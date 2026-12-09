@@ -50,6 +50,7 @@ fn item_for(newcomer: Newcomer, id: String) -> Item {
     Item {
         id,
         title: newcomer.title.trim().to_owned(),
+        summary: blank(newcomer.summary),
         said: blank(newcomer.said),
         asked: blank(newcomer.asked),
         project: blank(newcomer.project),
@@ -107,6 +108,8 @@ fn relocation(id: String, stage: Stage, place: Option<u32>, caused_by: &str) -> 
 
 fn changes_of(update: &Update) -> Changes {
     Changes {
+        said: update.said.clone(),
+        summary: update.summary.clone(),
         size: update.size,
         restarts: update.restarts,
         numbers: update.numbers.clone(),
@@ -118,7 +121,9 @@ fn changes_of(update: &Update) -> Changes {
 }
 
 fn is_empty(changes: &Changes) -> bool {
-    changes.size.is_none()
+    changes.said.is_none()
+        && changes.summary.is_none()
+        && changes.size.is_none()
         && changes.restarts.is_none()
         && changes.numbers.is_none()
         && changes.brief.is_none()
@@ -215,6 +220,7 @@ mod tests {
     fn newcomer(title: &str) -> Newcomer {
         Newcomer {
             title: title.to_owned(),
+            summary: None,
             said: Some("  ".to_owned()),
             asked: None,
             project: None,
@@ -256,6 +262,44 @@ mod tests {
         assert_eq!(items[0].stage, Stage::Idea);
         assert_eq!(items[0].origin, Origin::Asked);
         assert_eq!(items[0].said, None);
+    }
+
+    #[test]
+    fn a_newcomer_keeps_its_summary_trimmed_and_a_blank_one_is_none() {
+        let mut described = newcomer("Described");
+        described.summary = Some("  Shows what each item is. ".to_owned());
+        let mut blank = newcomer("Blank");
+        blank.summary = Some(" ".to_owned());
+        let items = items_for(vec![described, blank], Vec::new()).unwrap();
+        assert_eq!(
+            items[0].summary.as_deref(),
+            Some("Shows what each item is.")
+        );
+        assert_eq!(items[1].summary, None);
+    }
+
+    #[test]
+    fn an_update_of_only_her_words_or_the_summary_is_a_change() {
+        let update = |said: Option<&str>, summary: Option<&str>| Update {
+            id: "a".to_owned(),
+            stage: None,
+            size: None,
+            restarts: None,
+            numbers: None,
+            brief: None,
+            sketch: None,
+            note: None,
+            question: None,
+            said: said.map(str::to_owned),
+            summary: summary.map(str::to_owned),
+        };
+        let words = changes_of(&update(Some("Make it so"), None));
+        assert!(!is_empty(&words));
+        assert_eq!(words.said.as_deref(), Some("Make it so"));
+        let summary = changes_of(&update(None, Some("What it is.")));
+        assert!(!is_empty(&summary));
+        assert_eq!(summary.summary.as_deref(), Some("What it is."));
+        assert!(is_empty(&changes_of(&update(None, None))));
     }
 
     #[test]

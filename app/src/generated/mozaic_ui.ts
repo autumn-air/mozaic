@@ -557,6 +557,7 @@ export type Graph = typeof Graph.Type
 export const BoardCard = Schema.Struct({
   key: WitString,
   title: WitString,
+  detail: OptionalField(WitString),
   kind: OptionalField(WitString),
   color: OptionalField(WitString),
   people: Schema.Array(WitString),

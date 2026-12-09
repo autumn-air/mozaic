@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "queue-summaries",
+    id: "queue-summaries",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "Queue items say what they are",
+    how: "Each card in Queue has a line saying what it is, and its page shows the whole summary, the notes, and what building it changes. Ask Claude to describe the items already on your queue.",
+    app: "queue",
+  },
+  {
     key: "queue-panel",
     id: "queue-panel",
     date: "2026-12-09",

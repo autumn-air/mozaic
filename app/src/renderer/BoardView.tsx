@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { type CSSProperties, useState } from "react"
+import { type CSSProperties, useId, useState } from "react"
 import type { Action, Asked, Block, Board, BoardCard, BoardColumn } from "../generated/mozaic_ui.ts"
 import { Content } from "../generated/mozaic_ui.ts"
 import { badgesOf } from "./Badges.tsx"
@@ -57,6 +57,7 @@ type CardProps = Shared & { card: BoardCard; compact: boolean; sort?: Sort; onPo
 function CardView({ connection, stream, pkg, card, compact, sort, onAct, onPop, onProblem }: CardProps) {
   const [menu, setMenu] = useState<Menu>()
   const [asking, setAsking] = useState<Asked | null>(null)
+  const detailId = useId()
   const { run, answer } = useEntries({ connection, stream, pkg, onProblem, onAsk: setAsking })
   const choices: Choice[] = card.menu.map((each) => ({ label: each.label, run: () => run(each) }))
   const said = [card.kind, card.title, ...card.badges.map(({ text }) => text)].filter(Boolean).join(", ")
@@ -90,6 +91,7 @@ function CardView({ connection, stream, pkg, card, compact, sort, onAct, onPop, 
           aria-label={said}
           aria-current={card.current}
           aria-haspopup={card.popup ? "dialog" : undefined}
+          aria-describedby={card.detail ? detailId : undefined}
           onClick={opened}
           onContextMenu={(event) => {
             if (choices.length === 0) return
@@ -108,6 +110,11 @@ function CardView({ connection, stream, pkg, card, compact, sort, onAct, onPop, 
           <span className="board-card-title" title={compact ? card.title : undefined}>
             {card.title}
           </span>
+          {card.detail && (
+            <span id={detailId} className="board-card-detail" title={card.detail}>
+              {card.detail}
+            </span>
+          )}
         </button>
       )}
       {(metaBadges.length > 0 || card.links.length > 0) && (

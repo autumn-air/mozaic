@@ -12,7 +12,7 @@ export const ofEntry = (entry: ListEntry): Narrowable => ({
 })
 
 export const ofCard = (card: BoardCard): Narrowable => ({
-  said: [card.title, card.kind ?? "", ...card.people],
+  said: [card.title, card.kind ?? "", card.detail ?? "", ...card.people],
   tags: card.tags,
 })
 
