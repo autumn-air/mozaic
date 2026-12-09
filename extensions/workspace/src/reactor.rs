@@ -4,7 +4,7 @@ use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event};
 
 use crate::compose::{self, Described};
-use crate::folders::{first_folder, first_terminals, folder_named, holding};
+use crate::folders::{first_folder, first_terminals, folder_named, held_as, holding};
 use crate::menu::save_as_template;
 use crate::mozaic_workspace::{
     AddFolder, AddFolderReply, AddPanel, AddPanelReply, AllPanels, ArrangeWorkspaces,
@@ -177,11 +177,13 @@ impl Reactor for Pool {
             if !std::fs::metadata(&folder).is_ok_and(|metadata| metadata.is_dir()) {
                 return Err(format!("{folder} isn't a folder"));
             }
-            Ok((!workspace.folders.contains(&folder)).then(|| FolderAdded {
-                workspace: payload.workspace.clone(),
-                folder,
-                why: FolderWhy::You,
-            }))
+            Ok(held_as(&workspace.folders, &folder)
+                .is_none()
+                .then(|| FolderAdded {
+                    workspace: payload.workspace.clone(),
+                    folder,
+                    why: FolderWhy::You,
+                }))
         });
         match added {
             Ok(Some(fact)) => mozaic_reactor::record(&stream, &id, Ok(fact), ()),
@@ -201,14 +203,11 @@ impl Reactor for Pool {
             ..
         } = event;
         let fact = find(&listed(&stream), &payload.workspace).and_then(|workspace| {
-            workspace
-                .folders
-                .contains(&payload.folder)
-                .then_some(())
+            let folder = held_as(&workspace.folders, &payload.folder)
                 .ok_or_else(|| format!("Files doesn't show {} there", payload.folder))?;
             Ok(FolderRemoved {
                 workspace: payload.workspace,
-                folder: payload.folder,
+                folder: folder.clone(),
             })
         });
         mozaic_reactor::record(&stream, &id, fact, ())

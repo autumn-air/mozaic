@@ -20,6 +20,8 @@ export const collapsed = (roots: readonly string[]): Folding => ({ opened: [], c
 export const inside = (path: string, folder: string) =>
   path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`)
 
+export const isRoot = (roots: readonly string[], path: string) => roots.includes(path)
+
 export const within = (roots: readonly string[], path: string) => roots.some((root) => inside(path, root))
 
 export const folderToAdd = (path: string, repoRoot: string | null) =>

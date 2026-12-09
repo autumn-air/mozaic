@@ -591,6 +591,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **⌘P's file search lists a folder of many repositories without running the file extension out of fuel** (D507). Tests: the listing script on temporary folders shaped like a folder of repositories, and a huge listing and a too-big one through the test rig.
 - ✅ 2026-12-09, slice 8: **A setting says where a web link you click opens** (D508). Tests: the choice for each address and setting, and the Ask popover's keys (vitest); a window flow that sets each value, clicks a link in a sketch, and checks where it opened.
 - ✅ 2026-12-09, slice 8: **Language servers start at the project's root, not the workspace folder** (D509). Tests: `root_for` over temporary trees shaped like a folder of C# repositories, a TypeScript tree with a nested `package.json`, a Rust workspace, and a file with no marker. Language servers only; nothing in the daemon, the host, or reactor.wit changed.
+- ✅ 2026-12-09, slice 8: **A folder nested inside another in Files can be removed from its own row, and a folder is found however its path is written** (D510). Tests: the folder match, which folders Files can remove, and a window flow that removes three nested folders.
 
 ## Done when
 

@@ -11,6 +11,7 @@ import {
   goneFrom,
   inside,
   isOpen,
+  isRoot,
   NOTHING_FOLDED,
   NOTHING_RELISTED,
   nodeKey,
@@ -179,5 +180,19 @@ describe("the folder Files offers for a file it doesn't show", () => {
 
   it("is the folder itself when a folder is revealed", () => {
     expect(folderToAdd("/Users/me/other", "/Users/me/other")).toBe("/Users/me/other")
+  })
+})
+
+describe("which folders Files can remove", () => {
+  const nested = ["/home/source", "/home/source/JIS", "/home/source/JIS/Api"]
+
+  it("takes every root out, however deep it sits inside another root", () => {
+    for (const root of nested) expect(isRoot(nested, root)).toBe(true)
+  })
+
+  it("leaves folders that are only inside a root, and near-misses, alone", () => {
+    expect(isRoot(nested, "/home/source/JIS/Api/src")).toBe(false)
+    expect(isRoot(nested, "/home/source/JIS2")).toBe(false)
+    expect(isRoot(nested, "/home/source/")).toBe(false)
   })
 })

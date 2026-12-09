@@ -54,6 +54,18 @@ pub fn folder_named(folder: &str, home: &str) -> Result<String, String> {
     Ok(trimmed(&full).to_owned())
 }
 
+pub fn held_as<'a>(held: &'a [String], folder: &str) -> Option<&'a String> {
+    let wanted = trimmed(folder.trim());
+    let found = |same: fn(&str, &str) -> bool| {
+        let mut matching = held.iter().filter(|each| same(trimmed(each), wanted));
+        matching.next().filter(|_| matching.next().is_none())
+    };
+    held.iter()
+        .find(|each| each.as_str() == folder)
+        .or_else(|| found(|one, other| one == other))
+        .or_else(|| found(|one, other| one.eq_ignore_ascii_case(other)))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -114,5 +126,27 @@ mod tests {
         assert_eq!(folder_named("/", home).unwrap(), "/");
         assert!(folder_named("Notes", home).is_err());
         assert!(folder_named("~bob/x", home).is_err());
+    }
+
+    #[test]
+    fn a_held_folder_is_found_by_the_path_as_held_then_without_slashes_then_in_any_case() {
+        let held = [
+            "/Users/me/source/JIS".to_owned(),
+            "/Users/me/source".to_owned(),
+            "/Users/me/source/JIS/Api/".to_owned(),
+        ];
+        assert_eq!(held_as(&held, "/Users/me/source"), Some(&held[1]));
+        assert_eq!(held_as(&held, "/Users/me/source/"), Some(&held[1]));
+        assert_eq!(held_as(&held, "/Users/me/source/JIS/Api"), Some(&held[2]));
+        assert_eq!(held_as(&held, "/Users/me/source/JIS/Api/"), Some(&held[2]));
+        assert_eq!(held_as(&held, "/users/me/SOURCE/jis"), Some(&held[0]));
+        assert_eq!(held_as(&held, "/Users/me/other"), None);
+    }
+
+    #[test]
+    fn two_folders_that_differ_only_in_case_are_not_guessed_between() {
+        let held = ["/a/Notes".to_owned(), "/a/notes".to_owned()];
+        assert_eq!(held_as(&held, "/a/notes"), Some(&held[1]));
+        assert_eq!(held_as(&held, "/a/NOTES"), None);
     }
 }

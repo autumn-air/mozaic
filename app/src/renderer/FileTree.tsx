@@ -20,6 +20,7 @@ import {
   folderToAdd,
   foldingFor,
   isOpen,
+  isRoot,
   NOTHING_RELISTED,
   revealedIn,
   selectionKept,
@@ -218,21 +219,20 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
         : branch
           ? [{ label: isOpen(folding, path, false) ? "Close folder" : "Open folder", run: () => fold(path, false) }]
           : []
-    setMenu({ at, label: node.label, choices: [...opens, ...offered(path, at)] })
+    setMenu({ at, label: node.label, choices: [...opens, ...removals(path), ...offered(path, at)] })
   }
-  const onRootMenu = (root: TreeRoot, at: Point) => {
-    const removes: readonly Choice[] =
-      workspace === null
-        ? []
-        : [
-            {
-              label: "Remove from Files",
-              description: "Takes the folder out of this workspace's Files, leaving it on disk.",
-              run: () => removeFolder(connection, workspace, root.path).catch(fail),
-            },
-          ]
-    setMenu({ at, label: root.label, choices: [...removes, ...offered(root.path, at)] })
-  }
+  const removals = (path: string): readonly Choice[] =>
+    isRoot(roots, path) && workspace !== null
+      ? [
+          {
+            label: "Remove from Files",
+            description: "Takes the folder out of this workspace's Files, leaving it on disk.",
+            run: () => removeFolder(connection, workspace, path).catch(fail),
+          },
+        ]
+      : []
+  const onRootMenu = (root: TreeRoot, at: Point) =>
+    setMenu({ at, label: root.label, choices: [...removals(root.path), ...offered(root.path, at)] })
   const add = async () => {
     if (workspace === null) return
     setProblem(undefined)
