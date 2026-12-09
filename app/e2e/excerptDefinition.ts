@@ -42,8 +42,6 @@ export const excerptDefinition = async (page: Page, you: Profile) => {
     const panel = await focusedPanel(page, `${id}`)
     const toggle = panel.getByRole("button", { name: "Whole file" })
     await expect(toggle).toBeVisible()
-    await toggle.dispatchEvent("click")
-    await panel.getByRole("button", { name: "Excerpt" }).dispatchEvent("click")
     await expect(panel.locator(".cm-line", { hasText: "note 30" })).toHaveCount(0)
 
     await expect(async () => {

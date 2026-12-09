@@ -483,7 +483,7 @@ export const dockHoverAtom = Atom.make<DockingSide | null>(null).pipe(Atom.keepA
 
 export const undockedAtom = Atom.make<DockedPanel | null>(null).pipe(Atom.keepAlive)
 
-export type EditorText = { readonly text: string; readonly base: string }
+export type EditorText = { readonly text: string; readonly base: string; readonly path: string }
 
 export const viewAtom = Atom.family((_panel: string) => Atom.make<TextView | undefined>(undefined).pipe(Atom.keepAlive))
 

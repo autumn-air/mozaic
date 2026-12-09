@@ -26,7 +26,7 @@ afterEach(() => {
 describe("what a reload keeps", () => {
   it("keeps an unsaved file edit and the version it started from", () => {
     const before = reloaded()
-    before.set(editorTextAtom("one"), { text: "saved", base: "hash-1" })
+    before.set(editorTextAtom("one"), { text: "saved", base: "hash-1", path: "a.txt" })
     before.set(draftAtom("one"), "saved and more")
     before.set(draftAtom("one"), "saved and much more")
 
@@ -38,7 +38,7 @@ describe("what a reload keeps", () => {
 
   it("forgets a file edit once it is saved or undone", () => {
     const before = reloaded()
-    before.set(editorTextAtom("one"), { text: "saved", base: "hash-1" })
+    before.set(editorTextAtom("one"), { text: "saved", base: "hash-1", path: "a.txt" })
     before.set(draftAtom("one"), "more")
     before.set(draftAtom("one"), undefined)
     expect(reloaded().get(draftAtom("one"))).toBeUndefined()

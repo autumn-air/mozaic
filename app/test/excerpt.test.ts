@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { EditorState } from "@codemirror/state"
 import { beforeAll, describe, expect, it } from "vitest"
-import { around, excerptLines, grownLines, inView } from "../src/renderer/excerpt.ts"
+import { editor } from "../src/renderer/editor.ts"
+import { around, excerptLines, grownLines, inView, type Lines } from "../src/renderer/excerpt.ts"
 import { languageNamed, preload } from "../src/renderer/languages.ts"
 
 beforeAll(() => preload(["rust"]))
@@ -81,5 +82,49 @@ describe("a line in view", () => {
   it("is out of view above and below an excerpt", () => {
     expect(inView({ first: 10, last: 20 }, 9)).toBe(false)
     expect(inView({ first: 10, last: 20 }, 21)).toBe(false)
+  })
+})
+
+const notes = (count: number) => Array.from({ length: count }, (_, index) => `note ${index + 1}`)
+
+const tuning = { wrapLines: false, lineNumbers: false, closeBrackets: false, fontSize: 13 }
+
+const excerptAt = (text: string, line: number) => {
+  const parent = document.createElement("div")
+  document.body.append(parent)
+  const shown: { lines: Lines | null } = { lines: null }
+  const handlers = {
+    changed: () => undefined,
+    moved: () => undefined,
+    save: () => undefined,
+    thread: () => undefined,
+    blocks: { attach: () => undefined, detach: () => undefined },
+    help: () => null,
+    define: () => undefined,
+    shown: (lines: Lines | null) => {
+      shown.lines = lines
+    },
+  }
+  const made = editor(parent, text, "long.txt", handlers, tuning)
+  made.aim({ line, whole: false })
+  return { made, shown }
+}
+
+describe("an excerpt when the file's text changes", () => {
+  it("keeps its lines when a line outside it changes", () => {
+    const { made, shown } = excerptAt(notes(100).join("\n"), 62)
+    expect(shown.lines).toEqual({ first: 57, last: 67 })
+    const changed = notes(100)
+    changed[9] = "note ten"
+    made.replace(changed.join("\n"))
+    expect(shown.lines).toEqual({ first: 57, last: 67 })
+    made.destroy()
+  })
+
+  it("moves with its lines when lines are added above it", () => {
+    const { made, shown } = excerptAt(notes(100).join("\n"), 62)
+    made.replace(["added", "added", "added", ...notes(100)].join("\n"))
+    expect(shown.lines).toEqual({ first: 60, last: 70 })
+    made.destroy()
   })
 })

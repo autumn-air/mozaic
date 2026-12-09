@@ -348,6 +348,15 @@ const definitionKeys = (handlers: Handlers) => [
   ]),
 ]
 
+const changeTo = (now: string, next: string) => {
+  const most = Math.min(now.length, next.length)
+  let from = 0
+  while (from < most && now[from] === next[from]) from += 1
+  let tail = 0
+  while (tail < most - from && now[now.length - 1 - tail] === next[next.length - 1 - tail]) tail += 1
+  return { from, to: now.length - tail, insert: next.slice(from, next.length - tail) }
+}
+
 const selectionAt = (cursor: Cursor | undefined, length: number) =>
   cursor && EditorSelection.single(Math.min(cursor.anchor, length), Math.min(cursor.head, length))
 
@@ -521,7 +530,7 @@ export const editor = (
       return { selection, at: { x: at.left, y: at.top } }
     },
     text: () => view.state.doc.toString(),
-    replace: (next) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } }),
+    replace: (next) => view.dispatch({ changes: changeTo(view.state.doc.toString(), next) }),
     tune: (next) => {
       view.dispatch({ effects: tunable.reconfigure(tuned(next)) })
       const depth = next.bracketsByDepth === true

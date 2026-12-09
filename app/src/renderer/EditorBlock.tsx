@@ -138,7 +138,9 @@ export function EditorBlock(props: Props) {
   const line = useAtomValue(lineAtom(stream))
   const { excerpt } = useExcerpt(stream, editor.path)
   const tuning = useTuning(pkg, stream, editor)
-  const loaded = useAtomValue(editorTextAtom(stream))
+  const path = editor.path
+  const stored = useAtomValue(editorTextAtom(stream))
+  const loaded = stored?.path === path ? stored : undefined
   const setLoaded = useAtomSet(editorTextAtom(stream))
   const draft = useAtomValue(draftAtom(stream))
   const setDraft = useAtomSet(draftAtom(stream))
@@ -195,7 +197,7 @@ export function EditorBlock(props: Props) {
         const text = (await Effect.runPromise(connection.read(content.hash))) ?? ""
         const was = loaded?.base ?? draftBase
         const moved = was !== undefined && was !== content.hash
-        setLoaded({ text, base: content.hash })
+        setLoaded({ text, base: content.hash, path })
         if (keeping && draft !== undefined) {
           if (moved) setTrouble("changed")
           return
@@ -216,7 +218,7 @@ export function EditorBlock(props: Props) {
         answered(answering, request(editor.save ?? ""), argued(editor.args, toJson(encodeSave({ content, base })))),
       )
       .then((reply) => {
-        setLoaded({ text, base: decodeText(reply).content.hash })
+        setLoaded({ text, base: decodeText(reply).content.hash, path })
         setDraft(undefined)
         setTrouble(undefined)
         setSaved(Date.now())
@@ -237,7 +239,6 @@ export function EditorBlock(props: Props) {
     return () => clearTimeout(fading)
   }, [saved])
 
-  const path = editor.path
   useEffect(() => {
     if (path) load(true)
   }, [path])
