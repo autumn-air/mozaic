@@ -604,6 +604,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **A build queue any agent can keep** (D514). Claude can add, list, update, and move queue items, and ask for the next one that fits a lane. Tests: the fold's order, moves, and drops, and each tool (cargo).
 - ✅ 2026-12-09, slice 8: **The build queue is a board on the rail** (D515). Open Queue on the rail to see everything you asked for by where it stands, drag cards in Up next to set your order, and click a card for its page. Tests: the drop's place and refusals, the menu, the marks, the columns, and the page (cargo), and a window flow.
 - ✅ 2026-12-09, slice 8: **Go to definition keeps a file panel's excerpt or whole-file view** (D517). Tests: which panel a definition lands in and whether a line is in view (vitest); a window flow with the fake language server that goes to definitions in an excerpt panel and a whole-file panel.
+- ✅ 2026-12-09, slice 8: **Queue opened as a panel fills it, with a card's page beside the board** (D522). Tests: a window flow that opens Queue as a panel, opens a card's page beside the board, and closes it with ‹ Queue.
 
 ## Done when
 

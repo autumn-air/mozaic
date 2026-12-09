@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "queue-panel",
+    id: "queue-panel",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "Open Queue as a panel",
+    how: "Right-click Queue on the rail and choose Open as → Panel. The board fills the panel, and a card's page opens beside it, with ‹ Queue to close it.",
+    app: "queue",
+  },
+  {
     key: "panel-sizing",
     id: "panel-sizing",
     date: "2026-12-09",

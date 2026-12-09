@@ -13,3 +13,25 @@
     padding: 12px 14px;
   }
 }
+
+.kit-split:has(> .split-list .kit-board) > .split-list {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.kit-split:has(> .split-list .kit-board) > .split-detail:empty {
+  display: none;
+}
+
+.kit-split:has(> .split-list .kit-board) > .split-detail > [data-back] {
+  display: inline-flex;
+}
+
+@container (min-width: 641px) {
+  .kit-split:has(> .split-list .kit-board) > .split-detail {
+    flex: none;
+    width: 400px;
+    border-left: 1px solid var(--line);
+  }
+}

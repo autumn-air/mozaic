@@ -150,3 +150,32 @@ export const queueBoardTakesYourOrder = async (page: Page, shots?: string) => {
   await page.getByRole("button", { name: /Queue/ }).filter({ hasText: "‹" }).click()
   await expect(board).toBeVisible()
 }
+
+const widthOf = async (locator: Locator) => (await locator.boundingBox())?.width ?? 0
+
+export const queueFillsAPanel = async (page: Page, shots?: string) => {
+  await page
+    .getByRole("button", { name: /^Queue/ })
+    .first()
+    .click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Open as" }).click()
+  await page.getByRole("menuitemradio", { name: "Panel" }).click()
+  const board = page.getByRole("region", { name: "Build queue" })
+  await expect(board).toBeVisible({ timeout: 60_000 })
+  const panel = page.locator(".app-panel").filter({ has: board })
+  await shot(page, shots, "panel-board")
+  expect(await widthOf(board)).toBeGreaterThan((await widthOf(panel)) * 0.8)
+
+  await column(page, "Waiting on you")
+    .getByRole("button", { name: /Item pick/ })
+    .click()
+  const detail = page.getByRole("region", { name: "Where it stands" })
+  await expect(detail).toBeVisible()
+  await shot(page, shots, "panel-page")
+  await expect(board).toBeVisible()
+  expect(await widthOf(board)).toBeGreaterThan((await widthOf(panel)) * 0.4)
+
+  await page.getByRole("button", { name: /Queue/ }).filter({ hasText: "‹" }).click()
+  await expect(detail).toBeHidden()
+  expect(await widthOf(board)).toBeGreaterThan((await widthOf(panel)) * 0.8)
+}
