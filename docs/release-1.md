@@ -579,6 +579,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-08, slice 8: **Agent's reactor build is clean under the push's clippy** (D496). Tests: `scripts/check-rust` passes.
 - ✅ 2026-12-08, slice 8: **The sections test waits for devtools' settled listing and reads its current page** (D497). Tests: the test itself passes again.
 - ✅ 2026-12-08, slice 8: **The extensions' lists of what Claude can't call, and the window's generated types, catch up with language servers and ⌘P file search** (D498). Tests: the extension lint and the generated-types test pass again.
+- ✅ 2026-12-08, slice 8: **A deploy step's 40-minute limit counts running time, not waiting for a slot** (D500). Checked: heavy's alarm ends a hung command with status 142 after it holds a slot.
 
 ## Done when
 
