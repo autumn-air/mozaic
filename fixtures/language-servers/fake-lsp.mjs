@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from "node:fs"
+import { appendFileSync, readdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
 const logAt = process.argv[process.argv.indexOf("--log") + 1]
@@ -75,6 +75,28 @@ const definitionOf = (uri, position) => {
     : { uri: target, range: { start: { line, character: 7 }, end: { line, character: 7 + word.length } } }
 }
 
+const referencesOf = (uri, position, includeDeclaration) => {
+  const word = wordAt(documents.get(uri) ?? "", position)
+  if (!word) return null
+  const folder = fileURLToPath(uri).replace(/[^/]*$/, "")
+  const named = new RegExp(`\\b${word}\\b`, "g")
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".fake"))
+    .sort()
+    .flatMap((name) => {
+      const target = `file://${folder}${name}`
+      const text = documents.get(target) ?? readFileSync(`${folder}${name}`, "utf8")
+      return text.split("\n").flatMap((row, line) =>
+        [...row.matchAll(named)]
+          .filter(() => includeDeclaration || !row.startsWith(`define ${word}`))
+          .map(({ index }) => ({
+            uri: target,
+            range: { start: { line, character: index }, end: { line, character: index + word.length } },
+          })),
+      )
+    })
+}
+
 const handle = (message) => {
   log(message.method ?? `reply ${message.id}`)
   switch (message.method) {
@@ -82,7 +104,7 @@ const handle = (message) => {
       write({
         id: message.id,
         result: {
-          capabilities: { textDocumentSync: 1, hoverProvider: true, definitionProvider: true },
+          capabilities: { textDocumentSync: 1, hoverProvider: true, definitionProvider: true, referencesProvider: true },
           serverInfo: { name: "fake-lsp" },
         },
       })
@@ -118,6 +140,11 @@ const handle = (message) => {
     case "textDocument/definition":
       write({ id: message.id, result: definitionOf(message.params.textDocument.uri, message.params.position) })
       break
+    case "textDocument/references": {
+      const { textDocument, position, context } = message.params
+      write({ id: message.id, result: referencesOf(textDocument.uri, position, context?.includeDeclaration === true) })
+      break
+    }
     case "shutdown":
       write({ id: message.id, result: null })
       break

@@ -744,6 +744,27 @@ export const Definition = Schema.Struct({
 })
 export type Definition = typeof Definition.Type
 
+export const CodePlace = Schema.Struct({
+  path: WitString,
+  line: U32,
+  column: U32,
+  end: U32,
+  text: WitString,
+})
+export type CodePlace = typeof CodePlace.Type
+
+export const CodePlaces = Schema.Struct({
+  places: Schema.Array(CodePlace),
+})
+export type CodePlaces = typeof CodePlaces.Type
+
+export const ReferencesFound = Schema.Struct({
+  word: WitString,
+  places: Schema.Array(CodePlace),
+  total: U32,
+})
+export type ReferencesFound = typeof ReferencesFound.Type
+
 export const TextView = Schema.Literals(["read", "edit"])
 export type TextView = typeof TextView.Type
 
@@ -899,6 +920,7 @@ export const Block = Schema.Union([
   Schema.TaggedStruct("checklist", Checklist.fields),
   Schema.TaggedStruct("section", SectionHeading.fields),
   Schema.TaggedStruct("empty", EmptyState.fields),
+  Schema.TaggedStruct("codePlaces", CodePlaces.fields),
 ])
 export type Block = typeof Block.Type
 
@@ -1300,6 +1322,8 @@ export const Marker = Schema.Struct({
   chip: OptionalField(QueryName),
   hover: OptionalField(RequestName),
   definition: OptionalField(RequestName),
+  references: OptionalField(RequestName),
+  referencesPanel: OptionalField(WitString),
 })
 export type Marker = typeof Marker.Type
 

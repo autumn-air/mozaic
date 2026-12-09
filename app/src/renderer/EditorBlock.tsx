@@ -9,10 +9,12 @@ import {
   draftBaseAtom,
   editorTextAtom,
   excerptAtom,
+  findReferencesAtom,
   lineAtom,
   lookAtom,
   markerDefinitionsAtom,
   markerHoversAtom,
+  markerReferencesAtom,
   marksAtom,
   type OfferedViewer,
   openThreadsAtom,
@@ -43,14 +45,14 @@ import { type LanguageHelp, languageHelp, type Spot } from "./languageHelp.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { markdown } from "./markdown.ts"
 import { Problem } from "./Problem.tsx"
-import { Focused, KeepPreview, OpenBeside } from "./panel.ts"
+import { Focused, KeepPreview, OpenBeside, ShowReferences } from "./panel.ts"
 import type { Cursor } from "./panelMemory.ts"
 import { kept, useTextScale } from "./panelsKept.ts"
 import { answered, argued, requested } from "./requests.ts"
 import { useSelectionMenu, WholeFile } from "./Selections.tsx"
 import { useSaver } from "./saving.ts"
 import { fileLines, type Picked, wholeFile } from "./selections.ts"
-import { clickedSelection, textMenuItems, withDefinition } from "./textMenu.ts"
+import { clickedSelection, textMenuItems, withLanguage } from "./textMenu.ts"
 import { scaledSize, scaledStyle } from "./textSize.ts"
 import { threadSpots } from "./threads.ts"
 
@@ -157,21 +159,25 @@ export function EditorBlock(props: Props) {
       label: "Text",
       items: textMenuItems({ editable, selected: true, choices: actionsFor(chosen.selection, chosen.at) }),
     })
-  const editMenu = ({ picked, at, target, define }: EditMenu) => {
+  const editMenu = ({ picked, at, target, define, references }: EditMenu) => {
     const selection = picked?.selection ?? clickedSelection(target, null)
     const choices = selection === null ? [] : actionsFor(selection, picked?.at ?? at)
     setMenu({
       at,
       label: "Text",
-      items: withDefinition(textMenuItems({ editable: true, selected: picked !== null, choices }), define),
+      items: withLanguage(textMenuItems({ editable: true, selected: picked !== null, choices }), {
+        define,
+        references,
+      }),
     })
   }
   const openBeside = useContext(OpenBeside)
   const hovers = useAtomValue(markerHoversAtom)
   const definitions = useAtomValue(markerDefinitionsAtom)
+  const finders = useAtomValue(markerReferencesAtom)
   const help = useMemo(
-    () => languageHelp(connection, editor.path, hovers, definitions),
-    [connection, editor.path, hovers, definitions],
+    () => languageHelp(connection, editor.path, hovers, definitions, finders),
+    [connection, editor.path, hovers, definitions, finders],
   )
   const define = (spot: Spot) => {
     setProblem(undefined)
@@ -182,6 +188,14 @@ export function EditorBlock(props: Props) {
           ? openBeside(found.path, stream, { line: found.line, owned: true })
           : setProblem("No definition found there"),
       )
+      .catch(failed)
+  }
+  const showReferences = useContext(ShowReferences)
+  const findReferences = (spot: Spot) => {
+    setProblem(undefined)
+    help
+      ?.references?.(spot)
+      .then((found) => (found ? showReferences(found, stream) : setProblem("No references found there")))
       .catch(failed)
   }
   const finding = useFinding("Find in this file")
@@ -333,6 +347,7 @@ export function EditorBlock(props: Props) {
             onSave={() => save(false)}
             help={help}
             onDefine={define}
+            onReferences={findReferences}
             onFindable={finding.register}
             onPicked={setPicked}
             onMenu={editMenu}
@@ -352,6 +367,7 @@ type EditMenu = {
   at: { x: number; y: number }
   target: Element
   define: (() => void) | null
+  references: (() => void) | null
 }
 
 type ViewedProps = {
@@ -554,6 +570,7 @@ type EditingProps = {
   onSave: () => void
   help: LanguageHelp | null
   onDefine: (spot: Spot) => void
+  onReferences: (spot: Spot) => void
   onMenu: (menu: EditMenu) => void
 } & Picking
 
@@ -568,6 +585,7 @@ function Editing({
   onSave,
   help,
   onDefine,
+  onReferences,
   onFindable,
   onPicked,
   onMenu,
@@ -611,6 +629,7 @@ function Editing({
   const picked = useEffectEvent(() => onPicked(open.current?.picked(stream, path) ?? null))
   const helper = useEffectEvent(() => help)
   const defining = useEffectEvent(onDefine)
+  const finding = useEffectEvent(onReferences)
   const menu = useEffectEvent((event: MouseEvent) => {
     const picked = open.current?.picked(stream, path) ?? null
     const spot = help === null ? null : (open.current?.spotAt(event.clientX, event.clientY) ?? null)
@@ -622,6 +641,7 @@ function Editing({
       at: { x: event.clientX, y: event.clientY },
       target: event.target,
       define: spot && (() => defining(spot)),
+      references: spot && help?.references ? () => finding(spot) : null,
     })
   })
   const starting = useEffectEvent(() => text)
@@ -651,6 +671,7 @@ function Editing({
         blocks: { attach: attached, detach: detached },
         help: helper,
         define: defining,
+        references: finding,
         shown: setShown,
       },
       startingTuning(),
@@ -682,6 +703,17 @@ function Editing({
   useEffect(() => {
     if (focused) open.current?.focus()
   }, [focused])
+
+  const setFindReferences = useAtomSet(findReferencesAtom(stream))
+  const findsReferences = help?.references != null
+  useEffect(() => {
+    if (!findsReferences) return
+    setFindReferences(() => () => {
+      const made = open.current
+      if (made) finding(made.cursorSpot())
+    })
+    return () => setFindReferences(null)
+  }, [findsReferences, setFindReferences])
 
   useEffect(() => open.current?.mark(marks), [marks])
 

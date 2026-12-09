@@ -11,6 +11,7 @@ import { buttonRun } from "./buttons.ts"
 import { CardView, EventView } from "./CardView.tsx"
 import { ChecklistView } from "./ChecklistView.tsx"
 import { ChoiceView } from "./ChoiceView.tsx"
+import { CodePlacesView } from "./CodePlacesView.tsx"
 import { heldAfter, onRail } from "./cards.ts"
 import type { Connection } from "./connection.ts"
 import { DiffView } from "./Diff.tsx"
@@ -275,6 +276,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "bar") return <BarView key={key} bar={block} />
     if (block._tag === "checklist") return <ChecklistView key={key} checklist={block} />
     if (block._tag === "empty") return <EmptyView key={key} empty={block} pending={pending} onAct={act} />
+    if (block._tag === "codePlaces") return <CodePlacesView key={key} places={block.places} stream={stream} />
     if (block._tag === "event") return <EventView key={key} event={block} />
     if (block._tag === "header")
       return (

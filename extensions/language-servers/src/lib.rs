@@ -9,6 +9,8 @@ mod frames;
 mod lsp;
 #[cfg(feature = "reactor")]
 mod reactor;
+#[cfg(any(test, feature = "reactor"))]
+mod references;
 mod servers;
 
 #[cfg(feature = "folds")]

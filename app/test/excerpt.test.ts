@@ -101,6 +101,7 @@ const excerptAt = (text: string, line: number) => {
     blocks: { attach: () => undefined, detach: () => undefined },
     help: () => null,
     define: () => undefined,
+    references: () => undefined,
     shown: (lines: Lines | null) => {
       shown.lines = lines
     },

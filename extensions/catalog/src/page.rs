@@ -1303,6 +1303,7 @@ mod tests {
                         .collect::<Vec<_>>()
                         .join(" ")
                 ),
+                Block::CodePlaces(code) => format!("[code places {}]", code.places.len()),
             })
             .collect()
     }

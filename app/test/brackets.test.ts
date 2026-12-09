@@ -79,6 +79,7 @@ const handlers = {
   blocks: { attach: () => undefined, detach: () => undefined },
   help: () => null,
   define: () => undefined,
+  references: () => undefined,
   shown: () => undefined,
 }
 

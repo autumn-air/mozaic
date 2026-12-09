@@ -107,10 +107,15 @@ export const textMenuItems = ({ editable, selected, choices }: Offered): readonl
   ...separated("actions", choiceItems(choices)),
 ]
 
-export const withDefinition = (items: readonly Item[], define: (() => void) | null): readonly Item[] =>
-  define === null
-    ? items
-    : [...items, ...separated("language", [{ kind: "action", label: "Go to definition", run: define }])]
+export type LanguageActions = { readonly define: (() => void) | null; readonly references: (() => void) | null }
+
+export const withLanguage = (items: readonly Item[], { define, references }: LanguageActions): readonly Item[] => [
+  ...items,
+  ...separated("language", [
+    ...(define === null ? [] : [{ kind: "action" as const, label: "Go to definition", run: define }]),
+    ...(references === null ? [] : [{ kind: "action" as const, label: "Find references", run: references }]),
+  ]),
+]
 
 type Viewport = {
   readonly innerWidth: number

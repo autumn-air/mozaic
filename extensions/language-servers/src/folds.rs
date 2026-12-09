@@ -1,19 +1,24 @@
 use std::collections::BTreeMap;
 
-use mozaic_ui::{Does, Entry, Item, Mark, Sent, Tone};
+use mozaic_ui::{
+    Block, CodePlaces, Does, EmptyState, Entry, Item, Mark, ReferencesFound, SectionHeading, Sent,
+    Tone,
+};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::mozaic_language_servers::{
     ChipReply, DiagnosticsReply, DocumentClosed, DocumentOpened, Fold, Located, MarksReply,
-    Problem, ProblemsPublished, Report, Reported, Server, ServerMissing, ServerStarted,
-    ServerStopped, ServersLost, Severity, StoppedWhy, Upcasters,
+    Problem, ProblemsPublished, ReferencesNameReply, ReferencesPanelReply, ReferencesShown, Report,
+    Reported, Server, ServerMissing, ServerStarted, ServerStopped, ServersLost, Severity,
+    StoppedWhy, Upcasters,
 };
 
 const MOST_DOCUMENTS: usize = 500;
 const MOST_REPORTED: usize = 100;
 const MOST_MESSAGE: usize = 400;
+const MOST_PLACES: usize = 100;
 
 #[derive(Clone, Serialize, Deserialize)]
 enum Standing {
@@ -33,6 +38,8 @@ pub struct Servers {
     servers: BTreeMap<String, Known>,
     documents: BTreeMap<String, String>,
     problems: BTreeMap<String, Vec<Problem>>,
+    #[serde(default)]
+    shown: Option<ReferencesFound>,
 }
 
 fn tone_of(severity: Severity) -> Tone {
@@ -156,6 +163,49 @@ fn missing_menu(server: &Server, install: Option<&str>) -> Vec<Entry> {
     menu
 }
 
+fn counted(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+fn references_heading(references: &ReferencesFound) -> Block {
+    let files = references
+        .places
+        .iter()
+        .map(|place| place.path.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let total = references.total as usize;
+    let shown = references.places.len();
+    let count = if shown < total {
+        format!(
+            "the first {shown} of {total} in {}",
+            counted(files, "file", "files")
+        )
+    } else {
+        format!("{} in {}", total, counted(files, "file", "files"))
+    };
+    Block::Section(SectionHeading {
+        title: format!("References to {}", references.word),
+        count: Some(count),
+        folds: None,
+        closed: None,
+        sort: None,
+        actions: Vec::new(),
+    })
+}
+
+fn nothing_shown() -> Block {
+    Block::Empty(EmptyState {
+        icon: Some("server".to_owned()),
+        title: "No references yet".to_owned(),
+        detail: Some(
+            "Right-click a name in a file and pick Find references, or press ⇧F12, and where it's used shows here."
+                .to_owned(),
+        ),
+        action: None,
+    })
+}
+
 fn chip_of(known: &Known) -> Item {
     let server = &known.server;
     let (detail, tone, menu) = match &known.standing {
@@ -247,6 +297,13 @@ impl Fold for Servers {
         Ok(())
     }
 
+    fn references_shown(&mut self, event: Event<ReferencesShown>) -> Result<(), String> {
+        let mut references = event.payload.references;
+        references.places.truncate(MOST_PLACES);
+        self.shown = Some(references);
+        Ok(())
+    }
+
     fn servers_lost(&mut self, _event: Event<ServersLost>) -> Result<(), String> {
         *self = Servers::default();
         Ok(())
@@ -289,6 +346,25 @@ impl Fold for Servers {
     fn chip(&self, path: String) -> ChipReply {
         let key = self.documents.get(&path)?;
         self.servers.get(key).map(chip_of)
+    }
+
+    fn references_name(&self) -> ReferencesNameReply {
+        match &self.shown {
+            Some(references) => format!("References · {}", references.word),
+            None => "References".to_owned(),
+        }
+    }
+
+    fn references_panel(&self) -> ReferencesPanelReply {
+        match &self.shown {
+            Some(references) => vec![
+                references_heading(references),
+                Block::CodePlaces(CodePlaces {
+                    places: references.places.clone(),
+                }),
+            ],
+            None => vec![nothing_shown()],
+        }
     }
 }
 
@@ -603,5 +679,81 @@ mod tests {
             found[0]["message"].as_str().unwrap().chars().count(),
             MOST_MESSAGE + 1
         );
+    }
+
+    fn place(path: &str, line: u32) -> Value {
+        json!({"path": path, "line": line, "column": 5, "end": 10, "text": "    greet();"})
+    }
+
+    fn shown(
+        folded: &mut mozaic_fold::testing::Folded<Servers>,
+        word: &str,
+        places: Vec<Value>,
+        total: u32,
+    ) {
+        folded.fold(
+            "references-shown",
+            json!({"references": {"word": word, "places": places, "total": total}}),
+        );
+    }
+
+    #[test]
+    fn a_references_panel_is_named_for_its_word_and_lists_its_places_under_a_count() {
+        let mut folded = mozaic_fold::folded!(Servers, crate::mozaic_language_servers);
+        shown(
+            &mut folded,
+            "greet",
+            vec![
+                place("/w/main.rs", 2),
+                place("/w/main.rs", 3),
+                place("/w/a.rs", 1),
+            ],
+            3,
+        );
+        assert_eq!(
+            folded.ask("references-name", json!({})),
+            "References · greet"
+        );
+        let body = folded.ask("references-panel", json!({}));
+        assert_eq!(body[0]["title"], "References to greet");
+        assert_eq!(body[0]["count"], "3 in 2 files");
+        assert_eq!(body[0]["_tag"], "section");
+        assert_eq!(body[1]["_tag"], "codePlaces");
+        let places = body[1]["places"].as_array().unwrap();
+        assert_eq!(places.len(), 3);
+        assert_eq!(places[2]["path"], "/w/a.rs");
+    }
+
+    #[test]
+    fn a_new_answer_takes_the_place_of_the_last_and_a_cut_list_says_so() {
+        let mut folded = mozaic_fold::folded!(Servers, crate::mozaic_language_servers);
+        shown(&mut folded, "greet", vec![place("/w/a.rs", 1)], 1);
+        assert_eq!(
+            folded.ask("references-panel", json!({}))[0]["count"],
+            "1 in 1 file"
+        );
+        let many: Vec<Value> = (1..=MOST_PLACES as u32 + 5)
+            .map(|line| place("/w/b.rs", line))
+            .collect();
+        shown(&mut folded, "shout", many, 400);
+        assert_eq!(
+            folded.ask("references-name", json!({})),
+            "References · shout"
+        );
+        let body = folded.ask("references-panel", json!({}));
+        assert_eq!(
+            body[0]["count"],
+            format!("the first {MOST_PLACES} of 400 in 1 file")
+        );
+        assert_eq!(body[1]["places"].as_array().unwrap().len(), MOST_PLACES);
+    }
+
+    #[test]
+    fn a_references_panel_with_nothing_shown_says_how_to_find_some() {
+        let folded = mozaic_fold::folded!(Servers, crate::mozaic_language_servers);
+        assert_eq!(folded.ask("references-name", json!({})), "References");
+        let body = folded.ask("references-panel", json!({}));
+        assert_eq!(body[0]["_tag"], "empty");
+        assert_eq!(body[0]["title"], "No references yet");
     }
 }

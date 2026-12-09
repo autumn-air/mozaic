@@ -1053,6 +1053,33 @@ interface section {
     column: u32,
   }
 
+  /// A spot in a file's code, such as one place a name is used.
+  record code-place {
+    /// The file, as an absolute path.
+    path: string,
+    /// The line, from 1.
+    line: u32,
+    /// The column, from 1, counted as the editor counts, in UTF-16 code units.
+    column: u32,
+    /// The column, from 1, just after the part to mark, on the same line.
+    end: u32,
+    /// The line's code.
+    text: string,
+  }
+
+  /// Spots in files' code, each its line number and that line's code, colored for the file's language with its part marked, under its file's name and folder in the order they come. Clicking one goes there as go to definition does: a panel already showing that line moves to it, or the file opens beside the panel.
+  record code-places {
+    places: list<code-place>,
+  }
+
+  /// Where a name is used, for an editor's find references: `places`, the first of them, and `total`, how many there are in all.
+  record references-found {
+    /// The name, as the file spells it.
+    word: string,
+    places: list<code-place>,
+    total: u32,
+  }
+
   /// How an editor shows its text: rendered as Markdown to read, or as it is to edit.
   enum text-view {
     read,
@@ -1270,6 +1297,7 @@ interface section {
     checklist(checklist),
     section(section-heading),
     empty(empty-state),
+    code-places(code-places),
   }
 
   /// A panel in the workspace you're in, as the window tells an app that asks where you are.
@@ -1861,6 +1889,10 @@ interface marker {
     hover: option<request-name>,
     /// A request taking `path`, `line`, and `column` as `hover` does, and answering `option<definition>`: where the name there is defined. An editor opens it beside the file on ⌘-click, on F12, and from its right-click menu.
     definition: option<request-name>,
+    /// A request taking `path`, `line`, and `column` as `hover` does, and answering `option<references-found>`: where the name there is used. An editor asks it on ⇧F12, from its right-click menu, and from ⌘P, and shows the answer in `references-panel`.
+    references: option<request-name>,
+    /// One of the extension's `[[panel]]` ids, opened beside the editor with the `references` answer as `references` in its `open` request's payload. When the workspace already has one, it takes the new answer in place of a second panel.
+    references-panel: option<string>,
   }
 }
 

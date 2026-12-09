@@ -288,6 +288,20 @@ export const markerDefinitionsAtom = Atom.make((get): readonly MarkerHelp[] =>
   ),
 )
 
+export type MarkerReferences = MarkerHelp & { readonly panel: string }
+
+export const markerReferencesAtom = Atom.make((get): readonly MarkerReferences[] =>
+  decodedTables(get(markerTablesAtom), decodeMarker).flatMap(({ pkg, value }) =>
+    value.references === null || value.referencesPanel === null
+      ? []
+      : [{ pkg, request: value.references, panel: value.referencesPanel }],
+  ),
+)
+
+export const findReferencesAtom = Atom.family((_panel: string) =>
+  Atom.make<(() => void) | null>(null).pipe(Atom.keepAlive),
+)
+
 const marksOfAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Mark))))
 
 export const marksAtom = Atom.family((path: string) =>

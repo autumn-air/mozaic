@@ -1,5 +1,6 @@
 import { createContext } from "react"
 import type { Workspace } from "../generated/mozaic_workspace.ts"
+import type { ReferencesAnswer } from "./languageHelp.ts"
 
 export const Focused = createContext(true)
 
@@ -17,3 +18,5 @@ export type Opening = {
 export const KeepPreview = createContext<(panel: string) => void>(() => {})
 
 export const OpenBeside = createContext<(path: string, beside: string | null, opening?: Opening) => void>(() => {})
+
+export const ShowReferences = createContext<(found: ReferencesAnswer, beside: string) => void>(() => {})

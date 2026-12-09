@@ -1,7 +1,18 @@
 icon = "server"
 color = "cyan"
 
-not-tools = ["chip", "go-to-definition", "hover", "marks", "restart", "start", "stop"]
+not-tools = [
+  "chip",
+  "go-to-definition",
+  "hover",
+  "marks",
+  "references-name",
+  "references-panel",
+  "restart",
+  "show-references",
+  "start",
+  "stop",
+]
 
 [settings]
 enabled = true
@@ -18,11 +29,26 @@ servers = [
 function = "diagnostics"
 stream = "mozaic:language-servers"
 
+[[tool]]
+function = "references"
+stream = "mozaic:language-servers"
+reads = true
+
 [[marker]]
 query = "marks"
 chip = "chip"
 hover = "hover"
 definition = "go-to-definition"
+references = "references"
+references-panel = "references"
+
+[[panel]]
+id = "references"
+title = "References"
+icon = "server"
+query = "references-panel"
+name = "references-name"
+open = "show-references"
 
 [[feature]]
 id = "language-servers"
@@ -41,6 +67,12 @@ id = "language-servers-agent"
 date = "2026-12-09"
 title = "Claude sees the problems in your files"
 how = "Ask Claude about lines of a file and the problems the language server found on them go along. Claude can also ask for the problems in one file or every open file."
+
+[[feature]]
+id = "language-servers-references"
+date = "2026-12-09"
+title = "Find references in your files"
+how = "In a TypeScript, JavaScript, Angular, C#, or Rust file, right-click a name and pick Find references, press ⇧F12, or pick Find references in ⌘P. Every place that uses it shows in a panel beside the file, under each file's name; click one to go there."
 
 [[settings-tab]]
 title = "Language servers"

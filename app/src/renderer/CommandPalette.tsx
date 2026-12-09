@@ -8,6 +8,7 @@ import {
   aboutAtom,
   choicesAtom,
   commandTablesAtom,
+  findReferencesAtom,
   focusedPanelAtom,
   frontAtom,
   keysAtom,
@@ -250,7 +251,9 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
   })
 
   const revealInFiles = useRevealInFiles()
-  const focusedFile = frontFile(here?.panels ?? [], useAtomValue(focusedPanelAtom), useAtomValue(keysAtom))
+  const focused = useAtomValue(focusedPanelAtom)
+  const focusedFile = frontFile(here?.panels ?? [], focused, useAtomValue(keysAtom))
+  const findReferences = useAtomValue(findReferencesAtom(focused ?? ""))
   const revealing: Entry[] =
     revealInFiles === null || focusedFile === null
       ? []
@@ -261,6 +264,19 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
             label: REVEAL_IN_FILES,
             detail: tilde(focusedFile, home),
             run: () => revealInFiles(focusedFile),
+          },
+        ]
+
+  const referencing: Entry[] =
+    findReferences === null || focusedFile === null
+      ? []
+      : [
+          {
+            key: "find-references",
+            group: "Actions",
+            label: "Find references",
+            detail: tilde(focusedFile, home),
+            run: findReferences,
           },
         ]
 
@@ -312,6 +328,7 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
     ...sidebar,
     ...actions,
     ...revealing,
+    ...referencing,
     ...dialogs,
     ...theming,
     ...presetting,

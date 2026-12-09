@@ -75,6 +75,7 @@ interface types {
 
 interface facts {
   use types.{server, stopped-why, document, reported};
+  use mozaic:ui/section@0.1.0.{references-found};
 
   /// A language server started, or was started again.
   record server-started {
@@ -112,10 +113,15 @@ interface facts {
   record servers-lost {
     reason: string,
   }
+
+  /// A references panel shows where a name is used, in place of what it showed before.
+  record references-shown {
+    references: references-found,
+  }
 }
 
 interface folds {
-  use facts.{server-started, server-stopped, server-missing, document-opened, document-closed, problems-published, servers-lost};
+  use facts.{server-started, server-stopped, server-missing, document-opened, document-closed, problems-published, servers-lost, references-shown};
 }
 
 interface reacts {
@@ -124,7 +130,7 @@ interface reacts {
 }
 
 interface requests {
-  use mozaic:ui/section@0.1.0.{definition};
+  use mozaic:ui/section@0.1.0.{definition, references-found};
 
   /// Stops the language server `server` names and starts it again, reading its command from the setting afresh, so a command you installed since is found.
   restart: func(server: string) -> result<_, string>;
@@ -136,11 +142,15 @@ interface requests {
   hover: func(path: string, line: u32, column: u32) -> result<option<string>, string>;
   /// Where the server says the name at `line` and `column`, both from 1, in the file at `path` is defined. None when it can't tell or isn't running.
   go-to-definition: func(path: string, line: u32, column: u32) -> result<option<definition>, string>;
+  /// Where the language server says the name at `line` and `column`, both from 1, in the file at `path` is used, its definition included: each place's file, line, column, and that line's code, the file at `path` first and then the others by path, and `total`, how many there are in all, since a long list is cut. None when the server finds none or doesn't find references. A file no panel shows has no server working on it, so it's an error.
+  references: func(path: string, line: u32, column: u32) -> result<option<references-found>, string>;
+  /// Shows `references`, what `references` answered, in a references panel in place of what it showed. The window sends it when it opens the panel and each time you find references again; a panel made from New panel has none, and says how to find some.
+  show-references: func(references: option<references-found>) -> result<_, string>;
 }
 
 interface queries {
   use types.{report};
-  use mozaic:ui/section@0.1.0.{item, mark};
+  use mozaic:ui/section@0.1.0.{item, mark, block};
 
   /// The problems language servers found in the file at `path`, for its editor to mark.
   marks: func(path: string) -> list<mark>;
@@ -148,6 +158,10 @@ interface queries {
   diagnostics: func(path: option<string>, first-line: option<u32>, last-line: option<u32>) -> report;
   /// The language server working on the file at `path`, for its panel's header: what it is, whether it runs, and what you can do with it.
   chip: func(path: string) -> option<item>;
+  /// A references panel's name: References and the name it shows.
+  references-name: func() -> string;
+  /// A references panel's body: how many places use the name, then each place under its file.
+  references-panel: func() -> list<block>;
 }
 
 interface settings {

@@ -379,8 +379,8 @@ const continued = (batch: Batch | undefined, present: readonly Rect[], now: numb
 export const keepPreview = (connection: Connection, { pkg, panel }: OfferedPanel, preview: string) =>
   panel.keep === null ? Promise.resolve() : answered({ connection, stream: preview }, `${pkg}/${panel.keep}`, "{}")
 
-const reopenPreview = (connection: Connection, { pkg, panel }: OfferedPanel, preview: string, args: string) =>
-  answered({ connection, stream: preview }, `${pkg}/${panel.open}`, args)
+export const reopenPanel = (connection: Connection, { pkg, panel }: OfferedPanel, stream: string, args: string) =>
+  panel.open === null ? Promise.resolve() : answered({ connection, stream }, `${pkg}/${panel.open}`, args)
 
 const noteOpened = (connection: Connection, terminal: string, panel: string) =>
   answered({ connection, stream: terminal }, NOTE_OPENED, JSON.stringify({ panel })).catch(() => undefined)
@@ -463,7 +463,7 @@ export const placeWanted = async (
       ? workspace.panels.filter(({ panel, kind }) => kind === kept.kind && previewing.has(panel))
       : []
   if (replaced) {
-    await reopenPreview(laying.connection, kept, replaced.panel, args)
+    await reopenPanel(laying.connection, kept, replaced.panel, args)
     for (const extra of extras) await closePanel(laying.connection, workspace.workspace, extra.panel, undefined)
     const rect = rects.get(replaced.panel)
     if (claude && terminal) {

@@ -1,0 +1,68 @@
+.code-places {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-self: stretch;
+}
+
+.code-places-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font: var(--role-label);
+  color: var(--fg);
+}
+
+.code-places-folder {
+  overflow: hidden;
+  font-weight: 400;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-places-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-place {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-half) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg);
+  font: var(--role-code);
+  text-align: left;
+  cursor: pointer;
+}
+
+.code-place:hover,
+.code-place:focus-visible {
+  background: var(--surface-sunken);
+}
+
+.code-place-line {
+  flex: none;
+  min-width: 3ch;
+  color: var(--muted);
+  text-align: right;
+}
+
+.code-place-code {
+  overflow: hidden;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.code-place-word {
+  border-radius: calc(var(--radius-control) / 2);
+  background: color-mix(in srgb, var(--yellow) 30%, transparent);
+  color: inherit;
+}

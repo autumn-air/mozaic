@@ -306,6 +306,7 @@ export type Editor = {
   readonly picked: (panel: string, path: string) => Picked | null
   readonly goTo: (line: number) => void
   readonly spotAt: (x: number, y: number) => Spot | null
+  readonly cursorSpot: () => Spot
   readonly aim: (aim: Aim | null) => void
   readonly text: () => string
   readonly replace: (text: string) => void
@@ -321,8 +322,11 @@ type Handlers = {
   readonly blocks: ThreadBlockHome
   readonly help: () => LanguageHelp | null
   readonly define: (spot: Spot) => void
+  readonly references: (spot: Spot) => void
   readonly shown: (lines: Lines | null) => void
 }
+
+const cursorSpot = (view: EditorView) => spotAt(view.state.doc, view.state.selection.main.head)
 
 const definitionKeys = (handlers: Handlers) => [
   EditorView.domEventHandlers({
@@ -341,7 +345,16 @@ const definitionKeys = (handlers: Handlers) => [
       preventDefault: true,
       run: (view) => {
         if (handlers.help() === null) return false
-        handlers.define(spotAt(view.state.doc, view.state.selection.main.head))
+        handlers.define(cursorSpot(view))
+        return true
+      },
+    },
+    {
+      key: "Shift-F12",
+      preventDefault: true,
+      run: (view) => {
+        if (!handlers.help()?.references) return false
+        handlers.references(cursorSpot(view))
         return true
       },
     },
@@ -508,6 +521,7 @@ export const editor = (
       const at = view.posAtCoords({ x, y })
       return at === null ? null : spotAt(view.state.doc, at)
     },
+    cursorSpot: () => cursorSpot(view),
     goTo: (line) => {
       const at = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines)).from
       view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })

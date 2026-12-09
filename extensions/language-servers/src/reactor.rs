@@ -14,10 +14,12 @@ use crate::frames::{Framer, frame};
 use crate::lsp;
 use crate::mozaic_language_servers::{
     Document, DocumentClosed, DocumentOpened, GoToDefinition, GoToDefinitionReply, Hover,
-    HoverReply, Problem, ProblemsPublished, Reactor, Reported, Restart, RestartReply, Server,
-    ServerMissing, ServerStarted, ServerStopped, ServersLost, Settings, Start, StartReply, Stop,
-    StopReply, StoppedWhy,
+    HoverReply, Problem, ProblemsPublished, Reactor, References, ReferencesReply, ReferencesShown,
+    Reported, Restart, RestartReply, Server, ServerMissing, ServerStarted, ServerStopped,
+    ServersLost, Settings, ShowReferences, ShowReferencesReply, Start, StartReply, Stop, StopReply,
+    StoppedWhy,
 };
+use crate::references;
 use crate::servers::{self, Entry};
 
 const STREAM: &str = crate::mozaic_language_servers::PACKAGE;
@@ -30,11 +32,16 @@ const ADOPT_AFTER_MS: u32 = 3_000;
 const KILL_AFTER_MS: u32 = 1_500;
 const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 const MOST_ASKED: usize = 64;
+const MOST_SHOWN_BYTES: u64 = 1024 * 1024;
 
-#[derive(Clone, Copy)]
 enum Question {
     Hover,
     Definition,
+    References {
+        path: String,
+        line: u32,
+        column: u32,
+    },
 }
 
 struct Asked {
@@ -179,6 +186,42 @@ impl Reactor for Keeper {
         })
     }
 
+    fn references(&mut self, event: Event<References>) -> Result<Answer<ReferencesReply>, String> {
+        let Event { id, payload, .. } = event;
+        let References { path, line, column } = payload;
+        let question = Question::References {
+            path: path.clone(),
+            line,
+            column,
+        };
+        let put = put_question(&self.hub, &path, id, question, |id| {
+            lsp::references(id, &path, line, column)
+        });
+        Ok(if put {
+            Answer::Later(ANSWER_WITHIN)
+        } else {
+            Answer::Now(ReferencesReply::from(Err(format!(
+                "no language server is working on {path}: one starts when a panel shows the file and Settings → Language servers names a server for its kind"
+            ))))
+        })
+    }
+
+    fn show_references(
+        &mut self,
+        event: Event<ShowReferences>,
+    ) -> Result<Answer<ShowReferencesReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        if let Some(references) = payload.references {
+            mozaic_reactor::emit(&stream, &ReferencesShown { references }, Some(&id))?;
+        }
+        Ok(Answer::Now(ShowReferencesReply::from(Ok(()))))
+    }
+
     fn start(&mut self, event: Event<Start>) -> Result<Answer<StartReply>, String> {
         let key = event.payload.server;
         self.hub.borrow_mut().held_off.remove(&key);
@@ -218,7 +261,7 @@ fn put_question(
 }
 
 fn answer_question(asked: &Asked, result: &Value) {
-    let sent = match asked.question {
+    let sent = match &asked.question {
         Question::Hover => mozaic_reactor::reply::<Hover>(
             &asked.request,
             &HoverReply::from(Ok(lsp::hover_text(result))),
@@ -227,10 +270,25 @@ fn answer_question(asked: &Asked, result: &Value) {
             &asked.request,
             &GoToDefinitionReply::from(Ok(lsp::definition_place(result))),
         ),
+        Question::References { path, line, column } => {
+            let found = references::found(
+                path,
+                *line,
+                *column,
+                lsp::reference_spans(result),
+                read_shown,
+            );
+            mozaic_reactor::reply::<References>(&asked.request, &ReferencesReply::from(Ok(found)))
+        }
     };
     if let Err(reason) = sent {
         eprintln!("couldn't answer {}: {reason}", asked.request);
     }
+}
+
+fn read_shown(path: &str) -> Option<String> {
+    let size = std::fs::metadata(path).ok()?.len();
+    (size <= MOST_SHOWN_BYTES).then(|| std::fs::read_to_string(path).ok())?
 }
 
 fn give_up_questions(hub: &Shared, key: &str) {

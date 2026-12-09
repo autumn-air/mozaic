@@ -3,6 +3,14 @@ use serde_json::{Value, json};
 
 use crate::mozaic_language_servers::{Problem, Severity};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    pub path: String,
+    pub line: u32,
+    pub column: u32,
+    pub end: u32,
+}
+
 pub const MOST_PROBLEMS: usize = 200;
 pub const MOST_HOVER_CHARS: usize = 20_000;
 
@@ -134,6 +142,12 @@ pub fn definition(id: i64, path: &str, line: u32, column: u32) -> Value {
     at_position(id, "textDocument/definition", path, line, column)
 }
 
+pub fn references(id: i64, path: &str, line: u32, column: u32) -> Value {
+    let mut asked = at_position(id, "textDocument/references", path, line, column);
+    asked["params"]["context"] = json!({"includeDeclaration": true});
+    asked
+}
+
 pub fn did_close(path: &str) -> Value {
     notification(
         "textDocument/didClose",
@@ -221,6 +235,31 @@ pub fn definition_place(result: &Value) -> Option<Definition> {
         path: path_of(uri.as_str()?)?,
         line: u32::try_from(start["line"].as_u64()? + 1).ok()?,
         column: u32::try_from(start["character"].as_u64().unwrap_or(0) + 1).ok()?,
+    })
+}
+
+pub fn reference_spans(result: &Value) -> Vec<Span> {
+    result
+        .as_array()
+        .map(|found| found.iter().filter_map(span).collect())
+        .unwrap_or_default()
+}
+
+fn span(found: &Value) -> Option<Span> {
+    let start = &found["range"]["start"];
+    let end = &found["range"]["end"];
+    let line = start["line"].as_u64()?;
+    let column = start["character"].as_u64().unwrap_or(0);
+    let last = if end["line"].as_u64() == Some(line) {
+        end["character"].as_u64().unwrap_or(column).max(column)
+    } else {
+        column
+    };
+    Some(Span {
+        path: path_of(found["uri"].as_str()?)?,
+        line: u32::try_from(line + 1).ok()?,
+        column: u32::try_from(column + 1).ok()?,
+        end: u32::try_from(last + 1).ok()?,
     })
 }
 
@@ -353,6 +392,44 @@ mod tests {
         assert_eq!((place.path.as_str(), place.line), ("/w/d.ts", 10));
         assert!(definition_place(&json!([])).is_none());
         assert!(definition_place(&Value::Null).is_none());
+    }
+
+    #[test]
+    fn references_are_asked_with_the_definition_and_read_as_places_from_one() {
+        let asked = references(4, "/w/a.rs", 3, 5);
+        assert_eq!(asked["method"], "textDocument/references");
+        assert_eq!(
+            asked["params"]["position"],
+            json!({"line": 2, "character": 4})
+        );
+        assert_eq!(
+            asked["params"]["context"],
+            json!({"includeDeclaration": true})
+        );
+        let found = json!([
+            {"uri": "file:///w/My%20Dir/b.ts", "range": {"start": {"line": 9, "character": 3}, "end": {"line": 9, "character": 8}}},
+            {"uri": "file:///w/c.ts", "range": {"start": {"line": 0, "character": 2}, "end": {"line": 4, "character": 0}}},
+            {"uri": "https://x/y", "range": {"start": {"line": 0, "character": 0}}},
+            {"uri": "file:///w/d.ts"}
+        ]);
+        assert_eq!(
+            reference_spans(&found),
+            [
+                Span {
+                    path: "/w/My Dir/b.ts".to_owned(),
+                    line: 10,
+                    column: 4,
+                    end: 9
+                },
+                Span {
+                    path: "/w/c.ts".to_owned(),
+                    line: 1,
+                    column: 3,
+                    end: 3
+                },
+            ]
+        );
+        assert!(reference_spans(&Value::Null).is_empty());
     }
 
     #[test]
