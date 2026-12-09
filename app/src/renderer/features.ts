@@ -63,6 +63,14 @@ export const FEATURES: readonly Feature[] = [
     how: "Open the Inbox, then press ⌘P: the palette is on top. Escape closes the top one first, then the next, and focus goes back to where you were.",
   },
   {
+    key: "web-cut",
+    id: "web-cut",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "A web page is cut around a panel or menu over it",
+    how: "Drag a panel across the edge of a web page, or open a menu over one: the page is cut around it and shows again as soon as it moves away.",
+  },
+  {
     key: "build-queue",
     id: "build-queue",
     date: "2026-12-09",

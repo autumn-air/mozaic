@@ -610,6 +610,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **A card's page in a Queue panel takes turns with the board until the panel is 860 points wide** (D526). Tests: window flows for a default-size panel, where the page takes turns with the board, and a 1,000-point panel, where it sits beside it.
 - ✅ 2026-12-09, slice 8: **Floating things share one layer scale and one overlay host** (D518). Layers are named and ⌘P, the Inbox, and menus share one overlay host, so ⌘P opens over the Inbox. Tests: placement, Escape, outside clicks, focus, and inert (vitest), and a window flow.
 - ✅ 2026-12-09, slice 8: **Every menu, popover, sheet, and alert is on the overlay host** (D519). Every remaining floating thing is on the overlay host, so a confirm opened from a menu is on top, and the 15 z-index numbers are gone. Tests: the escape pass-through and native close (vitest), and a window flow.
+- ✅ 2026-12-09, slice 8: **A web page is cut around whatever covers it** (D520). A panel lying across a web page's edge, or a menu over it, now cuts the page instead of letting it show through, following a panel as you drag it. Tests: the parts that remain (vitest), and a window flow.
 
 ## Done when
 

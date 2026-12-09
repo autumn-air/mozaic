@@ -19,8 +19,6 @@ const intersect = (a: Box, b: Box): Box | null => {
 
 export const keepsDrawing = (slots: Iterable<unknown>) => [...slots].some((slot) => slot !== null)
 
-export const coverageOf = (was: boolean, checking: boolean, covered: () => boolean) => (checking ? covered() : was)
-
 export const clipOf = (box: Box, around: readonly Box[]): Box | null =>
   around.reduce<Box | null>((shown, each) => (shown ? intersect(shown, each) : null), box)
 
@@ -31,14 +29,38 @@ export const insetOf = (box: Box, clip: Box, scale: number) => {
 
 export const scaleOf = (shownWidth: number, layoutWidth: number) => (layoutWidth === 0 ? 1 : shownWidth / layoutWidth)
 
-export const stylesOf = (box: Box, layout: { readonly w: number; readonly h: number }, clip: Box) => {
+const takeFrom = (box: Box, cover: Box): Box[] => {
+  const hit = intersect(box, cover)
+  if (!hit) return [box]
+  return [
+    { left: box.left, top: box.top, right: box.right, bottom: hit.top },
+    { left: box.left, top: hit.bottom, right: box.right, bottom: box.bottom },
+    { left: box.left, top: hit.top, right: hit.left, bottom: hit.bottom },
+    { left: hit.right, top: hit.top, right: box.right, bottom: hit.bottom },
+  ].filter((part) => part.right > part.left && part.bottom > part.top)
+}
+
+export const visibleParts = (box: Box, covers: readonly Box[]): Box[] =>
+  covers.reduce<Box[]>((parts, cover) => parts.flatMap((part) => takeFrom(part, cover)), [box])
+
+export const pathOf = (box: Box, parts: readonly Box[], scale: number) => {
+  const at = (value: number, origin: number) => (value - origin) / scale
+  const drawn = parts.map(
+    ({ left, top, right, bottom }) =>
+      `M ${at(left, box.left)} ${at(top, box.top)} h ${(right - left) / scale} v ${(bottom - top) / scale} h ${-(right - left) / scale} Z`,
+  )
+  return `path('${drawn.join(" ")}')`
+}
+
+export const stylesOf = (box: Box, layout: { readonly w: number; readonly h: number }, parts: readonly Box[]) => {
   const scale = scaleOf(box.right - box.left, layout.w)
+  const [only] = parts
   return {
     left: `${box.left}px`,
     top: `${box.top}px`,
     width: `${layout.w}px`,
     height: `${layout.h}px`,
     transform: scale === 1 ? "" : `scale(${scale})`,
-    clipPath: insetOf(box, clip, scale),
+    clipPath: parts.length === 1 && only ? insetOf(box, only, scale) : pathOf(box, parts, scale),
   }
 }

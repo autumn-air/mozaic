@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest"
 import {
   clipOf,
-  coverageOf,
   insetOf,
   keepsDrawing,
   keyOf,
+  pathOf,
   scaleOf,
   stale,
   streamOf,
   stylesOf,
+  visibleParts,
 } from "../src/renderer/webPlace.ts"
 
 const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom })
@@ -54,7 +55,7 @@ describe("where a kept page is drawn", () => {
   })
 
   it("sizes the page as laid out and scales it to where it is shown", () => {
-    const styles = stylesOf(box(10, 20, 80, 90), { w: 100, h: 100 }, box(10, 20, 80, 90))
+    const styles = stylesOf(box(10, 20, 80, 90), { w: 100, h: 100 }, [box(10, 20, 80, 90)])
     expect(styles).toMatchObject({
       left: "10px",
       top: "20px",
@@ -73,23 +74,44 @@ describe("when pages are drawn", () => {
   })
 })
 
-describe("whether another panel covers a kept page", () => {
-  it("reads the elements under the page on a check frame", () => {
-    expect(coverageOf(false, true, () => true)).toBe(true)
-    expect(coverageOf(true, true, () => false)).toBe(false)
+describe("what is cut from a kept page", () => {
+  it("is nothing when nothing is above it", () => {
+    expect(visibleParts(box(0, 0, 100, 100), [])).toEqual([box(0, 0, 100, 100)])
   })
 
-  it("stays covered between checks without reading anything", () => {
-    const read = () => {
-      throw new Error("read between checks")
-    }
-    expect(coverageOf(true, false, read)).toBe(true)
+  it("keeps the part a panel lying across its edge leaves", () => {
+    expect(visibleParts(box(0, 0, 100, 100), [box(60, -20, 200, 120)])).toEqual([box(0, 0, 60, 100)])
   })
 
-  it("stays uncovered between checks without reading anything", () => {
-    const read = () => {
-      throw new Error("read between checks")
-    }
-    expect(coverageOf(false, false, read)).toBe(false)
+  it("cuts around a box inside it in four parts that fill the rest", () => {
+    const parts = visibleParts(box(0, 0, 100, 100), [box(40, 40, 60, 60)])
+    expect(parts).toHaveLength(4)
+    const area = parts.reduce((sum, part) => sum + (part.right - part.left) * (part.bottom - part.top), 0)
+    expect(area).toBe(10_000 - 400)
+  })
+
+  it("cuts around several boxes", () => {
+    const parts = visibleParts(box(0, 0, 100, 100), [box(0, 0, 50, 100), box(50, 0, 100, 50)])
+    expect(parts).toEqual([box(50, 50, 100, 100)])
+  })
+
+  it("is nowhere once boxes cover all of it", () => {
+    expect(visibleParts(box(10, 10, 90, 90), [box(0, 0, 100, 100)])).toEqual([])
+  })
+
+  it("ignores boxes that do not touch it", () => {
+    expect(visibleParts(box(0, 0, 100, 100), [box(200, 200, 300, 300)])).toEqual([box(0, 0, 100, 100)])
+  })
+
+  it("draws the parts as one path in the page's own pixels, undoing the zoom", () => {
+    expect(pathOf(box(100, 100, 200, 200), [box(100, 100, 150, 200)], 0.5)).toBe("path('M 0 0 h 100 v 200 h -100 Z')")
+  })
+
+  it("insets a single uncut clip and draws a path once something is cut", () => {
+    const whole = box(0, 0, 100, 100)
+    expect(stylesOf(whole, { w: 100, h: 100 }, [whole]).clipPath).toBe("inset(0px 0px 0px 0px)")
+    expect(stylesOf(whole, { w: 100, h: 100 }, [box(0, 0, 60, 100)]).clipPath).toBe("inset(0px 40px 0px 0px)")
+    const cut = stylesOf(whole, { w: 100, h: 100 }, [box(0, 0, 40, 100), box(60, 0, 100, 100)])
+    expect(cut.clipPath).toBe("path('M 0 0 h 40 v 100 h -40 Z M 60 0 h 40 v 100 h -40 Z')")
   })
 })

@@ -1,7 +1,7 @@
 import type { WebviewTag } from "electron"
 import { restoringSrc, WEB_SESSION } from "../main/web.ts"
 import { webHasHistory, webKeep, webLive, webSave } from "./bridge.ts"
-import { type Box, clipOf, coverageOf, keepsDrawing, stale, stylesOf } from "./webPlace.ts"
+import { type Box, clipOf, keepsDrawing, stale, stylesOf, visibleParts } from "./webPlace.ts"
 
 export type Kept = {
   readonly key: string
@@ -11,9 +11,7 @@ export type Kept = {
   attached: boolean
   applied: string
   styled: string
-  covered: boolean
   clippers: readonly Element[] | null
-  at: string
 }
 
 const OCCLUSION_EVERY = 4
@@ -56,23 +54,30 @@ const clipsOf = (entry: Kept, slot: HTMLElement, refresh: boolean) => {
   return entry.clippers.map((up) => boxOf(up.getBoundingClientRect()))
 }
 
-const topAt = (x: number, y: number) =>
-  document.elementsFromPoint(x, y).find((element) => !element.closest(".web-layer"))
+const stackOf = (panel: Element) => Number((panel as HTMLElement).style.zIndex) || 0
 
-const coveredAt = (entry: Kept, box: Box) => {
-  const panel = entry.slot?.closest(".tp")
-  if (!panel) return false
-  const points = [
-    [(box.left + box.right) / 2, (box.top + box.bottom) / 2],
-    [box.left + 8, box.top + 8],
-    [box.right - 8, box.top + 8],
-    [box.left + 8, box.bottom - 8],
-    [box.right - 8, box.bottom - 8],
-  ] as const
-  return points.some(([x, y]) => {
-    const over = topAt(x, y)?.closest(".tp")
-    return over !== null && over !== undefined && over !== panel
-  })
+const above = (panel: Element, other: Element) => {
+  const [mine, theirs] = [stackOf(panel), stackOf(other)]
+  if (mine !== theirs) return theirs > mine
+  return Boolean(panel.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)
+}
+
+const overlayBoxes = () =>
+  [...document.querySelectorAll(".overlay > *")].flatMap((each) =>
+    each.matches("[data-scrim]") ? [...each.children] : [each],
+  )
+
+const coversOf = (slot: HTMLElement, clip: Box) => {
+  const panel = slot.closest(".tp")
+  const panels = panel
+    ? [...document.querySelectorAll(".tp")].filter((other) => other !== panel && above(panel, other))
+    : []
+  return [...panels, ...overlayBoxes()]
+    .map((each) => boxOf(each.getBoundingClientRect()))
+    .filter(
+      (cover) =>
+        cover.left < clip.right && cover.right > clip.left && cover.top < clip.bottom && cover.bottom > clip.top,
+    )
 }
 
 const hide = (entry: Kept) => {
@@ -92,12 +97,9 @@ const draw = (entry: Kept) => {
   const checking = frames % OCCLUSION_EVERY === 0
   const clip = clipOf(box, clipsOf(entry, slot, checking))
   if (!clip) return hide(entry)
-  const at = JSON.stringify(box)
-  const moving = at !== entry.at
-  entry.at = at
-  entry.covered = coverageOf(entry.covered, checking || moving, () => coveredAt(entry, box))
-  if (entry.covered) return hide(entry)
-  const styles = stylesOf(box, layout, clip)
+  const parts = visibleParts(clip, coversOf(slot, clip))
+  if (parts.length === 0) return hide(entry)
+  const styles = stylesOf(box, layout, parts)
   const next = JSON.stringify(styles)
   if (entry.styled === next) return
   entry.styled = next
@@ -135,9 +137,7 @@ export const keptPage = (key: string, url: string): Kept => {
     attached: false,
     applied: url,
     styled: "",
-    covered: false,
     clippers: null,
-    at: "",
   }
   const keep = () => webKeep(shown.getWebContentsId(), key)
   shown.addEventListener("did-attach", () => {
@@ -157,7 +157,6 @@ export const keptPage = (key: string, url: string): Kept => {
 export const placeKept = (entry: Kept, slot: HTMLElement) => {
   entry.slot = slot
   entry.clippers = null
-  entry.covered = false
   if (frame === 0) frame = requestAnimationFrame(run)
 }
 

@@ -207,8 +207,10 @@ test("Web: a page under another panel stays hidden on every frame", async () => 
       await terminal.evaluate(
         (el, under) => {
           const [moved, beneath] = [el as HTMLElement, under as HTMLElement]
-          moved.style.left = `${parseFloat(beneath.style.left) + 20}px`
-          moved.style.top = `${parseFloat(beneath.style.top) + 20}px`
+          moved.style.left = `${parseFloat(beneath.style.left) - 20}px`
+          moved.style.top = `${parseFloat(beneath.style.top) - 20}px`
+          moved.style.width = `${parseFloat(beneath.style.width) + 40}px`
+          moved.style.height = `${parseFloat(beneath.style.height) + 40}px`
           moved.style.zIndex = "9999"
         },
         await web.elementHandle(),
@@ -250,6 +252,46 @@ test("Web: a page being dragged stays on its panel on every frame", async () => 
       expect(seen.frames).toBeGreaterThan(20)
       expect(seen.visible).toBeGreaterThan(20)
       expect(seen.off, JSON.stringify(seen)).toBe(0)
+    })
+  } finally {
+    server.close()
+    removed(you)
+  }
+})
+
+test("Web: a page is cut around a panel lying across its edge, and shown whole again when it moves away", async () => {
+  const { server, origin } = await served()
+  const you = profile("web-cut")
+  try {
+    await inWindow(you, async (page) => {
+      const web = await openedPage(page, origin)
+      const terminal = page
+        .locator("section[data-panel]")
+        .filter({ has: page.getByRole("textbox", { name: "Terminal input" }) })
+      const view = page.locator(".web-layer > .web-view")
+      await expect(web).toBeVisible()
+      await expect(view).toHaveCSS("visibility", "visible")
+      const whole = await view.evaluate((el) => (el as HTMLElement).style.clipPath)
+      await terminal.evaluate(
+        (el, under) => {
+          const [moved, beneath] = [el as HTMLElement, under as HTMLElement]
+          const width = parseFloat(beneath.style.width)
+          const height = parseFloat(beneath.style.height)
+          moved.style.width = "200px"
+          moved.style.height = "120px"
+          moved.style.left = `${parseFloat(beneath.style.left) + width - 100}px`
+          moved.style.top = `${parseFloat(beneath.style.top) + height / 2 - 60}px`
+          moved.style.zIndex = "9999"
+        },
+        await web.elementHandle(),
+      )
+      await expect.poll(() => view.evaluate((el) => (el as HTMLElement).style.clipPath)).toMatch(/^path\(/)
+      await expect(view).toHaveCSS("visibility", "visible")
+      await shot(page, "cut")
+      await terminal.evaluate((el) => {
+        ;(el as HTMLElement).style.left = "-5000px"
+      })
+      await expect.poll(() => view.evaluate((el) => (el as HTMLElement).style.clipPath)).toBe(whole)
     })
   } finally {
     server.close()
