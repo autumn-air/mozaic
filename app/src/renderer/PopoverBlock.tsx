@@ -1,14 +1,13 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type KeyboardEvent, useId, useRef, useState } from "react"
-import { createPortal } from "react-dom"
+import { useId, useRef, useState } from "react"
 import type { Popover } from "../generated/mozaic_ui.ts"
 import { sectionContentAtom } from "./atoms.ts"
-import { useAway } from "./away.ts"
 import type { Connection } from "./connection.ts"
 import { useAnchored } from "./fitted.ts"
-import { useReturnsFocus, useTakesFocus } from "./focus.ts"
+import { useTakesFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { Overlay } from "./Overlay.tsx"
 import { keyedMarks, RunMark } from "./RunMark.tsx"
 
 const WIDTH = 520
@@ -71,31 +70,24 @@ export function PopoverBox({ connection, stream, pkg, popover, anchor, keeps, on
   const placed = useAnchored(box, { left: anchor.right - width, top: anchor.top, bottom: anchor.bottom })
   const watched = useHeld(useAtomValue(sectionContentAtom(stream, `${pkg}/${popover.query}`)))
   const blocks = watched && "value" in watched ? watched.value : []
-  useAway(box, onClose, `.floating-menu, .scrim, ${keeps}`)
-  useReturnsFocus()
   useTakesFocus(box)
-  const closing = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return
-    event.stopPropagation()
-    onClose()
-  }
-  return createPortal(
-    <div
-      ref={box}
-      className="kit-popover-box"
-      role="dialog"
-      aria-label={popover.label ?? popover.text}
-      style={{ ...placed, width }}
-      onKeyDown={closing}
-    >
-      <div className="kit-popover-head">
-        {popover.label && <b>{popover.label}</b>}
-        {popover.detail && <span className="hint">{popover.detail}</span>}
+  return (
+    <Overlay layer="popover" onDismiss={onClose} keeps={keeps}>
+      <div
+        ref={box}
+        className="kit-popover-box"
+        role="dialog"
+        aria-label={popover.label ?? popover.text}
+        style={{ ...placed, width }}
+      >
+        <div className="kit-popover-head">
+          {popover.label && <b>{popover.label}</b>}
+          {popover.detail && <span className="hint">{popover.detail}</span>}
+        </div>
+        {blocks.length > 0 && (
+          <KitBlocks connection={connection} stream={stream} pkg={pkg} blocks={blocks} className="kit-popover-body" />
+        )}
       </div>
-      {blocks.length > 0 && (
-        <KitBlocks connection={connection} stream={stream} pkg={pkg} blocks={blocks} className="kit-popover-body" />
-      )}
-    </div>,
-    document.body,
+    </Overlay>
   )
 }

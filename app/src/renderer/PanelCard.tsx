@@ -1,12 +1,10 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
-import { type KeyboardEvent, useContext, useRef, useState } from "react"
-import { createPortal } from "react-dom"
+import { useContext, useRef, useState } from "react"
 import { ranAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { CardForm } from "./FormView.tsx"
 import { useAnchored } from "./fitted.ts"
-import { useReturnsFocus } from "./focus.ts"
-import { useClosesFirst } from "./menu.ts"
+import { Overlay } from "./Overlay.tsx"
 import { Problem } from "./Problem.tsx"
 import { panelType } from "./panelTypes.tsx"
 import { headingOf, headingText } from "./selections.ts"
@@ -23,46 +21,37 @@ function PanelCard({ connection, shown, onDismiss }: CardProps) {
   const heading = anchored === null ? null : headingOf(anchored.selection)
   const { title } = shown.offered.panel
   const type = panelType(shown.offered.kind)
-  useClosesFirst(onDismiss)
-  useReturnsFocus()
 
-  const escaped = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return
-    event.preventDefault()
-    event.stopPropagation()
-    onDismiss()
-  }
-
-  return createPortal(
-    <section
-      ref={held}
-      className={anchored === null ? "panel-card docked" : "panel-card"}
-      role="dialog"
-      aria-label={title}
-      data-panel={shown.panel ?? undefined}
-      style={style}
-      onKeyDown={escaped}
-    >
-      <header className="panel-card-head">
-        <b>{title}</b>
-        <span className="grow" />
-        <span ref={setSlot} className="panel-card-slot" />
-        <button type="button" className="tp-close" aria-label="Dismiss" title="Dismiss (Esc)" onClick={onDismiss}>
-          ×
-        </button>
-      </header>
-      {shown.panel ? (
-        <CardForm.Provider value={{ slot, named: heading === null ? null : headingText(heading) }}>
-          <div className="panel-card-body">
-            <type.Body connection={connection} panel={shown.panel} kind={shown.offered.kind} focused={true} />
-          </div>
-        </CardForm.Provider>
-      ) : (
-        !shown.problem && <p className="hint panel-card-note">Starting…</p>
-      )}
-      {shown.problem && <Problem text={shown.problem} className="panel-card-note" />}
-    </section>,
-    document.body,
+  return (
+    <Overlay layer="popover" away="none" onDismiss={onDismiss}>
+      <section
+        ref={held}
+        className={anchored === null ? "panel-card docked" : "panel-card"}
+        role="dialog"
+        aria-label={title}
+        data-panel={shown.panel ?? undefined}
+        style={style}
+      >
+        <header className="panel-card-head">
+          <b>{title}</b>
+          <span className="grow" />
+          <span ref={setSlot} className="panel-card-slot" />
+          <button type="button" className="tp-close" aria-label="Dismiss" title="Dismiss (Esc)" onClick={onDismiss}>
+            ×
+          </button>
+        </header>
+        {shown.panel ? (
+          <CardForm.Provider value={{ slot, named: heading === null ? null : headingText(heading) }}>
+            <div className="panel-card-body">
+              <type.Body connection={connection} panel={shown.panel} kind={shown.offered.kind} focused={true} />
+            </div>
+          </CardForm.Provider>
+        ) : (
+          !shown.problem && <p className="hint panel-card-note">Starting…</p>
+        )}
+        {shown.problem && <Problem text={shown.problem} className="panel-card-note" />}
+      </section>
+    </Overlay>
   )
 }
 

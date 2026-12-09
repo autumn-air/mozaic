@@ -86,7 +86,7 @@
 .kit-card.file > .kit-card-head {
   position: sticky;
   top: 22px;
-  z-index: 1;
+  z-index: var(--stack-1);
 }
 
 .kit-card.file > .kit-card-body:has(> .diff:only-child) {

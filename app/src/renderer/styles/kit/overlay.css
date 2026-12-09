@@ -8,6 +8,10 @@
   --layer-alert: 60;
   --layer-toast: 70;
   --layer-tooltip: 80;
+  --stack-1: 1;
+  --stack-2: 2;
+  --stack-3: 3;
+  --stack-4: 4;
 }
 
 .overlay {

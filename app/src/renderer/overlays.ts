@@ -15,6 +15,7 @@ type Spec = {
   readonly dismiss: () => void
   readonly escape?: () => void
   readonly escapes?: boolean
+  readonly dismissable?: boolean
   readonly away?: Away
   readonly keeps?: string
 }
@@ -25,6 +26,7 @@ type Entry = Placement & {
   readonly dismiss: () => void
   readonly escape: () => void
   readonly escapes: boolean
+  readonly dismissable: boolean
   readonly away: Away
   readonly keeps: string | null
 }
@@ -53,17 +55,18 @@ const holds = (entry: Entry, target: Element) => entry.element.contains(target) 
 const topOf = (matching: (entry: Entry) => boolean) => ordered().findLast(matching)
 
 export const closeTopOverlay = () => {
-  const top = topOf((entry) => entry.escapes)
-  top?.escape()
+  const top = topOf((entry) => entry.dismissable)
+  top?.dismiss()
   return top !== undefined
 }
 
 const keydown = (event: KeyboardEvent) => {
   if (event.key !== "Escape") return
-  if (!topOf((entry) => entry.escapes)) return
+  const top = topOf((entry) => entry.dismissable)
+  if (!top?.escapes) return
   event.preventDefault()
   event.stopImmediatePropagation()
-  closeTopOverlay()
+  top.escape()
 }
 
 const awayFrom = (kind: "press" | "wheel") => (event: Event) => {
@@ -128,6 +131,7 @@ export const registerOverlay = (spec: Spec) => {
     dismiss,
     escape: spec.escape ?? dismiss,
     escapes: spec.escapes ?? true,
+    dismissable: spec.dismissable ?? true,
     away: spec.away ?? "press-wheel",
     keeps: spec.keeps ?? null,
   }

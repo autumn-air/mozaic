@@ -147,3 +147,33 @@ export const useFitted = (box: RefObject<HTMLElement | null>, at: Point) => {
   }, [box, at])
   return place
 }
+
+export const aboveStyle = (
+  { left, width, top }: { left: number; width: number; top: number },
+  height: number,
+): CSSProperties => ({
+  left,
+  width,
+  bottom: height - top + GAP,
+})
+
+export const useAbove = (anchor: RefObject<HTMLElement | null>): CSSProperties => {
+  const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" })
+  useLayoutEffect(() => {
+    let frame = 0
+    const follow = () => {
+      const held = anchor.current
+      if (held) {
+        const { left, width, top } = (held.closest(".composer") ?? held).getBoundingClientRect()
+        const next = aboveStyle({ left, width, top }, innerHeight)
+        setStyle((now) =>
+          now.left === next.left && now.width === next.width && now.bottom === next.bottom ? now : next,
+        )
+      }
+      frame = requestAnimationFrame(follow)
+    }
+    follow()
+    return () => cancelAnimationFrame(frame)
+  }, [anchor])
+  return style
+}

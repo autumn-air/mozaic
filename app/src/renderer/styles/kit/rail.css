@@ -30,7 +30,7 @@
 
 .kit-rail-gutter {
   position: relative;
-  z-index: 1;
+  z-index: var(--stack-1);
   display: grid;
   justify-items: center;
 }

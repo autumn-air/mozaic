@@ -1,12 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import { rightClickedAtom, textMenuAtom } from "./atoms.ts"
-import { useAway } from "./away.ts"
 import { edit } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
 import { edges, useFitted } from "./fitted.ts"
 import { headedLabel, MenuChevron, MenuHeading, MenuIcon, useDescription } from "./MenuParts.tsx"
+import { Overlay } from "./Overlay.tsx"
 import { useSelectionMenu } from "./Selections.tsx"
 import { useSubmenuAim } from "./submenus.ts"
 import {
@@ -87,7 +86,6 @@ function Shown({ menu, onClose }: { menu: TextMenu; onClose: () => void }) {
   const { leave, stay } = useSubmenuAim()
   const openedItem = opened === null ? undefined : items[opened]
   const inside = submenuOf(openedItem)
-  useAway(box, onClose)
 
   const open = (at: number, first: boolean) => {
     const held = submenuOf(items[at])
@@ -165,47 +163,48 @@ function Shown({ menu, onClose }: { menu: TextMenu; onClose: () => void }) {
     }
   }
 
-  return createPortal(
-    <div
-      ref={box}
-      className={iconed(items) ? "text-menu iconed" : "text-menu"}
-      role="menu"
-      aria-label={menu.label}
-      style={{ left: place.x, top: place.y }}
-      onMouseDown={(event) => event.preventDefault()}
-      onContextMenu={(event) => event.preventDefault()}
-    >
-      <Rows
-        items={items}
-        active={active}
-        opened={opened}
-        onHover={hover}
-        onRun={run}
-        submenu={
-          openedItem?.kind !== "submenu" ? null : (
-            <Inner
-              held={sub}
-              label={openedItem.label}
-              heading={openedItem.heading}
-              icons={iconed(inside)}
-              onEnter={stay}
-            >
-              <Rows
-                items={inside}
-                active={inner}
-                opened={null}
-                onHover={(at) => {
-                  stay()
-                  setInner(at)
-                }}
-                onRun={(item) => run(item, null)}
-              />
-            </Inner>
-          )
-        }
-      />
-    </div>,
-    document.body,
+  return (
+    <Overlay layer="menu" onDismiss={onClose}>
+      <div
+        ref={box}
+        className={iconed(items) ? "text-menu iconed" : "text-menu"}
+        role="menu"
+        aria-label={menu.label}
+        style={{ left: place.x, top: place.y }}
+        onMouseDown={(event) => event.preventDefault()}
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        <Rows
+          items={items}
+          active={active}
+          opened={opened}
+          onHover={hover}
+          onRun={run}
+          submenu={
+            openedItem?.kind !== "submenu" ? null : (
+              <Inner
+                held={sub}
+                label={openedItem.label}
+                heading={openedItem.heading}
+                icons={iconed(inside)}
+                onEnter={stay}
+              >
+                <Rows
+                  items={inside}
+                  active={inner}
+                  opened={null}
+                  onHover={(at) => {
+                    stay()
+                    setInner(at)
+                  }}
+                  onRun={(item) => run(item, null)}
+                />
+              </Inner>
+            )
+          }
+        />
+      </div>
+    </Overlay>
   )
 }
 

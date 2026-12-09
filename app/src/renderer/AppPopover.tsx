@@ -18,7 +18,7 @@ export function AppPopover({ app, title, about, side, onClose, children }: Props
   const box = useRef<HTMLDivElement>(null)
   useTakesFocus(box)
   return (
-    <Overlay layer="popover" onDismiss={onClose} keeps={`.floating-menu, [data-popover-anchor="${CSS.escape(app)}"]`}>
+    <Overlay layer="popover" onDismiss={onClose} keeps={`[data-popover-anchor="${CSS.escape(app)}"]`}>
       <div ref={box} className={`popover-box app-popover ${side}`} role="dialog" aria-label={title} data-about={about}>
         <h3 className="slot-title">{title}</h3>
         {children}

@@ -13,7 +13,6 @@ import {
   threadBlocksAtom,
   threadsOfAtom,
 } from "./atoms.ts"
-import { useAway } from "./away.ts"
 import { pageThreads } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
@@ -21,6 +20,7 @@ import { useTakesFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { SEE_THREAD, THREAD_CARD } from "./hosts.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { Overlay } from "./Overlay.tsx"
 import { requested } from "./requests.ts"
 import {
   type Chip,
@@ -532,23 +532,16 @@ function ThreadBox({ connection }: { connection: Connection }) {
   const box = useRef<HTMLDivElement>(null)
   const placed = useAnchored(box, useFollowing(open))
   const close = () => setOpen((held) => (held?.inline === true ? held : null))
-  useAway(box, close, ".floating-menu, .thread-count, .thread-lost-row, .gutter-thread")
   useTakesFocus(box)
   if (open === null || open.inline === true) return null
-  return createPortal(
-    <div
-      ref={box}
-      className="thread-box"
-      role="dialog"
-      aria-label="Thread"
-      style={{ ...placed, width: BOX_WIDTH }}
-      onKeyDown={closedByEscape(close)}
-    >
-      {open.threads.map((thread) => (
-        <ThreadCardBlocks key={thread} connection={connection} subject={open.subject} thread={thread} />
-      ))}
-    </div>,
-    document.body,
+  return (
+    <Overlay layer="popover" onDismiss={close} keeps=".thread-count, .thread-lost-row, .gutter-thread">
+      <div ref={box} className="thread-box" role="dialog" aria-label="Thread" style={{ ...placed, width: BOX_WIDTH }}>
+        {open.threads.map((thread) => (
+          <ThreadCardBlocks key={thread} connection={connection} subject={open.subject} thread={thread} />
+        ))}
+      </div>
+    </Overlay>
   )
 }
 

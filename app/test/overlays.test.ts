@@ -88,9 +88,24 @@ describe("Escape", () => {
 
   it("skips overlays that cannot be dismissed", () => {
     const menu = opened("menu")
-    opened("tooltip", { away: "none", escapes: false })
+    opened("tooltip", { away: "none", dismissable: false })
     pressEscape()
     expect(menu.dismissed).toHaveBeenCalledTimes(1)
+  })
+
+  it("leaves Escape to what is behind it when the top overlay does not take it", () => {
+    const inbox = opened("popover")
+    const sheet = opened("menu", { escapes: false })
+    const event = pressEscape()
+    expect(event.defaultPrevented).toBe(false)
+    expect(sheet.dismissed).not.toHaveBeenCalled()
+    expect(inbox.dismissed).not.toHaveBeenCalled()
+  })
+
+  it("still closes an overlay that ignores Escape for the native close command", () => {
+    const sheet = opened("popover", { escapes: false })
+    expect(closeTopOverlay()).toBe(true)
+    expect(sheet.dismissed).toHaveBeenCalledTimes(1)
   })
 
   it("closes the top one for the native close command", () => {

@@ -294,6 +294,7 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
           sections={sections}
           active={active}
           label={`${mode.title} skills`}
+          anchor={row}
           onPick={({ at }) => pick(at)}
           onToggle={toggle}
         />

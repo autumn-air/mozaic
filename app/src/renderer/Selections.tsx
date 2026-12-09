@@ -2,7 +2,6 @@ import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
 import { Option, Schema } from "effect"
 import { type CSSProperties, type RefObject, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import { Item, Selection } from "../generated/mozaic_ui.ts"
 import {
   askBoxAtom,
@@ -14,13 +13,13 @@ import {
   selectingAtom,
   selectionActionsAtom,
 } from "./atoms.ts"
-import { useAway } from "./away.ts"
 import { discardPicture } from "./bridge.ts"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
 import { useMenuCommands } from "./menu.ts"
+import { Overlay } from "./Overlay.tsx"
 import { foldingOf } from "./options.ts"
 import { filled, takePicture } from "./panelPicture.ts"
 import { answered, failure, requested } from "./requests.ts"
@@ -213,8 +212,6 @@ function SelectionBar({ connection, picked, onDone }: { connection: Connection; 
   const choices = useSelectionMenu(connection, { reveals: false })(picked.selection, picked.at)
   const [opened, setOpened] = useState<{ readonly label: string; readonly at: Point }>()
   const bar = useRef<HTMLDivElement>(null)
-  useAway(bar, onDone)
-
   useEffect(() => {
     const held = bar.current
     const keep = (event: MouseEvent) => event.preventDefault()
@@ -222,66 +219,67 @@ function SelectionBar({ connection, picked, onDone }: { connection: Connection; 
     return () => held?.removeEventListener("mousedown", keep)
   }, [])
 
-  return createPortal(
-    <div
-      ref={bar}
-      className="sel-bar"
-      data-picks
-      role="toolbar"
-      aria-label="Selected text"
-      style={{ left: Math.max(8, picked.at.x), top: Math.max(8, picked.at.y - 40) }}
-    >
-      {choices.map((choice) =>
-        "choices" in choice ? (
-          <button
-            key={`group:${choice.label}`}
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={opened?.label === choice.label}
-            onClick={(event) => {
-              const box = event.currentTarget.getBoundingClientRect()
-              setOpened({ label: choice.label, at: { x: box.left, y: box.bottom + 4 } })
-            }}
-          >
-            {choice.label} ▾
-          </button>
-        ) : (
-          <button
-            key={choice.label}
-            type="button"
-            onClick={() => {
-              choice.run()
-              onDone()
-            }}
-          >
-            {choice.label}
-          </button>
-        ),
-      )}
-      {targetsOf(offered).map(([request, pkg]) => (
-        <Target key={request} connection={connection} panel={picked.selection.panel} pkg={pkg} request={request} />
-      ))}
-      {opened && (
-        <ChoiceMenu
-          at={opened.at}
-          label={opened.label}
-          heading={headingOf(picked.selection)}
-          choices={choices.flatMap((choice) =>
-            "choices" in choice && choice.label === opened.label
-              ? choice.choices.map((action) => ({
-                  ...action,
-                  run: () => {
-                    action.run()
-                    onDone()
-                  },
-                }))
-              : [],
-          )}
-          onClose={() => setOpened(undefined)}
-        />
-      )}
-    </div>,
-    document.body,
+  return (
+    <Overlay layer="popover" onDismiss={onDone}>
+      <div
+        ref={bar}
+        className="sel-bar"
+        data-picks
+        role="toolbar"
+        aria-label="Selected text"
+        style={{ left: Math.max(8, picked.at.x), top: Math.max(8, picked.at.y - 40) }}
+      >
+        {choices.map((choice) =>
+          "choices" in choice ? (
+            <button
+              key={`group:${choice.label}`}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={opened?.label === choice.label}
+              onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect()
+                setOpened({ label: choice.label, at: { x: box.left, y: box.bottom + 4 } })
+              }}
+            >
+              {choice.label} ▾
+            </button>
+          ) : (
+            <button
+              key={choice.label}
+              type="button"
+              onClick={() => {
+                choice.run()
+                onDone()
+              }}
+            >
+              {choice.label}
+            </button>
+          ),
+        )}
+        {targetsOf(offered).map(([request, pkg]) => (
+          <Target key={request} connection={connection} panel={picked.selection.panel} pkg={pkg} request={request} />
+        ))}
+        {opened && (
+          <ChoiceMenu
+            at={opened.at}
+            label={opened.label}
+            heading={headingOf(picked.selection)}
+            choices={choices.flatMap((choice) =>
+              "choices" in choice && choice.label === opened.label
+                ? choice.choices.map((action) => ({
+                    ...action,
+                    run: () => {
+                      action.run()
+                      onDone()
+                    },
+                  }))
+                : [],
+            )}
+            onClose={() => setOpened(undefined)}
+          />
+        )}
+      </div>
+    </Overlay>
   )
 }
 
@@ -363,52 +361,53 @@ function AskCard({ connection, box }: { connection: Connection; box: AskBox }) {
     send(offered, selection, text.trim())
     close()
   }
-  useAway(held, () => {
-    if (text.trim() === "") close()
-  })
 
   const target = offered.value.target === null ? null : `${offered.pkg}/${offered.value.target}`
 
-  return createPortal(
-    <div ref={held} className="ask-card" role="dialog" aria-label={offered.value.label} data-picks style={style}>
-      {heading !== null && (
-        <div className="ask-card-top">
-          <span className="context-chip">
-            <span className="chip-name">{headingText(heading)}</span>
-          </span>
-        </div>
-      )}
-      {preview !== null && <pre className="ask-card-quote">{preview}</pre>}
-      <textarea
-        ref={focusOnce}
-        className="ask-card-field"
-        aria-label={offered.value.label}
-        placeholder={offered.value.asks ?? ""}
-        rows={2}
-        value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") close()
-          if (event.key !== "Enter" || !event.metaKey || event.nativeEvent.isComposing) return
-          event.preventDefault()
-          sent()
-        }}
-      />
-      <div className="ask-card-foot">
-        {target && <Target connection={connection} panel={selection.panel} pkg={offered.pkg} request={target} />}
-        <span className="grow" />
-        <span className="hint">↩ new line · Esc</span>
-        {offered.value.button !== null && (
-          <button type="button" className="btn sm" onClick={close}>
-            Cancel
-          </button>
+  const awayClose = () => {
+    if (text.trim() === "") close()
+  }
+
+  return (
+    <Overlay layer="popover" onDismiss={awayClose} onEscape={close}>
+      <div ref={held} className="ask-card" role="dialog" aria-label={offered.value.label} data-picks style={style}>
+        {heading !== null && (
+          <div className="ask-card-top">
+            <span className="context-chip">
+              <span className="chip-name">{headingText(heading)}</span>
+            </span>
+          </div>
         )}
-        <button type="button" className="btn sm primary" disabled={text.trim() === ""} onClick={sent}>
-          {offered.value.button ?? "Send"} ⌘↩
-        </button>
+        {preview !== null && <pre className="ask-card-quote">{preview}</pre>}
+        <textarea
+          ref={focusOnce}
+          className="ask-card-field"
+          aria-label={offered.value.label}
+          placeholder={offered.value.asks ?? ""}
+          rows={2}
+          value={text}
+          onChange={(event) => setText(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || !event.metaKey || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            sent()
+          }}
+        />
+        <div className="ask-card-foot">
+          {target && <Target connection={connection} panel={selection.panel} pkg={offered.pkg} request={target} />}
+          <span className="grow" />
+          <span className="hint">↩ new line · Esc</span>
+          {offered.value.button !== null && (
+            <button type="button" className="btn sm" onClick={close}>
+              Cancel
+            </button>
+          )}
+          <button type="button" className="btn sm primary" disabled={text.trim() === ""} onClick={sent}>
+            {offered.value.button ?? "Send"} ⌘↩
+          </button>
+        </div>
       </div>
-    </div>,
-    document.body,
+    </Overlay>
   )
 }
 
@@ -427,10 +426,11 @@ function Note() {
   const style = frame
     ? { right: innerWidth - frame.right + 10, bottom: innerHeight - frame.bottom + 10 }
     : { right: 16, bottom: 16 }
-  return createPortal(
-    <p className="ask-note" role="status" style={style}>
-      {note.text}
-    </p>,
-    document.body,
+  return (
+    <Overlay layer="toast" away="none" escapes={false} dismissable={false} onDismiss={() => {}}>
+      <p className="ask-note" role="status" style={style}>
+        {note.text}
+      </p>
+    </Overlay>
   )
 }

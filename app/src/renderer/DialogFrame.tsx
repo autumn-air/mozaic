@@ -1,8 +1,6 @@
-import { type ReactNode, useEffect, useRef } from "react"
-import { createPortal } from "react-dom"
-import { useAway } from "./away.ts"
-import { useInertBehind, useReturnsFocus, useTakesFocus } from "./focus.ts"
-import { useClosesFirst } from "./menu.ts"
+import { type ReactNode, useRef } from "react"
+import { useTakesFocus } from "./focus.ts"
+import { Overlay } from "./Overlay.tsx"
 import { Problem } from "./Problem.tsx"
 
 type FrameProps = {
@@ -16,22 +14,10 @@ type FrameProps = {
 
 export function DialogFrame({ title, hint, problem, wide = false, onClose, children }: FrameProps) {
   const box = useRef<HTMLDivElement>(null)
-  useAway(box, onClose)
-  useClosesFirst(onClose)
-  useReturnsFocus()
   useTakesFocus(box)
-  useInertBehind(box)
 
-  useEffect(() => {
-    const closing = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-    addEventListener("keydown", closing)
-    return () => removeEventListener("keydown", closing)
-  }, [onClose])
-
-  return createPortal(
-    <div className="scrim">
+  return (
+    <Overlay layer="modal" scrim onDismiss={onClose}>
       <div
         ref={box}
         className={wide ? "settings-dialog settings-screen" : "settings-dialog"}
@@ -51,7 +37,6 @@ export function DialogFrame({ title, hint, problem, wide = false, onClose, child
         {children}
         {problem && <Problem text={problem} />}
       </div>
-    </div>,
-    document.body,
+    </Overlay>
   )
 }

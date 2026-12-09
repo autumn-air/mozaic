@@ -4,11 +4,8 @@ import { closeTopOverlay } from "./overlays.ts"
 
 export const CLOSE = "close"
 
-type Closer = () => void
-
 type MaybeCloser = () => boolean
 
-const layers: Closer[] = []
 const beneath = new Set<MaybeCloser>()
 
 export const menuOf = (data: unknown) =>
@@ -34,9 +31,7 @@ export const workspaceNumbered = (command: string) => {
 addEventListener("message", (event) => {
   if (event.source !== window || !isMenu(event.data, CLOSE)) return
   if (closeTopOverlay()) return
-  const top = layers.at(-1)
-  if (top) top()
-  else for (const close of beneath) if (close()) break
+  for (const close of beneath) if (close()) break
 })
 
 export const useMenuCommands = (run: (command: string) => void) => {
@@ -48,17 +43,6 @@ export const useMenuCommands = (run: (command: string) => void) => {
     }
     addEventListener("message", heard)
     return () => removeEventListener("message", heard)
-  }, [])
-}
-
-export const useClosesFirst = (close: Closer) => {
-  const run = useEffectEvent(close)
-  useEffect(() => {
-    const entry = () => run()
-    layers.push(entry)
-    return () => {
-      layers.splice(layers.indexOf(entry), 1)
-    }
   }, [])
 }
 

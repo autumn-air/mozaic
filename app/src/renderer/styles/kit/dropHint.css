@@ -1,6 +1,6 @@
 .drop-hint {
   position: fixed;
-  z-index: 60;
+  z-index: calc(var(--layer-tooltip) * 100);
   pointer-events: none;
   box-sizing: border-box;
   padding: 4px 10px;

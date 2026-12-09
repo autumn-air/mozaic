@@ -26,7 +26,7 @@ export function MenuBox(props: Props) {
 
 function FloatingMenu({ keeps, onClose, ...rest }: Props) {
   return (
-    <Overlay layer="menu" onDismiss={onClose} keeps={kept(keeps)}>
+    <Overlay layer="menu" onDismiss={onClose} keeps={keeps}>
       <Menu {...rest} onClose={onClose} />
     </Overlay>
   )

@@ -1,8 +1,7 @@
-import { useEffect, useId, useRef } from "react"
-import { createPortal } from "react-dom"
+import { useId, useRef } from "react"
 import { CANCEL, type ShownAlert, useShownAlert } from "./alerts.ts"
-import { useInertBehind, useReturnsFocus, useTakesFocus } from "./focus.ts"
-import { useClosesFirst } from "./menu.ts"
+import { useTakesFocus } from "./focus.ts"
+import { Overlay } from "./Overlay.tsx"
 
 export function AlertHost() {
   const alert = useShownAlert()
@@ -13,23 +12,10 @@ function AlertBox({ alert }: { alert: ShownAlert }) {
   const box = useRef<HTMLDivElement>(null)
   const id = useId()
   const cancel = () => alert.answer(alert.choices.find((choice) => choice.cancels)?.value ?? CANCEL)
-  useClosesFirst(cancel)
-  useReturnsFocus()
   useTakesFocus(box)
-  useInertBehind(box)
 
-  useEffect(() => {
-    const escaped = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      event.preventDefault()
-      cancel()
-    }
-    addEventListener("keydown", escaped)
-    return () => removeEventListener("keydown", escaped)
-  })
-
-  return createPortal(
-    <div className="scrim">
+  return (
+    <Overlay layer="alert" scrim away="none" onDismiss={cancel}>
       <div
         ref={box}
         className="alert"
@@ -54,7 +40,6 @@ function AlertBox({ alert }: { alert: ShownAlert }) {
           ))}
         </div>
       </div>
-    </div>,
-    document.body,
+    </Overlay>
   )
 }

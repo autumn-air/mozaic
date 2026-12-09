@@ -99,14 +99,3 @@ export const useTakesFocus = (box: RefObject<HTMLElement | null>) => {
     held.focus({ preventScroll: true })
   }, [box])
 }
-
-export const useInertBehind = (box: RefObject<HTMLElement | null>) => {
-  useEffect(() => {
-    const own = box.current?.closest("body > *")
-    const behind = [...document.body.children].filter((each) => each !== own && !each.hasAttribute("inert"))
-    for (const each of behind) each.setAttribute("inert", "")
-    return () => {
-      for (const each of behind) each.removeAttribute("inert")
-    }
-  }, [box])
-}

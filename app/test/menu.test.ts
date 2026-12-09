@@ -1,15 +1,9 @@
 // @vitest-environment jsdom
-import { act, createElement, Fragment } from "react"
+import { act, createElement, Fragment, useEffect } from "react"
 import { createRoot } from "react-dom/client"
 import { describe, expect, it } from "vitest"
-import {
-  CLOSE,
-  panelArranged,
-  panelSnapped,
-  useCloses,
-  useClosesFirst,
-  workspaceNumbered,
-} from "../src/renderer/menu.ts"
+import { CLOSE, panelArranged, panelSnapped, useCloses, workspaceNumbered } from "../src/renderer/menu.ts"
+import { registerOverlay } from "../src/renderer/overlays.ts"
 
 function Panel({ closed }: { closed: string[] }) {
   useCloses(() => {
@@ -28,7 +22,16 @@ function Beneath({ closed, name, holds }: { closed: string[]; name: string; hold
 }
 
 function Dialog({ closed }: { closed: string[] }) {
-  useClosesFirst(() => closed.push("dialog"))
+  useEffect(
+    () =>
+      registerOverlay({
+        layer: "modal",
+        element: document.createElement("div"),
+        opener: null,
+        dismiss: () => closed.push("dialog"),
+      }),
+    [closed],
+  )
   return null
 }
 
