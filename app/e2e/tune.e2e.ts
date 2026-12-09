@@ -1,21 +1,13 @@
-import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import { inWindow, type Profile, profile, removed } from "./mozaic.ts"
+import { eventRow, seedLog } from "./seed.ts"
 
 const SHOTS = process.env.TUNE_SHOTS
 const DAY = 86_400_000
 const NOW = Date.now()
 const CONTENT = { hash: "aa", bytes: "1" }
-const SCHEMA = [
-  `CREATE TABLE events (seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, ts INTEGER NOT NULL, stream TEXT NOT NULL, source TEXT NOT NULL, caused_by TEXT REFERENCES events (id), type TEXT NOT NULL, version TEXT NOT NULL, payload TEXT NOT NULL);`,
-  `CREATE INDEX events_by_stream ON events (stream, seq);`,
-  `CREATE TABLE snapshots (stream TEXT NOT NULL, fold TEXT NOT NULL, fold_hash TEXT NOT NULL, seq INTEGER NOT NULL, state BLOB NOT NULL, PRIMARY KEY (stream, fold));`,
-  `CREATE INDEX events_by_type ON events (type, seq);`,
-  `CREATE INDEX events_by_cause ON events (caused_by) WHERE caused_by IS NOT NULL;`,
-  `PRAGMA user_version = 4;`,
-]
 
 const shot = async (page: Page, name: string) => {
   if (!SHOTS) return
@@ -57,7 +49,7 @@ const evidence = {
   last: [String(NOW - 3_600_000), String(NOW - DAY)],
 }
 
-const facts = (home: string) => [
+const facts = (home: string): ReadonlyArray<readonly [string, string, unknown]> => [
   [
     "mozaic:tune",
     "moment-noted",
@@ -159,13 +151,10 @@ const facts = (home: string) => [
   ],
 ]
 
-const sql = (value: unknown) => `'${JSON.stringify(value).replaceAll("'", "''")}'`
-
 const seed = (you: Profile) => {
-  const rows = facts(path.join(you.env.HOME as string)).map(([stream, type, payload], at) => {
-    const id = String(at + 1).padStart(26, "0")
-    return `INSERT INTO events (id, ts, stream, source, type, version, payload) VALUES ('${id}', ${NOW - 60_000 + at}, '${stream}', '${stream}', '${stream}/${type}', '0.1.0', ${sql(payload)});`
-  })
+  const rows = facts(path.join(you.env.HOME as string)).map(([stream, type, payload], at) =>
+    eventRow(String(at + 1).padStart(26, "0"), NOW - 60_000 + at, stream, type, payload),
+  )
   const signal = {
     source: "mozaic:tune",
     key: "review-1",
@@ -175,12 +164,8 @@ const seed = (you: Profile) => {
     workspace: null,
     actions: [],
   }
-  rows.push(
-    `INSERT INTO events (id, ts, stream, source, type, version, payload) VALUES ('${"9".padStart(26, "0")}', ${NOW - 30_000}, 'mozaic:attention', 'mozaic:attention', 'mozaic:attention/signal-raised', '0.1.0', ${sql(signal)});`,
-  )
-  execFileSync("/usr/bin/sqlite3", [path.join(you.env.MOZAIC_DATA_DIR as string, "log.sqlite")], {
-    input: [...SCHEMA, ...rows].join("\n"),
-  })
+  rows.push(eventRow("9".padStart(26, "0"), NOW - 30_000, "mozaic:attention", "signal-raised", signal))
+  seedLog(you, rows)
 }
 
 const revision = {

@@ -2,9 +2,11 @@ use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event};
 
 use crate::mozaic_queue::{
-    Add, AddReply, Changes, Item, ItemAdded, ItemChanged, ItemDropped, ItemMoved, ListItems, Move,
-    MoveReply, Newcomer, Origin, PACKAGE, Reactor, Stage, Update, UpdateReply,
+    Add, AddReply, Changes, Item, ItemAdded, ItemChanged, ItemDropped, ItemMoved, ItemShown,
+    ListItems, Move, MoveCard, MoveCardReply, MoveReply, Newcomer, Origin, PACKAGE, Reactor, Show,
+    ShowReply, Stage, Update, UpdateReply,
 };
+use crate::page;
 
 const STREAM: &str = PACKAGE;
 const SLUG_LENGTH: usize = 48;
@@ -141,6 +143,17 @@ fn updated(update: Update, caused_by: &str) -> Result<(), String> {
     }
 }
 
+fn card_dropped(payload: MoveCard, caused_by: &str) -> Result<(), String> {
+    let items = mozaic_reactor::query(STREAM, &ListItems { stage: None })?;
+    let (stage, place) = page::dropped(
+        &items,
+        &payload.card,
+        &payload.column,
+        payload.before.as_deref(),
+    )?;
+    relocation(payload.card, stage, place, caused_by)
+}
+
 impl Restarted for Writer {}
 
 impl Reactor for Writer {
@@ -164,6 +177,25 @@ impl Reactor for Writer {
         Ok(Answer::Now(match updated(event.payload, &event.id) {
             Ok(()) => UpdateReply::Ok { value: () },
             Err(value) => UpdateReply::Err { value },
+        }))
+    }
+
+    fn show(&mut self, event: Event<Show>) -> Result<Answer<ShowReply>, String> {
+        let shown = ItemShown {
+            id: event.payload.id,
+        };
+        Ok(Answer::Now(
+            match mozaic_reactor::emit(STREAM, &shown, Some(&event.id)) {
+                Ok(()) => ShowReply::Ok { value: () },
+                Err(value) => ShowReply::Err { value },
+            },
+        ))
+    }
+
+    fn move_card(&mut self, event: Event<MoveCard>) -> Result<Answer<MoveCardReply>, String> {
+        Ok(Answer::Now(match card_dropped(event.payload, &event.id) {
+            Ok(()) => MoveCardReply::Ok { value: () },
+            Err(value) => MoveCardReply::Err { value },
         }))
     }
 

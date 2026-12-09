@@ -29,6 +29,15 @@ export const FEATURES: readonly Feature[] = [
     settings: "new panel size",
   },
   {
+    key: "build-queue",
+    id: "build-queue",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "See everything you asked for on a board, and put it in your order",
+    how: "Open Queue on the rail. Cards sit by where they stand, from Idea to Merged. Drag cards in Up next to set the order, and click one to read what you said and what is left to pick.",
+    app: "queue",
+  },
+  {
     key: "link-opening",
     id: "link-opening",
     date: "2026-12-09",

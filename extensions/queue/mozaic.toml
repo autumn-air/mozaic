@@ -1,6 +1,16 @@
 icon = "list"
 color = "teal"
 
+not-tools = ["move-card", "show"]
+
+[[section]]
+id = "queue"
+title = "Queue"
+icon = "list"
+query = "section"
+opens = "sidebar"
+badge = "waiting"
+
 [[tool]]
 function = "add"
 stream = "mozaic:queue"
@@ -20,3 +30,10 @@ stream = "mozaic:queue"
 [[tool]]
 function = "next"
 stream = "mozaic:queue"
+
+[[feature]]
+id = "queue"
+date = "2026-12-09"
+title = "See and order everything you asked for"
+how = "Open Queue on the rail: every ask sits in a column for where it stands, drag cards in Up next to set the order helpers build in, right-click for Move to top, Put on hold, or Drop, and click a card for what you said and its brief."
+app = "queue"

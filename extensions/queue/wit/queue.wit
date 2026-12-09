@@ -117,10 +117,15 @@ interface facts {
   record item-dropped {
     id: string,
   }
+
+  /// The Queue app now shows the page of item `id`, or only the board when there is none.
+  record item-shown {
+    id: option<string>,
+  }
 }
 
 interface folds {
-  use facts.{item-added, item-changed, item-moved, item-dropped};
+  use facts.{item-added, item-changed, item-moved, item-dropped, item-shown};
 }
 
 interface requests {
@@ -132,13 +137,22 @@ interface requests {
   update: func(id: string, stage: option<stage>, size: option<size>, restarts: option<restarts>, numbers: option<string>, brief: option<string>, sketch: option<string>, note: option<string>, question: option<string>) -> result<_, string>;
   /// Moves an item to a column, to a place in it counting from 0, or to its end when you leave the place out. Moving to dropped drops it.
   move: func(id: string, stage: stage, place: option<u32>) -> result<_, string>;
+  /// Shows the page of item `id` beside the board in the Queue app, or only the board when there is none.
+  show: func(id: option<string>) -> result<_, string>;
+  /// Moves the card `card` to the column `column` of the board, above the card `before` or at the column's end when there is none, as dragging it does. Only the person's columns take a card: Idea and Up next.
+  move-card: func(card: string, column: string, before: option<string>) -> result<_, string>;
 }
 
 interface queries {
   use types.{item, stage, size};
+  use mozaic:ui/section@0.1.0.{block, count};
 
   /// The items, column by column and in each column's order, or only those at `stage`. Up next is in the person's order.
   list-items: func(stage: option<stage>) -> list<item>;
   /// The first item in Up next that fits a lane: no bigger than `size` (an item with no size fits any lane) and touching none of the extensions in `avoid`. Answers nothing when none does.
   next: func(size: size, avoid: list<string>) -> option<item>;
+  /// The Queue app: the board by where each item stands, and the page of the item shown beside it.
+  section: func() -> list<block>;
+  /// How many items wait on the person's picks, shown on the app's rail button.
+  waiting: func() -> count;
 }

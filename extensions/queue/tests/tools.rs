@@ -1,4 +1,4 @@
-use mozaic_queue::{Add, ListItems, Move, Newcomer, Next, Size, Stage, Update};
+use mozaic_queue::{Add, ListItems, Move, MoveCard, Newcomer, Next, Show, Size, Stage, Update};
 use mozaic_test::Rig;
 use mozaic_wit_json::WitResult;
 
@@ -196,4 +196,45 @@ fn next_answers_the_first_up_next_item_that_fits_the_lane() {
     assert_eq!(fits(Size::L, &[]).as_deref(), Some("big"));
     assert_eq!(fits(Size::M, &[]).as_deref(), Some("small"));
     assert_eq!(fits(Size::M, &["agent"]), None);
+}
+
+fn dragged(card: &str, column: &str, before: Option<&str>) -> MoveCard {
+    MoveCard {
+        card: card.to_owned(),
+        column: column.to_owned(),
+        before: before.map(str::to_owned),
+    }
+}
+
+#[test]
+fn a_dragged_card_sets_your_order_and_a_drop_where_claude_works_is_refused() {
+    let rig = Rig::new(&["extensions/queue"]);
+    added(&rig, &["A", "B", "C"]);
+    for id in ["a", "b", "c"] {
+        let queued = dragged(id, "next", None);
+        assert!(matches!(rig.request(STREAM, &queued), WitResult::Ok { .. }));
+    }
+    assert_eq!(ids(&rig, Some(Stage::Next)), ["a", "b", "c"]);
+    rig.request(STREAM, &dragged("c", "next", Some("a")));
+    assert_eq!(ids(&rig, Some(Stage::Next)), ["c", "a", "b"]);
+    rig.request(STREAM, &dragged("c", "next", None));
+    assert_eq!(ids(&rig, Some(Stage::Next)), ["a", "b", "c"]);
+    let refused = rig.request(STREAM, &dragged("a", "building", None));
+    let WitResult::Err { value } = refused else {
+        panic!("a drop into Building was accepted");
+    };
+    assert!(value.starts_with("Claude moves cards into"));
+    assert_eq!(ids(&rig, Some(Stage::Next)), ["a", "b", "c"]);
+    rig.request(STREAM, &dragged("b", "idea", None));
+    assert_eq!(ids(&rig, Some(Stage::Idea)), ["b"]);
+}
+
+#[test]
+fn showing_an_item_is_remembered_for_the_app() {
+    let rig = Rig::new(&["extensions/queue"]);
+    added(&rig, &["A"]);
+    let shown = Show {
+        id: Some("a".to_owned()),
+    };
+    assert!(matches!(rig.request(STREAM, &shown), WitResult::Ok { .. }));
 }

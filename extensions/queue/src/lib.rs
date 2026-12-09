@@ -5,6 +5,7 @@ mod mozaic_queue {
 
 #[cfg(feature = "folds")]
 mod folds;
+mod page;
 #[cfg(feature = "reactor")]
 mod reactor;
 

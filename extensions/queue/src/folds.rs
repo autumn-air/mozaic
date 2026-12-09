@@ -2,9 +2,10 @@ use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_queue::{
-    Changes, Fold, Item, ItemAdded, ItemChanged, ItemDropped, ItemMoved, ListItemsReply, NextReply,
-    Size, Stage, Upcasters,
+    Changes, Fold, Item, ItemAdded, ItemChanged, ItemDropped, ItemMoved, ItemShown, ListItemsReply,
+    NextReply, SectionReply, Size, Stage, Upcasters, WaitingReply,
 };
+use crate::page;
 
 const STAGES: [Stage; 9] = [
     Stage::Idea,
@@ -71,6 +72,8 @@ fn change(item: &mut Item, changes: Changes) {
 #[derive(Default, Serialize, Deserialize)]
 pub struct Queue {
     items: Vec<Item>,
+    #[serde(default)]
+    shown: Option<String>,
 }
 
 impl Queue {
@@ -152,6 +155,19 @@ impl Fold for Queue {
 
     fn item_dropped(&mut self, event: Event<ItemDropped>) -> Result<(), String> {
         self.relocate(&event.payload.id, Stage::Dropped, None)
+    }
+
+    fn item_shown(&mut self, event: Event<ItemShown>) -> Result<(), String> {
+        self.shown = event.payload.id;
+        Ok(())
+    }
+
+    fn section(&self) -> SectionReply {
+        page::section(&self.items, self.shown.as_deref())
+    }
+
+    fn waiting(&self) -> WaitingReply {
+        page::waiting_on_you(&self.items)
     }
 
     fn list_items(&self, stage: Option<Stage>) -> ListItemsReply {
