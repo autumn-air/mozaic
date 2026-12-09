@@ -109,6 +109,7 @@ bad = "#e78284"
 shadow = "0 1px 2px rgb(0 0 0 / 0.2), 0 8px 28px rgb(0 0 0 / 0.28)"
 
 [theme.roles]
+shape-shadow = "drop-shadow(0 1px 1px rgb(0 0 0 / 0.22)) drop-shadow(0 3px 9px rgb(0 0 0 / 0.26))"
 syntax-keyword = "#ca9ee6"
 syntax-string = "#a6d189"
 syntax-number = "#ef9f76"
@@ -172,6 +173,7 @@ bad = "#d20f39"
 shadow = "0 1px 2px rgb(60 63 88 / 0.06), 0 6px 24px rgb(60 63 88 / 0.08)"
 
 [theme.roles]
+shape-shadow = "drop-shadow(0 1px 1px rgb(60 63 88 / 0.1)) drop-shadow(0 3px 8px rgb(60 63 88 / 0.1))"
 syntax-keyword = "#8839ef"
 syntax-string = "#42794a"
 syntax-number = "#9b574b"
@@ -235,6 +237,7 @@ bad = "#ed8796"
 shadow = "0 1px 2px rgb(0 0 0 / 0.2), 0 8px 28px rgb(0 0 0 / 0.28)"
 
 [theme.roles]
+shape-shadow = "drop-shadow(0 1px 1px rgb(0 0 0 / 0.22)) drop-shadow(0 3px 9px rgb(0 0 0 / 0.26))"
 syntax-keyword = "#c6a0f6"
 syntax-string = "#a6da95"
 syntax-number = "#f5a97f"
@@ -298,6 +301,7 @@ bad = "#f38ba8"
 shadow = "0 1px 2px rgb(0 0 0 / 0.2), 0 8px 28px rgb(0 0 0 / 0.28)"
 
 [theme.roles]
+shape-shadow = "drop-shadow(0 1px 1px rgb(0 0 0 / 0.22)) drop-shadow(0 3px 9px rgb(0 0 0 / 0.26))"
 syntax-keyword = "#cba6f7"
 syntax-string = "#a6e3a1"
 syntax-number = "#fab387"

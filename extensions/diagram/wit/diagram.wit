@@ -1,0 +1,146 @@
+/// Keeps the diagrams your agent draws on the canvas, each in its workspace: its shapes, the arrows between them, what it shows, and where you moved each shape. A diagram sits on the canvas with no panel around it; drag a shape to move it alone, or its name to move it all.
+package mozaic:diagram@0.1.0;
+
+interface types {
+  use mozaic:ui/section@0.1.0.{tone, node-shape, arrow-ends, change, edge-style, graph-point};
+
+  /// A shape in a diagram, written as a graph block's node.
+  record node {
+    /// Unique within the diagram; edges name it.
+    id: string,
+    label: string,
+    /// Said under the label, such as a version.
+    detail: option<string>,
+    tone: option<tone>,
+    /// Its outline, named as Mermaid's flowchart names them; left out, a rectangle.
+    shape: option<node-shape>,
+    /// What a change did to it: added, changed, or removed, drawn as Settings → Graph changes says.
+    change: option<change>,
+    /// Where its top left sits, in pixels from the diagram's top left. Left out, the layout places it by what it points to, and drawing again keeps where the person moved a shape with the same id.
+    at: option<graph-point>,
+  }
+
+  /// An arrow from one shape to another, written as a graph block's edge.
+  record edge {
+    %from: string,
+    to: string,
+    /// Words on the arrow, drawn as a small chip near its middle.
+    label: option<string>,
+    /// Where it has arrowheads; left out, `forward`, at `to`.
+    ends: option<arrow-ends>,
+    /// Left out, `solid`.
+    style: option<edge-style>,
+    /// Drawn faint, such as a link that holds only some of the time.
+    faint: option<bool>,
+    change: option<change>,
+  }
+
+  /// The arrows from one shape to another, named by the two shapes.
+  record link {
+    %from: string,
+    to: string,
+  }
+
+  /// A diagram: its name in its workspace, what it shows, its shapes, and the arrows between them.
+  record drawing {
+    /// Names it in its workspace, such as `bond-codes-flow`; drawing again under the same name changes it.
+    diagram: string,
+    /// What it shows, drawn above it as its name, such as Where the nine codes come from.
+    label: string,
+    nodes: list<node>,
+    edges: list<edge>,
+  }
+}
+
+interface facts {
+  use types.{drawing, node, edge, link};
+  use mozaic:ui/section@0.1.0.{graph-point, node-shape};
+
+  /// The panel's diagram was drawn, or drawn again in place of what it showed. A shape drawn with no `at` keeps where it was moved.
+  record diagram-drawn {
+    drawing: drawing,
+  }
+
+  /// The shape `node` was moved so its top left is at `at`.
+  record shape-moved {
+    node: string,
+    at: graph-point,
+  }
+
+  /// A shape was added.
+  record shape-added {
+    node: node,
+  }
+
+  /// An arrow was added.
+  record edge-added {
+    edge: edge,
+  }
+
+  /// The shape `node` took a new label or outline; what is left out stays.
+  record shape-changed {
+    node: string,
+    label: option<string>,
+    shape: option<node-shape>,
+  }
+
+  /// The arrows of `link` took the words `label`, or lost theirs when it is empty.
+  record edge-changed {
+    link: link,
+    label: string,
+  }
+
+  /// The shapes `nodes`, every arrow to or from them, and the arrows of `edges` were deleted.
+  record deleted {
+    nodes: list<string>,
+    edges: list<link>,
+  }
+}
+
+interface folds {
+  use facts.{diagram-drawn, shape-moved, shape-added, edge-added, shape-changed, edge-changed, deleted};
+}
+
+interface requests {
+  use types.{node, edge, link, drawing};
+  use mozaic:ui/section@0.1.0.{node-shape};
+
+  /// Draws a diagram on the canvas beside the panel it's asked on, such as your terminal, with no panel around it, or draws again the one already in that workspace under the name `diagram`, keeping where the person moved its shapes. `label` is what it shows, drawn above it. `nodes` and `edges` are a graph block's: each node's `id`, `label`, `shape` (one of Mermaid's fourteen, left out a rectangle), and optional `detail`, `tone`, and `change`; each edge's `from` and `to` (node ids), the words in `label`, and optional `ends`, `style`, `faint`, and `change`. Leave out `at`: the window lays shapes out by what they point to. Answers the diagram's name.
+  draw: func(diagram: string, label: string, nodes: list<node>, edges: list<edge>) -> result<string, string>;
+  /// The diagrams on the canvas of the workspace it's asked in, or only the one named `diagram`: each one's label, its shapes with `at` where the person moved one, and its arrows.
+  read: func(diagram: option<string>) -> result<list<drawing>, string>;
+  /// Starts a diagram panel on `drawing`, or an empty one; the window sends it on a new panel's stream before the panel shows.
+  open: func(drawing: option<drawing>) -> result<_, string>;
+  /// Moves the panel's shape `node` so its top left is at `x` and `y`, in pixels from the diagram's top left, as dragging it does.
+  move-shape: func(node: string, x: s32, y: s32) -> result<_, string>;
+  /// Adds a shape labelled `label` with its top left at `x` and `y`, a rectangle unless `shape` says otherwise. Answers its id.
+  add-shape: func(label: string, shape: option<node-shape>, x: s32, y: s32) -> result<string, string>;
+  /// Draws an arrow from the shape `from` to the shape `to`.
+  connect: func(%from: string, to: string) -> result<_, string>;
+  /// Gives the shape `node` the outline `shape`.
+  reshape: func(node: string, shape: node-shape) -> result<_, string>;
+  /// Gives the shape `node` the label `label`.
+  relabel: func(node: string, label: string) -> result<_, string>;
+  /// Puts the words `label` on the arrows from `from` to `to`, or takes theirs off when it's empty.
+  relabel-edge: func(%from: string, to: string, label: string) -> result<_, string>;
+  /// Deletes the shapes `nodes`, every arrow to or from them, and the arrows of `edges`.
+  delete: func(nodes: list<string>, edges: list<link>) -> result<_, string>;
+}
+
+interface queries {
+  use types.{drawing};
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// A diagram panel's body: its graph, each shape where it was moved.
+  panel: func() -> list<block>;
+  /// A diagram panel's name: what its diagram shows.
+  name: func() -> string;
+  /// The name of a diagram panel's diagram in its workspace.
+  key: func() -> option<string>;
+  /// A diagram panel's diagram, each shape with `at` where it was moved.
+  diagram: func() -> option<drawing>;
+}
+
+world uses {
+  import mozaic:workspace/queries@0.9.0;
+}

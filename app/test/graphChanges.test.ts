@@ -11,6 +11,7 @@ const node = (id: string, change: Change | null = null): GraphNode => ({
   action: null,
   shape: null,
   change,
+  at: null,
 })
 const edge = (from: string, to: string, extra: Partial<GraphEdge> = {}): GraphEdge => ({
   from,

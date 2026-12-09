@@ -1,0 +1,21 @@
+icon = "diagram"
+color = "yellow"
+
+not-tools = ["diagram", "add-shape", "connect", "reshape", "relabel", "relabel-edge", "delete"]
+
+[[tool]]
+function = "draw"
+
+[[tool]]
+function = "read"
+reads = true
+
+[[panel]]
+title = "Diagram"
+icon = "diagram"
+query = "panel"
+name = "name"
+key = "key"
+open = "open"
+bare = true
+shape-moved = "move-shape"

@@ -726,6 +726,12 @@ interface section {
     removed,
   }
 
+  /// A spot in a graph, in pixels at 100% from the graph's top left.
+  record graph-point {
+    x: s32,
+    y: s32,
+  }
+
   /// A box in a graph, such as an extension in the connections map.
   record graph-node {
     /// Unique within the graph; edges name it.
@@ -740,6 +746,8 @@ interface section {
     shape: option<node-shape>,
     /// What a change did to it; left out, it is drawn as it is. How it shows follows the Graph changes setting: tinted green, blue, or red, or outlined with a mark. A key under the graph says which is which.
     change: option<change>,
+    /// Where its top left sits, such as where you moved it, in a graph drawn on the canvas by a `bare` panel. Left out, the layout places it; a graph inside a panel always lays out every node.
+    at: option<graph-point>,
   }
 
   enum edge-style {
@@ -1360,6 +1368,8 @@ interface theme {
     panel-header-bg: option<string>,
     panel-header-fg: option<string>,
     group-frame: option<string>,
+    /// The small shadow under a diagram's shapes on the canvas, as a CSS filter of drop shadows, such as `drop-shadow(0 1px 1px rgb(0 0 0 / 0.22))`.
+    shape-shadow: option<string>,
     menu-bg: option<string>,
     menu-fg: option<string>,
     menu-border: option<string>,
@@ -1680,6 +1690,10 @@ interface panel {
     preview: option<query-name>,
     /// A request sent on a preview panel's stream when it is kept: a double click on its name or on its file in a tree, or its first edit.
     keep: option<request-name>,
+    /// Draws it straight on the canvas, with no frame, title bar, or background, as big as what it draws, such as a diagram. Its name sits above it as the handle that moves it, and a graph in its body is drawn at the canvas's scale with each node where its `at` says.
+    bare: option<bool>,
+    /// A request sent on a bare panel's stream when you drag one of its graph's nodes, its payload the node's id as `node` and where its top left went as `x` and `y`, from the graph's top left.
+    shape-moved: option<request-name>,
   }
 }
 

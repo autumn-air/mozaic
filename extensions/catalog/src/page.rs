@@ -143,6 +143,7 @@ pub fn map(extensions: &[&Extension]) -> Block {
                 )),
                 shape: None,
                 change: None,
+                at: None,
             })
             .collect(),
         edges: extensions

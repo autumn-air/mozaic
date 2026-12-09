@@ -522,6 +522,12 @@ export type ArrowEnds = typeof ArrowEnds.Type
 export const Change = Schema.Literals(["added", "changed", "removed"])
 export type Change = typeof Change.Type
 
+export const GraphPoint = Schema.Struct({
+  x: S32,
+  y: S32,
+})
+export type GraphPoint = typeof GraphPoint.Type
+
 export const GraphNode = Schema.Struct({
   id: WitString,
   label: WitString,
@@ -530,6 +536,7 @@ export const GraphNode = Schema.Struct({
   action: OptionalField(Action),
   shape: OptionalField(NodeShape),
   change: OptionalField(Change),
+  at: OptionalField(GraphPoint),
 })
 export type GraphNode = typeof GraphNode.Type
 
@@ -966,6 +973,7 @@ export const Roles = Schema.Struct({
   panelHeaderBg: OptionalField(WitString),
   panelHeaderFg: OptionalField(WitString),
   groupFrame: OptionalField(WitString),
+  shapeShadow: OptionalField(WitString),
   menuBg: OptionalField(WitString),
   menuFg: OptionalField(WitString),
   menuBorder: OptionalField(WitString),
@@ -1190,6 +1198,8 @@ export const Panel = Schema.Struct({
   replaces: OptionalField(WitString),
   preview: OptionalField(QueryName),
   keep: OptionalField(RequestName),
+  bare: OptionalField(WitBool),
+  shapeMoved: OptionalField(RequestName),
 })
 export type Panel = typeof Panel.Type
 
