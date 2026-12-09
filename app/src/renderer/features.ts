@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "snap-panels",
+    id: "snap-panels",
+    date: "2026-12-08",
+    area: MOZAIC,
+    title: "Snap a panel to half the view",
+    how: "Click a panel and press ⌃⌘ and an arrow: ← and → fit it to the left or right half of what's in view, ↑ and ↓ to the top or bottom half. ⌘O opens ⌘P with / typed, to find a file by name.",
+  },
+  {
     key: "palette-files",
     id: "palette-files",
     date: "2026-12-08",

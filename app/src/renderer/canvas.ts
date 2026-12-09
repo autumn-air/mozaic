@@ -315,6 +315,23 @@ export const nudged = (rect: Rect, direction: Direction): Rect => moved(rect, TO
 
 export const stretched = (rect: Rect, direction: Direction): Rect => resized(rect, TOWARDS[direction], 1)
 
+const SNAP_GAP = 8
+
+export const snapped = (camera: Camera, viewport: PanelSize, direction: Direction, clearance: number): Rect => {
+  const sideways = direction === "left" || direction === "right"
+  const below = viewport.h - clearance
+  const room = { w: sideways ? viewport.w / 2 : viewport.w, h: sideways ? below : below / 2 }
+  const corner = toWorld(camera, {
+    x: (direction === "right" ? room.w : 0) + SNAP_GAP,
+    y: clearance + (direction === "down" ? room.h : 0) + SNAP_GAP,
+  })
+  return {
+    ...corner,
+    w: Math.max(SMALLEST.w, (room.w - 2 * SNAP_GAP) / camera.zoom),
+    h: Math.max(SMALLEST.h, (room.h - 2 * SNAP_GAP) / camera.zoom),
+  }
+}
+
 export const readingOrder = (rects: ReadonlyMap<string, Rect>): readonly string[] =>
   [...rects].sort(([, a], [, b]) => (Math.abs(a.y - b.y) < ROW_SLACK ? a.x - b.x : a.y - b.y)).map(([panel]) => panel)
 

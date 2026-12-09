@@ -30,6 +30,7 @@ import {
   STARTING_CAMERA,
   shown,
   shownWith,
+  snapped,
   spreadSpot,
   stored,
   stretched,
@@ -233,6 +234,18 @@ describe("arranging from the keyboard", () => {
     expect(stretched(rect, "right")).toEqual({ ...rect, w: 440 })
     expect(stretched(rect, "up")).toEqual({ ...rect, h: 260 })
     expect(stretched({ ...rect, ...SMALLEST }, "left")).toEqual({ ...rect, ...SMALLEST })
+  })
+
+  it("snaps a panel to a half of what's in view, clear of the view's tools, at any zoom and pan", () => {
+    const viewport = { w: 1000, h: 800 }
+    const camera = { x: 0, y: 0, zoom: 1 }
+    expect(snapped(camera, viewport, "left", 46)).toEqual({ x: 8, y: 54, w: 484, h: 738 })
+    expect(snapped(camera, viewport, "right", 46)).toEqual({ x: 508, y: 54, w: 484, h: 738 })
+    expect(snapped(camera, viewport, "up", 46)).toEqual({ x: 8, y: 54, w: 984, h: 361 })
+    expect(snapped(camera, viewport, "down", 46)).toEqual({ x: 8, y: 431, w: 984, h: 361 })
+    expect(snapped({ x: 100, y: -200, zoom: 0.5 }, viewport, "right", 46)).toEqual({ x: 816, y: 508, w: 968, h: 1476 })
+    expect(snapped(camera, { w: 200, h: 100 }, "left", 46)).toEqual({ x: 8, y: 54, ...SMALLEST })
+    expect(snapped(camera, viewport, "left", 0)).toEqual({ x: 8, y: 8, w: 484, h: 784 })
   })
 
   it("goes through panels in reading order, rows first, wrapping around", () => {

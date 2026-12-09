@@ -324,14 +324,15 @@ type PaletteProps = {
   readonly onShowApp: (app: string) => void
   readonly folder: string
   readonly start?: string
+  readonly query?: string
 }
 
-export function CommandPalette({ connection, onShowApp, folder, start }: PaletteProps) {
+export function CommandPalette({ connection, onShowApp, folder, start, query: typed = "" }: PaletteProps) {
   const all = useCommandEntries(connection, onShowApp)
   const setState = useAtomSet(scratchAtom)
   const registry = useContext(RegistryContext)
   const current = useCurrentWorkspace()
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(typed)
   const [at, setAt] = useState(0)
   const [step, setStep] = useState<Step | null>(null)
   const [problem, setProblem] = useState<string>()

@@ -53,6 +53,7 @@ import {
   sameRect,
   shown,
   shownWith,
+  snapped,
   stored,
   stretched,
   TITLE_H,
@@ -71,7 +72,7 @@ import { useHeld } from "./held.ts"
 import { SUGGESTIONS } from "./hosts.ts"
 import { FitIcon } from "./icons.tsx"
 import { PlacedBlocks } from "./KitBlocks.tsx"
-import { panelArranged, useCloses, useMenuCommands } from "./menu.ts"
+import { panelArranged, panelSnapped, useCloses, useMenuCommands } from "./menu.ts"
 import { NameField } from "./NameField.tsx"
 import type { NewPanelFlow } from "./newPanel.tsx"
 import { PanelDot } from "./PanelDot.tsx"
@@ -307,6 +308,12 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     return { w: box?.width ?? 0, h: box?.height ?? 0 }
   }
 
+  const toolsClearance = () => {
+    const bar = surface.current?.parentElement?.querySelector(".view-tools:not(.zoom-corner)")
+    const top = surface.current?.getBoundingClientRect().top ?? 0
+    return bar ? Math.max(0, bar.getBoundingClientRect().bottom - top) : 0
+  }
+
   const show = (panel: string, alongside: readonly string[] = []) => {
     setFocused(panel)
     const folded = workspace.groups.find((group) => collapsed.has(group.group) && group.panels.includes(panel))
@@ -356,6 +363,9 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
       if (next !== undefined) show(next)
       return
     }
+    const snapping = panelSnapped(command)
+    if (snapping !== null && focused !== undefined)
+      return arrange(focused, snapped(current(), viewport(), snapping, toolsClearance()))
     const arranging = panelArranged(command)
     const rect = focused === undefined ? undefined : rects.get(focused)
     if (!arranging || focused === undefined || !rect) return

@@ -16,7 +16,7 @@ import { CommandPalette } from "./CommandPalette.tsx"
 import type { Connection } from "./connection.ts"
 import { useReturnsFocus } from "./focus.ts"
 import { home } from "./home.ts"
-import { useClosesFirst } from "./menu.ts"
+import { useClosesFirst, useMenuCommands } from "./menu.ts"
 import { tilde } from "./output.ts"
 import { Problem } from "./Problem.tsx"
 import { Here } from "./panel.ts"
@@ -93,9 +93,22 @@ export function ScratchHost({ connection, onShowApp }: HostProps) {
     return () => removeEventListener("keydown", summoned, true)
   }, [setState])
 
+  useMenuCommands((command) => {
+    if (command === "open-file") setState({ stage: "picking", query: "/" })
+  })
+
   if (state === null) return null
   if (state.stage === "picking")
-    return <CommandPalette connection={connection} onShowApp={onShowApp} folder={seat} start={state.start} />
+    return (
+      <CommandPalette
+        key={state.query ?? ""}
+        connection={connection}
+        onShowApp={onShowApp}
+        folder={seat}
+        start={state.start}
+        query={state.query}
+      />
+    )
   if (state.stage === "note") return <NoteSheet connection={connection} title={state.title} />
   return <SheetView connection={connection} shown={state} />
 }

@@ -1015,7 +1015,7 @@ export const choicesAtom = Atom.family((asking: string) =>
 )
 
 export type ScratchState =
-  | { readonly stage: "picking"; readonly start?: string }
+  | { readonly stage: "picking"; readonly start?: string; readonly query?: string }
   | {
       readonly stage: "sheet"
       readonly pkg: string
