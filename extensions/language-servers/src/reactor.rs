@@ -304,19 +304,23 @@ fn close_document(hub: &Shared, path: &str) {
     });
 }
 
-fn folder_of(path: &str) -> String {
+fn folder_of(path: &str, roots: &[servers::Marker]) -> String {
     let folders = mozaic_reactor::query(WORKSPACES, &Workspaces {})
         .unwrap_or_default()
         .into_iter()
         .flat_map(|workspace| workspace.folders)
         .collect::<Vec<_>>();
-    servers::folder_for(path, &folders, |folder| {
-        Path::new(folder).join(".git").exists()
-    })
+    servers::root_for(
+        path,
+        &folders,
+        roots,
+        |folder| Path::new(folder).join(".git").exists(),
+        |marker, folder| marker.is_in(Path::new(folder)),
+    )
 }
 
 async fn open_document(hub: Shared, path: String, entry: Entry, idle_minutes: u32) {
-    let folder = folder_of(&path);
+    let folder = folder_of(&path, &entry.roots);
     let key = entry.key(&folder);
     let server = Server {
         key: key.clone(),

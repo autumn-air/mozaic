@@ -45,6 +45,43 @@ pub struct Entry {
     pub endings: Vec<String>,
     pub command: String,
     pub args: Vec<String>,
+    pub roots: Vec<Marker>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Marker {
+    pub name: String,
+    pub contains: Option<String>,
+}
+
+impl Marker {
+    fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let (name, contains) = match text.split_once(" contains ") {
+            Some((name, wanted)) => (name.trim(), Some(wanted.trim().to_owned())),
+            None => (text, None),
+        };
+        (!name.is_empty()).then(|| Self {
+            name: name.to_owned(),
+            contains,
+        })
+    }
+
+    pub fn is_in(&self, folder: &Path) -> bool {
+        let named = match self.name.strip_prefix('*') {
+            Some(ending) => std::fs::read_dir(folder).is_ok_and(|mut names| {
+                names.any(|name| {
+                    name.is_ok_and(|name| name.file_name().to_string_lossy().ends_with(ending))
+                })
+            }),
+            None => folder.join(&self.name).is_file(),
+        };
+        named
+            && self.contains.as_ref().is_none_or(|text| {
+                std::fs::read_to_string(folder.join(&self.name))
+                    .is_ok_and(|content| content.contains(text.as_str()))
+            })
+    }
 }
 
 impl Entry {
@@ -72,15 +109,30 @@ pub fn parse(lines: &[String]) -> Vec<Entry> {
 }
 
 fn entry(line: &str) -> Option<Entry> {
-    let (name, command) = line.split_once('=')?;
+    let (name, rest) = line.split_once('=')?;
     let (language, endings) = endings_of(name.trim())?;
+    let (command, roots) = split_roots(rest);
     let mut words = words(command).into_iter();
     Some(Entry {
         language,
         endings,
         command: words.next()?,
         args: words.collect(),
+        roots,
     })
+}
+
+fn split_roots(rest: &str) -> (&str, Vec<Marker>) {
+    let Some((command, tail)) = rest.rsplit_once(';') else {
+        return (rest, Vec::new());
+    };
+    let Some(list) = tail.trim().strip_prefix("roots") else {
+        return (rest, Vec::new());
+    };
+    let Some(list) = list.trim_start().strip_prefix('=') else {
+        return (rest, Vec::new());
+    };
+    (command, list.split(',').filter_map(Marker::parse).collect())
 }
 
 fn endings_of(name: &str) -> Option<(String, Vec<String>)> {
@@ -157,20 +209,56 @@ pub fn install_line(program: &str) -> Option<&'static str> {
         .map(|(_, line)| *line)
 }
 
+fn deepest_folder<'a>(path: &str, workspace_folders: &'a [String]) -> Option<&'a String> {
+    workspace_folders
+        .iter()
+        .filter(|folder| {
+            path.strip_prefix(folder.as_str())
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
+        .max_by_key(|folder| folder.len())
+}
+
+pub fn root_for(
+    path: &str,
+    workspace_folders: &[String],
+    roots: &[Marker],
+    has_marker: impl Fn(&str) -> bool,
+    holds: impl Fn(&Marker, &str) -> bool,
+) -> String {
+    let fallback = folder_for(path, workspace_folders, &has_marker);
+    let bound = deepest_folder(path, workspace_folders);
+    let mut folders = Vec::new();
+    let mut here = Path::new(path).parent();
+    while let Some(folder) = here {
+        let text = folder.to_string_lossy().into_owned();
+        let at_bound = bound.is_some_and(|bound| bound.as_str() == text);
+        folders.push(text);
+        if at_bound {
+            break;
+        }
+        here = folder.parent();
+    }
+    roots
+        .iter()
+        .find_map(|marker| {
+            let mut holding = folders.iter().filter(|folder| holds(marker, folder));
+            if marker.contains.is_some() {
+                holding.last()
+            } else {
+                holding.next()
+            }
+        })
+        .cloned()
+        .unwrap_or(fallback)
+}
+
 pub fn folder_for(
     path: &str,
     workspace_folders: &[String],
     has_marker: impl Fn(&str) -> bool,
 ) -> String {
-    let inside = |folder: &&String| {
-        path.strip_prefix(folder.as_str())
-            .is_some_and(|rest| rest.starts_with('/'))
-    };
-    if let Some(folder) = workspace_folders
-        .iter()
-        .filter(inside)
-        .max_by_key(|folder| folder.len())
-    {
+    if let Some(folder) = deepest_folder(path, workspace_folders) {
         return folder.clone();
     }
     let mut here = Path::new(path).parent();
@@ -310,6 +398,140 @@ mod tests {
                 .ends_with("--version 0.28.0")
         );
         assert_eq!(install_line("pylsp"), None);
+    }
+
+    struct Tree(std::path::PathBuf);
+
+    impl Tree {
+        fn new(label: &str, files: &[(&str, &str)]) -> Self {
+            let root =
+                std::env::temp_dir().join(format!("ls-roots-{}-{label}", std::process::id()));
+            for (name, content) in files {
+                let file = root.join(name);
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, content).unwrap();
+            }
+            Self(root)
+        }
+
+        fn at(&self, name: &str) -> String {
+            self.0.join(name).to_string_lossy().into_owned()
+        }
+
+        fn root_for(&self, entry: &Entry, file: &str) -> String {
+            let folders = vec![self.at("")];
+            let folders: Vec<String> = folders
+                .into_iter()
+                .map(|folder| folder.trim_end_matches('/').to_owned())
+                .collect();
+            root_for(
+                &self.at(file),
+                &folders,
+                &entry.roots,
+                |_| false,
+                |marker, folder| marker.is_in(Path::new(folder)),
+            )
+        }
+    }
+
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn with_roots(line: &str) -> Entry {
+        parse(&lines(&[line])).remove(0)
+    }
+
+    #[test]
+    fn a_line_may_list_the_files_that_mark_a_projects_root() {
+        let found = with_roots("csharp = csharp-ls ; roots = *.sln, Cargo.toml contains workspace");
+        assert_eq!(found.command, "csharp-ls");
+        assert!(found.args.is_empty());
+        assert_eq!(found.roots.len(), 2);
+        assert_eq!(found.roots[0].name, "*.sln");
+        assert_eq!(found.roots[1].contains.as_deref(), Some("workspace"));
+        assert!(defaults().iter().all(|entry| entry.roots.is_empty()));
+        let quoted = with_roots(r#"rust = "my;tool" --x"#);
+        assert_eq!(quoted.command, "my;tool");
+        assert!(quoted.roots.is_empty());
+    }
+
+    #[test]
+    fn a_csharp_file_works_at_its_solution_in_a_folder_of_many_repositories() {
+        let tree = Tree::new(
+            "jis",
+            &[
+                ("Api/Api.sln", ""),
+                ("Api/src/Api.csproj", ""),
+                ("Api/src/Deep/A.cs", ""),
+                ("Ui/Ui.sln", ""),
+                ("Ui/Ui.Web/Ui.Web.csproj", ""),
+                ("Ui/Ui.Web/B.cs", ""),
+                ("Lone/C.cs", ""),
+                ("Project/P.csproj", ""),
+                ("Project/D.cs", ""),
+            ],
+        );
+        let entry = with_roots("csharp = csharp-ls ; roots = *.sln, *.csproj");
+        assert_eq!(tree.root_for(&entry, "Api/src/Deep/A.cs"), tree.at("Api"));
+        assert_eq!(tree.root_for(&entry, "Ui/Ui.Web/B.cs"), tree.at("Ui"));
+        assert_eq!(tree.root_for(&entry, "Project/D.cs"), tree.at("Project"));
+        assert_eq!(
+            tree.root_for(&entry, "Lone/C.cs"),
+            tree.at("").trim_end_matches('/')
+        );
+    }
+
+    #[test]
+    fn a_typescript_file_takes_the_nearest_package_when_no_tsconfig_is_above_it() {
+        let tree = Tree::new(
+            "ts",
+            &[
+                ("package.json", "{}"),
+                ("packages/web/package.json", "{}"),
+                ("packages/web/src/a.ts", ""),
+                ("app/tsconfig.json", "{}"),
+                ("app/packages/x/package.json", "{}"),
+                ("app/packages/x/b.ts", ""),
+            ],
+        );
+        let entry = with_roots("typescript = tsls ; roots = tsconfig.json, package.json");
+        assert_eq!(
+            tree.root_for(&entry, "packages/web/src/a.ts"),
+            tree.at("packages/web")
+        );
+        assert_eq!(tree.root_for(&entry, "app/packages/x/b.ts"), tree.at("app"));
+    }
+
+    #[test]
+    fn a_rust_file_takes_the_outermost_workspace_else_the_nearest_crate() {
+        let tree = Tree::new(
+            "rs",
+            &[
+                ("ws/Cargo.toml", "[workspace]\nmembers = [\"a\"]"),
+                ("ws/a/Cargo.toml", "[package]"),
+                ("ws/a/src/lib.rs", ""),
+                ("solo/Cargo.toml", "[package]"),
+                ("solo/src/main.rs", ""),
+            ],
+        );
+        let entry = with_roots(
+            "rust = rust-analyzer ; roots = Cargo.toml contains [workspace], Cargo.toml",
+        );
+        assert_eq!(tree.root_for(&entry, "ws/a/src/lib.rs"), tree.at("ws"));
+        assert_eq!(tree.root_for(&entry, "solo/src/main.rs"), tree.at("solo"));
+    }
+
+    #[test]
+    fn a_file_with_no_marker_or_no_markers_listed_works_in_its_workspace_folder() {
+        let tree = Tree::new("none", &[("x/y/a.cs", "")]);
+        let folder = tree.at("").trim_end_matches('/').to_owned();
+        let marked = with_roots("csharp = csharp-ls ; roots = *.sln");
+        assert_eq!(tree.root_for(&marked, "x/y/a.cs"), folder);
+        let plain = with_roots("csharp = csharp-ls");
+        assert_eq!(tree.root_for(&plain, "x/y/a.cs"), folder);
     }
 
     #[test]

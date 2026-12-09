@@ -7,11 +7,11 @@ not-tools = ["chip", "go-to-definition", "hover", "marks", "restart", "start", "
 enabled = true
 idle-minutes = 10
 servers = [
-  "typescript = typescript-language-server --stdio",
-  "javascript = typescript-language-server --stdio",
-  "angular = ngserver --stdio --tsProbeLocations node_modules --ngProbeLocations node_modules",
-  "csharp = csharp-ls",
-  "rust = rust-analyzer",
+  "typescript = typescript-language-server --stdio ; roots = tsconfig.json, package.json",
+  "javascript = typescript-language-server --stdio ; roots = tsconfig.json, package.json",
+  "angular = ngserver --stdio --tsProbeLocations node_modules --ngProbeLocations node_modules ; roots = angular.json",
+  "csharp = csharp-ls ; roots = *.sln, *.csproj",
+  "rust = rust-analyzer ; roots = Cargo.toml contains [workspace], Cargo.toml",
 ]
 
 [[marker]]
