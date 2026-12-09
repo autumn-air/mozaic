@@ -107,7 +107,7 @@ Mozaic is in early development. It runs on macOS with Apple silicon, is built fr
 ### Requirements
 
 - [Rust](https://rustup.rs) through rustup. The repository's `rust-toolchain.toml` picks the version and adds the two wasm targets.
-- [bun](https://bun.sh) 1.4 or newer, plus node and npm. An older bun rewrites `bun.lock`.
+- [bun](https://bun.sh) 1.4.0 or newer, plus node and npm. An older bun can't read `bun.lock` and installs other versions; `bun upgrade` gets a newer one.
 - `wasm-tools` and git.
 - [Claude Code](https://claude.com/claude-code), signed in.
 
