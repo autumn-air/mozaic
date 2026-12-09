@@ -219,7 +219,7 @@ export function EditorBlock(props: Props) {
   useSaver(stream, () => save(false))
 
   const autoSaving = autoSaves && editor.save !== null
-  const held = saving || trouble !== undefined
+  const held = saving || trouble !== undefined || problem !== undefined
   useEffect(() => {
     if (!autoSaveDue(autoSaving, draft, held)) return
     const waited = setTimeout(() => void save(false, true), AUTO_SAVE_AFTER_MS)
