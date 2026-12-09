@@ -48,6 +48,7 @@ not-tools = [
   "start-send-to",
   "subagent-text",
   "subagents",
+  "thread-target",
   "tool-lines",
   "tool-text",
   "turn-files",

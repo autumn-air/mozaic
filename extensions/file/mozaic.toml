@@ -5,6 +5,7 @@ not-tools = [
   "append",
   "append-note",
   "file",
+  "find-files",
   "image",
   "keep",
   "list-folder",

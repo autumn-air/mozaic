@@ -1,7 +1,7 @@
 icon = "server"
 color = "cyan"
 
-not-tools = ["chip", "marks"]
+not-tools = ["chip", "marks", "restart", "start", "stop"]
 
 [settings]
 enabled = true
