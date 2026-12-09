@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "resize-edges",
+    id: "resize-edges",
+    date: "2026-12-08",
+    area: MOZAIC,
+    title: "Resize a panel from any edge",
+    how: "On the canvas, drag any edge or corner of a panel, just outside its border, to resize it; the opposite side stays put. Dragging its header still moves it.",
+  },
+  {
     key: "snap-panels",
     id: "snap-panels",
     date: "2026-12-08",

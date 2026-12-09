@@ -43,8 +43,10 @@ import {
   mostTouched,
   moved,
   nudged,
+  OTHER_EDGES,
   type Point,
   panned,
+  pulled,
   type Rect,
   readingOrder,
   resized,
@@ -857,88 +859,98 @@ function Panel({
   }
 
   return (
-    <section
-      ref={frame}
-      className={`tp${focused ? " focused" : ""}${collapsed ? " collapsed" : ""}`}
-      aria-label={title}
-      data-panel={stream}
-      style={{ left: rect.x, top: rect.y, width: rect.w, height: collapsed ? TITLE_H : rect.h, zIndex: layer }}
-    >
-      <header onPointerDown={(event) => reshape(event, moved, true)}>
-        <span className="grow" title={title}>
-          {renaming ? (
-            <NameField
-              initial={title}
-              placeholder="Panel name"
-              onDone={onRenamed}
-              onCancel={() => onRenamed(undefined)}
-            />
-          ) : (
-            <>
-              <PanelDot panel={stream} kind={kind} />
-              <type.Name panel={stream} kind={kind} />
-              <Edited panel={stream} />
-              <BranchChip connection={connection} panel={stream} kind={kind} />
-              <ThreadChip panel={stream} />
-              <TextSizeChip panel={stream} />
-            </>
-          )}
-        </span>
-        {focused && type.Hint && <type.Hint panel={stream} />}
-        {type.Tools && !collapsed && <type.Tools connection={connection} panel={stream} kind={kind} />}
-        <button
-          type="button"
-          className="tp-close"
-          aria-label={`Actions for ${title}`}
-          title="Panel actions"
-          aria-haspopup="menu"
-          onClick={(event) => {
-            const button = event.currentTarget.getBoundingClientRect()
-            onMenu({ x: button.right, y: button.bottom + 4 })
-          }}
-        >
-          ⋮
-        </button>
-        <button
-          type="button"
-          className="tp-close hover-only"
-          aria-label={`Open ${title} as a tab`}
-          title="Open as a tab"
-          onClick={onOpenTab}
-        >
-          ⤢
-        </button>
-        <button
-          type="button"
-          className="tp-close hover-only"
-          aria-label={`Close ${title}`}
-          title={ending ? "Close" : "Remove from this workspace"}
-          onClick={asked}
-        >
-          ×
-        </button>
-      </header>
-      {!collapsed && (
-        <>
-          <div className="tp-body">
-            <type.Body connection={connection} panel={stream} kind={kind} focused={focused} />
-            {!focused && <div className="tp-shield" onPointerDown={(event) => reshape(event, moved, true)} />}
-          </div>
+    <>
+      <section
+        ref={frame}
+        className={`tp${focused ? " focused" : ""}${collapsed ? " collapsed" : ""}`}
+        aria-label={title}
+        data-panel={stream}
+        style={{ left: rect.x, top: rect.y, width: rect.w, height: collapsed ? TITLE_H : rect.h, zIndex: layer }}
+      >
+        <header onPointerDown={(event) => reshape(event, moved, true)}>
+          <span className="grow" title={title}>
+            {renaming ? (
+              <NameField
+                initial={title}
+                placeholder="Panel name"
+                onDone={onRenamed}
+                onCancel={() => onRenamed(undefined)}
+              />
+            ) : (
+              <>
+                <PanelDot panel={stream} kind={kind} />
+                <type.Name panel={stream} kind={kind} />
+                <Edited panel={stream} />
+                <BranchChip connection={connection} panel={stream} kind={kind} />
+                <ThreadChip panel={stream} />
+                <TextSizeChip panel={stream} />
+              </>
+            )}
+          </span>
+          {focused && type.Hint && <type.Hint panel={stream} />}
+          {type.Tools && !collapsed && <type.Tools connection={connection} panel={stream} kind={kind} />}
           <button
             type="button"
-            className="tp-resize"
-            aria-label={`Resize ${title}`}
-            title="Drag, or ⌥⌘⇧ and the arrow keys"
-            onPointerDown={(event) => reshape(event, resized)}
-            onKeyDown={(event) => {
-              const direction = event.key.replace(/^Arrow/, "").toLowerCase()
-              if (!event.key.startsWith("Arrow") || !isDirection(direction)) return
-              event.preventDefault()
-              onPlaced(stretched(rect, direction))
+            className="tp-close"
+            aria-label={`Actions for ${title}`}
+            title="Panel actions"
+            aria-haspopup="menu"
+            onClick={(event) => {
+              const button = event.currentTarget.getBoundingClientRect()
+              onMenu({ x: button.right, y: button.bottom + 4 })
             }}
-          />
-        </>
-      )}
-    </section>
+          >
+            ⋮
+          </button>
+          <button
+            type="button"
+            className="tp-close hover-only"
+            aria-label={`Open ${title} as a tab`}
+            title="Open as a tab"
+            onClick={onOpenTab}
+          >
+            ⤢
+          </button>
+          <button
+            type="button"
+            className="tp-close hover-only"
+            aria-label={`Close ${title}`}
+            title={ending ? "Close" : "Remove from this workspace"}
+            onClick={asked}
+          >
+            ×
+          </button>
+        </header>
+        {!collapsed && (
+          <>
+            <div className="tp-body">
+              <type.Body connection={connection} panel={stream} kind={kind} focused={focused} />
+              {!focused && <div className="tp-shield" onPointerDown={(event) => reshape(event, moved, true)} />}
+            </div>
+            <button
+              type="button"
+              className="tp-resize"
+              aria-label={`Resize ${title}`}
+              title="Drag, or ⌥⌘⇧ and the arrow keys"
+              onPointerDown={(event) => reshape(event, resized)}
+              onKeyDown={(event) => {
+                const direction = event.key.replace(/^Arrow/, "").toLowerCase()
+                if (!event.key.startsWith("Arrow") || !isDirection(direction)) return
+                event.preventDefault()
+                onPlaced(stretched(rect, direction))
+              }}
+            />
+          </>
+        )}
+      </section>
+      <div
+        className="tp-edges"
+        style={{ left: rect.x, top: rect.y, width: rect.w, height: collapsed ? TITLE_H : rect.h, zIndex: layer }}
+      >
+        {OTHER_EDGES.map((edge) => (
+          <div key={edge} className={`tp-edge ${edge}`} onPointerDown={(event) => reshape(event, pulled(edge))} />
+        ))}
+      </div>
+    </>
   )
 }

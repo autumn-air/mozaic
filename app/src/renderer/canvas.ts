@@ -289,6 +289,31 @@ export const resized = (rect: Rect, by: Point, zoom: number): Rect => ({
   h: Math.max(SMALLEST.h, rect.h + by.y / zoom),
 })
 
+const EDGES = ["top", "right", "bottom", "left", "top-left", "top-right", "bottom-left", "bottom-right"] as const
+
+export type Edge = (typeof EDGES)[number]
+
+export const OTHER_EDGES = EDGES.filter((edge) => edge !== "bottom-right")
+
+const outward = (edge: Edge, towards: string, back: string, by: number) =>
+  edge.includes(towards) ? by : edge.includes(back) ? -by : 0
+
+export const pulled =
+  (edge: Edge) =>
+  (rect: Rect, by: Point, zoom: number): Rect => {
+    const { w, h } = resized(
+      rect,
+      { x: outward(edge, "right", "left", by.x), y: outward(edge, "bottom", "top", by.y) },
+      zoom,
+    )
+    return {
+      x: edge.includes("left") ? rect.x + rect.w - w : rect.x,
+      y: edge.includes("top") ? rect.y + rect.h - h : rect.y,
+      w,
+      h,
+    }
+  }
+
 export const grabbed = (target: EventTarget, handle: Element) => {
   const control = target instanceof Element ? target.closest("button, input") : null
   return control === null || control === handle

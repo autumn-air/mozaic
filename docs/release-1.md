@@ -581,6 +581,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-08, slice 8: **The extensions' lists of what Claude can't call, and the window's generated types, catch up with language servers and ⌘P file search** (D498). Tests: the extension lint and the generated-types test pass again.
 - ✅ 2026-12-08, slice 8: **A deploy step's 40-minute limit counts running time, not waiting for a slot** (D500). Checked: heavy's alarm ends a hung command with status 142 after it holds a slot.
 - ✅ 2026-12-08, slice 8: **⌃⌘ and an arrow snaps a panel to a half of the view, and ⌘O opens ⌘P's file search** (D501). From bo-french's pull request #2. Tests: the half a panel snaps to at any zoom and pan, the commands, and the keys that clash with none (vitest); a window flow snaps a panel each way, measuring it, and presses ⌘O to find ⌘P with `/` typed.
+- ✅ 2026-12-08, slice 8: **A panel resizes from any edge or corner** (D502). From bo-french's pull request #2. Tests: resizing from each edge and corner keeps the opposite side (vitest); a window flow drags the header to move a panel and each edge and corner to resize it.
 
 ## Done when
 

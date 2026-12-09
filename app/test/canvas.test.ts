@@ -23,6 +23,7 @@ import {
   overlap,
   ownerOf,
   PANEL_SIZE,
+  pulled,
   readingOrder,
   resized,
   restored,
@@ -174,6 +175,18 @@ describe("the canvas", () => {
     expect(moved(rect, { x: 50, y: -20 }, 0.5)).toEqual({ x: 100, y: -40, w: 400, h: 300 })
     expect(resized(rect, { x: 100, y: 100 }, 2)).toEqual({ x: 0, y: 0, w: 450, h: 350 })
     expect(resized(rect, { x: -1000, y: -1000 }, 1)).toEqual({ x: 0, y: 0, ...SMALLEST })
+  })
+
+  it("resizes from any edge or corner, keeping the opposite side where it was", () => {
+    const rect = { x: 100, y: 100, w: 400, h: 300 }
+    expect(pulled("right")(rect, { x: 50, y: 70 }, 1)).toEqual({ ...rect, w: 450 })
+    expect(pulled("bottom")(rect, { x: 50, y: 70 }, 1)).toEqual({ ...rect, h: 370 })
+    expect(pulled("left")(rect, { x: -50, y: 70 }, 1)).toEqual({ x: 50, y: 100, w: 450, h: 300 })
+    expect(pulled("top")(rect, { x: 50, y: 40 }, 2)).toEqual({ x: 100, y: 120, w: 400, h: 280 })
+    expect(pulled("top-right")(rect, { x: 20, y: -30 }, 1)).toEqual({ x: 100, y: 70, w: 420, h: 330 })
+    expect(pulled("bottom-left")(rect, { x: 20, y: -30 }, 1)).toEqual({ x: 120, y: 100, w: 380, h: 270 })
+    expect(pulled("top-left")(rect, { x: 1000, y: 1000 }, 1)).toEqual({ x: 340, y: 300, ...SMALLEST })
+    expect(pulled("bottom-right")(rect, { x: 10, y: 10 }, 1)).toEqual(resized(rect, { x: 10, y: 10 }, 1))
   })
 
   it("drags from a handle, even one that's a button, but not from a button or field inside it", () => {

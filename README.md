@@ -106,6 +106,7 @@ Your agent opens and arranges things for you, and you can do it yourself from th
 
 - **Open a file.** Press ⌘O (File → Open File…). It opens ⌘P with `/` typed, so type a few letters of a file's name and press Return. It lists the files in your workspace's folders, leaving out what git ignores.
 - **Snap a panel.** ⌃⌘← and ⌃⌘→ fit the panel you're in to the left or right half of what's in view, and ⌃⌘↑ and ⌃⌘↓ to the top or bottom half.
+- **Resize a panel.** Drag any edge or corner. The opposite side stays where it was. Dragging the header still moves the panel.
 
 The menu bar lists every shortcut.
 
