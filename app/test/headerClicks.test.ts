@@ -32,8 +32,8 @@ const header = (id: string, buttons: readonly string[], running: boolean) => `
         </span>
         <span class="meta">2s</span>
       </span>
-      ${running ? '<span class="stop"><button type="button" class="btn sm">Stop</button></span>' : ""}
-      ${buttons.map((label) => `<button type="button" class="btn sm">${label}</button>`).join("")}
+      ${running ? '<span class="stop"><button type="button" class="kit-button secondary small">Stop</button></span>' : ""}
+      ${buttons.map((label) => `<button type="button" class="kit-button secondary small">${label}</button>`).join("")}
       <button type="button" class="block-menu">menu</button>
       <span class="chip">ok</span>
     </div>

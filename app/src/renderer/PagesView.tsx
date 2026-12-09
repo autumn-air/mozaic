@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react"
 import type { Pages } from "../generated/mozaic_ui.ts"
 import { PagedForm } from "./FormView.tsx"
 import { ChevronLeftIcon, ChevronRightIcon } from "./icons.tsx"
+import { Button } from "./kit/Button.tsx"
 import { opened, placed, turned } from "./pages.ts"
 
 type Props = { pages: Pages; count: number; children: (shown: number) => ReactNode }
@@ -20,26 +21,24 @@ export function PagesView({ pages, count, children }: Props) {
             <>
               <span className="hint">{placed(shown, count)}</span>
               <span className="grow" />
-              <button
-                type="button"
-                className="kit-pages-step"
+              <Button
+                emphasis="quiet"
+                size="small"
+                icon={<ChevronLeftIcon />}
                 aria-label="Previous"
                 title="Previous"
                 disabled={shown === 0}
                 onClick={() => setShown(turned(shown, -1, count))}
-              >
-                <ChevronLeftIcon />
-              </button>
-              <button
-                type="button"
-                className="kit-pages-step"
+              />
+              <Button
+                emphasis="quiet"
+                size="small"
+                icon={<ChevronRightIcon />}
                 aria-label="Next"
                 title="Next"
                 disabled={shown === count - 1}
                 onClick={() => setShown(turned(shown, 1, count))}
-              >
-                <ChevronRightIcon />
-              </button>
+              />
             </>
           )}
         </div>

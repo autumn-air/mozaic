@@ -10,21 +10,22 @@ import { valueClass } from "./facts.ts"
 import { draftKey } from "./forms.ts"
 import { ItemView } from "./ItemSegment.tsx"
 import { NamedIcon } from "./icons.tsx"
+import { Button } from "./kit/Button.tsx"
 
 export type Acting = { pending: string | undefined; onAct: (action: Action) => void }
 
 function ActionButton({ action, primary = false, pending, onAct }: Acting & { action: Action; primary?: boolean }) {
   const busy = pending === action.label
   return (
-    <button
-      type="button"
-      className={primary ? "btn sm primary" : "btn sm"}
+    <Button
+      emphasis={primary ? "primary" : "secondary"}
+      size="small"
       disabled={busy}
       aria-busy={busy}
       onClick={() => onAct(action)}
     >
       {busy ? BUSY : action.label}
-    </button>
+    </Button>
   )
 }
 

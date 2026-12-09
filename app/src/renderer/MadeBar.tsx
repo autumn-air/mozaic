@@ -4,6 +4,7 @@ import { aboutAtom, listed, workspacesAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
 import { NamedIcon } from "./icons.tsx"
+import { Button } from "./kit/Button.tsx"
 import { useShowPanel } from "./PanelChip.tsx"
 import { panelTitle } from "./panelTypes.tsx"
 
@@ -58,15 +59,15 @@ export function MadeBarView({ connection, made, pending, onAct, onProblem }: Pro
       )}
       <span className="grow" />
       {made.actions.map((action) => (
-        <button
+        <Button
           key={action.label}
-          type="button"
-          className="btn sm sk-action"
+          size="small"
+          className="sk-action"
           disabled={pending === action.label}
           onClick={() => void onAct(action)}
         >
           {action.label}
-        </button>
+        </Button>
       ))}
     </div>
   )

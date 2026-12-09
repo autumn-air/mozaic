@@ -5,6 +5,7 @@ import { keysFor, MENU_COMMANDS, type MenuCommand } from "../main/shortcuts.ts"
 import { settingValuesAtom } from "./atoms.ts"
 import { sendShortcuts } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
+import { Button } from "./kit/Button.tsx"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
 import { MOZAIC } from "./settingsPage.ts"
@@ -63,9 +64,9 @@ export function ShortcutsPage({ connection }: { connection: Connection }) {
                   )}
                 </div>
                 <div className="setting-control">
-                  <button
-                    type="button"
-                    className="btn sm shortcut-keys"
+                  <Button
+                    size="small"
+                    className="shortcut-keys"
                     aria-label={`${command.label}: ${listening ? "press the new keys" : shownKeys(keys)}`}
                     aria-pressed={listening}
                     onClick={() => record(listening ? undefined : command.command)}
@@ -80,16 +81,16 @@ export function ShortcutsPage({ connection }: { connection: Connection }) {
                     }}
                   >
                     {listening ? "Press keys…" : <kbd>{shownKeys(keys)}</kbd>}
-                  </button>
+                  </Button>
                   {changed && (
-                    <button
-                      type="button"
-                      className="btn sm ghost"
+                    <Button
+                      emphasis="quiet"
+                      size="small"
                       aria-label={`Reset ${command.label} to ${shownKeys(command.keys)}`}
                       onClick={() => save(command, null)}
                     >
                       Reset
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>

@@ -14,7 +14,8 @@ export function ChoiceView({ choice, onChoose }: { choice: Choice; onChoose: Cho
         label={choice.label}
         current={chosen}
         choices={choice.options.map(({ value, label }) => ({ value, name: label, description: null, group: null }))}
-        className="btn sm choice-pick"
+        emphasis="secondary"
+        className="choice-pick"
         onChoose={choose}
       >
         {picked?.label ?? chosen}

@@ -11,6 +11,7 @@ import { Dropdown, type DropdownChoice } from "./Dropdown.tsx"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { CANVAS } from "./kinds.ts"
+import { Button } from "./kit/Button.tsx"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
@@ -78,7 +79,7 @@ export function OneOf({ row, choices, onSave }: OneOfProps) {
       label={row.label}
       current={current}
       choices={choices}
-      className="btn sm"
+      emphasis="secondary"
       onChoose={(value) => onSave(row, value)}
     >
       {choices.find(({ value }) => value === current)?.name ?? current}
@@ -108,16 +109,16 @@ export function SettingLine({ row, control, also = [], nested = false, onSave }:
       <div className="setting-control">
         {control ?? <Control row={row} onSave={onSave} />}
         {changed.length > 0 && (
-          <button
-            type="button"
-            className="btn sm ghost"
+          <Button
+            emphasis="quiet"
+            size="small"
             aria-label={`Reset ${row.label} to its default`}
             onClick={() => {
               for (const each of changed) onSave(each, null)
             }}
           >
             Reset
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -275,9 +276,9 @@ function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
         {suffix && <span className="setting-suffix">{suffix}</span>}
       </span>
       {pick && (
-        <button type="button" className="btn sm" onClick={choose}>
+        <Button size="small" onClick={choose}>
           Choose…
-        </button>
+        </Button>
       )}
     </>
   )
@@ -296,7 +297,8 @@ function ManyOf({ row, choices, onSave }: ManyProps) {
       label={row.label}
       current={picked}
       choices={[...all].map(([value, name]) => ({ value, name, description: null, group: null }))}
-      className="btn sm setting-many"
+      emphasis="secondary"
+      className="setting-many"
       onChoose={toggle}
     >
       <span className="setting-many-names">{names.length === 0 ? "None" : names.join(", ")}</span>

@@ -7,6 +7,7 @@ import { pageText, webPage, windowZoom } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
 import { useDescribes } from "./described.ts"
 import { ChevronLeftIcon, ChevronRightIcon, ReloadIcon } from "./icons.tsx"
+import { Button } from "./kit/Button.tsx"
 import { useSelectionMenu } from "./Selections.tsx"
 import { pageSelection, trimmedText } from "./selections.ts"
 import { named } from "./settingRows.ts"
@@ -101,35 +102,37 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
   return (
     <div className="web-page">
       <div className="web-bar">
-        <button
-          type="button"
-          className="web-step"
+        <Button
+          emphasis="quiet"
+          size="small"
+          icon={<ChevronLeftIcon />}
           aria-label="Back"
           data-back
           disabled={!moves.back}
           onClick={() => shown.goBack()}
-        >
-          <ChevronLeftIcon />
-        </button>
-        <button
-          type="button"
-          className="web-step"
+        />
+        <Button
+          emphasis="quiet"
+          size="small"
+          icon={<ChevronRightIcon />}
           aria-label="Forward"
           data-forward
           disabled={!moves.forward}
           onClick={() => shown.goForward()}
-        >
-          <ChevronRightIcon />
-        </button>
-        <button type="button" className="web-step" aria-label="Reload" onClick={() => shown.reload()}>
-          <ReloadIcon />
-        </button>
+        />
+        <Button
+          emphasis="quiet"
+          size="small"
+          icon={<ReloadIcon />}
+          aria-label="Reload"
+          onClick={() => shown.reload()}
+        />
         <span className="web-address" title={moves.at}>
           {moves.at}
         </span>
-        <button type="button" className="btn sm ghost" onClick={() => window.open(moves.at)}>
+        <Button emphasis="quiet" size="small" onClick={() => window.open(moves.at)}>
           Open in browser
-        </button>
+        </Button>
       </div>
       <div ref={frame} className="web-frame" />
     </div>

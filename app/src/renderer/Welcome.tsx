@@ -5,6 +5,7 @@ import type { Connection } from "./connection.ts"
 import { welcomeApp } from "./features.ts"
 import { CATALOG_SHOW } from "./hosts.ts"
 import { useAskAgent, useInTerminal } from "./inTerminal.ts"
+import { Button } from "./kit/Button.tsx"
 import { requested } from "./requests.ts"
 import { EXTENSIONS_PAGES, GROUPS, type Showing, stepsIn } from "./welcome.ts"
 
@@ -54,9 +55,9 @@ export function WelcomeApp({ connection }: { connection: Connection }) {
                     <span className="whats-new-how">{how}</span>
                   </span>
                   {run && (
-                    <button type="button" className="btn sm ghost" aria-label={`Show me: ${title}`} onClick={run}>
+                    <Button emphasis="quiet" size="small" aria-label={`Show me: ${title}`} onClick={run}>
                       Show me
-                    </button>
+                    </Button>
                   )}
                 </li>
               )

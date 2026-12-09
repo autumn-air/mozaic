@@ -16,7 +16,7 @@
   line-height: 1.45;
 }
 
-.kit-empty .btn {
+.kit-empty .kit-button {
   margin-top: var(--space-2);
 }
 

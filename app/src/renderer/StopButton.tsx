@@ -1,6 +1,7 @@
 import { useContext, useEffect, useEffectEvent, useState } from "react"
 import type { Connection } from "./connection.ts"
 import { stops } from "./keys.ts"
+import { Button } from "./kit/Button.tsx"
 import { Problem } from "./Problem.tsx"
 import { Focused } from "./panel.ts"
 import { requested } from "./requests.ts"
@@ -36,9 +37,8 @@ export function StopButton({ connection, stream, request, payload }: Props) {
   return (
     <span className="stop">
       {problem && <Problem text={problem} inline />}
-      <button
-        type="button"
-        className="btn sm"
+      <Button
+        size="small"
         disabled={sending}
         aria-keyshortcuts="Meta+Period"
         onMouseDown={(event) => event.preventDefault()}
@@ -46,7 +46,7 @@ export function StopButton({ connection, stream, request, payload }: Props) {
       >
         {sending ? "Stopping…" : "Stop"}
         {!sending && <span className="shortcut">⌘.</span>}
-      </button>
+      </Button>
     </span>
   )
 }

@@ -14,6 +14,7 @@ import {
 import { CommandPalette } from "./CommandPalette.tsx"
 import type { Connection } from "./connection.ts"
 import { home } from "./home.ts"
+import { Button } from "./kit/Button.tsx"
 import { useMenuCommands } from "./menu.ts"
 import { Overlay } from "./Overlay.tsx"
 import { tilde } from "./output.ts"
@@ -144,9 +145,9 @@ function SheetView({ connection, shown }: SheetProps) {
       onDismiss={dismiss}
     >
       {panel && (
-        <button type="button" className="btn sm ghost" onClick={() => keep(panel)}>
+        <Button emphasis="quiet" size="small" onClick={() => keep(panel)}>
           Keep in {workspace?.name ?? "this workspace"}
-        </button>
+        </Button>
       )}
     </SheetFrame>
   )
@@ -173,9 +174,9 @@ function SheetFrame({ connection, title, kind, panel, problem, shell, onDismiss,
           <b>{title}</b>
           <span className="grow" />
           {children}
-          <button type="button" className="btn sm ghost" onClick={onDismiss}>
+          <Button emphasis="quiet" size="small" onClick={onDismiss}>
             Dismiss <kbd>{shell ? "⌘W" : "Esc"}</kbd>
-          </button>
+          </Button>
         </header>
         {panel ? (
           <div className="scratch-out">
@@ -234,9 +235,9 @@ function NoteSheet({ connection, title }: { connection: Connection; title: strin
           <b>{title}</b>
           {path && <span className="hint">adds to {tilde(path, home)}</span>}
           <span className="grow" />
-          <button type="button" className="btn sm ghost" onClick={() => setState(null)}>
+          <Button emphasis="quiet" size="small" onClick={() => setState(null)}>
             Dismiss <kbd>Esc</kbd>
-          </button>
+          </Button>
         </header>
         <textarea
           ref={(field) => field?.focus()}
@@ -254,12 +255,12 @@ function NoteSheet({ connection, title }: { connection: Connection; title: strin
         <footer className="note-actions">
           {problem && <Problem text={problem} inline />}
           <span className="grow" />
-          <button type="button" className="btn sm" disabled={text.trim() === ""} onClick={() => save(true)}>
+          <Button size="small" disabled={text.trim() === ""} onClick={() => save(true)}>
             Save and open notes <kbd>⇧⌘⏎</kbd>
-          </button>
-          <button type="button" className="btn sm primary" disabled={text.trim() === ""} onClick={() => save(false)}>
+          </Button>
+          <Button emphasis="primary" size="small" disabled={text.trim() === ""} onClick={() => save(false)}>
             Save <kbd>⌘⏎</kbd>
-          </button>
+          </Button>
         </footer>
       </section>
     </Overlay>

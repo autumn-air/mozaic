@@ -11,6 +11,7 @@ import { DialogFrame } from "./DialogFrame.tsx"
 import { useEntries } from "./entries.ts"
 import { ItemView } from "./ItemSegment.tsx"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { Button } from "./kit/Button.tsx"
 import { NameField } from "./NameField.tsx"
 import { answered, failure, requested } from "./requests.ts"
 import { useSortable } from "./sortable.ts"
@@ -135,15 +136,15 @@ function CardView({ connection, stream, pkg, card, compact, sort, onAct, onPop, 
       {card.actions.length > 0 && (
         <div className="board-card-actions">
           {card.actions.map((action, at) => (
-            <button
+            <Button
               key={action.label}
-              type="button"
-              className={at === 0 ? "btn sm primary" : "btn sm"}
+              emphasis={at === 0 ? "primary" : "secondary"}
+              size="small"
               aria-label={`${action.label}: ${card.title}`}
               onClick={() => onAct(action)}
             >
               {action.label}
-            </button>
+            </Button>
           ))}
         </div>
       )}

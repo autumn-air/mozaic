@@ -72,8 +72,9 @@ import type { Connection } from "./connection.ts"
 import { GroupFrame, GroupMenu } from "./GroupFrame.tsx"
 import { useHeld } from "./held.ts"
 import { SUGGESTIONS } from "./hosts.ts"
-import { FitIcon } from "./icons.tsx"
+import { FitIcon, MinusIcon, PlusIcon } from "./icons.tsx"
 import { PlacedBlocks } from "./KitBlocks.tsx"
+import { Button } from "./kit/Button.tsx"
 import { panelArranged, panelSnapped, useCloses, useMenuCommands } from "./menu.ts"
 import { NameField } from "./NameField.tsx"
 import type { NewPanelFlow } from "./newPanel.tsx"
@@ -725,24 +726,33 @@ function ZoomTools({ store, onOut, onIn, onActual, onFit }: ZoomToolsProps) {
   const percent = Math.round((camera?.zoom ?? 1) * 100)
   return (
     <span className="zoom-tools">
-      <button type="button" className="zoom-button" aria-label="Zoom out" title="Zoom out" onClick={onOut}>
-        −
-      </button>
-      <button
-        type="button"
+      <Button
+        emphasis="quiet"
+        size="small"
+        icon={<MinusIcon />}
+        aria-label="Zoom out"
+        title="Zoom out"
+        onClick={onOut}
+      />
+      <Button
+        emphasis="quiet"
+        size="small"
         className="zoom-level"
         aria-label={`Zoom ${percent}%, back to 100%`}
         title="Back to 100%"
         onClick={onActual}
       >
         {percent}%
-      </button>
-      <button type="button" className="zoom-button" aria-label="Zoom in" title="Zoom in" onClick={onIn}>
-        +
-      </button>
-      <button type="button" className="zoom-button" aria-label="Fit all panels" title="Fit all panels" onClick={onFit}>
-        <FitIcon />
-      </button>
+      </Button>
+      <Button emphasis="quiet" size="small" icon={<PlusIcon />} aria-label="Zoom in" title="Zoom in" onClick={onIn} />
+      <Button
+        emphasis="quiet"
+        size="small"
+        icon={<FitIcon />}
+        aria-label="Fit all panels"
+        title="Fit all panels"
+        onClick={onFit}
+      />
     </span>
   )
 }

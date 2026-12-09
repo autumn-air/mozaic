@@ -1,3 +1,5 @@
+import { Button } from "./kit/Button.tsx"
+
 type Props = { path: string; folder: string; onAdd: () => void; onDismiss: () => void }
 
 const fileName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? path
@@ -11,18 +13,19 @@ export function RevealOffer({ path, folder, onAdd, onDismiss }: Props) {
         <b>{fileName(path)}</b> isn't in this workspace's Files.
       </p>
       <div className="explorer-offer-buttons">
-        <button
+        <Button
           ref={focusOnce}
-          type="button"
-          className="btn sm primary explorer-offer-button"
+          emphasis="primary"
+          size="small"
+          className="explorer-offer-button"
           title={folder}
           onClick={onAdd}
         >
           Add {fileName(folder)} to Files
-        </button>
-        <button type="button" className="btn sm explorer-offer-button" onClick={onDismiss}>
+        </Button>
+        <Button size="small" className="explorer-offer-button" onClick={onDismiss}>
           Not now
-        </button>
+        </Button>
       </div>
     </section>
   )

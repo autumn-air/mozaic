@@ -1,0 +1,115 @@
+.kit-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--group-strong);
+  color: var(--button-fg);
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kit-button:hover {
+  background: color-mix(in srgb, var(--fg) 8%, var(--surface-sunken));
+}
+
+.kit-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.kit-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
+
+.kit-button.regular {
+  min-height: var(--control);
+  padding: var(--space-half) var(--space-3);
+  font: var(--role-body);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.kit-button.small {
+  min-height: var(--control-sm);
+  padding: var(--space-half) var(--space-2);
+  font: var(--role-detail);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.kit-button.icon-only {
+  flex: none;
+  justify-content: center;
+}
+
+.kit-button.regular.icon-only {
+  width: var(--control);
+  padding: 0;
+}
+
+.kit-button.small.icon-only {
+  width: var(--control-sm);
+  padding: 0;
+}
+
+.kit-button-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.kit-button-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.kit-button .shortcut {
+  color: var(--muted);
+}
+
+.kit-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 600;
+}
+
+.kit-button.primary:hover {
+  background: var(--accent);
+  filter: brightness(1.06);
+}
+
+.kit-button.quiet {
+  background: transparent;
+  color: var(--muted);
+}
+
+.kit-button.quiet:hover {
+  background: var(--surface-sunken);
+  color: var(--fg);
+}
+
+.kit-button.danger {
+  background: transparent;
+  color: var(--muted);
+}
+
+.kit-button.danger:hover {
+  background: color-mix(in srgb, var(--bad) 14%, var(--surface));
+  color: var(--bad-text);
+}
+
+.kit-button[aria-pressed="true"]:not(.primary) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

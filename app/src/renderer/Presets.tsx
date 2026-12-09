@@ -5,6 +5,7 @@ import { AskButton } from "./AskButton.tsx"
 import { presetsAtom, presetTablesAtom, settingValuesAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { Dropdown, type DropdownChoice } from "./Dropdown.tsx"
+import { Button } from "./kit/Button.tsx"
 import { NameField } from "./NameField.tsx"
 import { Problem } from "./Problem.tsx"
 import { inEffect, presetsOf } from "./presets.ts"
@@ -61,9 +62,8 @@ export function PresetRow({ connection, pkg }: { connection: Connection; pkg: st
           />
         ) : (
           <span key={preset.id} className="preset">
-            <button
-              type="button"
-              className="btn sm"
+            <Button
+              size="small"
               aria-pressed={inEffect(preset, values)}
               title={preset.description ?? undefined}
               onClick={() => applyPreset(connection, pkg, preset.id).then(setProblem)}
@@ -71,14 +71,13 @@ export function PresetRow({ connection, pkg }: { connection: Connection; pkg: st
               {preset.name}
               {inEffect(preset, values) && <span className="preset-yours">in use</span>}
               {preset.yours && <span className="preset-yours">yours</span>}
-            </button>
+            </Button>
             {preset.yours && (
               <Dropdown
                 label={`${preset.name} actions`}
                 name={`Actions for ${preset.name}`}
                 current=""
                 choices={YOURS}
-                className="btn sm ghost"
                 onChoose={(chosen) =>
                   chosen === "rename" ? setRenaming(preset.id) : changed(connection.removePreset(pkg, preset.id))
                 }
@@ -92,7 +91,7 @@ export function PresetRow({ connection, pkg }: { connection: Connection; pkg: st
       <AskButton
         label="Save as preset…"
         placeholder="Preset name"
-        className="btn sm ghost"
+        emphasis="quiet"
         onSend={(named) => changed(connection.savePreset(pkg, named))}
       />
       {problem && <Problem text={problem} inline />}

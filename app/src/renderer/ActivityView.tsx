@@ -17,6 +17,7 @@ import {
   whoOf,
 } from "./activity.ts"
 import type { Connection } from "./connection.ts"
+import { Button } from "./kit/Button.tsx"
 import { Problem } from "./Problem.tsx"
 
 const PINNED_WITHIN = 4
@@ -124,9 +125,9 @@ export function ActivityView({ connection, activity: { pkg, shows } }: Props) {
       {loaded && kept.length === 0 && <p className="hint">{EMPTY[shows]}</p>}
       {kept.length > 0 && shown.length === 0 && <p className="hint">Nothing matches “{filter}”.</p>}
       {behind && (
-        <button type="button" className="btn sm activity-latest" onClick={latest}>
+        <Button size="small" className="activity-latest" onClick={latest}>
           Show the latest
-        </button>
+        </Button>
       )}
       {problem && <Problem text={problem} />}
     </div>

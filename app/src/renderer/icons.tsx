@@ -57,6 +57,22 @@ export function ReloadIcon() {
   )
 }
 
+export function MinusIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3.5 8h9" />
+    </svg>
+  )
+}
+
+export function PlusIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3.5 8h9M8 3.5v9" />
+    </svg>
+  )
+}
+
 export function FitIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">

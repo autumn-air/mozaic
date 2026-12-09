@@ -1,6 +1,7 @@
 import { useId, useRef } from "react"
 import { CANCEL, type ShownAlert, useShownAlert } from "./alerts.ts"
 import { useTakesFocus } from "./focus.ts"
+import { Button } from "./kit/Button.tsx"
 import { Overlay } from "./Overlay.tsx"
 
 export function AlertHost() {
@@ -28,15 +29,14 @@ function AlertBox({ alert }: { alert: ShownAlert }) {
         {alert.detail !== null && <p id={`${id}-detail`}>{alert.detail}</p>}
         <div className="alert-choices">
           {alert.choices.map((choice) => (
-            <button
+            <Button
               key={choice.value}
-              type="button"
-              className={choice.cancels ? "btn" : "btn primary"}
+              emphasis={choice.cancels ? "secondary" : "primary"}
               data-start={choice.cancels || undefined}
               onClick={() => alert.answer(choice.value)}
             >
               {choice.label}
-            </button>
+            </Button>
           ))}
         </div>
       </div>

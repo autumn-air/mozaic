@@ -1,10 +1,11 @@
 import { useState } from "react"
+import { Button, type Emphasis } from "./kit/Button.tsx"
 import { NameField } from "./NameField.tsx"
 
 type Props = {
   label: string
   placeholder: string
-  className?: string
+  emphasis?: Emphasis
   busy?: boolean
   lines?: boolean
   onSend: (text: string) => Promise<boolean>
@@ -12,7 +13,7 @@ type Props = {
 
 export const BUSY = "Working…"
 
-export function AskButton({ label, placeholder, className = "btn sm", busy = false, lines = false, onSend }: Props) {
+export function AskButton({ label, placeholder, emphasis = "secondary", busy = false, lines = false, onSend }: Props) {
   const [asking, setAsking] = useState(false)
   const [text, setText] = useState("")
 
@@ -28,9 +29,9 @@ export function AskButton({ label, placeholder, className = "btn sm", busy = fal
 
   if (!asking) {
     return (
-      <button type="button" className={className} disabled={busy} aria-busy={busy} onClick={() => setAsking(true)}>
+      <Button emphasis={emphasis} size="small" disabled={busy} aria-busy={busy} onClick={() => setAsking(true)}>
         {busy ? BUSY : label}
-      </button>
+      </Button>
     )
   }
   return (

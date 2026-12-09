@@ -18,6 +18,7 @@ import {
 import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
 import { useHeld } from "./held.ts"
+import { Button } from "./kit/Button.tsx"
 import type { ArrangedRail } from "./Rail.tsx"
 import { failure } from "./requests.ts"
 import { DrawnSettings, RowControl, type Save, SettingLine } from "./SettingControls.tsx"
@@ -146,9 +147,9 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
           onChange={(event) => setQuery(event.currentTarget.value)}
         />
         {file && (
-          <button type="button" className="btn sm" title={file} onClick={() => openFile(file)}>
+          <Button size="small" title={file} onClick={() => openFile(file)}>
             Open settings.toml
-          </button>
+          </Button>
         )}
       </div>
       {described === undefined ? (

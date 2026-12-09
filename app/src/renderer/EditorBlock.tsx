@@ -38,6 +38,7 @@ import { type Findable, textFinder } from "./find.ts"
 import { imageUrl } from "./images.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { keepScroll } from "./keptScroll.ts"
+import { Button } from "./kit/Button.tsx"
 import { type LanguageHelp, languageHelp, type Spot } from "./languageHelp.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { markdown } from "./markdown.ts"
@@ -281,16 +282,16 @@ export function EditorBlock(props: Props) {
       {trouble && (
         <p className="editor-trouble" role="alert">
           {trouble === "changed" ? "This changed on disk." : "This changed on disk since you started editing."}
-          <button type="button" className="btn sm" onClick={() => load(false)}>
+          <Button size="small" onClick={() => load(false)}>
             Reload
-          </button>
-          <button
-            type="button"
-            className="btn sm ghost"
+          </Button>
+          <Button
+            emphasis="quiet"
+            size="small"
             onClick={() => (trouble === "conflict" ? save(true) : setTrouble(undefined))}
           >
             {trouble === "conflict" ? "Save mine" : "Keep mine"}
-          </button>
+          </Button>
         </p>
       )}
       {problem && <Problem text={problem} />}

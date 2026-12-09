@@ -63,14 +63,14 @@
   white-space: nowrap;
 }
 
-.kit-popover-body .btn {
+.kit-popover-body .kit-button:is(.small, .regular) {
   padding: var(--space-half) var(--space-2);
   border-color: transparent;
   background: transparent;
   color: var(--muted);
 }
 
-.kit-popover-body .btn:hover {
+.kit-popover-body .kit-button:is(.small, .regular):hover {
   background: color-mix(in srgb, var(--bad) 14%, var(--surface));
   color: var(--bad-text);
 }

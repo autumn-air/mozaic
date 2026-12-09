@@ -82,13 +82,13 @@ describe("a sketch's bar", () => {
 
   it("sends a button's action when it's clicked and greys it while it's pending", () => {
     const { host, onAct } = draw(bar({ actions: [keep] }))
-    const button = host.querySelector<HTMLButtonElement>("button.btn")
+    const button = host.querySelector<HTMLButtonElement>("button.kit-button")
     expect(button?.textContent).toBe("Keep in mozaic")
     expect(button?.disabled).toBe(false)
     act(() => button?.click())
     expect(onAct).toHaveBeenCalledWith(keep)
     const pending = draw(bar({ actions: [keep] }), "Keep in mozaic")
-    expect(pending.host.querySelector<HTMLButtonElement>("button.btn")?.disabled).toBe(true)
+    expect(pending.host.querySelector<HTMLButtonElement>("button.kit-button")?.disabled).toBe(true)
   })
 
   it("names the terminal Claude made it in", () => {

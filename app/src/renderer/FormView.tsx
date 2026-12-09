@@ -18,6 +18,7 @@ import {
   toggled,
   type Values,
 } from "./forms.ts"
+import { Button, type Emphasis } from "./kit/Button.tsx"
 import { PicksView } from "./PicksView.tsx"
 import type { Answering } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
@@ -49,12 +50,13 @@ type ChoiceProps = {
   label: string
   options: readonly ChoiceOption[]
   value: string
+  emphasis: Emphasis | null
   className: string
   onChange: (value: string) => void
   children: ReactNode
 }
 
-function ChoiceDropdown({ label, options, value, className, onChange, children }: ChoiceProps) {
+function ChoiceDropdown({ label, options, value, emphasis, className, onChange, children }: ChoiceProps) {
   return (
     <Dropdown
       label={label}
@@ -65,6 +67,7 @@ function ChoiceDropdown({ label, options, value, className, onChange, children }
         description: null,
         group: null,
       }))}
+      emphasis={emphasis}
       className={className}
       onChoose={onChange}
     >
@@ -102,7 +105,8 @@ function Field({ id, field, value, onChange }: FieldProps) {
         label={label}
         options={input.value}
         value={value}
-        className="btn sm choice-pick"
+        emphasis="secondary"
+        className="choice-pick"
         onChange={onChange}
       >
         {pickedLabel(input.value, value)}
@@ -160,9 +164,9 @@ function FormButton({ form, values, button, pending, main, onSend }: ButtonProps
   const why = offWhy(form, values, button.request)
   const busy = pending === button.label
   return (
-    <button
-      type="button"
-      className={main ? "btn sm primary" : "btn sm"}
+    <Button
+      emphasis={main ? "primary" : "secondary"}
+      size="small"
       disabled={pending !== undefined || why !== null}
       title={why ?? undefined}
       aria-busy={busy}
@@ -170,7 +174,7 @@ function FormButton({ form, values, button, pending, main, onSend }: ButtonProps
     >
       {busy ? BUSY : button.label}
       {main && !busy && <kbd>⌘↩</kbd>}
-    </button>
+    </Button>
   )
 }
 
@@ -191,7 +195,14 @@ function CardField({ id, field, value, onChange, card }: CardFieldProps) {
   const { input, label } = field
   if (input._tag === "choice") {
     const picker = (
-      <ChoiceDropdown label={label} options={input.value} value={value} className="card-choice" onChange={onChange}>
+      <ChoiceDropdown
+        label={label}
+        options={input.value}
+        value={value}
+        emphasis={null}
+        className="card-choice"
+        onChange={onChange}
+      >
         {label} <b className="card-choice-pick">{pickedLabel(input.value, value)}</b>
       </ChoiceDropdown>
     )
@@ -345,9 +356,9 @@ export function FormView({ draft, form, pending, onAct, answering }: Props) {
       <div className="kit-form-buttons">
         {preview && <PreviewToggle preview={preview} controls={previewId} />}
         {paged?.onCancel && (
-          <button type="button" className="btn sm" disabled={pending !== undefined} onClick={cancel}>
+          <Button size="small" disabled={pending !== undefined} onClick={cancel}>
             Cancel
-          </button>
+          </Button>
         )}
         {(paged === null ? form.buttons : mainLast(form.buttons)).map((button) => (
           <FormButton

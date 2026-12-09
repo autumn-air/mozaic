@@ -1,18 +1,19 @@
 import type { Meter, Sent, Toggle } from "../generated/mozaic_ui.ts"
+import { Button } from "./kit/Button.tsx"
 import { detailed, fractionUsed, measured, PIE_FROM } from "./meter.ts"
 
 export function ToggleView({ toggle, onSend }: { toggle: Toggle; onSend: (sent: Sent) => void }) {
   return (
-    <button
-      type="button"
-      className="btn ghost sm"
+    <Button
+      emphasis="quiet"
+      size="small"
       aria-pressed={toggle.on}
       title={toggle.description ?? undefined}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => onSend(toggle.sent)}
     >
       {toggle.label}
-    </button>
+    </Button>
   )
 }
 

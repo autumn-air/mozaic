@@ -12,7 +12,7 @@ function SortView({ sort, onChoose }: { sort: NonNullable<SectionHeading["sort"]
       label={sort.label}
       current={chosen}
       choices={sort.options.map(({ value, label }) => ({ value, name: label, description: null, group: null }))}
-      className="btn sm"
+      emphasis="secondary"
       onChoose={choose}
     >
       {picked?.label ?? chosen}

@@ -52,6 +52,7 @@ import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
 import { WEB_SHOW } from "./hosts.ts"
 import { APP, SKETCH, TERMINAL, WORKSPACE } from "./kinds.ts"
+import { Button } from "./kit/Button.tsx"
 import { ListView } from "./ListView.tsx"
 import { MenuBox } from "./MenuBox.tsx"
 import { useCloses, useMenuCommands } from "./menu.ts"
@@ -647,16 +648,16 @@ function TilingMenu({ tabs, onChange }: TilingMenuProps) {
 
   return (
     <span className="option tiling">
-      <button
-        type="button"
-        className="btn ghost sm"
+      <Button
+        emphasis="quiet"
+        size="small"
         data-menu-trigger="tiling"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         Tile tabs <span aria-hidden="true">▾</span>
-      </button>
+      </Button>
       {open && (
         <MenuBox
           label="Tile tabs"
@@ -766,14 +767,15 @@ function Tiles({ connection, tabs, kinds, onChange }: TilesProps) {
                   <TextSizeChip panel={cell.panel} />
                 </span>
                 <PanelTools kinds={kinds} connection={connection} panel={cell.panel} />
-                <button
-                  type="button"
-                  className="btn sm ghost hover-only"
+                <Button
+                  emphasis="quiet"
+                  size="small"
+                  className="hover-only"
                   aria-label={`Show ${title} alone`}
                   onClick={() => onChange(only(tabs, cell.panel))}
                 >
                   Show alone
-                </button>
+                </Button>
                 <button
                   type="button"
                   className="tp-close hover-only"

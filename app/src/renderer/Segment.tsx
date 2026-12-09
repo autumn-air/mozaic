@@ -44,6 +44,7 @@ export function Segment({ text, detail, title, name, tone, choices, onOpen }: Pr
         group: choice.group ?? null,
         fold: choice.fold,
       }))}
+      emphasis={null}
       className={className}
       title={title}
       name={name}

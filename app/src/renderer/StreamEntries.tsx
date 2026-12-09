@@ -22,6 +22,7 @@ import { useDescribes } from "./described.ts"
 import { useEntries } from "./entries.ts"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { Button } from "./kit/Button.tsx"
 import { duration, placed, runStyle, stamped, tilde } from "./output.ts"
 import { Problem } from "./Problem.tsx"
 import { answered } from "./requests.ts"
@@ -372,9 +373,9 @@ function EntryView({ connection, stream, pkg, entry, open, density, here, onTogg
             />
           )}
           {entry.buttons.map((button) => (
-            <button key={button.label} type="button" className="btn sm" onClick={() => run(button)}>
+            <Button key={button.label} size="small" onClick={() => run(button)}>
               {button.label}
-            </button>
+            </Button>
           ))}
           <EntryMenu
             connection={connection}
@@ -445,9 +446,10 @@ function EntryMenu({ connection, stream, pkg, entry, at, onOpen, onClose, onProb
 
   return (
     <>
-      <button
-        type="button"
-        className="btn sm ghost block-menu"
+      <Button
+        emphasis="quiet"
+        size="small"
+        className="block-menu"
         aria-label={`Actions for ${entry.title}`}
         aria-haspopup="menu"
         aria-expanded={opening}
@@ -458,7 +460,7 @@ function EntryMenu({ connection, stream, pkg, entry, at, onOpen, onClose, onProb
         }}
       >
         ⋮
-      </button>
+      </Button>
       {at && choices.length > 0 && (
         <ChoiceMenu at={at} label={`Actions for ${entry.title}`} choices={choices} onClose={onClose} />
       )}

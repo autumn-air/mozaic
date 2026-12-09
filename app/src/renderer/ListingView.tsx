@@ -12,6 +12,7 @@ import { useHeld } from "./held.ts"
 import { ROW } from "./hosts.ts"
 import { ItemSegment, ItemView } from "./ItemSegment.tsx"
 import { NamedIcon } from "./icons.tsx"
+import { Button } from "./kit/Button.tsx"
 import { NameField } from "./NameField.tsx"
 import { PanelChip } from "./PanelChip.tsx"
 import { itemsIn, merged } from "./places.ts"
@@ -138,15 +139,14 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
       {entry.actions.length > 0 && (
         <span className="flow-actions">
           {entry.actions.map((action) => (
-            <button
+            <Button
               key={action.label}
-              type="button"
-              className="btn sm"
+              size="small"
               aria-label={`${action.label}: ${entry.row.label}`}
               onClick={() => onAct(action)}
             >
               {action.label}
-            </button>
+            </Button>
           ))}
         </span>
       )}
@@ -208,15 +208,14 @@ function EntryRow({
       </span>
       <span className="listing-actions">
         {actions.map((action) => (
-          <button
+          <Button
             key={action.label}
-            type="button"
-            className="btn sm"
+            size="small"
             aria-label={`${action.label}: ${row.label}`}
             onClick={() => onAct(action)}
           >
             {action.label}
-          </button>
+          </Button>
         ))}
         {controls.map((item) => (
           <ItemView

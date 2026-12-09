@@ -11,6 +11,7 @@ import {
 } from "./atoms.ts"
 import { byWhen, type Feature, isSeen, shownEarlier, unnoticed, unseen, withoutHidden } from "./features.ts"
 import { useAskAgent } from "./inTerminal.ts"
+import { Button } from "./kit/Button.tsx"
 
 const WHENS = [
   { name: "today", label: "Today" },
@@ -32,14 +33,14 @@ export const useNewFeatures = () =>
 function Tried({ feature }: { feature: Feature }) {
   const setSeen = useAtomSet(seenFeaturesAtom)
   return (
-    <button
-      type="button"
-      className="btn sm ghost"
+    <Button
+      emphasis="quiet"
+      size="small"
       aria-label={`Mark tried: ${feature.title}`}
       onClick={() => setSeen((seen) => [...seen, feature.key])}
     >
       Tried
-    </button>
+    </Button>
   )
 }
 
@@ -49,21 +50,21 @@ function ShowMe({ feature }: { feature: Feature }) {
   const { app, settings } = feature
   if (app) {
     return (
-      <button type="button" className="btn sm ghost" aria-label={`Show me: ${feature.title}`} onClick={() => want(app)}>
+      <Button emphasis="quiet" size="small" aria-label={`Show me: ${feature.title}`} onClick={() => want(app)}>
         Show me
-      </button>
+      </Button>
     )
   }
   if (settings) {
     return (
-      <button
-        type="button"
-        className="btn sm ghost"
+      <Button
+        emphasis="quiet"
+        size="small"
         aria-label={`Show me: ${feature.title}`}
         onClick={() => openSettings({ query: settings })}
       >
         Show me
-      </button>
+      </Button>
     )
   }
   return null
@@ -74,9 +75,9 @@ function AskAgent({ feature }: { feature: Feature }) {
   const run = feature.ask ? askAgent(feature.ask) : undefined
   if (!run) return null
   return (
-    <button type="button" className="btn sm ghost" aria-label={`Ask your agent: ${feature.title}`} onClick={run}>
+    <Button emphasis="quiet" size="small" aria-label={`Ask your agent: ${feature.title}`} onClick={run}>
       Ask your agent
-    </button>
+    </Button>
   )
 }
 
@@ -138,9 +139,9 @@ export function WhatsNewApp() {
           <h4 className="whats-new-date">{label}</h4>
           {entries(name === "earlier" ? earlier.shown : when[name])}
           {name === "earlier" && earlier.hidden > 0 && (
-            <button type="button" className="btn sm ghost whats-new-more" onClick={() => setAllEarlier(true)}>
+            <Button emphasis="quiet" size="small" className="whats-new-more" onClick={() => setAllEarlier(true)}>
               Show {earlier.hidden} more
-            </button>
+            </Button>
           )}
         </section>
       ))}
@@ -151,9 +152,9 @@ export function WhatsNewApp() {
         </details>
       )}
       {hiddenCount > 0 && (
-        <button type="button" className="btn sm ghost whats-new-more" onClick={() => setHidden([])}>
+        <Button emphasis="quiet" size="small" className="whats-new-more" onClick={() => setHidden([])}>
           Show {hiddenCount} hidden
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -165,8 +166,8 @@ export function MarkAllSeen() {
   const fresh = useUnseenFeatures()
   if (fresh === 0) return null
   return (
-    <button type="button" className="btn sm ghost" onClick={() => setSeen(features.map(({ key }) => key))}>
+    <Button emphasis="quiet" size="small" onClick={() => setSeen(features.map(({ key }) => key))}>
       Mark all seen
-    </button>
+    </Button>
   )
 }

@@ -44,7 +44,8 @@ export function FilterBar({ filter, chips, narrowing, onNarrow, onSend }: Props)
             name={`Show: ${summed(chosen)}`}
             current={chosen.label}
             choices={chipChoices(chips)}
-            className="btn sm kit-filter-pick"
+            emphasis="secondary"
+            className="kit-filter-pick"
             onChoose={choose}
           >
             Show: {summed(chosen)}

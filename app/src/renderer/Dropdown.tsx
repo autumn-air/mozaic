@@ -1,4 +1,5 @@
-import { type ReactNode, useId, useRef, useState } from "react"
+import { type MouseEvent, type ReactNode, useId, useRef, useState } from "react"
+import { Button, type Emphasis } from "./kit/Button.tsx"
 import { MenuBox } from "./MenuBox.tsx"
 import { type Folds, foldsOf, grouped } from "./options.ts"
 
@@ -16,6 +17,7 @@ type Props = {
   choices: readonly DropdownChoice[]
   title?: string
   name?: string
+  emphasis?: Emphasis | null
   className?: string
   onOpen?: () => void
   children: ReactNode
@@ -28,7 +30,8 @@ export function Dropdown({
   choices,
   title,
   name,
-  className = "btn ghost sm",
+  emphasis = "quiet",
+  className,
   children,
   onChoose,
   onOpen,
@@ -48,24 +51,34 @@ export function Dropdown({
     if (value !== current) onChoose(value)
   }
 
+  const triggered = {
+    "aria-haspopup": "menu",
+    "aria-expanded": anchor !== null,
+    "aria-label": name,
+    title,
+    "data-menu-trigger": id,
+    onMouseDown: (event: MouseEvent) => event.preventDefault(),
+    onClick: toggle,
+  } as const
+  const shown = (
+    <>
+      {name === undefined && <span className="sr-only">{label}: </span>}
+      {children}
+      <span aria-hidden="true">▾</span>
+    </>
+  )
+
   return (
     <>
-      <button
-        ref={trigger}
-        type="button"
-        className={className}
-        aria-haspopup="menu"
-        aria-expanded={anchor !== null}
-        aria-label={name}
-        title={title}
-        data-menu-trigger={id}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={toggle}
-      >
-        {name === undefined && <span className="sr-only">{label}: </span>}
-        {children}
-        <span aria-hidden="true">▾</span>
-      </button>
+      {emphasis === null ? (
+        <button ref={trigger} type="button" className={className} {...triggered}>
+          {shown}
+        </button>
+      ) : (
+        <Button ref={trigger} emphasis={emphasis} size="small" className={className} {...triggered}>
+          {shown}
+        </Button>
+      )}
       {anchor && (
         <MenuBox
           label={label}

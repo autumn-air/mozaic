@@ -29,6 +29,7 @@ import { ItemView } from "./ItemSegment.tsx"
 import { MeterView, ToggleView } from "./KitControls.tsx"
 import { BannerView, FactsView, HeaderView, HeadlineView } from "./KitPage.tsx"
 import { CodeView, MarkdownView, ProseView, TableView } from "./KitProse.tsx"
+import { Button } from "./kit/Button.tsx"
 import { ListingView } from "./ListingView.tsx"
 import { MadeBarView } from "./MadeBar.tsx"
 import { pageLanguage } from "./markdown.ts"
@@ -300,32 +301,25 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "primary") {
       const busy = pending === block.label
       return (
-        <button
-          key={key}
-          type="button"
-          className="btn sm primary"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => act(block)}
-        >
+        <Button key={key} emphasis="primary" size="small" disabled={busy} aria-busy={busy} onClick={() => act(block)}>
           {busy ? BUSY : block.label}
-        </button>
+        </Button>
       )
     }
     if (block._tag === "back") {
       const busy = pending === block.label
       return (
-        <button
+        <Button
           key={key}
-          type="button"
-          className="btn sm ghost"
+          emphasis="quiet"
+          size="small"
           data-back
           disabled={busy}
           aria-busy={busy}
           onClick={() => act(block)}
         >
           ‹ {block.label}
-        </button>
+        </Button>
       )
     }
     if (block._tag === "ask") {
@@ -345,9 +339,9 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     }
     const busy = pending === block.label
     return (
-      <button key={key} type="button" className="btn sm" disabled={busy} aria-busy={busy} onClick={() => act(block)}>
+      <Button key={key} size="small" disabled={busy} aria-busy={busy} onClick={() => act(block)}>
         {busy ? BUSY : block.label}
-      </button>
+      </Button>
     )
   }
   const carded = (card: Card, at: number, held: readonly Block[], depth: number) => (

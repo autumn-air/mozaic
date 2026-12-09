@@ -38,6 +38,7 @@ import {
 import { GIT_REPO_OF } from "./hosts.ts"
 import { ItemSegment } from "./ItemSegment.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
+import { Button } from "./kit/Button.tsx"
 import { Problem } from "./Problem.tsx"
 import { OpenBeside, type Opening } from "./panel.ts"
 import { addFolder, removeFolder } from "./panels.ts"
@@ -329,26 +330,24 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
     <div className="explorer">
       <div className="find-bar explorer-bar">
         <span className="grow" />
-        <button
-          type="button"
-          className="zoom-button"
+        <Button
+          emphasis="quiet"
+          size="small"
+          icon={<Glyph d={COLLAPSE} />}
           aria-label="Collapse folders"
           title="Collapse folders"
           onClick={() => setFolding(collapsed(roots))}
-        >
-          <Glyph d={COLLAPSE} />
-        </button>
+        />
         {tree.hidden !== null && (
-          <button
-            type="button"
-            className="zoom-button"
+          <Button
+            emphasis="quiet"
+            size="small"
+            icon={<Glyph d={EYE} />}
             aria-label="Show hidden files"
             title={hidden ? "Hide hidden files" : "Show hidden files"}
             aria-pressed={hidden}
             onClick={hide}
-          >
-            <Glyph d={EYE} />
-          </button>
+          />
         )}
       </div>
       <div ref={keepScroll} className="explorer-scroll" style={scaledStyle(scale)}>

@@ -16,6 +16,7 @@ import type { Connection } from "./connection.ts"
 import { Counts, DiffView } from "./Diff.tsx"
 import { codePath, fileName } from "./files.ts"
 import { useHeld } from "./held.ts"
+import { Button, type Emphasis } from "./kit/Button.tsx"
 import { useStillOpen } from "./OpenedView.tsx"
 import { useShowPanel } from "./PanelChip.tsx"
 import { Problem } from "./Problem.tsx"
@@ -40,10 +41,10 @@ const useStepTuning = (pkg: string, tuning: StepTuning): Tuned => {
 
 const chipTone = (tone: Tone) => (tone === "idle" || tone === "info" ? "muted" : tone)
 
-const buttonStyle = (tone: Tone) => {
-  if (tone === "ok") return "btn sm primary"
-  if (tone === "bad" || tone === "warn") return "btn sm danger"
-  return "btn sm"
+const buttonEmphasis = (tone: Tone): Emphasis => {
+  if (tone === "ok") return "primary"
+  if (tone === "bad" || tone === "warn") return "danger"
+  return "secondary"
 }
 
 type Props = { connection: Connection; stream: string; pkg: string; steps: Steps }
@@ -68,9 +69,9 @@ function RunView({ steps, tuned, answering }: RunProps) {
   return (
     <div className="tool-run">
       {(expanded || hidden > 0) && (
-        <button type="button" className="btn ghost sm asks-toggle" onClick={() => setChosen(!expanded)}>
+        <Button emphasis="quiet" size="small" className="asks-toggle" onClick={() => setChosen(!expanded)}>
           {expanded ? `Hide earlier ${steps.many}` : `Show ${hidden} earlier ${hidden === 1 ? steps.one : steps.many}`}
-        </button>
+        </Button>
       )}
       <StepList steps={steps} shown={shown} tuned={tuned} answering={answering} />
     </div>
@@ -246,16 +247,16 @@ function StepAnswers({ buttons, answering }: { buttons: readonly StepButton[]; a
     <div className="tool-ask attached">
       <div className="tool-ask-options">
         {buttons.map((button) => (
-          <button
+          <Button
             key={button.label}
-            type="button"
-            className={buttonStyle(button.tone)}
+            emphasis={buttonEmphasis(button.tone)}
+            size="small"
             disabled={sending}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => answer(button)}
           >
             {button.label}
-          </button>
+          </Button>
         ))}
       </div>
       {problem && <Problem text={problem} />}

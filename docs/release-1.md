@@ -613,6 +613,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **Queue items say what they are** (D523). Tests: the page's summary, notes, and Changes row, the card's line, the upcasters, and the tools (cargo), search by a card's line (vitest), and the panel's window flow.
 - ✅ 2026-12-09, slice 8: **A card's page in a Queue panel takes turns with the board until the panel is 860 points wide** (D526). Tests: window flows for a default-size panel, where the page takes turns with the board, and a 1,000-point panel, where it sits beside it.
 - ✅ 2026-12-09, slice 8: **Text roles on an 18 / 15 / 13 / 12 ramp** (D527). Page titles, sections, subsections, body, details, labels, and code each have one style, so a title, a section, and a label read apart; Markdown in sketches draws at 13 like Claude's messages, and a section inside another's fold draws one level down. Tests: the roles and a section's level (vitest), and a window flow.
+- ✅ 2026-12-09, slice 8: **One Button** (D528). The window's buttons share one look in four emphases and two sizes, so its button styles fall from 70 to 59; a pressed toggle shows a soft accent fill, and the canvas's zoom buttons are drawn as icons. Tests: the button's classes, icon, and styles (vitest), and the window flows for the places that moved.
 
 ## Done when
 

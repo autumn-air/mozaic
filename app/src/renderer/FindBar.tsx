@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from "react"
 import { type Findable, findQuery, stepped } from "./find.ts"
 import { ChevronDownIcon, ChevronUpIcon } from "./icons.tsx"
+import { Button } from "./kit/Button.tsx"
 
 type Props = {
   label: string
@@ -62,38 +63,36 @@ export function FindBar({ label, initial, count, at, onFind, onStep, onClose }: 
       <span className="find-count" aria-live="polite">
         {counted(query, count, at)}
       </span>
-      <button
-        type="button"
-        className="find-step"
+      <Button
+        emphasis="quiet"
+        size="small"
+        icon={<ChevronUpIcon />}
         aria-label="Previous match"
         title="Previous match (⇧⌘G)"
         disabled={count === 0}
         onClick={() => onStep(-1)}
-      >
-        <ChevronUpIcon />
-      </button>
-      <button
-        type="button"
-        className="find-step"
+      />
+      <Button
+        emphasis="quiet"
+        size="small"
+        icon={<ChevronDownIcon />}
         aria-label="Next match"
         title="Next match (⌘G)"
         disabled={count === 0}
         onClick={() => onStep(1)}
-      >
-        <ChevronDownIcon />
-      </button>
-      <button
-        type="button"
-        className="find-case"
+      />
+      <Button
+        emphasis="quiet"
+        size="small"
         aria-pressed={matchCase}
         title="Match case"
         onClick={() => changed(query, !matchCase)}
       >
         Aa
-      </button>
-      <button type="button" className="btn sm ghost" onClick={onClose}>
+      </Button>
+      <Button emphasis="quiet" size="small" onClick={onClose}>
         Done
-      </button>
+      </Button>
     </search>
   )
 }

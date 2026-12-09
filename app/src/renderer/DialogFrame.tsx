@@ -1,5 +1,6 @@
 import { type ReactNode, useRef } from "react"
 import { useTakesFocus } from "./focus.ts"
+import { Button } from "./kit/Button.tsx"
 import { Overlay } from "./Overlay.tsx"
 import { Problem } from "./Problem.tsx"
 
@@ -28,9 +29,9 @@ export function DialogFrame({ title, hint, problem, wide = false, onClose, child
         <div className="settings-head">
           <div className="dialog-title">
             <h3>{title}</h3>
-            <button type="button" className="btn sm" data-done onClick={onClose}>
+            <Button size="small" data-done onClick={onClose}>
               Done
-            </button>
+            </Button>
           </div>
           <span className="hint">{hint}</span>
         </div>

@@ -18,6 +18,7 @@ import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
+import { Button } from "./kit/Button.tsx"
 import { useMenuCommands } from "./menu.ts"
 import { Overlay } from "./Overlay.tsx"
 import { foldingOf } from "./options.ts"
@@ -398,13 +399,13 @@ function AskCard({ connection, box }: { connection: Connection; box: AskBox }) {
           <span className="grow" />
           <span className="hint">↩ new line · Esc</span>
           {offered.value.button !== null && (
-            <button type="button" className="btn sm" onClick={close}>
+            <Button size="small" onClick={close}>
               Cancel
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn sm primary" disabled={text.trim() === ""} onClick={sent}>
+          <Button emphasis="primary" size="small" disabled={text.trim() === ""} onClick={sent}>
             {offered.value.button ?? "Send"} ⌘↩
-          </button>
+          </Button>
         </div>
       </div>
     </Overlay>
