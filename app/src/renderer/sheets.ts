@@ -2,7 +2,7 @@ import type { RegistryContext } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import type { ContextType } from "react"
 import type { Sheet, SheetInput } from "../generated/mozaic_ui.ts"
-import { composerAtom, keeperAtom, type OfferedPanel, scratchAtom, unsentAtom } from "./atoms.ts"
+import { composerAtom, keeperAtom, type OfferedPanel, type ScratchState, scratchAtom, unsentAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { startedPanel } from "./panels.ts"
 import { panelType } from "./panelTypes.tsx"
@@ -21,6 +21,10 @@ const prefill = (registry: Registry, connection: Connection, panel: string, inpu
   if (input?._tag === "field" || input?._tag === "command") registry.set(unsentAtom(panel), input.text)
   if (input?._tag === "typed" && input.value !== "")
     connection.send({ _tag: "text", strm: panel, text: input.value, paste: false })
+}
+
+export const leaveSheet = (registry: Registry, shown: ScratchState, next: ScratchState | null) => {
+  if (registry.get(scratchAtom) === shown) registry.set(scratchAtom, next)
 }
 
 export const keepSheet = async (
@@ -58,15 +62,16 @@ export const openSheet = async (
   keeping: boolean,
   workspace: string | undefined,
 ) => {
-  registry.set(scratchAtom, { stage: "sheet", pkg, sheet, panel: null })
+  const shown = { stage: "sheet", pkg, sheet, panel: null } as const
+  registry.set(scratchAtom, shown)
   try {
     const panel = String(await answered({ connection, stream: pkg }, `${pkg}/${sheet.request}`, sheet.payload))
     prefill(registry, connection, panel, sheet.input)
     if (!keeping) return registry.set(scratchAtom, { stage: "sheet", pkg, sheet, panel })
     await keepSheet(connection, registry, pkg, sheet, panel, workspace)
-    registry.set(scratchAtom, null)
+    leaveSheet(registry, shown, null)
   } catch (error) {
-    registry.set(scratchAtom, { stage: "sheet", pkg, sheet, panel: null, problem: failure(error) })
+    leaveSheet(registry, shown, { stage: "sheet", pkg, sheet, panel: null, problem: failure(error) })
   }
 }
 

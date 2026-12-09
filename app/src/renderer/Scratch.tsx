@@ -23,7 +23,7 @@ import { Here } from "./panel.ts"
 import { panelType } from "./panelTypes.tsx"
 import { answered, failure, requested } from "./requests.ts"
 import { noted } from "./scratch.ts"
-import { dismissSheet, keepSheet } from "./sheets.ts"
+import { dismissSheet, keepSheet, leaveSheet } from "./sheets.ts"
 import { hooksAt, type Sent } from "./windowHooks.ts"
 
 type Shown = Extract<ScratchState, { stage: "sheet" }>
@@ -130,7 +130,7 @@ function SheetView({ connection, shown }: SheetProps) {
 
   const keep = (panel: string) =>
     keepSheet(connection, registry, pkg, sheet, panel, workspace?.workspace).then(
-      () => setState(null),
+      () => leaveSheet(registry, shown, null),
       (error: unknown) => setProblem(failure(error)),
     )
 
