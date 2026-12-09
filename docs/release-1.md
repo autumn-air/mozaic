@@ -583,6 +583,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-08, slice 8: **⌃⌘ and an arrow snaps a panel to a half of the view, and ⌘O opens ⌘P's file search** (D501). From bo-french's pull request #2. Tests: the half a panel snaps to at any zoom and pan, the commands, and the keys that clash with none (vitest); a window flow snaps a panel each way, measuring it, and presses ⌘O to find ⌘P with `/` typed.
 - ✅ 2026-12-08, slice 8: **A panel resizes from any edge or corner** (D502). From bo-french's pull request #2. Tests: resizing from each edge and corner keeps the opposite side (vitest); a window flow drags the header to move a panel and each edge and corner to resize it.
 - ✅ 2026-12-09, slice 8: **The window's tests color code without a time limit** (D504). Checked: the whole window suite, three times in a row at load 28 to 32, passed every time; before, one run at load 3 to 28 failed 7 tests in 4 files.
+- ✅ 2026-12-09, slice 8: **Four Rust tests wait for their condition instead of a fixed time** (D505). Checked: each passes through `scripts/heavy` while another heavy command runs.
 
 ## Done when
 
