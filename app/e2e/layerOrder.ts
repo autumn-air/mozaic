@@ -1,0 +1,44 @@
+import fs from "node:fs"
+import path from "node:path"
+import { expect, type Locator, type Page } from "@playwright/test"
+
+const field = (page: Page) => page.getByPlaceholder(/^Type a command/)
+
+const inbox = (page: Page) => page.getByRole("button", { name: /^Inbox/ })
+
+export const onTop = (box: Locator) =>
+  box.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+    return hit !== null && element.contains(hit)
+  })
+
+export const shotsTo = (page: Page, shots?: string) => async (name: string) => {
+  if (!shots) return
+  fs.mkdirSync(shots, { recursive: true })
+  await page.screenshot({ path: path.join(shots, `${name}.png`) })
+}
+
+export const layerOrder = async (page: Page, shots?: string) => {
+  const shot = shotsTo(page, shots)
+  await expect(page.locator(".canvas")).toBeVisible()
+  await inbox(page).focus()
+  await page.keyboard.press("Enter")
+  const listing = page.getByRole("dialog", { name: "Inbox" })
+  await expect(listing).toBeVisible()
+  await shot("layers-inbox")
+
+  await page.keyboard.press("Meta+p")
+  await expect(field(page)).toBeFocused()
+  await expect(listing).toBeVisible()
+  await expect.poll(() => onTop(page.getByRole("dialog", { name: "Command palette" }))).toBe(true)
+  await shot("layers-palette-over-inbox")
+
+  await page.keyboard.press("Escape")
+  await expect(field(page)).toHaveCount(0)
+  await expect(listing).toBeVisible()
+
+  await page.keyboard.press("Escape")
+  await expect(listing).toHaveCount(0)
+  await expect(inbox(page)).toBeFocused()
+}

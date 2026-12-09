@@ -1,0 +1,46 @@
+:root {
+  --layer-canvas: 0;
+  --layer-web: 10;
+  --layer-raised: 20;
+  --layer-popover: 30;
+  --layer-menu: 40;
+  --layer-modal: 50;
+  --layer-alert: 60;
+  --layer-toast: 70;
+  --layer-tooltip: 80;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--layer) * 100 + var(--lift, 0));
+  pointer-events: none;
+}
+
+.overlay > * {
+  pointer-events: auto;
+}
+
+.overlay[data-layer="popover"] {
+  --layer: var(--layer-popover);
+}
+
+.overlay[data-layer="menu"] {
+  --layer: var(--layer-menu);
+}
+
+.overlay[data-layer="modal"] {
+  --layer: var(--layer-modal);
+}
+
+.overlay[data-layer="alert"] {
+  --layer: var(--layer-alert);
+}
+
+.overlay[data-layer="toast"] {
+  --layer: var(--layer-toast);
+}
+
+.overlay[data-layer="tooltip"] {
+  --layer: var(--layer-tooltip);
+}

@@ -55,6 +55,14 @@ export const FEATURES: readonly Feature[] = [
     how: "Go to definition no longer resets a panel you set to an excerpt or the whole file. A definition in view moves there in place, and one outside an excerpt opens in a new panel beside.",
   },
   {
+    key: "overlay-layers",
+    id: "overlay-layers",
+    date: "2026-12-09",
+    area: MOZAIC,
+    title: "⌘P opens over the Inbox, and Escape closes one thing at a time",
+    how: "Open the Inbox, then press ⌘P: the palette is on top. Escape closes the top one first, then the next, and focus goes back to where you were.",
+  },
+  {
     key: "build-queue",
     id: "build-queue",
     date: "2026-12-09",

@@ -2,7 +2,6 @@ import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Effect, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { type KeyboardEvent, useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import type { Command, Entry as MenuEntry } from "../generated/mozaic_ui.ts"
 import { PALETTE } from "./apps.ts"
 import {
@@ -39,12 +38,12 @@ import {
   type Step,
 } from "./commands.ts"
 import type { Connection } from "./connection.ts"
-import { useReturnsFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { frontOf } from "./here.ts"
 import { home } from "./home.ts"
 import { CANVAS, WORKSPACE } from "./kinds.ts"
 import { Marked } from "./Marked.tsx"
+import { Overlay } from "./Overlay.tsx"
 import { tilde } from "./output.ts"
 import { useShowPanel } from "./PanelChip.tsx"
 import { applyPreset } from "./Presets.tsx"
@@ -359,7 +358,6 @@ export function CommandPalette({ connection, onShowApp, folder, start, query: ty
   const showsList = step?.kind !== "ask"
 
   useEffect(() => field.current?.focus(), [])
-  useReturnsFocus()
 
   const started = useRef(false)
   const starting = all.find(({ key }) => key === start)
@@ -398,10 +396,6 @@ export function CommandPalette({ connection, onShowApp, folder, start, query: ty
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Escape") {
-      if (step) setStep(null)
-      else setState(null)
-    }
     if (event.key === "ArrowDown") setAt((now) => Math.min(now + 1, shown.length - 1))
     if (event.key === "ArrowUp") setAt((now) => Math.max(now - 1, 0))
     if (event.key === "Enter" && step?.kind === "ask") {
@@ -412,13 +406,16 @@ export function CommandPalette({ connection, onShowApp, folder, start, query: ty
       const picked = shown[at]
       if (event.key === "Enter" && picked) run(picked, event.shiftKey)
     }
-    if (event.key.startsWith("Arrow") || event.key === "Enter" || event.key === "Escape") event.preventDefault()
+    if (event.key.startsWith("Arrow") || event.key === "Enter") event.preventDefault()
   }
+
+  const closePalette = () => setState(null)
+  const leaveStep = () => (step ? setStep(null) : closePalette())
 
   const prompt =
     step?.kind === "ask" ? step.placeholder : "Type a command, / and a file name, or a question for your agent"
-  return createPortal(
-    <div className="scrim" onPointerDown={(event) => event.target === event.currentTarget && setState(null)}>
+  return (
+    <Overlay layer="modal" scrim away="press" onDismiss={closePalette} onEscape={leaveStep}>
       <div className="command-palette" role="dialog" aria-label="Command palette">
         <input
           ref={field}
@@ -500,7 +497,6 @@ export function CommandPalette({ connection, onShowApp, folder, start, query: ty
           )}
         </p>
       </div>
-    </div>,
-    document.body,
+    </Overlay>
   )
 }

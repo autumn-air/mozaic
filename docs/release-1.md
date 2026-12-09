@@ -608,6 +608,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **Queue opened as a panel fills it, with a card's page beside the board** (D522). Tests: a window flow that opens Queue as a panel, opens a card's page beside the board, and closes it with ‹ Queue.
 - ✅ 2026-12-09, slice 8: **Queue items say what they are** (D523). Tests: the page's summary, notes, and Changes row, the card's line, the upcasters, and the tools (cargo), search by a card's line (vitest), and the panel's window flow.
 - ✅ 2026-12-09, slice 8: **A card's page in a Queue panel takes turns with the board until the panel is 860 points wide** (D526). Tests: window flows for a default-size panel, where the page takes turns with the board, and a 1,000-point panel, where it sits beside it.
+- ✅ 2026-12-09, slice 8: **Floating things share one layer scale and one overlay host** (D518). Layers are named and ⌘P, the Inbox, and menus share one overlay host, so ⌘P opens over the Inbox. Tests: placement, Escape, outside clicks, focus, and inert (vitest), and a window flow.
 
 ## Done when
 

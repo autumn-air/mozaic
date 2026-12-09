@@ -2617,7 +2617,7 @@ button.segment[aria-expanded="true"] {
 
 .sel-bar {
   position: fixed;
-  z-index: 1000;
+  z-index: calc(var(--layer-popover) * 100 + 50);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -2662,7 +2662,7 @@ button.segment[aria-expanded="true"] {
 .ask-card,
 .panel-card {
   position: fixed;
-  z-index: 1000;
+  z-index: calc(var(--layer-popover) * 100 + 50);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
@@ -2806,7 +2806,7 @@ button.segment[aria-expanded="true"] {
 
 .ask-note {
   position: fixed;
-  z-index: 1000;
+  z-index: calc(var(--layer-popover) * 100 + 50);
   max-width: 420px;
   margin: 0;
   padding: 5px 10px;
@@ -3391,7 +3391,7 @@ button.segment[aria-expanded="true"] {
 
 .text-menu {
   position: fixed;
-  z-index: 2000;
+  z-index: calc(var(--layer-menu) * 100 - 1);
   min-width: 200px;
   padding: 4px;
   border: 1px solid var(--menu-border);
@@ -3572,7 +3572,7 @@ button.segment[aria-expanded="true"] {
 .scrim {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: calc(var(--layer-modal) * 100);
   display: grid;
   place-items: start center;
   padding-top: 14vh;
@@ -4014,7 +4014,7 @@ button.segment[aria-expanded="true"] {
 .floating-menu {
   position: fixed;
   bottom: auto;
-  z-index: 2000;
+  z-index: calc(var(--layer-menu) * 100 - 1);
   min-width: 180px;
 }
 
@@ -4372,7 +4372,7 @@ button.segment[aria-expanded="true"] {
   position: fixed;
   bottom: 24px;
   left: 50%;
-  z-index: 70;
+  z-index: calc(var(--layer-modal) * 100);
   display: flex;
   flex-direction: column;
   width: min(900px, calc(100vw - 32px));
@@ -4447,7 +4447,7 @@ button.segment[aria-expanded="true"] {
   position: fixed;
   top: calc(var(--titlebar) + 6px);
   right: 12px;
-  z-index: 60;
+  z-index: calc(var(--layer-popover) * 100);
   display: flex;
   flex-direction: column;
   gap: 12px;

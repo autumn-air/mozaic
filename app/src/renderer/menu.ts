@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent } from "react"
 import { isDirection } from "./canvas.ts"
+import { closeTopOverlay } from "./overlays.ts"
 
 export const CLOSE = "close"
 
@@ -32,6 +33,7 @@ export const workspaceNumbered = (command: string) => {
 
 addEventListener("message", (event) => {
   if (event.source !== window || !isMenu(event.data, CLOSE)) return
+  if (closeTopOverlay()) return
   const top = layers.at(-1)
   if (top) top()
   else for (const close of beneath) if (close()) break
