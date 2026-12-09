@@ -12,6 +12,8 @@ const APP = path.join(REPO, "app")
 export const ELECTRON = path.join(REPO, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")
 const BUILT = path.resolve(REPO, process.env.MOZAIC_BUILT ?? "target/e2e")
 const AGENT = path.join(REPO, "target/agent")
+const CLAUDE = path.join(AGENT, "claude-2.1.308/claude")
+const ADAPTER = path.join(AGENT, "adapter-0.94.0/node_modules")
 export const MOZAIC = path.join(REPO, "target/debug/mozaic")
 const PULL_REQUEST = "https://github.com/autumn-air/mozaic/pull/7"
 
@@ -28,7 +30,7 @@ case "$1 $2" in
   "view @anthropic-ai/"*) echo '[{"version":"0.3.303","claudeCodeVersion":"2.1.303"},{"version":"0.3.319","claudeCodeVersion":"2.1.319"}]' ;;
   install*)
     while [ "$#" -gt 0 ]; do [ "$1" = --prefix ] && prefix=$2; shift; done
-    cp -Rc '${path.join(AGENT, "adapter-0.94.0/node_modules")}' "$prefix/node_modules" ;;
+    cp -Rc '${ADAPTER}' "$prefix/node_modules" ;;
 esac`,
   )
 
@@ -62,7 +64,16 @@ const inherited = () =>
     ),
   )
 
+const fetched = () => {
+  const missing = [CLAUDE, ADAPTER].filter((each) => !fs.existsSync(each))
+  if (missing.length > 0)
+    throw new Error(
+      `${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} missing. Run scripts/fetch-agent first.`,
+    )
+}
+
 export const profile = (name: string, { api, sdk, upstream }: Options = {}): Profile => {
+  if (api) fetched()
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `mz-${name}-`))
   const [home, data, config, cache, bin] = ["home", "data", "home/.config/mozaic", "cache", "bin"].map((dir) => {
     const made = path.join(root, dir)
@@ -72,7 +83,7 @@ export const profile = (name: string, { api, sdk, upstream }: Options = {}): Pro
   const compiled = path.join(BUILT, "compiled")
   fs.mkdirSync(compiled, { recursive: true })
   fs.symlinkSync(compiled, path.join(cache, "folds"))
-  fs.symlinkSync(path.join(AGENT, "claude-2.1.308/claude"), path.join(bin, "claude"))
+  fs.symlinkSync(CLAUDE, path.join(bin, "claude"))
   fs.symlinkSync(which("node"), path.join(bin, "node"))
   fakeNpm(bin, path.join(root, "npm.log"))
   fakeGh(bin, path.join(root, "gh.log"))

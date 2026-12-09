@@ -79,6 +79,7 @@ new() {
   for bin in mozaic mozaic-pty mozaic-witgen mozaicd libagent_extension.dylib; do
     ln -sf "$target/debug/$bin" "$checkout/target/debug/$bin"
   done
+  [ ! -d "$main_repo/target/agent" ] || cp -c -R "$main_repo/target/agent" "$checkout/target/agent"
   (cd "$checkout" && bun install --frozen-lockfile --ignore-scripts)
   echo
   echo "export MOZAIC_BUILT=$built CARGO_TARGET_DIR=$target MOZAIC_SDK=$checkout MOZAIC_BUILD_PROFILE=quick"
