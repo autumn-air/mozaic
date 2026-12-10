@@ -19,6 +19,7 @@ import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
 import { Button } from "./kit/Button.tsx"
+import { Chip } from "./kit/Chip.tsx"
 import { tip } from "./kit/tip.ts"
 import { useMenuCommands } from "./menu.ts"
 import { Overlay } from "./Overlay.tsx"
@@ -375,9 +376,7 @@ function AskCard({ connection, box }: { connection: Connection; box: AskBox }) {
       <div ref={held} className="ask-card" role="dialog" aria-label={offered.value.label} data-picks style={style}>
         {heading !== null && (
           <div className="ask-card-top">
-            <span className="context-chip">
-              <span className="chip-name">{headingText(heading)}</span>
-            </span>
+            <Chip label={headingText(heading)} tone="accent" />
           </div>
         )}
         {preview !== null && <pre className="ask-card-quote">{preview}</pre>}

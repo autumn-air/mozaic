@@ -34,14 +34,14 @@ const draw = async (image: string, connection: Connection, onRemove = () => {}) 
 describe("a picture's chip in Claude's field", () => {
   it("starts with a thumbnail of the picture, then its name", async () => {
     const host = await draw("chip-one", stored(new Uint8Array([1, 2, 3])))
-    expect(host.querySelector("img.chip-thumb")?.getAttribute("src")).toBe("blob:3")
-    expect(host.querySelector(".chip-open")?.textContent).toBe("Screenshot of Extensions")
+    expect(host.querySelector("img.kit-chip-thumb")?.getAttribute("src")).toBe("blob:3")
+    expect(host.querySelector(".kit-chip-open")?.textContent).toBe("Screenshot of Extensions")
   })
 
   it("opens the picture full size, in the dialog every picture has", async () => {
     const host = await draw("chip-two", stored(new Uint8Array([1])))
     expect(document.querySelector("[role=dialog]")).toBeNull()
-    await act(async () => host.querySelector<HTMLButtonElement>(".chip-open")?.click())
+    await act(async () => host.querySelector<HTMLButtonElement>(".kit-chip-open")?.click())
     const dialog = document.querySelector("[role=dialog]")
     expect(dialog?.getAttribute("aria-label")).toBe("Screenshot of Extensions")
     expect(dialog?.querySelector("img")?.getAttribute("src")).toBe("blob:1")
@@ -58,7 +58,7 @@ describe("a picture's chip in Claude's field", () => {
   it("can't be opened while its picture is not there, but can still be removed", async () => {
     const host = await draw("chip-gone", stored(null))
     expect(host.querySelector("img")).toBeNull()
-    expect(host.querySelector<HTMLButtonElement>(".chip-open")?.disabled).toBe(true)
+    expect(host.querySelector<HTMLButtonElement>(".kit-chip-open")?.disabled).toBe(true)
     expect(host.querySelector('button[aria-label^="Remove"]')).not.toBeNull()
   })
 })

@@ -18,6 +18,7 @@ import { attachAll, dropped, dropWords, hasFiles, type Offered, pasted, pictures
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
 import { keepsFocus } from "./keys.ts"
+import { Chip } from "./kit/Chip.tsx"
 import { PictureChip } from "./PictureChip.tsx"
 import { Problem } from "./Problem.tsx"
 import { Focused } from "./panel.ts"
@@ -304,12 +305,13 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
       </span>
       {context.map((attachment) =>
         attachment.image === null ? (
-          <span key={attachment.key} className="context-chip">
-            {attachment.label}
-            <button type="button" aria-label={`Remove ${attachment.label}`} onClick={() => detach(attachment)}>
-              ×
-            </button>
-          </span>
+          <Chip
+            key={attachment.key}
+            label={attachment.label}
+            tone="accent"
+            onRemove={() => detach(attachment)}
+            removeLabel={`Remove ${attachment.label}`}
+          />
         ) : (
           <PictureChip
             key={attachment.key}

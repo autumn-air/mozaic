@@ -19,6 +19,7 @@ import {
   type Values,
 } from "./forms.ts"
 import { Button, type Emphasis } from "./kit/Button.tsx"
+import { Chip } from "./kit/Chip.tsx"
 import { Field, Input } from "./kit/Field.tsx"
 import { tip } from "./kit/tip.ts"
 import { PicksView } from "./PicksView.tsx"
@@ -213,17 +214,12 @@ function CardField({ id, field, value, onChange, card }: CardFieldProps) {
   if (input._tag === "removable")
     return value === "" ? null : (
       <div className="card-context">
-        <span className="context-chip">
-          <span className="chip-name">{card.named ?? label}</span>
-          <button
-            type="button"
-            aria-label={`Leave out ${label}`}
-            {...tip(`Leave out ${label}`)}
-            onClick={() => onChange("")}
-          >
-            ×
-          </button>
-        </span>
+        <Chip
+          label={card.named ?? label}
+          tone="accent"
+          onRemove={() => onChange("")}
+          removeLabel={`Leave out ${label}`}
+        />
         <pre id={id} className="ask-card-quote">
           {value}
         </pre>

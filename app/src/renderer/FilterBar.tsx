@@ -1,8 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
-import type { Action, Filter } from "../generated/mozaic_ui.ts"
+import type { Action, Filter, Tone } from "../generated/mozaic_ui.ts"
 import { filterStyleAtom } from "./atoms.ts"
 import { Dropdown } from "./Dropdown.tsx"
 import { type Counted, chipChoices, chosenChip, type Narrowing, narrowedTo, offersChoice, summed } from "./filtering.ts"
+import { Chip } from "./kit/Chip.tsx"
 
 type Props = {
   filter: Filter
@@ -11,6 +12,8 @@ type Props = {
   onNarrow: (narrowing: Narrowing) => void
   onSend: (action: Action) => unknown
 }
+
+const warning = (tone: Tone | null) => (tone === "bad" || tone === "warn" ? tone : null)
 
 export function FilterBar({ filter, chips, narrowing, onNarrow, onSend }: Props) {
   const style = useAtomValue(filterStyleAtom)
@@ -59,15 +62,14 @@ export function FilterBar({ filter, chips, narrowing, onNarrow, onSend }: Props)
       {search}
       <fieldset className="filter-chips" aria-label="Show">
         {chips.map((chip) => (
-          <button
+          <Chip
             key={chip.label}
-            type="button"
-            className={chip.tone !== null && chip.count > 0 ? `filter-chip ${chip.tone}` : "filter-chip"}
-            aria-pressed={chosen.label === chip.label}
+            label={chip.label}
+            count={chip.sends === null ? chip.count : null}
+            tone={chip.count > 0 ? warning(chip.tone) : null}
+            pressed={chosen.label === chip.label}
             onClick={() => choose(chip.label)}
-          >
-            {chip.label} {chip.sends === null && <b>{chip.count}</b>}
-          </button>
+          />
         ))}
       </fieldset>
     </div>

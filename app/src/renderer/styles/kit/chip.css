@@ -1,0 +1,115 @@
+.kit-chip {
+  --chip-count: var(--muted);
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--group-strong);
+  color: var(--fg);
+  font: var(--role-detail);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.kit-chip:has(> .kit-chip-remove) {
+  padding-right: var(--space-half);
+}
+
+button.kit-chip {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+button.kit-chip:not(.ok, .warn, .bad):hover {
+  color: var(--fg);
+}
+
+.kit-chip.accent,
+button.kit-chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+
+.kit-chip.accent,
+button.kit-chip[aria-pressed="true"]:not(.ok, .warn, .bad) {
+  --chip-count: var(--fg);
+  color: var(--fg);
+}
+
+.kit-chip.ok {
+  --chip-count: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+  color: var(--ok-text);
+}
+
+.kit-chip.warn {
+  --chip-count: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+  color: var(--warn-text);
+}
+
+.kit-chip.bad {
+  --chip-count: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 55%, transparent);
+  color: var(--bad-text);
+}
+
+.kit-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kit-chip-count {
+  color: var(--chip-count);
+  font-weight: 600;
+}
+
+.kit-chip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kit-chip-open:disabled {
+  cursor: default;
+}
+
+.kit-chip-remove {
+  flex: none;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kit-chip-remove:hover {
+  color: var(--fg);
+}
+
+.kit-chip-thumb {
+  flex: none;
+  width: 30px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  object-fit: cover;
+  object-position: top left;
+}

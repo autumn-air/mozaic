@@ -19,6 +19,7 @@ import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
 import { APP } from "./kinds.ts"
+import { Badge } from "./kit/Badge.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { Focused, Here, KeepPreview } from "./panel.ts"
@@ -211,7 +212,7 @@ export const kindName = (offered: ReadonlyMap<string, OfferedPanel>, kind: strin
   offered.get(kind)?.panel.title ?? panelType(kind).name
 
 export function TypeTag({ kind }: { kind: string }) {
-  return <span className="type-tag">{kindName(useAtomValue(offeredPanelsAtom), kind)}</span>
+  return <Badge text={kindName(useAtomValue(offeredPanelsAtom), kind)} />
 }
 
 const NOWHERE: About = { cwd: null, key: null, name: null }

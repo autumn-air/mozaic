@@ -1,5 +1,5 @@
 import type { Checklist } from "../generated/mozaic_ui.ts"
-import { tip } from "./kit/tip.ts"
+import { Badge } from "./kit/Badge.tsx"
 import { RunMark } from "./RunMark.tsx"
 import { CHECK_STATES } from "./section.ts"
 
@@ -16,9 +16,7 @@ export function ChecklistView({ checklist }: { checklist: Checklist }) {
           {chips.length > 0 && (
             <span className="kit-check-chips">
               {chips.map((chip) => (
-                <span key={chip} className="kit-badge" {...tip(chip)}>
-                  {chip}
-                </span>
+                <Badge key={chip} text={chip} />
               ))}
             </span>
           )}

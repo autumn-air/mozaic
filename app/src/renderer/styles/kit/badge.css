@@ -35,5 +35,22 @@
 
 .kit-badge.idle {
   --c: var(--faint);
+}
+
+.kit-badge.idle:not(.solid) {
   color: var(--muted);
+}
+
+.kit-badge.solid {
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  background: var(--c, var(--muted));
+  color: var(--bg);
+  font: var(--role-label);
+  font-weight: 700;
+  line-height: var(--control-sm);
+}
+
+.kit-badge-icon {
+  margin-right: var(--space-1);
 }

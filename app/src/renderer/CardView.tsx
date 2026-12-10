@@ -1,9 +1,9 @@
 import type { CSSProperties, ReactNode } from "react"
 import type { Card, TimelineEvent } from "../generated/mozaic_ui.ts"
 import { Avatar } from "./Avatar.tsx"
-import { badgesOf } from "./Badges.tsx"
 import { EVENT_MARKS } from "./cards.ts"
 import { type Acting, buttons } from "./KitPage.tsx"
+import { badgesOf } from "./kit/Badge.tsx"
 import { tip } from "./kit/tip.ts"
 
 type CardProps = Acting & { card: Card; children: readonly ReactNode[] }

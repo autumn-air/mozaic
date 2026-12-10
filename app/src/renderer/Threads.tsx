@@ -20,6 +20,8 @@ import { useTakesFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { SEE_THREAD, THREAD_CARD } from "./hosts.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { Badge } from "./kit/Badge.tsx"
+import { tip } from "./kit/tip.ts"
 import { Overlay } from "./Overlay.tsx"
 import { requested } from "./requests.ts"
 import {
@@ -477,10 +479,14 @@ function PanelThreadChip({ subject }: { subject: string }) {
   const chip = chipOf(useAtomValue(threadsOfAtom(subject)))
   if (chip === null) return null
   return (
-    <span className={`thread-chip ${chip}`} role="status">
-      <span aria-hidden="true">💬</span> {CHIP_WORDS[chip]}
-      {chip === "answered" && <span aria-hidden="true"> ●</span>}
-    </span>
+    <Badge
+      text={chip === "answered" ? `${CHIP_WORDS[chip]} ●` : CHIP_WORDS[chip]}
+      tone={chip === "answered" ? "info" : "idle"}
+      icon="💬"
+      className={`thread-chip ${chip}`}
+      role="status"
+      {...tip(CHIP_WORDS[chip])}
+    />
   )
 }
 

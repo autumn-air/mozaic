@@ -12,7 +12,6 @@ import {
   revealWantedAtom,
   settingOnAtom,
 } from "./atoms.ts"
-import { badgesOf } from "./Badges.tsx"
 import { chooseFile } from "./bridge.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
@@ -38,6 +37,7 @@ import {
 import { GIT_REPO_OF } from "./hosts.ts"
 import { ItemSegment } from "./ItemSegment.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
+import { badgesOf } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"

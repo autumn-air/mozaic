@@ -7,6 +7,7 @@ import { branched } from "./branchChip.ts"
 import type { Connection } from "./connection.ts"
 import { GIT_REPO_OF } from "./hosts.ts"
 import { FILE } from "./kinds.ts"
+import { Badge } from "./kit/Badge.tsx"
 import { tip } from "./kit/tip.ts"
 import { answered } from "./requests.ts"
 
@@ -32,9 +33,15 @@ function Branch({ connection, path, terminal, there }: Asked) {
 
   const shown = branched(repo, there)
   return shown === null ? null : (
-    <span className="branch-chip" role="img" aria-label={shown.title} {...tip(shown.title)}>
-      ⎇ {shown.branch}
-    </span>
+    <Badge
+      text={shown.branch}
+      tone="info"
+      icon="⎇"
+      className="branch-chip"
+      role="img"
+      aria-label={shown.title}
+      {...tip(shown.title)}
+    />
   )
 }
 

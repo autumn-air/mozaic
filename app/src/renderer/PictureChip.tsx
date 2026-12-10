@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import type { Connection } from "./connection.ts"
 import { ImageDialog } from "./ImageBlock.tsx"
 import { contentUrl } from "./images.ts"
+import { Chip } from "./kit/Chip.tsx"
 
 type Props = { connection: Connection; label: string; image: string; onRemove: () => void }
 
@@ -26,21 +27,19 @@ export function PictureChip({ connection, label, image, onRemove }: Props) {
   const url = useThumbnail(connection, image, label)
   const [open, setOpen] = useState(false)
   return (
-    <span className="context-chip picture-chip">
-      <button
-        type="button"
-        className="chip-open"
-        aria-label={`${label}. Show full size`}
+    <>
+      <Chip
+        label={label}
+        tone="accent"
+        leading={url !== undefined && <img className="kit-chip-thumb" src={url} alt="" />}
+        openLabel={`${label}. Show full size`}
         disabled={url === undefined}
         onClick={() => setOpen(true)}
-      >
-        {url !== undefined && <img className="chip-thumb" src={url} alt="" />}
-        {label}
-      </button>
-      <button type="button" aria-label={`Remove ${label}`} onClick={onRemove}>
-        ×
-      </button>
+        onRemove={onRemove}
+        removeLabel={`Remove ${label}`}
+        className="picture-chip"
+      />
       {open && url !== undefined && <ImageDialog url={url} alt={label} title={label} onClose={() => setOpen(false)} />}
-    </span>
+    </>
   )
 }

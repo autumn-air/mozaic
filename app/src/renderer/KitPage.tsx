@@ -2,7 +2,6 @@ import { type CSSProperties, useRef, useState } from "react"
 import type { Action, Banner, BylinePart, Entry, Fact, Facts, Header, Headline } from "../generated/mozaic_ui.ts"
 import { BUSY } from "./AskButton.tsx"
 import { Avatar } from "./Avatar.tsx"
-import { BadgeView, badgesOf } from "./Badges.tsx"
 import { keyed } from "./byline.ts"
 import type { Connection } from "./connection.ts"
 import { FormView, PagedForm } from "./FormView.tsx"
@@ -10,6 +9,7 @@ import { valueClass } from "./facts.ts"
 import { draftKey } from "./forms.ts"
 import { ItemView } from "./ItemSegment.tsx"
 import { NamedIcon } from "./icons.tsx"
+import { Badge, badgesOf } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { foldedAfterFirst, statLine } from "./narrow.ts"
 import { isNested } from "./nested.ts"
@@ -150,7 +150,7 @@ export function HeaderView({ connection, stream, pkg, header, onProblem, ...acti
 function BylinePartView({ part }: { part: BylinePart }) {
   if (part._tag === "text") return <span>{part.value}</span>
   if (part._tag === "code") return <code className="kit-code-name">{part.value}</code>
-  if (part._tag === "badge") return <BadgeView badge={part} />
+  if (part._tag === "badge") return <Badge text={part.text} tone={part.tone} color={part.color} />
   return (
     <span className="kit-byline-person">
       <Avatar name={part.value} size={20} />
@@ -190,7 +190,7 @@ export function HeadlineView({ connection, stream, pkg, headline, onProblem, ...
       </div>
       {(state !== null || byline.length > 0) && (
         <p className="kit-headline-byline">
-          {state !== null && <BadgeView badge={state} className="kit-state" />}
+          {state !== null && <Badge text={state.text} tone={state.tone} color={state.color} solid />}
           {keyed(byline).map(({ key, part }) => (
             <BylinePartView key={key} part={part} />
           ))}
