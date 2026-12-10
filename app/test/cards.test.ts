@@ -14,6 +14,7 @@ const card = (holds: number, rail = false): Block => ({
   color: null,
   actions: [],
   rail,
+  priority: null,
 })
 const text = (value: string): Block => ({ _tag: "text", value })
 

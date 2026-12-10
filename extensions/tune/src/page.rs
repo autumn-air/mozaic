@@ -119,6 +119,7 @@ fn section(title: &str, count: usize) -> Block {
         closed: None,
         sort: None,
         actions: Vec::new(),
+        priority: None,
     })
 }
 
@@ -390,6 +391,7 @@ fn card(title: &str, holds: usize, said: String, badges: Vec<Badge>) -> Block {
         color: None,
         actions: Vec::new(),
         rail: false,
+        priority: None,
     })
 }
 

@@ -187,6 +187,7 @@ fn about_blocks(known: &Known, link: &str) -> Vec<Block> {
         closed: None,
         sort: None,
         actions: Vec::new(),
+        priority: None,
     });
     let read = known.abouts.iter().find(|about| about.link == link);
     let body = match read {

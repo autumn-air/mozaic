@@ -313,6 +313,7 @@ fn section(title: String, files: &[ChangedFile]) -> Block {
         closed: None,
         sort: None,
         actions: Vec::new(),
+        priority: None,
     })
 }
 

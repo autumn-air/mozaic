@@ -1141,6 +1141,7 @@ fn offers(extension: &Extension) -> Vec<Block> {
                     closed: None,
                     sort: None,
                     actions: Vec::new(),
+                    priority: None,
                 }),
                 markdown(lines.join("\n")),
             ]

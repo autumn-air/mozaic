@@ -107,6 +107,7 @@ fn others_heading(count: usize) -> Block {
         closed: Some(true),
         sort: None,
         actions: Vec::new(),
+        priority: None,
     })
 }
 

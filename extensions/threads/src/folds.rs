@@ -39,6 +39,7 @@ fn comment_blocks(thread: &Thread, index: usize, comment: &Comment) -> [Block; 2
             color: comment.agent.then(|| AGENT_COLOR.to_owned()),
             actions: Vec::new(),
             rail: true,
+            priority: None,
         }),
         Block::Markdown {
             value: comment.text.clone(),

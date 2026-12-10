@@ -884,6 +884,8 @@ interface section {
     actions: list<action>,
     /// On a timeline: the person's tile in a gutter beside the card, joined by a line to the cards and events before and after it.
     rail: bool,
+    /// What the window may leave out when the panel is narrow: the card and the blocks it holds. Left out, keep.
+    priority: option<priority>,
   }
 
   /// Something that happened, on the timeline between cards, such as a vote: a mark of its tone, who did it, what they did, and when.
@@ -1217,6 +1219,16 @@ interface section {
     checks: list<check>,
   }
 
+  /// What the window may leave out of a panel narrower than 360 points, so what matters most stays in view.
+  enum priority {
+    /// Always shown, as at any width.
+    keep,
+    /// Folded: a section's fold starts closed, and a card shows only its header, until you open it.
+    fold,
+    /// Left out, with the blocks it holds.
+    drop,
+  }
+
   /// A heading over a group of blocks, with how many it holds, a fold that hides the blocks after it, a sort, and buttons.
   record section-heading {
     title: string,
@@ -1230,6 +1242,8 @@ interface section {
     sort: option<choice>,
     /// Quiet buttons at the end of the heading.
     actions: list<action>,
+    /// What the window may leave out when the panel is narrow: the heading and the blocks its fold hides. Left out, keep.
+    priority: option<priority>,
   }
 
   /// What shows where there is nothing yet, such as an empty inbox: an icon, a title, a sentence saying what to do, and a button. It's a block of its own, so an app draws it in place of the list it has nothing to put in.

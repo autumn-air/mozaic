@@ -29,6 +29,7 @@ describe("pages", () => {
       color: null,
       actions: [],
       rail: false,
+      priority: null,
     } as Block
     const blocks = [{ _tag: "pages", ...pages(["1", "2"]) } as Block, card, text("why"), text("code"), text("2")]
     expect(pageSpans(pages(["1", "2"]), blocks, 0)).toEqual([

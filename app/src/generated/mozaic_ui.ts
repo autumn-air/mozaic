@@ -618,20 +618,6 @@ export const Headline = Schema.Struct({
 })
 export type Headline = typeof Headline.Type
 
-export const Card = Schema.Struct({
-  holds: U32,
-  person: OptionalField(WitString),
-  title: OptionalField(WitString),
-  path: OptionalField(WitString),
-  said: OptionalField(WitString),
-  badges: Schema.Array(Badge),
-  label: OptionalField(WitString),
-  color: OptionalField(WitString),
-  actions: Schema.Array(Action),
-  rail: WitBool,
-})
-export type Card = typeof Card.Type
-
 export const TimelineEvent = Schema.Struct({
   tone: OptionalField(Tone),
   person: OptionalField(WitString),
@@ -852,6 +838,24 @@ export const Checklist = Schema.Struct({
 })
 export type Checklist = typeof Checklist.Type
 
+export const Priority = Schema.Literals(["keep", "fold", "drop"])
+export type Priority = typeof Priority.Type
+
+export const Card = Schema.Struct({
+  holds: U32,
+  person: OptionalField(WitString),
+  title: OptionalField(WitString),
+  path: OptionalField(WitString),
+  said: OptionalField(WitString),
+  badges: Schema.Array(Badge),
+  label: OptionalField(WitString),
+  color: OptionalField(WitString),
+  actions: Schema.Array(Action),
+  rail: WitBool,
+  priority: OptionalField(Priority),
+})
+export type Card = typeof Card.Type
+
 export const SectionHeading = Schema.Struct({
   title: WitString,
   count: OptionalField(WitString),
@@ -859,6 +863,7 @@ export const SectionHeading = Schema.Struct({
   closed: OptionalField(WitBool),
   sort: OptionalField(Choice),
   actions: Schema.Array(Action),
+  priority: OptionalField(Priority),
 })
 export type SectionHeading = typeof SectionHeading.Type
 
