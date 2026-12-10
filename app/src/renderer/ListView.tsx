@@ -110,7 +110,7 @@ export function ListView({ connection, workspace, rects, collapsed, onOpenTabs }
   })
 
   const onAway = useEffectEvent((event: PointerEvent) => {
-    if (event.target instanceof Element && !event.target.closest(".canvas-menu")) setMenu(undefined)
+    if (event.target instanceof Element && !event.target.closest(".kit-menu")) setMenu(undefined)
   })
 
   useEffect(() => {

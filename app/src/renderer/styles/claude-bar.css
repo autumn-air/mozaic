@@ -105,26 +105,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.nested-menu {
-  min-width: 300px;
-}
-
-.submenu-choice:has(.submenu-value) {
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  column-gap: 10px;
-}
-
-.submenu-value {
-  grid-row: 1;
-  grid-column: 3;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.submenu-choice:has(.submenu-value) > .menu-chevron {
-  grid-column: 4;
-}
-
 .nested-detail {
   padding: 0 8px 6px;
   font: 12px var(--font-ui);
@@ -137,7 +117,7 @@
   margin: 6px 0 4px;
 }
 
-.nested-detail-head .option-group {
+.nested-detail-head .kit-menu-group {
   margin: 0;
 }
 
@@ -199,11 +179,6 @@
   align-items: center;
   color: var(--fg);
 }
-
-.terminal-menu {
-  min-width: 320px;
-}
-
 header .hover-only {
   opacity: 0;
 }

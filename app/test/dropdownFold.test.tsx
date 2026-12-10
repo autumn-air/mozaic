@@ -73,6 +73,6 @@ describe("a dropdown's group that folds", () => {
   it("leaves a plain group a plain heading", () => {
     opened([choice("a", "Calm"), choice("b", "Calm")])
     expect(document.querySelector(".option-fold")).toBeNull()
-    expect(document.querySelector(".option-group")?.textContent).toBe("Calm")
+    expect(document.querySelector(".kit-menu-group")?.textContent).toBe("Calm")
   })
 })

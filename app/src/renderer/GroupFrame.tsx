@@ -2,6 +2,7 @@ import { type CSSProperties, type PointerEvent, useEffect, useEffectEvent, useRe
 import type { Group } from "../generated/mozaic_workspace.ts"
 import { RightClickBox } from "./ChoiceMenu.tsx"
 import type { Rect } from "./canvas.ts"
+import { MenuItem } from "./kit/Menu.tsx"
 import { NameField } from "./NameField.tsx"
 
 type Props = {
@@ -115,18 +116,9 @@ export function GroupMenu({
   onClose,
 }: MenuProps) {
   return (
-    <RightClickBox
-      label="Group actions"
-      className="option-menu canvas-menu floating-menu"
-      placed={{ at }}
-      onClose={onClose}
-    >
-      <button type="button" role="menuitem" className="option-choice" onClick={onRename}>
-        <span className="option-name">Rename</span>
-      </button>
-      <button type="button" role="menuitem" className="option-choice" onClick={onToggle}>
-        <span className="option-name">{collapsed ? "Expand" : "Collapse"}</span>
-      </button>
+    <RightClickBox label="Group actions" placed={{ at }} onClose={onClose}>
+      <MenuItem label="Rename" onClick={onRename} />
+      <MenuItem label={collapsed ? "Expand" : "Collapse"} onClick={onToggle} />
       <fieldset className="group-colors" aria-label="Color">
         {swatches
           .filter((color) => color !== avoiding)
@@ -144,9 +136,7 @@ export function GroupMenu({
             />
           ))}
       </fieldset>
-      <button type="button" role="menuitem" className="option-choice" onClick={onUnlink}>
-        <span className="option-name">Unlink panels</span>
-      </button>
+      <MenuItem label="Unlink panels" onClick={onUnlink} />
     </RightClickBox>
   )
 }
@@ -155,15 +145,8 @@ type UnlinkProps = { at: { x: number; y: number }; group: Group; onUnlink: () =>
 
 export function UnlinkMenu({ at, group, onUnlink, onClose }: UnlinkProps) {
   return (
-    <RightClickBox
-      label="Panel actions"
-      className="option-menu canvas-menu floating-menu"
-      placed={{ at }}
-      onClose={onClose}
-    >
-      <button type="button" role="menuitem" className="option-choice" onClick={onUnlink}>
-        <span className="option-name">Unlink from {group.name}</span>
-      </button>
+    <RightClickBox label="Panel actions" placed={{ at }} onClose={onClose}>
+      <MenuItem label={`Unlink from ${group.name}`} onClick={onUnlink} />
     </RightClickBox>
   )
 }

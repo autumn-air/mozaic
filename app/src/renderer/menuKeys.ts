@@ -13,8 +13,12 @@ const STEPS: Readonly<Record<string, (at: number, count: number) => number>> = {
 export const steppedItem = (key: string, at: number, count: number) => {
   const step = STEPS[key]
   if (!step || count === 0) return null
+  if (at < 0 && key === "ArrowUp") return count - 1
   return (step(at, count) + count) % count
 }
+
+const typing = (event: KeyboardEvent) =>
+  event.target instanceof HTMLInputElement && (event.key === "Home" || event.key === "End")
 
 type Options = { readonly focused?: boolean; readonly onBack?: () => void }
 
@@ -38,6 +42,7 @@ export const useMenuKeys = (menu: RefObject<HTMLElement | null>, onClose: () => 
         else back()
         return
       }
+      if (typing(event)) return
       const all = items()
       const at = document.activeElement instanceof HTMLElement ? all.indexOf(document.activeElement) : -1
       const next = steppedItem(event.key, at, all.length)

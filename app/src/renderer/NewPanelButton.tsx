@@ -3,7 +3,7 @@ import { MenuChoices } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
 import type { Anchor } from "./fitted.ts"
 import { NamedIcon } from "./icons.tsx"
-import { MenuBox } from "./MenuBox.tsx"
+import { Menu } from "./kit/Menu.tsx"
 import type { MenuAction, MenuRule } from "./textMenu.ts"
 
 const BUTTON = "new-panel-button"
@@ -46,16 +46,9 @@ export function NewPanelButton({ open, entries, onOpen, onClose }: Props) {
         New panel
       </button>
       {open && opened && (
-        <MenuBox
-          label="New panel"
-          className="option-menu floating-menu"
-          placed={{ below: opened.anchor }}
-          keeps={`.${BUTTON}`}
-          focused
-          onClose={onClose}
-        >
+        <Menu label="New panel" placed={{ below: opened.anchor }} keeps={`.${BUTTON}`} focused onClose={onClose}>
           <MenuChoices choices={entries(opened.at)} onChosen={onClose} />
-        </MenuBox>
+        </Menu>
       )}
     </>
   )

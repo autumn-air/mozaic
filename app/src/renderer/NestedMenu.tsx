@@ -1,7 +1,7 @@
 import { Fragment, useId, useRef, useState } from "react"
 import type { Entry, Item, Meter } from "../generated/mozaic_ui.ts"
 import { Submenu } from "./ChoiceMenu.tsx"
-import { MenuBox } from "./MenuBox.tsx"
+import { Menu, MenuGroup, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { detailed } from "./meter.ts"
 import { opensSection } from "./nested.ts"
 import type { MenuAction } from "./textMenu.ts"
@@ -13,7 +13,7 @@ function Detail({ meter }: { meter: Meter }) {
   return (
     <div className="nested-detail">
       <div className="nested-detail-head">
-        <span className="option-group">Context</span>
+        <span className="kit-menu-group">Context</span>
         <span className="nested-detail-value">{left}% left</span>
       </div>
       <div className="nested-context">
@@ -23,7 +23,7 @@ function Detail({ meter }: { meter: Meter }) {
       {cost !== null && (
         <>
           <div className="nested-detail-head">
-            <span className="option-group">Cost</span>
+            <span className="kit-menu-group">Cost</span>
             <span className="nested-detail-value">{cost}</span>
           </div>
           {lines.map((line) => (
@@ -42,12 +42,7 @@ type EntryProps = { entry: Entry; run: (entry: Entry) => void; onChosen: () => v
 
 export function NestedEntry({ entry, run, onChosen }: EntryProps) {
   const { does } = entry
-  if (does._tag === "heading")
-    return (
-      <div className="option-group" role="presentation">
-        {entry.label}
-      </div>
-    )
+  if (does._tag === "heading") return <MenuGroup label={entry.label} />
   if (does._tag === "detail") return <Detail meter={does} />
   if (does._tag === "submenu")
     return (
@@ -67,19 +62,15 @@ export function NestedEntry({ entry, run, onChosen }: EntryProps) {
       />
     )
   return (
-    <button
-      type="button"
-      role="menuitemradio"
-      aria-checked={entry.current}
-      className="option-choice"
+    <MenuItem
+      label={entry.label}
+      detail={entry.description}
+      checked={entry.current}
       onClick={() => {
         onChosen()
         run(entry)
       }}
-    >
-      <span className="option-name">{entry.label}</span>
-      {entry.description && <span className="option-description">{entry.description}</span>}
-    </button>
+    />
   )
 }
 
@@ -109,20 +100,20 @@ export function NestedMenu({ item, run }: Props) {
         <span aria-hidden="true">▾</span>
       </button>
       {anchor && (
-        <MenuBox
+        <Menu
           label={item.text}
-          className="option-menu floating-menu nested-menu"
+          wide
           placed={{ below: anchor }}
           keeps={`[data-menu-trigger="${CSS.escape(id)}"]`}
           onClose={shut}
         >
           {item.menu.map((entry, at) => (
             <Fragment key={`${entry.does._tag}:${entry.label}`}>
-              {opensSection(entry, item.menu[at - 1]) && <hr className="text-menu-line" />}
+              {opensSection(entry, item.menu[at - 1]) && <MenuSeparator />}
               <NestedEntry entry={entry} run={run} onChosen={shut} />
             </Fragment>
           ))}
-        </MenuBox>
+        </Menu>
       )}
     </>
   )

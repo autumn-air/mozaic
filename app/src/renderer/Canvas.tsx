@@ -78,6 +78,7 @@ import { SUGGESTIONS } from "./hosts.ts"
 import { FitIcon, MinusIcon, PlusIcon } from "./icons.tsx"
 import { PlacedBlocks } from "./KitBlocks.tsx"
 import { Button } from "./kit/Button.tsx"
+import { MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { panelArranged, panelSnapped, useCloses, useMenuCommands } from "./menu.ts"
 import { NameField } from "./NameField.tsx"
 import type { NewPanelFlow } from "./newPanel.tsx"
@@ -703,33 +704,22 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
         />
       )}
       {menu?.kind === "canvas" && (
-        <RightClickBox
-          label="Canvas"
-          className="option-menu canvas-menu floating-menu"
-          placed={{ at: onScreen(menu.at) }}
-          onClose={() => setMenu(undefined)}
-        >
+        <RightClickBox label="Canvas" placed={{ at: onScreen(menu.at) }} onClose={() => setMenu(undefined)}>
           <Submenu
             label="New panel"
             choices={newPanel.entries(menu.at, placeAt(menu.world))}
             heading={null}
             onChosen={() => setMenu(undefined)}
           />
-          <button
-            type="button"
-            role="menuitem"
-            className="option-choice"
+          <MenuItem
+            label="Include panel…"
             onClick={() => {
               setMenu(undefined)
               newPanel.include(menu.at, placeAt(menu.world))
             }}
-          >
-            <span className="option-name">Include panel…</span>
-          </button>
-          <hr className="text-menu-line" />
-          <button type="button" role="menuitem" className="option-choice" onClick={fit}>
-            <span className="option-name">Fit all</span>
-          </button>
+          />
+          <MenuSeparator />
+          <MenuItem label="Fit all" onClick={fit} />
         </RightClickBox>
       )}
       {problem && <Problem text={problem} className="canvas-problem" />}

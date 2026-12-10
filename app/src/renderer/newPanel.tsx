@@ -39,7 +39,7 @@ function AskBox({ at, bounds, children }: { at: Point; bounds: Bounds; children:
     })
   }, [at, bounds])
   return (
-    <div ref={box} className="option-menu canvas-menu" style={{ left: place.x, top: place.y }}>
+    <div ref={box} className="kit-menu canvas-ask" style={{ left: place.x, top: place.y }}>
       {children}
     </div>
   )

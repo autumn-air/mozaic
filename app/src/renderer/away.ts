@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useEffectEvent } from "react"
 
-export const useAway = (held: RefObject<HTMLElement | null>, onAway: () => void, alsoInside = ".floating-menu") => {
+export const useAway = (held: RefObject<HTMLElement | null>, onAway: () => void, alsoInside = ".kit-menu") => {
   const away = useEffectEvent((event: Event) => {
     const { target } = event
     const inside = target instanceof Element && (held.current?.contains(target) || target.closest(alsoInside) !== null)

@@ -2,12 +2,12 @@ import { RegistryContext } from "@effect/atom-react"
 import { type ComponentProps, useContext, useEffect, useId, useRef, useState } from "react"
 import { rightClickedAtom } from "./atoms.ts"
 import type { Point } from "./canvas.ts"
-import { MenuBox } from "./MenuBox.tsx"
-import { headedLabel, MenuChevron, MenuHeading, MenuIcon, useDescription } from "./MenuParts.tsx"
+import { Menu, MenuHeading, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
+import { MENU_ITEMS } from "./kit/menuFilter.ts"
+import { headedLabel, useDescription } from "./MenuParts.tsx"
 import { useSubmenuAim } from "./submenus.ts"
 import {
   type Heading,
-  iconed,
   isRule,
   type MenuAction,
   type MenuChoice,
@@ -22,28 +22,21 @@ type Aside = { readonly left: number; readonly right: number; readonly top: numb
 
 type Opened = { readonly aside: Aside; readonly focused: boolean }
 
-const ITEM = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
+type ChoiceRowProps = { choice: MenuAction; onChosen: () => void }
 
-type ChoiceRowProps = { choice: MenuAction; icons: boolean; onChosen: () => void }
-
-function ChoiceRow({ choice, icons, onChosen }: ChoiceRowProps) {
+function ChoiceRow({ choice, onChosen }: ChoiceRowProps) {
   const description = useDescription(choice)
   return (
-    <button
-      type="button"
-      {...(choice.current === undefined
-        ? { role: "menuitem" }
-        : { role: "menuitemradio", "aria-checked": choice.current })}
-      className="option-choice"
+    <MenuItem
+      label={choice.label}
+      detail={description}
+      icon={choice.icon}
+      checked={choice.current}
       onClick={() => {
         onChosen()
         choice.run()
       }}
-    >
-      {icons && <MenuIcon icon={choice.icon} label={choice.label} />}
-      <span className="option-name">{choice.label}</span>
-      {description !== null && <span className="option-description">{description}</span>}
-    </button>
+    />
   )
 }
 
@@ -65,7 +58,7 @@ export function Submenu({ label, value, choices, heading, onChosen }: SubmenuPro
 
   const open = (focused: boolean) => {
     if (opened) {
-      if (focused) shown()?.querySelector<HTMLElement>(ITEM)?.focus()
+      if (focused) shown()?.querySelector<HTMLElement>(MENU_ITEMS)?.focus()
       return
     }
     const box = trigger.current?.getBoundingClientRect()
@@ -79,7 +72,7 @@ export function Submenu({ label, value, choices, heading, onChosen }: SubmenuPro
     const sub = document.getElementById(id)
     if (!isOpen || !parent || !sub) return
     const elsewhere = (event: Event) => {
-      const item = event.target instanceof Element ? event.target.closest(ITEM) : null
+      const item = event.target instanceof Element ? event.target.closest(MENU_ITEMS) : null
       return item !== null && item !== trigger.current
     }
     const over = (event: Event) => {
@@ -100,13 +93,12 @@ export function Submenu({ label, value, choices, heading, onChosen }: SubmenuPro
 
   return (
     <>
-      <button
+      <MenuItem
         ref={trigger}
-        type="button"
-        role="menuitem"
-        aria-haspopup="menu"
+        label={label}
+        value={value}
+        submenu
         aria-expanded={isOpen}
-        className="option-choice submenu-choice"
         onPointerEnter={() => {
           stay()
           open(false)
@@ -118,16 +110,11 @@ export function Submenu({ label, value, choices, heading, onChosen }: SubmenuPro
           event.stopPropagation()
           open(true)
         }}
-      >
-        <span className="option-name">{label}</span>
-        {value != null && <span className="submenu-value">{value}</span>}
-        <MenuChevron />
-      </button>
+      />
       {opened && (
-        <MenuBox
+        <Menu
           id={id}
           label={headedLabel(label, heading)}
-          className="option-menu floating-menu"
           placed={{ aside: opened.aside }}
           focused={opened.focused}
           onBack={shut}
@@ -141,17 +128,16 @@ export function Submenu({ label, value, choices, heading, onChosen }: SubmenuPro
               onChosen()
             }}
           />
-        </MenuBox>
+        </Menu>
       )}
     </>
   )
 }
 
 export function MenuChoices({ choices, onChosen }: { choices: readonly MenuEntry[]; onChosen: () => void }) {
-  const icons = iconed(choices.filter((choice): choice is MenuAction => !isRule(choice) && !("choices" in choice)))
   let rules = 0
   return choices.map((choice) => {
-    if (isRule(choice)) return <hr key={`rule:${rules++}`} className="text-menu-line" />
+    if (isRule(choice)) return <MenuSeparator key={`rule:${rules++}`} />
     if ("choices" in choice)
       return (
         <Submenu
@@ -162,22 +148,22 @@ export function MenuChoices({ choices, onChosen }: { choices: readonly MenuEntry
           onChosen={onChosen}
         />
       )
-    return <ChoiceRow key={choice.label} choice={choice} icons={icons} onChosen={onChosen} />
+    return <ChoiceRow key={choice.label} choice={choice} onChosen={onChosen} />
   })
 }
 
-type RightClickProps = ComponentProps<typeof MenuBox> & { offered?: readonly MenuChoice[] }
+type RightClickProps = ComponentProps<typeof Menu> & { offered?: readonly MenuChoice[] }
 
 export function RightClickBox({ offered = [], onClose, children, ...box }: RightClickProps) {
   const registry = useContext(RegistryContext)
   const [clicked] = useState(() => registry.get(rightClickedAtom))
   const added = notOffered(clicked, offered)
   return (
-    <MenuBox {...box} onClose={onClose}>
+    <Menu {...box} onClose={onClose}>
       {children}
-      {added.length > 0 && <hr className="text-menu-line" />}
+      {added.length > 0 && <MenuSeparator />}
       <MenuChoices choices={added} onChosen={onClose} />
-    </MenuBox>
+    </Menu>
   )
 }
 
@@ -191,13 +177,7 @@ type Props = {
 
 export function ChoiceMenu({ at, label, choices, heading, onClose }: Props) {
   return (
-    <RightClickBox
-      label={headedLabel(label, heading)}
-      className="option-menu floating-menu"
-      placed={{ at }}
-      offered={choices}
-      onClose={onClose}
-    >
+    <RightClickBox label={headedLabel(label, heading)} placed={{ at }} offered={choices} onClose={onClose}>
       {heading != null && <MenuHeading heading={heading} />}
       <MenuChoices choices={choices} onChosen={onClose} />
     </RightClickBox>

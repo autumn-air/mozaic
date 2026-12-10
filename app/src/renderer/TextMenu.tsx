@@ -4,7 +4,8 @@ import { rightClickedAtom, textMenuAtom } from "./atoms.ts"
 import { edit } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
 import { edges, useFitted } from "./fitted.ts"
-import { headedLabel, MenuChevron, MenuHeading, MenuIcon, useDescription } from "./MenuParts.tsx"
+import { MenuHeading, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
+import { headedLabel, useDescription } from "./MenuParts.tsx"
 import { Overlay } from "./Overlay.tsx"
 import { useSelectionMenu } from "./Selections.tsx"
 import { useSubmenuAim } from "./submenus.ts"
@@ -12,7 +13,6 @@ import {
   clickedSelection,
   type Heading,
   type Item,
-  iconed,
   itemKey,
   keyedMenuAt,
   opensMenu,
@@ -167,7 +167,7 @@ function Shown({ menu, onClose }: { menu: TextMenu; onClose: () => void }) {
     <Overlay layer="menu" onDismiss={onClose}>
       <div
         ref={box}
-        className={iconed(items) ? "text-menu iconed" : "text-menu"}
+        className="kit-menu"
         role="menu"
         aria-label={menu.label}
         style={{ left: place.x, top: place.y }}
@@ -182,13 +182,7 @@ function Shown({ menu, onClose }: { menu: TextMenu; onClose: () => void }) {
           onRun={run}
           submenu={
             openedItem?.kind !== "submenu" ? null : (
-              <Inner
-                held={sub}
-                label={openedItem.label}
-                heading={openedItem.heading}
-                icons={iconed(inside)}
-                onEnter={stay}
-              >
+              <Inner held={sub} label={openedItem.label} heading={openedItem.heading} onEnter={stay}>
                 <Rows
                   items={inside}
                   active={inner}
@@ -212,12 +206,11 @@ type InnerProps = {
   held: RefObject<HTMLDivElement | null>
   label: string
   heading: Heading | null | undefined
-  icons: boolean
   onEnter: () => void
   children: ReactNode
 }
 
-function Inner({ held, label, heading, icons, onEnter, children }: InnerProps) {
+function Inner({ held, label, heading, onEnter, children }: InnerProps) {
   const [flip, setFlip] = useState(false)
   const [lift, setLift] = useState(0)
 
@@ -229,7 +222,7 @@ function Inner({ held, label, heading, icons, onEnter, children }: InnerProps) {
     setLift(Math.max(0, shown.bottom - bottom))
   }, [held])
 
-  const className = ["text-menu sub", flip ? "flip" : "", icons ? "iconed" : ""].filter(Boolean).join(" ")
+  const className = flip ? "kit-menu submenu flip" : "kit-menu submenu"
   return (
     <div
       ref={held}
@@ -247,26 +240,21 @@ function Inner({ held, label, heading, icons, onEnter, children }: InnerProps) {
 
 type Action = Extract<Item, { kind: "action" }>
 
-type ActionRowProps = { item: Action; className: string; icons: boolean; onHover: () => void; onRun: () => void }
+type ActionRowProps = { item: Action; active: boolean; onHover: () => void; onRun: () => void }
 
-function ActionRow({ item, className, icons, onHover, onRun }: ActionRowProps) {
+function ActionRow({ item, active, onHover, onRun }: ActionRowProps) {
   const description = useDescription(item)
   return (
-    <button
-      type="button"
-      role="menuitem"
+    <MenuItem
+      label={item.label}
+      detail={description}
+      icon={item.icon}
+      active={active}
       tabIndex={-1}
       disabled={item.enabled === false}
-      className={description === null ? className : `${className} described`}
       onMouseEnter={onHover}
       onClick={onRun}
-    >
-      {icons && <MenuIcon icon={item.icon} label={item.label} />}
-      <span className="menu-text">
-        {item.label}
-        {description !== null && <small className="menu-detail">{description}</small>}
-      </span>
-    </button>
+    />
   )
 }
 
@@ -280,58 +268,46 @@ type RowsProps = {
 }
 
 function Rows({ items, active, opened, onHover, onRun, submenu }: RowsProps) {
-  const icons = iconed(items)
   return items.map((item, at) => {
     const key = itemKey(item)
-    const className = at === active ? "text-menu-item active" : "text-menu-item"
-    if (item.kind === "separator") return <hr key={key} className="text-menu-line" />
+    if (item.kind === "separator") return <MenuSeparator key={key} />
     if (item.kind === "action")
       return (
         <ActionRow
           key={key}
           item={item}
-          className={className}
-          icons={icons}
+          active={at === active}
           onHover={() => onHover(at)}
           onRun={() => onRun(item, at)}
         />
       )
     if (item.kind === "submenu") {
       return (
-        <div key={key} className="text-menu-holder">
-          <button
-            type="button"
-            role="menuitem"
+        <div key={key} className="kit-menu-holder">
+          <MenuItem
+            label={item.label}
+            submenu
+            active={at === active}
             tabIndex={-1}
-            aria-haspopup="menu"
             aria-expanded={at === opened}
-            className={className}
             onMouseEnter={() => onHover(at)}
             onClick={() => onRun(item, at)}
-          >
-            {icons && <MenuIcon icon={null} label={item.label} />}
-            <span className="menu-text">{item.label}</span>
-            <MenuChevron />
-          </button>
+          />
           {at === opened && submenu}
         </div>
       )
     }
     return (
-      <button
+      <MenuItem
         key={key}
-        type="button"
-        role="menuitem"
+        label={item.label}
+        shortcut={item.keys}
+        active={at === active}
         tabIndex={-1}
         disabled={!item.enabled}
-        className={className}
         onMouseEnter={() => onHover(at)}
         onClick={() => onRun(item, at)}
-      >
-        {icons && <MenuIcon icon={null} label={item.label} />}
-        <span className="menu-text">{item.label}</span>
-        <kbd>{item.keys}</kbd>
-      </button>
+      />
     )
   })
 }

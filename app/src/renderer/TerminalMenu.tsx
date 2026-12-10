@@ -5,8 +5,7 @@ import { Submenu } from "./ChoiceMenu.tsx"
 import type { Connection } from "./connection.ts"
 import { densities, useDensity, useSetDensity } from "./density.ts"
 import { home } from "./home.ts"
-import { MenuBox } from "./MenuBox.tsx"
-import { MenuHeading } from "./MenuParts.tsx"
+import { Menu, MenuGroup, MenuHeading, MenuItem } from "./kit/Menu.tsx"
 import { NestedEntry } from "./NestedMenu.tsx"
 import { tilde } from "./output.ts"
 import { entriesAnswered, failure } from "./requests.ts"
@@ -24,14 +23,6 @@ type SectionProps = {
   onProblem: (problem: string) => void
 }
 
-function Heading({ text }: { text: string }) {
-  return (
-    <div className="option-group" role="presentation">
-      {text}
-    </div>
-  )
-}
-
 function Section({ connection, stream, row, heading, run, onChosen, onProblem }: SectionProps) {
   const { pkg, item } = row
   const [more, setMore] = useState<readonly Entry[]>([])
@@ -44,7 +35,7 @@ function Section({ connection, stream, row, heading, run, onChosen, onProblem }:
   const entries = [...item.menu, ...more]
   return (
     <>
-      {heading !== null && <Heading text={heading} />}
+      {heading !== null && <MenuGroup label={heading} />}
       {item.placing?.inline === true ? (
         entries.map((entry) => (
           <NestedEntry key={entry.label} entry={entry} run={(chosen) => run(pkg, chosen)} onChosen={onChosen} />
@@ -72,22 +63,18 @@ function Stream({ stream, onChosen }: { stream: string; onChosen: () => void }) 
   const setDensity = useSetDensity(stream)
   return (
     <>
-      <Heading text="Stream" />
+      <MenuGroup label="Stream" />
       {densities.map(({ value, name, description }) => (
-        <button
+        <MenuItem
           key={value}
-          type="button"
-          role="menuitemradio"
-          aria-checked={value === density}
-          className="option-choice"
+          label={name}
+          detail={description}
+          checked={value === density}
           onClick={() => {
             onChosen()
             setDensity(value)
           }}
-        >
-          <span className="option-name">{name}</span>
-          <span className="option-description">{description}</span>
-        </button>
+        />
       ))}
     </>
   )
@@ -130,9 +117,9 @@ export function TerminalMenu({ connection, stream, head, rows, run, onProblem }:
         <span aria-hidden="true">▾</span>
       </button>
       {anchor && (
-        <MenuBox
+        <Menu
           label={`${name} terminal`}
-          className="option-menu floating-menu nested-menu terminal-menu"
+          wide
           placed={{ below: anchor }}
           keeps={`[data-menu-trigger="${CSS.escape(id)}"]`}
           onClose={shut}
@@ -154,7 +141,7 @@ export function TerminalMenu({ connection, stream, head, rows, run, onProblem }:
             />
           ))}
           <Stream stream={stream} onChosen={shut} />
-        </MenuBox>
+        </Menu>
       )}
     </>
   )

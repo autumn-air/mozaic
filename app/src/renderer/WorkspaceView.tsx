@@ -53,9 +53,9 @@ import { useHeld } from "./held.ts"
 import { WEB_SHOW } from "./hosts.ts"
 import { APP, SKETCH, TERMINAL, WORKSPACE } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
+import { Menu, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { ListView } from "./ListView.tsx"
 import type { ReferencesAnswer } from "./languageHelp.ts"
-import { MenuBox } from "./MenuBox.tsx"
 import { useCloses, useMenuCommands } from "./menu.ts"
 import { NewPanelButton } from "./NewPanelButton.tsx"
 import { useNewPanel } from "./newPanel.tsx"
@@ -677,38 +677,25 @@ function TilingMenu({ tabs, onChange }: TilingMenuProps) {
         Tile tabs <span aria-hidden="true">▾</span>
       </Button>
       {open && (
-        <MenuBox
+        <Menu
           label="Tile tabs"
-          className="option-menu below"
+          className="tiling-menu"
           placed={{ inline: {} }}
           keeps='[data-menu-trigger="tiling"]'
           onClose={() => setOpen(false)}
         >
           {TILINGS.map(({ tiling, name }) => (
-            <button
-              key={tiling}
-              type="button"
-              role="menuitemradio"
-              aria-checked={tabs.tiling === tiling}
-              className="option-choice"
-              onClick={() => pick(tiling)}
-            >
-              <span className="option-name">{name}</span>
-            </button>
+            <MenuItem key={tiling} label={name} checked={tabs.tiling === tiling} onClick={() => pick(tiling)} />
           ))}
-          <hr className="text-menu-line" />
-          <button
-            type="button"
-            role="menuitem"
-            className="option-choice"
+          <MenuSeparator />
+          <MenuItem
+            label="Tab layout…"
             onClick={() => {
               setOpen(false)
               setDialog({ tab: WORKSPACE })
             }}
-          >
-            <span className="option-name">Tab layout…</span>
-          </button>
-        </MenuBox>
+          />
+        </Menu>
       )}
     </span>
   )

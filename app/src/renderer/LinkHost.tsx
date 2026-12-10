@@ -2,8 +2,8 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { useEffect, useEffectEvent, useState } from "react"
 import { linkOpeningAtom, linkWantedAtom } from "./atoms.ts"
 import type { Anchor } from "./fitted.ts"
+import { Menu, MenuItem } from "./kit/Menu.tsx"
 import { clickedLink, linkChoice } from "./linkOpening.ts"
-import { MenuBox } from "./MenuBox.tsx"
 
 type Asking = { readonly url: string; readonly beside: string | null; readonly anchor: Anchor }
 
@@ -53,19 +53,9 @@ export function LinkAsk({ anchor, onMozaic, onBrowser, onClose }: AskProps) {
     open()
   }
   return (
-    <MenuBox
-      label="Open link"
-      className="option-menu floating-menu"
-      placed={{ below: anchor }}
-      focused
-      onClose={onClose}
-    >
-      <button type="button" role="menuitem" className="option-choice" onClick={choose(onMozaic)}>
-        <span className="option-name">Open in Mozaic</span>
-      </button>
-      <button type="button" role="menuitem" className="option-choice" onClick={choose(onBrowser)}>
-        <span className="option-name">Open in browser</span>
-      </button>
-    </MenuBox>
+    <Menu label="Open link" placed={{ below: anchor }} focused onClose={onClose}>
+      <MenuItem label="Open in Mozaic" onClick={choose(onMozaic)} />
+      <MenuItem label="Open in browser" onClick={choose(onBrowser)} />
+    </Menu>
   )
 }

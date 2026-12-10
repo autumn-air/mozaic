@@ -5,7 +5,7 @@ import type { OpenedPanels } from "../generated/mozaic_ui.ts"
 import { aboutAtom, excerptedAtom, listed, offeredPanelsAtom, settingValuesAtom, workspacesAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
-import { MenuBox } from "./MenuBox.tsx"
+import { Menu, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { type OpenedPanel, openedWords } from "./opened.ts"
 import { useShowPanel, useShowPanels } from "./PanelChip.tsx"
 import { kindName, panelTitle, TypeTag } from "./panelTypes.tsx"
@@ -98,28 +98,28 @@ export function OpenedView({ connection, stream, pkg, opened }: Props) {
   )
 
   const menu = anchor && (
-    <MenuBox
+    <Menu
       label="Panels Claude opened"
-      className="option-menu floating-menu"
       placed={{ below: anchor }}
       keeps='[data-menu-trigger="opened"]'
       onClose={() => setAnchor(null)}
     >
       {shown.map(({ panel, kind, title: name }) => (
-        <button key={panel} type="button" role="menuitem" className="option-choice" onClick={() => goTo(panel)}>
-          <span className="option-name">
-            <TypeTag kind={kind} /> {name}
-          </span>
-        </button>
+        <MenuItem
+          key={panel}
+          label={name}
+          lead={
+            <>
+              <TypeTag kind={kind} />{" "}
+            </>
+          }
+          onClick={() => goTo(panel)}
+        />
       ))}
-      <hr className="text-menu-line" />
-      <button type="button" role="menuitem" className="option-choice" onClick={() => goToAll(false)}>
-        <span className="option-name">Show all {shown.length}</span>
-      </button>
-      <button type="button" role="menuitem" className="option-choice" onClick={() => goToAll(true)}>
-        <span className="option-name">Show in canvas</span>
-      </button>
-    </MenuBox>
+      <MenuSeparator />
+      <MenuItem label={`Show all ${shown.length}`} onClick={() => goToAll(false)} />
+      <MenuItem label="Show in canvas" onClick={() => goToAll(true)} />
+    </Menu>
   )
 
   if (opened.floating) {

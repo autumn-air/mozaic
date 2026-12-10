@@ -1,6 +1,6 @@
 import { type MouseEvent, type ReactNode, useId, useRef, useState } from "react"
 import { Button, type Emphasis } from "./kit/Button.tsx"
-import { MenuBox } from "./MenuBox.tsx"
+import { Menu, MenuItem, useMenuFilter } from "./kit/Menu.tsx"
 import { type Folds, foldsOf, grouped } from "./options.ts"
 
 export type DropdownChoice = {
@@ -80,15 +80,14 @@ export function Dropdown({
         </Button>
       )}
       {anchor && (
-        <MenuBox
+        <Menu
           label={label}
-          className="option-menu floating-menu"
           placed={{ below: anchor }}
           keeps={`[data-menu-trigger="${CSS.escape(id)}"]`}
           onClose={() => setAnchor(null)}
         >
           <Choices current={current} choices={choices} onChoose={choose} />
-        </MenuBox>
+        </Menu>
       )}
     </>
   )
@@ -105,6 +104,7 @@ function Choices({ current, choices, onChoose }: ChoicesProps) {
   const checked = (value: string) => (Array.isArray(current) ? current.includes(value) : value === current)
   const picking = choices.some(({ value }) => checked(value))
   const runs = grouped(choices)
+  const filtering = useMenuFilter().trim() !== ""
   const [shut, setShut] = useState<ReadonlySet<string>>(
     () => new Set(runs.flatMap(({ group, choices: each }) => (group && foldsOf(each)?.closed ? [group] : []))),
   )
@@ -116,12 +116,12 @@ function Choices({ current, choices, onChoose }: ChoicesProps) {
     })
   return runs.map((run) => {
     const folds = run.group !== null && foldsOf(run.choices) !== undefined
-    const closed = run.group !== null && folds && shut.has(run.group)
+    const closed = run.group !== null && folds && !filtering && shut.has(run.group)
     return (
-      <fieldset key={run.group ?? ""} className="option-run">
+      <fieldset key={run.group ?? ""} className="kit-menu-run">
         {run.group &&
           (folds ? (
-            <legend className="option-group">
+            <legend className="kit-menu-group">
               <button
                 type="button"
                 className="option-fold"
@@ -133,36 +133,20 @@ function Choices({ current, choices, onChoose }: ChoicesProps) {
               </button>
             </legend>
           ) : (
-            <legend className="option-group">{run.group}</legend>
+            <legend className="kit-menu-group">{run.group}</legend>
           ))}
         {!closed &&
-          run.choices.map((choice) => {
-            const shared = {
-              type: "button" as const,
-              className: "option-choice",
-              title: choice.description ?? undefined,
-              onClick: () => onChoose(choice.value),
-            }
-            const named = (
-              <>
-                <span className="option-name">{choice.name}</span>
-                {choice.description && <span className="option-description">{choice.description}</span>}
-              </>
-            )
-            return many ? (
-              <button key={choice.value} {...shared} role="menuitemcheckbox" aria-checked={checked(choice.value)}>
-                {named}
-              </button>
-            ) : picking ? (
-              <button key={choice.value} {...shared} role="menuitemradio" aria-checked={checked(choice.value)}>
-                {named}
-              </button>
-            ) : (
-              <button key={choice.value} {...shared} role="menuitem">
-                {named}
-              </button>
-            )
-          })}
+          run.choices.map((choice) => (
+            <MenuItem
+              key={choice.value}
+              label={choice.name}
+              detail={choice.description}
+              title={choice.description ?? undefined}
+              checked={many || picking ? checked(choice.value) : undefined}
+              checkbox={many}
+              onClick={() => onChoose(choice.value)}
+            />
+          ))}
       </fieldset>
     )
   })
