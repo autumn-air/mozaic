@@ -31,7 +31,8 @@
 }
 
 .kit-table-frame,
-.kit-code {
+.kit-code,
+.kit-board {
   mask-image: linear-gradient(
     to right,
     transparent,

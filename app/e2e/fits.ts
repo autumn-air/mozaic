@@ -153,6 +153,11 @@ export const fitSketch = () => {
   return { folder, file }
 }
 
+export const sketchGone = ({ folder, file }: { folder: string; file: string }) => {
+  fs.rmSync(file, { force: true })
+  fs.rmdirSync(folder)
+}
+
 export const sketchPanel = (page: Page, title: string) =>
   page.locator("section[data-panel]").filter({ hasText: title }).first()
 
@@ -242,6 +247,27 @@ export const narrowTables = async (panel: Locator) => {
   await expect.poll(() => fadeAtEnd(panel)).toBe("0px")
 }
 
+const graphRows = (panel: Locator) =>
+  panel
+    .locator(".graph .graph-node")
+    .evaluateAll((nodes) => new Set(nodes.map((node) => (node as HTMLElement).style.top)).size)
+
+const boardColumnShare = (panel: Locator) =>
+  panel.locator(".kit-board").evaluate((board) => {
+    const column = board.querySelector(".board-column") as HTMLElement
+    return Math.round((column.offsetWidth / board.clientWidth) * 100)
+  })
+
+export const narrowWraps = async (panel: Locator) => {
+  await expect.poll(() => graphRows(panel)).toBe(4)
+  await expect.poll(() => boardColumnShare(panel)).toBeGreaterThan(80)
+}
+
+export const wideKeepsRows = async (panel: Locator) => {
+  await expect.poll(() => graphRows(panel)).toBe(3)
+  await expect.poll(() => boardColumnShare(panel)).toBeLessThan(50)
+}
+
 export const wideTables = async (panel: Locator) => {
   await expect.poll(() => cellDisplay(panel, 0)).toBe("table-cell")
 }
@@ -281,19 +307,23 @@ export default async (page: Page, you: Profile) => {
   const shots = "/tmp/mozaic-shots-ui-phase3"
   const name = process.env.FITS_SHOT ?? "now"
   fs.mkdirSync(shots, { recursive: true })
-  const { file } = fitSketch()
-  await showSketch(page, you, file)
-  const sketch = sketchPanel(page, "Fits")
-  await expect(sketch).toBeVisible()
-  await page.getByRole("button", { name: "Fit all panels" }).click()
-  for (const width of WIDTHS) {
-    await sizedTo(sketch, width, 760)
-    await page.waitForTimeout(300)
-    await shotsOf(page, sketch, shots, `${name}-${width}`)
+  const made = fitSketch()
+  try {
+    await showSketch(page, you, made.file)
+    const sketch = sketchPanel(page, "Fits")
+    await expect(sketch).toBeVisible()
+    await page.getByRole("button", { name: "Fit all panels" }).click()
+    for (const width of WIDTHS) {
+      await sizedTo(sketch, width, 760)
+      await page.waitForTimeout(300)
+      await shotsOf(page, sketch, shots, `${name}-${width}`)
+    }
+    await sizedTo(sketch, 800)
+    const docked = await dockedRight(page, sketch, 280)
+    await expect(docked.locator(".kit-headline")).toBeVisible()
+    await page.screenshot({ path: path.join(shots, `${name}-window.png`) })
+    await shotsOf(page, docked, shots, `${name}-docked`)
+  } finally {
+    sketchGone(made)
   }
-  await sizedTo(sketch, 800)
-  const docked = await dockedRight(page, sketch, 280)
-  await expect(docked.locator(".kit-headline")).toBeVisible()
-  await page.screenshot({ path: path.join(shots, `${name}-window.png`) })
-  await shotsOf(page, docked, shots, `${name}-docked`)
 }

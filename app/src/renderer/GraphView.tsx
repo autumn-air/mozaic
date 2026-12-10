@@ -15,7 +15,17 @@ import type { Action, Change, Graph, GraphEdge, GraphNode, NodeShape } from "../
 import { lookAtom } from "./atoms.ts"
 import { placedDiagram, shiftedBy } from "./diagram.ts"
 import { drag, still } from "./dragging.ts"
-import { arrowKey, type Laid, laidOut, NODE, nodeWidth, type Point, type Rect, shownEdgeLabel } from "./graph.ts"
+import {
+  arrowKey,
+  type Laid,
+  laidOut,
+  NODE,
+  nodeWidth,
+  type Point,
+  type Rect,
+  shownEdgeLabel,
+  wrappedTo,
+} from "./graph.ts"
 import { CHANGES, changesIn, changeWords, chipText, type GraphChanges, MARKS } from "./graphChanges.ts"
 import { outlines } from "./graphShapes.ts"
 
@@ -154,29 +164,31 @@ function GraphWorld({ laid, chipped, hovered, style, children }: WorldProps) {
 
 function PanelGraph({ graph, onAct }: Props) {
   const { graphChanges, widths, chipped } = useDrawn(graph)
+  const frame = useRef<HTMLElement>(null)
+  const [room, setRoom] = useState<number | null>(null)
   const laid = useMemo(
     () =>
       laidOut(
         graph.nodes.map((node) => node.id),
         chipped,
         widths,
+        wrappedTo(room),
       ),
-    [graph, chipped, widths],
+    [graph, chipped, widths, room],
   )
   const used = useMemo(() => changesIn(graph), [graph])
-  const frame = useRef<HTMLElement>(null)
-  const [scale, setScale] = useState(1)
+  const scale = room === null ? 1 : Math.min(1, room / Math.max(laid.width, 1))
   const [hovered, setHovered] = useState<string | null>(null)
 
   useLayoutEffect(() => {
     const held = frame.current
     if (!held) return
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setScale(Math.min(1, entry.contentRect.width / Math.max(laid.width, 1)))
+      if (entry) setRoom(entry.contentRect.width)
     })
     observer.observe(held)
     return () => observer.disconnect()
-  }, [laid.width])
+  }, [])
 
   const node = (shown: GraphNode) => {
     const at = laid.at.get(shown.id)

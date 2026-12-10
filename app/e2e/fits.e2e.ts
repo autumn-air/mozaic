@@ -4,8 +4,11 @@ import {
   fitSketch,
   narrowFolds,
   narrowTables,
+  narrowWraps,
   sizedTo,
+  sketchGone,
   sketchPanel,
+  wideKeepsRows,
   wideShowsAll,
   wideTables,
 } from "./fits.ts"
@@ -14,10 +17,10 @@ import { showSketch } from "./tools.ts"
 
 test("Fits: a panel lays its blocks out for its own width, on the canvas and in a sidebar", async () => {
   const you = profile("fits")
-  const { file } = fitSketch()
+  const made = fitSketch()
   try {
     await inWindow(you, async (page) => {
-      await showSketch(page, you, file)
+      await showSketch(page, you, made.file)
       const sketch = sketchPanel(page, "Fits")
       await expect(sketch).toBeVisible()
       await page.getByRole("button", { name: "Fit all panels" }).click()
@@ -25,9 +28,11 @@ test("Fits: a panel lays its blocks out for its own width, on the canvas and in 
       await focusedPanel(page, sketch)
       await wideShowsAll(sketch)
       await wideTables(sketch)
+      await wideKeepsRows(sketch)
       await sizedTo(sketch, 300)
       await narrowFolds(page, sketch)
       await narrowTables(sketch)
+      await narrowWraps(sketch)
       await sizedTo(sketch, 800)
       const docked = await dockedRight(page, sketch, 280)
       await narrowFolds(page, docked)
@@ -35,5 +40,6 @@ test("Fits: a panel lays its blocks out for its own width, on the canvas and in 
     })
   } finally {
     removed(you)
+    sketchGone(made)
   }
 })

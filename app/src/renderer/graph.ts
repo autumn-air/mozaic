@@ -96,11 +96,20 @@ const mean = (values: readonly number[]) => values.reduce((sum, value) => sum + 
 const known = (arrow: Arrow, layerOf: ReadonlyMap<string, number>) =>
   arrow.from !== arrow.to && layerOf.has(arrow.from) && layerOf.has(arrow.to)
 
-export const layered = (ids: readonly string[], arrows: readonly Arrow[]): readonly (readonly string[])[] => {
+type Split = (layer: readonly string[]) => readonly (readonly string[])[]
+
+const whole: Split = (layer) => [layer]
+
+export const layered = (
+  ids: readonly string[],
+  arrows: readonly Arrow[],
+  split: Split = whole,
+): readonly (readonly string[])[] => {
   const rank = ranks(ids, arrows)
   const top = Math.max(0, ...rank.values())
-  const layers: string[][] = Array.from({ length: top + 1 }, () => [])
-  for (const id of ids) layers[top - (rank.get(id) ?? 0)]?.push(id)
+  const ranked: string[][] = Array.from({ length: top + 1 }, () => [])
+  for (const id of ids) ranked[top - (rank.get(id) ?? 0)]?.push(id)
+  const layers = ranked.flatMap((layer) => split(layer).map((row) => [...row]))
   const layerOf = new Map(layers.flatMap((layer, at) => layer.map((id) => [id, at] as const)))
   const neighbors = new Map<string, string[]>()
   const link = (a: string, b: string) => {
@@ -259,14 +268,37 @@ const gapsHolding = (layers: readonly (readonly string[])[], arrows: readonly Ar
   return holding
 }
 
+const WRAPS_BELOW = 600
+
+export const wrappedTo = (room: number | null) =>
+  room !== null && room > 0 && room < WRAPS_BELOW ? room : Number.POSITIVE_INFINITY
+
+const wrapped = (layer: readonly string[], room: number, widthOf: (id: string) => number) => {
+  const rows: string[][] = []
+  let span = 0
+  for (const id of layer) {
+    const row = rows.at(-1)
+    const wider = span + GAP.x + widthOf(id)
+    if (row !== undefined && wider <= room) {
+      row.push(id)
+      span = wider
+    } else {
+      rows.push([id])
+      span = widthOf(id)
+    }
+  }
+  return rows
+}
+
 export const laidOut = (
   ids: readonly string[],
   arrows: readonly Arrow[],
   widths: ReadonlyMap<string, number> = new Map(),
+  room = Number.POSITIVE_INFINITY,
 ): Laid => {
-  const layers = layered(ids, arrows)
   const real = new Set(ids)
   const widthOf = (id: string) => (real.has(id) ? (widths.get(id) ?? NODE.w) : PASS_W)
+  const layers = layered(ids, arrows, (layer) => wrapped(layer, room, widthOf))
   const spanOf = (layer: readonly string[]) =>
     layer.reduce((sum, id) => sum + widthOf(id), 0) + Math.max(0, layer.length - 1) * GAP.x
   const width = Math.max(NODE.w, ...layers.map(spanOf))

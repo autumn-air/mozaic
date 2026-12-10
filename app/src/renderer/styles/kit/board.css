@@ -15,3 +15,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+@container panel (max-width: 359px) {
+  .kit-board {
+    scroll-snap-type: x mandatory;
+  }
+
+  .kit-board > section.board-column,
+  .kit-board.compact > section.board-column {
+    flex-basis: calc(100% - var(--space-6));
+    scroll-snap-align: start;
+  }
+}

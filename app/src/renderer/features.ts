@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "narrow-graphs",
+    id: "narrow-graphs",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Graphs and boards in a narrow panel",
+    how: "Open Extensions → How they fit together in a sidebar: a graph too wide for the room wraps its rows instead of shrinking, with arrows routed around the boxes they pass. A board in a narrow panel shows one column at a time; scroll sideways for the next.",
+  },
+  {
     key: "narrow-tables",
     id: "narrow-tables",
     date: "2026-12-10",

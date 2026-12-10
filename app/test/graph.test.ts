@@ -8,6 +8,7 @@ import {
   placedLabels,
   ranks,
   shownEdgeLabel,
+  wrappedTo,
 } from "../src/renderer/graph.ts"
 
 const arrow = (from: string, to: string) => ({ from, to })
@@ -73,6 +74,46 @@ describe("a graph's layout", () => {
     const b = laid.at.get("b")?.x ?? 0
     expect(Math.abs(a - b)).toBeGreaterThanOrEqual(80)
     expect(laid.width).toBe(200 + 80 + 24)
+  })
+
+  it("wraps a layer too wide for the room into rows, each centered, the next layer below them all", () => {
+    const ids = ["top", "a", "b", "c", "d"]
+    const arrows = ["a", "b", "c", "d"].map((id) => arrow("top", id))
+    const room = 2 * NODE.w + 24
+    const laid = laidOut(ids, arrows, new Map(), room)
+    const tops = ["a", "b", "c", "d"].map((id) => laid.at.get(id)?.y)
+    expect(new Set(tops).size).toBe(2)
+    expect(laid.at.get("top")?.y).toBe(0)
+    expect(Math.min(...tops.map(Number))).toBe(NODE.h + 64)
+    expect(ids.every((id) => laid.at.has(id))).toBe(true)
+    expect(laid.paths.size).toBe(4)
+  })
+
+  it("routes an arrow to a wrapped row through a slot in the rows it passes, clear of their boxes", () => {
+    const ids = ["top", "a", "b", "c", "d"]
+    const laid = laidOut(
+      ids,
+      ["a", "b", "c", "d"].map((id) => arrow("top", id)),
+      new Map(),
+      2 * NODE.w + 24,
+    )
+    const below = ["a", "b", "c", "d"].filter((id) => (laid.at.get(id)?.y ?? 0) > NODE.h + 64)
+    expect(below).toHaveLength(2)
+    for (const id of below) expect(laid.paths.get(`top->${id}`)?.match(/ L /g)).toHaveLength(1)
+  })
+
+  it("wraps only in a frame narrower than 600 points", () => {
+    expect(wrappedTo(320)).toBe(320)
+    expect(wrappedTo(599)).toBe(599)
+    expect(wrappedTo(600)).toBe(Number.POSITIVE_INFINITY)
+    expect(wrappedTo(null)).toBe(Number.POSITIVE_INFINITY)
+    expect(wrappedTo(0)).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it("keeps a node wider than the room in a row of its own", () => {
+    const laid = laidOut(["a", "b"], [], new Map([["a", 2 * NODE.w]]), NODE.w)
+    expect(laid.at.get("a")?.y).not.toBe(laid.at.get("b")?.y)
+    expect(laid.width).toBe(2 * NODE.w)
   })
 
   it("cuts an edge label at 26 letters and keeps a shorter one whole", () => {
