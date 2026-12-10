@@ -55,6 +55,28 @@ several = "menu"
 bar = false
 ask-box = "floating"
 
+[[setting-range]]
+setting = "tile-gap"
+max = 40
+
+[[setting-range]]
+setting = "main-share"
+min = 20
+max = 80
+step = 5
+
+[[setting-range]]
+setting = "panel-width"
+min = 240
+max = 2400
+step = 20
+
+[[setting-range]]
+setting = "panel-height"
+min = 160
+max = 1600
+step = 20
+
 [[setting-editor]]
 request = "rail-editor"
 settings = ["hidden-apps", "left-rail", "top-rail", "right-rail", "dialog-apps", "panel-apps", "sidebar-apps", "popover-apps"]

@@ -355,7 +355,7 @@ interface settings {
     enabled: bool,
     /// The Claude model a review runs on: an alias such as opus or sonnet, or a model's full name.
     model: string,
-    /// How hard the model thinks about a review: low, medium, high, xhigh, or max.
+    /// How hard the model thinks about a review.
     effort: string,
     /// Whether Tune-ups reviews by itself once a day: after you've been away 30 minutes, while your Claude usage is under 75%, and only when something new was noted. It puts one line in the Inbox when a review finds tune-ups.
     daily-review: bool,

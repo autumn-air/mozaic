@@ -190,7 +190,9 @@ interface queries {
 
 interface settings {
   use mozaic:ui/panel@0.1.0.{new-panel};
-  use mozaic:ui/units@0.1.0.{seconds, pixels};
+  use mozaic:ui/units@0.1.0.{seconds, pixels, font};
+
+  type count = u8;
 
   enum spacing {
     compact,
@@ -243,7 +245,7 @@ interface settings {
     /// Where a new terminal starts: the folder of the terminal in front of you, or your home folder.
     new-terminal-folder: new-terminal-folder,
     /// How many of the latest commands and Claude turns stay open in the stream. 0 opens none.
-    keep-open: u8,
+    keep-open: count,
     /// Show servers listening in a terminal on its prompt line.
     show-ports: bool,
     /// The cursor's shape.
@@ -251,7 +253,7 @@ interface settings {
     /// The size of terminal text.
     font-size: pixels,
     /// The font for terminal text, as CSS names it, like "Menlo". Empty uses JetBrains Mono or your system's monospace font.
-    font: string,
+    font: font,
     /// Commands that never announce when they finish, by their first word, like vim or ssh.
     quiet-commands: list<string>,
     /// Let Option act as Meta, so Option-B and Option-F move by word in the shell.

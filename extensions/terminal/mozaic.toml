@@ -79,6 +79,11 @@ show = true
 break-after = 900
 open = "latest"
 
+[[setting-range]]
+setting = "font-size"
+min = 8
+max = 32
+
 [[preset]]
 id = "detailed"
 name = "Detailed"

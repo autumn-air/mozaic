@@ -11,6 +11,10 @@ project-folder = ".mozaic/sketches"
 recent-days = 14
 decisions = "one-at-a-time"
 
+[[setting-range]]
+setting = "recent-days"
+min = 1
+
 [budgets]
 call-fuel = 300_000_000
 

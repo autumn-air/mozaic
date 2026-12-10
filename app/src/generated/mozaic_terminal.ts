@@ -1,11 +1,11 @@
 import { Schema } from "effect"
 import { OptionalField, S32, U16, U32, U64, U8, WitBool, WitString } from "@mozaic/wit-json"
 import { ContentRef } from "./mozaic_common.ts"
-import { Content, Entry, Here, Item, NewPanel, Pixels, Progress, Seconds, StreamItem } from "./mozaic_ui.ts"
+import { Content, Entry, Font, Here, Item, NewPanel, Pixels, Progress, Seconds, StreamItem } from "./mozaic_ui.ts"
 
 export { ContentRef }
 
-export { Content, Entry, Here, Item, NewPanel, Pixels, Progress, Seconds, StreamItem }
+export { Content, Entry, Font, Here, Item, NewPanel, Pixels, Progress, Seconds, StreamItem }
 
 export const StyledRun = Schema.Struct({
   text: WitString,
@@ -113,6 +113,9 @@ export const PortClosed = Schema.Struct({
 })
 export type PortClosed = typeof PortClosed.Type
 
+export const Count = U8.pipe(Schema.brand("Count"))
+export type Count = typeof Count.Type
+
 export const Spacing = Schema.Literals(["compact", "roomy"])
 export type Spacing = typeof Spacing.Type
 
@@ -141,11 +144,11 @@ export const Settings = Schema.Struct({
   announceAfter: Seconds,
   announceInterrupted: WitBool,
   newTerminalFolder: NewTerminalFolder,
-  keepOpen: U8,
+  keepOpen: Count,
   showPorts: WitBool,
   cursor: Cursor,
   fontSize: Pixels,
-  font: WitString,
+  font: Font,
   quietCommands: Schema.Array(WitString),
   optionAsMeta: WitBool,
   density: Density,

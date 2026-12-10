@@ -9,6 +9,25 @@ model = "opus"
 effort = "high"
 daily-review = true
 
+[[setting-choices]]
+setting = "model"
+open = true
+choices = [
+  { value = "opus", detail = "the latest Opus", group = "Aliases" },
+  { value = "sonnet", detail = "the latest Sonnet", group = "Aliases" },
+  { value = "haiku", detail = "the latest Haiku", group = "Aliases" },
+]
+
+[[setting-choices]]
+setting = "effort"
+choices = [
+  { value = "low", label = "Low" },
+  { value = "medium", label = "Medium" },
+  { value = "high", label = "High" },
+  { value = "xhigh", label = "Extra high" },
+  { value = "max", label = "Max" },
+]
+
 [[section]]
 id = "tune-ups"
 title = "Tune-ups"
@@ -44,3 +63,10 @@ date = "2026-12-07"
 title = "Tune-ups proposes automations for what you do by hand"
 how = "Tune-ups counts commands you type, pairs of commands, and panels you open, and its review can propose a skill it writes for you, or a panel, ⌘P command, or extension it hands to the Claude you pick on the card, each with the count, the days, and the commands that led to it."
 app = "tune-ups"
+
+[[feature]]
+id = "tune-ups-effort"
+date = "2026-12-10"
+title = "Tune-ups' Effort is a dropdown"
+how = "Open Settings and search for effort: pick how hard Claude thinks about a review, from Low to Max, instead of typing it."
+settings = "effort"

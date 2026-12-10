@@ -165,6 +165,8 @@ interface queries {
 }
 
 interface settings {
+  use mozaic:ui/units@0.1.0.{minutes};
+
   /// Language servers: editor help for your files.
   record settings {
     /// Whether opening a file starts a language server for it.
@@ -172,7 +174,7 @@ interface settings {
     /// What runs for each kind of file, one line each: the language's name, `=`, then the command and its arguments, as in `rust = rust-analyzer`. The names typescript, javascript, angular, csharp, and rust know their files; for another kind, write its file endings in place of the name, as in `.py, .pyi = pylsp`. A server speaks over its standard input and output. One that several lines name starts once for each folder.
     servers: list<string>,
     /// How many minutes a server may go unused before it stops. It starts again when you use one of its files.
-    idle-minutes: u32,
+    idle-minutes: minutes,
   }
 }
 
