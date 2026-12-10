@@ -50,3 +50,15 @@
   gap: var(--space-1);
   max-width: var(--overlay-sm);
 }
+
+.kit-checklist[data-numbered] > .kit-check {
+  grid-template-columns: auto 14px minmax(0, 1fr) auto;
+}
+
+.kit-check-number {
+  min-width: 2ch;
+  color: var(--muted);
+  font: var(--role-label);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}

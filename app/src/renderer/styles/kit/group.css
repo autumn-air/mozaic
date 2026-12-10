@@ -1,0 +1,22 @@
+.kit-group {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.kit-group[data-arrangement="row"] {
+  flex-flow: row wrap;
+  align-items: flex-start;
+}
+
+.kit-group[data-arrangement="row"] > * {
+  flex: 1 1 var(--overlay-sm);
+  min-width: 0;
+}
+
+.kit-group[data-arrangement="grid"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--overlay-sm), 100%), 1fr));
+}

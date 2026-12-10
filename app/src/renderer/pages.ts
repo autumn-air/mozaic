@@ -1,5 +1,5 @@
 import type { Block, Pages } from "../generated/mozaic_ui.ts"
-import { heldAfter } from "./cards.ts"
+import { heldBy } from "./cards.ts"
 
 const clamped = (at: number, count: number) => Math.min(count - 1, Math.max(0, at))
 
@@ -10,7 +10,7 @@ export const pageSpans = (pages: Pages, blocks: readonly Block[], at: number): r
   let next = at + 1
   while (spans.length < pages.titles.length && next < blocks.length) {
     const block = blocks[next] as Block
-    const to = next + 1 + (block._tag === "card" ? heldAfter(block, blocks, next) : 0)
+    const to = next + 1 + heldBy(block, blocks, next)
     spans.push([next, to])
     next = to
   }

@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "semantic-blocks",
+    id: "semantic-blocks",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Excerpts, stats, and groups",
+    how: "Your agent's sketches and extensions' panels can show a file's lines as an excerpt you click to open at that line, a row of numbers that read at a glance, numbered checklists, and blocks grouped side by side that stack when the panel is narrow.",
+    ask: "draw this branch's changes as a sketch, following the pull request tour recipe",
+  },
+  {
     key: "problem-card",
     id: "problem-card",
     date: "2026-12-10",

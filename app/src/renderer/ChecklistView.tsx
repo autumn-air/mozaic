@@ -4,10 +4,13 @@ import { RunMark } from "./RunMark.tsx"
 import { CHECK_STATES } from "./section.ts"
 
 export function ChecklistView({ checklist }: { checklist: Checklist }) {
+  const numbered = checklist.numbered === true
+  const List = numbered ? "ol" : "ul"
   return (
-    <ul className="kit-checklist">
-      {checklist.checks.map(({ tone, label, detail, chips }) => (
+    <List className="kit-checklist" data-numbered={numbered || undefined}>
+      {checklist.checks.map(({ tone, label, detail, chips }, at) => (
         <li key={label} className={`kit-check ${tone}`}>
+          {numbered && <span className="kit-check-number">{at + 1}</span>}
           <RunMark state={CHECK_STATES[tone]} said />
           <span className="kit-check-text">
             <span>{label}</span>
@@ -22,6 +25,6 @@ export function ChecklistView({ checklist }: { checklist: Checklist }) {
           )}
         </li>
       ))}
-    </ul>
+    </List>
   )
 }

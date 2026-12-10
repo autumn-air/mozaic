@@ -1,4 +1,4 @@
-use mozaic_ui::{Action, Badge, Block, Choice, Tone};
+use mozaic_ui::{Action, Badge, Block, Card, Choice, Facts, Tone};
 
 use crate::words::{bold_heading, file_name, has_heading, has_table, letters, names_a_path, times};
 
@@ -6,6 +6,7 @@ const LONGEST_SECTION_TITLE: usize = 56;
 const LONGEST_CELL: usize = 90;
 const LONGEST_MARKDOWN: usize = 600;
 const LONGEST_BADGE: usize = 24;
+const LONGEST_STAT: usize = 14;
 const MOST_BUTTONS_IN_A_ROW: usize = 7;
 const DEEPEST_FOLD: usize = 2;
 const FEWEST_OPTIONS: usize = 2;
@@ -14,8 +15,10 @@ const RECOMMENDED: &str = "recommended";
 
 type Rule = fn(&[Block]) -> Vec<Note>;
 
-const RULES: [Rule; 13] = [
+const RULES: [Rule; 15] = [
     faked_excerpts,
+    carded_excerpts,
+    facts_as_stats,
     path_labels,
     code_languages,
     main_buttons,
@@ -134,10 +137,69 @@ fn faked_excerpts(blocks: &[Block]) -> Vec<Note> {
     vec![Note::warn(
         Place::Run(first, first + 2),
         format!(
-            "a sentence, a button named after a file, then code, {}; hold each in a `card` with the file's `path` and `holds: 2`, with its Open button in the card's `actions`, so the file, what it does, and its code read as one",
-            times(starts.len())
+            "a sentence, a button named after a file, then code{}; make each one `excerpt` with the file's `path`, its `first-line`, the `code`, and the sentence as `says`, so the file, what it does, and its numbered lines read as one",
+            repeated(starts.len())
         ),
     )]
+}
+
+fn repeated(count: usize) -> String {
+    if count == 1 {
+        String::new()
+    } else {
+        format!(", {}", times(count))
+    }
+}
+
+fn holds_an_excerpt(card: &Card, held: &[Block]) -> bool {
+    card.path.is_some()
+        && matches!(
+            held,
+            [Block::Code(_)] | [Block::Markdown { .. } | Block::Text { .. }, Block::Code(_)]
+        )
+}
+
+fn carded_excerpts(blocks: &[Block]) -> Vec<Note> {
+    blocks
+        .iter()
+        .enumerate()
+        .filter_map(|(index, block)| {
+            let Block::Card(card) = block else {
+                return None;
+            };
+            let end = index + 1 + usize::try_from(card.holds).ok()?;
+            let held = blocks.get(index + 1..end)?;
+            holds_an_excerpt(card, held).then(|| {
+                Note::info(
+                    Place::Block(index),
+                    "a card with a file's `path` holding its code; an `excerpt` numbers the lines and opens the file at them".to_owned(),
+                )
+            })
+        })
+        .collect()
+}
+
+fn counts_only(facts: &Facts) -> bool {
+    facts.rows != Some(true)
+        && !facts.facts.is_empty()
+        && facts.facts.iter().all(|fact| {
+            letters(&fact.value) <= LONGEST_STAT
+                && fact.value.chars().any(|letter| letter.is_ascii_digit())
+        })
+}
+
+fn facts_as_stats(blocks: &[Block]) -> Vec<Note> {
+    blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, block)| matches!(block, Block::Facts(facts) if counts_only(facts)))
+        .map(|(index, _)| {
+            Note::info(
+                Place::Block(index),
+                "a facts card of short numbers; one `stats` row reads at a glance".to_owned(),
+            )
+        })
+        .collect()
 }
 
 fn button_of(block: &Block) -> Option<(&Action, &'static str)> {
@@ -551,7 +613,9 @@ mod tests {
             section("What changed", Some(2)),
             markdown("A sentence saying what the change does."),
             code(Some("rust")),
-            { "_tag": "facts", "title": "Size", "facts": [{ "label": "Files", "value": "15" }] },
+            { "_tag": "stats", "value": [{ "label": "Files", "value": "15" }] },
+            { "_tag": "facts", "title": "Written at", "facts": [{ "label": "Code", "value": "Key logic" }] },
+            { "_tag": "excerpt", "path": "/w/src/upload.ts", "firstLine": 41, "code": "retry()" },
         ]));
         assert_eq!(notes, Vec::new());
     }
@@ -571,7 +635,37 @@ mod tests {
         assert_eq!(*tone, Tone::Warn);
         assert_eq!(at, "blocks[0] to blocks[2]");
         assert!(message.starts_with("a sentence, a button named after a file, then code, twice"));
-        assert!(message.contains("`card` with the file's `path`"));
+        assert!(message.contains("one `excerpt` with the file's `path`, its `first-line`"));
+    }
+
+    #[test]
+    fn a_facts_card_of_short_numbers_reads_better_as_stats() {
+        let notes = written(json!([
+            { "_tag": "facts", "title": "Size", "facts": [
+                { "label": "Files", "value": "15" },
+                { "label": "Lines", "value": "+1,088 / −7" }
+            ] },
+            { "_tag": "facts", "title": "Ports", "facts": [{ "label": "web", "value": "4201" }], "rows": true },
+            { "_tag": "facts", "title": "When", "facts": [{ "label": "Deployed", "value": "12 minutes ago today" }] },
+        ]));
+        let places: Vec<&str> = notes.iter().map(|(_, at, _)| at.as_str()).collect();
+        assert_eq!(places, ["blocks[0]"]);
+        assert!(notes[0].2.ends_with("one `stats` row reads at a glance"));
+    }
+
+    #[test]
+    fn a_card_with_a_path_holding_code_reads_better_as_an_excerpt() {
+        let card = |path: Option<&str>, holds: u32| json!({ "_tag": "card", "holds": holds, "path": path, "badges": [], "actions": [], "rail": false });
+        let places: Vec<String> = places(json!([
+            card(Some("src/upload.ts"), 2),
+            markdown("It retries once:"),
+            code(Some("typescript")),
+            card(Some("src/upload.ts"), 1),
+            { "_tag": "diff", "path": "src/upload.ts", "patch": "abc", "added": 1, "removed": 0, "exact": false },
+            card(None, 1),
+            code(Some("rust")),
+        ]));
+        assert_eq!(places, ["blocks[0]"]);
     }
 
     #[test]

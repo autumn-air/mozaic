@@ -1217,6 +1217,8 @@ interface section {
   /// Lines each marked met, failed, waiting, under way, or open, such as a story's acceptance criteria or a pull request's checks.
   record checklist {
     checks: list<check>,
+    /// Numbers the checks 1, 2, 3 before their marks, for steps taken in order.
+    numbered: option<bool>,
   }
 
   /// What the window may leave out of a panel narrower than 360 points, so what matters most stays in view.
@@ -1253,6 +1255,45 @@ interface section {
     title: string,
     detail: option<string>,
     action: option<action>,
+  }
+
+  /// One number in a `stats` row: what it counts, its value drawn large over it, and how it changed.
+  record stat {
+    label: string,
+    value: string,
+    /// A short change said after the value, such as +1,088 / −7.
+    change: option<string>,
+    /// Colors the value, such as bad for failing tests.
+    tone: option<tone>,
+  }
+
+  /// Lines of a file under its name, numbered from `first-line` and colored for its language, with a sentence over them saying what they do, such as the lines a change is about in a pull request tour. Clicking the name opens the file at that line.
+  record excerpt {
+    /// The file, as an absolute path.
+    path: string,
+    /// The number of the first line of `code`, from 1.
+    first-line: u32,
+    code: string,
+    /// Its language, such as `rust`. Left out, it's taken from the file's name.
+    language: option<string>,
+    /// What these lines do, in a sentence.
+    says: option<string>,
+  }
+
+  /// How a `group` lays out the blocks it holds.
+  enum group-arrangement {
+    /// One under another.
+    stack,
+    /// Side by side, wrapping onto another line when they don't fit.
+    row,
+    /// In as many columns of one width as fit.
+    grid,
+  }
+
+  /// Lays out the blocks after it together, such as cards side by side: `holds` of them, counting those inside any card, section, or group it holds. The window sets the gaps and the widths, so nothing in it names a size, and a row or grid stacks when the panel is narrow.
+  record group {
+    holds: u32,
+    arrangement: group-arrangement,
   }
 
   variant block {
@@ -1312,6 +1353,10 @@ interface section {
     section(section-heading),
     empty(empty-state),
     code-places(code-places),
+    /// A row of numbers that read at a glance, such as a change's files, lines, and commits, wrapping onto more lines when the panel is narrow.
+    stats(list<stat>),
+    excerpt(excerpt),
+    group(group),
   }
 
   /// A panel in the workspace you're in, as the window tells an app that asks where you are.

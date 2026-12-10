@@ -122,6 +122,20 @@ export const longBlocks = () => [
       ],
     },
   },
+  {
+    stats: [
+      { label: `Stat ${WORD}`, value: WORD, change: SENTENCE, tone: "ok" },
+      { label: "Files", value: "15" },
+    ],
+  },
+  { excerpt: { path: PATH, "first-line": 12345, code: `${CODE}\n${CODE}`, says: SENTENCE } },
+  { group: { holds: 3, arrangement: "row" } },
+  ...card({ title: `Grouped ${WORD}` }, { text: SENTENCE }),
+  { code: { text: CODE, language: "typescript" } },
+  { group: { holds: 2, arrangement: "grid" } },
+  { facts: { title: `In a grid ${WORD}`, facts: [{ label: WORD, value: SENTENCE }] } },
+  { markdown: SENTENCE },
+  { checklist: { numbered: true, checks: [{ tone: "idle", label: SENTENCE, detail: PATH }] } },
   { section: { title: `Section ${SENTENCE}`, count: "12345", actions: [action(`Section action ${WORD}`)] } },
   { empty: { title: `Empty ${SENTENCE}`, detail: SENTENCE, action: action(`Empty action ${WORD}`) } },
   {

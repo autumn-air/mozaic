@@ -7,7 +7,6 @@ pub fn letters(text: &str) -> usize {
 
 pub fn times(count: usize) -> String {
     match count {
-        1 => "once".to_owned(),
         2 => "twice".to_owned(),
         _ => format!("{count} times"),
     }
@@ -150,7 +149,6 @@ mod tests {
 
     #[test]
     fn counts_are_said_in_words() {
-        assert_eq!(times(1), "once");
         assert_eq!(times(2), "twice");
         assert_eq!(times(7), "7 times");
     }

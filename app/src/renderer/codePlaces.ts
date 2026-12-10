@@ -14,15 +14,14 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1)
 
 const folderOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0)) || "/"
 
+export const placeOf = (path: string, home: string) => ({ name: nameOf(path), folder: tilde(folderOf(path), home) })
+
+export const excerptLines = (code: string, first: number) => code.split("\n").map((_, at) => String(first + at))
+
 export const placeGroups = (places: readonly CodePlace[], home: string): readonly PlaceGroup[] => {
   const byPath = new Map<string, CodePlace[]>()
   for (const place of places) byPath.set(place.path, [...(byPath.get(place.path) ?? []), place])
-  return [...byPath].map(([path, held]) => ({
-    path,
-    name: nameOf(path),
-    folder: tilde(folderOf(path), home),
-    places: held,
-  }))
+  return [...byPath].map(([path, held]) => ({ path, ...placeOf(path, home), places: held }))
 }
 
 export const shownLine = ({ text, column, end }: CodePlace): ShownLine => {

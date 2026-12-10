@@ -1,0 +1,73 @@
+.kit-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: stretch;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-group);
+  background: var(--group);
+}
+
+.kit-stat {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column-reverse;
+  gap: var(--space-half);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kit-stat-label {
+  color: var(--muted);
+  font: var(--role-label);
+  overflow-wrap: anywhere;
+}
+
+.kit-stat-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  margin: 0;
+  font: var(--role-title);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.kit-stat-value[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.kit-stat-value[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.kit-stat-value[data-tone="bad"] {
+  color: var(--bad);
+}
+
+.kit-stat-value[data-tone="info"] {
+  color: var(--accent);
+}
+
+.kit-stat-value[data-tone="idle"] {
+  color: var(--muted);
+}
+
+.kit-stat-change {
+  min-width: 0;
+  color: var(--muted);
+  font: var(--role-detail);
+}
+
+@container panel (max-width: 359px) {
+  .kit-stats {
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .kit-stat-value {
+    font: var(--role-section);
+  }
+}

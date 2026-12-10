@@ -49,7 +49,7 @@ const DESIGN: &str = r#"
 Mozaic also checks how a sketch reads. `sketch_show` and `sketch_check` answer a design note, whose message starts `design:`, for each thing that draws but reads badly, at its place in the file and saying what reads better, and the panel lists them in a quieter banner. The sketch draws anyway, and the check reads its first 150 blocks. They name:
 
 - a heading or a bold first line written in Markdown, where a `section` folds what's under it and takes its level from where it sits, and a table written in Markdown, where a `table` lines up;
-- a sentence, a button named after a file, then code, where a `card` with the file's `path` holds the sentence and the code;
+- a sentence, a button named after a file, then code, or a `card` with a file's `path` holding its code, where an `excerpt` numbers the lines and opens the file at them, and a facts card of short numbers, where a `stats` row reads at a glance;
 - a code block with no `language`, a button named after a path, a second `headline` or main button, more than 7 buttons in a row, and a fold inside a fold inside a fold;
 - a section title over 56 letters, a table cell over 90, a badge over 24, Markdown over 600 letters in one block, and a picture whose `alt` repeats its `caption`;
 - a question, a `tabs` or `choice` with a `state`, with fewer than 2 options, and tabs with more than 4 or with no option whose label says (recommended).

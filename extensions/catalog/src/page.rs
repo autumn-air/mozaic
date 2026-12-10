@@ -1336,6 +1336,9 @@ mod tests {
                         .join(" ")
                 ),
                 Block::CodePlaces(code) => format!("[code places {}]", code.places.len()),
+                Block::Stats { value } => format!("[stats {}]", value.len()),
+                Block::Excerpt(excerpt) => format!("[excerpt {}]", excerpt.path),
+                Block::Group(group) => format!("[group holding {}]", group.holds),
             })
             .collect()
     }

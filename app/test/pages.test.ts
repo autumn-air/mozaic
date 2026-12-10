@@ -38,6 +38,15 @@ describe("pages", () => {
     ])
   })
 
+  it("take a group with the blocks it lays out as one page", () => {
+    const group = { _tag: "group", holds: 2, arrangement: "row" } as Block
+    const blocks = [{ _tag: "pages", ...pages(["1", "2"]) } as Block, group, text("a"), text("b"), text("2")]
+    expect(pageSpans(pages(["1", "2"]), blocks, 0)).toEqual([
+      [1, 4],
+      [4, 5],
+    ])
+  })
+
   it("open at their start, kept to the pages there are", () => {
     expect(opened(pages(["a", "b", "c"], 1), 3)).toBe(1)
     expect(opened(pages(["a", "b", "c"], 7), 3)).toBe(2)

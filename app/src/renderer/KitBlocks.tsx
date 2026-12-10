@@ -17,6 +17,7 @@ import type { Connection } from "./connection.ts"
 import { DiffView } from "./Diff.tsx"
 import { EditorBlock } from "./EditorBlock.tsx"
 import { EmptyView } from "./EmptyView.tsx"
+import { ExcerptView } from "./ExcerptView.tsx"
 import { FileTreeView } from "./FileTree.tsx"
 import { FilterBar } from "./FilterBar.tsx"
 import { FormView } from "./FormView.tsx"
@@ -48,6 +49,7 @@ import { isProseField } from "./prose.ts"
 import { argued, requested } from "./requests.ts"
 import { labelAt } from "./rowTime.ts"
 import { SectionView } from "./SectionView.tsx"
+import { StatsView } from "./StatsView.tsx"
 import { StepsView } from "./StepsView.tsx"
 import { StoredBlocks } from "./StoredBlocks.tsx"
 import { foldedAfter, sectionRole } from "./section.ts"
@@ -257,7 +259,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       return <OpenedView key={key} connection={connection} stream={stream} pkg={pkg} opened={block} />
     if (block._tag === "progress")
       return <ProgressView key={key} connection={connection} stream={stream} pkg={pkg} progress={block} />
-    if (block._tag === "split" || block._tag === "pages") return null
+    if (block._tag === "split" || block._tag === "pages" || block._tag === "group") return null
     if (block._tag === "headline")
       return (
         <HeadlineView
@@ -277,6 +279,8 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "checklist") return <ChecklistView key={key} checklist={block} />
     if (block._tag === "empty") return <EmptyView key={key} empty={block} pending={pending} onAct={act} />
     if (block._tag === "codePlaces") return <CodePlacesView key={key} places={block.places} stream={stream} />
+    if (block._tag === "stats") return <StatsView key={key} stats={block.value} />
+    if (block._tag === "excerpt") return <ExcerptView key={key} excerpt={block} stream={stream} />
     if (block._tag === "event") return <EventView key={key} event={block} />
     if (block._tag === "header")
       return (
@@ -416,6 +420,16 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
         continue
       }
       railLaid(at)
+      if (block._tag === "group") {
+        const grouped = heldAfter(block, part, index)
+        out.push(
+          <div key={`group:${at}`} className="kit-group" data-arrangement={block.arrangement}>
+            {drawn(part.slice(index + 1, index + 1 + grouped), at + 1, depth)}
+          </div>,
+        )
+        index += grouped
+        continue
+      }
       const buttons = buttonRun(part, index)
       if (buttons > 1) {
         out.push(

@@ -835,6 +835,7 @@ export type Check = typeof Check.Type
 
 export const Checklist = Schema.Struct({
   checks: Schema.Array(Check),
+  numbered: OptionalField(WitBool),
 })
 export type Checklist = typeof Checklist.Type
 
@@ -874,6 +875,32 @@ export const EmptyState = Schema.Struct({
   action: OptionalField(Action),
 })
 export type EmptyState = typeof EmptyState.Type
+
+export const Stat = Schema.Struct({
+  label: WitString,
+  value: WitString,
+  change: OptionalField(WitString),
+  tone: OptionalField(Tone),
+})
+export type Stat = typeof Stat.Type
+
+export const Excerpt = Schema.Struct({
+  path: WitString,
+  firstLine: U32,
+  code: WitString,
+  language: OptionalField(WitString),
+  says: OptionalField(WitString),
+})
+export type Excerpt = typeof Excerpt.Type
+
+export const GroupArrangement = Schema.Literals(["stack", "row", "grid"])
+export type GroupArrangement = typeof GroupArrangement.Type
+
+export const Group = Schema.Struct({
+  holds: U32,
+  arrangement: GroupArrangement,
+})
+export type Group = typeof Group.Type
 
 export const Block = Schema.Union([
   Schema.TaggedStruct("heading", { value: WitString }),
@@ -926,6 +953,9 @@ export const Block = Schema.Union([
   Schema.TaggedStruct("section", SectionHeading.fields),
   Schema.TaggedStruct("empty", EmptyState.fields),
   Schema.TaggedStruct("codePlaces", CodePlaces.fields),
+  Schema.TaggedStruct("stats", { value: Schema.Array(Stat) }),
+  Schema.TaggedStruct("excerpt", Excerpt.fields),
+  Schema.TaggedStruct("group", Group.fields),
 ])
 export type Block = typeof Block.Type
 
