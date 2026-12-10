@@ -98,6 +98,10 @@ fn unlink(name: &str) -> Result<ExitCode, String> {
 
 const CUSTOMIZED: &str = include_str!("customized.md");
 
+fn customized_guide(name: &str, more: &str) -> String {
+    CUSTOMIZED.replace("{name}", name) + more
+}
+
 fn customize(name: &str) -> Result<ExitCode, String> {
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let shipped = paths.sdk.join("extensions").join(name);
@@ -114,7 +118,7 @@ fn customize(name: &str) -> Result<ExitCode, String> {
         .unwrap_or_default();
     scaffold::seed(
         &folder,
-        &(CUSTOMIZED.replace("{name}", name) + &scaffold::more(&paths)),
+        &customized_guide(name, &scaffold::more(&paths)),
         &format!("Shipped {name}{revision}"),
     )?;
     crate::shipped::start(&folder)?;
@@ -172,4 +176,23 @@ fn your_extensions() -> Result<PathBuf, String> {
     Paths::from_env()
         .map(|paths| paths.your_extensions())
         .map_err(|error| format!("{error:#}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copys_guide_sends_its_agent_to_mozaic_guide_for_what_it_offers_now() {
+        let guide = customized_guide("git", "\n## More\n");
+        assert!(guide.starts_with("# Your copy of Mozaic's git extension"));
+        assert!(
+            guide.contains(
+                "\n## What git offers now\n\nRun `mozaic guide git` for what git records"
+            )
+        );
+        assert!(guide.contains("and `mozaic guide` for every other extension."));
+        assert!(guide.ends_with("\n## More\n"));
+        assert!(!guide.contains("{name}"));
+    }
 }

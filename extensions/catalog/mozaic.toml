@@ -11,6 +11,7 @@ not-tools = [
   "open-store-entry",
   "pick-view",
   "print-guide",
+  "read-guide",
   "read-wit",
   "refresh-store",
   "show",
@@ -51,6 +52,16 @@ request = "wit-docs"
 
 [[swept-content]]
 kind = "wit"
+
+[[swept-content]]
+kind = "guide"
+
+[[feature]]
+id = "mozaic-guide-agents-tab"
+date = "2026-12-09"
+title = "See what your agent reads about an extension"
+how = "In Extensions, open an extension, then For extension authors ›, and pick For agents: it shows what mozaic guide prints for that extension, which your agent reads before it builds on it. New extensions and your copies now point their agent to mozaic guide too."
+app = "extensions"
 
 [[feature]]
 id = "mozaic-guide-parts"

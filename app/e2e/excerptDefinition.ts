@@ -23,6 +23,8 @@ const longFile = (folder: string) => {
 const longPanels = (page: Page) => page.locator('section[data-panel][aria-label*="long.fake"]')
 
 const pressDefinition = async (page: Page, panel: Locator, row: string, word: string) => {
+  await page.mouse.move(0, 0)
+  await expect(page.locator(".cm-tooltip .hover-card")).toHaveCount(0)
   const line = panel.locator(".cm-line", { hasText: row })
   await line.scrollIntoViewIfNeeded()
   const at = await wordCenter(line, word)

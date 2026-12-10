@@ -185,6 +185,7 @@ fn customizing_a_builtin_copies_its_source_into_a_repo_of_yours_and_builds_it() 
     let guide = std::fs::read_to_string(copy.join("AGENTS.md")).unwrap();
     assert!(guide.contains("add a setting for it with today's behavior as the default"));
     assert!(guide.contains("`wit/git.wit`"));
+    assert!(guide.contains("Run `mozaic guide git`"));
     assert!(guide.contains("docs/extensions/walkthrough.md"));
     assert_eq!(
         std::fs::read_to_string(copy.join("CLAUDE.md")).unwrap(),
@@ -1027,7 +1028,7 @@ fn new_extension(config: &Path, args: &[&str]) -> Output {
 
 #[test]
 #[ignore = "builds the sidebar-app template and reads the built extensions, which the real tier does"]
-fn a_new_extension_is_the_template_renamed_with_a_guide_that_lists_whats_installed() {
+fn a_new_extension_is_the_template_renamed_with_a_guide_that_points_to_mozaic_guide() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config");
     let made = new_extension(&config, &["pr-watch"]);
@@ -1045,10 +1046,9 @@ fn a_new_extension_is_the_template_renamed_with_a_guide_that_lists_whats_install
     assert!(text("Cargo.toml").contains("name = \"pr-watch-extension\""));
     let guide = text("AGENTS.md");
     assert!(guide.starts_with("# Your new extension: Pr watch"));
-    assert!(guide.contains("## Already installed"));
-    assert!(guide.contains("- **git**: Follows each terminal's git repo"));
-    assert!(guide.contains("Its facts, requests, and queries: `"));
-    assert!(guide.contains("/git/wit/git.wit`."));
+    assert!(guide.contains("## Before you build"));
+    assert!(guide.contains("Run `mozaic guide` first."));
+    assert!(!guide.contains("## Already installed"));
     assert!(guide.contains("docs/extensions/README.md"));
     assert!(folder.join("folds.wasm").is_file());
     assert!(folder.join("reactor.wasm").is_file());

@@ -1,6 +1,6 @@
 pub const READS: &str = "mozaic";
 pub const ACTS: &str = "mozaic-act";
-const INSTRUCTIONS: &str = "You are running inside Mozaic, a terminal app. These tools see its workspaces, panels, and terminals, and the extensions Mozaic is built from. When the person mentions something they ran, read it with terminal_command_output instead of asking them to paste it. When they ask what Mozaic or one of its extensions does, look it up with these tools rather than answering from memory: a name like git or terminal may mean Mozaic's extension rather than the program.";
+const INSTRUCTIONS: &str = "You are running inside Mozaic, a terminal app. These tools see its workspaces, panels, and terminals, and the extensions Mozaic is built from. When the person mentions something they ran, read it with terminal_command_output instead of asking them to paste it. When they ask what Mozaic or one of its extensions does, look it up with these tools rather than answering from memory: a name like git or terminal may mean Mozaic's extension rather than the program. Before you build or change an extension, read catalog_guide.";
 const NAMING: &str = "When you open a panel with one of these tools, rename it with workspace_rename_panel to a short title that says what it shows for the task at hand. For a file, start with the file's name, as in `auth.ts · Token refresh`.";
 const QUEUEING: &str = "When the person asks you to build, fix, or change something, rather than another agent handing you a task, add it with queue_add, quoting their words in `said` and saying plainly what it is in `summary`, and end your answer with one line, `Added to the queue: <title> · <column>`, naming the column as the board does, such as Idea or Up next.";
 const RENAME: &str = "workspace_rename_panel";
@@ -59,6 +59,16 @@ mod tests {
     fn naming_opened_panels_adds_one_instruction() {
         assert_eq!(instructions(Habits::default()), INSTRUCTIONS);
         assert_eq!(instructions(NAMES), format!("{INSTRUCTIONS} {NAMING}"));
+    }
+
+    #[test]
+    fn building_or_changing_an_extension_starts_with_the_guide() {
+        for habits in [Habits::default(), NAMES, QUEUES, BOTH] {
+            assert!(
+                instructions(habits)
+                    .contains("Before you build or change an extension, read catalog_guide.")
+            );
+        }
     }
 
     #[test]

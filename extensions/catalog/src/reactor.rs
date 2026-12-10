@@ -1,11 +1,12 @@
 use crate::mozaic_catalog::{
     About, CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply, Extension,
-    ExtensionsLoaded, Guide, GuideReply, Image, ImageReply, Installed, NoteCheckout,
+    ExtensionsLoaded, Guide, GuideReply, GuideText, Image, ImageReply, Installed, NoteCheckout,
     NoteCheckoutReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply,
     NoteProgress, NoteProgressReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView,
     PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, ProgressDropped, ProgressNoted,
-    Reactor, ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowReply,
-    Shown, Source, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
+    Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply,
+    Settings, Show, ShowReply, Shown, Source, Template, TemplatesFound, WitDocs, WitDocsReply,
+    WitText,
 };
 use crate::{about, adds, guide, parts};
 use crate::{fetching, store};
@@ -14,6 +15,7 @@ use mozaic_ui::Printed;
 use mozaic_wit_json::{Answer, Event, WitResult};
 
 const WIT: &str = "wit";
+const GUIDE: &str = "guide";
 const MANIFEST: &str = "mozaic.toml";
 const TEMPLATES: &str = "templates";
 const PICTURE: &str = "picture";
@@ -26,6 +28,11 @@ pub struct Pages;
 fn wit_text(folder: &str) -> Result<WitText, String> {
     let content = mozaic_reactor::content::put(WIT, wit_files(folder)?.as_bytes())?;
     Ok(WitText { content })
+}
+
+fn guide_text(name: &str) -> Result<GuideText, String> {
+    let content = mozaic_reactor::content::put(GUIDE, guide_of(Some(name), None)?.as_bytes())?;
+    Ok(GuideText { content })
 }
 
 fn about_of(pkg: &str, folder: &str) -> Option<crate::mozaic_catalog::AboutRead> {
@@ -408,6 +415,12 @@ impl Reactor for Pages {
             Ok(value) => ReadWitReply::Ok { value },
             Err(value) => ReadWitReply::Err { value },
         }))
+    }
+
+    fn read_guide(&mut self, event: Event<ReadGuide>) -> Result<Answer<ReadGuideReply>, String> {
+        Ok(Answer::Now(WitResult::from(guide_text(
+            &event.payload.name,
+        ))))
     }
 
     fn guide(&mut self, event: Event<Guide>) -> Result<Answer<GuideReply>, String> {

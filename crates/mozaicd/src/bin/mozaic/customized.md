@@ -21,3 +21,7 @@ Click Test on {name}'s page in Extensions (or run `mozaic test` here) to build i
 - `wit/{name}.wit`: what happens in its job (facts), what you can ask it (requests), and what you can read (queries), each with a doc comment. Other extensions build on all of it, so change a record's shape only with a version bump and an upcaster: `mozaic ext bump` does both, before or after the change.
 - `src/folds.rs`: state built from its facts, and the answers to its queries.
 - `src/reactor.rs`: what it does when asked, and the processes it runs.
+
+## What {name} offers now
+
+Run `mozaic guide {name}` for what {name} records, does when asked, answers, and adds as it's installed now, and `mozaic guide` for every other extension.

@@ -10,6 +10,7 @@ pub const GUIDE: &str = "AGENTS.md";
 const LEFT_BEHIND: [&str; 5] = ["target", ".git", BUILDING, "folds.wasm", "reactor.wasm"];
 const TEMPLATE: &str = "sidebar-app";
 const EXAMPLE: &str = "me:";
+const BEFORE_YOU_BUILD: &str = "\n## Before you build\n\nRun `mozaic guide` first. It lists every extension installed now, made fresh each time, and `mozaic guide <name>` says what one records, does when asked, answers, and adds. If one already does this job, change that one instead.\n";
 
 pub fn new(args: &[String]) -> Result<ExitCode, String> {
     let (name, template) = match args {
@@ -34,8 +35,10 @@ pub fn new(args: &[String]) -> Result<ExitCode, String> {
     copy_tree(&source, &folder, &|text: &str| {
         renamed(text, &example, name)
     })?;
-    let guide =
-        read(&folder.join(GUIDE)).unwrap_or_default() + &installed(&paths, name) + &more(&paths);
+    let guide = new_guide(
+        &read(&folder.join(GUIDE)).unwrap_or_default(),
+        &more(&paths),
+    );
     seed(
         &folder,
         &guide,
@@ -127,20 +130,8 @@ pub fn list() -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn installed(paths: &Paths, leaving_out: &str) -> String {
-    let listed: String = installed_extensions(paths)
-        .iter()
-        .filter(|(name, _)| *name != leaving_out)
-        .map(|(name, Installed { folder, .. })| {
-            let wit = wit_file(folder).map_or_else(String::new, |wit| {
-                format!(" Its facts, requests, and queries: `{}`.", wit.display())
-            });
-            format!("- **{name}**: {}{wit}\n", package_doc(folder))
-        })
-        .collect();
-    format!(
-        "\n## Already installed\n\nIf one of these already does what you want, change it with Change it with your agent… instead of starting over.\n\n{listed}"
-    )
+fn new_guide(template: &str, more: &str) -> String {
+    format!("{template}{BEFORE_YOU_BUILD}{more}")
 }
 
 pub fn more(paths: &Paths) -> String {
@@ -255,6 +246,16 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_extensions_guide_sends_its_agent_to_mozaic_guide_in_place_of_a_list() {
+        let guide = new_guide("# Your new extension: Pr watch\n", "\n## More\n");
+        assert!(guide.starts_with("# Your new extension: Pr watch\n\n## Before you build\n"));
+        assert!(guide.contains("Run `mozaic guide` first."));
+        assert!(guide.contains("`mozaic guide <name>` says what one records"));
+        assert!(guide.ends_with("\n## More\n"));
+        assert!(!guide.contains("Already installed"));
+    }
 
     #[test]
     fn a_template_is_renamed_in_every_spelling_its_example_uses() {

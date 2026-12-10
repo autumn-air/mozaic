@@ -23,6 +23,7 @@ const SOURCE: &str = "source";
 const IMAGE: &str = "image";
 const ACTIVITY: &str = "activity";
 const LOG: &str = "log";
+const AGENTS: &str = "agents";
 const YOURS: &str = "yours";
 const CUSTOMIZED: &str = "customized";
 const CORE: &str = "core";
@@ -865,6 +866,7 @@ fn tabs(extension: &Extension, chosen: &str) -> Block {
     ]
     .into_iter()
     .chain(extension.reactor.then_some((LOG, "Log")))
+    .chain([(AGENTS, "For agents")])
     .collect();
     choices("For extension authors", &all, chosen)
 }
@@ -881,6 +883,31 @@ fn source(extension: &Extension) -> [Block; 2] {
             save: None,
             args: Some(serde_json::json!({ "folder": extension.folder }).to_string()),
             content_kind: "wit".to_owned(),
+            changed: None,
+            view: TextView::Read,
+            set_view: None,
+            image: None,
+            wrap_lines: None,
+            line_numbers: None,
+            close_brackets: None,
+        }),
+    ]
+}
+
+fn for_agents(extension: &Extension) -> [Block; 2] {
+    let title = name(&extension.pkg);
+    [
+        Block::Markdown {
+            value: format!(
+                "What your agent reads about {title} when it runs `mozaic guide {title}`, made just now from its WIT and `mozaic.toml`."
+            ),
+        },
+        Block::Editor(Editor {
+            path: format!("{}/mozaic guide {title}.md", extension.folder),
+            load: "read-guide".to_owned(),
+            save: None,
+            args: Some(serde_json::json!({ "name": extension.pkg }).to_string()),
+            content_kind: "guide".to_owned(),
             changed: None,
             view: TextView::Read,
             set_view: None,
@@ -1000,6 +1027,10 @@ pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
                 ActivityShows::Log,
                 "What it prints while it runs, as it prints it.",
             ));
+        }
+        Some(AGENTS) => {
+            blocks.push(tabs(extension, AGENTS));
+            blocks.extend(for_agents(extension));
         }
         _ => {
             blocks.push(tabs(extension, OFFERS));
@@ -1466,7 +1497,7 @@ mod tests {
 
     #[test]
     fn the_authors_page_has_plain_headings_and_the_interface_activity_and_log_behind_tabs() {
-        let tabs = "For extension authors: Overview / WIT / Activity / Log";
+        let tabs = "For extension authors: Overview / WIT / Activity / Log / For agents";
         assert_eq!(
             labels(&authors(&git(), None)),
             [
@@ -1527,8 +1558,28 @@ mod tests {
         };
         assert_eq!(
             labels(&authors(&folds_only, Some(LOG)))[2],
-            "For extension authors: Overview / WIT / Activity (offers)"
+            "For extension authors: Overview / WIT / Activity / For agents (offers)"
         );
+    }
+
+    #[test]
+    fn the_for_agents_tab_shows_what_mozaic_guide_prints_for_the_extension() {
+        let shown = authors(&git(), Some(AGENTS));
+        assert_eq!(
+            labels(&shown)[2..],
+            [
+                "For extension authors: Overview / WIT / Activity / Log / For agents (agents)".to_owned(),
+                "What your agent reads about git when it runs `mozaic guide git`, made just now from its WIT and `mozaic.toml`.".to_owned(),
+                "[editor] /me/extensions/git/mozaic guide git.md".to_owned(),
+            ]
+        );
+        let Some(Block::Editor(editor)) = shown.last() else {
+            panic!("the tab ends with the guide");
+        };
+        assert_eq!(editor.load, "read-guide");
+        assert_eq!(editor.args.as_deref(), Some("{\"name\":\"mozaic:git\"}"));
+        assert_eq!(editor.view, TextView::Read);
+        assert_eq!(editor.save, None);
     }
 
     #[test]
