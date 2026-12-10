@@ -1003,6 +1003,10 @@ interface section {
     line-numbers: option<string>,
     /// One that types the closing bracket or quote when you type the opening one. Without one, it does.
     close-brackets: option<string>,
+    /// One that saves the text by itself a moment after you stop typing. Without one, it's saved only when you ask.
+    auto-save: option<string>,
+    /// A place holding `blocks`, as `package/place`, whose blocks are drawn in the panel's header and asked on the panel's stream, such as buttons that stage and commit a file.
+    tools: option<string>,
   }
 
   /// A button with a mark for each item and its text, such as 3 running, that opens a box of the blocks `query` answers over or under it, asked again while it's open.
@@ -2057,12 +2061,14 @@ interface settings-page {
 interface places {
   use names.{query-name, bool-setting};
 
-  /// What an item's query is asked for: each terminal, each workspace, or the window as a whole.
+  /// What an item's query is asked for: each terminal, each workspace, the window as a whole, or each panel drawing the place.
   enum scope {
     terminal,
     window,
     /// Asked on the filling extension's own stream, with `here` for that workspace.
     workspace,
+    /// Asked on the stream of each panel that draws the place.
+    panel,
   }
 
   /// What a place's items answer.

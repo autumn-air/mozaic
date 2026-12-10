@@ -40,6 +40,7 @@ notes = ""
 show-hidden = false
 left-out = [".git", ".DS_Store"]
 preview = true
+auto-save = true
 
 [[panel]]
 title = "File"
@@ -87,6 +88,12 @@ replaces = "files"
 id = "root"
 scope = "terminal"
 description = "After a folder's name at the top of Files, asked on a terminal working in that folder: something about it, such as its branch."
+
+[[place]]
+id = "tools"
+scope = "panel"
+holds = "blocks"
+description = "In a file panel's header, asked on the panel: buttons for the file it shows, such as staging and committing it."
 
 [[feature]]
 id = "files-panel"
@@ -144,7 +151,7 @@ order = 60
 
 [[setting-group]]
 title = "Customize"
-settings = ["wrap-lines", "line-numbers", "close-brackets"]
+settings = ["wrap-lines", "line-numbers", "close-brackets", "auto-save"]
 order = 10
 fold = true
 

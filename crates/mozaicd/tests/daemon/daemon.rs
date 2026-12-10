@@ -120,6 +120,7 @@ async fn extensions_offer_places_and_fill_each_others() {
         [
             "mozaic:canvas/suggestions",
             "mozaic:file/root",
+            "mozaic:file/tools",
             "mozaic:terminal/prompt.head",
             "mozaic:terminal/prompt.where",
             "mozaic:terminal/prompt.status",
@@ -144,6 +145,7 @@ async fn extensions_offer_places_and_fill_each_others() {
             "mozaic:containers/chip in mozaic:terminal/prompt.where",
             "mozaic:git/current-branch in mozaic:terminal/prompt.where",
             "mozaic:git/current-branch in mozaic:file/root",
+            "mozaic:git/file-tools in mozaic:file/tools",
             "mozaic:terminal/folder in mozaic:terminal/prompt.head",
             "mozaic:terminal/port-chips in mozaic:terminal/prompt.where",
             "mozaic:workspace/suggestion in mozaic:canvas/suggestions",

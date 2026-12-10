@@ -1,4 +1,4 @@
-/// Follows each terminal's git repo: its branch, how far ahead or behind it is, how many files changed, and switching branches.
+/// Follows each terminal's git repo: its branch, how far ahead or behind it is, how many files changed, and switching branches. On a file panel, it adds and commits the file.
 package mozaic:git@0.1.0;
 
 interface types {
@@ -15,10 +15,21 @@ interface types {
     name: string,
     current: bool,
   }
+
+  /// How a file stands against its repo's last commit: whether it has changes not yet added, an untracked file among them, and whether it has changes added and waiting for a commit.
+  record file-state {
+    unstaged: bool,
+    staged: bool,
+  }
 }
 
 interface facts {
-  use types.{repo};
+  use types.{repo, file-state};
+
+  /// A file panel's file was looked at and found different from before: how it stands in `state`, or nothing when it isn't in a repository.
+  record file-seen {
+    state: option<file-state>,
+  }
 
   /// A terminal's repo was looked at and found different from before: its state in `repo`, or nothing when the folder isn't in a repository.
   record repo-seen {
@@ -50,26 +61,37 @@ interface requests {
   repo-of: func(path: string) -> result<option<repo>, string>;
   /// The branch item's menu: each branch to switch to, with the current one marked, then a new branch.
   branch-menu: func() -> result<list<entry>, string>;
+  /// Adds the file a file panel shows to its repo's next commit, as git add does. Asked on the file panel.
+  stage-file: func() -> result<_, string>;
+  /// Commits the file a file panel shows, and only that file, as it is on disk, with `message`. Asked on the file panel.
+  commit-file: func(message: string) -> result<_, string>;
 }
 
 interface folds {
-  use facts.{repo-seen, default-branch-seen};
+  use facts.{repo-seen, default-branch-seen, file-seen};
 }
 
 interface reacts {
   use mozaic:terminal/facts@0.6.0.{session-started, cwd-changed, block-finished};
+  use mozaic:file/facts@0.5.0.{file-opened, file-previewed, file-saved};
 }
 
 interface queries {
-  use types.{repo};
+  use types.{repo, file-state};
   use mozaic:ui/item@0.1.0.{item};
+  use mozaic:ui/section@0.1.0.{block};
 
   /// The git repository a terminal's folder is in: its root, branch, how far ahead or behind its upstream, and how many files changed. Nothing when the folder isn't in a repository.
   current-repo: func() -> option<repo>;
   /// The terminal's branch as an item for the prompt line, with how far it is from its upstream and how many files changed. It stays out of the row, and only lists in the terminal's menu, while the branch is the default and nothing changed.
   current-branch: func() -> option<item>;
+  /// How the file a file panel shows stands in its repo. Nothing when it isn't in a repository.
+  file-status: func() -> option<file-state>;
+  /// A file panel's git buttons for its header: Add while the file has changes not yet added, and Commit… once some are.
+  file-tools: func() -> list<block>;
 }
 
 world uses {
   import mozaic:terminal/queries@0.6.0;
+  import mozaic:file/queries@0.5.0;
 }

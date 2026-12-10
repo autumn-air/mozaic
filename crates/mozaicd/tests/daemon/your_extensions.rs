@@ -238,6 +238,7 @@ async fn customize_makes_your_copy_opens_its_workspace_and_rebuilds_it_as_it_cha
         "workspace",
         "canvas",
         "terminal",
+        "file",
         "git",
     ] {
         copy_dir(&built("extensions").join(name), &builtins.join(name));
@@ -1241,6 +1242,7 @@ async fn a_new_extension_opens_its_workspace_builds_and_offers_its_app() {
         "workspace",
         "canvas",
         "terminal",
+        "file",
         "git",
     ] {
         copy_dir(&built("extensions").join(name), &builtins.join(name));

@@ -21,6 +21,7 @@ const NO_ROOTS_ICON: &str = "folder";
 const TERMINAL: &str = "mozaic:terminal";
 const UNNAMED: &str = "File";
 const ROOT: &str = "root";
+const TOOLS: &str = "tools";
 const HIDDEN: &str = "show-hidden";
 const CHANGED: &str = "folders-changed";
 
@@ -68,6 +69,8 @@ fn editor(file: &OpenedFile) -> Editor {
         wrap_lines: named("wrap-lines"),
         line_numbers: named("line-numbers"),
         close_brackets: named("close-brackets"),
+        auto_save: named("auto-save"),
+        tools: Some(format!("{PACKAGE}/{TOOLS}")),
     }
 }
 
@@ -433,6 +436,8 @@ mod tests {
         assert_eq!(read[0]["view"], "read");
         assert_eq!(read[0]["setView"], "set-view");
         assert_eq!(read[0]["changed"], "file-changed");
+        assert_eq!(read[0]["autoSave"], "auto-save");
+        assert_eq!(read[0]["tools"], "mozaic:file/tools");
         folded
             .try_fold("view-changed", json!({"view": "edit"}))
             .unwrap();

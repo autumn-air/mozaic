@@ -1,17 +1,20 @@
 use std::time::Duration;
 
+use mozaic_file::{FileOpened, FilePreviewed, FileSaved};
 use mozaic_reactor::{Command, Process, Restarted};
 use mozaic_terminal::{BlockFinished, CurrentSession, CwdChanged, SessionStarted};
 use mozaic_wit_json::{Answer, Event};
 
 use crate::mozaic_git::{
-    Branch, BranchMenu, BranchMenuReply, Branches, BranchesReply, CurrentRepo, DefaultBranchSeen,
-    Reactor, Repo, RepoOf, RepoOfReply, RepoSeen, SwitchBranch, SwitchBranchReply,
+    Branch, BranchMenu, BranchMenuReply, Branches, BranchesReply, CommitFile, CommitFileReply,
+    CurrentRepo, DefaultBranchSeen, FileSeen, FileStatus, Reactor, Repo, RepoOf, RepoOfReply,
+    RepoSeen, StageFile, StageFileReply, SwitchBranch, SwitchBranchReply,
 };
 use crate::{menu, porcelain};
 
 const WITHIN: Duration = Duration::from_secs(20);
 const NOT_A_REPO: &str = "this terminal's folder isn't in a git repo";
+const NO_FILE: &str = "this panel shows no file";
 
 #[derive(Default)]
 pub struct Git;
@@ -93,6 +96,51 @@ async fn look(stream: String, cwd: String) {
     }
 }
 
+fn file_of(stream: &str) -> Option<String> {
+    mozaic_reactor::query(stream, &mozaic_file::Path {})
+        .ok()
+        .flatten()
+}
+
+async fn look_at_file(stream: String, path: String) {
+    let state = git(
+        &porcelain::folder_of(&path),
+        &["status", "--porcelain", "--", &path],
+    )
+    .await
+    .ok()
+    .map(|status| porcelain::file_state(&status));
+    let known = mozaic_reactor::query(&stream, &FileStatus {})
+        .ok()
+        .flatten();
+    if known == state {
+        return;
+    }
+    if let Err(reason) = mozaic_reactor::emit(&stream, &FileSeen { state }, None) {
+        eprintln!("couldn't note how {stream}'s file stands: {reason}");
+    }
+}
+
+fn looking_at_file(stream: String, path: Option<String>) {
+    if let Some(path) = path {
+        mozaic_reactor::spawn(look_at_file(stream, path));
+    }
+}
+
+async fn said(folder: &str, args: &[&str], otherwise: &str) -> Result<(), String> {
+    let loudly = [&["-c", "git \"$@\" 2>&1", "sh"], args].concat();
+    let output = Process::run(&Command::new("/bin/sh", &loudly, folder)).await;
+    if output.succeeded() {
+        return Ok(());
+    }
+    let said = output.tail(1);
+    Err(if said.is_empty() {
+        otherwise.to_owned()
+    } else {
+        said
+    })
+}
+
 fn looking(stream: String, cwd: Option<String>) {
     if let Some(cwd) = cwd {
         mozaic_reactor::spawn(look(stream, cwd));
@@ -114,6 +162,70 @@ impl Reactor for Git {
         let cwd = cwd_of(&event.stream);
         looking(event.stream, cwd);
         Ok(())
+    }
+
+    fn file_opened(&mut self, event: Event<FileOpened>) -> Result<(), String> {
+        looking_at_file(event.stream, Some(event.payload.file.path));
+        Ok(())
+    }
+
+    fn file_previewed(&mut self, event: Event<FilePreviewed>) -> Result<(), String> {
+        looking_at_file(event.stream, Some(event.payload.file.path));
+        Ok(())
+    }
+
+    fn file_saved(&mut self, event: Event<FileSaved>) -> Result<(), String> {
+        let path = file_of(&event.stream);
+        looking_at_file(event.stream, path);
+        Ok(())
+    }
+
+    fn stage_file(&mut self, event: Event<StageFile>) -> Result<Answer<StageFileReply>, String> {
+        let Event { id, stream, .. } = event;
+        let Some(path) = file_of(&stream) else {
+            let value = NO_FILE.to_owned();
+            return Ok(Answer::Now(StageFileReply::Err { value }));
+        };
+        mozaic_reactor::spawn(async move {
+            let added = said(
+                &porcelain::folder_of(&path),
+                &["add", "--", &path],
+                "git add failed",
+            )
+            .await;
+            look_at_file(stream, path).await;
+            if let Err(reason) = mozaic_reactor::reply::<StageFile>(&id, &added.into()) {
+                eprintln!("couldn't answer {id}: {reason}");
+            }
+        });
+        Ok(Answer::Later(WITHIN))
+    }
+
+    fn commit_file(&mut self, event: Event<CommitFile>) -> Result<Answer<CommitFileReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let message = payload.message.trim().to_owned();
+        if message.is_empty() {
+            let value = "a commit needs a message".to_owned();
+            return Ok(Answer::Now(CommitFileReply::Err { value }));
+        }
+        let Some(path) = file_of(&stream) else {
+            let value = NO_FILE.to_owned();
+            return Ok(Answer::Now(CommitFileReply::Err { value }));
+        };
+        mozaic_reactor::spawn(async move {
+            let args = ["commit", "-m", &message, "--", &path];
+            let committed = said(&porcelain::folder_of(&path), &args, "git commit failed").await;
+            look_at_file(stream, path).await;
+            if let Err(reason) = mozaic_reactor::reply::<CommitFile>(&id, &committed.into()) {
+                eprintln!("couldn't answer {id}: {reason}");
+            }
+        });
+        Ok(Answer::Later(WITHIN))
     }
 
     fn branches(&mut self, event: Event<Branches>) -> Result<Answer<BranchesReply>, String> {
