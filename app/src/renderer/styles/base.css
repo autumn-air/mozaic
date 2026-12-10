@@ -5477,13 +5477,13 @@ button.progress-step {
   overflow: auto;
 }
 
-@container (min-width: 641px) {
+@container split (min-width: 641px) {
   .split-detail > [data-back] {
     display: none;
   }
 }
 
-@container (max-width: 640px) {
+@container split (max-width: 640px) {
   .split-list {
     flex: 1;
     width: auto;

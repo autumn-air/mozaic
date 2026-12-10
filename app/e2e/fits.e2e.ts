@@ -1,0 +1,26 @@
+import { expect, test } from "@playwright/test"
+import { dockedRight, fitSketch, narrowFolds, sizedTo, sketchPanel, wideShowsAll } from "./fits.ts"
+import { focusedPanel, inWindow, profile, removed } from "./mozaic.ts"
+import { showSketch } from "./tools.ts"
+
+test("Fits: a panel lays its blocks out for its own width, on the canvas and in a sidebar", async () => {
+  const you = profile("fits")
+  const { file } = fitSketch()
+  try {
+    await inWindow(you, async (page) => {
+      await showSketch(page, you, file)
+      const sketch = sketchPanel(page, "Fits")
+      await expect(sketch).toBeVisible()
+      await page.getByRole("button", { name: "Fit all panels" }).click()
+      await sizedTo(sketch, 800)
+      await focusedPanel(page, sketch)
+      await wideShowsAll(sketch)
+      await sizedTo(sketch, 300)
+      await narrowFolds(page, sketch)
+      await sizedTo(sketch, 800)
+      await narrowFolds(page, await dockedRight(page, sketch, 280))
+    })
+  } finally {
+    removed(you)
+  }
+})

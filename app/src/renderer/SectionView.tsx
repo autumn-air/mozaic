@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react"
 import type { SectionHeading } from "../generated/mozaic_ui.ts"
 import { Dropdown } from "./Dropdown.tsx"
-import { type Acting, buttons } from "./KitPage.tsx"
+import { type Acting, FittedActions, type Placed } from "./KitPage.tsx"
 import { type Chose, useChosen } from "./settled.ts"
 
 function SortView({ sort, onChoose }: { sort: NonNullable<SectionHeading["sort"]>; onChoose: Chose }) {
@@ -20,15 +20,16 @@ function SortView({ sort, onChoose }: { sort: NonNullable<SectionHeading["sort"]
   )
 }
 
-type Props = Acting & {
-  section: SectionHeading
-  role: string
-  folded: boolean
-  onChoose: Chose
-  children: readonly ReactNode[]
-}
+type Props = Acting &
+  Placed & {
+    section: SectionHeading
+    role: string
+    folded: boolean
+    onChoose: Chose
+    children: readonly ReactNode[]
+  }
 
-export function SectionView({ section, role, folded, onChoose, children, ...acting }: Props) {
+export function SectionView({ section, role, folded, onChoose, children, ...fitted }: Props) {
   const { title, count, sort, actions } = section
   const [closed, setClosed] = useState(section.closed === true)
   const named = (
@@ -59,7 +60,7 @@ export function SectionView({ section, role, folded, onChoose, children, ...acti
         </h3>
         <span className="grow" />
         {sort !== null && <SortView sort={sort} onChoose={onChoose} />}
-        {buttons(null, actions, acting)}
+        <FittedActions className="kit-section-actions" primary={null} actions={actions} {...fitted} />
       </div>
       {!closed && children}
     </>

@@ -1,0 +1,18 @@
+.kit-fold-wide {
+  display: contents;
+}
+
+.kit-fold-narrow {
+  display: none;
+}
+
+@container panel (max-width: 359px) {
+  .kit-fits > .kit-button ~ .kit-button,
+  .kit-fits > .kit-fold-wide {
+    display: none;
+  }
+
+  .kit-fits > .kit-fold-narrow {
+    display: contents;
+  }
+}

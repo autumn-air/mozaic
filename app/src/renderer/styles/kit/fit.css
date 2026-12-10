@@ -1,0 +1,19 @@
+.tp-body,
+.docked-body,
+.pane-body,
+.app-body,
+.app-popover,
+.kit-split > .split-list,
+.kit-split > .split-detail {
+  container: panel / inline-size;
+}
+
+@container panel (max-width: 359px) {
+  :is(.tp-body, .docked-body, .pane-body, .app-body, .app-popover, .split-list, .split-detail) > * {
+    --space-3: 8px;
+    --space-4: 12px;
+    --space-6: 16px;
+    --space-8: 24px;
+    --control: var(--control-sm);
+  }
+}

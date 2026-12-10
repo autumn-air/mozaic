@@ -22,10 +22,20 @@ type ViewProps = {
   readonly item: Item
   readonly lead?: boolean
   readonly compact?: boolean
+  readonly extra?: readonly Choice[]
   readonly onProblem: (problem: string) => void
 }
 
-export function ItemView({ connection, stream, pkg, item, lead = false, compact = false, onProblem }: ViewProps) {
+export function ItemView({
+  connection,
+  stream,
+  pkg,
+  item,
+  lead = false,
+  compact = false,
+  extra = [],
+  onProblem,
+}: ViewProps) {
   const [more, setMore] = useState<readonly Entry[]>([])
   const [asking, setAsking] = useState<Asked | null>(null)
   const { run, answer } = useEntries({ connection, stream, pkg, onProblem, onAsk: setAsking })
@@ -36,13 +46,16 @@ export function ItemView({ connection, stream, pkg, item, lead = false, compact 
     entriesAnswered({ connection, stream }, asked).then(setMore, (error: unknown) => onProblem(failure(error)))
   }
 
-  const choices: readonly Choice[] = [...item.menu, ...more].map((entry) => ({
-    label: entry.label,
-    description: entry.description,
-    current: entry.current,
-    ...foldingOf(entry),
-    run: () => run(entry),
-  }))
+  const choices: readonly Choice[] = [
+    ...extra,
+    ...[...item.menu, ...more].map((entry) => ({
+      label: entry.label,
+      description: entry.description,
+      current: entry.current,
+      ...foldingOf(entry),
+      run: () => run(entry),
+    })),
+  ]
   if (isNested(item)) return <NestedMenu item={item} run={run} />
   return (
     <>

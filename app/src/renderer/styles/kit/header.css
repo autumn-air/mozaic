@@ -82,7 +82,7 @@
   color: var(--button-fg);
 }
 
-@container (max-width: 480px) {
+@container panel (max-width: 359px) {
   .kit-header {
     gap: var(--space-3);
   }

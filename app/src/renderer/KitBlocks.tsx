@@ -354,6 +354,10 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   const sectioned = (section: SectionHeading, at: number, held: readonly Block[], depth: number) => (
     <SectionView
       key={`section:${at}`}
+      connection={connection}
+      stream={stream}
+      pkg={pkg}
+      onProblem={setProblem}
       section={section}
       role={sectionRole(depth)}
       folded={section.folds !== null}

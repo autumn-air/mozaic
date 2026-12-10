@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panels-fit",
+    id: "panels-fit",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Panels fit where they are",
+    how: "Dock a panel in a sidebar, or make it narrow on the canvas, and it lays itself out for the room it has: actions after the first fold under ⋯, short facts read as one line, and spacing tightens. From 600 points wide it looks as before.",
+  },
+  {
     key: "queue-summaries",
     id: "queue-summaries",
     date: "2026-12-09",

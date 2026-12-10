@@ -11,6 +11,9 @@ import { draftKey } from "./forms.ts"
 import { ItemView } from "./ItemSegment.tsx"
 import { NamedIcon } from "./icons.tsx"
 import { Button } from "./kit/Button.tsx"
+import { foldedAfterFirst, statLine } from "./narrow.ts"
+import { isNested } from "./nested.ts"
+import type { Choice } from "./Segment.tsx"
 
 export type Acting = { pending: string | undefined; onAct: (action: Action) => void }
 
@@ -38,21 +41,63 @@ export const buttons = (primary: Action | null, actions: readonly Action[], acti
   </>
 )
 
-type Placed = {
+export type Placed = {
   connection: Connection
   stream: string
   pkg: string
   onProblem: (problem: string) => void
 }
 
-function More({ menu, ...placed }: Placed & { menu: readonly Entry[] }) {
-  if (menu.length === 0) return null
+type MoreProps = Placed & { menu: readonly Entry[]; extra?: readonly Choice[] }
+
+function More({ menu, extra = [], ...placed }: MoreProps) {
+  if (menu.length === 0 && extra.length === 0) return null
   return (
     <ItemView
       {...placed}
       item={{ text: "⋯", detail: "More actions", tone: null, menu: [...menu], more: null, placing: null }}
+      extra={extra}
       compact
     />
+  )
+}
+
+const foldedChoices = (folded: readonly Action[], onAct: (action: Action) => void): readonly Choice[] =>
+  folded.map((action) => ({ label: action.label, current: false, run: () => onAct(action) }))
+
+type FittedProps = Acting &
+  Placed & {
+    className: string
+    primary: Action | null
+    actions: readonly Action[]
+    menu?: readonly Entry[]
+  }
+
+export function FittedActions({
+  className,
+  primary,
+  actions,
+  menu = [],
+  connection,
+  stream,
+  pkg,
+  onProblem,
+  ...acting
+}: FittedProps) {
+  const placed = { connection, stream, pkg, onProblem }
+  const folded = isNested({ menu }) ? [] : foldedAfterFirst(primary, actions)
+  return (
+    <div className={folded.length > 0 ? `${className} kit-fits` : className}>
+      {buttons(primary, actions, acting)}
+      <span className="kit-fold-wide">
+        <More {...placed} menu={menu} />
+      </span>
+      {folded.length > 0 && (
+        <span className="kit-fold-narrow">
+          <More {...placed} menu={menu} extra={foldedChoices(folded, acting.onAct)} />
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -87,10 +132,17 @@ export function HeaderView({ connection, stream, pkg, header, onProblem, ...acti
         {badges.length > 0 && <p className="kit-header-badges">{badgesOf(badges)}</p>}
         {description && <p className="kit-header-description">{description}</p>}
       </div>
-      <div className="kit-header-actions">
-        {buttons(primary, actions, acting)}
-        <More connection={connection} stream={stream} pkg={pkg} menu={menu} onProblem={onProblem} />
-      </div>
+      <FittedActions
+        className="kit-header-actions"
+        primary={primary}
+        actions={actions}
+        menu={menu}
+        connection={connection}
+        stream={stream}
+        pkg={pkg}
+        onProblem={onProblem}
+        {...acting}
+      />
     </header>
   )
 }
@@ -124,10 +176,17 @@ export function HeadlineView({ connection, stream, pkg, headline, onProblem, ...
           {title}
           {number && <span className="kit-headline-number"> {number}</span>}
         </h1>
-        <div className="kit-header-actions">
-          {buttons(primary, actions, acting)}
-          <More connection={connection} stream={stream} pkg={pkg} menu={menu} onProblem={onProblem} />
-        </div>
+        <FittedActions
+          className="kit-header-actions"
+          primary={primary}
+          actions={actions}
+          menu={menu}
+          connection={connection}
+          stream={stream}
+          pkg={pkg}
+          onProblem={onProblem}
+          {...acting}
+        />
       </div>
       {(state !== null || byline.length > 0) && (
         <p className="kit-headline-byline">
@@ -228,9 +287,12 @@ function FactRow({ fact, at, stream, block, pending, onAct }: Changing & { fact:
   )
 }
 
+const factsClass = (facts: Facts) =>
+  ["kit-facts", facts.rows === true ? "rows" : null, statLine(facts) ? "stats" : null].filter(Boolean).join(" ")
+
 export function FactsView({ facts, ...changing }: Changing & { facts: Facts }) {
   return (
-    <section className={facts.rows === true ? "kit-facts rows" : "kit-facts"} aria-label={facts.title}>
+    <section className={factsClass(facts)} aria-label={facts.title}>
       <h4>{facts.title}</h4>
       <dl>
         {facts.facts.map((fact, at) => (

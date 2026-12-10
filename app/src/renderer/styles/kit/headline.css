@@ -71,3 +71,9 @@
   color: var(--muted);
   font-size: var(--text-body);
 }
+
+@container panel (max-width: 599px) {
+  .kit-headline h1 {
+    flex-basis: 100%;
+  }
+}

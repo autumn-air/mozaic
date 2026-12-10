@@ -2,7 +2,7 @@ import type { Entry, Item } from "../generated/mozaic_ui.ts"
 
 type Section = "pick" | "more" | "detail"
 
-export const isNested = ({ menu }: Item) =>
+export const isNested = ({ menu }: Pick<Item, "menu">) =>
   menu.some(({ does }) => does._tag === "submenu" || does._tag === "heading" || does._tag === "detail")
 
 const sectionOf = ({ does }: Entry): Section =>

@@ -209,7 +209,13 @@
   outline-offset: 2px;
 }
 
-@container (max-width: 480px) {
+@container panel (max-width: 599px) {
+  .kit-facts-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container panel (max-width: 359px) {
   .kit-facts,
   .kit-facts.rows {
     padding: var(--space-3) var(--space-3);
@@ -236,5 +242,23 @@
 
   .kit-facts.rows dd {
     margin-bottom: 0;
+  }
+
+  .kit-facts.stats dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .kit-facts.stats dl > div {
+    display: inline-flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: var(--space-1);
+  }
+
+  .kit-facts.stats dd {
+    margin-bottom: 0;
+    font-weight: 600;
   }
 }

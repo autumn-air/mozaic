@@ -39,4 +39,12 @@
 .kit-section-count {
   color: var(--muted);
   font-weight: 400;
+  white-space: nowrap;
+}
+
+.kit-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }

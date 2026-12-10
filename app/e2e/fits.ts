@@ -1,0 +1,251 @@
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { expect, type Locator, type Page } from "@playwright/test"
+import { type Profile, REPO } from "./mozaic.ts"
+import { showSketch } from "./tools.ts"
+
+const action = (label: string) => ({ label, request: "mozaic:sketch/noop", payload: {} })
+
+const CODE = `if (this.runProtected.length) {
+  this.openRunsRead = inject(CheckWritingRunProtectionService).usersOnRuns(this.tenantKey).subscribe((users) => this.usersOnRuns.set(users))
+}`
+
+const PATCH = [
+  "@@ -1,3 +1,3 @@",
+  " const settings = inject(SettingsSectionService)",
+  "-const runs = inject(CheckWritingRunProtectionService).usersOnRuns(this.tenantKey)",
+  "+const runs = inject(CheckWritingRunProtectionService).usersOnRuns(this.tenantKey, { protectedOnly: true })",
+].join("\n")
+
+export const fitBlocks = () => [
+  {
+    headline: {
+      title: "Refuse saves to run-protected settings while a court's run is open",
+      number: "#30740",
+      crumb: "MiCourt.Finance.Ui",
+      state: { text: "Active", tone: "ok" },
+      byline: [{ person: "Rehab Jadallah" }, { text: "wants to merge" }, { code: "66174-run-protection" }],
+      primary: action("Approve"),
+      actions: [action("Ask about this…"), action("Open the diff"), action("Copy as context")],
+    },
+  },
+  {
+    facts: {
+      title: "Size",
+      facts: [
+        { label: "Files", value: "15" },
+        { label: "Lines", value: "+1,088 / −7" },
+        { label: "Commits", value: "9" },
+      ],
+    },
+  },
+  {
+    facts: {
+      title: "Written at",
+      facts: [
+        { label: "Code", value: "Key logic" },
+        { label: "Context", value: "One line" },
+        { label: "Domain", value: "I know it" },
+      ],
+    },
+  },
+  {
+    header: {
+      title: "Check writing settings",
+      subtitle: "settings-section-page.component.ts",
+      glyph: "CW",
+      badges: [{ text: "Changed", tone: "warn" }, { text: "Angular" }, { text: "3 files" }],
+      primary: action("Open"),
+      actions: [action("Ask about this…"), action("Copy path")],
+    },
+  },
+  {
+    section: {
+      title: "1. Warn on the section page who is on a run",
+      count: "17 blocks",
+      actions: [action("Ask about chunk 1…"), action("Copy as context")],
+    },
+  },
+  { text: "The page asks for open runs only when its section lists run-protected settings:" },
+  { code: { text: CODE, language: "typescript" } },
+  {
+    table: {
+      columns: ["File", "What changed"],
+      rows: [
+        ["settings-section.ts", "optional runProtected labels on a section"],
+        ["settings-section-page.component.ts", "reads open runs on load when the section lists any"],
+        ["check-writing-run-protection.service.ts", "wraps the generated open-runs read"],
+      ],
+    },
+  },
+  {
+    table: {
+      columns: ["Lines", "File", "Tests"],
+      rows: [
+        ["+412", "settings-section-page.component.ts", "4"],
+        ["+88", "run-banner.component.ts", "2"],
+      ],
+    },
+  },
+  { diff: { path: "settings-section-page.component.ts", patch: PATCH, added: 1, removed: 1, exact: true } },
+  {
+    listing: {
+      entries: [
+        {
+          row: { label: "settings-section-page.component.ts", detail: "reads open runs on load", tone: "ok" },
+          badges: [{ text: "Changed", tone: "warn" }],
+          actions: [action("Open"), action("Ask…")],
+        },
+        { row: { label: "run-banner.component.ts", detail: "the yellow banner" }, badges: [], actions: [] },
+      ],
+    },
+  },
+  {
+    graph: {
+      label: "How they fit together",
+      nodes: [
+        { id: "a", label: "devtools", detail: "0.5.0" },
+        { id: "b", label: "ask-and-run", detail: "0.3.0" },
+        { id: "c", label: "agent", detail: "1.2.0" },
+        { id: "d", label: "terminal", detail: "0.9.0" },
+      ],
+      edges: [
+        { from: "a", to: "b" },
+        { from: "a", to: "c" },
+        { from: "b", to: "d" },
+        { from: "c", to: "d" },
+      ],
+    },
+  },
+  {
+    board: {
+      label: "Queue",
+      columns: [
+        {
+          key: "idea",
+          title: "Idea",
+          cards: [
+            { key: "x", title: "Panels that fit where they are", kind: "Feature", badges: [], links: [] },
+            { key: "y", title: "One problem card", badges: [], links: [] },
+          ],
+        },
+        {
+          key: "next",
+          title: "Up next",
+          cards: [{ key: "z", title: "Skeleton rows", badges: [], links: [] }],
+        },
+        { key: "done", title: "Done", cards: [] },
+      ],
+    },
+  },
+  { action: action("Ask about this…") },
+  { action: action("Copy as context") },
+  { action: action("Open the diff") },
+]
+
+const WIDTHS = [280, 480, 800] as const
+
+export const fitSketch = () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-fits-")))
+  const file = path.join(folder, "fits.sketch.json")
+  fs.writeFileSync(file, JSON.stringify({ sketch: 1, title: "Fits", terminal: REPO, blocks: fitBlocks() }, null, 2))
+  return { folder, file }
+}
+
+export const sketchPanel = (page: Page, title: string) =>
+  page.locator("section[data-panel]").filter({ hasText: title }).first()
+
+export const sizedTo = (panel: Locator, width: number, height = 1400) =>
+  panel.evaluate(
+    (el: HTMLElement, [w, h]) => {
+      el.style.width = `${w}px`
+      el.style.height = `${h}px`
+    },
+    [width, height] as const,
+  )
+
+const middle = async (over: Locator) => {
+  const box = await over.boundingBox()
+  if (!box) throw new Error("it isn't on screen")
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+export const dockedRight = async (page: Page, panel: Locator, width: number) => {
+  const name = (await panel.getAttribute("aria-label")) ?? ""
+  await panel.hover()
+  await page.getByRole("button", { name: `Open ${name} as a tab` }).click({ force: true })
+  const tab = page.getByRole("tablist", { name: "Workspace tabs" }).getByRole("tab", { name, exact: true })
+  const from = await middle(tab)
+  const to = await middle(page.locator('[data-zone="right"]').first())
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 8 })
+  await page.mouse.up()
+  const sidebar = page.getByRole("complementary", { name: "Right sidebar" })
+  await expect(sidebar).toBeVisible()
+  await page.evaluate(
+    (wide) => document.querySelector<HTMLElement>(".with-right")?.style.setProperty("--right", `${wide}px`),
+    width,
+  )
+  return sidebar.locator(".docked-body")
+}
+
+const headline = (panel: Locator) => panel.locator(".kit-headline")
+
+const shown = (buttons: Locator) =>
+  buttons.evaluateAll((all) =>
+    all.filter((each) => (each as HTMLElement).offsetParent !== null).map((each) => each.textContent),
+  )
+
+const statsOnOneLine = (panel: Locator, title: string) =>
+  panel.locator(`.kit-facts[aria-label="${title}"]`).evaluate((facts) => {
+    const tops = [...facts.querySelectorAll("dt, dd")].map((each) => Math.round(each.getBoundingClientRect().top))
+    return new Set(tops).size
+  })
+
+export const narrowFolds = async (page: Page, panel: Locator) => {
+  await expect.poll(() => shown(headline(panel).locator(".kit-button"))).toEqual(["Approve"])
+  await expect.poll(() => statsOnOneLine(panel, "Size")).toBe(1)
+  await headline(panel).getByRole("button", { name: "More actions" }).click()
+  const menu = page.getByRole("menu")
+  await expect(menu.getByRole("menuitem")).toHaveText(["Ask about this…", "Open the diff", "Copy as context"])
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+}
+
+export const wideShowsAll = async (panel: Locator) => {
+  await expect
+    .poll(() => shown(headline(panel).locator(".kit-button")))
+    .toEqual(["Approve", "Ask about this…", "Open the diff", "Copy as context"])
+  await expect(headline(panel).getByRole("button", { name: "More actions" })).toHaveCount(0)
+  await expect.poll(() => statsOnOneLine(panel, "Size")).toBe(3)
+}
+
+const shotsOf = async (page: Page, panel: Locator, shots: string, name: string) => {
+  const scroller = panel.locator(".app-panel").first()
+  const height = await scroller.evaluate((el) => el.scrollHeight)
+  const step = await scroller.evaluate((el) => el.clientHeight)
+  for (let top = 0, at = 0; top < height; top += step, at++) {
+    await scroller.evaluate((el, to) => {
+      el.scrollTop = to
+    }, top)
+    await page.waitForTimeout(100)
+    await panel.screenshot({ path: path.join(shots, `${name}-${at}.png`) })
+  }
+}
+
+export default async (page: Page, you: Profile) => {
+  const shots = "/tmp/mozaic-shots-ui-phase3"
+  fs.mkdirSync(shots, { recursive: true })
+  const { file } = fitSketch()
+  await showSketch(page, you, file)
+  const sketch = sketchPanel(page, "Fits")
+  await expect(sketch).toBeVisible()
+  await page.getByRole("button", { name: "Fit all panels" }).click()
+  for (const width of WIDTHS) {
+    await sizedTo(sketch, width, 760)
+    await page.waitForTimeout(300)
+    await shotsOf(page, sketch, shots, `${process.env.FITS_SHOT ?? "now"}-${width}`)
+  }
+}
