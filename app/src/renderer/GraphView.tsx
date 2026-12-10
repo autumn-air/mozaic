@@ -29,6 +29,7 @@ import {
 import { CHANGES, changesIn, changeWords, chipText, type GraphChanges, MARKS } from "./graphChanges.ts"
 import { outlines } from "./graphShapes.ts"
 import { tip } from "./kit/tip.ts"
+import { nodeTextWidth } from "./textWidth.ts"
 
 export type OnCanvas = {
   readonly zoom: number
@@ -93,7 +94,7 @@ function NodeContent({ shown, shape, width, graphChanges }: ContentProps) {
 
 const useDrawn = (graph: Graph) => {
   const { graphChanges } = useAtomValue(lookAtom)
-  const widths = useMemo(() => new Map(graph.nodes.map((node) => [node.id, nodeWidth(node)])), [graph])
+  const widths = useMemo(() => new Map(graph.nodes.map((node) => [node.id, nodeWidth(node, nodeTextWidth)])), [graph])
   const chipped = useMemo(
     () => graph.edges.map((edge) => ({ ...edge, label: chipText(edge, graphChanges) })),
     [graph, graphChanges],

@@ -1,3 +1,5 @@
+import type { NodeShape } from "../generated/mozaic_ui.ts"
+
 export const NODE = { w: 136, h: 40 }
 export const EDGE_LABEL = { maxLetters: 26, h: 18 }
 const PASS_W = 12
@@ -6,7 +8,6 @@ const LABELLED_GAP_Y = 84
 export const APART = 16
 const SWEEPS = 4
 const LETTER_W = 6.5
-const NODE_PAD = 16
 const CHIP_PAD = 16
 const CHIP_LETTER_W = 6
 const SAMPLE_STEPS = 40
@@ -32,33 +33,44 @@ export type Laid = {
 type Sized = {
   readonly label: string
   readonly detail?: string | null | undefined
-  readonly shape?: string | null | undefined
+  readonly shape?: NodeShape | null | undefined
 }
 
-const INSET: Readonly<Record<string, number>> = {
-  stadium: 16,
-  subroutine: 20,
-  circle: 24,
-  asymmetric: 20,
-  rhombus: 68,
-  hexagon: 32,
-  parallelogram: 28,
-  "parallelogram-alt": 28,
-  trapezoid: 30,
-  "trapezoid-alt": 30,
-  "double-circle": 32,
+const SIDE_ROOM: Readonly<Record<NodeShape, number>> = {
+  rectangle: 18,
+  roundEdges: 26,
+  stadium: 50,
+  subroutine: 38,
+  cylinder: 18,
+  circle: 42,
+  asymmetric: 38,
+  rhombus: 86,
+  hexagon: 50,
+  parallelogram: 46,
+  parallelogramAlt: 46,
+  trapezoid: 48,
+  trapezoidAlt: 48,
+  doubleCircle: 50,
 }
 
-const ROUND = new Set(["circle", "double-circle"])
+export const SHAPES = Object.keys(SIDE_ROOM) as readonly NodeShape[]
+
+const ROUND: ReadonlySet<NodeShape> = new Set(["circle", "doubleCircle"])
 const ROUND_MIN_W = 64
+
+export const sideRoom = (shape: NodeShape | null | undefined) => SIDE_ROOM[shape ?? "rectangle"]
 
 export const shownEdgeLabel = (label: string) =>
   label.length > EDGE_LABEL.maxLetters ? `${label.slice(0, EDGE_LABEL.maxLetters)}…` : label
 
-export const nodeWidth = ({ label, detail, shape }: Sized) => {
-  const text = Math.max(label.length * LETTER_W, (detail?.length ?? 0) * (LETTER_W - 0.5))
-  const wanted = Math.ceil(text) + NODE_PAD + (INSET[shape ?? ""] ?? 0)
-  const least = ROUND.has(shape ?? "") ? ROUND_MIN_W : NODE.w
+export type Measure = (text: string) => number
+
+export const estimated: Measure = (text) => text.length * LETTER_W
+
+export const nodeWidth = ({ label, detail, shape }: Sized, measure: Measure = estimated) => {
+  const text = Math.max(measure(label), detail ? measure(detail) : 0)
+  const wanted = Math.ceil(text) + sideRoom(shape)
+  const least = shape != null && ROUND.has(shape) ? ROUND_MIN_W : NODE.w
   return Math.min(2 * NODE.w, Math.max(least, wanted))
 }
 

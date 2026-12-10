@@ -6,6 +6,7 @@ import {
   type Laid,
   labelsFor,
   laidOut,
+  type Measure,
   NODE,
   nodeWidth,
   opposite,
@@ -125,9 +126,9 @@ export const onCanvas = (origin: Point, box: Rect): Rect => {
 export const graphIn = (blocks: readonly Block[]): Graph | undefined =>
   blocks.find((block): block is Extract<Block, { _tag: "graph" }> => block._tag === "graph")
 
-export const drawnSize = (blocks: readonly Block[]): { readonly w: number; readonly h: number } => {
+export const drawnSize = (blocks: readonly Block[], measure?: Measure): { readonly w: number; readonly h: number } => {
   const graph = graphIn(blocks)
-  const widths = new Map(graph?.nodes.map((node) => [node.id, nodeWidth(node)]) ?? [])
+  const widths = new Map(graph?.nodes.map((node) => [node.id, nodeWidth(node, measure)]) ?? [])
   const { box } = placedDiagram(graph?.nodes ?? [], graph?.edges ?? [], widths)
   const { w, h } = framed(box)
   return { w, h }

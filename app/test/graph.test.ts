@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
   arrowKey,
@@ -7,7 +8,9 @@ import {
   nodeWidth,
   placedLabels,
   ranks,
+  SHAPES,
   shownEdgeLabel,
+  sideRoom,
   wrappedTo,
 } from "../src/renderer/graph.ts"
 
@@ -62,6 +65,45 @@ describe("a graph's layout", () => {
     )
     expect(nodeWidth({ label: "Start", shape: "circle" })).toBeLessThan(NODE.w)
     expect(nodeWidth({ label: "Start", detail: "a long detail line that needs room too" })).toBeGreaterThan(NODE.w)
+  })
+
+  it("leaves a label measured as it draws room inside its shape's padding", () => {
+    const measured = () => 100
+    for (const shape of [undefined, "roundEdges", "stadium", "rhombus", "doubleCircle"] as const)
+      expect(nodeWidth({ label: "Bond Codes page", shape }, measured)).toBeGreaterThanOrEqual(100 + sideRoom(shape))
+    expect(nodeWidth({ label: "Bond Codes page", shape: "stadium" }, measured)).toBeGreaterThan(NODE.w)
+  })
+
+  it("keeps each shape's side room the padding and border its style gives it", () => {
+    const css = readFileSync(new URL("../src/renderer/styles/kit/graph.css", import.meta.url), "utf8")
+    const tokens = readFileSync(new URL("../src/renderer/styles/kit/tokens.css", import.meta.url), "utf8")
+    const px = (value: string) => {
+      const token = value.match(/^var\((--[\w-]+)\)$/)?.[1]
+      const raw = token === undefined ? value : (tokens.match(new RegExp(`${token}:\\s*([\\d.]+)px`))?.[1] ?? "")
+      return Number.parseFloat(raw)
+    }
+    const sides = (rule: string, before: number | undefined) => {
+      const inline = rule.match(/padding-inline:\s*([^;]+);/)?.[1]
+      if (inline !== undefined) return 2 * px(inline.trim())
+      const padding = rule
+        .match(/(?:^|\s)padding:\s*([^;]+);/)?.[1]
+        ?.trim()
+        .split(/\s+/)
+      if (padding === undefined) return before
+      const [, right = padding[0] ?? "0", , left = right] = padding
+      return px(right) + px(left)
+    }
+    const across = (selector: string) =>
+      [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+        .filter(([, selectors = ""]) => selectors.split(",").some((each) => each.trim() === selector))
+        .reduce<number | undefined>((before, [, , rule = ""]) => sides(rule, before), undefined)
+    const kebab = (name: string) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+    const base = across(".graph-node") ?? 0
+    for (const shape of SHAPES) {
+      const own = across(`.graph-node.s-${kebab(shape)}`) ?? base
+      expect(sideRoom(shape), shape).toBeGreaterThanOrEqual(own + 2)
+    }
+    expect(sideRoom(undefined)).toBe(base + 2)
   })
 
   it("lays boxes of different widths side by side without overlap", () => {

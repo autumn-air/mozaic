@@ -648,6 +648,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-10, slice 8: **`stats`, `excerpt`, `group`, and numbered checklists say what things are** (D558). Your agent's tour shows each file's lines as an excerpt you click to open at its line, its size as one row of numbers, and side-by-side blocks that stack in a narrow panel. Tests: each block drawn, a group holding a card, a numbered checklist, the excerpt's line numbers and place (vitest), the two new rules (cargo), and every recipe still reading with no design note.
 - ✅ 2026-12-10, slice 8: **An `options` block draws choices as cards** (D559). When your agent asks you to pick between designs, each choice is a card with its picture and its pros and cons, the recommended one marked, side by side or stacked in a narrow panel. Tests: the cards, their marks, and picking by click (vitest); sketch reading an options question with pictures, its step, and its sent pick (cargo); and the check's rule for options.
 - ✅ 2026-12-10, slice 8: **Queue is Autumn's own extension** (D566). Queue no longer ships with Mozaic, and Add asks to queue works with any extension named queue that offers `queue_add`. Tests: the setting's check (unit), and window flows for a board in a split, narrow and wide.
+- ✅ 2026-12-10, slice 8: **A graph node is as wide as its label measures** (D567). Tests: a measured label's room in each shape and the room against `graph.css` (vitest), and a graph labels window flow with three labels in all 14 shapes, none cut (20 were cut before).
 
 ## Done when
 

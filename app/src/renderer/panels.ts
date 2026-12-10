@@ -79,6 +79,7 @@ import { contentOf, type Sizing, sizedFor } from "./panelSizing.ts"
 import { ownPanels } from "./pool.ts"
 import { answered } from "./requests.ts"
 import { members, opened, preferred, type TabState } from "./tabs.ts"
+import { nodeTextWidth } from "./textWidth.ts"
 
 const pool = (connection: Connection) => ({ connection, stream: POOL })
 
@@ -320,7 +321,7 @@ export const measuredSize = async (
 export const bareSize = async (connection: Connection, { pkg, panel }: OfferedPanel, started: string) => {
   const first = await Effect.runPromise(connection.watch(started, `${pkg}/${panel.query}`, "{}").pipe(Stream.runHead))
   const shown = Option.map(first, shownContent)
-  return drawnSize(Option.isSome(shown) && "value" in shown.value ? shown.value.value : [])
+  return drawnSize(Option.isSome(shown) && "value" in shown.value ? shown.value.value : [], nodeTextWidth)
 }
 
 const sizeOf = (connection: Connection, fitting: Fitting, offered: OfferedPanel, started: string, payload: string) =>
