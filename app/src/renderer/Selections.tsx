@@ -19,6 +19,7 @@ import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { useMenuCommands } from "./menu.ts"
 import { Overlay } from "./Overlay.tsx"
 import { foldingOf } from "./options.ts"
@@ -147,7 +148,7 @@ export function WholeFile({ connection, panel, path }: { connection: Connection;
       type="button"
       className="ask-button"
       aria-label={each.value.label}
-      title={each.value.label}
+      {...tip(each.value.label)}
       onClick={(event) => {
         const { right, top, bottom } = event.currentTarget.getBoundingClientRect()
         run(each, wholeFile(panel, path), { left: right - CARD_WIDTH, top, bottom })

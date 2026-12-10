@@ -13,6 +13,7 @@ import { ROW } from "./hosts.ts"
 import { ItemSegment, ItemView } from "./ItemSegment.tsx"
 import { NamedIcon } from "./icons.tsx"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { NameField } from "./NameField.tsx"
 import { PanelChip } from "./PanelChip.tsx"
 import { itemsIn, merged } from "./places.ts"
@@ -119,19 +120,19 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
         {described ? (
           <span className="flow-text">
             <span className="flow-name">
-              <span className="name" title={entry.row.label}>
+              <span className="name" {...tip(entry.row.label)}>
                 {entry.row.label}
               </span>
               {badgesOf(entry.badges)}
             </span>
             {entry.row.detail && (
-              <span className="hint" title={entry.row.detail}>
+              <span className="hint" {...tip(entry.row.detail)}>
                 {entry.row.detail}
               </span>
             )}
           </span>
         ) : (
-          <span className="name" title={entry.row.label}>
+          <span className="name" {...tip(entry.row.label)}>
             {entry.row.label}
           </span>
         )}
@@ -194,13 +195,13 @@ function EntryRow({
       )}
       <span className="listing-title">
         <span className="flow-name">
-          <span className="name" title={row.label}>
+          <span className="name" {...tip(row.label)}>
             {row.label}
           </span>
           {badgesOf(badges)}
         </span>
         {row.detail && (
-          <span className="hint" title={row.detail}>
+          <span className="hint" {...tip(row.detail)}>
             {row.detail}
           </span>
         )}

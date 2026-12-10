@@ -4,6 +4,7 @@ import { ranAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { CardForm } from "./FormView.tsx"
 import { useAnchored } from "./fitted.ts"
+import { tip } from "./kit/tip.ts"
 import { Overlay } from "./Overlay.tsx"
 import { Problem } from "./Problem.tsx"
 import { panelType } from "./panelTypes.tsx"
@@ -36,7 +37,7 @@ function PanelCard({ connection, shown, onDismiss }: CardProps) {
           <b>{title}</b>
           <span className="grow" />
           <span ref={setSlot} className="panel-card-slot" />
-          <button type="button" className="tp-close" aria-label="Dismiss" title="Dismiss (Esc)" onClick={onDismiss}>
+          <button type="button" className="tp-close" aria-label="Dismiss" {...tip("Dismiss (Esc)")} onClick={onDismiss}>
             ×
           </button>
         </header>

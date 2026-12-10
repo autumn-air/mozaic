@@ -54,6 +54,7 @@ import { focusFront } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { NamedIcon, PutBackIcon } from "./icons.tsx"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { arrangeSections, dockPanels, useLaying } from "./panels.ts"
 import { useForgetDock } from "./Rail.tsx"
@@ -309,7 +310,7 @@ function AppView({
                 <span className="app-icon" aria-hidden="true">
                   {icon}
                 </span>
-                <span className="app-name" title={title}>
+                <span className="app-name" {...tip(title)}>
                   {title}
                 </span>
               </button>
@@ -318,7 +319,7 @@ function AppView({
                 <span className="app-icon" aria-hidden="true">
                   {icon}
                 </span>
-                <span className="app-name" title={title}>
+                <span className="app-name" {...tip(title)}>
                   {title}
                 </span>
               </>
@@ -345,7 +346,7 @@ type PutBackProps = { title: string; className: string; onPutBack: () => void }
 function PutBackButton({ title, className, onPutBack }: PutBackProps) {
   const label = `Put ${title} back on the canvas`
   return (
-    <button type="button" className={`${className} hover-only`} aria-label={label} title={label} onClick={onPutBack}>
+    <button type="button" className={`${className} hover-only`} aria-label={label} {...tip(label)} onClick={onPutBack}>
       <PutBackIcon />
     </button>
   )
@@ -397,7 +398,7 @@ function SidebarTabs({ apps, catalog, upper, lower, base, onSelect, onClose, onP
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
               className="tab-name"
-              title={known.title}
+              {...tip(known.title)}
               onClick={(event: MouseEvent) => onSelect(app, event.altKey)}
             >
               <span className="app-icon" aria-hidden="true">
@@ -416,7 +417,7 @@ function SidebarTabs({ apps, catalog, upper, lower, base, onSelect, onClose, onP
               type="button"
               className="tab-close"
               aria-label={`Close ${known.title}`}
-              title="Close tab"
+              {...tip("Close tab")}
               onClick={() => onClose(app)}
             >
               ×
@@ -642,7 +643,7 @@ function SidebarEdge({ side, holder }: EdgeProps) {
       aria-valuemax={SIDEBAR_MAX}
       tabIndex={0}
       data-dragging={dragging || undefined}
-      title="Drag to resize, double-click to reset"
+      {...tip("Drag to resize, double-click to reset")}
       onPointerDown={(event) => {
         if (event.button !== 0) return
         event.preventDefault()

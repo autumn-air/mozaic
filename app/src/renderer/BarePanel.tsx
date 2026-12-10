@@ -8,6 +8,7 @@ import { FRAME_PAD, framePart, graphIn, NAME_H, namePart } from "./diagram.ts"
 import { drag, still } from "./dragging.ts"
 import { GraphView } from "./GraphView.tsx"
 import { useHeld } from "./held.ts"
+import { tip } from "./kit/tip.ts"
 import { useCloses } from "./menu.ts"
 import { NameField } from "./NameField.tsx"
 import { Problem } from "./Problem.tsx"
@@ -144,7 +145,7 @@ export function BarePanel({
       />
       <header
         className="diagram-name"
-        title="Drag to move the diagram"
+        {...tip("Drag to move the diagram")}
         style={{ left: name.x, top: name.y, height: NAME_H }}
         ref={handle}
         onPointerDown={moveAll}

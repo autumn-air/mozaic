@@ -12,6 +12,7 @@ import { useEntries } from "./entries.ts"
 import { ItemView } from "./ItemSegment.tsx"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { NameField } from "./NameField.tsx"
 import { answered, failure, requested } from "./requests.ts"
 import { useSortable } from "./sortable.ts"
@@ -43,7 +44,7 @@ function People({ people }: { people: readonly string[] }) {
         <span
           key={name}
           className="board-person"
-          title={name}
+          {...tip(name)}
           style={{ "--c": `var(--${personColor(name)})` } as CSSProperties}
         >
           {initials(name)}
@@ -108,11 +109,11 @@ function CardView({ connection, stream, pkg, card, compact, sort, onAct, onPop, 
               <People people={card.people} />
             </span>
           )}
-          <span className="board-card-title" title={compact ? card.title : undefined}>
+          <span className="board-card-title" {...tip(compact ? card.title : undefined)}>
             {card.title}
           </span>
           {card.detail && (
-            <span id={detailId} className="board-card-detail" title={card.detail}>
+            <span id={detailId} className="board-card-detail" {...tip(card.detail)}>
               {card.detail}
             </span>
           )}

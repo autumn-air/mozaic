@@ -53,7 +53,7 @@ export const graphShapes = async (page: Page, you: Profile, shots?: string) => {
     await expect(figure.locator(".graph-node.s-rhombus")).toHaveCount(1)
     const chips = figure.locator(".graph-edge-label")
     await expect(chips).toHaveCount(5)
-    const cut = figure.locator(`.graph-edge-label[title="${LONG}"]`)
+    const cut = figure.locator(`.graph-edge-label[data-tip="${LONG}"]`)
     await expect(cut).toHaveText(`${LONG.slice(0, 26)}…`)
     const nodes = await Promise.all((await figure.locator(".graph-node").all()).map(boxOf))
     for (const chip of await chips.all()) {

@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef } from "react"
 import type { CodePlace } from "../generated/mozaic_ui.ts"
 import { markRange, placeGroups, shownLine } from "./codePlaces.ts"
 import { home } from "./home.ts"
+import { tip } from "./kit/tip.ts"
 import { describePath, drawWhenLoaded } from "./languages.ts"
 import { codeFragment } from "./markdown.ts"
 import { OpenBeside } from "./panel.ts"
@@ -29,7 +30,7 @@ export function CodePlacesView({ places, stream }: { places: readonly CodePlace[
     <div className="code-places">
       {placeGroups(places, home).map((group) => (
         <section key={group.path} className="code-places-file" aria-label={group.name}>
-          <h4 className="code-places-head" title={group.path}>
+          <h4 className="code-places-head" {...tip(group.path)}>
             <span className="code-places-name">{group.name}</span>
             <span className="code-places-folder">{group.folder}</span>
           </h4>

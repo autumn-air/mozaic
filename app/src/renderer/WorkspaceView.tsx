@@ -54,6 +54,7 @@ import { WEB_SHOW } from "./hosts.ts"
 import { APP, SKETCH, TERMINAL, WORKSPACE } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
 import { Menu, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
+import { tip } from "./kit/tip.ts"
 import { ListView } from "./ListView.tsx"
 import type { ReferencesAnswer } from "./languageHelp.ts"
 import { useCloses, useMenuCommands } from "./menu.ts"
@@ -601,7 +602,7 @@ function ViewSwitch({ view, onView }: { view: Shown; onView: (view: Shown) => vo
       <button
         type="button"
         aria-pressed={view === "canvas"}
-        title="⌘-drag empty canvas to group panels"
+        {...tip("⌘-drag empty canvas to group panels")}
         onClick={() => onView("canvas")}
       >
         Canvas
@@ -643,7 +644,7 @@ function Tab({ selected, current = selected, onSelect, onClose, panel, stripe, n
           type="button"
           className="tab-close"
           aria-label={name === undefined ? "Close tab" : `Close ${name}'s tab`}
-          title="Close tab"
+          {...tip("Close tab")}
           onClick={onClose}
         >
           ×
@@ -785,7 +786,7 @@ function Tiles({ connection, tabs, kinds, onChange }: TilesProps) {
                   type="button"
                   className="tp-close hover-only"
                   aria-label={`Close ${title}'s tab`}
-                  title="Close tab"
+                  {...tip("Close tab")}
                   onClick={() => onChange(closed(tabs, cell.panel))}
                 >
                   ×

@@ -3,6 +3,7 @@ import type { Group } from "../generated/mozaic_workspace.ts"
 import { RightClickBox } from "./ChoiceMenu.tsx"
 import type { Rect } from "./canvas.ts"
 import { MenuItem } from "./kit/Menu.tsx"
+import { tip } from "./kit/tip.ts"
 import { NameField } from "./NameField.tsx"
 
 type Props = {
@@ -65,7 +66,7 @@ export function GroupFrame({
         {renaming ? (
           <GroupName name={group.name} onDone={onRenamed} />
         ) : (
-          <b className="gframe-name" title="Double-click to rename">
+          <b className="gframe-name" {...tip("Double-click to rename")}>
             {group.name}
           </b>
         )}
@@ -129,7 +130,7 @@ export function GroupMenu({
               role="menuitemradio"
               aria-checked={color === current}
               aria-label={color}
-              title={color}
+              {...tip(color)}
               className="group-color"
               style={{ "--gc": `var(--${color})` } as CSSProperties}
               onClick={() => onColor(color)}

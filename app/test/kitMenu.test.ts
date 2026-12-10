@@ -101,6 +101,13 @@ describe("a menu's item", () => {
     const host = drawn(createElement(MenuItem, { label: "Paste", active: true, tabIndex: -1 }))
     expect(host.querySelector("button")?.className).toBe("kit-menu-item active")
   })
+
+  it("shows its title as a tip, not the system's", () => {
+    const host = drawn(createElement(MenuItem, { label: "Dark", title: "The dark theme with blue accents" }))
+    const item = host.querySelector("button")
+    expect(item?.getAttribute("data-tip")).toBe("The dark theme with blue accents")
+    expect(item?.hasAttribute("title")).toBe(false)
+  })
 })
 
 describe("a menu's filter", () => {

@@ -28,6 +28,7 @@ import {
 } from "./graph.ts"
 import { CHANGES, changesIn, changeWords, chipText, type GraphChanges, MARKS } from "./graphChanges.ts"
 import { outlines } from "./graphShapes.ts"
+import { tip } from "./kit/tip.ts"
 
 export type OnCanvas = {
   readonly zoom: number
@@ -152,7 +153,7 @@ function GraphWorld({ laid, chipped, hovered, style, children }: WorldProps) {
             key={`label-${arrowKey(edge)}`}
             className={`graph-edge-label${changeClass(edge.change)}${lit(edge, hovered)}`}
             style={{ left: spot.x, top: spot.y, height: spot.h }}
-            title={edge.label}
+            {...tip(edge.label)}
           >
             {shownEdgeLabel(edge.label)}
           </span>
@@ -201,7 +202,7 @@ function PanelGraph({ graph, onAct }: Props) {
     const { action } = shown
     if (!action) {
       return (
-        <div key={shown.id} className={className} style={style} title={nodeTitle(shown)}>
+        <div key={shown.id} className={className} style={style} {...tip(nodeTitle(shown))}>
           {content}
         </div>
       )
@@ -212,7 +213,7 @@ function PanelGraph({ graph, onAct }: Props) {
         type="button"
         className={className}
         style={style}
-        title={nodeTitle(shown)}
+        {...tip(nodeTitle(shown))}
         aria-label={action.label}
         onClick={() => onAct(action)}
         onMouseEnter={() => setHovered(shown.id)}
@@ -319,7 +320,7 @@ function CanvasGraph({ graph, canvas }: { graph: Graph; canvas: OnCanvas }) {
         key={shown.id}
         className={`${nodeClass(shown, shape)}${marks}`}
         style={{ left: at.x, top: at.y, width, height: NODE.h }}
-        title={nodeTitle(shown)}
+        {...tip(nodeTitle(shown))}
         data-node={shown.id}
         onPointerDown={press(shown.id)}
       >

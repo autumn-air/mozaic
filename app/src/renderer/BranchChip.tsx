@@ -7,6 +7,7 @@ import { branched } from "./branchChip.ts"
 import type { Connection } from "./connection.ts"
 import { GIT_REPO_OF } from "./hosts.ts"
 import { FILE } from "./kinds.ts"
+import { tip } from "./kit/tip.ts"
 import { answered } from "./requests.ts"
 
 const decodeRepo = Schema.decodeUnknownSync(Schema.NullOr(Repo))
@@ -31,7 +32,7 @@ function Branch({ connection, path, terminal, there }: Asked) {
 
   const shown = branched(repo, there)
   return shown === null ? null : (
-    <span className="branch-chip" role="img" aria-label={shown.title} title={shown.title}>
+    <span className="branch-chip" role="img" aria-label={shown.title} {...tip(shown.title)}>
       ⎇ {shown.branch}
     </span>
   )

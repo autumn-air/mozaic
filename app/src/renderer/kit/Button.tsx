@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react"
+import { tip } from "./tip.ts"
 
 export type Emphasis = "primary" | "secondary" | "quiet" | "danger"
 
@@ -23,13 +24,20 @@ export function Button({
   icon,
   type = "button",
   className,
+  title,
   children,
   ref,
   ...rest
 }: Props) {
   const iconOnly = icon !== undefined && !labelled(children)
   return (
-    <button ref={ref} type={type} className={buttonClass(emphasis, size, iconOnly, className)} {...rest}>
+    <button
+      ref={ref}
+      type={type}
+      className={buttonClass(emphasis, size, iconOnly, className)}
+      {...tip(title)}
+      {...rest}
+    >
       {icon !== undefined && (
         <span className="kit-button-icon" aria-hidden="true">
           {icon}

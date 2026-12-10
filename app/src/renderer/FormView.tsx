@@ -19,6 +19,7 @@ import {
   type Values,
 } from "./forms.ts"
 import { Button, type Emphasis } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { PicksView } from "./PicksView.tsx"
 import type { Answering } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
@@ -122,7 +123,7 @@ function Field({ id, field, value, onChange }: FieldProps) {
           type="button"
           className="tp-close"
           aria-label={`Leave out ${label}`}
-          title={`Leave out ${label}`}
+          {...tip(`Leave out ${label}`)}
           onClick={() => onChange("")}
         >
           ×
@@ -216,7 +217,7 @@ function CardField({ id, field, value, onChange, card }: CardFieldProps) {
           <button
             type="button"
             aria-label={`Leave out ${label}`}
-            title={`Leave out ${label}`}
+            {...tip(`Leave out ${label}`)}
             onClick={() => onChange("")}
           >
             ×

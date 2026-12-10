@@ -40,7 +40,7 @@ describe("the running chip", () => {
     expect(host.querySelector(".run-marks")?.getAttribute("aria-hidden")).toBe("true")
     expect(chip?.textContent).toBe("2 running▾")
     expect(chip?.getAttribute("aria-label")).toBe("Running in mozaic: 2 running · 1 done · 1 stopped")
-    expect(chip?.getAttribute("title")).toBe(chip?.getAttribute("aria-label"))
+    expect(chip?.getAttribute("data-tip")).toBe(chip?.getAttribute("aria-label"))
     expect(chip?.getAttribute("aria-haspopup")).toBe("dialog")
     expect(chip?.getAttribute("aria-expanded")).toBe("false")
   })

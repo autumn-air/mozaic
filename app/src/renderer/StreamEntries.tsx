@@ -23,6 +23,7 @@ import { useEntries } from "./entries.ts"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { duration, placed, runStyle, stamped, tilde } from "./output.ts"
 import { Problem } from "./Problem.tsx"
 import { answered } from "./requests.ts"
@@ -172,7 +173,7 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
   }
 
   const dividerOf = (key: string, { label, tone, hover }: StreamDivider, at: number) => (
-    <p key={key} className={tone === null ? "divider" : `divider tone-${tone}`} title={hover ?? undefined}>
+    <p key={key} className={tone === null ? "divider" : `divider tone-${tone}`} {...tip(hover ?? undefined)}>
       {label} · {stamped(at, new Date())}
     </p>
   )
@@ -235,7 +236,7 @@ function ChapterView({ chapter, open, onToggle, children }: ChapterProps) {
           type="button"
           className="chapter-h"
           aria-expanded={open}
-          title={chapter.folder === null ? undefined : tilde(chapter.folder, home)}
+          {...tip(chapter.folder === null ? undefined : tilde(chapter.folder, home))}
           onClick={onToggle}
         >
           <span className="chapter-caret" aria-hidden="true" />

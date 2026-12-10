@@ -51,7 +51,7 @@ const measured = (page: Page, label: string) =>
       lines: title
         ? Math.round((title as HTMLElement).offsetHeight / Number.parseFloat(getComputedStyle(title).lineHeight))
         : 0,
-      hover: title?.getAttribute("title") ?? null,
+      hover: title?.getAttribute("data-tip") ?? null,
     }
   }, label)
 

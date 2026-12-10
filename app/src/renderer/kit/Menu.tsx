@@ -18,6 +18,7 @@ import { useMenuKeys } from "../menuKeys.ts"
 import { Overlay } from "../Overlay.tsx"
 import type { Heading } from "../textMenu.ts"
 import { FILTER_PAST, MENU_ITEMS, matches } from "./menuFilter.ts"
+import { tip } from "./tip.ts"
 
 export const MENUS = ".kit-menu"
 
@@ -160,6 +161,7 @@ export function MenuItem({
   submenu = false,
   active = false,
   className,
+  title,
   ref,
   ...rest
 }: ItemProps) {
@@ -173,6 +175,7 @@ export function MenuItem({
       {...roleOf(checked, checkbox)}
       aria-haspopup={submenu ? "menu" : undefined}
       className={classes}
+      {...tip(title)}
       {...rest}
     >
       <span className="kit-menu-icon" aria-hidden="true">

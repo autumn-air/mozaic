@@ -6,6 +6,7 @@ import { settingValuesAtom } from "./atoms.ts"
 import { sendShortcuts } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
 import { MOZAIC } from "./settingsPage.ts"
@@ -54,7 +55,7 @@ export function ShortcutsPage({ connection }: { connection: Connection }) {
               <div key={command.command} className="setting">
                 <div className="setting-text">
                   <span className="setting-label">
-                    {changed && <span className="dot warn" title="Changed from the default" aria-hidden="true" />}
+                    {changed && <span className="dot warn" {...tip("Changed from the default")} aria-hidden="true" />}
                     {command.label}
                   </span>
                   {others.length > 0 && (

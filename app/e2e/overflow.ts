@@ -32,8 +32,7 @@ export const overflowing = (root: Locator): Promise<Overflow[]> =>
         if (el !== box && scrolls(el)) return
         if (el !== box && cuts(el)) {
           const truncated = el.scrollWidth > el.clientWidth + 1
-          if (truncated && !(el as HTMLElement).title && !el.closest("[title]"))
-            found.push({ at: name(el), why: "cut without a title" })
+          if (truncated && !el.closest("[title], [data-tip]")) found.push({ at: name(el), why: "cut without a title" })
           return
         }
         const rect = el.getBoundingClientRect()

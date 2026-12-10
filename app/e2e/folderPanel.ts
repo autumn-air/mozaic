@@ -33,10 +33,10 @@ export const dragFolders = async (page: Page, you: Profile, repo: string, shots?
   const workspace = await workspaceOf(you)
   await tool(you, "acts", "workspace_add_folder", { workspace, folder: repo })
   await page.getByRole("navigation", { name: "Left rail" }).getByRole("button", { name: "Files" }).click()
-  await expect(page.locator(`.explorer-root[title="${repo}"]`)).toBeVisible()
-  const root = page.locator(`.explorer-root[title="${repo}"]`)
+  await expect(page.locator(`.explorer-root[data-tip="${repo}"]`)).toBeVisible()
+  const root = page.locator(`.explorer-root[data-tip="${repo}"]`)
   if ((await root.getAttribute("aria-expanded")) !== "true") await root.click()
-  const src = page.locator(`.tree-entry[title="${path.join(repo, "src")}"]`)
+  const src = page.locator(`.tree-entry[data-tip="${path.join(repo, "src")}"]`)
   await expect(src).toBeVisible()
 
   await droppedAt(page, src, { x: 500, y: 300 })
@@ -57,7 +57,7 @@ export const dragFolders = async (page: Page, you: Profile, repo: string, shots?
   await folder.locator(".tree-entry", { hasText: "deep" }).click()
   await expect(folder.locator(".tree-entry", { hasText: "inner.ts" })).toBeVisible()
 
-  const notes = page.locator(`.explorer-root[title="${repo}"] ~ .tree-entry`, { hasText: "notes.md" })
+  const notes = page.locator(`.explorer-root[data-tip="${repo}"] ~ .tree-entry`, { hasText: "notes.md" })
   await expect(notes).toBeVisible()
   await droppedAt(page, notes, { x: 600, y: 120 })
   await expect(panelsOf(page).filter({ has: page.getByRole("heading", { name: "Notes" }) })).toBeVisible()

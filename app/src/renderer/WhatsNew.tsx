@@ -12,6 +12,7 @@ import {
 import { byWhen, type Feature, isSeen, shownEarlier, unnoticed, unseen, withoutHidden } from "./features.ts"
 import { useAskAgent } from "./inTerminal.ts"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 
 const WHENS = [
   { name: "today", label: "Today" },
@@ -88,7 +89,7 @@ function HideEntry({ feature }: { feature: Feature }) {
       type="button"
       className="app-action whats-new-hide"
       aria-label={`Hide ${feature.title}`}
-      title="Hide this"
+      {...tip("Hide this")}
       onClick={() => setHidden((hidden) => [...hidden, feature.key])}
     >
       ×
@@ -100,7 +101,7 @@ function Entry({ feature, fresh }: { feature: Feature; fresh: boolean }) {
   return (
     <div className="whats-new-item">
       <span className="whats-new-title">
-        {fresh && <span className="dot info" title="New" />}
+        {fresh && <span className="dot info" {...tip("New")} />}
         {feature.title}
         <HideEntry feature={feature} />
       </span>

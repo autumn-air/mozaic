@@ -4,6 +4,7 @@ import type { Workspace } from "../generated/mozaic_workspace.ts"
 import { aboutAtom, workspaceColorsAtom } from "./atoms.ts"
 import { useAway } from "./away.ts"
 import type { Point } from "./canvas.ts"
+import { tip } from "./kit/tip.ts"
 import { panelType, TypeTag } from "./panelTypes.tsx"
 import { type About, includable, type Pooled } from "./pool.ts"
 
@@ -63,7 +64,7 @@ export function IncludePicker({ workspaces, here, at, making, onPick, onClose }:
       key={each.panel}
       type="button"
       className="include-row"
-      title={where(each) ?? undefined}
+      {...tip(where(each) ?? undefined)}
       onClick={() => onPick(each)}
     >
       <TypeTag kind={each.kind} />

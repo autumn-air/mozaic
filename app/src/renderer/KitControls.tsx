@@ -1,5 +1,6 @@
 import type { Meter, Sent, Toggle } from "../generated/mozaic_ui.ts"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { detailed, fractionUsed, measured, PIE_FROM } from "./meter.ts"
 
 export function ToggleView({ toggle, onSend }: { toggle: Toggle; onSend: (sent: Sent) => void }) {
@@ -28,14 +29,14 @@ export function MeterView({ meter }: { meter: Meter }) {
     return cost === null ? null : (
       <span
         className="claude-cost"
-        title={[`${cost} API cost`, ...lines.map((line) => `${line.label}: ${line.cost}`)].join("\n")}
+        {...tip([`${cost} API cost`, ...lines.map((line) => `${line.label}: ${line.cost}`)].join("\n"))}
       >
         {cost}
       </span>
     )
   if (fraction < PIE_FROM) return null
   return (
-    <span className={`context-meter context-pie ${tone}`} title={title}>
+    <span className={`context-meter context-pie ${tone}`} {...tip(title)}>
       <svg viewBox="0 0 14 14" width="14" height="14" role="img" aria-label={`Context ${100 - left}% used`}>
         <circle className="pie-edge" cx="7" cy="7" r="6" />
         <circle

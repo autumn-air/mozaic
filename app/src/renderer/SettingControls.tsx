@@ -12,6 +12,7 @@ import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { CANVAS } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
@@ -101,7 +102,7 @@ export function SettingLine({ row, control, also = [], nested = false, onSave }:
     <div className={nested ? "setting nested" : "setting"}>
       <div className="setting-text">
         <span className="setting-label">
-          {changed.length > 0 && <span className="dot warn" title="Changed from the default" aria-hidden="true" />}
+          {changed.length > 0 && <span className="dot warn" {...tip("Changed from the default")} aria-hidden="true" />}
           {row.label}
         </span>
         {row.doc && <span className="setting-doc">{row.doc}</span>}
@@ -222,7 +223,7 @@ export function Control({ row, onSave }: { row: SettingRow; onSave: Save }) {
   return unset(row.value) ? (
     <span className="hint">None set</span>
   ) : (
-    <code className="setting-raw" title="Edit this one in settings.toml">
+    <code className="setting-raw" {...tip("Edit this one in settings.toml")}>
       {JSON.stringify(row.value)}
     </code>
   )

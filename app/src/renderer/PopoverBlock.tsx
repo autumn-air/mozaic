@@ -7,6 +7,7 @@ import { useAnchored } from "./fitted.ts"
 import { useTakesFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { tip } from "./kit/tip.ts"
 import { Overlay } from "./Overlay.tsx"
 import { keyedMarks, RunMark } from "./RunMark.tsx"
 
@@ -32,7 +33,7 @@ export function PopoverBlock({ connection, stream, pkg, popover }: Props) {
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
         aria-label={title || undefined}
-        title={title || undefined}
+        {...tip(title || undefined)}
         data-popover-trigger={id}
         onMouseDown={(event) => event.preventDefault()}
         onClick={toggle}

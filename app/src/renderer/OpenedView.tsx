@@ -6,6 +6,7 @@ import { aboutAtom, excerptedAtom, listed, offeredPanelsAtom, settingValuesAtom,
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
 import { Menu, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
+import { tip } from "./kit/tip.ts"
 import { type OpenedPanel, openedWords } from "./opened.ts"
 import { useShowPanel, useShowPanels } from "./PanelChip.tsx"
 import { kindName, panelTitle, TypeTag } from "./panelTypes.tsx"
@@ -74,7 +75,7 @@ export function OpenedView({ connection, stream, pkg, opened }: Props) {
       ref={trigger}
       type="button"
       className={opened.floating ? "segment run-chip opened-chip" : "opened-link"}
-      title={title}
+      {...tip(title)}
       aria-haspopup={several ? "menu" : undefined}
       aria-expanded={several ? anchor !== null : undefined}
       data-menu-trigger="opened"
@@ -126,7 +127,7 @@ export function OpenedView({ connection, stream, pkg, opened }: Props) {
     return (
       <div className="opened-float" role="status">
         {link}
-        <button type="button" className="tp-close" aria-label="Dismiss" title="Dismiss" onClick={clear}>
+        <button type="button" className="tp-close" aria-label="Dismiss" {...tip("Dismiss")} onClick={clear}>
           ×
         </button>
         {menu}

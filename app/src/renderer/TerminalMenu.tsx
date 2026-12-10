@@ -6,6 +6,7 @@ import type { Connection } from "./connection.ts"
 import { densities, useDensity, useSetDensity } from "./density.ts"
 import { home } from "./home.ts"
 import { Menu, MenuGroup, MenuHeading, MenuItem } from "./kit/Menu.tsx"
+import { tip } from "./kit/tip.ts"
 import { NestedEntry } from "./NestedMenu.tsx"
 import { tilde } from "./output.ts"
 import { entriesAnswered, failure } from "./requests.ts"
@@ -108,7 +109,7 @@ export function TerminalMenu({ connection, stream, head, rows, run, onProblem }:
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         aria-label={`${name}: the terminal's menu`}
-        title={where ?? name}
+        {...tip(where ?? name)}
         data-menu-trigger={id}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => setAnchor(anchor ? null : (trigger.current?.getBoundingClientRect() ?? null))}

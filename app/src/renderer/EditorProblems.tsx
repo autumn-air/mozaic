@@ -5,6 +5,7 @@ import { markerChipsAtom, marksAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { countsLabel, countsOf } from "./diagnostics.ts"
 import { ItemSegment } from "./ItemSegment.tsx"
+import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 
 type Props = { connection: Connection; path: string }
@@ -13,7 +14,7 @@ function Counts({ path }: { path: string }) {
   const counts = countsOf(useAtomValue(marksAtom(path)))
   if (counts.errors + counts.warnings === 0) return null
   return (
-    <span className="editor-problems" role="img" aria-label={countsLabel(counts)} title={countsLabel(counts)}>
+    <span className="editor-problems" role="img" aria-label={countsLabel(counts)} {...tip(countsLabel(counts))}>
       {counts.warnings > 0 && <span className="editor-problems-warn">⚠ {counts.warnings}</span>}
       {counts.warnings > 0 && counts.errors > 0 && <span aria-hidden="true"> · </span>}
       {counts.errors > 0 && <span className="editor-problems-bad">✕ {counts.errors}</span>}

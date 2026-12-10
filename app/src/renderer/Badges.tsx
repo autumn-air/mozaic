@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react"
 import type { Badge } from "../generated/mozaic_ui.ts"
+import { tip } from "./kit/tip.ts"
 
 export function BadgeView({
   badge: { text, tone, color },
@@ -12,7 +13,7 @@ export function BadgeView({
     <span
       className={tone === null ? className : `${className} ${tone}`}
       style={tone === null && color !== null ? ({ "--c": `var(--${color})` } as CSSProperties) : undefined}
-      title={text}
+      {...tip(text)}
     >
       {text}
     </span>

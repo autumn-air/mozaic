@@ -6,6 +6,7 @@ import type { Connection } from "./connection.ts"
 import type { DraggedEntry } from "./entryDrop.ts"
 import { FileIcon, FolderIcon, LinkMark } from "./fileIcons.tsx"
 import { type Folding, goneFrom, isOpen, nodeKey, type Relisting, shown, timesChanged } from "./fileTree.ts"
+import { tip } from "./kit/tip.ts"
 import { type Answering, answered, failure } from "./requests.ts"
 
 const decodeNodes = Schema.decodeUnknownSync(Schema.Array(TreeNode))
@@ -66,7 +67,7 @@ export function FileRow({ node, depth, open, rows }: RowProps) {
       aria-selected={rows.selected === node.path}
       className={classes.filter(Boolean).join(" ")}
       style={indented(depth)}
-      title={node.path ?? undefined}
+      {...tip(node.path)}
       onClick={(event) => rows.onClick(node, event.detail)}
       draggable={draggedFrom(node) !== null}
       onDragStart={(event) => {

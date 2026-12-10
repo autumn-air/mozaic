@@ -1,4 +1,5 @@
 import { Dropdown } from "./Dropdown.tsx"
+import { tip } from "./kit/tip.ts"
 import type { Folding } from "./options.ts"
 
 export type Choice = {
@@ -28,7 +29,7 @@ export function Segment({ text, detail, title, name, tone, choices, onOpen }: Pr
   )
   if (choices.length === 0 && onOpen === undefined) {
     return (
-      <span className={className} title={title}>
+      <span className={className} {...tip(title)}>
         {shown}
       </span>
     )

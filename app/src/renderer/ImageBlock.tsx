@@ -3,6 +3,7 @@ import type { Image } from "../generated/mozaic_ui.ts"
 import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
 import { Cleared, contentUrl, imageUrl } from "./images.ts"
+import { tip } from "./kit/tip.ts"
 import { type Source, sourceOf, widthStyle } from "./picture.ts"
 import { failure } from "./requests.ts"
 
@@ -69,7 +70,7 @@ export function ImageBlock({ connection, stream, pkg, image }: Props) {
     <figure className="kit-image" style={widthStyle(image)}>
       {loaded === undefined && <span className="kit-image-wait">{image.alt}</span>}
       {loaded !== undefined && "problem" in loaded && (
-        <span className="missing-image" title={loaded.problem}>
+        <span className="missing-image" {...tip(loaded.problem)}>
           {loaded.cleared ? CLEARED : `Couldn't show: ${image.alt}`}
         </span>
       )}

@@ -4,6 +4,7 @@ import { Avatar } from "./Avatar.tsx"
 import { badgesOf } from "./Badges.tsx"
 import { EVENT_MARKS } from "./cards.ts"
 import { type Acting, buttons } from "./KitPage.tsx"
+import { tip } from "./kit/tip.ts"
 
 type CardProps = Acting & { card: Card; children: readonly ReactNode[] }
 
@@ -20,7 +21,7 @@ export function CardView({ card, children, ...acting }: CardProps) {
         {person !== null && <b className="kit-card-name">{person}</b>}
         {title !== null && <b className="kit-card-name">{title}</b>}
         {path !== null && (
-          <code className="kit-card-path" title={path}>
+          <code className="kit-card-path" {...tip(path)}>
             <bdi>{path}</bdi>
           </code>
         )}

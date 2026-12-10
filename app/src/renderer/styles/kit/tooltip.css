@@ -1,0 +1,15 @@
+.overlay > .kit-tooltip {
+  position: fixed;
+  box-sizing: border-box;
+  max-width: var(--overlay-md);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--menu-border);
+  border-radius: var(--radius-control);
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-raised);
+  color: var(--menu-fg);
+  font: var(--role-detail);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  pointer-events: none;
+}

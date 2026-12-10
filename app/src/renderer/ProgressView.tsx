@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import type { Popover, Progress } from "../generated/mozaic_ui.ts"
 import { settingValuesAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
+import { tip } from "./kit/tip.ts"
 import { PopoverBox } from "./PopoverBlock.tsx"
 import { type Line, lineOf, ticking } from "./progress.ts"
 import { RunMark } from "./RunMark.tsx"
@@ -36,7 +37,7 @@ function Step({ connection, stream, pkg, progress, step }: Props & { step: strin
         className="progress-step"
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
-        title="Show Claude's plan"
+        {...tip("Show Claude's plan")}
         data-popover-trigger="progress-plan"
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => setAnchor(anchor ? null : (trigger.current?.getBoundingClientRect() ?? null))}
@@ -66,7 +67,7 @@ export function ProgressView({ connection, stream, pkg, progress }: Props) {
     <div
       className={`progress-line ${progress.state}${quiet ? " quiet" : ""}${restarting ? " restarting" : ""}`}
       role="status"
-      title={line.text}
+      {...tip(line.text)}
     >
       <RunMark state={progress.state} />
       <b className="progress-state">{line.label}</b>

@@ -17,6 +17,7 @@ import { Counts, DiffView } from "./Diff.tsx"
 import { codePath, fileName } from "./files.ts"
 import { useHeld } from "./held.ts"
 import { Button, type Emphasis } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { useStillOpen } from "./OpenedView.tsx"
 import { useShowPanel } from "./PanelChip.tsx"
 import { Problem } from "./Problem.tsx"
@@ -170,7 +171,7 @@ function StepOpened({ panels, connection }: { panels: readonly string[]; connect
       key={panel}
       type="button"
       className="tool-file"
-      title={`Show ${title}, which Claude opened`}
+      {...tip(`Show ${title}, which Claude opened`)}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => showPanel(panel)}
     >
@@ -187,7 +188,7 @@ function StepFiles({ files, folder, beside }: { files: readonly string[]; folder
       key={spot.path}
       type="button"
       className="tool-file"
-      title={spot.path}
+      {...tip(spot.path)}
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) => openBeside(spot.path, beside, { line: spot.line, second: event.metaKey })}
     >

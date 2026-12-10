@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, useId, useRef, useState } from "react"
 import { Button, type Emphasis } from "./kit/Button.tsx"
 import { Menu, MenuItem, useMenuFilter } from "./kit/Menu.tsx"
+import { tip } from "./kit/tip.ts"
 import { type Folds, foldsOf, grouped } from "./options.ts"
 
 export type DropdownChoice = {
@@ -55,7 +56,7 @@ export function Dropdown({
     "aria-haspopup": "menu",
     "aria-expanded": anchor !== null,
     "aria-label": name,
-    title,
+    ...tip(title),
     "data-menu-trigger": id,
     onMouseDown: (event: MouseEvent) => event.preventDefault(),
     onClick: toggle,

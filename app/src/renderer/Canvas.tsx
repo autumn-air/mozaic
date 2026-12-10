@@ -79,6 +79,7 @@ import { FitIcon, MinusIcon, PlusIcon } from "./icons.tsx"
 import { PlacedBlocks } from "./KitBlocks.tsx"
 import { Button } from "./kit/Button.tsx"
 import { MenuItem, MenuSeparator } from "./kit/Menu.tsx"
+import { tip } from "./kit/tip.ts"
 import { panelArranged, panelSnapped, useCloses, useMenuCommands } from "./menu.ts"
 import { NameField } from "./NameField.tsx"
 import type { NewPanelFlow } from "./newPanel.tsx"
@@ -893,7 +894,7 @@ function Panel({
         style={{ left: rect.x, top: rect.y, width: rect.w, height: collapsed ? TITLE_H : rect.h, zIndex: layer }}
       >
         <header onPointerDown={(event) => reshape(event, moved, true)}>
-          <span className="grow" title={title}>
+          <span className="grow" {...tip(title)}>
             {renaming ? (
               <NameField
                 initial={title}
@@ -918,7 +919,7 @@ function Panel({
             type="button"
             className="tp-close"
             aria-label={`Actions for ${title}`}
-            title="Panel actions"
+            {...tip("Panel actions")}
             aria-haspopup="menu"
             onClick={(event) => {
               const button = event.currentTarget.getBoundingClientRect()
@@ -931,7 +932,7 @@ function Panel({
             type="button"
             className="tp-close hover-only"
             aria-label={`Open ${title} as a tab`}
-            title="Open as a tab"
+            {...tip("Open as a tab")}
             onClick={onOpenTab}
           >
             ⤢
@@ -940,7 +941,7 @@ function Panel({
             type="button"
             className="tp-close hover-only"
             aria-label={`Close ${title}`}
-            title={ending ? "Close" : "Remove from this workspace"}
+            {...tip(ending ? "Close" : "Remove from this workspace")}
             onClick={asked}
           >
             ×
@@ -956,7 +957,7 @@ function Panel({
               type="button"
               className="tp-resize"
               aria-label={`Resize ${title}`}
-              title="Drag, or ⌥⌘⇧ and the arrow keys"
+              {...tip("Drag, or ⌥⌘⇧ and the arrow keys")}
               onPointerDown={(event) => reshape(event, resized)}
               onKeyDown={(event) => {
                 const direction = event.key.replace(/^Arrow/, "").toLowerCase()

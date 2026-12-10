@@ -7,6 +7,7 @@ import { clearOf, frameOf, type Point, type Rect, under } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { GroupMenu, GroupName, UnlinkMenu } from "./GroupFrame.tsx"
 import { keepScroll } from "./keptScroll.ts"
+import { tip } from "./kit/tip.ts"
 import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
 import {
@@ -146,7 +147,7 @@ export function ListView({ connection, workspace, rects, collapsed, onOpenTabs }
             {renaming === group.group ? (
               <GroupName name={group.name} onDone={(name) => renamed(group, name)} />
             ) : (
-              <b className="list-group-name" title="Double-click to rename">
+              <b className="list-group-name" {...tip("Double-click to rename")}>
                 {group.name}
               </b>
             )}

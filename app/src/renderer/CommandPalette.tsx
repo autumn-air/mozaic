@@ -43,6 +43,7 @@ import { useHeld } from "./held.ts"
 import { frontOf } from "./here.ts"
 import { home } from "./home.ts"
 import { CANVAS, WORKSPACE } from "./kinds.ts"
+import { tip } from "./kit/tip.ts"
 import { Marked } from "./Marked.tsx"
 import { madeByHand } from "./newPanelMenu.ts"
 import { Overlay } from "./Overlay.tsx"
@@ -473,7 +474,7 @@ export function CommandPalette({ connection, onShowApp, folder, start, query: ty
                       <span className="grow">
                         <Marked text={entry.label} marks={entry.marks?.label} />
                       </span>
-                      <span className="hint palette-detail" title={entry.detail}>
+                      <span className="hint palette-detail" {...tip(entry.detail)}>
                         <Marked text={entry.detail} marks={entry.marks?.detail} />
                       </span>
                     </button>

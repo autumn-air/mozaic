@@ -19,6 +19,7 @@ import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
 import { APP } from "./kinds.ts"
+import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { Focused, Here, KeepPreview } from "./panel.ts"
 import { useTextScale } from "./panelsKept.ts"
@@ -71,7 +72,7 @@ const useClosing = (panel: string, kind: string): Closing => {
 export function Edited({ panel }: { panel: string }) {
   const edited = useAtomValue(draftAtom(panel)) !== undefined
   return edited ? (
-    <span className="edited" title="Edited, not saved" role="img" aria-label="Edited, not saved">
+    <span className="edited" {...tip("Edited, not saved")} role="img" aria-label="Edited, not saved">
       ●
     </span>
   ) : null
@@ -150,7 +151,7 @@ function PreviewName({ panel, name }: { panel: string; name: string }) {
     return () => italic?.removeEventListener("dblclick", kept)
   }, [])
   return (
-    <i ref={held} className="previewing" title="A preview: double-click to keep it">
+    <i ref={held} className="previewing" {...tip("A preview: double-click to keep it")}>
       {name}
     </i>
   )

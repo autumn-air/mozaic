@@ -21,6 +21,7 @@ import {
 import { dockedKnownAtom, dockedPanelsAtom, dockHoverAtom, railAtom, railKnownAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { CANVAS } from "./kinds.ts"
+import { tip } from "./kit/tip.ts"
 
 type RailProps = { side: Side; label: string; children?: ReactNode } & Omit<ComponentProps<"nav">, "className">
 
@@ -44,7 +45,7 @@ export function RailToggle({ label, pressed, onToggle, children, ...rest }: Togg
       type="button"
       className="rail-toggle"
       aria-label={label}
-      title={label}
+      {...tip(label)}
       aria-pressed={pressed}
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) => onToggle(event.altKey)}

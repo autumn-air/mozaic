@@ -8,6 +8,7 @@ import type { Connection } from "./connection.ts"
 import { useDescribes } from "./described.ts"
 import { ChevronLeftIcon, ChevronRightIcon, ReloadIcon } from "./icons.tsx"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { useSelectionMenu } from "./Selections.tsx"
 import { pageSelection, trimmedText } from "./selections.ts"
 import { named } from "./settingRows.ts"
@@ -127,7 +128,7 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
           aria-label="Reload"
           onClick={() => shown.reload()}
         />
-        <span className="web-address" title={moves.at}>
+        <span className="web-address" {...tip(moves.at)}>
           {moves.at}
         </span>
         <Button emphasis="quiet" size="small" onClick={() => window.open(moves.at)}>

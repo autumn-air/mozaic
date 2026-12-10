@@ -44,11 +44,11 @@ export const removeFolders = async (page: Page, you: Profile, folders: Nested) =
   const removeFrom = async (row: Locator, folder: string, left: number) => {
     await row.click({ button: "right" })
     await page.getByRole("menuitem", { name: "Remove from Files" }).click()
-    await expect(page.locator(`.explorer-root[title="${folder}"]`)).toHaveCount(0)
+    await expect(page.locator(`.explorer-root[data-tip="${folder}"]`)).toHaveCount(0)
     await expect(rootsOf(page)).toHaveCount(left)
   }
-  const rootRow = (folder: string) => page.locator(`.explorer-root[title="${folder}"] .root-name`)
-  await removeFrom(page.locator(`.tree-entry[title="${middle}"]`), middle, 2)
+  const rootRow = (folder: string) => page.locator(`.explorer-root[data-tip="${folder}"] .root-name`)
+  await removeFrom(page.locator(`.tree-entry[data-tip="${middle}"]`), middle, 2)
   await removeFrom(rootRow(outer), outer, 1)
   await removeFrom(rootRow(inner), inner, 0)
   await page.waitForTimeout(2000)

@@ -39,6 +39,7 @@ import { GIT_REPO_OF } from "./hosts.ts"
 import { ItemSegment } from "./ItemSegment.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { OpenBeside, type Opening } from "./panel.ts"
 import { addFolder, removeFolder } from "./panels.ts"
@@ -100,7 +101,7 @@ function RootView({ connection, root, rows, onToggle, onMenu, onProblem }: RootP
         tabIndex={-1}
         className="explorer-root"
         aria-label={root.label}
-        title={root.path}
+        {...tip(root.path)}
         onClick={(event) => {
           if (!(event.target instanceof Element && event.target.closest("button") !== null)) onToggle()
         }}
@@ -145,7 +146,7 @@ function RootView({ connection, root, rows, onToggle, onMenu, onProblem }: RootP
             type="button"
             className="row-tool"
             aria-label={`More for ${root.label}`}
-            title="More"
+            {...tip("More")}
             onClick={(event) => {
               event.stopPropagation()
               const box = event.currentTarget.getBoundingClientRect()

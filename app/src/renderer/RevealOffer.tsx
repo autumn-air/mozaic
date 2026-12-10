@@ -1,4 +1,5 @@
 import { Button } from "./kit/Button.tsx"
+import { tip } from "./kit/tip.ts"
 
 type Props = { path: string; folder: string; onAdd: () => void; onDismiss: () => void }
 
@@ -9,7 +10,7 @@ const focusOnce = (button: HTMLButtonElement | null) => button?.focus({ preventS
 export function RevealOffer({ path, folder, onAdd, onDismiss }: Props) {
   return (
     <section className="explorer-offer" aria-label="Reveal in Files">
-      <p title={path}>
+      <p {...tip(path)}>
         <b>{fileName(path)}</b> isn't in this workspace's Files.
       </p>
       <div className="explorer-offer-buttons">

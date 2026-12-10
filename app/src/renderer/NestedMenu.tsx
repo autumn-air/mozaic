@@ -2,6 +2,7 @@ import { Fragment, useId, useRef, useState } from "react"
 import type { Entry, Item, Meter } from "../generated/mozaic_ui.ts"
 import { Submenu } from "./ChoiceMenu.tsx"
 import { Menu, MenuGroup, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
+import { tip } from "./kit/tip.ts"
 import { detailed } from "./meter.ts"
 import { opensSection } from "./nested.ts"
 import type { MenuAction } from "./textMenu.ts"
@@ -90,7 +91,7 @@ export function NestedMenu({ item, run }: Props) {
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         aria-label={said}
-        title={said}
+        {...tip(said)}
         data-menu-trigger={id}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => setAnchor(anchor ? null : (trigger.current?.getBoundingClientRect() ?? null))}

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react"
+import { tip } from "./kit/tip.ts"
 
 type Shape = "atom" | "file" | "git" | "image" | "lock" | "markdown" | "toml"
 
@@ -128,7 +129,7 @@ export function FolderIcon({ open }: { open: boolean }) {
 
 export function LinkMark() {
   return (
-    <span className="ft link-mark" title="A link" role="img" aria-label="A link">
+    <span className="ft link-mark" {...tip("A link")} role="img" aria-label="A link">
       <Glyph d={LINK} />
     </span>
   )

@@ -179,7 +179,7 @@ describe("no activity", () => {
     expect(host.querySelector(".progress-heard")).toBeNull()
     pass(60)
     expect(host.querySelector(".progress-quiet")?.textContent).toBe("No activity for 4m")
-    expect(drawnLine()?.getAttribute("title")).toContain("No activity for 4m")
+    expect(drawnLine()?.getAttribute("data-tip")).toContain("No activity for 4m")
   })
 
   it("never turns amber with the setting at 0", () => {
@@ -330,7 +330,7 @@ describe("the dot on a panel's title bar and tab", () => {
     const dot = host.querySelector(".panel-dot")
     expect(dot?.getAttribute("role")).toBe("img")
     expect(dot?.getAttribute("aria-label")).toBe(text)
-    expect(dot?.getAttribute("title")).toBe(text)
+    expect(dot?.getAttribute("data-tip")).toBe(text)
     expect(dot?.querySelector(".run-mark")?.className).toBe(`run-mark ${state}`)
   })
 

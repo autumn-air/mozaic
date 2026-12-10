@@ -75,7 +75,7 @@ describe("an image block", () => {
     const host = await draw(picture({ content: "gone", format: "png" }), bytes(null))
     expect(host.querySelector("img")).toBeNull()
     expect(host.querySelector(".missing-image")?.textContent).toBe("This was cleared from storage.")
-    expect(host.querySelector(".missing-image")?.getAttribute("title")).toContain("gone from Mozaic's store")
+    expect(host.querySelector(".missing-image")?.getAttribute("data-tip")).toContain("gone from Mozaic's store")
   })
 
   it("opens full size in a window that Done closes, and switches between fit and full size", async () => {
