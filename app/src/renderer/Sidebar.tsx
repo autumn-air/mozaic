@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -58,6 +58,7 @@ import { Skeleton } from "./kit/Skeleton.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { arrangeSections, dockPanels, useLaying } from "./panels.ts"
+import { QueryProblem } from "./QueryProblem.tsx"
 import { useForgetDock } from "./Rail.tsx"
 import { requested, settingsSaved } from "./requests.ts"
 import {
@@ -241,9 +242,11 @@ function Offered({ connection, offer }: { connection: Connection; offer: Offered
   const chosen = useAtomValue(chosenAtom(app))
   const setChosen = useAtomSet(chosenAtom(app))
   const here = useHereArgs(chosen)
-  const watched = useHeld(useAtomValue(sectionContentAtom(offer.strm, offer.query, offer.here ? here : "{}")))
+  const content = sectionContentAtom(offer.strm, offer.query, offer.here ? here : "{}")
+  const watched = useHeld(useAtomValue(content))
+  const retry = useAtomRefresh(content)
   if (watched === undefined) return <Skeleton label={loadingLabel(offer.title)} />
-  if ("unanswered" in watched) return <Problem text={watched.unanswered} />
+  if ("unanswered" in watched) return <QueryProblem name={offer.title} details={watched.unanswered} onRetry={retry} />
   return (
     <KitBlocks
       connection={connection}

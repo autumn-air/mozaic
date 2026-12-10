@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "problem-card",
+    id: "problem-card",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Try again when a page can't draw",
+    how: "A panel or rail app that couldn't draw its page says so in a card with what went wrong, Try again, Ask your agent to fix it, which puts it in Claude's field for you to send, and Copy details. Lists with nothing in them say so in the middle, with what to do next.",
+  },
+  {
     key: "skeletons",
     id: "skeletons",
     date: "2026-12-10",

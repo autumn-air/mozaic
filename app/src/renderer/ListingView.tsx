@@ -5,6 +5,8 @@ import { frontAtom, listed, openedAtom, placedItemsAtom, workspaceColorsAtom, wo
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
+import { EmptyView } from "./EmptyView.tsx"
+import { emptyOf } from "./empty.ts"
 import { useEntries } from "./entries.ts"
 import { byGroup, byWorkspace, showingInFront, toneRank } from "./grouping.ts"
 import { useHeld } from "./held.ts"
@@ -288,7 +290,7 @@ export function ListingView({ connection, stream, pkg, listing, keep, onAct, onP
       className={listing.stacked === true ? "listing stacked" : "listing"}
       {...(listing.reorder === null ? {} : sorting.zone(stream))}
     >
-      {visible.length === 0 && listing.empty && <p className="hint">{listing.empty}</p>}
+      {visible.length === 0 && listing.empty && <EmptyView empty={emptyOf(listing.empty)} />}
       {listing.grouping === "byGroup"
         ? byGroup(shown, (entry) => entry.group).map(({ group, items }) => (
             <div key={group ?? ""} className="listing-group">

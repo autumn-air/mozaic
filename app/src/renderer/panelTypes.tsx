@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react"
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { Option } from "effect"
 import { type ComponentType, useContext, useEffect, useEffectEvent, useRef } from "react"
 import { appOfPanel } from "./apps.ts"
@@ -22,10 +22,10 @@ import { APP } from "./kinds.ts"
 import { Badge } from "./kit/Badge.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
 import { tip } from "./kit/tip.ts"
-import { Problem } from "./Problem.tsx"
 import { Focused, Here, KeepPreview } from "./panel.ts"
 import { useTextScale } from "./panelsKept.ts"
 import type { About } from "./pool.ts"
+import { QueryProblem } from "./QueryProblem.tsx"
 import { requested } from "./requests.ts"
 import { useCatalog } from "./Sidebar.tsx"
 import { StreamView } from "./StreamView.tsx"
@@ -85,6 +85,7 @@ type Drawn = { connection: Connection; panel: string; pkg: string; query: string
 
 function PanelBlocks({ connection, panel, pkg, query, args, focused }: Drawn & BodyProps) {
   const watched = useBlocks(panel, query, args)
+  const retry = useAtomRefresh(sectionContentAtom(panel, query, args))
   const name = useAtomValue(aboutAtom).get(panel)?.name
   const keepScroll = useKeptScroll(panel, "page")
   const scale = useTextScale(panel)
@@ -94,7 +95,12 @@ function PanelBlocks({ connection, panel, pkg, query, args, focused }: Drawn & B
         <Skeleton label={loadingLabel(name)} />
       </div>
     )
-  if ("unanswered" in watched) return <Problem text={watched.unanswered} />
+  if ("unanswered" in watched)
+    return (
+      <div className="app-panel">
+        <QueryProblem name={name} details={watched.unanswered} onRetry={retry} />
+      </div>
+    )
   const [only] = watched.value
   if (watched.value.length === 1 && only?._tag === "terminal")
     return <StreamView connection={connection} stream={panel} pkg={pkg} view={only} focused={focused} />

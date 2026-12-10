@@ -28,3 +28,11 @@ export const codeSpans = (text: string): readonly Said[] => {
         : { code: false, text: part, from: at }
     })
 }
+
+export const couldntDraw = (name: string | null | undefined) =>
+  name ? `${name} couldn't draw this page` : "This page couldn't be drawn"
+
+export const askToFix = (title: string, details: string) =>
+  `${title}. Find out why and fix it. What Mozaic said:\n\n${details}`
+
+export const copiedDetails = (title: string, details: string) => `${title}\n\n${details}`
