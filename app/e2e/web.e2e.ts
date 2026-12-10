@@ -3,6 +3,7 @@ import http from "node:http"
 import type { AddressInfo } from "node:net"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { inWindow, profile, removed } from "./mozaic.ts"
+import { drawDiagram } from "./tools.ts"
 
 const SHOTS = process.env.WEB_SHOTS
 
@@ -289,6 +290,49 @@ test("Web: a page is cut around a panel lying across its edge, and shown whole a
       await expect(view).toHaveCSS("visibility", "visible")
       await shot(page, "cut")
       await terminal.evaluate((el) => {
+        ;(el as HTMLElement).style.left = "-5000px"
+      })
+      await expect.poll(() => view.evaluate((el) => (el as HTMLElement).style.clipPath)).toBe(whole)
+    })
+  } finally {
+    server.close()
+    removed(you)
+  }
+})
+
+test("Web: a page is cut around a diagram lying across it, and shown whole again when it moves away", async () => {
+  const { server, origin } = await served()
+  const you = profile("web-diagram")
+  try {
+    await inWindow(you, async (page) => {
+      const web = await openedPage(page, origin)
+      const view = page.locator(".web-layer > .web-view")
+      await expect(view).toHaveCSS("visibility", "visible")
+      const whole = await view.evaluate((el) => (el as HTMLElement).style.clipPath)
+      await drawDiagram(page, you, {
+        diagram: "over-the-page",
+        label: "Over the page",
+        nodes: [
+          { id: "a", label: "Bond Codes page", shape: "stadium" },
+          { id: "b", label: "PaydownCodes" },
+        ],
+        edges: [{ from: "a", to: "b" }],
+      })
+      const diagram = page.locator("section.diagram")
+      await expect(diagram.locator(".graph-node")).toHaveCount(2, { timeout: 30_000 })
+      await diagram.evaluate(
+        (el, under) => {
+          const [moved, beneath] = [el as HTMLElement, under as HTMLElement]
+          moved.style.left = `${parseFloat(beneath.style.left) + parseFloat(beneath.style.width) - 100}px`
+          moved.style.top = `${parseFloat(beneath.style.top) + 60}px`
+          moved.style.zIndex = "9999"
+        },
+        await web.elementHandle(),
+      )
+      await expect.poll(() => view.evaluate((el) => (el as HTMLElement).style.clipPath)).toMatch(/^path\(/)
+      await expect(view).toHaveCSS("visibility", "visible")
+      await shot(page, "diagram-cut")
+      await diagram.evaluate((el) => {
         ;(el as HTMLElement).style.left = "-5000px"
       })
       await expect.poll(() => view.evaluate((el) => (el as HTMLElement).style.clipPath)).toBe(whole)

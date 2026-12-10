@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  boxAround,
   clipOf,
   insetOf,
   keepsDrawing,
@@ -113,5 +114,17 @@ describe("what is cut from a kept page", () => {
     expect(stylesOf(whole, { w: 100, h: 100 }, [box(0, 0, 60, 100)]).clipPath).toBe("inset(0px 40px 0px 0px)")
     const cut = stylesOf(whole, { w: 100, h: 100 }, [box(0, 0, 40, 100), box(60, 0, 100, 100)])
     expect(cut.clipPath).toBe("path('M 0 0 h 40 v 100 h -40 Z M 60 0 h 40 v 100 h -40 Z')")
+  })
+})
+
+describe("what a diagram covers", () => {
+  it("is the box around all its parts, its name and its shapes", () => {
+    expect(boxAround([box(10, 0, 90, 16), box(0, 20, 200, 160), box(40, 30, 120, 80)])).toEqual(box(0, 0, 200, 160))
+  })
+
+  it("leaves out parts with no size, and is nothing when nothing has size", () => {
+    expect(boxAround([box(5, 5, 5, 40), box(0, 20, 100, 60)])).toEqual(box(0, 20, 100, 60))
+    expect(boxAround([box(5, 5, 5, 5)])).toBeNull()
+    expect(boxAround([])).toBeNull()
   })
 })

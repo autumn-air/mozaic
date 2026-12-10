@@ -649,6 +649,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-10, slice 8: **An `options` block draws choices as cards** (D559). When your agent asks you to pick between designs, each choice is a card with its picture and its pros and cons, the recommended one marked, side by side or stacked in a narrow panel. Tests: the cards, their marks, and picking by click (vitest); sketch reading an options question with pictures, its step, and its sent pick (cargo); and the check's rule for options.
 - ✅ 2026-12-10, slice 8: **Queue is Autumn's own extension** (D566). Queue no longer ships with Mozaic, and Add asks to queue works with any extension named queue that offers `queue_add`. Tests: the setting's check (unit), and window flows for a board in a split, narrow and wide.
 - ✅ 2026-12-10, slice 8: **A graph node is as wide as its label measures** (D567). Tests: a measured label's room in each shape and the room against `graph.css` (vitest), and a graph labels window flow with three labels in all 14 shapes, none cut (20 were cut before).
+- ✅ 2026-12-10, slice 8: **A web page is cut around a diagram lying across it** (D568). Tests: the box around a diagram's parts (vitest), and a web window flow where a diagram across a page cuts it and moving it away shows the page whole, which fails without the change.
 
 ## Done when
 

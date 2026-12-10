@@ -1,7 +1,7 @@
 import type { WebviewTag } from "electron"
 import { restoringSrc, WEB_SESSION } from "../main/web.ts"
 import { webHasHistory, webKeep, webLive, webSave } from "./bridge.ts"
-import { type Box, clipOf, keepsDrawing, stale, stylesOf, visibleParts } from "./webPlace.ts"
+import { type Box, boxAround, clipOf, keepsDrawing, stale, stylesOf, visibleParts } from "./webPlace.ts"
 
 export type Kept = {
   readonly key: string
@@ -67,13 +67,20 @@ const overlayBoxes = () =>
     each.matches("[data-scrim]") ? [...each.children] : [each],
   )
 
+const ON_CANVAS = ".tp, section.diagram"
+
+const coverOf = (each: Element): Box | null =>
+  each.matches("section.diagram")
+    ? boxAround([...each.children].map((part) => boxOf(part.getBoundingClientRect())))
+    : boxOf(each.getBoundingClientRect())
+
 const coversOf = (slot: HTMLElement, clip: Box) => {
   const panel = slot.closest(".tp")
   const panels = panel
-    ? [...document.querySelectorAll(".tp")].filter((other) => other !== panel && above(panel, other))
+    ? [...document.querySelectorAll(ON_CANVAS)].filter((other) => other !== panel && above(panel, other))
     : []
   return [...panels, ...overlayBoxes()]
-    .map((each) => boxOf(each.getBoundingClientRect()))
+    .flatMap((each) => coverOf(each) ?? [])
     .filter(
       (cover) =>
         cover.left < clip.right && cover.right > clip.left && cover.top < clip.bottom && cover.bottom > clip.top,

@@ -17,6 +17,22 @@ const intersect = (a: Box, b: Box): Box | null => {
   return right > left && bottom > top ? { left, top, right, bottom } : null
 }
 
+const sized = (box: Box) => box.right > box.left && box.bottom > box.top
+
+export const boxAround = (parts: readonly Box[]): Box | null =>
+  parts.filter(sized).reduce<Box | null>(
+    (around, part) =>
+      around === null
+        ? part
+        : {
+            left: Math.min(around.left, part.left),
+            top: Math.min(around.top, part.top),
+            right: Math.max(around.right, part.right),
+            bottom: Math.max(around.bottom, part.bottom),
+          },
+    null,
+  )
+
 export const keepsDrawing = (slots: Iterable<unknown>) => [...slots].some((slot) => slot !== null)
 
 export const clipOf = (box: Box, around: readonly Box[]): Box | null =>
