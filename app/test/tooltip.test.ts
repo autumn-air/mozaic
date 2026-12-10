@@ -105,6 +105,31 @@ describe("the tooltip host", () => {
     expect(shown()).toBe("Fit all panels")
   })
 
+  it("stays hidden when its words are the element's own and shown in full, and shows them once they're cut", () => {
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+    roots.push(root)
+    act(() =>
+      root.render([
+        createElement("button", { key: "tab", type: "button", ...tip("Overview") }, "Overview"),
+        createElement(TooltipHost, { key: "host" }),
+      ]),
+    )
+    const tab = host.querySelector("button")
+    if (!tab) throw new Error("no tab")
+    fired(tab, "pointerover")
+    waited(HOVER_DELAY)
+    expect(shown()).toBeNull()
+    fired(tab, "pointerout", { relatedTarget: document.body })
+    Object.defineProperty(tab, "scrollWidth", { value: 120 })
+    Object.defineProperty(tab, "clientWidth", { value: 80 })
+    fired(tab, "pointerover")
+    waited(HOVER_DELAY)
+    expect(shown()).toBe("Overview")
+  })
+
   it("never shows for an element without a tip", () => {
     const { plain } = drawn()
     fired(plain, "pointerover")

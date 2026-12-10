@@ -21,6 +21,11 @@ const focusVisible = (element: EventTarget | null) => {
   }
 }
 
+const cut = (element: Element) => element.scrollWidth > element.clientWidth + 1
+
+const shownInFull = (target: HTMLElement, text: string) =>
+  target.textContent?.trim() === text && !cut(target) && ![...target.querySelectorAll("*")].some(cut)
+
 const rectOf = (element: Element): Rect => {
   const { left, top, right, bottom } = element.getBoundingClientRect()
   return { left, top, right, bottom }
@@ -45,7 +50,7 @@ const useTipped = () => {
 
     const show = (target: HTMLElement) => {
       const text = target.dataset.tip
-      if (!target.isConnected || !text) return hide()
+      if (!target.isConnected || !text || shownInFull(target, text)) return hide()
       visible = true
       setShown({ text, target: rectOf(target) })
     }

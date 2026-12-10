@@ -19,6 +19,7 @@ import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
 import { useHeld } from "./held.ts"
 import { Button } from "./kit/Button.tsx"
+import { Tabs } from "./kit/Tabs.tsx"
 import type { ArrangedRail } from "./Rail.tsx"
 import { failure } from "./requests.ts"
 import { DrawnSettings, RowControl, type Save, SettingLine } from "./SettingControls.tsx"
@@ -156,23 +157,17 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
         <p className="hint settings-loading">Loading…</p>
       ) : (
         <div className="settings-layout">
-          <div className="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings">
-            {tabs.map(({ title }) => (
-              <button
-                key={title}
-                type="button"
-                role="tab"
-                className="settings-tab"
-                aria-selected={!searching && title === selected?.title}
-                onClick={() => {
-                  setChosen(title)
-                  setQuery("")
-                }}
-              >
-                {title}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            label="Settings"
+            tabs={tabs.map(({ title }) => ({ value: title, label: title }))}
+            chosen={searching ? null : (selected?.title ?? null)}
+            onChoose={(title) => {
+              setChosen(title)
+              setQuery("")
+            }}
+            vertical
+            className="settings-tabs"
+          />
           <div className="settings-pane" role="tabpanel" aria-label={searching ? "Results" : (selected?.title ?? "")}>
             {!searching && selected?.pkgs.includes(SHORTCUTS) ? (
               <ShortcutsPage connection={connection} />

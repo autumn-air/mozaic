@@ -1,6 +1,9 @@
 .kit-tabs {
   display: inline-flex;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   gap: var(--space-half);
   padding: var(--space-half);
   border-radius: var(--radius-group);
@@ -8,7 +11,10 @@
 }
 
 .kit-tabs button {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   height: 24px;
   padding: 0 var(--space-3);
   border: 0;
@@ -17,6 +23,7 @@
   color: var(--muted);
   font: var(--role-detail);
   font-weight: 500;
+  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -29,6 +36,39 @@
   background: var(--surface);
   color: var(--fg);
   box-shadow: var(--shadow-raised);
+}
+
+.kit-tabs.vertical {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  padding: var(--space-2);
+  border-radius: 0;
+  background: var(--group);
+}
+
+.kit-tabs.vertical button {
+  height: auto;
+  min-height: var(--control);
+  padding: var(--space-1) var(--space-2);
+  font: var(--role-body);
+  text-align: left;
+  white-space: normal;
+}
+
+.kit-tabs.vertical button:hover {
+  background: var(--surface-sunken);
+}
+
+.kit-tabs.vertical button[aria-selected="true"] {
+  background: var(--accent-soft);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.kit-tabs button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .kit-tabpanel {

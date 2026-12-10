@@ -3117,35 +3117,7 @@ button.segment[aria-expanded="true"] {
 }
 
 .settings-tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
   overflow-y: auto;
-  border-right: 0;
-  background: var(--group);
-}
-
-.settings-tab {
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font: 13px var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-
-.settings-tab:hover {
-  background: var(--surface-sunken);
-  color: var(--fg);
-}
-
-.settings-tab[aria-selected="true"] {
-  background: var(--accent-soft);
-  color: var(--fg);
-  font-weight: 600;
 }
 
 .settings-pane {
