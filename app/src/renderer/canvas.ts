@@ -57,15 +57,18 @@ const bounds = (rects: readonly Rect[]) => ({
   bottom: Math.max(...rects.map((rect) => rect.y + rect.h)),
 })
 
-export const fitAll = (rects: readonly Rect[], viewport: { readonly w: number; readonly h: number }): Camera => {
+export const fitAll = (
+  rects: readonly Rect[],
+  viewport: { readonly w: number; readonly h: number },
+  clearance = 0,
+): Camera => {
   if (rects.length === 0) return STARTING_CAMERA
   const { left, top, right, bottom } = bounds(rects)
-  const zoom = clampZoom(
-    Math.min(1, (viewport.w - 2 * MARGIN) / (right - left), (viewport.h - 2 * MARGIN) / (bottom - top)),
-  )
+  const below = viewport.h - clearance
+  const zoom = clampZoom(Math.min(1, (viewport.w - 2 * MARGIN) / (right - left), (below - 2 * MARGIN) / (bottom - top)))
   return {
     x: (viewport.w - (right - left) * zoom) / 2 - left * zoom,
-    y: (viewport.h - (bottom - top) * zoom) / 2 - top * zoom,
+    y: clearance + (below - (bottom - top) * zoom) / 2 - top * zoom,
     zoom,
   }
 }

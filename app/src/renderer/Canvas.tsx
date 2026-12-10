@@ -317,7 +317,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
 
   const framing = (panels: readonly string[]) => {
     const frame = frameOf(panels.flatMap((panel) => drawn.get(panel) ?? []))
-    if (frame) look(fitAll([frame], viewport()))
+    if (frame) look(fitAll([frame], viewport(), toolsClearance()))
   }
 
   const reveal = useEffectEvent((wanted: NonNullable<Props["focusing"]>) => {
@@ -543,6 +543,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
       fitAll(
         [...visible.values(), ...[...frames].filter(([group]) => collapsed.has(group)).map(([, chip]) => chip)],
         viewport(),
+        toolsClearance(),
       ),
     )
   }

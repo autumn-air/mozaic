@@ -162,6 +162,15 @@ describe("the canvas", () => {
     expect(fitAll([], { w: 1000, h: 1000 })).toEqual(STARTING_CAMERA)
   })
 
+  it("fits every panel below the canvas's tools", () => {
+    const tall = [{ x: 0, y: 0, w: 400, h: 1000 }]
+    const camera = fitAll(tall, { w: 1000, h: 540 }, 46)
+    expect(camera.zoom).toBeCloseTo(0.414)
+    expect(camera.y).toBeCloseTo(86)
+    expect(camera.x).toBeCloseTo(417.2)
+    expect(fitAll(tall, { w: 1000, h: 540 }, 0)).toEqual(fitAll(tall, { w: 1000, h: 540 }))
+  })
+
   it("places a new panel to the right of the others, and unplaced ones the same way", () => {
     expect(nextPlace([])).toEqual({ x: 0, y: 0, ...PANEL_SIZE })
     expect(nextPlace([{ x: 10, y: 20, w: 300, h: 200 }])).toEqual({ x: 350, y: 20, ...PANEL_SIZE })

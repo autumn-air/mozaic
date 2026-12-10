@@ -234,7 +234,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       )
     if (block._tag === "menu")
       return (
-        <span key={key} className="kit-menu">
+        <span key={key} className="kit-item">
           <ItemView connection={connection} stream={stream} pkg={pkg} item={block} onProblem={setProblem} />
         </span>
       )

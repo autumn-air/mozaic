@@ -624,6 +624,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-09, slice 8: **The Theme dropdown names Dark once** (D537). Settings → Appearance's Theme lists Follow macOS, then Dark with Frappé, Macchiato, and Mocha, then Light with Latte. Tests: the shipped order through the dropdown's grouping names each appearance once (vitest).
 - ✅ 2026-12-09, slice 8: **The window's `.tsx` tests run** (D538). Checked: the window suite runs both files, 8 tests, and passes.
 - ✅ 2026-12-09, slice 8: **The overflow flow measures a graph by what it shows** (D539). Checked: the overflow window flow passes.
+- ✅ 2026-12-10, slice 8: **A menu block stays in its place, and Fit all clears the canvas's tools** (D540). Checked: vitest, and a window at 1512 by 856 with three workspaces and a diagram.
 
 ## Done when
 
