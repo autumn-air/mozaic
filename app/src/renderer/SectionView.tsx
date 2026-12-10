@@ -1,8 +1,10 @@
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import type { SectionHeading } from "../generated/mozaic_ui.ts"
 import { Dropdown } from "./Dropdown.tsx"
 import { type Acting, FittedActions, type Placed } from "./KitPage.tsx"
+import { leftOut, startsClosed, yields } from "./narrow.ts"
 import { type Chose, useChosen } from "./settled.ts"
+import { usePanelNarrow } from "./usePanelNarrow.ts"
 
 function SortView({ sort, onChoose }: { sort: NonNullable<SectionHeading["sort"]>; onChoose: Chose }) {
   const [chosen, choose] = useChosen(sort.chosen, onChoose)
@@ -30,8 +32,11 @@ type Props = Acting &
   }
 
 export function SectionView({ section, role, folded, onChoose, children, ...fitted }: Props) {
-  const { title, count, sort, actions } = section
-  const [closed, setClosed] = useState(section.closed === true)
+  const { title, count, sort, actions, priority } = section
+  const held = useRef<HTMLDivElement>(null)
+  const narrow = usePanelNarrow(held, yields(priority))
+  const [opened, setOpened] = useState<boolean | null>(null)
+  const closed = opened === null ? startsClosed(section.closed, priority, narrow) : !opened
   const named = (
     <>
       <span className="kit-section-title">{title}</span>
@@ -40,14 +45,14 @@ export function SectionView({ section, role, folded, onChoose, children, ...fitt
   )
   return (
     <>
-      <div className="kit-section">
+      <div ref={held} className="kit-section" data-priority={priority ?? undefined}>
         <h3 className={`kit-section-head ${role}`}>
           {folded ? (
             <button
               type="button"
               className="kit-section-toggle"
               aria-expanded={!closed}
-              onClick={() => setClosed(!closed)}
+              onClick={() => setOpened(closed)}
             >
               <span className="kit-section-caret" aria-hidden="true">
                 {closed ? "▸" : "▾"}
@@ -62,7 +67,7 @@ export function SectionView({ section, role, folded, onChoose, children, ...fitt
         {sort !== null && <SortView sort={sort} onChoose={onChoose} />}
         <FittedActions className="kit-section-actions" primary={null} actions={actions} {...fitted} />
       </div>
-      {!closed && children}
+      {!closed && !leftOut(priority, narrow) && children}
     </>
   )
 }

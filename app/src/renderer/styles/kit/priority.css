@@ -1,0 +1,31 @@
+.kit-card-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  margin-left: calc(var(--space-1) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted);
+  font: var(--role-detail);
+  cursor: pointer;
+}
+
+.kit-card-toggle:hover {
+  color: var(--fg);
+}
+
+.kit-card-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@container panel (max-width: 359px) {
+  .kit-section[data-priority="drop"],
+  .kit-card.drops,
+  .kit-rail-item:has(> .kit-card.drops) {
+    display: none;
+  }
+}

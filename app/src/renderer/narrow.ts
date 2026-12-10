@@ -1,6 +1,18 @@
-import type { Action, Facts, Table } from "../generated/mozaic_ui.ts"
+import type { Action, Facts, Priority, Table } from "../generated/mozaic_ui.ts"
 
 const STAT_LETTERS = 16
+const NARROW_BELOW = 360
+
+export const PANEL_BODIES = ".tp-body, .docked-body, .pane-body, .app-body, .app-popover, .split-list, .split-detail"
+
+export const isNarrow = (width: number) => width > 0 && width < NARROW_BELOW
+
+export const startsClosed = (closed: boolean | null, priority: Priority | null, narrow: boolean) =>
+  closed === true || (narrow && priority === "fold")
+
+export const yields = (priority: Priority | null) => priority === "fold" || priority === "drop"
+
+export const leftOut = (priority: Priority | null, narrow: boolean) => narrow && priority === "drop"
 
 export const foldedAfterFirst = (primary: Action | null, actions: readonly Action[]): readonly Action[] =>
   (primary === null ? actions : [primary, ...actions]).slice(1)

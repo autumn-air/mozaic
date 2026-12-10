@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 import type { Action, Fact, Facts, Table } from "../src/generated/mozaic_ui.ts"
-import { foldedAfterFirst, statLine, tableCards } from "../src/renderer/narrow.ts"
+import {
+  foldedAfterFirst,
+  isNarrow,
+  leftOut,
+  startsClosed,
+  statLine,
+  tableCards,
+  yields,
+} from "../src/renderer/narrow.ts"
 
 const action = (label: string): Action => ({ label, request: "x/do", payload: "{}", strm: null, confirm: null })
 
@@ -98,5 +106,35 @@ describe("a table in a narrow panel", () => {
 
   it("keeps an empty table", () => {
     expect(tableCards(table(["File", "What"], []))).toEqual({ cards: false, labelled: false })
+  })
+})
+
+describe("what a narrow panel leaves out", () => {
+  it("is narrow under 360 points, once it has a width", () => {
+    expect(isNarrow(359)).toBe(true)
+    expect(isNarrow(360)).toBe(false)
+    expect(isNarrow(0)).toBe(false)
+  })
+
+  it("starts a fold closed when it says so, or when it's fold and the panel is narrow", () => {
+    expect(startsClosed(true, null, false)).toBe(true)
+    expect(startsClosed(null, "fold", true)).toBe(true)
+    expect(startsClosed(null, "fold", false)).toBe(false)
+    expect(startsClosed(null, "keep", true)).toBe(false)
+    expect(startsClosed(false, "fold", true)).toBe(true)
+  })
+
+  it("measures the panel only for a block that may fold or drop", () => {
+    expect(yields("fold")).toBe(true)
+    expect(yields("drop")).toBe(true)
+    expect(yields("keep")).toBe(false)
+    expect(yields(null)).toBe(false)
+  })
+
+  it("leaves out only what's drop, and only when narrow", () => {
+    expect(leftOut("drop", true)).toBe(true)
+    expect(leftOut("drop", false)).toBe(false)
+    expect(leftOut("fold", true)).toBe(false)
+    expect(leftOut(null, true)).toBe(false)
   })
 })

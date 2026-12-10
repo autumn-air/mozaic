@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "narrow-priority",
+    id: "narrow-priority",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Say what a narrow panel may leave out",
+    how: "Ask your agent to mark a sketch's sections and cards with a priority: fold starts a section closed, or shows only a card's header, in a panel narrower than 360 points, and drop leaves it out there, so what matters most stays in view in a sidebar.",
+    developer: true,
+  },
+  {
     key: "narrow-graphs",
     id: "narrow-graphs",
     date: "2026-12-10",

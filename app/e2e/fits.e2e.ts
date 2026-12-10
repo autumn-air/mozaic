@@ -3,11 +3,13 @@ import {
   dockedRight,
   fitSketch,
   narrowFolds,
+  narrowLeavesOut,
   narrowTables,
   narrowWraps,
   sizedTo,
   sketchGone,
   sketchPanel,
+  wideKeepsAll,
   wideKeepsRows,
   wideShowsAll,
   wideTables,
@@ -29,10 +31,12 @@ test("Fits: a panel lays its blocks out for its own width, on the canvas and in 
       await wideShowsAll(sketch)
       await wideTables(sketch)
       await wideKeepsRows(sketch)
+      await wideKeepsAll(sketch)
       await sizedTo(sketch, 300)
       await narrowFolds(page, sketch)
       await narrowTables(sketch)
       await narrowWraps(sketch)
+      await narrowLeavesOut(sketch)
       await sizedTo(sketch, 800)
       const docked = await dockedRight(page, sketch, 280)
       await narrowFolds(page, docked)

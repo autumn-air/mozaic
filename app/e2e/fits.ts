@@ -139,6 +139,10 @@ export const fitBlocks = () => [
       ],
     },
   },
+  { section: { title: "Background", count: "1 note", folds: 1, actions: [], priority: "fold" } },
+  { text: "Run protection came from the March audit." },
+  { card: { holds: 1, title: "Aside", badges: [], actions: [], rail: false, priority: "drop" } },
+  { text: "An aside a narrow panel leaves out." },
   { action: action("Ask about this…") },
   { action: action("Copy as context") },
   { action: action("Open the diff") },
@@ -266,6 +270,23 @@ export const narrowWraps = async (panel: Locator) => {
 export const wideKeepsRows = async (panel: Locator) => {
   await expect.poll(() => graphRows(panel)).toBe(3)
   await expect.poll(() => boardColumnShare(panel)).toBeLessThan(50)
+}
+
+const background = (panel: Locator) => panel.getByRole("button", { name: /^Background/ })
+
+export const narrowLeavesOut = async (panel: Locator) => {
+  await expect(background(panel)).toHaveAttribute("aria-expanded", "false")
+  await expect(panel.getByText("Run protection came from the March audit.")).toHaveCount(0)
+  await expect(panel.locator('section[aria-label="Aside"]')).toBeHidden()
+  await expect(panel.getByText("An aside a narrow panel leaves out.")).toHaveCount(0)
+  await background(panel).click()
+  await expect(panel.getByText("Run protection came from the March audit.")).toBeVisible()
+}
+
+export const wideKeepsAll = async (panel: Locator) => {
+  await expect(background(panel)).toHaveAttribute("aria-expanded", "true")
+  await expect(panel.getByText("Run protection came from the March audit.")).toBeVisible()
+  await expect(panel.getByText("An aside a narrow panel leaves out.")).toBeVisible()
 }
 
 export const wideTables = async (panel: Locator) => {

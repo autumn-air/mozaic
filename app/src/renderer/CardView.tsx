@@ -1,23 +1,47 @@
-import type { ReactNode } from "react"
-import type { Card as CardBlock, TimelineEvent } from "../generated/mozaic_ui.ts"
+import { type ReactNode, useRef, useState } from "react"
+import type { Card as CardBlock, Priority, TimelineEvent } from "../generated/mozaic_ui.ts"
 import { Avatar } from "./Avatar.tsx"
 import { EVENT_MARKS } from "./cards.ts"
 import { type Acting, buttons } from "./KitPage.tsx"
 import { badgesOf } from "./kit/Badge.tsx"
 import { Card } from "./kit/Card.tsx"
 import { tip } from "./kit/tip.ts"
+import { leftOut, yields } from "./narrow.ts"
+import { usePanelNarrow } from "./usePanelNarrow.ts"
 
 type CardProps = Acting & { card: CardBlock; children: readonly ReactNode[] }
 
+const cardClass = (path: string | null, priority: Priority | null) =>
+  [path === null ? null : "file", priority === "drop" ? "drops" : null].filter(Boolean).join(" ") || undefined
+
 export function CardView({ card, children, ...acting }: CardProps) {
-  const { person, title, path, said, badges, label, color, actions, rail } = card
+  const { person, title, path, said, badges, label, color, actions, rail, priority } = card
+  const held = useRef<HTMLSpanElement>(null)
+  const measures = yields(priority)
+  const narrow = usePanelNarrow(held, measures)
+  const [opened, setOpened] = useState(false)
+  const folds = narrow && priority === "fold" && children.length > 0
+  const shown = !leftOut(priority, narrow) && !(folds && !opened)
+  const name = person ?? title ?? path ?? undefined
   const frame = (
     <Card
-      label={person ?? title ?? path ?? undefined}
+      label={name}
       color={color}
-      className={path === null ? undefined : "file"}
+      className={cardClass(path, priority)}
       head={
         <>
+          {measures && <span ref={held} hidden />}
+          {folds && (
+            <button
+              type="button"
+              className="kit-card-toggle"
+              aria-expanded={opened}
+              aria-label={name ?? "What it holds"}
+              onClick={() => setOpened(!opened)}
+            >
+              <span aria-hidden="true">{opened ? "▾" : "▸"}</span>
+            </button>
+          )}
           {person !== null && !rail && <Avatar name={person} size={20} color={color} />}
           {person !== null && <b className="kit-card-name">{person}</b>}
           {title !== null && <b className="kit-card-name">{title}</b>}
@@ -37,7 +61,7 @@ export function CardView({ card, children, ...acting }: CardProps) {
         </>
       }
     >
-      {children}
+      {shown ? children : []}
     </Card>
   )
   if (!rail) return frame
