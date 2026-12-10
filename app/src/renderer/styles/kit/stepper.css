@@ -1,0 +1,60 @@
+.kit-stepper {
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  box-sizing: border-box;
+  height: var(--control);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.kit-stepper:focus-within {
+  outline: 2px solid var(--focus-ring);
+}
+
+.kit-stepper-step {
+  width: var(--control);
+  padding: 0;
+  border: 0;
+  background: var(--group-strong);
+  color: var(--muted);
+  font: var(--role-subsection);
+  cursor: pointer;
+}
+
+.kit-stepper-step:hover:not(:disabled) {
+  color: var(--fg);
+}
+
+.kit-stepper-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.kit-stepper-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--space-8);
+  padding: 0 var(--space-2);
+}
+
+.kit-stepper-field {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  font: var(--role-body);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.kit-stepper-suffix {
+  color: var(--muted);
+  font: var(--role-detail);
+}

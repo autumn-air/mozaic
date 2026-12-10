@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "setting-steppers",
+    id: "setting-steppers",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Numbers in Settings have − and +",
+    how: "Open Settings and search for font size: − and + step it, ↑ and ↓ do too, and what you type is held between 8 and 32. Idle minutes, Recent days, New panel size, and the other whole numbers work the same, each with its unit.",
+    settings: "font size",
+  },
+  {
     key: "narrow-priority",
     id: "narrow-priority",
     date: "2026-12-10",

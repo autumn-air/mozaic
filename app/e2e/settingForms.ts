@@ -28,6 +28,25 @@ export const settingForms = async (page: Page, shots?: string) => {
   await shot("effort")
   await page.getByRole("menuitemradio", { name: "Extra high" }).click()
   await expect(dialog.getByRole("button", { name: /^Effort: Extra high/ })).toBeVisible()
+
+  await search.fill("idle")
+  const idle = dialog.getByRole("spinbutton", { name: "Idle minutes" })
+  await expect(idle).toHaveValue("10")
+  await expect(dialog.getByText("min", { exact: true })).toBeVisible()
+  await dialog.getByRole("button", { name: "More Idle minutes" }).click()
+  await expect(idle).toHaveValue("11")
+  await expect(dialog.getByRole("button", { name: "Reset Idle minutes to its default" })).toBeVisible()
+  await idle.fill("0")
+  await idle.press("Enter")
+  await expect(idle).toHaveValue("1")
+  await expect(dialog.getByRole("button", { name: "Less Idle minutes" })).toBeDisabled()
+
+  await search.fill("terminal text")
+  const size = dialog.getByRole("spinbutton", { name: "Font size" })
+  await expect(size).toHaveValue("13")
+  await size.press("ArrowUp")
+  await expect(size).toHaveValue("14")
+  await shot("steppers")
 }
 
 export default (page: Page) => settingForms(page, process.env.SETTING_FORMS_SHOTS)

@@ -61,6 +61,7 @@ import {
   settingChoicesTablesAtom,
   settingEditorTablesAtom,
   settingGroupTablesAtom,
+  settingRangeTablesAtom,
   settingRowTablesAtom,
   settingsDialogAtom,
   settingsTabTablesAtom,
@@ -248,6 +249,7 @@ function Workbench({ connection }: { connection: Connection }) {
   const setSelectionActionTables = useAtomSet(selectionActionTablesAtom)
   const setLayoutTables = useAtomSet(layoutTablesAtom)
   const setSettingChoicesTables = useAtomSet(settingChoicesTablesAtom)
+  const setSettingRangeTables = useAtomSet(settingRangeTablesAtom)
   const setSettingEditorTables = useAtomSet(settingEditorTablesAtom)
   const setSettingsTabTables = useAtomSet(settingsTabTablesAtom)
   const setSettingAlsoTables = useAtomSet(settingAlsoTablesAtom)
@@ -469,6 +471,9 @@ function Workbench({ connection }: { connection: Connection }) {
         setSettingChoicesTables,
         (error: unknown) => setProblem(error instanceof Error ? error.message : String(error)),
       )
+      Effect.runPromise(connection.listContributions("setting-range")).then(setSettingRangeTables, (error: unknown) =>
+        setProblem(error instanceof Error ? error.message : String(error)),
+      )
       Effect.runPromise(connection.listContributions("setting-editor")).then(setSettingEditorTables, (error: unknown) =>
         setProblem(error instanceof Error ? error.message : String(error)),
       )
@@ -510,6 +515,7 @@ function Workbench({ connection }: { connection: Connection }) {
     setSelectionActionTables,
     setLayoutTables,
     setSettingChoicesTables,
+    setSettingRangeTables,
     setSettingEditorTables,
     setSettingsTabTables,
     setSettingAlsoTables,

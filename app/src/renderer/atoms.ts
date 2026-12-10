@@ -371,6 +371,8 @@ export const railActionTablesAtom = Atom.make<readonly OfferedContribution[]>([]
 
 export const settingChoicesTablesAtom = Atom.make<readonly OfferedContribution[]>([]).pipe(Atom.keepAlive)
 
+export const settingRangeTablesAtom = Atom.make<readonly OfferedContribution[]>([]).pipe(Atom.keepAlive)
+
 export const settingEditorTablesAtom = Atom.make<readonly OfferedContribution[]>([]).pipe(Atom.keepAlive)
 
 export const settingsTabTablesAtom = Atom.make<readonly OfferedContribution[]>([]).pipe(Atom.keepAlive)

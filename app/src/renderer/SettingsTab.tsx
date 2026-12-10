@@ -9,6 +9,7 @@ import {
   settingChoicesTablesAtom,
   settingEditorTablesAtom,
   settingGroupTablesAtom,
+  settingRangeTablesAtom,
   settingRowTablesAtom,
   settingsFoldsAtom,
   settingsTabTablesAtom,
@@ -29,6 +30,7 @@ import {
   groupsOf,
   type Line,
   railsPayload,
+  rangesOf,
   rowSpecsOf,
   type Tab,
   tabsOf,
@@ -104,6 +106,7 @@ function Arranged({ connection, tab, byPkg, values, rails, onSave }: ArrangedPro
   const groupTables = useAtomValue(settingGroupTablesAtom)
   const rowTables = useAtomValue(settingRowTablesAtom)
   const choiceTables = useAtomValue(settingChoicesTablesAtom)
+  const rangeTables = useAtomValue(settingRangeTablesAtom)
   const editorTables = useAtomValue(settingEditorTablesAtom)
   const presets = useAtomValue(presetsAtom)
   const themes = useAtomValue(themesAtom)
@@ -160,7 +163,7 @@ function Arranged({ connection, tab, byPkg, values, rails, onSave }: ArrangedPro
           <ArrangedLine
             key={line.lead.key.join(".")}
             line={line}
-            choices={choicesOf(choiceTables, line.lead.pkg)}
+            said={{ choices: choicesOf(choiceTables, line.lead.pkg), ranges: rangesOf(rangeTables, line.lead.pkg) }}
             themes={themes}
             onSave={onSave}
           />

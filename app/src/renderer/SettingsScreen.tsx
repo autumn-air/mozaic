@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Effect } from "effect"
 import { useEffect, useState } from "react"
-import type { Rails as RailsArgs, SettingChoices, SettingEditor } from "../generated/mozaic_ui.ts"
+import type { Rails as RailsArgs, SettingEditor } from "../generated/mozaic_ui.ts"
 import type { DescribedSettings } from "../generated/mozaic_window.ts"
 import type { Opens } from "./apps.ts"
 import {
@@ -12,6 +12,7 @@ import {
   settingChoicesTablesAtom,
   settingEditorTablesAtom,
   settingGroupTablesAtom,
+  settingRangeTablesAtom,
   settingsTabTablesAtom,
   themesAtom,
 } from "./atoms.ts"
@@ -22,7 +23,7 @@ import { Button } from "./kit/Button.tsx"
 import { Tabs } from "./kit/Tabs.tsx"
 import type { ArrangedRail } from "./Rail.tsx"
 import { failure } from "./requests.ts"
-import { DrawnSettings, RowControl, type Save, SettingLine } from "./SettingControls.tsx"
+import { DrawnSettings, RowControl, type Said, type Save, SettingLine } from "./SettingControls.tsx"
 import { SettingsTab } from "./SettingsTab.tsx"
 import { ShortcutsPage } from "./ShortcutsPage.tsx"
 import {
@@ -45,6 +46,7 @@ import {
   groupsOf,
   railsArgs,
   railsPayload,
+  rangesOf,
   SHORTCUTS,
   tabOf,
   tabsOf,
@@ -65,6 +67,7 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
   const [query, setQuery] = useState(place.query ?? "")
   const [problem, setProblem] = useState<string>()
   const choiceTables = useAtomValue(settingChoicesTablesAtom)
+  const rangeTables = useAtomValue(settingRangeTablesAtom)
   const editorTables = useAtomValue(settingEditorTablesAtom)
   const tabTables = useAtomValue(settingsTabTablesAtom)
   const alsoTables = useAtomValue(settingAlsoTablesAtom)
@@ -123,7 +126,7 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
       leaveOut={leaveOut}
       query={query}
       searching={searching}
-      choices={choicesOf(choiceTables, one.pkg)}
+      said={{ choices: choicesOf(choiceTables, one.pkg), ranges: rangesOf(rangeTables, one.pkg) }}
       editors={editorsOf(editorTables, one.pkg)}
       rails={rails}
       onSave={save}
@@ -200,7 +203,7 @@ type ExtensionProps = {
   leaveOut?: ReadonlySet<string>
   query: string
   searching: boolean
-  choices: readonly SettingChoices[]
+  said: Said
   editors: readonly SettingEditor[]
   rails: RailsArgs
   onSave: Save
@@ -214,7 +217,7 @@ function ExtensionSettings({
   leaveOut,
   query,
   searching,
-  choices,
+  said,
   editors,
   rails,
   onSave,
@@ -250,7 +253,7 @@ function ExtensionSettings({
             <SettingLine
               key={row.key.join(".")}
               row={row}
-              control={<RowControl row={row} choices={choices} themes={themes} onSave={onSave} />}
+              control={<RowControl row={row} said={said} themes={themes} onSave={onSave} />}
               onSave={onSave}
             />
           ))}

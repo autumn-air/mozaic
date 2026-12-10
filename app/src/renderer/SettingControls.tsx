@@ -2,7 +2,14 @@ import { useAtomValue } from "@effect/atom-react"
 import { Cause, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { type ReactNode, useEffect, useState } from "react"
-import { ChoiceOption, Content, type SettingChoices, type SettingEditor, type Theme } from "../generated/mozaic_ui.ts"
+import {
+  ChoiceOption,
+  Content,
+  type SettingChoices,
+  type SettingEditor,
+  type SettingRange,
+  type Theme,
+} from "../generated/mozaic_ui.ts"
 import { answerOf } from "./atoms.ts"
 import { chooseFile } from "./bridge.ts"
 import { segmented } from "./buttons.ts"
@@ -13,16 +20,23 @@ import { KitBlocks } from "./KitBlocks.tsx"
 import { CANVAS } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
 import { Field, Input } from "./kit/Field.tsx"
+import { Stepper } from "./kit/Stepper.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
 import { isDuration, type SettingRow, type Shape, shownText, spoken, typed, unset } from "./settingRows.ts"
-import { choicesFor, type Line, offeredChoices, themeChoicesFor } from "./settingsPage.ts"
+import {
+  boundsFor,
+  choicesFor,
+  type Line,
+  offeredChoices,
+  rangeFor,
+  suffixOf,
+  themeChoicesFor,
+} from "./settingsPage.ts"
 
 export type Save = (row: SettingRow, value: unknown) => void
-
-const SUFFIXES: Record<string, string> = { percent: "%", pixels: "px" }
 
 const PICKS: Record<string, "file" | "folder"> = { "file-path": "file", "folder-path": "folder" }
 
@@ -141,31 +155,34 @@ export function SettingLine({ row, control, also = [], nested = false, onSave }:
   )
 }
 
+export type Said = { readonly choices: readonly SettingChoices[]; readonly ranges: readonly SettingRange[] }
+
 type RowControlProps = {
   row: SettingRow
-  choices: readonly SettingChoices[]
+  said: Said
   themes: readonly Theme[]
   onSave: Save
 }
 
-export function RowControl({ row, choices, themes, onSave }: RowControlProps) {
-  const asked = choicesFor(choices, row.key)
+export function RowControl({ row, said, themes, onSave }: RowControlProps) {
+  const asked = choicesFor(said.choices, row.key)
   if (asked && asked.open !== true) return <SettingChoicesControl asked={asked} row={row} onSave={onSave} />
   const themed = row.pkg === CANVAS ? themeChoicesFor(themes, row.key) : undefined
-  return themed ? <OneOf row={row} choices={themed} onSave={onSave} /> : <Control row={row} onSave={onSave} />
+  if (themed) return <OneOf row={row} choices={themed} onSave={onSave} />
+  return <Control row={row} range={rangeFor(said.ranges, row.key)} onSave={onSave} />
 }
 
 type ArrangedProps = {
   line: Line
-  choices: readonly SettingChoices[]
+  said: Said
   themes: readonly Theme[]
   onSave: Save
 }
 
-export function ArrangedLine({ line, choices, themes, onSave }: ArrangedProps) {
+export function ArrangedLine({ line, said, themes, onSave }: ArrangedProps) {
   const { lead, rest, captions, when, under } = line
   const showing = when === null || String(lead.value) === when
-  const control = (row: SettingRow) => <RowControl row={row} choices={choices} themes={themes} onSave={onSave} />
+  const control = (row: SettingRow) => <RowControl row={row} said={said} themes={themes} onSave={onSave} />
   const caption = (text: string | undefined) => text && <span className="setting-caption">{text}</span>
   if (under) {
     return (
@@ -202,7 +219,9 @@ export function ArrangedLine({ line, choices, themes, onSave }: ArrangedProps) {
   )
 }
 
-export function Control({ row, onSave }: { row: SettingRow; onSave: Save }) {
+type ControlProps = { row: SettingRow; range?: SettingRange; onSave: Save }
+
+export function Control({ row, range, onSave }: ControlProps) {
   const { shape } = row
   const kind = inner(shape).kind
   if (shape.kind === "switch") {
@@ -229,6 +248,9 @@ export function Control({ row, onSave }: { row: SettingRow; onSave: Save }) {
     }))
     return <OneOf row={row} choices={choices} onSave={onSave} />
   }
+  if (shape.kind === "number" && shape.whole && !shape.wide && !isDuration(row.unit)) {
+    return <SettingStepper row={row} range={range} onSave={onSave} />
+  }
   if (kind === "text" || kind === "number") return <Typed row={row} onSave={onSave} />
   if (shape.kind === "list" && shape.of.kind === "choice") {
     const choices = shape.of.options.map(({ value, name }) => ({
@@ -249,12 +271,25 @@ export function Control({ row, onSave }: { row: SettingRow; onSave: Save }) {
   )
 }
 
+function SettingStepper({ row, range, onSave }: ControlProps) {
+  const value = typeof row.value === "number" ? row.value : 0
+  return (
+    <Stepper
+      label={row.label}
+      value={value}
+      bounds={boundsFor(row.shape, row.unit, range)}
+      suffix={suffixOf(row.unit, value)}
+      onChange={(next) => onSave(row, next)}
+    />
+  )
+}
+
 function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
   const shown = shownText(row.value, row.unit)
   const [text, setText] = useState(shown)
   const [problem, setProblem] = useState<string>()
   const pick = row.unit === null ? undefined : PICKS[row.unit]
-  const suffix = row.unit === null ? undefined : SUFFIXES[row.unit]
+  const suffix = suffixOf(row.unit, Number(row.value))
 
   useEffect(() => setText(shown), [shown])
 

@@ -8,6 +8,7 @@ import {
   SettingChoices,
   SettingEditor,
   SettingGroup,
+  SettingRange,
   SettingRow as SettingRowSpec,
   SettingsTab,
   type Theme,
@@ -17,7 +18,8 @@ import type { Openings, Rails, Side } from "./apps.ts"
 import { decodedTables } from "./contributions.ts"
 import type { DropdownChoice } from "./Dropdown.tsx"
 import { byGroup } from "./grouping.ts"
-import { extensionName, type SettingRow } from "./settingRows.ts"
+import type { Bounds } from "./kit/steps.ts"
+import { extensionName, type SettingRow, type Shape } from "./settingRows.ts"
 
 export const MOZAIC = "mozaic"
 
@@ -128,6 +130,26 @@ const own =
     decodedTables(tables, decode).flatMap(({ pkg: owner, value }) => (owner === pkg ? [value] : []))
 
 export const choicesOf = own(decodeChoices)
+
+const decodeRange = Schema.decodeUnknownSync(SettingRange)
+
+export const rangesOf = own(decodeRange)
+
+export const rangeFor = (ranges: readonly SettingRange[], key: readonly string[]) =>
+  key.length === 1 ? ranges.find(({ setting }) => fieldKey(setting) === key[0]) : undefined
+
+const PERCENT = { min: 0, max: 100 }
+
+export const boundsFor = (shape: Shape, unit: string | null, range: SettingRange | undefined): Bounds => {
+  const typed = shape.kind === "number" ? shape : undefined
+  const held = unit === "percent" ? PERCENT : { min: typed?.min ?? null, max: typed?.max ?? null }
+  return { min: range?.min ?? held.min, max: range?.max ?? held.max, step: range?.step ?? 1 }
+}
+
+const SUFFIXES: Readonly<Record<string, string>> = { percent: "%", pixels: "px", minutes: "min", days: "days" }
+
+export const suffixOf = (unit: string | null, value: number) =>
+  unit === "days" && value === 1 ? "day" : unit === null ? undefined : SUFFIXES[unit]
 
 export const editorsOf = own(decodeEditor)
 

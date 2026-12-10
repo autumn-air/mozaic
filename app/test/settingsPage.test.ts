@@ -1,18 +1,21 @@
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { SettingChoices, SettingEditor } from "../src/generated/mozaic_ui.ts"
+import { SettingChoices, SettingEditor, SettingRange } from "../src/generated/mozaic_ui.ts"
 import { grouped } from "../src/renderer/options.ts"
 import { rowsOf, type SettingRow, type Shape } from "../src/renderer/settingRows.ts"
 import {
   alsoOn,
   arrange,
+  boundsFor,
   choicesFor,
   claimedKeys,
   editedBy,
   groupsOf,
   offeredChoices,
   railsArgs,
+  rangeFor,
   rowSpecsOf,
+  suffixOf,
   tabOf,
   tabsOf,
   themeChoicesFor,
@@ -95,6 +98,43 @@ describe("a setting's choices", () => {
     expect(offeredChoices(asked({ request: "model-choices" }), [{ value: "a", label: "A" }])).toEqual([
       { value: "a", name: "A", description: null, group: null },
     ])
+  })
+})
+
+describe("a number setting's stepper", () => {
+  const whole = (min?: number, max?: number): Shape => ({ kind: "number", whole: true, wide: false, min, max })
+  const range = (value: object) => Schema.decodeUnknownSync(SettingRange)({ setting: "fontSize", ...value })
+
+  it("takes what its type holds, unless a range narrows it, stepping by 1 unless it says", () => {
+    expect(boundsFor(whole(0, 255), null, undefined)).toEqual({ min: 0, max: 255, step: 1 })
+    expect(boundsFor(whole(0, 65_535), "pixels", range({ min: 8, max: 32 }))).toEqual({ min: 8, max: 32, step: 1 })
+    expect(boundsFor(whole(0, 65_535), "pixels", range({ max: 40 }))).toEqual({ min: 0, max: 40, step: 1 })
+    expect(boundsFor(whole(0, 65_535), "pixels", range({ step: 20 }))).toEqual({ min: 0, max: 65_535, step: 20 })
+    expect(boundsFor(whole(), null, undefined)).toEqual({ min: null, max: null, step: 1 })
+  })
+
+  it("holds a percent between 0 and 100", () => {
+    expect(boundsFor(whole(0, 255), "percent", undefined)).toEqual({ min: 0, max: 100, step: 1 })
+    expect(boundsFor(whole(0, 255), "percent", range({ min: 20, max: 80, step: 5 }))).toEqual({
+      min: 20,
+      max: 80,
+      step: 5,
+    })
+  })
+
+  it("finds a setting's range by its WIT name", () => {
+    const ranges = [range({ min: 8 }), Schema.decodeUnknownSync(SettingRange)({ setting: "tile-gap", max: 40 })]
+    expect(rangeFor(ranges, ["tileGap"])?.max).toBe(40)
+    expect(rangeFor(ranges, ["chapters", "tileGap"])).toBeUndefined()
+  })
+
+  it("says its unit after the number, a day for one", () => {
+    expect([1, 14].map((value) => suffixOf("days", value))).toEqual(["day", "days"])
+    expect(suffixOf("minutes", 10)).toBe("min")
+    expect(suffixOf("pixels", 13)).toBe("px")
+    expect(suffixOf("percent", 60)).toBe("%")
+    expect(suffixOf("count", 3)).toBeUndefined()
+    expect(suffixOf(null, 3)).toBeUndefined()
   })
 })
 

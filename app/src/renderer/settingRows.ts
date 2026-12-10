@@ -10,7 +10,13 @@ type Notes = { readonly doc?: string; readonly unit?: string }
 export type Shape = Notes &
   (
     | { readonly kind: "switch" }
-    | { readonly kind: "number"; readonly whole: boolean; readonly wide: boolean }
+    | {
+        readonly kind: "number"
+        readonly whole: boolean
+        readonly wide: boolean
+        readonly min?: number
+        readonly max?: number
+      }
     | { readonly kind: "text" }
     | { readonly kind: "choice"; readonly options: readonly Choice[] }
     | { readonly kind: "group"; readonly fields: readonly Field[] }
@@ -25,7 +31,14 @@ const noted = { doc: Schema.optionalKey(Schema.String), unit: Schema.optionalKey
 
 const ShapeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("switch"), ...noted }),
-  Schema.Struct({ kind: Schema.Literal("number"), whole: Schema.Boolean, wide: Schema.Boolean, ...noted }),
+  Schema.Struct({
+    kind: Schema.Literal("number"),
+    whole: Schema.Boolean,
+    wide: Schema.Boolean,
+    min: Schema.optionalKey(Schema.Number),
+    max: Schema.optionalKey(Schema.Number),
+    ...noted,
+  }),
   Schema.Struct({ kind: Schema.Literal("text"), ...noted }),
   Schema.Struct({
     kind: Schema.Literal("choice"),
