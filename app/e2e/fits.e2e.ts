@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test"
-import { dockedRight, fitSketch, narrowFolds, sizedTo, sketchPanel, wideShowsAll } from "./fits.ts"
+import {
+  dockedRight,
+  fitSketch,
+  narrowFolds,
+  narrowTables,
+  sizedTo,
+  sketchPanel,
+  wideShowsAll,
+  wideTables,
+} from "./fits.ts"
 import { focusedPanel, inWindow, profile, removed } from "./mozaic.ts"
 import { showSketch } from "./tools.ts"
 
@@ -15,10 +24,14 @@ test("Fits: a panel lays its blocks out for its own width, on the canvas and in 
       await sizedTo(sketch, 800)
       await focusedPanel(page, sketch)
       await wideShowsAll(sketch)
+      await wideTables(sketch)
       await sizedTo(sketch, 300)
       await narrowFolds(page, sketch)
+      await narrowTables(sketch)
       await sizedTo(sketch, 800)
-      await narrowFolds(page, await dockedRight(page, sketch, 280))
+      const docked = await dockedRight(page, sketch, 280)
+      await narrowFolds(page, docked)
+      await narrowTables(docked)
     })
   } finally {
     removed(you)

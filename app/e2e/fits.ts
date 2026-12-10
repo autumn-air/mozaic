@@ -2,7 +2,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { expect, type Locator, type Page } from "@playwright/test"
-import { type Profile, REPO } from "./mozaic.ts"
+import type { Profile } from "./mozaic.ts"
 import { showSketch } from "./tools.ts"
 
 const action = (label: string) => ({ label, request: "mozaic:sketch/noop", payload: {} })
@@ -149,7 +149,7 @@ const WIDTHS = [280, 480, 800] as const
 export const fitSketch = () => {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-fits-")))
   const file = path.join(folder, "fits.sketch.json")
-  fs.writeFileSync(file, JSON.stringify({ sketch: 1, title: "Fits", terminal: REPO, blocks: fitBlocks() }, null, 2))
+  fs.writeFileSync(file, JSON.stringify({ sketch: 1, title: "Fits", blocks: fitBlocks() }, null, 2))
   return { folder, file }
 }
 
@@ -198,15 +198,57 @@ const shown = (buttons: Locator) =>
     all.filter((each) => (each as HTMLElement).offsetParent !== null).map((each) => each.textContent),
   )
 
-const statsOnOneLine = (panel: Locator, title: string) =>
+const statsRead = (panel: Locator, title: string) =>
   panel.locator(`.kit-facts[aria-label="${title}"]`).evaluate((facts) => {
-    const tops = [...facts.querySelectorAll("dt, dd")].map((each) => Math.round(each.getBoundingClientRect().top))
-    return new Set(tops).size
+    const pairs = [...facts.querySelectorAll("dl > div")].map((pair) => {
+      const [label, value] = [pair.querySelector("dt"), pair.querySelector("dd")].map(
+        (part) => part?.getBoundingClientRect() ?? new DOMRect(),
+      ) as [DOMRect, DOMRect]
+      return { line: Math.round(value.top), valueFirst: value.left < label.left }
+    })
+    return {
+      lines: new Set(pairs.map(({ line }) => line)).size < pairs.length,
+      valueFirst: pairs.every(({ valueFirst }) => valueFirst),
+    }
   })
+
+const cellDisplay = (panel: Locator, at: number) =>
+  panel
+    .locator(".kit-table")
+    .nth(at)
+    .locator("td")
+    .first()
+    .evaluate((cell) => getComputedStyle(cell).display)
+
+const fadeAtEnd = (panel: Locator) =>
+  panel
+    .locator(".kit-code")
+    .first()
+    .evaluate((code) => getComputedStyle(code).getPropertyValue("--fade-end"))
+
+const scrolledToEnd = (panel: Locator) =>
+  panel
+    .locator(".kit-code")
+    .first()
+    .evaluate((code) => {
+      code.scrollLeft = code.scrollWidth
+    })
+
+export const narrowTables = async (panel: Locator) => {
+  await expect.poll(() => cellDisplay(panel, 0)).toBe("block")
+  await expect.poll(() => cellDisplay(panel, 1)).toBe("table-cell")
+  await expect.poll(() => fadeAtEnd(panel)).not.toBe("0px")
+  await scrolledToEnd(panel)
+  await expect.poll(() => fadeAtEnd(panel)).toBe("0px")
+}
+
+export const wideTables = async (panel: Locator) => {
+  await expect.poll(() => cellDisplay(panel, 0)).toBe("table-cell")
+}
 
 export const narrowFolds = async (page: Page, panel: Locator) => {
   await expect.poll(() => shown(headline(panel).locator(".kit-button"))).toEqual(["Approve"])
-  await expect.poll(() => statsOnOneLine(panel, "Size")).toBe(1)
+  await expect.poll(() => statsRead(panel, "Size")).toEqual({ lines: true, valueFirst: true })
   await headline(panel).getByRole("button", { name: "More actions" }).click()
   const menu = page.getByRole("menu")
   await expect(menu.getByRole("menuitem")).toHaveText(["Ask about this…", "Open the diff", "Copy as context"])
@@ -219,7 +261,7 @@ export const wideShowsAll = async (panel: Locator) => {
     .poll(() => shown(headline(panel).locator(".kit-button")))
     .toEqual(["Approve", "Ask about this…", "Open the diff", "Copy as context"])
   await expect(headline(panel).getByRole("button", { name: "More actions" })).toHaveCount(0)
-  await expect.poll(() => statsOnOneLine(panel, "Size")).toBe(3)
+  await expect.poll(() => statsRead(panel, "Size")).toEqual({ lines: false, valueFirst: false })
 }
 
 const shotsOf = async (page: Page, panel: Locator, shots: string, name: string) => {
@@ -237,6 +279,7 @@ const shotsOf = async (page: Page, panel: Locator, shots: string, name: string) 
 
 export default async (page: Page, you: Profile) => {
   const shots = "/tmp/mozaic-shots-ui-phase3"
+  const name = process.env.FITS_SHOT ?? "now"
   fs.mkdirSync(shots, { recursive: true })
   const { file } = fitSketch()
   await showSketch(page, you, file)
@@ -246,6 +289,11 @@ export default async (page: Page, you: Profile) => {
   for (const width of WIDTHS) {
     await sizedTo(sketch, width, 760)
     await page.waitForTimeout(300)
-    await shotsOf(page, sketch, shots, `${process.env.FITS_SHOT ?? "now"}-${width}`)
+    await shotsOf(page, sketch, shots, `${name}-${width}`)
   }
+  await sizedTo(sketch, 800)
+  const docked = await dockedRight(page, sketch, 280)
+  await expect(docked.locator(".kit-headline")).toBeVisible()
+  await page.screenshot({ path: path.join(shots, `${name}-window.png`) })
+  await shotsOf(page, docked, shots, `${name}-docked`)
 }

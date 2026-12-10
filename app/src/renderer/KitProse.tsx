@@ -11,6 +11,7 @@ import { diffParts, isDiff } from "./highlighting.ts"
 import { home, nameOf } from "./home.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { codeFragment, markdown } from "./markdown.ts"
+import { tableCards } from "./narrow.ts"
 import { OpenBeside } from "./panel.ts"
 import { landing, missing, pathsFound, shownFolder } from "./pathLinks.ts"
 import { failure } from "./requests.ts"
@@ -50,20 +51,30 @@ export function CodeView({ code }: { code: Code }) {
     [code.text, fence, inner, bracketsByDepth],
   )
   return (
-    <pre className="kit-code">
-      <code ref={holder} />
-    </pre>
+    <div className="kit-code-frame">
+      <pre className="kit-code">
+        <code ref={holder} />
+      </pre>
+    </div>
   )
 }
 
+const tableClass = (cards: boolean, labelled: boolean) =>
+  ["kit-table", cards ? "cards" : null, labelled ? "labelled" : null].filter(Boolean).join(" ")
+
 export function TableView({ table }: { table: Table }) {
+  const { cards, labelled } = tableCards(table)
   const cell = (value: string, at: number) => {
     const key = `${at}:${value}`
-    return <td key={key}>{value}</td>
+    return (
+      <td key={key} data-label={table.columns[at]}>
+        {value}
+      </td>
+    )
   }
   return (
     <div className="kit-table-frame">
-      <table className="kit-table">
+      <table className={tableClass(cards, labelled)}>
         <thead>
           <tr>
             {table.columns.map((column, at) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import type { Action, Fact, Facts } from "../src/generated/mozaic_ui.ts"
-import { foldedAfterFirst, statLine } from "../src/renderer/narrow.ts"
+import type { Action, Fact, Facts, Table } from "../src/generated/mozaic_ui.ts"
+import { foldedAfterFirst, statLine, tableCards } from "../src/renderer/narrow.ts"
 
 const action = (label: string): Action => ({ label, request: "x/do", payload: "{}", strm: null, confirm: null })
 
@@ -57,5 +57,46 @@ describe("facts in a narrow panel", () => {
   it("keep label over value when drawn as rows or empty", () => {
     expect(statLine(facts([fact("Files", "15")], true))).toBe(false)
     expect(statLine(facts([]))).toBe(false)
+  })
+})
+
+const table = (columns: readonly string[], rows: readonly (readonly string[])[]): Table => ({ columns, rows })
+
+describe("a table in a narrow panel", () => {
+  it("turns into cards titled by the first column when it reads as a name", () => {
+    const files = table(
+      ["File", "What changed"],
+      [
+        ["settings-section.ts", "optional labels"],
+        ["run-banner.component.ts", "the banner"],
+      ],
+    )
+    expect(tableCards(files)).toEqual({ cards: true, labelled: false })
+  })
+
+  it("labels each value when there are more than two columns", () => {
+    const files = table(["File", "Lines", "Tests"], [["run-banner.component.ts", "+88", "2"]])
+    expect(tableCards(files)).toEqual({ cards: true, labelled: true })
+  })
+
+  it("keeps the table and scrolls it when the first column is numbers", () => {
+    const counts = table(
+      ["Lines", "File"],
+      [
+        ["+412", "settings-section-page.component.ts"],
+        ["88", "run-banner.component.ts"],
+        ["1,204", "x.ts"],
+        ["3.5%", "y.ts"],
+      ],
+    )
+    expect(tableCards(counts)).toEqual({ cards: false, labelled: false })
+  })
+
+  it("keeps a table of one column", () => {
+    expect(tableCards(table(["Name"], [["a"], ["b"]]))).toEqual({ cards: false, labelled: false })
+  })
+
+  it("keeps an empty table", () => {
+    expect(tableCards(table(["File", "What"], []))).toEqual({ cards: false, labelled: false })
   })
 })

@@ -14,6 +14,7 @@
 .kit-table td {
   padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--line);
+  overflow-wrap: normal;
   text-align: left;
   vertical-align: top;
   white-space: pre-wrap;
@@ -29,4 +30,64 @@
 
 .kit-table tbody tr:hover {
   background: color-mix(in srgb, var(--surface) 50%, transparent);
+}
+
+@container panel (max-width: 359px) {
+  .kit-table.cards,
+  .kit-table.cards tr,
+  .kit-table.cards td {
+    display: block;
+  }
+
+  .kit-table.cards {
+    width: 100%;
+  }
+
+  .kit-table.cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .kit-table.cards tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .kit-table.cards tr {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-group);
+    background: var(--group);
+  }
+
+  .kit-table.cards td {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .kit-table.cards td:first-child {
+    font: var(--role-subsection);
+  }
+
+  .kit-table.cards td + td {
+    margin-top: var(--space-half);
+    color: var(--muted);
+  }
+
+  .kit-table.cards.labelled td + td {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: var(--space-2);
+    color: var(--fg);
+  }
+
+  .kit-table.cards.labelled td + td::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
 }

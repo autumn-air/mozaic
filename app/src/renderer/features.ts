@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "narrow-tables",
+    id: "narrow-tables",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Tables turn into cards in a narrow panel",
+    how: "Dock a sketch with a table of files in a sidebar: each row becomes a card with the file as its title, so names no longer break mid-word. Tables and code too wide for their panel scroll inside themselves and fade at the edge that has more.",
+  },
+  {
     key: "panels-fit",
     id: "panels-fit",
     date: "2026-12-10",

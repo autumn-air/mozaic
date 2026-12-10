@@ -1,0 +1,21 @@
+@container panel (max-width: 359px) {
+  .diff-body.unified .diff-line {
+    grid-template-columns: 4ch 2ch minmax(0, 1fr);
+  }
+
+  .diff-body.unified .diff-line > .diff-number:first-child {
+    display: none;
+  }
+
+  .diff-body.split .diff-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .diff-body.split .diff-pair > .diff-line + .diff-line {
+    border-left: 0;
+  }
+
+  .diff-body.split .diff-pair > .diff-line.empty {
+    display: none;
+  }
+}

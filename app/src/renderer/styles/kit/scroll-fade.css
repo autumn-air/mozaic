@@ -1,0 +1,44 @@
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes kit-scroll-fade {
+  0% {
+    --fade-start: 0px;
+    --fade-end: var(--space-6);
+  }
+
+  8% {
+    --fade-start: var(--space-6);
+  }
+
+  92% {
+    --fade-end: var(--space-6);
+  }
+
+  100% {
+    --fade-start: var(--space-6);
+    --fade-end: 0px;
+  }
+}
+
+.kit-table-frame,
+.kit-code {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+  animation: kit-scroll-fade linear both;
+  animation-timeline: scroll(self inline);
+}
