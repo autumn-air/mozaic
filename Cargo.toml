@@ -33,7 +33,6 @@ mozaic-host = { path = "crates/mozaic-host" }
 mozaic-log = { path = "crates/mozaic-log" }
 mozaic-pty = { path = "crates/mozaic-pty" }
 mozaic-quote = { path = "crates/mozaic-quote" }
-mozaic-queue = { path = "crates/mozaic-queue" }
 mozaic-reply = { path = "crates/mozaic-reply" }
 mozaic-sketch = { path = "crates/mozaic-sketch" }
 mozaic-terminal = { path = "crates/mozaic-terminal" }

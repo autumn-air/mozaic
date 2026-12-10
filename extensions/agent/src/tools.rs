@@ -5,6 +5,8 @@ const NAMING: &str = "When you open a panel with one of these tools, rename it w
 const QUEUEING: &str = "When the person asks you to build, fix, or change something, rather than another agent handing you a task, add it with queue_add, quoting their words in `said` and saying plainly what it is in `summary`, and end your answer with one line, `Added to the queue: <title> · <column>`, naming the column as the board does, such as Idea or Up next.";
 const RENAME: &str = "workspace_rename_panel";
 const ADD: &str = "queue_add";
+pub const QUEUE: &str = "queue";
+const ADD_TO_QUEUE: &str = "add";
 
 #[derive(Clone, Copy, Default)]
 pub struct Habits {
@@ -28,6 +30,10 @@ pub fn instructions(habits: Habits) -> String {
         .chain(habits.told().map(|(sentence, _)| sentence))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+pub fn takes_asks(queue_tools: &[String]) -> bool {
+    queue_tools.iter().any(|tool| tool == ADD_TO_QUEUE)
 }
 
 pub fn quiet_tools(reads: bool, habits: Habits) -> Vec<String> {
@@ -117,6 +123,14 @@ mod tests {
         ] {
             assert!(told.contains(part), "{part:?} is missing from {told:?}");
         }
+    }
+
+    #[test]
+    fn asks_go_on_the_queue_only_while_an_extension_named_queue_offers_add_as_a_tool() {
+        assert_eq!(format!("{QUEUE}_{ADD_TO_QUEUE}"), ADD);
+        assert!(takes_asks(&["list-items".to_owned(), "add".to_owned()]));
+        assert!(!takes_asks(&["list-items".to_owned()]));
+        assert!(!takes_asks(&[]));
     }
 
     #[test]

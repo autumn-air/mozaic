@@ -32,9 +32,9 @@ use crate::mozaic_agent::{
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
+use mozaic_catalog::About;
 use mozaic_language_servers::Diagnostics;
 use mozaic_pty::{ContentRef, InputSent, InputWanted, OutputPiped};
-use mozaic_queue::Waiting;
 use mozaic_reactor::{Restarted, Showing};
 use mozaic_terminal::excerpt::{excerpt, page_lines};
 use mozaic_terminal::{BlockFinished, BlockStarted, FindBlock, SessionReason};
@@ -55,6 +55,7 @@ use crate::questions::turn_of;
 use crate::restart::STARTED;
 use crate::session;
 use crate::skills::{self, Places};
+use crate::tools;
 use crate::turn::{
     Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note, chosen, claimed,
     copied, folder_name, holding, looking_at, offered_options, pointed_at, prompted,
@@ -66,7 +67,7 @@ pub const PROVIDERS: &str = crate::mozaic_agent::PACKAGE;
 const CLEARED: &str = "the terminal was cleared";
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
 const LANGUAGE_SERVERS: &str = mozaic_language_servers::PACKAGE;
-const QUEUE: &str = mozaic_queue::PACKAGE;
+const CATALOG: &str = mozaic_catalog::PACKAGE;
 const EXCERPT: &str = "excerpt";
 const NO_TERMINAL: &str = "There's no terminal in this workspace to ask";
 const CLOSED: &str = "the terminal closed";
@@ -141,7 +142,17 @@ pub fn name_opened_panels() -> bool {
 }
 
 pub fn add_asks_to_queue() -> bool {
-    settings().add_asks_to_queue && mozaic_reactor::query(QUEUE, &Waiting {}).is_ok()
+    settings().add_asks_to_queue && queue_takes_asks()
+}
+
+fn queue_takes_asks() -> bool {
+    let about = About {
+        name: tools::QUEUE.to_owned(),
+    };
+    mozaic_reactor::query(CATALOG, &about)
+        .ok()
+        .flatten()
+        .is_some_and(|queue| tools::takes_asks(&queue.tools))
 }
 
 pub fn open_excerpts() -> bool {
