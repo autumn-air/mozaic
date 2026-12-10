@@ -3268,10 +3268,6 @@ button.segment[aria-expanded="true"] {
   max-width: 380px;
 }
 
-.settings-loading {
-  padding: 8px 16px;
-}
-
 .kit-button.setting-many {
   display: inline-flex;
   max-width: 280px;
@@ -3743,11 +3739,6 @@ button.segment[aria-expanded="true"] {
   gap: 8px;
   padding: 8px 12px;
   border-top: 1px solid var(--line);
-}
-
-.scratch-empty {
-  margin: 0;
-  padding: 10px 14px;
 }
 
 .scratch-in {

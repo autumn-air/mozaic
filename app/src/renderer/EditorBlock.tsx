@@ -41,6 +41,7 @@ import { imageUrl } from "./images.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { keepScroll } from "./keptScroll.ts"
 import { Button } from "./kit/Button.tsx"
+import { Skeleton } from "./kit/Skeleton.tsx"
 import { type LanguageHelp, languageHelp, type Spot } from "./languageHelp.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { markdown } from "./markdown.ts"
@@ -445,7 +446,7 @@ function Viewed({ connection, stream, path, text, kind, offered, focused, onFind
     <div ref={holder} className="editor-read" tabIndex={-1} style={scaledStyle(scale)}>
       {problem && <Problem text={problem} />}
       {blocks === undefined ? (
-        <p className="hint">Loading…</p>
+        <Skeleton label="Loading…" />
       ) : (
         <KitBlocks connection={connection} stream={stream} pkg={pkg} blocks={blocks} />
       )}

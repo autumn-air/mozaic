@@ -20,6 +20,7 @@ import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
 import { useHeld } from "./held.ts"
 import { Button } from "./kit/Button.tsx"
+import { Skeleton } from "./kit/Skeleton.tsx"
 import { Tabs } from "./kit/Tabs.tsx"
 import type { ArrangedRail } from "./Rail.tsx"
 import { failure } from "./requests.ts"
@@ -157,7 +158,7 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
         )}
       </div>
       {described === undefined ? (
-        <p className="hint settings-loading">Loading…</p>
+        <Skeleton label="Loading Settings…" />
       ) : (
         <div className="settings-layout">
           <Tabs

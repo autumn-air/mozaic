@@ -21,6 +21,7 @@ import { CANVAS } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
 import { Chip } from "./kit/Chip.tsx"
 import { Field, Input } from "./kit/Field.tsx"
+import { Skeleton } from "./kit/Skeleton.tsx"
 import { Stepper } from "./kit/Stepper.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
@@ -84,7 +85,7 @@ export function SettingChoicesControl({ asked, row, onSave }: AskedProps) {
 function AskedChoices({ asked, request, row, onSave }: AskedProps & { request: string }) {
   const result = useAtomValue(answerOf(row.pkg, `${row.pkg}/${request}`, "{}"))
   if (AsyncResult.isFailure(result)) return <Problem text={Cause.pretty(result.cause)} inline />
-  if (!AsyncResult.isSuccess(result)) return <span className="hint">Loading…</span>
+  if (!AsyncResult.isSuccess(result)) return <Skeleton label="Loading its choices…" inline />
   return (
     <Offered asked={asked} choices={offeredChoices(asked, decodeChoices(result.value))} row={row} onSave={onSave} />
   )

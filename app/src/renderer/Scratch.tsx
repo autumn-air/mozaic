@@ -15,6 +15,7 @@ import { CommandPalette } from "./CommandPalette.tsx"
 import type { Connection } from "./connection.ts"
 import { home } from "./home.ts"
 import { Button } from "./kit/Button.tsx"
+import { Skeleton } from "./kit/Skeleton.tsx"
 import { useMenuCommands } from "./menu.ts"
 import { Overlay } from "./Overlay.tsx"
 import { tilde } from "./output.ts"
@@ -183,7 +184,7 @@ function SheetFrame({ connection, title, kind, panel, problem, shell, onDismiss,
             <type.Body connection={connection} panel={panel} kind={kind} focused={true} />
           </div>
         ) : (
-          !problem && <p className="hint scratch-empty">Starting…</p>
+          !problem && <Skeleton label="Starting…" rows={2} />
         )}
         {problem && <Problem text={problem} className="scratch-keys" />}
       </section>

@@ -54,6 +54,7 @@ import { focusFront } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { NamedIcon, PutBackIcon } from "./icons.tsx"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { Skeleton } from "./kit/Skeleton.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { arrangeSections, dockPanels, useLaying } from "./panels.ts"
@@ -75,6 +76,7 @@ import { clampedWidth, draggedWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP, wit
 import { useHere } from "./useHere.ts"
 import { WelcomeApp } from "./Welcome.tsx"
 import { MarkAllSeen, useNewFeatures, WhatsNewApp } from "./WhatsNew.tsx"
+import { loadingLabel } from "./waiting.ts"
 
 type Shown = {
   readonly title: string
@@ -240,7 +242,7 @@ function Offered({ connection, offer }: { connection: Connection; offer: Offered
   const setChosen = useAtomSet(chosenAtom(app))
   const here = useHereArgs(chosen)
   const watched = useHeld(useAtomValue(sectionContentAtom(offer.strm, offer.query, offer.here ? here : "{}")))
-  if (watched === undefined) return <p className="hint">Loading…</p>
+  if (watched === undefined) return <Skeleton label={loadingLabel(offer.title)} />
   if ("unanswered" in watched) return <Problem text={watched.unanswered} />
   return (
     <KitBlocks

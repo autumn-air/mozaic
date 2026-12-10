@@ -4,6 +4,7 @@ import { ranAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { CardForm } from "./FormView.tsx"
 import { useAnchored } from "./fitted.ts"
+import { Skeleton } from "./kit/Skeleton.tsx"
 import { tip } from "./kit/tip.ts"
 import { Overlay } from "./Overlay.tsx"
 import { Problem } from "./Problem.tsx"
@@ -48,7 +49,7 @@ function PanelCard({ connection, shown, onDismiss }: CardProps) {
             </div>
           </CardForm.Provider>
         ) : (
-          !shown.problem && <p className="hint panel-card-note">Starting…</p>
+          !shown.problem && <Skeleton label="Starting…" rows={2} />
         )}
         {shown.problem && <Problem text={shown.problem} className="panel-card-note" />}
       </section>

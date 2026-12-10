@@ -20,6 +20,7 @@ import { KitBlocks } from "./KitBlocks.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
 import { APP } from "./kinds.ts"
 import { Badge } from "./kit/Badge.tsx"
+import { Skeleton } from "./kit/Skeleton.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { Focused, Here, KeepPreview } from "./panel.ts"
@@ -31,6 +32,7 @@ import { StreamView } from "./StreamView.tsx"
 import { scaledStyle } from "./textSize.ts"
 import { useHere } from "./useHere.ts"
 import { WebView } from "./WebView.tsx"
+import { loadingLabel } from "./waiting.ts"
 
 export type Named = { panel: string; kind: string }
 
@@ -83,9 +85,15 @@ type Drawn = { connection: Connection; panel: string; pkg: string; query: string
 
 function PanelBlocks({ connection, panel, pkg, query, args, focused }: Drawn & BodyProps) {
   const watched = useBlocks(panel, query, args)
+  const name = useAtomValue(aboutAtom).get(panel)?.name
   const keepScroll = useKeptScroll(panel, "page")
   const scale = useTextScale(panel)
-  if (watched === undefined) return <p className="hint">Loading…</p>
+  if (watched === undefined)
+    return (
+      <div className="app-panel">
+        <Skeleton label={loadingLabel(name)} />
+      </div>
+    )
   if ("unanswered" in watched) return <Problem text={watched.unanswered} />
   const [only] = watched.value
   if (watched.value.length === 1 && only?._tag === "terminal")

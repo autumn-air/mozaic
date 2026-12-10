@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "skeletons",
+    id: "skeletons",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Grey rows while a panel loads",
+    how: "A panel, a rail app, or Settings that takes a moment to load shows pulsing grey rows and what it's loading, in place of a Loading… line; one that loads quickly shows nothing until it's ready.",
+  },
+  {
     key: "setting-fonts",
     id: "setting-fonts",
     date: "2026-12-10",
