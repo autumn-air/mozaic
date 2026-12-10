@@ -873,6 +873,14 @@ const persisted = <A>(
 
 const decodeSeen = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)))
 
+export const recentPathsAtom = Atom.family((unit: string) =>
+  persisted<readonly string[]>(
+    `mozaic.recent.${unit}`,
+    (stored) => (stored === null ? [] : decodeSeen(stored)),
+    (paths) => JSON.stringify(paths),
+  ),
+)
+
 const decodeWidths = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ left: Schema.optional(Schema.Number), right: Schema.optional(Schema.Number) })),
 )

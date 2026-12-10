@@ -4,12 +4,14 @@ import { Overlay } from "../Overlay.tsx"
 import { grouped } from "../options.ts"
 import { type ComboChoice, comboOptions, movedActive } from "./combo.ts"
 import { useDraft } from "./draft.ts"
-import { Input } from "./Field.tsx"
+import { Input, type InputSize } from "./Field.tsx"
 
 type Props = {
   label: string
   value: string
   choices: readonly ComboChoice[]
+  size?: InputSize
+  code?: boolean
   onChange: (value: string) => void
 }
 
@@ -22,7 +24,7 @@ const asTyped = (text: string): ComboChoice => ({
   group: null,
 })
 
-export function Combobox({ label, value, choices, onChange }: Props) {
+export function Combobox({ label, value, choices, size, code, onChange }: Props) {
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
   const { text, edit, settle } = useDraft(value)
@@ -63,6 +65,8 @@ export function Combobox({ label, value, choices, onChange }: Props) {
       <Input
         ref={field}
         role="combobox"
+        size={size}
+        code={code}
         aria-label={label}
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}

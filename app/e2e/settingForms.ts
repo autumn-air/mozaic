@@ -72,6 +72,18 @@ export const settingForms = async (page: Page, shots?: string) => {
   await dialog.getByRole("button", { name: "Remove btop from Quiet commands" }).click()
   await expect(dialog.getByRole("button", { name: "Remove btop from Quiet commands" })).toHaveCount(0)
 
+  await search.fill("note scratches")
+  const notes = dialog.getByRole("combobox", { name: "Notes" })
+  await expect(dialog.getByRole("button", { name: "Choose Notes" })).toBeVisible()
+  await notes.fill("/tmp/mozaic-notes.md")
+  await notes.press("Enter")
+  await expect(dialog.getByRole("button", { name: "Reset Notes to its default" })).toBeVisible()
+  await notes.fill("")
+  await notes.press("ArrowDown")
+  await expect(page.getByRole("option", { name: "/tmp/mozaic-notes.md" })).toBeVisible()
+  await shot("paths")
+  await notes.press("Escape")
+
   await search.fill("terminal text")
   const font = dialog.getByRole("button", { name: /^Font: Default/ })
   await font.click()

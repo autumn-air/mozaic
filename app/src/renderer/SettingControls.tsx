@@ -26,6 +26,7 @@ import { Field, Input } from "./kit/Field.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
 import { Stepper } from "./kit/Stepper.tsx"
 import { tip } from "./kit/tip.ts"
+import { PathField } from "./PathField.tsx"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
@@ -45,7 +46,7 @@ export type Save = (row: SettingRow, value: unknown) => void
 
 const PICKERS = { font: FontChoice, color: ColorChoice, shortcut: ShortcutChoice } as const
 
-const PICKS: Record<string, "file" | "folder"> = { "file-path": "file", "folder-path": "folder" }
+const PATHS = new Set(["file-path", "folder-path"])
 
 const decodeChoices = Schema.decodeUnknownSync(Schema.Array(ChoiceOption))
 
@@ -275,6 +276,16 @@ export function Control({ row, range, onSave }: ControlProps) {
   if (shape.kind === "number" && shape.whole && !shape.wide && !isDuration(row.unit)) {
     return <SettingStepper row={row} range={range} onSave={onSave} />
   }
+  if (kind === "text" && row.unit !== null && PATHS.has(row.unit)) {
+    return (
+      <PathField
+        label={row.label}
+        value={shownText(row.value, row.unit)}
+        unit={row.unit === "file-path" ? "file-path" : "folder-path"}
+        onChange={(path) => onSave(row, typed(row.shape, path, row.unit))}
+      />
+    )
+  }
   if (Picker) return <Picker row={row} onSave={onSave} />
   if (kind === "text" || kind === "number") return <Typed row={row} onSave={onSave} />
   if (shape.kind === "list" && shape.of.kind === "choice") {
@@ -316,7 +327,6 @@ function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
   const shown = shownText(row.value, row.unit)
   const { text, edit, settle } = useDraft(shown)
   const [problem, setProblem] = useState<string>()
-  const pick = row.unit === null ? undefined : PICKS[row.unit]
   const suffix = suffixOf(row.unit, Number(row.value))
 
   const commit = (next: string) => {
@@ -330,20 +340,12 @@ function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
     }
   }
 
-  const choose = () => {
-    if (!pick) return
-    chooseFile(pick).then((path) => {
-      if (path === null) return
-      commit(path)
-    })
-  }
-
   return (
     <>
       {problem && <Problem text={problem} inline />}
       <span className="setting-typed">
         <Input
-          size={pick ? "wide" : isDuration(row.unit) || suffix ? "short" : "regular"}
+          size={isDuration(row.unit) || suffix ? "short" : "regular"}
           code
           aria-label={row.label}
           value={text}
@@ -356,11 +358,6 @@ function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
         />
         {suffix && <span className="setting-suffix">{suffix}</span>}
       </span>
-      {pick && (
-        <Button size="small" onClick={choose}>
-          Choose…
-        </Button>
-      )}
     </>
   )
 }

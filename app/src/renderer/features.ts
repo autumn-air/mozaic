@@ -38,6 +38,15 @@ export const FEATURES: readonly Feature[] = [
     ask: "draw this branch's changes as a sketch, following the pull request tour recipe",
   },
   {
+    key: "setting-paths",
+    id: "setting-paths",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Paths in Settings remember what you used",
+    how: "Open Settings and search for note scratches: Notes offers the files you set lately as you type or press ↓, and a folder setting such as Build them's Checkout also offers the folders your workspaces hold; Choose… still opens the picker.",
+    settings: "note scratches",
+  },
+  {
     key: "setting-combobox",
     id: "setting-combobox",
     date: "2026-12-10",
