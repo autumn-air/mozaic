@@ -863,7 +863,7 @@ pub fn index(lines: &[Line], at: &Where) -> String {
     let mut text = format!(
         "# Building Mozaic extensions
 
-This is `mozaic guide`, made just now from the {count} extensions this Mozaic has loaded. `mozaic guide <name>` prints one of them in full: its facts, requests, queries, types, settings, and what its mozaic.toml adds. `mozaic guide tables` lists what a mozaic.toml can add, and `mozaic guide blocks` what an app can draw.
+This is `mozaic guide`, made just now from the {count} extensions this Mozaic has loaded. `mozaic guide <name>` prints one of them in full: its facts, requests, queries, types, settings, and what its mozaic.toml adds. `mozaic guide tables` lists what a mozaic.toml can add, `mozaic guide blocks` what an app can draw, and `mozaic guide recipes` how to lay out the pages you'll make most.
 
 ## Rule one: build on what's there
 
@@ -1138,7 +1138,7 @@ label = "Switch branch"
         assert!(text.contains("/sdk/docs/extensions/README.md"));
         assert!(text.contains("## Installed now (2)"));
         assert!(text.contains(
-            "`mozaic guide tables` lists what a mozaic.toml can add, and `mozaic guide blocks` what an app can draw."
+            "`mozaic guide tables` lists what a mozaic.toml can add, `mozaic guide blocks` what an app can draw, and `mozaic guide recipes` how to lay out the pages you'll make most."
         ));
         assert!(text.contains(
             "- **git** (mozaic:git@0.1.0): Follows repos. 3 facts, 1 request, 2 queries.\n"

@@ -53,6 +53,8 @@ Mozaic also checks how a sketch reads. `sketch_show` and `sketch_check` answer a
 - a code block with no `language`, a button named after a path, a second `headline` or main button, more than 7 buttons in a row, and a fold inside a fold inside a fold;
 - a section title over 56 letters, a table cell over 90, a badge over 24, Markdown over 600 letters in one block, and a picture whose `alt` repeats its `caption`;
 - a question, a `tabs` or `choice` with a `state`, with fewer than 2 options, and tabs with more than 4 or with no option whose label says (recommended).
+
+Recipes lay out the pages you'll make most, block by block: a pull request tour, a review, a prototype, a status panel, and a list and detail app. Read one with `catalog_guide` named `recipes`, or `mozaic guide recipes`, before you draw a page of that kind.
 "#;
 
 const REMEMBERING: &str = r#"
@@ -184,6 +186,7 @@ mod tests {
         let text = format(shapes());
         assert!(text.contains("its first 2,000 blocks"));
         assert!(text.contains("## Design notes\n"));
+        assert!(text.contains("`mozaic guide recipes`"));
         assert!(text.contains("## Picks that are remembered\n"));
         assert!(text.contains("## Pictures\n"));
         assert!(text.contains("## Buttons that run in a terminal\n"));

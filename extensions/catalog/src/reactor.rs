@@ -186,6 +186,7 @@ fn guide_of(name: Option<&str>, part: Option<&str>) -> Result<String, String> {
     match name {
         parts::TABLES => return guide_tables(part),
         parts::BLOCKS => return parts::blocks(&parts::words(part)),
+        parts::RECIPES => return parts::recipes(&parts::words(part)),
         _ => {}
     }
     let found = mozaic_reactor::query(
@@ -222,7 +223,7 @@ fn printed_guide(args: &[String]) -> Result<Printed, String> {
         [name, part] => (Some(name.as_str()), Some(part.clone())),
         _ => {
             return Err(
-                "mozaic guide takes an extension's name and, after it, a part, or tables or blocks and the names of some"
+                "mozaic guide takes an extension's name and, after it, a part, or tables, blocks, or recipes and the names of some"
                     .to_owned(),
             );
         }

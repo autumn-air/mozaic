@@ -1,11 +1,13 @@
 use std::fmt::Write;
 
+use mozaic_design::{recipe, recipes as every_recipe};
 use mozaic_ui_shapes::{Case, Shapes, Ty, UI_WIT, every_block, named_blocks, shapes};
 
 use crate::guide::{self, Item, Kind, LIMIT, Wit};
 
 pub const TABLES: &str = "tables";
 pub const BLOCKS: &str = "blocks";
+pub const RECIPES: &str = "recipes";
 
 const LISTED_IN: &str = "tables";
 const PLACE: &str = "place";
@@ -20,10 +22,17 @@ const TABLES_ASK: &str = "`mozaic guide tables <name>…`";
 const TABLES_EXAMPLE: &str = "mozaic guide tables item shell-command";
 const BLOCKS_ASK: &str = "`mozaic guide blocks <name>…`";
 const BLOCKS_EXAMPLE: &str = "mozaic guide blocks code listing";
+const RECIPES_ASK: &str = "`mozaic guide recipes <name>…`";
+const RECIPES_EXAMPLE: &str = "mozaic guide recipes pr-tour";
 
 const BLOCKS_HEAD: &str = "# Blocks an app can draw
 
 What an app or a panel shows is the list of blocks its query answers, from the `section` interface of Mozaic's `wit/ui.wit`: `mozaic_ui::Block` in Rust. They're written here as a sketch writes them, in JSON, such as `{ \"code\": { \"text\": \"fn main() {}\", \"language\": \"rust\" } }`, and named as ui.wit names them.
+";
+
+const RECIPES_HEAD: &str = "# Recipes for pages that read well
+
+Each recipe lays out a page you'll make often, block by block, written as a sketch writes them; an app's query answers the same blocks. Follow one before you draw a page of that kind, then fix what `sketch_check`, or `mozaic_design::check` in your tests, still names.
 ";
 
 pub struct Installed<'a> {
@@ -45,7 +54,7 @@ struct Table<'w> {
 }
 
 pub fn is_part(name: &str) -> bool {
-    name == TABLES || name == BLOCKS
+    name == TABLES || name == BLOCKS || name == RECIPES
 }
 
 pub fn words(asked: Option<&str>) -> Vec<&str> {
@@ -343,6 +352,32 @@ pub fn blocks(names: &[&str]) -> Result<String, String> {
         .map_err(|error| format!("{error}; `mozaic guide blocks` lists them"))
 }
 
+pub fn recipes(names: &[&str]) -> Result<String, String> {
+    if names.is_empty() {
+        let index: Vec<String> = every_recipe()
+            .iter()
+            .map(|recipe| format!("- `{}`: {}.", recipe.name, recipe.purpose()))
+            .collect();
+        let whole: Vec<&str> = every_recipe().iter().map(|recipe| recipe.text).collect();
+        return Ok(whole_or_index(
+            RECIPES_HEAD,
+            &whole.join("\n"),
+            &index,
+            RECIPES_ASK,
+            RECIPES_EXAMPLE,
+        ));
+    }
+    let picked = names
+        .iter()
+        .map(|name| {
+            recipe(name).map(|recipe| recipe.text).ok_or_else(|| {
+                format!("no recipe is called {name}; `mozaic guide recipes` lists them")
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(guide::fitted(picked.join("\n")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -504,6 +539,25 @@ request = "print-http"
     }
 
     #[test]
+    fn every_recipe_fits_one_read_and_one_can_be_named() {
+        let text = recipes(&[]).unwrap();
+        assert!(
+            text.starts_with("# Recipes for pages that read well\n"),
+            "{text}"
+        );
+        assert!(text.chars().count() <= LIMIT);
+        assert!(text.contains("`mozaic guide recipes pr-tour`"));
+        assert!(text.contains("## Recipe: a pull request tour"));
+        let one = recipes(&["status"]).unwrap();
+        assert!(one.starts_with("## Recipe: a status panel\n"), "{one}");
+        let error = recipes(&["nonsense"]).unwrap_err();
+        assert!(
+            error.contains("`mozaic guide recipes` lists them"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn named_blocks_are_sketchs_text_for_those_blocks() {
         let text = blocks(&["code"]).unwrap();
         assert!(text.starts_with("### `code`\n"), "{text}");
@@ -520,6 +574,6 @@ request = "print-http"
         assert_eq!(words(Some("item shell-command")), ["item", "shell-command"]);
         assert_eq!(words(Some("item, place")), ["item", "place"]);
         assert!(words(None).is_empty());
-        assert!(is_part("tables") && is_part("blocks") && !is_part("git"));
+        assert!(is_part("tables") && is_part("blocks") && is_part("recipes") && !is_part("git"));
     }
 }

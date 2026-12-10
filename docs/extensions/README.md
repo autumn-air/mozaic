@@ -21,7 +21,7 @@ Your agent finds the extension that already does the job, or starts a new one fr
 - To make it work differently, add a setting for your way and keep today's behavior as the default. Two people who want different things get one extension with a setting, not two.
 - A new extension is for a job no extension does yet.
 
-Extensions in the window, or `mozaic ext list`, shows what each installed extension does. `mozaic guide` prints what your agent reads first: how to build one and a line for each extension, and `mozaic guide <name>` prints one in full, such as its facts, requests, queries, and settings. `mozaic guide tables` prints the tables a `mozaic.toml` can hold, and `mozaic guide blocks` the blocks an app can draw, both made from Mozaic's `wit/ui.wit`.
+Extensions in the window, or `mozaic ext list`, shows what each installed extension does. `mozaic guide` prints what your agent reads first: how to build one and a line for each extension, and `mozaic guide <name>` prints one in full, such as its facts, requests, queries, and settings. `mozaic guide tables` prints the tables a `mozaic.toml` can hold, and `mozaic guide blocks` the blocks an app can draw, both made from Mozaic's `wit/ui.wit`. `mozaic guide recipes` lays out, block by block, the pages you'll make most: a pull request tour, a review, a prototype, a status panel, and a list and detail app.
 
 ## In the window
 

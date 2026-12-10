@@ -403,6 +403,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "mozaic-common",
+ "mozaic-design",
  "mozaic-fold",
  "mozaic-reactor",
  "mozaic-ui",

@@ -143,6 +143,35 @@ mod tests {
     }
 
     #[test]
+    fn every_recipe_reads_with_no_problem_and_no_design_note() {
+        for recipe in mozaic_design::recipes() {
+            for example in recipe.examples() {
+                let value: Value = serde_json::from_str(example).unwrap_or_else(|error| {
+                    panic!("{}'s example isn't JSON: {error}", recipe.name)
+                });
+                let sketch = if value.is_array() {
+                    json!({ "blocks": value })
+                } else {
+                    value
+                };
+                let read = read(shapes(), sketch.to_string().as_bytes());
+                assert!(
+                    read.problems.is_empty(),
+                    "{}: {:?}",
+                    recipe.name,
+                    read.problems
+                );
+                assert!(
+                    notes(&read).is_empty(),
+                    "{}: {:?}",
+                    recipe.name,
+                    notes(&read)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_reply_marks_each_note_as_design() {
         let said: Vec<Problem> = said(vec![Problem {
             at: "blocks[0].code.language".to_owned(),

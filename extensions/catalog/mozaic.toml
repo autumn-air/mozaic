@@ -168,3 +168,10 @@ date = "2026-11-23"
 title = "Extensions in a panel"
 how = "Click the puzzle button on the rail to open Extensions as a panel beside your terminal; right-click it to open a dialog instead."
 app = "extensions"
+
+[[feature]]
+id = "mozaic-guide-recipes"
+date = "2026-12-10"
+title = "Recipes for pages that read well"
+how = "In a terminal, run mozaic guide recipes to see how a pull request tour, a review, a prototype, a status panel, and a list and detail app are laid out block by block; your agent reads the same before it draws one. Name one, as in mozaic guide recipes pr-tour, to see only that."
+ask = "draw a tour of this branch following the pull request tour recipe"
