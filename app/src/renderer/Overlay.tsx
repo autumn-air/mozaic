@@ -10,6 +10,7 @@ type Props = {
   dismissable?: boolean
   away?: "press" | "press-wheel" | "none"
   keeps?: string
+  blocking?: boolean
   scrim?: boolean
   children: ReactNode
 }
@@ -22,6 +23,7 @@ export function Overlay({
   dismissable,
   away,
   keeps,
+  blocking,
   scrim = false,
   children,
 }: Props) {
@@ -32,8 +34,19 @@ export function Overlay({
   useLayoutEffect(() => {
     const element = frame.current
     if (!element) return
-    return registerOverlay({ layer, element, opener, dismiss, escape: leave, escapes, dismissable, away, keeps })
-  }, [layer, opener, escapes, dismissable, away, keeps])
+    return registerOverlay({
+      layer,
+      element,
+      opener,
+      dismiss,
+      escape: leave,
+      escapes,
+      dismissable,
+      away,
+      keeps,
+      blocking,
+    })
+  }, [layer, opener, escapes, dismissable, away, keeps, blocking])
   return createPortal(
     <div ref={frame} className="overlay">
       {scrim ? (

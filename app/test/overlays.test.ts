@@ -221,6 +221,21 @@ describe("what is behind a dialog", () => {
     expect(inbox.box.hasAttribute("inert")).toBe(false)
   })
 
+  it("leaves the dialog alive under a list that keeps the focus where it opened, such as a combobox's", () => {
+    const page = document.createElement("main")
+    document.body.append(page)
+    const dialog = opened("modal")
+    const field = document.createElement("input")
+    dialog.box.append(field)
+    const list = opened("menu", { opener: field, blocking: false })
+    expect(dialog.box.hasAttribute("inert")).toBe(false)
+    expect(list.box.hasAttribute("inert")).toBe(false)
+    expect(page.hasAttribute("inert")).toBe(true)
+    expect(pressEscape().defaultPrevented).toBe(true)
+    expect(list.dismissed).toHaveBeenCalledOnce()
+    expect(dialog.dismissed).not.toHaveBeenCalled()
+  })
+
   it("keeps the page inert while a second dialog is still open", () => {
     const page = document.createElement("main")
     document.body.append(page)

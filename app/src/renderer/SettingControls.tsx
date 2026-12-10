@@ -20,6 +20,7 @@ import { KitBlocks } from "./KitBlocks.tsx"
 import { CANVAS } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
 import { Chip } from "./kit/Chip.tsx"
+import { Combobox } from "./kit/Combobox.tsx"
 import { useDraft } from "./kit/draft.ts"
 import { Field, Input } from "./kit/Field.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
@@ -93,6 +94,16 @@ function AskedChoices({ asked, request, row, onSave }: AskedProps & { request: s
 }
 
 function Offered({ asked, choices, row, onSave }: AskedProps & { choices: readonly DropdownChoice[] }) {
+  if (asked.open === true) {
+    return (
+      <Combobox
+        label={row.label}
+        value={String(row.value ?? "")}
+        choices={choices}
+        onChange={(value) => onSave(row, value)}
+      />
+    )
+  }
   if (choices.length === 0 && (unset(row.value) || row.value === "")) {
     return <span className="hint">{asked.empty ?? "None yet"}</span>
   }
@@ -172,7 +183,8 @@ type RowControlProps = {
 
 export function RowControl({ row, said, themes, onSave }: RowControlProps) {
   const asked = choicesFor(said.choices, row.key)
-  if (asked && asked.open !== true) return <SettingChoicesControl asked={asked} row={row} onSave={onSave} />
+  const typedPast = asked?.open === true && row.shape.kind === "list"
+  if (asked && !typedPast) return <SettingChoicesControl asked={asked} row={row} onSave={onSave} />
   const themed = row.pkg === CANVAS ? themeChoicesFor(themes, row.key) : undefined
   if (themed) return <OneOf row={row} choices={themed} onSave={onSave} />
   return <Control row={row} range={rangeFor(said.ranges, row.key)} onSave={onSave} />

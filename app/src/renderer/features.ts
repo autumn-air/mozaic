@@ -38,6 +38,15 @@ export const FEATURES: readonly Feature[] = [
     ask: "draw this branch's changes as a sketch, following the pull request tour recipe",
   },
   {
+    key: "setting-combobox",
+    id: "setting-combobox",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Type a model or pick one",
+    how: "Open Settings and search for review runs on: Tune-ups' Model lists opus, sonnet, and haiku as you type, and keeps a full model name you type that isn't one of them.",
+    settings: "review runs on",
+  },
+  {
     key: "problem-card",
     id: "problem-card",
     date: "2026-12-10",

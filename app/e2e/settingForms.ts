@@ -29,6 +29,18 @@ export const settingForms = async (page: Page, shots?: string) => {
   await page.getByRole("menuitemradio", { name: "Extra high" }).click()
   await expect(dialog.getByRole("button", { name: /^Effort: Extra high/ })).toBeVisible()
 
+  await search.fill("review runs on")
+  const model = dialog.getByRole("combobox", { name: "Model" })
+  await expect(model).toHaveValue("opus")
+  await model.fill("son")
+  const sonnet = page.getByRole("option", { name: /^sonnet/ })
+  await expect(sonnet).toBeVisible()
+  await expect(page.getByRole("option", { name: "Use “son” as typed" })).toBeVisible()
+  await shot("model")
+  await sonnet.click()
+  await expect(model).toHaveValue("sonnet")
+  await expect(page.getByRole("listbox", { name: "Model" })).toHaveCount(0)
+
   await search.fill("idle")
   const idle = dialog.getByRole("spinbutton", { name: "Idle minutes" })
   await expect(idle).toHaveValue("10")

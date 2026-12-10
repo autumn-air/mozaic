@@ -18,6 +18,7 @@ type Spec = {
   readonly dismissable?: boolean
   readonly away?: Away
   readonly keeps?: string
+  readonly blocking?: boolean
 }
 
 type Entry = Placement & {
@@ -29,6 +30,7 @@ type Entry = Placement & {
   readonly dismissable: boolean
   readonly away: Away
   readonly keeps: string | null
+  readonly blocking: boolean
 }
 
 const BLOCKING: readonly Layer[] = ["modal", "alert"]
@@ -89,7 +91,7 @@ addEventListener("wheel", awayFrom("wheel"), { capture: true, passive: true })
 
 const syncInert = () => {
   const stack = ordered()
-  const blocking = stack.findLast((entry) => BLOCKING.includes(entry.layer))
+  const blocking = stack.findLast((entry) => entry.blocking && BLOCKING.includes(entry.layer))
   const want = new Set<Element>()
   if (blocking) {
     for (const entry of stack) if (above(entry, blocking) < 0) want.add(entry.element)
@@ -134,6 +136,7 @@ export const registerOverlay = (spec: Spec) => {
     dismissable: spec.dismissable ?? true,
     away: spec.away ?? "press-wheel",
     keeps: spec.keeps ?? null,
+    blocking: spec.blocking ?? true,
   }
   entries.push(entry)
   syncInert()
