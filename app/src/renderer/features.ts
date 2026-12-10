@@ -41,7 +41,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-10",
     area: MOZAIC,
     title: "Pick Terminal's font from your fonts",
-    how: "Open Settings and search for terminal text: Font lists the fonts on this Mac, monospace ones first, each shown in itself, with a filter to type in. Containers' Folders adds one with Add a folder… instead of typing its path.",
+    how: "Open Settings and search for terminal text: Font lists the fonts on this Mac, monospace ones first, each named beside a sample in its face, with a filter to type in. Containers' Folders adds one with Add a folder… instead of typing its path.",
     settings: "terminal text",
   },
   {

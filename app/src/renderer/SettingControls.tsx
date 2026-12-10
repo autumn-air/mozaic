@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Cause, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useState } from "react"
 import {
   ChoiceOption,
   Content,
@@ -20,6 +20,7 @@ import { KitBlocks } from "./KitBlocks.tsx"
 import { CANVAS } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
 import { Chip } from "./kit/Chip.tsx"
+import { useDraft } from "./kit/draft.ts"
 import { Field, Input } from "./kit/Field.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
 import { Stepper } from "./kit/Stepper.tsx"
@@ -301,14 +302,13 @@ function SettingStepper({ row, range, onSave }: ControlProps) {
 
 function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
   const shown = shownText(row.value, row.unit)
-  const [text, setText] = useState(shown)
+  const { text, edit, settle } = useDraft(shown)
   const [problem, setProblem] = useState<string>()
   const pick = row.unit === null ? undefined : PICKS[row.unit]
   const suffix = suffixOf(row.unit, Number(row.value))
 
-  useEffect(() => setText(shown), [shown])
-
   const commit = (next: string) => {
+    settle(next)
     if (next === shown) return
     try {
       onSave(row, typed(row.shape, next, row.unit))
@@ -322,7 +322,6 @@ function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
     if (!pick) return
     chooseFile(pick).then((path) => {
       if (path === null) return
-      setText(path)
       commit(path)
     })
   }
@@ -337,7 +336,7 @@ function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
           aria-label={row.label}
           value={text}
           placeholder={isDuration(row.unit) ? "10s, 2m, 1h 30m" : undefined}
-          onChange={(event) => setText(event.currentTarget.value)}
+          onChange={(event) => edit(event.currentTarget.value)}
           onBlur={() => commit(text)}
           onKeyDown={(event) => {
             if (event.key === "Enter") commit(text)

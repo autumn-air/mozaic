@@ -2,6 +2,8 @@ type LocalFont = { readonly family: string }
 
 type Measure = (family: string, text: string) => number
 
+export const FONT_SAMPLE = "Aa 0O"
+
 export const MONOSPACE = "Monospace"
 
 export const OTHER_FONTS = "Other fonts"

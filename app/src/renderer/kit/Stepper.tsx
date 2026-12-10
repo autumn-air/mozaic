@@ -1,4 +1,5 @@
-import { type KeyboardEvent, useEffect, useState } from "react"
+import type { KeyboardEvent } from "react"
+import { useDraft } from "./draft.ts"
 import { atEnd, type Bounds, stepped, typedNumber } from "./steps.ts"
 
 type Props = {
@@ -10,19 +11,17 @@ type Props = {
 }
 
 export function Stepper({ label, value, bounds, suffix, onChange }: Props) {
-  const [text, setText] = useState(String(value))
+  const { text, edit, settle } = useDraft(String(value))
   const shown = typedNumber(bounds, text) ?? value
 
-  useEffect(() => setText(String(value)), [value])
-
   const commit = (next: number) => {
-    setText(String(next))
+    settle(String(next))
     if (next !== value) onChange(next)
   }
 
   const typedIn = () => {
     const typed = typedNumber(bounds, text)
-    if (typed === null) setText(String(value))
+    if (typed === null) settle(String(value))
     else commit(typed)
   }
 
@@ -58,7 +57,7 @@ export function Stepper({ label, value, bounds, suffix, onChange }: Props) {
           inputMode="numeric"
           size={Math.max(2, text.length)}
           value={text}
-          onChange={(event) => setText(event.currentTarget.value)}
+          onChange={(event) => edit(event.currentTarget.value)}
           onBlur={typedIn}
           onKeyDown={keyed}
         />

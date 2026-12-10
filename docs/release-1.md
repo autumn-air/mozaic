@@ -639,6 +639,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-10, slice 8: **The audit's settings say what they hold** (D549). Tune-ups' Effort is a dropdown, and the other settings the audit found typed by hand say what they hold, with ranges where a number has limits. Tests: each extension's tests (cargo).
 - ✅ 2026-12-10, slice 8: **A number setting is a stepper** (D550). Font size, Idle minutes, and the other whole numbers in Settings have − and + with their unit, and stay within their range. Tests: the stepper's steps, bounds, and keys, and each setting's bounds and unit (vitest), and the Settings flow.
 - ✅ 2026-12-10, slice 8: **A font, a color, a shortcut, and folders are picked, not typed** (D551). Terminal's Font lists your fonts, each shown in itself, and Containers' Folders adds one with the folder picker. Tests: the font list, swatches, and recorder (vitest), and the Settings flow.
+- ✅ 2026-12-10, slice 8: **Font names you can read, and what you type stays while a save comes back** (D552). Tests: a font choice's sample and name, and typing through a save in a typed setting and a stepper (vitest), and the Settings flow.
 - ✅ 2026-12-10, slice 8: **Queue is Autumn's own extension** (D566). Queue no longer ships with Mozaic, and Add asks to queue works with any extension named queue that offers `queue_add`. Tests: the setting's check (unit), and window flows for a board in a split, narrow and wide.
 
 ## Done when

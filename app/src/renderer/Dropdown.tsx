@@ -1,4 +1,5 @@
 import { type MouseEvent, type ReactNode, useId, useRef, useState } from "react"
+import { FontSample } from "./FontSample.tsx"
 import { Button, type Emphasis } from "./kit/Button.tsx"
 import { Menu, MenuItem, useMenuFilter } from "./kit/Menu.tsx"
 import { tip } from "./kit/tip.ts"
@@ -144,7 +145,7 @@ function Choices({ current, choices, onChoose }: ChoicesProps) {
               label={choice.name}
               detail={choice.description}
               title={choice.description ?? undefined}
-              style={choice.face === undefined ? undefined : { fontFamily: choice.face }}
+              lead={choice.face === undefined ? undefined : <FontSample face={choice.face} />}
               checked={many || picking ? checked(choice.value) : undefined}
               checkbox={many}
               onClick={() => onChoose(choice.value)}

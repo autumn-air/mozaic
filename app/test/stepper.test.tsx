@@ -40,15 +40,22 @@ describe("a stepper's steps", () => {
   })
 })
 
-const drawn = (value: number, limits: Bounds, onChange: (value: number) => void) => {
+const stepper = (value: number, limits: Bounds, onChange: (value: number) => void) => (
+  <Stepper label="Font size" value={value} bounds={limits} suffix="px" onChange={onChange} />
+)
+
+const mounted = (value: number, limits: Bounds, onChange: (value: number) => void) => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
   const host = document.createElement("div")
   document.body.append(host)
   const root = createRoot(host)
   roots.push(root)
-  act(() => root.render(<Stepper label="Font size" value={value} bounds={limits} suffix="px" onChange={onChange} />))
-  return host
+  act(() => root.render(stepper(value, limits, onChange)))
+  return { host, root }
 }
+
+const drawn = (value: number, limits: Bounds, onChange: (value: number) => void) =>
+  mounted(value, limits, onChange).host
 
 const typed = (field: HTMLInputElement, text: string) =>
   act(() => {
@@ -92,6 +99,22 @@ describe("a stepper", () => {
     act(() => field?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
     expect(saved).toEqual([9, 10, 9])
     expect(field?.value).toBe("9")
+  })
+
+  it("keeps what you're typing when a save comes back, and takes the saved number once you're done", () => {
+    const saved: number[] = []
+    const onChange = (value: number) => saved.push(value)
+    const { host, root } = mounted(10, bounds(1, null), onChange)
+    const field = host.querySelector<HTMLInputElement>("[role=spinbutton]") as HTMLInputElement
+    typed(field, "25")
+    act(() => root.render(stepper(11, bounds(1, null), onChange)))
+    expect(field.value).toBe("25")
+    act(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })))
+    expect(saved).toEqual([25])
+    act(() => root.render(stepper(25, bounds(1, null), onChange)))
+    expect(field.value).toBe("25")
+    act(() => root.render(stepper(30, bounds(1, null), onChange)))
+    expect(field.value).toBe("30")
   })
 
   it("saves a typed number on Return, held within its bounds, and puts back what it can't read", () => {

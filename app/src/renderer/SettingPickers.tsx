@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { useState } from "react"
 import { swatchesAtom } from "./atoms.ts"
 import { Dropdown, type DropdownChoice } from "./Dropdown.tsx"
+import { FontSample } from "./FontSample.tsx"
 import { fontFace, installedFonts } from "./fonts.ts"
 import { KeyRecorder } from "./KeyRecorder.tsx"
 import { Swatches } from "./kit/Swatches.tsx"
@@ -44,9 +45,8 @@ export function FontChoice({ row, onSave }: Props) {
       onOpen={opened}
       onChoose={(value) => onSave(row, value)}
     >
-      <span style={current === "" ? undefined : { fontFamily: fontFace(current) }}>
-        {current === "" ? DEFAULT : current}
-      </span>
+      {current !== "" && <FontSample face={fontFace(current)} />}
+      {current === "" ? DEFAULT : current}
     </Dropdown>
   )
 }
