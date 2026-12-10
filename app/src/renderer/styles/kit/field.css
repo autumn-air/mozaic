@@ -1,0 +1,116 @@
+.kit-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.kit-field.row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.kit-field.inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
+.kit-field-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  min-width: 0;
+}
+
+.kit-field-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg);
+  font: var(--role-label);
+  overflow-wrap: anywhere;
+}
+
+.kit-field.row > .kit-field-text > .kit-field-label {
+  font: var(--role-subsection);
+}
+
+.kit-field-hint {
+  margin: 0;
+  color: var(--muted);
+  font: var(--role-detail);
+}
+
+.kit-field-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.kit-field.row > .kit-field-control,
+.kit-field.inline > .kit-field-control {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.kit-field.row > .kit-field-control {
+  flex: none;
+  justify-content: flex-end;
+  max-width: 100%;
+}
+
+.kit-field-problem {
+  color: var(--bad-text);
+  font: var(--role-detail);
+  overflow-wrap: anywhere;
+}
+
+.kit-input {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--control-sm);
+  padding: var(--space-half) var(--space-2);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--input-bg);
+  color: var(--fg);
+  font: var(--role-body);
+}
+
+.kit-input.code {
+  font: var(--role-code);
+}
+
+.kit-input::placeholder {
+  color: var(--placeholder);
+}
+
+.kit-input:focus-visible {
+  border-color: var(--input-focus-border);
+}
+
+.kit-input.short {
+  width: 110px;
+}
+
+.kit-input.regular {
+  width: 180px;
+}
+
+.kit-input.wide {
+  width: 260px;
+}
+
+.kit-input.fill {
+  width: 100%;
+}

@@ -12,6 +12,7 @@ import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { CANVAS } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
+import { Field, Input } from "./kit/Field.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
@@ -99,30 +100,32 @@ type LineProps = {
 export function SettingLine({ row, control, also = [], nested = false, onSave }: LineProps) {
   const changed = [row, ...also].filter((each) => each.changed)
   return (
-    <div className={nested ? "setting nested" : "setting"}>
-      <div className="setting-text">
-        <span className="setting-label">
+    <Field
+      label={
+        <>
           {changed.length > 0 && <span className="dot warn" {...tip("Changed from the default")} aria-hidden="true" />}
           {row.label}
-        </span>
-        {row.doc && <span className="setting-doc">{row.doc}</span>}
-      </div>
-      <div className="setting-control">
-        {control ?? <Control row={row} onSave={onSave} />}
-        {changed.length > 0 && (
-          <Button
-            emphasis="quiet"
-            size="small"
-            aria-label={`Reset ${row.label} to its default`}
-            onClick={() => {
-              for (const each of changed) onSave(each, null)
-            }}
-          >
-            Reset
-          </Button>
-        )}
-      </div>
-    </div>
+        </>
+      }
+      hint={row.doc}
+      layout="row"
+      group={also.length > 0}
+      className={nested ? "setting nested" : "setting"}
+    >
+      {control ?? <Control row={row} onSave={onSave} />}
+      {changed.length > 0 && (
+        <Button
+          emphasis="quiet"
+          size="small"
+          aria-label={`Reset ${row.label} to its default`}
+          onClick={() => {
+            for (const each of changed) onSave(each, null)
+          }}
+        >
+          Reset
+        </Button>
+      )}
+    </Field>
   )
 }
 
@@ -261,10 +264,9 @@ function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
     <>
       {problem && <Problem text={problem} inline />}
       <span className="setting-typed">
-        <input
-          className={
-            pick ? "setting-field wide" : isDuration(row.unit) || suffix ? "setting-field short" : "setting-field"
-          }
+        <Input
+          size={pick ? "wide" : isDuration(row.unit) || suffix ? "short" : "regular"}
+          code
           aria-label={row.label}
           value={text}
           placeholder={isDuration(row.unit) ? "10s, 2m, 1h 30m" : undefined}
@@ -338,8 +340,9 @@ function ListEditor({ row, onSave }: { row: SettingRow; onSave: Save }) {
           </button>
         </span>
       ))}
-      <input
-        className="setting-field short"
+      <Input
+        size="short"
+        code
         aria-label={`Add to ${row.label}`}
         placeholder="Add…"
         value={adding}

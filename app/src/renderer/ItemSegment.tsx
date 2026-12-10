@@ -6,6 +6,7 @@ import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { useHeld } from "./held.ts"
 import { home } from "./home.ts"
+import { inputClass } from "./kit/Field.tsx"
 import { NameField } from "./NameField.tsx"
 import { NestedMenu } from "./NestedMenu.tsx"
 import { isNested } from "./nested.ts"
@@ -64,7 +65,7 @@ export function ItemView({
         <NameField
           initial=""
           placeholder={asking.placeholder}
-          className="setting-field short"
+          className={inputClass("short", true)}
           asking
           onDone={(text) => {
             setAsking(null)

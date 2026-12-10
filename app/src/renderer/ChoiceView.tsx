@@ -1,15 +1,13 @@
 import type { Choice } from "../generated/mozaic_ui.ts"
 import { Dropdown } from "./Dropdown.tsx"
+import { Field } from "./kit/Field.tsx"
 import { type Chose, useChosen } from "./settled.ts"
 
 export function ChoiceView({ choice, onChoose }: { choice: Choice; onChoose: Chose }) {
   const [chosen, choose] = useChosen(choice.chosen, onChoose)
   const picked = choice.options.find(({ value }) => value === chosen)
   return (
-    <span className="choice">
-      <span className="choice-label" aria-hidden="true">
-        {choice.label}
-      </span>
+    <Field label={choice.label} layout="inline">
       <Dropdown
         label={choice.label}
         current={chosen}
@@ -20,6 +18,6 @@ export function ChoiceView({ choice, onChoose }: { choice: Choice; onChoose: Cho
       >
         {picked?.label ?? chosen}
       </Dropdown>
-    </span>
+    </Field>
   )
 }

@@ -6,17 +6,6 @@
   max-width: 560px;
 }
 
-.kit-form-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.kit-form-field.choice {
-  flex-direction: row;
-  flex-wrap: wrap;
-}
-
 .kit-form-text {
   width: 100%;
   box-sizing: border-box;
@@ -69,17 +58,8 @@
   gap: var(--space-2);
 }
 
-.kit-form-picks {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.kit-form-picks > legend {
-  margin-bottom: var(--space-2);
-  padding: 0;
-  color: var(--fg);
-  font-size: var(--text-body);
+.kit-field.kit-form-picks {
+  gap: var(--space-2);
 }
 
 .entry-body > .kit-form {
@@ -94,13 +74,15 @@
   gap: var(--space-3);
 }
 
-:is(.kit-pages, .kit-fact-changing) .kit-form-picks > legend {
-  margin-bottom: var(--space-3);
-  font: var(--role-body);
-  overflow-wrap: anywhere;
+:is(.kit-pages, .kit-fact-changing) .kit-field.kit-form-picks {
+  gap: var(--space-3);
 }
 
-:is(.kit-pages, .kit-fact-changing) .kit-form .setting-field {
+:is(.kit-pages, .kit-fact-changing) .kit-form-picks .kit-field-label {
+  font: var(--role-body);
+}
+
+:is(.kit-pages, .kit-fact-changing) .kit-form .kit-input {
   box-sizing: border-box;
   width: 100%;
   padding: var(--space-2) var(--space-3);

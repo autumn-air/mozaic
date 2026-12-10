@@ -6,6 +6,7 @@ import { settingValuesAtom } from "./atoms.ts"
 import { sendShortcuts } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
 import { Button } from "./kit/Button.tsx"
+import { Field } from "./kit/Field.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
@@ -52,49 +53,53 @@ export function ShortcutsPage({ connection }: { connection: Connection }) {
             const others = clashes(ALL, chosen, command)
             const listening = recording === command.command
             return (
-              <div key={command.command} className="setting">
-                <div className="setting-text">
-                  <span className="setting-label">
+              <Field
+                key={command.command}
+                label={
+                  <>
                     {changed && <span className="dot warn" {...tip("Changed from the default")} aria-hidden="true" />}
                     {command.label}
-                  </span>
-                  {others.length > 0 && (
-                    <span className="setting-doc status warn">
+                  </>
+                }
+                hint={
+                  others.length > 0 && (
+                    <span className="status warn">
                       Also {others.map(({ label }) => label).join(" and ")}; the menu takes the first.
                     </span>
-                  )}
-                </div>
-                <div className="setting-control">
+                  )
+                }
+                layout="row"
+                className="setting"
+              >
+                <Button
+                  size="small"
+                  className="shortcut-keys"
+                  aria-label={`${command.label}: ${listening ? "press the new keys" : shownKeys(keys)}`}
+                  aria-pressed={listening}
+                  onClick={() => record(listening ? undefined : command.command)}
+                  onBlur={() => listening && record(undefined)}
+                  onKeyDown={(event) => {
+                    if (!listening) return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    if (event.key === "Escape") return record(undefined)
+                    const pressed = recorded(event)
+                    if (pressed !== null) save(command, pressed)
+                  }}
+                >
+                  {listening ? "Press keys…" : <kbd>{shownKeys(keys)}</kbd>}
+                </Button>
+                {changed && (
                   <Button
+                    emphasis="quiet"
                     size="small"
-                    className="shortcut-keys"
-                    aria-label={`${command.label}: ${listening ? "press the new keys" : shownKeys(keys)}`}
-                    aria-pressed={listening}
-                    onClick={() => record(listening ? undefined : command.command)}
-                    onBlur={() => listening && record(undefined)}
-                    onKeyDown={(event) => {
-                      if (!listening) return
-                      event.preventDefault()
-                      event.stopPropagation()
-                      if (event.key === "Escape") return record(undefined)
-                      const pressed = recorded(event)
-                      if (pressed !== null) save(command, pressed)
-                    }}
+                    aria-label={`Reset ${command.label} to ${shownKeys(command.keys)}`}
+                    onClick={() => save(command, null)}
                   >
-                    {listening ? "Press keys…" : <kbd>{shownKeys(keys)}</kbd>}
+                    Reset
                   </Button>
-                  {changed && (
-                    <Button
-                      emphasis="quiet"
-                      size="small"
-                      aria-label={`Reset ${command.label} to ${shownKeys(command.keys)}`}
-                      onClick={() => save(command, null)}
-                    >
-                      Reset
-                    </Button>
-                  )}
-                </div>
-              </div>
+                )}
+              </Field>
             )
           })}
         </div>

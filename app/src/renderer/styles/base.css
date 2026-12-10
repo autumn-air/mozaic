@@ -3345,30 +3345,12 @@ button.segment[aria-expanded="true"] {
 }
 
 .setting {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
   padding: 12px 0;
 }
 
 .setting + .setting {
   border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
   border-top-color: var(--rule);
-}
-
-.setting-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.setting-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
 }
 
 .setting-doc {
@@ -3463,24 +3445,6 @@ button.segment[aria-expanded="true"] {
   padding: 8px 16px;
 }
 
-.setting-control {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-}
-
-.setting-field {
-  max-width: 100%;
-  width: 180px;
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
-  font: 12.5px var(--font-mono);
-}
-
 .kit-button.setting-many {
   display: inline-flex;
   max-width: 280px;
@@ -3490,14 +3454,6 @@ button.segment[aria-expanded="true"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.setting-field.short {
-  width: 110px;
-}
-
-.setting-field.wide {
-  width: 260px;
 }
 
 .setting-raw {
@@ -4384,23 +4340,6 @@ button.progress-step {
   display: flex;
   flex-direction: column;
   align-self: stretch;
-}
-
-.choice {
-  display: flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.choice-label {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .choice-pick {

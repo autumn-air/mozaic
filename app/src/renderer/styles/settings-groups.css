@@ -60,11 +60,6 @@
   font-size: var(--text-small);
 }
 
-.settings-pane .setting-control {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
 .settings-pane > .preset-row {
   margin: 8px 0 0;
 }

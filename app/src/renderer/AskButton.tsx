@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Button, type Emphasis } from "./kit/Button.tsx"
+import { inputClass } from "./kit/Field.tsx"
 import { NameField } from "./NameField.tsx"
 
 type Props = {
@@ -38,7 +39,7 @@ export function AskButton({ label, placeholder, emphasis = "secondary", busy = f
     <NameField
       initial={text}
       placeholder={placeholder}
-      className={lines ? "ask-lines" : "setting-field short"}
+      className={lines ? "ask-lines" : inputClass("short", true)}
       lines={lines}
       asking
       onDone={send}

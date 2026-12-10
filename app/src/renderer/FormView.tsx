@@ -19,6 +19,7 @@ import {
   type Values,
 } from "./forms.ts"
 import { Button, type Emphasis } from "./kit/Button.tsx"
+import { Field, Input } from "./kit/Field.tsx"
 import { tip } from "./kit/tip.ts"
 import { PicksView } from "./PicksView.tsx"
 import type { Answering } from "./requests.ts"
@@ -40,7 +41,7 @@ type Props = {
   answering?: Answering
 }
 
-type FieldProps = {
+type ControlProps = {
   id: string
   field: FormField
   value: string
@@ -80,7 +81,7 @@ function ChoiceDropdown({ label, options, value, emphasis, className, onChange, 
 const pickedLabel = (options: readonly ChoiceOption[], value: string) =>
   options.find((option) => option.value === value)?.label ?? value
 
-function Field({ id, field, value, onChange }: FieldProps) {
+function FormControl({ id, field, value, onChange }: ControlProps) {
   const { input, label } = field
   if (input._tag === "picks")
     return (
@@ -142,9 +143,9 @@ function Field({ id, field, value, onChange }: FieldProps) {
       />
     )
   return (
-    <input
+    <Input
       id={id}
-      className="setting-field wide"
+      size="wide"
       placeholder={input.value}
       value={value}
       onChange={(event) => onChange(event.target.value)}
@@ -188,7 +189,7 @@ const sendingMain =
     onSend(usable)
   }
 
-type CardFieldProps = FieldProps & { card: CardPlacing }
+type CardFieldProps = ControlProps & { card: CardPlacing }
 
 const focusOnce = (area: HTMLTextAreaElement | null) => area?.focus({ preventScroll: true })
 
@@ -241,7 +242,7 @@ function CardField({ id, field, value, onChange, card }: CardFieldProps) {
         onChange={(event) => onChange(event.target.value)}
       />
     )
-  return <Field id={id} field={field} value={value} onChange={onChange} />
+  return <FormControl id={id} field={field} value={value} onChange={onChange} />
 }
 
 type CardProps = {
@@ -330,28 +331,24 @@ export function FormView({ draft, form, pending, onAct, answering }: Props) {
       {form.fields.map((field) => {
         const fieldId = `${id}-${field.name}`
         const onChange = (value: string) => changed(field.name, value)
+        const value = currentValue(field, values)
         if (field.input._tag === "picks")
           return (
-            <fieldset key={field.name} className="kit-form-field kit-form-picks">
-              <legend className="choice-label">{field.label}</legend>
-              <Field id={fieldId} field={field} value={currentValue(field, values)} onChange={onChange} />
-            </fieldset>
+            <Field key={field.name} label={field.label} group className="kit-form-picks">
+              <FormControl id={fieldId} field={field} value={value} onChange={onChange} />
+            </Field>
           )
-        const value = currentValue(field, values)
         if (field.input._tag === "removable" && value === "") return null
+        if (field.input._tag === "choice")
+          return (
+            <Field key={field.name} label={field.label} layout="inline">
+              <FormControl id={fieldId} field={field} value={value} onChange={onChange} />
+            </Field>
+          )
         return (
-          <div key={field.name} className={field.input._tag === "choice" ? "kit-form-field choice" : "kit-form-field"}>
-            {field.input._tag === "choice" ? (
-              <span className="choice-label" aria-hidden="true">
-                {field.label}
-              </span>
-            ) : (
-              <label className="choice-label" htmlFor={fieldId}>
-                {field.label}
-              </label>
-            )}
-            <Field id={fieldId} field={field} value={value} onChange={onChange} />
-          </div>
+          <Field key={field.name} label={field.label}>
+            {(control) => <FormControl id={control.id} field={field} value={value} onChange={onChange} />}
+          </Field>
         )
       })}
       <div className="kit-form-buttons">

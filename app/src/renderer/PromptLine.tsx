@@ -6,6 +6,7 @@ import { placedItemsAtom, type RowItem, rowItemsAtom, rowKey } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { ItemView } from "./ItemSegment.tsx"
+import { inputClass } from "./kit/Field.tsx"
 import { useShown } from "./lingering.ts"
 import { ClaudeEnds } from "./ModeBars.tsx"
 import { NameField } from "./NameField.tsx"
@@ -70,7 +71,7 @@ export function PromptLine({ connection, stream }: { connection: Connection; str
         <NameField
           initial=""
           placeholder={asking.asked.placeholder}
-          className="setting-field short"
+          className={inputClass("short", true)}
           asking
           onDone={(text) => {
             setAsking(null)
