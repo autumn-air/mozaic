@@ -1,6 +1,7 @@
 import { fieldKey, toJson } from "@mozaic/wit-json"
 import { Schema } from "effect"
 import {
+  type ChoiceOption,
   type RailButtons,
   Rails as RailsArgs,
   SettingAlso,
@@ -134,6 +135,27 @@ export const editedBy = (editor: SettingEditor): ReadonlySet<string> => new Set(
 
 export const choicesFor = (choices: readonly SettingChoices[], key: readonly string[]) =>
   key.length === 1 ? choices.find(({ setting }) => fieldKey(setting) === key[0]) : undefined
+
+export const offeredChoices = (
+  asked: SettingChoices,
+  answered: readonly ChoiceOption[] = [],
+): readonly DropdownChoice[] => {
+  const listed = (asked.choices ?? []).map(
+    ({ value, label, detail, group }): DropdownChoice => ({
+      value,
+      name: label ?? value,
+      description: detail ?? null,
+      group: group ?? null,
+    }),
+  )
+  const seen = new Set(listed.map(({ value }) => value))
+  return [
+    ...listed,
+    ...answered
+      .filter(({ value }) => !seen.has(value))
+      .map(({ value, label }): DropdownChoice => ({ value, name: label, description: null, group: null })),
+  ]
+}
 
 const THEMED = new Set(["theme", "lightTheme", "darkTheme"])
 

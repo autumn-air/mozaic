@@ -1646,6 +1646,20 @@ interface units {
   type pixels = u16;
   type seconds = u32;
   type percent = u8;
+  /// Drawn as a stepper that says min.
+  type minutes = u32;
+  /// Drawn as a stepper that says days.
+  type days = u32;
+  /// A file's path, drawn with Choose…, which picks one.
+  type file-path = string;
+  /// A folder's path, drawn with Choose…, which picks one.
+  type folder-path = string;
+  /// A font's name as CSS names it, such as Menlo, picked from the fonts on this Mac, each shown in itself.
+  type font = string;
+  /// A color: one of the theme's palette names, such as blue, which follows the theme, picked from its swatches, or a CSS color, such as #8caaee, from a color well.
+  type color = string;
+  /// Keys pressed together, as Electron writes them, such as CmdOrCtrl+Shift+K, recorded by pressing them.
+  type shortcut = string;
 }
 
 interface panel {
@@ -2119,12 +2133,37 @@ interface input-mode {
 interface settings-page {
   use names.{request-name, setting-name};
 
-  /// `[[setting-choices]]`: a list setting, picking many, or a text one, picking one, whose choices come from one of its requests, answering `list<choice-option>`, asked when Settings shows it.
+  /// One choice `[[setting-choices]]` lists.
+  record setting-choice {
+    value: string,
+    /// What it's called; left out, its value.
+    label: option<string>,
+    /// A few words after it, such as latest Opus.
+    detail: option<string>,
+    /// The heading it's listed under, such as Aliases.
+    group: option<string>,
+  }
+
+  /// `[[setting-choices]]`: a list setting, picking many, or a text one, picking one, whose choices are listed here, come from one of its requests, or both.
   record setting-choices {
     setting: setting-name,
-    request: request-name,
+    /// One of its requests, answering `list<choice-option>`, asked when Settings shows it. Its choices come after the listed ones.
+    request: option<request-name>,
+    /// The choices known when the extension is written, such as a model's efforts.
+    choices: option<list<setting-choice>>,
+    /// Lets you type a value that isn't one of the choices, such as a model's full name, rather than only pick one.
+    open: option<bool>,
     /// What shows in place of the choices when there are none yet and none picked.
     empty: option<string>,
+  }
+
+  /// `[[setting-range]]`: the least and most a number setting takes, and how far a step moves it, drawn as a stepper. A whole number setting without one takes what its type holds.
+  record setting-range {
+    setting: setting-name,
+    min: option<f64>,
+    max: option<f64>,
+    /// How far − and + move it; left out, 1.
+    step: option<f64>,
   }
 
   /// `[[setting-editor]]`: blocks the extension draws in Settings in place of some of its settings' rows, from one of its requests answering `list<block>`, asked again when its settings change. Its entries save settings with `setting`.
@@ -2247,7 +2286,7 @@ interface tables {
   use places.{place, placed-item as item};
   use command.{command};
   use rail-action.{rail-action};
-  use settings-page.{setting-choices, setting-editor, settings-tab, setting-also, setting-group, setting-row};
+  use settings-page.{setting-choices, setting-range, setting-editor, settings-tab, setting-also, setting-group, setting-row};
   use panel.{panel};
   use input-mode.{input-mode};
   use launcher.{launcher};

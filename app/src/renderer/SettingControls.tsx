@@ -18,7 +18,7 @@ import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
 import { isDuration, type SettingRow, type Shape, shownText, spoken, typed, unset } from "./settingRows.ts"
-import { choicesFor, type Line, themeChoicesFor } from "./settingsPage.ts"
+import { choicesFor, type Line, offeredChoices, themeChoicesFor } from "./settingsPage.ts"
 
 export type Save = (row: SettingRow, value: unknown) => void
 
@@ -55,17 +55,29 @@ export function DrawnSettings({ connection, pkg, editor, payload, asOf }: DrawnP
 
 type AskedProps = { asked: SettingChoices; row: SettingRow; onSave: Save }
 
-export function AskedChoices({ asked, row, onSave }: AskedProps) {
-  const result = useAtomValue(answerOf(row.pkg, `${row.pkg}/${asked.request}`, "{}"))
+export function SettingChoicesControl({ asked, row, onSave }: AskedProps) {
+  return asked.request ? (
+    <AskedChoices asked={asked} request={asked.request} row={row} onSave={onSave} />
+  ) : (
+    <Offered asked={asked} choices={offeredChoices(asked)} row={row} onSave={onSave} />
+  )
+}
+
+function AskedChoices({ asked, request, row, onSave }: AskedProps & { request: string }) {
+  const result = useAtomValue(answerOf(row.pkg, `${row.pkg}/${request}`, "{}"))
   if (AsyncResult.isFailure(result)) return <Problem text={Cause.pretty(result.cause)} inline />
   if (!AsyncResult.isSuccess(result)) return <span className="hint">Loading…</span>
-  const choices = new Map(decodeChoices(result.value).map(({ value, label }) => [value, label]))
-  if (choices.size === 0 && (unset(row.value) || row.value === "")) {
+  return (
+    <Offered asked={asked} choices={offeredChoices(asked, decodeChoices(result.value))} row={row} onSave={onSave} />
+  )
+}
+
+function Offered({ asked, choices, row, onSave }: AskedProps & { choices: readonly DropdownChoice[] }) {
+  if (choices.length === 0 && (unset(row.value) || row.value === "")) {
     return <span className="hint">{asked.empty ?? "None yet"}</span>
   }
   if (row.shape.kind === "list") return <ManyOf row={row} choices={choices} onSave={onSave} />
-  const listed = [...choices].map(([value, name]) => ({ value, name, description: null, group: null }))
-  return <OneOf row={row} choices={listed} onSave={onSave} />
+  return <OneOf row={row} choices={choices} onSave={onSave} />
 }
 
 type OneOfProps = { row: SettingRow; choices: readonly DropdownChoice[]; onSave: Save }
@@ -138,7 +150,7 @@ type RowControlProps = {
 
 export function RowControl({ row, choices, themes, onSave }: RowControlProps) {
   const asked = choicesFor(choices, row.key)
-  if (asked) return <AskedChoices asked={asked} row={row} onSave={onSave} />
+  if (asked && asked.open !== true) return <SettingChoicesControl asked={asked} row={row} onSave={onSave} />
   const themed = row.pkg === CANVAS ? themeChoicesFor(themes, row.key) : undefined
   return themed ? <OneOf row={row} choices={themed} onSave={onSave} /> : <Control row={row} onSave={onSave} />
 }
@@ -219,7 +231,12 @@ export function Control({ row, onSave }: { row: SettingRow; onSave: Save }) {
   }
   if (kind === "text" || kind === "number") return <Typed row={row} onSave={onSave} />
   if (shape.kind === "list" && shape.of.kind === "choice") {
-    const choices = new Map(shape.of.options.map(({ value, name }) => [value, spoken(name)]))
+    const choices = shape.of.options.map(({ value, name }) => ({
+      value,
+      name: spoken(name),
+      description: null,
+      group: null,
+    }))
     return <ManyOf row={row} choices={choices} onSave={onSave} />
   }
   if (shape.kind === "list" && shape.of.kind === "text") return <ListEditor row={row} onSave={onSave} />
@@ -287,19 +304,23 @@ function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
   )
 }
 
-type ManyProps = { row: SettingRow; choices: ReadonlyMap<string, string>; onSave: Save }
+type ManyProps = { row: SettingRow; choices: readonly DropdownChoice[]; onSave: Save }
 
 function ManyOf({ row, choices, onSave }: ManyProps) {
   const picked = Array.isArray(row.value) ? row.value.map(String) : []
-  const all = new Map([...choices, ...picked.filter((id) => !choices.has(id)).map((id) => [id, id] as const)])
-  const names = picked.map((id) => all.get(id) ?? id)
+  const known = new Set(choices.map(({ value }) => value))
+  const all = [
+    ...choices,
+    ...picked.filter((id) => !known.has(id)).map((id) => ({ value: id, name: id, description: null, group: null })),
+  ]
+  const names = picked.map((id) => all.find(({ value }) => value === id)?.name ?? id)
   const toggle = (value: string) =>
     onSave(row, picked.includes(value) ? picked.filter((id) => id !== value) : [...picked, value])
   return (
     <Dropdown
       label={row.label}
       current={picked}
-      choices={[...all].map(([value, name]) => ({ value, name, description: null, group: null }))}
+      choices={all}
       emphasis="secondary"
       className="setting-many"
       onChoose={toggle}

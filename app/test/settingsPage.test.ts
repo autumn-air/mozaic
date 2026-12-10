@@ -10,6 +10,7 @@ import {
   claimedKeys,
   editedBy,
   groupsOf,
+  offeredChoices,
   railsArgs,
   rowSpecsOf,
   tabOf,
@@ -57,6 +58,43 @@ describe("an extension's part of Settings", () => {
     ]
     expect(choicesFor(choices, ["provider"])?.request).toBe("provider-choices")
     expect(choicesFor(choices, ["openFiles", "provider"])).toBeUndefined()
+  })
+})
+
+describe("a setting's choices", () => {
+  const asked = (value: object) => Schema.decodeUnknownSync(SettingChoices)({ setting: "model", ...value })
+
+  it("are the listed ones, named by their label or else their value, with their detail and group", () => {
+    const listed = asked({
+      choices: [
+        { value: "opus", detail: "latest Opus", group: "Aliases" },
+        { value: "claude-opus-5-5", label: "Opus 5.5" },
+      ],
+      open: true,
+    })
+    expect(offeredChoices(listed)).toEqual([
+      { value: "opus", name: "opus", description: "latest Opus", group: "Aliases" },
+      { value: "claude-opus-5-5", name: "Opus 5.5", description: null, group: null },
+    ])
+  })
+
+  it("follow the listed ones with what the request answers, leaving out any listed already", () => {
+    const both = asked({ request: "model-choices", choices: [{ value: "opus" }] })
+    expect(
+      offeredChoices(both, [
+        { value: "opus", label: "Opus again" },
+        { value: "haiku", label: "Haiku" },
+      ]),
+    ).toEqual([
+      { value: "opus", name: "opus", description: null, group: null },
+      { value: "haiku", name: "Haiku", description: null, group: null },
+    ])
+  })
+
+  it("are only what the request answers when none are listed", () => {
+    expect(offeredChoices(asked({ request: "model-choices" }), [{ value: "a", label: "A" }])).toEqual([
+      { value: "a", name: "A", description: null, group: null },
+    ])
   })
 })
 

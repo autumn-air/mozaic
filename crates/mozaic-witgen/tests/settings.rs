@@ -70,7 +70,7 @@ fn settings_describe_their_shape_for_a_settings_screen() {
                 {"value": "stayPut", "name": "stay-put"},
                 {"value": "newSession", "name": "new-session"},
             ]}},
-            {"key": "keepTurns", "name": "keep-turns", "shape": {"kind": "number", "whole": true, "wide": true}},
+            {"key": "keepTurns", "name": "keep-turns", "shape": {"kind": "number", "whole": true, "wide": true, "min": 0}},
             {"key": "model", "name": "model", "shape": {"kind": "optional", "of": {"kind": "text"}}},
             {"key": "folders", "name": "folders", "shape": {"kind": "list", "of": {"kind": "text"}}},
         ]})
@@ -103,7 +103,7 @@ fn settings_carry_their_doc_comments_and_known_units() {
     let fields = &described["fields"];
     assert_eq!(
         fields[0]["shape"],
-        json!({"kind": "number", "whole": true, "wide": false, "doc": "Announce a command that ran longer than this.", "unit": "seconds"})
+        json!({"kind": "number", "whole": true, "wide": false, "min": 0, "max": 4_294_967_295_u32, "doc": "Announce a command that ran longer than this.", "unit": "seconds"})
     );
     assert_eq!(
         fields[1]["shape"],
@@ -114,6 +114,71 @@ fn settings_carry_their_doc_comments_and_known_units() {
         fields[2]["shape"]["fields"][0]["shape"]["doc"],
         "Leave room between blocks."
     );
+}
+
+#[test]
+fn settings_say_what_they_hold_by_the_type_they_are_written_as() {
+    let wit = "package t:look@0.1.0;
+        interface settings {
+          type minutes = u32;
+          type days = u32;
+          type count = u8;
+          type font = string;
+          type color = string;
+          type shortcut = string;
+          type motto = string;
+          record settings {
+            idle: minutes,
+            recent: days,
+            kept: count,
+            font: font,
+            accent: option<color>,
+            show: shortcut,
+            motto: motto,
+          }
+        }";
+    let package = WitPackage::parse(&[wit]).unwrap();
+    let catalog = Catalog::new(&package.resolve, package.package).unwrap();
+    let described = catalog.settings().unwrap().describe();
+    let unit = |index: usize| described["fields"][index]["shape"]["unit"].clone();
+    assert_eq!(
+        (0..7).map(unit).collect::<Vec<_>>(),
+        [
+            json!("minutes"),
+            json!("days"),
+            json!("count"),
+            json!("font"),
+            json!("color"),
+            json!("shortcut"),
+            Value::Null,
+        ],
+        "a type named for nothing Settings knows draws as its plain type"
+    );
+}
+
+#[test]
+fn a_whole_number_setting_says_the_least_and_most_its_type_holds() {
+    let wit = "package t:sizes@0.1.0;
+        interface settings {
+          record settings { small: u8, wide: u16, tilt: s16, much: u32, many: u64, ratio: f64 }
+        }";
+    let package = WitPackage::parse(&[wit]).unwrap();
+    let catalog = Catalog::new(&package.resolve, package.package).unwrap();
+    let described = catalog.settings().unwrap().describe();
+    let bounds = |index: usize| {
+        let shape = &described["fields"][index]["shape"];
+        (shape["min"].clone(), shape["max"].clone())
+    };
+    assert_eq!(bounds(0), (json!(0), json!(255)));
+    assert_eq!(bounds(1), (json!(0), json!(65_535)));
+    assert_eq!(bounds(2), (json!(-32_768), json!(32_767)));
+    assert_eq!(bounds(3), (json!(0), json!(4_294_967_295_u32)));
+    assert_eq!(
+        bounds(4),
+        (json!(0), Value::Null),
+        "a u64 is sent as text, so only its floor is said"
+    );
+    assert_eq!(bounds(5), (Value::Null, Value::Null));
 }
 
 #[test]

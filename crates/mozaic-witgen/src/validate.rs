@@ -12,13 +12,19 @@ pub struct Validator(Shape, Notes);
 
 type Notes = Vec<(Vec<String>, &'static str, String)>;
 
-const UNITS: [&str; 6] = [
+const UNITS: [&str; 12] = [
     "seconds",
     "milliseconds",
+    "minutes",
+    "days",
+    "count",
     "percent",
     "pixels",
     "file-path",
     "folder-path",
+    "font",
+    "color",
+    "shortcut",
 ];
 
 impl Validator {
@@ -325,12 +331,17 @@ impl Shape {
     fn described(&self, notes: &Notes, path: &mut Vec<String>) -> Value {
         let number =
             |whole: bool, wide: bool| json!({"kind": "number", "whole": whole, "wide": wide});
+        let within = |min: i64, max: i64| json!({"kind": "number", "whole": true, "wide": false, "min": min, "max": max});
         match self {
             Shape::Bool => json!({"kind": "switch"}),
-            Shape::U8 | Shape::U16 | Shape::U32 | Shape::S8 | Shape::S16 | Shape::S32 => {
-                number(true, false)
-            }
-            Shape::U64 | Shape::S64 => number(true, true),
+            Shape::U8 => within(0, u8::MAX.into()),
+            Shape::U16 => within(0, u16::MAX.into()),
+            Shape::U32 => within(0, u32::MAX.into()),
+            Shape::S8 => within(i8::MIN.into(), i8::MAX.into()),
+            Shape::S16 => within(i16::MIN.into(), i16::MAX.into()),
+            Shape::S32 => within(i32::MIN.into(), i32::MAX.into()),
+            Shape::U64 => json!({"kind": "number", "whole": true, "wide": true, "min": 0}),
+            Shape::S64 => number(true, true),
             Shape::F32 | Shape::F64 => number(false, false),
             Shape::Char | Shape::String => json!({"kind": "text"}),
             Shape::Enum(cases) => json!({

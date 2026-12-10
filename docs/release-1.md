@@ -631,6 +631,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-10, slice 8: **Panels know their own width** (D541). Tests: which actions fold and which facts read as stats (vitest), and the fits window flow, a sketch at 800 and 300 points on the canvas and docked at 280.
 - ✅ 2026-12-10, slice 8: **Tables, code, and diffs fit a narrow panel** (D542). Tests: which tables become cards (vitest), and the fits window flow's tables and the code's fade at 800 and 300 points.
 - ✅ 2026-12-10, slice 8: **Graphs and boards fit a narrow panel** (D543). Tests: wrapped rows, arrows through them, and the 600-point threshold (vitest), and the fits window flow's graph rows and board column at 800 and 300 points.
+- ✅ 2026-12-10, slice 8: **Settings say what they hold** (D548). A setting's type can say it is minutes, days, a count, a path, a font, a color, or a shortcut, and an extension can list a setting's choices and a number's range in its manifest. Tests: the settings shape (cargo) and listed choices (vitest).
 - ✅ 2026-12-10, slice 8: **Queue is Autumn's own extension** (D566). Queue no longer ships with Mozaic, and Add asks to queue works with any extension named queue that offers `queue_add`. Tests: the setting's check (unit), and window flows for a board in a split, narrow and wide.
 
 ## Done when

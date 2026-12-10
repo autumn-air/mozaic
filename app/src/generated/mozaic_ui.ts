@@ -1183,6 +1183,27 @@ export type Seconds = typeof Seconds.Type
 export const Percent = U8.pipe(Schema.brand("Percent"))
 export type Percent = typeof Percent.Type
 
+export const Minutes = U32.pipe(Schema.brand("Minutes"))
+export type Minutes = typeof Minutes.Type
+
+export const Days = U32.pipe(Schema.brand("Days"))
+export type Days = typeof Days.Type
+
+export const FilePath = WitString.pipe(Schema.brand("FilePath"))
+export type FilePath = typeof FilePath.Type
+
+export const FolderPath = WitString.pipe(Schema.brand("FolderPath"))
+export type FolderPath = typeof FolderPath.Type
+
+export const Font = WitString.pipe(Schema.brand("Font"))
+export type Font = typeof Font.Type
+
+export const Color = WitString.pipe(Schema.brand("Color"))
+export type Color = typeof Color.Type
+
+export const Shortcut = WitString.pipe(Schema.brand("Shortcut"))
+export type Shortcut = typeof Shortcut.Type
+
 export const Pick = Schema.Literals(["file", "folder"])
 export type Pick = typeof Pick.Type
 
@@ -1472,12 +1493,30 @@ export const InputMode = Schema.Struct({
 })
 export type InputMode = typeof InputMode.Type
 
+export const SettingChoice = Schema.Struct({
+  value: WitString,
+  label: OptionalField(WitString),
+  detail: OptionalField(WitString),
+  group: OptionalField(WitString),
+})
+export type SettingChoice = typeof SettingChoice.Type
+
 export const SettingChoices = Schema.Struct({
   setting: SettingName,
-  request: RequestName,
+  request: OptionalField(RequestName),
+  choices: OptionalField(Schema.Array(SettingChoice)),
+  open: OptionalField(WitBool),
   empty: OptionalField(WitString),
 })
 export type SettingChoices = typeof SettingChoices.Type
+
+export const SettingRange = Schema.Struct({
+  setting: SettingName,
+  min: OptionalField(F64),
+  max: OptionalField(F64),
+  step: OptionalField(F64),
+})
+export type SettingRange = typeof SettingRange.Type
 
 export const SettingEditor = Schema.Struct({
   request: RequestName,
