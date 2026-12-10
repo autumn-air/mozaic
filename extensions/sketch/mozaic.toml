@@ -22,6 +22,11 @@ call-fuel = 300_000_000
 function = "show"
 
 [[tool]]
+function = "check"
+stream = "mozaic:sketch"
+reads = true
+
+[[tool]]
 function = "format"
 stream = "mozaic:sketch"
 
@@ -118,3 +123,10 @@ id = "sketch-inbox"
 date = "2026-12-07"
 title = "A sketch's questions wait in the Inbox"
 how = "When Claude draws a sketch that asks you questions, the Inbox says how many are waiting; Open takes you to the next one, and it clears when you send your picks."
+
+[[feature]]
+id = "sketch-design-notes"
+date = "2026-12-10"
+title = "Design notes on a sketch"
+how = "When a sketch fakes its structure, such as a heading written in Markdown or code under a button named after its file, a quieter banner names each design note at its place, and the agent that showed it is told the same, so it can rebuild the page from the blocks meant for it."
+ask = "draw this branch's changes as a sketch, then fix any design notes it gets"

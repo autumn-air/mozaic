@@ -6,13 +6,14 @@ use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
 
 use crate::apps::{self, Listed};
-use crate::banner::banner;
+use crate::banner::{banner, design_banner};
 use crate::bar::bar;
 use crate::mozaic_sketch::{
     Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
-    PanelReply, PicksSent, RecentReply, RecentSketch, RememberedReply, SentPicks, SentReply,
-    SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed,
-    SketchesReply, StateChanged, StateValue, TerminalNamed, Upcasters,
+    PanelReply, PicksSent, Problem, RecentReply, RecentSketch, RememberedReply, SentPicks,
+    SentReply, SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved,
+    SketchOpened, SketchesListed, SketchesReply, StateChanged, StateValue, TerminalNamed,
+    Upcasters,
 };
 use crate::{MOST_KEPT, NO_BLOCKS};
 
@@ -26,6 +27,8 @@ const MOST_SENT: usize = 200;
 pub struct Sketch {
     opened: Option<SketchOpened>,
     drawing: Option<Drawing>,
+    #[serde(default)]
+    checked: Vec<Problem>,
     #[serde(default)]
     recent: Vec<RecentSketch>,
     #[serde(default)]
@@ -50,6 +53,11 @@ impl Fold for Sketch {
 
     fn sketch_drawn(&mut self, event: Event<SketchDrawn>) -> Result<(), String> {
         self.drawing = Some(event.payload.drawing);
+        Ok(())
+    }
+
+    fn sketch_checked(&mut self, event: Event<SketchChecked>) -> Result<(), String> {
+        self.checked = event.payload.notes;
         Ok(())
     }
 
@@ -178,6 +186,9 @@ impl Fold for Sketch {
         }
         if !drawing.problems.is_empty() {
             blocks.push(banner(&drawing.problems));
+        }
+        if !self.checked.is_empty() {
+            blocks.push(design_banner(&self.checked));
         }
         if drawing.blocks.bytes.0 != NO_BLOCKS.len() as u64 {
             blocks.push(Block::Stored(Stored {
@@ -312,6 +323,34 @@ mod tests {
             panel[1]["output"],
             "blocks[3].facts.title: missing\nblocks[5].sparkline: `sparkline` isn't a block Mozaic draws"
         );
+        assert_eq!(panel[2], json!({ "_tag": "stored", "content": "abc" }));
+    }
+
+    #[test]
+    fn design_notes_draw_a_quieter_banner_under_any_problems_until_a_check_clears_them() {
+        let mut folded = folded();
+        folded.fold(
+            "sketch-opened",
+            opened("/tmp/tour.sketch.json", "tour", None),
+        );
+        let problems = json!([{ "at": "blocks[0].heading", "message": "expected text" }]);
+        folded.fold("sketch-drawn", drawn("tour", "abc", "120", problems));
+        folded.fold(
+            "sketch-checked",
+            json!({ "notes": [{ "at": "blocks[2].code.language", "message": "a code block with no language" }] }),
+        );
+        let panel = folded.ask("panel", json!({}));
+        assert_eq!(panel[1]["tone"], "warn");
+        assert_eq!(panel[2]["_tag"], "banner");
+        assert_eq!(panel[2]["tone"], "info");
+        assert_eq!(panel[2]["title"], "This sketch has a design note");
+        assert_eq!(
+            panel[2]["output"],
+            "blocks[2].code.language: a code block with no language"
+        );
+        assert_eq!(panel[3], json!({ "_tag": "stored", "content": "abc" }));
+        folded.fold("sketch-checked", json!({ "notes": [] }));
+        let panel = folded.ask("panel", json!({}));
         assert_eq!(panel[2], json!({ "_tag": "stored", "content": "abc" }));
     }
 

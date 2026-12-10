@@ -67,6 +67,7 @@ impl Binding {
 pub struct Read {
     pub title: Option<String>,
     pub blocks: Option<Vec<Value>>,
+    pub places: Vec<usize>,
     pub problems: Vec<Problem>,
     pub state: Map<String, Value>,
     pub bindings: Vec<Binding>,
@@ -92,6 +93,7 @@ struct Sketch {
     title: Option<String>,
     state: Map<String, Value>,
     blocks: Vec<Value>,
+    places: Vec<usize>,
 }
 
 fn problem(at: &str, message: impl Into<String>) -> Problem {
@@ -230,6 +232,7 @@ impl<'s> Reader<'s> {
                     title: None,
                     state: Map::new(),
                     blocks: Vec::new(),
+                    places: Vec::new(),
                 };
             }
         };
@@ -263,16 +266,16 @@ impl<'s> Reader<'s> {
         };
         self.terminal = self.text_at(&mut object, TERMINAL_KEY);
         let state = self.state_of(object.remove(STATE_KEY));
-        let blocks = self.within(Step::Key("blocks"), |reader| {
+        let (places, blocks) = self.within(Step::Key("blocks"), |reader| {
             match object.remove("blocks") {
-                Some(Value::Array(blocks)) => reader.blocks(blocks),
+                Some(Value::Array(blocks)) => reader.placed_blocks(blocks),
                 Some(other) => {
                     reader.wrong(format!("expected a list of blocks, found {}", kind(&other)));
-                    Vec::new()
+                    (Vec::new(), Vec::new())
                 }
                 None => {
                     reader.wrong("missing: a sketch draws its blocks");
-                    Vec::new()
+                    (Vec::new(), Vec::new())
                 }
             }
         });
@@ -281,6 +284,7 @@ impl<'s> Reader<'s> {
             title,
             state,
             blocks,
+            places,
         }
     }
 
@@ -336,7 +340,7 @@ impl<'s> Reader<'s> {
         state
     }
 
-    fn blocks(&mut self, blocks: Vec<Value>) -> Vec<Value> {
+    fn placed_blocks(&mut self, blocks: Vec<Value>) -> (Vec<usize>, Vec<Value>) {
         if blocks.len() > MOST_BLOCKS {
             self.wrong(format!(
                 "has {} blocks, and a sketch draws its first {MOST_BLOCKS}",
@@ -349,8 +353,13 @@ impl<'s> Reader<'s> {
             .enumerate()
             .filter_map(|(index, block)| {
                 self.within(Step::Index(index), |reader| reader.block(block))
+                    .map(|read| (index, read))
             })
-            .collect()
+            .unzip()
+    }
+
+    fn blocks(&mut self, blocks: Vec<Value>) -> Vec<Value> {
+        self.placed_blocks(blocks).1
     }
 
     fn block(&mut self, value: Value) -> Option<Value> {
@@ -884,12 +893,14 @@ pub fn read(shapes: &Shapes, bytes: &[u8]) -> Read {
         title,
         state,
         blocks,
+        places,
     } = reader.sketch(value);
     let bindings = std::mem::take(&mut reader.bindings);
     let wants_terminals = reader.wants_terminals;
     Read {
         title,
         blocks: Some(blocks),
+        places,
         problems: reader.finished(),
         state,
         bindings,
@@ -1069,6 +1080,7 @@ mod tests {
                 ("blocks[7]".to_owned(), "expected a block, an object such as { \"heading\": \"Health\" }, found text".to_owned()),
             ]
         );
+        assert_eq!(read.places, [0, 4]);
         let blocks = read.blocks.expect("the sketch read");
         assert_eq!(blocks.len(), 2);
         assert_eq!(blocks[1]["text"], "3");

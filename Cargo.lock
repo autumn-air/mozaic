@@ -2017,6 +2017,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mozaic-design"
+version = "0.1.0"
+dependencies = [
+ "mozaic-ui",
+ "serde_json",
+]
+
+[[package]]
 name = "mozaic-diagram"
 version = "0.1.0"
 dependencies = [
@@ -3230,6 +3238,7 @@ dependencies = [
  "mozaic-agent",
  "mozaic-attention",
  "mozaic-common",
+ "mozaic-design",
  "mozaic-fold",
  "mozaic-reactor",
  "mozaic-sketch",

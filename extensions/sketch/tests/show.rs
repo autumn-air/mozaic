@@ -3,14 +3,14 @@ use std::path::Path;
 use mozaic_agent::{Provider, ProviderReady, SessionMeta};
 use mozaic_attention::{Dismiss, DismissReply, Severity, Signal, Signals};
 use mozaic_sketch::{
-    Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, Pick, PicksSent,
-    Recent, RecentMenu, Remembered, Send as SendPicks, Show, ShowUnanswered, Shown, SketchDrawn,
-    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, Sketches, SketchesListed,
-    StateChanged, StateValue, Step, Sweep,
+    Check, Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, Pick,
+    PicksSent, Recent, RecentMenu, Remembered, Send as SendPicks, Show, ShowUnanswered, Shown,
+    SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened,
+    Sketches, SketchesListed, StateChanged, StateValue, Step, Sweep,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::{Rig, until};
-use mozaic_ui::{Block, Does, Here};
+use mozaic_ui::{Block, Does, Here, Tone};
 use mozaic_wit_json::WitResult;
 use serde_json::{Value, json};
 
@@ -245,6 +245,88 @@ fn what_is_wrong_with_a_sketch_is_answered_and_drawn_at_its_place() {
     ));
 }
 
+fn faked_structure() -> String {
+    sketch_text(
+        "A tour",
+        &json!([
+            { "markdown": "**What changed:**\n\nThe banner names who is on a run." },
+            { "markdown": "The page asks for open runs:" },
+            { "action": { "label": "settings-page.component.ts", "request": "mozaic:file/show", "payload": {} } },
+            { "code": { "text": "if (this.runProtected.length) {}" } },
+        ]),
+    )
+}
+
+#[test]
+fn design_notes_are_answered_after_problems_and_drawn_under_a_quieter_banner() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&faked_structure()));
+    let said: Vec<(&str, &str)> = shown
+        .problems
+        .iter()
+        .map(|problem| (problem.at.as_str(), &problem.message[..30]))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("blocks[0].markdown", "design: a bold first line stan"),
+            ("blocks[1] to blocks[3]", "design: a sentence, a button n"),
+            ("blocks[3].code.language", "design: a code block with no l"),
+        ]
+    );
+    opened(&rig, PANEL, &shown.path);
+    let [checked]: [SketchChecked; 1] = rig.facts(PANEL).try_into().expect("one check");
+    assert_eq!(checked.notes.len(), 3);
+    assert!(!checked.notes[0].message.starts_with("design:"));
+    let panel: Vec<Block> = rig.query(PANEL, &Panel {});
+    let [Block::Made(_), Block::Banner(banner), Block::Stored(_)] = panel.as_slice() else {
+        panic!("expected the design notes over the drawing, found {panel:?}");
+    };
+    assert_eq!(banner.tone, Tone::Info);
+    assert_eq!(banner.title, "This sketch has 3 design notes");
+
+    std::fs::write(&shown.path, explanation()).expect("saved again");
+    until("the sketch to be checked again", || {
+        (rig.facts::<SketchChecked>(PANEL).len() == 2).then_some(())
+    });
+    let panel: Vec<Block> = rig.query(PANEL, &Panel {});
+    assert!(
+        matches!(panel.as_slice(), [Block::Made(_), Block::Stored(_)]),
+        "{panel:?}"
+    );
+}
+
+#[test]
+fn checking_a_sketch_answers_its_problems_and_design_notes_without_showing_it() {
+    let rig = rig();
+    let text = sketch_text(
+        "Checked",
+        &json!([{ "facts": { "facts": [] } }, { "code": { "text": "ls" } }]),
+    );
+    let check = |path: Option<String>, sketch: Option<String>| {
+        rig.request(PACKAGE, &Check { path, sketch })
+    };
+    let WitResult::Ok { value: problems } = check(None, Some(text.clone())) else {
+        panic!("the check failed");
+    };
+    let places: Vec<&str> = problems.iter().map(|problem| problem.at.as_str()).collect();
+    assert_eq!(places, ["blocks[0].facts.title", "blocks[1].code.language"]);
+    assert!(problems[1].message.starts_with("design: "));
+    assert!(rig.shown_panels().is_empty());
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let path = dir.path().join("checked.sketch.json");
+    std::fs::write(&path, &text).expect("written");
+    assert_eq!(
+        check(Some(path.display().to_string()), None),
+        WitResult::Ok { value: problems }
+    );
+    assert!(matches!(check(None, None), WitResult::Err { .. }));
+    assert!(matches!(
+        check(Some("checked.sketch.json".to_owned()), Some(text)),
+        WitResult::Err { .. }
+    ));
+}
+
 fn largest() -> String {
     let block = |index: usize| match index % 4 {
         0 => {
@@ -279,7 +361,14 @@ fn the_largest_sketch_draws_within_a_third_of_sketchs_budget() {
     );
     let text = largest();
     let shown = shown(&rig, None, Some(&text));
-    assert!(shown.problems.is_empty(), "{:?}", shown.problems);
+    assert!(
+        shown
+            .problems
+            .iter()
+            .all(|problem| problem.message.starts_with("design: ")),
+        "{:?}",
+        shown.problems
+    );
     opened(&rig, PANEL, &shown.path);
     assert_eq!(drawn_blocks(&rig, &drawing(&rig, PANEL)).len(), MOST_BLOCKS);
 }

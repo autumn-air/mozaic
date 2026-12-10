@@ -9,6 +9,8 @@ mod banner;
 #[cfg(feature = "folds")]
 mod bar;
 #[cfg(feature = "reactor")]
+mod design;
+#[cfg(feature = "reactor")]
 mod expand;
 #[cfg(feature = "folds")]
 mod folds;

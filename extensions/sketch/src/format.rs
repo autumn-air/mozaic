@@ -43,6 +43,18 @@ Write names as they're written here, such as `fold-in-front`. A field left out i
 Buttons send their `request`, named in full such as `mozaic:file/show`, on the sketch's panel unless `strm` names another.
 "#;
 
+const DESIGN: &str = r#"
+## Design notes
+
+Mozaic also checks how a sketch reads. `sketch_show` and `sketch_check` answer a design note, whose message starts `design:`, for each thing that draws but reads badly, at its place in the file and saying what reads better, and the panel lists them in a quieter banner. The sketch draws anyway, and the check reads its first 150 blocks. They name:
+
+- a heading or a bold first line written in Markdown, where a `section` folds what's under it and takes its level from where it sits, and a table written in Markdown, where a `table` lines up;
+- a sentence, a button named after a file, then code, where a `card` with the file's `path` holds the sentence and the code;
+- a code block with no `language`, a button named after a path, a second `headline` or main button, more than 7 buttons in a row, and a fold inside a fold inside a fold;
+- a section title over 56 letters, a table cell over 90, a badge over 24, Markdown over 600 letters in one block, and a picture whose `alt` repeats its `caption`;
+- a question, a `tabs` or `choice` with a `state`, with fewer than 2 options, and tabs with more than 4 or with no option whose label says (recommended).
+"#;
+
 const REMEMBERING: &str = r#"
 ## Picks that are remembered
 
@@ -135,6 +147,7 @@ pub fn format(shapes: &Shapes) -> String {
         LARGEST / 1024
     );
     text.push_str(BLOCKS);
+    text.push_str(DESIGN);
     text.push_str(REMEMBERING);
     text.push_str(PICTURES);
     text.push_str(&every_block(shapes));
@@ -170,6 +183,7 @@ mod tests {
     fn the_format_is_sketchs_own_sections_then_every_block() {
         let text = format(shapes());
         assert!(text.contains("its first 2,000 blocks"));
+        assert!(text.contains("## Design notes\n"));
         assert!(text.contains("## Picks that are remembered\n"));
         assert!(text.contains("## Pictures\n"));
         assert!(text.contains("## Buttons that run in a terminal\n"));

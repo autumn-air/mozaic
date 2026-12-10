@@ -17,15 +17,17 @@ use mozaic_workspace::{
 use serde_json::{Value, json};
 
 use crate::banner::banner;
+use crate::design;
 use crate::expand::{Context, Terminal, expand, note_key, unreadable_pictures};
 use crate::mozaic_sketch::{
-    Blocks, BlocksReply, Choose, ChooseReply, Close, CloseReply, ContentRef, Decisions, Drawing,
-    Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Maker, Note, NoteReply,
-    Open, OpenReply, PACKAGE, Pick, PickReply, PicksSent, Reactor, Recent, RecentMenu,
-    RecentMenuReply, RecentSketch, Remembered, Send as SendPicks, SendReply, Sent as SentBefore,
-    SentPicks, Settings, Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchDrawn,
-    SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed,
-    StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken, TerminalNamed,
+    Blocks, BlocksReply, Check, CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef,
+    Decisions, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply,
+    Maker, Note, NoteReply, Open, OpenReply, PACKAGE, Pick, PickReply, PicksSent, Problem, Reactor,
+    Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, Send as SendPicks, SendReply,
+    Sent as SentBefore, SentPicks, Settings, Show, ShowReply, ShowUnanswered, ShowUnansweredReply,
+    Shown, SketchChecked, SketchDrawn, SketchFile, SketchKept, SketchLetGo, SketchMade,
+    SketchMoved, SketchOpened, SketchesListed, StateChanged, StateValue, Step, StepReply, Sweep,
+    SweepReply, Taken, TerminalNamed,
 };
 use crate::names::{last_name, maker_said};
 use crate::paths::cleaned;
@@ -56,6 +58,8 @@ const TERMINALS_EVERY_MS: u32 = 2_000;
 const MOST_TERMINALS: usize = 32;
 const LONGEST_NOTE: usize = 2_000;
 const SEND_WITHIN: Duration = Duration::from_secs(120);
+const PATH_OR_SKETCH: &str = "give a sketch file's `path`, or a sketch's JSON as `sketch`";
+const NOT_BOTH: &str = "give a sketch file's `path` or a sketch's JSON as `sketch`, not both";
 
 thread_local! {
     static GENERATION: Cell<u64> = const { Cell::new(0) };
@@ -99,6 +103,7 @@ pub struct Sketcher {
 
 struct Seen {
     drawing: Drawing,
+    notes: Vec<Problem>,
     wants_terminals: bool,
     terminals: Vec<Terminal>,
 }
@@ -495,21 +500,12 @@ fn shown(
             (path, read)
         }
         (None, Some(sketch)) => {
-            if sketch.len() > LARGEST {
-                return Err(format!("the sketch {}", reader::oversized(sketch.len())));
-            }
-            let Loaded { read, .. } = loaded_bytes(sketch.as_bytes());
+            let read = read_json(&sketch)?;
             let path = saved(&recent_folder()?, read.title.as_deref(), &sketch)?;
             (path, read)
         }
-        (Some(_), Some(_)) => {
-            return Err(
-                "give a sketch file's `path` or a sketch's JSON as `sketch`, not both".to_owned(),
-            );
-        }
-        (None, None) => {
-            return Err("give a sketch file's `path`, or a sketch's JSON as `sketch`".to_owned());
-        }
+        (Some(_), Some(_)) => return Err(NOT_BOTH.to_owned()),
+        (None, None) => return Err(PATH_OR_SKETCH.to_owned()),
     };
     let asked_by = (stream != PACKAGE).then(|| stream.to_owned());
     let earlier = recent_entry(&path);
@@ -549,13 +545,46 @@ fn shown(
         &json!({ "path": path, "maker": maker, "pinned": null }),
         showing,
     )?;
-    let pictures = pictures_of(&path);
-    let mut problems = read.problems;
+    let problems = answered(&path, &read);
+    Ok(Shown { path, problems })
+}
+
+fn read_json(sketch: &str) -> Result<Read, String> {
+    if sketch.len() > LARGEST {
+        return Err(format!("the sketch {}", reader::oversized(sketch.len())));
+    }
+    Ok(loaded_bytes(sketch.as_bytes()).read)
+}
+
+fn answered(path: &str, read: &Read) -> Vec<Problem> {
+    let pictures = pictures_of(path);
+    let mut problems = read.problems.clone();
     problems.extend(unreadable_pictures(
         read.blocks.as_deref().unwrap_or_default(),
         &|written| pictures.fetch(written),
     ));
-    Ok(Shown { path, problems })
+    problems.extend(design::said(design::notes(read)));
+    problems
+}
+
+fn checked(path: Option<String>, sketch: Option<String>) -> Result<Vec<Problem>, String> {
+    match (path, sketch) {
+        (Some(path), None) => {
+            let path = located_here(&path)?;
+            Ok(answered(&path, &loaded(&path)?.read))
+        }
+        (None, Some(sketch)) => {
+            let read = read_json(&sketch)?;
+            let notes = design::notes(&read);
+            Ok(read
+                .problems
+                .into_iter()
+                .chain(design::said(notes))
+                .collect())
+        }
+        (Some(_), Some(_)) => Err(NOT_BOTH.to_owned()),
+        (None, None) => Err(PATH_OR_SKETCH.to_owned()),
+    }
 }
 
 fn listed_terminals(panel: &str) -> Vec<Terminal> {
@@ -737,6 +766,7 @@ impl Sketches {
         maker: Option<&str>,
     ) -> Result<Seen, String> {
         let loaded = loaded(path)?;
+        let notes = design::notes(&loaded.read);
         let wants_terminals = loaded.read.wants_terminals;
         let terminals = if wants_terminals {
             listed_terminals(panel)
@@ -768,6 +798,7 @@ impl Sketches {
         )?;
         Ok(Seen {
             drawing,
+            notes,
             wants_terminals,
             terminals,
         })
@@ -802,6 +833,7 @@ impl Sketches {
         };
         let Seen {
             drawing,
+            notes,
             wants_terminals,
             terminals,
         } = self.seen(panel, &path, previous.as_ref(), maker.as_deref())?;
@@ -816,6 +848,7 @@ impl Sketches {
             },
             None,
         )?;
+        mozaic_reactor::emit(panel, &SketchChecked { notes }, None)?;
         if let Some(watched) = self.panels.borrow_mut().get_mut(panel) {
             watched.drawn = Some(drawing);
         }
@@ -951,6 +984,7 @@ impl Sketches {
             .or_else(|| recent_entry(&path).and_then(|recent| recent.maker));
         let Seen {
             drawing,
+            notes,
             wants_terminals,
             terminals,
         } = self.seen(stream, &path, None, sender.as_deref())?;
@@ -975,6 +1009,7 @@ impl Sketches {
             },
             Some(id),
         )?;
+        mozaic_reactor::emit(stream, &SketchChecked { notes }, Some(id))?;
         self.watch(stream, &path, Some(drawing), sender);
         self.settled(stream, wants_terminals, terminals);
         Ok(())
@@ -1362,6 +1397,14 @@ impl Reactor for Sketcher {
                 ShowReply::Ok { value }
             }
             Err(value) => ShowReply::Err { value },
+        }))
+    }
+
+    fn check(&mut self, event: Event<Check>) -> Result<Answer<CheckReply>, String> {
+        let Check { path, sketch } = event.payload;
+        Ok(Answer::Now(match checked(path, sketch) {
+            Ok(value) => CheckReply::Ok { value },
+            Err(value) => CheckReply::Err { value },
         }))
     }
 
