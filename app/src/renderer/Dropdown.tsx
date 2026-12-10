@@ -10,6 +10,7 @@ export type DropdownChoice = {
   readonly description: string | null
   readonly group: string | null
   readonly fold?: Folds
+  readonly face?: string
 }
 
 type Props = {
@@ -143,6 +144,7 @@ function Choices({ current, choices, onChoose }: ChoicesProps) {
               label={choice.name}
               detail={choice.description}
               title={choice.description ?? undefined}
+              style={choice.face === undefined ? undefined : { fontFamily: choice.face }}
               checked={many || picking ? checked(choice.value) : undefined}
               checkbox={many}
               onClick={() => onChoose(choice.value)}

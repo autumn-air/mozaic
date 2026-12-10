@@ -19,12 +19,14 @@ import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { CANVAS } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
+import { Chip } from "./kit/Chip.tsx"
 import { Field, Input } from "./kit/Field.tsx"
 import { Stepper } from "./kit/Stepper.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
+import { ColorChoice, FontChoice, ShortcutChoice } from "./SettingPickers.tsx"
 import { isDuration, type SettingRow, type Shape, shownText, spoken, typed, unset } from "./settingRows.ts"
 import {
   boundsFor,
@@ -37,6 +39,8 @@ import {
 } from "./settingsPage.ts"
 
 export type Save = (row: SettingRow, value: unknown) => void
+
+const PICKERS = { font: FontChoice, color: ColorChoice, shortcut: ShortcutChoice } as const
 
 const PICKS: Record<string, "file" | "folder"> = { "file-path": "file", "folder-path": "folder" }
 
@@ -221,9 +225,15 @@ export function ArrangedLine({ line, said, themes, onSave }: ArrangedProps) {
 
 type ControlProps = { row: SettingRow; range?: SettingRange; onSave: Save }
 
+const pickerFor = (row: SettingRow) =>
+  inner(row.shape).kind === "text" && row.unit !== null && row.unit in PICKERS
+    ? PICKERS[row.unit as keyof typeof PICKERS]
+    : undefined
+
 export function Control({ row, range, onSave }: ControlProps) {
   const { shape } = row
   const kind = inner(shape).kind
+  const Picker = pickerFor(row)
   if (shape.kind === "switch") {
     const on = row.value === true
     return (
@@ -251,6 +261,7 @@ export function Control({ row, range, onSave }: ControlProps) {
   if (shape.kind === "number" && shape.whole && !shape.wide && !isDuration(row.unit)) {
     return <SettingStepper row={row} range={range} onSave={onSave} />
   }
+  if (Picker) return <Picker row={row} onSave={onSave} />
   if (kind === "text" || kind === "number") return <Typed row={row} onSave={onSave} />
   if (shape.kind === "list" && shape.of.kind === "choice") {
     const choices = shape.of.options.map(({ value, name }) => ({
@@ -260,6 +271,9 @@ export function Control({ row, range, onSave }: ControlProps) {
       group: null,
     }))
     return <ManyOf row={row} choices={choices} onSave={onSave} />
+  }
+  if (shape.kind === "list" && shape.of.kind === "text" && row.unit === "folder-path") {
+    return <FolderList row={row} onSave={onSave} />
   }
   if (shape.kind === "list" && shape.of.kind === "text") return <ListEditor row={row} onSave={onSave} />
   return unset(row.value) ? (
@@ -342,7 +356,7 @@ function Typed({ row, onSave }: { row: SettingRow; onSave: Save }) {
 type ManyProps = { row: SettingRow; choices: readonly DropdownChoice[]; onSave: Save }
 
 function ManyOf({ row, choices, onSave }: ManyProps) {
-  const picked = Array.isArray(row.value) ? row.value.map(String) : []
+  const picked = listed(row)
   const known = new Set(choices.map(({ value }) => value))
   const all = [
     ...choices,
@@ -365,8 +379,27 @@ function ManyOf({ row, choices, onSave }: ManyProps) {
   )
 }
 
+const listed = (row: SettingRow) => (Array.isArray(row.value) ? row.value.map(String) : [])
+
+function ListItems({ row, onSave }: { row: SettingRow; onSave: Save }) {
+  const items = listed(row)
+  return items.map((item) => (
+    <Chip
+      key={item}
+      label={<code>{item}</code>}
+      removeLabel={`Remove ${item} from ${row.label}`}
+      onRemove={() =>
+        onSave(
+          row,
+          items.filter((each) => each !== item),
+        )
+      }
+    />
+  ))
+}
+
 function ListEditor({ row, onSave }: { row: SettingRow; onSave: Save }) {
-  const items = Array.isArray(row.value) ? row.value.map(String) : []
+  const items = listed(row)
   const [adding, setAdding] = useState("")
 
   const add = () => {
@@ -378,24 +411,7 @@ function ListEditor({ row, onSave }: { row: SettingRow; onSave: Save }) {
 
   return (
     <span className="setting-list">
-      {items.map((item) => (
-        <span key={item} className="setting-item">
-          <code className="setting-item-name">{item}</code>
-          <button
-            type="button"
-            className="setting-remove"
-            aria-label={`Remove ${item} from ${row.label}`}
-            onClick={() =>
-              onSave(
-                row,
-                items.filter((each) => each !== item),
-              )
-            }
-          >
-            ×
-          </button>
-        </span>
-      ))}
+      <ListItems row={row} onSave={onSave} />
       <Input
         size="short"
         code
@@ -407,6 +423,22 @@ function ListEditor({ row, onSave }: { row: SettingRow; onSave: Save }) {
           if (event.key === "Enter") add()
         }}
       />
+    </span>
+  )
+}
+
+function FolderList({ row, onSave }: { row: SettingRow; onSave: Save }) {
+  const folders = listed(row)
+  const add = () =>
+    chooseFile("folder").then((folder) => {
+      if (folder !== null && !folders.includes(folder)) onSave(row, [...folders, folder])
+    })
+  return (
+    <span className="setting-list">
+      <ListItems row={row} onSave={onSave} />
+      <Button size="small" onClick={add}>
+        Add a folder…
+      </Button>
     </span>
   )
 }

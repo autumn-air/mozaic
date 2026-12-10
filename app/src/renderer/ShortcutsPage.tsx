@@ -3,30 +3,23 @@ import { Effect } from "effect"
 import { useState } from "react"
 import { keysFor, MENU_COMMANDS, type MenuCommand } from "../main/shortcuts.ts"
 import { settingValuesAtom } from "./atoms.ts"
-import { sendShortcuts } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
+import { KeyRecorder } from "./KeyRecorder.tsx"
 import { Button } from "./kit/Button.tsx"
 import { Field } from "./kit/Field.tsx"
 import { tip } from "./kit/tip.ts"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
 import { MOZAIC } from "./settingsPage.ts"
-import { clashes, recorded, shortcutsIn, shownKeys, stilled } from "./shortcutKeys.ts"
+import { clashes, shortcutsIn, shownKeys } from "./shortcutKeys.ts"
 
 const ALL = MENU_COMMANDS.flatMap(({ commands }) => commands)
 
 export function ShortcutsPage({ connection }: { connection: Connection }) {
   const chosen = shortcutsIn(useAtomValue(settingValuesAtom(MOZAIC)))
-  const [recording, setRecording] = useState<string>()
   const [problem, setProblem] = useState<string>()
 
-  const record = (command: string | undefined) => {
-    setRecording(command)
-    sendShortcuts(command === undefined ? chosen : stilled(ALL))
-  }
-
   const save = (command: MenuCommand, keys: string | null) => {
-    record(undefined)
     setProblem(undefined)
     Effect.runPromise(connection.saveSetting(MOZAIC, ["shortcuts", command.command], keys)).catch((error: unknown) =>
       setProblem(failure(error)),
@@ -51,7 +44,6 @@ export function ShortcutsPage({ connection }: { connection: Connection }) {
             const keys = keysFor(command, chosen)
             const changed = command.command in chosen
             const others = clashes(ALL, chosen, command)
-            const listening = recording === command.command
             return (
               <Field
                 key={command.command}
@@ -71,24 +63,7 @@ export function ShortcutsPage({ connection }: { connection: Connection }) {
                 layout="row"
                 className="setting"
               >
-                <Button
-                  size="small"
-                  className="shortcut-keys"
-                  aria-label={`${command.label}: ${listening ? "press the new keys" : shownKeys(keys)}`}
-                  aria-pressed={listening}
-                  onClick={() => record(listening ? undefined : command.command)}
-                  onBlur={() => listening && record(undefined)}
-                  onKeyDown={(event) => {
-                    if (!listening) return
-                    event.preventDefault()
-                    event.stopPropagation()
-                    if (event.key === "Escape") return record(undefined)
-                    const pressed = recorded(event)
-                    if (pressed !== null) save(command, pressed)
-                  }}
-                >
-                  {listening ? "Press keys…" : <kbd>{shownKeys(keys)}</kbd>}
-                </Button>
+                <KeyRecorder label={command.label} keys={keys} onRecorded={(pressed) => save(command, pressed)} />
                 {changed && (
                   <Button
                     emphasis="quiet"

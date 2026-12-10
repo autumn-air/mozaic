@@ -47,6 +47,15 @@ export const settingForms = async (page: Page, shots?: string) => {
   await size.press("ArrowUp")
   await expect(size).toHaveValue("14")
   await shot("steppers")
+
+  const font = dialog.getByRole("button", { name: /^Font: Default/ })
+  await font.click()
+  const fonts = page.getByRole("menu", { name: "Font" })
+  await expect(fonts.getByRole("menuitem", { name: "Menlo", exact: true })).toBeVisible()
+  await expect(fonts.getByText("Monospace", { exact: true })).toBeVisible()
+  await shot("fonts")
+  await fonts.getByRole("menuitem", { name: "Menlo", exact: true }).click()
+  await expect(dialog.getByRole("button", { name: /^Font: Menlo/ })).toBeVisible()
 }
 
 export default (page: Page) => settingForms(page, process.env.SETTING_FORMS_SHOTS)

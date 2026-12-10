@@ -3268,31 +3268,6 @@ button.segment[aria-expanded="true"] {
   max-width: 380px;
 }
 
-.setting-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 1px 2px 1px 6px;
-  border-radius: 6px;
-  background: var(--surface-sunken);
-}
-
-.setting-item-name {
-  font: 12px var(--font-mono);
-}
-
-.setting-remove {
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.setting-remove:hover {
-  color: var(--bad-text);
-}
-
 .settings-loading {
   padding: 8px 16px;
 }
