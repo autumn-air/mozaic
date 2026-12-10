@@ -8,6 +8,8 @@ pub const STATE: &str = "_state";
 pub const BLOCKS: &str = "_blocks";
 pub const TERMINAL: &str = "_terminal";
 pub const IMAGE: &str = "_image";
+const OPTIONS: &str = "options";
+const PICTURE: &str = "picture";
 
 pub const AGENT_PROMPT: &str = "mozaic:agent/prompt";
 pub const NOTE: &str = "mozaic:sketch/note";
@@ -85,6 +87,7 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
     {
         return Vec::new();
     }
+    pictured_options(object, context, problems);
     let Some(Value::String(key)) = state else {
         return vec![block];
     };
@@ -165,6 +168,36 @@ fn pictured(
     }
 }
 
+fn option_pictures(object: &mut Map<String, Value>) -> impl Iterator<Item = &mut Value> {
+    object
+        .get_mut(OPTIONS)
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(|option| option.get_mut(PICTURE))
+}
+
+fn pictured_options(
+    object: &mut Map<String, Value>,
+    context: &Context,
+    problems: &mut Vec<Problem>,
+) {
+    for picture in option_pictures(object) {
+        let Some(image) = picture
+            .as_object_mut()
+            .and_then(|picture| picture.remove(IMAGE))
+        else {
+            continue;
+        };
+        let drawn = picture
+            .as_object_mut()
+            .is_some_and(|picture| pictured(picture, &image, context, problems));
+        if !drawn {
+            *picture = Value::Null;
+        }
+    }
+}
+
 fn unreadable(image: &Value, message: &str) -> Problem {
     Problem {
         at: image["at"].as_str().unwrap_or_default().to_owned(),
@@ -195,6 +228,17 @@ fn gathered(
             {
                 problems.push(unreadable(image, &message));
             }
+            for picture in object
+                .get(OPTIONS)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|option| option.get(PICTURE)?.get(IMAGE))
+            {
+                if let Err(message) = fetch(picture["path"].as_str().unwrap_or_default()) {
+                    problems.push(unreadable(picture, &message));
+                }
+            }
             if let Some(Value::Array(shown)) = object.get(BLOCKS) {
                 shown
                     .iter()
@@ -210,6 +254,10 @@ fn gathered(
 
 pub fn is_picks(object: &Map<String, Value>) -> bool {
     object.get("_tag").and_then(Value::as_str) == Some("picks")
+}
+
+pub fn is_options(object: &Map<String, Value>) -> bool {
+    object.get("_tag").and_then(Value::as_str) == Some(OPTIONS)
 }
 
 pub fn option_values(options: &Value) -> Vec<String> {

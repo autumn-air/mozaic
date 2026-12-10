@@ -1280,6 +1280,33 @@ interface section {
     says: option<string>,
   }
 
+  /// One of an `options` block's choices: its name, what it is, what's for and against it, and a picture of it.
+  record option-card {
+    value: string,
+    label: string,
+    /// What it is, in a sentence.
+    says: option<string>,
+    /// What's for it, a few words each, marked ✓.
+    pros: list<string>,
+    /// What's against it, marked ✕.
+    cons: list<string>,
+    picture: option<image>,
+  }
+
+  /// Two to four choices drawn as cards side by side, or one under another when the panel is narrow, with the one recommended and the one built now marked, such as the ways a design could go. Clicking a card picks it: the window remembers the pick for the app, as a `choice` does, or sends `sent` with the pick as `chosen`.
+  record options {
+    label: string,
+    options: list<option-card>,
+    /// The `value` of the choice you'd pick, marked Recommended.
+    recommended: option<string>,
+    /// The `value` of the choice that's built now, marked Built.
+    built: option<string>,
+    /// The `value` picked now.
+    chosen: option<string>,
+    /// One of the extension's requests, sent with its payload and the pick as `chosen`, when the pick is the drawing extension's to remember, such as a sketch's.
+    sent: option<sent>,
+  }
+
   /// How a `group` lays out the blocks it holds.
   enum group-arrangement {
     /// One under another.
@@ -1357,6 +1384,7 @@ interface section {
     stats(list<stat>),
     excerpt(excerpt),
     group(group),
+    options(options),
   }
 
   /// A panel in the workspace you're in, as the window tells an app that asks where you are.

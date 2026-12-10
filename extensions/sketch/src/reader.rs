@@ -19,6 +19,10 @@ const PICK_REQUEST: &str = "pick";
 const CHOOSE_REQUEST: &str = "choose";
 const PICKS_KEYS: [&str; 4] = [STATE_KEY, "label", "many", "options"];
 const CHOICE_KEYS: [&str; 3] = [STATE_KEY, "label", "options"];
+const OPTIONS_KEYS: [&str; 5] = [STATE_KEY, "label", "options", "recommended", "built"];
+const MARKED: [&str; 2] = ["recommended", "built"];
+const OPTIONS: &str = "options";
+const PICTURE: &str = "picture";
 const ACTIONS: [&str; 4] = ["action", "primary", "back", "ask"];
 const PATH_KEY: &str = "path";
 const NOT_WRITTEN: [&str; 3] = ["content", "format", "load"];
@@ -333,7 +337,7 @@ impl<'s> Reader<'s> {
         for key in state.keys() {
             if !self.bindings.iter().any(|binding| &binding.key == key) {
                 self.within(Step::Key(STATE_KEY), |reader| {
-                    reader.wrong_at(key, "no block remembers this: a `picks`, `choice`, or `tabs` names it as its `state`");
+                    reader.wrong_at(key, "no block remembers this: a `picks`, `choice`, `tabs`, or `options` names it as its `state`");
                 });
             }
         }
@@ -425,6 +429,14 @@ impl<'s> Reader<'s> {
         match case.name.as_str() {
             "picks" if remembers => self.remembered_picks(case, payload),
             "choice" | "tabs" if remembers => self.remembered_choice(case, payload),
+            OPTIONS => {
+                let read = if remembers {
+                    self.remembered_choice(case, payload)
+                } else {
+                    self.tagged(case, Some(payload))
+                };
+                read.map(|read| self.with_pictures(read))
+            }
             "image" => self.pictured(case, payload),
             name if ACTIONS.contains(&name) => self.directed(case, payload),
             _ => self.tagged(case, Some(payload)),
@@ -510,21 +522,27 @@ impl<'s> Reader<'s> {
         let Value::Object(mut object) = payload else {
             return self.tagged(case, Some(payload));
         };
-        self.unknown_keys(&object, &CHOICE_KEYS, "a choice that remembers its pick");
+        let (record, allowed) = match &case.ty {
+            Some(Ty::Named(record)) if record == OPTIONS => (OPTIONS, &OPTIONS_KEYS[..]),
+            _ => ("choice", &CHOICE_KEYS[..]),
+        };
+        self.unknown_keys(&object, allowed, "a choice that remembers its pick");
         let state = self.state_name(&mut object)?;
         let label = object.remove("label").unwrap_or(Value::Null);
         let (options, shown) = self.options_with_blocks(object.remove("options"));
-        let fields = self.record_fields("choice")?;
-        let read = self.record(
-            "choice",
-            fields,
-            json!({
-                "label": label,
-                "options": options,
-                "chosen": "",
-                "sent": { "request": CHOOSE_REQUEST, "payload": json!({ "key": state }).to_string() },
-            }),
-        );
+        let fields = self.record_fields(record)?;
+        let mut written = json!({
+            "label": label,
+            "options": options,
+            "chosen": "",
+            "sent": { "request": CHOOSE_REQUEST, "payload": json!({ "key": state }).to_string() },
+        });
+        for key in MARKED {
+            if let Some(marked) = object.remove(key) {
+                written[key] = marked;
+            }
+        }
+        let read = self.record(record, fields, written);
         let Value::Object(mut read) = read else {
             return None;
         };
@@ -596,6 +614,25 @@ impl<'s> Reader<'s> {
         let mut read = self.tagged(case, Some(payload))?;
         read[IMAGE] = json!({ "path": read[PATH_KEY], "at": self.place(Some(PATH_KEY)) });
         Some(read)
+    }
+
+    fn with_pictures(&self, mut read: Value) -> Value {
+        let at = self.place(None);
+        if let Some(Value::Array(options)) = read.get_mut(OPTIONS) {
+            for (index, option) in options.iter_mut().enumerate() {
+                let Some(picture) = option
+                    .get_mut(PICTURE)
+                    .filter(|picture| picture["path"].is_string())
+                else {
+                    continue;
+                };
+                picture[IMAGE] = json!({
+                    "path": picture["path"],
+                    "at": format!("{at}.options[{index}].picture.path"),
+                });
+            }
+        }
+        read
     }
 
     fn directed(&mut self, case: &'s Case, payload: Value) -> Option<Value> {
@@ -959,6 +996,17 @@ mod tests {
         }
     }
 
+    fn without_pictures_marked(value: &mut Value) {
+        match value {
+            Value::Object(object) => {
+                object.remove(IMAGE);
+                object.values_mut().for_each(without_pictures_marked);
+            }
+            Value::Array(values) => values.iter_mut().for_each(without_pictures_marked),
+            _ => {}
+        }
+    }
+
     #[test]
     fn every_block_reads_from_its_short_form_into_a_block_the_window_draws() {
         let shapes = shapes();
@@ -973,11 +1021,7 @@ mod tests {
             let read = read_json(&json!({ "blocks": [{ case.name.clone(): payload }] }));
             assert_eq!(places(&read), [], "{} didn't read", case.name);
             let mut blocks = read.blocks.expect("the sketch read");
-            for block in &mut blocks {
-                if let Some(object) = block.as_object_mut() {
-                    object.remove(IMAGE);
-                }
-            }
+            blocks.iter_mut().for_each(without_pictures_marked);
             let decoded: Vec<Block> = serde_json::from_value(Value::Array(blocks.clone()))
                 .unwrap_or_else(|error| panic!("{} read as {blocks:?}: {error}", case.name));
             assert_eq!(decoded.len(), 1);

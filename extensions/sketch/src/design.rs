@@ -11,14 +11,22 @@ const TAG: &str = "_tag";
 const SAID: &str = "design: ";
 const MOST_CHECKED: usize = 150;
 
+fn unmarked(read: &Value) -> Value {
+    match read {
+        Value::Object(object) => Value::Object(
+            object
+                .iter()
+                .filter(|(key, _)| *key == TAG || !key.starts_with('_'))
+                .map(|(key, value)| (key.clone(), unmarked(value)))
+                .collect::<Map<String, Value>>(),
+        ),
+        Value::Array(values) => Value::Array(values.iter().map(unmarked).collect()),
+        other => other.clone(),
+    }
+}
+
 fn drawable(read: &Value) -> Option<Block> {
-    let object: Map<String, Value> = read
-        .as_object()?
-        .iter()
-        .filter(|(key, _)| *key == TAG || !key.starts_with('_'))
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    serde_json::from_value(Value::Object(object)).ok()
+    serde_json::from_value(unmarked(read)).ok()
 }
 
 fn checked(read: &[Value], place: impl Fn(usize) -> String) -> Vec<Problem> {
@@ -169,6 +177,18 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn an_options_question_with_pictures_is_checked_as_it_draws() {
+        let notes = notes_of(&json!({ "blocks": [
+            { "options": { "state": "where", "label": "Where", "options": [
+                { "value": "a", "label": "Banner", "picture": { "path": "a.png", "alt": "A banner" } },
+                { "value": "b", "label": "Reply" }
+            ] } },
+        ] }));
+        let places: Vec<&str> = notes.iter().map(|(at, _)| at.as_str()).collect();
+        assert_eq!(places, ["blocks[0].options.options"]);
     }
 
     #[test]

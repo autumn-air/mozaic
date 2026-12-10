@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use crate::expand::{BLOCKS, Context, STATE, chosen_at, expand, is_picks, option_values, wanted};
+use crate::expand::{
+    BLOCKS, Context, STATE, chosen_at, expand, is_options, is_picks, option_values, wanted,
+};
 use crate::mozaic_sketch::Problem;
 use crate::picks;
 
@@ -220,7 +222,7 @@ fn options_of(question: &Question, context: &Context) -> Vec<Value> {
     let Some(object) = question.block.as_object() else {
         return Vec::new();
     };
-    if is_picks(object) {
+    if is_picks(object) || is_options(object) {
         return expand(vec![question.block.clone()], context).0;
     }
     let values = option_values(&object["options"]);

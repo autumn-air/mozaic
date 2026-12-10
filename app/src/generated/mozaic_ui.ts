@@ -893,6 +893,26 @@ export const Excerpt = Schema.Struct({
 })
 export type Excerpt = typeof Excerpt.Type
 
+export const OptionCard = Schema.Struct({
+  value: WitString,
+  label: WitString,
+  says: OptionalField(WitString),
+  pros: Schema.Array(WitString),
+  cons: Schema.Array(WitString),
+  picture: OptionalField(Image),
+})
+export type OptionCard = typeof OptionCard.Type
+
+export const Options = Schema.Struct({
+  label: WitString,
+  options: Schema.Array(OptionCard),
+  recommended: OptionalField(WitString),
+  built: OptionalField(WitString),
+  chosen: OptionalField(WitString),
+  sent: OptionalField(Sent),
+})
+export type Options = typeof Options.Type
+
 export const GroupArrangement = Schema.Literals(["stack", "row", "grid"])
 export type GroupArrangement = typeof GroupArrangement.Type
 
@@ -956,6 +976,7 @@ export const Block = Schema.Union([
   Schema.TaggedStruct("stats", { value: Schema.Array(Stat) }),
   Schema.TaggedStruct("excerpt", Excerpt.fields),
   Schema.TaggedStruct("group", Group.fields),
+  Schema.TaggedStruct("options", Options.fields),
 ])
 export type Block = typeof Block.Type
 

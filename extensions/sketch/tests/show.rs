@@ -327,6 +327,69 @@ fn checking_a_sketch_answers_its_problems_and_design_notes_without_showing_it() 
     ));
 }
 
+fn options_sketch(repo: &Path) -> String {
+    let folder = repo.join(".mozaic/sketches");
+    std::fs::create_dir_all(folder.join("mocks")).expect("folders");
+    std::fs::write(folder.join("mocks/banner.png"), PNG).expect("a png");
+    pictures_sketch(
+        repo,
+        "options.sketch.json",
+        &json!([
+            { "heading": "1. Where the notes show" },
+            { "options": { "state": "where", "label": "Notes", "recommended": "both", "built": "reply", "options": [
+                { "value": "both", "label": "Banner and reply", "pros": ["Seen"], "picture": { "path": "mocks/banner.png", "alt": "A banner" } },
+                { "value": "reply", "label": "Only the reply", "picture": { "path": "mocks/missing.png", "alt": "Nothing" } }
+            ] } },
+        ]),
+    )
+}
+
+fn options_in(blocks: &[Block]) -> Option<&mozaic_ui::Options> {
+    blocks.iter().find_map(|block| match block {
+        Block::Options(options) => Some(options),
+        _ => None,
+    })
+}
+
+#[test]
+fn an_options_question_draws_its_cards_with_their_pictures() {
+    let rig = rig_all_at_once();
+    let repo = repo_in(&rig);
+    let path = options_sketch(&repo);
+    let shown = shown(&rig, Some(&path), None);
+    let places: Vec<&str> = shown
+        .problems
+        .iter()
+        .map(|problem| problem.at.as_str())
+        .collect();
+    assert_eq!(places, ["blocks[1].options.options[1].picture.path"]);
+    opened(&rig, PANEL, &path);
+    let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    let options = options_in(&blocks).expect("the options are drawn");
+    assert_eq!(options.chosen.as_deref(), Some("both"));
+    assert_eq!(options.recommended.as_deref(), Some("both"));
+    assert_eq!(options.built.as_deref(), Some("reply"));
+    assert!(options.sent.is_some());
+    let png = rig.put("sketch-image", PNG);
+    let drawn = options.options[0]
+        .picture
+        .as_ref()
+        .and_then(|picture| picture.content.as_deref());
+    assert_eq!(drawn, Some(png.hash.as_str()));
+    assert!(options.options[1].picture.is_none());
+}
+
+#[test]
+fn an_options_question_asked_one_at_a_time_shows_its_cards_not_a_list() {
+    let rig = rig();
+    let repo = repo_in(&rig);
+    let path = options_sketch(&repo);
+    opened(&rig, PANEL, &path);
+    let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert!(options_in(&blocks).is_some(), "{blocks:?}");
+    assert!(!blocks.iter().any(|block| matches!(block, Block::Picks(_))));
+}
+
 fn largest() -> String {
     let block = |index: usize| match index % 4 {
         0 => {

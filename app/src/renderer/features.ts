@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "options-block",
+    id: "options-block",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Choices as cards",
+    how: "When your agent asks you to pick between designs, each choice can be a card with a picture, what it is, and what's for and against it, side by side, with the one it recommends marked. Click a card to pick it.",
+    ask: "draw a prototype asking me to pick between two layouts, as options with pictures",
+  },
+  {
     key: "semantic-blocks",
     id: "semantic-blocks",
     date: "2026-12-10",

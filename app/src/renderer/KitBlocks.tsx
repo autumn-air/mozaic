@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import { type ReactNode, useMemo, useState } from "react"
-import type { Action, Block, Card, Choice, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
+import type { Action, Block, Card, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
 import { AskButton, BUSY } from "./AskButton.tsx"
 import { actionName, confirmed, questionParts } from "./alerts.ts"
@@ -36,6 +36,7 @@ import { ListingView } from "./ListingView.tsx"
 import { MadeBarView } from "./MadeBar.tsx"
 import { pageLanguage } from "./markdown.ts"
 import { OpenedView } from "./OpenedView.tsx"
+import { OptionsView } from "./OptionsView.tsx"
 import { OutputView } from "./OutputView.tsx"
 import { PagesView } from "./PagesView.tsx"
 import { PanelChip } from "./PanelChip.tsx"
@@ -105,7 +106,8 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   }
   const sentWith = ({ request, payload }: Sent, added: Record<string, unknown>) =>
     submit({ request, payload: argued(payload, JSON.stringify(added)) })
-  const chooser = ({ sent }: Choice): Chose => (sent === null ? onChoose : (chosen) => sentWith(sent, { chosen }))
+  const chooser = ({ sent }: { readonly sent: Sent | null }): Chose =>
+    sent === null ? onChoose : (chosen) => sentWith(sent, { chosen })
   const storedBefore = (at: number) => blocks.slice(0, at).filter((earlier) => earlier._tag === "stored").length
   const draw = (block: Block, at: number) => {
     const key = `${block._tag}:${at}`
@@ -281,6 +283,17 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "codePlaces") return <CodePlacesView key={key} places={block.places} stream={stream} />
     if (block._tag === "stats") return <StatsView key={key} stats={block.value} />
     if (block._tag === "excerpt") return <ExcerptView key={key} excerpt={block} stream={stream} />
+    if (block._tag === "options")
+      return (
+        <OptionsView
+          key={key}
+          connection={connection}
+          stream={stream}
+          pkg={pkg}
+          options={block}
+          onChoose={chooser(block)}
+        />
+      )
     if (block._tag === "event") return <EventView key={key} event={block} />
     if (block._tag === "header")
       return (

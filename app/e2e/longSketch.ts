@@ -129,6 +129,24 @@ export const longBlocks = () => [
     ],
   },
   { excerpt: { path: PATH, "first-line": 12345, code: `${CODE}\n${CODE}`, says: SENTENCE } },
+  {
+    options: {
+      label: `Options ${WORD}`,
+      recommended: "a",
+      built: "b",
+      options: [
+        { value: "a", label: `Option ${WORD}`, says: SENTENCE, pros: [SENTENCE, PATH], cons: [WORD] },
+        {
+          value: "b",
+          label: PATH,
+          says: SENTENCE,
+          pros: [],
+          cons: [SENTENCE],
+          picture: { path: "wide.svg", alt: "Wide" },
+        },
+      ],
+    },
+  },
   { group: { holds: 3, arrangement: "row" } },
   ...card({ title: `Grouped ${WORD}` }, { text: SENTENCE }),
   { code: { text: CODE, language: "typescript" } },

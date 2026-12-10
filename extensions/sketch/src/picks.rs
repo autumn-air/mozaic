@@ -6,6 +6,7 @@ use crate::expand::{
 use crate::mozaic_sketch::{SentPick, SentPicks, Taken};
 
 pub const SEND: &str = "mozaic:sketch/send";
+const RECOMMENDED: &str = "recommended";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Pick {
@@ -227,7 +228,7 @@ fn walk(blocks: &[Value], context: &Context, heading: &mut Option<String>, picks
             continue;
         }
         let at = chosen_at(object, key, context);
-        let answer = option_label(&object["options"], at).unwrap_or_default();
+        let answer = answered(object, at);
         picks.push(Pick {
             key: key.to_owned(),
             question,
@@ -239,6 +240,18 @@ fn walk(blocks: &[Value], context: &Context, heading: &mut Option<String>, picks
         {
             walk(under, context, heading, picks);
         }
+    }
+}
+
+fn answered(object: &Map<String, Value>, at: usize) -> String {
+    let label = option_label(&object["options"], at).unwrap_or_default();
+    let value = option_values(&object["options"]).into_iter().nth(at);
+    let recommended = object.get(RECOMMENDED).and_then(Value::as_str);
+    match (value, recommended) {
+        (Some(value), Some(recommended)) if value == recommended => {
+            format!("{label} (recommended)")
+        }
+        _ => label,
     }
 }
 
@@ -326,6 +339,29 @@ mod tests {
             notes: true,
         };
         walked(blocks, &context)
+    }
+
+    #[test]
+    fn an_options_pick_says_when_it_was_the_recommended_one() {
+        let options = json!({
+            "_tag": "options", "label": "Where", "chosen": "", STATE: "where", "recommended": "both",
+            "options": [
+                { "value": "both", "label": "Banner and reply", "pros": [], "cons": [] },
+                { "value": "reply", "label": "Only the reply", "pros": [], "cons": [] },
+            ],
+        });
+        let answers = |chosen: &str| {
+            walked_with(
+                std::slice::from_ref(&options),
+                json!({ "where": chosen }),
+                &[],
+            )
+            .into_iter()
+            .map(|pick| pick.answer)
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(answers("both"), ["Banner and reply (recommended)"]);
+        assert_eq!(answers("reply"), ["Only the reply"]);
     }
 
     #[test]

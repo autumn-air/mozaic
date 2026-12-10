@@ -33,7 +33,7 @@ const RULES: [Rule; 15] = [
     questions,
 ];
 
-const READ: [&str; 18] = [
+const READ: [&str; 19] = [
     "action",
     "ask",
     "back",
@@ -47,6 +47,7 @@ const READ: [&str; 18] = [
     "image",
     "markdown",
     "menu",
+    "options",
     "primary",
     "section",
     "table",
@@ -494,31 +495,59 @@ fn long_section_titles(blocks: &[Block]) -> Vec<Note> {
         .collect()
 }
 
-fn question_of(block: &Block) -> Option<(&Choice, &'static str, bool)> {
+struct Question {
+    field: &'static str,
+    count: usize,
+    side_by_side: bool,
+    unrecommended: Option<&'static str>,
+}
+
+fn labels_recommend(choice: &Choice) -> bool {
+    choice
+        .options
+        .iter()
+        .any(|option| option.label.to_lowercase().contains(RECOMMENDED))
+}
+
+fn question_of(block: &Block) -> Option<Question> {
     match block {
-        Block::Tabs(choice) if choice.sent.is_some() => Some((choice, "tabs.options", true)),
-        Block::Choice(choice) if choice.sent.is_some() => Some((choice, "choice.options", false)),
+        Block::Tabs(choice) if choice.sent.is_some() => Some(Question {
+            field: "tabs.options",
+            count: choice.options.len(),
+            side_by_side: true,
+            unrecommended: (!labels_recommend(choice))
+                .then_some("end the label of the one you'd pick with (recommended)"),
+        }),
+        Block::Choice(choice) if choice.sent.is_some() => Some(Question {
+            field: "choice.options",
+            count: choice.options.len(),
+            side_by_side: false,
+            unrecommended: None,
+        }),
+        Block::Options(options) => Some(Question {
+            field: "options.options",
+            count: options.options.len(),
+            side_by_side: true,
+            unrecommended: options
+                .recommended
+                .is_none()
+                .then_some("name the one you'd pick as `recommended`"),
+        }),
         _ => None,
     }
 }
 
-fn question_notes(
-    index: usize,
-    choice: &Choice,
-    field: &'static str,
-    side_by_side: bool,
-) -> Vec<Note> {
-    let count = choice.options.len();
-    let place = || Place::Field(index, field);
-    let mut notes = Vec::new();
+fn question_notes(index: usize, question: &Question) -> Vec<Note> {
+    let place = || Place::Field(index, question.field);
+    let count = question.count;
     if count < FEWEST_OPTIONS {
-        notes.push(Note::warn(
+        return vec![Note::warn(
             place(),
             format!("a question with {count} options; give it 2 to {MOST_OPTIONS}"),
-        ));
-        return notes;
+        )];
     }
-    if side_by_side && count > MOST_OPTIONS {
+    let mut notes = Vec::new();
+    if question.side_by_side && count > MOST_OPTIONS {
         notes.push(Note::info(
             place(),
             format!(
@@ -526,14 +555,10 @@ fn question_notes(
             ),
         ));
     }
-    let recommends = choice
-        .options
-        .iter()
-        .any(|option| option.label.to_lowercase().contains(RECOMMENDED));
-    if side_by_side && !recommends {
+    if let Some(advice) = question.unrecommended {
         notes.push(Note::info(
             place(),
-            "no option says it's recommended; end the label of the one you'd pick with (recommended)".to_owned(),
+            format!("no option says it's recommended; {advice}"),
         ));
     }
     notes
@@ -543,11 +568,10 @@ fn questions(blocks: &[Block]) -> Vec<Note> {
     blocks
         .iter()
         .enumerate()
-        .flat_map(|(index, block)| match question_of(block) {
-            Some((choice, field, side_by_side)) => {
-                question_notes(index, choice, field, side_by_side)
-            }
-            None => Vec::new(),
+        .flat_map(|(index, block)| {
+            question_of(block)
+                .map(|question| question_notes(index, &question))
+                .unwrap_or_default()
         })
         .collect()
 }
@@ -827,8 +851,41 @@ mod tests {
 
     #[test]
     fn the_check_reads_only_the_kinds_its_rules_look_at() {
-        assert!(reads("markdown") && reads("tabs") && reads("headline"));
+        assert!(reads("markdown") && reads("tabs") && reads("headline") && reads("options"));
         assert!(!reads("row") && !reads("graph") && !reads("stored"));
+    }
+
+    #[test]
+    fn an_options_question_has_two_to_four_choices_and_names_its_recommendation() {
+        let options = |values: &[&str], recommended: Option<&str>| {
+            let options: Vec<Value> = values
+                .iter()
+                .map(|value| json!({ "value": value, "label": value, "pros": [], "cons": [] }))
+                .collect();
+            json!({ "_tag": "options", "label": "Where", "options": options, "recommended": recommended })
+        };
+        let notes = written(json!([
+            options(&["a", "b"], Some("a")),
+            options(&["a"], Some("a")),
+            options(&["a", "b", "c", "d", "e"], Some("a")),
+            options(&["a", "b"], None),
+        ]));
+        let places: Vec<&str> = notes.iter().map(|(_, at, _)| at.as_str()).collect();
+        assert_eq!(
+            places,
+            [
+                "blocks[1].options.options",
+                "blocks[2].options.options",
+                "blocks[3].options.options",
+            ]
+        );
+        assert!(notes[0].2.ends_with("give it 2 to 4"));
+        assert!(notes[1].2.ends_with("so split it in two"));
+        assert!(
+            notes[2]
+                .2
+                .ends_with("name the one you'd pick as `recommended`")
+        );
     }
 
     #[test]

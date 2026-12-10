@@ -130,3 +130,36 @@ describe("a numbered checklist", () => {
     expect(host.querySelector(".kit-checklist")?.tagName).toBe("OL")
   })
 })
+
+describe("an options block", () => {
+  const card = (value: string, label: string) => ({ value, label, says: null, pros: [], cons: [], picture: null })
+  const options = (): Block => ({
+    _tag: "options",
+    label: "Where",
+    options: [{ ...card("a", "Banner"), says: "Over the sketch.", pros: ["Seen"], cons: ["Busy"] }, card("b", "Reply")],
+    recommended: "a",
+    built: "b",
+    chosen: "a",
+    sent: { request: "choose", payload: "{}" },
+  })
+
+  it("draws each choice as a card with a radio, marking the recommended and built ones", () => {
+    const host = drawn([options()])
+    expect(host.querySelector(".kit-options legend")?.textContent).toBe("Where")
+    const radios = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false])
+    const cards = [...host.querySelectorAll(".kit-option")]
+    expect(cards[0]?.textContent).toContain("Recommended")
+    expect(cards[1]?.textContent).toContain("Built")
+    expect(host.querySelector(".kit-option-says")?.textContent).toBe("Over the sketch.")
+    expect(host.querySelector(".kit-option-reasons.pro")?.textContent).toBe("✓Seen")
+    expect(host.querySelector(".kit-option-reasons.con")?.textContent).toBe("✕Busy")
+  })
+
+  it("picks a card when it's clicked", () => {
+    const host = drawn([options()])
+    const radios = () => [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+    act(() => host.querySelectorAll<HTMLElement>(".kit-option")[1]?.click())
+    expect(radios().map((radio) => radio.checked)).toEqual([false, true])
+  })
+})

@@ -1339,6 +1339,7 @@ mod tests {
                 Block::Stats { value } => format!("[stats {}]", value.len()),
                 Block::Excerpt(excerpt) => format!("[excerpt {}]", excerpt.path),
                 Block::Group(group) => format!("[group holding {}]", group.holds),
+                Block::Options(options) => format!("[options {}]", options.options.len()),
             })
             .collect()
     }

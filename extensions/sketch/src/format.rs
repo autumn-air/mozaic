@@ -52,7 +52,7 @@ Mozaic also checks how a sketch reads. `sketch_show` and `sketch_check` answer a
 - a sentence, a button named after a file, then code, or a `card` with a file's `path` holding its code, where an `excerpt` numbers the lines and opens the file at them, and a facts card of short numbers, where a `stats` row reads at a glance;
 - a code block with no `language`, a button named after a path, a second `headline` or main button, more than 7 buttons in a row, and a fold inside a fold inside a fold;
 - a section title over 56 letters, a table cell over 90, a badge over 24, Markdown over 600 letters in one block, and a picture whose `alt` repeats its `caption`;
-- a question, a `tabs` or `choice` with a `state`, with fewer than 2 options, and tabs with more than 4 or with no option whose label says (recommended).
+- a question, a `tabs` or `choice` with a `state`, with fewer than 2 options, and tabs with more than 4 or with no option whose label says (recommended); and an `options` block with fewer than 2 or more than 4 options, or no `recommended`.
 
 Recipes lay out the pages you'll make most, block by block: a pull request tour, a review, a prototype, a status panel, and a list and detail app. Read one with `catalog_guide` named `recipes`, or `mozaic guide recipes`, before you draw a page of that kind.
 "#;
@@ -80,6 +80,7 @@ A checklist, a dropdown, or tabs can remember what you pick, so the sketch draws
 
 - `picks` (with `state`): options picked with checkboxes, or radio buttons unless `many` is true. Its `label` and each option's `description` can be left out.
 - `choice` and `tabs` (with `state`): a dropdown or a row of tabs, one option picked. An option's `blocks` are drawn right after the block while that option is picked, so tabs and dropdowns switch what the sketch shows.
+- `options` (with `state`): 2 to 4 choices drawn as cards side by side, or one under another when the panel is narrow, one picked by clicking it. Each option has `says`, `pros`, `cons`, and a `picture`, written with its `path` and `alt` as an `image` is; `recommended` and `built` name the option marked Recommended and the one built now, and the pick sent is marked (recommended) when it's that one. Its options' `blocks` work as a choice's do.
 - `state` at the top: what each name holds before anyone has picked: a list of option values for `picks`, one option's value for `choice` and `tabs`. Left out, `picks` starts with nothing picked and `choice` and `tabs` with their first option.
 - Every name in the top `state` must be some block's `state`, and a block's options are all it can remember.
 
@@ -101,13 +102,13 @@ So give every choice you want an answer to a `state`, put a `heading` above it t
 
 ### Prototypes and panels
 
-There are two kinds of sketch. A **panel** has no `state`, and is drawn as a page, top to bottom. A **prototype** has at least one `picks`, `choice`, or `tabs` with a `state`, and asks one question at a time, as your own questions to the person do:
+There are two kinds of sketch. A **panel** has no `state`, and is drawn as a page, top to bottom. A **prototype** has at least one `picks`, `choice`, `tabs`, or `options` with a `state`, and asks one question at a time, as your own questions to the person do:
 
 - A row over it has a chip for each question, marked once answered, and a last one for the review. The person can jump to any of them.
 - A question is the blocks since the one before it, then its options listed with each `label` and `description`, then the blocks of the option picked, then Add a note…, then Back and Next.
 - The review lists each question with what was picked and its note, then any blocks after the last question, then Send my picks.
 
-So write each decision as a `heading` and a sentence saying what is being decided, followed by its `picks`, `choice`, or `tabs`. An option's `blocks` are its preview, shown while it is picked, so put the picture or the explanation of that option there, not above the question. Blocks before the first question show on its step, and blocks after the last show on the review. Give a question a short `label`, since it names its chip, or it takes its heading. Settings → Files and sketches → Prototypes can switch a person to every question at once.
+So write each decision as a `heading` and a sentence saying what is being decided, followed by its `options`, or its `picks`, `choice`, or `tabs`. An `options` question is drawn as its cards, not listed. An option's `blocks` are its preview, shown while it is picked, so put the picture or the explanation of that option there, not above the question. Blocks before the first question show on its step, and blocks after the last show on the review. Give a question a short `label`, since it names its chip, or it takes its heading. Settings → Files and sketches → Prototypes can switch a person to every question at once.
 
 ## Buttons that run in a terminal
 
