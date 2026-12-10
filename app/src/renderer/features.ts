@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "blocks-and-components",
+    id: "blocks-and-components",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "See each block drawn before you write it",
+    how: "Open Extensions and pick Blocks and components ›, under the list or at the end of any extension's For extension authors page: a tab for each of Mozaic's components shows it drawn, then the blocks that draw it.",
+    app: "extensions",
+    developer: true,
+  },
+  {
     key: "options-block",
     id: "options-block",
     date: "2026-12-10",

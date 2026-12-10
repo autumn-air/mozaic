@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::about;
 use crate::adds::{self, Where};
+use crate::gallery;
 use crate::mozaic_catalog::{
     AboutRead, Checkout, Extension, Offered, Preview, Progress, ShowsRead, Source, Template,
 };
@@ -49,7 +50,7 @@ fn name(pkg: &str) -> &str {
     pkg.rsplit(':').next().unwrap_or(pkg)
 }
 
-fn heading(value: &str) -> Block {
+pub(crate) fn heading(value: &str) -> Block {
     Block::Heading {
         value: value.to_owned(),
     }
@@ -75,7 +76,7 @@ pub(crate) fn showing(label: String, pkg: Option<&str>) -> Action {
     }
 }
 
-fn choices(label: &str, options: &[(&str, &str)], chosen: &str) -> Block {
+pub(crate) fn choices(label: &str, options: &[(&str, &str)], chosen: &str) -> Block {
     Block::Tabs(Choice {
         label: label.to_owned(),
         options: options
@@ -357,7 +358,7 @@ fn checkout_row(checkout: &Checkout) -> ListEntry {
     }
 }
 
-fn chip(label: &str, tag: &str, tone: Option<Tone>) -> FilterChip {
+pub(crate) fn chip(label: &str, tag: &str, tone: Option<Tone>) -> FilterChip {
     FilterChip {
         label: label.to_owned(),
         tag: tag.to_owned(),
@@ -420,6 +421,7 @@ pub enum Shown<'a> {
     Add,
     AddFrom(String),
     Map,
+    Kit,
     Store,
     StoreEntry(String),
 }
@@ -437,6 +439,7 @@ pub fn shown<'a>(pkg: Option<&str>, extensions: &'a [Extension], customizable: b
             Shown::AddFrom(from[ADD_FROM.len()..].to_owned())
         }
         Some(MAP) => Shown::Map,
+        Some(gallery::KIT) => Shown::Kit,
         Some(pkg) => {
             let (part, pkg) = Part::split(pkg);
             match (extensions.iter().find(|each| each.pkg == pkg), part) {
@@ -699,6 +702,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         | Shown::Add
         | Shown::AddFrom(_)
         | Shown::Map
+        | Shown::Kit
         | Shown::Store
         | Shown::StoreEntry(_) => None,
     };
@@ -713,6 +717,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         "How they fit together ›".to_owned(),
         Some(MAP),
     )));
+    blocks.push(gallery::opening());
     blocks.push(Block::Split(Split {
         chosen: !matches!(shown, Shown::Overview),
     }));
@@ -735,6 +740,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
             blocks.push(Block::Back(showing("All extensions".to_owned(), None)));
             blocks.extend(fitting_together(&sorted));
         }
+        Shown::Kit => blocks.extend(gallery::page(chosen)),
         Shown::Overview => blocks.extend(fitting_together(&sorted)),
     }
     blocks
@@ -1035,6 +1041,7 @@ pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
         _ => {
             blocks.push(tabs(extension, OFFERS));
             blocks.extend(offers(extension));
+            blocks.push(gallery::opening());
         }
     }
     blocks
@@ -1518,6 +1525,7 @@ mod tests {
                 "[About: Package mozaic:git, Version 0.1.0, Folder /me/extensions/git]".to_owned(),
                 "To hear its facts, add them to your WIT:".to_owned(),
                 "```wit\ninterface reacts {\n  use mozaic:git/facts@0.1.0.{repo-seen};\n}".to_owned(),
+                r#"[Blocks and components ›] {"pkg":":kit"}"#.to_owned(),
             ]
         );
         assert_eq!(
@@ -1845,7 +1853,7 @@ mod tests {
         assert_eq!(listing.entries[0].glyph.as_deref(), Some("fc"));
         assert_eq!(listing.entries[1].glyph.as_deref(), Some("gi"));
         assert!(matches!(blocks[0], Block::Filter(_)));
-        assert!(matches!(blocks[3], Block::Split(Split { chosen: false })));
+        assert!(matches!(blocks[4], Block::Split(Split { chosen: false })));
         assert!(listing.entries.iter().all(|entry| !entry.current));
     }
 
@@ -2092,11 +2100,12 @@ mod tests {
         };
         let listed = labels(&section(&customizing, Shown::Overview, None));
         assert_eq!(
-            listed[2..6],
+            listed[2..7],
             [
                 r#"[New extension!] {"pkg":":new"}"#,
                 r#"[Add from a git URL…] {"pkg":":add"}"#,
                 r#"[How they fit together ›] {"pkg":":map"}"#,
+                r#"[Blocks and components ›] {"pkg":":kit"}"#,
                 "[split false]",
             ]
         );
@@ -2108,13 +2117,34 @@ mod tests {
     }
 
     #[test]
+    fn blocks_and_components_open_as_their_own_page_beside_the_list() {
+        let all = [git()];
+        assert!(matches!(shown(Some(gallery::KIT), &all, false), Shown::Kit));
+        let page = labels(&section(&known(&all), Shown::Kit, Some("card")));
+        let split = page.iter().position(|label| label == "[split true]");
+        let after = &page[split.expect("a chosen split") + 1..];
+        assert_eq!(
+            after[..2],
+            [
+                r#"[‹ All extensions] {"pkg":null}"#,
+                "Blocks and components"
+            ]
+        );
+        assert!(
+            after.iter().any(|label| label.ends_with("(card)")),
+            "{after:?}"
+        );
+    }
+
+    #[test]
     fn how_they_fit_together_opens_from_under_the_list_as_its_own_page() {
         let all = [git()];
         let listed = labels(&section(&known(&all), Shown::Overview, None));
         assert_eq!(
-            listed[2..4],
+            listed[2..5],
             [
                 r#"[How they fit together ›] {"pkg":":map"}"#,
+                r#"[Blocks and components ›] {"pkg":":kit"}"#,
                 "[split false]"
             ]
         );
