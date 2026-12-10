@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Cause, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import {
   ChoiceOption,
   Content,
@@ -412,29 +412,43 @@ function ListItems({ row, onSave }: { row: SettingRow; onSave: Save }) {
 
 function ListEditor({ row, onSave }: { row: SettingRow; onSave: Save }) {
   const items = listed(row)
-  const [adding, setAdding] = useState("")
+  const [adding, setAdding] = useState<string | null>(null)
+  const field = useRef<HTMLInputElement>(null)
 
-  const add = () => {
-    const item = adding.trim()
-    if (item === "" || items.includes(item)) return
-    onSave(row, [...items, item])
-    setAdding("")
+  useEffect(() => {
+    if (adding === "") field.current?.focus()
+  }, [adding])
+
+  const add = (text: string) => {
+    const item = text.trim()
+    if (item !== "" && !items.includes(item)) onSave(row, [...items, item])
   }
 
   return (
     <span className="setting-list">
       <ListItems row={row} onSave={onSave} />
-      <Input
-        size="short"
-        code
-        aria-label={`Add to ${row.label}`}
-        placeholder="Add…"
-        value={adding}
-        onChange={(event) => setAdding(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") add()
-        }}
-      />
+      {adding === null ? (
+        <Chip label="+ Add" className="setting-add" openLabel={`Add to ${row.label}`} onClick={() => setAdding("")} />
+      ) : (
+        <Input
+          ref={field}
+          size="short"
+          code
+          aria-label={`Add to ${row.label}`}
+          placeholder="Add…"
+          value={adding}
+          onChange={(event) => setAdding(event.currentTarget.value)}
+          onBlur={() => {
+            add(adding)
+            setAdding(null)
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return
+            add(adding)
+            setAdding("")
+          }}
+        />
+      )}
     </span>
   )
 }
@@ -448,9 +462,7 @@ function FolderList({ row, onSave }: { row: SettingRow; onSave: Save }) {
   return (
     <span className="setting-list">
       <ListItems row={row} onSave={onSave} />
-      <Button size="small" onClick={add}>
-        Add a folder…
-      </Button>
+      <Chip label="+ Add a folder…" className="setting-add" openLabel={`Add a folder to ${row.label}`} onClick={add} />
     </span>
   )
 }

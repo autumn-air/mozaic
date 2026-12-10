@@ -1,0 +1,9 @@
+.kit-chip.setting-add {
+  border: 1px dashed var(--line);
+  background: none;
+  color: var(--muted);
+}
+
+.kit-chip.setting-add:hover {
+  color: var(--fg);
+}
