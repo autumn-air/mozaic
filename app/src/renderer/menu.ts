@@ -4,6 +4,8 @@ import { closeTopOverlay } from "./overlays.ts"
 
 export const CLOSE = "close"
 
+export const OPEN_SETTINGS = "open-settings"
+
 type MaybeCloser = () => boolean
 
 const beneath = new Set<MaybeCloser>()

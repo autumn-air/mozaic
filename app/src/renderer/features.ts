@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "settings-in-menu",
+    id: "settings-in-menu",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Settings is in the Mozaic menu, ⌘,",
+    how: "Open the Mozaic menu at the top left of the screen and choose Settings…, or press ⌘, anywhere. Shortcuts in Settings lets you change the key.",
+  },
+  {
     key: "lint-panel-design",
     id: "lint-panel-design",
     date: "2026-12-11",

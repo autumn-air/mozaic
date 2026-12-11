@@ -41,6 +41,7 @@ import { relay } from "./relay.ts"
 import { type Fingerprint, nextStep, readFingerprint, watchBuilds } from "./reload.ts"
 import {
   AGENT,
+  APP,
   CLOSING,
   isShortcuts,
   keysFor,
@@ -222,7 +223,22 @@ const items = (commands: readonly MenuCommand[]) =>
 const buildMenu = () =>
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      { role: "appMenu" },
+      {
+        label: app.name,
+        submenu: [
+          { role: "about" },
+          { type: "separator" },
+          ...items(APP),
+          { type: "separator" },
+          { role: "services" },
+          { type: "separator" },
+          { role: "hide" },
+          { role: "hideOthers" },
+          { role: "unhide" },
+          { type: "separator" },
+          { role: "quit" },
+        ],
+      },
       {
         label: "File",
         submenu: [

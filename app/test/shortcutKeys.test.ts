@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { MENU_COMMANDS } from "../src/main/shortcuts.ts"
+import { APP, MENU_COMMANDS } from "../src/main/shortcuts.ts"
 import { clashes, recorded, sameKeys, shownKeys } from "../src/renderer/shortcutKeys.ts"
 
 const press = (code: string, held: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {}) => ({
@@ -72,5 +72,21 @@ describe("the Agent menu's shortcut", () => {
       "Snap Panel Down ⌃⌘↓",
     ])
     expect(snaps.flatMap((snap) => clashes(commands, {}, snap))).toEqual([])
+  })
+
+  it("list Settings… with ⌘, in the Mozaic menu, where it can be rebound", () => {
+    const settings = MENU_COMMANDS.find(({ menu }) => menu === "Mozaic")?.commands.find(
+      ({ command }) => command === "open-settings",
+    )
+    expect(settings).toEqual({ command: "open-settings", label: "Settings…", keys: "CmdOrCtrl+," })
+    expect(APP).toEqual([settings])
+    expect(shownKeys("CmdOrCtrl+,")).toBe("⌘,")
+    expect(
+      clashes(
+        MENU_COMMANDS.flatMap(({ commands }) => commands),
+        {},
+        settings!,
+      ),
+    ).toEqual([])
   })
 })

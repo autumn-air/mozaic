@@ -11,6 +11,8 @@ const ARROWS = [
 
 const RESIZES = { left: "Narrower", right: "Wider", up: "Shorter", down: "Taller" } as const
 
+export const APP: readonly MenuCommand[] = [{ command: "open-settings", label: "Settings…", keys: "CmdOrCtrl+," }]
+
 export const NEW: readonly MenuCommand[] = [
   { command: "new-workspace", label: "New Workspace…", keys: "CmdOrCtrl+N" },
   { command: "new-terminal", label: "New Terminal", keys: "CmdOrCtrl+T" },
@@ -73,6 +75,7 @@ export const AGENT: readonly MenuCommand[] = [
 ]
 
 export const MENU_COMMANDS: readonly { readonly menu: string; readonly commands: readonly MenuCommand[] }[] = [
+  { menu: "Mozaic", commands: APP },
   { menu: "File", commands: [...NEW, ...OPENING, ...CLOSING] },
   { menu: "View", commands: VIEW },
   { menu: "Go", commands: [...STEPS, ...WORKSPACES, ...SIDEBARS] },

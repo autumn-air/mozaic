@@ -665,6 +665,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-11, slice 8: **The gallery's shortcut is keys nothing uses** (D576). Blocks and components' Menu example shows ⌃⌥⌘E instead of ⌘C. Tests: the menu's shortcut (cargo).
 - ✅ 2026-12-11, slice 8: **A new field never breaks an extension** (D577). Generated Rust records get `Default` when every field can, so an extension writes `Row { label, ..Default::default() }` and a field Mozaic adds later doesn't stop it building. The templates and guides teach it. Tests: which records get `Default` and which don't, and a record built from it (cargo). This rebuilds every extension and restarts every Claude when it lands.
 - ✅ 2026-12-11, slice 8: **A flow takes a picture of each step of a change becoming a pull request** (D580). `app/e2e/changeShots.e2e.ts` runs the change flow with a stand-in agent and upstream and saves `01-extension-page.png` through `12-copy-gone.png` in the run's results, so the same flow after the Extensions rework gives matching pictures. Tests only; no daemon, host, or reactor.wit change.
+- ✅ 2026-12-11, slice 8: **Settings is in the Mozaic menu, ⌘,** (D581). The Mozaic menu is laid out as a Mac app's is, with Settings… ⌘, under About, a menu command listed in Shortcuts, and the window's own ⌘, handler removed so the key fires once. Window only.
 
 ## Done when
 
