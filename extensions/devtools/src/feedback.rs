@@ -2,43 +2,24 @@ use std::path::Path;
 
 use mozaic_catalog::{Extension, Installed};
 use mozaic_quote::fenced;
-use mozaic_reactor::Showing;
 use mozaic_terminal::{CommandOutput, CommandOutputReply};
 use mozaic_ui::{Here, Selection};
 use mozaic_wit_json::U64;
-use mozaic_workspace::{ListPanels, ListPanelsReply, PanelName, PanelNames, Workspace, Workspaces};
+use mozaic_workspace::{ListPanels, ListPanelsReply};
 
 use crate::checkout;
 use crate::customizing::{self, Making, Tools, Watching};
-use crate::mozaic_devtools::{
-    ChangeWithClaude, ClaudeTerminal, FeedbackAbout, FeedbackOpened, FeedbackSent, Settings,
-};
-use crate::names::{WINDOW, folder_name, in_workspace, subject};
+use crate::mozaic_devtools::{ChangeHere, ChangeWithClaude, FeedbackAbout, Settings};
+use crate::names::{WINDOW, folder_name, subject};
 
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const TERMINAL: &str = mozaic_terminal::PACKAGE;
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
-const PANEL: &str = "feedback";
 const FROM_A_COMMAND: &str = "From a command in the terminal:";
-const CHANGING: &str = "I'd like a change to Mozaic's {name} extension:\n\n{text}\n\nMake it in {copy}: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean.";
-const THIS_COPY: &str = "this copy of {name}";
-const COPY_AT: &str = "my copy of {name} at `{folder}`, working in that folder";
-const NOT_RUNNING: &str =
-    "Claude isn't running in that terminal anymore: pick another, or its workspace";
+const CHANGING: &str = "I'd like a change to Mozaic's {name} extension:\n\n{text}\n\nMake it in this copy of {name}: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean.";
 
 fn name_of(extension: &Extension) -> String {
     folder_name(&extension.folder)
-}
-
-pub fn names(installed: &[Extension]) -> Vec<String> {
-    let mut names: Vec<String> = installed.iter().map(name_of).collect();
-    names.sort();
-    names.dedup();
-    names
-}
-
-fn front(here: Option<&Here>) -> Option<&mozaic_ui::NearbyPanel> {
-    here?.panels.iter().find(|panel| panel.front)
 }
 
 pub fn about_kind(kind: Option<&str>, installed: &[Extension]) -> String {
@@ -48,123 +29,16 @@ pub fn about_kind(kind: Option<&str>, installed: &[Extension]) -> String {
 }
 
 pub fn about_here(here: Option<&Here>, installed: &[Extension]) -> String {
-    about_kind(front(here).map(|panel| panel.kind.as_str()), installed)
+    let front = here.and_then(|here| here.panels.iter().find(|panel| panel.front));
+    about_kind(front.map(|panel| panel.kind.as_str()), installed)
 }
 
 fn installed() -> Result<Vec<Extension>, String> {
     mozaic_reactor::query(CATALOG, &Installed {})
 }
 
-fn terminal_name(panel: &str, cwd: &str, home: &str, given: &[PanelName]) -> String {
-    if let Some(named) = given.iter().find(|named| named.panel == panel) {
-        return named.name.clone();
-    }
-    if !home.is_empty() && cwd == home {
-        return "~".to_owned();
-    }
-    folder_name(cwd)
-}
-
-pub struct Running {
-    pub terminal: ClaudeTerminal,
-    pub cwd: String,
-}
-
-pub fn running_claudes(
-    workspaces: &[Workspace],
-    claude_cwd: impl Fn(&str) -> Option<String>,
-    home: &str,
-    given: &[PanelName],
-) -> Vec<Running> {
-    let mut running: Vec<Running> = Vec::new();
-    for workspace in workspaces {
-        for panel in workspace
-            .panels
-            .iter()
-            .filter(|panel| panel.kind == TERMINAL)
-        {
-            if running
-                .iter()
-                .any(|each| each.terminal.terminal == panel.panel)
-            {
-                continue;
-            }
-            let Some(cwd) = claude_cwd(&panel.panel) else {
-                continue;
-            };
-            running.push(Running {
-                terminal: ClaudeTerminal {
-                    terminal: panel.panel.clone(),
-                    name: terminal_name(&panel.panel, &cwd, home, given),
-                    workspace: workspace.name.clone(),
-                },
-                cwd,
-            });
-        }
-    }
-    running
-}
-
-fn claude_cwd(terminal: &str) -> Option<String> {
-    mozaic_reactor::query(terminal, &mozaic_agent::CurrentSession {})
-        .ok()
-        .flatten()
-        .filter(|session| session.ended.is_none())?;
-    mozaic_reactor::query(terminal, &mozaic_terminal::CurrentSession {})
-        .ok()
-        .flatten()
-        .map(|session| session.cwd)
-}
-
 fn home() -> String {
     std::env::var("HOME").unwrap_or_default()
-}
-
-fn claudes() -> Vec<Running> {
-    let workspaces = mozaic_reactor::query(WORKSPACES, &Workspaces {}).unwrap_or_default();
-    let given = mozaic_reactor::query(WORKSPACES, &PanelNames {}).unwrap_or_default();
-    running_claudes(&workspaces, claude_cwd, &home(), &given)
-}
-
-fn running_in(terminal: &str) -> Result<Running, String> {
-    claudes()
-        .into_iter()
-        .find(|running| running.terminal.terminal == terminal)
-        .ok_or_else(|| NOT_RUNNING.to_owned())
-}
-
-fn show(about: &str, context: Option<&str>, beside: Option<String>) -> Result<(), String> {
-    let showing = Showing {
-        key: Some(PANEL.to_owned()),
-        beside,
-        line: None,
-    };
-    let args = serde_json::json!({ "about": about, "context": context });
-    mozaic_reactor::show_panel(Some(PANEL), &args, showing)
-}
-
-pub fn open(here: Option<&Here>) -> Result<(), String> {
-    show(&about_here(here, &installed()?), None, None)
-}
-
-pub fn start(
-    stream: &str,
-    id: &str,
-    about: Option<String>,
-    here: Option<&Here>,
-    context: Option<String>,
-) -> Result<(), String> {
-    let installed = installed()?;
-    let opened = FeedbackOpened {
-        about: about.unwrap_or_else(|| about_here(here, &installed)),
-        extensions: names(&installed),
-        context: context.filter(|context| !context.trim().is_empty()),
-        terminals: claudes()
-            .into_iter()
-            .map(|running| running.terminal)
-            .collect(),
-    };
-    mozaic_reactor::emit(stream, &opened, Some(id))
 }
 
 pub enum Context {
@@ -213,31 +87,46 @@ async fn kind_of(panel: &str) -> Option<String> {
         .map(|listed| listed.kind)
 }
 
-async fn shown_about(selection: Selection) -> Result<String, String> {
-    let context = match context_of(&selection) {
+async fn context_of_selection(selection: &Selection) -> Option<String> {
+    match context_of(selection) {
         Context::Quoted(quoted) => quoted,
         Context::Command(command) => match command_output(&selection.panel, command).await {
             Ok(output) => Some(from_command(&output)),
             Err(reason) => {
                 eprintln!("couldn't read the command's output: {reason}");
-                mozaic_quote::quoted(&selection)
+                mozaic_quote::quoted(selection)
             }
         },
-    };
-    let kind = match selection.about {
-        Some(about) => Some(about),
-        None => kind_of(&selection.panel).await,
-    };
-    show(
-        &about_kind(kind.as_deref(), &installed()?),
-        context.as_deref(),
-        Some(selection.panel),
-    )?;
-    Ok(String::new())
+    }
 }
 
-pub async fn about(id: String, payload: FeedbackAbout) {
-    customizing::answer::<FeedbackAbout>(&id, shown_about(payload.selection).await);
+async fn about_selection(selection: &Selection) -> Result<String, String> {
+    let kind = match &selection.about {
+        Some(about) => Some(about.clone()),
+        None => kind_of(&selection.panel).await,
+    };
+    Ok(about_kind(kind.as_deref(), &installed()?))
+}
+
+pub async fn about(tools: Tools, id: String, watching: Watching, payload: FeedbackAbout) {
+    let FeedbackAbout { selection, text } = payload;
+    let result = async {
+        let name = about_selection(&selection).await?;
+        let context = context_of_selection(&selection).await;
+        changed(&tools, &id, &watching, name, text, context).await
+    }
+    .await;
+    customizing::answer::<FeedbackAbout>(&id, result);
+}
+
+pub async fn here(tools: Tools, id: String, watching: Watching, payload: ChangeHere) {
+    let ChangeHere { here, text } = payload;
+    let result = async {
+        let name = about_here(here.as_ref(), &installed()?);
+        changed(&tools, &id, &watching, name, text, None).await
+    }
+    .await;
+    customizing::answer::<ChangeHere>(&id, result);
 }
 
 fn given(context: Option<&str>) -> Option<&str> {
@@ -259,28 +148,16 @@ pub fn title(text: &str) -> String {
         .to_owned()
 }
 
-pub fn changing(name: &str, asked: &str, folder: Option<&str>) -> String {
-    let copy = match folder {
-        Some(folder) => COPY_AT.replace("{folder}", folder),
-        None => THIS_COPY.to_owned(),
-    };
-    CHANGING
-        .replace("{copy}", &copy)
-        .replace("{name}", name)
-        .replace("{text}", asked)
+pub fn changing(name: &str, asked: &str) -> String {
+    CHANGING.replace("{name}", name).replace("{text}", asked)
 }
 
-pub fn answered(name: &str, picked: Option<&ClaudeTerminal>, in_checkout: Option<&str>) -> String {
-    let who = picked.map_or_else(
-        || "Claude".to_owned(),
-        |terminal| format!("Claude in {}", in_workspace(terminal)),
-    );
-    let place = match (in_checkout, picked) {
-        (Some(folder), _) => format!("in {folder}, on a branch of Mozaic's checkout"),
-        (None, Some(_)) => "in your copy".to_owned(),
-        (None, None) => format!("in the Extension: {name} workspace"),
+pub fn answered(name: &str, in_checkout: Option<&str>) -> String {
+    let place = match in_checkout {
+        Some(folder) => format!("in {folder}, on a branch of Mozaic's checkout"),
+        None => format!("in the Extension: {name} workspace"),
     };
-    format!("Asked {who} to change {} {place}", subject(name))
+    format!("Asked Claude to change {} {place}", subject(name))
 }
 
 pub fn quoted(text: &str) -> String {
@@ -292,37 +169,29 @@ pub fn quoted(text: &str) -> String {
     lines.join("\n")
 }
 
-pub async fn change(
-    tools: Tools,
-    stream: String,
-    id: String,
-    watching: Watching,
-    payload: ChangeWithClaude,
-) {
-    let result = changed(&tools, &stream, &id, &watching, payload).await;
+pub async fn change(tools: Tools, id: String, watching: Watching, payload: ChangeWithClaude) {
+    let ChangeWithClaude {
+        text,
+        about,
+        context,
+        ..
+    } = payload;
+    let result = changed(&tools, &id, &watching, about, text, context).await;
     customizing::answer::<ChangeWithClaude>(&id, result);
 }
 
 async fn changed(
     tools: &Tools,
-    stream: &str,
     id: &str,
     watching: &Watching,
-    payload: ChangeWithClaude,
+    name: String,
+    text: String,
+    context: Option<String>,
 ) -> Result<String, String> {
-    let ChangeWithClaude {
-        text,
-        about: name,
-        context,
-        terminal,
-    } = payload;
     if title(&text).is_empty() {
         return Err("Say what you'd like first".to_owned());
     }
-    let picked = match terminal.as_deref().filter(|terminal| !terminal.is_empty()) {
-        Some(terminal) => Some(running_in(terminal)?),
-        None => None,
-    };
+    customizing::checked(&name)?;
     let settings: Settings = mozaic_reactor::settings()?;
     let checkout = if name == WINDOW {
         Some(checkout::window_checkout(&settings, tools.sdk(), &home())?)
@@ -336,35 +205,20 @@ async fn changed(
     if making {
         customizing::made(tools, &name, id, watching, Making::Copy).await?;
     }
-    let (terminal, cwd) = match &picked {
-        Some(running) => (running.terminal.terminal.clone(), running.cwd.clone()),
-        None if making => (
-            customizing::waited_terminal(&name, &folder).await?,
-            folder.clone(),
-        ),
-        None => (
-            customizing::started_terminal(&name, &folder).await?,
-            folder.clone(),
-        ),
+    let terminal = if making {
+        customizing::waited_terminal(&name, &folder).await?
+    } else {
+        customizing::started_terminal(&name, &folder).await?
     };
-    let sent = FeedbackSent {
-        title: title(&text),
-        changing: Some(name.clone()),
-        terminal: Some(terminal.clone()),
-        picked: picked.as_ref().map(|running| running.terminal.clone()),
-        in_checkout: checkout.as_ref().map(|checkout| checkout.folder.clone()),
-    };
-    mozaic_reactor::emit(stream, &sent, Some(id))?;
     let asked = asked(&text, context.as_deref());
     let prompt = match &checkout {
         Some(checkout) => checkout::changing(&name, &asked, checkout, &settings.build),
-        None => changing(&name, &asked, picked.is_some().then_some(folder.as_str())),
+        None => changing(&name, &asked),
     };
-    customizing::prompted(&terminal, &cwd, prompt).await?;
+    customizing::prompted(&terminal, &folder, prompt).await?;
     Ok(answered(
         &name,
-        picked.as_ref().map(|running| &running.terminal),
-        sent.in_checkout.as_deref(),
+        checkout.as_ref().map(|checkout| checkout.folder.as_str()),
     ))
 }
 
@@ -409,7 +263,7 @@ mod tests {
     }
 
     #[test]
-    fn feedback_is_about_the_extension_of_the_panel_in_front_or_else_the_window() {
+    fn changing_it_is_about_the_extension_of_the_panel_in_front_or_else_the_window() {
         let installed = [
             extension("mozaic:terminal", "/sdk/target/extensions/terminal"),
             extension("mozaic:git", "/Users/me/.config/mozaic/extensions/git"),
@@ -420,12 +274,11 @@ mod tests {
             "terminal"
         );
         assert_eq!(
-            about_here(Some(&here("mozaic:devtools/feedback")), &installed),
+            about_here(Some(&here("mozaic:devtools/sheet")), &installed),
             "devtools"
         );
         assert_eq!(about_here(Some(&here("me:gone")), &installed), "window");
         assert_eq!(about_here(None, &installed), "window");
-        assert_eq!(names(&installed), ["devtools", "git", "terminal"]);
     }
 
     fn selection(text: &str) -> Selection {
@@ -517,122 +370,23 @@ mod tests {
         assert_eq!(asked("It crashes", Some("")), "> It crashes");
     }
 
-    fn workspace(name: &str, panels: &[(&str, &str)]) -> Workspace {
-        Workspace {
-            workspace: format!("workspace:{name}"),
-            name: name.to_owned(),
-            glyph: String::new(),
-            color: String::new(),
-            panels: panels
-                .iter()
-                .map(|(panel, kind)| mozaic_workspace::Panel {
-                    panel: (*panel).to_owned(),
-                    kind: (*kind).to_owned(),
-                })
-                .collect(),
-            groups: Vec::new(),
-            folders: Vec::new(),
-        }
-    }
-
     #[test]
-    fn change_it_with_claude_offers_each_terminal_claude_is_running_in_once() {
-        let workspaces = [
-            workspace(
-                "Main",
-                &[
-                    ("terminal:1", TERMINAL),
-                    ("file:1", "mozaic:file"),
-                    ("terminal:2", TERMINAL),
-                ],
-            ),
-            workspace(
-                "Notes",
-                &[("terminal:3", TERMINAL), ("terminal:1", TERMINAL)],
-            ),
-        ];
-        let claude_cwd = |terminal: &str| match terminal {
-            "terminal:2" => None,
-            "terminal:3" => Some("/Users/me".to_owned()),
-            _ => Some("/Users/me/source/mozaic".to_owned()),
-        };
-        let running = running_claudes(&workspaces, claude_cwd, "/Users/me", &[]);
-        let listed: Vec<(&str, &str, &str, &str)> = running
-            .iter()
-            .map(|each| {
-                (
-                    each.terminal.terminal.as_str(),
-                    each.terminal.name.as_str(),
-                    each.terminal.workspace.as_str(),
-                    each.cwd.as_str(),
-                )
-            })
-            .collect();
+    fn claude_is_told_what_you_wrote_and_to_change_this_copy() {
         assert_eq!(
-            listed,
-            [
-                ("terminal:1", "mozaic", "Main", "/Users/me/source/mozaic"),
-                ("terminal:3", "~", "Notes", "/Users/me"),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_terminal_you_renamed_is_offered_by_its_panels_name() {
-        let workspaces = [workspace("Main", &[("terminal:1", TERMINAL)])];
-        let given = [PanelName {
-            panel: "terminal:1".to_owned(),
-            name: "Lakes board".to_owned(),
-        }];
-        let running = running_claudes(
-            &workspaces,
-            |_| Some("/Users/me/source/mozaic".to_owned()),
-            "/Users/me",
-            &given,
-        );
-        assert_eq!(running[0].terminal.name, "Lakes board");
-    }
-
-    #[test]
-    fn claude_changes_this_copy_or_the_one_at_its_folder_when_you_picked_another_terminal() {
-        assert_eq!(
-            changing("git", "> Show ahead counts", None),
+            changing("git", "> Show ahead counts"),
             "I'd like a change to Mozaic's git extension:\n\n> Show ahead counts\n\nMake it in this copy of git: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean."
         );
-        let elsewhere = changing(
-            "git",
-            "> Show ahead counts",
-            Some("/Users/me/.config/mozaic/extensions/git"),
-        );
-        assert!(elsewhere.contains(
-            "Make it in my copy of git at `/Users/me/.config/mozaic/extensions/git`, working in that folder: change what's needed, run `mozaic test`"
-        ));
-        assert!(!elsewhere.contains("this copy"));
     }
 
     #[test]
     fn change_it_with_claude_says_where_claude_is_working() {
         assert_eq!(
-            answered("git", None, None),
+            answered("git", None),
             "Asked Claude to change git in the Extension: git workspace"
         );
-        let picked = ClaudeTerminal {
-            terminal: "terminal:3".to_owned(),
-            name: "mozaic".to_owned(),
-            workspace: "Worktree".to_owned(),
-        };
         assert_eq!(
-            answered("git", Some(&picked), None),
-            "Asked Claude in mozaic in the Worktree workspace to change git in your copy"
-        );
-        let folder = "/Users/me/source/mozaic/extensions/git";
-        assert_eq!(
-            answered("git", None, Some(folder)),
-            "Asked Claude to change git in /Users/me/source/mozaic/extensions/git, on a branch of Mozaic's checkout"
-        );
-        assert_eq!(
-            answered("git", Some(&picked), Some(folder)),
-            "Asked Claude in mozaic in the Worktree workspace to change git in /Users/me/source/mozaic/extensions/git, on a branch of Mozaic's checkout"
+            answered("window", Some("/Users/me/source/mozaic")),
+            "Asked Claude to change Mozaic's window in /Users/me/source/mozaic, on a branch of Mozaic's checkout"
         );
     }
 

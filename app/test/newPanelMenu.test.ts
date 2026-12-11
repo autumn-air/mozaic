@@ -24,7 +24,7 @@ const kinds = new Map(
     offered("file", "File", { label: "Open a file…", icon: "file" }),
     offered("web", "Web page", { label: "Open a web page…", icon: "globe" }),
     offered("status", "Status board"),
-    offered("feedback", "Send feedback", { label: "Send feedback…" }),
+    offered("notes", "Notes", { label: "Sketch notes…" }),
   ].map((each) => [each.kind, each]),
 )
 
@@ -44,7 +44,7 @@ describe("the New panel menu", () => {
       "New terminal",
       "Open a file…",
       "Open a web page…",
-      "Send feedback…",
+      "Sketch notes…",
       "---",
       "Panel types…",
     ])

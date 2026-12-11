@@ -586,7 +586,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-05",
     area: MOZAIC,
     title: "Your agent, named where it works",
-    how: "Where an agent is running, Mozaic names it, and where it explains or starts one it says your agent: Send feedback's second button is Change it with your agent, and a command's menu says Ask your agent: when no agent has said its name.",
+    how: "Where an agent is running, Mozaic names it, and where it explains or starts one it says your agent: Change it with your agent… starts one in the extension's own workspace, and a command's menu says Ask your agent: when no agent has said its name.",
   },
   {
     key: "agent-does-what-you-do",

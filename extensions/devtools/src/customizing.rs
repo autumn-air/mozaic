@@ -90,6 +90,16 @@ impl Tools {
     }
 }
 
+pub fn checked(name: &str) -> Result<(), String> {
+    if named(name) {
+        Ok(())
+    } else {
+        Err(format!(
+            "“{name}” can't name an extension: use lowercase letters, digits, and dashes, starting with a letter, like pr-watch"
+        ))
+    }
+}
+
 pub fn named(name: &str) -> bool {
     !name.is_empty()
         && name

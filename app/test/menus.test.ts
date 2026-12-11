@@ -105,14 +105,19 @@ describe("what extensions offer", () => {
       action("Copy as context", "Agent"),
       action("Look it up", null),
       action("Share…", "Share"),
-      action("Send feedback…", "Agent"),
+      action("Change it with your agent…", "Agent"),
       action("Translate", null),
     ])
     expect(
       offered.map((choice) =>
         "choices" in choice ? [choice.label, choice.choices.map(({ label }) => label)] : choice.label,
       ),
-    ).toEqual(["Look it up", "Translate", ["Agent", ["Copy as context", "Send feedback…"]], ["Share", ["Share…"]]])
+    ).toEqual([
+      "Look it up",
+      "Translate",
+      ["Agent", ["Copy as context", "Change it with your agent…"]],
+      ["Share", ["Share…"]],
+    ])
   })
 
   it("keeps each action's icon and description, and heads every group with what you right-clicked", () => {

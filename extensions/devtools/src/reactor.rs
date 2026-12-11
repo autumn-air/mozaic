@@ -13,18 +13,19 @@ use mozaic_ui::Printed;
 
 use crate::mozaic_devtools::{
     AddExtension, AddExtensionReply, Build, BuildFinished, BuildReply, BuildStarted, Building,
-    ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply, ChangeWithClaude,
-    ChangeWithClaudeReply, Customize, CustomizeReply, Deploy, DeployAsked, DeployForcing,
-    DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, FeedbackAbout, FeedbackAboutReply,
-    Fix, FixReply, MakeExtension, MakeExtensionReply, Merge, MergeReply, NewExtension,
-    NewExtensionReply, OfferUpstream, OfferUpstreamReply, OpenFeedback, OpenFeedbackReply,
-    PreviewExtension, PreviewExtensionReply, PreviewFeedback, PreviewFeedbackReply, Reactor, Reset,
-    ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings, StartFeedback,
-    StartFeedbackReply, Yours,
+    ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply, ChangeHere, ChangeHereReply,
+    ChangeWithClaude, ChangeWithClaudeReply, Customize, CustomizeReply, Deploy, DeployAsked,
+    DeployForcing, DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, FeedbackAbout,
+    FeedbackAboutReply, Fix, FixReply, MakeExtension, MakeExtensionReply, Merge, MergeReply,
+    NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply, OpenFeedback,
+    OpenFeedbackReply, PreviewExtension, PreviewExtensionReply, PreviewFeedback,
+    PreviewFeedbackReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback,
+    SendFeedbackReply, Settings, StartFeedback, StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const UNSET: &str = "Set `checkout` under [extensions.\"mozaic:devtools\"] in settings.toml to your Mozaic checkout";
+const NO_CARD: &str = "The Send feedback card is gone: use Change it with your agent… from a right-click, ⌘P, or Help";
 const NO_ISSUES: &str = "Mozaic no longer files feedback as an issue: use Change it with your agent… to have your agent make the change, and offer it back as a pull request";
 const NO_TOOLS: &str =
     "The extension builder can't find the mozaic command or your settings folder";
@@ -324,31 +325,18 @@ impl Reactor for Builder {
 
     fn open_feedback(
         &mut self,
-        event: Event<OpenFeedback>,
+        _event: Event<OpenFeedback>,
     ) -> Result<Answer<OpenFeedbackReply>, String> {
-        Ok(Answer::Now(
-            feedback::open(event.payload.here.as_ref()).into(),
-        ))
+        let value = NO_CARD.to_owned();
+        Ok(Answer::Now(OpenFeedbackReply::Err { value }))
     }
 
     fn start_feedback(
         &mut self,
-        event: Event<StartFeedback>,
+        _event: Event<StartFeedback>,
     ) -> Result<Answer<StartFeedbackReply>, String> {
-        let Event {
-            id,
-            stream,
-            payload,
-            ..
-        } = event;
-        let started = feedback::start(
-            &stream,
-            &id,
-            payload.about,
-            payload.here.as_ref(),
-            payload.context,
-        );
-        Ok(Answer::Now(started.into()))
+        let value = NO_CARD.to_owned();
+        Ok(Answer::Now(StartFeedbackReply::Err { value }))
     }
 
     fn feedback_about(
@@ -356,7 +344,21 @@ impl Reactor for Builder {
         event: Event<FeedbackAbout>,
     ) -> Result<Answer<FeedbackAboutReply>, String> {
         let Event { id, payload, .. } = event;
-        mozaic_reactor::spawn(feedback::about(id, payload));
+        let Some(tools) = Tools::from_env() else {
+            let value = NO_TOOLS.to_owned();
+            return Ok(Answer::Now(FeedbackAboutReply::Err { value }));
+        };
+        mozaic_reactor::spawn(feedback::about(tools, id, self.watching.clone(), payload));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn change_here(&mut self, event: Event<ChangeHere>) -> Result<Answer<ChangeHereReply>, String> {
+        let Event { id, payload, .. } = event;
+        let Some(tools) = Tools::from_env() else {
+            let value = NO_TOOLS.to_owned();
+            return Ok(Answer::Now(ChangeHereReply::Err { value }));
+        };
+        mozaic_reactor::spawn(feedback::here(tools, id, self.watching.clone(), payload));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 
@@ -380,31 +382,21 @@ impl Reactor for Builder {
         &mut self,
         event: Event<ChangeWithClaude>,
     ) -> Result<Answer<ChangeWithClaudeReply>, String> {
-        let Event {
-            id,
-            stream,
-            payload,
-            ..
-        } = event;
+        let Event { id, payload, .. } = event;
         let tools = match tools_for(&payload.about) {
             Ok(tools) => tools,
             Err(value) => return Ok(Answer::Now(ChangeWithClaudeReply::Err { value })),
         };
         let watching = self.watching.clone();
-        mozaic_reactor::spawn(feedback::change(tools, stream, id, watching, payload));
+        mozaic_reactor::spawn(feedback::change(tools, id, watching, payload));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 }
 
 fn tools_for(name: &str) -> Result<Tools, String> {
     let tools = Tools::from_env().ok_or_else(|| NO_TOOLS.to_owned())?;
-    if customizing::named(name) {
-        Ok(tools)
-    } else {
-        Err(format!(
-            "“{name}” can't name an extension: use lowercase letters, digits, and dashes, starting with a letter, like pr-watch"
-        ))
-    }
+    customizing::checked(name)?;
+    Ok(tools)
 }
 
 impl Restarted for Builder {

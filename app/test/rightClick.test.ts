@@ -21,7 +21,7 @@ const rightClicked = (html: string, offered: readonly MenuChoice[], workspace: s
   return { menu, asked }
 }
 
-const agent = [{ label: "Agent", choices: [{ label: "Send feedback…", run }] }]
+const agent = [{ label: "Agent", choices: [{ label: "Change it with your agent…", run }] }]
 
 describe("right-clicking with nothing selected", () => {
   it("offers what the panel's title bar would, about the extension that drew what you clicked and named by it", () => {

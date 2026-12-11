@@ -184,7 +184,7 @@ interface facts {
     folder: string,
   }
 
-  /// A Send feedback panel opened, about the extension in front of you or Mozaic's window, offering every installed extension to pick from and every terminal Claude is running in to make the change.
+  /// A Send feedback panel opened, about the extension in front of you or Mozaic's window, offering every installed extension to pick from and every terminal Claude is running in to make the change. Nothing records it now.
   record feedback-opened {
     /// An installed extension's name, or `window` for Mozaic's window.
     about: string,
@@ -200,7 +200,7 @@ interface facts {
     text: string,
   }
 
-  /// What you wrote in a Send feedback panel went to your agent as a change to make.
+  /// What you wrote in a Send feedback panel went to your agent as a change to make. Nothing records it now.
   record feedback-sent {
     /// Its first line.
     title: string,
@@ -278,18 +278,20 @@ interface requests {
   change-core: func(name: string) -> result<string, string>;
   /// Asks your agent to fix what your extension `name`'s last build or test run found, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
   fix: func(name: string) -> result<string, string>;
-  /// Opens the Send feedback panel, about the extension of the panel in front of you in `here`.
+  /// Gone with the Send feedback panel: answers that Change it with your agent… is how a change is made.
   open-feedback: func(here: option<here>) -> result<_, string>;
-  /// Opens the Send feedback panel about what you right-clicked or selected, `selection`, quoted as its context, and about the extension that drew it.
+  /// Asks your agent to make the change `text` says in your copy of the extension that drew what you right-clicked or selected, `selection`, quoting it as context, as `change-with-claude` does. Answers with where your agent is working.
   feedback-about: func(selection: selection, text: string) -> result<string, string>;
-  /// Starts a Send feedback panel about `about`, an installed extension's name or `window`, or else the panel in front of you in `here`, with `context` quoted under your note.
+  /// Gone with the Send feedback panel: answers as `open-feedback` does.
   start-feedback: func(about: option<string>, here: option<here>, context: option<string>) -> result<_, string>;
   /// Gone: Mozaic no longer files feedback as an issue, so this only answers that Change it with your agent… is how a change is made. It stays so an extension that asks it gets an answer.
   send-feedback: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
   /// Gone with `send-feedback`: answers the same way, since there is no issue to preview.
   preview-feedback: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
-  /// Asks Claude to make the change `text` says in your copy of the extension `about`, with `context`, customizing it first when you have none. Claude works in a terminal in the copy's folder, opening the copy's workspace when none has one, or, when `terminal` names a terminal Claude is running in, there, told the copy's folder. Answers with where Claude is working.
+  /// Asks Claude to make the change `text` says in your copy of the extension `about`, with `context`, customizing it first when you have none. Claude works in a new terminal in the copy's folder, opening the copy's workspace when none has one; `terminal` is no longer used. Answers with where Claude is working.
   change-with-claude: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
+  /// Asks your agent to make the change `text` says in your copy of the extension of the panel in front of you in `here`, or in Mozaic's window when it is none, as `change-with-claude` does. Answers with where your agent is working.
+  change-here: func(here: option<here>, text: string) -> result<string, string>;
   /// Asks a deploy that is holding something back to install it now, without waiting for Claude to be quiet. Restarts every Claude when it holds agent.
   deploy-now: func() -> result<_, string>;
   /// `mozaic deploy`, which `scripts/deploy` reports through: `held`, `landed`, `failed`, and `dropped` say how a deploy stands, and `asked` exits with 0 once, after you clicked Deploy now, and with 1 otherwise.
@@ -318,9 +320,9 @@ interface queries {
   yours: func() -> list<your-extension>;
   /// Where the last build of each of your extensions found a problem in the file at `path`, for its editor to mark.
   marks: func(path: string) -> list<mark>;
-  /// The Send feedback panel: what you'd like and what it's about, for Claude to change, and what you've sent from it.
+  /// Gone with the Send feedback panel: answers no blocks.
   feedback: func() -> list<block>;
-  /// What a Send feedback panel shows, so ⌘P brings the open one in front.
+  /// Gone with the Send feedback panel: answers nothing.
   feedback-key: func() -> option<string>;
   /// The update chip on the top rail: Update waiting while a deploy holds something back, Updated for a minute after one lands, or what stopped one.
   update-status: func() -> option<item>;

@@ -1,7 +1,5 @@
 use std::path::Path;
 
-use crate::mozaic_devtools::ClaudeTerminal;
-
 pub const WINDOW: &str = "window";
 pub const NOT_THE_WINDOW: &str = "Claude changes the window in Mozaic's checkout: set Core changes to checkout and Checkout to your Mozaic checkout in devtools' Settings";
 
@@ -10,10 +8,6 @@ pub fn folder_name(folder: &str) -> String {
         || folder.to_owned(),
         |name| name.to_string_lossy().into_owned(),
     )
-}
-
-pub fn in_workspace(terminal: &ClaudeTerminal) -> String {
-    format!("{} in the {} workspace", terminal.name, terminal.workspace)
 }
 
 pub fn subject(name: &str) -> String {

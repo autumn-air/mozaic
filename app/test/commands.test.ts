@@ -140,10 +140,12 @@ describe("extension commands", () => {
   it("that say help go in the Help menu, which runs them as the palette does", () => {
     const offered = offeredCommands([
       table({}),
-      { ...table({ id: "send-feedback", label: "Send feedback…", help: true }), pkg: "mozaic:devtools" },
+      { ...table({ id: "change-it", label: "Change it with your agent…", help: true }), pkg: "mozaic:devtools" },
     ])
-    expect(helpItems(offered)).toEqual([{ command: "command/mozaic:devtools/send-feedback", label: "Send feedback…" }])
-    expect(isCommandKey(commandKey("mozaic:devtools", "send-feedback"))).toBe(true)
+    expect(helpItems(offered)).toEqual([
+      { command: "command/mozaic:devtools/change-it", label: "Change it with your agent…" },
+    ])
+    expect(isCommandKey(commandKey("mozaic:devtools", "change-it"))).toBe(true)
     expect(isCommandKey("new-workspace")).toBe(false)
   })
 })

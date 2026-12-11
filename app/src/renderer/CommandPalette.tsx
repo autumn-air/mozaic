@@ -4,6 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { type KeyboardEvent, useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react"
 import type { Command, Entry as MenuEntry } from "../generated/mozaic_ui.ts"
 import { PALETTE } from "./apps.ts"
+import { askedAbout, extensionOfFront } from "./askedAbout.ts"
 import {
   aboutAtom,
   choicesAtom,
@@ -183,7 +184,7 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
           run: () => undefined,
           next: async () => ({
             kind: "ask",
-            placeholder: ask.placeholder,
+            placeholder: askedAbout(ask.placeholder, extensionOfFront(workspace?.panels ?? [], front)),
             finish: (text) => send({ [ask.field]: text }),
           }),
         },

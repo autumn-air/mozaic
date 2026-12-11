@@ -5,20 +5,25 @@ not-tools = [
   "add-extension",
   "change-copy",
   "change-core",
+  "change-here",
   "change-with-claude",
   "customize",
   "deploy",
   "deploy-asked",
   "deploy-now",
+  "feedback",
+  "feedback-key",
   "fix",
   "make-extension",
   "merge",
   "new-extension",
   "offer-upstream",
+  "open-feedback",
   "preview-extension",
   "preview-feedback",
   "reset",
   "send-feedback",
+  "start-feedback",
   "update",
   "update-status",
 ]
@@ -68,31 +73,23 @@ query = "marks"
 [[swept-content]]
 kind = "patch"
 
-[[panel]]
-id = "feedback"
-title = "Send feedback"
-label = "Send feedback…"
-icon = "explain"
-query = "feedback"
-key = "feedback-key"
-open = "start-feedback"
-here = true
-sheet = true
-
 [[selection-action]]
-label = "Send feedback…"
+label = "Change it with your agent…"
 icon = "flag"
-description = "Have your agent change it"
+description = "Your agent changes the extension that drew it"
 request = "feedback-about"
+asks = "What should change{ in extension}?"
+button = "Change it"
 group = "Agent"
 bare = true
 
 [[command]]
-id = "send-feedback"
-label = "Send feedback…"
+id = "change-it"
+label = "Change it with your agent…"
 group = "Actions"
-detail = "A change your agent makes"
-request = "open-feedback"
+detail = "Your agent changes the extension of the panel you're in"
+request = "change-here"
+ask = { field = "text", placeholder = "What should change{ in extension}?" }
 here = true
 help = true
 
@@ -114,14 +111,14 @@ app = "update"
 [[feature]]
 id = "feedback-about"
 date = "2026-11-30"
-title = "Send feedback about what you right-click"
-how = "Right-click anything and choose Agent ▸ Send feedback…: a card opens about the extension that drew it, quoting what you clicked, for your agent to change."
+title = "Change what you right-click with your agent"
+how = "Right-click anything and choose Agent ▸ Change it with your agent…, say what should change, and your agent starts on the extension that drew it, told what you clicked."
 
 [[feature]]
 id = "change-with-claude"
 date = "2026-11-23"
 title = "Have your agent change it"
-how = "In Send feedback, click Change it with your agent: Mozaic makes your copy of the extension, and your agent starts on it there."
+how = "Choose Change it with your agent… from ⌘P, the Help menu, or a right-click: Mozaic makes your copy of the extension, and a new agent starts on your change there."
 
 [[feature]]
 id = "problems-in-files"

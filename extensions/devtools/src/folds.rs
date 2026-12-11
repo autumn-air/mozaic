@@ -13,9 +13,6 @@ use crate::mozaic_devtools::{
     SendFeedback, ShippedSeen, StartFeedback, Upcasters, UpdateReply, UpdateStatusReply,
     YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
-use crate::page;
-
-const FEEDBACK: &str = "feedback";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Builds {
@@ -23,10 +20,6 @@ pub struct Builds {
     last: Option<BuildFinished>,
     #[serde(default)]
     yours: Vec<YourExtension>,
-    #[serde(default)]
-    feedback: Option<FeedbackOpened>,
-    #[serde(default)]
-    sent: Vec<FeedbackSent>,
     #[serde(default)]
     deploys: Deploys,
 }
@@ -150,8 +143,7 @@ impl Fold for Builds {
         Ok(())
     }
 
-    fn feedback_opened(&mut self, event: Event<FeedbackOpened>) -> Result<(), String> {
-        self.feedback = Some(event.payload);
+    fn feedback_opened(&mut self, _event: Event<FeedbackOpened>) -> Result<(), String> {
         Ok(())
     }
 
@@ -159,8 +151,7 @@ impl Fold for Builds {
         Ok(())
     }
 
-    fn feedback_sent(&mut self, event: Event<FeedbackSent>) -> Result<(), String> {
-        self.sent.push(event.payload);
+    fn feedback_sent(&mut self, _event: Event<FeedbackSent>) -> Result<(), String> {
         Ok(())
     }
 
@@ -207,11 +198,11 @@ impl Fold for Builds {
     }
 
     fn feedback(&self) -> FeedbackReply {
-        page::feedback(self.feedback.as_ref(), &self.sent)
+        Vec::new()
     }
 
     fn feedback_key(&self) -> FeedbackKeyReply {
-        self.feedback.as_ref().map(|_| FEEDBACK.to_owned())
+        None
     }
 
     fn building(&self) -> BuildingReply {
@@ -364,248 +355,35 @@ mod tests {
     }
 
     #[test]
-    fn the_feedback_card_asks_what_and_about_what_then_shows_what_it_sent() {
-        let mut folded = folded();
-        assert_eq!(folded.ask("feedback-key", json!({})), Value::Null);
-        folded.fold(
-            "feedback-opened",
-            json!({"about": "git", "extensions": ["git", "terminal"], "terminals": []}),
-        );
-        assert_eq!(folded.ask("feedback-key", json!({})), json!("feedback"));
-        let blocks = folded.ask("feedback", json!({}));
-        assert_eq!(blocks.as_array().map(Vec::len), Some(1));
-        let form = &blocks[0];
-        assert_eq!(form["fields"][0]["name"], "text");
-        assert_eq!(form["fields"][0]["input"]["_tag"], "lines");
-        assert_eq!(form["fields"][1]["value"], "git");
-        let options: Vec<&Value> = form["fields"][1]["input"]["value"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|option| &option["label"])
-            .collect();
-        assert_eq!(options, ["Mozaic's window", "git", "terminal"]);
-        let buttons: Vec<(&Value, &Value)> = form["buttons"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|button| (&button["label"], &button["request"]))
-            .collect();
-        assert_eq!(
-            buttons,
-            [(
-                &json!("Change it with your agent"),
-                &json!("mozaic:devtools/change-with-claude")
-            )]
-        );
-        folded.fold(
-            "feedback-sent",
-            json!({"title": "Show ahead counts", "changing": "git", "terminal": "terminal:1"}),
-        );
-        let blocks = folded.ask("feedback", json!({}));
-        assert_eq!(blocks.as_array().map(Vec::len), Some(2));
-        assert_eq!(blocks[0]["value"], "Asked your agent: Show ahead counts");
-        assert_eq!(blocks[1]["label"], "Claude is changing git");
-        assert_eq!(
-            blocks[1]["detail"],
-            "In the Extension: git workspace. Try it as it rebuilds, then click Offer it back… on its page in Extensions."
-        );
-        assert_eq!(blocks[1]["panel"], "terminal:1");
-    }
-
-    #[test]
-    fn the_feedback_card_has_nothing_to_preview_since_nothing_is_posted() {
+    fn the_send_feedback_card_is_gone_even_for_facts_that_opened_one() {
         let mut folded = folded();
         folded.fold(
             "feedback-opened",
             json!({"about": "git", "extensions": ["git"], "terminals": []}),
         );
-        let blocks = folded.ask("feedback", json!({}));
-        assert_eq!(blocks.as_array().unwrap().len(), 1);
-        assert_eq!(blocks[0]["preview"], Value::Null);
-    }
-
-    fn claude(terminal: &str, name: &str, workspace: &str) -> Value {
-        json!({"terminal": terminal, "name": name, "workspace": workspace})
+        assert_eq!(folded.ask("feedback-key", json!({})), Value::Null);
+        assert_eq!(folded.ask("feedback", json!({})), json!([]));
     }
 
     #[test]
-    fn the_feedback_card_asks_which_claude_changes_it_only_when_claude_is_running() {
-        let mut folded = folded();
-        folded.fold(
-            "feedback-opened",
-            json!({"about": "git", "extensions": ["git"], "terminals": [
-                claude("terminal:1", "mozaic", "Main"),
-                claude("terminal:2", "~", "Main"),
-                claude("terminal:3", "mozaic", "Worktree"),
-            ]}),
-        );
-        let form = &folded.ask("feedback", json!({}))[0];
-        let claude_in = &form["fields"][2];
-        assert_eq!(
-            (&claude_in["name"], &claude_in["label"], &claude_in["value"]),
-            (&json!("terminal"), &json!("Claude in"), &json!(""))
-        );
-        let options: Vec<(&Value, &Value)> = claude_in["input"]["value"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|option| (&option["value"], &option["label"]))
-            .collect();
-        assert_eq!(
-            options,
-            [
-                (&json!(""), &json!("its workspace")),
-                (&json!("terminal:1"), &json!("mozaic · Main")),
-                (&json!("terminal:2"), &json!("~")),
-                (&json!("terminal:3"), &json!("mozaic · Worktree")),
-            ]
-        );
-        folded.fold(
-            "feedback-sent",
-            json!({"title": "Show ahead counts", "changing": "git", "terminal": "terminal:3",
-                "picked": claude("terminal:3", "mozaic", "Worktree")}),
-        );
-        let row = &folded.ask("feedback", json!({}))[1];
-        assert_eq!(row["label"], "Claude is changing git");
-        assert_eq!(
-            row["detail"],
-            "In mozaic in the Worktree workspace, working in your copy's folder. Try it as it rebuilds, then click Offer it back… on its page in Extensions."
-        );
-        assert_eq!(row["panel"], "terminal:3");
-    }
-
-    #[test]
-    fn a_feedback_card_from_before_claude_could_be_picked_lists_no_terminals() {
-        let mut folded = folded();
-        folded.fold_at(
-            "feedback-opened",
-            "0.2.0",
-            json!({"about": "git", "extensions": ["git"], "context": null}),
-        );
-        let opened = folded.state.feedback.as_ref().unwrap();
-        assert!(opened.terminals.is_empty());
-        let names: Vec<Value> = folded.ask("feedback", json!({}))[0]["fields"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|field| field["name"].clone())
-            .collect();
-        assert_eq!(names, [json!("text"), json!("about")]);
-        folded.fold_at(
-            "feedback-sent",
-            "0.2.0",
-            json!({"url": "https://github.com/autumn-air/mozaic/issues/42", "title": "Show ahead counts",
-                "changing": "git", "terminal": "terminal:1"}),
-        );
-        assert_eq!(folded.state.sent[0].picked, None);
-    }
-
-    #[test]
-    fn the_feedback_card_says_claude_is_changing_mozaics_checkout_when_it_is() {
-        let folder = "/Users/me/source/mozaic/extensions/git";
-        let detail = |picked: Value| {
-            let mut folded = folded();
-            folded.fold(
-                "feedback-sent",
-                json!({"title": "Show ahead counts",
-                    "changing": "git", "terminal": "terminal:3", "picked": picked, "inCheckout": folder}),
-            );
-            folded.ask("feedback", json!({}))[1]["detail"].clone()
-        };
-        assert_eq!(
-            detail(Value::Null),
-            "Working in /Users/me/source/mozaic/extensions/git on a branch of Mozaic's checkout. Claude will say how to try it."
-        );
-        assert_eq!(
-            detail(claude("terminal:3", "mozaic", "Main")),
-            "In mozaic in the Main workspace, working in /Users/me/source/mozaic/extensions/git on a branch of Mozaic's checkout. Claude will say how to try it."
-        );
-    }
-
-    #[test]
-    fn feedback_sent_before_the_issue_went_still_reads() {
+    fn an_answer_sent_before_the_card_went_still_reads() {
         let mut folded = folded();
         folded.fold_at(
             "feedback-sent",
             "0.3.0",
             json!({"url": "https://github.com/autumn-air/mozaic/issues/42", "title": "Show ahead counts",
-                "changing": "git", "terminal": "terminal:3", "picked": claude("terminal:3", "mozaic", "Main")}),
+                "changing": "git", "terminal": "terminal:3", "picked": {"terminal": "terminal:3", "name": "mozaic", "workspace": "Main"}}),
         );
-        let sent = &folded.state.sent[0];
-        assert_eq!(sent.in_checkout, None);
-        assert_eq!(
-            sent.picked.as_ref().map(|picked| picked.terminal.as_str()),
-            Some("terminal:3")
-        );
-    }
-
-    #[test]
-    fn an_issue_sent_from_the_card_before_the_issue_went_loses_its_address() {
-        let mut folded = folded();
         folded.fold_at(
             "feedback-sent",
             "0.5.0",
             json!({"url": "https://github.com/autumn-air/mozaic/issues/42", "title": "Show ahead counts",
                 "changing": "git", "terminal": "terminal:1", "inCheckout": "/Users/me/source/mozaic/extensions/git"}),
         );
-        let blocks = folded.ask("feedback", json!({}));
-        assert_eq!(blocks[0]["value"], "Asked your agent: Show ahead counts");
-        assert_eq!(
-            folded.state.sent[0].in_checkout.as_deref(),
-            Some("/Users/me/source/mozaic/extensions/git")
-        );
-    }
-
-    #[test]
-    fn the_feedback_card_leaves_change_it_with_claude_on_for_mozaics_window() {
-        let mut folded = folded();
         folded.fold(
-            "feedback-opened",
-            json!({"about": "window", "extensions": ["git"], "terminals": []}),
+            "feedback-sent",
+            json!({"title": "Show ahead counts", "changing": "git", "terminal": "terminal:1"}),
         );
-        assert_eq!(folded.ask("feedback", json!({}))[0]["off"], Value::Null);
-    }
-
-    #[test]
-    fn the_feedback_card_shows_what_you_right_clicked_above_your_note() {
-        let mut folded = folded();
-        let fields = |folded: &Folded<Builds>| -> Vec<(Value, Value)> {
-            folded.ask("feedback", json!({}))[0]["fields"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|field| (field["name"].clone(), field["input"]["_tag"].clone()))
-                .collect()
-        };
-        folded.fold_at(
-            "feedback-opened",
-            "0.1.0",
-            json!({"about": "git", "extensions": ["git"]}),
-        );
-        assert_eq!(
-            fields(&folded),
-            [
-                (json!("text"), json!("lines")),
-                (json!("about"), json!("choice"))
-            ]
-        );
-        let context = "From the text I selected:\n```\nhello\n```";
-        folded.fold(
-            "feedback-opened",
-            json!({"about": "web", "extensions": ["web"], "context": context, "terminals": []}),
-        );
-        assert_eq!(
-            fields(&folded),
-            [
-                (json!("context"), json!("removable")),
-                (json!("text"), json!("lines")),
-                (json!("about"), json!("choice")),
-            ]
-        );
-        let form = &folded.ask("feedback", json!({}))[0];
-        assert_eq!(form["fields"][0]["label"], "Context");
-        assert_eq!(form["fields"][0]["value"], context);
     }
 
     #[test]

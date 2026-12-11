@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn a_panel_that_is_a_sheet_is_not_a_panel() {
-        let manifest = "[[panel]]\ntitle = \"Send feedback\"\nsheet = true\n[[section]]\nid = \"update\"\n[[command]]\nid = \"send\"\n";
+        let manifest = "[[panel]]\ntitle = \"Change it\"\nsheet = true\n[[section]]\nid = \"update\"\n[[command]]\nid = \"send\"\n";
         assert_eq!(lands(manifest), Where::Rail);
     }
 

@@ -40,7 +40,7 @@ interface settings {
   record settings {
     /// What a page sends to your browser rather than showing in its panel: only links that open a new window, or also anything that leaves the page's site. It applies to pages you open after changing it.
     opens-outside: opens-outside,
-    /// What a page gives Agent ▸ and Send feedback… when nothing on it is selected, from its right-click menu or title bar: its title and address, or the text it shows.
+    /// What a page gives Agent ▸ and Change it with your agent… when nothing on it is selected, from its right-click menu or title bar: its title and address, or the text it shows.
     page-context: page-context,
   }
 }

@@ -3,9 +3,11 @@ import { toJson } from "@mozaic/wit-json"
 import { Option, Schema } from "effect"
 import { type CSSProperties, type RefObject, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Item, Selection } from "../generated/mozaic_ui.ts"
+import { askedAbout, extensionOfPanel } from "./askedAbout.ts"
 import {
   askBoxAtom,
   copiedAtom,
+  panelKindsAtom,
   panelNoteAtom,
   panelSubjectsAtom,
   pickedAtom,
@@ -357,6 +359,7 @@ function AskCard({ connection, box }: { connection: Connection; box: AskBox }) {
   const [text, setText] = useState("")
   const { offered, selection } = box
   const style = useCardPlace(held, box, askBox)
+  const kinds = useAtomValue(panelKindsAtom)
   const heading = headingOf(selection)
   const preview = previewOf(selection)
   const close = () => setBox(null)
@@ -385,7 +388,7 @@ function AskCard({ connection, box }: { connection: Connection; box: AskBox }) {
           ref={focusOnce}
           className="ask-card-field"
           aria-label={offered.value.label}
-          placeholder={offered.value.asks ?? ""}
+          placeholder={askedAbout(offered.value.asks ?? "", extensionOfPanel(selection, kinds))}
           rows={2}
           value={text}
           onChange={(event) => setText(event.currentTarget.value)}

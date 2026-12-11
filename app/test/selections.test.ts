@@ -52,12 +52,15 @@ describe("the words under an action that names the panel", () => {
 })
 
 describe("what's offered for what you right-clicked", () => {
-  const offered = [action("Prompt…", { group: "Agent" }), action("Send feedback…", { group: "Agent", bare: true })]
+  const offered = [
+    action("Prompt…", { group: "Agent" }),
+    action("Change it with your agent…", { group: "Agent", bare: true }),
+  ]
   const labels = (selection: Parameters<typeof offeredFor>[1]) =>
     offeredFor(offered, selection).map(({ value }) => value.label)
 
   it("offers every action for text, a file, a page, or a block in a stream", () => {
-    const every = ["Prompt…", "Send feedback…"]
+    const every = ["Prompt…", "Change it with your agent…"]
     expect(labels({ ...bareSelection("p"), text: "hello" })).toEqual(every)
     expect(labels(wholeFile("p", "/repo/app.rs"))).toEqual(every)
     expect(labels(pageSelection("p", "mozaic:web", "http://localhost:4201/", "Docs", ""))).toEqual(every)
@@ -65,8 +68,10 @@ describe("what's offered for what you right-clicked", () => {
   })
 
   it("offers only the bare ones for a panel with nothing in it to point at, or what you right-clicked by its label", () => {
-    expect(labels(bareSelection("p", "mozaic:catalog"))).toEqual(["Send feedback…"])
-    expect(labels({ ...bareSelection("workspace:1", "mozaic:attention"), title: "Inbox" })).toEqual(["Send feedback…"])
+    expect(labels(bareSelection("p", "mozaic:catalog"))).toEqual(["Change it with your agent…"])
+    expect(labels({ ...bareSelection("workspace:1", "mozaic:attention"), title: "Inbox" })).toEqual([
+      "Change it with your agent…",
+    ])
   })
 
   it("names a title bar's panel by its name when the panel shows nothing else to point at", () => {
