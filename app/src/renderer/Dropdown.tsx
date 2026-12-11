@@ -13,6 +13,7 @@ export type DropdownChoice = {
   readonly fold?: Folds
   readonly face?: string
   readonly shortcut?: string | null
+  readonly icon?: string | null
 }
 
 type Props = {
@@ -146,6 +147,7 @@ function Choices({ current, choices, onChoose }: ChoicesProps) {
               label={choice.name}
               detail={choice.description}
               shortcut={choice.shortcut}
+              icon={choice.icon}
               title={choice.description ?? undefined}
               lead={choice.face === undefined ? undefined : <FontSample face={choice.face} />}
               checked={many || picking ? checked(choice.value) : undefined}

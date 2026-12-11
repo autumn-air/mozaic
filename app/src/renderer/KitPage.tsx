@@ -9,7 +9,7 @@ import { FormView, PagedForm } from "./FormView.tsx"
 import { valueClass } from "./facts.ts"
 import { draftKey } from "./forms.ts"
 import { ItemView } from "./ItemSegment.tsx"
-import { NamedIcon } from "./icons.tsx"
+import { hasIcon, NamedIcon } from "./icons.tsx"
 import { Badge, badgesOf } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { foldedAfterFirst, statLine } from "./narrow.ts"
@@ -63,8 +63,13 @@ function More({ menu, extra = [], ...placed }: MoreProps) {
   )
 }
 
-const foldedChoices = (folded: readonly Action[], onAct: (action: Action) => void): readonly Choice[] =>
-  folded.map((action) => ({ label: action.label, current: false, run: () => onAct(action) }))
+export const foldedChoices = (folded: readonly Action[], onAct: (action: Action) => void): readonly Choice[] =>
+  folded.map((action) => ({
+    label: action.label,
+    current: false,
+    icon: action.icon != null && hasIcon(action.icon) ? action.icon : null,
+    run: () => onAct(action),
+  }))
 
 type FittedProps = Acting &
   Placed & {
