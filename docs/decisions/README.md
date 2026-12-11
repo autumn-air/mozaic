@@ -592,3 +592,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D568 | A web page is cut around a diagram lying across it | The web layer counts a diagram above a page's panel as covering it, by the box around its name and shapes. Window only. |
 | D573 | Name = value lines are a table | A `list<name-value>` setting draws as rows of a name combobox and a value field with × and + Add a row; Language servers' Servers is one, its languages listed. Changes `mozaic-witgen` and Language servers. |
 | D575 | A danger button is red before you point at it | `.kit-button.danger` draws its label in the bad tone at rest and fills on hover, so it no longer looks like a quiet button; a step's refusing answers, such as Claude's Reject, draw quiet as they did. Window only. |
+| D576 | The gallery's shortcut is keys nothing uses | Blocks and components' Menu example shows ⌃⌥⌘E, not ⌘C, so it doesn't look as if an extension could take copy. Catalog only. |

@@ -654,6 +654,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-10, slice 8: **A web page is cut around a diagram lying across it** (D568). Tests: the box around a diagram's parts (vitest), and a web window flow where a diagram across a page cuts it and moving it away shows the page whole, which fails without the change.
 - ✅ 2026-12-11, slice 8: **Name = value lines are a table** (D573). Language servers' Servers is a table of languages and commands. Tests: the unit name (cargo), lines split and written back, and the table's rows, saves, removal, and new row (vitest), and the Settings flow.
 - ✅ 2026-12-11, slice 8: **A danger button is red before you point at it** (D575). A button an extension or a sketch draws as a danger reads red at rest, so it no longer looks quiet; Claude's Reject stays quiet. Tests: a step's answers' look (vitest), and the emphasis flow, where Delete's color differs from Skip's.
+- ✅ 2026-12-11, slice 8: **The gallery's shortcut is keys nothing uses** (D576). Blocks and components' Menu example shows ⌃⌥⌘E instead of ⌘C. Tests: the menu's shortcut (cargo).
 
 ## Done when
 

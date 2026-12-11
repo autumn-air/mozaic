@@ -129,7 +129,7 @@ fn menu() -> Vec<Block> {
                 fold: None,
                 shortcut: None,
             },
-            copying("A word", Some("Copies it"), Some("⌘C")),
+            copying("A word", Some("Copies it"), Some("⌃⌥⌘E")),
             copying("Another", None, None),
         ],
         more: None,
@@ -460,7 +460,7 @@ mod tests {
             .iter()
             .map(|entry| entry.shortcut.as_deref())
             .collect();
-        assert_eq!(shortcuts, [None, Some("⌘C"), None]);
+        assert_eq!(shortcuts, [None, Some("⌃⌥⌘E"), None]);
     }
 
     #[test]
