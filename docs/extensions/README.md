@@ -67,5 +67,5 @@ Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain se
 ## More
 
 - [Versions and upcasters](reference.md#changing-a-shape-versions-and-upcasters): changing the shape of what an extension records.
-- [Testing](reference.md#testing): testing folds and reactors, and the lints.
+- [Testing](reference.md#testing): testing folds and reactors, and the lints. In a test, `mozaic_test::reads_well(&blocks)` runs the design check on a panel query's blocks, so your tests see the same notes `sketch_show` and `mozaic lint` give; the data-panel template does.
 - [Budgets](reference.md#budgets): the fuel and memory each call may use.

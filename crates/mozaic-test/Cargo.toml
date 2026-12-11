@@ -9,9 +9,11 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 mozaic-content.workspace = true
+mozaic-design.workspace = true
 mozaic-host.workspace = true
 mozaic-log.workspace = true
 mozaic-reply.workspace = true
+mozaic-ui.workspace = true
 mozaic-wit-json.workspace = true
 mozaicd = { path = "../mozaicd" }
 serde.workspace = true

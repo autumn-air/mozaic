@@ -167,6 +167,7 @@ A template's example facts are yours to replace while nobody else has your exten
 ## Testing
 
 - **Folds**: `mozaic_fold::folded!(State, crate::your_package)` gives a harness that folds JSON facts and lets you read queries. See the template's `src/folds.rs`. The JSON is a fact's record with its names in camelCase (WIT's `exit-code` is `exitCode`), a `u64` as a string, and an `option` as `null` when it's none.
+- **Design check**: `mozaic_test::reads_well(&blocks)` runs the check Sketch shows as notes on the blocks a panel query answers, and fails with each note at its place; `mozaic_test::design_notes(&blocks)` returns them as text. The data-panel template's fold test calls it.
 - **Reactors**: keep what a reactor decides in plain functions or methods on its struct, and test those like any Rust; a handler then only reads the event, calls them, and records what they say. The data-panel and palette-command templates show it.
 - **Running them**: click **Test** under Your copy on its page in Extensions, which shows cargo's summary, or run `mozaic test <folder>`, which builds the extension and runs its tests wherever its folder is.
 - **In the app**: save, and Mozaic rebuilds it within seconds; a failed build moves it under Needs you, its page listing each compiler problem with a button that opens its line.

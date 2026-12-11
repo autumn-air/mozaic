@@ -83,5 +83,6 @@ mod tests {
         assert_eq!(counts[4]["request"], "me:word-count/count-file");
         assert_eq!(counts[4]["payload"], r#"{"path":"/notes/plan.md"}"#);
         assert_eq!(counts[4]["strm"], serde_json::Value::Null);
+        mozaic_test::reads_well(&counts);
     }
 }

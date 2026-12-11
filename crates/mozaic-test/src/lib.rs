@@ -16,6 +16,10 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tempfile::TempDir;
 
+mod design;
+
+pub use design::{design_notes, reads_well};
+
 pub const SOURCE: &str = "mozaic:test";
 const WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(10);
