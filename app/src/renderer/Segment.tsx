@@ -6,6 +6,7 @@ export type Choice = {
   readonly label: string
   readonly description?: string | null
   readonly current: boolean
+  readonly shortcut?: string | null
   readonly run: () => void
 } & Partial<Folding>
 
@@ -44,6 +45,7 @@ export function Segment({ text, detail, title, name, tone, choices, onOpen }: Pr
         description: choice.description ?? null,
         group: choice.group ?? null,
         fold: choice.fold,
+        shortcut: choice.shortcut,
       }))}
       emphasis={null}
       className={className}

@@ -25,12 +25,17 @@ export const Row = Schema.Struct({
 })
 export type Row = typeof Row.Type
 
+export const Emphasis = Schema.Literals(["primary", "secondary", "quiet", "danger"])
+export type Emphasis = typeof Emphasis.Type
+
 export const Action = Schema.Struct({
   label: WitString,
   request: WitString,
   payload: WitString,
   strm: OptionalField(WitString),
   confirm: OptionalField(WitString),
+  emphasis: OptionalField(Emphasis),
+  icon: OptionalField(WitString),
 })
 export type Action = typeof Action.Type
 
@@ -455,6 +460,7 @@ export const Entry = Schema.Struct({
   current: WitBool,
   does: Does,
   fold: OptionalField(FoldGroup),
+  shortcut: OptionalField(WitString),
 })
 export type Entry = typeof Entry.Type
 
@@ -977,6 +983,7 @@ export const Block = Schema.Union([
   Schema.TaggedStruct("excerpt", Excerpt.fields),
   Schema.TaggedStruct("group", Group.fields),
   Schema.TaggedStruct("options", Options.fields),
+  Schema.TaggedStruct("caption", { value: WitString }),
 ])
 export type Block = typeof Block.Type
 

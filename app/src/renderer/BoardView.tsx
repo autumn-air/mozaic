@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { type CSSProperties, useId, useState } from "react"
 import type { Action, Asked, Block, Board, BoardCard, BoardColumn } from "../generated/mozaic_ui.ts"
 import { Content } from "../generated/mozaic_ui.ts"
+import { lookOf } from "./actionLook.tsx"
 import { boardClass, counted, initials, laid, moved, personColor, staysPut } from "./board.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
@@ -139,7 +140,7 @@ function CardView({ connection, stream, pkg, card, compact, sort, onAct, onPop, 
           {card.actions.map((action, at) => (
             <Button
               key={action.label}
-              emphasis={at === 0 ? "primary" : "secondary"}
+              {...lookOf(action, at === 0 ? "primary" : "secondary")}
               size="small"
               aria-label={`${action.label}: ${card.title}`}
               onClick={() => onAct(action)}

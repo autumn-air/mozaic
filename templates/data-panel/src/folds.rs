@@ -50,6 +50,8 @@ impl Fold for Counts {
                 payload: serde_json::json!({ "path": counted.path }).to_string(),
                 strm: None,
                 confirm: None,
+                emphasis: None,
+                icon: None,
             }),
         ]
     }

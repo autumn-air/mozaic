@@ -310,6 +310,8 @@ fn node(folder: &str, beside: Option<&str>, listed: Listed) -> TreeNode {
             payload: json!({ "path": target, "beside": beside }).to_string(),
             strm: None,
             confirm: None,
+            emphasis: None,
+            icon: None,
         }),
         opens: Some(target),
         label: name,

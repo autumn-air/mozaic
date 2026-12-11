@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import { type CSSProperties, useState } from "react"
 import type { Action, Asked, ListEntry, Listing } from "../generated/mozaic_ui.ts"
+import { lookOf } from "./actionLook.tsx"
 import { frontAtom, listed, openedAtom, placedItemsAtom, workspaceColorsAtom, workspacesAtom } from "./atoms.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
@@ -80,7 +81,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
   }
   const choices: Choice[] = [
     ...(entry.rename ? [{ label: "Rename", run: rename }] : []),
-    ...entry.menu.map((each) => ({ label: each.label, run: () => run(each) })),
+    ...entry.menu.map((each) => ({ label: each.label, shortcut: each.shortcut, run: () => run(each) })),
   ]
   const described = entry.row.detail !== null || entry.badges.length > 0
   const said =
@@ -144,6 +145,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
           {entry.actions.map((action) => (
             <Button
               key={action.label}
+              {...lookOf(action, "secondary")}
               size="small"
               aria-label={`${action.label}: ${entry.row.label}`}
               onClick={() => onAct(action)}
@@ -213,6 +215,7 @@ function EntryRow({
         {actions.map((action) => (
           <Button
             key={action.label}
+            {...lookOf(action, "secondary")}
             size="small"
             aria-label={`${action.label}: ${row.label}`}
             onClick={() => onAct(action)}

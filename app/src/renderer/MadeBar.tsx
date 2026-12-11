@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import type { Action, MadeBar } from "../generated/mozaic_ui.ts"
+import { lookOf } from "./actionLook.tsx"
 import { aboutAtom, listed, workspacesAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
@@ -62,6 +63,7 @@ export function MadeBarView({ connection, made, pending, onAct, onProblem }: Pro
       {made.actions.map((action) => (
         <Button
           key={action.label}
+          {...lookOf(action, "secondary")}
           size="small"
           className="sk-action"
           disabled={pending === action.label}

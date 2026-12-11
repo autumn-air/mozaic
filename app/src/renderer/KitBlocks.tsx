@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useState } from "react"
 import type { Action, Block, Card, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
 import { AskButton, BUSY } from "./AskButton.tsx"
+import { lookOf } from "./actionLook.tsx"
 import { actionName, confirmed, questionParts } from "./alerts.ts"
 import { sectionContentAtom, shownWhileAtom } from "./atoms.ts"
 import { BarView } from "./BarView.tsx"
@@ -320,7 +321,14 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "primary") {
       const busy = pending === block.label
       return (
-        <Button key={key} emphasis="primary" size="small" disabled={busy} aria-busy={busy} onClick={() => act(block)}>
+        <Button
+          key={key}
+          {...lookOf(block, "primary")}
+          size="small"
+          disabled={busy}
+          aria-busy={busy}
+          onClick={() => act(block)}
+        >
           {busy ? BUSY : block.label}
         </Button>
       )
@@ -351,14 +359,35 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           busy={pending === block.label}
           lines={isProseField(field)}
           onSend={(text) =>
-            act({ label: block.label, request, payload: merged(payload, field, text), strm: block.strm, confirm: null })
+            act({
+              label: block.label,
+              request,
+              payload: merged(payload, field, text),
+              strm: block.strm,
+              confirm: null,
+              emphasis: null,
+              icon: null,
+            })
           }
         />
       )
     }
+    if (block._tag === "caption")
+      return (
+        <p key={key} className="kit-caption">
+          {block.value}
+        </p>
+      )
     const busy = pending === block.label
     return (
-      <Button key={key} size="small" disabled={busy} aria-busy={busy} onClick={() => act(block)}>
+      <Button
+        key={key}
+        {...lookOf(block, "secondary")}
+        size="small"
+        disabled={busy}
+        aria-busy={busy}
+        onClick={() => act(block)}
+      >
         {busy ? BUSY : block.label}
       </Button>
     )

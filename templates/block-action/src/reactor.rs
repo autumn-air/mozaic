@@ -22,6 +22,7 @@ fn menu(id: String) -> Vec<Entry> {
             payload: serde_json::json!({ "id": id }).to_string(),
         }),
         fold: None,
+        shortcut: None,
     }]
 }
 

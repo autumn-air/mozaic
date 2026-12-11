@@ -1336,6 +1336,7 @@ fn recent_entries() -> Result<Vec<Entry>, String> {
                 payload: json!({ "path": recent.file.path }).to_string(),
             }),
             fold: None,
+            shortcut: None,
         })
         .collect())
 }

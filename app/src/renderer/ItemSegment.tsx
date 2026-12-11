@@ -53,6 +53,7 @@ export function ItemView({
       label: entry.label,
       description: entry.description,
       current: entry.current,
+      shortcut: entry.shortcut,
       ...foldingOf(entry),
       run: () => run(entry),
     })),

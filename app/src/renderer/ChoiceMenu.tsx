@@ -31,6 +31,7 @@ function ChoiceRow({ choice, onChosen }: ChoiceRowProps) {
       label={choice.label}
       detail={description}
       icon={choice.icon}
+      shortcut={choice.shortcut}
       checked={choice.current}
       onClick={() => {
         onChosen()

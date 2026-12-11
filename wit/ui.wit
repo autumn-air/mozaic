@@ -31,6 +31,14 @@ interface section {
     at: option<u64>,
   }
 
+  /// How strongly a button asks to be pressed: `primary` filled in the accent, `secondary` on the group fill, `quiet` with no fill until you point at it, and `danger` in the bad tone for what can't be undone.
+  enum emphasis {
+    primary,
+    secondary,
+    quiet,
+    danger,
+  }
+
   record action {
     label: string,
     request: string,
@@ -39,6 +47,10 @@ interface section {
     strm: option<string>,
     /// A question the window asks first, such as whether to move something to the Trash; the request goes only if you say yes.
     confirm: option<string>,
+    /// Drawn in this emphasis. Left out, an `action` is secondary and a `primary` is primary.
+    emphasis: option<emphasis>,
+    /// A named icon from Mozaic's set, drawn before the label, such as `add`.
+    icon: option<string>,
   }
 
   /// Asks for a line of text, then sends the request with the text as `field` in the payload.
@@ -159,6 +171,8 @@ interface section {
     does: does,
     /// Lists the entry under a heading that folds, in any dropdown or menu that shows entries. Entries next to each other with the same title share one heading; entries without a group are listed as before.
     fold: option<fold-group>,
+    /// The keys that do the same, such as ⌘K, shown at the entry's end. Saying it doesn't bind it.
+    shortcut: option<string>,
   }
 
   /// When an item stays out of the terminal's row, leaving it only in the terminal's menu.
@@ -1385,6 +1399,8 @@ interface section {
     excerpt(excerpt),
     group(group),
     options(options),
+    /// A small muted line, such as a note under a picture or a table, where `text` is the body.
+    caption(string),
   }
 
   /// A panel in the workspace you're in, as the window tells an app that asks where you are.

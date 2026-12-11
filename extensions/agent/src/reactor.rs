@@ -1097,6 +1097,7 @@ impl Agent {
                     payload: json!({ "panel": panel, "terminal": each.panel }).to_string(),
                 }),
                 fold: None,
+                shortcut: None,
             })
             .collect()
     }
@@ -1546,6 +1547,7 @@ impl Reactor for Agent {
             current: false,
             does: Does::Request(ask),
             fold: None,
+            shortcut: None,
         };
         Ok(Answer::Now(CommandMenuReply::Ok { value: vec![entry] }))
     }

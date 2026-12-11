@@ -40,6 +40,8 @@ fn action(label: &str, request: &str, id: &str) -> Action {
         payload: json!({ "id": id }).to_string(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     }
 }
 
@@ -72,6 +74,7 @@ fn more_choices(id: &str) -> Block {
                     payload: payload.clone(),
                 }),
                 fold: None,
+                shortcut: None,
             },
             Entry {
                 label: "Request changes…".to_owned(),
@@ -84,6 +87,7 @@ fn more_choices(id: &str) -> Block {
                     placeholder: "What should it change?".to_owned(),
                 }),
                 fold: None,
+                shortcut: None,
             },
         ],
         more: None,
@@ -624,6 +628,8 @@ fn header(view: &View, open: usize) -> Block {
         payload: "{}".to_owned(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     });
     Block::Header(Header {
         title: "Tune-ups".to_owned(),

@@ -22,6 +22,8 @@ fn button(label: &str, request: &str, thread: &str) -> Action {
         payload: json!({ "thread": thread }).to_string(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     }
 }
 

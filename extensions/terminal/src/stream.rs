@@ -17,6 +17,7 @@ fn entry(label: &str, does: Does) -> Entry {
         current: false,
         does,
         fold: None,
+        shortcut: None,
     }
 }
 

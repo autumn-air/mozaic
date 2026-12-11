@@ -176,6 +176,8 @@ pub fn blocks(workspace: &str, suggestion: &Suggestion, here: &Here) -> Vec<Bloc
                 .to_string(),
             strm: None,
             confirm: None,
+            emphasis: None,
+            icon: None,
         }),
         Block::Action(Action {
             label: "Not now".to_owned(),
@@ -183,6 +185,8 @@ pub fn blocks(workspace: &str, suggestion: &Suggestion, here: &Here) -> Vec<Bloc
             payload: json!({ "workspace": workspace, "key": suggestion.key }).to_string(),
             strm: None,
             confirm: None,
+            emphasis: None,
+            icon: None,
         }),
     ]
 }

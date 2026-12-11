@@ -187,6 +187,7 @@ fn link_entry(
             payload: json!({ "panel": panel, "terminal": agent.terminal }).to_string(),
         }),
         fold,
+        shortcut: None,
     }
 }
 

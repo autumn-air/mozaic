@@ -13,5 +13,6 @@ pub fn save_as_template(workspace: &str, label: String) -> Entry {
             placeholder: "Template file name".to_owned(),
         }),
         fold: None,
+        shortcut: None,
     }
 }

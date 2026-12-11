@@ -18,6 +18,8 @@ fn button(label: &str, request: &str) -> Action {
         payload: "{}".to_owned(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     }
 }
 

@@ -322,6 +322,7 @@ function Target({ connection, panel, pkg, request }: TargetProps) {
     label: entry.label,
     description: entry.description,
     current: entry.current,
+    shortcut: entry.shortcut,
     ...foldingOf(entry),
     run: () => {
       const { does } = entry

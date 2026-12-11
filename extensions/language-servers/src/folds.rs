@@ -96,6 +96,7 @@ fn entry(label: &str, description: Option<&str>, does: Does) -> Entry {
         current: false,
         fold: None,
         does,
+        shortcut: None,
     }
 }
 

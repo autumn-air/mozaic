@@ -1,0 +1,6 @@
+.kit-caption {
+  margin: 0;
+  color: var(--muted);
+  font: var(--role-detail);
+  overflow-wrap: anywhere;
+}

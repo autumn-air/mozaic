@@ -10,7 +10,15 @@ import {
   yields,
 } from "../src/renderer/narrow.ts"
 
-const action = (label: string): Action => ({ label, request: "x/do", payload: "{}", strm: null, confirm: null })
+const action = (label: string): Action => ({
+  label,
+  request: "x/do",
+  payload: "{}",
+  strm: null,
+  confirm: null,
+  emphasis: null,
+  icon: null,
+})
 
 const fact = (label: string, value: string, rest: Partial<Fact> = {}): Fact => ({
   label,

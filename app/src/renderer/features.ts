@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "button-emphasis",
+    id: "button-emphasis",
+    date: "2026-12-10",
+    area: MOZAIC,
+    title: "Extensions and sketches choose how a button looks",
+    how: "Ask your agent for a sketch with a quiet or a danger button, one with an icon, a menu showing its shortcuts, or a muted caption under a picture: actions take an emphasis and an icon, menu entries a shortcut, and caption is a block.",
+    developer: true,
+  },
+  {
     key: "blocks-and-components",
     id: "blocks-and-components",
     date: "2026-12-10",

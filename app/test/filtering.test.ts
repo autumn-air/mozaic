@@ -77,7 +77,15 @@ describe("a filter drawn as one dropdown", () => {
     label: "Store",
     tag: "",
     tone: null,
-    sends: { label: "Store", request: "pick-view", payload: "{}", strm: null, confirm: null },
+    sends: {
+      label: "Store",
+      request: "pick-view",
+      payload: "{}",
+      strm: null,
+      confirm: null,
+      emphasis: null,
+      icon: null,
+    },
   }
   const filter = {
     placeholder: "Search",

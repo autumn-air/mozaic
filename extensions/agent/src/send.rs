@@ -144,6 +144,8 @@ fn form(sending: &Sending) -> Block {
             .to_string(),
             strm: None,
             confirm: None,
+            emphasis: None,
+            icon: None,
         }],
         off: None,
         preview: None,

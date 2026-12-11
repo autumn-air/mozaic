@@ -19,6 +19,7 @@ fn copying(text: String) -> Entry {
         current: false,
         does: Does::Copy { value: text },
         fold: None,
+        shortcut: None,
     }
 }
 

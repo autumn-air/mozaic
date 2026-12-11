@@ -23,6 +23,7 @@ fn entry(label: &str, description: String, current: bool, request: &str) -> Entr
             payload: "{}".to_owned(),
         }),
         fold: None,
+        shortcut: None,
     }
 }
 

@@ -34,6 +34,8 @@ fn keeping(opened: &SketchOpened) -> Option<Action> {
         payload: json!({ "path": file.path }).to_string(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     })
 }
 

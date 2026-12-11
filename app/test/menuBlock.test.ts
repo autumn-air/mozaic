@@ -50,6 +50,7 @@ const newWorkspace: Block = {
       current: false,
       does: { _tag: "ask", request: "new-workspace", payload: "{}", field: "name", placeholder: "Name" },
       fold: null,
+      shortcut: null,
     },
   ],
   more: null,

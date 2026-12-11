@@ -73,6 +73,8 @@ pub(crate) fn showing(label: String, pkg: Option<&str>) -> Action {
         payload: serde_json::json!({ "pkg": pkg }).to_string(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     }
 }
 
@@ -337,6 +339,8 @@ fn checkout_row(checkout: &Checkout) -> ListEntry {
                 payload: "{}".to_owned(),
                 strm: None,
                 confirm: None,
+                emphasis: None,
+                icon: None,
             })
             .into_iter()
             .collect(),
@@ -553,6 +557,8 @@ pub(crate) fn sending(label: &str, request: &str, payload: serde_json::Value) ->
         payload: payload.to_string(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     }
 }
 
@@ -759,6 +765,8 @@ fn customizing(extension: &Extension, checkout: Option<&str>) -> Option<Action> 
         payload: serde_json::json!({ "name": folder.to_string_lossy() }).to_string(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     })
 }
 
@@ -1217,9 +1225,10 @@ mod tests {
         blocks
             .iter()
             .map(|block| match block {
-                Block::Heading { value } | Block::Text { value } | Block::Markdown { value } => {
-                    value.clone()
-                }
+                Block::Heading { value }
+                | Block::Text { value }
+                | Block::Markdown { value }
+                | Block::Caption { value } => value.clone(),
                 Block::Code(code) => format!(
                     "```{}\n{}",
                     code.language.clone().unwrap_or_default(),

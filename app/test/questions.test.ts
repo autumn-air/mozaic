@@ -72,6 +72,8 @@ const button = (label: string, request: string, payload: object) => ({
   payload: JSON.stringify(payload),
   strm: null,
   confirm: null,
+  emphasis: null,
+  icon: null,
 })
 
 const answering = (key: string, text: string, picked: readonly string[]): Block => ({

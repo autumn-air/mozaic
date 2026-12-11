@@ -121,6 +121,8 @@ const NAMED: Record<string, string> = {
     "M2.5 4h6M11.5 4h2M10 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM2.5 8h1.5M7 8h6.5M5.5 6.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM2.5 12h5M10.5 12h3M9 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z",
 }
 
+export const hasIcon = (name: string) => Object.hasOwn(NAMED, name)
+
 export function NamedIcon({ name, title }: { name: string; title: string }) {
   const path = NAMED[name]
   if (path === undefined) return <span className="rail-letter">{title.slice(0, 1).toUpperCase()}</span>

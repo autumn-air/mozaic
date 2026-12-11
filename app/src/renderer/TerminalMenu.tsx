@@ -50,6 +50,7 @@ function Section({ connection, stream, row, heading, run, onChosen, onProblem }:
             label: entry.label,
             description: entry.description,
             current: entry.current,
+            shortcut: entry.shortcut,
             run: () => run(pkg, entry),
           }))}
           onChosen={onChosen}

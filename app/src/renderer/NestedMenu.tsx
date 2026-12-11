@@ -56,7 +56,7 @@ export function NestedEntry({ entry, run, onChosen }: EntryProps) {
             label: pick.label,
             description: pick.description,
             current: pick.current,
-            run: () => run({ ...pick, does: { _tag: "request", ...pick.sent }, fold: null }),
+            run: () => run({ ...pick, does: { _tag: "request", ...pick.sent }, fold: null, shortcut: null }),
           }),
         )}
         onChosen={onChosen}
@@ -66,6 +66,7 @@ export function NestedEntry({ entry, run, onChosen }: EntryProps) {
     <MenuItem
       label={entry.label}
       detail={entry.description}
+      shortcut={entry.shortcut}
       checked={entry.current}
       onClick={() => {
         onChosen()

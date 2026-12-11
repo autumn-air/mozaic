@@ -505,6 +505,8 @@ fn question_button(label: &str, request: &str, payload: &Value) -> Action {
         payload: payload.to_string(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     }
 }
 
@@ -822,6 +824,7 @@ fn ask_again(turn: &Turn) -> Entry {
             &json!({ "text": turn.prompt, "cwd": turn.cwd, "excerpts": [] }),
         )),
         fold: None,
+        shortcut: None,
     }
 }
 
@@ -832,6 +835,7 @@ fn turn_button(label: &str, request: &str, turn: u32) -> Entry {
         current: false,
         does: Does::Request(sent(request, &json!({ "turn": turn }))),
         fold: None,
+        shortcut: None,
     }
 }
 

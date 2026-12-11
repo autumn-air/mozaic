@@ -50,6 +50,8 @@ const question: Form = {
       payload: '{"question":"1-1-0","skip":false}',
       strm: null,
       confirm: null,
+      emphasis: null,
+      icon: null,
     },
   ],
   off: null,
@@ -112,8 +114,24 @@ describe("a form", () => {
   })
 
   it("greys a button while a field holds the value that rules it out, saying why", () => {
-    const send = { label: "Send as an issue", request: "send", payload: "{}", strm: null, confirm: null }
-    const change = { label: "Change it with your agent", request: "change", payload: "{}", strm: null, confirm: null }
+    const send = {
+      label: "Send as an issue",
+      request: "send",
+      payload: "{}",
+      strm: null,
+      confirm: null,
+      emphasis: null,
+      icon: null,
+    }
+    const change = {
+      label: "Change it with your agent",
+      request: "change",
+      payload: "{}",
+      strm: null,
+      confirm: null,
+      emphasis: null,
+      icon: null,
+    }
     const ruled: Form = {
       ...form,
       buttons: [send, change],
@@ -127,7 +145,15 @@ describe("a form", () => {
   })
 
   it("asks for the preview with the same fields a button would send, and only when it has one", () => {
-    const preview = { label: "What's sent", request: "preview", payload: '{"kept":1}', strm: null, confirm: null }
+    const preview = {
+      label: "What's sent",
+      request: "preview",
+      payload: '{"kept":1}',
+      strm: null,
+      confirm: null,
+      emphasis: null,
+      icon: null,
+    }
     const previewed: Form = { ...form, preview }
     expect(previewPayload(form, {})).toBeNull()
     expect(JSON.parse(previewPayload(previewed, { text: "Hi" }) ?? "")).toEqual({ kept: 1, text: "Hi", about: "git" })

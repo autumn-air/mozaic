@@ -248,6 +248,8 @@ fn subagent_entry(subagent: &Subagent) -> ListEntry {
         payload: json!({}).to_string(),
         strm: Some(subagent.strm.clone()),
         confirm: None,
+        emphasis: None,
+        icon: None,
     });
     let row = Row {
         tone: None,
@@ -271,6 +273,8 @@ fn command_entry(ran: &Ran) -> ListEntry {
             "Stop `{}`? This presses ⌃C in its terminal.",
             command.command
         )),
+        emphasis: None,
+        icon: None,
     });
     let detail = match &ran.ended {
         None => "ran with terminal_run".to_owned(),

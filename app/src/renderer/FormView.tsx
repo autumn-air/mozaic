@@ -3,6 +3,7 @@ import { createContext, type KeyboardEvent, type ReactNode, useContext, useId } 
 import { createPortal } from "react-dom"
 import type { Action, ChoiceOption, Form, FormField } from "../generated/mozaic_ui.ts"
 import { BUSY } from "./AskButton.tsx"
+import { lookOf } from "./actionLook.tsx"
 import { formDraftAtom } from "./atoms.ts"
 import { segmented } from "./buttons.ts"
 import { Dropdown } from "./Dropdown.tsx"
@@ -168,7 +169,7 @@ function FormButton({ form, values, button, pending, main, onSend }: ButtonProps
   const busy = pending === button.label
   return (
     <Button
-      emphasis={main ? "primary" : "secondary"}
+      {...lookOf(button, main ? "primary" : "secondary")}
       size="small"
       disabled={pending !== undefined || why !== null}
       title={why ?? undefined}

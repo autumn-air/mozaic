@@ -24,6 +24,7 @@ fn copying(mark: &Bookmarked) -> Block {
                 value: mark.command.clone(),
             },
             fold: None,
+            shortcut: None,
         }],
         more: None,
         placing: None,

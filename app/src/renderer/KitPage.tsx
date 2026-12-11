@@ -2,6 +2,7 @@ import { type CSSProperties, useRef, useState } from "react"
 import type { Action, Banner, BylinePart, Entry, Fact, Facts, Header, Headline } from "../generated/mozaic_ui.ts"
 import { BUSY } from "./AskButton.tsx"
 import { Avatar } from "./Avatar.tsx"
+import { lookOf } from "./actionLook.tsx"
 import { keyed } from "./byline.ts"
 import type { Connection } from "./connection.ts"
 import { FormView, PagedForm } from "./FormView.tsx"
@@ -21,7 +22,7 @@ function ActionButton({ action, primary = false, pending, onAct }: Acting & { ac
   const busy = pending === action.label
   return (
     <Button
-      emphasis={primary ? "primary" : "secondary"}
+      {...lookOf(action, primary ? "primary" : "secondary")}
       size="small"
       disabled={busy}
       aria-busy={busy}

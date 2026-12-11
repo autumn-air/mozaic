@@ -1,7 +1,7 @@
 use crate::page::{chip, choices, heading, markdown, showing, text};
 use mozaic_ui::{
-    Badge, Block, Card, ChoiceOption, Does, Entry, Filter, Form, FormField, FormInput, Grouping,
-    Header, Item, ListEntry, Listing, PickOption, Picks, Row, SectionHeading, Tone,
+    Badge, Block, Card, ChoiceOption, Does, Emphasis, Entry, Filter, Form, FormField, FormInput,
+    Grouping, Header, Item, ListEntry, Listing, PickOption, Picks, Row, SectionHeading, Tone,
 };
 use mozaic_ui_shapes::{named_blocks, shapes};
 
@@ -23,14 +23,14 @@ const COMPONENTS: [Component; 8] = [
     Component {
         tab: "button",
         name: "Button",
-        said: "A button in one of four emphases. A page's one `primary` is filled; every `action`, and a header's, card's, or banner's buttons, are secondary.",
+        said: "A button in one of four emphases. A page's one `primary` is filled; every `action`, and a header's, card's, or banner's buttons, are secondary. Any of them can ask for another `emphasis`, `quiet` or `danger`, and put a named `icon` before its label.",
         blocks: &["primary", "action"],
         drawn: buttons,
     },
     Component {
         tab: "menu",
         name: "Menu",
-        said: "A menu with an icon column, details, checks, and groups, and a filter once it holds more than 12 items. A `menu` block opens one from its button, as do a header's and a listing row's ⋮.",
+        said: "A menu with an icon column, details, checks, groups, and an entry's `shortcut` at its end, and a filter once it holds more than 12 items. A `menu` block opens one from its button, as do a header's and a listing row's ⋮.",
         blocks: &["menu"],
         drawn: menu,
     },
@@ -82,14 +82,27 @@ fn looked(label: &str) -> mozaic_ui::Action {
     showing(label.to_owned(), Some(KIT))
 }
 
+fn emphasized(label: &str, emphasis: Emphasis) -> mozaic_ui::Action {
+    mozaic_ui::Action {
+        emphasis: Some(emphasis),
+        ..looked(label)
+    }
+}
+
 fn buttons() -> Vec<Block> {
     vec![
         Block::Primary(looked("Primary")),
         Block::Action(looked("Secondary")),
+        Block::Action(emphasized("Quiet", Emphasis::Quiet)),
+        Block::Action(emphasized("Danger", Emphasis::Danger)),
+        Block::Action(mozaic_ui::Action {
+            icon: Some("add".to_owned()),
+            ..looked("With an icon")
+        }),
     ]
 }
 
-fn copying(label: &str, description: Option<&str>) -> Entry {
+fn copying(label: &str, description: Option<&str>, shortcut: Option<&str>) -> Entry {
     Entry {
         label: label.to_owned(),
         description: description.map(str::to_owned),
@@ -98,6 +111,7 @@ fn copying(label: &str, description: Option<&str>) -> Entry {
             value: label.to_owned(),
         },
         fold: None,
+        shortcut: shortcut.map(str::to_owned),
     }
 }
 
@@ -113,9 +127,10 @@ fn menu() -> Vec<Block> {
                 current: false,
                 does: Does::Heading,
                 fold: None,
+                shortcut: None,
             },
-            copying("A word", Some("Copies it")),
-            copying("Another", None),
+            copying("A word", Some("Copies it"), Some("⌘C")),
+            copying("Another", None, None),
         ],
         more: None,
         placing: None,
@@ -384,10 +399,30 @@ mod tests {
             tags(&blocks),
             [
                 "back", "heading", "text", "tabs", "markdown", "section", "primary", "action",
-                "section", "markdown"
+                "action", "action", "action", "section", "markdown"
             ]
         );
         assert_eq!(page(Some("elsewhere")), blocks);
+        let drawn = buttons();
+        let looks: Vec<(Option<Emphasis>, Option<&str>)> = drawn
+            .iter()
+            .filter_map(|block| match block {
+                Block::Primary(action) | Block::Action(action) => {
+                    Some((action.emphasis, action.icon.as_deref()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            looks,
+            [
+                (None, None),
+                (None, None),
+                (Some(Emphasis::Quiet), None),
+                (Some(Emphasis::Danger), None),
+                (None, Some("add")),
+            ]
+        );
     }
 
     #[test]
@@ -413,6 +448,19 @@ mod tests {
             tags(&page(Some("tabs")))[4..],
             ["markdown", "section", "markdown"]
         );
+    }
+
+    #[test]
+    fn the_menu_shows_a_shortcut() {
+        let Some(Block::Menu(item)) = menu().into_iter().next() else {
+            panic!("no menu");
+        };
+        let shortcuts: Vec<Option<&str>> = item
+            .menu
+            .iter()
+            .map(|entry| entry.shortcut.as_deref())
+            .collect();
+        assert_eq!(shortcuts, [None, Some("⌘C"), None]);
     }
 
     #[test]

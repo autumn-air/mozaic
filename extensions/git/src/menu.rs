@@ -21,6 +21,7 @@ pub fn branch_entries(branches: &[Branch]) -> Vec<Entry> {
                 payload: json!({"name": branch.name, "create": false}).to_string(),
             }),
             fold: None,
+            shortcut: None,
         })
         .chain([Entry {
             label: "New branch…".to_owned(),
@@ -33,6 +34,7 @@ pub fn branch_entries(branches: &[Branch]) -> Vec<Entry> {
                 placeholder: "New branch name".to_owned(),
             }),
             fold: None,
+            shortcut: None,
         }])
         .collect()
 }

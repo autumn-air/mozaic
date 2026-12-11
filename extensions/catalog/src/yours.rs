@@ -60,6 +60,8 @@ fn asking(label: &str, request: &str, name: &str, confirm: Option<String>) -> Ac
         payload: json!({ "name": name }).to_string(),
         strm: None,
         confirm,
+        emphasis: None,
+        icon: None,
     }
 }
 
@@ -110,6 +112,7 @@ pub fn menu(extension: &Extension, progress: &Progress) -> Vec<Entry> {
             value: upstream.url.clone(),
         },
         fold: None,
+        shortcut: None,
     });
     let undo = extension.replaces_shipped.then(|| Entry {
         label: "Undo your changes…".to_owned(),
@@ -120,6 +123,7 @@ pub fn menu(extension: &Extension, progress: &Progress) -> Vec<Entry> {
             payload: json!({ "pkg": part_pkg(Part::Undo, &extension.pkg) }).to_string(),
         }),
         fold: None,
+        shortcut: None,
     });
     pull_request.chain(undo).collect()
 }
@@ -149,6 +153,8 @@ fn spots(output: &str, folder: &str) -> Vec<Action> {
                 payload: json!({ "path": path, "line": line }).to_string(),
                 strm: None,
                 confirm: None,
+                emphasis: None,
+                icon: None,
             })
         })
         .take(SPOTS)
@@ -276,6 +282,8 @@ pub fn copy(extension: &Extension, title: &str, progress: &Progress) -> Vec<Bloc
             payload: json!({ "pkg": part_pkg(Part::Changes, &extension.pkg) }).to_string(),
             strm: None,
             confirm: None,
+            emphasis: None,
+            icon: None,
         })
     });
     banners(extension, title, progress)

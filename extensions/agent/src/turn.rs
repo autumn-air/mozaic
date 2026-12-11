@@ -1313,6 +1313,7 @@ pub fn again<'a>(prompts: impl IntoIterator<Item = &'a str>, cwd: &str) -> Vec<E
                 .to_string(),
             }),
             fold: None,
+            shortcut: None,
         })
         .collect()
 }

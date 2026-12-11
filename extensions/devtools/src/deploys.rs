@@ -45,6 +45,8 @@ fn deploy_now() -> Action {
         payload: "{}".to_owned(),
         strm: None,
         confirm: Some(CONFIRM.to_owned()),
+        emphasis: None,
+        icon: None,
     }
 }
 

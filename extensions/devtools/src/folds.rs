@@ -448,6 +448,8 @@ mod tests {
                 "payload": "{}",
                 "strm": null,
                 "confirm": null,
+                "emphasis": null,
+                "icon": null,
             })
         );
     }

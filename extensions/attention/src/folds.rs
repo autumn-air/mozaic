@@ -41,6 +41,8 @@ fn button(label: &str, request: &str, payload: String, strm: Option<String>) -> 
         payload,
         strm,
         confirm: None,
+        emphasis: None,
+        icon: None,
     }
 }
 
@@ -110,6 +112,7 @@ fn opening(signal: &Signal) -> Entry {
         current: false,
         does,
         fold: None,
+        shortcut: None,
     }
 }
 

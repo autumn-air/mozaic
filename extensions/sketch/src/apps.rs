@@ -31,6 +31,8 @@ fn shown(path: &str, label: &str) -> Action {
         payload: json!({ "path": path }).to_string(),
         strm: None,
         confirm: None,
+        emphasis: None,
+        icon: None,
     }
 }
 
@@ -92,6 +94,8 @@ fn recent_row(recent: &RecentSketch, named: &[(String, String)]) -> ListEntry {
             payload: json!({ "path": file.path }).to_string(),
             strm: None,
             confirm: None,
+            emphasis: None,
+            icon: None,
         });
     }
     entry.menu.push(Entry {
@@ -103,6 +107,7 @@ fn recent_row(recent: &RecentSketch, named: &[(String, String)]) -> ListEntry {
             payload: json!({ "path": file.path }).to_string(),
         }),
         fold: None,
+        shortcut: None,
     });
     entry
 }

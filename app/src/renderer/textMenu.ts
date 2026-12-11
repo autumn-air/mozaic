@@ -12,6 +12,7 @@ export type MenuAction = {
   readonly icon?: string | null
   readonly description?: string | null
   readonly current?: boolean
+  readonly shortcut?: string | null
   readonly target?: TargetText
 }
 

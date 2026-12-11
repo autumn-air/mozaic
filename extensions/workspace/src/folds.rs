@@ -80,6 +80,7 @@ fn moved(order: &[&str], at: usize, to: usize) -> Entry {
             payload: json!({ "order": moved }).to_string(),
         }),
         fold: None,
+        shortcut: None,
     }
 }
 
@@ -101,6 +102,7 @@ impl Pool {
                 current: false,
                 does: Does::CloseWorkspace { value: id.clone() },
                 fold: None,
+                shortcut: None,
             });
         }
         ListEntry {
@@ -122,6 +124,8 @@ impl Pool {
                 payload: json!({ "workspace": id }).to_string(),
                 strm: None,
                 confirm: None,
+                emphasis: None,
+                icon: None,
             }),
             rename: Some(Asked {
                 request: format!("{PACKAGE}/rename-workspace"),
@@ -310,6 +314,7 @@ impl Fold for Pool {
                     placeholder: "Name".to_owned(),
                 }),
                 fold: None,
+                shortcut: None,
             }],
             more: Some("template-menu".to_owned()),
             placing: None,

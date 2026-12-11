@@ -20,6 +20,8 @@ const keep: Action = {
   payload: '{"path":"/data/recent/flow.sketch.json"}',
   strm: null,
   confirm: null,
+  emphasis: null,
+  icon: null,
 }
 
 const bar = (overrides: Partial<MadeBar>): MadeBar => ({
