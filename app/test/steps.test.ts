@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { FoldedRun, Step, Steps } from "../src/generated/mozaic_ui.ts"
-import { leftOutLine, runShown } from "../src/renderer/steps.ts"
+import { answerEmphasis, leftOutLine, runShown } from "../src/renderer/steps.ts"
 
 const step = (id: string): Step => ({
   id,
@@ -46,5 +46,14 @@ describe("a folded run", () => {
     expect(runShown(run.items, { ...folded, count: 1_501 }, latest).leftOut).toBe(1_500)
     expect(leftOutLine(1_500, run)).toBe("1,500 earlier tool calls not shown")
     expect(leftOutLine(1, run)).toBe("1 earlier tool call not shown")
+  })
+})
+
+describe("a step's answer buttons", () => {
+  it("are filled for the one to take, and quiet, never red, for refusing", () => {
+    expect(answerEmphasis("ok")).toBe("primary")
+    expect(answerEmphasis("idle")).toBe("secondary")
+    expect(answerEmphasis("bad")).toBe("quiet")
+    expect(answerEmphasis("warn")).toBe("quiet")
   })
 })

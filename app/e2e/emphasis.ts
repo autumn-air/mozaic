@@ -30,6 +30,7 @@ const BLOCKS = [
 ]
 
 const background = (target: Locator) => target.evaluate((element) => getComputedStyle(element).backgroundColor)
+const textColor = (target: Locator) => target.evaluate((element) => getComputedStyle(element).color)
 
 export const emphasis = async (page: Page, you: Profile, shots?: string) => {
   const shot = shotsTo(page, shots)
@@ -46,6 +47,7 @@ export const emphasis = async (page: Page, you: Profile, shots?: string) => {
     await expect(button("Skip")).toHaveClass(/\bquiet\b/)
     await expect(button("Delete")).toHaveClass(/\bdanger\b/)
     expect(await background(button("Delete"))).not.toBe(await background(button("Later")))
+    expect(await textColor(button("Delete"))).not.toBe(await textColor(button("Skip")))
     await expect(button("Add a folder").locator(".kit-button-icon svg[data-icon=add]")).toBeVisible()
     await expect(panel.locator("p.kit-caption")).toHaveText("Taken on Tuesday")
     await shot("emphasis")

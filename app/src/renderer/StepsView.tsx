@@ -16,7 +16,7 @@ import type { Connection } from "./connection.ts"
 import { Counts, DiffView } from "./Diff.tsx"
 import { codePath, fileName } from "./files.ts"
 import { useHeld } from "./held.ts"
-import { Button, type Emphasis } from "./kit/Button.tsx"
+import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
 import { useStillOpen } from "./OpenedView.tsx"
 import { useShowPanel } from "./PanelChip.tsx"
@@ -24,7 +24,7 @@ import { Problem } from "./Problem.tsx"
 import { OpenBeside } from "./panel.ts"
 import { answered, failure, requested } from "./requests.ts"
 import { named } from "./settingRows.ts"
-import { leftOutLine, runShown } from "./steps.ts"
+import { answerEmphasis, leftOutLine, runShown } from "./steps.ts"
 
 type Answering = { readonly connection: Connection; readonly stream: string; readonly pkg: string }
 
@@ -41,12 +41,6 @@ const useStepTuning = (pkg: string, tuning: StepTuning): Tuned => {
 }
 
 const chipTone = (tone: Tone) => (tone === "idle" || tone === "info" ? "muted" : tone)
-
-const buttonEmphasis = (tone: Tone): Emphasis => {
-  if (tone === "ok") return "primary"
-  if (tone === "bad" || tone === "warn") return "danger"
-  return "secondary"
-}
 
 type Props = { connection: Connection; stream: string; pkg: string; steps: Steps }
 
@@ -250,7 +244,7 @@ function StepAnswers({ buttons, answering }: { buttons: readonly StepButton[]; a
         {buttons.map((button) => (
           <Button
             key={button.label}
-            emphasis={buttonEmphasis(button.tone)}
+            emphasis={answerEmphasis(button.tone)}
             size="small"
             disabled={sending}
             onMouseDown={(event) => event.preventDefault()}

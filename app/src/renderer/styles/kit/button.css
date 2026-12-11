@@ -101,7 +101,7 @@
 
 .kit-button.danger {
   background: transparent;
-  color: var(--muted);
+  color: var(--bad-text);
 }
 
 .kit-button.danger:hover {
