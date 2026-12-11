@@ -25,6 +25,7 @@ use crate::mozaic_devtools::{
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const UNSET: &str = "Set `checkout` under [extensions.\"mozaic:devtools\"] in settings.toml to your Mozaic checkout";
+const NO_ISSUES: &str = "Mozaic no longer files feedback as an issue: use Change it with your agent… to have your agent make the change, and offer it back as a pull request";
 const NO_TOOLS: &str =
     "The extension builder can't find the mozaic command or your settings folder";
 const SLOW_WITHIN: Duration = Duration::from_secs(300);
@@ -361,40 +362,18 @@ impl Reactor for Builder {
 
     fn send_feedback(
         &mut self,
-        event: Event<SendFeedback>,
+        _event: Event<SendFeedback>,
     ) -> Result<Answer<SendFeedbackReply>, String> {
-        let Event {
-            id,
-            stream,
-            payload,
-            ..
-        } = event;
-        let tools = match Tools::from_env() {
-            Some(tools) => tools,
-            None => {
-                let value = NO_TOOLS.to_owned();
-                return Ok(Answer::Now(SendFeedbackReply::Err { value }));
-            }
-        };
-        mozaic_reactor::spawn(feedback::send(tools, stream, id, payload));
-        Ok(Answer::Later(SLOW_WITHIN))
+        let value = NO_ISSUES.to_owned();
+        Ok(Answer::Now(SendFeedbackReply::Err { value }))
     }
 
     fn preview_feedback(
         &mut self,
-        event: Event<PreviewFeedback>,
+        _event: Event<PreviewFeedback>,
     ) -> Result<Answer<PreviewFeedbackReply>, String> {
-        let Event { id, payload, .. } = event;
-        match Tools::from_env() {
-            Some(tools) => {
-                mozaic_reactor::spawn(feedback::preview(tools, id, payload));
-                Ok(Answer::Later(SLOW_WITHIN))
-            }
-            None => {
-                let value = NO_TOOLS.to_owned();
-                Ok(Answer::Now(PreviewFeedbackReply::Err { value }))
-            }
-        }
+        let value = NO_ISSUES.to_owned();
+        Ok(Answer::Now(PreviewFeedbackReply::Err { value }))
     }
 
     fn change_with_claude(

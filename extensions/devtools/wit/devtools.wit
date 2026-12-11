@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.5.0;
+package mozaic:devtools@0.6.0;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -195,17 +195,16 @@ interface facts {
     terminals: list<claude-terminal>,
   }
 
-  /// What an issue would add under your note besides what it's about: Mozaic's and macOS's versions and the names of your extensions, one to a line, as `mozaic feedback --dry-run` prints them.
+  /// What an issue used to add under your note besides what it's about: Mozaic's and macOS's versions and the names of your extensions, one to a line. Nothing records it now.
   record feedback-added {
     text: string,
   }
 
-  /// What you wrote in a Send feedback panel went to GitHub as an issue.
+  /// What you wrote in a Send feedback panel went to your agent as a change to make.
   record feedback-sent {
-    url: string,
     /// Its first line.
     title: string,
-    /// The extension Claude is changing for it, in your copy of it, when you asked Claude to.
+    /// The extension Claude is changing for it, in your copy of it.
     changing: option<string>,
     /// The terminal Claude is changing it in.
     terminal: option<string>,
@@ -285,11 +284,11 @@ interface requests {
   feedback-about: func(selection: selection, text: string) -> result<string, string>;
   /// Starts a Send feedback panel about `about`, an installed extension's name or `window`, or else the panel in front of you in `here`, with `context` quoted under your note.
   start-feedback: func(about: option<string>, here: option<here>, context: option<string>) -> result<_, string>;
-  /// Sends `text` to Mozaic's GitHub as an issue about `about`, an extension's name or `window`, with `context` below a rule, your Mozaic's version, and your extensions. Takes `terminal` as `change-with-claude` does, since the Send feedback panel sends both the same fields, and leaves it out. Answers with its address.
+  /// Gone: Mozaic no longer files feedback as an issue, so this only answers that Change it with your agent… is how a change is made. It stays so an extension that asks it gets an answer.
   send-feedback: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
-  /// Answers with the exact text `send-feedback` would send as an issue for these fields, built by the same code, sending nothing, so the Send feedback panel can show what's sent before you send it.
+  /// Gone with `send-feedback`: answers the same way, since there is no issue to preview.
   preview-feedback: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
-  /// Sends `text` as `send-feedback` does, then asks Claude to make the change in your copy of the extension `about`, with `context`, customizing it first when you have none, so offering the copy upstream fixes the issue. Claude works in a terminal in the copy's folder, opening the copy's workspace when none has one, or, when `terminal` names a terminal Claude is running in, there, told the copy's folder. Answers with where Claude is working.
+  /// Asks Claude to make the change `text` says in your copy of the extension `about`, with `context`, customizing it first when you have none. Claude works in a terminal in the copy's folder, opening the copy's workspace when none has one, or, when `terminal` names a terminal Claude is running in, there, told the copy's folder. Answers with where Claude is working.
   change-with-claude: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
   /// Asks a deploy that is holding something back to install it now, without waiting for Claude to be quiet. Restarts every Claude when it holds agent.
   deploy-now: func() -> result<_, string>;
@@ -319,7 +318,7 @@ interface queries {
   yours: func() -> list<your-extension>;
   /// Where the last build of each of your extensions found a problem in the file at `path`, for its editor to mark.
   marks: func(path: string) -> list<mark>;
-  /// The Send feedback panel: what you'd like and what it's about, to send as an issue or have Claude change, and what you've sent from it.
+  /// The Send feedback panel: what you'd like and what it's about, for Claude to change, and what you've sent from it.
   feedback: func() -> list<block>;
   /// What a Send feedback panel shows, so ⌘P brings the open one in front.
   feedback-key: func() -> option<string>;

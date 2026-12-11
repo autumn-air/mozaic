@@ -11,7 +11,7 @@ use crate::mozaic_devtools::{
     ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply, FeedbackOpened, FeedbackReply,
     FeedbackSent, Fold, LastBuildReply, MarksReply, OfferSuggested, Offered, PullRequestSeen,
     SendFeedback, ShippedSeen, StartFeedback, Upcasters, UpdateReply, UpdateStatusReply,
-    YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0,
+    YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 use crate::page;
 
@@ -321,9 +321,23 @@ impl Upcasters for Builds {
         }
     }
 
-    fn feedback_sent_0_3_0(old: v0_3_0::FeedbackSent) -> FeedbackSent {
-        FeedbackSent {
+    fn feedback_sent_0_3_0(old: v0_3_0::FeedbackSent) -> v0_4_0::FeedbackSent {
+        v0_4_0::FeedbackSent {
             url: old.url,
+            title: old.title,
+            changing: old.changing,
+            terminal: old.terminal,
+            picked: old.picked.map(|picked| v0_4_0::ClaudeTerminal {
+                terminal: picked.terminal,
+                name: picked.name,
+                workspace: picked.workspace,
+            }),
+            in_checkout: None,
+        }
+    }
+
+    fn feedback_sent_0_5_0(old: v0_5_0::FeedbackSent) -> FeedbackSent {
+        FeedbackSent {
             title: old.title,
             changing: old.changing,
             terminal: old.terminal,
@@ -332,7 +346,7 @@ impl Upcasters for Builds {
                 name: picked.name,
                 workspace: picked.workspace,
             }),
-            in_checkout: None,
+            in_checkout: old.in_checkout,
         }
     }
 }
@@ -379,60 +393,28 @@ mod tests {
             .collect();
         assert_eq!(
             buttons,
-            [
-                (
-                    &json!("Send as an issue"),
-                    &json!("mozaic:devtools/send-feedback")
-                ),
-                (
-                    &json!("Change it with your agent"),
-                    &json!("mozaic:devtools/change-with-claude")
-                ),
-            ]
+            [(
+                &json!("Change it with your agent"),
+                &json!("mozaic:devtools/change-with-claude")
+            )]
         );
-        let url = "https://github.com/autumn-air/mozaic/issues/42";
         folded.fold(
             "feedback-sent",
-            json!({"url": url, "title": "Show ahead counts", "changing": "git", "terminal": "terminal:1"}),
+            json!({"title": "Show ahead counts", "changing": "git", "terminal": "terminal:1"}),
         );
         let blocks = folded.ask("feedback", json!({}));
         assert_eq!(blocks.as_array().map(Vec::len), Some(2));
-        assert_eq!(
-            blocks[0]["value"],
-            format!("Sent [#42]({url}): Show ahead counts")
-        );
+        assert_eq!(blocks[0]["value"], "Asked your agent: Show ahead counts");
         assert_eq!(blocks[1]["label"], "Claude is changing git");
         assert_eq!(
             blocks[1]["detail"],
-            "In the Extension: git workspace. Try it as it rebuilds, then click Offer it back… on its page in Extensions: the pull request fixes #42."
+            "In the Extension: git workspace. Try it as it rebuilds, then click Offer it back… on its page in Extensions."
         );
         assert_eq!(blocks[1]["panel"], "terminal:1");
     }
 
     #[test]
-    fn an_issue_opened_in_the_browser_says_so_instead_of_giving_a_number() {
-        let mut folded = folded();
-        let url =
-            "https://github.com/autumn-air/mozaic/issues/new?labels=feedback&title=Show&body=x";
-        folded.fold(
-            "feedback-sent",
-            json!({"url": url, "title": "Show ahead counts", "changing": "git", "terminal": "terminal:1"}),
-        );
-        let blocks = folded.ask("feedback", json!({}));
-        assert_eq!(
-            blocks[0]["value"],
-            format!(
-                "Opened [your issue]({url}) in your browser, filled in: press Submit new issue there to send it. Show ahead counts"
-            )
-        );
-        assert_eq!(
-            blocks[1]["detail"],
-            "In the Extension: git workspace. Try it as it rebuilds, then click Offer it back… on its page in Extensions."
-        );
-    }
-
-    #[test]
-    fn the_feedback_card_opens_to_exactly_what_sending_would_post() {
+    fn the_feedback_card_has_nothing_to_preview_since_nothing_is_posted() {
         let mut folded = folded();
         folded.fold(
             "feedback-opened",
@@ -440,18 +422,7 @@ mod tests {
         );
         let blocks = folded.ask("feedback", json!({}));
         assert_eq!(blocks.as_array().unwrap().len(), 1);
-        assert_eq!(
-            blocks[0]["preview"],
-            json!({
-                "label": "What's sent (public on GitHub)",
-                "request": "mozaic:devtools/preview-feedback",
-                "payload": "{}",
-                "strm": null,
-                "confirm": null,
-                "emphasis": null,
-                "icon": null,
-            })
-        );
+        assert_eq!(blocks[0]["preview"], Value::Null);
     }
 
     fn claude(terminal: &str, name: &str, workspace: &str) -> Value {
@@ -490,17 +461,16 @@ mod tests {
                 (&json!("terminal:3"), &json!("mozaic · Worktree")),
             ]
         );
-        let url = "https://github.com/autumn-air/mozaic/issues/42";
         folded.fold(
             "feedback-sent",
-            json!({"url": url, "title": "Show ahead counts", "changing": "git", "terminal": "terminal:3",
+            json!({"title": "Show ahead counts", "changing": "git", "terminal": "terminal:3",
                 "picked": claude("terminal:3", "mozaic", "Worktree")}),
         );
         let row = &folded.ask("feedback", json!({}))[1];
         assert_eq!(row["label"], "Claude is changing git");
         assert_eq!(
             row["detail"],
-            "In mozaic in the Worktree workspace, working in your copy's folder. Try it as it rebuilds, then click Offer it back… on its page in Extensions: the pull request fixes #42."
+            "In mozaic in the Worktree workspace, working in your copy's folder. Try it as it rebuilds, then click Offer it back… on its page in Extensions."
         );
         assert_eq!(row["panel"], "terminal:3");
     }
@@ -538,23 +508,23 @@ mod tests {
             let mut folded = folded();
             folded.fold(
                 "feedback-sent",
-                json!({"url": "https://github.com/autumn-air/mozaic/issues/42", "title": "Show ahead counts",
+                json!({"title": "Show ahead counts",
                     "changing": "git", "terminal": "terminal:3", "picked": picked, "inCheckout": folder}),
             );
             folded.ask("feedback", json!({}))[1]["detail"].clone()
         };
         assert_eq!(
             detail(Value::Null),
-            "Working in /Users/me/source/mozaic/extensions/git on a branch of Mozaic's checkout. Claude will say how to try it, and its commit fixes #42."
+            "Working in /Users/me/source/mozaic/extensions/git on a branch of Mozaic's checkout. Claude will say how to try it."
         );
         assert_eq!(
             detail(claude("terminal:3", "mozaic", "Main")),
-            "In mozaic in the Main workspace, working in /Users/me/source/mozaic/extensions/git on a branch of Mozaic's checkout. Claude will say how to try it, and its commit fixes #42."
+            "In mozaic in the Main workspace, working in /Users/me/source/mozaic/extensions/git on a branch of Mozaic's checkout. Claude will say how to try it."
         );
     }
 
     #[test]
-    fn feedback_sent_before_core_changes_was_changed_in_a_copy() {
+    fn feedback_sent_before_the_issue_went_still_reads() {
         let mut folded = folded();
         folded.fold_at(
             "feedback-sent",
@@ -567,6 +537,23 @@ mod tests {
         assert_eq!(
             sent.picked.as_ref().map(|picked| picked.terminal.as_str()),
             Some("terminal:3")
+        );
+    }
+
+    #[test]
+    fn an_issue_sent_from_the_card_before_the_issue_went_loses_its_address() {
+        let mut folded = folded();
+        folded.fold_at(
+            "feedback-sent",
+            "0.5.0",
+            json!({"url": "https://github.com/autumn-air/mozaic/issues/42", "title": "Show ahead counts",
+                "changing": "git", "terminal": "terminal:1", "inCheckout": "/Users/me/source/mozaic/extensions/git"}),
+        );
+        let blocks = folded.ask("feedback", json!({}));
+        assert_eq!(blocks[0]["value"], "Asked your agent: Show ahead counts");
+        assert_eq!(
+            folded.state.sent[0].in_checkout.as_deref(),
+            Some("/Users/me/source/mozaic/extensions/git")
         );
     }
 

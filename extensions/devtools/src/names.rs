@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::mozaic_devtools::ClaudeTerminal;
 
 pub const WINDOW: &str = "window";
-pub const NOT_THE_WINDOW: &str = "Claude changes the window in Mozaic's checkout: set Core changes to checkout and Checkout to your Mozaic checkout in devtools' Settings, or send this as an issue";
+pub const NOT_THE_WINDOW: &str = "Claude changes the window in Mozaic's checkout: set Core changes to checkout and Checkout to your Mozaic checkout in devtools' Settings";
 
 pub fn folder_name(folder: &str) -> String {
     Path::new(folder).file_name().map_or_else(
@@ -22,14 +22,6 @@ pub fn subject(name: &str) -> String {
     } else {
         name.to_owned()
     }
-}
-
-pub fn in_browser(url: &str) -> bool {
-    url.contains("/issues/new?")
-}
-
-pub fn issue_number(url: &str) -> &str {
-    url.rsplit('/').next().unwrap_or(url)
 }
 
 pub fn seconds(ms: u64) -> String {

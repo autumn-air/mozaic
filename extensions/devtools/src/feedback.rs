@@ -2,7 +2,7 @@ use std::path::Path;
 
 use mozaic_catalog::{Extension, Installed};
 use mozaic_quote::fenced;
-use mozaic_reactor::{Process, Showing};
+use mozaic_reactor::Showing;
 use mozaic_terminal::{CommandOutput, CommandOutputReply};
 use mozaic_ui::{Here, Selection};
 use mozaic_wit_json::U64;
@@ -11,17 +11,16 @@ use mozaic_workspace::{ListPanels, ListPanelsReply, PanelName, PanelNames, Works
 use crate::checkout;
 use crate::customizing::{self, Making, Tools, Watching};
 use crate::mozaic_devtools::{
-    ChangeWithClaude, ClaudeTerminal, FeedbackAbout, FeedbackOpened, FeedbackSent, PreviewFeedback,
-    SendFeedback, Settings,
+    ChangeWithClaude, ClaudeTerminal, FeedbackAbout, FeedbackOpened, FeedbackSent, Settings,
 };
-use crate::names::{WINDOW, folder_name, in_browser, in_workspace, issue_number, subject};
+use crate::names::{WINDOW, folder_name, in_workspace, subject};
 
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const TERMINAL: &str = mozaic_terminal::PACKAGE;
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
 const PANEL: &str = "feedback";
 const FROM_A_COMMAND: &str = "From a command in the terminal:";
-const CHANGING: &str = "I'd like a change to Mozaic's {name} extension, and {sent}:\n\n{text}\n\nMake it in {copy}: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean.";
+const CHANGING: &str = "I'd like a change to Mozaic's {name} extension:\n\n{text}\n\nMake it in {copy}: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean.";
 const THIS_COPY: &str = "this copy of {name}";
 const COPY_AT: &str = "my copy of {name} at `{folder}`, working in that folder";
 const NOT_RUNNING: &str =
@@ -245,13 +244,6 @@ fn given(context: Option<&str>) -> Option<&str> {
     context.filter(|context| !context.trim().is_empty())
 }
 
-pub fn issue_text(text: &str, context: Option<&str>) -> String {
-    match given(context) {
-        Some(context) => format!("{}\n\n---\n\n{context}", text.trim_end()),
-        None => text.to_owned(),
-    }
-}
-
 fn asked(text: &str, context: Option<&str>) -> String {
     match given(context) {
         Some(context) => format!("{}\n\n{context}", quoted(text)),
@@ -267,15 +259,7 @@ pub fn title(text: &str) -> String {
         .to_owned()
 }
 
-pub fn sent_as(url: &str) -> String {
-    if in_browser(url) {
-        "I'm sending it as an issue from my browser".to_owned()
-    } else {
-        format!("I sent it as {url}")
-    }
-}
-
-pub fn changing(name: &str, url: &str, asked: &str, folder: Option<&str>) -> String {
+pub fn changing(name: &str, asked: &str, folder: Option<&str>) -> String {
     let copy = match folder {
         Some(folder) => COPY_AT.replace("{folder}", folder),
         None => THIS_COPY.to_owned(),
@@ -283,21 +267,10 @@ pub fn changing(name: &str, url: &str, asked: &str, folder: Option<&str>) -> Str
     CHANGING
         .replace("{copy}", &copy)
         .replace("{name}", name)
-        .replace("{sent}", &sent_as(url))
         .replace("{text}", asked)
 }
 
-pub fn answered(
-    name: &str,
-    url: &str,
-    picked: Option<&ClaudeTerminal>,
-    in_checkout: Option<&str>,
-) -> String {
-    let said = if in_browser(url) {
-        "Opened the issue in your browser".to_owned()
-    } else {
-        format!("Sent as #{}", issue_number(url))
-    };
+pub fn answered(name: &str, picked: Option<&ClaudeTerminal>, in_checkout: Option<&str>) -> String {
     let who = picked.map_or_else(
         || "Claude".to_owned(),
         |terminal| format!("Claude in {}", in_workspace(terminal)),
@@ -307,10 +280,7 @@ pub fn answered(
         (None, Some(_)) => "in your copy".to_owned(),
         (None, None) => format!("in the Extension: {name} workspace"),
     };
-    format!(
-        "{said}, and asked {who} to change {} {place}",
-        subject(name)
-    )
+    format!("Asked {who} to change {} {place}", subject(name))
 }
 
 pub fn quoted(text: &str) -> String {
@@ -320,74 +290,6 @@ pub fn quoted(text: &str) -> String {
         .map(|line| format!("> {line}").trim_end().to_owned())
         .collect();
     lines.join("\n")
-}
-
-fn issue_args<'a>(text: &'a str, about: &'a str) -> Vec<&'a str> {
-    vec!["feedback", text, "--about", about]
-}
-
-pub async fn preview(tools: Tools, id: String, payload: PreviewFeedback) {
-    let PreviewFeedback {
-        text,
-        about,
-        context,
-        ..
-    } = payload;
-    let issue = issue_text(&text, context.as_deref());
-    let mut args = issue_args(&issue, &about);
-    args.push("--preview");
-    let output = Process::run(&tools.cli(&args)).await;
-    let said = output.text();
-    let result = if output.succeeded() {
-        Ok(said.trim_end().to_owned())
-    } else {
-        Err(output.tail(1))
-    };
-    customizing::answer::<PreviewFeedback>(&id, result);
-}
-
-async fn sent(tools: &Tools, text: &str, about: &str, changing: bool) -> Result<String, String> {
-    let mut args = issue_args(text, about);
-    if changing {
-        args.push("--changing");
-    }
-    let output = Process::run(&customizing::upstream(tools.cli(&args))?).await;
-    let said = output.tail(1);
-    if output.succeeded() {
-        Ok(said)
-    } else {
-        Err(said)
-    }
-}
-
-pub async fn send(tools: Tools, stream: String, id: String, payload: SendFeedback) {
-    let SendFeedback {
-        text,
-        about,
-        context,
-        ..
-    } = payload;
-    let result = async {
-        let url = sent(
-            &tools,
-            &issue_text(&text, context.as_deref()),
-            &about,
-            false,
-        )
-        .await?;
-        let sent = FeedbackSent {
-            url: url.clone(),
-            title: title(&text),
-            changing: None,
-            terminal: None,
-            picked: None,
-            in_checkout: None,
-        };
-        mozaic_reactor::emit(&stream, &sent, Some(&id))?;
-        Ok(url)
-    }
-    .await;
-    customizing::answer::<SendFeedback>(&id, result);
 }
 
 pub async fn change(
@@ -445,10 +347,7 @@ async fn changed(
             folder.clone(),
         ),
     };
-    let issue = issue_text(&text, context.as_deref());
-    let url = sent(tools, &issue, &name, checkout.is_none()).await?;
     let sent = FeedbackSent {
-        url: url.clone(),
         title: title(&text),
         changing: Some(name.clone()),
         terminal: Some(terminal.clone()),
@@ -458,18 +357,12 @@ async fn changed(
     mozaic_reactor::emit(stream, &sent, Some(id))?;
     let asked = asked(&text, context.as_deref());
     let prompt = match &checkout {
-        Some(checkout) => checkout::changing(&name, &url, &asked, checkout, &settings.build),
-        None => changing(
-            &name,
-            &url,
-            &asked,
-            picked.is_some().then_some(folder.as_str()),
-        ),
+        Some(checkout) => checkout::changing(&name, &asked, checkout, &settings.build),
+        None => changing(&name, &asked, picked.is_some().then_some(folder.as_str())),
     };
     customizing::prompted(&terminal, &cwd, prompt).await?;
     Ok(answered(
         &name,
-        &url,
         picked.as_ref().map(|running| &running.terminal),
         sent.in_checkout.as_deref(),
     ))
@@ -615,14 +508,8 @@ mod tests {
     }
 
     #[test]
-    fn the_context_goes_in_the_issue_below_a_rule_and_after_the_note_for_claude() {
+    fn the_context_goes_after_the_note_for_claude() {
         let context = "From `/repo/app.rs`, line 9:\n```\nx\n```";
-        assert_eq!(
-            issue_text("It crashes\n", Some(context)),
-            format!("It crashes\n\n---\n\n{context}")
-        );
-        assert_eq!(issue_text("It crashes", Some(" ")), "It crashes");
-        assert_eq!(issue_text("It crashes", None), "It crashes");
         assert_eq!(
             asked("It crashes", Some(context)),
             format!("> It crashes\n\n{context}")
@@ -708,14 +595,12 @@ mod tests {
 
     #[test]
     fn claude_changes_this_copy_or_the_one_at_its_folder_when_you_picked_another_terminal() {
-        let url = "https://github.com/autumn-air/mozaic/issues/42";
         assert_eq!(
-            changing("git", url, "> Show ahead counts", None),
-            "I'd like a change to Mozaic's git extension, and I sent it as https://github.com/autumn-air/mozaic/issues/42:\n\n> Show ahead counts\n\nMake it in this copy of git: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean."
+            changing("git", "> Show ahead counts", None),
+            "I'd like a change to Mozaic's git extension:\n\n> Show ahead counts\n\nMake it in this copy of git: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean."
         );
         let elsewhere = changing(
             "git",
-            url,
             "> Show ahead counts",
             Some("/Users/me/.config/mozaic/extensions/git"),
         );
@@ -726,25 +611,10 @@ mod tests {
     }
 
     #[test]
-    fn an_issue_filed_in_the_browser_has_no_number_for_claude_to_name() {
-        let url =
-            "https://github.com/autumn-air/mozaic/issues/new?labels=feedback&title=Show&body=x";
-        assert!(
-            changing("git", url, "> Show ahead counts", None)
-                .starts_with("I'd like a change to Mozaic's git extension, and I'm sending it as an issue from my browser:\n\n> Show ahead counts")
-        );
-        assert_eq!(
-            answered("git", url, None, None),
-            "Opened the issue in your browser, and asked Claude to change git in the Extension: git workspace"
-        );
-    }
-
-    #[test]
     fn change_it_with_claude_says_where_claude_is_working() {
-        let url = "https://github.com/autumn-air/mozaic/issues/42";
         assert_eq!(
-            answered("git", url, None, None),
-            "Sent as #42, and asked Claude to change git in the Extension: git workspace"
+            answered("git", None, None),
+            "Asked Claude to change git in the Extension: git workspace"
         );
         let picked = ClaudeTerminal {
             terminal: "terminal:3".to_owned(),
@@ -752,17 +622,17 @@ mod tests {
             workspace: "Worktree".to_owned(),
         };
         assert_eq!(
-            answered("git", url, Some(&picked), None),
-            "Sent as #42, and asked Claude in mozaic in the Worktree workspace to change git in your copy"
+            answered("git", Some(&picked), None),
+            "Asked Claude in mozaic in the Worktree workspace to change git in your copy"
         );
         let folder = "/Users/me/source/mozaic/extensions/git";
         assert_eq!(
-            answered("git", url, None, Some(folder)),
-            "Sent as #42, and asked Claude to change git in /Users/me/source/mozaic/extensions/git, on a branch of Mozaic's checkout"
+            answered("git", None, Some(folder)),
+            "Asked Claude to change git in /Users/me/source/mozaic/extensions/git, on a branch of Mozaic's checkout"
         );
         assert_eq!(
-            answered("git", url, Some(&picked), Some(folder)),
-            "Sent as #42, and asked Claude in mozaic in the Worktree workspace to change git in /Users/me/source/mozaic/extensions/git, on a branch of Mozaic's checkout"
+            answered("git", Some(&picked), Some(folder)),
+            "Asked Claude in mozaic in the Worktree workspace to change git in /Users/me/source/mozaic/extensions/git, on a branch of Mozaic's checkout"
         );
     }
 

@@ -54,7 +54,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn feedback_and_offers_go_to_one_repository_unless_mozaic_upstream_names_another() {
+    fn offers_go_to_one_repository_unless_mozaic_upstream_names_another() {
         assert_eq!(repo(None), "autumn-air/mozaic");
         assert_eq!(repo(Some("")), "autumn-air/mozaic");
         assert_eq!(repo(Some("https://github.com/me/mozaic.git")), "me/mozaic");

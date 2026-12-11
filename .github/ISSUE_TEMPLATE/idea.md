@@ -1,6 +1,6 @@
 ---
 name: An idea
-about: A change or a new extension you'd like. Send feedback in Mozaic fills this in for you.
+about: A change or a new extension you'd like.
 labels: idea
 ---
 

@@ -82,7 +82,7 @@ sheet = true
 [[selection-action]]
 label = "Send feedback…"
 icon = "flag"
-description = "Report it, or have Claude change it"
+description = "Have your agent change it"
 request = "feedback-about"
 group = "Agent"
 bare = true
@@ -91,7 +91,7 @@ bare = true
 id = "send-feedback"
 label = "Send feedback…"
 group = "Actions"
-detail = "An issue on Mozaic's GitHub, or a change Claude makes"
+detail = "A change your agent makes"
 request = "open-feedback"
 here = true
 help = true
@@ -112,28 +112,16 @@ developer = true
 app = "update"
 
 [[feature]]
-id = "whats-sent"
-date = "2026-12-07"
-title = "See exactly what Send feedback posts"
-how = "In Send feedback, click What's sent (public on GitHub) beside the buttons: it shows the issue as GitHub will get it, with your note, what it's about, and your versions and extensions."
-
-[[feature]]
-id = "send-feedback"
-date = "2026-11-23"
-title = "Send feedback from Mozaic"
-how = "Choose Help → Send Feedback… or ⌘P → Send feedback…, say what happened, and press ⌘↩ to send it to Mozaic's GitHub as an issue."
-
-[[feature]]
 id = "feedback-about"
 date = "2026-11-30"
 title = "Send feedback about what you right-click"
-how = "Right-click anything and choose Agent ▸ Send feedback…: a card opens about the extension that drew it, quoting what you clicked."
+how = "Right-click anything and choose Agent ▸ Send feedback…: a card opens about the extension that drew it, quoting what you clicked, for your agent to change."
 
 [[feature]]
 id = "change-with-claude"
 date = "2026-11-23"
 title = "Have your agent change it"
-how = "In Send feedback, click Change it with your agent: Mozaic sends the issue, makes your copy of the extension, and your agent starts on it there."
+how = "In Send feedback, click Change it with your agent: Mozaic makes your copy of the extension, and your agent starts on it there."
 
 [[feature]]
 id = "problems-in-files"

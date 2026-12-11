@@ -8,7 +8,7 @@ const TARGETS: [&str; 2] = ["wasm32-unknown-unknown", "wasm32-wasip2"];
 const RUST: &str = "1.99";
 const BUN: &str = "1.4.0";
 const BUILDING: &str = "Building extensions";
-const SHARING: &str = "Send feedback and Offer it back…";
+const SHARING: &str = "Offer it back…";
 
 #[derive(Debug, Default)]
 pub struct Found {
@@ -536,7 +536,7 @@ mod tests {
     }
 
     #[test]
-    fn gh_has_to_be_signed_in_to_send_feedback_and_offer_changes() {
+    fn gh_has_to_be_signed_in_to_offer_changes() {
         let signed_out = Found {
             gh_signed_in: false,
             ..ready()

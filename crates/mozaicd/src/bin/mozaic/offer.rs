@@ -379,30 +379,11 @@ fn body(copy: &Path, base: &str, name: &str) -> String {
     .unwrap_or_default();
     let offered =
         format!("Offered from Mozaic: a change to the {name} extension, made in your copy of it.");
-    let issues =
-        git::run(copy, &["config", "--get-all", crate::feedback::FEEDBACK]).unwrap_or_default();
-    [offered, commits, fixes(&issues)]
+    [offered, commits]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n")
-}
-
-pub fn fixes(issues: &str) -> String {
-    let fixed = |url: &str| {
-        let issue = url
-            .strip_prefix("https://github.com/")
-            .and_then(|path| path.split_once("/issues/"))
-            .map(|(repo, number)| format!("{repo}#{number}"));
-        format!("Fixes {}", issue.unwrap_or_else(|| url.to_owned()))
-    };
-    let lines: Vec<String> = issues
-        .lines()
-        .map(str::trim)
-        .filter(|url| !url.is_empty())
-        .map(fixed)
-        .collect();
-    lines.join("\n")
 }
 
 fn pull_request(
@@ -438,16 +419,7 @@ fn stamp() -> u64 {
 mod tests {
     use serde_json::json;
 
-    use super::{can_push, clean_review, fixes, review_section, status};
-
-    #[test]
-    fn an_offer_fixes_the_feedback_its_copy_was_changed_for() {
-        assert_eq!(
-            fixes("https://github.com/autumn-air/mozaic/issues/42\nhttps://example.com/7\n"),
-            "Fixes autumn-air/mozaic#42\nFixes https://example.com/7"
-        );
-        assert_eq!(fixes(""), "");
-    }
+    use super::{can_push, clean_review, review_section, status};
 
     #[test]
     fn a_pull_requests_state_and_review_read_in_mozaics_words() {

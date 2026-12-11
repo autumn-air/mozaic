@@ -464,17 +464,6 @@ pub async fn offer(tools: Tools, name: String, id: String) {
     answer::<OfferUpstream>(&id, offered(&tools, &name).await);
 }
 
-pub fn upstream(mut command: Command) -> Result<Command, String> {
-    let settings: Settings = mozaic_reactor::settings()?;
-    let upstream = settings.upstream.trim();
-    if !upstream.is_empty() {
-        command
-            .env
-            .push(("MOZAIC_UPSTREAM".to_owned(), upstream.to_owned()));
-    }
-    Ok(command)
-}
-
 fn offering(name: &str, review: &str) -> String {
     OFFERING.replace("{name}", name).replace("{review}", review)
 }

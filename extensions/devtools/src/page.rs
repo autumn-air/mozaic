@@ -1,15 +1,12 @@
 use mozaic_ui::{Action, Block, ChoiceOption, Form, FormField, FormInput, Row, Tone};
 
 use crate::mozaic_devtools::{ClaudeTerminal, FeedbackOpened, FeedbackSent};
-use crate::names::{WINDOW, in_browser, in_workspace, issue_number, subject};
+use crate::names::{WINDOW, in_workspace, subject};
 
-const SEND_FEEDBACK: &str = "mozaic:devtools/send-feedback";
-const PREVIEW_FEEDBACK: &str = "mozaic:devtools/preview-feedback";
 const CHANGE_WITH_CLAUDE: &str = "mozaic:devtools/change-with-claude";
 const ABOUT: &str = "about";
 const TERMINAL: &str = "terminal";
 const ITS_WORKSPACE: &str = "";
-const WHATS_SENT: &str = "What's sent (public on GitHub)";
 
 fn button(label: &str, request: &str) -> Action {
     Action {
@@ -70,32 +67,15 @@ fn changing_detail(name: &str, sent: &FeedbackSent) -> String {
         }
         (None, None) => format!("In the Extension: {name} workspace"),
     };
-    let issue = (!in_browser(&sent.url)).then(|| issue_number(&sent.url));
-    let then = match (&sent.in_checkout, issue) {
-        (Some(_), Some(number)) => {
-            format!("Claude will say how to try it, and its commit fixes #{number}.")
-        }
-        (Some(_), None) => "Claude will say how to try it.".to_owned(),
-        (None, Some(number)) => format!(
-            "Try it as it rebuilds, then click Offer it back… on its page in Extensions: the pull request fixes #{number}."
-        ),
-        (None, None) => {
-            "Try it as it rebuilds, then click Offer it back… on its page in Extensions.".to_owned()
-        }
+    let then = match &sent.in_checkout {
+        Some(_) => "Claude will say how to try it.",
+        None => "Try it as it rebuilds, then click Offer it back… on its page in Extensions.",
     };
     format!("{place}. {then}")
 }
 
 fn sent_blocks(sent: &FeedbackSent) -> Vec<Block> {
-    let number = issue_number(&sent.url);
-    let said = if in_browser(&sent.url) {
-        format!(
-            "Opened [your issue]({}) in your browser, filled in: press Submit new issue there to send it. {}",
-            sent.url, sent.title
-        )
-    } else {
-        format!("Sent [#{number}]({}): {}", sent.url, sent.title)
-    };
+    let said = format!("Asked your agent: {}", sent.title);
     let mut blocks = vec![Block::Markdown { value: said }];
     if let Some(name) = &sent.changing {
         blocks.push(Block::Row(Row {
@@ -161,12 +141,9 @@ pub fn feedback(opened: Option<&FeedbackOpened>, sent: &[FeedbackSent]) -> Vec<B
     };
     let form = Block::Form(Form {
         fields: fields(opened),
-        buttons: vec![
-            button("Send as an issue", SEND_FEEDBACK),
-            button("Change it with your agent", CHANGE_WITH_CLAUDE),
-        ],
+        buttons: vec![button("Change it with your agent", CHANGE_WITH_CLAUDE)],
         off: None,
-        preview: Some(button(WHATS_SENT, PREVIEW_FEEDBACK)),
+        preview: None,
     });
     vec![form]
 }

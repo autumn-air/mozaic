@@ -581,22 +581,6 @@ export const FEATURES: readonly Feature[] = [
     how: "Drag a sidebar's inner edge to make it wider or narrower; double-click it to put it back.",
   },
   {
-    key: "feedback-without-gh",
-    id: "feedback-without-gh",
-    date: "2026-12-04",
-    area: MOZAIC,
-    title: "Send feedback works without gh",
-    how: "Without gh signed in, Send feedback opens your issue in the browser, filled in, for you to submit.",
-  },
-  {
-    key: "feedback-says-whats-sent",
-    id: "feedback-says-whats-sent",
-    date: "2026-12-05",
-    area: MOZAIC,
-    title: "Send feedback says what it sends",
-    how: "Under Send as an issue, a line says the issue is public on GitHub, and What's sent opens to the exact lines it adds: Mozaic's and macOS's versions and the names of your extensions.",
-  },
-  {
     key: "naming-the-agent",
     id: "naming-the-agent",
     date: "2026-12-05",

@@ -1,6 +1,6 @@
 ---
 name: A bug
-about: Something doesn't work the way it should. Send feedback in Mozaic fills this in for you.
+about: Something doesn't work the way it should.
 labels: bug
 ---
 
