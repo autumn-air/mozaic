@@ -50,7 +50,7 @@ Mozaic also checks how a sketch reads. `sketch_show` and `sketch_check` answer a
 
 - a heading or a bold first line written in Markdown, where a `section` folds what's under it and takes its level from where it sits, and a table written in Markdown, where a `table` lines up;
 - a sentence, a button named after a file, then code, or a `card` with a file's `path` holding its code, where an `excerpt` numbers the lines and opens the file at them, and a facts card of short numbers, where a `stats` row reads at a glance;
-- a code block with no `language`, a button named after a path, a second `headline` or main button, more than 7 buttons in a row, and a fold inside a fold inside a fold;
+- a code block with no `language`, a button named after a path, a second `headline` or main button (a `primary`, or an `action` with `emphasis` `primary`), more than 7 buttons in a row, and a fold inside a fold inside a fold;
 - a section title over 56 letters, a table cell over 90, a badge over 24, Markdown over 600 letters in one block, and a picture whose `alt` repeats its `caption`;
 - a question, a `tabs` or `choice` with a `state`, with fewer than 2 options, and tabs with more than 4 or with no option whose label says (recommended); and an `options` block with fewer than 2 or more than 4 options, or no `recommended`.
 

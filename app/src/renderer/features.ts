@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "one-main-button",
+    id: "one-main-button",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Your agent keeps one main button on a page",
+    how: "When your agent draws a sketch with two filled buttons, including a button it asked to be primary, the design check names the second so it can make that one quieter.",
+    developer: true,
+  },
+  {
     key: "button-emphasis",
     id: "button-emphasis",
     date: "2026-12-10",

@@ -13,9 +13,9 @@ For an app that says how something is running, such as a stack's services or a b
   { "stats": [{ "label": "Up", "value": "5 of 6", "tone": "warn" }, { "label": "Deployed", "value": "12 min ago" }] },
   { "section": { "title": "Services", "count": "6", "folds": 1 } },
   { "listing": { "entries": [
-    { "row": { "tone": "ok", "label": "api", "detail": "localhost:5001" }, "actions": [{ "label": "Logs", "request": "mozaic:terminal/run", "payload": { "command": "stack logs api" } }] }
+    { "row": { "tone": "ok", "label": "api", "detail": "localhost:5001" }, "actions": [{ "label": "Logs", "request": "mozaic:terminal/run", "payload": { "command": "stack logs api" }, "emphasis": "quiet" }] }
   ] } }
 ] }
 ```
 
-Keep one main button for the page: the rest belong on their rows or under a `menu`.
+Keep one main button for the page: the `primary`, or an `action` that asks `"emphasis": "primary"`. Every other button asks `secondary` or `quiet`, or `danger` when it deletes or stops something, and belongs on its row or under a `menu`.

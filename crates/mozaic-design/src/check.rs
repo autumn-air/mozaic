@@ -1,4 +1,4 @@
-use mozaic_ui::{Action, Badge, Block, Card, Choice, Facts, Tone};
+use mozaic_ui::{Action, Badge, Block, Card, Choice, Emphasis, Facts, Tone};
 
 use crate::words::{bold_heading, file_name, has_heading, has_table, letters, names_a_path, times};
 
@@ -257,6 +257,9 @@ fn code_languages(blocks: &[Block]) -> Vec<Note> {
 fn main_button_of(block: &Block) -> Option<&'static str> {
     match block {
         Block::Primary(_) => Some("primary"),
+        Block::Action(action) if action.emphasis == Some(Emphasis::Primary) => {
+            Some("action.emphasis")
+        }
         Block::Headline(headline) if headline.primary.is_some() => Some("headline.primary"),
         Block::Header(header) if header.primary.is_some() => Some("header.primary"),
         _ => None,
@@ -272,7 +275,7 @@ fn main_buttons(blocks: &[Block]) -> Vec<Note> {
         .map(|(index, field)| {
             Note::warn(
                 Place::Field(index, field),
-                "a second main button; a page has one, so make this an `action`".to_owned(),
+                "a second main button; a page has one, so make this an `action`, or ask `emphasis` of `secondary` or `quiet`".to_owned(),
             )
         })
         .collect()
@@ -726,6 +729,19 @@ mod tests {
                 ("blocks[2]", "a second `headline"),
             ]
         );
+    }
+
+    #[test]
+    fn an_action_asking_for_primary_emphasis_is_a_main_button() {
+        let mut asking = action("Merge");
+        asking["emphasis"] = json!("primary");
+        let mut quiet = action("Later");
+        quiet["emphasis"] = json!("quiet");
+        assert_eq!(
+            places(json!([headline(true), quiet, asking.clone()])),
+            ["blocks[2].action.emphasis"]
+        );
+        assert!(places(json!([asking, action("Other")])).is_empty());
     }
 
     #[test]
