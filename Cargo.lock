@@ -2683,6 +2683,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "problem-extension"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mozaic-fold",
+ "mozaic-ui",
+ "mozaic-wit-json",
+ "mozaic-witgen",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "proc-macro-crate"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

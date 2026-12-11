@@ -1,0 +1,6 @@
+[[section]]
+id = "broken"
+title = "Broken page"
+icon = "puzzle"
+query = "broken"
+rail = "left"

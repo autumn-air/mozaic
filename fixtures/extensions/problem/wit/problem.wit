@@ -1,0 +1,20 @@
+/// A test extension with a rail app whose query crashes, so the window's tests can see the card a page that can't draw gets.
+package fixture:problem@0.1.0;
+
+interface facts {
+  /// Nothing emits this; the fold needs a fact to be a fold.
+  record noted {
+    text: string,
+  }
+}
+
+interface folds {
+  use facts.{noted};
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// The app's page, which crashes when asked, so the window can't draw it.
+  broken: func() -> list<block>;
+}
