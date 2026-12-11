@@ -8,6 +8,8 @@ import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
+import { EmptyView } from "./EmptyView.tsx"
+import { emptyOf } from "./empty.ts"
 import { useEntries } from "./entries.ts"
 import { ItemView } from "./ItemSegment.tsx"
 import { KitBlocks } from "./KitBlocks.tsx"
@@ -169,7 +171,7 @@ function Cell({ column, cards, sorting, ...shared }: CellProps) {
       {cards.map((card) => (
         <CardView key={card.key} {...shared} card={card} sort={sorting?.item(card.key)} />
       ))}
-      {cards.length === 0 && column.empty && <p className="board-empty">{column.empty}</p>}
+      {cards.length === 0 && column.empty && <EmptyView empty={emptyOf(column.empty)} />}
     </div>
   )
 }

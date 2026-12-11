@@ -4712,12 +4712,8 @@ button.progress-step {
   min-height: 40px;
 }
 
-.board-empty {
-  margin: 0;
-  padding: 10px 4px;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: center;
+.board-cards .kit-empty {
+  padding: var(--space-2) var(--space-1);
 }
 
 .board-card {
