@@ -7,3 +7,35 @@
 .kit-chip.setting-add:hover {
   color: var(--fg);
 }
+
+.setting-list ~ .setting-reset {
+  align-self: flex-start;
+}
+
+.setting-pairs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  width: 100%;
+}
+
+.setting-pairs > .kit-combo {
+  display: flex;
+}
+
+.setting-pairs > .kit-chip {
+  justify-self: start;
+}
+
+.setting-pair-remove {
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.setting-pair-remove:hover {
+  color: var(--bad-text);
+}

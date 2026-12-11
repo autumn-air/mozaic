@@ -12,7 +12,7 @@ pub struct Validator(Shape, Notes);
 
 type Notes = Vec<(Vec<String>, &'static str, String)>;
 
-const UNITS: [&str; 12] = [
+const UNITS: [&str; 13] = [
     "seconds",
     "milliseconds",
     "minutes",
@@ -25,6 +25,7 @@ const UNITS: [&str; 12] = [
     "font",
     "color",
     "shortcut",
+    "name-value",
 ];
 
 impl Validator {

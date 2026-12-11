@@ -84,6 +84,14 @@ export const settingForms = async (page: Page, shots?: string) => {
   await shot("paths")
   await notes.press("Escape")
 
+  await search.fill("each kind of file")
+  await expect(dialog.getByRole("combobox", { name: "Name, row 1 of Servers" })).toHaveValue("typescript")
+  await expect(dialog.getByRole("textbox", { name: "Value, row 1 of Servers" })).toHaveValue(
+    /^typescript-language-server --stdio/,
+  )
+  await expect(dialog.getByRole("button", { name: "Add a row to Servers" })).toBeVisible()
+  await shot("servers")
+
   await search.fill("terminal text")
   const font = dialog.getByRole("button", { name: /^Font: Default/ })
   await font.click()

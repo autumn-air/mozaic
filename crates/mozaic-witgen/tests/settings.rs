@@ -126,6 +126,7 @@ fn settings_say_what_they_hold_by_the_type_they_are_written_as() {
           type font = string;
           type color = string;
           type shortcut = string;
+          type name-value = string;
           type motto = string;
           record settings {
             idle: minutes,
@@ -134,6 +135,7 @@ fn settings_say_what_they_hold_by_the_type_they_are_written_as() {
             font: font,
             accent: option<color>,
             show: shortcut,
+            servers: list<name-value>,
             motto: motto,
           }
         }";
@@ -142,7 +144,7 @@ fn settings_say_what_they_hold_by_the_type_they_are_written_as() {
     let described = catalog.settings().unwrap().describe();
     let unit = |index: usize| described["fields"][index]["shape"]["unit"].clone();
     assert_eq!(
-        (0..7).map(unit).collect::<Vec<_>>(),
+        (0..8).map(unit).collect::<Vec<_>>(),
         [
             json!("minutes"),
             json!("days"),
@@ -150,6 +152,7 @@ fn settings_say_what_they_hold_by_the_type_they_are_written_as() {
             json!("font"),
             json!("color"),
             json!("shortcut"),
+            json!("name-value"),
             Value::Null,
         ],
         "a type named for nothing Settings knows draws as its plain type"

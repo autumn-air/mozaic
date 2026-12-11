@@ -18,6 +18,17 @@ not-tools = [
 setting = "idle-minutes"
 min = 1
 
+[[setting-choices]]
+setting = "servers"
+open = true
+choices = [
+  { value = "typescript", label = "TypeScript" },
+  { value = "javascript", label = "JavaScript" },
+  { value = "angular", label = "Angular" },
+  { value = "csharp", label = "C#" },
+  { value = "rust", label = "Rust" },
+]
+
 [settings]
 enabled = true
 idle-minutes = 10

@@ -26,6 +26,7 @@ import { Field, Input } from "./kit/Field.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
 import { Stepper } from "./kit/Stepper.tsx"
 import { tip } from "./kit/tip.ts"
+import { NameValueTable } from "./NameValueTable.tsx"
 import { PathField } from "./PathField.tsx"
 import { Problem } from "./Problem.tsx"
 import { failure } from "./requests.ts"
@@ -152,7 +153,7 @@ export function SettingLine({ row, control, also = [], nested = false, onSave }:
         </>
       }
       hint={row.doc}
-      layout="row"
+      layout={row.unit === "name-value" ? "stacked" : "row"}
       group={also.length > 0}
       className={nested ? "setting nested" : "setting"}
     >
@@ -161,6 +162,7 @@ export function SettingLine({ row, control, also = [], nested = false, onSave }:
         <Button
           emphasis="quiet"
           size="small"
+          className="setting-reset"
           aria-label={`Reset ${row.label} to its default`}
           onClick={() => {
             for (const each of changed) onSave(each, null)
@@ -184,6 +186,16 @@ type RowControlProps = {
 
 export function RowControl({ row, said, themes, onSave }: RowControlProps) {
   const asked = choicesFor(said.choices, row.key)
+  if (row.unit === "name-value" && row.shape.kind === "list") {
+    return (
+      <NameValueTable
+        label={row.label}
+        lines={listed(row)}
+        choices={asked ? offeredChoices(asked) : []}
+        onSave={(lines) => onSave(row, lines)}
+      />
+    )
+  }
   const typedPast = asked?.open === true && row.shape.kind === "list"
   if (asked && !typedPast) return <SettingChoicesControl asked={asked} row={row} onSave={onSave} />
   const themed = row.pkg === CANVAS ? themeChoicesFor(themes, row.key) : undefined

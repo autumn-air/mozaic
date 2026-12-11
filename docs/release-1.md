@@ -652,6 +652,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-10, slice 8: **Queue is Autumn's own extension** (D566). Queue no longer ships with Mozaic, and Add asks to queue works with any extension named queue that offers `queue_add`. Tests: the setting's check (unit), and window flows for a board in a split, narrow and wide.
 - ✅ 2026-12-10, slice 8: **A graph node is as wide as its label measures** (D567). Tests: a measured label's room in each shape and the room against `graph.css` (vitest), and a graph labels window flow with three labels in all 14 shapes, none cut (20 were cut before).
 - ✅ 2026-12-10, slice 8: **A web page is cut around a diagram lying across it** (D568). Tests: the box around a diagram's parts (vitest), and a web window flow where a diagram across a page cuts it and moving it away shows the page whole, which fails without the change.
+- ✅ 2026-12-11, slice 8: **Name = value lines are a table** (D573). Language servers' Servers is a table of languages and commands. Tests: the unit name (cargo), lines split and written back, and the table's rows, saves, removal, and new row (vitest), and the Settings flow.
 
 ## Done when
 
