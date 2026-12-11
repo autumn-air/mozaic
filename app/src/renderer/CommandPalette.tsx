@@ -43,11 +43,10 @@ import { useHeld } from "./held.ts"
 import { frontOf } from "./here.ts"
 import { home } from "./home.ts"
 import { CANVAS, WORKSPACE } from "./kinds.ts"
-import { tip } from "./kit/tip.ts"
-import { Marked } from "./Marked.tsx"
 import { madeByHand } from "./newPanelMenu.ts"
 import { Overlay } from "./Overlay.tsx"
 import { tilde } from "./output.ts"
+import { PaletteRow } from "./PaletteRow.tsx"
 import { useShowPanel } from "./PanelChip.tsx"
 import { applyPreset } from "./Presets.tsx"
 import { Problem } from "./Problem.tsx"
@@ -106,8 +105,15 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
 
   const chosen =
     (pkg: string, stream: string, command: Command, group: string) =>
-    ({ label, description, does }: MenuEntry, index: number): Entry => {
-      const base = { key: `choice/${pkg}/${command.id}/${index}`, group, label, detail: description ?? "", pkg }
+    ({ label, description, shortcut, does }: MenuEntry, index: number): Entry => {
+      const base = {
+        key: `choice/${pkg}/${command.id}/${index}`,
+        group,
+        label,
+        detail: description ?? "",
+        shortcut,
+        pkg,
+      }
       const send = (request: string, payload: string) => requested({ connection, stream }, `${pkg}/${request}`, payload)
       if (does._tag === "request") return { ...base, run: () => send(does.request, does.payload) }
       if (does._tag === "ask")
@@ -460,24 +466,14 @@ export function CommandPalette({ connection, onShowApp, folder, start, query: ty
                 {entries.map((entry) => {
                   const index = shown.indexOf(entry)
                   return (
-                    <button
+                    <PaletteRow
                       key={entry.key}
                       id={`${listId}-${index}`}
-                      type="button"
-                      tabIndex={-1}
-                      role="option"
-                      aria-selected={index === at}
-                      className="palette-item"
-                      onMouseEnter={() => setAt(index)}
-                      onClick={(event) => run(entry, event.shiftKey)}
-                    >
-                      <span className="grow">
-                        <Marked text={entry.label} marks={entry.marks?.label} />
-                      </span>
-                      <span className="hint palette-detail" {...tip(entry.detail)}>
-                        <Marked text={entry.detail} marks={entry.marks?.detail} />
-                      </span>
-                    </button>
+                      entry={entry}
+                      selected={index === at}
+                      onHover={() => setAt(index)}
+                      onRun={(shift) => run(entry, shift)}
+                    />
                   )
                 })}
               </div>

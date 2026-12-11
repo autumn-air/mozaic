@@ -18,6 +18,7 @@ export type Entry = {
   readonly group: string
   readonly label: string
   readonly detail: string
+  readonly shortcut?: string | null
   readonly pkg?: string
   readonly alternate?: string
   readonly enter?: string
