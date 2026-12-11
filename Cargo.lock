@@ -2360,6 +2360,7 @@ dependencies = [
  "libproc",
  "mozaic-catalog",
  "mozaic-content",
+ "mozaic-design",
  "mozaic-holder",
  "mozaic-host",
  "mozaic-log",

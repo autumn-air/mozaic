@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "lint-panel-design",
+    id: "lint-panel-design",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Your extension's panels get the design check",
+    how: "Ask your agent to save the blocks a panel of your extension draws as a fixture, `fixtures/<name>.blocks.json`: `mozaic lint` then names what reads badly in them, such as a second main button, and a build shows the same notes as warnings.",
+    developer: true,
+  },
+  {
     key: "default-fields",
     id: "default-fields",
     date: "2026-12-11",

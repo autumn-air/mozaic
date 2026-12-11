@@ -13,6 +13,7 @@ libc.workspace = true
 libproc.workspace = true
 mozaic-catalog.workspace = true
 mozaic-content.workspace = true
+mozaic-design.workspace = true
 mozaic-holder.workspace = true
 mozaic-host.workspace = true
 mozaic-log.workspace = true

@@ -2,6 +2,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use mozaic_design::check;
+use mozaic_ui::Block;
 use mozaic_witgen::WitPackage;
 use mozaic_witgen::lints::{self, Repeated, StalePin};
 use mozaicd::Paths;
@@ -17,8 +19,11 @@ pub const FOLD_TESTS: &str = "fold-tests";
 pub const APPROVALS: &str = "approvals";
 pub const PACKAGE_NAMES: &str = "package-names";
 pub const TOOLS: &str = "tools";
+pub const DESIGN: &str = "design";
 
 const HISTORY: &str = "history";
+const FIXTURES: &str = "fixtures";
+const BLOCKS_FIXTURE: &str = ".blocks.json";
 const MANIFEST: &str = "mozaic.toml";
 const TESTS_START: &str = "#[cfg(test)]";
 const NEAR_MISS: usize = 2;
@@ -96,6 +101,65 @@ pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
         .unwrap_or_default();
     let packages = lints::installed_packages(&installed).map_err(wit_error)?;
     found.extend(code.typed_package_names(&own, &packages, &crates(folder)?));
+    found.extend(designed(folder)?);
+    Ok(found)
+}
+
+fn fixtures(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    let dir = folder.join(FIXTURES);
+    let Ok(listed) = std::fs::read_dir(&dir) else {
+        return Ok(Vec::new());
+    };
+    let mut found: Vec<PathBuf> = listed
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<_, _>>()
+        .map_err(|error| format!("{}: {error}", dir.display()))?;
+    found.retain(|path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.ends_with(BLOCKS_FIXTURE))
+    });
+    found.sort();
+    Ok(found)
+}
+
+fn designed_fixture(file: &Path) -> Result<Vec<Finding>, String> {
+    let text = read(file)?;
+    let at = Location {
+        file: file.display().to_string(),
+        line: 1,
+        column: 1,
+    };
+    let finding = |message: String| Finding {
+        lint: DESIGN,
+        message,
+        at: Some(at.clone()),
+    };
+    let blocks: Vec<Block> = match serde_json::from_str(&text) {
+        Ok(blocks) => blocks,
+        Err(error) => {
+            return Ok(vec![finding(format!(
+                "this isn't a JSON list of blocks: {error}"
+            ))]);
+        }
+    };
+    Ok(check(&blocks)
+        .into_iter()
+        .map(|note| {
+            finding(format!(
+                "{}: {}",
+                note.at(|index| format!("blocks[{index}]")),
+                note.message
+            ))
+        })
+        .collect())
+}
+
+fn designed(folder: &Path) -> Result<Vec<Finding>, String> {
+    let mut found = Vec::new();
+    for file in fixtures(folder)? {
+        found.extend(designed_fixture(&file)?);
+    }
     Ok(found)
 }
 
@@ -538,6 +602,51 @@ mod tests {
             found[0].message.starts_with("`save` isn't a [[tool]]"),
             "{}",
             found[0].message
+        );
+    }
+
+    #[test]
+    fn a_fixture_of_blocks_is_read_by_the_design_check() {
+        let repo = repo();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("jar");
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        std::fs::create_dir_all(folder.join("fixtures")).unwrap();
+        std::fs::write(
+            folder.join("wit/jar.wit"),
+            "/// Keeps snippets.\npackage me:jar@0.1.0;\n",
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join("fixtures/list.blocks.json"),
+            r#"[
+  { "_tag": "primary", "label": "Save", "request": "save", "payload": "{}" },
+  { "_tag": "primary", "label": "Keep", "request": "keep", "payload": "{}" },
+  { "_tag": "code", "text": "fn main() {}", "language": null }
+]"#,
+        )
+        .unwrap();
+        std::fs::write(folder.join("fixtures/broken.blocks.json"), "{").unwrap();
+        let paths = Paths::under(&repo.join("target/lint"), &repo);
+        let found = lint(&folder, &paths).unwrap();
+        let shown: Vec<String> = found.iter().map(ToString::to_string).collect();
+        assert_eq!(found.len(), 3, "{shown:#?}");
+        assert!(found.iter().all(|finding| finding.lint == DESIGN));
+        assert!(shown[0].contains("broken.blocks.json"), "{}", shown[0]);
+        assert!(
+            shown[0].contains("isn't a JSON list of blocks"),
+            "{}",
+            shown[0]
+        );
+        assert!(
+            shown[1].contains("blocks[1].primary: a second main button"),
+            "{}",
+            shown[1]
+        );
+        assert!(
+            shown[2].contains("blocks[2].code.language: a code block with no language"),
+            "{}",
+            shown[2]
         );
     }
 
