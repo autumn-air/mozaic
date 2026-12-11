@@ -13,16 +13,22 @@ import {
   currentValue,
   formPayload,
   mainLast,
+  numberValue,
   offWhy,
   pickedValues,
+  rangeBounds,
   startingValues,
   toggled,
   type Values,
 } from "./forms.ts"
 import { Button, type Emphasis } from "./kit/Button.tsx"
 import { Chip } from "./kit/Chip.tsx"
+import { Combobox } from "./kit/Combobox.tsx"
 import { Field, Input } from "./kit/Field.tsx"
+import { Stepper } from "./kit/Stepper.tsx"
+import { Switch } from "./kit/Switch.tsx"
 import { tip } from "./kit/tip.ts"
+import { PathField } from "./PathField.tsx"
 import { PicksView } from "./PicksView.tsx"
 import type { Answering } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
@@ -80,6 +86,8 @@ function ChoiceDropdown({ label, options, value, emphasis, className, onChange, 
   )
 }
 
+const PATH_UNITS = { file: "file-path", folder: "folder-path" } as const
+
 const pickedLabel = (options: readonly ChoiceOption[], value: string) =>
   options.find((option) => option.value === value)?.label ?? value
 
@@ -115,6 +123,35 @@ function FormControl({ id, field, value, onChange }: ControlProps) {
       >
         {pickedLabel(input.value, value)}
       </ChoiceDropdown>
+    )
+  if (input._tag === "number")
+    return (
+      <Stepper
+        label={label}
+        value={numberValue(input, value)}
+        bounds={rangeBounds(input)}
+        suffix={input.suffix ?? undefined}
+        onChange={(next) => onChange(String(next))}
+      />
+    )
+  if (input._tag === "toggle")
+    return <Switch label={label} on={value === "true"} onChange={(on) => onChange(String(on))} />
+  if (input._tag === "path")
+    return <PathField label={label} value={value} unit={PATH_UNITS[input.value]} onChange={onChange} />
+  if (input._tag === "combo")
+    return (
+      <Combobox
+        label={label}
+        value={value}
+        choices={input.value.map((option) => ({
+          value: option.value,
+          name: option.label,
+          description: null,
+          group: null,
+        }))}
+        size="wide"
+        onChange={onChange}
+      />
     )
   if (input._tag === "removable")
     return (
@@ -336,7 +373,7 @@ export function FormView({ draft, form, pending, onAct, answering }: Props) {
             </Field>
           )
         if (field.input._tag === "removable" && value === "") return null
-        if (field.input._tag === "choice")
+        if (field.input._tag === "choice" || field.input._tag === "toggle")
           return (
             <Field key={field.name} label={field.label} layout="inline">
               <FormControl id={fieldId} field={field} value={value} onChange={onChange} />

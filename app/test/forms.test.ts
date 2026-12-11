@@ -69,6 +69,68 @@ describe("a form", () => {
     })
   })
 
+  it("sends a number as a number within its range, a switch as a bool, and a path or combo as text", () => {
+    const typed: Form = {
+      fields: [
+        {
+          name: "jobs",
+          label: "Jobs",
+          input: { _tag: "number", min: 1, max: 8, step: null, suffix: null },
+          value: "4",
+          segmented: null,
+        },
+        { name: "loud", label: "Loud", input: { _tag: "toggle" }, value: "false", segmented: null },
+        { name: "where", label: "Where", input: { _tag: "path", value: "folder" }, value: "", segmented: null },
+        {
+          name: "model",
+          label: "Model",
+          input: { _tag: "combo", value: [{ value: "opus", label: "Opus" }] },
+          value: "opus",
+          segmented: null,
+        },
+      ],
+      buttons: [],
+      off: null,
+      preview: null,
+    }
+    const values = { ...startingValues(typed), jobs: "99", loud: "true", where: "/tmp/a", model: "mine" }
+    expect(JSON.parse(formPayload(typed, "{}", startingValues(typed)))).toEqual({
+      jobs: 4,
+      loud: false,
+      where: "",
+      model: "opus",
+    })
+    expect(JSON.parse(formPayload(typed, "{}", values))).toEqual({
+      jobs: 8,
+      loud: true,
+      where: "/tmp/a",
+      model: "mine",
+    })
+  })
+
+  it("keeps what you set in a number, a switch, a path, and a combo once it's sent", () => {
+    const typed: Form = {
+      fields: [
+        { name: "text", label: "Text", input: { _tag: "line", value: "" }, value: "", segmented: null },
+        {
+          name: "jobs",
+          label: "Jobs",
+          input: { _tag: "number", min: null, max: null, step: null, suffix: null },
+          value: "4",
+          segmented: null,
+        },
+        { name: "loud", label: "Loud", input: { _tag: "toggle" }, value: "false", segmented: null },
+        { name: "where", label: "Where", input: { _tag: "path", value: "folder" }, value: "", segmented: null },
+        { name: "model", label: "Model", input: { _tag: "combo", value: [] }, value: "", segmented: null },
+      ],
+      buttons: [],
+      off: null,
+      preview: null,
+    }
+    const values = { text: "words", jobs: "6", loud: "true", where: "/tmp/a", model: "mine" }
+    expect(afterSending(typed, values)).toEqual({ jobs: "6", loud: "true", where: "/tmp/a", model: "mine" })
+  })
+
   it("empties what you typed once it's sent, keeping what you picked", () => {
     const sent = afterSending(form, { text: "Show ahead counts", about: "terminal" })
     expect(sent).toEqual({ about: "terminal" })

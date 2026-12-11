@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "form-inputs",
+    id: "form-inputs",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Extension forms can use a stepper, a switch, a path field, and a combobox",
+    how: "Ask your agent for a form that takes a number in a stepper, an on-or-off switch, a file or folder with Choose…, or a choice you can type past: a form's fields can be number, toggle, path, and combo, the same controls Settings uses.",
+    developer: true,
+  },
+  {
     key: "agent-sees-sketch",
     id: "agent-sees-sketch",
     date: "2026-12-11",

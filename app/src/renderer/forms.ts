@@ -1,4 +1,5 @@
-import type { Form, FormField, Picks } from "../generated/mozaic_ui.ts"
+import type { Form, FormField, NumberRange, Picks } from "../generated/mozaic_ui.ts"
+import { type Bounds, typedNumber } from "./kit/steps.ts"
 
 export type Values = Readonly<Record<string, string>>
 
@@ -30,10 +31,21 @@ export const toggled = (picks: Picks, value: string, option: string): string =>
 
 export const currentValue = ({ name, value }: FormField, values: Values): string => values[name] ?? value
 
-const sent = ({ input }: FormField, value: string): unknown =>
-  input._tag === "picks"
-    ? pickedValues(value).filter((each) => input.options.some((option) => option.value === each))
-    : value
+export const rangeBounds = ({ min, max, step }: NumberRange): Bounds => ({
+  min: min ?? null,
+  max: max ?? null,
+  step: step ?? 1,
+})
+
+export const numberValue = (range: NumberRange, value: string): number => typedNumber(rangeBounds(range), value) ?? 0
+
+const sent = ({ input }: FormField, value: string): unknown => {
+  if (input._tag === "picks")
+    return pickedValues(value).filter((each) => input.options.some((option) => option.value === each))
+  if (input._tag === "number") return numberValue(input, value)
+  if (input._tag === "toggle") return value === "true"
+  return value
+}
 
 export const formPayload = (form: Form, payload: string, values: Values): string =>
   JSON.stringify({
@@ -44,11 +56,11 @@ export const formPayload = (form: Form, payload: string, values: Values): string
 export const previewPayload = (form: Form, values: Values): string | null =>
   form.preview === null ? null : formPayload(form, form.preview.payload, values)
 
+const KEPT: ReadonlySet<string> = new Set(["choice", "number", "toggle", "path", "combo"])
+
 export const afterSending = (form: Form, values: Values): Values =>
   Object.fromEntries(
-    form.fields
-      .filter(({ input }) => input._tag === "choice")
-      .map((field) => [field.name, currentValue(field, values)]),
+    form.fields.filter(({ input }) => KEPT.has(input._tag)).map((field) => [field.name, currentValue(field, values)]),
   )
 
 const fieldValue = (form: Form, name: string) => form.fields.find((field) => field.name === name)?.value

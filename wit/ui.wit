@@ -632,6 +632,30 @@ interface section {
     picks(picks),
     /// Text that goes as it is, such as what you right-clicked sent with what you write, shown in a box with an × that leaves it out.
     removable,
+    /// A whole number in a stepper with − and +, arrow keys, and typing; the field's `value` holds it as text, such as `"8"`, and the payload holds it as a number kept within its range.
+    number(number-range),
+    /// A switch; the field's `value` is `"true"` or `"false"`, and the payload holds a bool.
+    toggle,
+    /// A path in a field with Choose… and the paths used lately; the payload holds it as text.
+    path(path-kind),
+    /// A field that offers these choices as you type and keeps what you typed when it matches none; the payload holds the text, which is the picked choice's value when you pick one.
+    combo(list<choice-option>),
+  }
+
+  /// What a `number` field counts within.
+  record number-range {
+    min: option<s32>,
+    max: option<s32>,
+    /// How far − and + move it; 1 when left out.
+    step: option<u32>,
+    /// A unit drawn after it, such as `px` or `min`.
+    suffix: option<string>,
+  }
+
+  /// What a `path` field chooses.
+  enum path-kind {
+    file,
+    folder,
   }
 
   record form-field {

@@ -365,12 +365,27 @@ export const PickList = Schema.Struct({
 })
 export type PickList = typeof PickList.Type
 
+export const NumberRange = Schema.Struct({
+  min: OptionalField(S32),
+  max: OptionalField(S32),
+  step: OptionalField(U32),
+  suffix: OptionalField(WitString),
+})
+export type NumberRange = typeof NumberRange.Type
+
+export const PathKind = Schema.Literals(["file", "folder"])
+export type PathKind = typeof PathKind.Type
+
 export const FormInput = Schema.Union([
   Schema.TaggedStruct("line", { value: WitString }),
   Schema.TaggedStruct("lines", { value: WitString }),
   Schema.TaggedStruct("choice", { value: Schema.Array(ChoiceOption) }),
   Schema.TaggedStruct("picks", Picks.fields),
   Schema.TaggedStruct("removable", {}),
+  Schema.TaggedStruct("number", NumberRange.fields),
+  Schema.TaggedStruct("toggle", {}),
+  Schema.TaggedStruct("path", { value: PathKind }),
+  Schema.TaggedStruct("combo", { value: Schema.Array(ChoiceOption) }),
 ])
 export type FormInput = typeof FormInput.Type
 

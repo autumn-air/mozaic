@@ -1,7 +1,8 @@
 use crate::page::{chip, choices, heading, markdown, showing, text};
 use mozaic_ui::{
     Badge, Block, Card, ChoiceOption, Does, Emphasis, Entry, Filter, Form, FormField, FormInput,
-    Grouping, Header, Item, ListEntry, Listing, PickOption, Picks, Row, SectionHeading, Tone,
+    Grouping, Header, Item, ListEntry, Listing, NumberRange, PathKind, PickOption, Picks, Row,
+    SectionHeading, Tone,
 };
 use mozaic_ui_shapes::{named_blocks, shapes};
 
@@ -250,6 +251,16 @@ fn option(value: &str) -> ChoiceOption {
     }
 }
 
+fn field(name: &str, label: &str, input: FormInput, value: &str) -> FormField {
+    FormField {
+        name: name.to_owned(),
+        label: label.to_owned(),
+        input,
+        value: value.to_owned(),
+        segmented: None,
+    }
+}
+
 fn form() -> Vec<Block> {
     vec![Block::Form(Form {
         fields: vec![
@@ -292,6 +303,34 @@ fn form() -> Vec<Block> {
                 value: String::new(),
                 segmented: None,
             },
+            field(
+                "jobs",
+                "Jobs at once",
+                FormInput::Number(NumberRange {
+                    min: Some(1),
+                    max: Some(8),
+                    step: None,
+                    suffix: None,
+                }),
+                "4",
+            ),
+            field("loud", "Say it loudly", FormInput::Toggle, "false"),
+            field(
+                "folder",
+                "Folder",
+                FormInput::Path {
+                    value: PathKind::Folder,
+                },
+                "",
+            ),
+            field(
+                "editor",
+                "Editor",
+                FormInput::Combo {
+                    value: ["Zed", "Helix", "Neovim"].map(option).to_vec(),
+                },
+                "",
+            ),
         ],
         buttons: Vec::new(),
         off: None,
@@ -447,6 +486,22 @@ mod tests {
         assert_eq!(
             tags(&page(Some("tabs")))[4..],
             ["markdown", "section", "markdown"]
+        );
+    }
+
+    #[test]
+    fn the_form_draws_a_number_a_switch_a_path_and_a_combo() {
+        let Some(Block::Form(form)) = form().into_iter().next() else {
+            panic!("the Field example is a form");
+        };
+        let tags: Vec<_> = form
+            .fields
+            .iter()
+            .map(|field| serde_json::to_value(&field.input).unwrap()["_tag"].clone())
+            .collect();
+        assert_eq!(
+            tags[3..],
+            ["number", "toggle", "path", "combo"].map(serde_json::Value::from)
         );
     }
 

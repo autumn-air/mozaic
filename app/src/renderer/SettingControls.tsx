@@ -25,6 +25,7 @@ import { useDraft } from "./kit/draft.ts"
 import { Field, Input } from "./kit/Field.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
 import { Stepper } from "./kit/Stepper.tsx"
+import { Switch } from "./kit/Switch.tsx"
 import { tip } from "./kit/tip.ts"
 import { NameValueTable } from "./NameValueTable.tsx"
 import { PathField } from "./PathField.tsx"
@@ -262,19 +263,7 @@ export function Control({ row, range, onSave }: ControlProps) {
   const kind = inner(shape).kind
   const Picker = pickerFor(row)
   if (shape.kind === "switch") {
-    const on = row.value === true
-    return (
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={row.label}
-        className="toggle"
-        onClick={() => onSave(row, !on)}
-      >
-        <span className="knob" aria-hidden="true" />
-      </button>
-    )
+    return <Switch label={row.label} on={row.value === true} onChange={(on) => onSave(row, on)} />
   }
   if (shape.kind === "choice") {
     const choices = shape.options.map(({ value, name }) => ({
