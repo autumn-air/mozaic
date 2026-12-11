@@ -15,7 +15,7 @@ const RECOMMENDED: &str = "recommended";
 
 type Rule = fn(&[Block]) -> Vec<Note>;
 
-const RULES: [Rule; 15] = [
+const RULES: [Rule; 16] = [
     faked_excerpts,
     carded_excerpts,
     facts_as_stats,
@@ -31,6 +31,7 @@ const RULES: [Rule; 15] = [
     deep_folds,
     long_section_titles,
     questions,
+    section_ends,
 ];
 
 const READ: [&str; 19] = [
@@ -320,6 +321,36 @@ fn button_runs(blocks: &[Block]) -> Vec<Note> {
             ));
         }
         index += length.max(1);
+    }
+    notes
+}
+
+fn is_lone_button(blocks: &[Block], index: usize) -> bool {
+    let asks = match &blocks[index] {
+        Block::Ask(_) => true,
+        Block::Action(action) => action.emphasis != Some(Emphasis::Primary),
+        _ => false,
+    };
+    asks && !index
+        .checked_sub(1)
+        .is_some_and(|before| is_button(&blocks[before]))
+        && !blocks.get(index + 1).is_some_and(is_button)
+}
+
+fn section_ends(blocks: &[Block]) -> Vec<Note> {
+    let mut in_section = false;
+    let mut notes = Vec::new();
+    for (index, block) in blocks.iter().enumerate() {
+        if matches!(block, Block::Section(_)) {
+            in_section = true;
+        }
+        let ends_it = matches!(blocks.get(index + 1), None | Some(Block::Section(_)));
+        if in_section && ends_it && is_lone_button(blocks, index) {
+            notes.push(Note::info(
+                Place::Block(index),
+                "a button at the end of a section; put each in its section's `actions`, so it shows on the heading even while the section is folded".to_owned(),
+            ));
+        }
     }
     notes
 }
@@ -742,6 +773,42 @@ mod tests {
             ["blocks[2].action.emphasis"]
         );
         assert!(places(json!([asking, action("Other")])).is_empty());
+    }
+
+    #[test]
+    fn a_lone_button_at_the_end_of_a_section_belongs_in_its_actions() {
+        let ask = json!({ "_tag": "ask", "label": "Ask Claude…", "asked": { "request": "ask", "payload": "{}", "field": "text", "placeholder": "" } });
+        let page = json!([
+            markdown("Before any section."),
+            ask.clone(),
+            section("One", None),
+            markdown("Text."),
+            ask.clone(),
+            section("Two", None),
+            markdown("More."),
+            action("Do it"),
+        ]);
+        assert_eq!(places(page.clone()), ["blocks[4]", "blocks[7]"]);
+        assert!(written(page)[0].2.contains("section's `actions`"));
+    }
+
+    #[test]
+    fn a_button_that_is_not_alone_or_not_at_a_sections_end_is_left_be() {
+        let mut main = action("Merge");
+        main["emphasis"] = json!("primary");
+        assert!(
+            places(json!([
+                section("One", None),
+                markdown("Text."),
+                action("A"),
+                action("B"),
+                section("Two", None),
+                action("C"),
+                markdown("Text."),
+                main,
+            ]))
+            .is_empty()
+        );
     }
 
     #[test]
