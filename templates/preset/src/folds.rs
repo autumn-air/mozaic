@@ -17,8 +17,7 @@ fn row(logged: &CommandNoted) -> Block {
         tone: Some(if failed { Tone::Bad } else { Tone::Ok }),
         label: logged.command.clone(),
         detail: Some(logged.folder.clone()),
-        panel: None,
-        at: None,
+        ..Default::default()
     })
 }
 

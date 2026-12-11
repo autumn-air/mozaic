@@ -36,8 +36,7 @@ impl Fold for Notes {
                 tone: Some(Tone::Info),
                 label: format!("{} → {}", switch.previous, switch.current),
                 detail: Some(repo_name(&switch.root).to_owned()),
-                panel: None,
-                at: None,
+                ..Default::default()
             })
         }));
         blocks

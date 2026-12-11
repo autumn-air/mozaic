@@ -17,11 +17,9 @@ fn file_name(path: &str) -> &str {
 
 fn count(label: &str, value: u32) -> Block {
     Block::Row(Row {
-        tone: None,
         label: label.to_owned(),
         detail: Some(value.to_string()),
-        panel: None,
-        at: None,
+        ..Default::default()
     })
 }
 
@@ -48,10 +46,7 @@ impl Fold for Counts {
                 label: "Count again".to_owned(),
                 request: format!("{PACKAGE}/count-file"),
                 payload: serde_json::json!({ "path": counted.path }).to_string(),
-                strm: None,
-                confirm: None,
-                emphasis: None,
-                icon: None,
+                ..Default::default()
             }),
         ]
     }

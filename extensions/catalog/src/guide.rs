@@ -872,7 +872,7 @@ Find the extension below that already owns the job and change that one: `mozaic 
 ## Making one
 
 1. `mozaic ext new <name> --template <template>` makes it in ~/.config/mozaic/extensions/<name>/ and builds it.{templates}
-2. `mozaic.toml` says what it adds to the window. `wit/<name>.wit` holds its facts, requests, queries, and settings, each with a doc comment. `src/folds.rs` builds state from facts and answers queries, with no files or clock. `src/reactor.rs` acts: runs programs, reads files, records facts.
+2. `mozaic.toml` says what it adds to the window. `wit/<name>.wit` holds its facts, requests, queries, and settings, each with a doc comment. `src/folds.rs` builds state from facts and answers queries, with no files or clock; build a `mozaic_ui` record with the fields you set and `..Default::default()`. `src/reactor.rs` acts: runs programs, reads files, records facts.
 3. Mozaic rebuilds it on every save and loads it within seconds. `mozaic test` builds it and runs its tests; `mozaic lint` checks it.
 4. A fact is kept forever. Add a new one rather than change one, or run `mozaic ext bump` and write the upcaster.
 

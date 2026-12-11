@@ -604,6 +604,30 @@ fn is_byte(resolve: &Resolve, ty: Type) -> bool {
     matches!(resolve_alias(resolve, ty), Type::U8)
 }
 
+fn can_default(resolve: &Resolve, ty: Type) -> bool {
+    match ty {
+        Type::Bool
+        | Type::U8
+        | Type::U16
+        | Type::U32
+        | Type::U64
+        | Type::S8
+        | Type::S16
+        | Type::S32
+        | Type::S64
+        | Type::F32
+        | Type::F64
+        | Type::String => true,
+        Type::Char | Type::ErrorContext => false,
+        Type::Id(id) => match &resolve.types[id].kind {
+            TypeDefKind::Option(_) | TypeDefKind::List(_) | TypeDefKind::Flags(_) => true,
+            TypeDefKind::Record(record) => record.fields.iter().all(|f| can_default(resolve, f.ty)),
+            TypeDefKind::Type(target) => can_default(resolve, *target),
+            _ => false,
+        },
+    }
+}
+
 fn is_option(resolve: &Resolve, ty: Type) -> bool {
     matches!(resolve_alias(resolve, ty), Type::Id(id) if matches!(resolve.types[id].kind, TypeDefKind::Option(_)))
 }
@@ -866,10 +890,15 @@ impl<'a> Generator<'a> {
             })
             .collect::<anyhow::Result<String>>()?;
         let newline = if fields.is_empty() { "" } else { "\n" };
+        let default = if fields.iter().all(|(_, ty)| can_default(self.resolve, *ty)) {
+            ", Default"
+        } else {
+            ""
+        };
         Ok((
             format!("Schema.Struct({{{ts_fields}{newline}}})"),
             format!(
-                "#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", deny_unknown_fields)]\npub struct {name} {{{rs_fields}{newline}}}"
+                "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", deny_unknown_fields)]\npub struct {name} {{{rs_fields}{newline}}}"
             ),
         ))
     }

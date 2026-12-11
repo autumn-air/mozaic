@@ -1,0 +1,67 @@
+package mozaic:defaults@0.1.0;
+
+interface types {
+  type label = string;
+
+  flags marks {
+    bold,
+    faint,
+  }
+
+  enum tone {
+    calm,
+    loud,
+  }
+
+  variant shape {
+    dot,
+    line(string),
+  }
+
+  record plain {
+    name: label,
+    count: u64,
+    ratio: f32,
+    tags: list<string>,
+    note: option<tone>,
+    marks: marks,
+  }
+
+  record nested {
+    inner: plain,
+    extra: option<shape>,
+  }
+
+  record with-enum {
+    tone: tone,
+  }
+
+  record with-variant {
+    shape: shape,
+  }
+
+  record with-nested-enum {
+    inner: with-enum,
+  }
+
+  record with-char {
+    letter: char,
+  }
+
+  record with-result {
+    outcome: result<string, string>,
+  }
+
+}
+
+interface requests {
+  use types.{plain, nested, with-enum, with-variant, with-nested-enum, with-char, with-result};
+
+  send-plain: func(value: plain) -> result;
+  send-nested: func(value: nested) -> result;
+  send-with-enum: func(value: with-enum) -> result;
+  send-with-variant: func(value: with-variant) -> result;
+  send-with-nested-enum: func(value: with-nested-enum) -> result;
+  send-with-char: func(value: with-char) -> result;
+  send-with-result: func(value: with-result) -> result;
+}

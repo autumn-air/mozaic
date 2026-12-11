@@ -8,7 +8,7 @@ use serde_json::value::RawValue;
 
 macro_rules! decimal_string_int {
     ($name:ident, $inner:ty) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
         pub struct $name(pub $inner);
 
         impl Serialize for $name {
@@ -45,7 +45,7 @@ fn canonical_integer(text: &str) -> bool {
 decimal_string_int!(U64, u64);
 decimal_string_int!(S64, i64);
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct F32(pub f32);
 
 impl Serialize for F32 {
@@ -68,7 +68,7 @@ impl<'de> Deserialize<'de> for F32 {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct F64(pub f64);
 
 impl Serialize for F64 {

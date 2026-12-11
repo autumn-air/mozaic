@@ -44,6 +44,8 @@ An extension is a folder with up to three layers. Many need only the first.
 2. **Facts and folds:** what it records about the world, and small WebAssembly functions that turn those facts into what its panels show.
 3. **A reactor,** when it has to act: run a program, watch files, notify, or open panels. Mozaic shows people what a reactor can do before they install it.
 
+When you build a `mozaic_ui` block in Rust, write the fields you set and end with `..Default::default()`, so a field Mozaic adds later never stops your extension building.
+
 Each layer in full: [reference](reference.md#what-an-extension-is-made-of).
 
 Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain sentences on what it does for someone deciding whether to use it. Extensions shows its first sentence under the name in its list, and all of it first on its page, above What it adds and any pictures you add in a `screenshots/` folder. [How](reference.md#its-description-and-pictures).

@@ -35,9 +35,7 @@ impl Fold for Notebook {
             Block::Row(Row {
                 tone: Some(Tone::Info),
                 label: note.clone(),
-                detail: None,
-                panel: None,
-                at: None,
+                ..Default::default()
             })
         }));
         blocks

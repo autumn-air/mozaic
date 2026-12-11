@@ -662,6 +662,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-11, slice 8: **Forms take a number, a switch, a path, and a combobox** (D574). An extension's or a sketch's form can ask for a `number` in a stepper, a `toggle` as a switch, a `path` with Choose… and recent paths, and a `combo` that keeps what you type, the controls Settings draws; they keep what you set after the form's request succeeds. Tests: what a form sends and keeps (vitest), the Field example (cargo), the generated types' golden, and a window flow.
 - ✅ 2026-12-11, slice 8: **A danger button is red before you point at it** (D575). A button an extension or a sketch draws as a danger reads red at rest, so it no longer looks quiet; Claude's Reject stays quiet. Tests: a step's answers' look (vitest), and the emphasis flow, where Delete's color differs from Skip's.
 - ✅ 2026-12-11, slice 8: **The gallery's shortcut is keys nothing uses** (D576). Blocks and components' Menu example shows ⌃⌥⌘E instead of ⌘C. Tests: the menu's shortcut (cargo).
+- ✅ 2026-12-11, slice 8: **A new field never breaks an extension** (D577). Generated Rust records get `Default` when every field can, so an extension writes `Row { label, ..Default::default() }` and a field Mozaic adds later doesn't stop it building. The templates and guides teach it. Tests: which records get `Default` and which don't, and a record built from it (cargo). This rebuilds every extension and restarts every Claude when it lands.
 
 ## Done when
 

@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "default-fields",
+    id: "default-fields",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "New block fields no longer break your extension",
+    how: "Build a block in Rust with the fields you set and ..Default::default(), as Row { label, ..Default::default() } does, and a field Mozaic adds later never stops it building. The templates and the extension guide do it already.",
+    developer: true,
+  },
+  {
     key: "form-inputs",
     id: "form-inputs",
     date: "2026-12-11",

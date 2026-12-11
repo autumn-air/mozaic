@@ -15,7 +15,6 @@ fn copying(mark: &Bookmarked) -> Block {
     Block::Menu(Item {
         text: mark.command.clone(),
         detail: Some(mark.folder.clone()),
-        tone: None,
         menu: vec![Entry {
             label: "Copy".to_owned(),
             description: None,
@@ -26,8 +25,7 @@ fn copying(mark: &Bookmarked) -> Block {
             fold: None,
             shortcut: None,
         }],
-        more: None,
-        placing: None,
+        ..Default::default()
     })
 }
 
