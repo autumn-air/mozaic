@@ -10,10 +10,10 @@ use crate::banner::{banner, design_banner};
 use crate::bar::bar;
 use crate::mozaic_sketch::{
     Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
-    PanelReply, PicksSent, Problem, RecentReply, RecentSketch, RememberedReply, SentPicks,
-    SentReply, SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved,
-    SketchOpened, SketchesListed, SketchesReply, StateChanged, StateValue, TerminalNamed,
-    Upcasters,
+    PanelReply, PicksSent, PicturesTaken, PicturesWanted, Problem, RecentReply, RecentSketch,
+    RememberedReply, SentPicks, SentReply, SketchChecked, SketchDrawn, SketchKept, SketchLetGo,
+    SketchMade, SketchMoved, SketchOpened, SketchesListed, SketchesReply, StateChanged, StateValue,
+    TerminalNamed, Upcasters, WantedReply,
 };
 use crate::{MOST_KEPT, NO_BLOCKS};
 
@@ -29,6 +29,8 @@ pub struct Sketch {
     drawing: Option<Drawing>,
     #[serde(default)]
     checked: Vec<Problem>,
+    #[serde(default)]
+    wanted: Vec<String>,
     #[serde(default)]
     recent: Vec<RecentSketch>,
     #[serde(default)]
@@ -54,6 +56,23 @@ impl Fold for Sketch {
     fn sketch_drawn(&mut self, event: Event<SketchDrawn>) -> Result<(), String> {
         self.drawing = Some(event.payload.drawing);
         Ok(())
+    }
+
+    fn pictures_wanted(&mut self, event: Event<PicturesWanted>) -> Result<(), String> {
+        let path = event.payload.path;
+        if !self.wanted.contains(&path) {
+            self.wanted.push(path);
+        }
+        Ok(())
+    }
+
+    fn pictures_taken(&mut self, event: Event<PicturesTaken>) -> Result<(), String> {
+        self.wanted.retain(|path| *path != event.payload.path);
+        Ok(())
+    }
+
+    fn wanted(&self) -> WantedReply {
+        self.wanted.clone()
     }
 
     fn sketch_checked(&mut self, event: Event<SketchChecked>) -> Result<(), String> {
@@ -324,6 +343,23 @@ mod tests {
             "blocks[3].facts.title: missing\nblocks[5].sparkline: `sparkline` isn't a block Mozaic draws"
         );
         assert_eq!(panel[2], json!({ "_tag": "stored", "content": "abc" }));
+    }
+
+    #[test]
+    fn the_sketches_whose_pictures_are_wanted_are_listed_until_taken() {
+        let mut folded = mozaic_fold::folded!(Sketch, crate::mozaic_sketch).on("mozaic:sketch");
+        folded.fold("pictures-wanted", json!({ "path": "/a.sketch.json" }));
+        folded.fold("pictures-wanted", json!({ "path": "/a.sketch.json" }));
+        folded.fold("pictures-wanted", json!({ "path": "/b.sketch.json" }));
+        assert_eq!(
+            folded.ask("wanted", json!({})),
+            json!(["/a.sketch.json", "/b.sketch.json"])
+        );
+        folded.fold(
+            "pictures-taken",
+            json!({ "path": "/a.sketch.json", "pictures": { "canvas": null, "narrow": null } }),
+        );
+        assert_eq!(folded.ask("wanted", json!({})), json!(["/b.sketch.json"]));
     }
 
     #[test]

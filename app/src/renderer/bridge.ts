@@ -1,7 +1,7 @@
 import type { OpensOutside } from "../generated/mozaic_ui.ts"
 import type { Edit } from "../main/edits.ts"
 import type { HelpItem } from "../main/help.ts"
-import type { Box, Fits } from "../main/pictures.ts"
+import type { Box, Fits, Hidden } from "../main/pictures.ts"
 import type { Shortcuts } from "../main/shortcuts.ts"
 import type { ZoomWay } from "../main/zooming.ts"
 
@@ -24,6 +24,8 @@ declare global {
       readonly keepPicture: (bytes: Uint8Array) => Promise<Fits>
       readonly fitPicture: (file: File) => Promise<Fits>
       readonly capturePanel: (box: Box) => Promise<Fits>
+      readonly captureHidden: (hidden: Hidden) => Promise<Fits>
+      readonly hiddenReady: () => void
       readonly discardPicture: (file: string) => void
       readonly zoom: () => number
       readonly zoomWindow: (way: ZoomWay) => void
@@ -63,6 +65,10 @@ export const keepPicture = (bytes: Uint8Array) => window.mozaic.keepPicture(byte
 export const fitPicture = (file: File) => window.mozaic.fitPicture(file)
 
 export const capturePanel = (box: Box) => window.mozaic.capturePanel(box)
+
+export const captureHidden = (hidden: Hidden) => window.mozaic.captureHidden(hidden)
+
+export const hiddenReady = () => window.mozaic.hiddenReady()
 
 export const discardPicture = (file: string) => window.mozaic.discardPicture(file)
 

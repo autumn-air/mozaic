@@ -91,10 +91,16 @@ interface types {
     path: string,
     problems: list<problem>,
   }
+
+  /// Pictures of a sketch as its panel draws it, PNG files the window kept: `canvas` at the panel's own width and `narrow` at a sidebar's 280 points, each its absolute path, or none when it couldn't be taken.
+  record sketch-pictures {
+    canvas: option<string>,
+    narrow: option<string>,
+  }
 }
 
 interface facts {
-  use types.{sketch-file, drawing, home, state-value, sent-picks, problem};
+  use types.{sketch-file, drawing, home, state-value, sent-picks, problem, sketch-pictures};
 
   /// A panel opened on a sketch, made by Claude in the terminal `maker` when it was, and showing only the variant `pinned` when spread out.
   record sketch-opened {
@@ -111,6 +117,17 @@ interface facts {
   /// The design notes on the panel's sketch as last drawn: what draws but reads badly, each at its place in the file and saying what reads better, such as a `section` in place of a heading written in Markdown. On the panel.
   record sketch-checked {
     notes: list<problem>,
+  }
+
+  /// Pictures of the sketch file at `path` were asked for, so a window showing it takes them. On `mozaic:sketch`.
+  record pictures-wanted {
+    path: string,
+  }
+
+  /// The window took the pictures of the sketch file at `path` that were asked for, or answered that it couldn't, or they stopped being waited for. On `mozaic:sketch`.
+  record pictures-taken {
+    path: string,
+    pictures: sketch-pictures,
   }
 
   /// The panel's sketch file moved, such as when Keep moved it into its project. On the panel.
@@ -164,7 +181,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{sketch-opened, sketch-drawn, sketch-checked, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, terminal-named};
+  use facts.{sketch-opened, sketch-drawn, sketch-checked, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, terminal-named, pictures-wanted, pictures-taken};
 }
 
 interface reacts {
@@ -172,8 +189,13 @@ interface reacts {
 }
 
 interface requests {
-  use types.{shown, problem};
+  use types.{shown, problem, sketch-pictures};
   use mozaic:ui/section@0.1.0.{block, entry};
+
+  /// Pictures of the sketch file at the absolute `path` as its panel draws it, so you can see what you made: one at the panel's width and one at a sidebar's 280 points, each the absolute path of a PNG you can read. Show the sketch first; answers once the window has taken them, or says why it couldn't. Only as much of a long sketch as fits the window is pictured.
+  see: func(path: string) -> result<sketch-pictures, string>;
+  /// The window took the pictures `see` asked for of the sketch file at `path`, or couldn't: each PNG's path, or none.
+  pictured: func(path: string, canvas: option<string>, narrow: option<string>) -> result<_, string>;
 
   /// Shows a sketch in a panel beside the panel it's asked on, such as Claude's terminal, or beside the panel `beside` names: the sketch file at the absolute `path`, or `sketch`, a sketch's JSON, saved first as a recent sketch. A panel already showing it comes in front, and it draws again each time the file is saved. Answers the file's path and what's wrong with it, each at its place in the file, then its design notes, whose message starts `design:`, on what draws but reads badly and what reads better, so you can fix the file with your own edits and watch it draw. Read `format` before you write one.
   show: func(path: option<string>, sketch: option<string>, beside: option<string>) -> result<shown, string>;
@@ -233,6 +255,8 @@ interface queries {
   remembered: func(path: string) -> list<state-value>;
   /// What was last sent to the agent from the sketch file at `path`, asked on `mozaic:sketch`.
   sent: func(path: string) -> option<sent-picks>;
+  /// The sketch files whose pictures are waited for, which the window takes from a panel showing each, asked on `mozaic:sketch`.
+  wanted: func() -> list<string>;
   /// How to write a sketch file: its keys, every block and what each field holds, the fields that can be left out, and an example.
   format: func() -> string;
 }

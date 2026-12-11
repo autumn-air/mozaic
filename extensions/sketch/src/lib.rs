@@ -28,6 +28,8 @@ mod reactor;
 #[cfg(feature = "reactor")]
 mod reader;
 #[cfg(feature = "reactor")]
+mod seeing;
+#[cfg(feature = "reactor")]
 mod steps;
 
 const NO_BLOCKS: &[u8] = b"[]";

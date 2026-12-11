@@ -22,18 +22,19 @@ use crate::expand::{Context, Terminal, expand, note_key, unreadable_pictures};
 use crate::mozaic_sketch::{
     Blocks, BlocksReply, Check, CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef,
     Decisions, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply,
-    Maker, Note, NoteReply, Open, OpenReply, PACKAGE, Pick, PickReply, PicksSent, Problem, Reactor,
-    Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, Send as SendPicks, SendReply,
-    Sent as SentBefore, SentPicks, Settings, Show, ShowReply, ShowUnanswered, ShowUnansweredReply,
-    Shown, SketchChecked, SketchDrawn, SketchFile, SketchKept, SketchLetGo, SketchMade,
-    SketchMoved, SketchOpened, SketchesListed, StateChanged, StateValue, Step, StepReply, Sweep,
-    SweepReply, Taken, TerminalNamed,
+    Maker, Note, NoteReply, Open, OpenReply, PACKAGE, Pick, PickReply, PicksSent, Pictured,
+    PicturedReply, Problem, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered,
+    See, SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show,
+    ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchChecked, SketchDrawn, SketchFile,
+    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, SketchesListed,
+    StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken, TerminalNamed,
 };
 use crate::names::{last_name, maker_said};
 use crate::paths::cleaned;
 use crate::picks;
 use crate::pictures::Pictures;
 use crate::reader::{self, Binding, Read};
+use crate::seeing::{self, Seeing};
 use crate::steps;
 use crate::waiting;
 use crate::{LARGEST, MOST_BLOCKS, MOST_KEPT, NO_BLOCKS};
@@ -98,6 +99,7 @@ type Listed = Rc<RefCell<Listings>>;
 #[derive(Default)]
 pub struct Sketcher {
     sketches: Sketches,
+    seeing: Seeing,
     listings: Listed,
 }
 
@@ -1399,6 +1401,32 @@ impl Reactor for Sketcher {
             }
             Err(value) => ShowReply::Err { value },
         }))
+    }
+
+    fn see(&mut self, event: Event<See>) -> Result<Answer<SeeReply>, String> {
+        let Event { id, payload, .. } = event;
+        let path = match located_here(&payload.path) {
+            Ok(path) => path,
+            Err(value) => return Ok(Answer::Now(SeeReply::Err { value })),
+        };
+        if self.sketches.showing(&path).is_empty() {
+            return Ok(Answer::Now(SeeReply::Err {
+                value: format!("no panel shows {path}; show it with `sketch_show` first"),
+            }));
+        }
+        self.seeing.asked(&id, &path)?;
+        Ok(Answer::Later(seeing::WITHIN))
+    }
+
+    fn pictured(&mut self, event: Event<Pictured>) -> Result<Answer<PicturedReply>, String> {
+        let Pictured {
+            path,
+            canvas,
+            narrow,
+        } = event.payload;
+        self.seeing
+            .taken(&path, SketchPictures { canvas, narrow })?;
+        Ok(Answer::Now(PicturedReply::Ok { value: () }))
     }
 
     fn check(&mut self, event: Event<Check>) -> Result<Answer<CheckReply>, String> {

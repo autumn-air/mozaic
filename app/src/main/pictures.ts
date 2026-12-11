@@ -38,6 +38,22 @@ export const isBox = (value: unknown): value is Box =>
   value !== null &&
   ["x", "y", "width", "height"].every((key) => Number.isFinite((value as Record<string, unknown>)[key]))
 
+export type Hidden = { readonly panel: string; readonly kind: string; readonly width: number; readonly height: number }
+
+export const isHidden = (value: unknown): value is Hidden =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as Record<string, unknown>).panel === "string" &&
+  typeof (value as Record<string, unknown>).kind === "string" &&
+  ["width", "height"].every((key) => Number.isFinite((value as Record<string, unknown>)[key]))
+
+export const hiddenQuery = ({ panel, kind }: Hidden, home: string) => ({ home, picture: panel, kind })
+
+export const hiddenSize = ({ width, height }: Hidden, zoom: number) => ({
+  width: Math.max(1, Math.round(width * zoom)),
+  height: Math.max(1, Math.round(height * zoom)),
+})
+
 export const wholePixels = (box: Box, zoom: number): Box => {
   const left = Math.floor(box.x * zoom)
   const top = Math.floor(box.y * zoom)

@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron"
 import type { Edit } from "../main/edits.ts"
 import type { HelpItem } from "../main/help.ts"
-import type { Box, Fits } from "../main/pictures.ts"
+import type { Box, Fits, Hidden } from "../main/pictures.ts"
 import type { ZoomWay } from "../main/zooming.ts"
 
 const ACTIVE_EVENTS = ["keydown", "pointerdown", "dragstart"] as const
@@ -51,7 +51,9 @@ contextBridge.exposeInMainWorld("mozaic", {
   keepPicture: (bytes: Uint8Array): Promise<Fits> => ipcRenderer.invoke("keep-picture", bytes),
   fitPicture: (file: File): Promise<Fits> => ipcRenderer.invoke("fit-picture", webUtils.getPathForFile(file)),
   capturePanel: (box: Box): Promise<Fits> => ipcRenderer.invoke("capture-panel", box),
+  captureHidden: (hidden: Hidden): Promise<Fits> => ipcRenderer.invoke("capture-hidden", hidden),
   discardPicture: (file: string) => ipcRenderer.send("discard-picture", file),
   zoom: () => webFrame.getZoomFactor(),
+  hiddenReady: () => ipcRenderer.send("hidden-ready"),
   zoomWindow: (way: ZoomWay) => ipcRenderer.send("zoom-window", way),
 })

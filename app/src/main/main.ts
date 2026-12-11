@@ -25,7 +25,18 @@ import { type Fitted, fitted } from "./fitPicture.ts"
 import { type HelpItem, isHelpItems, menuTitle } from "./help.ts"
 import { opensOutside } from "./links.ts"
 import { PAGE_THREADS, TINT_CSS } from "./pageThreads.ts"
-import { discard, type Fits, isBox, pictureFolder, wholePixels, written } from "./pictures.ts"
+import {
+  discard,
+  type Fits,
+  type Hidden,
+  hiddenQuery,
+  hiddenSize,
+  isBox,
+  isHidden,
+  pictureFolder,
+  wholePixels,
+  written,
+} from "./pictures.ts"
 import { relay } from "./relay.ts"
 import { type Fingerprint, nextStep, readFingerprint, watchBuilds } from "./reload.ts"
 import {
@@ -456,6 +467,68 @@ ipcMain.handle("capture-panel", async (event, box: unknown): Promise<Fits> => {
   if (!isBox(box)) return { problem: "There's no panel to take a picture of" }
   const image = await event.sender.capturePage(wholePixels(box, event.sender.getZoomFactor()))
   return image.isEmpty() ? { problem: "The window gave back an empty picture" } : kept(fitted(image.toPNG()))
+})
+
+const HIDDEN_READY_MS = 10_000
+
+const hiddenReady = new Map<number, () => void>()
+
+ipcMain.on("hidden-ready", (event) => hiddenReady.get(event.sender.id)?.())
+
+const drawnHidden = (window: BrowserWindow) =>
+  new Promise<void>((resolve) => {
+    const id = window.webContents.id
+    const done = () => {
+      clearTimeout(giveUp)
+      hiddenReady.delete(id)
+      resolve()
+    }
+    const giveUp = setTimeout(done, HIDDEN_READY_MS)
+    hiddenReady.set(id, done)
+  })
+
+const openHidden = (hidden: Hidden) => {
+  const window = new BrowserWindow({
+    show: false,
+    paintWhenInitiallyHidden: true,
+    useContentSize: true,
+    frame: false,
+    width: Math.round(hidden.width),
+    height: Math.round(hidden.height),
+    backgroundColor: "#232634",
+    webPreferences: { preload: path.join(dist, "preload.cjs"), backgroundThrottling: false },
+  })
+  let stop = () => {}
+  window.webContents.on("did-finish-load", () => {
+    stop()
+    const { port1, port2 } = new MessageChannelMain()
+    stop = relay(daemon.socket, port1, () => {})
+    window.webContents.postMessage("daemon", null, [port2])
+  })
+  window.on("closed", () => stop())
+  const drawn = drawnHidden(window)
+  const loaded = new Promise<void>((resolve) => window.webContents.once("did-finish-load", () => resolve()))
+  window.loadFile(path.join(dist, "index.html"), { query: hiddenQuery(hidden, os.homedir()) })
+  return { window, drawn, loaded }
+}
+
+const capturedHidden = async (hidden: Hidden): Promise<Fits> => {
+  const { window, drawn, loaded } = openHidden(hidden)
+  try {
+    await loaded
+    const { width, height } = hiddenSize(hidden, window.webContents.getZoomFactor())
+    window.setContentSize(width, height)
+    await drawn
+    const image = await window.webContents.capturePage()
+    return image.isEmpty() ? { problem: "The window gave back an empty picture" } : kept(fitted(image.toPNG()))
+  } finally {
+    window.destroy()
+  }
+}
+
+ipcMain.handle("capture-hidden", async (_, hidden: unknown): Promise<Fits> => {
+  if (!isHidden(hidden)) return { problem: "There's no panel to take a picture of" }
+  return capturedHidden(hidden)
 })
 
 ipcMain.on("discard-picture", (_, file: unknown) => {

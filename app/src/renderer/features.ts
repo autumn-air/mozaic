@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "agent-sees-sketch",
+    id: "agent-sees-sketch",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Your agent sees the sketch it drew",
+    how: "Ask your agent to draw a sketch and check how it looks: it can take pictures of its panel at the panel's width and at a sidebar's, and fix what wraps badly. The narrow picture comes from a window you never see, so your panel doesn't move.",
+    developer: true,
+  },
+  {
     key: "one-main-button",
     id: "one-main-button",
     date: "2026-12-11",

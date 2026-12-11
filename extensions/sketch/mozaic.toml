@@ -3,7 +3,7 @@ color = "purple"
 
 not-tools = [
   "open", "close", "blocks", "pick", "choose", "note", "step", "send", "panel", "name", "key", "maker", "folder", "drawn",
-  "show-unanswered", "let-go", "sweep", "look", "recent-menu", "sketches", "remembered", "sent",
+  "show-unanswered", "let-go", "sweep", "look", "recent-menu", "sketches", "remembered", "sent", "pictured", "wanted",
 ]
 
 [settings]
@@ -20,6 +20,11 @@ call-fuel = 300_000_000
 
 [[tool]]
 function = "show"
+
+[[tool]]
+function = "see"
+stream = "mozaic:sketch"
+reads = true
 
 [[tool]]
 function = "check"

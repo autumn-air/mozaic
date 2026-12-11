@@ -125,18 +125,31 @@ impl Rig {
     }
 
     pub fn request<R: Request>(&self, stream: &str, request: &R) -> R::Reply {
-        let asked = Asked {
-            stream: stream.to_owned(),
-            type_name: R::TYPE.to_owned(),
-            payload: serde_json::to_value(request).expect("a request encodes"),
-            source: SOURCE.to_owned(),
-        };
         let reply = self
             .runtime
-            .block_on(self.core.request(asked))
-            .unwrap_or_else(|error| panic!("`{}` wasn't answered: {error:#}", R::TYPE));
-        serde_json::from_str(&reply)
-            .unwrap_or_else(|_| panic!("`{}` was answered {reply}", R::TYPE))
+            .block_on(self.core.request(asked(stream, request)));
+        decoded::<R>(reply)
+    }
+
+    pub fn request_answered_after<R: Request, F: Fact, A: Request>(
+        &self,
+        (stream, request): (&str, &R),
+        logged: &str,
+        (answering, answer): (&str, &A),
+    ) -> (R::Reply, A::Reply) {
+        let before = self.facts::<F>(logged).len();
+        let (first, second) = self.runtime.block_on(async {
+            let answered = async {
+                let deadline = Instant::now() + WAIT;
+                while self.facts::<F>(logged).len() == before {
+                    assert!(Instant::now() < deadline, "no `{}` on {logged}", F::TYPE);
+                    tokio::time::sleep(POLL).await;
+                }
+                self.core.request(asked(answering, answer)).await
+            };
+            tokio::join!(self.core.request(asked(stream, request)), answered)
+        });
+        (decoded::<R>(first), decoded::<A>(second))
     }
 
     pub fn request_driving<R: Request>(
@@ -226,6 +239,20 @@ impl Rig {
     pub fn spawned(&self) -> Spawned {
         self.scripted.next()
     }
+}
+
+fn asked<R: Request>(stream: &str, request: &R) -> Asked {
+    Asked {
+        stream: stream.to_owned(),
+        type_name: R::TYPE.to_owned(),
+        payload: serde_json::to_value(request).expect("a request encodes"),
+        source: SOURCE.to_owned(),
+    }
+}
+
+fn decoded<R: Request>(reply: anyhow::Result<String>) -> R::Reply {
+    let reply = reply.unwrap_or_else(|error| panic!("`{}` wasn't answered: {error:#}", R::TYPE));
+    serde_json::from_str(&reply).unwrap_or_else(|_| panic!("`{}` was answered {reply}", R::TYPE))
 }
 
 pub fn until<T>(what: &str, found: impl FnMut() -> Option<T>) -> T {

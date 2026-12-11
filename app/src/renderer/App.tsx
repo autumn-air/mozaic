@@ -136,6 +136,7 @@ import { ThreadsHost } from "./Threads.tsx"
 import { useTextSizeCommands } from "./textSizing.ts"
 import { useTheme } from "./theme.ts"
 import { offeredThemes } from "./themes.ts"
+import { useSketchPictures } from "./useSketchPictures.ts"
 import { WorkspaceView } from "./WorkspaceView.tsx"
 import { letGoOfPagesOutside } from "./webPark.ts"
 import { welcomeDue } from "./welcome.ts"
@@ -522,6 +523,8 @@ function Workbench({ connection }: { connection: Connection }) {
     setSettingGroupTables,
     setSettingRowTables,
   ])
+
+  useSketchPictures(connection)
 
   const offeredPanels = useAtomValue(offeredPanelsAtom)
   const onTemplate = useEffectEvent((template: TemplateAsked) =>

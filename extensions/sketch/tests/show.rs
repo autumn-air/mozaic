@@ -4,9 +4,10 @@ use mozaic_agent::{Provider, ProviderReady, SessionMeta};
 use mozaic_attention::{Dismiss, DismissReply, Severity, Signal, Signals};
 use mozaic_sketch::{
     Check, Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, Pick,
-    PicksSent, Recent, RecentMenu, Remembered, Send as SendPicks, Show, ShowUnanswered, Shown,
-    SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened,
-    Sketches, SketchesListed, StateChanged, StateValue, Step, Sweep,
+    PicksSent, Pictured, PicturesWanted, Recent, RecentMenu, Remembered, See, SeeReply,
+    Send as SendPicks, Show, ShowUnanswered, Shown, SketchChecked, SketchDrawn, SketchKept,
+    SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, Sketches, SketchesListed,
+    StateChanged, StateValue, Step, Sweep, Wanted,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::{Rig, until};
@@ -388,6 +389,60 @@ fn an_options_question_asked_one_at_a_time_shows_its_cards_not_a_list() {
     let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
     assert!(options_in(&blocks).is_some(), "{blocks:?}");
     assert!(!blocks.iter().any(|block| matches!(block, Block::Picks(_))));
+}
+
+fn seen_with(rig: &Rig, path: &str, canvas: Option<&str>, narrow: Option<&str>) -> SeeReply {
+    let see = See {
+        path: path.to_owned(),
+    };
+    let pictured = Pictured {
+        path: path.to_owned(),
+        canvas: canvas.map(str::to_owned),
+        narrow: narrow.map(str::to_owned),
+    };
+    let (seen, taken) = rig.request_answered_after::<_, PicturesWanted, _>(
+        (CLAUDE, &see),
+        PACKAGE,
+        (PACKAGE, &pictured),
+    );
+    assert_eq!(taken, WitResult::Ok { value: () });
+    seen
+}
+
+#[test]
+fn seeing_a_sketch_answers_the_pictures_the_window_takes_of_its_panel() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&explanation()));
+    let see = See {
+        path: shown.path.clone(),
+    };
+    let WitResult::Err { value } = rig.request(CLAUDE, &see) else {
+        panic!("a sketch no panel shows can't be pictured");
+    };
+    assert!(value.starts_with("no panel shows"), "{value}");
+
+    opened(&rig, PANEL, &shown.path);
+    let seen = seen_with(
+        &rig,
+        &shown.path,
+        Some("/pictures/wide.png"),
+        Some("/pictures/narrow.png"),
+    );
+    assert_eq!(
+        seen,
+        WitResult::Ok {
+            value: SketchPictures {
+                canvas: Some("/pictures/wide.png".to_owned()),
+                narrow: Some("/pictures/narrow.png".to_owned()),
+            }
+        }
+    );
+    assert!(rig.query(PACKAGE, &Wanted {}).is_empty());
+
+    let WitResult::Err { value } = seen_with(&rig, &shown.path, None, None) else {
+        panic!("the window took no pictures");
+    };
+    assert!(value.contains("couldn't take pictures"), "{value}");
 }
 
 fn largest() -> String {

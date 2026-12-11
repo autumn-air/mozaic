@@ -74,3 +74,7 @@ export const FIND_FILES = "mozaic:file/find-files"
 export const FILE_LOAD = "mozaic:file/load"
 
 export const SKETCH_BLOCKS = "mozaic:sketch/blocks"
+
+export const SKETCH_WANTED = "mozaic:sketch/wanted"
+
+export const SKETCH_PICTURED = "mozaic:sketch/pictured"

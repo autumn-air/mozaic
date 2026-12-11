@@ -59,8 +59,18 @@ import { fileType } from "./files.ts"
 import { type Folding, NOTHING_FOLDED } from "./fileTree.ts"
 import type { Anchor } from "./fitted.ts"
 import { nameOf } from "./home.ts"
-import { FILES_PANEL, GIT_CURRENT_REPO, LINKS, OPENED, PANEL_NAMES, THREADS, WORKSPACES_QUERY } from "./hosts.ts"
+import {
+  FILES_PANEL,
+  GIT_CURRENT_REPO,
+  LINKS,
+  OPENED,
+  PANEL_NAMES,
+  SKETCH_WANTED,
+  THREADS,
+  WORKSPACES_QUERY,
+} from "./hosts.ts"
 import { type Kept, keptOf, withKept } from "./kept.ts"
+import { SKETCH } from "./kinds.ts"
 import { numbered } from "./naming.ts"
 import { readPage } from "./output.ts"
 import { fallbackPalette } from "./palette.ts"
@@ -170,6 +180,10 @@ export const itemAtom = watchingAny(
 const panelNameAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.String)))
 
 const panelKeyAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.NullOr(Schema.String))))
+
+export const sketchPicturesWantedAtom = watchingAny(
+  Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String))),
+)(SKETCH_WANTED, SKETCH, "{}")
 
 const panelBusy = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Boolean)))
 
@@ -527,7 +541,7 @@ export const excerptedAtom = Atom.family((panels: string) =>
   ),
 )
 
-const answer = <A>(result: AsyncResult.AsyncResult<Answered<A>, unknown>) => {
+export const answer = <A>(result: AsyncResult.AsyncResult<Answered<A>, unknown>) => {
   const answered = Option.getOrUndefined(AsyncResult.value(result))
   return answered && "value" in answered ? answered.value : undefined
 }
