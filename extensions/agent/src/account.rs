@@ -6,12 +6,12 @@ use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
 use futures::future::{self, Either};
 use futures::{FutureExt, StreamExt, pin_mut, select_biased};
-use mozaic_attention::{Clear, Raise, Severity};
+use mozaic_attention::Clear;
 use mozaic_reactor::{Command, Process};
 
 use crate::limits::{
-    DAY_MS, HOUR_MS, Level, Limits, Reading, Signal, clock, key, level, offset, reason, refused,
-    signal, title,
+    DAY_MS, HOUR_MS, Limits, Reading, Signal, clock, key, level, offset, reason, refused, signal,
+    warning,
 };
 use crate::mozaic_agent::{
     LimitRead, LimitReset, Settings, UsageLimit, UsageLimits, UsageWarnings,
@@ -243,18 +243,7 @@ async fn announce(limit: &UsageLimit, said: Signal, inbox: bool) {
             if notify {
                 drop(mozaic_reactor::request(ATTENTION, &clear).await);
             }
-            let raise = Raise {
-                key,
-                severity: if level(limit) == Some(Level::Reached) {
-                    Severity::Bad
-                } else {
-                    Severity::Info
-                },
-                title: title(limit),
-                panel: None,
-                workspace: None,
-                actions: Vec::new(),
-            };
+            let raise = warning(limit);
             drop(mozaic_reactor::request(ATTENTION, &raise).await);
         }
         Signal::Raise { .. } => {}

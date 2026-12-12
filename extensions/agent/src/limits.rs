@@ -1,5 +1,6 @@
+use mozaic_attention::{Action, Raise, Severity};
 use mozaic_wit_json::U64;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::mozaic_agent::{LimitStatus, LimitWarning, LimitWindow, UsageLimit, UsageWarnings};
 use crate::usage::{named, reached, resetting};
@@ -208,6 +209,26 @@ pub fn title(limit: &UsageLimit) -> String {
     }
 }
 
+pub fn warning(limit: &UsageLimit) -> Raise {
+    Raise {
+        key: key(limit.window),
+        severity: if level(limit) == Some(Level::Reached) {
+            Severity::Bad
+        } else {
+            Severity::Info
+        },
+        title: title(limit),
+        panel: None,
+        workspace: None,
+        actions: vec![Action {
+            label: "Open".to_owned(),
+            strm: "mozaic:window".to_owned(),
+            request: "mozaic:window/show-app".to_owned(),
+            payload: json!({ "app": "mozaic:agent/usage" }).to_string(),
+        }],
+    }
+}
+
 pub fn key(window: LimitWindow) -> String {
     let name = match window {
         LimitWindow::FiveHour => "five-hour",
@@ -355,8 +376,6 @@ impl Limits {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     const NOW: u64 = 1_796_230_000_000;
@@ -658,5 +677,29 @@ mod tests {
         );
         assert_eq!(reason(&reached), "5-hour limit reached · resets 2:30pm");
         assert_eq!(key(LimitWindow::SevenDayOpus), "usage/seven-day-opus");
+    }
+
+    #[test]
+    fn a_usage_warning_in_the_inbox_opens_claude_usage() {
+        let limit = Merged {
+            window: LimitWindow::FiveHour,
+            status: LimitStatus::Warning,
+            used: Some(80),
+            resets_at: None,
+            resets: None,
+            warned: Some(LimitWarning::First),
+            before: None,
+            fresh: true,
+        }
+        .limit("terminal:a", NOW, "1:12pm".into());
+        let raise = warning(&limit);
+        assert_eq!(raise.key, "usage/five-hour");
+        assert_eq!(raise.severity, Severity::Info);
+        let [open] = raise.actions.as_slice() else {
+            panic!("one action opens Claude usage");
+        };
+        assert_eq!(open.label, "Open");
+        assert_eq!(open.request, "mozaic:window/show-app");
+        assert_eq!(open.payload, r#"{"app":"mozaic:agent/usage"}"#);
     }
 }
