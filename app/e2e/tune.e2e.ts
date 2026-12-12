@@ -223,12 +223,19 @@ test("Tune-ups: a card accepted with a comment shows what changed, not yet keeps
       await shot(page, "3b-comment-typed")
       await page.keyboard.press("Meta+Enter")
       await expect(page.getByText("Revised").first()).toBeVisible({ timeout: 120_000 })
+      await expect(page.getByText(/^Undo until /).first()).toBeVisible()
+      await expect(page.getByRole("button", { name: "Undo", exact: true }).first()).toHaveAttribute(
+        "data-tip",
+        /back as it was, for 30 days, if nothing has changed it since\.$/,
+      )
       await shot(page, "4-applied-revised")
       await page.getByRole("button", { name: "⋯" }).nth(2).click()
       await page.getByText("Not yet", { exact: true }).click()
       await expect(page.getByText("Watching").first()).toBeVisible({ timeout: 30_000 })
       await shot(page, "5-watching")
       await page.getByText("Make a skill for build then test").first().scrollIntoViewIfNeeded()
+      await expect(page.getByText("< 2 min").first()).toBeVisible()
+      await expect(page.getByText("Why:")).toHaveCount(0)
       await shot(page, "6-automation-skill")
       await page.getByText("Make a command for build then test").first().scrollIntoViewIfNeeded()
       await shot(page, "7-automation-task")

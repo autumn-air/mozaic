@@ -1,12 +1,12 @@
 use mozaic_ui::{
-    Action, AskAction, Asked, Badge, Block, Card, ChoiceOption, Code, Does, EmptyState, Entry,
-    Fact, Facts, FoldedText, Form, FormField, FormInput, Grouping, Header, Item, ListEntry,
-    Listing, Row, SectionHeading, Sent, Tone,
+    Action, AskAction, Asked, Badge, Block, Card, ChoiceOption, Code, Does, Emphasis, EmptyState,
+    Entry, Fact, Facts, FoldedText, Form, FormField, FormInput, Group, GroupArrangement, Grouping,
+    Header, Item, ListEntry, Listing, Row, SectionHeading, Sent, Stat, Tone,
 };
 use mozaic_wit_json::U64;
 use serde_json::json;
 
-use crate::checks::{can_undo, fix_of, written_text, yours};
+use crate::checks::{UNDO_MS, can_undo, fix_of, written_text, yours};
 use crate::mozaic_tune::{
     Applied, Change, Counter, CounterKind, FixKind, Held, MomentKind, Proposal, ProposalKind,
     Quote, ReviewNote, Revision, SettingEdit, TuneUpState,
@@ -56,7 +56,7 @@ fn deny(id: &str) -> AskAction {
             placeholder: "Why not? (optional)".to_owned(),
         },
         strm: None,
-        emphasis: None,
+        emphasis: Some(Emphasis::Quiet),
     }
 }
 
@@ -107,7 +107,7 @@ fn accept_with_comments(id: &str) -> AskAction {
             placeholder: "What should change? For example: only for sketches".to_owned(),
         },
         strm: None,
-        emphasis: None,
+        emphasis: Some(Emphasis::Quiet),
     }
 }
 
@@ -189,6 +189,25 @@ fn fix_label(fix: FixKind) -> &'static str {
     }
 }
 
+fn day_name(ms: u64) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let days = (ms / 86_400_000) as i64 + 719_468;
+    let day_of_era = days.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
+    let month = if shifted < 10 {
+        shifted + 3
+    } else {
+        shifted - 9
+    };
+    format!("{} {day}", MONTHS[(month - 1) as usize])
+}
+
 fn accept_label(change: &Change) -> &'static str {
     match change {
         Change::Task(_) => "Ask your agent to make it",
@@ -200,38 +219,31 @@ fn place_name(folder: &str) -> &str {
     folder.rsplit('/').next().unwrap_or(folder)
 }
 
-fn plain_fact(label: &str, value: String) -> Fact {
-    Fact {
+fn stat(label: &str, value: String) -> Stat {
+    Stat {
         label: label.to_owned(),
         value,
-        tone: None,
-        quoted: None,
-        detail: None,
-        was: None,
         change: None,
+        tone: None,
     }
 }
 
 fn evidence_blocks(counter: &Counter) -> Vec<Block> {
-    let mut facts = vec![plain_fact(
-        match counter.kind {
-            CounterKind::Panel => "Opened",
-            CounterKind::OlderReply | CounterKind::LongSkill => "Times",
-            _ => "Runs",
-        },
-        format!("{} times, on {} days", counter.runs, counter.days),
-    )];
+    let mut stats = vec![
+        stat(
+            match counter.kind {
+                CounterKind::Panel => "Opened",
+                CounterKind::OlderReply | CounterKind::LongSkill => "Times",
+                _ => "Runs",
+            },
+            counter.runs.to_string(),
+        ),
+        stat("Days", counter.days.to_string()),
+    ];
     if counter.kind == CounterKind::Pair {
-        facts.push(plain_fact(
-            "Always together",
-            "within 2 minutes of each other".to_owned(),
-        ));
+        stats.push(stat("Apart", "< 2 min".to_owned()));
     }
-    let mut blocks = vec![Block::Facts(Facts {
-        title: "What it saw".to_owned(),
-        facts,
-        rows: Some(true),
-    })];
+    let mut blocks = vec![Block::Stats { value: stats }];
     match counter.kind {
         CounterKind::Command | CounterKind::Pair => {
             blocks.push(code(counter.what.join("\n"), "bash"));
@@ -449,7 +461,10 @@ fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
         .first()
         .filter(|_| matches!(proposal.change, Change::Task(_)))
     else {
-        return Block::Action(action(label, "accept", &proposal.id));
+        return Block::Action(Action {
+            emphasis: Some(Emphasis::Primary),
+            ..action(label, "accept", &proposal.id)
+        });
     };
     Block::Form(Form {
         fields: vec![FormField {
@@ -473,13 +488,36 @@ fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
     })
 }
 
+fn choices(proposal: &Proposal, claudes: &[(String, String)]) -> Vec<Block> {
+    let accept = accept_block(proposal, claudes);
+    let others = [
+        Block::Ask(accept_with_comments(&proposal.id)),
+        Block::Ask(deny(&proposal.id)),
+        more_choices(&proposal.id),
+    ];
+    let mut row = Vec::new();
+    let mut blocks = Vec::new();
+    if matches!(accept, Block::Form(_)) {
+        blocks.push(accept);
+    } else {
+        row.push(accept);
+    }
+    row.extend(others);
+    blocks.push(Block::Group(Group {
+        holds: row.len() as u32,
+        arrangement: GroupArrangement::Row,
+    }));
+    blocks.extend(row);
+    blocks
+}
+
 pub fn open_card(
     proposal: &Proposal,
     revision: Option<&Revision>,
     claudes: &[(String, String)],
 ) -> Vec<Block> {
-    let mut inside = vec![Block::Markdown {
-        value: format!("**Why:** {}", proposal.why),
+    let mut inside = vec![Block::Text {
+        value: proposal.why.clone(),
     }];
     inside.extend(revision.map(|revision| revised_block(revision, proposal)));
     inside.extend(proposal.evidence.iter().flat_map(evidence_blocks));
@@ -488,10 +526,7 @@ pub fn open_card(
         diff_of(&proposal.change),
         preview_language(&proposal.change),
     ));
-    inside.push(accept_block(proposal, claudes));
-    inside.push(Block::Ask(accept_with_comments(&proposal.id)));
-    inside.push(Block::Ask(deny(&proposal.id)));
-    inside.push(more_choices(&proposal.id));
+    inside.extend(choices(proposal, claudes));
     let mut blocks = vec![card(
         &proposal.title,
         inside.len(),
@@ -515,11 +550,17 @@ pub fn applied_card(
             value: "Sent to your agent as a prompt. What it makes is a change in your copy, which Undo your changes… in Extensions covers.".to_owned(),
         });
     } else if can_undo(applied, clock) {
-        inside.push(Block::Action(action("Undo", "undo", &proposal.id)));
-        inside.push(Block::Markdown {
-            value: format!(
-                "Undo puts `{}` back as it was, for 30 days, as long as nothing has changed it since.",
+        inside.push(Block::Action(Action {
+            hint: Some(format!(
+                "Puts {} back as it was, for 30 days, if nothing has changed it since.",
                 proposal.scope
+            )),
+            ..action("Undo", "undo", &proposal.id)
+        }));
+        inside.push(Block::Caption {
+            value: format!(
+                "Undo until {}",
+                day_name(applied.at.0.saturating_add(UNDO_MS))
             ),
         });
     }
@@ -542,42 +583,42 @@ pub fn rank(proposal: &Proposal) -> (u8, std::cmp::Reverse<u32>) {
     (u8::from(!verified), std::cmp::Reverse(proposal.days))
 }
 
-fn noticed(view: &View) -> Option<Block> {
-    let facts: Vec<Fact> = view
+fn noticed(view: &View) -> Vec<Block> {
+    let stats: Vec<Stat> = view
         .noticed
         .iter()
         .filter(|(_, count)| *count > 0)
-        .map(|(kind, count)| Fact {
-            label: noticed_name(*kind).to_owned(),
-            value: count.to_string(),
-            tone: None,
-            quoted: None,
-            detail: None,
-            was: None,
-            change: None,
-        })
+        .map(|(kind, count)| stat(noticed_name(*kind), count.to_string()))
         .collect();
-    (!facts.is_empty()).then(|| {
-        Block::Facts(Facts {
+    if stats.is_empty() {
+        return Vec::new();
+    }
+    vec![
+        Block::Section(SectionHeading {
             title: "What it noticed".to_owned(),
-            facts,
-            rows: Some(true),
-        })
-    })
+            count: None,
+            folds: Some(1),
+            closed: None,
+            sort: None,
+            actions: Vec::new(),
+            priority: None,
+        }),
+        Block::Stats { value: stats },
+    ]
 }
 
 fn noticed_name(kind: MomentKind) -> &'static str {
     match kind {
-        MomentKind::Prompt => "Prompts you typed",
-        MomentKind::SentForYou => "Prompts an extension sent for you",
-        MomentKind::Steered => "Times you steered a running turn",
-        MomentKind::Stopped => "Times you stopped Claude",
-        MomentKind::Denied => "Approvals you denied",
-        MomentKind::Answered => "Questions you answered in your words, or skipped",
-        MomentKind::AnswerChanged => "Answers you changed",
-        MomentKind::ToolFailed => "Failed tool calls",
-        MomentKind::OlderReply => "Excerpts of an earlier reply you sent",
-        MomentKind::SkillOutput => "Skills that printed a lot",
+        MomentKind::Prompt => "Prompts",
+        MomentKind::SentForYou => "Sent for you",
+        MomentKind::Steered => "Steered",
+        MomentKind::Stopped => "Stopped",
+        MomentKind::Denied => "Denied",
+        MomentKind::Answered => "Answered",
+        MomentKind::AnswerChanged => "Answers changed",
+        MomentKind::ToolFailed => "Tools failed",
+        MomentKind::OlderReply => "Excerpts sent",
+        MomentKind::SkillOutput => "Long skills",
     }
 }
 
@@ -785,23 +826,26 @@ mod tests {
         assert_eq!(card.said.as_deref(), Some("Friction · ~/.claude/CLAUDE.md"));
         assert_eq!(card.badges[0].text, "Recurring · 2 days");
         assert_eq!(card.badges[1].text, "Always-on · 120 characters");
-        assert!(matches!(&blocks[1], Block::Markdown { value } if value.starts_with("**Why:**")));
+        assert!(matches!(&blocks[1], Block::Text { value } if value == "You stopped it."));
         assert!(matches!(&blocks[2], Block::Facts(facts) if facts.title == "Your words"));
         assert!(matches!(&blocks[3], Block::Listing(_)));
         assert!(
             matches!(&blocks[4], Block::Code(code) if code.language.as_deref() == Some("diff"))
         );
         assert!(
-            matches!(&blocks[5], Block::Action(action) if action.label == "Accept" && action.request == "mozaic:tune/accept")
+            matches!(&blocks[5], Block::Group(group) if group.holds == 4 && matches!(group.arrangement, GroupArrangement::Row))
         );
         assert!(
-            matches!(&blocks[6], Block::Ask(ask) if ask.label == "Accept with comments…" && ask.asked.field == "comment" && ask.asked.request == "mozaic:tune/accept-with-comments")
+            matches!(&blocks[6], Block::Action(action) if action.label == "Accept" && action.request == "mozaic:tune/accept" && matches!(action.emphasis, Some(Emphasis::Primary)))
         );
         assert!(
-            matches!(&blocks[7], Block::Ask(ask) if ask.label == "Deny…" && ask.asked.field == "reason")
+            matches!(&blocks[7], Block::Ask(ask) if ask.label == "Accept with comments…" && ask.asked.field == "comment" && ask.asked.request == "mozaic:tune/accept-with-comments" && matches!(ask.emphasis, Some(Emphasis::Quiet)))
         );
-        let Block::Menu(menu) = &blocks[8] else {
-            panic!("{:?}", blocks[8])
+        assert!(
+            matches!(&blocks[8], Block::Ask(ask) if ask.label == "Deny…" && ask.asked.field == "reason" && matches!(ask.emphasis, Some(Emphasis::Quiet)))
+        );
+        let Block::Menu(menu) = &blocks[9] else {
+            panic!("{:?}", blocks[9])
         };
         assert_eq!(menu.text, "⋯");
         assert_eq!(menu.menu[0].label, "Not yet");
@@ -850,12 +894,15 @@ mod tests {
         assert_eq!(card.badges[0].text, "Recurring · 5 days");
         assert_eq!(card.badges[1].text, "A skill");
         assert_eq!(card.holds as usize, blocks.len() - 1);
-        let Block::Facts(facts) = &blocks[2] else {
+        assert!(matches!(&blocks[1], Block::Text { .. }));
+        let Block::Stats { value: stats } = &blocks[2] else {
             panic!("{:?}", blocks[2])
         };
-        assert_eq!(facts.title, "What it saw");
-        assert_eq!(facts.facts[0].value, "9 times, on 5 days");
-        assert_eq!(facts.facts[1].label, "Always together");
+        let shown: Vec<(&str, &str)> = stats
+            .iter()
+            .map(|stat| (stat.label.as_str(), stat.value.as_str()))
+            .collect();
+        assert_eq!(shown, [("Runs", "9"), ("Days", "5"), ("Apart", "< 2 min")]);
         assert!(
             matches!(&blocks[3], Block::Code(code) if code.language.as_deref() == Some("bash") && code.text == "jis restart\njis logs api")
         );
@@ -909,6 +956,13 @@ mod tests {
         ));
         let friction = open_card(&proposal(2, true), None, &claudes);
         assert!(!friction.iter().any(|block| matches!(block, Block::Form(_))));
+    }
+
+    #[test]
+    fn a_day_is_said_as_a_month_and_a_date() {
+        assert_eq!(day_name(0), "Jan 1");
+        assert_eq!(day_name(1_797_000_000_000), "Dec 11");
+        assert_eq!(day_name(1_797_000_000_000 + UNDO_MS), "Jan 10");
     }
 
     #[test]
@@ -991,7 +1045,10 @@ mod tests {
             detail.text,
             "-- Ask before restarting the stack.\n+- For sketches only: ask before restarting the stack."
         );
-        assert!(matches!(&blocks[2], Block::Action(action) if action.label == "Undo"));
+        assert!(
+            matches!(&blocks[2], Block::Action(action) if action.label == "Undo" && action.hint.as_deref().is_some_and(|hint| hint.contains("for 30 days")))
+        );
+        assert!(matches!(&blocks[3], Block::Caption { value } if value == "Undo until Jan 31"));
         let plain = applied_card(&revised, None, &applied, 1_000);
         assert!(!plain.iter().any(|block| matches!(block, Block::Facts(_))));
     }

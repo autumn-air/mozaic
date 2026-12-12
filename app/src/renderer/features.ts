@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-numbers",
+    id: "tune-ups-numbers",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "Tune-ups show their numbers and choices in a row",
+    how: "Open Tune-ups on the rail: each card says why in plain words, with how many runs, how many days, and how far apart in a row of numbers, and Accept sits filled beside the quieter choices. After you Accept, Undo says until when, and hover it for the full words.",
+  },
+  {
     key: "source-previews",
     id: "source-previews",
     date: "2026-12-12",
