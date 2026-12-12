@@ -42,7 +42,7 @@ export function OptionsView({ connection, stream, pkg, options, onChoose }: Prop
             onChange={() => choose(option.value)}
           />
           {option.picture !== null && (
-            <ImageBlock connection={connection} stream={stream} pkg={pkg} image={option.picture} />
+            <ImageBlock connection={connection} stream={stream} pkg={pkg} image={option.picture} cornerOpen />
           )}
           <span className="kit-option-head">
             <b className="kit-option-label">{option.label}</b>

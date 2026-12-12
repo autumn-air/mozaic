@@ -682,6 +682,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-11, slice 8: **A picture draws at the size it appeared** (D632). Pictures draw at the size they appeared, halved for Retina, no taller than their panel; clicking still opens them whole, and Mozaic's own captures are saved at 1x. Window only.
 - ✅ 2026-12-11, slice 8: **⌘+ and ⌘− zoom a web page, remembered for its site** (D633). ⌘+ and ⌘− zoom a focused web page, remembered for its site, instead of zooming all of Mozaic. Window only.
 - ✅ 2026-12-11, slice 8: **The canvas's dots move with you when you pan** (D634). The canvas's dots follow a pan instead of staying put. A web page shifted up and left when zoomed out did not reproduce and is left for a report. Window only.
+- ✅ 2026-12-11, slice 8: **A card's picture picks the card, and a corner button opens it** (D635). Clicking an options card's picture picks the card; a corner Show full size button opens the picture. Window only.
 
 ## Done when
 

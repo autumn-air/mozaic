@@ -8,7 +8,7 @@ import { type Source, sourceOf, widthStyle } from "./picture.ts"
 import { type Drawn, drawnSize } from "./pictureSize.ts"
 import { failure } from "./requests.ts"
 
-type Props = { connection: Connection; stream: string; pkg: string; image: Image }
+type Props = { connection: Connection; stream: string; pkg: string; image: Image; cornerOpen?: boolean }
 
 type Loaded = { readonly url: string } | { readonly problem: string; readonly cleared: boolean } | undefined
 
@@ -78,7 +78,7 @@ export function ImageDialog({ url, alt, title, onClose }: DialogProps) {
   )
 }
 
-export function ImageBlock({ connection, stream, pkg, image }: Props) {
+export function ImageBlock({ connection, stream, pkg, image, cornerOpen = false }: Props) {
   const loaded = useLoaded(connection, stream, pkg, image)
   const [open, setOpen] = useState(false)
   const [natural, setNatural] = useState<Drawn>()
@@ -89,6 +89,16 @@ export function ImageBlock({ connection, stream, pkg, image }: Props) {
     image.width === null && natural && natural.width > 0
       ? drawnSize(natural, retina, { width: Number.POSITIVE_INFINITY, height })
       : undefined
+  const picture = loaded !== undefined && "url" in loaded && (
+    <img
+      src={loaded.url}
+      alt={image.alt}
+      style={size && { width: size.width }}
+      onLoad={(event) =>
+        setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+      }
+    />
+  )
   const label = image.caption === null ? image.alt : `${image.alt}. ${image.caption}`
 
   return (
@@ -99,22 +109,28 @@ export function ImageBlock({ connection, stream, pkg, image }: Props) {
           {loaded.cleared ? CLEARED : `Couldn't show: ${image.alt}`}
         </span>
       )}
-      {loaded !== undefined && "url" in loaded && (
+      {loaded !== undefined && "url" in loaded && !cornerOpen && (
         <button
           type="button"
           className="kit-image-open"
           aria-label={`${label}. Show full size`}
           onClick={() => setOpen(true)}
         >
-          <img
-            src={loaded.url}
-            alt={image.alt}
-            style={size && { width: size.width }}
-            onLoad={(event) =>
-              setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
-            }
-          />
+          {picture}
         </button>
+      )}
+      {loaded !== undefined && "url" in loaded && cornerOpen && (
+        <span className="kit-image-frame">
+          {picture}
+          <button
+            type="button"
+            className="kit-image-corner"
+            aria-label={`Show full size: ${image.alt}`}
+            onClick={() => setOpen(true)}
+          >
+            ⤢ Show full size
+          </button>
+        </span>
       )}
       {image.caption !== null && <figcaption>{image.caption}</figcaption>}
       {open && loaded !== undefined && "url" in loaded && (

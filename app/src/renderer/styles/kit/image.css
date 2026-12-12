@@ -17,6 +17,37 @@
   overflow: hidden;
 }
 
+.kit-image-frame {
+  position: relative;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-group);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.kit-image-corner {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: var(--text-detail);
+  cursor: zoom-in;
+}
+
+.kit-image-corner:hover {
+  border-color: var(--muted);
+}
+
+.kit-image-corner:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .kit-image-open:focus-visible,
 .kit-image-zoom:focus-visible {
   outline: 2px solid var(--focus-ring);

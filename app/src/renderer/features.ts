@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "option-picture-corner",
+    id: "option-picture-corner",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Click an options card's picture to pick it",
+    how: "In a sketch's options, a click anywhere on a card, its picture too, picks it. Use the Show full size button in the picture's corner to see it whole.",
+  },
+  {
     key: "web-text-size",
     id: "web-text-size",
     date: "2026-12-11",

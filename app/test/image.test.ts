@@ -32,14 +32,14 @@ const picture = (overrides: Partial<Image>): Image => ({
 
 const bytes = (data: Uint8Array | null) => ({ readBytes: () => Effect.succeed(data) }) as unknown as Connection
 
-const draw = async (image: Image, connection: Connection) => {
+const draw = async (image: Image, connection: Connection, cornerOpen = false) => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
   const host = document.createElement("div")
   document.body.append(host)
   const root = createRoot(host)
   roots.push(root)
   await act(async () => {
-    root.render(createElement(ImageBlock, { connection, stream: "panel:one", pkg: "mozaic:sketch", image }))
+    root.render(createElement(ImageBlock, { connection, stream: "panel:one", pkg: "mozaic:sketch", image, cornerOpen }))
   })
   return host
 }
@@ -90,6 +90,26 @@ describe("an image block", () => {
     expect(zoom()?.classList.contains("actual")).toBe(true)
     await act(async () => dialog?.querySelector<HTMLButtonElement>("[data-done]")?.click())
     expect(document.querySelector("[role=dialog]")).toBeNull()
+  })
+})
+
+describe("an image in a card that picks", () => {
+  const drawn = () => draw(picture({ content: "card", format: "png" }), bytes(new Uint8Array([1])), true)
+
+  it("is not itself a button, so a click on it reaches the card", async () => {
+    const host = await drawn()
+    expect(host.querySelector("button.kit-image-open")).toBeNull()
+    expect(host.querySelector(".kit-image-frame img")).not.toBeNull()
+  })
+
+  it("opens full size from a corner button named Show full size", async () => {
+    const host = await drawn()
+    const corner = host.querySelector<HTMLButtonElement>("button.kit-image-corner")
+    expect(corner?.textContent).toContain("Show full size")
+    expect(corner?.getAttribute("aria-label")).toBe("Show full size: The sketch bar over a drawing")
+    expect(document.querySelector("[role=dialog]")).toBeNull()
+    await act(async () => corner?.click())
+    expect(document.querySelector("[role=dialog]")).not.toBeNull()
   })
 })
 
