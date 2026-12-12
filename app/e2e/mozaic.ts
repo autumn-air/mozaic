@@ -160,6 +160,9 @@ const ready = async (page: Page) => {
   await expect(welcome).toBeHidden()
 }
 
+export const menuCommand = (page: Page, command: string) =>
+  page.evaluate((menu) => window.postMessage({ menu }, "*"), command)
+
 export const inWindow = async <A>(
   profile: Profile,
   use: (page: Page, app: ElectronApplication) => Promise<A>,

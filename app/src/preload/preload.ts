@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron"
 import type { Edit } from "../main/edits.ts"
 import type { HelpItem } from "../main/help.ts"
+import type { MenuLists } from "../main/menuLists.ts"
 import type { Box, Fits, Hidden } from "../main/pictures.ts"
 import type { ZoomWay } from "../main/zooming.ts"
 
@@ -47,6 +48,7 @@ contextBridge.exposeInMainWorld("mozaic", {
   pageThreads: (id: number, quotes: readonly string[], open: readonly string[]): Promise<boolean[]> =>
     ipcRenderer.invoke("page-threads", id, quotes, open),
   shortcuts: (chosen: Readonly<Record<string, string>>) => ipcRenderer.send("shortcuts", chosen),
+  menuLists: (lists: MenuLists) => ipcRenderer.send("menu-lists", lists),
   helpItems: (items: readonly HelpItem[]) => ipcRenderer.send("help-items", items),
   keepPicture: (bytes: Uint8Array): Promise<Fits> => ipcRenderer.invoke("keep-picture", bytes),
   fitPicture: (file: File): Promise<Fits> => ipcRenderer.invoke("fit-picture", webUtils.getPathForFile(file)),

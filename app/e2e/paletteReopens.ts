@@ -1,13 +1,14 @@
 import path from "node:path"
 import { expect, type Page } from "@playwright/test"
 import type { Profile } from "./mozaic.ts"
+import { menuCommand } from "./mozaic.ts"
 import { filesIn } from "./paletteFiles.ts"
 import { tool } from "./tools.ts"
 
 const field = (page: Page) => page.getByPlaceholder(/^Type a command/)
 
 const summon = async (page: Page) => {
-  await page.keyboard.press("Meta+p")
+  await menuCommand(page, "find-anything")
   await expect(field(page)).toBeVisible()
   await expect(field(page)).toBeFocused()
   return field(page)

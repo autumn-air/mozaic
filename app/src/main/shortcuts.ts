@@ -15,13 +15,23 @@ export const APP: readonly MenuCommand[] = [{ command: "open-settings", label: "
 
 export const NEW: readonly MenuCommand[] = [
   { command: "new-workspace", label: "New Workspace…", keys: "CmdOrCtrl+N" },
+  { command: "new-from-template", label: "New Workspace from a Template…", keys: "" },
   { command: "new-terminal", label: "New Terminal", keys: "CmdOrCtrl+T" },
   { command: "new-panel", label: "New Panel…", keys: "Shift+CmdOrCtrl+N" },
 ]
 
 export const OPENING: readonly MenuCommand[] = [{ command: "open-file", label: "Open File…", keys: "CmdOrCtrl+O" }]
 
-export const CLOSING: readonly MenuCommand[] = [{ command: "close", label: "Close", keys: "CmdOrCtrl+W" }]
+export const SKETCHES: readonly MenuCommand[] = [{ command: "recent-sketches", label: "Recent Sketches…", keys: "" }]
+
+export const CLOSING: readonly MenuCommand[] = [
+  { command: "close", label: "Close", keys: "CmdOrCtrl+W" },
+  { command: "close-workspace", label: "Close Workspace", keys: "" },
+]
+
+export const FINDING: readonly MenuCommand[] = [
+  { command: "find-anything", label: "Find Anything…", keys: "CmdOrCtrl+P" },
+]
 
 export const STEPS: readonly MenuCommand[] = [
   { command: "next-tab", label: "Next Tab", keys: "Shift+CmdOrCtrl+]" },
@@ -36,15 +46,18 @@ export const WORKSPACES: readonly MenuCommand[] = Array.from({ length: 9 }, (_, 
   keys: `CmdOrCtrl+${at + 1}`,
 }))
 
-export const SIDEBARS: readonly MenuCommand[] = [
+export const PANES: readonly MenuCommand[] = [
   { command: "toggle-left-sidebar", label: "Hide or Show Left Sidebar", keys: "CmdOrCtrl+B" },
   { command: "toggle-right-sidebar", label: "Hide or Show Right Sidebar", keys: "Alt+CmdOrCtrl+B" },
-  ...Array.from({ length: 9 }, (_, at) => ({
-    command: `show-rail-${at + 1}`,
-    label: `Rail Button ${at + 1}`,
-    keys: `Alt+CmdOrCtrl+${at + 1}`,
-  })),
 ]
+
+export const RAILS: readonly MenuCommand[] = Array.from({ length: 9 }, (_, at) => ({
+  command: `show-rail-${at + 1}`,
+  label: `Rail Button ${at + 1}`,
+  keys: `Alt+CmdOrCtrl+${at + 1}`,
+}))
+
+export const SIDEBARS: readonly MenuCommand[] = [...PANES, ...RAILS]
 
 export const MOVES: readonly MenuCommand[] = ARROWS.map(([key, way]) => ({
   command: `move-${way}`,
@@ -70,17 +83,51 @@ export const VIEW: readonly MenuCommand[] = [
   { command: "zoom-out", label: "Zoom Out", keys: "CmdOrCtrl+-" },
 ]
 
-export const AGENT: readonly MenuCommand[] = [
+export const ASKING: readonly MenuCommand[] = [
+  { command: "ask-agent", label: "Ask Your Agent…", keys: "" },
+  { command: "new-agent-terminal", label: "New Terminal with Your Agent", keys: "" },
+]
+
+export const THIS_TERMINAL: readonly MenuCommand[] = [
+  { command: "send-to-agent", label: "Send to Agent…", keys: "" },
+  { command: "ask-again", label: "Ask Claude Again", keys: "" },
+  { command: "stop", label: "Stop", keys: "CmdOrCtrl+." },
+]
+
+export const TOGETHER: readonly MenuCommand[] = [
   { command: "start-thread", label: "Start a Thread…", keys: "Alt+CmdOrCtrl+M" },
+  { command: "change-it", label: "Change It with Your Agent…", keys: "" },
+]
+
+export const SETUP: readonly MenuCommand[] = [{ command: "agent-settings", label: "Agent Settings…", keys: "" }]
+
+export const AGENT: readonly MenuCommand[] = [...ASKING, ...THIS_TERMINAL, ...TOGETHER, ...SETUP]
+
+export const GETTING_STARTED: readonly MenuCommand[] = [
+  { command: "show-welcome", label: "Welcome", keys: "" },
+  { command: "show-whats-new", label: "What's New", keys: "" },
+  { command: "show-shortcuts", label: "Keyboard Shortcuts", keys: "" },
+]
+
+export const ASKING_ABOUT: readonly MenuCommand[] = [
+  { command: "ask-about-mozaic", label: "Ask Your Agent About Mozaic…", keys: "" },
+]
+
+export type Guide = { readonly label: string; readonly url: string }
+
+export const GUIDES: readonly Guide[] = [
+  { label: "Mozaic Guide", url: "https://github.com/autumn-air/mozaic#readme" },
+  { label: "Extension Guide", url: "https://github.com/autumn-air/mozaic/blob/main/docs/extensions/README.md" },
 ]
 
 export const MENU_COMMANDS: readonly { readonly menu: string; readonly commands: readonly MenuCommand[] }[] = [
   { menu: "Mozaic", commands: APP },
-  { menu: "File", commands: [...NEW, ...OPENING, ...CLOSING] },
-  { menu: "View", commands: VIEW },
-  { menu: "Go", commands: [...STEPS, ...WORKSPACES, ...SIDEBARS] },
+  { menu: "File", commands: [...NEW, ...OPENING, ...SKETCHES, ...CLOSING] },
+  { menu: "View", commands: [...PANES, ...RAILS, ...VIEW] },
+  { menu: "Go", commands: [...FINDING, ...STEPS, ...WORKSPACES] },
   { menu: "Agent", commands: AGENT },
   { menu: "Window", commands: [...MOVES, ...RESIZING, ...SNAPS] },
+  { menu: "Help", commands: [...GETTING_STARTED, ...ASKING_ABOUT] },
 ]
 
 export const keysFor = ({ command, keys }: MenuCommand, chosen: Shortcuts) => chosen[command] ?? keys

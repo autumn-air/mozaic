@@ -52,6 +52,7 @@ import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
 import { WEB_SHOW } from "./hosts.ts"
+import { AGENT_PREFIX } from "./inTerminal.ts"
 import { APP, SKETCH, TERMINAL, WORKSPACE } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
 import { Menu, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
@@ -153,11 +154,14 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
 
   const nextPlace = () => besideOf(undefined, [...arranged(panels, arrangement?.panels ?? []).values()], panelSize)
 
-  const newTerminal = () => {
+  const newTerminal = (withAgent = false) => {
     const offered = offeredPanels.get(TERMINAL)
     if (!offered) return setProblem(`No installed extension draws ${TERMINAL} panels`)
     newOfferedPanel(laying, id, offered, openPayload(offered, null, hereFor(offered, where)), nextPlace())
-      .then((panel) => show(panel))
+      .then((panel) => {
+        if (withAgent) registry.set(composerAtom(panel), { mode: "field", prefix: AGENT_PREFIX })
+        show(panel)
+      })
       .catch(failed)
   }
 
@@ -165,6 +169,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (command === "next-tab") change(stepped(tabs, 1))
     if (command === "previous-tab") change(stepped(tabs, -1))
     if (command === NEW_TERMINAL_COMMAND) newTerminal()
+    if (command === "new-agent-terminal") newTerminal(true)
     if (command === "new-panel") chooseNewPanel()
   })
 

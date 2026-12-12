@@ -36,10 +36,10 @@ export const useInTerminal = () => {
         }
 }
 
-const AGENT = "@"
+export const AGENT_PREFIX = "@"
 
 export const useAskAgent = () => {
   const inTerminal = useInTerminal()
-  const available = useAtomValue(inputModesAtom).some(({ value }) => value.prefix === AGENT)
-  return (text?: string) => (available ? inTerminal({ mode: "field", prefix: AGENT }, text) : undefined)
+  const available = useAtomValue(inputModesAtom).some(({ value }) => value.prefix === AGENT_PREFIX)
+  return (text?: string) => (available ? inTerminal({ mode: "field", prefix: AGENT_PREFIX }, text) : undefined)
 }

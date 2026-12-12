@@ -814,6 +814,8 @@ export const themeChoiceAtom = Atom.make((get): ThemeChoice => {
   return { theme: tuned?.theme ?? "frappe", light: tuned?.lightTheme ?? "latte", dark: tuned?.darkTheme ?? "frappe" }
 })
 
+export const stoppableAtom = Atom.make(0).pipe(Atom.keepAlive)
+
 export const shownThemeAtom = Atom.make<Theme | undefined>(undefined).pipe(Atom.keepAlive)
 
 export const paletteAtom = Atom.make((get) => get(shownThemeAtom)?.terminal ?? fallbackPalette)

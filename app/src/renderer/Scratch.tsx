@@ -83,19 +83,9 @@ export function ScratchHost({ connection, onShowApp }: HostProps) {
     if (opening) setSeat(cwd)
   }, [opening, cwd])
 
-  useEffect(() => {
-    const summoned = (event: globalThis.KeyboardEvent) => {
-      if (!event.metaKey || event.code !== "KeyP") return
-      event.preventDefault()
-      event.stopPropagation()
-      setState((now) => (now?.stage === "picking" ? null : { stage: "picking" }))
-    }
-    addEventListener("keydown", summoned, true)
-    return () => removeEventListener("keydown", summoned, true)
-  }, [setState])
-
   useMenuCommands((command) => {
     if (command === "open-file") setState({ stage: "picking", query: "/" })
+    if (command === "find-anything") setState((now) => (now?.stage === "picking" ? null : { stage: "picking" }))
   })
 
   if (state === null) return null

@@ -22,8 +22,10 @@ import { type Bounds, keepOnScreen, readBounds, writeBounds } from "./bounds.ts"
 import { ensureDaemon, place, reconnectWhenBack, stopDaemon } from "./daemon.ts"
 import { isEdit } from "./edits.ts"
 import { type Fitted, fitted } from "./fitPicture.ts"
-import { type HelpItem, isHelpItems, menuTitle } from "./help.ts"
+import { type HelpItem, isHelpItems } from "./help.ts"
 import { opensOutside } from "./links.ts"
+import { isMenuLists, type MenuLists, NO_LISTS } from "./menuLists.ts"
+import { menuTemplate } from "./menus.ts"
 import { PAGE_THREADS, TINT_CSS } from "./pageThreads.ts"
 import {
   discard,
@@ -40,24 +42,7 @@ import {
 } from "./pictures.ts"
 import { relay } from "./relay.ts"
 import { type Fingerprint, nextStep, readFingerprint, watchBuilds } from "./reload.ts"
-import {
-  AGENT,
-  APP,
-  CLOSING,
-  isShortcuts,
-  keysFor,
-  type MenuCommand,
-  MOVES,
-  NEW,
-  OPENING,
-  RESIZING,
-  type Shortcuts,
-  SIDEBARS,
-  SNAPS,
-  STEPS,
-  VIEW,
-  WORKSPACES,
-} from "./shortcuts.ts"
+import { isShortcuts, type Shortcuts } from "./shortcuts.ts"
 import {
   daemonWaitAttempts,
   isTestWindow,
@@ -214,91 +199,20 @@ let shortcuts: Shortcuts = {}
 
 let help: readonly HelpItem[] = []
 
-const items = (commands: readonly MenuCommand[]) =>
-  commands.map((each) => ({
-    label: each.label,
-    accelerator: keysFor(each, shortcuts),
-    click: menuCommand(each.command),
-  }))
+let lists: MenuLists = NO_LISTS
 
 const buildMenu = () =>
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      {
-        label: app.name,
-        submenu: [
-          { role: "about" },
-          { type: "separator" },
-          ...items(APP),
-          { type: "separator" },
-          { role: "services" },
-          { type: "separator" },
-          { role: "hide" },
-          { role: "hideOthers" },
-          { role: "unhide" },
-          { type: "separator" },
-          { role: "quit" },
-        ],
-      },
-      {
-        label: "File",
-        submenu: [
-          ...items(NEW),
-          { type: "separator" },
-          ...items(OPENING),
-          { type: "separator" },
-          ...items(CLOSING),
-          { role: "close", label: "Close Window", accelerator: "Shift+CmdOrCtrl+W" },
-        ],
-      },
-      { role: "editMenu" },
-      {
-        label: "View",
-        submenu: [
-          { role: "reload" },
-          { role: "forceReload" },
-          { role: "toggleDevTools" },
-          { type: "separator" },
-          ...items(VIEW),
-          { label: "Zoom In", accelerator: "CmdOrCtrl+=", visible: false, click: menuCommand("zoom-in") },
-          { type: "separator" },
-          { role: "togglefullscreen" },
-        ],
-      },
-      {
-        label: "Go",
-        submenu: [
-          ...items(STEPS),
-          { type: "separator" },
-          ...items(WORKSPACES),
-          { type: "separator" },
-          ...items(SIDEBARS),
-        ],
-      },
-      { label: "Agent", submenu: items(AGENT) },
-      {
-        role: "windowMenu",
-        submenu: [
-          { role: "minimize" },
-          { role: "zoom" },
-          { type: "separator" },
-          ...items(MOVES),
-          { type: "separator" },
-          ...items(RESIZING),
-          { type: "separator" },
-          ...items(SNAPS),
-          { type: "separator" },
-          { role: "front" },
-        ],
-      },
-      ...(help.length === 0
-        ? []
-        : [
-            {
-              role: "help" as const,
-              submenu: help.map(({ command, label }) => ({ label: menuTitle(label), click: menuCommand(command) })),
-            },
-          ]),
+      ...menuTemplate(
+        { name: app.name, shortcuts, lists, help },
+        {
+          run: menuCommand,
+          open: (url) => () => {
+            if (opensOutside(url)) shell.openExternal(url)
+          },
+        },
+      ),
     ]),
   )
 
@@ -307,6 +221,12 @@ buildMenu()
 ipcMain.on("shortcuts", (_, chosen: unknown) => {
   if (!isShortcuts(chosen)) return
   shortcuts = chosen
+  buildMenu()
+})
+
+ipcMain.on("menu-lists", (_, chosen: unknown) => {
+  if (!isMenuLists(chosen)) return
+  lists = chosen
   buildMenu()
 })
 

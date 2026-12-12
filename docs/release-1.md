@@ -725,6 +725,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-12, slice 8: **Devtools builds again** (D699). D595 had broken the extension build, so nothing merged after it deployed until this. Tests: devtools built for real, both halves, and its tests (cargo).
 - ✅ 2026-12-12, slice 8: **Devtools rebuilds every extension of yours on save** (D700). Devtools watches every extension of yours that catalog has loaded, so ones your agent makes, ones from `mozaic ext add`, and linked ones rebuild on save, in place at the path Mozaic loads them from. Tests: which installed extensions are rebuilt (cargo). Devtools rebuilds; nothing in the daemon, the host, or reactor.wit changed.
 - ✅ 2026-12-12, slice 8: **A folder that is gone leaves devtools' list of yours** (D701). A folder that is gone drops out of `devtools_yours`, with its watch and catalog's progress. Tests: a gone folder leaves the list and the others stay (fold), and which folders are gone (cargo). Devtools rebuilds; nothing in the daemon, the host, or reactor.wit changed.
+- ✅ 2026-12-12, slice 8: **The menu bar holds what Mozaic can do** (D740). Autumn picked, from her menu bar sketch, the fuller File, View, Go, Agent, and Help menus: Find Anything… on ⌘P, workspaces and sketches by name, the sidebar apps, Theme, your agent's commands, and the guides.
 
 ## Done when
 

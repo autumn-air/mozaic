@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "menu-bar",
+    id: "menu-bar",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "The menu bar holds what Mozaic can do",
+    how: "Open the menus at the top of the screen: Go has Find Anything… (⌘P) and your workspaces by name, View has the sidebars, the sidebar apps, and Theme, File opens a workspace or a recent sketch, Agent asks your agent, and Help has the guides.",
+  },
+  {
     key: "terminal-output-text",
     id: "terminal-output-text",
     date: "2026-12-12",

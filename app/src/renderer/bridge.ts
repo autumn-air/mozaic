@@ -1,6 +1,7 @@
 import type { OpensOutside } from "../generated/mozaic_ui.ts"
 import type { Edit } from "../main/edits.ts"
 import type { HelpItem } from "../main/help.ts"
+import type { MenuLists } from "../main/menuLists.ts"
 import type { Box, Fits, Hidden } from "../main/pictures.ts"
 import type { Shortcuts } from "../main/shortcuts.ts"
 import type { ZoomWay } from "../main/zooming.ts"
@@ -20,6 +21,7 @@ declare global {
       readonly pageText: (id: number) => Promise<string>
       readonly pageThreads: (id: number, quotes: readonly string[], open: readonly string[]) => Promise<boolean[]>
       readonly shortcuts: (chosen: Shortcuts) => void
+      readonly menuLists: (lists: MenuLists) => void
       readonly helpItems: (items: readonly HelpItem[]) => void
       readonly keepPicture: (bytes: Uint8Array) => Promise<Fits>
       readonly fitPicture: (file: File) => Promise<Fits>
@@ -58,6 +60,8 @@ export const pageThreads = (id: number, quotes: readonly string[], open: readonl
   window.mozaic.pageThreads(id, quotes, open)
 
 export const sendShortcuts = (chosen: Shortcuts) => window.mozaic.shortcuts(chosen)
+
+export const sendMenuLists = (lists: MenuLists) => window.mozaic.menuLists(lists)
 
 export const sendHelpItems = (items: readonly HelpItem[]) => window.mozaic.helpItems(items)
 

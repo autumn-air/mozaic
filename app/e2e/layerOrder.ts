@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { expect, type Locator, type Page } from "@playwright/test"
 import type { Profile } from "./mozaic.ts"
+import { menuCommand } from "./mozaic.ts"
 import { tool } from "./tools.ts"
 
 const field = (page: Page) => page.getByPlaceholder(/^Type a command/)
@@ -30,7 +31,7 @@ export const layerOrder = async (page: Page, shots?: string) => {
   await expect(listing).toBeVisible()
   await shot("layers-inbox")
 
-  await page.keyboard.press("Meta+p")
+  await menuCommand(page, "find-anything")
   await expect(field(page)).toBeFocused()
   await expect(listing).toBeVisible()
   await expect.poll(() => onTop(page.getByRole("dialog", { name: "Command palette" }))).toBe(true)

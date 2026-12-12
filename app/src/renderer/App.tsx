@@ -89,6 +89,7 @@ import { NEW_WORKSPACE, TEMPLATE_ASKED, WORKSPACES } from "./hosts.ts"
 import { TERMINAL, WORKSPACE } from "./kinds.ts"
 import { TooltipHost } from "./kit/Tooltip.tsx"
 import { LinkHost } from "./LinkHost.tsx"
+import { MenuHost } from "./MenuHost.tsx"
 import { useMenuCommands, workspaceNumbered } from "./menu.ts"
 import { steppedBy } from "./mouse.ts"
 import { PanelSheetHost } from "./PanelCard.tsx"
@@ -766,6 +767,13 @@ function Workbench({ connection }: { connection: Connection }) {
         )}
         {railOn("right")}
         <SettingsHost connection={connection} rail={rail} catalog={catalog} />
+        <MenuHost
+          connection={connection}
+          rail={rail}
+          titles={(app) => catalog.get(app)?.title}
+          onShowApp={showApp}
+          onProblem={setProblem}
+        />
         <AlertHost />
         {appDialog !== null && dialogItem?.kind === "app" && (
           <DialogFrame title={dialogItem.title} hint="" wide onClose={() => setAppDialog(null)}>

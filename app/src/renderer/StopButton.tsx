@@ -1,10 +1,14 @@
-import { useContext, useEffect, useEffectEvent, useState } from "react"
+import { useAtomSet } from "@effect/atom-react"
+import { useContext, useEffect, useState } from "react"
+import { stoppableAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
-import { stops } from "./keys.ts"
 import { Button } from "./kit/Button.tsx"
+import { useMenuCommands } from "./menu.ts"
 import { Problem } from "./Problem.tsx"
 import { Focused } from "./panel.ts"
 import { requested } from "./requests.ts"
+
+export const STOP_COMMAND = "stop"
 
 type Props = { connection: Connection; stream: string; request: string; payload: string }
 
@@ -23,16 +27,17 @@ export function StopButton({ connection, stream, request, payload }: Props) {
   }
 
   const focused = useContext(Focused)
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (!focused || !stops(event)) return
-    event.preventDefault()
-    send()
+  useMenuCommands((command) => {
+    if (focused && command === STOP_COMMAND) send()
   })
 
+  const setStoppable = useAtomSet(stoppableAtom)
+
   useEffect(() => {
-    addEventListener("keydown", onKeyDown)
-    return () => removeEventListener("keydown", onKeyDown)
-  }, [])
+    if (!focused) return
+    setStoppable((count) => count + 1)
+    return () => setStoppable((count) => count - 1)
+  }, [focused, setStoppable])
 
   return (
     <span className="stop">

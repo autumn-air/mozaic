@@ -2,7 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { expect, type Locator, type Page } from "@playwright/test"
 import { openFile, problemsShown, project, wordCenter } from "./languageServers.ts"
-import { focusedPanel, type Profile } from "./mozaic.ts"
+import { focusedPanel, menuCommand, type Profile } from "./mozaic.ts"
 import { tool } from "./tools.ts"
 
 type Found = { readonly word: string; readonly total: number; readonly places: readonly { readonly line: number }[] }
@@ -60,7 +60,7 @@ export const findReferences = async (page: Page, you: Profile, shots?: string) =
     await expect(library.locator(".cm-activeLine")).toContainText("define shout")
 
     await placeAt(page, panel, "define greet", "greet")
-    await page.keyboard.press("Meta+p")
+    await menuCommand(page, "find-anything")
     await page.keyboard.type("Find references")
     await page.getByRole("option", { name: /^Find references/ }).click()
     await expect(found).toHaveAttribute("aria-label", /References · greet/)
