@@ -91,6 +91,7 @@ struct Watched {
     ports: Vec<String>,
     streams: Vec<String>,
     watching: bool,
+    generation: u64,
     open: HashMap<(u32, u16), (Server, Vec<String>)>,
 }
 
@@ -106,11 +107,13 @@ pub fn join(stream: &str, name: &str, runtime: Runtime, ports: Vec<String>) {
             ports: Vec::new(),
             streams: Vec::new(),
             watching: false,
+            generation: 0,
             open: HashMap::new(),
         });
         watched.runtime = runtime;
         watched.ports = ports;
         watched.streams.push(stream.to_owned());
+        watched.generation += 1;
         !std::mem::replace(&mut watched.watching, true)
     });
     if start {
@@ -119,15 +122,35 @@ pub fn join(stream: &str, name: &str, runtime: Runtime, ports: Vec<String>) {
     }
 }
 
-pub fn leave(stream: &str) {
+pub struct Left {
+    pub name: String,
+    pub runtime: Runtime,
+    pub generation: u64,
+}
+
+pub fn leave(stream: &str) -> Option<Left> {
     WATCHED.with_borrow_mut(|all| {
-        for watched in all.values_mut() {
-            watched.streams.retain(|known| known != stream);
-            if watched.streams.is_empty() {
-                watched.open.clear();
-            }
+        let (name, watched) = all
+            .iter_mut()
+            .find(|(_, watched)| watched.streams.iter().any(|known| known == stream))?;
+        watched.streams.retain(|known| known != stream);
+        watched.generation += 1;
+        if watched.streams.is_empty() {
+            watched.open.clear();
         }
-    });
+        Some(Left {
+            name: name.clone(),
+            runtime: watched.runtime,
+            generation: watched.generation,
+        })
+    })
+}
+
+pub fn alone(name: &str, generation: u64) -> bool {
+    WATCHED.with_borrow(|all| {
+        all.get(name)
+            .is_some_and(|watched| watched.streams.is_empty() && watched.generation == generation)
+    })
 }
 
 fn wanted(name: &str) -> bool {

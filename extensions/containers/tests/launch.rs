@@ -155,10 +155,14 @@ fn the_menu_lists_each_runtime_with_what_the_checking_script_found() {
 }
 
 fn in_docker(ports: &str) -> (Rig, String) {
+    in_docker_stopping(ports, 0)
+}
+
+fn in_docker_stopping(ports: &str, stop_after: u32) -> (Rig, String) {
     let work = tempfile::tempdir().unwrap().keep();
     let folder = work.display().to_string();
     let settings = format!(
-        "[extensions.\"mozaic:containers\"]\nfolders = [{folder:?}]\nports = [{ports:?}]\n"
+        "[extensions.\"mozaic:containers\"]\nfolders = [{folder:?}]\nports = [{ports:?}]\nstop-after = {stop_after}\n"
     );
     let rig = Rig::with_settings(&["extensions/containers", "extensions/terminal"], &settings);
     rig.request(
@@ -230,4 +234,46 @@ fn stopping_a_server_kills_its_process_inside_the_container() {
         stop.exit(Some(0));
     });
     assert_eq!(stopped, WitResult::Ok { value: () });
+}
+
+#[test]
+fn a_container_stops_after_its_wait_once_its_last_terminal_closes() {
+    let (rig, _) = in_docker_stopping("", 1);
+    let watcher = rig.spawned();
+    rig.log(
+        "terminal:a",
+        &mozaic_terminal::SessionEnded { exit_code: Some(0) },
+    );
+    let stop = rig.spawned();
+    assert_eq!(stop.program, "docker");
+    assert_eq!(stop.args[0], "stop");
+    assert!(stop.args[1].starts_with("mozaic-"), "{:?}", stop.args);
+    stop.exit(Some(0));
+    drop(watcher);
+}
+
+#[test]
+fn a_container_is_not_stopped_when_a_terminal_joins_in_the_wait() {
+    let (rig, folder) = in_docker_stopping("", 2);
+    let _watcher = rig.spawned();
+    rig.log(
+        "terminal:a",
+        &mozaic_terminal::SessionEnded { exit_code: Some(0) },
+    );
+    rig.request(
+        "terminal:b",
+        &LaunchShell {
+            cwd: folder,
+            rebuild: false,
+        },
+    );
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    rig.log(
+        "terminal:b",
+        &mozaic_terminal::SessionEnded { exit_code: Some(0) },
+    );
+    let closed = std::time::Instant::now();
+    let stop = rig.spawned();
+    assert_eq!(stop.args[0], "stop");
+    assert!(closed.elapsed() >= std::time::Duration::from_millis(1500));
 }

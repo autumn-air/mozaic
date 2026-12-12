@@ -40,6 +40,7 @@ image = "mcr.microsoft.com/devcontainers/base:ubuntu"
 ports = []
 show-chip = true
 show-servers = true
+stop-after = 0
 
 [[setting-choices]]
 setting = "image"
@@ -70,6 +71,12 @@ date = "2026-12-12"
 title = "Servers inside a container get a chip"
 how = "Start a server in a terminal that runs in Docker or Apple container and its chip shows on the prompt line like a server on your Mac: click it to open the page in Mozaic or your browser, or to stop it."
 
+[[feature]]
+id = "container-stop-after"
+date = "2026-12-12"
+title = "Stop a container after its last terminal closes"
+how = "Settings, Terminal, Containers, Stop after: set seconds, and a container stops that long after its last terminal closes. 0, the default, never stops it."
+
 [[settings-tab]]
 title = "Terminal"
 order = 31
@@ -82,6 +89,6 @@ on = "mozaic:terminal"
 
 [[setting-group]]
 title = "Containers"
-settings = ["folders", "apple-folders", "image", "ports"]
+settings = ["folders", "apple-folders", "image", "ports", "stop-after"]
 order = 50
 on = "mozaic:terminal"

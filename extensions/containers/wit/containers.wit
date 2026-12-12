@@ -142,6 +142,8 @@ interface settings {
     show-chip: bool,
     /// Show what listens inside each terminal's container on its prompt line, as servers on this Mac are.
     show-servers: bool,
+    /// Seconds after a container's last terminal closes before it stops, with everything still running in it. 0 never stops it.
+    stop-after: u32,
   }
 }
 

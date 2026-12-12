@@ -264,6 +264,7 @@ mod tests {
             ports: vec!["3000".into()],
             show_chip: true,
             show_servers: true,
+            stop_after: 0,
         }
     }
 

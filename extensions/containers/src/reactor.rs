@@ -22,6 +22,7 @@ const WITHIN: Duration = Duration::from_secs(30);
 const INSTALL_WITHIN: Duration = Duration::from_secs(10 * 60);
 const APPLIED_EVERY_MS: u32 = 50;
 const APPLIED_TRIES: u32 = 100;
+const STOP_STEP_SECONDS: u32 = 60;
 
 type Done = WitResult<(), String>;
 
@@ -173,7 +174,13 @@ impl Reactor for Containers {
     }
 
     fn session_ended(&mut self, event: Event<SessionEnded>) -> Result<(), String> {
-        servers::leave(&event.stream);
+        let Some(left) = servers::leave(&event.stream) else {
+            return Ok(());
+        };
+        let wait = mozaic_reactor::settings::<Settings>()?.stop_after;
+        if wait > 0 {
+            mozaic_reactor::spawn(stopping(left, wait));
+        }
         Ok(())
     }
 
@@ -294,6 +301,23 @@ fn placed_name(stream: &str) -> Result<String, String> {
 
 fn runtime_in(stream: &str) -> Result<Runtime, String> {
     Ok(mozaic_reactor::query(stream, &WhichRuntime {})?.unwrap_or(Runtime::Docker))
+}
+
+async fn stopping(left: servers::Left, seconds: u32) {
+    let mut waited = 0;
+    while waited < seconds {
+        let step = (seconds - waited).min(STOP_STEP_SECONDS);
+        mozaic_reactor::sleep(step * 1000).await;
+        waited += step;
+        if !servers::alone(&left.name, left.generation) {
+            return;
+        }
+    }
+    let program = adapter::program(left.runtime);
+    let output = Process::run(&Command::new(program, &["stop", &left.name], "/")).await;
+    if !output.succeeded() {
+        eprintln!("couldn't stop {}: {}", left.name, output.tail(2));
+    }
 }
 
 fn inside<R: Request<Reply = WitResult<Option<Run>, String>>>(
