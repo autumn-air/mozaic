@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use futures::StreamExt;
 use mozaic_agent::{Prompt, PromptReply};
-use mozaic_catalog::{Show, ShowReply};
+use mozaic_catalog::{Installed, Show, ShowReply};
 use mozaic_file::CloseFile;
 use mozaic_reactor::{Command, Process};
 use mozaic_terminal::Close;
@@ -26,6 +26,7 @@ use crate::mozaic_devtools::{
 };
 use crate::names::{WINDOW, subject};
 use crate::progress;
+use crate::watched;
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
@@ -34,6 +35,7 @@ const FILE: &str = mozaic_file::PACKAGE;
 const APP: &str = "mozaic:app";
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const PATCH: &str = "patch";
+const FOLDERS_EVERY_MS: u32 = 5000;
 const CHECK_EVERY_MS: u32 = 10 * 60 * 1000;
 const STARTING_TRIES: u32 = 40;
 const STARTING_MS: u32 = 250;
@@ -123,6 +125,19 @@ impl Watching {
             process,
             folder.to_owned(),
         ));
+    }
+
+    fn watches(&self, folder: &str) -> bool {
+        self.0
+            .borrow()
+            .get(folder)
+            .is_some_and(|process| process.exit_code().is_none())
+    }
+
+    pub fn keep(&self, tools: &Tools, folder: &str) {
+        if !self.watches(folder) {
+            self.start(tools, folder);
+        }
     }
 
     fn stop(&self, folder: &str) {
@@ -266,6 +281,23 @@ pub async fn follow_offers(tools: Tools, watching: Watching) {
             Err(reason) => eprintln!("listing your extensions: {reason}"),
         }
         mozaic_reactor::sleep(CHECK_EVERY_MS).await;
+    }
+}
+
+async fn follow_folders_once(tools: &Tools, watching: &Watching) -> Result<(), String> {
+    let installed = mozaic_reactor::query(CATALOG, &Installed {})?;
+    for folder in watched::to_rebuild(&installed) {
+        watching.keep(tools, &folder);
+    }
+    Ok(())
+}
+
+pub async fn follow_folders(tools: Tools, watching: Watching) {
+    loop {
+        if let Err(reason) = follow_folders_once(&tools, &watching).await {
+            eprintln!("watching your extensions' folders: {reason}");
+        }
+        mozaic_reactor::sleep(FOLDERS_EVERY_MS).await;
     }
 }
 
