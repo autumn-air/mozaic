@@ -18,16 +18,16 @@ use serde_json::{Value, json};
 
 use crate::banner::banner;
 use crate::design;
-use crate::expand::{Context, Terminal, expand, note_key, unreadable_pictures};
+use crate::expand::{Context, Terminal, expand, next_key, note_key, unreadable_pictures};
 use crate::mozaic_sketch::{
     Blocks, BlocksReply, Check, CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef,
     Decisions, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply,
-    Maker, Note, NoteReply, Open, OpenReply, PACKAGE, PanelPictured, PanelPicturedReply, Pick,
-    PickReply, PicksSent, Pictured, PicturedReply, Problem, Reactor, Recent, RecentMenu,
-    RecentMenuReply, RecentSketch, Remembered, See, SeePanel, SeePanelReply, SeeReply,
-    Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show, ShowReply,
-    ShowUnanswered, ShowUnansweredReply, Shown, SketchChecked, SketchDrawn, SketchFile, SketchKept,
-    SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, SketchesListed,
+    Maker, Next, NextReply, Note, NoteReply, Open, OpenReply, PACKAGE, PanelPictured,
+    PanelPicturedReply, Pick, PickReply, PicksSent, Pictured, PicturedReply, Problem, Reactor,
+    Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, See, SeePanel, SeePanelReply,
+    SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show,
+    ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchChecked, SketchDrawn, SketchFile,
+    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, SketchesListed,
     StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken, TerminalNamed,
 };
 use crate::names::{last_name, maker_said};
@@ -1631,6 +1631,45 @@ impl Reactor for Sketcher {
             }
         });
         Ok(Answer::Later(SEND_WITHIN))
+    }
+
+    fn next(&mut self, event: Event<Next>) -> Result<Answer<NextReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let Next { key, chosen } = payload;
+        let moved = self.sketches.path_of(&stream).and_then(|path| {
+            let read = loaded(&path)?.read;
+            let blocks = read.blocks.unwrap_or_default();
+            if !steps::is_step(&chosen, &blocks) {
+                return Err(format!("the sketch has no step named `{chosen}`"));
+            }
+            let remembered = self.sketches.remembered(&path);
+            let pictures = pictures_of(&path);
+            let context = Context {
+                pictures: &|written| pictures.fetch(written),
+                initial: &read.state,
+                remembered: &remembered,
+                terminals: &[],
+                home: None,
+                confirms: false,
+                notes: true,
+            };
+            if let Some(taken) = steps::taking(&blocks, &key, &context) {
+                self.sketches.keep_under(&id, &path, &key, &taken)?;
+                self.sketches
+                    .keep_under(&id, &path, &next_key(&key), &taken)?;
+            }
+            self.sketches
+                .keep_under(&id, &path, steps::STEP_KEY, &json!(chosen))
+        });
+        Ok(Answer::Now(match moved {
+            Ok(()) => NextReply::Ok { value: () },
+            Err(value) => NextReply::Err { value },
+        }))
     }
 
     fn step(&mut self, event: Event<Step>) -> Result<Answer<StepReply>, String> {

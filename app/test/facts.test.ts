@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Block, Fact } from "../src/generated/mozaic_ui.ts"
-import { besideOthers, valueClass } from "../src/renderer/facts.ts"
+import { besideOthers, valueClass, withAside } from "../src/renderer/facts.ts"
 
 const fact = (rest: Partial<Fact> = {}): Fact => ({
   label: "Root",
@@ -28,5 +28,13 @@ describe("facts", () => {
     expect(besideOthers(facts(false))).toBe(true)
     expect(besideOthers(facts(true))).toBe(false)
     expect(besideOthers({ _tag: "text", value: "Asking in rounds" })).toBe(false)
+  })
+})
+
+describe("a value's aside", () => {
+  it("splits off the mark of a pick Next took and leaves any other value whole", () => {
+    expect(withAside("Tiled · passed with Next")).toEqual({ text: "Tiled", aside: " · passed with Next" })
+    expect(withAside("Tiled")).toEqual({ text: "Tiled", aside: null })
+    expect(withAside("A · B")).toEqual({ text: "A · B", aside: null })
   })
 })

@@ -116,6 +116,10 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
     out
 }
 
+pub fn next_key(key: &str) -> String {
+    format!("{key}#next")
+}
+
 pub fn note_key(key: &str) -> String {
     format!("{key}#note")
 }

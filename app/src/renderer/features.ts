@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sketch-next-takes",
+    id: "sketch-next-takes",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "Next takes the pick that's showing",
+    how: "In a sketch that asks one question at a time, press Next on a question you didn't click. The option showing counts as your answer, the question's chip gets a ✓, and the review says \"passed with Next\" beside it.",
+  },
+  {
     key: "menu-bar",
     id: "menu-bar",
     date: "2026-12-12",

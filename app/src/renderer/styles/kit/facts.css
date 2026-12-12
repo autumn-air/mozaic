@@ -262,3 +262,8 @@
     font-weight: 600;
   }
 }
+
+.kit-fact-aside {
+  color: var(--muted);
+  font-weight: 400;
+}

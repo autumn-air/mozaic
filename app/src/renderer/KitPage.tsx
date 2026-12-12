@@ -6,7 +6,7 @@ import { lookOf } from "./actionLook.tsx"
 import { keyed } from "./byline.ts"
 import type { Connection } from "./connection.ts"
 import { FormView, PagedForm } from "./FormView.tsx"
-import { valueClass } from "./facts.ts"
+import { valueClass, withAside } from "./facts.ts"
 import { draftKey } from "./forms.ts"
 import { ItemView } from "./ItemSegment.tsx"
 import { hasIcon, NamedIcon } from "./icons.tsx"
@@ -247,6 +247,7 @@ function FactRow({ fact, at, stream, block, pending, onAct }: Changing & { fact:
     button.focus({ preventScroll: true })
   }
   const { change } = fact
+  const value = withAside(fact.value)
   return (
     <div>
       <dt>{fact.label}</dt>
@@ -274,7 +275,8 @@ function FactRow({ fact, at, stream, block, pending, onAct }: Changing & { fact:
               Change…
             </button>
           )}
-          {fact.value}
+          {value.text}
+          {value.aside !== null && <span className="kit-fact-aside">{value.aside}</span>}
           {fact.was !== null && (
             <span className="kit-fact-was">
               <span className="sr-only">, was </span>

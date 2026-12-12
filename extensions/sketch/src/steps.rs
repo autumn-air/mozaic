@@ -3,13 +3,16 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use crate::expand::{
-    BLOCKS, Context, STATE, chosen_at, expand, is_options, is_picks, option_values, wanted,
+    BLOCKS, Context, STATE, chosen_at, expand, is_options, is_picks, next_key, option_values,
+    picks_chosen, wanted,
 };
 use crate::mozaic_sketch::Problem;
 use crate::picks;
 
 pub const STEP_KEY: &str = "#step";
 pub const STEP: &str = "mozaic:sketch/step";
+const NEXT: &str = "mozaic:sketch/next";
+const PASSED: &str = " · passed with Next";
 const CHOOSE_BY_PICKING: &str = "pick";
 const MOVE: &str = "step";
 const REVIEW: &str = "review";
@@ -64,6 +67,24 @@ pub fn first_unanswered(blocks: &[Value], remembered: &BTreeMap<String, String>)
         .position(|question| !remembered.contains_key(&question.key))
         .map_or(Step::Review, Step::Question)
         .name()
+}
+
+pub fn taking(blocks: &[Value], key: &str, context: &Context) -> Option<Value> {
+    if context.remembered.contains_key(key) {
+        return None;
+    }
+    let question = Plan::of(blocks)
+        .questions
+        .into_iter()
+        .find(|question| question.key == key)?;
+    let object = question.block.as_object()?;
+    if is_picks(object) {
+        return Some(json!(picks_chosen(object, key, context)));
+    }
+    let at = chosen_at(object, key, context);
+    option_values(&object["options"])
+        .get(at)
+        .map(|value| json!(value))
 }
 
 pub fn is_step(chosen: &str, blocks: &[Value]) -> bool {
@@ -176,12 +197,12 @@ impl Plan {
             ("Review", Step::Review)
         };
         shown.extend(back_from(at.checked_sub(1).map(Step::Question)));
-        shown.push(go("primary", next.0, next.1));
+        shown.push(next_to(next.0, next.1, &question.key));
         shown
     }
 
     fn reviewing(&self, blocks: &[Value], context: &Context, closing: Vec<Value>) -> Vec<Value> {
-        let mut shown: Vec<Value> = Some(your_picks(&picks::walked(blocks, context)))
+        let mut shown: Vec<Value> = Some(your_picks(&picks::walked(blocks, context), context))
             .filter(|card| {
                 card["facts"]
                     .as_array()
@@ -198,23 +219,35 @@ impl Plan {
     }
 }
 
-fn your_picks(picks: &[picks::Pick]) -> Value {
+fn your_picks(picks: &[picks::Pick], context: &Context) -> Value {
     json!({
         "_tag": "facts",
         "title": format!("Your picks · {}", picks.len()),
         "rows": true,
-        "facts": picks.iter().map(fact).collect::<Vec<_>>(),
+        "facts": picks.iter().map(|pick| fact(pick, context)).collect::<Vec<_>>(),
     })
 }
 
-fn fact(pick: &picks::Pick) -> Value {
+fn passed_with_next(key: &str, context: &Context) -> bool {
+    context
+        .remembered
+        .get(&next_key(key))
+        .is_some_and(|taken| context.remembered.get(key) == Some(taken))
+}
+
+fn fact(pick: &picks::Pick, context: &Context) -> Value {
+    let value = if passed_with_next(&pick.key, context) {
+        format!("{}{PASSED}", pick.answer)
+    } else {
+        pick.answer.clone()
+    };
     let detail = pick
         .note
         .as_ref()
         .map(|note| json!({ "label": "Your note", "text": note }));
     json!({
         "label": pick.question,
-        "value": pick.answer,
+        "value": value,
         "tone": null,
         "quoted": null,
         "detail": detail,
@@ -225,6 +258,17 @@ fn fact(pick: &picks::Pick) -> Value {
 
 fn back_from(before: Option<Step>) -> Option<Value> {
     before.map(|step| go("action", "Back", step))
+}
+
+fn next_to(label: &str, step: Step, key: &str) -> Value {
+    json!({
+        "_tag": "primary",
+        "label": label,
+        "request": NEXT,
+        "payload": json!({ "key": key, "chosen": step.name() }).to_string(),
+        "strm": null,
+        "confirm": null,
+    })
 }
 
 fn go(tag: &str, label: &str, step: Step) -> Value {
@@ -411,7 +455,8 @@ mod tests {
         assert_eq!(shown[4]["chosen"], json!(["a"]));
         assert_eq!(shown[5]["value"], "one at a time");
         assert_eq!(shown[7]["label"], "Next");
-        assert_eq!(shown[7]["payload"], r#"{"chosen":"1"}"#);
+        assert_eq!(shown[7]["request"], "mozaic:sketch/next");
+        assert_eq!(shown[7]["payload"], r#"{"chosen":"1","key":"layout"}"#);
     }
 
     #[test]
@@ -448,7 +493,7 @@ mod tests {
         assert_eq!(shown[2]["picks"]["options"][0]["description"], "does x");
         let last = &shown[shown.len() - 1];
         assert_eq!(last["label"], "Review");
-        assert_eq!(last["payload"], r#"{"chosen":"review"}"#);
+        assert_eq!(last["payload"], r#"{"chosen":"review","key":"also"}"#);
     }
 
     #[test]
@@ -517,6 +562,76 @@ mod tests {
         let mut expected = blocks.clone();
         expected.push(text("closing"));
         assert_eq!(drawn(blocks, json!({}), &[]), expected);
+    }
+
+    fn taken(
+        blocks: &[Value],
+        key: &str,
+        remembered: &[(&str, &str)],
+        initial: Value,
+    ) -> Option<Value> {
+        let initial = initial.as_object().cloned().unwrap_or_default();
+        let remembered: BTreeMap<String, String> = remembered
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect();
+        let context = Context {
+            pictures: &|_| Err("none".to_owned()),
+            initial: &initial,
+            remembered: &remembered,
+            terminals: &[],
+            home: None,
+            confirms: false,
+            notes: true,
+        };
+        taking(blocks, key, &context)
+    }
+
+    #[test]
+    fn next_takes_the_first_option_the_one_the_sketch_names_or_what_is_ticked_even_nothing() {
+        assert_eq!(taken(&sketch(), "layout", &[], json!({})), Some(json!("a")));
+        assert_eq!(
+            taken(&sketch(), "layout", &[], json!({ "layout": "b" })),
+            Some(json!("b"))
+        );
+        assert_eq!(taken(&sketch(), "also", &[], json!({})), Some(json!([])));
+        assert_eq!(
+            taken(&sketch(), "also", &[], json!({ "also": ["y"] })),
+            Some(json!(["y"]))
+        );
+    }
+
+    #[test]
+    fn next_leaves_an_answered_question_and_a_stranger_alone() {
+        assert_eq!(
+            taken(&sketch(), "layout", &[("layout", r#""b""#)], json!({})),
+            None
+        );
+        assert_eq!(taken(&sketch(), "nowhere", &[], json!({})), None);
+    }
+
+    #[test]
+    fn the_review_marks_a_pick_next_took_and_not_one_changed_since() {
+        let review = (STEP_KEY, r#""review""#);
+        let shown = drawn(
+            sketch(),
+            json!({}),
+            &[
+                review,
+                ("layout", r#""a""#),
+                ("layout#next", r#""a""#),
+                ("drop", r#""b""#),
+            ],
+        );
+        let facts = &shown[1]["facts"];
+        assert_eq!(facts[0]["value"], "A · passed with Next");
+        assert_eq!(facts[1]["value"], "B");
+        let shown = drawn(
+            sketch(),
+            json!({}),
+            &[review, ("layout", r#""b""#), ("layout#next", r#""a""#)],
+        );
+        assert_eq!(shown[1]["facts"][0]["value"], "B");
     }
 
     fn remembered(keys: &[&str]) -> BTreeMap<String, String> {
