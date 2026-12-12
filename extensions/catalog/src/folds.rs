@@ -523,11 +523,11 @@ mod tests {
             .find(|block| block["_tag"] == "listing")
             .unwrap();
         assert_eq!(listing["entries"][0]["row"]["label"], "pr-board");
-        assert!(
-            blocks
-                .iter()
-                .any(|block| block["value"] == "Updated Dec 5, 14:10")
-        );
+        let heading = blocks
+            .iter()
+            .find(|block| block["_tag"] == "section")
+            .unwrap();
+        assert_eq!(heading["count"], "1 · read Dec 5, 14:10");
     }
 
     #[test]

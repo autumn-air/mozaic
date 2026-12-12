@@ -175,3 +175,9 @@ date = "2026-12-10"
 title = "Recipes for pages that read well"
 how = "In a terminal, run mozaic guide recipes to see how a pull request tour, a review, a prototype, a status panel, and a list and detail app are laid out block by block; your agent reads the same before it draws one. Name one, as in mozaic guide recipes pr-tour, to see only that."
 ask = "draw a tour of this branch following the pull request tour recipe"
+
+[[feature]]
+id = "store-heading"
+date = "2026-12-11"
+title = "The Store says when it was read in its heading"
+how = "Open the Store on the Extensions page: its heading counts the extensions and says when the list was read, with a quiet Refresh at its end."

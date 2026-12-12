@@ -2,8 +2,8 @@ use crate::mozaic_catalog::{Store, StoreAboutRead, StoreEntry};
 use crate::page::{badge, color_of, initials, markdown, sending, showing, text};
 use crate::store::{self, View};
 use mozaic_ui::{
-    Badge, Banner, Block, Does, EmptyState, Entry, Filter, FilterChip, Grouping, Header, ListEntry,
-    Listing, Row, SectionHeading, Tone,
+    Badge, Banner, Block, Does, Emphasis, EmptyState, Entry, Filter, FilterChip, Grouping, Header,
+    ListEntry, Listing, Row, SectionHeading, Tone,
 };
 
 const PICK_VIEW: &str = "mozaic:catalog/pick-view";
@@ -14,6 +14,7 @@ const STORE: &str = "store";
 const INSTALLED_LABEL: &str = "Installed";
 const STORE_LABEL: &str = "Store";
 const ADD: &str = ":add:";
+const REFRESH_ICON: &str = "update";
 const ICON: &str = "puzzle";
 
 pub struct Known<'a> {
@@ -126,15 +127,23 @@ fn unread(store: &Store) -> Option<Block> {
     })
 }
 
-fn footing(fetched: Option<&str>) -> Vec<Block> {
-    let said = fetched.map_or_else(
-        || "Reading the store…".to_owned(),
-        |when| format!("Updated {when}"),
+fn heading(listed: usize, fetched: Option<&str>) -> Block {
+    let read = fetched.map_or_else(
+        || "reading the store…".to_owned(),
+        |when| format!("read {when}"),
     );
-    vec![
-        text(&said),
-        Block::Action(sending("Refresh", REFRESH, serde_json::json!({}))),
-    ]
+    let mut refresh = sending("Refresh", REFRESH, serde_json::json!({}));
+    refresh.emphasis = Some(Emphasis::Quiet);
+    refresh.icon = Some(REFRESH_ICON.to_owned());
+    Block::Section(SectionHeading {
+        title: STORE_LABEL.to_owned(),
+        count: Some(format!("{listed} · {read}")),
+        folds: None,
+        closed: None,
+        sort: None,
+        actions: vec![refresh],
+        priority: None,
+    })
 }
 
 fn empty() -> Vec<Block> {
@@ -155,6 +164,7 @@ fn empty() -> Vec<Block> {
 pub fn list(known: &Known, current: Option<&str>) -> Vec<Block> {
     let listed = merged(known.stores);
     let mut blocks: Vec<Block> = known.stores.iter().filter_map(unread).collect();
+    blocks.push(heading(listed.len(), known.fetched));
     if listed.is_empty() && known.fetched.is_some() {
         blocks.extend(empty());
     } else if !listed.is_empty() {
@@ -175,7 +185,6 @@ pub fn list(known: &Known, current: Option<&str>) -> Vec<Block> {
             stacked: None,
         }));
     }
-    blocks.extend(footing(known.fetched));
     blocks
 }
 
@@ -287,6 +296,36 @@ mod tests {
         }
     }
 
+    fn heading_of(blocks: &[Block]) -> &SectionHeading {
+        blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::Section(heading) => Some(heading),
+                _ => None,
+            })
+            .expect("a heading")
+    }
+
+    #[test]
+    fn the_stores_heading_counts_what_is_listed_says_when_it_was_read_and_has_a_quiet_refresh() {
+        let stores = [store(
+            "a",
+            vec![entry("standup", "sam"), entry("pr-board", "jlee")],
+        )];
+        let blocks = list(&known(&stores, &[]), None);
+        let heading = heading_of(&blocks);
+        assert_eq!(heading.title, "Store");
+        assert_eq!(heading.count.as_deref(), Some("2 · read Dec 5, 14:03"));
+        assert_eq!(heading.actions[0].label, "Refresh");
+        assert_eq!(heading.actions[0].request, "mozaic:catalog/refresh-store");
+        assert_eq!(heading.actions[0].emphasis, Some(Emphasis::Quiet));
+        assert!(
+            !blocks
+                .iter()
+                .any(|block| matches!(block, Block::Text { .. } | Block::Action(_)))
+        );
+    }
+
     fn listing(blocks: &[Block]) -> &Listing {
         blocks
             .iter()
@@ -394,10 +433,10 @@ mod tests {
             customizable: true,
         };
         let blocks = list(&loading, None);
-        assert!(blocks.iter().any(|block| matches!(
-            block,
-            Block::Text { value } if value == "Reading the store…"
-        )));
+        assert_eq!(
+            heading_of(&blocks).count.as_deref(),
+            Some("0 · reading the store…")
+        );
         assert!(!blocks.iter().any(|block| matches!(block, Block::Empty(_))));
     }
 
