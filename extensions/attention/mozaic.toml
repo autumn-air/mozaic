@@ -1,7 +1,7 @@
 icon = "bell"
 color = "red"
 
-not-tools = ["clear", "dismiss", "run-finished"]
+not-tools = ["clear", "dismiss", "clear-notices", "run-finished"]
 
 [[tool]]
 function = "signals"

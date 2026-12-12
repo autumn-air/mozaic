@@ -66,6 +66,8 @@ interface requests {
   clear: func(key: string) -> result<_, string>;
   /// Dismisses the signal that `source` raised under `key`, as you do from the Inbox.
   dismiss: func(source: string, key: string) -> result<_, string>;
+  /// Clears every signal that is only for you to know, the `info` ones, as Clear notices does in the Inbox, leaving approvals, questions, and failures until they're answered or dismissed. Answers how many it cleared.
+  clear-notices: func() -> result<u32, string>;
 }
 
 interface folds {

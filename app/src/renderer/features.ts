@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "inbox-remade",
+    id: "inbox-remade",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "The Inbox is grouped by what it needs from you",
+    how: "Waiting on you comes first, then Failed, then For you to know. Approvals have small buttons on one line, Allow once filled, and Clear notices at the top clears what is only for you to know, leaving what still needs an answer.",
+    app: "inbox",
+  },
+  {
     key: "panel-reopens-sized",
     id: "panel-reopens-sized",
     date: "2026-12-12",

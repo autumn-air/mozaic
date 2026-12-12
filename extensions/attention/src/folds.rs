@@ -1,6 +1,6 @@
 use mozaic_ui::{
     Action, Block, Does, Emphasis, EmptyState, Entry, Grouping, Here, Item, ListEntry, Listing,
-    Row, Sent, Tone,
+    Row, SectionHeading, Sent, Tone,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,14 @@ const NOTHING_NEEDS_YOU: &str = "Nothing needs you";
 const INBOX_DETAIL: &str =
     "A question from Claude, or a build or test that failed, waits here until you answer it.";
 const INBOX_ICON: &str = "bell";
+const INBOX_TITLE: &str = "Inbox";
+
+fn clear_label(notices: usize) -> String {
+    match notices {
+        1 => "Clear 1 notice".to_owned(),
+        many => format!("Clear {many} notices"),
+    }
+}
 const OPEN: &str = "Open";
 const DECLINES: [&str; 2] = ["Reject", "Deny"];
 const SHOW_PANEL: &str = "mozaic:window/show-panel";
@@ -258,14 +266,39 @@ impl Fold for Signals {
                 action: None,
             })];
         }
-        vec![Block::Listing(Listing {
-            entries: waiting.into_iter().map(entry).collect(),
-            grouping: Grouping::ByGroup,
-            fold_in_front: false,
-            empty: Some(NOTHING_NEEDS_YOU.to_owned()),
-            reorder: None,
-            stacked: None,
-        })]
+        let notices = waiting
+            .iter()
+            .filter(|signal| signal.severity == Severity::Info)
+            .count();
+        let clearing = (notices > 0).then(|| Action {
+            emphasis: Some(Emphasis::Quiet),
+            ..button(
+                &clear_label(notices),
+                &format!("{PACKAGE}/clear-notices"),
+                "{}".to_owned(),
+                None,
+            )
+        });
+        let heading = Block::Section(SectionHeading {
+            title: INBOX_TITLE.to_owned(),
+            count: Some(waiting.len().to_string()),
+            folds: None,
+            closed: None,
+            sort: None,
+            actions: clearing.into_iter().collect(),
+            priority: None,
+        });
+        vec![
+            heading,
+            Block::Listing(Listing {
+                entries: waiting.into_iter().map(entry).collect(),
+                grouping: Grouping::ByGroup,
+                fold_in_front: false,
+                empty: Some(NOTHING_NEEDS_YOU.to_owned()),
+                reorder: None,
+                stacked: None,
+            }),
+        ]
     }
 
     fn waiting(&self) -> WaitingReply {
@@ -377,7 +410,7 @@ mod tests {
             );
         }
         folded.raise("mozaic:agent", "ask", "ask");
-        let inbox = &folded.ask("inbox", json!({}))[0];
+        let inbox = &folded.ask("inbox", json!({}))[1];
         assert_eq!(inbox["grouping"], "byGroup");
         assert_eq!(inbox["foldInFront"], false);
         let titles: Vec<&str> = inbox["entries"]
@@ -416,7 +449,7 @@ mod tests {
     fn a_row_opens_its_panel_and_says_who_raised_it() {
         let mut folded = folded();
         raised_with(&mut folded, "mozaic:agent", json!("terminal:1"), json!([]));
-        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
         assert_eq!(entry["row"]["detail"], "Claude");
         assert_eq!(entry["edge"], "info");
         assert_eq!(entry["row"]["panel"], "terminal:1");
@@ -438,7 +471,7 @@ mod tests {
             json!("terminal:1"),
             json!([allow, open]),
         );
-        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
         assert_eq!(entry["row"]["detail"], "Sketch");
         assert_eq!(entry["open"]["request"], "mozaic:sketch/show-unanswered");
         assert_eq!(entry["open"]["strm"], "terminal:1");
@@ -465,7 +498,7 @@ mod tests {
                 answer("Reject")
             ]),
         );
-        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
         let looks: Vec<(&str, &Value)> = entry["actions"]
             .as_array()
             .unwrap()
@@ -481,7 +514,7 @@ mod tests {
                 ("Dismiss", &json!("quiet")),
             ]
         );
-        assert_eq!(folded.ask("inbox", json!({}))[0]["stacked"], Value::Null);
+        assert_eq!(folded.ask("inbox", json!({}))[1]["stacked"], Value::Null);
     }
 
     #[test]
@@ -494,7 +527,7 @@ mod tests {
             json!("terminal:1"),
             json!([answer("CheckTotalPipe"), answer("Both")]),
         );
-        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
         let emphases: Vec<&Value> = entry["actions"]
             .as_array()
             .unwrap()
@@ -505,10 +538,57 @@ mod tests {
     }
 
     #[test]
+    fn the_inbox_counts_its_rows_and_offers_to_clear_only_the_notices() {
+        let mut folded = folded();
+        raised_with(&mut folded, "mozaic:agent", json!("terminal:1"), json!([]));
+        folded.fold(
+            "signal-raised",
+            json!({
+                "source": "mozaic:terminal",
+                "key": "failed",
+                "severity": "bad",
+                "title": "failed",
+                "panel": "terminal:1",
+                "workspace": null,
+                "actions": [],
+            }),
+        );
+        let blocks = folded.ask("inbox", json!({}));
+        assert_eq!(blocks[0]["_tag"], "section");
+        assert_eq!(blocks[0]["title"], "Inbox");
+        assert_eq!(blocks[0]["count"], "2");
+        let [clear] = blocks[0]["actions"].as_array().unwrap().as_slice() else {
+            panic!("one button clears the notices");
+        };
+        assert_eq!(clear["label"], "Clear 1 notice");
+        assert_eq!(clear["request"], "mozaic:attention/clear-notices");
+        assert_eq!(clear["emphasis"], "quiet");
+    }
+
+    #[test]
+    fn with_no_notices_there_is_nothing_to_clear() {
+        let mut folded = folded();
+        folded.fold(
+            "signal-raised",
+            json!({
+                "source": "mozaic:terminal",
+                "key": "failed",
+                "severity": "bad",
+                "title": "failed",
+                "panel": "terminal:1",
+                "workspace": null,
+                "actions": [],
+            }),
+        );
+        let blocks = folded.ask("inbox", json!({}));
+        assert_eq!(blocks[0]["actions"], json!([]));
+    }
+
+    #[test]
     fn a_signal_with_no_panel_and_no_open_has_nothing_to_open() {
         let mut folded = folded();
         raised_with(&mut folded, "mozaic:devtools", Value::Null, json!([]));
-        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
         assert_eq!(entry["row"]["detail"], "Devtools");
         assert_eq!(entry["open"], Value::Null);
     }

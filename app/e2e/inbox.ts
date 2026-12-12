@@ -97,6 +97,15 @@ export const inboxRows = async (page: Page, you: Profile, shots?: string) => {
     await listing.getByRole("button", { name: "Claude usage is at 80%", exact: true }).click()
     await expect(page.getByRole("dialog", { name: "Claude usage", exact: true })).toBeVisible()
     await shot("opened")
+
+    await page.keyboard.press("Escape")
+    listing = await openedInbox(page)
+    await listing.getByRole("button", { name: "Clear 2 notices" }).click()
+    await expect(listing.getByRole("button", { name: "3 tune-ups from today's review", exact: true })).toHaveCount(0)
+    await expect(listing.getByRole("button", { name: "Claude usage is at 80%", exact: true })).toHaveCount(0)
+    await expect(listing.getByRole("button", { name: "make failed in the sketch", exact: true })).toBeVisible()
+    await expect(listing.getByRole("button", { name: /^Clear/ })).toHaveCount(0)
+    await shot("cleared")
   } catch (error) {
     await shot("failed")
     throw error

@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { OptionalField, S32, U64, WitBool, WitString } from "@mozaic/wit-json"
+import { OptionalField, S32, U32, U64, WitBool, WitString } from "@mozaic/wit-json"
 import { Block, Count, Here, Item } from "./mozaic_ui.ts"
 
 export { Block, Count, Here, Item }
@@ -102,6 +102,12 @@ export type Dismiss = typeof Dismiss.Type
 export const DismissReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type DismissReply = typeof DismissReply.Type
 
+export const ClearNotices = Schema.Struct({})
+export type ClearNotices = typeof ClearNotices.Type
+
+export const ClearNoticesReply = Schema.Union([Schema.TaggedStruct("ok", { value: U32 }), Schema.TaggedStruct("err", { value: WitString })])
+export type ClearNoticesReply = typeof ClearNoticesReply.Type
+
 export const Signals = Schema.Struct({})
 export type Signals = typeof Signals.Type
 
@@ -138,6 +144,7 @@ export const requests = {
   "mozaic:attention/run-finished": { payload: RunFinished, reply: RunFinishedReply },
   "mozaic:attention/clear": { payload: Clear, reply: ClearReply },
   "mozaic:attention/dismiss": { payload: Dismiss, reply: DismissReply },
+  "mozaic:attention/clear-notices": { payload: ClearNotices, reply: ClearNoticesReply },
 } as const
 
 export const queries = {

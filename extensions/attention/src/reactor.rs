@@ -6,8 +6,9 @@ use mozaic_wit_json::{Answer, Event};
 
 use crate::kept::collected;
 use crate::mozaic_attention::{
-    Clear, ClearReply, Dismiss, DismissReply, Notify, Outcome, Raise, RaiseReply, Reactor,
-    RunFinished, RunFinishedReply, Settings, Severity, SignalCleared, SignalRaised, Signals,
+    Clear, ClearNotices, ClearNoticesReply, ClearReply, Dismiss, DismissReply, Notify, Outcome,
+    Raise, RaiseReply, Reactor, RunFinished, RunFinishedReply, Settings, Severity, SignalCleared,
+    SignalRaised, Signals,
 };
 
 const ATTENTION: &str = crate::mozaic_attention::PACKAGE;
@@ -165,6 +166,28 @@ impl Reactor for Attention {
         };
         mozaic_reactor::emit(ATTENTION, &cleared, Some(&id))?;
         Ok(Answer::Now(ClearReply::Ok { value: () }))
+    }
+
+    fn clear_notices(
+        &mut self,
+        event: Event<ClearNotices>,
+    ) -> Result<Answer<ClearNoticesReply>, String> {
+        let notices: Vec<_> = mozaic_reactor::query(ATTENTION, &Signals {})?
+            .into_iter()
+            .filter(|signal| signal.severity == Severity::Info)
+            .collect();
+        let mut cleared = 0u32;
+        for signal in notices {
+            self.showing()?
+                .remove(&(signal.source.clone(), signal.key.clone()));
+            let gone = SignalCleared {
+                source: signal.source,
+                key: signal.key,
+            };
+            mozaic_reactor::emit(ATTENTION, &gone, Some(&event.id))?;
+            cleared += 1;
+        }
+        Ok(Answer::Now(ClearNoticesReply::Ok { value: cleared }))
     }
 
     fn dismiss(&mut self, event: Event<Dismiss>) -> Result<Answer<DismissReply>, String> {
