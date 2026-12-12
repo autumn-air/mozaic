@@ -113,13 +113,13 @@ fn program_of(command: &str) -> &str {
 
 fn running_menu(server: &Server) -> Vec<Entry> {
     vec![
-        entry("Restart", None, asks("restart", &server.key)),
-        entry("Stop", None, asks("stop", &server.key)),
         entry(
-            &format!("Stops after {} idle minutes", server.idle_minutes),
+            &format!("Running · stops after {} idle minutes", server.idle_minutes),
             Some(&server.folder),
             Does::Heading,
         ),
+        entry("Restart", None, asks("restart", &server.key)),
+        entry("Stop", None, asks("stop", &server.key)),
     ]
 }
 
@@ -130,9 +130,9 @@ fn stopped_menu(server: &Server, why: StoppedWhy) -> Vec<Entry> {
         StoppedWhy::Exited => "It ended by itself",
     };
     vec![
+        entry(said, Some(&server.folder), Does::Heading),
         entry("Start", None, asks("start", &server.key)),
         entry("Restart", None, asks("restart", &server.key)),
-        entry(said, Some(&server.folder), Does::Heading),
     ]
 }
 
@@ -508,9 +508,11 @@ mod tests {
         );
         let chip = folded.ask("chip", json!({"path": "/work/a.rs"}));
         assert_eq!(chip["detail"], "stopped");
-        assert_eq!(chip["menu"][0]["label"], "Start");
-        assert_eq!(chip["menu"][0]["does"]["request"], "start");
-        assert_eq!(chip["menu"][2]["label"], "Stopped when it went unused");
+        assert_eq!(chip["menu"][0]["label"], "Stopped when it went unused");
+        assert_eq!(chip["menu"][0]["does"]["_tag"], "heading");
+        assert_eq!(chip["menu"][1]["label"], "Start");
+        assert_eq!(chip["menu"][1]["does"]["request"], "start");
+        assert_eq!(chip["menu"][2]["label"], "Restart");
     }
 
     #[test]
@@ -520,10 +522,14 @@ mod tests {
         assert_eq!(chip["text"], "rust-analyzer");
         assert_eq!(chip["detail"], "running");
         assert_eq!(chip["tone"], "ok");
-        assert_eq!(chip["menu"][0]["does"]["request"], "restart");
-        assert_eq!(chip["menu"][0]["does"]["payload"], r#"{"server":"k"}"#);
-        assert_eq!(chip["menu"][1]["does"]["request"], "stop");
-        assert_eq!(chip["menu"][2]["label"], "Stops after 10 idle minutes");
+        assert_eq!(
+            chip["menu"][0]["label"],
+            "Running · stops after 10 idle minutes"
+        );
+        assert_eq!(chip["menu"][0]["does"]["_tag"], "heading");
+        assert_eq!(chip["menu"][1]["does"]["request"], "restart");
+        assert_eq!(chip["menu"][1]["does"]["payload"], r#"{"server":"k"}"#);
+        assert_eq!(chip["menu"][2]["does"]["request"], "stop");
     }
 
     #[test]
