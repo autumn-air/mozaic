@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use mozaic_file::{FileOpened, OpenedFile, View};
-use mozaic_language_servers::References;
+use mozaic_language_servers::{GoToDefinition, Hover, References};
 use mozaic_test::{Rig, Spawned};
 use mozaic_wit_json::WitResult;
 use serde_json::{Value, json};
@@ -77,4 +77,40 @@ fn a_file_opened_after_the_server_is_ready_is_sent_and_answers_references() {
     );
     driver.join().unwrap();
     assert!(matches!(reply, WitResult::Ok { .. }), "{reply:?}");
+}
+
+#[test]
+fn hover_and_definition_on_a_file_not_yet_sent_say_the_server_is_starting() {
+    let folder = tempfile::tempdir().unwrap();
+    let first = folder.path().join("a.ts").display().to_string();
+    let second = folder.path().join("b.ts").display().to_string();
+    std::fs::write(&first, "export const a = 1;\n").unwrap();
+    std::fs::write(&second, "import { a } from './a';\n").unwrap();
+    let rig = Rig::new(&["extensions/file", "extensions/language-servers"]);
+    rig.log("file:a", &opened(&first));
+    rig.log("file:b", &opened(&second));
+    let _server = started(&rig);
+
+    let hover = rig.request(
+        STREAM,
+        &Hover {
+            path: second.clone(),
+            line: 1,
+            column: 10,
+        },
+    );
+    let definition = rig.request(
+        STREAM,
+        &GoToDefinition {
+            path: second.clone(),
+            line: 1,
+            column: 10,
+        },
+    );
+    for reply in [format!("{hover:?}"), format!("{definition:?}")] {
+        assert!(
+            reply.contains("is starting: ask again in a moment"),
+            "{reply}"
+        );
+    }
 }

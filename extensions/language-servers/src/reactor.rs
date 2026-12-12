@@ -167,7 +167,7 @@ impl Reactor for Keeper {
         Ok(if put {
             Answer::Later(ANSWER_WITHIN)
         } else {
-            Answer::Now(HoverReply::from(Ok(None)))
+            Answer::Now(HoverReply::from(starting_or_none(&self.hub, &path)))
         })
     }
 
@@ -183,7 +183,9 @@ impl Reactor for Keeper {
         Ok(if put {
             Answer::Later(ANSWER_WITHIN)
         } else {
-            Answer::Now(GoToDefinitionReply::from(Ok(None)))
+            Answer::Now(GoToDefinitionReply::from(starting_or_none(
+                &self.hub, &path,
+            )))
         })
     }
 
@@ -202,7 +204,7 @@ impl Reactor for Keeper {
             Answer::Later(ANSWER_WITHIN)
         } else {
             Answer::Now(ReferencesReply::from(Err(if starting(&self.hub, &path) {
-                format!("the language server for {path} is starting: ask again in a moment")
+                starting_message(&path)
             } else {
                 format!(
                     "no language server is working on {path}: one starts when a panel shows the file and Settings → Language servers names a server for its kind"
@@ -232,6 +234,18 @@ impl Reactor for Keeper {
         self.hub.borrow_mut().held_off.remove(&key);
         mozaic_reactor::spawn(ensure_started(Rc::clone(&self.hub), key));
         Ok(Answer::Now(StartReply::from(Ok(()))))
+    }
+}
+
+fn starting_message(path: &str) -> String {
+    format!("the language server for {path} is starting: ask again in a moment")
+}
+
+fn starting_or_none<T>(hub: &Shared, path: &str) -> Result<Option<T>, String> {
+    if starting(hub, path) {
+        Err(starting_message(path))
+    } else {
+        Ok(None)
     }
 }
 
