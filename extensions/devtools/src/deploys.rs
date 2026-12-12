@@ -1,12 +1,18 @@
 use serde::{Deserialize, Serialize};
 
-use mozaic_ui::{Action, Banner, Block, Item, Row, Tone};
+use mozaic_ui::{
+    Action, Badge, Banner, Block, EmptyState, Grouping, Item, ListEntry, Listing, Row,
+    SectionHeading, Tone,
+};
 
 use crate::mozaic_devtools::{DeployFailed, DeployHeld, DeployLanded, MergedChange};
 
 const DEPLOY_NOW: &str = "mozaic:devtools/deploy-now";
 const CONFIRM: &str = "Install it now? Every Claude restarts and the helpers they started stop.";
 const NOTHING: &str = "Nothing is waiting. A merge to main deploys itself.";
+const UP_TO_DATE: &str = "Up to date";
+const UP_TO_DATE_ICON: &str = "update";
+const DECISION_COLOR: &str = "blue";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Deploys {
@@ -32,9 +38,38 @@ fn item(text: &str, tone: Tone, detail: String) -> Item {
     }
 }
 
-fn heading(value: &str) -> Block {
-    Block::Heading {
-        value: value.to_owned(),
+fn section(title: &str, count: usize, folded: bool) -> Block {
+    Block::Section(SectionHeading {
+        title: title.to_owned(),
+        count: Some(count.to_string()),
+        folds: folded.then_some(1),
+        closed: folded.then_some(true),
+        sort: None,
+        actions: Vec::new(),
+        priority: None,
+    })
+}
+
+fn listing(entries: Vec<ListEntry>) -> Block {
+    Block::Listing(Listing {
+        entries,
+        grouping: Grouping::AsGiven,
+        fold_in_front: false,
+        empty: None,
+        reorder: None,
+        stacked: None,
+    })
+}
+
+fn try_again() -> Action {
+    Action {
+        label: "Try again".to_owned(),
+        request: DEPLOY_NOW.to_owned(),
+        payload: "{}".to_owned(),
+        strm: None,
+        confirm: Some(CONFIRM.to_owned()),
+        emphasis: None,
+        icon: None,
     }
 }
 
@@ -50,34 +85,55 @@ fn deploy_now() -> Action {
     }
 }
 
-fn merged_row(merged: &MergedChange) -> Block {
-    let detail = match &merged.decision {
-        Some(decision) => format!("{decision} · {}", merged.commit),
-        None => merged.commit.clone(),
-    };
-    Block::Row(Row {
-        tone: None,
-        label: merged.title.clone(),
-        detail: Some(detail),
-        panel: None,
-        at: None,
-    })
+fn merged_entry(merged: &MergedChange) -> ListEntry {
+    ListEntry {
+        row: Row {
+            tone: None,
+            label: merged.title.clone(),
+            detail: Some(merged.commit.clone()),
+            panel: None,
+            at: None,
+        },
+        badges: merged
+            .decision
+            .iter()
+            .map(|decision| Badge {
+                text: decision.clone(),
+                tone: None,
+                color: Some(DECISION_COLOR.to_owned()),
+            })
+            .collect(),
+        ..Default::default()
+    }
 }
 
-fn landed_rows(landed: &DeployLanded) -> Vec<Block> {
-    let mut blocks = vec![heading("Landed")];
-    blocks.extend(landed.landed.iter().map(|name| {
-        Block::Row(Row {
+fn landed_entry(name: &str) -> ListEntry {
+    ListEntry {
+        row: Row {
             tone: Some(Tone::Ok),
-            label: name.clone(),
+            label: name.to_owned(),
             detail: None,
             panel: None,
             at: None,
-        })
-    }));
+        },
+        ..Default::default()
+    }
+}
+
+fn landed_rows(landed: &DeployLanded) -> Vec<Block> {
+    let mut blocks = vec![
+        section("Landed", landed.landed.len(), false),
+        listing(
+            landed
+                .landed
+                .iter()
+                .map(|name| landed_entry(name))
+                .collect(),
+        ),
+    ];
     if !landed.merged.is_empty() {
-        blocks.push(heading("Merged"));
-        blocks.extend(landed.merged.iter().map(merged_row));
+        blocks.push(section("Merged", landed.merged.len(), true));
+        blocks.push(listing(landed.merged.iter().map(merged_entry).collect()));
     }
     blocks
 }
@@ -157,16 +213,19 @@ impl Deploys {
                 detail: Some("Everything running is as it was.".to_owned()),
                 output: Some(problem.clone()),
                 primary: None,
-                actions: Vec::new(),
+                actions: vec![try_again()],
             }));
         }
         if let Some(landed) = &self.landed {
             blocks.extend(landed_rows(landed));
         }
         if blocks.is_empty() {
-            blocks.push(Block::Text {
-                value: NOTHING.to_owned(),
-            });
+            blocks.push(Block::Empty(EmptyState {
+                icon: Some(UP_TO_DATE_ICON.to_owned()),
+                title: UP_TO_DATE.to_owned(),
+                detail: Some(NOTHING.to_owned()),
+                action: None,
+            }));
         }
         blocks
     }

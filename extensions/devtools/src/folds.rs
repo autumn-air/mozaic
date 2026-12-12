@@ -609,7 +609,7 @@ mod tests {
     fn banner(blocks: &[Value]) -> &Value {
         blocks
             .iter()
-            .find_map(|block| block.get("title").map(|_| block))
+            .find(|block| block["_tag"] == "banner")
             .expect("a banner")
     }
 
@@ -620,8 +620,11 @@ mod tests {
         assert_eq!(folded.ask("deploy-asked", json!({})), json!(false));
         let blocks = update_blocks(&folded);
         assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0]["_tag"], "empty");
+        assert_eq!(blocks[0]["title"], "Up to date");
+        assert_eq!(blocks[0]["icon"], "update");
         assert_eq!(
-            blocks[0]["value"],
+            blocks[0]["detail"],
             "Nothing is waiting. A merge to main deploys itself."
         );
     }
@@ -689,25 +692,25 @@ mod tests {
         assert_eq!(status["detail"], "Updated: extension agent, the window");
         assert_eq!(folded.ask("deploy-asked", json!({})), json!(false));
         let blocks = update_blocks(&folded);
-        let labels: Vec<(&Value, &Value)> = blocks
-            .iter()
-            .filter_map(|block| Some((block.get("label")?, &block["detail"])))
-            .collect();
-        assert_eq!(
-            labels,
-            [
-                (&json!("extension agent"), &Value::Null),
-                (&json!("the window"), &Value::Null),
-                (&json!("Fewer reloads"), &json!("D332 \u{b7} abc1234")),
-                (&json!("A quick fix"), &json!("def5678")),
-            ]
-        );
-        let headings: Vec<&Value> = blocks
-            .iter()
-            .filter(|block| block.get("value").is_some())
-            .map(|block| &block["value"])
-            .collect();
-        assert_eq!(headings, ["Landed", "Merged"]);
+        let tags: Vec<&Value> = blocks.iter().map(|block| &block["_tag"]).collect();
+        assert_eq!(tags, ["section", "listing", "section", "listing"]);
+        assert_eq!(blocks[0]["title"], "Landed");
+        assert_eq!(blocks[0]["count"], "2");
+        assert_eq!(blocks[0]["folds"], Value::Null);
+        assert_eq!(blocks[2]["title"], "Merged");
+        assert_eq!(blocks[2]["count"], "2");
+        assert_eq!(blocks[2]["folds"], 1);
+        assert_eq!(blocks[2]["closed"], true);
+        let landed = blocks[1]["entries"].as_array().unwrap();
+        assert_eq!(landed[0]["row"]["label"], "extension agent");
+        assert_eq!(landed[1]["row"]["label"], "the window");
+        let merged = blocks[3]["entries"].as_array().unwrap();
+        assert_eq!(merged[0]["row"]["label"], "Fewer reloads");
+        assert_eq!(merged[0]["row"]["detail"], "abc1234");
+        assert_eq!(merged[0]["badges"][0]["text"], "D332");
+        assert_eq!(merged[1]["row"]["label"], "A quick fix");
+        assert_eq!(merged[1]["row"]["detail"], "def5678");
+        assert_eq!(merged[1]["badges"], json!([]));
     }
 
     #[test]
@@ -731,7 +734,7 @@ mod tests {
         held(&mut folded, &["the window"], "");
         landed(&mut folded, &[], json!([]));
         assert_eq!(folded.ask("update-status", json!({})), Value::Null);
-        assert_eq!(update_blocks(&folded).len(), 1);
+        assert_eq!(update_blocks(&folded)[0]["title"], "Up to date");
     }
 
     #[test]
@@ -745,6 +748,11 @@ mod tests {
         let failed = banner(&blocks);
         assert_eq!(failed["title"], "The last update failed");
         assert_eq!(failed["output"], "window build failed");
+        assert_eq!(failed["actions"][0]["label"], "Try again");
+        assert_eq!(
+            failed["actions"][0]["request"],
+            "mozaic:devtools/deploy-now"
+        );
         held(&mut folded, &["the window"], "");
         assert_eq!(
             folded.ask("update-status", json!({}))["text"],
