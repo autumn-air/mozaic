@@ -2,8 +2,8 @@
 import { describe, expect, it } from "vitest"
 import type { Panel } from "../src/generated/mozaic_ui.ts"
 import type { OfferedPanel } from "../src/renderer/atoms.ts"
-import { newPanelEntries, RECENT_KINDS, rememberedKinds } from "../src/renderer/newPanelMenu.ts"
-import { isRule, type MenuAction } from "../src/renderer/textMenu.ts"
+import { newPanelEntries, RECENT_KINDS, rememberedKinds, sectionedLabel } from "../src/renderer/newPanelMenu.ts"
+import { isRule, isSection, type MenuAction } from "../src/renderer/textMenu.ts"
 
 const offered = (kind: string, title: string, extra: Partial<Panel> = {}): OfferedPanel => ({
   pkg: kind,
@@ -29,10 +29,10 @@ const kinds = new Map(
 )
 
 const labels = (entries: ReturnType<typeof newPanelEntries>) =>
-  entries.map((entry) => (isRule(entry) ? "---" : entry.label))
+  entries.map((entry) => (isRule(entry) ? "---" : isSection(entry) ? `# ${entry.section}` : entry.label))
 
 describe("the New panel menu", () => {
-  it("lists every kind A to Z by its label, then a rule and Panel types…, when nothing has been made yet", () => {
+  it("lists every kind under New, Open, and Send, A to Z, then a rule and Panel types…, when nothing has been made yet", () => {
     const entries = newPanelEntries(
       kinds,
       [],
@@ -40,13 +40,45 @@ describe("the New panel menu", () => {
       () => {},
     )
     expect(labels(entries)).toEqual([
-      "New Status board",
-      "New terminal",
-      "Open a file…",
-      "Open a web page…",
       "Sketch notes…",
+      "# New",
+      "Status board",
+      "Terminal",
+      "# Open",
+      "A file…",
+      "A web page…",
       "---",
       "Panel types…",
+    ])
+  })
+
+  it("sends a Send line under Send, with the label's first word dropped", () => {
+    const withSend = new Map([...kinds, ["send", offered("send", "Send to", { label: "Send to…" })]])
+    const entries = newPanelEntries(
+      withSend,
+      [],
+      () => {},
+      () => {},
+    )
+    expect(labels(entries).slice(-4)).toEqual(["# Send", "To…", "---", "Panel types…"])
+  })
+
+  it("shows the keys of the kinds that have them", () => {
+    const entries = newPanelEntries(
+      kinds,
+      [],
+      () => {},
+      () => {},
+      (kind) => ({ terminal: "⌘T", file: "⌘O" })[kind] ?? null,
+    )
+    const rows = entries.filter((entry): entry is MenuAction => !isRule(entry) && !isSection(entry))
+    expect(rows.map(({ label, shortcut }) => [label, shortcut])).toEqual([
+      ["Sketch notes…", null],
+      ["Status board", null],
+      ["Terminal", "⌘T"],
+      ["A file…", "⌘O"],
+      ["A web page…", null],
+      ["Panel types…", undefined],
     ])
   })
 
@@ -57,8 +89,8 @@ describe("the New panel menu", () => {
       () => {},
       () => {},
     )
-    expect(labels(entries).slice(0, 4)).toEqual(["Open a web page…", "New terminal", "---", "New Status board"])
-    expect(labels(entries)).toHaveLength(2 + 1 + 5 + 1 + 1)
+    expect(labels(entries).slice(0, 4)).toEqual(["Open a web page…", "New terminal", "---", "Sketch notes…"])
+    expect(labels(entries)).toHaveLength(2 + 1 + 1 + 1 + 2 + 1 + 2 + 1 + 1)
   })
 
   it("leaves out remembered kinds that are no longer installed", () => {
@@ -68,7 +100,7 @@ describe("the New panel menu", () => {
       () => {},
       () => {},
     )
-    expect(labels(entries).slice(0, 3)).toEqual(["Open a file…", "---", "New Status board"])
+    expect(labels(entries).slice(0, 3)).toEqual(["Open a file…", "---", "Sketch notes…"])
   })
 
   it("gives each kind its icon and none to a kind without one", () => {
@@ -77,9 +109,9 @@ describe("the New panel menu", () => {
       [],
       () => {},
       () => {},
-    ).filter((entry): entry is MenuAction => !isRule(entry))
-    expect(actions.map(({ label, icon }) => [label, icon])).toContainEqual(["Open a web page…", "globe"])
-    expect(actions.find(({ label }) => label === "New Status board")?.icon).toBeNull()
+    ).filter((entry): entry is MenuAction => !isRule(entry) && !isSection(entry))
+    expect(actions.map(({ label, icon }) => [label, icon])).toContainEqual(["A web page…", "globe"])
+    expect(actions.find(({ label }) => label === "Status board")?.icon).toBeNull()
   })
 
   it("chooses the kind a row is for, and opens Panel types… from the last row", () => {
@@ -91,8 +123,8 @@ describe("the New panel menu", () => {
       (each) => chosen.push(each.kind),
       () => typed++,
     )
-    const rows = entries.filter((entry): entry is MenuAction => !isRule(entry))
-    rows.find(({ label }) => label === "Open a file…")?.run()
+    const rows = entries.filter((entry): entry is MenuAction => !isRule(entry) && !isSection(entry))
+    rows.find(({ label }) => label === "A file…")?.run()
     rows.at(-1)?.run()
     expect(chosen).toEqual(["file"])
     expect(typed).toBe(1)
@@ -106,7 +138,7 @@ describe("the New panel menu", () => {
       () => {},
       () => {},
     )
-    expect(labels(entries)).not.toContain("New Diagram")
+    expect(labels(entries)).not.toContain("Diagram")
     expect(labels(entries).slice(0, 2)).toEqual(["Open a file…", "---"])
   })
 
@@ -131,5 +163,15 @@ describe("the kinds she made last", () => {
     const many = ["a", "b", "c", "d"].reduce(rememberedKinds, [] as readonly string[])
     expect(many).toEqual(["d", "c", "b"])
     expect(many).toHaveLength(RECENT_KINDS)
+  })
+})
+
+describe("a label's section", () => {
+  it("is its first word when that is New, Open, or Send, and the rest begins with a capital", () => {
+    expect(sectionedLabel("New terminal")).toEqual({ section: "New", label: "Terminal" })
+    expect(sectionedLabel("Open a folder…")).toEqual({ section: "Open", label: "A folder…" })
+    expect(sectionedLabel("Send to…")).toEqual({ section: "Send", label: "To…" })
+    expect(sectionedLabel("Sketch notes…")).toEqual({ section: null, label: "Sketch notes…" })
+    expect(sectionedLabel("Newsroom")).toEqual({ section: null, label: "Newsroom" })
   })
 })

@@ -4,14 +4,14 @@ import type { Point } from "./canvas.ts"
 import type { Anchor } from "./fitted.ts"
 import { NamedIcon } from "./icons.tsx"
 import { Menu } from "./kit/Menu.tsx"
-import type { MenuAction, MenuRule } from "./textMenu.ts"
+import type { MenuAction, MenuRule, MenuSection } from "./textMenu.ts"
 
 const BUTTON = "new-panel-button"
 const BELOW = 4
 
 type Props = {
   open: boolean
-  entries: (at: Point) => readonly (MenuAction | MenuRule)[]
+  entries: (at: Point) => readonly (MenuAction | MenuRule | MenuSection)[]
   onOpen: () => void
   onClose: () => void
 }

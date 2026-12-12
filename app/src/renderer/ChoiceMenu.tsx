@@ -2,17 +2,19 @@ import { RegistryContext } from "@effect/atom-react"
 import { type ComponentProps, useContext, useEffect, useId, useRef, useState } from "react"
 import { rightClickedAtom } from "./atoms.ts"
 import type { Point } from "./canvas.ts"
-import { Menu, MenuHeading, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
+import { Menu, MenuGroup as MenuGroupLabel, MenuHeading, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { MENU_ITEMS } from "./kit/menuFilter.ts"
 import { headedLabel, useDescription } from "./MenuParts.tsx"
 import { useSubmenuAim } from "./submenus.ts"
 import {
   type Heading,
   isRule,
+  isSection,
   type MenuAction,
   type MenuChoice,
   type MenuEntry,
   type MenuRule,
+  type MenuSection,
   notOffered,
 } from "./textMenu.ts"
 
@@ -44,7 +46,7 @@ function ChoiceRow({ choice, onChosen }: ChoiceRowProps) {
 type SubmenuProps = {
   label: string
   value?: string | null
-  choices: readonly (MenuAction | MenuRule)[]
+  choices: readonly (MenuAction | MenuRule | MenuSection)[]
   heading: Heading | null | undefined
   onChosen: () => void
 }
@@ -139,6 +141,7 @@ export function MenuChoices({ choices, onChosen }: { choices: readonly MenuEntry
   let rules = 0
   return choices.map((choice) => {
     if (isRule(choice)) return <MenuSeparator key={`rule:${rules++}`} />
+    if (isSection(choice)) return <MenuGroupLabel key={`section:${choice.section}`} label={choice.section} />
     if ("choices" in choice)
       return (
         <Submenu

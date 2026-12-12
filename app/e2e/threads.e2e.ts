@@ -358,7 +358,7 @@ test("Threads: a thread on a web page's words tints them inside the page and is 
   try {
     await inWindow(you, async (page) => {
       await page.getByRole("button", { name: "New panel" }).click()
-      await page.getByRole("menuitem", { name: /Open a web page/ }).click()
+      await page.getByRole("menuitem", { name: /A web page/ }).click()
       await page.getByPlaceholder(/A page to open/).fill(origin)
       await page.keyboard.press("Enter")
       await expect.poll(() => guest(page, "document.title").catch(() => "")).toBe("Docs")

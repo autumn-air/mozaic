@@ -65,7 +65,7 @@ test("Web: a page keeps its place when you look at another panel, dock it, or re
       const terminalName = (await terminal.getAttribute("aria-label")) ?? ""
 
       await page.getByRole("button", { name: "New panel" }).click()
-      await page.getByRole("menuitem", { name: /Open a web page/ }).click()
+      await page.getByRole("menuitem", { name: /A web page/ }).click()
       await page.getByPlaceholder(/A page to open/).fill(`${origin.replace("http://", "")}/one`)
       await page.keyboard.press("Enter")
       await expect.poll(() => pathOf(page)).toBe("/one")
@@ -124,7 +124,7 @@ test("Web: a click inside a page reaches the page", async () => {
   try {
     await inWindow(you, async (page) => {
       await page.getByRole("button", { name: "New panel" }).click()
-      await page.getByRole("menuitem", { name: /Open a web page/ }).click()
+      await page.getByRole("menuitem", { name: /A web page/ }).click()
       await page.getByPlaceholder(/A page to open/).fill(`${origin.replace("http://", "")}/click`)
       await page.keyboard.press("Enter")
       await expect.poll(() => pathOf(page)).toBe("/click")
@@ -186,7 +186,7 @@ const middleOf = async (over: Locator) => {
 
 const openedPage = async (page: Page, origin: string) => {
   await page.getByRole("button", { name: "New panel" }).click()
-  await page.getByRole("menuitem", { name: /Open a web page/ }).click()
+  await page.getByRole("menuitem", { name: /A web page/ }).click()
   await page.getByPlaceholder(/A page to open/).fill(`${origin.replace("http://", "")}/one`)
   await page.keyboard.press("Enter")
   await expect.poll(() => pathOf(page)).toBe("/one")

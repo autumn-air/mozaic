@@ -99,7 +99,7 @@ export const diagramOnCanvas = async (page: Page, you: Profile, shots?: string) 
 
   await page.getByRole("button", { name: "New panel" }).click()
   const menu = page.getByRole("menu", { name: "New panel" })
-  await expect(menu.getByRole("menuitem", { name: /^New terminal/ })).toBeVisible()
+  await expect(menu.getByRole("menuitem", { name: /^Terminal/ })).toBeVisible()
   await expect(menu.getByRole("menuitem", { name: /Diagram/ })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(menu).toHaveCount(0)

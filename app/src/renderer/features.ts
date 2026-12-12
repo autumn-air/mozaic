@@ -77,6 +77,14 @@ export const FEATURES: readonly Feature[] = [
     how: "When Mozaic offers to group a terminal with the files it opened, the question is body text, what a group does is a caption under it, Group is the main button, and Not now is quiet.",
   },
   {
+    key: "new-panel-sections",
+    id: "new-panel-sections",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "The New panel menu is grouped",
+    how: "New panel lists what it makes under New, what it opens under Open, and what it sends under Send, with ⌘T and ⌘O beside Terminal and A file…, and Files instead of New Files.",
+  },
+  {
     key: "inbox-rows-open",
     id: "inbox-rows-open",
     date: "2026-12-11",

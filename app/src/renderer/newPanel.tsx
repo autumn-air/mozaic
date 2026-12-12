@@ -1,6 +1,7 @@
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react"
 import type { Workspace } from "../generated/mozaic_workspace.ts"
+import { keysFor, NEW, OPENING } from "../main/shortcuts.ts"
 import {
   keysAtom,
   newPanelAtom,
@@ -10,21 +11,30 @@ import {
   recentPanelKindsAtom,
   rememberedSizesAtom,
   settingsDialogAtom,
+  settingValuesAtom,
 } from "./atoms.ts"
 import { chooseFile } from "./bridge.ts"
 import type { Point, Rect } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { IncludePicker, type Making, PICKER } from "./IncludePicker.tsx"
+import { FILE, TERMINAL } from "./kinds.ts"
 import { NameField } from "./NameField.tsx"
 import { newPanelEntries, rememberedKinds } from "./newPanelMenu.ts"
 import { fittingFor, rememberedSize } from "./panelSizing.ts"
 import { hereFor, includeAt, newOfferedPanel, newPanelLabel, openPayload, useLaying } from "./panels.ts"
 import { adding, type Pooled } from "./pool.ts"
+import { MOZAIC } from "./settingsPage.ts"
 import { openPanelSheet } from "./sheets.ts"
-import type { MenuAction, MenuRule } from "./textMenu.ts"
+import { shortcutsIn, shownKeys } from "./shortcutKeys.ts"
+import type { MenuAction, MenuRule, MenuSection } from "./textMenu.ts"
 import { useHere } from "./useHere.ts"
 
 const EDGE = 8
+
+const COMMANDS: ReadonlyMap<string, string> = new Map([
+  [TERMINAL, "new-terminal"],
+  [FILE, "open-file"],
+])
 
 type Bounds = () => { readonly w: number; readonly h: number }
 
@@ -61,7 +71,7 @@ type Params = {
 }
 
 export type NewPanelFlow = {
-  readonly entries: (at: Point, place: Rect) => readonly (MenuAction | MenuRule)[]
+  readonly entries: (at: Point, place: Rect) => readonly (MenuAction | MenuRule | MenuSection)[]
   readonly include: (at: Point, place: Rect) => void
   readonly overlay: ReactNode
 }
@@ -151,12 +161,19 @@ export const useNewPanel = ({ connection, workspace, workspaces, bounds, onMade,
     return offered && { kind, label: newPanelLabel(offered.panel), make: () => askAndMake(offered, at, place) }
   }
 
+  const bound = shortcutsIn(useAtomValue(settingValuesAtom(MOZAIC)))
+  const keysOfKind = (kind: string) => {
+    const command = NEW.concat(OPENING).find(({ command }) => command === COMMANDS.get(kind))
+    return command ? shownKeys(keysFor(command, bound)) : null
+  }
+
   const entries = (at: Point, place: Rect) =>
     newPanelEntries(
       offeredPanels,
       recent,
       (offered) => start(offered, at, place),
       () => setDialog({ query: "new panel" }),
+      keysOfKind,
     )
 
   const shown = overlay && (

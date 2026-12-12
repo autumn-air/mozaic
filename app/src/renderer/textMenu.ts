@@ -30,9 +30,13 @@ export type MenuRule = { readonly rule: true }
 
 export const RULE: MenuRule = { rule: true }
 
-export type MenuEntry = MenuChoice | MenuRule
+export type MenuSection = { readonly section: string }
+
+export type MenuEntry = MenuChoice | MenuRule | MenuSection
 
 export const isRule = (entry: MenuEntry): entry is MenuRule => "rule" in entry
+
+export const isSection = (entry: MenuEntry): entry is MenuSection => "section" in entry
 
 export type GroupedAction = MenuAction & { readonly group: string | null }
 
