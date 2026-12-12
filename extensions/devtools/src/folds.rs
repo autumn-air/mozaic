@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use mozaic_ui::{Mark, Tone};
 
+use crate::agent_only::for_the_agent_only;
 use crate::deploys::Deploys;
 use crate::mozaic_devtools::{
     BuildFinished, BuildStarted, BuildingReply, ChangeWithClaude, ChangesSeen, ClaudeTerminal,
@@ -13,7 +14,6 @@ use crate::mozaic_devtools::{
     SendFeedback, ShippedSeen, StartFeedback, Upcasters, UpdateReply, UpdateStatusReply,
     YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
-use crate::progress::for_the_agent_only;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Builds {

@@ -3,6 +3,7 @@ use mozaic_catalog::{
     NoteCoreChangesReply, NoteProgress, NoteProgressReply, Outcome, Progress, Upstream,
 };
 
+use crate::agent_only::for_the_agent_only;
 use crate::mozaic_devtools::{
     BuildFinished, Building, ChangedFile, FinishedBuild, LastBuild, Problem, PullRequest,
     PullRequestState, Review, Settings, TestRun, YourExtension, Yours,
@@ -19,12 +20,6 @@ fn inside(file: &str, folder: &str) -> String {
         || file.to_owned(),
         |start| file[start + folder.len() + 1..].to_owned(),
     )
-}
-
-const DESIGN_TAG: &str = " (design)";
-
-pub fn for_the_agent_only(problem: &Problem) -> bool {
-    problem.message.ends_with(DESIGN_TAG)
 }
 
 fn shown_to_you(build: &FinishedBuild) -> impl Iterator<Item = &Problem> {

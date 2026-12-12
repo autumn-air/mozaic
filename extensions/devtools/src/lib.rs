@@ -3,6 +3,7 @@ mod mozaic_devtools {
     include!(concat!(env!("OUT_DIR"), "/package.rs"));
 }
 
+mod agent_only;
 #[cfg(feature = "reactor")]
 mod changes;
 #[cfg(feature = "reactor")]

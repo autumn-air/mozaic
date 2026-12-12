@@ -638,3 +638,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D685 | A diagram with no shapes says Nothing drawn yet | A diagram with no shapes draws an empty state, Nothing drawn yet, with the diagram icon and how to fill it, in place of nothing. |
 | D686 | A web panel shows a working line while it opens | While a web panel's address isn't known yet it draws a working progress line, Opening the page, in place of a line of text. |
 | D690 | `mozaic build` refuses an `--into` that overlaps the extension's own folder | Both paths are resolved, and `build` stops before copying when `--into` is the extension's folder, a link to it, inside it, or holds it. |
+| D699 | Devtools builds again with design notes kept for the agent | `for_the_agent_only` moves to its own module that both halves build, since D595 imported it into folds from `progress`, a reactor-only module, and every deploy after it failed. Devtools only. |
