@@ -34,6 +34,17 @@ image = "mcr.microsoft.com/devcontainers/base:ubuntu"
 ports = []
 show-chip = true
 
+[[setting-choices]]
+setting = "image"
+open = true
+choices = [
+  { value = "mcr.microsoft.com/devcontainers/base:ubuntu", label = "Ubuntu" },
+  { value = "mcr.microsoft.com/devcontainers/base:debian", label = "Debian" },
+  { value = "mcr.microsoft.com/devcontainers/javascript-node:22", label = "Node 22" },
+  { value = "mcr.microsoft.com/devcontainers/dotnet:9.0", label = ".NET 9" },
+  { value = "mcr.microsoft.com/devcontainers/rust:1", label = "Rust" },
+]
+
 [[feature]]
 id = "docker-projects"
 date = "2026-11-13"
