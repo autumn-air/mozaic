@@ -16,10 +16,8 @@ fn copying(text: String) -> Entry {
     Entry {
         label: text.lines().next().unwrap_or_default().to_owned(),
         description: Some("Copy".to_owned()),
-        current: false,
         does: Does::Copy { value: text },
-        fold: None,
-        shortcut: None,
+        ..Default::default()
     }
 }
 

@@ -251,6 +251,15 @@ export const FEATURES: readonly Feature[] = [
     developer: true,
   },
   {
+    key: "default-cases",
+    id: "default-cases",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Menu entries and more build with ..Default::default()",
+    how: "An enum or variant in a wit file marks its default case with a /// @default line, and Mozaic marks tone (idle) and does (heading), so Entry { label, does, ..Default::default() } builds in Rust like the other blocks.",
+    developer: true,
+  },
+  {
     key: "form-inputs",
     id: "form-inputs",
     date: "2026-12-11",

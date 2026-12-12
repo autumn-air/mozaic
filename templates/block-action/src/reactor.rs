@@ -15,14 +15,11 @@ pub struct Marker;
 fn menu(id: String) -> Vec<Entry> {
     vec![Entry {
         label: "Bookmark this command".to_owned(),
-        description: None,
-        current: false,
         does: Does::Request(Sent {
             request: "bookmark".to_owned(),
             payload: serde_json::json!({ "id": id }).to_string(),
         }),
-        fold: None,
-        shortcut: None,
+        ..Default::default()
     }]
 }
 

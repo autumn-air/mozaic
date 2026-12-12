@@ -35,6 +35,32 @@ export const Nested = Schema.Struct({
 })
 export type Nested = typeof Nested.Type
 
+export const Mood = Schema.Literals(["plain", "odd"])
+export type Mood = typeof Mood.Type
+
+export const Pick = Schema.Union([
+  Schema.TaggedStruct("none", {}),
+  Schema.TaggedStruct("one", { value: WitString }),
+])
+export type Pick = typeof Pick.Type
+
+export const Carried = Schema.Union([
+  Schema.TaggedStruct("one", { value: WitString }),
+  Schema.TaggedStruct("named", { value: WitString }),
+])
+export type Carried = typeof Carried.Type
+
+export const WithMarkedEnum = Schema.Struct({
+  mood: Mood,
+})
+export type WithMarkedEnum = typeof WithMarkedEnum.Type
+
+export const WithMarkedVariant = Schema.Struct({
+  pick: Pick,
+  carried: Carried,
+})
+export type WithMarkedVariant = typeof WithMarkedVariant.Type
+
 export const WithEnum = Schema.Struct({
   tone: Tone,
 })
@@ -84,6 +110,22 @@ export type SendWithEnum = typeof SendWithEnum.Type
 export const SendWithEnumReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: Schema.Null })])
 export type SendWithEnumReply = typeof SendWithEnumReply.Type
 
+export const SendWithMarkedEnum = Schema.Struct({
+  value: WithMarkedEnum,
+})
+export type SendWithMarkedEnum = typeof SendWithMarkedEnum.Type
+
+export const SendWithMarkedEnumReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: Schema.Null })])
+export type SendWithMarkedEnumReply = typeof SendWithMarkedEnumReply.Type
+
+export const SendWithMarkedVariant = Schema.Struct({
+  value: WithMarkedVariant,
+})
+export type SendWithMarkedVariant = typeof SendWithMarkedVariant.Type
+
+export const SendWithMarkedVariantReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: Schema.Null })])
+export type SendWithMarkedVariantReply = typeof SendWithMarkedVariantReply.Type
+
 export const SendWithVariant = Schema.Struct({
   value: WithVariant,
 })
@@ -120,6 +162,8 @@ export const requests = {
   "mozaic:defaults/send-plain": { payload: SendPlain, reply: SendPlainReply },
   "mozaic:defaults/send-nested": { payload: SendNested, reply: SendNestedReply },
   "mozaic:defaults/send-with-enum": { payload: SendWithEnum, reply: SendWithEnumReply },
+  "mozaic:defaults/send-with-marked-enum": { payload: SendWithMarkedEnum, reply: SendWithMarkedEnumReply },
+  "mozaic:defaults/send-with-marked-variant": { payload: SendWithMarkedVariant, reply: SendWithMarkedVariantReply },
   "mozaic:defaults/send-with-variant": { payload: SendWithVariant, reply: SendWithVariantReply },
   "mozaic:defaults/send-with-nested-enum": { payload: SendWithNestedEnum, reply: SendWithNestedEnumReply },
   "mozaic:defaults/send-with-char": { payload: SendWithChar, reply: SendWithCharReply },

@@ -32,6 +32,34 @@ interface types {
     extra: option<shape>,
   }
 
+  enum mood {
+    /// @default
+    plain,
+    odd,
+  }
+
+  variant pick {
+    /// @default
+    none,
+    one(string),
+  }
+
+  variant carried {
+    one(string),
+    /// The case a record starts with.
+    /// @default
+    named(string),
+  }
+
+  record with-marked-enum {
+    mood: mood,
+  }
+
+  record with-marked-variant {
+    pick: pick,
+    carried: carried,
+  }
+
   record with-enum {
     tone: tone,
   }
@@ -55,11 +83,13 @@ interface types {
 }
 
 interface requests {
-  use types.{plain, nested, with-enum, with-variant, with-nested-enum, with-char, with-result};
+  use types.{plain, nested, with-enum, with-marked-enum, with-marked-variant, with-variant, with-nested-enum, with-char, with-result};
 
   send-plain: func(value: plain) -> result;
   send-nested: func(value: nested) -> result;
   send-with-enum: func(value: with-enum) -> result;
+  send-with-marked-enum: func(value: with-marked-enum) -> result;
+  send-with-marked-variant: func(value: with-marked-variant) -> result;
   send-with-variant: func(value: with-variant) -> result;
   send-with-nested-enum: func(value: with-nested-enum) -> result;
   send-with-char: func(value: with-char) -> result;

@@ -114,7 +114,7 @@ use crate::me_branch_log::{Fold, LogCleared, PACKAGE, SectionReply, SwitchNoted,
         }
 ```
 
-`..Default::default()` fills every field you leave out, as `None`, an empty string or list, or `false`. Mozaic adds optional fields to its blocks from time to time, and an extension that wrote every field by hand would stop building each time, so write only the fields you mean and end with it. It works for a record whose fields all have a default; a record holding a variant, such as a menu `Entry` with its `does`, has none, so write each of its fields.
+`..Default::default()` fills every field you leave out, as `None`, an empty string or list, or `false`. Mozaic adds optional fields to its blocks from time to time, and an extension that wrote every field by hand would stop building each time, so write only the fields you mean and end with it. It works for a record whose fields all have a default, and an enum or variant has one when `ui.wit` marks a case `/// @default`, such as `does` defaulting to `heading`, so a menu `Entry` takes it too: set its `label` and `does` and end with `..Default::default()`.
 
 ## 4. Test it
 

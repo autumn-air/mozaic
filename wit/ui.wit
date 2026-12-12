@@ -18,6 +18,7 @@ interface section {
     warn,
     bad,
     info,
+    /// @default
     idle,
   }
 
@@ -34,6 +35,7 @@ interface section {
   /// How strongly a button asks to be pressed: `primary` filled in the accent, `secondary` on the group fill, `quiet` with no fill until you point at it, and `danger` in the bad tone for what can't be undone.
   enum emphasis {
     primary,
+    /// @default
     secondary,
     quiet,
     danger,
@@ -100,6 +102,7 @@ interface section {
     field(field-input),
     command(command-input),
     /// Typed into the shell as it is.
+    /// @default
     typed(string),
   }
 
@@ -140,6 +143,7 @@ interface section {
     /// Opens a menu of its own beside the entry, drawn with the entry's `description` at its end as the value in effect now, such as the model. One level only, since a `sub-entry` can't nest.
     submenu(list<sub-entry>),
     /// Does nothing: the entry is a heading over the entries after it, with its description at its end.
+    /// @default
     heading,
     /// Does nothing: the entry draws the meter's context bar with its tokens, then its cost with each line of its breakdown.
     detail(meter),
@@ -178,6 +182,7 @@ interface section {
   /// When an item stays out of the terminal's row, leaving it only in the terminal's menu.
   variant quiet {
     /// Always, such as git while the branch is the default and clean.
+    /// @default
     menu-only,
     /// After this many seconds from when the item first appeared, such as a port's chip.
     after-seconds(u32),
@@ -210,6 +215,7 @@ interface section {
   enum run-state {
     working,
     waiting,
+    /// @default
     idle,
     stopped,
     done,
@@ -263,6 +269,7 @@ interface section {
   }
 
   enum grouping {
+    /// @default
     as-given,
     /// Under the workspace that holds each row's panel, the open one first, then rows in no workspace, which come first instead when they hold a row in a worse tone than any workspace's.
     by-workspace,
@@ -623,6 +630,7 @@ interface section {
   /// What a form's field takes.
   variant form-input {
     /// A line of text, with this placeholder.
+    /// @default
     line(string),
     /// Several lines of text, such as a description, with this placeholder.
     lines(string),
@@ -654,6 +662,7 @@ interface section {
 
   /// What a `path` field chooses.
   enum path-kind {
+    /// @default
     file,
     folder,
   }
@@ -715,6 +724,7 @@ interface section {
   /// The outline of a graph node, named as Mermaid's flowchart names them. Each doc says what it usually means; a diagram can use a shape for another meaning if it says so.
   enum node-shape {
     /// A step or a thing, such as a function or a service. What a node with no shape is drawn as.
+    /// @default
     rectangle,
     /// A step with softer corners, such as a screen or a page.
     round-edges,
@@ -747,6 +757,7 @@ interface section {
   /// Which ends of an arrow get an arrowhead.
   enum arrow-ends {
     /// An arrowhead where it points to, as every arrow has today.
+    /// @default
     forward,
     /// An arrowhead at both ends, such as something read and written back.
     both,
@@ -789,6 +800,7 @@ interface section {
   }
 
   enum edge-style {
+    /// @default
     solid,
     dashed,
   }
@@ -873,6 +885,7 @@ interface section {
   /// A piece of a headline's byline.
   variant byline-part {
     /// Plain words, such as wants to merge 1 commit into.
+    /// @default
     text(string),
     /// A person, drawn as their initials in a round tile and their name in bold.
     person(string),
@@ -938,6 +951,7 @@ interface section {
   /// Which of an extension's activity shows.
   enum activity-shows {
     /// Its records in Mozaic's log: the facts it logged, the requests it made and was asked, and how it answered.
+    /// @default
     records,
     /// What its reactor printed.
     log,
@@ -954,6 +968,7 @@ interface section {
   /// What a web page gives selection actions when nothing on it is selected.
   enum page-context {
     /// Its title and address.
+    /// @default
     title-and-url,
     /// The text it shows, its first and last parts kept when it's long, as a command's output is.
     visible-text,
@@ -1015,6 +1030,7 @@ interface section {
   }
 
   enum cursor-shape {
+    /// @default
     block,
     bar,
     underline,
@@ -1122,6 +1138,7 @@ interface section {
 
   /// How an editor shows its text: rendered as Markdown to read, or as it is to edit.
   enum text-view {
+    /// @default
     read,
     edit,
   }
@@ -1191,6 +1208,7 @@ interface section {
 
   /// How a picture is stored, which says how the window draws it. An SVG is drawn as an image, never as markup, so it can't run script.
   enum image-format {
+    /// @default
     png,
     jpeg,
     gif,
@@ -1262,6 +1280,7 @@ interface section {
   /// What the window may leave out of a panel narrower than 360 points, so what matters most stays in view.
   enum priority {
     /// Always shown, as at any width.
+    /// @default
     keep,
     /// Folded: a section's fold starts closed, and a card shows only its header, until you open it.
     fold,
@@ -1348,6 +1367,7 @@ interface section {
   /// How a `group` lays out the blocks it holds.
   enum group-arrangement {
     /// One under another.
+    /// @default
     stack,
     /// Side by side, wrapping onto another line when they don't fit.
     row,
@@ -1363,6 +1383,7 @@ interface section {
 
   variant block {
     heading(string),
+    /// @default
     text(string),
     /// Text in Markdown: emphasis, `code`, lists, fenced code, and links, which open in your browser.
     markdown(string),
@@ -2067,6 +2088,7 @@ interface layout {
   }
 
   enum tiling {
+    /// @default
     one,
     side-by-side,
     grid,

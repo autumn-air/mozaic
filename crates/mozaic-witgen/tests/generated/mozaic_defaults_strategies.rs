@@ -34,6 +34,35 @@ pub fn nested() -> impl proptest::strategy::Strategy<Value = Nested> {
     (plain(), proptest::option::of(shape()),).prop_map(|(inner, extra,)| Nested { inner, extra })
 }
 
+pub fn mood() -> impl proptest::strategy::Strategy<Value = Mood> {
+    proptest::prop_oneof![
+        proptest::strategy::Just(Mood::Plain),
+        proptest::strategy::Just(Mood::Odd),
+    ]
+}
+
+pub fn pick() -> impl proptest::strategy::Strategy<Value = Pick> {
+    proptest::prop_oneof![
+        proptest::strategy::Just(Pick::None),
+        proptest::prop_oneof!["[ab]?", proptest::arbitrary::any::<String>()].prop_map(|value| Pick::One { value }),
+    ]
+}
+
+pub fn carried() -> impl proptest::strategy::Strategy<Value = Carried> {
+    proptest::prop_oneof![
+        proptest::prop_oneof!["[ab]?", proptest::arbitrary::any::<String>()].prop_map(|value| Carried::One { value }),
+        proptest::prop_oneof!["[ab]?", proptest::arbitrary::any::<String>()].prop_map(|value| Carried::Named { value }),
+    ]
+}
+
+pub fn with_marked_enum() -> impl proptest::strategy::Strategy<Value = WithMarkedEnum> {
+    (mood(),).prop_map(|(mood,)| WithMarkedEnum { mood })
+}
+
+pub fn with_marked_variant() -> impl proptest::strategy::Strategy<Value = WithMarkedVariant> {
+    (pick(), carried(),).prop_map(|(pick, carried,)| WithMarkedVariant { pick, carried })
+}
+
 pub fn with_enum() -> impl proptest::strategy::Strategy<Value = WithEnum> {
     (tone(),).prop_map(|(tone,)| WithEnum { tone })
 }

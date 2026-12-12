@@ -604,6 +604,12 @@ fn is_byte(resolve: &Resolve, ty: Type) -> bool {
     matches!(resolve_alias(resolve, ty), Type::U8)
 }
 
+fn marks_default(docs: &wit_parser::Docs) -> bool {
+    docs.contents
+        .as_deref()
+        .is_some_and(|text| text.lines().any(|line| line.trim() == "@default"))
+}
+
 fn can_default(resolve: &Resolve, ty: Type) -> bool {
     match ty {
         Type::Bool
@@ -622,6 +628,12 @@ fn can_default(resolve: &Resolve, ty: Type) -> bool {
         Type::Id(id) => match &resolve.types[id].kind {
             TypeDefKind::Option(_) | TypeDefKind::List(_) | TypeDefKind::Flags(_) => true,
             TypeDefKind::Record(record) => record.fields.iter().all(|f| can_default(resolve, f.ty)),
+            TypeDefKind::Enum(e) => e.cases.iter().any(|c| marks_default(&c.docs)),
+            TypeDefKind::Variant(v) => v
+                .cases
+                .iter()
+                .find(|c| marks_default(&c.docs))
+                .is_some_and(|c| c.ty.is_none_or(|ty| can_default(resolve, ty))),
             TypeDefKind::Type(target) => can_default(resolve, *target),
             _ => false,
         },
@@ -1161,7 +1173,12 @@ impl<'a> Generator<'a> {
                     match case.ty {
                         None => {
                             ts_cases.push(format!("  Schema.TaggedStruct(\"{tag}\", {{}}),"));
-                            rs_cases.push(format!("    {case_name},"));
+                            let marked = if marks_default(&case.docs) {
+                                "#[default]\n    "
+                            } else {
+                                ""
+                            };
+                            rs_cases.push(format!("    {marked}{case_name},"));
                         }
                         Some(ty) => match record_payload(self.resolve, ty) {
                             Some((payload, _)) => {
@@ -1186,16 +1203,51 @@ impl<'a> Generator<'a> {
                         },
                     }
                 }
+                let default_impl = variant
+                    .cases
+                    .iter()
+                    .find(|case| marks_default(&case.docs))
+                    .filter(|case| case.ty.is_some_and(|ty| can_default(self.resolve, ty)))
+                    .map(|case| {
+                        let case_name = pascal(&case.name);
+                        let value = match case.ty {
+                            None => unreachable!(),
+                            Some(ty) if record_payload(self.resolve, ty).is_some() => {
+                                format!("{name}::{case_name}(Default::default())")
+                            }
+                            Some(_) => {
+                                format!("{name}::{case_name} {{ value: Default::default() }}")
+                            }
+                        };
+                        format!(
+                            "\n\nimpl Default for {name} {{\n    fn default() -> Self {{\n        {value}\n    }}\n}}"
+                        )
+                    })
+                    .unwrap_or_default();
+                let default = if variant
+                    .cases
+                    .iter()
+                    .any(|case| case.ty.is_none() && marks_default(&case.docs))
+                {
+                    ", Default"
+                } else {
+                    ""
+                };
                 (
                     format!("Schema.Union([\n{}\n])", ts_cases.join("\n")),
                     format!(
-                        "#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n#[serde(tag = \"_tag\", rename_all = \"camelCase\", deny_unknown_fields)]\npub enum {name} {{\n{}\n}}",
+                        "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(tag = \"_tag\", rename_all = \"camelCase\", deny_unknown_fields)]\npub enum {name} {{\n{}\n}}{default_impl}",
                         rs_cases.join("\n")
                     ),
                 )
             }
             TypeDefKind::Enum(e) => {
                 self.serde_derives();
+                let default = if e.cases.iter().any(|c| marks_default(&c.docs)) {
+                    ", Default"
+                } else {
+                    ""
+                };
                 (
                     format!(
                         "Schema.Literals([{}])",
@@ -1206,10 +1258,17 @@ impl<'a> Generator<'a> {
                             .join(", ")
                     ),
                     format!(
-                        "#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub enum {name} {{\n{}\n}}",
+                        "#[derive(Clone, Copy, Debug{default}, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub enum {name} {{\n{}\n}}",
                         e.cases
                             .iter()
-                            .map(|c| format!("    {}{},", serde_rename(&c.name), pascal(&c.name)))
+                            .map(|c| {
+                                let marked = if marks_default(&c.docs) {
+                                    "#[default]\n    "
+                                } else {
+                                    ""
+                                };
+                                format!("    {marked}{}{},", serde_rename(&c.name), pascal(&c.name))
+                            })
                             .collect::<Vec<_>>()
                             .join("\n")
                     ),

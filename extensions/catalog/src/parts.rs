@@ -27,7 +27,7 @@ const RECIPES_EXAMPLE: &str = "mozaic guide recipes pr-tour";
 
 const BLOCKS_HEAD: &str = "# Blocks an app can draw
 
-What an app or a panel shows is the list of blocks its query answers, from the `section` interface of Mozaic's `wit/ui.wit`: `mozaic_ui::Block` in Rust, where a block's record, such as `Row` or `Action`, can be built with `..Default::default()` after the fields you set, so a field added later never breaks your extension (a record holding a variant, such as `Entry`, can't, and you write every field). They're written here as a sketch writes them, in JSON, such as `{ \"code\": { \"text\": \"fn main() {}\", \"language\": \"rust\" } }`, and named as ui.wit names them.
+What an app or a panel shows is the list of blocks its query answers, from the `section` interface of Mozaic's `wit/ui.wit`: `mozaic_ui::Block` in Rust, where a block's record, such as `Row` or `Action`, can be built with `..Default::default()` after the fields you set, so a field added later never breaks your extension (`Entry` too, since the enums and variants it holds, such as `tone` and `does`, mark a default case). They're written here as a sketch writes them, in JSON, such as `{ \"code\": { \"text\": \"fn main() {}\", \"language\": \"rust\" } }`, and named as ui.wit names them.
 ";
 
 const RECIPES_HEAD: &str = "# Recipes for pages that read well

@@ -17,13 +17,10 @@ fn copying(mark: &Bookmarked) -> Block {
         detail: Some(mark.folder.clone()),
         menu: vec![Entry {
             label: "Copy".to_owned(),
-            description: None,
-            current: false,
             does: Does::Copy {
                 value: mark.command.clone(),
             },
-            fold: None,
-            shortcut: None,
+            ..Default::default()
         }],
         ..Default::default()
     })
