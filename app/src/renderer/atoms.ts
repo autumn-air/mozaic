@@ -747,17 +747,15 @@ const canvasSettingsAtom = settingsOf("mozaic:canvas", Schema.decodeUnknownSync(
 export const lookAtom = Atom.make((get) => {
   const tuned = answer(get(canvasSettingsAtom))
   return {
-    codeColors: tuned?.codeColors ?? "quiet",
+    codeColors: tuned?.codeColors ?? "full",
     graphChanges: tuned?.graphChanges ?? "tint",
-    bracketsByDepth: tuned?.bracketColors === "byDepth",
+    bracketsByDepth: (tuned?.bracketColors ?? "byDepth") === "byDepth",
     diffView: tuned?.diffView ?? "unified",
     openFiles: tuned?.openFiles ?? { markdownLinks: true, codePaths: true, several: "menu" },
   } as const
 })
 
-export const linkOpeningAtom = Atom.make(
-  (get): LinkOpening => answer(get(canvasSettingsAtom))?.linksYouClick ?? "openInBrowser",
-)
+export const linkOpeningAtom = Atom.make((get): LinkOpening => answer(get(canvasSettingsAtom))?.linksYouClick ?? "ask")
 
 export const selectingAtom = Atom.make((get) => {
   const tuned = answer(get(canvasSettingsAtom))?.selection

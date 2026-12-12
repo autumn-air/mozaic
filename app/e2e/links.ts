@@ -53,6 +53,14 @@ export const linksOpenWhereYouChoose = async (page: Page, app: ElectronApplicati
     await expect(sketch).toBeVisible()
     const link = async () => (await focusedPanel(page, sketch)).getByRole("link", { name: LINK })
 
+    const menu = page.getByRole("menu", { name: "Open link" })
+    await (await link()).click()
+    await expect(menu).toBeVisible({ timeout: 30_000 })
+    await page.keyboard.press("Escape")
+    await expect(menu).toBeHidden()
+    expect(await openedInBrowser(app)).toEqual([])
+
+    choose(you, "openInBrowser")
     await (await link()).click()
     await expect.poll(() => openedInBrowser(app)).toEqual([url])
     await expect(webPages).toHaveCount(0)
@@ -72,7 +80,6 @@ export const linksOpenWhereYouChoose = async (page: Page, app: ElectronApplicati
     await page.getByRole("button", { name: "Fit all panels" }).click()
 
     choose(you, "ask")
-    const menu = page.getByRole("menu", { name: "Open link" })
     await (await link()).click({ timeout: 30_000 })
     await expect(menu).toBeVisible({ timeout: 30_000 })
     await expect(menu.getByRole("menuitem")).toHaveText(["Open in Mozaic", "Open in browser"])

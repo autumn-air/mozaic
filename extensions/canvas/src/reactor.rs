@@ -427,6 +427,15 @@ impl Restarted for Canvas {
 #[cfg(test)]
 mod tests {
     use super::renamed;
+    use crate::mozaic_canvas::{BracketColors, CodeColors, LinkOpening, Settings};
+
+    #[test]
+    fn code_is_in_full_color_brackets_by_depth_and_a_link_asks_where_it_opens() {
+        let settings = Settings::defaults();
+        assert_eq!(settings.code_colors, CodeColors::Full);
+        assert_eq!(settings.bracket_colors, BracketColors::ByDepth);
+        assert_eq!(settings.links_you_click, LinkOpening::Ask);
+    }
 
     #[test]
     fn an_old_rail_name_is_saved_as_todays() {

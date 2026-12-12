@@ -52,6 +52,15 @@ export const FEATURES: readonly Feature[] = [
     how: "Settings → Agent → Tool calls still has Explain tool calls; right-click a rail and choose Rail buttons… to put the button back.",
   },
   {
+    key: "new-defaults",
+    id: "new-defaults",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Code in full color, brackets by depth, and links that ask",
+    how: "Until you choose otherwise, code in answers is colored in full, brackets take a color for each level of nesting, and a web link you click asks whether to open in Mozaic or your browser. Settings → Appearance and Links you click change each; anything you already set stays.",
+    settings: "code colors",
+  },
+  {
     key: "inbox-rows-open",
     id: "inbox-rows-open",
     date: "2026-12-11",
