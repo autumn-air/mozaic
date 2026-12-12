@@ -18,6 +18,7 @@ const action = (label: string): Action => ({
   confirm: null,
   emphasis: null,
   icon: null,
+  hint: null,
 })
 
 const fact = (label: string, value: string, rest: Partial<Fact> = {}): Fact => ({

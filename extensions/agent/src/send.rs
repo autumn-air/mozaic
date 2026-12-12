@@ -146,6 +146,7 @@ fn form(sending: &Sending) -> Block {
             confirm: None,
             emphasis: None,
             icon: None,
+            hint: None,
         }],
         off: None,
         preview: None,

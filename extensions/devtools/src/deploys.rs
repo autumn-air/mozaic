@@ -70,6 +70,7 @@ fn try_again() -> Action {
         confirm: Some(CONFIRM.to_owned()),
         emphasis: None,
         icon: None,
+        hint: None,
     }
 }
 
@@ -82,6 +83,7 @@ fn deploy_now() -> Action {
         confirm: Some(CONFIRM.to_owned()),
         emphasis: None,
         icon: None,
+        hint: None,
     }
 }
 

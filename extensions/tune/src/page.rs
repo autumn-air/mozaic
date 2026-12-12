@@ -42,6 +42,7 @@ fn action(label: &str, request: &str, id: &str) -> Action {
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     }
 }
 
@@ -55,6 +56,7 @@ fn deny(id: &str) -> AskAction {
             placeholder: "Why not? (optional)".to_owned(),
         },
         strm: None,
+        emphasis: None,
     }
 }
 
@@ -105,6 +107,7 @@ fn accept_with_comments(id: &str) -> AskAction {
             placeholder: "What should change? For example: only for sketches".to_owned(),
         },
         strm: None,
+        emphasis: None,
     }
 }
 
@@ -630,6 +633,7 @@ fn header(view: &View, open: usize) -> Block {
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     });
     Block::Header(Header {
         title: "Tune-ups".to_owned(),

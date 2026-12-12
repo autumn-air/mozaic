@@ -312,6 +312,7 @@ fn node(folder: &str, beside: Option<&str>, listed: Listed) -> TreeNode {
             confirm: None,
             emphasis: None,
             icon: None,
+            hint: None,
         }),
         opens: Some(target),
         label: name,

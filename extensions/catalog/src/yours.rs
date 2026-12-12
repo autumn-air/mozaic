@@ -62,6 +62,7 @@ fn asking(label: &str, request: &str, name: &str, confirm: Option<String>) -> Ac
         confirm,
         emphasis: None,
         icon: None,
+        hint: None,
     }
 }
 
@@ -155,6 +156,7 @@ fn spots(output: &str, folder: &str) -> Vec<Action> {
                 confirm: None,
                 emphasis: None,
                 icon: None,
+                hint: None,
             })
         })
         .take(SPOTS)
@@ -284,6 +286,7 @@ pub fn copy(extension: &Extension, title: &str, progress: &Progress) -> Vec<Bloc
             confirm: None,
             emphasis: None,
             icon: None,
+            hint: None,
         })
     });
     banners(extension, title, progress)

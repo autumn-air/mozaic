@@ -31,6 +31,7 @@ fn styled_button(
         confirm: None,
         emphasis,
         icon: icon.map(str::to_owned),
+        hint: None,
     }
 }
 

@@ -507,6 +507,7 @@ fn question_button(label: &str, request: &str, payload: &Value) -> Action {
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     }
 }
 

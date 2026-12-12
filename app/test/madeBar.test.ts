@@ -22,6 +22,7 @@ const keep: Action = {
   confirm: null,
   emphasis: null,
   icon: null,
+  hint: null,
 }
 
 const bar = (overrides: Partial<MadeBar>): MadeBar => ({

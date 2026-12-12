@@ -219,6 +219,7 @@ fn row_form(kind: &SizeKind, size: &PanelKindSize) -> Block {
             confirm: None,
             emphasis: None,
             icon: None,
+            hint: None,
         }],
         off: None,
         preview: None,

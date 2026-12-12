@@ -185,6 +185,7 @@ pub fn blocks(workspace: &str, suggestion: &Suggestion, here: &Here) -> Vec<Bloc
             confirm: None,
             emphasis: Some(Emphasis::Primary),
             icon: Some("add".to_owned()),
+            hint: None,
         }),
         Block::Action(Action {
             label: "Not now".to_owned(),
@@ -194,6 +195,7 @@ pub fn blocks(workspace: &str, suggestion: &Suggestion, here: &Here) -> Vec<Bloc
             confirm: None,
             emphasis: Some(Emphasis::Quiet),
             icon: None,
+            hint: None,
         }),
     ]
 }

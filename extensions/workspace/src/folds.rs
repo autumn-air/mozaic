@@ -127,6 +127,7 @@ impl Pool {
                 confirm: None,
                 emphasis: None,
                 icon: None,
+                hint: None,
             }),
             rename: Some(Asked {
                 request: format!("{PACKAGE}/rename-workspace"),
@@ -309,6 +310,7 @@ impl Fold for Pool {
                 placeholder: "Name".to_owned(),
             },
             strm: None,
+            emphasis: None,
         });
         let templates = Block::Menu(Item {
             text: "From a template".to_owned(),

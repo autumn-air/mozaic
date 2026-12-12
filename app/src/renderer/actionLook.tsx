@@ -4,5 +4,6 @@ import type { Emphasis } from "./kit/Button.tsx"
 
 export const lookOf = (action: Action, emphasis: Emphasis) => ({
   emphasis: action.emphasis ?? emphasis,
+  "data-tip": action.hint ?? undefined,
   icon: action.icon != null && hasIcon(action.icon) ? <NamedIcon name={action.icon} title={action.label} /> : undefined,
 })

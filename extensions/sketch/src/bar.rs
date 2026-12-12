@@ -36,6 +36,7 @@ fn keeping(opened: &SketchOpened) -> Option<Action> {
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     })
 }
 

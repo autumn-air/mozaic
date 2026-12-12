@@ -32,6 +32,7 @@ const action = (label: string, icon: string | null): Action => ({
   confirm: null,
   emphasis: null,
   icon,
+  hint: null,
 })
 
 const opened = (actions: readonly Action[]) => {

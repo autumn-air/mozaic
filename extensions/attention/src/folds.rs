@@ -96,6 +96,7 @@ fn button(label: &str, request: &str, payload: String, strm: Option<String>) -> 
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     }
 }
 

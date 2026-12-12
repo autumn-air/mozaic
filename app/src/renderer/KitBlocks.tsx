@@ -365,6 +365,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           key={key}
           label={block.label}
           placeholder={placeholder}
+          emphasis={block.emphasis ?? undefined}
           busy={pending === block.label}
           lines={isProseField(field)}
           onSend={(text) =>
@@ -376,6 +377,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
               confirm: null,
               emphasis: null,
               icon: null,
+              hint: null,
             })
           }
         />

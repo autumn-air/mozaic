@@ -33,6 +33,7 @@ fn shown(path: &str, label: &str) -> Action {
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     }
 }
 
@@ -96,6 +97,7 @@ fn recent_row(recent: &RecentSketch, named: &[(String, String)]) -> ListEntry {
             confirm: None,
             emphasis: Some(Emphasis::Quiet),
             icon: None,
+            hint: None,
         });
     }
     entry.menu.push(Entry {

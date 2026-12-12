@@ -85,6 +85,7 @@ describe("a filter drawn as one dropdown", () => {
       confirm: null,
       emphasis: null,
       icon: null,
+      hint: null,
     },
   }
   const filter = {

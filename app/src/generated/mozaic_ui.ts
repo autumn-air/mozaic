@@ -36,6 +36,7 @@ export const Action = Schema.Struct({
   confirm: OptionalField(WitString),
   emphasis: OptionalField(Emphasis),
   icon: OptionalField(WitString),
+  hint: OptionalField(WitString),
 })
 export type Action = typeof Action.Type
 
@@ -51,6 +52,7 @@ export const AskAction = Schema.Struct({
   label: WitString,
   asked: Asked,
   strm: OptionalField(WitString),
+  emphasis: OptionalField(Emphasis),
 })
 export type AskAction = typeof AskAction.Type
 

@@ -52,6 +52,7 @@ const question: Form = {
       confirm: null,
       emphasis: null,
       icon: null,
+      hint: null,
     },
   ],
   off: null,
@@ -191,6 +192,7 @@ describe("a form", () => {
       confirm: null,
       emphasis: null,
       icon: null,
+      hint: null,
     }
     const change = {
       label: "Change it with your agent",
@@ -200,6 +202,7 @@ describe("a form", () => {
       confirm: null,
       emphasis: null,
       icon: null,
+      hint: null,
     }
     const ruled: Form = {
       ...form,
@@ -222,6 +225,7 @@ describe("a form", () => {
       confirm: null,
       emphasis: null,
       icon: null,
+      hint: null,
     }
     const previewed: Form = { ...form, preview }
     expect(previewPayload(form, {})).toBeNull()

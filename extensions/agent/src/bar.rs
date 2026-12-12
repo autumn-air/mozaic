@@ -185,6 +185,7 @@ fn stop() -> BarItem {
             confirm: None,
             emphasis: None,
             icon: None,
+            hint: None,
         }),
     }
 }

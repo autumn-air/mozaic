@@ -250,6 +250,7 @@ fn subagent_entry(subagent: &Subagent) -> ListEntry {
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     });
     let row = Row {
         tone: None,
@@ -275,6 +276,7 @@ fn command_entry(ran: &Ran) -> ListEntry {
         )),
         emphasis: None,
         icon: None,
+        hint: None,
     });
     let detail = match &ran.ended {
         None => "ran with terminal_run".to_owned(),

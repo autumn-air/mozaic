@@ -17,6 +17,14 @@ const BLOCKS = [
   { action: action("Skip", { emphasis: "quiet" }) },
   { action: action("Delete", { emphasis: "danger" }) },
   { action: action("Add a folder", { icon: "add" }) },
+  { action: action("Undo", { hint: "Puts the file back as it was" }) },
+  {
+    ask: {
+      label: "Reword…",
+      emphasis: "quiet",
+      asked: { request: "mozaic:sketch/noop", payload: {}, field: "comment", placeholder: "What?" },
+    },
+  },
   {
     menu: {
       text: "Open the menu",
@@ -48,6 +56,8 @@ export const emphasis = async (page: Page, you: Profile, shots?: string) => {
     await expect(button("Delete")).toHaveClass(/\bdanger\b/)
     expect(await background(button("Delete"))).not.toBe(await background(button("Later")))
     expect(await textColor(button("Delete"))).not.toBe(await textColor(button("Skip")))
+    await expect(button("Undo")).toHaveAttribute("data-tip", "Puts the file back as it was")
+    await expect(button("Reword…")).toHaveClass(/\bquiet\b/)
     await expect(button("Add a folder").locator(".kit-button-icon svg[data-icon=add]")).toBeVisible()
     await expect(panel.locator("p.kit-caption")).toHaveText("Taken on Tuesday")
     await shot("emphasis")

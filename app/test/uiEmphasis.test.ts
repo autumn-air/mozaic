@@ -52,6 +52,7 @@ const action = (label: string, more: Partial<Action> = {}): Action => ({
   confirm: null,
   emphasis: null,
   icon: null,
+  hint: null,
   ...more,
 })
 

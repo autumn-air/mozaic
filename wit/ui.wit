@@ -53,6 +53,8 @@ interface section {
     emphasis: option<emphasis>,
     /// A named icon from Mozaic's set, drawn before the label, such as `add`.
     icon: option<string>,
+    /// Said when you hover over or focus the button, such as the full words of a short label.
+    hint: option<string>,
   }
 
   /// Asks for a line of text, then sends the request with the text as `field` in the payload.
@@ -69,6 +71,8 @@ interface section {
     asked: asked,
     /// The stream the request goes to, when it isn't the app's own, such as the terminal Claude is in.
     strm: option<string>,
+    /// Drawn in this emphasis. Left out, it is secondary.
+    emphasis: option<emphasis>,
   }
 
   /// Sends one of the extension's requests with a JSON payload, its name relative to the extension.

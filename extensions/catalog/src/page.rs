@@ -74,6 +74,7 @@ pub(crate) fn showing(label: String, pkg: Option<&str>) -> Action {
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     }
 }
 
@@ -349,6 +350,7 @@ fn checkout_row(checkout: &Checkout) -> ListEntry {
                 confirm: None,
                 emphasis: None,
                 icon: None,
+                hint: None,
             })
             .into_iter()
             .collect(),
@@ -577,6 +579,7 @@ pub(crate) fn sending(label: &str, request: &str, payload: serde_json::Value) ->
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     }
 }
 
@@ -786,6 +789,7 @@ fn customizing(extension: &Extension, checkout: Option<&str>) -> Option<Action> 
         confirm: None,
         emphasis: None,
         icon: None,
+        hint: None,
     })
 }
 
