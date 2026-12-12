@@ -16,6 +16,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [command, name] if command == "reset" => reset(name),
         [command, name] if command == "retire" => retire(name),
         [command, rest @ ..] if command == "offered" => crate::offer::offered(rest),
+        [command, rest @ ..] if command == "reply" => crate::comments::reply(rest),
         [command, rest @ ..] if command == "offer" => crate::offer::offer(rest),
         [command, rest @ ..] if command == "new" => scaffold::new(rest),
         [command, rest @ ..] if command == "bump" => crate::bump::bump(rest),

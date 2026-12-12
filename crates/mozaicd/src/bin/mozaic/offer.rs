@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use mozaicd::Paths;
 
+use crate::comments;
 use crate::git;
 use crate::upstream;
 
@@ -12,7 +13,7 @@ const MAIN_REF: &str = "refs/remotes/origin/main";
 const SHIPPED: &str = "Shipped ";
 const FROM: &str = " at ";
 const OFFERED: &str = "mozaic.offered";
-const NEEDS_REVIEW: &str = "offering needs a review of your change: mozaic ext offer <name> --review <file> [--title <title>]. Offer it back… in Extensions asks your agent to write one";
+const NEEDS_REVIEW: &str = "offering needs a review of your change: mozaic ext offer <name> --review <file> [--title <title>] [--update]. Offer it back… in Extensions asks your agent to write one";
 
 pub struct Shipped {
     pub base: String,
@@ -23,11 +24,12 @@ struct Asked<'a> {
     name: &'a str,
     title: Option<&'a str>,
     review: &'a str,
+    update: bool,
 }
 
 fn asked(args: &[String]) -> Option<Asked<'_>> {
     let (name, mut rest) = args.split_first()?;
-    let (mut title, mut review) = (None, None);
+    let (mut title, mut review, mut update) = (None, None, false);
     while let Some((flag, after)) = rest.split_first() {
         rest = match (flag.as_str(), after) {
             ("--title", [value, after @ ..]) => {
@@ -38,6 +40,10 @@ fn asked(args: &[String]) -> Option<Asked<'_>> {
                 review = Some(value.as_str());
                 after
             }
+            ("--update", after) => {
+                update = true;
+                after
+            }
             _ => return None,
         };
     }
@@ -45,19 +51,19 @@ fn asked(args: &[String]) -> Option<Asked<'_>> {
         name,
         title,
         review: review?,
+        update,
     })
 }
 
-pub fn offer(args: &[String]) -> Result<ExitCode, String> {
-    let Some(Asked {
-        name,
-        title,
-        review,
-    }) = asked(args)
-    else {
-        return Err(NEEDS_REVIEW.to_owned());
-    };
-    let review = read_review(review)?;
+struct Staged {
+    copy: PathBuf,
+    clone: PathBuf,
+    repo: String,
+    title: String,
+    described: String,
+}
+
+fn stage(name: &str, title: Option<&str>, branch: &str) -> Result<Staged, String> {
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     let shipped = shipped(&copy, name)?;
@@ -69,14 +75,12 @@ pub fn offer(args: &[String]) -> Result<ExitCode, String> {
     }
     let configured = upstream::configured();
     let repo = upstream::repo(configured.as_deref());
-    let route = route("gh", &repo)?;
     let clone = clone(&paths, &upstream::clone_url(configured.as_deref()))?;
     let base = base(&clone, shipped.revision.as_deref());
     if let (MAIN_REF, Some(revision)) = (base, &shipped.revision) {
         eprintln!("{}", missing_revision(revision));
     }
-    let branch = format!("offer/{name}-{}", stamp());
-    git::run(&clone, &["checkout", "--quiet", "-B", &branch, base])?;
+    git::run(&clone, &["checkout", "--quiet", "-B", branch, base])?;
     apply(&clone, name, &changes).map_err(|reason| match (base, &shipped.revision) {
         (MAIN_REF, Some(_)) => format!(
             "{reason}. They were tried on today's main because GitHub doesn't have the version your copy started from: ask your agent to make the change again in a fresh copy of today's {name}, then offer that"
@@ -89,6 +93,39 @@ pub fn offer(args: &[String]) -> Result<ExitCode, String> {
         &clone,
         &["add", "--all", "--", &format!("extensions/{name}")],
     )?;
+    Ok(Staged {
+        copy,
+        clone,
+        repo,
+        title,
+        described,
+    })
+}
+
+pub fn offer(args: &[String]) -> Result<ExitCode, String> {
+    let Some(Asked {
+        name,
+        title,
+        review,
+        update,
+    }) = asked(args)
+    else {
+        return Err(NEEDS_REVIEW.to_owned());
+    };
+    let review = read_review(review)?;
+    let branch = format!("offer/{name}-{}", stamp());
+    if update {
+        return update_offer(name, title, &review, &branch);
+    }
+    let Staged {
+        copy,
+        clone,
+        repo,
+        title,
+        described,
+        ..
+    } = stage(name, title, &branch)?;
+    let route = route("gh", &repo)?;
     git::run(
         &clone,
         &[
@@ -105,6 +142,42 @@ pub fn offer(args: &[String]) -> Result<ExitCode, String> {
     let head_ref = push(&clone, &branch, &route, &repo)?;
     let url = pull_request(&clone, &repo, &head_ref, &title, &full)?;
     git::run(&copy, &["config", OFFERED, &url])?;
+    println!("{url}");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn update_offer(
+    name: &str,
+    title: Option<&str>,
+    review: &str,
+    branch: &str,
+) -> Result<ExitCode, String> {
+    let title = title.map_or_else(|| format!("Update {name} after review"), str::to_owned);
+    let Staged { copy, clone, .. } = stage(name, Some(&title), branch)?;
+    let url = git::run(&copy, &["config", "--get", OFFERED])
+        .map_err(|_| format!("your copy of {name} hasn't been offered upstream"))?;
+    let head = comments::pull_head("gh", &url)?;
+    git::run(
+        &clone,
+        &[
+            "fetch",
+            "--quiet",
+            "--depth",
+            "1",
+            &head.clone_url,
+            &head.branch,
+        ],
+    )?;
+    let tree = git::run(&clone, &["write-tree"])?;
+    let parent = git::run(&clone, &["rev-parse", "FETCH_HEAD"])?;
+    let commit = git::run(&clone, &["commit-tree", &tree, "-p", &parent, "-m", &title])?;
+    push_to(
+        &clone,
+        &head.clone_url,
+        &format!("{commit}:refs/heads/{}", head.branch),
+    )?;
+    let body = comments::with_review(&head.body, &review_section(review, &commit));
+    comments::edit_body("gh", &url, &body)?;
     println!("{url}");
     Ok(ExitCode::SUCCESS)
 }
@@ -152,7 +225,7 @@ fn can_push(viewed: &serde_json::Value) -> bool {
     )
 }
 
-fn gh_output(gh: &str, args: &[&str]) -> Result<String, String> {
+pub fn gh_output(gh: &str, args: &[&str]) -> Result<String, String> {
     let what = format!("gh {}", args.join(" "));
     let output = Command::new(gh)
         .args(args)
@@ -189,35 +262,50 @@ fn fork_url(gh: &str, repo: &str) -> Result<(String, String), String> {
     Ok((format!("https://github.com/{login}/{name}.git"), login))
 }
 
-fn push(clone: &Path, branch: &str, route: &Route, repo: &str) -> Result<String, String> {
+fn push_to(clone: &Path, to: &str, refspec: &str) -> Result<(), String> {
     let helper = "credential.https://github.com.helper";
     let signed = format!("{helper}=!gh auth git-credential");
     let cleared = format!("{helper}=");
-    let pushing = |to: &str| {
-        git::run(
-            clone,
-            &["-c", &cleared, "-c", &signed, "push", "--quiet", to, branch],
-        )
-    };
+    git::run(
+        clone,
+        &[
+            "-c", &cleared, "-c", &signed, "push", "--quiet", to, refspec,
+        ],
+    )
+    .map(drop)
+}
+
+fn push(clone: &Path, branch: &str, route: &Route, repo: &str) -> Result<String, String> {
     match route {
         Route::Direct => {
-            pushing("origin")?;
+            push_to(clone, "origin", branch)?;
             Ok(branch.to_owned())
         }
         Route::Fork => {
             let (url, login) = fork_url("gh", repo)?;
-            pushing(&url)?;
+            push_to(clone, &url, branch)?;
             Ok(format!("{login}:{branch}"))
         }
     }
 }
 
 pub fn offered(args: &[String]) -> Result<ExitCode, String> {
-    let (name, given) = match args {
-        [name] => (name.as_str(), None),
-        [name, flag, url] if flag == "--url" => (name.as_str(), Some(url.clone())),
-        _ => return Err(crate::USAGE.to_owned()),
-    };
+    let (name, rest) = args.split_first().ok_or_else(|| crate::USAGE.to_owned())?;
+    let (mut given, mut wants_comments) = (None, false);
+    let mut rest = rest;
+    while let Some((flag, after)) = rest.split_first() {
+        rest = match (flag.as_str(), after) {
+            ("--url", [url, after @ ..]) => {
+                given = Some(url.clone());
+                after
+            }
+            ("--comments", after) => {
+                wants_comments = true;
+                after
+            }
+            _ => return Err(crate::USAGE.to_owned()),
+        };
+    }
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     let url = match given {
@@ -225,6 +313,10 @@ pub fn offered(args: &[String]) -> Result<ExitCode, String> {
         None => git::run(&copy, &["config", "--get", OFFERED])
             .map_err(|_| format!("your copy of {name} hasn't been offered upstream"))?,
     };
+    if wants_comments {
+        println!("{}", comments::read("gh", &url)?);
+        return Ok(ExitCode::SUCCESS);
+    }
     let output = Command::new("gh")
         .args([
             "pr",
