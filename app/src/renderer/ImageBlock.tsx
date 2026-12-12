@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react"
+import { type RefObject, useEffect, useRef, useState } from "react"
 import type { Image } from "../generated/mozaic_ui.ts"
 import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
-import { Cleared, contentUrl, imageUrl } from "./images.ts"
+import { Cleared, contentUrl, imageUrl, isRetinaUrl } from "./images.ts"
 import { tip } from "./kit/tip.ts"
 import { type Source, sourceOf, widthStyle } from "./picture.ts"
+import { type Drawn, drawnSize } from "./pictureSize.ts"
 import { failure } from "./requests.ts"
 
 type Props = { connection: Connection; stream: string; pkg: string; image: Image }
@@ -36,6 +37,22 @@ const useLoaded = (connection: Connection, stream: string, pkg: string, image: I
   return loaded
 }
 
+const PANEL_BODY = ".tp-body"
+
+const useBodyHeight = (figure: RefObject<HTMLElement | null>) => {
+  const [height, setHeight] = useState(Number.POSITIVE_INFINITY)
+  useEffect(() => {
+    const body = figure.current?.closest<HTMLElement>(PANEL_BODY)
+    if (!body || typeof ResizeObserver === "undefined") return
+    const measure = () => setHeight(body.clientHeight > 0 ? body.clientHeight : Number.POSITIVE_INFINITY)
+    measure()
+    const watching = new ResizeObserver(measure)
+    watching.observe(body)
+    return () => watching.disconnect()
+  }, [figure])
+  return height
+}
+
 type DialogProps = { url: string; alt: string; title: string; onClose: () => void }
 
 export function ImageDialog({ url, alt, title, onClose }: DialogProps) {
@@ -64,10 +81,18 @@ export function ImageDialog({ url, alt, title, onClose }: DialogProps) {
 export function ImageBlock({ connection, stream, pkg, image }: Props) {
   const loaded = useLoaded(connection, stream, pkg, image)
   const [open, setOpen] = useState(false)
+  const [natural, setNatural] = useState<Drawn>()
+  const figure = useRef<HTMLElement>(null)
+  const retina = loaded !== undefined && "url" in loaded && isRetinaUrl(loaded.url)
+  const height = useBodyHeight(figure)
+  const size =
+    image.width === null && natural && natural.width > 0
+      ? drawnSize(natural, retina, { width: Number.POSITIVE_INFINITY, height })
+      : undefined
   const label = image.caption === null ? image.alt : `${image.alt}. ${image.caption}`
 
   return (
-    <figure className="kit-image" style={widthStyle(image)}>
+    <figure ref={figure} className="kit-image" style={widthStyle(image)}>
       {loaded === undefined && <span className="kit-image-wait">{image.alt}</span>}
       {loaded !== undefined && "problem" in loaded && (
         <span className="missing-image" {...tip(loaded.problem)}>
@@ -81,7 +106,14 @@ export function ImageBlock({ connection, stream, pkg, image }: Props) {
           aria-label={`${label}. Show full size`}
           onClick={() => setOpen(true)}
         >
-          <img src={loaded.url} alt={image.alt} />
+          <img
+            src={loaded.url}
+            alt={image.alt}
+            style={size && { width: size.width }}
+            onLoad={(event) =>
+              setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+            }
+          />
         </button>
       )}
       {image.caption !== null && <figcaption>{image.caption}</figcaption>}

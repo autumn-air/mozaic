@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "picture-sizes",
+    id: "picture-sizes",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Pictures draw at the size they appeared",
+    how: "A Retina screenshot in a panel now draws at the size it looked on your screen, and a tall one stops at the panel's height. Click a picture to see it whole.",
+  },
+  {
     key: "panel-snapping",
     id: "panel-snapping",
     date: "2026-12-11",

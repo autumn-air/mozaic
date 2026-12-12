@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { hiddenQuery, hiddenSize, isHidden } from "../src/main/pictures.ts"
+import { hiddenQuery, hiddenSize, isHidden, oneX } from "../src/main/pictures.ts"
 
 describe("the hidden window for a narrow picture", () => {
   const hidden = { panel: "panel:7", kind: "mozaic:sketch", width: 280, height: 410.4 }
@@ -18,5 +18,15 @@ describe("the hidden window for a narrow picture", () => {
   test("it is the panel's width and height in the zoom the page is drawn at", () => {
     expect(hiddenSize(hidden, 1)).toEqual({ width: 280, height: 410 })
     expect(hiddenSize(hidden, 1.5)).toEqual({ width: 420, height: 616 })
+  })
+})
+
+describe("a picture Mozaic takes itself", () => {
+  test("is saved at the size it was shown, not at a Retina screen's pixels", () => {
+    expect(oneX({ width: 560, height: 820 }, { width: 280, height: 410 })).toEqual({ width: 280, height: 410 })
+  })
+
+  test("is left alone when it is already that size", () => {
+    expect(oneX({ width: 280, height: 410 }, { width: 280, height: 410 })).toBeNull()
   })
 })

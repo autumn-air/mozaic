@@ -33,6 +33,7 @@ import {
   hiddenSize,
   isBox,
   isHidden,
+  oneX,
   pictureFolder,
   wholePixels,
   written,
@@ -481,9 +482,17 @@ ipcMain.handle("fit-picture", async (_, file: unknown): Promise<Fits> => {
 
 ipcMain.handle("capture-panel", async (event, box: unknown): Promise<Fits> => {
   if (!isBox(box)) return { problem: "There's no panel to take a picture of" }
-  const image = await event.sender.capturePage(wholePixels(box, event.sender.getZoomFactor()))
-  return image.isEmpty() ? { problem: "The window gave back an empty picture" } : kept(fitted(image.toPNG()))
+  const zoom = event.sender.getZoomFactor()
+  const image = await event.sender.capturePage(wholePixels(box, zoom))
+  if (image.isEmpty()) return { problem: "The window gave back an empty picture" }
+  const shown = wholePixels(box, zoom)
+  return kept(fitted(atOneX(image, shown).toPNG()))
 })
+
+const atOneX = (image: Electron.NativeImage, shown: { width: number; height: number }) => {
+  const target = oneX(image.getSize(), shown)
+  return target === null ? image : image.resize({ ...target, quality: "best" })
+}
 
 const HIDDEN_READY_MS = 10_000
 
@@ -536,7 +545,9 @@ const capturedHidden = async (hidden: Hidden): Promise<Fits> => {
     window.setContentSize(width, height)
     await drawn
     const image = await window.webContents.capturePage()
-    return image.isEmpty() ? { problem: "The window gave back an empty picture" } : kept(fitted(image.toPNG()))
+    return image.isEmpty()
+      ? { problem: "The window gave back an empty picture" }
+      : kept(fitted(atOneX(image, { width, height }).toPNG()))
   } finally {
     window.destroy()
   }

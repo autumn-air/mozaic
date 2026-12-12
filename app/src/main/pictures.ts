@@ -54,6 +54,11 @@ export const hiddenSize = ({ width, height }: Hidden, zoom: number) => ({
   height: Math.max(1, Math.round(height * zoom)),
 })
 
+export const oneX = (taken: Size, shown: Size): Size | null =>
+  taken.width > shown.width || taken.height > shown.height
+    ? { width: Math.max(1, shown.width), height: Math.max(1, shown.height) }
+    : null
+
 export const wholePixels = (box: Box, zoom: number): Box => {
   const left = Math.floor(box.x * zoom)
   const top = Math.floor(box.y * zoom)

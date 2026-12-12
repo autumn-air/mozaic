@@ -21,7 +21,16 @@ const chunk = (type: string, data: Buffer) => {
   return Buffer.concat([length, body, sum])
 }
 
-export const png = (width: number, height: number, seed = 0) => {
+const physical = (dpi: number) => {
+  const perMeter = Math.round(dpi * 39.3701)
+  const data = Buffer.alloc(9)
+  data.writeUInt32BE(perMeter, 0)
+  data.writeUInt32BE(perMeter, 4)
+  data.set([1], 8)
+  return data
+}
+
+export const png = (width: number, height: number, seed = 0, dpi?: number) => {
   const header = Buffer.alloc(13)
   header.writeUInt32BE(width, 0)
   header.writeUInt32BE(height, 4)
@@ -38,6 +47,7 @@ export const png = (width: number, height: number, seed = 0) => {
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
+    ...(dpi === undefined ? [] : [chunk("pHYs", physical(dpi))]),
     chunk("IDAT", deflateSync(rows)),
     chunk("IEND", Buffer.alloc(0)),
   ])
