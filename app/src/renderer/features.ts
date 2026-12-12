@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "agent-lines",
+    id: "agent-lines",
+    date: "2026-12-11",
+    area: "Agent",
+    title: "Plan, usage, Stop, and cost read more clearly",
+    how: "Click the step on Claude's line for a numbered plan; the Claude usage button shows bars and one caption; Stop is red; hover the context pie for the session's cost.",
+  },
+  {
     key: "agent-cards",
     id: "agent-cards",
     date: "2026-12-11",

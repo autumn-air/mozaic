@@ -1,11 +1,12 @@
-use mozaic_ui::{Banner, Bar, Block, Item, Row, Tone};
+use mozaic_ui::{Banner, Bar, Block, EmptyState, Item, Row, Tone};
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_agent::{LimitStatus, LimitWarning, LimitWindow, UsageLimit};
 use crate::usage::{capitalized, named, reached};
 
 const NO_READING: &str = "Claude usage: no reading yet";
-const HEARD: &str = "Mozaic hears your usage when one of its Claude sessions gets a reply, so Claude used elsewhere shows here only then.";
+const HEARD: &str = "Mozaic hears your usage when one of its Claude sessions gets a reply.";
+const NOT_YET: &str = "Your limits show here once Claude answers in any terminal.";
 const STOPPED: &str = "Claude stops in every terminal until then.";
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -182,29 +183,20 @@ impl Usage {
         });
         let latest = self.limits.iter().max_by_key(|limit| limit.read_at.0);
         let read = match latest {
-            Some(latest) => Block::Row(Row {
-                tone: Some(Tone::Idle),
-                label: format!("Read at {}", latest.read),
-                detail: None,
-                panel: Some(latest.terminal.clone()),
-                at: None,
-            }),
-            None if self.passed.is_empty() => Block::Text {
-                value: "No reading yet.".to_owned(),
+            Some(latest) => Block::Caption {
+                value: format!("Read at {}. {HEARD}", latest.read),
             },
-            None => Block::Text {
-                value: "Nothing read since.".to_owned(),
-            },
-        };
-        banners
-            .chain(limits)
-            .chain(passed)
-            .chain([
-                read,
-                Block::Text {
-                    value: HEARD.to_owned(),
+            None => Block::Empty(EmptyState {
+                icon: Some("claude".to_owned()),
+                title: if self.passed.is_empty() {
+                    "No reading yet".to_owned()
+                } else {
+                    "Nothing read since".to_owned()
                 },
-            ])
-            .collect()
+                detail: Some(NOT_YET.to_owned()),
+                action: None,
+            }),
+        };
+        banners.chain(limits).chain(passed).chain([read]).collect()
     }
 }

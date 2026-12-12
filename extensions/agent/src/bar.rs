@@ -2,15 +2,13 @@ use crate::mozaic_agent::{
     ConfigOption, ConfigSelect, ConfigSet, ConfigValue, Cost, PACKAGE, Session, Usage,
 };
 use mozaic_ui::{
-    Action, BarItem, Block, CostLine, Does, Entry, Item, Meter, Money, Progress, RunState, Sent,
-    SubEntry,
+    Action, BarItem, Block, CostLine, Does, Emphasis, Entry, Item, Meter, Money, Progress,
+    RunState, Sent, SubEntry,
 };
-use mozaic_wit_json::U64;
 use serde_json::json;
 
 const SET_OPTION: &str = "set-option";
 const METER: &str = "context-meter";
-const COST: &str = "cost";
 const CLAUDE: &str = "claude";
 const PROGRESS: &str = "progress";
 const OPENED: &str = "opened";
@@ -183,31 +181,18 @@ fn stop() -> BarItem {
             payload: json!({}).to_string(),
             strm: None,
             confirm: None,
-            emphasis: None,
+            emphasis: Some(Emphasis::Danger),
             icon: None,
             hint: None,
         }),
     }
 }
 
-fn gauges(whole: &Meter) -> [Option<BarItem>; 2] {
-    let context = BarItem {
+fn context_gauge(whole: &Meter) -> BarItem {
+    BarItem {
         key: METER.to_owned(),
-        block: Block::Meter(Meter {
-            cost: None,
-            breakdown: None,
-            ..whole.clone()
-        }),
-    };
-    let cost = whole.cost.is_some().then(|| BarItem {
-        key: COST.to_owned(),
-        block: Block::Meter(Meter {
-            used: U64(0),
-            size: U64(0),
-            ..whole.clone()
-        }),
-    });
-    [Some(context), cost]
+        block: Block::Meter(whole.clone()),
+    }
 }
 
 pub fn items(
@@ -237,13 +222,12 @@ pub fn items(
         return line;
     };
     let whole = session.usage.as_ref().map(|usage| meter(usage, lines));
-    let [context, cost] = whole.as_ref().map_or([None, None], gauges);
+    let context = whole.as_ref().map(context_gauge);
     line.into_iter()
         .chain(running)
         .chain(stopping.then(stop))
         .chain(context)
         .chain(claude_menu(&session.options, whole))
-        .chain(cost)
         .collect()
 }
 
@@ -405,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn the_context_leads_claudes_menu_and_the_cost_follows_it_with_the_whole_in_the_menu() {
+    fn the_context_pie_carries_the_cost_and_what_its_made_of_and_the_line_has_no_cost_item() {
         let open = session(vec![mode()], Some(spent()));
         let lines = vec![(
             "This session".to_owned(),
@@ -415,17 +399,17 @@ mod tests {
             },
         )];
         let items = items(Some(&open), None, None, false, lines, None);
-        assert_eq!(keys(&items), ["context-meter", "claude", "cost"]);
+        assert_eq!(keys(&items), ["context-meter", "claude"]);
         let Block::Meter(context) = &items[0].block else {
             panic!("a meter, got {:?}", items[0].block)
         };
-        assert_eq!((context.used, context.cost.is_none()), (U64(580_000), true));
-        let Block::Meter(cost) = &items[2].block else {
-            panic!("a meter, got {:?}", items[2].block)
-        };
         assert_eq!(
-            (cost.size, cost.breakdown.as_ref().map(Vec::len)),
-            (U64(0), Some(1))
+            (
+                context.used,
+                context.cost.is_some(),
+                context.breakdown.as_ref().map(Vec::len)
+            ),
+            (U64(580_000), true, Some(1))
         );
         let Does::Detail(whole) = &menu_of(&items).menu.last().unwrap().does else {
             panic!("the details")

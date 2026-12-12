@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use mozaic_ui::{
-    Action, Badge, BarItem, Block, Grouping, ListEntry, Listing, Popover, Row, RunState, Tone,
+    Action, Badge, BarItem, Block, Emphasis, Grouping, ListEntry, Listing, Popover, Row, RunState,
+    Tone,
 };
 use mozaic_wit_json::U64;
 use serde::{Deserialize, Serialize};
@@ -162,7 +163,7 @@ impl<'a> Shown<'a> {
                 reorder: None,
                 stacked: None,
             }),
-            Block::Text {
+            Block::Caption {
                 value: FOOT.to_owned(),
             },
         ]
@@ -232,14 +233,6 @@ fn entry(row: Row, state: RunState, stop: Option<Action>, group: &str) -> ListEn
     }
 }
 
-pub fn listed(row: Row, mark: RunState) -> ListEntry {
-    ListEntry {
-        badges: Vec::new(),
-        group: None,
-        ..entry(row, mark, None, "")
-    }
-}
-
 fn subagent_entry(subagent: &Subagent) -> ListEntry {
     let state = subagent_state(subagent);
     let stop = working(subagent.state).then(|| Action {
@@ -248,7 +241,7 @@ fn subagent_entry(subagent: &Subagent) -> ListEntry {
         payload: json!({}).to_string(),
         strm: Some(subagent.strm.clone()),
         confirm: None,
-        emphasis: None,
+        emphasis: Some(Emphasis::Danger),
         icon: None,
         hint: None,
     });
@@ -274,7 +267,7 @@ fn command_entry(ran: &Ran) -> ListEntry {
             "Stop `{}`? This presses ⌃C in its terminal.",
             command.command
         )),
-        emphasis: None,
+        emphasis: Some(Emphasis::Danger),
         icon: None,
         hint: None,
     });

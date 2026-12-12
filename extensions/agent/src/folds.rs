@@ -2057,6 +2057,7 @@ mod tests {
             (&stop["label"], &stop["request"], &stop["confirm"]),
             (&json!("Stop"), &json!("mozaic:agent/cancel"), &Value::Null)
         );
+        assert_eq!(stop["emphasis"], "danger");
         let ctrl_c = &blocks[0]["entries"][4]["actions"][0];
         assert_eq!(
             (&ctrl_c["request"], &ctrl_c["payload"], &ctrl_c["confirm"]),
@@ -2072,8 +2073,11 @@ mod tests {
         );
         assert_eq!(blocks[0]["entries"][1]["badges"][0]["text"], "done");
         assert_eq!(
-            blocks[1]["value"],
-            "Done and failed items stay until this turn ends."
+            (&blocks[1]["_tag"], &blocks[1]["value"]),
+            (
+                &json!("caption"),
+                &json!("Done and failed items stay until this turn ends.")
+            )
         );
         assert_eq!(
             chip(&folded),
@@ -3424,7 +3428,8 @@ mod tests {
         let empty = folded.ask("claude-usage", json!({}));
         assert_eq!(
             empty[0],
-            json!({"_tag": "text", "value": "No reading yet."})
+            json!({"_tag": "empty", "icon": "claude", "title": "No reading yet",
+                   "detail": "Your limits show here once Claude answers in any terminal.", "action": null})
         );
         folded.fold(
             "limit-read",
@@ -3441,7 +3446,7 @@ mod tests {
             .iter()
             .map(|block| block["_tag"].as_str().unwrap())
             .collect();
-        assert_eq!(tags, ["banner", "bar", "bar", "row", "text"]);
+        assert_eq!(tags, ["banner", "bar", "bar", "caption"]);
         assert_eq!(
             (&blocks[0]["tone"], &blocks[0]["title"]),
             (
@@ -3449,14 +3454,13 @@ mod tests {
                 &json!("5-hour limit reached · resets 2:30pm")
             )
         );
-        let rows: Vec<(Value, Value, Value, Value)> = blocks.as_array().unwrap()[1..4]
+        let rows: Vec<(Value, Value, Value)> = blocks.as_array().unwrap()[1..3]
             .iter()
             .map(|row| {
                 (
                     row["label"].clone(),
                     row["percent"].clone(),
                     row["detail"].clone(),
-                    row["panel"].clone(),
                 )
             })
             .collect();
@@ -3466,22 +3470,14 @@ mod tests {
                 (
                     json!("5-hour limit"),
                     json!(100),
-                    json!("reached · resets 2:30pm"),
-                    Value::Null
+                    json!("reached · resets 2:30pm")
                 ),
-                (
-                    json!("Weekly limit"),
-                    json!(28),
-                    json!("resets Mon 9:00am"),
-                    Value::Null
-                ),
-                (
-                    json!("Read at 11:46am"),
-                    Value::Null,
-                    Value::Null,
-                    json!("terminal:1")
-                ),
+                (json!("Weekly limit"), json!(28), json!("resets Mon 9:00am")),
             ]
+        );
+        assert_eq!(
+            blocks[3]["value"],
+            "Read at 11:46am. Mozaic hears your usage when one of its Claude sessions gets a reply."
         );
         assert_eq!(
             (&blocks[1]["tone"], &blocks[2]["tone"]),
@@ -3809,17 +3805,18 @@ mod tests {
             (&json!("Step 2 of 3: Run the tests"), &json!("plan"))
         );
         let blocks = folded.ask("plan", json!({}));
-        let rows: Vec<(Value, Value)> = blocks[0]["entries"]
+        assert_eq!(blocks[0]["numbered"], json!(true));
+        let rows: Vec<(Value, Value)> = blocks[0]["checks"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|entry| (entry["row"]["label"].clone(), entry["mark"].clone()))
+            .map(|check| (check["label"].clone(), check["tone"].clone()))
             .collect();
         assert_eq!(
             rows,
             [
-                (json!("Read the config"), json!("done")),
-                (json!("Run the tests"), json!("working")),
+                (json!("Read the config"), json!("ok")),
+                (json!("Run the tests"), json!("info")),
                 (json!("Fix what fails"), json!("idle")),
             ]
         );
@@ -3885,7 +3882,7 @@ mod tests {
         bar.as_array()
             .unwrap()
             .iter()
-            .find(|item| item["key"] == "cost")
+            .find(|item| item["key"] == "context-meter")
             .map(|item| item["block"]["breakdown"].clone())
             .unwrap()
     }

@@ -1,11 +1,10 @@
-use mozaic_ui::{Block, Grouping, Listing, Progress, Row, RunState};
+use mozaic_ui::{Block, Check, Checklist, Progress, RunState, Tone};
 use mozaic_wit_json::U64;
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_agent::{
     MidWork, PlanEntry, PlanStatus, Session, Subagent, SubagentState, Turn, TurnStatus,
 };
-use crate::running::listed;
 use crate::stream::waits;
 
 const PLAN: &str = "plan";
@@ -117,32 +116,23 @@ impl Pulse {
         if self.plan.is_empty() {
             return Vec::new();
         }
-        let entries = self
+        let checks = self
             .plan
             .iter()
-            .map(|step| {
-                let mark = match step.status {
-                    PlanStatus::Completed => RunState::Done,
-                    PlanStatus::InProgress => RunState::Working,
-                    PlanStatus::Pending => RunState::Idle,
-                };
-                let row = Row {
-                    tone: None,
-                    label: step.content.clone(),
-                    detail: None,
-                    panel: None,
-                    at: None,
-                };
-                listed(row, mark)
+            .map(|step| Check {
+                tone: match step.status {
+                    PlanStatus::Completed => Tone::Ok,
+                    PlanStatus::InProgress => Tone::Info,
+                    PlanStatus::Pending => Tone::Idle,
+                },
+                label: step.content.clone(),
+                detail: None,
+                chips: Vec::new(),
             })
             .collect();
-        vec![Block::Listing(Listing {
-            entries,
-            grouping: Grouping::AsGiven,
-            fold_in_front: false,
-            empty: None,
-            reorder: None,
-            stacked: None,
+        vec![Block::Checklist(Checklist {
+            checks,
+            numbered: Some(true),
         })]
     }
 }
