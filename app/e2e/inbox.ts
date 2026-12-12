@@ -7,6 +7,9 @@ import { tool } from "./tools.ts"
 
 const TITLE = "Inbox target"
 
+const LONG =
+  "Claude wants to run: cargo test -p attention-extension --test daemon -- the_inbox_lists_what_waits_on_you_then_what_failed"
+
 const sketchFile = () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mz-inbox-"))
   const file = path.join(folder, "target.sketch.json")
@@ -60,6 +63,19 @@ export const inboxRows = async (page: Page, you: Profile, shots?: string) => {
       panel: "terminal:closed",
       actions: [],
     })
+    const answer = (label: string) => ({
+      label,
+      strm: WINDOW,
+      request: "mozaic:window/show-app",
+      payload: JSON.stringify({ app: "mozaic:tune/tune-ups" }),
+    })
+    await raise(you, {
+      key: "approve",
+      severity: "warn",
+      title: LONG,
+      panel: sketchId,
+      actions: [answer("Allow once"), answer("Allow always"), answer("Reject")],
+    })
     await raise(you, {
       key: "tune",
       severity: "info",
@@ -77,6 +93,18 @@ export const inboxRows = async (page: Page, you: Profile, shots?: string) => {
     await expect(listing.getByRole("button", { name: "make failed in the sketch", exact: true })).toBeVisible({
       timeout: 30_000,
     })
+    await expect(listing.getByRole("heading", { name: /^Inbox/ })).toHaveCount(1)
+    const title = await listing.getByRole("button", { name: LONG, exact: true }).boundingBox()
+    const answers = await Promise.all(
+      ["Allow once", "Allow always", "Reject", "Dismiss"].map((label) =>
+        listing.getByRole("button", { name: `${label}: ${LONG}`, exact: true }).boundingBox(),
+      ),
+    )
+    if (!title || answers.some((box) => !box)) throw new Error("the approval's title or buttons are missing")
+    const tops = new Set(answers.map((box) => Math.round(box?.y ?? 0)))
+    expect(tops.size).toBe(1)
+    expect(answers[0]?.y ?? 0).toBeGreaterThan(title.y + title.height - 4)
+    expect(title.height).toBeGreaterThan(40)
     await shot("rows")
 
     await page.keyboard.press("Escape")
@@ -93,8 +121,13 @@ export const inboxRows = async (page: Page, you: Profile, shots?: string) => {
     await expect(sketch.locator(".tp-shield")).toHaveCount(0)
 
     listing = await openedInbox(page)
-    await listing.getByRole("button", { name: "A panel that is closed", exact: true }).click()
-    await expect(listing.getByRole("button", { name: "A panel that is closed", exact: true })).toBeVisible()
+    const closed = listing.getByRole("button", { name: "A panel that is closed", exact: true })
+    await expect(closed).toContainText(/ · closed$/)
+    await closed.click()
+    await expect(page.getByRole("menuitem", { name: "Dismiss" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    listing = await openedInbox(page)
+    await expect(closed).toBeVisible()
 
     await listing.getByRole("button", { name: "3 tune-ups from today's review", exact: true }).click()
     await expect(page.getByRole("region", { name: "Tune-ups", exact: true })).toBeVisible()

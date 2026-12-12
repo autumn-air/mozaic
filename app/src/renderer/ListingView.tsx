@@ -5,6 +5,7 @@ import { lookOf } from "./actionLook.tsx"
 import { frontAtom, listed, openedAtom, placedItemsAtom, workspaceColorsAtom, workspacesAtom } from "./atoms.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
+import { closedPanelOf, dismissalOf } from "./closedRow.ts"
 import type { Connection } from "./connection.ts"
 import { EmptyView } from "./EmptyView.tsx"
 import { emptyOf } from "./empty.ts"
@@ -41,6 +42,9 @@ type Menu = { readonly at: Point; readonly label: string; readonly choices: read
 type Editing = { readonly asked: Asked; readonly initial: string; readonly renaming: boolean }
 
 type NavProps = Omit<Props, "listing"> & { entry: ListEntry; sort: ReturnType<ReturnType<typeof useSortable>["item"]> }
+
+const rowClass = (actions: number) =>
+  actions === 0 ? "flow-row" : actions === 1 ? "flow-row with-actions" : "flow-row with-actions answering"
 
 function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavProps) {
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -88,15 +92,14 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
     entry.row.panel === null
       ? undefined
       : workspaces.find(({ panels }) => panels.some(({ panel }) => panel === entry.row.panel))?.name
-  const hint = hintOf(place, entry.row.detail, entry.row.at)
+  const closed = closedPanelOf(entry.open, workspaces) !== null
+  const dismissal = closed ? dismissalOf(entry.actions) : null
+  const hint = hintOf(place, entry.row.detail, entry.row.at, closed)
   const described = hint !== null || entry.badges.length > 0
   const said =
     described && entry.open ? [entry.open.label, ...entry.badges.map(({ text }) => text)].join(", ") : undefined
   return (
-    <div
-      className={entry.actions.length > 0 ? "flow-row with-actions" : "flow-row"}
-      data-edge={entry.edge ?? undefined}
-    >
+    <div className={rowClass(entry.actions.length)} data-edge={entry.edge ?? undefined}>
       <button
         type="button"
         className={described ? "flow described" : "flow"}
@@ -104,7 +107,15 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
         aria-description={said === undefined ? undefined : (hint ?? undefined)}
         aria-current={entry.current}
         style={color ? ({ "--c": `var(--${color})` } as CSSProperties) : undefined}
-        onClick={() => entry.open && onAct(entry.open)}
+        onClick={(event) => {
+          if (dismissal !== null) {
+            setMenu({
+              at: { x: event.clientX, y: event.clientY },
+              label: entry.row.label,
+              choices: [{ label: dismissal.label, run: () => onAct(dismissal) }],
+            })
+          } else if (entry.open) onAct(entry.open)
+        }}
         onContextMenu={(event) => {
           if (choices.length === 0) return
           event.preventDefault()

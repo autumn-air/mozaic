@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { clockOf } from "../src/renderer/chapters.ts"
+import { closedPanelOf, dismissalOf } from "../src/renderer/closedRow.ts"
 import { hintOf } from "../src/renderer/rowHint.ts"
 import { isWindowRequest, windowRequestOf } from "../src/renderer/windowRequests.ts"
 
@@ -40,5 +41,39 @@ describe("a row's second line", () => {
     expect(hintOf(undefined, "Tune-ups", null)).toBe("Tune-ups")
     expect(hintOf(undefined, null, BigInt(at))).toBe(clockOf(at))
     expect(hintOf(undefined, null, null)).toBeNull()
+  })
+})
+
+describe("a row whose panel has closed", () => {
+  const open = {
+    label: "make failed",
+    strm: "mozaic:window",
+    request: "mozaic:window/show-panel",
+    payload: '{"panel":"terminal:9"}',
+    emphasis: null,
+    confirm: null,
+    icon: null,
+  }
+  const workspaces = [{ panels: [{ panel: "terminal:1" }] }]
+
+  it("is found when its open shows a panel no workspace holds", () => {
+    expect(closedPanelOf(open, workspaces)).toBe("terminal:9")
+    expect(closedPanelOf({ ...open, payload: '{"panel":"terminal:1"}' }, workspaces)).toBeNull()
+  })
+
+  it("is not found before the workspaces are known, or for an open that is not a panel", () => {
+    expect(closedPanelOf(open, [])).toBeNull()
+    expect(closedPanelOf({ ...open, request: "mozaic:window/show-app", payload: '{"app":"a"}' }, workspaces)).toBeNull()
+    expect(closedPanelOf(null, workspaces)).toBeNull()
+  })
+
+  it("says closed at the end of its second line", () => {
+    expect(hintOf("Main", "Claude", 0n, true)?.endsWith(" · closed")).toBe(true)
+    expect(hintOf("Main", "Claude", null, false)).toBe("Main · Claude")
+  })
+
+  it("is offered the Dismiss action", () => {
+    expect(dismissalOf([open, { ...open, label: "Dismiss" }])?.label).toBe("Dismiss")
+    expect(dismissalOf([open])).toBeNull()
   })
 })
