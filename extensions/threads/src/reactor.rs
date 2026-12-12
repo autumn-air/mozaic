@@ -5,7 +5,7 @@ use mozaic_agent::{
     AskInThread, LinkTerminal as AgentLinkTerminal, ThreadAnswered, ThreadQuestion,
     ThreadTarget as AgentThreadTarget,
 };
-use mozaic_attention::{Clear, Raise, Severity};
+use mozaic_attention::{Action, Clear, Raise, Severity};
 use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event, WitResult};
 
@@ -23,6 +23,8 @@ const EMPTY: &str = "A comment needs some words";
 const STARTED: &str = "Thread started";
 const AGENT_WITHIN: Duration = Duration::from_secs(10);
 const ATTENTION: &str = mozaic_attention::PACKAGE;
+const WINDOW: &str = "mozaic:window";
+const SHOW_THREAD: &str = "mozaic:window/show-thread";
 
 struct Asking {
     panel: String,
@@ -79,15 +81,24 @@ async fn put(question: ThreadQuestion, near: Option<String>, to: Option<String>)
     }
 }
 
-async fn announce(thread: String, name: String, quote: String) {
-    let raise = Raise {
-        key: signal_key(&thread),
+fn answer_signal(thread: &str, strm: &str, name: &str, quote: &str) -> Raise {
+    Raise {
+        key: signal_key(thread),
         severity: Severity::Info,
         title: format!("{name} answered your thread on “{quote}”"),
         panel: None,
         workspace: None,
-        actions: Vec::new(),
-    };
+        actions: vec![Action {
+            label: "Open".to_owned(),
+            strm: WINDOW.to_owned(),
+            request: SHOW_THREAD.to_owned(),
+            payload: serde_json::json!({ "thread": thread, "strm": strm }).to_string(),
+        }],
+    }
+}
+
+async fn announce(thread: String, strm: String, name: String, quote: String) {
+    let raise = answer_signal(&thread, &strm, &name, &quote);
     drop(mozaic_reactor::request(ATTENTION, &raise).await);
 }
 
@@ -212,7 +223,7 @@ impl Reactor for Threads {
         };
         mozaic_reactor::emit(&strm, &replied, Some(&event.id))?;
         if settings().inbox {
-            mozaic_reactor::spawn(announce(thread, name, quote.unwrap_or_default()));
+            mozaic_reactor::spawn(announce(thread, strm, name, quote.unwrap_or_default()));
         }
         Ok(())
     }
@@ -302,5 +313,34 @@ impl Reactor for Threads {
         };
         let reopened = mozaic_reactor::emit(&event.stream, &fact, Some(&event.id));
         Ok(Answer::Now(WitResult::from(reopened)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answered_threads_inbox_line_opens_that_thread() {
+        let signal = answer_signal(
+            "t1",
+            "thread:mozaic:file|/a.ts",
+            "Claude",
+            "skip voided lines",
+        );
+        assert_eq!(signal.key, "thread-t1");
+        assert_eq!(
+            signal.title,
+            "Claude answered your thread on “skip voided lines”"
+        );
+        let [open] = signal.actions.as_slice() else {
+            panic!("one action opens the thread");
+        };
+        assert_eq!(open.label, "Open");
+        assert_eq!(open.request, "mozaic:window/show-thread");
+        assert_eq!(
+            open.payload,
+            r#"{"strm":"thread:mozaic:file|/a.ts","thread":"t1"}"#
+        );
     }
 }

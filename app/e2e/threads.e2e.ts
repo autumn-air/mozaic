@@ -241,6 +241,37 @@ test("Threads: the agent answers in the thread, the exchange is signed in its te
   }
 })
 
+test("Threads: the Inbox line for an agent's answer opens that thread", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
+  const file = path.join(folder, "paths.rs")
+  fs.writeFileSync(file, "fn a() {}\nfn resolve_path() {}\nlet x = resolve_path();\n")
+  const claude = await fakeClaude(({ prompt }) => ({
+    text: prompt.includes("Why this order?") ? "Because the turn's files come first." : "ok",
+  }))
+  const you = profile("threads-inbox", { api: claude.url })
+  try {
+    await inWindow(you, async (page) => {
+      const editor = await opened(page, file, (on) =>
+        on.locator("section[data-panel]").filter({ has: on.locator(".cm-editor") }),
+      )
+      await startedOn(
+        page,
+        editor.locator(".cm-line", { hasText: "fn resolve_path" }).getByText("resolve_path"),
+        "Why this order?",
+      )
+      await expect(page.locator(".thread-chip")).toContainText("answered", { timeout: 120_000 })
+      await page.getByRole("button", { name: /^Inbox/ }).click()
+      const listing = page.getByRole("dialog", { name: "Inbox" })
+      await listing.getByRole("button", { name: /answered your thread on/ }).click()
+      await expect(page.getByRole("dialog", { name: "Thread" })).toContainText("Because the turn's files come first.")
+    })
+  } finally {
+    await claude.close()
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
+
 test("Threads: the Agent menu's shortcut starts a thread on the selected words, and Claude's answer opens as a block under their line", async () => {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
   const file = path.join(folder, "paths.rs")

@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest"
+import { clockOf } from "../src/renderer/chapters.ts"
+import { hintOf } from "../src/renderer/rowHint.ts"
+import { isWindowRequest, windowRequestOf } from "../src/renderer/windowRequests.ts"
+
+describe("a request to the window", () => {
+  it("is named for the window, so the window answers it and no extension is asked", () => {
+    expect(isWindowRequest("mozaic:window/show-panel")).toBe(true)
+    expect(isWindowRequest("mozaic:attention/dismiss")).toBe(false)
+  })
+
+  it("shows a panel, an app, or a thread", () => {
+    expect(windowRequestOf("mozaic:window/show-panel", '{"panel":"terminal:1"}')).toEqual({
+      kind: "panel",
+      panel: "terminal:1",
+    })
+    expect(windowRequestOf("mozaic:window/show-app", '{"app":"mozaic:tune/tune-ups"}')).toEqual({
+      kind: "app",
+      app: "mozaic:tune/tune-ups",
+    })
+    expect(windowRequestOf("mozaic:window/show-thread", '{"thread":"t1","strm":"thread:mozaic:file|/a.ts"}')).toEqual({
+      kind: "thread",
+      thread: "t1",
+      subject: "mozaic:file|/a.ts",
+    })
+  })
+
+  it("says nothing for a payload that doesn't name what to show", () => {
+    expect(windowRequestOf("mozaic:window/show-panel", "{}")).toBeNull()
+    expect(windowRequestOf("mozaic:window/show-panel", "nope")).toBeNull()
+    expect(windowRequestOf("mozaic:window/show-thread", '{"thread":"t1","strm":"elsewhere"}')).toBeNull()
+    expect(windowRequestOf("mozaic:window/fly", "{}")).toBeNull()
+  })
+})
+
+describe("a row's second line", () => {
+  it("says where, what, and when, leaving out what it doesn't have", () => {
+    const at = new Date(2026, 11, 5, 14, 32).getTime()
+    expect(hintOf("JIS", "Claude", BigInt(at))).toBe(`JIS · Claude · ${clockOf(at)}`)
+    expect(hintOf(undefined, "Tune-ups", null)).toBe("Tune-ups")
+    expect(hintOf(undefined, null, BigInt(at))).toBe(clockOf(at))
+    expect(hintOf(undefined, null, null)).toBeNull()
+  })
+})

@@ -83,7 +83,7 @@ export const sketchInbox = async (page: Page, you: Profile, shots?: string) => {
     await expect(listing.getByText(WAITING)).toBeVisible({ timeout: 30_000 })
     await shot("waiting-in-the-inbox")
 
-    await listing.getByRole("button", { name: `Open: ${WAITING}` }).click()
+    await listing.getByRole("button", { name: WAITING }).click()
     await expect(sketch.getByText("One app shows")).toBeVisible()
 
     await focusedPanel(page, sketch)
@@ -92,7 +92,7 @@ export const sketchInbox = async (page: Page, you: Profile, shots?: string) => {
     await expect(listing.getByText(`${WAITING} · 1 of 2 answered`)).toBeVisible()
     await shot("one-answered")
 
-    await listing.getByRole("button", { name: new RegExp(`^Open: ${TITLE}`) }).click()
+    await listing.getByRole("button", { name: new RegExp(`^${TITLE}`) }).click()
     await expect(sketch.getByRole("checkbox", { name: /Keys/ })).toBeVisible()
     await focusedPanel(page, sketch)
     await sketch.getByRole("checkbox", { name: /Keys/ }).click()

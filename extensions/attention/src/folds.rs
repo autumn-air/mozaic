@@ -15,6 +15,26 @@ const NOTHING_NEEDS_YOU: &str = "Nothing needs you";
 const INBOX_DETAIL: &str =
     "A question from Claude, or a build or test that failed, waits here until you answer it.";
 const INBOX_ICON: &str = "bell";
+const OPEN: &str = "Open";
+const SHOW_PANEL: &str = "mozaic:window/show-panel";
+const WINDOW: &str = "mozaic:window";
+
+fn source_name(source: &str) -> String {
+    let package = source.rsplit([':', '/']).next().unwrap_or(source);
+    match package {
+        "agent" => "Claude".to_owned(),
+        "tune" => "Tune-ups".to_owned(),
+        "threads" => "Thread".to_owned(),
+        _ => {
+            let words = package.replace('-', " ");
+            let mut letters = words.chars();
+            letters
+                .next()
+                .map(|first| first.to_uppercase().chain(letters).collect())
+                .unwrap_or(words)
+        }
+    }
+}
 
 fn rank(signal: &&Signal) -> u8 {
     match signal.severity {
@@ -46,15 +66,41 @@ fn button(label: &str, request: &str, payload: String, strm: Option<String>) -> 
     }
 }
 
+fn opens(signal: &Signal) -> Option<Action> {
+    let own = signal
+        .actions
+        .iter()
+        .find(|action| action.label == OPEN)
+        .map(|action| {
+            button(
+                &signal.title,
+                &action.request,
+                action.payload.clone(),
+                Some(action.strm.clone()),
+            )
+        });
+    own.or_else(|| {
+        signal.panel.as_ref().map(|panel| {
+            button(
+                &signal.title,
+                SHOW_PANEL,
+                serde_json::json!({ "panel": panel }).to_string(),
+                Some(WINDOW.to_owned()),
+            )
+        })
+    })
+}
+
 fn entry(signal: &Signal) -> ListEntry {
     let row = Row {
         tone: Some(tone(&signal.severity)),
         label: signal.title.clone(),
-        detail: None,
+        detail: Some(source_name(&signal.source)),
         panel: signal.panel.clone(),
-        at: None,
+        at: Some(signal.raised_at),
     };
-    let actions = signal.actions.iter().map(|action| {
+    let answers = signal.actions.iter().filter(|action| action.label != OPEN);
+    let actions = answers.map(|action| {
         button(
             &action.label,
             &action.request,
@@ -75,14 +121,14 @@ fn entry(signal: &Signal) -> ListEntry {
         glyph: None,
         color: None,
         current: false,
-        open: None,
+        open: opens(signal),
         rename: None,
         menu: Vec::new(),
         workspace: None,
         icon: None,
         controls: Vec::new(),
         badges: Vec::new(),
-        edge: None,
+        edge: Some(tone(&signal.severity)),
         tags: Vec::new(),
         group: None,
         mark: None,
@@ -298,6 +344,69 @@ mod tests {
             .collect();
         assert_eq!(titles, ["failed", "ask", "info"]);
         assert_eq!(folded.ask("waiting", json!({})), 3);
+    }
+
+    fn raised_with(folded: &mut Folded<Signals>, source: &str, panel: Value, actions: Value) {
+        folded.fold(
+            "signal-raised",
+            json!({
+                "source": source,
+                "key": "k",
+                "severity": "info",
+                "title": "T",
+                "panel": panel,
+                "workspace": null,
+                "actions": actions,
+            }),
+        );
+    }
+
+    #[test]
+    fn a_row_opens_its_panel_and_says_who_raised_it() {
+        let mut folded = folded();
+        raised_with(&mut folded, "mozaic:agent", json!("terminal:1"), json!([]));
+        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        assert_eq!(entry["row"]["detail"], "Claude");
+        assert_eq!(entry["edge"], "info");
+        assert_eq!(entry["row"]["panel"], "terminal:1");
+        assert_ne!(entry["row"]["at"], Value::Null);
+        assert_eq!(entry["open"]["label"], "T");
+        assert_eq!(entry["open"]["request"], "mozaic:window/show-panel");
+        assert_eq!(entry["open"]["strm"], "mozaic:window");
+        assert_eq!(entry["open"]["payload"], "{\"panel\":\"terminal:1\"}");
+    }
+
+    #[test]
+    fn a_signals_own_open_is_what_its_row_opens_and_is_not_a_button() {
+        let mut folded = folded();
+        let open = json!({"label": "Open", "strm": "terminal:1", "request": "mozaic:sketch/show-unanswered", "payload": "{}"});
+        let allow = json!({"label": "Allow once", "strm": "terminal:1", "request": "mozaic:agent/answer-ask", "payload": "{}"});
+        raised_with(
+            &mut folded,
+            "mozaic:sketch",
+            json!("terminal:1"),
+            json!([allow, open]),
+        );
+        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        assert_eq!(entry["row"]["detail"], "Sketch");
+        assert_eq!(entry["open"]["request"], "mozaic:sketch/show-unanswered");
+        assert_eq!(entry["open"]["strm"], "terminal:1");
+        let labels: Vec<&str> = entry["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|action| action["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels, ["Allow once", "Dismiss"]);
+    }
+
+    #[test]
+    fn a_signal_with_no_panel_and_no_open_has_nothing_to_open() {
+        let mut folded = folded();
+        raised_with(&mut folded, "mozaic:devtools", Value::Null, json!([]));
+        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        assert_eq!(entry["row"]["detail"], "Devtools");
+        assert_eq!(entry["open"], Value::Null);
     }
 
     #[test]

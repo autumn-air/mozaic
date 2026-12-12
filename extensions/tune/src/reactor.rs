@@ -10,7 +10,7 @@ use mozaic_agent::{
     TextAdded, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnStarted,
 };
 use mozaic_agent::{Prompt, PromptReply, UsageLimits};
-use mozaic_attention::{Clear, Raise, Severity};
+use mozaic_attention::{Action, Clear, Raise, Severity};
 use mozaic_reactor::{Command, Output, Process, Restarted};
 use mozaic_sketch::PicksSent;
 use mozaic_terminal::BlockStarted;
@@ -39,6 +39,9 @@ const WITHIN: Duration = Duration::from_secs(1500);
 const REVIEW_TIMEOUT_MS: u32 = 1_200_000;
 const REVISION_TIMEOUT_MS: u32 = 300_000;
 const ATTENTION: &str = mozaic_attention::PACKAGE;
+const WINDOW: &str = "mozaic:window";
+const SHOW_APP: &str = "mozaic:window/show-app";
+const TUNE_UPS: &str = "mozaic:tune/tune-ups";
 const COMMENT_LIMIT: usize = 1_000;
 const FILE_KIND: &str = "tune-file";
 const PROMPT_KIND: &str = "tune-prompt";
@@ -413,19 +416,28 @@ fn review_key(review: u32) -> String {
     format!("review-{review}")
 }
 
-async fn raise_for(review: u32, found: usize) {
+fn review_signal(review: u32, found: usize) -> Raise {
     let title = match found {
         1 => "1 tune-up from today's review".to_owned(),
         found => format!("{found} tune-ups from today's review"),
     };
-    let raise = Raise {
+    Raise {
         key: review_key(review),
         severity: Severity::Info,
         title,
         panel: None,
         workspace: None,
-        actions: Vec::new(),
-    };
+        actions: vec![Action {
+            label: "Open".to_owned(),
+            strm: WINDOW.to_owned(),
+            request: SHOW_APP.to_owned(),
+            payload: serde_json::json!({ "app": TUNE_UPS }).to_string(),
+        }],
+    }
+}
+
+async fn raise_for(review: u32, found: usize) {
+    let raise = review_signal(review, found);
     if let Err(reason) = mozaic_reactor::request(ATTENTION, &raise).await {
         eprintln!("couldn't raise the review's Inbox line: {reason}");
     }
@@ -984,5 +996,23 @@ async fn follow_daily(reviewing: Rc<Cell<bool>>, active: Rc<Cell<u64>>) {
             }
         }
         reviewing.set(false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reviews_inbox_line_opens_the_tune_ups_page() {
+        let signal = review_signal(3, 2);
+        assert_eq!(signal.key, "review-3");
+        assert_eq!(signal.title, "2 tune-ups from today's review");
+        let [open] = signal.actions.as_slice() else {
+            panic!("one action opens the page");
+        };
+        assert_eq!(open.label, "Open");
+        assert_eq!(open.request, "mozaic:window/show-app");
+        assert_eq!(open.payload, r#"{"app":"mozaic:tune/tune-ups"}"#);
     }
 }

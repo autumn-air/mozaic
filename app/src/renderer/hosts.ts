@@ -82,3 +82,11 @@ export const SKETCH_PICTURED = "mozaic:sketch/pictured"
 export const SKETCH_PANELS_WANTED = "mozaic:sketch/panels-wanted"
 
 export const SKETCH_PANEL_PICTURED = "mozaic:sketch/panel-pictured"
+
+export const WINDOW_PREFIX = "mozaic:window/"
+
+export const SHOW_PANEL = "mozaic:window/show-panel"
+
+export const SHOW_APP = "mozaic:window/show-app"
+
+export const SHOW_THREAD = "mozaic:window/show-thread"

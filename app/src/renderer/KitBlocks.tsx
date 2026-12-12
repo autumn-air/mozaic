@@ -58,6 +58,7 @@ import { foldedAfter, sectionRole } from "./section.ts"
 import type { Chose } from "./settled.ts"
 import { TabsView, tabId } from "./TabsView.tsx"
 import { TreeView } from "./TreeView.tsx"
+import { useWindowRequest } from "./useWindowRequest.ts"
 import { WebView } from "./WebView.tsx"
 
 type Props = {
@@ -82,12 +83,14 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "board") return block.columns.flatMap(({ cards }) => cards.map(ofCard))
     return []
   })
+  const windowRequest = useWindowRequest(connection, setProblem)
   const act = async ({ label, request, payload, strm, confirm: question }: Action) => {
     if (question !== null) {
       const { title, detail } = questionParts(question)
       if (!(await confirmed(title, detail, actionName(label)))) return false
     }
     setProblem(undefined)
+    if (windowRequest(request, payload)) return true
     setPending(label)
     return requested({ connection, stream: strm ?? stream }, request, payload).then((failed) => {
       setPending(undefined)

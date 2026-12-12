@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "inbox-rows-open",
+    id: "inbox-rows-open",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Click a row in the Inbox to open what it's about",
+    how: "Each row in the Inbox opens its terminal, sketch, thread, the Tune-ups page, or Claude usage when you click it, and its second line says where it is and when it came.",
+    app: "inbox",
+  },
+  {
     key: "option-picture-corner",
     id: "option-picture-corner",
     date: "2026-12-11",

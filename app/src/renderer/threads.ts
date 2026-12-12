@@ -17,6 +17,8 @@ export const subjectOf = (
 
 export const subjectStream = (subject: string) => `${STREAM}${subject}`
 
+export const subjectOfStream = (stream: string) => (stream.startsWith(STREAM) ? stream.slice(STREAM.length) : null)
+
 const escaped = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 const wordsPattern = (quote: string) => new RegExp(quote.trim().split(/\s+/).map(escaped).join("\\s+"), "g")

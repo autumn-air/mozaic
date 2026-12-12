@@ -8,6 +8,7 @@ import { closeWorkspace } from "./panels.ts"
 import { panelType } from "./panelTypes.tsx"
 import { merged } from "./places.ts"
 import { answered, failure, requested, settingsSaved } from "./requests.ts"
+import { useWindowRequest } from "./useWindowRequest.ts"
 
 type Runner = {
   readonly connection: Connection
@@ -19,6 +20,7 @@ type Runner = {
 
 export const useEntries = ({ connection, stream, pkg, onProblem, onAsk }: Runner) => {
   const showPanel = useShowPanel(connection, onProblem)
+  const windowRequest = useWindowRequest(connection, onProblem)
   const workspaces = listed(useHeld(useAtomValue(workspacesAtom)))
   const offered = useAtomValue(offeredPanelsAtom)
   const end = (panel: string, kind: string) => panelType(kind).end(connection, panel, offered.get(kind))
@@ -27,7 +29,7 @@ export const useEntries = ({ connection, stream, pkg, onProblem, onAsk }: Runner
       if (problem) onProblem(problem)
     })
   const runAs = (from: string, { does }: Entry) => {
-    if (does._tag === "request") sendAs(from, does.request, does.payload)
+    if (does._tag === "request" && !windowRequest(does.request, does.payload)) sendAs(from, does.request, does.payload)
     if (does._tag === "ask") onAsk(does, from)
     if (does._tag === "link") window.open(does.value)
     if (does._tag === "copy")

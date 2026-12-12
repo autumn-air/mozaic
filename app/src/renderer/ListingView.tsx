@@ -22,6 +22,7 @@ import { PanelChip } from "./PanelChip.tsx"
 import { itemsIn, merged } from "./places.ts"
 import { RunMark } from "./RunMark.tsx"
 import { requested } from "./requests.ts"
+import { hintOf } from "./rowHint.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { useHere } from "./useHere.ts"
 
@@ -83,7 +84,12 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
     ...(entry.rename ? [{ label: "Rename", run: rename }] : []),
     ...entry.menu.map((each) => ({ label: each.label, shortcut: each.shortcut, run: () => run(each) })),
   ]
-  const described = entry.row.detail !== null || entry.badges.length > 0
+  const place =
+    entry.row.panel === null
+      ? undefined
+      : workspaces.find(({ panels }) => panels.some(({ panel }) => panel === entry.row.panel))?.name
+  const hint = hintOf(place, entry.row.detail, entry.row.at)
+  const described = hint !== null || entry.badges.length > 0
   const said =
     described && entry.open ? [entry.open.label, ...entry.badges.map(({ text }) => text)].join(", ") : undefined
   return (
@@ -95,7 +101,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
         type="button"
         className={described ? "flow described" : "flow"}
         aria-label={said}
-        aria-description={said === undefined ? undefined : (entry.row.detail ?? undefined)}
+        aria-description={said === undefined ? undefined : (hint ?? undefined)}
         aria-current={entry.current}
         style={color ? ({ "--c": `var(--${color})` } as CSSProperties) : undefined}
         onClick={() => entry.open && onAct(entry.open)}
@@ -128,9 +134,9 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
               </span>
               {badgesOf(entry.badges)}
             </span>
-            {entry.row.detail && (
-              <span className="hint" {...tip(entry.row.detail)}>
-                {entry.row.detail}
+            {hint && (
+              <span className="hint" {...tip(hint)}>
+                {hint}
               </span>
             )}
           </span>
