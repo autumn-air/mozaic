@@ -68,7 +68,7 @@ import {
 } from "./testWindow.ts"
 import { isOutside, leaves, PAGE_TEXT, restoringKey, STEPPING, STEPPING_WORLD, WEB_SESSION } from "./web.ts"
 import { forgetOutside, recall, remember } from "./webHistory.ts"
-import { isZoomWay, zoomedLevel } from "./zooming.ts"
+import { isTextFactor, isZoomWay, zoomedLevel } from "./zooming.ts"
 
 const appPath = app.isPackaged ? app.getAppPath() : fs.realpathSync(app.getAppPath())
 const daemon = place(appPath, process.env, app.isPackaged ? process.resourcesPath : null)
@@ -564,6 +564,10 @@ ipcMain.on("discard-picture", (_, file: unknown) => {
 
 ipcMain.on("zoom-window", (event, way: unknown) => {
   if (isZoomWay(way)) event.sender.setZoomLevel(zoomedLevel(event.sender.getZoomLevel(), way))
+})
+
+ipcMain.on("window-text-size", (event, factor: unknown) => {
+  if (isTextFactor(factor)) event.sender.setZoomFactor(factor)
 })
 
 ipcMain.on("edit", (event, action: unknown) => {

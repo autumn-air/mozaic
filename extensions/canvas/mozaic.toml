@@ -2,6 +2,7 @@ icon = "sidebar"
 color = "blue"
 not-tools = [
   "set-kind-size",
+  "set-kind-look",
   "use-size-for-new",
   "remember-size",
   "remembered-sizes",
@@ -42,6 +43,7 @@ filter-style = "dropdown"
 links-you-click = "ask"
 tile-gap = 10
 main-share = 60
+text-size = 100
 panel-sizing = "fixed"
 panel-width = 720
 panel-height = 460
@@ -59,31 +61,37 @@ popover-apps = []
 opens = "fixed"
 width = 720
 height = 460
+text = 100
 
 [settings.panel-sizes.file]
 opens = "fixed"
 width = 720
 height = 460
+text = 100
 
 [settings.panel-sizes.sketch]
 opens = "fixed"
 width = 720
 height = 460
+text = 100
 
 [settings.panel-sizes.web-page]
 opens = "fixed"
 width = 720
 height = 460
+text = 100
 
 [settings.panel-sizes.claude]
 opens = "fixed"
 width = 720
 height = 460
+text = 100
 
 [settings.panel-sizes.apps]
 opens = "fixed"
 width = 720
 height = 460
+text = 100
 
 [settings.open-files]
 markdown-links = true
@@ -93,6 +101,12 @@ several = "menu"
 [settings.selection]
 bar = false
 ask-box = "floating"
+
+[[setting-range]]
+setting = "text-size"
+min = 80
+max = 150
+step = 10
 
 [[setting-range]]
 setting = "tile-gap"
@@ -479,6 +493,11 @@ order = 10
 settings = ["theme", "light-theme", "dark-theme"]
 doc = "The colors: one theme, or follow macOS with a theme for light and one for dark."
 when = "system"
+
+[[setting-group]]
+title = "Text size"
+settings = ["text-size"]
+order = 15
 
 [[setting-group]]
 title = "Code and changes"

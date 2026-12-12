@@ -148,6 +148,7 @@ export const PanelKindSize = Schema.Struct({
   opens: PanelSizing,
   width: Pixels,
   height: Pixels,
+  text: Percent,
 })
 export type PanelKindSize = typeof PanelKindSize.Type
 
@@ -205,6 +206,7 @@ export const Settings = Schema.Struct({
   filterStyle: FilterStyle,
   tileGap: Pixels,
   mainShare: Percent,
+  textSize: Percent,
   panelSizes: PanelSizes,
   panelSizing: PanelSizing,
   panelWidth: Pixels,
@@ -338,6 +340,18 @@ export type SetKindSize = typeof SetKindSize.Type
 export const SetKindSizeReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type SetKindSizeReply = typeof SetKindSizeReply.Type
 
+export const SetKindLook = Schema.Struct({
+  kind: SizeKind,
+  opens: PanelSizing,
+  width: U32,
+  height: U32,
+  text: U32,
+})
+export type SetKindLook = typeof SetKindLook.Type
+
+export const SetKindLookReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type SetKindLookReply = typeof SetKindLookReply.Type
+
 export const RememberSize = Schema.Struct({
   kind: WitString,
   key: WitString,
@@ -436,6 +450,7 @@ export const requests = {
   "mozaic:canvas/undock-panel": { payload: UndockPanel, reply: UndockPanelReply },
   "mozaic:canvas/size-editor": { payload: SizeEditor, reply: SizeEditorReply },
   "mozaic:canvas/set-kind-size": { payload: SetKindSize, reply: SetKindSizeReply },
+  "mozaic:canvas/set-kind-look": { payload: SetKindLook, reply: SetKindLookReply },
   "mozaic:canvas/remember-size": { payload: RememberSize, reply: RememberSizeReply },
   "mozaic:canvas/use-size-for-new": { payload: UseSizeForNew, reply: UseSizeForNewReply },
   "mozaic:canvas/arrange-left-rail": { payload: ArrangeLeftRail, reply: ArrangeLeftRailReply },

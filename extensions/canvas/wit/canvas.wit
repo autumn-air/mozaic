@@ -174,6 +174,8 @@ interface requests {
   size-editor: func() -> result<list<block>, string>;
   /// Save how a new panel of one kind is sized: Fit to content or Fixed, and the width and height, which are the most when it fits.
   set-kind-size: func(kind: size-kind, opens: panel-sizing, width: u32, height: u32) -> result<_, string>;
+  /// Save how a new panel of one kind is sized and how big its text is: Fit to content or Fixed, the width and height, and the text size in percent.
+  set-kind-look: func(kind: size-kind, opens: panel-sizing, width: u32, height: u32, text: u32) -> result<_, string>;
   /// Remember a panel's size by its kind and what it showed, asked on the workspaces' pool: the last 200 are kept and the oldest forgotten.
   remember-size: func(kind: string, key: string, width: u32, height: u32) -> result<_, string>;
   /// Keep the width and height a panel has now as the size new panels of its kind open at, leaving whether they fit as it is.
@@ -255,6 +257,8 @@ interface settings {
     width: pixels,
     /// How tall it opens; with Fit to content, the most it grows to.
     height: pixels,
+    /// How big the text is in every panel of this kind, as a share of its usual size; a panel's own ⌘+ and ⌘− multiply it.
+    text: percent,
   }
 
   /// How each kind of panel is sized when it opens. A kind left as it started follows New panel size.
@@ -349,6 +353,8 @@ interface settings {
     tile-gap: pixels,
     /// How much of the width the main tab takes in Main + stack.
     main-share: percent,
+    /// How big text is in the window, from 80% to 150%.
+    text-size: percent,
     /// How each kind of panel is sized when it opens: Fit to content or Fixed, and its width and height.
     panel-sizes: panel-sizes,
     /// What a kind of panel that you haven't changed opens as: exactly the width and height below, or only as big as its content needs.

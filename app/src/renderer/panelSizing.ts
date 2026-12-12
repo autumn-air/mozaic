@@ -9,18 +9,24 @@ export type Fitting = { readonly sizing: Sizing; readonly most: PanelSize }
 
 export type Sizes = Readonly<Record<SizeKind, Fitting>>
 
-type KindSetting = { readonly opens: Sizing; readonly width: number; readonly height: number }
+type KindSetting = {
+  readonly opens: Sizing
+  readonly width: number
+  readonly height: number
+  readonly text: number
+}
 
 export type SizeSettings = {
   readonly panelSizing: Sizing
   readonly panelWidth: number
   readonly panelHeight: number
+  readonly textSize: number
   readonly panelSizes: Readonly<Record<SizeKind, KindSetting>>
 }
 
 export const SIZE_KINDS: readonly SizeKind[] = ["terminal", "file", "sketch", "webPage", "claude", "apps"]
 
-const STARTING: KindSetting = { opens: "fixed", width: 720, height: 460 }
+const STARTING = { opens: "fixed", width: 720, height: 460 } as const
 
 const LEGACY: Fitting = { sizing: "fixed", most: { w: STARTING.width, h: STARTING.height } }
 
@@ -35,7 +41,7 @@ const ofClaude = (kind: string) => [AGENT, CLAUDE].some((pkg) => kind === pkg ||
 
 export const sizeKindOf = (kind: string): SizeKind => KINDS.get(kind) ?? (ofClaude(kind) ? "claude" : "apps")
 
-const isStarting = ({ opens, width, height }: KindSetting) =>
+const isStarting = ({ opens, width, height }: Omit<KindSetting, "text">) =>
   opens === STARTING.opens && width === STARTING.width && height === STARTING.height
 
 export const sizesOf = (settings: SizeSettings | undefined): Sizes => {
@@ -64,6 +70,12 @@ export const rememberedSize = (
   const found = key ? sizes.find((each) => each.kind === kind && each.key === key) : undefined
   return found && { w: found.width, h: found.height }
 }
+
+export const kindTextsOf = (settings: SizeSettings | undefined): Readonly<Record<SizeKind, number>> =>
+  Object.fromEntries(SIZE_KINDS.map((kind) => [kind, (settings?.panelSizes[kind]?.text ?? 100) / 100])) as Record<
+    SizeKind,
+    number
+  >
 
 export const fittingFor = (sizes: Sizes, kind: string): Fitting => sizes[sizeKindOf(kind)]
 

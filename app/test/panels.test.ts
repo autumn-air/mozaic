@@ -71,8 +71,9 @@ const placing = (connection: Connection, previewing: readonly string[] = []): Pl
     panelSizing: "fixed",
     panelWidth: 400,
     panelHeight: 300,
+    textSize: 100,
     panelSizes: Object.fromEntries(
-      SIZE_KINDS.map((kind) => [kind, { opens: "fixed", width: 720, height: 460 }]),
+      SIZE_KINDS.map((kind) => [kind, { opens: "fixed", width: 720, height: 460, text: 100 }]),
     ) as never,
   }),
   spreads: new Map(),

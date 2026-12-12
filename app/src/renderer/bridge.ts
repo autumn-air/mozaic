@@ -29,6 +29,7 @@ declare global {
       readonly discardPicture: (file: string) => void
       readonly zoom: () => number
       readonly zoomWindow: (way: ZoomWay) => void
+      readonly setWindowTextSize: (factor: number) => void
     }
   }
 }
@@ -75,3 +76,5 @@ export const discardPicture = (file: string) => window.mozaic.discardPicture(fil
 export const windowZoom = () => window.mozaic.zoom()
 
 export const zoomWindow = (way: ZoomWay) => window.mozaic.zoomWindow(way)
+
+export const setWindowTextSize = (factor: number) => window.mozaic.setWindowTextSize(factor)

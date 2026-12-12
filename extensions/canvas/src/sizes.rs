@@ -4,12 +4,15 @@ use mozaic_ui::{
 
 use crate::mozaic_canvas::{PACKAGE, PanelKindSize, PanelSizes, PanelSizing, SizeKind};
 
-const SET: &str = "set-kind-size";
+const SET: &str = "set-kind-look";
 const LEAST: u32 = 240;
 const MOST_WIDE: u32 = 2400;
 const LEAST_TALL: u32 = 160;
 const MOST_TALL: u32 = 1600;
 const STEP: u32 = 20;
+const LEAST_TEXT: u32 = 80;
+const MOST_TEXT: u32 = 150;
+const TEXT_STEP: u32 = 10;
 
 const KINDS: [SizeKind; 6] = [
     SizeKind::Terminal,
@@ -88,19 +91,31 @@ pub fn checked(width: u32, height: u32) -> Result<(), String> {
     Ok(())
 }
 
+pub fn checked_text(text: u32) -> Result<u8, String> {
+    if !(LEAST_TEXT..=MOST_TEXT).contains(&text) {
+        return Err(format!(
+            "text size is {LEAST_TEXT}% to {MOST_TEXT}%, not {text}%"
+        ));
+    }
+    u8::try_from(text).map_err(|error| error.to_string())
+}
+
 pub fn resized(
     sizes: PanelSizes,
     kind: &SizeKind,
     opens: Option<PanelSizing>,
     width: u32,
     height: u32,
+    text: Option<u32>,
 ) -> Result<PanelSizes, String> {
     checked(width, height)?;
     let now = of(&sizes, kind);
+    let text = text.map_or(Ok(now.text), checked_text)?;
     let size = PanelKindSize {
         opens: opens.unwrap_or(now.opens),
         width: u16::try_from(width).map_err(|error| error.to_string())?,
         height: u16::try_from(height).map_err(|error| error.to_string())?,
+        text,
     };
     Ok(with(sizes, kind, size))
 }
@@ -126,10 +141,11 @@ fn field(name: &str, label: &str, input: FormInput, value: String) -> FormField 
 
 fn summary(size: &PanelKindSize) -> String {
     format!(
-        "{} · {} × {}",
+        "{} · {} × {} · {}%",
         opens_name(size.opens),
         size.width,
-        size.height
+        size.height,
+        size.text
     )
 }
 
@@ -165,6 +181,17 @@ fn row_form(kind: &SizeKind, size: &PanelKindSize) -> Block {
                 number(LEAST_TALL, MOST_TALL),
                 size.height.to_string(),
             ),
+            field(
+                "text",
+                "Text size",
+                FormInput::Number(NumberRange {
+                    min: i32::try_from(LEAST_TEXT).ok(),
+                    max: i32::try_from(MOST_TEXT).ok(),
+                    step: Some(TEXT_STEP),
+                    suffix: Some("%".to_owned()),
+                }),
+                size.text.to_string(),
+            ),
         ],
         buttons: vec![Action {
             label: "Save".to_owned(),
@@ -190,11 +217,12 @@ pub fn editor(sizes: &PanelSizes) -> Vec<Block> {
                 opens_name(size.opens).to_owned(),
                 size.width.to_string(),
                 size.height.to_string(),
+                format!("{}%", size.text),
             ]
         })
         .collect();
     let table = Block::Table(Table {
-        columns: ["Kind", "Opens", "Width", "Height"]
+        columns: ["Kind", "Opens", "Width", "Height", "Text"]
             .map(str::to_owned)
             .to_vec(),
         rows,
@@ -237,6 +265,7 @@ mod tests {
             opens: PanelSizing::Fixed,
             width: 720,
             height: 460,
+            text: 100,
         };
         PanelSizes {
             terminal: size(),
@@ -256,6 +285,7 @@ mod tests {
             Some(PanelSizing::FitToContent),
             760,
             900,
+            None,
         )
         .unwrap();
         assert_eq!(sizes.file.width, 760);
@@ -273,17 +303,29 @@ mod tests {
             Some(PanelSizing::FitToContent),
             720,
             900,
+            None,
         )
         .unwrap();
-        let sizes = resized(fits, &SizeKind::Sketch, None, 860, 620).unwrap();
+        let sizes = resized(fits, &SizeKind::Sketch, None, 860, 620, None).unwrap();
         assert_eq!(opens_value(sizes.sketch.opens), "fit-to-content");
         assert_eq!((sizes.sketch.width, sizes.sketch.height), (860, 620));
     }
 
     #[test]
+    fn a_kinds_text_size_is_kept_with_its_size_and_held_to_80_to_150() {
+        let sizes = resized(starting(), &SizeKind::File, None, 720, 460, Some(120)).unwrap();
+        assert_eq!(sizes.file.text, 120);
+        assert_eq!(sizes.terminal.text, 100);
+        let kept = resized(sizes, &SizeKind::File, None, 800, 500, None).unwrap();
+        assert_eq!(kept.file.text, 120);
+        assert!(resized(starting(), &SizeKind::File, None, 720, 460, Some(60)).is_err());
+        assert!(resized(starting(), &SizeKind::File, None, 720, 460, Some(200)).is_err());
+    }
+
+    #[test]
     fn a_size_outside_what_a_panel_takes_is_refused() {
-        assert!(resized(starting(), &SizeKind::Apps, None, 100, 460).is_err());
-        assert!(resized(starting(), &SizeKind::Apps, None, 720, 2000).is_err());
+        assert!(resized(starting(), &SizeKind::Apps, None, 100, 460, None).is_err());
+        assert!(resized(starting(), &SizeKind::Apps, None, 720, 2000, None).is_err());
     }
 
     #[test]
@@ -293,7 +335,7 @@ mod tests {
             panic!("the table follows the words");
         };
         assert_eq!(table.rows.len(), 6);
-        assert_eq!(table.rows[3], ["Web page", "Fixed", "720", "460"]);
+        assert_eq!(table.rows[3], ["Web page", "Fixed", "720", "460", "100%"]);
         let forms = blocks
             .iter()
             .filter(|block| matches!(block, Block::Form(_)))
@@ -302,7 +344,7 @@ mod tests {
         let Some(Block::Form(form)) = blocks.last() else {
             panic!("the last kind's form ends the editor");
         };
-        assert_eq!(form.buttons[0].request, "mozaic:canvas/set-kind-size");
+        assert_eq!(form.buttons[0].request, "mozaic:canvas/set-kind-look");
         assert_eq!(form.buttons[0].payload, r#"{"kind":"apps"}"#);
     }
 }

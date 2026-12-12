@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   fileContent,
   fittingFor,
+  kindTextsOf,
   rememberedSize,
   type SizeSettings,
   SMALLEST_NEW,
@@ -58,7 +59,7 @@ describe("what a panel's content needs", () => {
   })
 })
 
-const STARTING = { opens: "fixed", width: 720, height: 460 } as const
+const STARTING = { opens: "fixed", width: 720, height: 460, text: 100 } as const
 
 const settings = (
   changes: Partial<SizeSettings["panelSizes"]> = {},
@@ -67,6 +68,7 @@ const settings = (
   panelSizing: "fixed",
   panelWidth: 720,
   panelHeight: 460,
+  textSize: 100,
   panelSizes: {
     terminal: STARTING,
     file: STARTING,
@@ -99,7 +101,7 @@ describe("how each kind of new panel is sized", () => {
   })
 
   it("takes a changed row for its kind alone", () => {
-    const sizes = sizesOf(settings({ file: { opens: "fitToContent", width: 760, height: 900 } }))
+    const sizes = sizesOf(settings({ file: { opens: "fitToContent", width: 760, height: 900, text: 100 } }))
     expect(fittingFor(sizes, "mozaic:file")).toEqual({ sizing: "fitToContent", most: { w: 760, h: 900 } })
     expect(fittingFor(sizes, "mozaic:terminal")).toEqual({ sizing: "fixed", most: { w: 720, h: 460 } })
   })
@@ -121,5 +123,14 @@ describe("a remembered size", () => {
   it("is none for a panel that shows nothing in particular", () => {
     expect(rememberedSize(sizes, "mozaic:file", null)).toBeUndefined()
     expect(rememberedSize(sizes, "mozaic:terminal", undefined)).toBeUndefined()
+  })
+})
+
+describe("a kind's text size", () => {
+  it("is a share of the usual size for each kind, 100% until it is changed", () => {
+    const texts = kindTextsOf(settings({ file: { ...STARTING, text: 120 } }))
+    expect(texts.file).toBe(1.2)
+    expect(texts.terminal).toBe(1)
+    expect(kindTextsOf(undefined).apps).toBe(1)
   })
 })

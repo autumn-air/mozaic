@@ -1,9 +1,9 @@
 import { tip } from "./kit/tip.ts"
-import { kept, useTextScale } from "./panelsKept.ts"
+import { kept, useOwnTextScale } from "./panelsKept.ts"
 import { percentOf } from "./textSize.ts"
 
 export function TextSizeChip({ panel }: { panel: string }) {
-  const scale = useTextScale(panel)
+  const scale = useOwnTextScale(panel)
   if (scale === 1) return null
   const size = percentOf(scale)
   return (

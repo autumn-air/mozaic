@@ -1,5 +1,8 @@
+import { useAtomValue } from "@effect/atom-react"
+import { useEffect, useRef } from "react"
 import type { ZoomWay } from "../main/zooming.ts"
-import { zoomWindow } from "./bridge.ts"
+import { windowTextAtom } from "./atoms.ts"
+import { setWindowTextSize, zoomWindow } from "./bridge.ts"
 import { useMenuCommands } from "./menu.ts"
 import { zoomPage } from "./pageZoom.ts"
 import { kept } from "./panelsKept.ts"
@@ -36,6 +39,16 @@ const WINDOW_WAYS: Readonly<Record<TextSizeCommand, ZoomWay>> = {
   "zoom-in": "in",
   "zoom-out": "out",
   "zoom-reset": "reset",
+}
+
+export const useWindowTextSize = () => {
+  const percent = useAtomValue(windowTextAtom)
+  const applied = useRef(false)
+  useEffect(() => {
+    if (percent === 100 && !applied.current) return
+    applied.current = true
+    setWindowTextSize(percent / 100)
+  }, [percent])
 }
 
 export const useTextSizeCommands = () =>

@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "text-size-places",
+    id: "text-size-places",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "Text size in one place for the window and one for each kind",
+    how: "Settings → Appearance → Text size makes the window's text 80% to 150% of its usual size. Settings → New panel sizes has a Text size for each kind of panel too, and ⌘+ and ⌘− on a panel still adjust that panel alone.",
+    settings: "text size",
+  },
+  {
     key: "inbox-remade",
     id: "inbox-remade",
     date: "2026-12-11",

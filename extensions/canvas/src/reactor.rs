@@ -10,9 +10,9 @@ use crate::mozaic_canvas::{
     MoveCameraReply, PanelCollapsed, PanelPlaced, PanelSizing, PanelsDocked, PanelsPlaced,
     PlacePanel, PlacePanelReply, PlacePanels, PlacePanelsReply, Placed, RailEditor,
     RailEditorReply, Reactor, RememberSize, RememberSizeReply, RememberedSize, SectionsArranged,
-    SetKindSize, SetKindSizeReply, SetTabs, SetTabsReply, Settings, ShowAs, ShowAsReply,
-    SizeEditor, SizeEditorReply, SizeKind, SizeRemembered, Tabs, TabsChanged, UndockPanel,
-    UndockPanelReply, UseSizeForNew, UseSizeForNewReply, ViewChanged,
+    SetKindLook, SetKindLookReply, SetKindSize, SetKindSizeReply, SetTabs, SetTabsReply, Settings,
+    ShowAs, ShowAsReply, SizeEditor, SizeEditorReply, SizeKind, SizeRemembered, Tabs, TabsChanged,
+    UndockPanel, UndockPanelReply, UseSizeForNew, UseSizeForNewReply, ViewChanged,
 };
 
 const SMALLEST: (u32, u32) = (160, 100);
@@ -49,9 +49,10 @@ fn resized(
     opens: Option<PanelSizing>,
     width: u32,
     height: u32,
+    text: Option<u32>,
 ) -> Result<(), String> {
     let settings = mozaic_reactor::settings_or(Settings::defaults);
-    let sizes = crate::sizes::resized(settings.panel_sizes, kind, opens, width, height)?;
+    let sizes = crate::sizes::resized(settings.panel_sizes, kind, opens, width, height, text)?;
     mozaic_reactor::save_setting(&["panel-sizes"], &sizes)
 }
 
@@ -68,6 +69,25 @@ impl Reactor for Canvas {
         Ok(Answer::Now(SizeEditorReply::Ok {
             value: crate::sizes::editor(&settings.panel_sizes),
         }))
+    }
+
+    fn set_kind_look(
+        &mut self,
+        event: Event<SetKindLook>,
+    ) -> Result<Answer<SetKindLookReply>, String> {
+        let SetKindLook {
+            kind,
+            opens,
+            width,
+            height,
+            text,
+        } = event.payload;
+        Ok(Answer::Now(
+            match resized(&kind, Some(opens), width, height, Some(text)) {
+                Ok(()) => SetKindLookReply::Ok { value: () },
+                Err(value) => SetKindLookReply::Err { value },
+            },
+        ))
     }
 
     fn remember_size(
@@ -104,7 +124,7 @@ impl Reactor for Canvas {
             height,
         } = event.payload;
         Ok(Answer::Now(
-            match resized(&kind, Some(opens), width, height) {
+            match resized(&kind, Some(opens), width, height, None) {
                 Ok(()) => SetKindSizeReply::Ok { value: () },
                 Err(value) => SetKindSizeReply::Err { value },
             },
@@ -120,10 +140,12 @@ impl Reactor for Canvas {
             width,
             height,
         } = event.payload;
-        Ok(Answer::Now(match resized(&kind, None, width, height) {
-            Ok(()) => UseSizeForNewReply::Ok { value: () },
-            Err(value) => UseSizeForNewReply::Err { value },
-        }))
+        Ok(Answer::Now(
+            match resized(&kind, None, width, height, None) {
+                Ok(()) => UseSizeForNewReply::Ok { value: () },
+                Err(value) => UseSizeForNewReply::Err { value },
+            },
+        ))
     }
 
     fn rail_editor(&mut self, event: Event<RailEditor>) -> Result<Answer<RailEditorReply>, String> {

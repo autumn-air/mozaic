@@ -82,7 +82,7 @@ import { numbered } from "./naming.ts"
 import { readPage } from "./output.ts"
 import { fallbackPalette } from "./palette.ts"
 import type { Opening } from "./panel.ts"
-import { type Sizes, sizesOf } from "./panelSizing.ts"
+import { kindTextsOf, type Sizes, sizesOf } from "./panelSizing.ts"
 import type { Placed } from "./places.ts"
 import type { About } from "./pool.ts"
 import { offeredPresets } from "./presets.ts"
@@ -775,6 +775,10 @@ export const filterStyleAtom = Atom.make(
 )
 
 export const panelSizesAtom = Atom.make((get): Sizes => sizesOf(answer(get(canvasSettingsAtom))))
+
+export const kindTextsAtom = Atom.make((get) => kindTextsOf(answer(get(canvasSettingsAtom))))
+
+export const windowTextAtom = Atom.make((get): number => answer(get(canvasSettingsAtom))?.textSize ?? 100)
 
 export const panelSizeAtom = Atom.make((get) => get(panelSizesAtom).apps.most)
 

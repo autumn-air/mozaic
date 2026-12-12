@@ -8,3 +8,6 @@ const STEP = 0.5
 
 export const zoomedLevel = (level: number, way: ZoomWay) =>
   way === "reset" ? 0 : level + (way === "in" ? STEP : -STEP)
+
+export const isTextFactor = (factor: unknown): factor is number =>
+  typeof factor === "number" && factor >= 0.5 && factor <= 2
