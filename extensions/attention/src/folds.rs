@@ -1,14 +1,14 @@
 use mozaic_ui::{
-    Action, Block, Does, EmptyState, Entry, Grouping, Here, Item, ListEntry, Listing, Row, Sent,
-    Tone,
+    Action, Block, Does, Emphasis, EmptyState, Entry, Grouping, Here, Item, ListEntry, Listing,
+    Row, Sent, Tone,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
 
 use crate::kept::collected;
 use crate::mozaic_attention::{
-    Fold, InboxReply, PACKAGE, Severity, Signal, SignalCleared, SignalRaised, SignalsReply,
-    Upcasters, WaitingInReply, WaitingReply,
+    Action as Answered, Fold, InboxReply, PACKAGE, Severity, Signal, SignalCleared, SignalRaised,
+    SignalsReply, Upcasters, WaitingInReply, WaitingReply,
 };
 
 const NOTHING_NEEDS_YOU: &str = "Nothing needs you";
@@ -16,6 +16,7 @@ const INBOX_DETAIL: &str =
     "A question from Claude, or a build or test that failed, waits here until you answer it.";
 const INBOX_ICON: &str = "bell";
 const OPEN: &str = "Open";
+const DECLINES: [&str; 2] = ["Reject", "Deny"];
 const SHOW_PANEL: &str = "mozaic:window/show-panel";
 const WINDOW: &str = "mozaic:window";
 
@@ -66,6 +67,20 @@ fn button(label: &str, request: &str, payload: String, strm: Option<String>) -> 
     }
 }
 
+fn declines(label: &str) -> bool {
+    DECLINES.iter().any(|word| label.starts_with(word))
+}
+
+fn emphasis(label: &str, first: bool, asks_approval: bool) -> Option<Emphasis> {
+    if declines(label) {
+        Some(Emphasis::Quiet)
+    } else if first && asks_approval {
+        Some(Emphasis::Primary)
+    } else {
+        None
+    }
+}
+
 fn opens(signal: &Signal) -> Option<Action> {
     let own = signal
         .actions
@@ -99,21 +114,30 @@ fn entry(signal: &Signal) -> ListEntry {
         panel: signal.panel.clone(),
         at: Some(signal.raised_at),
     };
-    let answers = signal.actions.iter().filter(|action| action.label != OPEN);
-    let actions = answers.map(|action| {
-        button(
+    let answers: Vec<&Answered> = signal
+        .actions
+        .iter()
+        .filter(|action| action.label != OPEN)
+        .collect();
+    let asks_approval = answers.iter().any(|action| declines(&action.label));
+    let actions = answers.iter().enumerate().map(|(at, action)| Action {
+        emphasis: emphasis(&action.label, at == 0, asks_approval),
+        ..button(
             &action.label,
             &action.request,
             action.payload.clone(),
             Some(action.strm.clone()),
         )
     });
-    let dismiss = button(
-        "Dismiss",
-        &format!("{PACKAGE}/dismiss"),
-        serde_json::json!({ "source": signal.source, "key": signal.key }).to_string(),
-        None,
-    );
+    let dismiss = Action {
+        emphasis: Some(Emphasis::Quiet),
+        ..button(
+            "Dismiss",
+            &format!("{PACKAGE}/dismiss"),
+            serde_json::json!({ "source": signal.source, "key": signal.key }).to_string(),
+            None,
+        )
+    };
     ListEntry {
         row,
         actions: actions.chain([dismiss]).collect(),
@@ -220,7 +244,7 @@ impl Fold for Signals {
             fold_in_front: true,
             empty: Some(NOTHING_NEEDS_YOU.to_owned()),
             reorder: None,
-            stacked: Some(true),
+            stacked: None,
         })]
     }
 
@@ -398,6 +422,59 @@ mod tests {
             .map(|action| action["label"].as_str().unwrap())
             .collect();
         assert_eq!(labels, ["Allow once", "Dismiss"]);
+    }
+
+    #[test]
+    fn an_approvals_first_answer_is_filled_and_reject_and_dismiss_are_quiet() {
+        let mut folded = folded();
+        let answer = |label: &str| json!({"label": label, "strm": "terminal:1", "request": "mozaic:agent/answer-ask", "payload": "{}"});
+        raised_with(
+            &mut folded,
+            "mozaic:agent",
+            json!("terminal:1"),
+            json!([
+                answer("Allow once"),
+                answer("Allow always"),
+                answer("Reject")
+            ]),
+        );
+        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        let looks: Vec<(&str, &Value)> = entry["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|action| (action["label"].as_str().unwrap(), &action["emphasis"]))
+            .collect();
+        assert_eq!(
+            looks,
+            [
+                ("Allow once", &json!("primary")),
+                ("Allow always", &Value::Null),
+                ("Reject", &json!("quiet")),
+                ("Dismiss", &json!("quiet")),
+            ]
+        );
+        assert_eq!(folded.ask("inbox", json!({}))[0]["stacked"], Value::Null);
+    }
+
+    #[test]
+    fn a_questions_choices_are_all_alike_with_dismiss_quiet() {
+        let mut folded = folded();
+        let answer = |label: &str| json!({"label": label, "strm": "terminal:1", "request": "mozaic:agent/answer-question", "payload": "{}"});
+        raised_with(
+            &mut folded,
+            "mozaic:agent",
+            json!("terminal:1"),
+            json!([answer("CheckTotalPipe"), answer("Both")]),
+        );
+        let entry = &folded.ask("inbox", json!({}))[0]["entries"][0];
+        let emphases: Vec<&Value> = entry["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|action| &action["emphasis"])
+            .collect();
+        assert_eq!(emphases, [&Value::Null, &Value::Null, &json!("quiet")]);
     }
 
     #[test]
