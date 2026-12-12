@@ -146,8 +146,59 @@ fn arguments(args: &[String]) -> Result<(PathBuf, PathBuf), String> {
             folder.display()
         ));
     }
-    let into = into.map_or_else(|| folder.clone(), PathBuf::from);
+    let Some(into) = into else {
+        return Ok((folder.clone(), folder));
+    };
+    let into = PathBuf::from(into);
+    refuse_overlap(&folder, &into)?;
     Ok((folder, into))
+}
+
+fn resolve_existing(path: &Path) -> PathBuf {
+    let mut missing = Vec::new();
+    let mut at = path.to_path_buf();
+    loop {
+        if let Ok(found) = at.canonicalize() {
+            return missing
+                .iter()
+                .rev()
+                .fold(found, |built, part| built.join(part));
+        }
+        match (at.file_name().map(ToOwned::to_owned), at.parent()) {
+            (Some(name), Some(parent)) => {
+                missing.push(name);
+                at = if parent.as_os_str().is_empty() {
+                    PathBuf::from(".")
+                } else {
+                    parent.to_path_buf()
+                };
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
+}
+
+fn refuse_overlap(folder: &Path, into: &Path) -> Result<(), String> {
+    let resolved = resolve_existing(into);
+    if !(resolved.starts_with(folder) || folder.starts_with(&resolved)) {
+        return Ok(());
+    }
+    let through = if resolved == into {
+        String::new()
+    } else {
+        format!(" (through a link: {})", resolved.display())
+    };
+    let what = if resolved == folder {
+        "is the extension's own folder"
+    } else if resolved.starts_with(folder) {
+        "is inside the extension's folder"
+    } else {
+        "contains the extension's folder"
+    };
+    Err(format!(
+        "--into {}{through} {what}, and building there would overwrite its source; build into another folder and copy the .wasm files in.",
+        into.display()
+    ))
 }
 
 struct Building(PathBuf);
@@ -601,6 +652,83 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(into, PathBuf::from("/tmp/out"));
+    }
+
+    fn extension_in(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("mozaic-guard-{name}-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&root));
+        std::fs::create_dir_all(root.join("wit")).unwrap();
+        std::fs::write(root.join("mozaic.toml"), "name = \"x\"\n").unwrap();
+        std::fs::write(root.join("ABOUT.md"), "about").unwrap();
+        std::fs::write(root.join("wit/x.wit"), "package a:b;").unwrap();
+        root.canonicalize().unwrap()
+    }
+
+    fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut files = Vec::new();
+        let mut pending = vec![root.to_path_buf()];
+        while let Some(dir) = pending.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    files.push((path.clone(), std::fs::read(path).unwrap()));
+                }
+            }
+        }
+        files.sort();
+        files
+    }
+
+    fn refused(folder: &Path, into: &Path) -> String {
+        let before = snapshot(folder);
+        let error = arguments(&[
+            folder.display().to_string(),
+            "--into".into(),
+            into.display().to_string(),
+        ])
+        .unwrap_err();
+        assert_eq!(snapshot(folder), before);
+        error
+    }
+
+    #[test]
+    fn into_a_link_to_the_extensions_own_folder_is_refused_and_changes_nothing() {
+        let folder = extension_in("link");
+        let link = folder.parent().unwrap().join(format!(
+            "{}-link",
+            folder.file_name().unwrap().to_string_lossy()
+        ));
+        drop(std::fs::remove_file(&link));
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        let error = refused(&folder, &link);
+        assert!(error.contains("through a link"), "{error}");
+        assert!(error.contains("own folder"), "{error}");
+        std::fs::remove_file(&link).unwrap();
+    }
+
+    #[test]
+    fn into_the_same_folder_a_folder_inside_it_or_one_holding_it_is_refused() {
+        let folder = extension_in("nested");
+        assert!(refused(&folder, &folder).contains("own folder"));
+        assert!(refused(&folder, &folder.join("wit/../")).contains("own folder"));
+        assert!(refused(&folder, &folder.join("out/new")).contains("inside"));
+        assert!(refused(&folder, folder.parent().unwrap()).contains("contains"));
+    }
+
+    #[test]
+    fn into_another_folder_still_works_even_when_it_does_not_exist_yet() {
+        let folder = extension_in("fine");
+        let other =
+            std::env::temp_dir().join(format!("mozaic-guard-other-{}/deep", std::process::id()));
+        let (_, into) = arguments(&[
+            folder.display().to_string(),
+            "--into".into(),
+            other.display().to_string(),
+        ])
+        .unwrap();
+        assert_eq!(into, other);
     }
 
     #[test]
