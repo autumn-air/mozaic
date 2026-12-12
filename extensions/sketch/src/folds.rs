@@ -714,7 +714,8 @@ mod tests {
             .and_then(|rows| rows.try_into().ok())
             .expect("two rows");
         assert_eq!(recent["row"]["detail"], "Claude in mozaic");
-        assert_eq!(recent["actions"][0]["label"], "Keep in mozaic");
+        assert_eq!(recent["actions"][0]["label"], "Keep");
+        assert_eq!(recent["actions"][0]["emphasis"], "quiet");
         assert_eq!(recent["actions"][0]["request"], "mozaic:sketch/keep");
         assert_eq!(recent["menu"][0]["label"], "Let go");
         assert_eq!(recent["open"]["request"], "mozaic:sketch/show");

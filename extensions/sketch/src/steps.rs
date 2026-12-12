@@ -181,9 +181,13 @@ impl Plan {
     }
 
     fn reviewing(&self, blocks: &[Value], context: &Context, closing: Vec<Value>) -> Vec<Value> {
-        let mut shown: Vec<Value> = picks::walked(blocks, context)
-            .iter()
-            .map(|pick| json!({ "_tag": "markdown", "value": summary(pick) }))
+        let mut shown: Vec<Value> = Some(your_picks(&picks::walked(blocks, context)))
+            .filter(|card| {
+                card["facts"]
+                    .as_array()
+                    .is_some_and(|facts| !facts.is_empty())
+            })
+            .into_iter()
             .collect();
         shown.extend(expand(self.tail.clone(), context).0);
         shown.extend(back_from(
@@ -194,13 +198,29 @@ impl Plan {
     }
 }
 
-fn summary(pick: &picks::Pick) -> String {
-    let note = pick
+fn your_picks(picks: &[picks::Pick]) -> Value {
+    json!({
+        "_tag": "facts",
+        "title": format!("Your picks · {}", picks.len()),
+        "rows": true,
+        "facts": picks.iter().map(fact).collect::<Vec<_>>(),
+    })
+}
+
+fn fact(pick: &picks::Pick) -> Value {
+    let detail = pick
         .note
         .as_ref()
-        .map(|note| format!("\n\n> {note}"))
-        .unwrap_or_default();
-    format!("**{}**\n\n{}{note}", pick.question, pick.answer)
+        .map(|note| json!({ "label": "Your note", "text": note }));
+    json!({
+        "label": pick.question,
+        "value": pick.answer,
+        "tone": null,
+        "quoted": null,
+        "detail": detail,
+        "was": null,
+        "change": null,
+    })
 }
 
 fn back_from(before: Option<Step>) -> Option<Value> {
@@ -444,18 +464,21 @@ mod tests {
             ],
         );
         assert_eq!(shown[0]["chosen"], "review");
-        assert_eq!(
-            tags(&shown),
-            [
-                "tabs", "markdown", "markdown", "markdown", "text", "action", "text"
-            ]
-        );
-        assert_eq!(shown[1]["value"], "**Layout**\n\nA");
-        assert_eq!(shown[2]["value"], "**Drop**\n\nB\n\n> soft");
-        assert_eq!(shown[3]["value"], "**Also**\n\nY");
-        assert_eq!(shown[4]["value"], "that is all");
-        assert_eq!(shown[5]["payload"], r#"{"chosen":"2"}"#);
-        assert_eq!(shown[6]["value"], "closing");
+        assert_eq!(tags(&shown), ["tabs", "facts", "text", "action", "text"]);
+        assert_eq!(shown[1]["title"], "Your picks · 3");
+        assert_eq!(shown[1]["rows"], true);
+        let facts = &shown[1]["facts"];
+        assert_eq!(facts[0]["label"], "Layout");
+        assert_eq!(facts[0]["value"], "A");
+        assert_eq!(facts[0]["detail"], Value::Null);
+        assert_eq!(facts[1]["label"], "Drop");
+        assert_eq!(facts[1]["value"], "B");
+        assert_eq!(facts[1]["detail"]["text"], "soft");
+        assert_eq!(facts[2]["label"], "Also");
+        assert_eq!(facts[2]["value"], "Y");
+        assert_eq!(shown[2]["value"], "that is all");
+        assert_eq!(shown[3]["payload"], r#"{"chosen":"2"}"#);
+        assert_eq!(shown[4]["value"], "closing");
     }
 
     #[test]

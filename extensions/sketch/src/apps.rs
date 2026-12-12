@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mozaic_ui::{
-    Action, Block, Does, Entry, Filter, Grouping, Here, ListEntry, Listing, Row, Sent,
+    Action, Block, Does, Emphasis, Entry, Filter, Grouping, Here, ListEntry, Listing, Row, Sent,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -87,14 +87,14 @@ fn recent_row(recent: &RecentSketch, named: &[(String, String)]) -> ListEntry {
     });
     let detail = maker_said(file.project.as_deref(), given);
     let mut entry = row(file, detail, RECENT);
-    if let Some(project) = &file.project {
+    if file.project.is_some() {
         entry.actions.push(Action {
-            label: format!("Keep in {}", last_name(project)),
+            label: "Keep".to_owned(),
             request: KEEP.to_owned(),
             payload: json!({ "path": file.path }).to_string(),
             strm: None,
             confirm: None,
-            emphasis: None,
+            emphasis: Some(Emphasis::Quiet),
             icon: None,
         });
     }

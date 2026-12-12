@@ -148,3 +148,9 @@ date = "2026-12-10"
 title = "Design notes on a sketch"
 how = "When a sketch fakes its structure, such as a heading written in Markdown or code under a button named after its file, the agent that showed it is told each design note at its place, and the panel shows none, so the agent can rebuild the page from the blocks meant for it."
 ask = "draw this branch's changes as a sketch, then fix any design notes it gets"
+
+[[feature]]
+id = "sketch-picks-card"
+date = "2026-12-11"
+title = "A prototype's review is one card of your picks"
+how = "On the last step of a prototype, your picks are one Your picks card with a row for each question, the pick beside it and your note folded under it; a recent sketch's Keep button is quiet."
