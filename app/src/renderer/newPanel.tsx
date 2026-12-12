@@ -8,6 +8,7 @@ import {
   offeredPanelsAtom,
   panelSizesAtom,
   recentPanelKindsAtom,
+  rememberedSizesAtom,
   settingsDialogAtom,
 } from "./atoms.ts"
 import { chooseFile } from "./bridge.ts"
@@ -16,7 +17,7 @@ import type { Connection } from "./connection.ts"
 import { IncludePicker, type Making, PICKER } from "./IncludePicker.tsx"
 import { NameField } from "./NameField.tsx"
 import { newPanelEntries, rememberedKinds } from "./newPanelMenu.ts"
-import { fittingFor } from "./panelSizing.ts"
+import { fittingFor, rememberedSize } from "./panelSizing.ts"
 import { hereFor, includeAt, newOfferedPanel, newPanelLabel, openPayload, useLaying } from "./panels.ts"
 import { adding, type Pooled } from "./pool.ts"
 import { openPanelSheet } from "./sheets.ts"
@@ -74,6 +75,7 @@ export const useNewPanel = ({ connection, workspace, workspaces, bounds, onMade,
   const offeredPanels = useAtomValue(offeredPanelsAtom)
   const keys = useAtomValue(keysAtom)
   const sizes = useAtomValue(panelSizesAtom)
+  const remembered = useAtomValue(rememberedSizesAtom)
   const recent = useAtomValue(recentPanelKindsAtom)
   const setRecentKinds = useAtomSet(recentPanelKindsAtom)
   const setDialog = useAtomSet(settingsDialogAtom)
@@ -110,7 +112,15 @@ export const useNewPanel = ({ connection, workspace, workspaces, bounds, onMade,
     if (plan?.kind === "here") return onMade(plan.panel)
     if (plan?.kind === "include") return includeHere(plan.panel, place)
     const payload = openPayload(offered, answer, hereFor(offered, here))
-    return newOfferedPanel(laying, id, offered, payload, place, fittingFor(sizes, offered.kind)).then(onMade, failed)
+    return newOfferedPanel(
+      laying,
+      id,
+      offered,
+      payload,
+      place,
+      fittingFor(sizes, offered.kind),
+      rememberedSize(remembered, offered.kind, answer),
+    ).then(onMade, failed)
   }
 
   const askAndMake = (offered: OfferedPanel, at: Point, place: Rect) => {

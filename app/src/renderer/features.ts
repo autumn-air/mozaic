@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panel-reopens-sized",
+    id: "panel-reopens-sized",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "A file, page, or sketch reopens at the size you gave it",
+    how: "Resize a file, a web page, or a sketch, close it, and open it again: it comes back at that size, even after you quit Mozaic. Mozaic keeps the last 200.",
+  },
+  {
     key: "panel-size-menu",
     id: "panel-size-menu",
     date: "2026-12-11",

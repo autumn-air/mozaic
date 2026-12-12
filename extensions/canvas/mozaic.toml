@@ -1,6 +1,6 @@
 icon = "sidebar"
 color = "blue"
-not-tools = ["set-kind-size", "use-size-for-new"]
+not-tools = ["set-kind-size", "use-size-for-new", "remember-size", "remembered-sizes"]
 
 [[tool]]
 function = "layout"

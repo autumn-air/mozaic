@@ -60,6 +60,21 @@ interface types {
     panels: list<docked-panel>,
   }
 
+  /// The size a panel had when it was last resized, for what it showed: a file by its path, a web page by its address, a sketch by its path.
+  record remembered-size {
+    /// The kind of panel, such as `mozaic:file`.
+    kind: string,
+    /// What it showed.
+    key: string,
+    width: u32,
+    height: u32,
+  }
+
+  /// The sizes remembered, the oldest first; at most 200.
+  record remembering {
+    sizes: list<remembered-size>,
+  }
+
   record arrangement {
     panels: list<placed>,
     camera: option<camera>,
@@ -72,7 +87,7 @@ interface types {
 }
 
 interface facts {
-  use types.{tiling, placed, camera, tabs, view, docked-panel};
+  use types.{tiling, placed, camera, tabs, view, docked-panel, remembered-size};
 
   /// A panel was placed on the canvas at a position and size.
   record panel-placed {
@@ -120,6 +135,11 @@ interface facts {
   record panels-docked {
     panels: list<docked-panel>,
   }
+
+  /// A panel was resized: its kind and what it showed are kept with its size, so the same one opens at it again. Kept on the workspaces' pool.
+  record size-remembered {
+    remembered: remembered-size,
+  }
 }
 
 interface requests {
@@ -154,6 +174,8 @@ interface requests {
   size-editor: func() -> result<list<block>, string>;
   /// Save how a new panel of one kind is sized: Fit to content or Fixed, and the width and height, which are the most when it fits.
   set-kind-size: func(kind: size-kind, opens: panel-sizing, width: u32, height: u32) -> result<_, string>;
+  /// Remember a panel's size by its kind and what it showed, asked on the workspaces' pool: the last 200 are kept and the oldest forgotten.
+  remember-size: func(kind: string, key: string, width: u32, height: u32) -> result<_, string>;
   /// Keep the width and height a panel has now as the size new panels of its kind open at, leaving whether they fit as it is.
   use-size-for-new: func(kind: size-kind, width: u32, height: u32) -> result<_, string>;
   /// Settings' rail editor: a list per rail, each button with a menu that moves it along its rail, to another, or off every rail.
@@ -163,17 +185,19 @@ interface requests {
 interface folds {
   use facts.{
     panel-placed, camera-moved, tabs-changed, panels-placed, group-collapsed, view-changed,
-    panel-collapsed, sections-arranged, panels-docked,
+    panel-collapsed, sections-arranged, panels-docked, size-remembered,
   };
 }
 
 interface queries {
-  use types.{arrangement, docking};
+  use types.{arrangement, docking, remembering};
 
   /// How a workspace is laid out, asked on its id: where its panels sit, the camera, the tabs and tiling, which groups and panels are collapsed, the view, and the sidebar's section order.
   layout: func() -> arrangement;
   /// The panels docked in the window's sidebars, asked on the workspaces' pool.
   docked: func() -> docking;
+  /// The sizes panels were last resized to, by kind and what they showed, asked on the workspaces' pool.
+  remembered-sizes: func() -> remembering;
 }
 
 interface settings {

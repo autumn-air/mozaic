@@ -68,6 +68,7 @@ import {
   MAKE_GROUP,
   NOTE_OPENED,
   OPEN_WORKSPACE,
+  REMEMBER_SIZE,
   REMOVE_FOLDER,
   REMOVE_PANEL,
   RENAME_GROUP,
@@ -77,7 +78,16 @@ import {
   USE_SIZE_FOR_NEW,
 } from "./hosts.ts"
 import { APP, SKETCH, TERMINAL } from "./kinds.ts"
-import { contentOf, type Fitting, fittingFor, type Sizes, sizedFor, sizeKindOf } from "./panelSizing.ts"
+import {
+  contentOf,
+  type Fitting,
+  fittingFor,
+  type Remembered,
+  rememberedSize,
+  type Sizes,
+  sizedFor,
+  sizeKindOf,
+} from "./panelSizing.ts"
 import { ownPanels } from "./pool.ts"
 import { answered } from "./requests.ts"
 import { members, opened, preferred, type TabState } from "./tabs.ts"
@@ -324,6 +334,9 @@ export const measuredSize = async (
 ): Promise<PanelSize> =>
   sizing === "fixed" ? most : sizedFor(sizing, most, await contentSize(connection, kind, panel, payload))
 
+export const rememberSize = (connection: Connection, kind: string, key: string, { w, h }: PanelSize) =>
+  answered(pool(connection), REMEMBER_SIZE, JSON.stringify({ kind, key, width: Math.round(w), height: Math.round(h) }))
+
 export const keepSizeForNew = (
   connection: Connection,
   stream: string,
@@ -354,11 +367,12 @@ export const newOfferedPanel = async (
   payload: string,
   rect?: Rect,
   fitting?: Fitting,
+  remembered?: PanelSize,
 ) => {
   const { connection } = laying
   const panel = await startedPanel(connection, offered, payload)
   if (rect) {
-    const size = fitting ? await measuredSize(connection, fitting, offered.kind, panel, payload) : rect
+    const size = remembered ?? (fitting ? await measuredSize(connection, fitting, offered.kind, panel, payload) : rect)
     await includeAt(laying, workspace, panel, offered.kind, { ...rect, w: size.w, h: size.h })
   } else await include(connection, workspace, panel, offered.kind)
   return panel
@@ -382,6 +396,7 @@ export type Placing = {
   readonly keys: ReadonlyMap<string, string>
   readonly links: readonly Link[]
   readonly sizes: Sizes
+  readonly remembered: readonly Remembered[]
   readonly spreads: Spreads
   readonly now: () => number
   readonly titleOf: (panel: string) => string
@@ -461,7 +476,7 @@ export const placeWanted = async (
   wanted: WantedPanel,
 ) => {
   const { key, beside, second, claude } = wanted
-  const { laying, keys, links, sizes, spreads, now, previewing } = placing
+  const { laying, keys, links, sizes, remembered, spreads, now, previewing } = placing
   const showing = workspace.panels.filter(
     (panel) =>
       panel.kind === kept.kind &&
@@ -510,7 +525,9 @@ export const placeWanted = async (
     return replaced.panel
   }
   const started = await startedPanel(laying.connection, kept, args)
-  const size = await sizeOf(laying.connection, fittingFor(sizes, kept.kind), kept, started, args)
+  const size =
+    rememberedSize(remembered, kept.kind, key) ??
+    (await sizeOf(laying.connection, fittingFor(sizes, kept.kind), kept, started, args))
   const near = beside === null ? undefined : rects.get(beside)
   if (owner === undefined) {
     const place = besideOf(near, [...rects.values()], size)

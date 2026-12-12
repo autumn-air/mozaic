@@ -66,6 +66,7 @@ const placing = (connection: Connection, previewing: readonly string[] = []): Pl
   offered: new Map([offered("mozaic:terminal", { folder: "folder" }), offered("mozaic:web", { open: "open" })]),
   keys: new Map(),
   links: [],
+  remembered: [],
   sizes: sizesOf({
     panelSizing: "fixed",
     panelWidth: 400,

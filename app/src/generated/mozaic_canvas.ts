@@ -50,6 +50,19 @@ export const Docking = Schema.Struct({
 })
 export type Docking = typeof Docking.Type
 
+export const RememberedSize = Schema.Struct({
+  kind: WitString,
+  key: WitString,
+  width: U32,
+  height: U32,
+})
+export type RememberedSize = typeof RememberedSize.Type
+
+export const Remembering = Schema.Struct({
+  sizes: Schema.Array(RememberedSize),
+})
+export type Remembering = typeof Remembering.Type
+
 export const Arrangement = Schema.Struct({
   panels: Schema.Array(Placed),
   camera: OptionalField(Camera),
@@ -107,6 +120,11 @@ export const PanelsDocked = Schema.Struct({
   panels: Schema.Array(DockedPanel),
 })
 export type PanelsDocked = typeof PanelsDocked.Type
+
+export const SizeRemembered = Schema.Struct({
+  remembered: RememberedSize,
+})
+export type SizeRemembered = typeof SizeRemembered.Type
 
 export const WorkspaceView = Schema.Literals(["canvas", "listView"])
 export type WorkspaceView = typeof WorkspaceView.Type
@@ -320,6 +338,17 @@ export type SetKindSize = typeof SetKindSize.Type
 export const SetKindSizeReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type SetKindSizeReply = typeof SetKindSizeReply.Type
 
+export const RememberSize = Schema.Struct({
+  kind: WitString,
+  key: WitString,
+  width: U32,
+  height: U32,
+})
+export type RememberSize = typeof RememberSize.Type
+
+export const RememberSizeReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type RememberSizeReply = typeof RememberSizeReply.Type
+
 export const UseSizeForNew = Schema.Struct({
   kind: SizeKind,
   width: U32,
@@ -350,6 +379,12 @@ export type Docked = typeof Docked.Type
 export const DockedReply = Docking
 export type DockedReply = typeof DockedReply.Type
 
+export const RememberedSizes = Schema.Struct({})
+export type RememberedSizes = typeof RememberedSizes.Type
+
+export const RememberedSizesReply = Remembering
+export type RememberedSizesReply = typeof RememberedSizesReply.Type
+
 export const facts = {
   "mozaic:canvas/panel-placed": PanelPlaced,
   "mozaic:canvas/camera-moved": CameraMoved,
@@ -360,6 +395,7 @@ export const facts = {
   "mozaic:canvas/panel-collapsed": PanelCollapsed,
   "mozaic:canvas/sections-arranged": SectionsArranged,
   "mozaic:canvas/panels-docked": PanelsDocked,
+  "mozaic:canvas/size-remembered": SizeRemembered,
 } as const
 
 export const requests = {
@@ -376,6 +412,7 @@ export const requests = {
   "mozaic:canvas/undock-panel": { payload: UndockPanel, reply: UndockPanelReply },
   "mozaic:canvas/size-editor": { payload: SizeEditor, reply: SizeEditorReply },
   "mozaic:canvas/set-kind-size": { payload: SetKindSize, reply: SetKindSizeReply },
+  "mozaic:canvas/remember-size": { payload: RememberSize, reply: RememberSizeReply },
   "mozaic:canvas/use-size-for-new": { payload: UseSizeForNew, reply: UseSizeForNewReply },
   "mozaic:canvas/rail-editor": { payload: RailEditor, reply: RailEditorReply },
 } as const
@@ -383,4 +420,5 @@ export const requests = {
 export const queries = {
   "mozaic:canvas/layout": { args: Layout, reply: LayoutReply },
   "mozaic:canvas/docked": { args: Docked, reply: DockedReply },
+  "mozaic:canvas/remembered-sizes": { args: RememberedSizes, reply: RememberedSizesReply },
 } as const

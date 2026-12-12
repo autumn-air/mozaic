@@ -1,7 +1,13 @@
 import { fieldKey, toJson, U32 } from "@mozaic/wit-json"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
-import { Settings as CanvasSettings, type FilterStyle, type LinkOpening } from "../generated/mozaic_canvas.ts"
+import {
+  Settings as CanvasSettings,
+  type FilterStyle,
+  type LinkOpening,
+  type RememberedSize,
+  Remembering,
+} from "../generated/mozaic_canvas.ts"
 import { Repo } from "../generated/mozaic_git.ts"
 import type { Density, OutputLine } from "../generated/mozaic_terminal.ts"
 import { Thread } from "../generated/mozaic_threads.ts"
@@ -64,6 +70,7 @@ import {
   LINKS,
   OPENED,
   PANEL_NAMES,
+  REMEMBERED_SIZES,
   SKETCH_PANELS_WANTED,
   SKETCH_WANTED,
   THREADS,
@@ -496,6 +503,13 @@ export const dockedAtom = Atom.make((get) => {
   const provider = get(layoutProviderAtom)
   const query = provider?.value.docked ?? null
   return provider === null || query === null ? UNDOCKABLE : get(dockings(`${provider.pkg}/${query}`, POOL, "{}"))
+})
+
+const rememberings = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Remembering)))
+
+export const rememberedSizesAtom = Atom.make((get): readonly RememberedSize[] => {
+  const asked = answer(get(rememberings(REMEMBERED_SIZES, POOL, "{}")))
+  return asked?.sizes ?? []
 })
 
 export const dockedPanelsAtom = Atom.make((get): readonly DockedPanel[] => answer(get(dockedAtom))?.panels ?? [])

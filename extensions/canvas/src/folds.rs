@@ -3,9 +3,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::mozaic_canvas::{
     Arrangement, Camera, CameraMoved, DockedPanel, DockedReply, Docking, Fold, GroupCollapsed,
-    LayoutReply, PanelCollapsed, PanelPlaced, PanelsDocked, PanelsPlaced, Placed, SectionsArranged,
-    Tabs, TabsChanged, Tiling, Upcasters, View, ViewChanged, v0_6_0,
+    LayoutReply, PanelCollapsed, PanelPlaced, PanelsDocked, PanelsPlaced, Placed, RememberedSize,
+    RememberedSizesReply, Remembering, SectionsArranged, SizeRemembered, Tabs, TabsChanged, Tiling,
+    Upcasters, View, ViewChanged, v0_6_0,
 };
+
+const REMEMBERED: usize = 200;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Canvas {
@@ -18,6 +21,8 @@ pub struct Canvas {
     sections: Option<Vec<String>>,
     #[serde(default)]
     docked: Vec<DockedPanel>,
+    #[serde(default)]
+    remembered: Vec<RememberedSize>,
 }
 
 impl Canvas {
@@ -27,7 +32,28 @@ impl Canvas {
     }
 }
 
+impl Canvas {
+    fn remember(&mut self, size: RememberedSize) {
+        self.remembered
+            .retain(|each| each.kind != size.kind || each.key != size.key);
+        self.remembered.push(size);
+        let extra = self.remembered.len().saturating_sub(REMEMBERED);
+        self.remembered.drain(..extra);
+    }
+}
+
 impl Fold for Canvas {
+    fn size_remembered(&mut self, event: Event<SizeRemembered>) -> Result<(), String> {
+        self.remember(event.payload.remembered);
+        Ok(())
+    }
+
+    fn remembered_sizes(&self) -> RememberedSizesReply {
+        Remembering {
+            sizes: self.remembered.clone(),
+        }
+    }
+
     fn panel_placed(&mut self, event: Event<PanelPlaced>) -> Result<(), String> {
         self.place(event.payload.placed);
         Ok(())
@@ -271,6 +297,41 @@ mod tests {
         assert_eq!(folded.ask("docked", json!({})), json!({"panels": docked}));
         folded.fold("panels-docked", json!({"panels": []}));
         assert_eq!(folded.ask("docked", json!({})), json!({"panels": []}));
+    }
+
+    fn remembered(kind: &str, key: &str, width: u32) -> Value {
+        json!({"remembered": {"kind": kind, "key": key, "width": width, "height": 500}})
+    }
+
+    #[test]
+    fn a_size_is_remembered_by_kind_and_what_the_panel_showed() {
+        let mut folded = folded();
+        assert_eq!(
+            folded.ask("remembered-sizes", json!({})),
+            json!({"sizes": []})
+        );
+        folded.fold("size-remembered", remembered("mozaic:file", "/a.rs", 800));
+        folded.fold("size-remembered", remembered("mozaic:sketch", "/a.rs", 600));
+        folded.fold("size-remembered", remembered("mozaic:file", "/a.rs", 900));
+        let sizes = folded.ask("remembered-sizes", json!({}))["sizes"].clone();
+        assert_eq!(sizes.as_array().unwrap().len(), 2);
+        assert_eq!(sizes[1]["width"], json!(900));
+    }
+
+    #[test]
+    fn the_last_two_hundred_sizes_are_kept_and_the_oldest_forgotten() {
+        let mut folded = folded();
+        for at in 0..205 {
+            folded.fold(
+                "size-remembered",
+                remembered("mozaic:file", &format!("/{at}"), 400),
+            );
+        }
+        let sizes = folded.ask("remembered-sizes", json!({}))["sizes"].clone();
+        let sizes = sizes.as_array().unwrap();
+        assert_eq!(sizes.len(), 200);
+        assert_eq!(sizes[0]["key"], json!("/5"));
+        assert_eq!(sizes[199]["key"], json!("/204"));
     }
 
     #[test]

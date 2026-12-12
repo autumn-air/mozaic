@@ -102,6 +102,7 @@ import {
   moveCamera,
   place,
   placeAll,
+  rememberSize,
   renameGroup,
   renamePanel,
   unlinkGroup,
@@ -349,9 +350,18 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     reveal(revealing)
   }, [revealable, revealing])
 
+  const placeKept = async (panel: string, next: Rect) => {
+    const was = rects.get(panel)
+    await place(laying, id, panel, next)
+    const key = keys.get(panel)
+    if (key !== undefined && was !== undefined && (was.w !== next.w || was.h !== next.h)) {
+      await rememberSize(connection, kinds.get(panel) ?? "", key, next)
+    }
+  }
+
   const arrange = (panel: string, next: Rect) => {
     setOverrides((now) => new Map(now).set(panel, next))
-    place(laying, id, panel, next).catch(failed)
+    placeKept(panel, next).catch(failed)
     const from = current()
     const to = shown(from, next, viewport())
     if (to !== from) look(to)
@@ -565,7 +575,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
       quick === "fit"
         ? await contentSize(connection, kind, panel, JSON.stringify({ path: keys.get(panel) ?? "" }))
         : undefined
-    await place(laying, id, panel, quickRect(rect, quick, { w: w / current().zoom, h: h / current().zoom }, content))
+    await placeKept(panel, quickRect(rect, quick, { w: w / current().zoom, h: h / current().zoom }, content))
   }
 
   const keepSizeOf = async (panel: string) => {
@@ -645,7 +655,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
                   onRenamed={(name) => renamedPanel(panel, name)}
                   onFocus={() => setFocused(panel)}
                   onPlacing={(next) => setOverrides((current) => new Map(current).set(panel, next))}
-                  onPlaced={(next) => place(laying, id, panel, next).catch(failed)}
+                  onPlaced={(next) => placeKept(panel, next).catch(failed)}
                   onBox={(box) => setBoxes((now) => boxedIn(now, panel, box))}
                   onOpenTab={() => onOpenTab(panel)}
                   onClose={() => removed(panel)}
@@ -666,7 +676,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
                 onRenamed={(name) => renamedPanel(panel, name)}
                 onFocus={() => setFocused(panel)}
                 onPlacing={(next) => setOverrides((current) => new Map(current).set(panel, next))}
-                onPlaced={(next) => place(laying, id, panel, next).catch(failed)}
+                onPlaced={(next) => placeKept(panel, next).catch(failed)}
                 neighbors={[...rects]
                   .filter(([other]) => other !== panel && visible.has(other))
                   .map(([, other]) => other)}

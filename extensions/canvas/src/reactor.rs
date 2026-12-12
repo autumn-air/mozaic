@@ -7,9 +7,10 @@ use crate::mozaic_canvas::{
     CollapsePanel, CollapsePanelReply, DockPanel, DockPanelReply, DockPanels, DockPanelsReply,
     Docked, GroupCollapsed, Layout, MoveCamera, MoveCameraReply, PanelCollapsed, PanelPlaced,
     PanelSizing, PanelsDocked, PanelsPlaced, PlacePanel, PlacePanelReply, PlacePanels,
-    PlacePanelsReply, Placed, RailEditor, RailEditorReply, Reactor, SectionsArranged, SetKindSize,
-    SetKindSizeReply, SetTabs, SetTabsReply, Settings, ShowAs, ShowAsReply, SizeEditor,
-    SizeEditorReply, SizeKind, Tabs, TabsChanged, UndockPanel, UndockPanelReply, UseSizeForNew,
+    PlacePanelsReply, Placed, RailEditor, RailEditorReply, Reactor, RememberSize,
+    RememberSizeReply, RememberedSize, SectionsArranged, SetKindSize, SetKindSizeReply, SetTabs,
+    SetTabsReply, Settings, ShowAs, ShowAsReply, SizeEditor, SizeEditorReply, SizeKind,
+    SizeRemembered, Tabs, TabsChanged, UndockPanel, UndockPanelReply, UseSizeForNew,
     UseSizeForNewReply, ViewChanged,
 };
 
@@ -62,6 +63,29 @@ impl Reactor for Canvas {
         Ok(Answer::Now(SizeEditorReply::Ok {
             value: crate::sizes::editor(&settings.panel_sizes),
         }))
+    }
+
+    fn remember_size(
+        &mut self,
+        event: Event<RememberSize>,
+    ) -> Result<Answer<RememberSizeReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        if let Err(value) = crate::sizes::checked(payload.width, payload.height) {
+            return Ok(Answer::Now(RememberSizeReply::Err { value }));
+        }
+        let remembered = RememberedSize {
+            kind: payload.kind,
+            key: payload.key,
+            width: payload.width,
+            height: payload.height,
+        };
+        mozaic_reactor::emit(&stream, &SizeRemembered { remembered }, Some(&id))?;
+        Ok(Answer::Now(RememberSizeReply::Ok { value: () }))
     }
 
     fn set_kind_size(

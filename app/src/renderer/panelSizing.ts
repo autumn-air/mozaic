@@ -49,6 +49,22 @@ export const sizesOf = (settings: SizeSettings | undefined): Sizes => {
   return Object.fromEntries(SIZE_KINDS.map((kind) => [kind, fitting(kind)])) as Sizes
 }
 
+export type Remembered = {
+  readonly kind: string
+  readonly key: string
+  readonly width: number
+  readonly height: number
+}
+
+export const rememberedSize = (
+  sizes: readonly Remembered[],
+  kind: string,
+  key: string | null | undefined,
+): PanelSize | undefined => {
+  const found = key ? sizes.find((each) => each.kind === kind && each.key === key) : undefined
+  return found && { w: found.width, h: found.height }
+}
+
 export const fittingFor = (sizes: Sizes, kind: string): Fitting => sizes[sizeKindOf(kind)]
 
 export const SMALLEST_NEW: PanelSize = { w: 360, h: 220 }

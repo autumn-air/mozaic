@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   fileContent,
   fittingFor,
+  rememberedSize,
   type SizeSettings,
   SMALLEST_NEW,
   sizedFor,
@@ -105,5 +106,20 @@ describe("how each kind of new panel is sized", () => {
 
   it("is the starting size when settings haven't arrived", () => {
     expect(fittingFor(sizesOf(undefined), "mozaic:web")).toEqual({ sizing: "fixed", most: { w: 720, h: 460 } })
+  })
+})
+
+describe("a remembered size", () => {
+  const sizes = [{ kind: "mozaic:file", key: "/a.rs", width: 900, height: 700 }]
+
+  it("belongs to the same kind showing the same thing", () => {
+    expect(rememberedSize(sizes, "mozaic:file", "/a.rs")).toEqual({ w: 900, h: 700 })
+    expect(rememberedSize(sizes, "mozaic:sketch", "/a.rs")).toBeUndefined()
+    expect(rememberedSize(sizes, "mozaic:file", "/b.rs")).toBeUndefined()
+  })
+
+  it("is none for a panel that shows nothing in particular", () => {
+    expect(rememberedSize(sizes, "mozaic:file", null)).toBeUndefined()
+    expect(rememberedSize(sizes, "mozaic:terminal", undefined)).toBeUndefined()
   })
 })
