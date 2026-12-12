@@ -683,6 +683,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-11, slice 8: **⌘+ and ⌘− zoom a web page, remembered for its site** (D633). ⌘+ and ⌘− zoom a focused web page, remembered for its site, instead of zooming all of Mozaic. Window only.
 - ✅ 2026-12-11, slice 8: **The canvas's dots move with you when you pan** (D634). The canvas's dots follow a pan instead of staying put. A web page shifted up and left when zoomed out did not reproduce and is left for a report. Window only.
 - ✅ 2026-12-11, slice 8: **A card's picture picks the card, and a corner button opens it** (D635). Clicking an options card's picture picks the card; a corner Show full size button opens the picture. Window only.
+- ✅ 2026-12-11, slice 8: **A server on the prompt line is a green chip with its address named once** (D650). A server's chip on the prompt line is green instead of starting with a typed dot, and its menu is Open in Mozaic, Open in your browser, and Stop. Terminal only.
 
 ## Done when
 

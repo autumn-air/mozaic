@@ -9,7 +9,7 @@ use mozaic_terminal::{
 };
 use mozaic_ui::{
     Block as Shown, Does, Entry, Item, Placing, Quiet, Sent, StreamItem, TerminalTuning,
-    TerminalView,
+    TerminalView, Tone,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -69,9 +69,9 @@ fn port_chip(port: &Port) -> Item {
         payload: serde_json::json!({ "url": address }).to_string(),
     };
     Item {
-        text: format!("● {}", port.process),
+        text: port.process.clone(),
         detail: Some(format!(":{}", port.port)),
-        tone: None,
+        tone: Some(Tone::Ok),
         placing: Some(Placing {
             quiet: Some(Quiet::AfterSeconds {
                 value: PORT_CHIP_SECONDS,
@@ -81,12 +81,9 @@ fn port_chip(port: &Port) -> Item {
             hover: Some(address.clone()),
         }),
         menu: vec![
+            entry("Open in Mozaic".to_owned(), Does::Request(open)),
             entry(
-                format!("Open localhost:{} in Mozaic", port.port),
-                Does::Request(open),
-            ),
-            entry(
-                format!("Open localhost:{} in your browser", port.port),
+                "Open in your browser".to_owned(),
                 Does::Link { value: address },
             ),
             entry(format!("Stop {}", port.process), Does::Request(stop)),
@@ -519,7 +516,11 @@ mod tests {
             json!({"port": {"pid": 41, "port": 4201, "process": "node"}}),
         );
         let chips = terminal.ask("port-chips", json!({}));
-        assert_eq!(chips[0]["text"], "● node");
+        assert_eq!(chips[0]["text"], "node");
+        assert_eq!(chips[0]["tone"], "ok");
+        assert_eq!(chips[0]["placing"]["hover"], "http://localhost:4201");
+        assert_eq!(chips[0]["menu"][0]["label"], "Open in Mozaic");
+        assert_eq!(chips[0]["menu"][1]["label"], "Open in your browser");
         assert_eq!(chips[0]["detail"], ":4201");
         assert_eq!(
             chips[0]["menu"][0]["does"],

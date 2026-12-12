@@ -159,6 +159,13 @@ front = "mozaic:terminal"
 inline = true
 
 [[feature]]
+id = "server-chip"
+date = "2026-12-11"
+title = "Servers are green chips"
+how = "A server on the prompt line is a green chip with its name and port; click it to open in Mozaic, open in your browser, or stop it."
+ask = "start a server in this folder"
+
+[[feature]]
 id = "presets"
 date = "2026-11-16"
 title = "Terminal presets"
