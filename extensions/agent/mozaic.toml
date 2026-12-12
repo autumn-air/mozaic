@@ -193,13 +193,13 @@ quick-question = "What does this mean?"
 announce-after = 30
 mozaic-tools = true
 quiet-reads = false
-name-opened-panels = false
+name-opened-panels = true
 add-asks-to-queue = false
 open-excerpts = true
 inside-containers = true
 tell-when-commands-finish = true
 no-activity-after = 180
-opened-notice = "line"
+opened-notice = "chip"
 long-skill-answers = "in-a-panel"
 carry-on-a-cut-off-turn = true
 carry-on-after = 5
@@ -285,7 +285,7 @@ how = "Right-click anything, choose Agent ▸ Send to…, pick an agent in any w
 id = "named-panels"
 date = "2026-12-07"
 title = "Claude names the panels it opens"
-how = "Turn on Settings → Agent → Name opened panels, then ask your agent to show you a page or a file: it renames the panel to say what it shows for the task, without asking first."
+how = "Ask your agent to show you a page or a file: it renames the panel to say what it shows for the task, without asking first. Settings → Agent → Name opened panels turns it off."
 settings = "name opened panels"
 
 [[feature]]

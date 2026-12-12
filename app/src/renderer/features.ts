@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "agent-names-chip",
+    id: "agent-names-chip",
+    date: "2026-12-11",
+    area: "Agent",
+    title: "Claude names the panels it opens",
+    how: "A panel Claude opens now gets a title for the task, and a chip above the prompt says it opened. Settings → Agent has both settings.",
+  },
+  {
     key: "agent-lines",
     id: "agent-lines",
     date: "2026-12-11",
