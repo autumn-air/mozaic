@@ -405,6 +405,10 @@ impl Restarted for Builder {
             for yours in mozaic_reactor::query(STREAM, &Yours {})? {
                 self.watching.start(&tools, &yours.folder);
             }
+            let settings: Settings = mozaic_reactor::settings()?;
+            if let Some(warm) = tools.warm(settings.warm_builds) {
+                Process::start(&warm);
+            }
             mozaic_reactor::spawn(crate::progress::follow_core_changes(tools.sdk().to_owned()));
             mozaic_reactor::spawn(customizing::follow_offers(tools, self.watching.clone()));
             mozaic_reactor::spawn(crate::suggesting::follow_kept());

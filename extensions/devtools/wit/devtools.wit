@@ -355,6 +355,8 @@ interface settings {
     upstream: string,
     /// Where your agent changes one of Mozaic's extensions: in your own copy of it, or in Mozaic's checkout itself, on a branch.
     core-changes: core-changes,
+    /// Whether devtools builds a starter extension in the background when it starts, so your first New extension builds in seconds, not minutes.
+    warm-builds: bool,
   }
 }
 

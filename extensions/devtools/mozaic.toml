@@ -53,6 +53,7 @@ checkout = ""
 build = "scripts/build-wasm"
 upstream = ""
 core-changes = "copy"
+warm-builds = true
 
 [[shell-command]]
 name = "deploy"
@@ -203,8 +204,13 @@ order = 100
 
 [[setting-group]]
 title = "Building extensions"
-settings = ["checkout", "core-changes", "build"]
+settings = ["checkout", "core-changes", "build", "warm-builds"]
 order = 10
+
+[[setting-row]]
+settings = ["warm-builds"]
+label = "Warm builds"
+doc = "Build a starter extension in the background when Mozaic starts, so your first New extension builds in seconds, not minutes. It uses about 900 MB of disk and a few minutes of low-priority work, once for each update."
 
 [[setting-group]]
 title = "Offer it back"

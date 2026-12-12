@@ -136,6 +136,7 @@ mod tests {
             build: "scripts/build-wasm".to_owned(),
             upstream: String::new(),
             core_changes,
+            warm_builds: true,
         }
     }
 

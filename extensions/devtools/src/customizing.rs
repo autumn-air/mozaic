@@ -77,6 +77,18 @@ impl Tools {
         self.command("/bin/sh", &[&script[..], args].concat())
     }
 
+    pub fn warm(&self, on: bool) -> Option<Command> {
+        if !on {
+            return None;
+        }
+        let script = [
+            "-c",
+            "exec nice -n 19 \"$0\" build --warm >/dev/null 2>&1",
+            &self.mozaic,
+        ];
+        Some(self.command("/bin/sh", &script))
+    }
+
     fn ext(&self, command: &str, name: &str) -> Command {
         self.cli(&["ext", command, name])
     }
@@ -856,6 +868,18 @@ mod tests {
     use mozaic_workspace::{ListedPanel, ListedWorkspace};
 
     use super::*;
+
+    #[test]
+    fn warming_builds_only_when_the_setting_is_on() {
+        let tools = Tools {
+            mozaic: "/bin/mozaic".to_owned(),
+            config: "/config".to_owned(),
+            cache: "/cache".to_owned(),
+            sdk: "/sdk".to_owned(),
+        };
+        assert!(tools.warm(true).is_some());
+        assert!(tools.warm(false).is_none());
+    }
 
     #[test]
     fn once_mozaic_ships_your_change_the_notice_says_whose_git_runs_again() {

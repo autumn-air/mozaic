@@ -55,6 +55,10 @@ struct Crate {
 }
 
 const PREPARE: &str = "--prepare";
+const WARM: &str = "--warm";
+const WARM_TEMPLATE: &str = "sidebar-app";
+const WARM_FOLDER: &str = "warm-up";
+const WARM_STAMP: &str = "warm-stamp";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -114,6 +118,9 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         .filter(|arg| *arg != WATCH && *arg != JSON && *arg != RELEASE)
         .cloned()
         .collect();
+    if flag(WARM) {
+        return warm(profile).map(|()| ExitCode::SUCCESS);
+    }
     if flag(PREPARE) {
         let folders: Vec<&String> = rest.iter().filter(|arg| *arg != PREPARE).collect();
         return prepare(&folders, profile).map(|()| ExitCode::SUCCESS);
@@ -300,6 +307,51 @@ fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
             .map_err(|problems| problems.summary())?;
     }
     Ok(())
+}
+
+fn warm_stamp(lock: Option<(u64, u64)>, rustc: &str, profile: Profile) -> String {
+    let (size, seconds) = lock.unwrap_or_default();
+    format!("{size}:{seconds}\n{}\n{}", rustc.trim(), profile.name())
+}
+
+fn sdk_lock(sdk: &Path) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(sdk.join("Cargo.lock")).ok()?;
+    let seconds = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    Some((meta.len(), seconds))
+}
+
+fn rustc_version() -> String {
+    Command::new("rustc")
+        .arg("-V")
+        .stdin(Stdio::null())
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+fn warm(profile: Profile) -> Result<(), String> {
+    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let template = paths.sdk.join("templates").join(WARM_TEMPLATE);
+    if !template.join(CARGO).is_file() {
+        return Ok(());
+    }
+    let stamp = paths.cache.join(WARM_STAMP);
+    let now = warm_stamp(sdk_lock(&paths.sdk), &rustc_version(), profile);
+    if std::fs::read_to_string(&stamp).is_ok_and(|kept| kept == now) {
+        return Ok(());
+    }
+    let root = paths.cache.join(WARM_FOLDER);
+    let folder = root.join(WARM_TEMPLATE);
+    std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    crate::scaffold::copy_tree(&template, &folder, &|text: &str| text.to_owned())?;
+    mozaicd::write_workspace_in(&paths, &root).map_err(|error| format!("{error:#}"))?;
+    prepare(&[&folder.display().to_string()], profile)?;
+    std::fs::write(&stamp, now).map_err(|error| format!("{}: {error}", stamp.display()))
 }
 
 fn data_only(folder: &Path, into: &Path) -> Result<Vec<Problem>, Problems> {
@@ -652,6 +704,28 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(into, PathBuf::from("/tmp/out"));
+    }
+
+    #[test]
+    fn a_warm_stamp_changes_with_the_sdk_lock_the_compiler_and_the_profile() {
+        let base = warm_stamp(Some((10, 5)), "rustc 1.99\n", Profile::Quick);
+        assert_eq!(
+            base,
+            warm_stamp(Some((10, 5)), "rustc 1.99", Profile::Quick)
+        );
+        assert_ne!(
+            base,
+            warm_stamp(Some((11, 5)), "rustc 1.99", Profile::Quick)
+        );
+        assert_ne!(
+            base,
+            warm_stamp(Some((10, 6)), "rustc 1.99", Profile::Quick)
+        );
+        assert_ne!(base, warm_stamp(Some((10, 5)), "rustc 2.0", Profile::Quick));
+        assert_ne!(
+            base,
+            warm_stamp(Some((10, 5)), "rustc 1.99", Profile::Release)
+        );
     }
 
     fn extension_in(name: &str) -> PathBuf {

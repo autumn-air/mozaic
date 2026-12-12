@@ -735,6 +735,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-12, slice 8: **Next takes the pick that's showing** (D780). Next on a question you didn't click counts the option showing as your answer, and the review says it passed with Next.
 - ✅ 2026-12-12, slice 8: **A sketch's samples stand apart from the sketch** (D782). A question's sample sits in a card headed Sample, and pressing its pretend buttons says it's only a sample.
 - ✅ 2026-12-13, slice 8: **Builds can use every core** (D786). Autumn asked builds to use the performance cores after a night of queued builds; `~/.config/mozaic/build-cores` saying `performance` does that, and without it builds stay on the quiet efficiency cores.
+- ✅ 2026-12-12, slice 8: **Devtools warms the build cache once, in the background** (D791). Autumn picked this from the DX study: a first extension's build was 3½ minutes of silence. Devtools now warms the cache in the background. A Warm builds setting under Settings → Advanced → Building extensions, on by default, turns it off. Tests: the stamp changes with the SDK's lock, the compiler, and the profile (cargo); devtools built for real; a real `--warm` run, then a second that does nothing.
 
 ## Done when
 
