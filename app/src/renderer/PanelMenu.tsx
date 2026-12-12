@@ -1,16 +1,18 @@
 import type { Group } from "../generated/mozaic_workspace.ts"
 import type { DockingSide } from "./apps.ts"
 import { MenuChoices, RightClickBox } from "./ChoiceMenu.tsx"
-import type { Point } from "./canvas.ts"
+import type { Point, Rect } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
 import { dockChoice } from "./dockMenu.ts"
 import { MenuItem, MenuSeparator } from "./kit/Menu.tsx"
+import { type QuickSize, sizeChoice } from "./sizeMenu.ts"
 
 type Props = {
   connection: Connection
   panel: string
   kind: string
+  rect: Rect | undefined
   at: Point
   group: Group | undefined
   collapsed: boolean
@@ -21,6 +23,8 @@ type Props = {
   onForget: () => void
   onUnlink: () => void
   onDock: (side: DockingSide) => void
+  onQuickSize: (quick: QuickSize) => void
+  onUseSize: () => void
   onRemove?: (() => void) | undefined
   onClose: () => void
 }
@@ -29,6 +33,7 @@ export function PanelMenu({
   connection,
   panel,
   kind,
+  rect,
   at,
   group,
   collapsed,
@@ -39,6 +44,8 @@ export function PanelMenu({
   onForget,
   onUnlink,
   onDock,
+  onQuickSize,
+  onUseSize,
   onRemove,
   onClose,
 }: Props) {
@@ -50,6 +57,7 @@ export function PanelMenu({
       {named && <MenuItem label="Use its own name" onClick={onForget} />}
       {!onRemove && <MenuItem label={collapsed ? "Expand" : "Collapse"} onClick={onToggle} />}
       {group && <MenuItem label={`Unlink from ${group.name}`} onClick={onUnlink} />}
+      <MenuChoices choices={[sizeChoice(kind, rect, onQuickSize, onUseSize)]} onChosen={onClose} />
       {onRemove ? (
         <MenuItem label="Remove from the canvas" onClick={onRemove} />
       ) : (

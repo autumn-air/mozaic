@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panel-size-menu",
+    id: "panel-size-menu",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Size a panel from its menu",
+    how: "Right-click a panel's title, pick Size, then Narrow, Wide, Tall, or Fit to content. Use this size for new files (or terminals, web pages…) keeps the panel's size as what new ones of its kind open at.",
+  },
+  {
     key: "pick-again",
     id: "pick-again",
     date: "2026-12-11",

@@ -20,6 +20,7 @@ import {
   focusedPanelAtom,
   givenNamesAtom,
   groupColorsAtom,
+  keysAtom,
   layoutAtom,
   offeredPanelsAtom,
   panelSizeAtom,
@@ -93,7 +94,9 @@ import {
   collapseGroup,
   collapsePanel,
   colorGroup,
+  contentSize,
   joinGroup,
+  keepSizeForNew,
   leaveGroup,
   makeGroup,
   moveCamera,
@@ -108,6 +111,7 @@ import { Edited, panelTitle, panelType } from "./panelTypes.tsx"
 import { itemsIn } from "./places.ts"
 import { elsewhere } from "./pool.ts"
 import { savedPanel } from "./saving.ts"
+import { type QuickSize, quickRect } from "./sizeMenu.ts"
 import { type Guide, snapRect, unsnapped } from "./snapping.ts"
 import { overAt } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
@@ -550,6 +554,25 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     action()
   }
 
+  const keys = useAtomValue(keysAtom)
+
+  const resizeTo = async (panel: string, quick: QuickSize) => {
+    const rect = rects.get(panel)
+    if (rect === undefined) return
+    const kind = kinds.get(panel) ?? ""
+    const { w, h } = viewport()
+    const content =
+      quick === "fit"
+        ? await contentSize(connection, kind, panel, JSON.stringify({ path: keys.get(panel) ?? "" }))
+        : undefined
+    await place(laying, id, panel, quickRect(rect, quick, { w: w / current().zoom, h: h / current().zoom }, content))
+  }
+
+  const keepSizeOf = async (panel: string) => {
+    const rect = rects.get(panel)
+    if (rect !== undefined) await keepSizeForNew(connection, id, kinds.get(panel) ?? "", rect)
+  }
+
   const panelSize = useAtomValue(panelSizeAtom)
   const placeAt = (world: Point) => ({ ...world, ...panelSize })
 
@@ -724,6 +747,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
           connection={connection}
           panel={menu.panel}
           kind={kinds.get(menu.panel) ?? ""}
+          rect={rects.get(menu.panel)}
           at={onScreen(menu.at)}
           group={menu.group}
           collapsed={shut.has(menu.panel)}
@@ -737,6 +761,8 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
           onDock={(side) =>
             chose(() => setDocking({ panel: menu.panel, kind: kinds.get(menu.panel) ?? "", side, before: null }))()
           }
+          onQuickSize={(quick) => chose(() => resizeTo(menu.panel, quick).catch(failed))()}
+          onUseSize={chose(() => keepSizeOf(menu.panel).catch(failed))}
           onClose={() => setMenu(undefined)}
         />
       )}

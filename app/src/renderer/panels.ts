@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
 import { Effect, Option, Schema, Stream } from "effect"
 import { useMemo } from "react"
+import { UseSizeForNew } from "../generated/mozaic_canvas.ts"
 import { ContentRef } from "../generated/mozaic_common.ts"
 import {
   type Arrangement,
@@ -73,9 +74,10 @@ import {
   RENAME_PANEL,
   SKETCH_BLOCKS,
   UNLINK_GROUP,
+  USE_SIZE_FOR_NEW,
 } from "./hosts.ts"
 import { APP, SKETCH, TERMINAL } from "./kinds.ts"
-import { contentOf, type Fitting, fittingFor, type Sizes, sizedFor } from "./panelSizing.ts"
+import { contentOf, type Fitting, fittingFor, type Sizes, sizedFor, sizeKindOf } from "./panelSizing.ts"
 import { ownPanels } from "./pool.ts"
 import { answered } from "./requests.ts"
 import { members, opened, preferred, type TabState } from "./tabs.ts"
@@ -294,16 +296,14 @@ const decodeBlocks = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))
 
 const decodeSketchPath = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ path: Schema.String })))
 
-export const measuredSize = async (
+export const contentSize = (
   connection: Connection,
-  { sizing, most }: Fitting,
   kind: string,
   panel: string,
   payload: string,
-): Promise<PanelSize> => {
-  if (sizing === "fixed") return most
+): Promise<PanelSize | undefined> => {
   const asking = { connection, stream: panel }
-  const content = await contentOf({
+  return contentOf({
     kind,
     fileText: async () => {
       const { content } = decodeLoaded(await answered(asking, FILE_LOAD, "{}"))
@@ -313,8 +313,28 @@ export const measuredSize = async (
       decodeBlocks(await answered(asking, SKETCH_BLOCKS, JSON.stringify({ path: decodeSketchPath(payload).path })))
         .length,
   })
-  return sizedFor(sizing, most, content)
 }
+
+export const measuredSize = async (
+  connection: Connection,
+  { sizing, most }: Fitting,
+  kind: string,
+  panel: string,
+  payload: string,
+): Promise<PanelSize> =>
+  sizing === "fixed" ? most : sizedFor(sizing, most, await contentSize(connection, kind, panel, payload))
+
+export const keepSizeForNew = (
+  connection: Connection,
+  stream: string,
+  kind: string,
+  { w, h }: PanelSize,
+): Promise<unknown> =>
+  answered(
+    { connection, stream },
+    USE_SIZE_FOR_NEW,
+    toJson(Schema.encodeSync(UseSizeForNew)({ kind: sizeKindOf(kind), width: Math.round(w), height: Math.round(h) })),
+  )
 
 export const bareSize = async (connection: Connection, { pkg, panel }: OfferedPanel, started: string) => {
   const first = await Effect.runPromise(connection.watch(started, `${pkg}/${panel.query}`, "{}").pipe(Stream.runHead))
