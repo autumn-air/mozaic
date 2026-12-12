@@ -266,6 +266,7 @@ function Workbench({ connection }: { connection: Connection }) {
     connection,
     [...catalog].flatMap(([key, item]) => (item.offRail ? [] : [key])),
     homes,
+    layoutsLoaded,
   )
   const inSidebar = (app: string) => {
     const item = catalog.get(app)

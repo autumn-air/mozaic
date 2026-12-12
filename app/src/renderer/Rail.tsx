@@ -73,7 +73,12 @@ export const useForgetDock = (connection: Connection) => {
 
 export type ArrangedRail = ReturnType<typeof useArrangedRail>
 
-export const useArrangedRail = (connection: Connection, apps: readonly string[], homes: ReadonlyMap<string, Side>) => {
+export const useArrangedRail = (
+  connection: Connection,
+  apps: readonly string[],
+  homes: ReadonlyMap<string, Side>,
+  layoutsLoaded: boolean,
+) => {
   const { hidden, placed, chosen } = useAtomValue(railAtom)
   const [problem, setProblem] = useState<string>()
   const failed = (error: unknown) => setProblem(error instanceof Error ? error.message : String(error))
@@ -85,7 +90,7 @@ export const useArrangedRail = (connection: Connection, apps: readonly string[],
   const docked = useAtomValue(dockedPanelsAtom)
   const dockedKnown = useAtomValue(dockedKnownAtom)
   const railKnown = useAtomValue(railKnownAtom)
-  const ready = dockedKnown && railKnown
+  const ready = layoutsLoaded && dockedKnown && railKnown
   const tidied = useRef(false)
   const tidy = useEffectEvent(() => {
     tidied.current = true
