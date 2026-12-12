@@ -6,6 +6,8 @@ import type { Output } from "../generated/mozaic_ui.ts"
 import { outputPagesAtom, pageAtom, paletteAtom } from "./atoms.ts"
 import { logicalLines, outputSummary, runStyle } from "./output.ts"
 import { Problem } from "./Problem.tsx"
+import { useTextScale } from "./panelsKept.ts"
+import { scaledStyle } from "./textSize.ts"
 
 function Page({ hash }: { hash: string }) {
   const result = useAtomValue(pageAtom(hash))
@@ -48,18 +50,19 @@ function useSummary(pages: readonly string[]) {
   return AsyncResult.isSuccess(result) ? outputSummary(result.value) : null
 }
 
-export function OutputView({ output }: { output: Output }) {
+export function OutputView({ output, stream }: { output: Output; stream: string }) {
   const summary = useSummary(output.pages)
+  const style = scaledStyle(useTextScale(stream))
   const [opened, setOpened] = useState(false)
   if (summary !== null && !opened) {
     return (
-      <div className="output folded">
+      <div className="output folded" style={style}>
         <Summary text={summary} onOpen={() => setOpened(true)} />
       </div>
     )
   }
   return (
-    <div className="output">
+    <div className="output" style={style}>
       {output.dropped > 0 && (
         <p className="dropped">{output.dropped} earlier lines left the scrollback before this finished.</p>
       )}

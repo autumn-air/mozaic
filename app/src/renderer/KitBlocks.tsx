@@ -141,7 +141,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "code") return <CodeView key={key} code={block} />
     if (block._tag === "tabs") return <TabsView key={key} tabs={block} onChoose={chooser(block)} />
     if (block._tag === "table") return <TableView key={key} table={block} />
-    if (block._tag === "output") return <OutputView key={key} output={block} />
+    if (block._tag === "output") return <OutputView key={key} output={block} stream={stream} />
     if (block._tag === "prose")
       return (
         <ProseView key={key} connection={connection} stream={stream} pkg={pkg} prose={block} onProblem={setProblem} />

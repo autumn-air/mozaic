@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "terminal-output-text",
+    id: "terminal-output-text",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "A terminal's command outputs follow its text size",
+    how: "Press ⌘+ or ⌘− with a terminal focused and its command outputs grow or shrink with the rest of its text. The size is kept for that terminal.",
+  },
+  {
     key: "panel-text-kept",
     id: "panel-text-kept",
     date: "2026-12-12",
