@@ -3,11 +3,11 @@ use std::path::Path;
 use mozaic_agent::{Provider, ProviderReady, SessionMeta};
 use mozaic_attention::{Dismiss, DismissReply, Severity, Signal, Signals};
 use mozaic_sketch::{
-    Check, Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, Pick,
-    PicksSent, Pictured, PicturesWanted, Recent, RecentMenu, Remembered, See, SeeReply,
-    Send as SendPicks, Show, ShowUnanswered, Shown, SketchChecked, SketchDrawn, SketchKept,
-    SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, Sketches, SketchesListed,
-    StateChanged, StateValue, Step, Sweep, Wanted,
+    Check, Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, PanelPictured,
+    PanelWanted, PanelsWanted, Pick, PicksSent, Pictured, PicturesWanted, Recent, RecentMenu,
+    Remembered, See, SeePanel, SeeReply, Send as SendPicks, Show, ShowUnanswered, Shown,
+    SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened,
+    SketchPictures, Sketches, SketchesListed, StateChanged, StateValue, Step, Sweep, Wanted,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::{Rig, until};
@@ -442,6 +442,63 @@ fn seeing_a_sketch_answers_the_pictures_the_window_takes_of_its_panel() {
         panic!("the window took no pictures");
     };
     assert!(value.contains("couldn't take pictures"), "{value}");
+}
+
+fn panel_seen_with(
+    rig: &Rig,
+    panel: &str,
+    width: Option<u32>,
+    picture: Option<&str>,
+) -> WitResult<String, String> {
+    let see = SeePanel {
+        panel: panel.to_owned(),
+        width,
+    };
+    let pictured = PanelPictured {
+        panel: panel.to_owned(),
+        width,
+        picture: picture.map(str::to_owned),
+    };
+    let (seen, taken) = rig.request_answered_after::<_, PanelWanted, _>(
+        (CLAUDE, &see),
+        PACKAGE,
+        (PACKAGE, &pictured),
+    );
+    assert_eq!(taken, WitResult::Ok { value: () });
+    seen
+}
+
+#[test]
+fn seeing_a_panel_answers_the_picture_the_window_takes_of_it() {
+    let rig = rig();
+    let WitResult::Err { value } = rig.request(
+        CLAUDE,
+        &SeePanel {
+            panel: " ".to_owned(),
+            width: None,
+        },
+    ) else {
+        panic!("no panel is named");
+    };
+    assert!(value.contains("name a panel"), "{value}");
+
+    assert_eq!(
+        panel_seen_with(
+            &rig,
+            "app:mozaic:extensions",
+            Some(400),
+            Some("/pictures/apps.png")
+        ),
+        WitResult::Ok {
+            value: "/pictures/apps.png".to_owned()
+        }
+    );
+    assert!(rig.query(PACKAGE, &PanelsWanted {}).is_empty());
+
+    let WitResult::Err { value } = panel_seen_with(&rig, "panel:nowhere", None, None) else {
+        panic!("the window took no picture");
+    };
+    assert!(value.contains("couldn't take a picture"), "{value}");
 }
 
 fn largest() -> String {

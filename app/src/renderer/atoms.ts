@@ -65,6 +65,7 @@ import {
   LINKS,
   OPENED,
   PANEL_NAMES,
+  SKETCH_PANELS_WANTED,
   SKETCH_WANTED,
   THREADS,
   WORKSPACES_QUERY,
@@ -184,6 +185,12 @@ const panelKeyAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(
 export const sketchPicturesWantedAtom = watchingAny(
   Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String))),
 )(SKETCH_WANTED, SKETCH, "{}")
+
+export const sketchPanelsWantedAtom = watchingAny(
+  Schema.decodeUnknownSync(
+    Schema.fromJsonString(Schema.Array(Schema.Struct({ panel: Schema.String, width: Schema.NullOr(Schema.Number) }))),
+  ),
+)(SKETCH_PANELS_WANTED, SKETCH, "{}")
 
 const panelBusy = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Boolean)))
 

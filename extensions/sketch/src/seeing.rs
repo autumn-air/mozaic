@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use mozaic_wit_json::WitResult;
 
-use crate::mozaic_sketch::{PACKAGE, PicturesTaken, PicturesWanted, See, SketchPictures};
+use crate::mozaic_sketch::{
+    PACKAGE, PanelTaken, PanelWanted, PicturesTaken, PicturesWanted, See, SeePanel, SketchPictures,
+};
 
 const WITHIN_MS: u32 = 15_000;
 pub const WITHIN: Duration = Duration::from_millis(WITHIN_MS as u64 + 2_000);
@@ -115,6 +117,117 @@ impl Seeing {
             id,
             &WitResult::Err {
                 value: NOT_SENT.to_owned(),
+            },
+        );
+    }
+}
+
+const PANEL_NOT_TAKEN: &str =
+    "the window couldn't take a picture of that panel: no panel or sidebar app has that id";
+const PANEL_NOT_SENT: &str = "the window sent no picture within 15 seconds; is it open?";
+
+type Wish = (String, Option<u32>);
+
+#[derive(Clone, Default)]
+pub struct SeeingPanels(Rc<RefCell<HashMap<Wish, Vec<String>>>>);
+
+fn panel_answered(id: &str, answer: &WitResult<String, String>) {
+    if let Err(reason) = mozaic_reactor::reply::<SeePanel>(id, answer) {
+        eprintln!("couldn't answer {id}: {reason}");
+    }
+}
+
+fn panel_taken_fact(wish: &Wish, picture: Option<String>) -> Result<(), String> {
+    mozaic_reactor::emit(
+        PACKAGE,
+        &PanelTaken {
+            panel: wish.0.clone(),
+            width: wish.1,
+            picture,
+        },
+        None,
+    )
+}
+
+impl SeeingPanels {
+    pub fn asked(&self, id: &str, panel: &str, width: Option<u32>) -> Result<(), String> {
+        let wish = (panel.to_owned(), width);
+        let first = {
+            let mut waiting = self.0.borrow_mut();
+            let ids = waiting.entry(wish.clone()).or_default();
+            ids.push(id.to_owned());
+            ids.len() == 1
+        };
+        if first {
+            mozaic_reactor::emit(
+                PACKAGE,
+                &PanelWanted {
+                    panel: wish.0.clone(),
+                    width,
+                },
+                Some(id),
+            )?;
+        }
+        let seeing = self.clone();
+        let id = id.to_owned();
+        mozaic_reactor::spawn(async move {
+            mozaic_reactor::sleep(WITHIN_MS).await;
+            seeing.gave_up(&id, &wish);
+        });
+        Ok(())
+    }
+
+    pub fn taken(
+        &self,
+        panel: &str,
+        width: Option<u32>,
+        picture: Option<String>,
+    ) -> Result<(), String> {
+        let wish = (panel.to_owned(), width);
+        let answer = match &picture {
+            Some(value) => WitResult::Ok {
+                value: value.clone(),
+            },
+            None => WitResult::Err {
+                value: PANEL_NOT_TAKEN.to_owned(),
+            },
+        };
+        panel_taken_fact(&wish, picture)?;
+        let waiting = self.0.borrow_mut().remove(&wish).unwrap_or_default();
+        for id in waiting {
+            panel_answered(&id, &answer);
+        }
+        Ok(())
+    }
+
+    fn gave_up(&self, id: &str, wish: &Wish) {
+        let (found, emptied) = {
+            let mut waiting = self.0.borrow_mut();
+            let Some(ids) = waiting.get_mut(wish) else {
+                return;
+            };
+            let before = ids.len();
+            ids.retain(|waiter| waiter != id);
+            let found = ids.len() < before;
+            let emptied = ids.is_empty();
+            if emptied {
+                waiting.remove(wish);
+            }
+            (found, emptied)
+        };
+        if !found {
+            return;
+        }
+        if emptied && let Err(reason) = panel_taken_fact(wish, None) {
+            eprintln!(
+                "couldn't let go of the picture wanted of {}: {reason}",
+                wish.0
+            );
+        }
+        panel_answered(
+            id,
+            &WitResult::Err {
+                value: PANEL_NOT_SENT.to_owned(),
             },
         );
     }

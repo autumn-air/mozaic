@@ -22,11 +22,12 @@ use crate::expand::{Context, Terminal, expand, note_key, unreadable_pictures};
 use crate::mozaic_sketch::{
     Blocks, BlocksReply, Check, CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef,
     Decisions, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply,
-    Maker, Note, NoteReply, Open, OpenReply, PACKAGE, Pick, PickReply, PicksSent, Pictured,
-    PicturedReply, Problem, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered,
-    See, SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show,
-    ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchChecked, SketchDrawn, SketchFile,
-    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, SketchesListed,
+    Maker, Note, NoteReply, Open, OpenReply, PACKAGE, PanelPictured, PanelPicturedReply, Pick,
+    PickReply, PicksSent, Pictured, PicturedReply, Problem, Reactor, Recent, RecentMenu,
+    RecentMenuReply, RecentSketch, Remembered, See, SeePanel, SeePanelReply, SeeReply,
+    Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show, ShowReply,
+    ShowUnanswered, ShowUnansweredReply, Shown, SketchChecked, SketchDrawn, SketchFile, SketchKept,
+    SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, SketchesListed,
     StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken, TerminalNamed,
 };
 use crate::names::{last_name, maker_said};
@@ -34,7 +35,7 @@ use crate::paths::cleaned;
 use crate::picks;
 use crate::pictures::Pictures;
 use crate::reader::{self, Binding, Read};
-use crate::seeing::{self, Seeing};
+use crate::seeing::{self, Seeing, SeeingPanels};
 use crate::steps;
 use crate::waiting;
 use crate::{LARGEST, MOST_BLOCKS, MOST_KEPT, NO_BLOCKS};
@@ -100,6 +101,7 @@ type Listed = Rc<RefCell<Listings>>;
 pub struct Sketcher {
     sketches: Sketches,
     seeing: Seeing,
+    seeing_panels: SeeingPanels,
     listings: Listed,
 }
 
@@ -1416,6 +1418,31 @@ impl Reactor for Sketcher {
         }
         self.seeing.asked(&id, &path)?;
         Ok(Answer::Later(seeing::WITHIN))
+    }
+
+    fn see_panel(&mut self, event: Event<SeePanel>) -> Result<Answer<SeePanelReply>, String> {
+        let Event { id, payload, .. } = event;
+        if payload.panel.trim().is_empty() {
+            return Ok(Answer::Now(SeePanelReply::Err {
+                value: "name a panel: an open panel's id, or a sidebar app's `app:` id".to_owned(),
+            }));
+        }
+        self.seeing_panels
+            .asked(&id, &payload.panel, payload.width)?;
+        Ok(Answer::Later(seeing::WITHIN))
+    }
+
+    fn panel_pictured(
+        &mut self,
+        event: Event<PanelPictured>,
+    ) -> Result<Answer<PanelPicturedReply>, String> {
+        let PanelPictured {
+            panel,
+            width,
+            picture,
+        } = event.payload;
+        self.seeing_panels.taken(&panel, width, picture)?;
+        Ok(Answer::Now(PanelPicturedReply::Ok { value: () }))
     }
 
     fn pictured(&mut self, event: Event<Pictured>) -> Result<Answer<PicturedReply>, String> {

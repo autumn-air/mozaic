@@ -18,6 +18,17 @@ export const takePicture = async (panel: string): Promise<string> => {
   return taken.path
 }
 
+export const takeHiddenPicture = async (
+  panel: string,
+  kind: string,
+  width: number,
+  height: number,
+): Promise<string> => {
+  const taken = await captureHidden({ panel, kind, width, height })
+  if ("problem" in taken) throw new Error(taken.problem)
+  return taken.path
+}
+
 export const takeNarrowPicture = async (panel: string, kind: string, width: number): Promise<string> => {
   const found = document.querySelector(`[data-panel="${CSS.escape(panel)}"]`)
   if (!found) throw new Error("There's no panel to take a picture of")

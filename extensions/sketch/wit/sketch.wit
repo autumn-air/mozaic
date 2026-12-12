@@ -92,6 +92,12 @@ interface types {
     problems: list<problem>,
   }
 
+  /// A picture of a panel that is waited for.
+  record panel-wish {
+    panel: string,
+    width: option<u32>,
+  }
+
   /// Pictures of a sketch as its panel draws it, PNG files the window kept: `canvas` at the panel's own width and `narrow` at a sidebar's 280 points, each its absolute path, or none when it couldn't be taken.
   record sketch-pictures {
     canvas: option<string>,
@@ -128,6 +134,19 @@ interface facts {
   record pictures-taken {
     path: string,
     pictures: sketch-pictures,
+  }
+
+  /// A picture of the panel `panel`, an open panel or a sidebar app's `app:` id, at `width` points wide, was asked for, so a window takes it. On `mozaic:sketch`.
+  record panel-wanted {
+    panel: string,
+    width: option<u32>,
+  }
+
+  /// The window took the picture of `panel` at `width` that was asked for, or answered that it couldn't, or it stopped being waited for. On `mozaic:sketch`.
+  record panel-taken {
+    panel: string,
+    width: option<u32>,
+    picture: option<string>,
   }
 
   /// The panel's sketch file moved, such as when Keep moved it into its project. On the panel.
@@ -181,7 +200,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{sketch-opened, sketch-drawn, sketch-checked, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, terminal-named, pictures-wanted, pictures-taken};
+  use facts.{sketch-opened, sketch-drawn, sketch-checked, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, terminal-named, pictures-wanted, pictures-taken, panel-wanted, panel-taken};
 }
 
 interface reacts {
@@ -196,6 +215,11 @@ interface requests {
   see: func(path: string) -> result<sketch-pictures, string>;
   /// The window took the pictures `see` asked for of the sketch file at `path`, or couldn't: each PNG's path, or none.
   pictured: func(path: string, canvas: option<string>, narrow: option<string>) -> result<_, string>;
+
+  /// A picture of any panel as it draws now, so you can see it: `panel` is an open panel's id, or a sidebar app's `app:` id, such as `app:mozaic:catalog/extensions`; `width` is how many points wide, the panel's own width when it is open in a window and left out. Answers the absolute path of a PNG you can read. The window takes it in a window you don't see, so nothing you have open moves; answers why when it couldn't.
+  see-panel: func(panel: string, width: option<u32>) -> result<string, string>;
+  /// The window took the picture `see-panel` asked for of `panel` at `width`, or couldn't: the PNG's path, or none.
+  panel-pictured: func(panel: string, width: option<u32>, picture: option<string>) -> result<_, string>;
 
   /// Shows a sketch in a panel beside the panel it's asked on, such as Claude's terminal, or beside the panel `beside` names: the sketch file at the absolute `path`, or `sketch`, a sketch's JSON, saved first as a recent sketch. A panel already showing it comes in front, and it draws again each time the file is saved. Answers the file's path and what's wrong with it, each at its place in the file, then its design notes, whose message starts `design:`, on what draws but reads badly and what reads better, so you can fix the file with your own edits and watch it draw. Read `format` before you write one.
   show: func(path: option<string>, sketch: option<string>, beside: option<string>) -> result<shown, string>;
@@ -232,7 +256,7 @@ interface requests {
 }
 
 interface queries {
-  use types.{drawing, recent-sketch, state-value, sent-picks};
+  use types.{drawing, recent-sketch, state-value, sent-picks, panel-wish};
   use mozaic:ui/section@0.1.0.{block, here};
 
   /// A sketch panel's body: its blocks, under a banner naming what's wrong with the file when something is.
@@ -257,6 +281,8 @@ interface queries {
   sent: func(path: string) -> option<sent-picks>;
   /// The sketch files whose pictures are waited for, which the window takes from a panel showing each, asked on `mozaic:sketch`.
   wanted: func() -> list<string>;
+  /// The pictures of panels that are waited for, which the window takes in a window you don't see, asked on `mozaic:sketch`.
+  panels-wanted: func() -> list<panel-wish>;
   /// How to write a sketch file: its keys, every block and what each field holds, the fields that can be left out, and an example.
   format: func() -> string;
 }

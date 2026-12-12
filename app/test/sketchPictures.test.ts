@@ -1,5 +1,15 @@
 import { describe, expect, test } from "vitest"
-import { NARROW_WIDTH, newlyWanted, panelsShowing } from "../src/renderer/sketchPictures.ts"
+import {
+  hiddenSizeOf,
+  kindOfWanted,
+  NARROW_WIDTH,
+  newlyWanted,
+  newWishes,
+  panelsShowing,
+  SHOWN_HEIGHT,
+  SHOWN_WIDTH,
+  wishKey,
+} from "../src/renderer/sketchPictures.ts"
 
 describe("sketch pictures", () => {
   const keys = new Map([
@@ -27,5 +37,30 @@ describe("sketch pictures", () => {
 
   test("a sidebar is 280 points wide", () => {
     expect(NARROW_WIDTH).toBe(280)
+  })
+
+  test("a picture asked for is told apart by its panel and width", () => {
+    expect(wishKey({ panel: "p1", width: null })).not.toBe(wishKey({ panel: "p1", width: 400 }))
+    const taking = new Set([wishKey({ panel: "p1", width: null })])
+    expect(
+      newWishes(taking, [
+        { panel: "p1", width: null },
+        { panel: "p1", width: 400 },
+      ]),
+    ).toEqual([{ panel: "p1", width: 400 }])
+  })
+
+  test("a sidebar app is drawn as an app and any other panel as its own kind", () => {
+    const kinds = new Map([["p1", "mozaic:terminal"]])
+    expect(kindOfWanted("app:mozaic:extensions", kinds)).toBe("mozaic:app")
+    expect(kindOfWanted("p1", kinds)).toBe("mozaic:terminal")
+    expect(kindOfWanted("gone", kinds)).toBeUndefined()
+  })
+
+  test("a picture is as wide as asked, else as the open panel, else a standard size", () => {
+    const shown = { width: 700, height: 500 }
+    expect(hiddenSizeOf({ panel: "p1", width: 300 }, shown)).toEqual({ width: 300, height: 500 })
+    expect(hiddenSizeOf({ panel: "p1", width: null }, shown)).toEqual(shown)
+    expect(hiddenSizeOf({ panel: "app:x", width: null }, null)).toEqual({ width: SHOWN_WIDTH, height: SHOWN_HEIGHT })
   })
 })

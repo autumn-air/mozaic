@@ -10,10 +10,10 @@ use crate::banner::banner;
 use crate::bar::bar;
 use crate::mozaic_sketch::{
     Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
-    PanelReply, PicksSent, PicturesTaken, PicturesWanted, Problem, RecentReply, RecentSketch,
-    RememberedReply, SentPicks, SentReply, SketchChecked, SketchDrawn, SketchKept, SketchLetGo,
-    SketchMade, SketchMoved, SketchOpened, SketchesListed, SketchesReply, StateChanged, StateValue,
-    TerminalNamed, Upcasters, WantedReply,
+    PanelReply, PanelTaken, PanelWanted, PanelWish, PanelsWantedReply, PicksSent, PicturesTaken,
+    PicturesWanted, Problem, RecentReply, RecentSketch, RememberedReply, SentPicks, SentReply,
+    SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened,
+    SketchesListed, SketchesReply, StateChanged, StateValue, TerminalNamed, Upcasters, WantedReply,
 };
 use crate::{MOST_KEPT, NO_BLOCKS};
 
@@ -31,6 +31,8 @@ pub struct Sketch {
     checked: Vec<Problem>,
     #[serde(default)]
     wanted: Vec<String>,
+    #[serde(default)]
+    panels_wanted: Vec<PanelWish>,
     #[serde(default)]
     recent: Vec<RecentSketch>,
     #[serde(default)]
@@ -73,6 +75,26 @@ impl Fold for Sketch {
 
     fn wanted(&self) -> WantedReply {
         self.wanted.clone()
+    }
+
+    fn panel_wanted(&mut self, event: Event<PanelWanted>) -> Result<(), String> {
+        let PanelWanted { panel, width } = event.payload;
+        let wish = PanelWish { panel, width };
+        if !self.panels_wanted.contains(&wish) {
+            self.panels_wanted.push(wish);
+        }
+        Ok(())
+    }
+
+    fn panel_taken(&mut self, event: Event<PanelTaken>) -> Result<(), String> {
+        let PanelTaken { panel, width, .. } = event.payload;
+        self.panels_wanted
+            .retain(|wish| !(wish.panel == panel && wish.width == width));
+        Ok(())
+    }
+
+    fn panels_wanted(&self) -> PanelsWantedReply {
+        self.panels_wanted.clone()
     }
 
     fn sketch_checked(&mut self, event: Event<SketchChecked>) -> Result<(), String> {
@@ -340,6 +362,26 @@ mod tests {
             "blocks[3].facts.title: missing\nblocks[5].sparkline: `sparkline` isn't a block Mozaic draws"
         );
         assert_eq!(panel[2], json!({ "_tag": "stored", "content": "abc" }));
+    }
+
+    #[test]
+    fn the_panels_whose_pictures_are_wanted_are_listed_until_taken() {
+        let mut folded = mozaic_fold::folded!(Sketch, crate::mozaic_sketch).on("mozaic:sketch");
+        folded.fold("panel-wanted", json!({ "panel": "app:x", "width": null }));
+        folded.fold("panel-wanted", json!({ "panel": "app:x", "width": null }));
+        folded.fold("panel-wanted", json!({ "panel": "p1", "width": 400 }));
+        assert_eq!(
+            folded.ask("panels-wanted", json!({})),
+            json!([{ "panel": "app:x", "width": null }, { "panel": "p1", "width": 400 }])
+        );
+        folded.fold(
+            "panel-taken",
+            json!({ "panel": "app:x", "width": null, "picture": "/a.png" }),
+        );
+        assert_eq!(
+            folded.ask("panels-wanted", json!({})),
+            json!([{ "panel": "p1", "width": 400 }])
+        );
     }
 
     #[test]

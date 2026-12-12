@@ -4,6 +4,7 @@ color = "purple"
 not-tools = [
   "open", "close", "blocks", "pick", "choose", "note", "step", "send", "panel", "name", "key", "maker", "folder", "drawn",
   "show-unanswered", "let-go", "sweep", "look", "recent-menu", "sketches", "remembered", "sent", "pictured", "wanted",
+  "panel-pictured", "panels-wanted",
 ]
 
 [settings]
@@ -23,6 +24,11 @@ function = "show"
 
 [[tool]]
 function = "see"
+stream = "mozaic:sketch"
+reads = true
+
+[[tool]]
+function = "see-panel"
 stream = "mozaic:sketch"
 reads = true
 
@@ -122,6 +128,13 @@ date = "2026-12-03"
 title = "Sketches can show pictures"
 how = "A sketch can show a PNG, JPEG, GIF, or SVG picture up to 5 MB, as wide as the panel; click it for full size."
 ask = "draw a sketch that has a screenshot of this window in it"
+
+[[feature]]
+id = "see-any-panel"
+date = "2026-12-11"
+title = "Your agent can picture any panel"
+how = "Your agent can take a picture of any panel, or of a sidebar app such as Extensions, in a window you don't see, so nothing you have open moves."
+ask = "show me a picture of the Extensions panel"
 
 [[feature]]
 id = "sketch-inbox"

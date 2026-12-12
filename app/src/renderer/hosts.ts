@@ -78,3 +78,7 @@ export const SKETCH_BLOCKS = "mozaic:sketch/blocks"
 export const SKETCH_WANTED = "mozaic:sketch/wanted"
 
 export const SKETCH_PICTURED = "mozaic:sketch/pictured"
+
+export const SKETCH_PANELS_WANTED = "mozaic:sketch/panels-wanted"
+
+export const SKETCH_PANEL_PICTURED = "mozaic:sketch/panel-pictured"

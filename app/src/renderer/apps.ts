@@ -167,7 +167,7 @@ export const dockKey = (panel: string) => `${DOCK}${panel}`
 
 export const panelOfDock = (key: string) => (key.startsWith(DOCK) ? key.slice(DOCK.length) : undefined)
 
-const APP_PANEL = "app:"
+export const APP_PANEL = "app:"
 
 export const appPanel = (app: string) => `${APP_PANEL}${app}`
 
