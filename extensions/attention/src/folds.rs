@@ -27,6 +27,10 @@ const OPEN: &str = "Open";
 const DECLINES: [&str; 2] = ["Reject", "Deny"];
 const SHOW_PANEL: &str = "mozaic:window/show-panel";
 const WINDOW: &str = "mozaic:window";
+const WINDOW_PREFIX: &str = "mozaic:window/";
+const SHOW_APP: &str = "mozaic:window/show-app";
+const INBOX_APP: &str = "mozaic:attention/inbox";
+const OPEN_THE_INBOX: &str = "Open the Inbox";
 
 fn source_name(source: &str) -> String {
     let package = source.rsplit([':', '/']).next().unwrap_or(source);
@@ -187,28 +191,48 @@ fn entry(signal: &Signal) -> ListEntry {
     }
 }
 
+fn window_request(request: &str, payload: String) -> Does {
+    Does::Request(Sent {
+        request: request.to_owned(),
+        payload,
+    })
+}
+
 fn opening(signal: &Signal) -> Entry {
-    let (label, does) = match &signal.panel {
-        Some(panel) => (
-            signal.title.clone(),
-            Does::Panel {
-                value: panel.clone(),
-            },
-        ),
-        None => (
-            format!("Dismiss: {}", signal.title),
-            Does::Request(Sent {
-                request: "dismiss".to_owned(),
-                payload: serde_json::json!({ "source": signal.source, "key": signal.key })
-                    .to_string(),
-            }),
-        ),
+    let own = signal
+        .actions
+        .iter()
+        .find(|action| action.label == OPEN && action.request.starts_with(WINDOW_PREFIX));
+    let does = match (own, &signal.panel) {
+        (Some(action), _) => window_request(&action.request, action.payload.clone()),
+        (None, Some(panel)) => Does::Panel {
+            value: panel.clone(),
+        },
+        (None, None) => open_the_inbox(),
     };
     Entry {
-        label,
+        label: signal.title.clone(),
         description: None,
         current: false,
         does,
+        fold: None,
+        shortcut: None,
+    }
+}
+
+fn open_the_inbox() -> Does {
+    window_request(
+        SHOW_APP,
+        serde_json::json!({ "app": INBOX_APP }).to_string(),
+    )
+}
+
+fn to_the_inbox() -> Entry {
+    Entry {
+        label: OPEN_THE_INBOX.to_owned(),
+        description: None,
+        current: false,
+        does: open_the_inbox(),
         fold: None,
         shortcut: None,
     }
@@ -321,7 +345,11 @@ impl Fold for Signals {
             text: waiting.len().to_string(),
             detail: Some(format!("{} waiting", waiting.len())),
             tone: Some(tone(&worst.severity)),
-            menu: waiting.iter().map(|signal| opening(signal)).collect(),
+            menu: waiting
+                .iter()
+                .map(|signal| opening(signal))
+                .chain([to_the_inbox()])
+                .collect(),
             more: None,
             placing: None,
         })
@@ -626,7 +654,60 @@ mod tests {
             row["menu"][0]["does"],
             json!({"_tag": "panel", "value": "terminal:1"})
         );
+        assert_eq!(row["menu"][2]["label"], "Open the Inbox");
+        assert_eq!(
+            row["menu"][2]["does"],
+            json!({"_tag": "request", "request": "mozaic:window/show-app", "payload": "{\"app\":\"mozaic:attention/inbox\"}"})
+        );
         assert_eq!(folded.ask("waiting-in", here(&["terminal:2"])), Value::Null);
+    }
+
+    #[test]
+    fn a_line_with_no_panel_opens_what_it_is_about_and_never_dismisses_on_click() {
+        let mut folded = folded();
+        let here = json!({"here": {"workspace": "main", "panels": [], "chosen": null, "home": "/Users/me"}});
+        folded.fold(
+            "signal-raised",
+            json!({
+                "source": "mozaic:tune",
+                "key": "review-1",
+                "severity": "info",
+                "title": "3 tune-ups from today's review",
+                "panel": null,
+                "workspace": "main",
+                "actions": [{"label": "Open", "strm": "mozaic:window", "request": "mozaic:window/show-app", "payload": "{\"app\":\"mozaic:tune/tune-ups\"}"}],
+            }),
+        );
+        folded.fold(
+            "signal-raised",
+            json!({
+                "source": "mozaic:devtools",
+                "key": "idea",
+                "severity": "info",
+                "title": "A suggestion",
+                "panel": null,
+                "workspace": "main",
+                "actions": [],
+            }),
+        );
+        let row = folded.ask("waiting-in", here);
+        let menu = row["menu"].as_array().unwrap();
+        assert_eq!(menu.len(), 3);
+        assert_eq!(menu[0]["label"], "3 tune-ups from today's review");
+        assert_eq!(menu[0]["does"]["request"], "mozaic:window/show-app");
+        assert_eq!(
+            menu[0]["does"]["payload"],
+            "{\"app\":\"mozaic:tune/tune-ups\"}"
+        );
+        assert_eq!(menu[1]["label"], "A suggestion");
+        assert_eq!(
+            menu[1]["does"]["payload"],
+            "{\"app\":\"mozaic:attention/inbox\"}"
+        );
+        assert!(
+            menu.iter()
+                .all(|line| !line["label"].as_str().unwrap().starts_with("Dismiss"))
+        );
     }
 
     #[test]
