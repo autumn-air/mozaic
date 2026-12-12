@@ -80,6 +80,12 @@ export const inboxRows = async (page: Page, you: Profile, shots?: string) => {
     await shot("rows")
 
     await page.keyboard.press("Escape")
+    await page.locator(".row-items .segment").first().click()
+    await expect(page.getByRole("menuitem", { name: /^Dismiss/ })).toHaveCount(0)
+    await expect(page.getByRole("menuitem", { name: "make failed in the sketch" })).toBeVisible()
+    await page.getByRole("menuitem", { name: "Open the Inbox" }).click()
+    await expect(page.getByRole("dialog", { name: "Inbox" })).toBeVisible()
+    await page.keyboard.press("Escape")
     await focusedPanel(page, terminal)
     await page.locator(`[data-panel="${terminal}"]`).click()
     listing = await openedInbox(page)
