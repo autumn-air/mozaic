@@ -1750,6 +1750,13 @@ button.segment[aria-expanded="true"] {
   pointer-events: auto;
 }
 
+.snap-guide {
+  position: absolute;
+  z-index: var(--layer-raised);
+  background: var(--accent);
+  pointer-events: none;
+}
+
 .tp-edge.top,
 .tp-edge.bottom {
   right: 0;

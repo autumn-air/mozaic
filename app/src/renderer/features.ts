@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panel-snapping",
+    id: "panel-snapping",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Panels snap to their neighbors as you move and resize",
+    how: "Drag a panel or its edge near another panel's edge, or until it matches another's width or height, and it snaps into line with a guide. Hold ⌘ while you drag to place it freely.",
+  },
+  {
     key: "settings-in-menu",
     id: "settings-in-menu",
     date: "2026-12-11",

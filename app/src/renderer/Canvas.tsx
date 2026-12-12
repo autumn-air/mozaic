@@ -107,6 +107,7 @@ import { Edited, panelTitle, panelType } from "./panelTypes.tsx"
 import { itemsIn } from "./places.ts"
 import { elsewhere } from "./pool.ts"
 import { savedPanel } from "./saving.ts"
+import { type Guide, snapRect, unsnapped } from "./snapping.ts"
 import { overAt } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
 import { ThreadChip } from "./Threads.tsx"
@@ -184,6 +185,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   const [store] = useState(cameraStore)
   const [settled, setSettled] = useState<Camera>()
   const [overrides, setOverrides] = useState<ReadonlyMap<string, Rect>>(new Map())
+  const [guides, setGuides] = useState<readonly Guide[]>([])
   const [focused, setFocused] = useState<string>()
   const [raised, setRaised] = useState<readonly string[]>([])
   const [menu, setMenu] = useState<Menu>()
@@ -639,6 +641,10 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
                 onFocus={() => setFocused(panel)}
                 onPlacing={(next) => setOverrides((current) => new Map(current).set(panel, next))}
                 onPlaced={(next) => place(laying, id, panel, next).catch(failed)}
+                neighbors={[...rects]
+                  .filter(([other]) => other !== panel && visible.has(other))
+                  .map(([, other]) => other)}
+                onGuides={setGuides}
                 onDocked={({ side, before }) => {
                   setOverrides((current) => {
                     const kept = new Map(current)
@@ -660,6 +666,17 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
               />
             )
           })}
+          {guides.map((guide) => (
+            <span
+              key={`${guide.axis}-${guide.at}-${guide.from}`}
+              className={`snap-guide ${guide.axis}`}
+              style={
+                guide.axis === "x"
+                  ? { left: guide.at, top: guide.from, height: guide.to - guide.from, width: 1 / zoom }
+                  : { top: guide.at, left: guide.from, width: guide.to - guide.from, height: 1 / zoom }
+              }
+            />
+          ))}
         </div>
       </Zoom>
       {itemsIn(placedItems, SUGGESTIONS).map((placed) => (
@@ -802,6 +819,8 @@ type PanelProps = {
   onFocus: () => void
   onPlacing: (rect: Rect) => void
   onPlaced: (rect: Rect) => void
+  neighbors: readonly Rect[]
+  onGuides: (guides: readonly Guide[]) => void
   onDocked: (docks: NonNullable<Release["docks"]>) => void
   ending: boolean
   onClose: (end: (() => void) | undefined) => void
@@ -823,6 +842,8 @@ function Panel({
   onFocus,
   onPlacing,
   onPlaced,
+  neighbors,
+  onGuides,
   onDocked,
   ending,
   onClose,
@@ -880,26 +901,34 @@ function Panel({
   ) => {
     if (event.button !== 0 || !frame.current || !grabbed(event.target, event.currentTarget)) return
     const from = rect
-    let latest: Point = { x: 0, y: 0 }
+    let latest: Rect | undefined
+    const target = (by: Point, free: boolean) => {
+      const next = change(from, by, zoom)
+      return free ? unsnapped(next) : snapRect(next, from, neighbors, zoom)
+    }
     drag(
       frame.current,
       event,
-      (by, at) => {
-        latest = by
-        onPlacing(change(from, by, zoom))
+      (by, at, moving) => {
+        const { rect: next, guides } = target(by, moving.metaKey)
+        latest = next
+        onPlacing(next)
+        onGuides(guides)
         if (docking) setHover(dockingAt(at, stream)?.side ?? null)
       },
-      (by, at) => {
+      (by, at, released) => {
         onFocus()
         setHover(null)
+        onGuides([])
         if (still(by)) return
         const docks = docking ? dockingAt(at, stream) : undefined
         if (docks) onDocked(docks)
-        else onPlaced(change(from, by, zoom))
+        else onPlaced(target(by, released.metaKey).rect)
       },
       () => {
         setHover(null)
-        if (!still(latest)) onPlaced(change(from, latest, zoom))
+        onGuides([])
+        if (latest) onPlaced(latest)
       },
     )
   }
