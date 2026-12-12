@@ -119,12 +119,19 @@ export function BarePanel({
     onFocus()
     setSelected(null)
     const from = rect
+    let latest = { x: 0, y: 0 }
     drag(
       event.currentTarget,
       event,
-      (by) => onPlacing(moved(from, by, zoom)),
+      (by) => {
+        latest = by
+        onPlacing(moved(from, by, zoom))
+      },
       (by) => {
         if (!still(by)) onPlaced(moved(from, by, zoom))
+      },
+      () => {
+        if (!still(latest)) onPlaced(moved(from, latest, zoom))
       },
     )
   }

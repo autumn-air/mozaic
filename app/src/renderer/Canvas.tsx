@@ -376,6 +376,10 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
         view.classList.remove("panning")
         if (!still(by)) look(panned(from, by))
       },
+      () => {
+        view.classList.remove("panning")
+        look(current())
+      },
     )
   }
 
@@ -461,6 +465,10 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
         const camera = current()
         if (!still(by)) gather(between(toWorld(camera, from), toWorld(camera, to(by))))
       },
+      () => {
+        view.classList.remove("selecting")
+        setBox(undefined)
+      },
     )
   }
 
@@ -484,12 +492,19 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
       }),
     )
     const shifted = (by: Point) => new Map([...members].map(([panel, rect]) => [panel, moved(rect, by, zoom)]))
+    let latest: Point = { x: 0, y: 0 }
     drag(
       event.currentTarget,
       event,
-      (by) => setOverrides((current) => new Map([...current, ...shifted(by)])),
+      (by) => {
+        latest = by
+        setOverrides((current) => new Map([...current, ...shifted(by)]))
+      },
       (by) => {
         if (!still(by)) placeAll(laying, id, shifted(by)).catch(failed)
+      },
+      () => {
+        if (!still(latest)) placeAll(laying, id, shifted(latest)).catch(failed)
       },
     )
   }
@@ -865,10 +880,12 @@ function Panel({
   ) => {
     if (event.button !== 0 || !frame.current || !grabbed(event.target, event.currentTarget)) return
     const from = rect
+    let latest: Point = { x: 0, y: 0 }
     drag(
       frame.current,
       event,
       (by, at) => {
+        latest = by
         onPlacing(change(from, by, zoom))
         if (docking) setHover(dockingAt(at, stream)?.side ?? null)
       },
@@ -880,7 +897,10 @@ function Panel({
         if (docks) onDocked(docks)
         else onPlaced(change(from, by, zoom))
       },
-      () => setHover(null),
+      () => {
+        setHover(null)
+        if (!still(latest)) onPlaced(change(from, latest, zoom))
+      },
     )
   }
 

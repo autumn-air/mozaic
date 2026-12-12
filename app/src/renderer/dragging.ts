@@ -7,22 +7,26 @@ export const still = (by: Point) => by.x === 0 && by.y === 0
 export const drag = (
   target: HTMLElement,
   pressed: Pressed,
-  move: (by: Point, at: Point) => void,
-  done: (by: Point, at: Point) => void,
+  move: (by: Point, at: Point, event: globalThis.PointerEvent) => void,
+  done: (by: Point, at: Point, event: globalThis.PointerEvent) => void,
   cancelled: () => void = () => {},
 ) => {
   const start = { x: pressed.clientX, y: pressed.clientY }
   const by = (moving: globalThis.PointerEvent) => ({ x: moving.clientX - start.x, y: moving.clientY - start.y })
   const at = (moving: globalThis.PointerEvent) => ({ x: moving.clientX, y: moving.clientY })
-  const onMove = (moving: globalThis.PointerEvent) => move(by(moving), at(moving))
+  const onMove = (moving: globalThis.PointerEvent) => {
+    if (moving.buttons === 0) onUp(moving)
+    else move(by(moving), at(moving), moving)
+  }
   const stop = () => {
     target.removeEventListener("pointermove", onMove)
+    target.removeEventListener("lostpointercapture", onCancel)
     target.removeEventListener("pointerup", onUp)
     target.removeEventListener("pointercancel", onCancel)
   }
   const onUp = (released: globalThis.PointerEvent) => {
     stop()
-    done(by(released), at(released))
+    done(by(released), at(released), released)
   }
   const onCancel = () => {
     stop()
@@ -32,4 +36,5 @@ export const drag = (
   target.addEventListener("pointermove", onMove)
   target.addEventListener("pointerup", onUp)
   target.addEventListener("pointercancel", onCancel)
+  target.addEventListener("lostpointercapture", onCancel)
 }
