@@ -20,6 +20,9 @@ export const Camera = Schema.Struct({
 })
 export type Camera = typeof Camera.Type
 
+export const SizeKind = Schema.Literals(["terminal", "file", "sketch", "webPage", "claude", "apps"])
+export type SizeKind = typeof SizeKind.Type
+
 export const Tiling = Schema.Literals(["one", "sideBySide", "grid", "mainStack"])
 export type Tiling = typeof Tiling.Type
 
@@ -123,6 +126,23 @@ export type GraphChanges = typeof GraphChanges.Type
 export const PanelSizing = Schema.Literals(["fixed", "fitToContent"])
 export type PanelSizing = typeof PanelSizing.Type
 
+export const PanelKindSize = Schema.Struct({
+  opens: PanelSizing,
+  width: Pixels,
+  height: Pixels,
+})
+export type PanelKindSize = typeof PanelKindSize.Type
+
+export const PanelSizes = Schema.Struct({
+  terminal: PanelKindSize,
+  file: PanelKindSize,
+  sketch: PanelKindSize,
+  webPage: PanelKindSize,
+  claude: PanelKindSize,
+  apps: PanelKindSize,
+})
+export type PanelSizes = typeof PanelSizes.Type
+
 export const BracketColors = Schema.Literals(["quiet", "byDepth"])
 export type BracketColors = typeof BracketColors.Type
 
@@ -167,6 +187,7 @@ export const Settings = Schema.Struct({
   filterStyle: FilterStyle,
   tileGap: Pixels,
   mainShare: Percent,
+  panelSizes: PanelSizes,
   panelSizing: PanelSizing,
   panelWidth: Pixels,
   panelHeight: Pixels,
@@ -282,6 +303,33 @@ export type UndockPanel = typeof UndockPanel.Type
 export const UndockPanelReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type UndockPanelReply = typeof UndockPanelReply.Type
 
+export const SizeEditor = Schema.Struct({})
+export type SizeEditor = typeof SizeEditor.Type
+
+export const SizeEditorReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Array(Block) }), Schema.TaggedStruct("err", { value: WitString })])
+export type SizeEditorReply = typeof SizeEditorReply.Type
+
+export const SetKindSize = Schema.Struct({
+  kind: SizeKind,
+  opens: PanelSizing,
+  width: U32,
+  height: U32,
+})
+export type SetKindSize = typeof SetKindSize.Type
+
+export const SetKindSizeReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type SetKindSizeReply = typeof SetKindSizeReply.Type
+
+export const UseSizeForNew = Schema.Struct({
+  kind: SizeKind,
+  width: U32,
+  height: U32,
+})
+export type UseSizeForNew = typeof UseSizeForNew.Type
+
+export const UseSizeForNewReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type UseSizeForNewReply = typeof UseSizeForNewReply.Type
+
 export const RailEditor = Schema.Struct({
   rails: Rails,
 })
@@ -326,6 +374,9 @@ export const requests = {
   "mozaic:canvas/dock-panels": { payload: DockPanels, reply: DockPanelsReply },
   "mozaic:canvas/dock-panel": { payload: DockPanel, reply: DockPanelReply },
   "mozaic:canvas/undock-panel": { payload: UndockPanel, reply: UndockPanelReply },
+  "mozaic:canvas/size-editor": { payload: SizeEditor, reply: SizeEditorReply },
+  "mozaic:canvas/set-kind-size": { payload: SetKindSize, reply: SetKindSizeReply },
+  "mozaic:canvas/use-size-for-new": { payload: UseSizeForNew, reply: UseSizeForNewReply },
   "mozaic:canvas/rail-editor": { payload: RailEditor, reply: RailEditorReply },
 } as const
 

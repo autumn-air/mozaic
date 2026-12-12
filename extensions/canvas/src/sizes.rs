@@ -1,0 +1,308 @@
+use mozaic_ui::{
+    Action, Block, ChoiceOption, Form, FormField, FormInput, NumberRange, SectionHeading, Table,
+};
+
+use crate::mozaic_canvas::{PACKAGE, PanelKindSize, PanelSizes, PanelSizing, SizeKind};
+
+const SET: &str = "set-kind-size";
+const LEAST: u32 = 240;
+const MOST_WIDE: u32 = 2400;
+const LEAST_TALL: u32 = 160;
+const MOST_TALL: u32 = 1600;
+const STEP: u32 = 20;
+
+const KINDS: [SizeKind; 6] = [
+    SizeKind::Terminal,
+    SizeKind::File,
+    SizeKind::Sketch,
+    SizeKind::WebPage,
+    SizeKind::Claude,
+    SizeKind::Apps,
+];
+
+fn id(kind: &SizeKind) -> &'static str {
+    match kind {
+        SizeKind::Terminal => "terminal",
+        SizeKind::File => "file",
+        SizeKind::Sketch => "sketch",
+        SizeKind::WebPage => "web-page",
+        SizeKind::Claude => "claude",
+        SizeKind::Apps => "apps",
+    }
+}
+
+fn name(kind: &SizeKind) -> &'static str {
+    match kind {
+        SizeKind::Terminal => "Terminal",
+        SizeKind::File => "File",
+        SizeKind::Sketch => "Sketch",
+        SizeKind::WebPage => "Web page",
+        SizeKind::Claude => "Claude's panels",
+        SizeKind::Apps => "Apps (Settings, Git, Queue…)",
+    }
+}
+
+fn opens_name(opens: PanelSizing) -> &'static str {
+    match opens {
+        PanelSizing::FitToContent => "Fit to content",
+        PanelSizing::Fixed => "Fixed",
+    }
+}
+
+fn opens_value(opens: PanelSizing) -> &'static str {
+    match opens {
+        PanelSizing::FitToContent => "fit-to-content",
+        PanelSizing::Fixed => "fixed",
+    }
+}
+
+pub fn of<'a>(sizes: &'a PanelSizes, kind: &SizeKind) -> &'a PanelKindSize {
+    match kind {
+        SizeKind::Terminal => &sizes.terminal,
+        SizeKind::File => &sizes.file,
+        SizeKind::Sketch => &sizes.sketch,
+        SizeKind::WebPage => &sizes.web_page,
+        SizeKind::Claude => &sizes.claude,
+        SizeKind::Apps => &sizes.apps,
+    }
+}
+
+pub fn with(mut sizes: PanelSizes, kind: &SizeKind, size: PanelKindSize) -> PanelSizes {
+    match kind {
+        SizeKind::Terminal => sizes.terminal = size,
+        SizeKind::File => sizes.file = size,
+        SizeKind::Sketch => sizes.sketch = size,
+        SizeKind::WebPage => sizes.web_page = size,
+        SizeKind::Claude => sizes.claude = size,
+        SizeKind::Apps => sizes.apps = size,
+    }
+    sizes
+}
+
+pub fn checked(width: u32, height: u32) -> Result<(), String> {
+    if !(LEAST..=MOST_WIDE).contains(&width) || !(LEAST_TALL..=MOST_TALL).contains(&height) {
+        return Err(format!(
+            "a panel's size is {LEAST} to {MOST_WIDE} wide and {LEAST_TALL} to {MOST_TALL} tall, not {width} × {height}"
+        ));
+    }
+    Ok(())
+}
+
+pub fn resized(
+    sizes: PanelSizes,
+    kind: &SizeKind,
+    opens: Option<PanelSizing>,
+    width: u32,
+    height: u32,
+) -> Result<PanelSizes, String> {
+    checked(width, height)?;
+    let now = of(&sizes, kind);
+    let size = PanelKindSize {
+        opens: opens.unwrap_or(now.opens),
+        width: u16::try_from(width).map_err(|error| error.to_string())?,
+        height: u16::try_from(height).map_err(|error| error.to_string())?,
+    };
+    Ok(with(sizes, kind, size))
+}
+
+fn number(least: u32, most: u32) -> FormInput {
+    FormInput::Number(NumberRange {
+        min: i32::try_from(least).ok(),
+        max: i32::try_from(most).ok(),
+        step: Some(STEP),
+        suffix: Some("px".to_owned()),
+    })
+}
+
+fn field(name: &str, label: &str, input: FormInput, value: String) -> FormField {
+    FormField {
+        name: name.to_owned(),
+        label: label.to_owned(),
+        input,
+        value,
+        segmented: None,
+    }
+}
+
+fn summary(size: &PanelKindSize) -> String {
+    format!(
+        "{} · {} × {}",
+        opens_name(size.opens),
+        size.width,
+        size.height
+    )
+}
+
+fn row_form(kind: &SizeKind, size: &PanelKindSize) -> Block {
+    let label = name(kind);
+    let opens = [PanelSizing::FitToContent, PanelSizing::Fixed]
+        .iter()
+        .map(|each| ChoiceOption {
+            value: opens_value(*each).to_owned(),
+            label: opens_name(*each).to_owned(),
+        })
+        .collect();
+    Block::Form(Form {
+        fields: vec![
+            FormField {
+                segmented: Some(true),
+                ..field(
+                    "opens",
+                    &format!("{label} opens"),
+                    FormInput::Choice { value: opens },
+                    opens_value(size.opens).to_owned(),
+                )
+            },
+            field(
+                "width",
+                "Most width",
+                number(LEAST, MOST_WIDE),
+                size.width.to_string(),
+            ),
+            field(
+                "height",
+                "Most height",
+                number(LEAST_TALL, MOST_TALL),
+                size.height.to_string(),
+            ),
+        ],
+        buttons: vec![Action {
+            label: "Save".to_owned(),
+            request: format!("{PACKAGE}/{SET}"),
+            payload: serde_json::json!({ "kind": id(kind) }).to_string(),
+            strm: None,
+            confirm: None,
+            emphasis: None,
+            icon: None,
+        }],
+        off: None,
+        preview: None,
+    })
+}
+
+pub fn editor(sizes: &PanelSizes) -> Vec<Block> {
+    let rows = KINDS
+        .iter()
+        .map(|kind| {
+            let size = of(sizes, kind);
+            vec![
+                name(kind).to_owned(),
+                opens_name(size.opens).to_owned(),
+                size.width.to_string(),
+                size.height.to_string(),
+            ]
+        })
+        .collect();
+    let table = Block::Table(Table {
+        columns: ["Kind", "Opens", "Width", "Height"]
+            .map(str::to_owned)
+            .to_vec(),
+        rows,
+    });
+    let folded = KINDS.iter().flat_map(|kind| {
+        let size = of(sizes, kind);
+        [
+            Block::Section(SectionHeading {
+                title: name(kind).to_owned(),
+                count: Some(summary(size)),
+                folds: Some(1),
+                closed: Some(true),
+                sort: None,
+                actions: Vec::new(),
+                priority: None,
+            }),
+            row_form(kind, size),
+        ]
+    });
+    [
+        Block::Heading {
+            value: "New panel sizes".to_owned(),
+        },
+        Block::Text {
+            value: "How each kind of panel opens: Fit to content makes it only as big as what it shows needs, up to the width and height, and Fixed makes it exactly that size. A panel's ⋮ menu has Size, then Use this size for new panels of its kind.".to_owned(),
+        },
+        table,
+    ]
+    .into_iter()
+    .chain(folded)
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn starting() -> PanelSizes {
+        let size = || PanelKindSize {
+            opens: PanelSizing::Fixed,
+            width: 720,
+            height: 460,
+        };
+        PanelSizes {
+            terminal: size(),
+            file: size(),
+            sketch: size(),
+            web_page: size(),
+            claude: size(),
+            apps: size(),
+        }
+    }
+
+    #[test]
+    fn a_kind_saves_its_own_row_and_leaves_the_others() {
+        let sizes = resized(
+            starting(),
+            &SizeKind::File,
+            Some(PanelSizing::FitToContent),
+            760,
+            900,
+        )
+        .unwrap();
+        assert_eq!(sizes.file.width, 760);
+        assert_eq!(sizes.file.height, 900);
+        assert_eq!(opens_value(sizes.file.opens), "fit-to-content");
+        assert_eq!(sizes.terminal.width, 720);
+        assert_eq!(opens_value(sizes.apps.opens), "fixed");
+    }
+
+    #[test]
+    fn using_a_panels_size_keeps_whether_its_kind_fits() {
+        let fits = resized(
+            starting(),
+            &SizeKind::Sketch,
+            Some(PanelSizing::FitToContent),
+            720,
+            900,
+        )
+        .unwrap();
+        let sizes = resized(fits, &SizeKind::Sketch, None, 860, 620).unwrap();
+        assert_eq!(opens_value(sizes.sketch.opens), "fit-to-content");
+        assert_eq!((sizes.sketch.width, sizes.sketch.height), (860, 620));
+    }
+
+    #[test]
+    fn a_size_outside_what_a_panel_takes_is_refused() {
+        assert!(resized(starting(), &SizeKind::Apps, None, 100, 460).is_err());
+        assert!(resized(starting(), &SizeKind::Apps, None, 720, 2000).is_err());
+    }
+
+    #[test]
+    fn the_editor_has_a_row_and_a_folded_form_for_each_kind() {
+        let blocks = editor(&starting());
+        let Some(Block::Table(table)) = blocks.get(2) else {
+            panic!("the table follows the words");
+        };
+        assert_eq!(table.rows.len(), 6);
+        assert_eq!(table.rows[3], ["Web page", "Fixed", "720", "460"]);
+        let forms = blocks
+            .iter()
+            .filter(|block| matches!(block, Block::Form(_)))
+            .count();
+        assert_eq!(forms, 6);
+        let Some(Block::Form(form)) = blocks.last() else {
+            panic!("the last kind's form ends the editor");
+        };
+        assert_eq!(form.buttons[0].request, "mozaic:canvas/set-kind-size");
+        assert_eq!(form.buttons[0].payload, r#"{"kind":"apps"}"#);
+    }
+}

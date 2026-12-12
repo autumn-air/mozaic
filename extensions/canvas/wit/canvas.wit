@@ -16,6 +16,16 @@ interface types {
     zoom: u32,
   }
 
+  /// The kinds of panel that are sized on their own.
+  enum size-kind {
+    terminal,
+    file,
+    sketch,
+    web-page,
+    claude,
+    apps,
+  }
+
   enum tiling {
     one,
     side-by-side,
@@ -113,7 +123,8 @@ interface facts {
 }
 
 interface requests {
-  use types.{tiling, placed, view, docked-panel, dock-side};
+  use types.{tiling, placed, view, docked-panel, dock-side, size-kind};
+  use settings.{panel-sizing};
   use mozaic:ui/section@0.1.0.{block};
   use mozaic:ui/rail-action@0.1.0.{rails};
 
@@ -139,6 +150,12 @@ interface requests {
   dock-panel: func(panel: string, kind: string, side: dock-side) -> result<_, string>;
   /// Put a docked panel back on the canvas of the workspace in front, asked on the workspaces' pool.
   undock-panel: func(panel: string) -> result<_, string>;
+  /// Settings' table of new panel sizes: a form for each kind of panel, folded, saved by `set-kind-size`.
+  size-editor: func() -> result<list<block>, string>;
+  /// Save how a new panel of one kind is sized: Fit to content or Fixed, and the width and height, which are the most when it fits.
+  set-kind-size: func(kind: size-kind, opens: panel-sizing, width: u32, height: u32) -> result<_, string>;
+  /// Keep the width and height a panel has now as the size new panels of its kind open at, leaving whether they fit as it is.
+  use-size-for-new: func(kind: size-kind, width: u32, height: u32) -> result<_, string>;
   /// Settings' rail editor: a list per rail, each button with a menu that moves it along its rail, to another, or off every rail.
   rail-editor: func(rails: rails) -> result<list<block>, string>;
 }
@@ -192,12 +209,34 @@ interface settings {
     outlines,
   }
 
-  /// How big a new panel is on the canvas.
+  /// How a new panel is sized on the canvas.
   enum panel-sizing {
     /// Exactly the width and height below.
     fixed,
     /// As big as its content needs, up to the width and height below: a short file opens short, and a long one stops at the height and scrolls.
     fit-to-content,
+  }
+
+  /// How one kind of panel is sized when it opens.
+  record panel-kind-size {
+    /// Whether it opens exactly the width and height below, or only as big as what it shows needs.
+    opens: panel-sizing,
+    /// How wide it opens; with Fit to content, the most it grows to.
+    width: pixels,
+    /// How tall it opens; with Fit to content, the most it grows to.
+    height: pixels,
+  }
+
+  /// How each kind of panel is sized when it opens. A kind left as it started follows New panel size.
+  record panel-sizes {
+    terminal: panel-kind-size,
+    file: panel-kind-size,
+    sketch: panel-kind-size,
+    web-page: panel-kind-size,
+    /// Claude's panels.
+    claude: panel-kind-size,
+    /// Every other panel, such as Settings, Git, and the Queue.
+    apps: panel-kind-size,
   }
 
   enum bracket-colors {
@@ -280,7 +319,9 @@ interface settings {
     tile-gap: pixels,
     /// How much of the width the main tab takes in Main + stack.
     main-share: percent,
-    /// Whether a new panel is exactly the width and height below, or only as big as its content needs.
+    /// How each kind of panel is sized when it opens: Fit to content or Fixed, and its width and height.
+    panel-sizes: panel-sizes,
+    /// What a kind of panel that you haven't changed opens as: exactly the width and height below, or only as big as its content needs.
     panel-sizing: panel-sizing,
     /// How wide a new panel is on the canvas; with Fit to content, the most it grows to.
     panel-width: pixels,

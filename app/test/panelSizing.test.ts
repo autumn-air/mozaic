@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { fileContent, SMALLEST_NEW, sizedFor, sketchContent, terminalContent } from "../src/renderer/panelSizing.ts"
+import {
+  fileContent,
+  fittingFor,
+  type SizeSettings,
+  SMALLEST_NEW,
+  sizedFor,
+  sizeKindOf,
+  sizesOf,
+  sketchContent,
+  terminalContent,
+} from "../src/renderer/panelSizing.ts"
 
 const MOST = { w: 720, h: 460 }
 
@@ -44,5 +54,56 @@ describe("what a panel's content needs", () => {
 
   it("gives a terminal room for a usable screen", () => {
     expect(terminalContent().h).toBeGreaterThanOrEqual(480)
+  })
+})
+
+const STARTING = { opens: "fixed", width: 720, height: 460 } as const
+
+const settings = (
+  changes: Partial<SizeSettings["panelSizes"]> = {},
+  legacy: Partial<SizeSettings> = {},
+): SizeSettings => ({
+  panelSizing: "fixed",
+  panelWidth: 720,
+  panelHeight: 460,
+  panelSizes: {
+    terminal: STARTING,
+    file: STARTING,
+    sketch: STARTING,
+    webPage: STARTING,
+    claude: STARTING,
+    apps: STARTING,
+    ...changes,
+  },
+  ...legacy,
+})
+
+describe("a panel's kind for sizing", () => {
+  it("names terminals, files, sketches, web pages, and Claude's panels, and takes every other panel as an app", () => {
+    expect(sizeKindOf("mozaic:terminal")).toBe("terminal")
+    expect(sizeKindOf("mozaic:file")).toBe("file")
+    expect(sizeKindOf("mozaic:sketch")).toBe("sketch")
+    expect(sizeKindOf("mozaic:web")).toBe("webPage")
+    expect(sizeKindOf("mozaic:agent/send-to")).toBe("claude")
+    expect(sizeKindOf("mozaic:git")).toBe("apps")
+    expect(sizeKindOf("acme:thing/panel")).toBe("apps")
+  })
+})
+
+describe("how each kind of new panel is sized", () => {
+  it("is today's New panel size for every kind until a kind's own row changes", () => {
+    const sizes = sizesOf(settings({}, { panelSizing: "fitToContent", panelWidth: 900, panelHeight: 600 }))
+    expect(fittingFor(sizes, "mozaic:file")).toEqual({ sizing: "fitToContent", most: { w: 900, h: 600 } })
+    expect(fittingFor(sizes, "mozaic:git")).toEqual({ sizing: "fitToContent", most: { w: 900, h: 600 } })
+  })
+
+  it("takes a changed row for its kind alone", () => {
+    const sizes = sizesOf(settings({ file: { opens: "fitToContent", width: 760, height: 900 } }))
+    expect(fittingFor(sizes, "mozaic:file")).toEqual({ sizing: "fitToContent", most: { w: 760, h: 900 } })
+    expect(fittingFor(sizes, "mozaic:terminal")).toEqual({ sizing: "fixed", most: { w: 720, h: 460 } })
+  })
+
+  it("is the starting size when settings haven't arrived", () => {
+    expect(fittingFor(sizesOf(undefined), "mozaic:web")).toEqual({ sizing: "fixed", most: { w: 720, h: 460 } })
   })
 })

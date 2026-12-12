@@ -75,7 +75,7 @@ import {
   UNLINK_GROUP,
 } from "./hosts.ts"
 import { APP, SKETCH, TERMINAL } from "./kinds.ts"
-import { contentOf, type Sizing, sizedFor } from "./panelSizing.ts"
+import { contentOf, type Fitting, fittingFor, type Sizes, sizedFor } from "./panelSizing.ts"
 import { ownPanels } from "./pool.ts"
 import { answered } from "./requests.ts"
 import { members, opened, preferred, type TabState } from "./tabs.ts"
@@ -288,8 +288,6 @@ export const startedPanel = async (connection: Connection, { pkg, panel: offered
   return panel
 }
 
-export type Fitting = { readonly sizing: Sizing; readonly most: PanelSize }
-
 const decodeLoaded = Schema.decodeUnknownSync(Schema.Struct({ content: ContentRef }))
 
 const decodeBlocks = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))
@@ -363,8 +361,7 @@ export type Placing = {
   readonly offered: ReadonlyMap<string, OfferedPanel>
   readonly keys: ReadonlyMap<string, string>
   readonly links: readonly Link[]
-  readonly size: PanelSize
-  readonly sizing: Sizing
+  readonly sizes: Sizes
   readonly spreads: Spreads
   readonly now: () => number
   readonly titleOf: (panel: string) => string
@@ -444,7 +441,7 @@ export const placeWanted = async (
   wanted: WantedPanel,
 ) => {
   const { key, beside, second, claude } = wanted
-  const { laying, keys, links, size: most, sizing, spreads, now, previewing } = placing
+  const { laying, keys, links, sizes, spreads, now, previewing } = placing
   const showing = workspace.panels.filter(
     (panel) =>
       panel.kind === kept.kind &&
@@ -493,7 +490,7 @@ export const placeWanted = async (
     return replaced.panel
   }
   const started = await startedPanel(laying.connection, kept, args)
-  const size = await sizeOf(laying.connection, { sizing, most }, kept, started, args)
+  const size = await sizeOf(laying.connection, fittingFor(sizes, kept.kind), kept, started, args)
   const near = beside === null ? undefined : rects.get(beside)
   if (owner === undefined) {
     const place = besideOf(near, [...rects.values()], size)

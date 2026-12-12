@@ -1,7 +1,55 @@
 import { type PanelSize, TITLE_H } from "./canvas.ts"
-import { FILE, SKETCH, TERMINAL } from "./kinds.ts"
+import { AGENT, CLAUDE, FILE, SKETCH, TERMINAL, WEB } from "./kinds.ts"
 
 export type Sizing = "fixed" | "fitToContent"
+
+export type SizeKind = "terminal" | "file" | "sketch" | "webPage" | "claude" | "apps"
+
+export type Fitting = { readonly sizing: Sizing; readonly most: PanelSize }
+
+export type Sizes = Readonly<Record<SizeKind, Fitting>>
+
+type KindSetting = { readonly opens: Sizing; readonly width: number; readonly height: number }
+
+export type SizeSettings = {
+  readonly panelSizing: Sizing
+  readonly panelWidth: number
+  readonly panelHeight: number
+  readonly panelSizes: Readonly<Record<SizeKind, KindSetting>>
+}
+
+export const SIZE_KINDS: readonly SizeKind[] = ["terminal", "file", "sketch", "webPage", "claude", "apps"]
+
+const STARTING: KindSetting = { opens: "fixed", width: 720, height: 460 }
+
+const LEGACY: Fitting = { sizing: "fixed", most: { w: STARTING.width, h: STARTING.height } }
+
+const KINDS: ReadonlyMap<string, SizeKind> = new Map([
+  [TERMINAL, "terminal"],
+  [FILE, "file"],
+  [SKETCH, "sketch"],
+  [WEB, "webPage"],
+])
+
+const ofClaude = (kind: string) => [AGENT, CLAUDE].some((pkg) => kind === pkg || kind.startsWith(`${pkg}/`))
+
+export const sizeKindOf = (kind: string): SizeKind => KINDS.get(kind) ?? (ofClaude(kind) ? "claude" : "apps")
+
+const isStarting = ({ opens, width, height }: KindSetting) =>
+  opens === STARTING.opens && width === STARTING.width && height === STARTING.height
+
+export const sizesOf = (settings: SizeSettings | undefined): Sizes => {
+  const legacy: Fitting = settings
+    ? { sizing: settings.panelSizing, most: { w: settings.panelWidth, h: settings.panelHeight } }
+    : LEGACY
+  const fitting = (kind: SizeKind): Fitting => {
+    const own = settings?.panelSizes[kind]
+    return own && !isStarting(own) ? { sizing: own.opens, most: { w: own.width, h: own.height } } : legacy
+  }
+  return Object.fromEntries(SIZE_KINDS.map((kind) => [kind, fitting(kind)])) as Sizes
+}
+
+export const fittingFor = (sizes: Sizes, kind: string): Fitting => sizes[sizeKindOf(kind)]
 
 export const SMALLEST_NEW: PanelSize = { w: 360, h: 220 }
 

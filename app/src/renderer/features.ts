@@ -77,6 +77,15 @@ export const FEATURES: readonly Feature[] = [
     how: "Drag a panel or its edge near another panel's edge, or until it matches another's width or height, and it snaps into line with a guide. Hold ⌘ while you drag to place it freely.",
   },
   {
+    key: "kind-sizes",
+    id: "kind-sizes",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Each kind of panel opens at its own size",
+    how: "Settings → Canvas → New panel sizes has a row for terminals, files, sketches, web pages, Claude's panels, and apps: Fit to content up to a most, or Fixed. Open a row to change its width and height.",
+    settings: "new panel sizes",
+  },
+  {
     key: "new-terminal-button",
     id: "new-terminal-button",
     date: "2026-12-11",

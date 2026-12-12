@@ -6,9 +6,11 @@ use crate::mozaic_canvas::{
     ArrangeSections, ArrangeSectionsReply, Camera, CameraMoved, CollapseGroup, CollapseGroupReply,
     CollapsePanel, CollapsePanelReply, DockPanel, DockPanelReply, DockPanels, DockPanelsReply,
     Docked, GroupCollapsed, Layout, MoveCamera, MoveCameraReply, PanelCollapsed, PanelPlaced,
-    PanelsDocked, PanelsPlaced, PlacePanel, PlacePanelReply, PlacePanels, PlacePanelsReply, Placed,
-    RailEditor, RailEditorReply, Reactor, SectionsArranged, SetTabs, SetTabsReply, Settings,
-    ShowAs, ShowAsReply, Tabs, TabsChanged, UndockPanel, UndockPanelReply, ViewChanged,
+    PanelSizing, PanelsDocked, PanelsPlaced, PlacePanel, PlacePanelReply, PlacePanels,
+    PlacePanelsReply, Placed, RailEditor, RailEditorReply, Reactor, SectionsArranged, SetKindSize,
+    SetKindSizeReply, SetTabs, SetTabsReply, Settings, ShowAs, ShowAsReply, SizeEditor,
+    SizeEditorReply, SizeKind, Tabs, TabsChanged, UndockPanel, UndockPanelReply, UseSizeForNew,
+    UseSizeForNewReply, ViewChanged,
 };
 
 const SMALLEST: (u32, u32) = (160, 100);
@@ -40,7 +42,61 @@ fn too_small(w: u32, h: u32) -> Option<String> {
     })
 }
 
+fn resized(
+    kind: &SizeKind,
+    opens: Option<PanelSizing>,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    let settings = mozaic_reactor::settings_or(Settings::defaults);
+    let sizes = crate::sizes::resized(settings.panel_sizes, kind, opens, width, height)?;
+    mozaic_reactor::save_setting(&["panel-sizes"], &sizes)
+}
+
 impl Reactor for Canvas {
+    fn size_editor(
+        &mut self,
+        _event: Event<SizeEditor>,
+    ) -> Result<Answer<SizeEditorReply>, String> {
+        let settings = mozaic_reactor::settings_or(Settings::defaults);
+        Ok(Answer::Now(SizeEditorReply::Ok {
+            value: crate::sizes::editor(&settings.panel_sizes),
+        }))
+    }
+
+    fn set_kind_size(
+        &mut self,
+        event: Event<SetKindSize>,
+    ) -> Result<Answer<SetKindSizeReply>, String> {
+        let SetKindSize {
+            kind,
+            opens,
+            width,
+            height,
+        } = event.payload;
+        Ok(Answer::Now(
+            match resized(&kind, Some(opens), width, height) {
+                Ok(()) => SetKindSizeReply::Ok { value: () },
+                Err(value) => SetKindSizeReply::Err { value },
+            },
+        ))
+    }
+
+    fn use_size_for_new(
+        &mut self,
+        event: Event<UseSizeForNew>,
+    ) -> Result<Answer<UseSizeForNewReply>, String> {
+        let UseSizeForNew {
+            kind,
+            width,
+            height,
+        } = event.payload;
+        Ok(Answer::Now(match resized(&kind, None, width, height) {
+            Ok(()) => UseSizeForNewReply::Ok { value: () },
+            Err(value) => UseSizeForNewReply::Err { value },
+        }))
+    }
+
     fn rail_editor(&mut self, event: Event<RailEditor>) -> Result<Answer<RailEditorReply>, String> {
         Ok(Answer::Now(RailEditorReply::Ok {
             value: crate::rails::editor(&event.payload.rails),

@@ -1,5 +1,6 @@
 icon = "sidebar"
 color = "blue"
+not-tools = ["set-kind-size", "use-size-for-new"]
 
 [[tool]]
 function = "layout"
@@ -46,6 +47,36 @@ panel-apps = []
 sidebar-apps = []
 popover-apps = []
 
+[settings.panel-sizes.terminal]
+opens = "fixed"
+width = 720
+height = 460
+
+[settings.panel-sizes.file]
+opens = "fixed"
+width = 720
+height = 460
+
+[settings.panel-sizes.sketch]
+opens = "fixed"
+width = 720
+height = 460
+
+[settings.panel-sizes.web-page]
+opens = "fixed"
+width = 720
+height = 460
+
+[settings.panel-sizes.claude]
+opens = "fixed"
+width = 720
+height = 460
+
+[settings.panel-sizes.apps]
+opens = "fixed"
+width = 720
+height = 460
+
 [settings.open-files]
 markdown-links = true
 code-paths = true
@@ -76,6 +107,10 @@ setting = "panel-height"
 min = 160
 max = 1600
 step = 20
+
+[[setting-editor]]
+request = "size-editor"
+settings = ["panel-sizes"]
 
 [[setting-editor]]
 request = "rail-editor"
@@ -449,14 +484,14 @@ order = 30
 
 [[setting-group]]
 title = "Canvas"
-settings = ["workspace-view", "panel-sizing", "panel-width", "panel-height"]
+settings = ["workspace-view", "panel-sizes"]
 order = 20
 on = "mozaic:workspace"
 
 [[setting-row]]
 settings = ["panel-sizing", "panel-width", "panel-height"]
-label = "New panel size"
-doc = "Fixed makes a new panel exactly this wide and tall. Fit to content makes it only as big as what it shows needs, so a short file opens short; then the width and height are the most it grows to, and a longer file scrolls."
+label = "Starting panel size"
+doc = "What a kind of panel opens as until you change its row under New panel sizes. Fixed makes it exactly this wide and tall; Fit to content makes it only as big as what it shows needs, so a short file opens short, with the width and height as the most."
 
 [[setting-group]]
 title = "Sidebars"
@@ -478,7 +513,7 @@ on = "mozaic:workspace"
 
 [[setting-group]]
 title = "More"
-settings = ["tile-gap", "main-share"]
+settings = ["tile-gap", "main-share", "panel-sizing", "panel-width", "panel-height"]
 order = 90
 on = "mozaic:workspace"
 fold = true

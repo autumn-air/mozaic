@@ -15,6 +15,7 @@ import {
   OPEN_WORKSPACE,
   RENAME_GROUP,
 } from "../src/renderer/hosts.ts"
+import { SIZE_KINDS, sizesOf } from "../src/renderer/panelSizing.ts"
 import { type Placing, placeBehind, placeWanted, type WantedPanel } from "../src/renderer/panels.ts"
 
 type Asked = { readonly strm: string; readonly typ: string; readonly payload: unknown }
@@ -65,8 +66,14 @@ const placing = (connection: Connection, previewing: readonly string[] = []): Pl
   offered: new Map([offered("mozaic:terminal", { folder: "folder" }), offered("mozaic:web", { open: "open" })]),
   keys: new Map(),
   links: [],
-  sizing: "fixed",
-  size: { w: 400, h: 300 },
+  sizes: sizesOf({
+    panelSizing: "fixed",
+    panelWidth: 400,
+    panelHeight: 300,
+    panelSizes: Object.fromEntries(
+      SIZE_KINDS.map((kind) => [kind, { opens: "fixed", width: 720, height: 460 }]),
+    ) as never,
+  }),
   spreads: new Map(),
   now: () => 0,
   titleOf: (panel) => panel,

@@ -11,6 +11,8 @@ mod folds;
 mod rails;
 #[cfg(feature = "reactor")]
 mod reactor;
+#[cfg(feature = "reactor")]
+mod sizes;
 
 #[cfg(feature = "folds")]
 mozaic_fold::fold!(folds::Canvas, mozaic_canvas);

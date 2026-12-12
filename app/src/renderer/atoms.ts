@@ -49,7 +49,6 @@ import {
   WorkspacesReply,
 } from "../generated/mozaic_workspace.ts"
 import { appKey, appOfPanel, currentApp, type DockingSide, ownAppTitle } from "./apps.ts"
-import { PANEL_SIZE } from "./canvas.ts"
 import { Connection, type Watched } from "./connection.ts"
 import { decodedTables } from "./contributions.ts"
 import type { DraggedEntry } from "./entryDrop.ts"
@@ -76,7 +75,7 @@ import { numbered } from "./naming.ts"
 import { readPage } from "./output.ts"
 import { fallbackPalette } from "./palette.ts"
 import type { Opening } from "./panel.ts"
-import type { Sizing } from "./panelSizing.ts"
+import { type Sizes, sizesOf } from "./panelSizing.ts"
 import type { Placed } from "./places.ts"
 import type { About } from "./pool.ts"
 import { offeredPresets } from "./presets.ts"
@@ -763,12 +762,9 @@ export const filterStyleAtom = Atom.make(
   (get): FilterStyle => answer(get(canvasSettingsAtom))?.filterStyle ?? "dropdown",
 )
 
-export const panelSizeAtom = Atom.make((get) => {
-  const tuned = answer(get(canvasSettingsAtom))
-  return { w: tuned?.panelWidth ?? PANEL_SIZE.w, h: tuned?.panelHeight ?? PANEL_SIZE.h }
-})
+export const panelSizesAtom = Atom.make((get): Sizes => sizesOf(answer(get(canvasSettingsAtom))))
 
-export const panelSizingAtom = Atom.make((get): Sizing => answer(get(canvasSettingsAtom))?.panelSizing ?? "fixed")
+export const panelSizeAtom = Atom.make((get) => get(panelSizesAtom).apps.most)
 
 const workspaceSettingsAtom = settingsOf(
   "mozaic:workspace",

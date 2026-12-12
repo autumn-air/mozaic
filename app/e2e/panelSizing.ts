@@ -54,6 +54,13 @@ export const panelSizing = async (page: Page, you: Profile, shots?: string) => {
     const fit = await openedHeights(page, you, files(folder, "fitted"), shots && path.join(shots, "fit.png"))
     expect(fit.short).toBeLessThan(fit.long * 0.8)
     expect(Math.abs(fit.long - fixed.long)).toBeLessThan(2)
+
+    choose(you, "fixed")
+    choose(you, "fixed")
+    mozaic(you, ["setting", "mozaic:canvas", "panel-sizes.file.opens", JSON.stringify("fitToContent")])
+    await page.waitForTimeout(750)
+    const own = await openedHeights(page, you, files(folder, "kind"))
+    expect(own.short).toBeLessThan(own.long * 0.8)
   } finally {
     for (const name of fs.readdirSync(folder)) fs.rmSync(path.join(folder, name))
     fs.rmdirSync(folder)
