@@ -48,6 +48,8 @@ export const wheelPan = (camera: Camera, wheel: Wheel): Camera =>
 export const wheelZoom = (camera: Camera, wheel: Wheel, point: Point): Camera =>
   zoomAround(camera, Math.exp(-steady(wheel.deltaY, wheel.deltaMode, ZOOM_STEP) * WHEEL_ZOOM), point)
 
+export const gridOf = (camera: Camera) => `${camera.x}px ${camera.y}px`
+
 export const transformOf = (camera: Camera) => `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`
 
 const bounds = (rects: readonly Rect[]) => ({

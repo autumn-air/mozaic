@@ -14,6 +14,7 @@ import {
   frameOf,
   freshSpread,
   grabbed,
+  gridOf,
   grouped,
   mostTouched,
   moved,
@@ -398,5 +399,12 @@ describe("nearestFree", () => {
     const place = nearestFree({ x: 500, y: 400 }, size, rects)
     expect(rects.every((rect) => overlap(place, rect) === 0)).toBe(true)
     expect(Math.abs(place.y + 50 - 400)).toBeLessThanOrEqual(190)
+  })
+})
+
+describe("the canvas's dots", () => {
+  it("sit where the view is panned to, so they move with it", () => {
+    expect(gridOf({ x: 40, y: -12, zoom: 1 })).toBe("40px -12px")
+    expect(gridOf({ x: 40, y: -12, zoom: 0.5 })).toBe("40px -12px")
   })
 })

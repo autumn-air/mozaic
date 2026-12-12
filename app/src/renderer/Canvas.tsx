@@ -39,6 +39,7 @@ import {
   folded,
   frameOf,
   grabbed,
+  gridOf,
   grouped,
   isDirection,
   mostTouched,
@@ -229,7 +230,9 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   useLayoutEffect(() => {
     const paint = () => {
       const camera = store.get()
-      if (camera && world.current) world.current.style.transform = transformOf(camera)
+      if (!camera) return
+      if (world.current) world.current.style.transform = transformOf(camera)
+      if (surface.current) surface.current.style.backgroundPosition = gridOf(camera)
     }
     paint()
     const stop = store.subscribe(() => {
