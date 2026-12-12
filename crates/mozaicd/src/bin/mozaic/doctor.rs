@@ -23,6 +23,7 @@ pub struct Found {
     pub gh: Option<String>,
     pub gh_signed_in: bool,
     pub docker: Option<String>,
+    pub container: Option<String>,
     pub bun: Option<String>,
     pub brew: bool,
 }
@@ -191,6 +192,12 @@ pub fn checks(found: &Found, wanted: &str) -> Vec<Check> {
             found.docker.as_ref(),
             Fix::Visit("https://www.docker.com/products/docker-desktop/".to_owned()),
         ),
+        Check::found(
+            "Terminals in containers",
+            "Apple container",
+            found.container.as_ref(),
+            Fix::Visit("https://github.com/apple/container/releases".to_owned()),
+        ),
         bun(found),
     ]);
     checks
@@ -291,6 +298,7 @@ impl Shell {
             gh: self.version("gh"),
             gh_signed_in: self.said("gh", &["auth", "status"]).is_some(),
             docker: self.version("docker"),
+            container: self.version("container"),
             bun: self.version("bun"),
             brew: self.said("brew", &["--version"]).is_some(),
         }
@@ -417,6 +425,7 @@ mod tests {
             gh: have("2.80.0"),
             gh_signed_in: true,
             docker: have("28.3.2"),
+            container: have("1.7.1"),
             bun: have("1.4.0"),
             brew: true,
         }
@@ -439,6 +448,27 @@ mod tests {
         );
         let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         assert!(unran("cargo test", &denied).starts_with("running cargo test: "));
+    }
+
+    #[test]
+    fn apples_container_is_listed_beside_docker_and_neither_is_required() {
+        let found = Found {
+            docker: None,
+            container: None,
+            ..ready()
+        };
+        let all = checks(&found, "1.99");
+        let missing: Vec<&str> = all
+            .iter()
+            .filter(|check| check.group == "Terminals in containers")
+            .map(|check| check.name.as_str())
+            .collect();
+        assert_eq!(missing, ["Docker", "Apple container"]);
+        assert!(
+            all.iter()
+                .filter(|check| check.problem.is_some())
+                .all(|check| !check.required())
+        );
     }
 
     #[test]
@@ -566,6 +596,7 @@ mod tests {
     fn only_what_building_needs_is_required() {
         let found = Found {
             docker: None,
+            container: None,
             bun: None,
             claude: None,
             ..ready()

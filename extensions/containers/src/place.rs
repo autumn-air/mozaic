@@ -3,13 +3,14 @@ use std::path::{Path, PathBuf};
 use mozaic_pty::Launch;
 use serde_json::Value;
 
-use crate::mozaic_containers::Settings;
+use crate::mozaic_containers::{Runtime, Settings};
 
-const ENTER: &str = include_str!("enter.sh");
-const DOCKER_SHELL: &str = "docker:";
+const ENTER_DOCKER: &str = include_str!("enter.sh");
+const ENTER_APPLE: &str = include_str!("enter-apple.sh");
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Container {
+    pub runtime: Runtime,
     pub name: String,
     pub folder: PathBuf,
     pub cwd: PathBuf,
@@ -30,12 +31,19 @@ struct Devcontainer {
 }
 
 pub fn for_cwd(settings: &Settings, cwd: &Path) -> Option<Container> {
-    let folder = settings
-        .folders
-        .iter()
-        .map(PathBuf::from)
-        .filter(|folder| cwd.starts_with(folder))
-        .max_by_key(|folder| folder.components().count())?;
+    let (runtime, folder) = [
+        (Runtime::Docker, &settings.folders),
+        (Runtime::Apple, &settings.apple_folders),
+    ]
+    .into_iter()
+    .flat_map(|(runtime, folders)| {
+        folders
+            .iter()
+            .map(PathBuf::from)
+            .filter(|folder| cwd.starts_with(folder))
+            .map(move |folder| (runtime, folder))
+    })
+    .max_by_key(|(_, folder)| folder.components().count())?;
     let dev = devcontainer(&folder);
     let note = dev.compose.then(|| {
         format!(
@@ -44,6 +52,7 @@ pub fn for_cwd(settings: &Settings, cwd: &Path) -> Option<Container> {
         )
     });
     Some(Container {
+        runtime,
         name: name_of(&folder),
         cwd: cwd.to_owned(),
         image: dev.image.unwrap_or_else(|| settings.image.clone()),
@@ -84,13 +93,21 @@ impl Container {
     }
 
     pub fn shell(&self) -> String {
-        format!("{DOCKER_SHELL}{}", self.name)
+        let prefix = match self.runtime {
+            Runtime::Docker => "docker",
+            Runtime::Apple => "apple",
+        };
+        format!("{prefix}:{}", self.name)
     }
 
     pub fn launch(&self, rebuild: bool) -> Launch {
+        let enter = match self.runtime {
+            Runtime::Docker => ENTER_DOCKER,
+            Runtime::Apple => ENTER_APPLE,
+        };
         Launch {
             program: "/bin/sh".into(),
-            args: vec!["-c".into(), ENTER.into(), "enter".into()],
+            args: vec!["-c".into(), enter.into(), "enter".into()],
             env: self
                 .env(rebuild)
                 .into_iter()
@@ -242,6 +259,7 @@ mod tests {
     fn docker(folders: &[&str]) -> Settings {
         Settings {
             folders: folders.iter().map(|folder| (*folder).to_owned()).collect(),
+            apple_folders: Vec::new(),
             image: "base:zsh".into(),
             ports: vec!["3000".into()],
             show_chip: true,
@@ -273,6 +291,22 @@ mod tests {
         );
         assert_eq!(for_cwd(&settings, Path::new("/workshop")), None);
         assert_eq!(for_cwd(&docker(&[]), Path::new("/work")), None);
+    }
+
+    #[test]
+    fn a_folder_in_the_apple_list_runs_in_apples_container_and_the_deepest_folder_wins() {
+        let settings = Settings {
+            apple_folders: vec!["/work/app".into()],
+            ..docker(&["/work", "/other"])
+        };
+        let apple = for_cwd(&settings, Path::new("/work/app/src")).unwrap();
+        assert_eq!(apple.runtime, Runtime::Apple);
+        assert_eq!(apple.shell(), format!("apple:{}", apple.name));
+        assert!(apple.launch(false).args[1].contains("container system"));
+        let docker = for_cwd(&settings, Path::new("/work/lib")).unwrap();
+        assert_eq!(docker.runtime, Runtime::Docker);
+        assert_eq!(docker.shell(), format!("docker:{}", docker.name));
+        assert_eq!(for_cwd(&settings, Path::new("/nowhere")), None);
     }
 
     #[test]

@@ -1,13 +1,16 @@
 icon = "box"
 color = "cyan"
 
-not-tools = ["adapter-command", "run-adapter"]
+not-tools = ["adapter-command", "run-adapter", "more", "which-runtime"]
 
 [[tool]]
 function = "placement"
 
 [[tool]]
 function = "use-docker"
+
+[[tool]]
+function = "use-apple"
 
 [[tool]]
 function = "use-mac"
@@ -26,6 +29,7 @@ shown-while = "show-chip"
 
 [settings]
 folders = []
+apple-folders = []
 image = "mcr.microsoft.com/devcontainers/base:ubuntu"
 ports = []
 show-chip = true
@@ -35,6 +39,12 @@ id = "docker-projects"
 date = "2026-11-13"
 title = "Run a project in Docker"
 how = "Click This Mac under a terminal's input and pick Docker: the project gets its own container that every terminal there joins."
+
+[[feature]]
+id = "apple-container"
+date = "2026-12-11"
+title = "Run a project in Apple's container"
+how = "Click This Mac under a terminal's input and pick Apple container. Docker and Apple container say Not running or Not installed before you pick, and picking starts it or opens its download page."
 
 [[settings-tab]]
 title = "Terminal"
@@ -48,6 +58,6 @@ on = "mozaic:terminal"
 
 [[setting-group]]
 title = "Containers"
-settings = ["folders", "image", "ports"]
+settings = ["folders", "apple-folders", "image", "ports"]
 order = 50
 on = "mozaic:terminal"

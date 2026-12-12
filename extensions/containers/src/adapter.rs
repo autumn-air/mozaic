@@ -1,8 +1,10 @@
 use mozaic_reactor::{Command, Process};
 
+use crate::mozaic_containers::Runtime;
+
 const MODULES: &str = "node_modules/";
 const HOME: &str = "/opt/mozaic";
-pub const DOCKER: &str = "docker";
+const APPLE_HOME: &str = "$HOME/Library/Application Support/Mozaic/containers";
 const VOLUME: &str = "mozaic-agents:/opt/mozaic";
 const IMAGE: &str = "node:22-slim";
 
@@ -22,6 +24,13 @@ for bin in "$dir"/node_modules/.bin/* "$dir"/node_modules/@*/*-linux-*/* "$dir"/
   fi
 done
 "#;
+
+pub fn program(runtime: Runtime) -> &'static str {
+    match runtime {
+        Runtime::Docker => "docker",
+        Runtime::Apple => "container",
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Adapter {
@@ -81,10 +90,22 @@ pub fn running(adapter: &Adapter, container: &str, cwd: &str) -> Vec<String> {
     ]
 }
 
-pub async fn install(adapter: &Adapter, cwd: &str) -> Result<(), String> {
-    let args = installing(adapter, VOLUME, IMAGE);
+fn installing_in_apple(adapter: &Adapter) -> Vec<String> {
+    let script = format!(
+        "home=\"{APPLE_HOME}\"; mkdir -p \"$home\"; exec container run --rm -v \"$home:{HOME}\" \"$@\""
+    );
+    let mut args = vec!["-c".to_owned(), script, "sh".to_owned()];
+    args.extend(installing(adapter, VOLUME, IMAGE).split_off(4));
+    args
+}
+
+pub async fn install(runtime: Runtime, adapter: &Adapter, cwd: &str) -> Result<(), String> {
+    let (program, args) = match runtime {
+        Runtime::Docker => (program(runtime), installing(adapter, VOLUME, IMAGE)),
+        Runtime::Apple => ("/bin/sh", installing_in_apple(adapter)),
+    };
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let output = Process::run(&Command::new(DOCKER, &args, cwd)).await;
+    let output = Process::run(&Command::new(program, &args, cwd)).await;
     if output.succeeded() {
         return Ok(());
     }
@@ -128,6 +149,17 @@ mod tests {
         );
         assert_eq!(adapter(&["/usr/bin/agent".to_owned()], Some("1")), None);
         assert_eq!(adapter(&[claude().entry], None), None);
+    }
+
+    #[test]
+    fn in_apples_container_it_installs_into_a_mac_folder_mounted_at_the_shared_path() {
+        let args = installing_in_apple(&claude());
+        assert_eq!(args[0], "-c");
+        assert!(args[1].contains("exec container run --rm -v \"$home:/opt/mozaic\" \"$@\""));
+        assert!(args[1].contains("Library/Application Support/Mozaic/containers"));
+        assert_eq!(args[2..5], ["sh", "node:22-slim", "sh"]);
+        assert_eq!(args[args.len() - 1], claude().entry);
+        assert_eq!(program(Runtime::Apple), "container");
     }
 
     #[test]

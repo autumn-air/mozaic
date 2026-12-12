@@ -5,7 +5,7 @@ use std::process::{Command, Output};
 const FAKE_DOCKER: &str = r#"#!/bin/sh
 echo "$*" >> "$DOCKER_LOG"
 case "$1" in
-  info) [ -z "$DOCKER_DOWN" ] ;;
+  info) [ -z "$DOCKER_DOWN" ] && [ ! -e "$DOCKER_DOWN_FILE" ] ;;
   inspect) [ -n "$DOCKER_HAS" ] && echo "$DOCKER_HAS" ;;
   exec) case "$*" in *"command -v zsh"*) [ -z "$DOCKER_NO_ZSH" ] ;; esac ;;
 esac
@@ -23,6 +23,7 @@ fn enter(dir: &Path, extra: &[(&str, &str)]) -> (Output, Vec<String>) {
         .env_clear()
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
         .env("DOCKER_LOG", &log)
+        .env("MOZAIC_DOCKER_APP", dir.join("no-docker-app"))
         .env("ZDOTDIR", "/mozaic/shell/zsh")
         .env("MOZAIC_CONTAINER_NAME", "mozaic-app-1a2b3c4d")
         .env("MOZAIC_CONTAINER_FOLDER", "/work/app")
@@ -85,4 +86,34 @@ fn docker_not_running_says_so_and_ends() {
     assert!(!output.status.success());
     assert_eq!(ran, ["info"]);
     assert!(String::from_utf8_lossy(&output.stdout).contains("Docker isn't running"));
+}
+
+#[test]
+fn docker_desktop_that_is_installed_but_not_running_is_opened_and_waited_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = dir.path().join("Docker.app");
+    std::fs::create_dir(&app).unwrap();
+    let down = dir.path().join("down");
+    std::fs::write(&down, "").unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let open = bin.join("open");
+    std::fs::write(
+        &open,
+        "#!/bin/sh\necho \"open $*\" >> \"$DOCKER_LOG\"\nrm -f \"$DOCKER_DOWN_FILE\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (output, ran) = enter(
+        dir.path(),
+        &[
+            ("MOZAIC_DOCKER_APP", app.to_str().unwrap()),
+            ("DOCKER_DOWN_FILE", down.to_str().unwrap()),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(ran[0], "info");
+    assert_eq!(ran[1], format!("open -a {}", app.display()));
+    assert_eq!(ran[2], "info");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Starting Docker Desktop"));
 }

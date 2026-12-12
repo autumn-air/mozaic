@@ -2,17 +2,19 @@ use std::path::Path;
 use std::time::Duration;
 
 use mozaic_git::CurrentRepo;
-use mozaic_reactor::Restarted;
+use mozaic_reactor::{Command, Process, Restarted};
 use mozaic_terminal::{CurrentSession, Restart};
 use mozaic_wit_json::{Answer, Event, Request, WitResult};
 
-use crate::adapter::{self, DOCKER};
+use crate::adapter;
 use crate::mozaic_containers::{
-    AdapterCommand, AdapterCommandReply, Container, LaunchShell, LaunchShellReply, Placement,
-    Reactor, Rebuild, RebuildReply, Run, RunAdapter, RunAdapterReply, Settings, ShellPlaced,
-    UseDocker, UseDockerReply, UseMac, UseMacReply,
+    AdapterCommand, AdapterCommandReply, Container, LaunchShell, LaunchShellReply, More, MoreReply,
+    Placement, Reactor, Rebuild, RebuildReply, Run, RunAdapter, RunAdapterReply, Runtime,
+    RuntimePlaced, Settings, ShellPlaced, UseApple, UseAppleReply, UseDocker, UseDockerReply,
+    UseMac, UseMacReply, WhichRuntime,
 };
 use crate::place::{self, within};
+use crate::runtimes;
 
 const WITHIN: Duration = Duration::from_secs(30);
 const INSTALL_WITHIN: Duration = Duration::from_secs(10 * 60);
@@ -50,15 +52,64 @@ async fn restart(stream: &str, rebuild: bool) -> Result<(), String> {
     }
 }
 
-async fn moved(stream: String, folders: Vec<String>) -> Result<(), String> {
-    mozaic_reactor::save_setting(&["folders"], &folders)?;
+async fn moved(stream: String, docker: Vec<String>, apple: Vec<String>) -> Result<(), String> {
+    mozaic_reactor::save_setting(&["folders"], &docker)?;
+    mozaic_reactor::save_setting(&["apple-folders"], &apple)?;
     for _ in 0..APPLIED_TRIES {
-        if mozaic_reactor::settings::<Settings>()?.folders == folders {
+        let saved = mozaic_reactor::settings::<Settings>()?;
+        if saved.folders == docker && saved.apple_folders == apple {
             break;
         }
         mozaic_reactor::sleep(APPLIED_EVERY_MS).await;
     }
     restart(&stream, false).await
+}
+
+fn without(folders: &[String], cwd: &str) -> Vec<String> {
+    folders
+        .iter()
+        .filter(|folder| !within(folder, cwd))
+        .cloned()
+        .collect()
+}
+
+fn choose<R: Request<Reply = Done>>(
+    event: Event<impl Sized>,
+    target: Runtime,
+) -> Result<Answer<Done>, String> {
+    let cwd = cwd_of(&event.stream)?;
+    let root = mozaic_reactor::query(&event.stream, &CurrentRepo {})
+        .ok()
+        .flatten()
+        .map(|repo| repo.root);
+    let settings = mozaic_reactor::settings::<Settings>()?;
+    let (mut mine, mut other) = match target {
+        Runtime::Docker => (settings.folders, settings.apple_folders),
+        Runtime::Apple => (settings.apple_folders, settings.folders),
+    };
+    if mine.iter().any(|folder| within(folder, &cwd)) {
+        let stream = event.stream;
+        return later::<R>(event.id, async move { restart(&stream, false).await });
+    }
+    other = without(&other, &cwd);
+    mine.push(root.unwrap_or(cwd));
+    let (docker, apple) = match target {
+        Runtime::Docker => (mine, other),
+        Runtime::Apple => (other, mine),
+    };
+    later::<R>(event.id, moved(event.stream, docker, apple))
+}
+
+async fn folder_name(stream: &str) -> String {
+    mozaic_reactor::query(stream, &Placement {})
+        .ok()
+        .flatten()
+        .and_then(|container| {
+            Path::new(&container.folder)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .unwrap_or_else(|| "This folder".to_owned())
 }
 
 impl Restarted for Containers {}
@@ -71,6 +122,10 @@ impl Reactor for Containers {
         let LaunchShell { cwd, rebuild } = event.payload;
         let settings = mozaic_reactor::settings::<Settings>()?;
         let container = place::for_cwd(&settings, Path::new(&cwd));
+        let runtime = RuntimePlaced {
+            runtime: container.as_ref().map(|container| container.runtime),
+        };
+        mozaic_reactor::emit(&event.stream, &runtime, Some(&event.id))?;
         let placed = ShellPlaced {
             container: container.as_ref().map(|container| Container {
                 name: container.name.clone(),
@@ -83,38 +138,44 @@ impl Reactor for Containers {
     }
 
     fn use_docker(&mut self, event: Event<UseDocker>) -> Result<Answer<UseDockerReply>, String> {
-        let cwd = cwd_of(&event.stream)?;
-        let root = mozaic_reactor::query(&event.stream, &CurrentRepo {})
-            .ok()
-            .flatten()
-            .map(|repo| repo.root);
-        let mut folders = mozaic_reactor::settings::<Settings>()?.folders;
-        if folders.iter().any(|folder| within(folder, &cwd)) {
-            return later::<UseDocker>(
-                event.id,
-                async move { restart(&event.stream, false).await },
-            );
-        }
-        folders.push(root.unwrap_or(cwd));
-        later::<UseDocker>(event.id, moved(event.stream, folders))
+        choose::<UseDocker>(event, Runtime::Docker)
+    }
+
+    fn use_apple(&mut self, event: Event<UseApple>) -> Result<Answer<UseAppleReply>, String> {
+        choose::<UseApple>(event, Runtime::Apple)
     }
 
     fn use_mac(&mut self, event: Event<UseMac>) -> Result<Answer<UseMacReply>, String> {
         let cwd = cwd_of(&event.stream)?;
-        let folders = mozaic_reactor::settings::<Settings>()?.folders;
-        let kept: Vec<String> = folders
-            .iter()
-            .filter(|folder| !within(folder, &cwd))
-            .cloned()
-            .collect();
-        let docker = mozaic_reactor::query(&event.stream, &Placement {})?.is_some();
-        match (kept.len() < folders.len(), docker) {
-            (true, _) => later::<UseMac>(event.id, moved(event.stream, kept)),
+        let settings = mozaic_reactor::settings::<Settings>()?;
+        let docker = without(&settings.folders, &cwd);
+        let apple = without(&settings.apple_folders, &cwd);
+        let listed =
+            docker.len() < settings.folders.len() || apple.len() < settings.apple_folders.len();
+        let placed = mozaic_reactor::query(&event.stream, &Placement {})?.is_some();
+        match (listed, placed) {
+            (true, _) => later::<UseMac>(event.id, moved(event.stream, docker, apple)),
             (false, true) => {
                 later::<UseMac>(event.id, async move { restart(&event.stream, false).await })
             }
             (false, false) => Ok(Answer::Now(UseMacReply::Ok { value: () })),
         }
+    }
+
+    fn more(&mut self, event: Event<More>) -> Result<Answer<MoreReply>, String> {
+        let Event { id, stream, .. } = event;
+        let here = mozaic_reactor::query(&stream, &WhichRuntime {})?;
+        mozaic_reactor::spawn(async move {
+            let checked = Command::new("/bin/sh", &["-c", runtimes::STATUS], "/");
+            let output = Process::run(&checked).await;
+            let folder = folder_name(&stream).await;
+            let entries = runtimes::entries(runtimes::states(&output.text()), here, &folder);
+            let reply = MoreReply::Ok { value: entries };
+            if let Err(reason) = mozaic_reactor::reply::<More>(&id, &reply) {
+                eprintln!("couldn't answer {id}: {reason}");
+            }
+        });
+        Ok(Answer::Later(WITHIN))
     }
 
     fn rebuild(&mut self, event: Event<Rebuild>) -> Result<Answer<RebuildReply>, String> {
@@ -128,38 +189,47 @@ impl Reactor for Containers {
         let Some(container) = mozaic_reactor::query(&event.stream, &Placement {})? else {
             return Ok(Answer::Now(AdapterCommandReply::Ok { value: None }));
         };
+        let runtime =
+            mozaic_reactor::query(&event.stream, &WhichRuntime {})?.unwrap_or(Runtime::Docker);
         let AdapterCommand { args, version, cwd } = event.payload;
         let Some(adapter) = adapter::adapter(&args, version.as_deref()) else {
             let value = "this agent can't run inside a container yet".to_owned();
             return Ok(Answer::Now(AdapterCommandReply::Err { value }));
         };
-        Ok(inside::<AdapterCommand>(event.id, adapter, container, cwd))
+        Ok(inside::<AdapterCommand>(
+            event.id, runtime, adapter, container, cwd,
+        ))
     }
 
     fn run_adapter(&mut self, event: Event<RunAdapter>) -> Result<Answer<RunAdapterReply>, String> {
         let Some(container) = mozaic_reactor::query(&event.stream, &Placement {})? else {
             return Ok(Answer::Now(RunAdapterReply::Ok { value: None }));
         };
+        let runtime =
+            mozaic_reactor::query(&event.stream, &WhichRuntime {})?.unwrap_or(Runtime::Docker);
         let RunAdapter { adapter, cwd } = event.payload;
         let adapter = adapter::Adapter {
             package: adapter.npm,
             version: adapter.version,
             entry: adapter.entry,
         };
-        Ok(inside::<RunAdapter>(event.id, adapter, container, cwd))
+        Ok(inside::<RunAdapter>(
+            event.id, runtime, adapter, container, cwd,
+        ))
     }
 }
 
 fn inside<R: Request<Reply = WitResult<Option<Run>, String>>>(
     id: String,
+    runtime: Runtime,
     adapter: adapter::Adapter,
     container: Container,
     cwd: String,
 ) -> Answer<R::Reply> {
     mozaic_reactor::spawn(async move {
-        let installed = adapter::install(&adapter, &cwd).await.map(|()| {
+        let installed = adapter::install(runtime, &adapter, &cwd).await.map(|()| {
             Some(Run {
-                program: DOCKER.to_owned(),
+                program: adapter::program(runtime).to_owned(),
                 args: adapter::running(&adapter, &container.name, &cwd),
             })
         });

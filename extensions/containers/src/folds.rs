@@ -1,16 +1,17 @@
-use std::path::Path;
-
 use mozaic_ui::{Does, Entry, Item, Placing, Quiet, Sent};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_containers::{
-    ChipReply, Container, Fold, PlacementReply, ShellPlaced, Upcasters,
+    ChipReply, Container, Fold, PlacementReply, Runtime, RuntimePlaced, ShellPlaced, Upcasters,
+    WhichRuntimeReply,
 };
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Placed {
     container: Option<Container>,
+    #[serde(default)]
+    runtime: Option<Runtime>,
 }
 
 fn entry(label: &str, description: String, current: bool, request: &str) -> Entry {
@@ -33,56 +34,39 @@ impl Fold for Placed {
         Ok(())
     }
 
+    fn runtime_placed(&mut self, event: Event<RuntimePlaced>) -> Result<(), String> {
+        self.runtime = event.payload.runtime;
+        Ok(())
+    }
+
     fn placement(&self) -> PlacementReply {
         self.container.clone()
     }
 
+    fn which_runtime(&self) -> WhichRuntimeReply {
+        self.runtime
+    }
+
     fn chip(&self) -> ChipReply {
-        let docker = self.container.is_some();
-        let folder = self
-            .container
-            .as_ref()
-            .and_then(|container| Path::new(&container.folder).file_name())
-            .map_or_else(
-                || "This folder".to_owned(),
-                |name| name.to_string_lossy().into_owned(),
-            );
-        let mut menu = vec![
-            entry(
-                "This Mac",
-                "A shell on your Mac".to_owned(),
-                !docker,
-                "use-mac",
-            ),
-            entry(
-                "Docker",
-                if docker {
-                    format!("{folder} in its own container")
-                } else {
-                    format!(
-                        "{folder} in its own container, after downloading its image if Docker doesn't have it yet"
-                    )
-                },
-                docker,
-                "use-docker",
-            ),
-        ];
-        if docker {
-            menu.push(entry(
-                "Rebuild container",
-                "Start it fresh, with the current image and ports".to_owned(),
-                false,
-                "rebuild",
-            ));
-        }
+        let text = match (&self.container, self.runtime) {
+            (Some(_), Some(Runtime::Apple)) => "Apple container",
+            (Some(_), _) => "Docker",
+            (None, _) => "This Mac",
+        };
+        let placed = self.container.is_some();
         Some(Item {
-            text: if docker { "Docker" } else { "This Mac" }.to_owned(),
+            text: text.to_owned(),
             detail: None,
             tone: None,
-            menu,
-            more: None,
+            menu: vec![entry(
+                "This Mac",
+                "A shell on your Mac".to_owned(),
+                !placed,
+                "use-mac",
+            )],
+            more: Some("more".to_owned()),
             placing: Some(Placing {
-                quiet: (!docker).then_some(Quiet::MenuOnly),
+                quiet: (!placed).then_some(Quiet::MenuOnly),
                 section: Some("Runs on".to_owned()),
                 inline: true,
                 hover: None,

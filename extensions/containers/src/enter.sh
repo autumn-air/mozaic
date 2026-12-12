@@ -14,7 +14,18 @@ fail() {
 }
 
 command -v docker >/dev/null 2>&1 || fail "Docker isn't installed, so this terminal can't run in a container."
-docker info >/dev/null 2>&1 || fail "Docker isn't running. Start Docker Desktop, then pick Rebuild container or Docker under the input."
+if ! docker info >/dev/null 2>&1; then
+  app=${MOZAIC_DOCKER_APP:-/Applications/Docker.app}
+  [ -d "$app" ] || fail "Docker isn't running. Start Docker Desktop, then pick Rebuild container or Docker under the input."
+  say "Starting Docker Desktop…"
+  open -a "$app" || fail "Docker Desktop didn't open."
+  waited=0
+  until docker info >/dev/null 2>&1; do
+    [ "$waited" -lt "${MOZAIC_DOCKER_WAIT:-120}" ] || fail "Docker isn't running yet. Wait for Docker Desktop, then pick Rebuild container or Docker under the input."
+    sleep 1
+    waited=$((waited + 1))
+  done
+fi
 
 if [ -n "$MOZAIC_CONTAINER_NOTE" ]; then
   say "$MOZAIC_CONTAINER_NOTE"
