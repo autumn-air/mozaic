@@ -688,6 +688,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-11, slice 8: **A card's picture picks the card, and a corner button opens it** (D635). Clicking an options card's picture picks the card; a corner Show full size button opens the picture. Window only.
 - ✅ 2026-12-11, slice 8: **A server on the prompt line is a green chip with its address named once** (D650). A server's chip on the prompt line is green instead of starting with a typed dot, and its menu is Open in Mozaic, Open in your browser, and Stop. Terminal only.
 - ✅ 2026-12-11, slice 8: **Terminal's defaults are 30 seconds, 5 open, and no chapter break** (D651). Terminal announces a command after 30 seconds instead of 10, keeps the latest 5 outputs open instead of 3, and no longer starts a chapter after a break. Anyone who set a value keeps theirs.
+- ✅ 2026-12-11, slice 8: **A thread shows Claude working, and the Inbox hears answers by default** (D680). Autumn picked from threads' sketch: a working line while an agent answers, Reply filled with the send arrow and Resolve quiet beside it, and an Inbox line per answer on by default. Tests: the thread's blocks and buttons (cargo). Threads only.
 - ✅ 2026-12-11, slice 8: **`mozaic build` refuses an `--into` that overlaps the extension's own folder** (D690). Building into a link to the source emptied an extension's manifest and description; build now stops, changing nothing, when `--into` is the folder, a link to it, inside it, or holds it.
 
 ## Done when

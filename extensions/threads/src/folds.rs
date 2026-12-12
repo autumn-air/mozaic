@@ -1,4 +1,4 @@
-use mozaic_ui::{Action, Block, Card, Form, FormField, FormInput};
+use mozaic_ui::{Action, Block, Card, Emphasis, Form, FormField, FormInput, Progress, RunState};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -11,20 +11,46 @@ use crate::mozaic_threads::{
 const REPLY: &str = "Reply";
 const REPLY_HINT: &str = "Say more";
 const RESOLVE: &str = "Resolve";
+const SEND_ICON: &str = "send";
 const REOPEN: &str = "Reopen";
 const AGENT_COLOR: &str = "purple";
 const GONE: &str = "This thread is gone";
 
-fn button(label: &str, request: &str, thread: &str) -> Action {
+fn styled_button(
+    label: &str,
+    request: &str,
+    thread: &str,
+    emphasis: Option<Emphasis>,
+    icon: Option<&str>,
+) -> Action {
     Action {
         label: label.to_owned(),
         request: format!("{PACKAGE}/{request}"),
         payload: json!({ "thread": thread }).to_string(),
         strm: None,
         confirm: None,
-        emphasis: None,
-        icon: None,
+        emphasis,
+        icon: icon.map(str::to_owned),
     }
+}
+
+fn button(label: &str, request: &str, thread: &str) -> Action {
+    styled_button(label, request, thread, None, None)
+}
+
+fn answering_line(name: &str) -> Block {
+    Block::Progress(Progress {
+        state: RunState::Working,
+        label: format!("{name} is answering"),
+        reason: None,
+        since: None,
+        doing: None,
+        heard: None,
+        quiet_after: None,
+        step: None,
+        plan: None,
+        counts_to: None,
+    })
 }
 
 fn comment_blocks(thread: &Thread, index: usize, comment: &Comment) -> [Block; 2] {
@@ -60,7 +86,22 @@ fn reply_form(thread: &Thread) -> Block {
             value: String::new(),
             segmented: None,
         }],
-        buttons: vec![button(REPLY, "reply-thread", &thread.id)],
+        buttons: vec![
+            styled_button(
+                REPLY,
+                "reply-thread",
+                &thread.id,
+                Some(Emphasis::Primary),
+                Some(SEND_ICON),
+            ),
+            styled_button(
+                RESOLVE,
+                "resolve-thread",
+                &thread.id,
+                Some(Emphasis::Quiet),
+                None,
+            ),
+        ],
         off: None,
         preview: None,
     })
@@ -74,15 +115,12 @@ fn card(thread: &Thread) -> Vec<Block> {
         .flat_map(|(index, comment)| comment_blocks(thread, index, comment))
         .collect();
     if let (true, Some(name)) = (thread.answering, &thread.agent_name) {
-        blocks.push(Block::Text {
-            value: format!("{name} is answering…"),
-        });
+        blocks.push(answering_line(name));
     }
     if thread.resolved {
         blocks.push(Block::Action(button(REOPEN, "reopen-thread", &thread.id)));
     } else {
         blocks.push(reply_form(thread));
-        blocks.push(Block::Action(button(RESOLVE, "resolve-thread", &thread.id)));
     }
     blocks
 }
@@ -276,13 +314,15 @@ mod tests {
             .iter()
             .map(|block| block["_tag"].as_str().unwrap())
             .collect();
-        assert_eq!(
-            tags,
-            ["card", "markdown", "card", "markdown", "form", "action"]
-        );
+        assert_eq!(tags, ["card", "markdown", "card", "markdown", "form"]);
         assert_eq!(blocks[0]["said"], "on “resolve_path”");
         assert_eq!(blocks[2]["color"], "purple");
-        assert_eq!(blocks[5]["label"], "Resolve");
+        let buttons = &blocks[4]["buttons"];
+        assert_eq!(buttons[0]["label"], "Reply");
+        assert_eq!(buttons[0]["emphasis"], "primary");
+        assert_eq!(buttons[0]["icon"], "send");
+        assert_eq!(buttons[1]["label"], "Resolve");
+        assert_eq!(buttons[1]["emphasis"], "quiet");
         folded.fold("thread-resolved", json!({"thread": id}));
         let blocks = folded.ask("thread-card", json!({"thread": id}));
         assert_eq!(blocks[4]["label"], "Reopen");
@@ -321,7 +361,9 @@ mod tests {
         assert_eq!(thread["answering"], true);
         assert_eq!(thread["unread"], false);
         let blocks = folded.ask("thread-card", json!({"thread": id}));
-        assert_eq!(blocks[2]["value"], "Claude in mozaic is answering…");
+        assert_eq!(blocks[2]["_tag"], "progress");
+        assert_eq!(blocks[2]["state"], "working");
+        assert_eq!(blocks[2]["label"], "Claude in mozaic is answering");
         folded.fold(
             "thread-replied",
             json!({"thread": id, "comment": {"author": "Claude in mozaic", "agent": true, "text": "Because."}}),

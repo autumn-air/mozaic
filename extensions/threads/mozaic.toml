@@ -68,3 +68,9 @@ id = "threads-key"
 date = "2026-12-08"
 title = "⌥⌘M starts a thread, and a file's thread opens between the lines"
 how = "Select words and press ⌥⌘M, from the Agent menu, to start a thread. In a file, click a thread's mark in the gutter and the conversation opens as a block under its line; click the mark again, press Escape, or use × to close it."
+
+[[feature]]
+id = "threads-working-line"
+date = "2026-12-11"
+title = "A thread shows Claude working, and the Inbox hears answers"
+how = "Put a thread to an agent and its popover shows a working line while it answers; Reply is the filled button and Resolve sits quiet beside it. A new Mozaic also puts a line in the Inbox when an agent answers; turn it off in Settings ▸ Threads."
