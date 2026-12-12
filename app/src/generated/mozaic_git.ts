@@ -36,6 +36,14 @@ export const BranchChanged = Schema.Struct({
 })
 export type BranchChanged = typeof BranchChanged.Type
 
+export const BranchOrder = Schema.Literals(["recentCommit", "recentCheckout", "name"])
+export type BranchOrder = typeof BranchOrder.Type
+
+export const Settings = Schema.Struct({
+  sortBranches: BranchOrder,
+})
+export type Settings = typeof Settings.Type
+
 export const Branches = Schema.Struct({})
 export type Branches = typeof Branches.Type
 
