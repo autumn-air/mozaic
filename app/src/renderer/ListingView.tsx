@@ -12,7 +12,7 @@ import { emptyOf } from "./empty.ts"
 import { useEntries } from "./entries.ts"
 import { byGroup, byWorkspace, showingInFront, toneRank } from "./grouping.ts"
 import { useHeld } from "./held.ts"
-import { ROW } from "./hosts.ts"
+import { ATTENTION, ROW } from "./hosts.ts"
 import { ItemSegment, ItemView } from "./ItemSegment.tsx"
 import { NamedIcon } from "./icons.tsx"
 import { badgesOf } from "./kit/Badge.tsx"
@@ -24,6 +24,7 @@ import { itemsIn, merged } from "./places.ts"
 import { RunMark } from "./RunMark.tsx"
 import { requested } from "./requests.ts"
 import { hintOf } from "./rowHint.ts"
+import { rowClass } from "./rowLayout.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { useHere } from "./useHere.ts"
 
@@ -42,9 +43,6 @@ type Menu = { readonly at: Point; readonly label: string; readonly choices: read
 type Editing = { readonly asked: Asked; readonly initial: string; readonly renaming: boolean }
 
 type NavProps = Omit<Props, "listing"> & { entry: ListEntry; sort: ReturnType<ReturnType<typeof useSortable>["item"]> }
-
-const rowClass = (actions: number) =>
-  actions === 0 ? "flow-row" : actions === 1 ? "flow-row with-actions" : "flow-row with-actions answering"
 
 function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavProps) {
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -99,7 +97,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
   const said =
     described && entry.open ? [entry.open.label, ...entry.badges.map(({ text }) => text)].join(", ") : undefined
   return (
-    <div className={rowClass(entry.actions.length)} data-edge={entry.edge ?? undefined}>
+    <div className={rowClass(entry.actions.length, pkg === ATTENTION)} data-edge={entry.edge ?? undefined}>
       <button
         type="button"
         className={described ? "flow described" : "flow"}
