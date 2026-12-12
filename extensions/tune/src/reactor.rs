@@ -735,7 +735,7 @@ async fn send_task(
         })
         .ok_or_else(|| "No terminal with Claude noted yet to send this to".to_owned())?;
     let prompt = Prompt {
-        text: task.prompt.clone(),
+        text: checks::sent(task),
         cwd: latest.moment.folder.clone().unwrap_or_default(),
         attachment: None,
         excerpts: Vec::new(),

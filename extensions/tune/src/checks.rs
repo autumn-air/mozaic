@@ -9,6 +9,17 @@ use crate::mozaic_tune::{
 use crate::words::{cap, fingerprint, has_secret, neutralize, overlaps, word_set};
 
 pub const MAX_PER_REVIEW: usize = 6;
+
+const BUILD_ON_WHAT_IS_THERE: &str = "Before you build this, check whether a setting, preset, or command already does it (`mozaic setting` lists every setting with what it takes), or whether an installed extension could take it as a feature (`mozaic guide` lists them). Tell me what you found, recommend that route, and ask me before you change anything. If it belongs in an installed extension, make the change in a copy (`mozaic ext customize <name>`), which I can then send back with Make a PR…. A new extension comes last, after you've looked in the store.";
+
+pub fn sent(task: &Task) -> String {
+    match task.fix {
+        FixKind::Panel | FixKind::Command | FixKind::Extension => {
+            format!("{}\n\n{BUILD_ON_WHAT_IS_THERE}", task.prompt)
+        }
+        FixKind::Skill | FixKind::Setting => task.prompt.clone(),
+    }
+}
 pub const RULES_BUDGET: u32 = 6000;
 pub const INDEX_BUDGET: u32 = 8000;
 pub const MIN_QUOTE: usize = 10;
@@ -793,6 +804,33 @@ mod tests {
                 2_000,
             ),
         ]
+    }
+
+    #[test]
+    fn a_fix_for_a_panel_a_command_or_an_extension_is_sent_with_the_build_on_what_is_there_words() {
+        for fix in [FixKind::Panel, FixKind::Command, FixKind::Extension] {
+            let task = Task {
+                fix,
+                prompt: "Make a restart-and-logs command.".to_owned(),
+            };
+            let sent = sent(&task);
+            assert!(sent.starts_with("Make a restart-and-logs command.\n\n"));
+            assert!(sent.contains("`mozaic setting` lists every setting"));
+            assert!(sent.contains("recommend that route, and ask me before you change anything"));
+            assert!(sent.contains("`mozaic ext customize <name>`"));
+            assert!(sent.contains("Make a PR…"));
+        }
+    }
+
+    #[test]
+    fn a_skill_or_a_setting_fix_is_sent_as_it_was_written() {
+        for fix in [FixKind::Skill, FixKind::Setting] {
+            let task = Task {
+                fix,
+                prompt: "Do it.".to_owned(),
+            };
+            assert_eq!(sent(&task), "Do it.");
+        }
     }
 
     #[test]
