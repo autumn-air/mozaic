@@ -32,7 +32,7 @@ function = "open-at"
 function = "show"
 
 [settings]
-new-panel = "always-new"
+new-panel = "new-or-existing"
 opens-as = "read"
 wrap-lines = false
 line-numbers = true
@@ -104,6 +104,12 @@ pick = "folder"
 id = "root"
 scope = "terminal"
 description = "After a folder's name at the top of Files, asked on a terminal working in that folder: something about it, such as its branch."
+
+[[feature]]
+id = "files-remade"
+date = "2026-12-11"
+title = "Add a folder from an empty Files"
+how = "In a workspace with no folders, Files has a folder field with Choose… and your recent folders, and Add folder. A file you open again now comes to the front instead of opening a second panel; Settings → Opening a file brings Always new back."
 
 [[feature]]
 id = "files-panel"

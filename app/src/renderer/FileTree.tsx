@@ -40,6 +40,7 @@ import { useKeptScroll } from "./keptScroll.ts"
 import { badgesOf } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
+import { NoFolders } from "./NoFolders.tsx"
 import { Problem } from "./Problem.tsx"
 import { OpenBeside, type Opening } from "./panel.ts"
 import { addFolder, removeFolder } from "./panels.ts"
@@ -257,6 +258,11 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
     const folder = await chooseFile("folder")
     if (folder !== null) await addFolder(connection, workspace, folder).catch(fail)
   }
+  const addTyped = (folder: string) => {
+    if (workspace === null || folder === "") return
+    setProblem(undefined)
+    addFolder(connection, workspace, folder).catch(fail)
+  }
   const hide = () => {
     if (tree.hidden === null) return
     setProblem(undefined)
@@ -371,7 +377,8 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
         {offer !== null && (
           <RevealOffer path={offer.path} folder={offer.folder} onAdd={addOffered} onDismiss={() => setOffer(null)} />
         )}
-        {workspace !== null && (
+        {tree.roots.length === 0 && workspace !== null && tree.noRoots !== null && <NoFolders onAdd={addTyped} />}
+        {workspace !== null && (tree.roots.length > 0 || tree.noRoots === null) && (
           <button type="button" className="explorer-add" onClick={() => void add()}>
             <Glyph d={ADD} />
             <span>Add a folder…</span>

@@ -1,4 +1,4 @@
-use mozaic_ui::{Block, Table};
+use mozaic_ui::{Block, EmptyState, Table};
 
 const SHOWN: usize = 1000;
 
@@ -33,6 +33,18 @@ fn rows(text: &str, separator: char) -> Vec<Vec<String>> {
     rows
 }
 
+fn thousands(count: usize) -> String {
+    let digits = count.to_string();
+    let mut grouped = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
+}
+
 pub fn table(path: &str, text: &str) -> Vec<Block> {
     let separator = if path.to_ascii_lowercase().ends_with(".tsv") {
         '\t'
@@ -41,21 +53,28 @@ pub fn table(path: &str, text: &str) -> Vec<Block> {
     };
     let mut rows = rows(text, separator).into_iter();
     let Some(columns) = rows.next() else {
-        return vec![Block::Text {
-            value: "This file is empty.".to_owned(),
-        }];
+        return vec![Block::Empty(EmptyState {
+            icon: Some("file".to_owned()),
+            title: "This file is empty".to_owned(),
+            detail: Some("It has no header row or rows yet.".to_owned()),
+            action: None,
+        })];
     };
     let rows: Vec<Vec<String>> = rows.collect();
-    let mut blocks = Vec::new();
-    if rows.len() > SHOWN {
-        blocks.push(Block::Text {
-            value: format!("Showing the first {SHOWN} of {} rows.", rows.len()),
-        });
-    }
-    blocks.push(Block::Table(Table {
+    let total = rows.len();
+    let mut blocks = vec![Block::Table(Table {
         columns,
         rows: rows.into_iter().take(SHOWN).collect(),
-    }));
+    })];
+    if total > SHOWN {
+        blocks.push(Block::Caption {
+            value: format!(
+                "The first {} of {} rows.",
+                thousands(SHOWN),
+                thousands(total)
+            ),
+        });
+    }
     blocks
 }
 
@@ -90,13 +109,16 @@ mod tests {
             .chain((0..1500).map(|n| format!("{n}\n")))
             .collect();
         let blocks = table("/data/long.csv", &long);
+        assert!(matches!(&blocks[0], Block::Table(shown) if shown.rows.len() == SHOWN));
         assert!(
-            matches!(&blocks[0], Block::Text { value } if value == "Showing the first 1000 of 1500 rows.")
+            matches!(&blocks[1], Block::Caption { value } if value == "The first 1,000 of 1,500 rows.")
         );
-        assert!(matches!(&blocks[1], Block::Table(shown) if shown.rows.len() == SHOWN));
+        assert_eq!(blocks.len(), 2);
         assert!(matches!(
             &table("/data/empty.csv", "")[0],
-            Block::Text { .. }
+            Block::Empty(empty) if empty.title == "This file is empty"
+                && empty.icon.as_deref() == Some("file")
+                && empty.detail.as_deref() == Some("It has no header row or rows yet.")
         ));
     }
 }
