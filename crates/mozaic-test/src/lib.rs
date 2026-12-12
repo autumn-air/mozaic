@@ -339,7 +339,39 @@ struct Lines {
     pending: Vec<u8>,
 }
 
+fn framed_body(pending: &[u8]) -> Option<(usize, usize)> {
+    let split = pending
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")?
+        + 4;
+    let header = String::from_utf8_lossy(&pending[..split]).to_lowercase();
+    let length: usize = header
+        .lines()
+        .find_map(|line| line.strip_prefix("content-length:"))?
+        .trim()
+        .parse()
+        .ok()?;
+    (pending.len() >= split + length).then_some((split, length))
+}
+
 impl Lines {
+    fn next_frame(&mut self, wait: Duration) -> Option<String> {
+        let deadline = Instant::now() + wait;
+        loop {
+            if let Some((split, length)) = framed_body(&self.pending) {
+                let frame: Vec<u8> = self.pending.drain(..split + length).collect();
+                return Some(String::from_utf8_lossy(&frame[split..]).into_owned());
+            }
+            match self
+                .from
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(bytes) => self.pending.extend(bytes),
+                Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return None,
+            }
+        }
+    }
+
     fn next(&mut self, wait: Duration) -> Option<String> {
         let deadline = Instant::now() + wait;
         loop {
@@ -378,6 +410,19 @@ impl Spawned {
         locked(&self.written)
             .next(WAIT)
             .expect("the process was written nothing within 10 s")
+    }
+
+    pub fn send_frame(&self, message: &Value) {
+        let body = message.to_string();
+        self.output
+            .output(format!("Content-Length: {}\r\n\r\n{body}", body.len()).into_bytes());
+    }
+
+    pub fn next_frame(&self) -> Value {
+        let body = locked(&self.written)
+            .next_frame(WAIT)
+            .expect("the process was written no message within 10 s");
+        serde_json::from_str(&body).expect("a message the process was written is JSON")
     }
 
     pub fn exit(&self, code: Option<i32>) {

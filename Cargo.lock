@@ -1762,13 +1762,16 @@ dependencies = [
  "futures",
  "mozaic-file",
  "mozaic-fold",
+ "mozaic-language-servers",
  "mozaic-reactor",
+ "mozaic-test",
  "mozaic-ui",
  "mozaic-wit-json",
  "mozaic-witgen",
  "mozaic-workspace",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

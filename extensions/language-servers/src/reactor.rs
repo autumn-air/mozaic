@@ -57,6 +57,7 @@ struct Wanted {
 struct Live {
     process: Process,
     next_id: i64,
+    ready: bool,
 }
 
 struct Open {
@@ -200,9 +201,13 @@ impl Reactor for Keeper {
         Ok(if put {
             Answer::Later(ANSWER_WITHIN)
         } else {
-            Answer::Now(ReferencesReply::from(Err(format!(
-                "no language server is working on {path}: one starts when a panel shows the file and Settings → Language servers names a server for its kind"
-            ))))
+            Answer::Now(ReferencesReply::from(Err(if starting(&self.hub, &path) {
+                format!("the language server for {path} is starting: ask again in a moment")
+            } else {
+                format!(
+                    "no language server is working on {path}: one starts when a panel shows the file and Settings → Language servers names a server for its kind"
+                )
+            })))
         })
     }
 
@@ -228,6 +233,13 @@ impl Reactor for Keeper {
         mozaic_reactor::spawn(ensure_started(Rc::clone(&self.hub), key));
         Ok(Answer::Now(StartReply::from(Ok(()))))
     }
+}
+
+fn starting(hub: &Shared, path: &str) -> bool {
+    hub.borrow()
+        .documents
+        .get(path)
+        .is_some_and(|open| !open.sent)
 }
 
 fn put_question(
@@ -403,6 +415,16 @@ async fn open_document(hub: Shared, path: String, entry: Entry, idle_minutes: u3
             before.watch.stop();
         }
         held.wanted.insert(key.clone(), Wanted { entry, server });
+        let ready = held
+            .live
+            .get(&key)
+            .filter(|live| live.ready)
+            .map(|live| live.process);
+        if let Some(process) = ready
+            && let Some(open) = held.documents.get_mut(&path)
+        {
+            send_did_open(process, &path, open);
+        }
     }
     say(&DocumentOpened {
         document: Document {
@@ -525,6 +547,7 @@ async fn ensure_started(hub: Shared, key: String) {
         Live {
             process,
             next_id: INITIALIZE + 1,
+            ready: false,
         },
     );
     held.used.insert(key.clone(), now());
@@ -572,21 +595,28 @@ fn ready(hub: &Shared, key: &str, process: Process) {
         return;
     }
     send(process, &lsp::initialized());
+    if let Some(live) = held.live.get_mut(key) {
+        live.ready = true;
+    }
     for (path, open) in held
         .documents
         .iter_mut()
         .filter(|(_, open)| open.server == key)
     {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            continue;
-        };
-        open.version += 1;
-        open.sent = true;
-        send(
-            process,
-            &lsp::did_open(path, &open.language_id, open.version, &text),
-        );
+        send_did_open(process, path, open);
     }
+}
+
+fn send_did_open(process: Process, path: &str, open: &mut Open) {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return;
+    };
+    open.version += 1;
+    open.sent = true;
+    send(
+        process,
+        &lsp::did_open(path, &open.language_id, open.version, &text),
+    );
 }
 
 fn published(hub: &Shared, params: &Value) {
