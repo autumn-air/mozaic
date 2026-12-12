@@ -23,6 +23,7 @@ type Props = {
   title?: string
   name?: string
   emphasis?: Emphasis | null
+  filtered?: boolean
   className?: string
   onOpen?: () => void
   children: ReactNode
@@ -36,6 +37,7 @@ export function Dropdown({
   title,
   name,
   emphasis = "quiet",
+  filtered = false,
   className,
   children,
   onChoose,
@@ -87,6 +89,7 @@ export function Dropdown({
       {anchor && (
         <Menu
           label={label}
+          filtered={filtered}
           placed={{ below: anchor }}
           keeps={`[data-menu-trigger="${CSS.escape(id)}"]`}
           onClose={() => setAnchor(null)}

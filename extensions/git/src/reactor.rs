@@ -5,11 +5,14 @@ use mozaic_terminal::{BlockFinished, CurrentSession, CwdChanged, SessionStarted}
 use mozaic_wit_json::{Answer, Event};
 
 use crate::mozaic_git::{
-    Branch, BranchMenu, BranchMenuReply, Branches, BranchesReply, CurrentRepo, DefaultBranchSeen,
-    Reactor, Repo, RepoOf, RepoOfReply, RepoSeen, SwitchBranch, SwitchBranchReply,
+    Branch, BranchMenu, BranchMenuReply, BranchOrder, Branches, BranchesReply, CurrentRepo,
+    DefaultBranchSeen, Reactor, Repo, RepoOf, RepoOfReply, RepoSeen, Settings, SwitchBranch,
+    SwitchBranchReply,
 };
 use crate::{menu, porcelain};
 
+const MAX_BRANCHES: u32 = 500;
+const MAX_REFLOG: u32 = 1000;
 const WITHIN: Duration = Duration::from_secs(20);
 const NOT_A_REPO: &str = "this terminal's folder isn't in a git repo";
 
@@ -19,10 +22,44 @@ pub struct Git;
 impl Restarted for Git {}
 
 async fn list_branches(cwd: &str) -> Result<Vec<Branch>, String> {
-    git(cwd, &["branch", "--format=%(refname:short)\t%(HEAD)"])
-        .await
-        .map(|listed| porcelain::branches(&listed))
-        .map_err(|_| NOT_A_REPO.to_owned())
+    let order = settings().sort_branches;
+    let sort = match order {
+        BranchOrder::Name => "refname",
+        BranchOrder::RecentCommit | BranchOrder::RecentCheckout => "-committerdate",
+    };
+    let sort_arg = format!("--sort={sort}");
+    let count_arg = format!("--count={MAX_BRANCHES}");
+    let listed = git(
+        cwd,
+        &[
+            "for-each-ref",
+            &sort_arg,
+            &count_arg,
+            "--format=%(refname:short)\t%(HEAD)",
+            "refs/heads",
+        ],
+    )
+    .await
+    .map(|listed| porcelain::branches(&listed))
+    .map_err(|_| NOT_A_REPO.to_owned())?;
+    if order != BranchOrder::RecentCheckout {
+        return Ok(listed);
+    }
+    let reflog_arg = format!("-n{MAX_REFLOG}");
+    let reflog = git(
+        cwd,
+        &["reflog", "show", "--format=%gs", &reflog_arg, "HEAD"],
+    )
+    .await
+    .unwrap_or_default();
+    Ok(porcelain::by_checkout(
+        listed,
+        &porcelain::checked_out(&reflog),
+    ))
+}
+
+fn settings() -> Settings {
+    mozaic_reactor::settings_or(Settings::defaults)
 }
 
 async fn git(cwd: &str, args: &[&str]) -> Result<String, String> {

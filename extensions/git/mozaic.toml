@@ -3,6 +3,17 @@ color = "orange"
 
 not-tools = ["branch-menu", "repo-of"]
 
+[settings]
+sort-branches = "recent-commit"
+
+[[setting-choices]]
+setting = "sort-branches"
+choices = [
+  { value = "recent-commit", label = "Most recent commit", detail = "The branch with the newest commit first" },
+  { value = "recent-checkout", label = "Recently checked out", detail = "The branch you switched to last first" },
+  { value = "name", label = "Name", detail = "A to Z" },
+]
+
 [[tool]]
 function = "branches"
 reads = true
@@ -29,3 +40,18 @@ id = "git-chip"
 date = "2026-11-12"
 title = "Branches on the prompt line"
 how = "In a git repo off its default branch, the prompt line shows ⎇ and the branch; click it to switch branches or make one."
+
+[[feature]]
+id = "git-branch-menu"
+date = "2026-12-11"
+title = "Search and sort the branch menu"
+how = "Click the branch on the prompt line: New branch… is first, the branches follow under Switch to with a filter field above, and the one you were on last or committed to last comes first. Settings ▸ Git ▸ Sort branches changes the order."
+
+[[settings-tab]]
+title = "Git"
+order = 55
+
+[[setting-group]]
+title = "Branches"
+settings = ["sort-branches"]
+order = 10

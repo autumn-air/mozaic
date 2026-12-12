@@ -82,6 +82,7 @@ export function ItemView({
           name={compact ? (item.detail ?? undefined) : undefined}
           tone={item.tone}
           choices={choices}
+          filtered={asked !== null}
           onOpen={asked === null ? undefined : load}
         />
       )}

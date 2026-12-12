@@ -25,6 +25,29 @@ impl Repos {
     }
 }
 
+fn plural(count: u32, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+fn in_words(repo: &Repo) -> Option<String> {
+    let parts: Vec<String> = [
+        (repo.ahead > 0).then(|| format!("{} to push", plural(repo.ahead, "commit", "commits"))),
+        (repo.behind > 0).then(|| format!("{} to pull", repo.behind)),
+        (repo.changed > 0).then(|| plural(repo.changed, "file changed", "files changed")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
+}
+
+fn hover_of(repo: &Repo) -> String {
+    match in_words(repo) {
+        Some(words) => format!("{words}\n{}", repo.root),
+        None => repo.root.clone(),
+    }
+}
+
 impl Fold for Repos {
     fn repo_seen(&mut self, event: Event<RepoSeen>) -> Result<(), String> {
         self.repo = event.payload.repo;
@@ -60,7 +83,7 @@ impl Fold for Repos {
                 quiet: (self.on_default(repo) && repo.changed == 0).then_some(Quiet::MenuOnly),
                 section: Some("Branch".to_owned()),
                 inline: false,
-                hover: Some(repo.root.clone()),
+                hover: Some(hover_of(repo)),
             }),
         })
     }
@@ -84,6 +107,37 @@ mod tests {
 
     fn quiet(repos: &Repos) -> Option<Quiet> {
         repos.current_branch().unwrap().placing.unwrap().quiet
+    }
+
+    #[test]
+    fn pointing_at_the_branch_says_in_words_what_the_arrows_and_count_mean() {
+        let mut ahead = repo("feature", 3);
+        ahead.ahead = 2;
+        ahead.behind = 1;
+        let repos = Repos {
+            repo: Some(ahead),
+            default_branch: None,
+        };
+        let item = repos.current_branch().unwrap();
+        assert_eq!(item.detail.as_deref(), Some("↑2 · ↓1 · 3 changed"));
+        assert_eq!(
+            item.placing.unwrap().hover.as_deref(),
+            Some("2 commits to push, 1 to pull, 3 files changed\n/repo")
+        );
+        let clean = Repos {
+            repo: Some(repo("feature", 0)),
+            default_branch: None,
+        };
+        assert_eq!(
+            clean
+                .current_branch()
+                .unwrap()
+                .placing
+                .unwrap()
+                .hover
+                .as_deref(),
+            Some("/repo")
+        );
     }
 
     #[test]

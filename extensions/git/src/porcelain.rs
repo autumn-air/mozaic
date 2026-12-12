@@ -60,6 +60,34 @@ pub fn branches(listed: &str) -> Vec<Branch> {
         .collect()
 }
 
+pub fn checked_out(reflog: &str) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    for line in reflog.lines() {
+        let Some(rest) = line.trim().strip_prefix("checkout: moving from ") else {
+            continue;
+        };
+        let Some((_, to)) = rest.rsplit_once(" to ") else {
+            continue;
+        };
+        let to = to.trim();
+        if !to.is_empty() && !seen.iter().any(|known| known == to) {
+            seen.push(to.to_owned());
+        }
+    }
+    seen
+}
+
+pub fn by_checkout(mut branches: Vec<Branch>, checked_out: &[String]) -> Vec<Branch> {
+    let rank = |branch: &Branch| {
+        checked_out
+            .iter()
+            .position(|name| *name == branch.name)
+            .unwrap_or(usize::MAX)
+    };
+    branches.sort_by_key(rank);
+    branches
+}
+
 pub fn switched(known: Option<&Repo>, now: Option<&Repo>) -> Option<BranchChanged> {
     let (known, now) = (known?, now?);
     (known.root == now.root && known.branch != now.branch).then(|| BranchChanged {
@@ -135,6 +163,26 @@ mod tests {
             Some("release/1")
         );
         assert_eq!(default_branch(""), None);
+    }
+
+    #[test]
+    fn the_reflog_lists_branches_by_their_latest_checkout_once_each() {
+        let reflog = "checkout: moving from main to feature\ncommit: more\ncheckout: moving from notes to main\ncheckout: moving from main to notes\ncheckout: moving from feature to main\n";
+        assert_eq!(checked_out(reflog), ["feature", "main", "notes"]);
+    }
+
+    #[test]
+    fn branches_never_checked_out_keep_their_order_after_those_that_were() {
+        let branch = |name: &str| Branch {
+            name: name.into(),
+            current: false,
+        };
+        let sorted = by_checkout(
+            vec![branch("a"), branch("b"), branch("c"), branch("d")],
+            &["c".to_owned(), "b".to_owned()],
+        );
+        let names: Vec<&str> = sorted.iter().map(|branch| branch.name.as_str()).collect();
+        assert_eq!(names, ["c", "b", "a", "d"]);
     }
 
     #[test]

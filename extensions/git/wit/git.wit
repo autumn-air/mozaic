@@ -52,6 +52,21 @@ interface requests {
   branch-menu: func() -> result<list<entry>, string>;
 }
 
+interface settings {
+  /// How the branch menu orders the branches.
+  enum branch-order {
+    recent-commit,
+    recent-checkout,
+    name,
+  }
+
+  /// Git on the prompt line.
+  record settings {
+    /// Sort branches: by the date of their latest commit, newest first; by when you last switched to them, from the reflog's most recent checkouts; or by name.
+    sort-branches: branch-order,
+  }
+}
+
 interface folds {
   use facts.{repo-seen, default-branch-seen};
 }

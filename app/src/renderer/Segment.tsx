@@ -18,10 +18,11 @@ type Props = {
   readonly name?: string
   readonly tone?: string | null
   readonly choices: readonly Choice[]
+  readonly filtered?: boolean
   readonly onOpen?: () => void
 }
 
-export function Segment({ text, detail, title, name, tone, choices, onOpen }: Props) {
+export function Segment({ text, detail, title, name, tone, choices, filtered = false, onOpen }: Props) {
   const className = tone ? `segment ${tone}` : "segment"
   const shown = (
     <>
@@ -50,6 +51,7 @@ export function Segment({ text, detail, title, name, tone, choices, onOpen }: Pr
         icon: choice.icon,
       }))}
       emphasis={null}
+      filtered={filtered}
       className={className}
       title={title}
       name={name}

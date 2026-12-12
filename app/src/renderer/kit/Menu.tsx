@@ -35,6 +35,7 @@ type Props = {
   id?: string
   focused?: boolean
   wide?: boolean
+  filtered?: boolean
   className?: string
   onBack?: () => void
   onClose: () => void
@@ -73,6 +74,7 @@ function MenuFrame({
   id,
   focused = true,
   wide = false,
+  filtered = false,
   className,
   onBack,
   onClose,
@@ -90,7 +92,7 @@ function MenuFrame({
 
   useLayoutEffect(() => {
     const count = counted(held.current)
-    if (count > FILTER_PAST) setFilterable(true)
+    if (filtered || count > FILTER_PAST) setFilterable(true)
     setUnmatched(filtering(filter) && count === 0)
   })
 
