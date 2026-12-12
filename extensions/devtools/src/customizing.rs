@@ -20,9 +20,9 @@ use serde::Deserialize;
 use crate::checkout;
 use crate::mozaic_devtools::{
     ChangeCopy, ChangeCore, ChangedFile, ChangesSeen, CopyReset, CopyRetired, Customized,
-    ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild, Fix, Merge,
-    OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen, PullRequestState, Reset,
-    RunTests, Settings, ShippedSeen, TestRun, YourExtension, Yours,
+    ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild, Fix,
+    FolderGone, Merge, OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen,
+    PullRequestState, Reset, RunTests, Settings, ShippedSeen, TestRun, YourExtension, Yours,
 };
 use crate::names::{WINDOW, subject};
 use crate::progress;
@@ -284,10 +284,30 @@ pub async fn follow_offers(tools: Tools, watching: Watching) {
     }
 }
 
+async fn dropped_when_gone(watching: &Watching, folder: &str) -> Result<(), String> {
+    watching.stop(folder);
+    mozaic_reactor::emit(
+        STREAM,
+        &FolderGone {
+            folder: folder.to_owned(),
+        },
+        None,
+    )?;
+    progress::reported(folder).await;
+    Ok(())
+}
+
 async fn follow_folders_once(tools: &Tools, watching: &Watching) -> Result<(), String> {
     let installed = mozaic_reactor::query(CATALOG, &Installed {})?;
     for folder in watched::to_rebuild(&installed) {
         watching.keep(tools, &folder);
+    }
+    let listed: Vec<String> = mozaic_reactor::query(STREAM, &Yours {})?
+        .into_iter()
+        .map(|yours| yours.folder)
+        .collect();
+    for folder in watched::gone(&listed, |folder| Path::new(folder).exists()) {
+        dropped_when_gone(watching, &folder).await?;
     }
     Ok(())
 }

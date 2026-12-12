@@ -184,6 +184,11 @@ interface facts {
     folder: string,
   }
 
+  /// The folder of one of your extensions, or of a copy of one of Mozaic's, is no longer there, so it is no longer listed in `yours`.
+  record folder-gone {
+    folder: string,
+  }
+
   /// A Send feedback panel opened, about the extension in front of you or Mozaic's window, offering every installed extension to pick from and every terminal Claude is running in to make the change. Nothing records it now.
   record feedback-opened {
     /// An installed extension's name, or `window` for Mozaic's window.
@@ -302,7 +307,7 @@ interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
-    copy-retired, offer-suggested, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    copy-retired, folder-gone, offer-suggested, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }

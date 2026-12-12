@@ -10,9 +10,9 @@ use crate::mozaic_devtools::{
     CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped, DeployFailed,
     DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding, ExtensionBuilt,
     ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply, FeedbackOpened, FeedbackReply,
-    FeedbackSent, Fold, LastBuildReply, MarksReply, OfferSuggested, Offered, PullRequestSeen,
-    SendFeedback, ShippedSeen, StartFeedback, Upcasters, UpdateReply, UpdateStatusReply,
-    YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    FeedbackSent, Fold, FolderGone, LastBuildReply, MarksReply, OfferSuggested, Offered,
+    PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback, Upcasters, UpdateReply,
+    UpdateStatusReply, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -103,6 +103,12 @@ impl Fold for Builds {
     }
 
     fn copy_retired(&mut self, event: Event<CopyRetired>) -> Result<(), String> {
+        let folder = event.payload.folder;
+        self.yours.retain(|yours| yours.folder != folder);
+        Ok(())
+    }
+
+    fn folder_gone(&mut self, event: Event<FolderGone>) -> Result<(), String> {
         let folder = event.payload.folder;
         self.yours.retain(|yours| yours.folder != folder);
         Ok(())
@@ -450,6 +456,27 @@ mod tests {
         assert_eq!(git.newer.as_ref().unwrap()[0].added, 7);
         assert_eq!(folded.state.yours()[1].changes, None);
         folded.fold("copy-reset", json!({"name": "git", "folder": "/yours/git"}));
+        let names: Vec<String> = folded
+            .state
+            .yours()
+            .into_iter()
+            .map(|yours| yours.name)
+            .collect();
+        assert_eq!(names, ["notes"]);
+    }
+
+    #[test]
+    fn a_folder_that_is_gone_leaves_the_list_and_the_others_stay() {
+        let mut folded = folded();
+        folded.fold(
+            "extension-made",
+            json!({"name": "queue", "folder": "/yours/queue"}),
+        );
+        folded.fold(
+            "extension-made",
+            json!({"name": "notes", "folder": "/yours/notes"}),
+        );
+        folded.fold("folder-gone", json!({"folder": "/yours/queue"}));
         let names: Vec<String> = folded
             .state
             .yours()

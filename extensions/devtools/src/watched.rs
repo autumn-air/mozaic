@@ -8,6 +8,14 @@ pub fn to_rebuild(installed: &[Extension]) -> Vec<String> {
         .collect()
 }
 
+pub fn gone(folders: &[String], exists: impl Fn(&str) -> bool) -> Vec<String> {
+    folders
+        .iter()
+        .filter(|folder| !exists(folder))
+        .cloned()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -33,5 +41,15 @@ mod tests {
             to_rebuild(&installed),
             ["/config/extensions/mine", "/config/extensions/queue"]
         );
+    }
+
+    #[test]
+    fn a_folder_that_is_gone_is_dropped_and_one_that_is_there_stays() {
+        let folders = [
+            "/config/extensions/mine".to_owned(),
+            "/config/extensions/old".to_owned(),
+        ];
+        let there = |folder: &str| folder.ends_with("mine");
+        assert_eq!(gone(&folders, there), ["/config/extensions/old"]);
     }
 }
