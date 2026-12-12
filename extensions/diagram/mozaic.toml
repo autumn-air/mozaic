@@ -21,6 +21,12 @@ bare = true
 shape-moved = "move-shape"
 
 [[feature]]
+id = "diagram-empty"
+date = "2026-12-11"
+title = "An empty diagram says so"
+how = "A diagram with no shapes, such as after you delete them all, shows Nothing drawn yet on the canvas with the diagram's icon, so it isn't invisible."
+
+[[feature]]
 id = "diagrams"
 date = "2026-12-09"
 title = "Your agent draws diagrams on the canvas"

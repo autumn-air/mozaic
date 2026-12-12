@@ -1,4 +1,4 @@
-use mozaic_ui::Block;
+use mozaic_ui::{Block, EmptyState};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +10,9 @@ use crate::mozaic_diagram::{
 };
 
 const UNNAMED: &str = "Diagram";
+const ICON: &str = "diagram";
+const NOTHING_YET: &str = "Nothing drawn yet";
+const FILL_IT: &str = "Ask your agent to draw it, such as how a request reaches an extension.";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct DiagramPanel {
@@ -67,10 +70,19 @@ impl Fold for DiagramPanel {
     }
 
     fn panel(&self) -> PanelReply {
-        self.drawing
-            .iter()
-            .map(|drawing| Block::Graph(graph(drawing)))
-            .collect()
+        match self
+            .drawing
+            .as_ref()
+            .filter(|drawing| !drawing.nodes.is_empty())
+        {
+            Some(drawing) => vec![Block::Graph(graph(drawing))],
+            None => vec![Block::Empty(EmptyState {
+                icon: Some(ICON.to_owned()),
+                title: NOTHING_YET.to_owned(),
+                detail: Some(FILL_IT.to_owned()),
+                action: None,
+            })],
+        }
     }
 
     fn name(&self) -> NameReply {
@@ -131,11 +143,18 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_panel_is_named_diagram_and_draws_nothing() {
+    fn an_empty_panel_is_named_diagram_and_says_nothing_is_drawn_yet() {
         let folded = folded();
         assert_eq!(folded.ask("name", json!({})), "Diagram");
         assert!(folded.ask("key", json!({})).is_null());
-        assert_eq!(folded.ask("panel", json!({})), json!([]));
+        let body = folded.ask("panel", json!({}));
+        assert_eq!(body[0]["_tag"], "empty");
+        assert_eq!(body[0]["title"], "Nothing drawn yet");
+        assert_eq!(body[0]["icon"], "diagram");
+        assert_eq!(
+            body[0]["detail"],
+            "Ask your agent to draw it, such as how a request reaches an extension."
+        );
         assert!(folded.ask("diagram", json!({})).is_null());
     }
 
