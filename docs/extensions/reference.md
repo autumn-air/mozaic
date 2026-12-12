@@ -6,7 +6,8 @@ Every detail of building a Mozaic extension: the flows, each layer's tables and 
 
 Before you build, find the extension that already owns the job (D138). Extensions lists every installed one with what it adds, what it listens to, and what you can build on. Away from the app, `mozaic ext list` names every installed extension with what it does and where its WIT is, which says the rest; the guide `mozaic ext new` writes ends with the same list.
 
-- If one owns the job, change it with **Change it with your agent…** instead of starting a new one.
+- Check a setting, preset, or command first: `mozaic setting` lists every setting with what it takes. Your agent names the one it found and the value it would set, recommends it, and asks before changing anything.
+- If one owns the job, change it with **Change it with your agent…** instead of starting a new one. Your agent says which extension it would add the feature to, recommends that, and asks first. Then look in the store before making a new one.
 - When you want it to work differently, add a setting for your way, with today's behavior as the default, and offer the change back (D174). Two people who want different things get one extension with a setting, not two versions.
 - A new extension is for a job no extension owns yet. A new agent driver, for example, is a provider for the agent extension, not a second agent extension.
 

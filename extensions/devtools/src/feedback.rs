@@ -16,7 +16,7 @@ const CATALOG: &str = mozaic_catalog::PACKAGE;
 const TERMINAL: &str = mozaic_terminal::PACKAGE;
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
 const FROM_A_COMMAND: &str = "From a command in the terminal:";
-const CHANGING: &str = "I'd like a change to Mozaic's {name} extension:\n\n{text}\n\nMake it in this copy of {name}: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean.";
+const CHANGING: &str = "I'd like a change to Mozaic's {name} extension:\n\n{text}\n\n{check} Make it in this copy of {name}: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean.";
 
 fn name_of(extension: &Extension) -> String {
     folder_name(&extension.folder)
@@ -149,7 +149,10 @@ pub fn title(text: &str) -> String {
 }
 
 pub fn changing(name: &str, asked: &str) -> String {
-    CHANGING.replace("{name}", name).replace("{text}", asked)
+    CHANGING
+        .replace("{check}", checkout::CHECK_FIRST)
+        .replace("{name}", name)
+        .replace("{text}", asked)
 }
 
 pub fn answered(name: &str, in_checkout: Option<&str>) -> String {
@@ -373,8 +376,8 @@ mod tests {
     #[test]
     fn claude_is_told_what_you_wrote_and_to_change_this_copy() {
         assert_eq!(
-            changing("git", "> Show ahead counts"),
-            "I'd like a change to Mozaic's git extension:\n\n> Show ahead counts\n\nMake it in this copy of git: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean."
+            changing("git", "> Show ahead counts").replace(checkout::CHECK_FIRST, "{check}"),
+            "I'd like a change to Mozaic's git extension:\n\n> Show ahead counts\n\n{check} Make it in this copy of git: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean."
         );
     }
 

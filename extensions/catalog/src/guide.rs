@@ -867,7 +867,14 @@ This is `mozaic guide`, made just now from the {count} extensions this Mozaic ha
 
 ## Rule one: build on what's there
 
-Find the extension below that already owns the job and change that one: `mozaic ext customize <name>` makes your copy. A different way of doing its job is a setting on it, with today's behavior as the default. Make a new extension only for a job none of these owns.
+Before you make or change an extension, check in this order, and stop at the first that does the job:
+
+1. A setting, a preset, or a command. `mozaic setting` lists every setting with what it takes, and your agent has `mozaic_settings` and `mozaic_change_setting`.
+2. An extension below that already does the job. Change that one in your own copy (`mozaic ext customize <name>`), which can then become Make a PR…. A different way of doing its job is a setting on it, with today's behavior as the default.
+3. One in the store: Store in Extensions' Show dropdown, added with Add… or `mozaic ext add <git url>`.
+4. Only then, a new extension.
+
+Each time, tell the person what you found (the setting and the value you would set, or the extension you would add the feature to), recommend that route, and ask before you change anything. Don't change code or settings, or make a new extension, until they say yes.
 
 ## Making one
 
@@ -1146,6 +1153,25 @@ label = "Switch branch"
         assert!(text.contains(
             "- **testing** (me:testing@0.1.0, yours): Counts. 1 fact, 1 place to fill, settings.\n"
         ));
+    }
+
+    #[test]
+    fn rule_one_checks_a_setting_then_an_extension_then_the_store_and_asks_first() {
+        let at = Where {
+            templates: &[],
+            docs: "/sdk/docs/extensions",
+        };
+        let text = index(&[], &at);
+        let order = [
+            "1. A setting, a preset, or a command.",
+            "2. An extension below that already does the job.",
+            "3. One in the store",
+            "4. Only then, a new extension.",
+        ];
+        let places: Vec<usize> = order.iter().map(|step| text.find(step).unwrap()).collect();
+        assert!(places.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(text.contains("`mozaic setting` lists every setting"));
+        assert!(text.contains("recommend that route, and ask before you change anything"));
     }
 
     fn shipped() -> Vec<(String, String, String)> {

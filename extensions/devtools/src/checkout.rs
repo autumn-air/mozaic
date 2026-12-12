@@ -4,8 +4,9 @@ use crate::mozaic_devtools::{CoreChanges, Settings};
 use crate::names::NOT_THE_WINDOW;
 
 const NO_CHECKOUT: &str = "Set Checkout in devtools' Settings to your Mozaic checkout: Core changes says to change {name} there, and Mozaic isn't running from one";
-const CHANGING: &str = "I'd like a change to Mozaic's {name} extension{why}\n\nMake it in Mozaic's checkout at `{checkout}`, in `{folder}`, working in that folder, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test {folder}`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed. Then tell me how to try it, in these words: {try} {ready} Ask me when you can't tell what I mean.";
-const CHANGING_WINDOW: &str = "I'd like a change to Mozaic's window{why}\n\nMake it in Mozaic's checkout at `{checkout}`, working in the window's code under `app/`, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Read `CLAUDE.md` there first and follow it, including building and testing in a worktree when Mozaic runs from that checkout. The window and the `mozaic` command line are yours to change; ask me before changing the daemon (`crates/mozaicd/src` outside `src/bin/mozaic/`), the host (`crates/mozaic-host/src`), or `wit/reactor.wit`, saying why, the smallest change, and the alternatives. Commit with a message that says what changed. Then tell me how to try it, the way the README and `CLAUDE.md` run the window. {ready} Ask me when you can't tell what I mean.";
+const CHANGING: &str = "I'd like a change to Mozaic's {name} extension{why}\n\n{check} Make it in Mozaic's checkout at `{checkout}`, in `{folder}`, working in that folder, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test {folder}`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed. Then tell me how to try it, in these words: {try} {ready} Ask me when you can't tell what I mean.";
+const CHANGING_WINDOW: &str = "I'd like a change to Mozaic's window{why}\n\n{check} Make it in Mozaic's checkout at `{checkout}`, working in the window's code under `app/`, on a new branch of the checkout named `{branch}`, and keep the change about this one thing. Read `CLAUDE.md` there first and follow it, including building and testing in a worktree when Mozaic runs from that checkout. The window and the `mozaic` command line are yours to change; ask me before changing the daemon (`crates/mozaicd/src` outside `src/bin/mozaic/`), the host (`crates/mozaic-host/src`), or `wit/reactor.wit`, saying why, the smallest change, and the alternatives. Commit with a message that says what changed. Then tell me how to try it, the way the README and `CLAUDE.md` run the window. {ready} Ask me when you can't tell what I mean.";
+pub const CHECK_FIRST: &str = "Before you change anything, check whether a setting, preset, or command already does this: `mozaic setting` lists every setting with what it takes, and you have `mozaic_settings` and `mozaic_change_setting`. If one does, tell me which setting and the value you'd set, recommend that, and ask me before you change it. If it's code, tell me when another installed extension is the better place for the change, recommend that, and ask me before you go on. If you find nothing, say so and go ahead.";
 const ASKING_FIRST: &str = ". Ask me what it should do before you start.";
 const READY: &str = "When I say the branch is ready, and not before: rebase it on `main`, run `/review-pr` (it's in the checkout), push the branch to my fork, never to `autumn-air/mozaic` (make the fork with `gh repo fork autumn-air/mozaic` if I have none), and open the pull request with `gh pr create --repo autumn-air/mozaic`, with the review in its description, as the Pull requests section of `CLAUDE.md` says (its Maintainer section wins if I'm the maintainer).";
 const REBUILD: &str = "In Extensions, click Rebuild beside Mozaic's own extensions, under This checkout: Mozaic loads what changed a few seconds after the build finishes.";
@@ -113,6 +114,7 @@ fn filled(name: &str, why: &str, checkout: &Checkout, build: &str) -> String {
         CHANGING
     };
     template
+        .replace("{check}", CHECK_FIRST)
         .replace("{ready}", READY)
         .replace("{try}", &tried)
         .replace("{checkout}", &checkout.root)
@@ -235,8 +237,8 @@ mod tests {
             "scripts/build-wasm",
         );
         assert_eq!(
-            asked,
-            "I'd like a change to Mozaic's git extension:\n\n> Show ahead counts\n\nMake it in Mozaic's checkout at `/Users/me/source/mozaic`, in `/Users/me/source/mozaic/extensions/git`, working in that folder, on a new branch of the checkout named `change-git`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test /Users/me/source/mozaic/extensions/git`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed. Then tell me how to try it, in these words: In Extensions, click Rebuild beside Mozaic's own extensions, under This checkout: Mozaic loads what changed a few seconds after the build finishes. When I say the branch is ready, and not before: rebase it on `main`, run `/review-pr` (it's in the checkout), push the branch to my fork, never to `autumn-air/mozaic` (make the fork with `gh repo fork autumn-air/mozaic` if I have none), and open the pull request with `gh pr create --repo autumn-air/mozaic`, with the review in its description, as the Pull requests section of `CLAUDE.md` says (its Maintainer section wins if I'm the maintainer). Ask me when you can't tell what I mean."
+            asked.replace(CHECK_FIRST, "{check}"),
+            "I'd like a change to Mozaic's git extension:\n\n> Show ahead counts\n\n{check} Make it in Mozaic's checkout at `/Users/me/source/mozaic`, in `/Users/me/source/mozaic/extensions/git`, working in that folder, on a new branch of the checkout named `change-git`, and keep the change about this one thing. Run tests only with `MOZAIC_BUILT` set to a folder outside the checkout, as in `MOZAIC_BUILT=/tmp/mozaic-built mozaic test /Users/me/source/mozaic/extensions/git`, since building into the checkout's own `target` reloads the Mozaic you're running in. Commit with a message that says what changed. Then tell me how to try it, in these words: In Extensions, click Rebuild beside Mozaic's own extensions, under This checkout: Mozaic loads what changed a few seconds after the build finishes. When I say the branch is ready, and not before: rebase it on `main`, run `/review-pr` (it's in the checkout), push the branch to my fork, never to `autumn-air/mozaic` (make the fork with `gh repo fork autumn-air/mozaic` if I have none), and open the pull request with `gh pr create --repo autumn-air/mozaic`, with the review in its description, as the Pull requests section of `CLAUDE.md` says (its Maintainer section wins if I'm the maintainer). Ask me when you can't tell what I mean."
         );
         let from_mozaic = Checkout {
             rebuilds: false,
@@ -249,6 +251,36 @@ mod tests {
     }
 
     #[test]
+    fn every_prompt_checks_for_a_setting_first_and_asks_before_changing_anything() {
+        let checkout = Checkout {
+            root: "/Users/me/source/mozaic".to_owned(),
+            folder: "/Users/me/source/mozaic/extensions/git".to_owned(),
+            rebuilds: true,
+            window: false,
+        };
+        let window = Checkout {
+            root: checkout.root.clone(),
+            folder: checkout.folder.clone(),
+            rebuilds: true,
+            window: true,
+        };
+        let copy = crate::feedback::changing("git", "> Show ahead counts");
+        let prompts = [
+            changing("git", "> x", &checkout, "scripts/build-wasm"),
+            changing_from_page("git", &checkout, "scripts/build-wasm"),
+            changing("window", "> x", &window, "scripts/build-wasm"),
+            copy,
+        ];
+        for prompt in prompts {
+            let check = prompt.find("`mozaic setting` lists every setting").unwrap();
+            let make = prompt.find("Make it in").unwrap();
+            assert!(check < make);
+            assert!(prompt.contains("recommend that, and ask me before you change it"));
+            assert!(prompt.contains("another installed extension is the better place"));
+        }
+    }
+
+    #[test]
     fn the_page_asks_your_agent_what_to_change_then_to_branch_in_the_checkout() {
         let checkout = Checkout {
             root: "/Users/me/source/mozaic".to_owned(),
@@ -257,8 +289,8 @@ mod tests {
             window: false,
         };
         let asked = changing_from_page("git", &checkout, "scripts/build-wasm");
-        assert!(asked.starts_with(
-            "I'd like a change to Mozaic's git extension. Ask me what it should do before you start.\n\nMake it in Mozaic's checkout at `/Users/me/source/mozaic`, in `/Users/me/source/mozaic/extensions/git`"
+        assert!(asked.replace(CHECK_FIRST, "{check}").starts_with(
+            "I'd like a change to Mozaic's git extension. Ask me what it should do before you start.\n\n{check} Make it in Mozaic's checkout at `/Users/me/source/mozaic`, in `/Users/me/source/mozaic/extensions/git`"
         ));
         assert!(asked.contains("on a new branch of the checkout named `change-git`"));
         assert!(asked.contains("Commit with a message that says what changed. Then tell me"));
@@ -302,8 +334,8 @@ mod tests {
             &checkout,
             "scripts/build-wasm",
         );
-        assert!(asked.starts_with(
-            "I'd like a change to Mozaic's window:\n\n> Make the rail narrower\n\nMake it in Mozaic's checkout at `/Users/me/source/mozaic`, working in the window's code under `app/`, on a new branch of the checkout named `change-window`"
+        assert!(asked.replace(CHECK_FIRST, "{check}").starts_with(
+            "I'd like a change to Mozaic's window:\n\n> Make the rail narrower\n\n{check} Make it in Mozaic's checkout at `/Users/me/source/mozaic`, working in the window's code under `app/`, on a new branch of the checkout named `change-window`"
         ));
         assert!(asked.contains("ask me before changing the daemon (`crates/mozaicd/src` outside `src/bin/mozaic/`), the host (`crates/mozaic-host/src`), or `wit/reactor.wit`"));
         assert!(asked.contains("run `/review-pr` (it's in the checkout), push the branch to my fork, never to `autumn-air/mozaic`"));
