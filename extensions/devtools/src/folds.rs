@@ -13,6 +13,7 @@ use crate::mozaic_devtools::{
     SendFeedback, ShippedSeen, StartFeedback, Upcasters, UpdateReply, UpdateStatusReply,
     YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
+use crate::progress::for_the_agent_only;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Builds {
@@ -227,7 +228,11 @@ impl Fold for Builds {
                 } else {
                     Tone::Bad
                 };
-                build.problems.iter().map(move |problem| (problem, tone))
+                build
+                    .problems
+                    .iter()
+                    .filter(|problem| !for_the_agent_only(problem))
+                    .map(move |problem| (problem, tone))
             })
             .filter_map(|(problem, tone)| {
                 let at = problem.at.as_ref().filter(|at| at.file == path)?;
@@ -524,6 +529,26 @@ mod tests {
             (last.succeeded, last.summary.as_str()),
             (false, "Failed: error[E0425]: cannot find value")
         );
+    }
+
+    #[test]
+    fn a_design_note_is_no_mark_but_the_build_keeps_it_for_the_agent() {
+        let mut folded = folded();
+        folded.fold(
+            "extension-built",
+            json!({"folder": "/yours/git", "build": {"succeeded": true, "problems": [
+                {"message": "blocks[0].code.language: a code block with no language (design)", "at": {"file": "/yours/git/fixtures/list.blocks.json", "line": 1, "column": 1}},
+            ], "ms": "800"}}),
+        );
+        assert_eq!(
+            folded.ask(
+                "marks",
+                json!({"path": "/yours/git/fixtures/list.blocks.json"})
+            ),
+            json!([])
+        );
+        let [yours]: [Value; 1] = serde_json::from_value(folded.ask("yours", json!({}))).unwrap();
+        assert_eq!(yours["last"]["problems"].as_array().map(Vec::len), Some(1));
     }
 
     #[test]

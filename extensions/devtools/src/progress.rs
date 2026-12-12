@@ -4,8 +4,8 @@ use mozaic_catalog::{
 };
 
 use crate::mozaic_devtools::{
-    BuildFinished, Building, ChangedFile, FinishedBuild, LastBuild, PullRequest, PullRequestState,
-    Review, Settings, TestRun, YourExtension, Yours,
+    BuildFinished, Building, ChangedFile, FinishedBuild, LastBuild, Problem, PullRequest,
+    PullRequestState, Review, Settings, TestRun, YourExtension, Yours,
 };
 use crate::names::{in_days, seconds};
 
@@ -21,10 +21,21 @@ fn inside(file: &str, folder: &str) -> String {
     )
 }
 
-pub fn found(build: &FinishedBuild, folder: &str) -> Vec<String> {
+const DESIGN_TAG: &str = " (design)";
+
+pub fn for_the_agent_only(problem: &Problem) -> bool {
+    problem.message.ends_with(DESIGN_TAG)
+}
+
+fn shown_to_you(build: &FinishedBuild) -> impl Iterator<Item = &Problem> {
     build
         .problems
         .iter()
+        .filter(|problem| !for_the_agent_only(problem))
+}
+
+pub fn found(build: &FinishedBuild, folder: &str) -> Vec<String> {
+    shown_to_you(build)
         .take(SHOWN)
         .map(|problem| match &problem.at {
             Some(at) => format!(
@@ -51,7 +62,7 @@ fn built(build: &FinishedBuild, folder: &str) -> Outcome {
     let took = format!("Built in {}", seconds(build.ms.0));
     Outcome {
         ok: build.succeeded,
-        said: match (build.succeeded, build.problems.len()) {
+        said: match (build.succeeded, shown_to_you(build).count()) {
             (true, 0) => took,
             (true, count) => format!("{took}, {}", warnings(count)),
             (false, _) => "Its last build failed".to_owned(),
@@ -227,7 +238,7 @@ mod tests {
     use mozaic_wit_json::U64;
 
     use super::*;
-    use crate::mozaic_devtools::{Location, Problem};
+    use crate::mozaic_devtools::Location;
 
     fn yours() -> YourExtension {
         YourExtension {
@@ -323,6 +334,26 @@ mod tests {
             warned.output.as_deref(),
             Some("wit/git.wit:9:3: `me:git/seen` has no doc comment (docs)")
         );
+        let noted = FinishedBuild {
+            succeeded: true,
+            problems: vec![Problem {
+                message: "blocks[1].code.language: a code block with no language (design)".into(),
+                at: Some(Location {
+                    file: "/private/me/extensions/git/fixtures/list.blocks.json".into(),
+                    line: 1,
+                    column: 1,
+                }),
+            }],
+            ms: U64(4200),
+        };
+        let quiet = of(&YourExtension {
+            last: Some(noted),
+            ..yours()
+        })
+        .built
+        .unwrap();
+        assert_eq!(quiet.said, "Built in 4.2 s");
+        assert_eq!(quiet.output, None);
         assert_eq!(progress.tested.unwrap().said, "test result: ok. 5 passed");
         assert_eq!(progress.changes.unwrap()[0].added, 9);
         assert_eq!(progress.newer, None);
