@@ -1,9 +1,10 @@
-use mozaic_ui::{Block, WebPage};
+use mozaic_ui::{Block, Progress, RunState, WebPage};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_web::{Fold, NameReply, PageOpened, PanelReply, Upcasters, UrlReply};
 
+const OPENING: &str = "Opening the page";
 const TITLE: &str = "Web page";
 const PAGE_CONTEXT: &str = "page-context";
 
@@ -30,9 +31,18 @@ impl Fold for Page {
                 outside: opened.outside,
                 context: Some(PAGE_CONTEXT.to_owned()),
             })],
-            None => vec![Block::Text {
-                value: "Opening…".to_owned(),
-            }],
+            None => vec![Block::Progress(Progress {
+                state: RunState::Working,
+                label: OPENING.to_owned(),
+                reason: None,
+                since: None,
+                doing: None,
+                heard: None,
+                quiet_after: None,
+                step: None,
+                plan: None,
+                counts_to: None,
+            })],
         }
     }
 
@@ -64,7 +74,10 @@ mod tests {
     #[test]
     fn a_panel_shows_its_page_named_for_its_host() {
         let mut folded = folded();
-        assert_eq!(folded.ask("panel", json!({}))[0]["_tag"], "text");
+        let opening = &folded.ask("panel", json!({}))[0];
+        assert_eq!(opening["_tag"], "progress");
+        assert_eq!(opening["state"], "working");
+        assert_eq!(opening["label"], "Opening the page");
         assert_eq!(folded.ask("name", json!({})), "Web page");
         assert_eq!(folded.ask("url", json!({})), Value::Null);
         folded.fold(

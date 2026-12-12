@@ -28,6 +28,12 @@ opens-outside = "new-windows"
 page-context = "title-and-url"
 
 [[feature]]
+id = "web-opening"
+date = "2026-12-11"
+title = "A web panel shows it is opening"
+how = "While a web panel's address isn't known yet, it shows a working line, Opening the page, as Claude's progress line does, in place of a line of text."
+
+[[feature]]
 id = "web-panels"
 date = "2026-11-22"
 title = "Web pages in panels"
