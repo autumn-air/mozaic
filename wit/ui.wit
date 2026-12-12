@@ -960,6 +960,7 @@ interface section {
   /// What a web page sends to your browser rather than showing in its panel. A page only ever goes to http and https addresses.
   enum opens-outside {
     /// Links that open a new window or tab. Everything else stays in the panel, sign-ins that hop to another site and back included.
+    /// @default
     new-windows,
     /// New windows, and anything that leaves the page's site, another host or port, so the panel only shows that one server.
     other-sites,
@@ -1037,6 +1038,7 @@ interface section {
   }
 
   enum open-chapters {
+    /// @default
     latest,
     all,
   }
@@ -1482,6 +1484,7 @@ interface section {
 /// A color theme an extension offers as `[[theme]]` in its `mozaic.toml`: a palette, colors for each part of Mozaic, and the terminal's colors.
 interface theme {
   enum appearance {
+    /// @default
     light,
     dark,
   }
@@ -1777,6 +1780,7 @@ interface window-hook {
 
   enum moment {
     /// When a window starts, with nothing.
+    /// @default
     started,
     /// When the folder you'd start a scratch in changes, with `cwd`: the folder of the panel in front as ⌘P last opened.
     folder-changed,
@@ -1931,6 +1935,7 @@ interface streams {
   /// When an entry opens without you, beyond the latest few the panel keeps open.
   enum opening {
     /// As you or the panel leave it.
+    /// @default
     as-left,
     /// Open until you close it, such as while it runs.
     at-first,
@@ -2097,6 +2102,7 @@ interface layout {
 
   /// A workspace shown as a canvas or a list.
   enum layout-view {
+    /// @default
     canvas,
     lst,
   }
@@ -2372,6 +2378,7 @@ interface places {
   /// What an item's query is asked for: each terminal, each workspace, or the window as a whole.
   enum scope {
     terminal,
+    /// @default
     window,
     /// Asked on the filling extension's own stream, with `here` for that workspace.
     workspace,
