@@ -1,5 +1,6 @@
 use mozaic_ui::{
-    Action, Asked, Block, Does, Entry, Grouping, Here, Item, ListEntry, Listing, Row, Sent,
+    Action, AskAction, Asked, Block, Does, Entry, Group as GroupBlock, GroupArrangement, Grouping,
+    Here, Item, ListEntry, Listing, Row, Sent,
 };
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
@@ -85,7 +86,7 @@ fn moved(order: &[&str], at: usize, to: usize) -> Entry {
 }
 
 impl Pool {
-    fn app_row(&self, workspace: &Workspace, order: &[&str], at: usize) -> ListEntry {
+    fn app_row(&self, workspace: &Workspace, order: &[&str], at: usize, home: &str) -> ListEntry {
         let id = &workspace.workspace;
         let mut menu = Vec::new();
         if at > 0 {
@@ -109,7 +110,7 @@ impl Pool {
             row: Row {
                 tone: None,
                 label: workspace.name.clone(),
-                detail: None,
+                detail: Some(contents(&workspace.folders, workspace.panels.len(), home)),
                 panel: None,
                 at: None,
             },
@@ -299,23 +300,21 @@ impl Fold for Pool {
     }
 
     fn app(&self, here: Here) -> AppReply {
-        let new = Block::Menu(Item {
-            text: "+".to_owned(),
-            detail: Some("New workspace".to_owned()),
+        let new = Block::Ask(AskAction {
+            label: "New workspace".to_owned(),
+            asked: Asked {
+                request: "new-workspace".to_owned(),
+                payload: json!({ "here": here }).to_string(),
+                field: "name".to_owned(),
+                placeholder: "Name".to_owned(),
+            },
+            strm: None,
+        });
+        let templates = Block::Menu(Item {
+            text: "From a template".to_owned(),
+            detail: None,
             tone: None,
-            menu: vec![Entry {
-                label: "New workspace…".to_owned(),
-                description: None,
-                current: false,
-                does: Does::Ask(Asked {
-                    request: "new-workspace".to_owned(),
-                    payload: json!({ "here": here }).to_string(),
-                    field: "name".to_owned(),
-                    placeholder: "Name".to_owned(),
-                }),
-                fold: None,
-                shortcut: None,
-            }],
+            menu: Vec::new(),
             more: Some("template-menu".to_owned()),
             placing: None,
         });
@@ -328,10 +327,15 @@ impl Fold for Pool {
             .workspaces
             .iter()
             .enumerate()
-            .map(|(at, workspace)| self.app_row(workspace, &order, at))
+            .map(|(at, workspace)| self.app_row(workspace, &order, at, &here.home))
             .collect();
         vec![
+            Block::Group(GroupBlock {
+                holds: 2,
+                arrangement: GroupArrangement::Row,
+            }),
             new,
+            templates,
             Block::Listing(Listing {
                 entries,
                 grouping: Grouping::AsGiven,
@@ -412,6 +416,39 @@ impl Fold for Pool {
             .filter(|workspace| !self.founded.contains(&workspace.workspace))
             .map(|workspace| workspace.workspace.clone())
             .collect()
+    }
+}
+
+fn plural(count: usize, one: &str, many: &str) -> String {
+    if count == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{count} {many}")
+    }
+}
+
+fn in_home(folder: &str, home: &str) -> String {
+    match folder.strip_prefix(home) {
+        Some("") if !home.is_empty() => "~".to_owned(),
+        Some(rest) if rest.starts_with('/') && !home.is_empty() => format!("~{rest}"),
+        _ => folder.to_owned(),
+    }
+}
+
+fn contents(folders: &[String], panels: usize, home: &str) -> String {
+    let where_it_works = match folders {
+        [] => None,
+        [only] => Some(in_home(only, home)),
+        many => Some(plural(many.len(), "folder", "folders")),
+    };
+    let held = if panels == 0 {
+        "empty".to_owned()
+    } else {
+        plural(panels, "panel", "panels")
+    };
+    match where_it_works {
+        Some(folder) => format!("{folder} · {held}"),
+        None => held,
     }
 }
 
@@ -762,14 +799,19 @@ mod tests {
         )
         .unwrap();
         let app: Value = serde_json::from_str(&answer).unwrap();
-        let asked = &app[0]["menu"][0]["does"];
+        assert_eq!(app[0]["holds"], 2);
+        assert_eq!(app[1]["label"], "New workspace");
+        let asked = &app[1]["asked"];
         assert_eq!(asked["request"], "new-workspace");
+        assert_eq!(asked["field"], "name");
         let payload: Value = serde_json::from_str(asked["payload"].as_str().unwrap()).unwrap();
         assert_eq!(payload["here"]["panels"][1]["folder"], "/Users/me/api");
-        assert_eq!(app[0]["more"], "template-menu");
-        let rows = app[1]["entries"].as_array().unwrap();
-        assert_eq!(app[1]["reorder"], "mozaic:workspace/arrange-workspaces");
+        assert_eq!(app[2]["text"], "From a template");
+        assert_eq!(app[2]["more"], "template-menu");
+        let rows = app[3]["entries"].as_array().unwrap();
+        assert_eq!(app[3]["reorder"], "mozaic:workspace/arrange-workspaces");
         assert_eq!(rows[0]["row"]["label"], "Finance UI");
+        assert_eq!(rows[0]["row"]["detail"], "empty");
         assert_eq!(rows[0]["current"], false);
         assert_eq!(rows[1]["current"], true);
         let menu: Vec<&str> = rows[0]["menu"]
@@ -782,6 +824,33 @@ mod tests {
         assert_eq!(
             rows[0]["menu"][0]["does"]["payload"],
             json!({"order": ["workspace:b", "workspace:a"]}).to_string()
+        );
+    }
+
+    #[test]
+    fn a_row_says_its_folder_or_how_many_and_how_many_panels() {
+        let folders = |names: &[&str]| -> Vec<String> {
+            names.iter().map(|name| (*name).to_owned()).collect()
+        };
+        let home = "/Users/me";
+        assert_eq!(contents(&[], 0, home), "empty");
+        assert_eq!(contents(&[], 1, home), "1 panel");
+        assert_eq!(
+            contents(&folders(&["/Users/me/source/mozaic"]), 9, home),
+            "~/source/mozaic · 9 panels"
+        );
+        assert_eq!(
+            contents(&folders(&["/Users/me/source/JIS"]), 0, home),
+            "~/source/JIS · empty"
+        );
+        assert_eq!(
+            contents(&folders(&["/a", "/b", "/c"]), 11, home),
+            "3 folders · 11 panels"
+        );
+        assert_eq!(contents(&folders(&["/Users/me"]), 2, home), "~ · 2 panels");
+        assert_eq!(
+            contents(&folders(&["/Users/mel/x"]), 2, home),
+            "/Users/mel/x · 2 panels"
         );
     }
 

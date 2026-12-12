@@ -61,6 +61,22 @@ export const FEATURES: readonly Feature[] = [
     settings: "code colors",
   },
   {
+    key: "workspace-rows",
+    id: "workspace-rows",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Workspaces say what is in them, and ask for a name at once",
+    how: "In the Workspaces sidebar, New workspace asks for a name straight away and From a template lists your templates beside it. Each workspace's row has a second line with its folder, or how many folders, and how many panels.",
+  },
+  {
+    key: "group-offer",
+    id: "group-offer",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "The offer to group panels reads as a question",
+    how: "When Mozaic offers to group a terminal with the files it opened, the question is body text, what a group does is a caption under it, Group is the main button, and Not now is quiet.",
+  },
+  {
     key: "inbox-rows-open",
     id: "inbox-rows-open",
     date: "2026-12-11",

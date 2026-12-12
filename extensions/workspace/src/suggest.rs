@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use mozaic_ui::{Action, Block, Here};
+use mozaic_ui::{Action, Block, Emphasis, Group, GroupArrangement, Here};
 use serde_json::json;
 
 use crate::mozaic_workspace::{Link, PACKAGE, Workspace};
@@ -166,9 +166,16 @@ pub fn blocks(workspace: &str, suggestion: &Suggestion, here: &Here) -> Vec<Bloc
         .unwrap_or_default();
     let named: Vec<&str> = titles.iter().map(String::as_str).collect();
     vec![
-        Block::Text {
-            value: format!("{} {} {GROUPING}", ask(&named), why(suggestion)),
+        Block::Markdown {
+            value: format!("{} {}", ask(&named), why(suggestion)),
         },
+        Block::Caption {
+            value: GROUPING.to_owned(),
+        },
+        Block::Group(Group {
+            holds: 2,
+            arrangement: GroupArrangement::Row,
+        }),
         Block::Action(Action {
             label: "Group".to_owned(),
             request: format!("{PACKAGE}/make-group"),
@@ -176,8 +183,8 @@ pub fn blocks(workspace: &str, suggestion: &Suggestion, here: &Here) -> Vec<Bloc
                 .to_string(),
             strm: None,
             confirm: None,
-            emphasis: None,
-            icon: None,
+            emphasis: Some(Emphasis::Primary),
+            icon: Some("add".to_owned()),
         }),
         Block::Action(Action {
             label: "Not now".to_owned(),
@@ -185,7 +192,7 @@ pub fn blocks(workspace: &str, suggestion: &Suggestion, here: &Here) -> Vec<Bloc
             payload: json!({ "workspace": workspace, "key": suggestion.key }).to_string(),
             strm: None,
             confirm: None,
-            emphasis: None,
+            emphasis: Some(Emphasis::Quiet),
             icon: None,
         }),
     ]
@@ -260,12 +267,25 @@ mod tests {
         assert_eq!(found.folder.as_deref(), Some("/Users/me/source/finance"));
         assert_eq!(why(&found), "Same folder, and opened from there.");
         let shown = blocks("workspace:a", &found, &here(true));
+        assert_eq!(shown.len(), 5);
+        let said = |at: usize| serde_json::to_value(&shown[at]).unwrap();
+        assert!(matches!(shown[0], Block::Markdown { .. }));
         assert_eq!(
-            serde_json::to_value(&shown[0]).unwrap()["value"],
-            "Group finance and plan.md? Same folder, and opened from there. A group frames them, and folds as one."
+            said(0)["value"],
+            "Group finance and plan.md? Same folder, and opened from there."
         );
-        let group = serde_json::to_value(&shown[1]).unwrap();
+        assert!(matches!(shown[1], Block::Caption { .. }));
+        assert!(matches!(shown[2], Block::Group(_)));
+        assert_eq!(said(1)["value"], "A group frames them, and folds as one.");
+        assert_eq!(said(2)["holds"], 2);
+        assert_eq!(said(2)["arrangement"], "row");
+        let group = said(3);
         assert_eq!(group["request"], "mozaic:workspace/make-group");
+        assert_eq!(group["emphasis"], "primary");
+        assert_eq!(group["icon"], "add");
+        let later = said(4);
+        assert_eq!(later["label"], "Not now");
+        assert_eq!(later["emphasis"], "quiet");
         assert_eq!(
             serde_json::from_str::<Value>(group["payload"].as_str().unwrap()).unwrap()["name"],
             "finance"
