@@ -1,4 +1,5 @@
 import type { OfferedPanel } from "./atoms.ts"
+import { SEND_TO_PANEL } from "./hosts.ts"
 import { newPanelLabel } from "./panels.ts"
 import { type MenuAction, type MenuRule, type MenuSection, RULE } from "./textMenu.ts"
 
@@ -10,6 +11,8 @@ export const rememberedKinds = (recent: readonly string[], kind: string) =>
 export const madeByHand = ({ panel }: OfferedPanel) => panel.bare !== true
 
 const SECTIONS = ["New", "Open", "Send"] as const
+const SHOWN_SECTIONS = ["New", "Open", "Send", null] as const
+const OTHERS = "More"
 
 type Sectioned = { readonly section: (typeof SECTIONS)[number] | null; readonly label: string }
 
@@ -33,20 +36,21 @@ export const newPanelEntries = (
     shortcut: keysOf(each.kind),
     run: () => choose(each),
   })
+  const listed = (each: OfferedPanel) => madeByHand(each) && each.kind !== SEND_TO_PANEL
   const recents = recent
     .flatMap((kind) => offered.get(kind) ?? [])
-    .filter(madeByHand)
+    .filter(listed)
     .map((each) => action(each))
   const all = [...offered.values()]
-    .filter(madeByHand)
+    .filter(listed)
     .map((each) => ({ each, ...sectionedLabel(newPanelLabel(each.panel)) }))
     .sort((a, b) => a.label.localeCompare(b.label))
   const inSection = (section: Sectioned["section"]): readonly (MenuAction | MenuSection)[] => {
     const held = all.filter((entry) => entry.section === section)
-    const heading = section === null ? [] : [{ section }]
+    const heading = [{ section: section ?? OTHERS }]
     return held.length === 0 ? [] : [...heading, ...held.map(({ each, label }) => action(each, label))]
   }
-  const sections = [null, ...SECTIONS].flatMap(inSection)
+  const sections = SHOWN_SECTIONS.flatMap(inSection)
   return [
     ...(recents.length > 0 ? [...recents, RULE] : []),
     ...sections,

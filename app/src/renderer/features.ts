@@ -111,6 +111,14 @@ export const FEATURES: readonly Feature[] = [
     how: "When Mozaic offers to group a terminal with the files it opened, the question is body text, what a group does is a caption under it, Group is the main button, and Not now is quiet.",
   },
   {
+    key: "new-panel-more",
+    id: "new-panel-more",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "The New panel menu has no Send to",
+    how: "New panel lists New and Open, then anything else under More; Send to isn't in it, and stays in the command palette, Claude's menu, and the Agent menu.",
+  },
+  {
     key: "new-panel-sections",
     id: "new-panel-sections",
     date: "2026-12-11",

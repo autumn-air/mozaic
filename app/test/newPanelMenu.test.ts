@@ -32,7 +32,7 @@ const labels = (entries: ReturnType<typeof newPanelEntries>) =>
   entries.map((entry) => (isRule(entry) ? "---" : isSection(entry) ? `# ${entry.section}` : entry.label))
 
 describe("the New panel menu", () => {
-  it("lists every kind under New, Open, and Send, A to Z, then a rule and Panel types…, when nothing has been made yet", () => {
+  it("lists every kind under New, Open, and More, A to Z, then a rule and Panel types…, when nothing has been made yet", () => {
     const entries = newPanelEntries(
       kinds,
       [],
@@ -40,27 +40,45 @@ describe("the New panel menu", () => {
       () => {},
     )
     expect(labels(entries)).toEqual([
-      "Sketch notes…",
       "# New",
       "Status board",
       "Terminal",
       "# Open",
       "A file…",
       "A web page…",
+      "# More",
+      "Sketch notes…",
       "---",
       "Panel types…",
     ])
   })
 
-  it("sends a Send line under Send, with the label's first word dropped", () => {
-    const withSend = new Map([...kinds, ["send", offered("send", "Send to", { label: "Send to…" })]])
+  it("leaves Send to out of the menu, and its heading with it", () => {
+    const withSend = new Map([
+      ...kinds,
+      ["mozaic:agent/send-to", offered("mozaic:agent/send-to", "Send to", { label: "Send to…" })],
+    ])
     const entries = newPanelEntries(
       withSend,
       [],
       () => {},
       () => {},
     )
-    expect(labels(entries).slice(-4)).toEqual(["# Send", "To…", "---", "Panel types…"])
+    expect(labels(entries)).not.toContain("# Send")
+    expect(labels(entries)).not.toContain("To…")
+    expect(labels(entries).slice(-3)).toEqual(["Sketch notes…", "---", "Panel types…"])
+  })
+
+  it("keeps another entry that starts with Send", () => {
+    const withFeedback = new Map([...kinds, ["feedback", offered("feedback", "Feedback", { label: "Send feedback…" })]])
+    const entries = newPanelEntries(
+      withFeedback,
+      [],
+      () => {},
+      () => {},
+    )
+    expect(labels(entries)).toContain("# Send")
+    expect(labels(entries)).toContain("Feedback…")
   })
 
   it("shows the keys of the kinds that have them", () => {
@@ -73,11 +91,11 @@ describe("the New panel menu", () => {
     )
     const rows = entries.filter((entry): entry is MenuAction => !isRule(entry) && !isSection(entry))
     expect(rows.map(({ label, shortcut }) => [label, shortcut])).toEqual([
-      ["Sketch notes…", null],
       ["Status board", null],
       ["Terminal", "⌘T"],
       ["A file…", "⌘O"],
       ["A web page…", null],
+      ["Sketch notes…", null],
       ["Panel types…", undefined],
     ])
   })
@@ -89,8 +107,8 @@ describe("the New panel menu", () => {
       () => {},
       () => {},
     )
-    expect(labels(entries).slice(0, 4)).toEqual(["Open a web page…", "New terminal", "---", "Sketch notes…"])
-    expect(labels(entries)).toHaveLength(2 + 1 + 1 + 1 + 2 + 1 + 2 + 1 + 1)
+    expect(labels(entries).slice(0, 4)).toEqual(["Open a web page…", "New terminal", "---", "# New"])
+    expect(labels(entries)).toHaveLength(2 + 1 + 1 + 2 + 1 + 2 + 1 + 1 + 1 + 1)
   })
 
   it("leaves out remembered kinds that are no longer installed", () => {
@@ -100,7 +118,7 @@ describe("the New panel menu", () => {
       () => {},
       () => {},
     )
-    expect(labels(entries).slice(0, 3)).toEqual(["Open a file…", "---", "Sketch notes…"])
+    expect(labels(entries).slice(0, 3)).toEqual(["Open a file…", "---", "# New"])
   })
 
   it("gives each kind its icon and none to a kind without one", () => {

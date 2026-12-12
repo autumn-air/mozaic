@@ -105,3 +105,5 @@ export const REMEMBER_SIZE = "mozaic:canvas/remember-size"
 export const REMEMBERED_SIZES = "mozaic:canvas/remembered-sizes"
 
 export const USE_SIZE_FOR_NEW = "mozaic:canvas/use-size-for-new"
+
+export const SEND_TO_PANEL = "mozaic:agent/send-to"
