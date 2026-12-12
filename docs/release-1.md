@@ -680,6 +680,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-11, slice 8: **⌘+ and ⌘− zoom a web page, remembered for its site** (D633). ⌘+ and ⌘− zoom a focused web page, remembered for its site, instead of zooming all of Mozaic. Window only.
 - ✅ 2026-12-11, slice 8: **The canvas's dots move with you when you pan** (D634). The canvas's dots follow a pan instead of staying put. A web page shifted up and left when zoomed out did not reproduce and is left for a report. Window only.
 - ✅ 2026-12-11, slice 8: **A sketch's design notes go to the agent only** (D590). Autumn asked why design notes should be shown to the person at all, and picked agent only over a setting. Tests: a sketch with design notes draws no banner and `sketch_show` still answers its notes (cargo), and a panel with a problem and a note draws only the problem's banner (fold). Sketch's own panel and docs; nothing in the daemon, the host, or reactor.wit changed, and sketch rebuilds.
+- ✅ 2026-12-11, slice 8: **A build tells the agent what an extension's panels read badly** (D591). Autumn asked why design linting should be shown to the person, and picked agent only for an extension she builds: no banner, only build warnings her agent reads through devtools. Tests: a build of an extension whose fixture has a code block with no language warns with that design note, naming the fixture file (cargo, `mozaic`).
 
 ## Done when
 

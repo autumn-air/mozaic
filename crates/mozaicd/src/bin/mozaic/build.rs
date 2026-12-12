@@ -287,15 +287,23 @@ fn data_only(folder: &Path, into: &Path) -> Result<Vec<Problem>, Problems> {
 }
 
 fn warnings(folder: &Path) -> Vec<Problem> {
-    let found = Paths::from_env()
-        .map_err(|error| format!("{error:#}"))
-        .and_then(|paths| crate::lint::lint(folder, &paths));
-    match found {
+    match Paths::from_env().map_err(|error| format!("{error:#}")) {
+        Ok(paths) => warned(folder, &paths),
+        Err(reason) => vec![unlintable(reason)],
+    }
+}
+
+fn warned(folder: &Path, paths: &Paths) -> Vec<Problem> {
+    match crate::lint::lint(folder, paths) {
         Ok(found) => found.into_iter().map(Problem::from).collect(),
-        Err(reason) => vec![Problem {
-            message: format!("couldn't lint it: {reason}"),
-            at: None,
-        }],
+        Err(reason) => vec![unlintable(reason)],
+    }
+}
+
+fn unlintable(reason: String) -> Problem {
+    Problem {
+        message: format!("couldn't lint it: {reason}"),
+        at: None,
     }
 }
 
@@ -623,6 +631,43 @@ mod tests {
                     at: None,
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn a_build_warns_of_what_a_panel_fixture_reads_badly_for_the_agent_to_see() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("jar");
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        std::fs::create_dir_all(folder.join("fixtures")).unwrap();
+        std::fs::write(
+            folder.join("wit/jar.wit"),
+            "/// Keeps snippets.\npackage me:jar@0.1.0;\n",
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join("fixtures/list.blocks.json"),
+            r#"[{ "_tag": "code", "text": "fn main() {}", "language": null }]"#,
+        )
+        .unwrap();
+        let paths = Paths::under(&repo().join("target/lint"), &repo());
+        let warned = warned(&folder, &paths);
+        let [warning] = warned.as_slice() else {
+            panic!("expected one design note, found {warned:?}");
+        };
+        assert!(warning.message.contains("(design)"), "{}", warning.message);
+        assert!(
+            warning
+                .message
+                .contains("blocks[0].code.language: a code block with no language"),
+            "{}",
+            warning.message
+        );
+        assert!(
+            warning
+                .at
+                .as_ref()
+                .is_some_and(|at| at.file.ends_with("fixtures/list.blocks.json"))
         );
     }
 
