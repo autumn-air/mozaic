@@ -6,7 +6,7 @@ use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
 
 use crate::apps::{self, Listed};
-use crate::banner::{banner, design_banner};
+use crate::banner::banner;
 use crate::bar::bar;
 use crate::mozaic_sketch::{
     Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
@@ -206,9 +206,6 @@ impl Fold for Sketch {
         if !drawing.problems.is_empty() {
             blocks.push(banner(&drawing.problems));
         }
-        if !self.checked.is_empty() {
-            blocks.push(design_banner(&self.checked));
-        }
         if drawing.blocks.bytes.0 != NO_BLOCKS.len() as u64 {
             blocks.push(Block::Stored(Stored {
                 content: drawing.blocks.hash.clone(),
@@ -363,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn design_notes_draw_a_quieter_banner_under_any_problems_until_a_check_clears_them() {
+    fn design_notes_draw_no_banner_though_a_problem_still_does() {
         let mut folded = folded();
         folded.fold(
             "sketch-opened",
@@ -376,18 +373,9 @@ mod tests {
             json!({ "notes": [{ "at": "blocks[2].code.language", "message": "a code block with no language" }] }),
         );
         let panel = folded.ask("panel", json!({}));
-        assert_eq!(panel[1]["tone"], "warn");
-        assert_eq!(panel[2]["_tag"], "banner");
-        assert_eq!(panel[2]["tone"], "info");
-        assert_eq!(panel[2]["title"], "This sketch has a design note");
-        assert_eq!(
-            panel[2]["output"],
-            "blocks[2].code.language: a code block with no language"
-        );
-        assert_eq!(panel[3], json!({ "_tag": "stored", "content": "abc" }));
-        folded.fold("sketch-checked", json!({ "notes": [] }));
-        let panel = folded.ask("panel", json!({}));
+        assert_eq!(panel[1]["title"], "This sketch has a problem");
         assert_eq!(panel[2], json!({ "_tag": "stored", "content": "abc" }));
+        assert_eq!(panel.as_array().map(Vec::len), Some(3));
     }
 
     #[test]

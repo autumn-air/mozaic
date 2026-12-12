@@ -11,7 +11,7 @@ use mozaic_sketch::{
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::{Rig, until};
-use mozaic_ui::{Block, Does, Here, Tone};
+use mozaic_ui::{Block, Does, Here};
 use mozaic_wit_json::WitResult;
 use serde_json::{Value, json};
 
@@ -259,7 +259,7 @@ fn faked_structure() -> String {
 }
 
 #[test]
-fn design_notes_are_answered_after_problems_and_drawn_under_a_quieter_banner() {
+fn design_notes_are_answered_after_problems_and_draw_no_banner() {
     let rig = rig();
     let shown = shown(&rig, None, Some(&faked_structure()));
     let said: Vec<(&str, &str)> = shown
@@ -280,11 +280,10 @@ fn design_notes_are_answered_after_problems_and_drawn_under_a_quieter_banner() {
     assert_eq!(checked.notes.len(), 3);
     assert!(!checked.notes[0].message.starts_with("design:"));
     let panel: Vec<Block> = rig.query(PANEL, &Panel {});
-    let [Block::Made(_), Block::Banner(banner), Block::Stored(_)] = panel.as_slice() else {
-        panic!("expected the design notes over the drawing, found {panel:?}");
-    };
-    assert_eq!(banner.tone, Tone::Info);
-    assert_eq!(banner.title, "This sketch has 3 design notes");
+    assert!(
+        matches!(panel.as_slice(), [Block::Made(_), Block::Stored(_)]),
+        "the design notes are for the agent only, found {panel:?}"
+    );
 
     std::fs::write(&shown.path, explanation()).expect("saved again");
     until("the sketch to be checked again", || {

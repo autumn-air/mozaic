@@ -34,15 +34,3 @@ pub fn banner(problems: &[Problem]) -> Block {
         actions: Vec::new(),
     })
 }
-
-#[cfg(feature = "folds")]
-pub fn design_banner(notes: &[Problem]) -> Block {
-    Block::Banner(Banner {
-        tone: Tone::Info,
-        title: counted(notes.len(), "a design note", "design notes"),
-        detail: Some("It draws anyway, and the agent that shows it is told the same.".to_owned()),
-        output: Some(listed(notes)),
-        primary: None,
-        actions: Vec::new(),
-    })
-}

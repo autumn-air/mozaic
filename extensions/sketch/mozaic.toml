@@ -133,5 +133,5 @@ how = "When Claude draws a sketch that asks you questions, the Inbox says how ma
 id = "sketch-design-notes"
 date = "2026-12-10"
 title = "Design notes on a sketch"
-how = "When a sketch fakes its structure, such as a heading written in Markdown or code under a button named after its file, a quieter banner names each design note at its place, and the agent that showed it is told the same, so it can rebuild the page from the blocks meant for it."
+how = "When a sketch fakes its structure, such as a heading written in Markdown or code under a button named after its file, the agent that showed it is told each design note at its place, and the panel shows none, so the agent can rebuild the page from the blocks meant for it."
 ask = "draw this branch's changes as a sketch, then fix any design notes it gets"

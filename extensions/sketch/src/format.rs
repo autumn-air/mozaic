@@ -46,7 +46,7 @@ Buttons send their `request`, named in full such as `mozaic:file/show`, on the s
 const DESIGN: &str = r#"
 ## Design notes
 
-Mozaic also checks how a sketch reads. `sketch_show` and `sketch_check` answer a design note, whose message starts `design:`, for each thing that draws but reads badly, at its place in the file and saying what reads better, and the panel lists them in a quieter banner. The sketch draws anyway, and the check reads its first 150 blocks. They name:
+Mozaic also checks how a sketch reads. `sketch_show` and `sketch_check` answer a design note, whose message starts `design:`, for each thing that draws but reads badly, at its place in the file and saying what reads better. Only you are told: the panel shows no banner for them. The sketch draws anyway, and the check reads its first 150 blocks. They name:
 
 - a heading or a bold first line written in Markdown, where a `section` folds what's under it and takes its level from where it sits, and a table written in Markdown, where a `table` lines up;
 - a sentence, a button named after a file, then code, or a `card` with a file's `path` holding its code, where an `excerpt` numbers the lines and opens the file at them, and a facts card of short numbers, where a `stats` row reads at a glance;
