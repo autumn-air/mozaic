@@ -8,7 +8,7 @@ use crate::offer::gh_output;
 
 const OFFERED: &str = "mozaic.offered";
 const REVIEW_HEADING: &str = "## Review";
-const NEEDS_REPLY: &str = "usage: mozaic ext reply <name> --to <id> --body-file <file>";
+const NEEDS_REPLY: &str = "usage: mozaic ext reply <name> --to <id> --body-file <file> [--store]";
 
 pub struct PullHead {
     pub branch: String,
@@ -165,7 +165,13 @@ pub fn edit_body(gh: &str, url: &str, body: &str) -> Result<(), String> {
 }
 
 pub fn reply(args: &[String]) -> Result<ExitCode, String> {
-    let [name, to_flag, to, file_flag, file] = args else {
+    let store = args.iter().any(|arg| arg == "--store");
+    let args: Vec<String> = args
+        .iter()
+        .filter(|arg| *arg != "--store")
+        .cloned()
+        .collect();
+    let [name, to_flag, to, file_flag, file] = &args[..] else {
         return Err(NEEDS_REPLY.to_owned());
     };
     if to_flag != "--to" || file_flag != "--body-file" {
@@ -173,8 +179,18 @@ pub fn reply(args: &[String]) -> Result<ExitCode, String> {
     }
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
-    let url = git::run(&copy, &["config", "--get", OFFERED])
-        .map_err(|_| format!("your copy of {name} hasn't been offered upstream"))?;
+    let (key, hasnt) = if store {
+        (
+            crate::store::LISTED,
+            format!("{name} hasn't been listed in the store"),
+        )
+    } else {
+        (
+            OFFERED,
+            format!("your copy of {name} hasn't been offered upstream"),
+        )
+    };
+    let url = git::run(&copy, &["config", "--get", key]).map_err(|_| hasnt)?;
     let said = reply_with("gh", &url, to, file)?;
     println!("{said}");
     Ok(ExitCode::SUCCESS)

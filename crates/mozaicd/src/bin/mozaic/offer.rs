@@ -9,7 +9,7 @@ use crate::git;
 use crate::upstream;
 
 const MAIN: &str = "main";
-const MAIN_REF: &str = "refs/remotes/origin/main";
+pub const MAIN_REF: &str = "refs/remotes/origin/main";
 const SHIPPED: &str = "Shipped ";
 const FROM: &str = " at ";
 const OFFERED: &str = "mozaic.offered";
@@ -213,7 +213,7 @@ fn missing_revision(revision: &str) -> String {
     )
 }
 
-enum Route {
+pub enum Route {
     Direct,
     Fork,
 }
@@ -241,7 +241,7 @@ pub fn gh_output(gh: &str, args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn route(gh: &str, repo: &str) -> Result<Route, String> {
+pub fn route(gh: &str, repo: &str) -> Result<Route, String> {
     let said = gh_output(gh, &["repo", "view", repo, "--json", "viewerPermission"])?;
     let viewed: serde_json::Value =
         serde_json::from_str(&said).map_err(|error| format!("reading gh repo view: {error}"))?;
@@ -275,7 +275,7 @@ fn push_to(clone: &Path, to: &str, refspec: &str) -> Result<(), String> {
     .map(drop)
 }
 
-fn push(clone: &Path, branch: &str, route: &Route, repo: &str) -> Result<String, String> {
+pub fn push(clone: &Path, branch: &str, route: &Route, repo: &str) -> Result<String, String> {
     match route {
         Route::Direct => {
             push_to(clone, "origin", branch)?;
@@ -291,7 +291,7 @@ fn push(clone: &Path, branch: &str, route: &Route, repo: &str) -> Result<String,
 
 pub fn offered(args: &[String]) -> Result<ExitCode, String> {
     let (name, rest) = args.split_first().ok_or_else(|| crate::USAGE.to_owned())?;
-    let (mut given, mut wants_comments) = (None, false);
+    let (mut given, mut wants_comments, mut key) = (None, false, OFFERED);
     let mut rest = rest;
     while let Some((flag, after)) = rest.split_first() {
         rest = match (flag.as_str(), after) {
@@ -303,6 +303,10 @@ pub fn offered(args: &[String]) -> Result<ExitCode, String> {
                 wants_comments = true;
                 after
             }
+            ("--store", after) => {
+                key = crate::store::LISTED;
+                after
+            }
             _ => return Err(crate::USAGE.to_owned()),
         };
     }
@@ -310,8 +314,13 @@ pub fn offered(args: &[String]) -> Result<ExitCode, String> {
     let copy = paths.your_extensions().join(name);
     let url = match given {
         Some(url) => url,
-        None => git::run(&copy, &["config", "--get", OFFERED])
-            .map_err(|_| format!("your copy of {name} hasn't been offered upstream"))?,
+        None => git::run(&copy, &["config", "--get", key]).map_err(|_| {
+            if key == OFFERED {
+                format!("your copy of {name} hasn't been offered upstream")
+            } else {
+                format!("{name} hasn't been listed in the store")
+            }
+        })?,
     };
     if wants_comments {
         println!("{}", comments::read("gh", &url)?);
@@ -393,7 +402,7 @@ pub fn changes(copy: &Path, base: &str, options: &[&str]) -> Result<Vec<u8>, Str
     diffed
 }
 
-fn clone(paths: &Paths, url: &str) -> Result<PathBuf, String> {
+pub fn clone(paths: &Paths, url: &str) -> Result<PathBuf, String> {
     let clone = paths.cache.join("upstream");
     if clone.join(".git").is_dir() {
         git::run(&clone, &["remote", "set-url", "origin", url])?;
@@ -478,7 +487,7 @@ fn body(copy: &Path, base: &str, name: &str) -> String {
         .join("\n\n")
 }
 
-fn pull_request(
+pub fn pull_request(
     clone: &Path,
     repo: &str,
     head: &str,

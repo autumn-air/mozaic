@@ -16,6 +16,8 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [command, name] if command == "reset" => reset(name),
         [command, name] if command == "retire" => retire(name),
         [command, rest @ ..] if command == "offered" => crate::offer::offered(rest),
+        [command, rest @ ..] if command == "list-in-store" => crate::store::list_in_store(rest),
+        [command, rest @ ..] if command == "listed" => crate::store::listed(rest),
         [command, rest @ ..] if command == "reply" => crate::comments::reply(rest),
         [command, rest @ ..] if command == "offer" => crate::offer::offer(rest),
         [command, rest @ ..] if command == "new" => scaffold::new(rest),

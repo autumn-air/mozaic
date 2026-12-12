@@ -29,4 +29,6 @@ No extensions are listed yet. Yours could be the first.
    - [pr-board](https://github.com/you/pr-board): your open pull requests as a board in a sidebar.
    ```
 
+`mozaic ext list-in-store <name> --check` says what yours still needs, and `mozaic ext list-in-store <name>` opens that pull request for you.
+
 The review checks that the extension builds, says what it does, and asks only for what it needs.
