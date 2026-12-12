@@ -1,11 +1,13 @@
 import { useAtomValue } from "@effect/atom-react"
+import { AsyncResult } from "effect/reactivity"
 import { useEffect, useRef } from "react"
 import type { ZoomWay } from "../main/zooming.ts"
-import { windowTextAtom } from "./atoms.ts"
+import { connectionAtom, keysAtom, panelKindsAtom, textScalesAtom, windowTextAtom } from "./atoms.ts"
 import { setWindowTextSize, zoomWindow } from "./bridge.ts"
 import { useMenuCommands } from "./menu.ts"
 import { zoomPage } from "./pageZoom.ts"
-import { kept } from "./panelsKept.ts"
+import { textScope } from "./panelSizing.ts"
+import { scaleText } from "./panels.ts"
 import { isTextSizeCommand, panelOf, resized, type TextSizeCommand } from "./textSize.ts"
 import { panelOfPage, viewInside } from "./webPark.ts"
 
@@ -51,13 +53,20 @@ export const useWindowTextSize = () => {
   }, [percent])
 }
 
-export const useTextSizeCommands = () =>
-  useMenuCommands((command) => {
+export const useTextSizeCommands = () => {
+  const connection = useAtomValue(connectionAtom)
+  const scales = useAtomValue(textScalesAtom)
+  const kinds = useAtomValue(panelKindsAtom)
+  const keys = useAtomValue(keysAtom)
+  return useMenuCommands((command) => {
     if (!isTextSizeCommand(command)) return
     const panel = focusedPanel()
     if (panel === null) return zoomWindow(WINDOW_WAYS[command])
     const frame = document.querySelector(`[data-panel="${CSS.escape(panel)}"]`)
     const page = frame && viewInside(frame)
     if (page) return zoomPage(page, command)
-    kept.remember(panel, { scale: resized(kept.recall(panel).scale ?? 1, command) })
+    if (!AsyncResult.isSuccess(connection)) return
+    const scope = textScope(panel, kinds.get(panel), keys.get(panel))
+    void scaleText(connection.value, scope, resized(scales.get(scope) ?? 1, command))
   })
+}

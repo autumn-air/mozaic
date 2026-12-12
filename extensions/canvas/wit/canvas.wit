@@ -75,6 +75,17 @@ interface types {
     sizes: list<remembered-size>,
   }
 
+  /// How big the text is in what a panel shows, as its own ⌘+ and ⌘− left it, in percent. `scope` is the panel's kind and what it shows, such as a file's path, so the same file reopens at it; a panel that shows nothing in particular, such as a terminal, is its own id.
+  record panel-scale {
+    scope: string,
+    percent: u32,
+  }
+
+  /// The text sizes that aren't the usual size, the oldest first; at most 200.
+  record text-scaling {
+    scales: list<panel-scale>,
+  }
+
   record arrangement {
     panels: list<placed>,
     camera: option<camera>,
@@ -87,7 +98,7 @@ interface types {
 }
 
 interface facts {
-  use types.{tiling, placed, camera, tabs, view, docked-panel, remembered-size};
+  use types.{tiling, placed, camera, tabs, view, docked-panel, remembered-size, panel-scale};
 
   /// A panel was placed on the canvas at a position and size.
   record panel-placed {
@@ -136,6 +147,11 @@ interface facts {
     panels: list<docked-panel>,
   }
 
+  /// The text in what a panel shows was made bigger or smaller, or back to its usual size at 100. Kept on the workspaces' pool.
+  record text-scaled {
+    scaled: panel-scale,
+  }
+
   /// A panel was resized: its kind and what it showed are kept with its size, so the same one opens at it again. Kept on the workspaces' pool.
   record size-remembered {
     remembered: remembered-size,
@@ -176,6 +192,10 @@ interface requests {
   set-kind-size: func(kind: size-kind, opens: panel-sizing, width: u32, height: u32) -> result<_, string>;
   /// Save how a new panel of one kind is sized and how big its text is: Fit to content or Fixed, the width and height, and the text size in percent.
   set-kind-look: func(kind: size-kind, opens: panel-sizing, width: u32, height: u32, text: u32) -> result<_, string>;
+  /// Set how big the text is in what a panel shows, from 50% to 200% in percent, asked on the workspaces' pool; 100 puts it back and forgets it.
+  scale-text: func(scope: string, percent: u32) -> result<_, string>;
+  /// Make every panel of a kind draw its text at this percent, from 80% to 150%, as its row in New panel sizes does.
+  use-text-for-kind: func(kind: size-kind, percent: u32) -> result<_, string>;
   /// Remember a panel's size by its kind and what it showed, asked on the workspaces' pool: the last 200 are kept and the oldest forgotten.
   remember-size: func(kind: string, key: string, width: u32, height: u32) -> result<_, string>;
   /// Keep the width and height a panel has now as the size new panels of its kind open at, leaving whether they fit as it is.
@@ -193,12 +213,12 @@ interface requests {
 interface folds {
   use facts.{
     panel-placed, camera-moved, tabs-changed, panels-placed, group-collapsed, view-changed,
-    panel-collapsed, sections-arranged, panels-docked, size-remembered,
+    panel-collapsed, sections-arranged, panels-docked, size-remembered, text-scaled,
   };
 }
 
 interface queries {
-  use types.{arrangement, docking, remembering};
+  use types.{arrangement, docking, remembering, text-scaling};
 
   /// How a workspace is laid out, asked on its id: where its panels sit, the camera, the tabs and tiling, which groups and panels are collapsed, the view, and the sidebar's section order.
   layout: func() -> arrangement;
@@ -206,6 +226,8 @@ interface queries {
   docked: func() -> docking;
   /// The sizes panels were last resized to, by kind and what they showed, asked on the workspaces' pool.
   remembered-sizes: func() -> remembering;
+  /// The text sizes changed with ⌘+ and ⌘−, asked on the workspaces' pool.
+  text-scales: func() -> text-scaling;
 }
 
 interface settings {

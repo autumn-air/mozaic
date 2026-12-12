@@ -77,6 +77,9 @@ export const kindTextsOf = (settings: SizeSettings | undefined): Readonly<Record
     number
   >
 
+export const textScope = (panel: string, kind: string | undefined, key: string | undefined): string =>
+  kind !== undefined && key !== undefined ? `${kind} ${key}` : panel
+
 export const fittingFor = (sizes: Sizes, kind: string): Fitting => sizes[sizeKindOf(kind)]
 
 export const SMALLEST_NEW: PanelSize = { w: 360, h: 220 }

@@ -1,8 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
-import { useSyncExternalStore } from "react"
-import { kindTextsAtom, panelKindsAtom } from "./atoms.ts"
+import { keysAtom, kindTextsAtom, panelKindsAtom, textScalesAtom } from "./atoms.ts"
 import { panelMemory } from "./panelMemory.ts"
-import { sizeKindOf } from "./panelSizing.ts"
+import { sizeKindOf, textScope } from "./panelSizing.ts"
 
 export const kept = panelMemory(sessionStorage)
 
@@ -12,8 +11,13 @@ addEventListener("beforeunload", kept.flush)
 
 export const listKey = (workspace: string) => `list:${workspace}`
 
-export const useOwnTextScale = (panel: string) =>
-  useSyncExternalStore(kept.subscribe, () => kept.recall(panel).scale ?? 1)
+export const useTextScope = (panel: string) => {
+  const kind = useAtomValue(panelKindsAtom).get(panel)
+  const key = useAtomValue(keysAtom).get(panel)
+  return textScope(panel, kind, key)
+}
+
+export const useOwnTextScale = (panel: string) => useAtomValue(textScalesAtom).get(useTextScope(panel)) ?? 1
 
 export const useTextScale = (panel: string) => {
   const own = useOwnTextScale(panel)

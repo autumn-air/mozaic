@@ -7,12 +7,13 @@ use crate::mozaic_canvas::{
     ArrangeSections, ArrangeSectionsReply, ArrangeTopRail, ArrangeTopRailReply, Camera,
     CameraMoved, CollapseGroup, CollapseGroupReply, CollapsePanel, CollapsePanelReply, DockPanel,
     DockPanelReply, DockPanels, DockPanelsReply, Docked, GroupCollapsed, Layout, MoveCamera,
-    MoveCameraReply, PanelCollapsed, PanelPlaced, PanelSizing, PanelsDocked, PanelsPlaced,
-    PlacePanel, PlacePanelReply, PlacePanels, PlacePanelsReply, Placed, RailEditor,
-    RailEditorReply, Reactor, RememberSize, RememberSizeReply, RememberedSize, SectionsArranged,
-    SetKindLook, SetKindLookReply, SetKindSize, SetKindSizeReply, SetTabs, SetTabsReply, Settings,
-    ShowAs, ShowAsReply, SizeEditor, SizeEditorReply, SizeKind, SizeRemembered, Tabs, TabsChanged,
-    UndockPanel, UndockPanelReply, UseSizeForNew, UseSizeForNewReply, ViewChanged,
+    MoveCameraReply, PanelCollapsed, PanelPlaced, PanelScale, PanelSizing, PanelsDocked,
+    PanelsPlaced, PlacePanel, PlacePanelReply, PlacePanels, PlacePanelsReply, Placed, RailEditor,
+    RailEditorReply, Reactor, RememberSize, RememberSizeReply, RememberedSize, ScaleText,
+    ScaleTextReply, SectionsArranged, SetKindLook, SetKindLookReply, SetKindSize, SetKindSizeReply,
+    SetTabs, SetTabsReply, Settings, ShowAs, ShowAsReply, SizeEditor, SizeEditorReply, SizeKind,
+    SizeRemembered, Tabs, TabsChanged, TextScaled, UndockPanel, UndockPanelReply, UseSizeForNew,
+    UseSizeForNewReply, UseTextForKind, UseTextForKindReply, ViewChanged,
 };
 
 const SMALLEST: (u32, u32) = (160, 100);
@@ -88,6 +89,38 @@ impl Reactor for Canvas {
                 Err(value) => SetKindLookReply::Err { value },
             },
         ))
+    }
+
+    fn scale_text(&mut self, event: Event<ScaleText>) -> Result<Answer<ScaleTextReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        if let Err(value) = crate::sizes::checked_scale(payload.percent) {
+            return Ok(Answer::Now(ScaleTextReply::Err { value }));
+        }
+        let scaled = PanelScale {
+            scope: payload.scope,
+            percent: payload.percent,
+        };
+        mozaic_reactor::emit(&stream, &TextScaled { scaled }, Some(&id))?;
+        Ok(Answer::Now(ScaleTextReply::Ok { value: () }))
+    }
+
+    fn use_text_for_kind(
+        &mut self,
+        event: Event<UseTextForKind>,
+    ) -> Result<Answer<UseTextForKindReply>, String> {
+        let UseTextForKind { kind, percent } = event.payload;
+        let settings = mozaic_reactor::settings_or(Settings::defaults);
+        let saved = crate::sizes::with_text(settings.panel_sizes, &kind, percent)
+            .and_then(|sizes| mozaic_reactor::save_setting(&["panel-sizes"], &sizes));
+        Ok(Answer::Now(match saved {
+            Ok(()) => UseTextForKindReply::Ok { value: () },
+            Err(value) => UseTextForKindReply::Err { value },
+        }))
     }
 
     fn remember_size(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fitsContent, quickRect, sizeChoice } from "../src/renderer/sizeMenu.ts"
+import { fitsContent, quickRect, sizeChoice, textChoice } from "../src/renderer/sizeMenu.ts"
 
 const RECT = { x: 40, y: 60, w: 720, h: 460 }
 
@@ -53,5 +53,25 @@ describe("the Size menu", () => {
     )
     const last = "choices" in choice ? choice.choices.at(-1) : undefined
     expect(last?.description).toBe("720 × 460")
+  })
+})
+
+describe("the Text size menu", () => {
+  const noop = () => undefined
+
+  it("offers the panel's text size for every panel of its kind", () => {
+    const choice = textChoice("mozaic:file", 1.2, 1, noop)
+    expect(choice?.choices.map(({ label }) => label)).toEqual(["Use 120% for every file"])
+    expect(textChoice("mozaic:web", 1.3, 1, noop)?.choices[0]?.label).toBe("Use 130% for every web page")
+  })
+
+  it("counts the kind's own share in the size it offers", () => {
+    expect(textChoice("mozaic:terminal", 1.1, 1.1, noop)?.choices[0]?.label).toBe("Use 121% for every terminal")
+  })
+
+  it("offers nothing when the size is the kind's already or out of what a kind takes", () => {
+    expect(textChoice("mozaic:file", 1, 1, noop)).toBeUndefined()
+    expect(textChoice("mozaic:file", 1.7, 1, noop)).toBeUndefined()
+    expect(textChoice("mozaic:file", 0.6, 1, noop)).toBeUndefined()
   })
 })

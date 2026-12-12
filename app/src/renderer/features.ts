@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panel-text-kept",
+    id: "panel-text-kept",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "A panel's text size stays after you quit, and can be every panel's",
+    how: "⌘+ and ⌘− on a panel are kept for it now. Right-click its title, pick Text size, then Use N% for every file (or terminal, sketch…) to make that the size for all of that kind.",
+  },
+  {
     key: "text-size-places",
     id: "text-size-places",
     date: "2026-12-12",

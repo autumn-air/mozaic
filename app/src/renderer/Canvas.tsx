@@ -21,11 +21,13 @@ import {
   givenNamesAtom,
   groupColorsAtom,
   keysAtom,
+  kindTextsAtom,
   layoutAtom,
   offeredPanelsAtom,
   panelSizeAtom,
   placedItemsAtom,
   swatchesAtom,
+  textScalesAtom,
   workspaceColorsAtom,
 } from "./atoms.ts"
 import { BarePanel } from "./BarePanel.tsx"
@@ -89,6 +91,7 @@ import { PanelDot } from "./PanelDot.tsx"
 import { PanelMenu } from "./PanelMenu.tsx"
 import { Problem } from "./Problem.tsx"
 import { Zoom } from "./panel.ts"
+import { sizeKindOf, textScope } from "./panelSizing.ts"
 import {
   closePanel,
   collapseGroup,
@@ -105,6 +108,7 @@ import {
   rememberSize,
   renameGroup,
   renamePanel,
+  setTextForKind,
   unlinkGroup,
   useLaying,
 } from "./panels.ts"
@@ -565,6 +569,8 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   }
 
   const keys = useAtomValue(keysAtom)
+  const textScales = useAtomValue(textScalesAtom)
+  const kindTexts = useAtomValue(kindTextsAtom)
 
   const resizeTo = async (panel: string, quick: QuickSize) => {
     const rect = rects.get(panel)
@@ -773,6 +779,11 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
           }
           onQuickSize={(quick) => chose(() => resizeTo(menu.panel, quick).catch(failed))()}
           onUseSize={chose(() => keepSizeOf(menu.panel).catch(failed))}
+          scale={textScales.get(textScope(menu.panel, kinds.get(menu.panel), keys.get(menu.panel))) ?? 1}
+          kindText={kindTexts[sizeKindOf(kinds.get(menu.panel) ?? "")]}
+          onUseText={(percent) =>
+            chose(() => setTextForKind(connection, kinds.get(menu.panel) ?? "", percent).catch(failed))()
+          }
           onClose={() => setMenu(undefined)}
         />
       )}

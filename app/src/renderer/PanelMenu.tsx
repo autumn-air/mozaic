@@ -6,7 +6,7 @@ import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
 import { dockChoice } from "./dockMenu.ts"
 import { MenuItem, MenuSeparator } from "./kit/Menu.tsx"
-import { type QuickSize, sizeChoice } from "./sizeMenu.ts"
+import { type QuickSize, sizeChoice, textChoice } from "./sizeMenu.ts"
 
 type Props = {
   connection: Connection
@@ -25,6 +25,9 @@ type Props = {
   onDock: (side: DockingSide) => void
   onQuickSize: (quick: QuickSize) => void
   onUseSize: () => void
+  scale: number
+  kindText: number
+  onUseText: (percent: number) => void
   onRemove?: (() => void) | undefined
   onClose: () => void
 }
@@ -46,6 +49,9 @@ export function PanelMenu({
   onDock,
   onQuickSize,
   onUseSize,
+  scale,
+  kindText,
+  onUseText,
   onRemove,
   onClose,
 }: Props) {
@@ -57,7 +63,12 @@ export function PanelMenu({
       {named && <MenuItem label="Use its own name" onClick={onForget} />}
       {!onRemove && <MenuItem label={collapsed ? "Expand" : "Collapse"} onClick={onToggle} />}
       {group && <MenuItem label={`Unlink from ${group.name}`} onClick={onUnlink} />}
-      <MenuChoices choices={[sizeChoice(kind, rect, onQuickSize, onUseSize)]} onChosen={onClose} />
+      <MenuChoices
+        choices={[sizeChoice(kind, rect, onQuickSize, onUseSize), textChoice(kind, scale, kindText, onUseText)].flatMap(
+          (choice) => (choice ? [choice] : []),
+        )}
+        onChosen={onClose}
+      />
       {onRemove ? (
         <MenuItem label="Remove from the canvas" onClick={onRemove} />
       ) : (

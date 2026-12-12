@@ -3,9 +3,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::mozaic_canvas::{
     Arrangement, Camera, CameraMoved, DockedPanel, DockedReply, Docking, Fold, GroupCollapsed,
-    LayoutReply, PanelCollapsed, PanelPlaced, PanelsDocked, PanelsPlaced, Placed, RememberedSize,
-    RememberedSizesReply, Remembering, SectionsArranged, SizeRemembered, Tabs, TabsChanged, Tiling,
-    Upcasters, View, ViewChanged, v0_6_0,
+    LayoutReply, PanelCollapsed, PanelPlaced, PanelScale, PanelsDocked, PanelsPlaced, Placed,
+    RememberedSize, RememberedSizesReply, Remembering, SectionsArranged, SizeRemembered, Tabs,
+    TabsChanged, TextScaled, TextScalesReply, TextScaling, Tiling, Upcasters, View, ViewChanged,
+    v0_6_0,
 };
 
 const REMEMBERED: usize = 200;
@@ -23,6 +24,8 @@ pub struct Canvas {
     docked: Vec<DockedPanel>,
     #[serde(default)]
     remembered: Vec<RememberedSize>,
+    #[serde(default)]
+    scales: Vec<PanelScale>,
 }
 
 impl Canvas {
@@ -42,7 +45,29 @@ impl Canvas {
     }
 }
 
+impl Canvas {
+    fn scale(&mut self, scaled: PanelScale) {
+        self.scales.retain(|each| each.scope != scaled.scope);
+        if scaled.percent != 100 {
+            self.scales.push(scaled);
+        }
+        let extra = self.scales.len().saturating_sub(REMEMBERED);
+        self.scales.drain(..extra);
+    }
+}
+
 impl Fold for Canvas {
+    fn text_scaled(&mut self, event: Event<TextScaled>) -> Result<(), String> {
+        self.scale(event.payload.scaled);
+        Ok(())
+    }
+
+    fn text_scales(&self) -> TextScalesReply {
+        TextScaling {
+            scales: self.scales.clone(),
+        }
+    }
+
     fn size_remembered(&mut self, event: Event<SizeRemembered>) -> Result<(), String> {
         self.remember(event.payload.remembered);
         Ok(())
@@ -316,6 +341,33 @@ mod tests {
         let sizes = folded.ask("remembered-sizes", json!({}))["sizes"].clone();
         assert_eq!(sizes.as_array().unwrap().len(), 2);
         assert_eq!(sizes[1]["width"], json!(900));
+    }
+
+    #[test]
+    fn a_text_size_is_kept_by_scope_until_it_is_put_back_to_100() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("text-scales", json!({})), json!({"scales": []}));
+        folded.fold(
+            "text-scaled",
+            json!({"scaled": {"scope": "panel:a", "percent": 120}}),
+        );
+        folded.fold(
+            "text-scaled",
+            json!({"scaled": {"scope": "panel:b", "percent": 80}}),
+        );
+        folded.fold(
+            "text-scaled",
+            json!({"scaled": {"scope": "panel:a", "percent": 130}}),
+        );
+        let scales = folded.ask("text-scales", json!({}))["scales"].clone();
+        assert_eq!(scales[0]["scope"], json!("panel:b"));
+        assert_eq!(scales[1]["percent"], json!(130));
+        folded.fold(
+            "text-scaled",
+            json!({"scaled": {"scope": "panel:a", "percent": 100}}),
+        );
+        let scales = folded.ask("text-scales", json!({}))["scales"].clone();
+        assert_eq!(scales.as_array().unwrap().len(), 1);
     }
 
     #[test]

@@ -63,6 +63,17 @@ export const Remembering = Schema.Struct({
 })
 export type Remembering = typeof Remembering.Type
 
+export const PanelScale = Schema.Struct({
+  scope: WitString,
+  percent: U32,
+})
+export type PanelScale = typeof PanelScale.Type
+
+export const TextScaling = Schema.Struct({
+  scales: Schema.Array(PanelScale),
+})
+export type TextScaling = typeof TextScaling.Type
+
 export const Arrangement = Schema.Struct({
   panels: Schema.Array(Placed),
   camera: OptionalField(Camera),
@@ -120,6 +131,11 @@ export const PanelsDocked = Schema.Struct({
   panels: Schema.Array(DockedPanel),
 })
 export type PanelsDocked = typeof PanelsDocked.Type
+
+export const TextScaled = Schema.Struct({
+  scaled: PanelScale,
+})
+export type TextScaled = typeof TextScaled.Type
 
 export const SizeRemembered = Schema.Struct({
   remembered: RememberedSize,
@@ -352,6 +368,24 @@ export type SetKindLook = typeof SetKindLook.Type
 export const SetKindLookReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type SetKindLookReply = typeof SetKindLookReply.Type
 
+export const ScaleText = Schema.Struct({
+  scope: WitString,
+  percent: U32,
+})
+export type ScaleText = typeof ScaleText.Type
+
+export const ScaleTextReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type ScaleTextReply = typeof ScaleTextReply.Type
+
+export const UseTextForKind = Schema.Struct({
+  kind: SizeKind,
+  percent: U32,
+})
+export type UseTextForKind = typeof UseTextForKind.Type
+
+export const UseTextForKindReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type UseTextForKindReply = typeof UseTextForKindReply.Type
+
 export const RememberSize = Schema.Struct({
   kind: WitString,
   key: WitString,
@@ -423,6 +457,12 @@ export type RememberedSizes = typeof RememberedSizes.Type
 export const RememberedSizesReply = Remembering
 export type RememberedSizesReply = typeof RememberedSizesReply.Type
 
+export const TextScales = Schema.Struct({})
+export type TextScales = typeof TextScales.Type
+
+export const TextScalesReply = TextScaling
+export type TextScalesReply = typeof TextScalesReply.Type
+
 export const facts = {
   "mozaic:canvas/panel-placed": PanelPlaced,
   "mozaic:canvas/camera-moved": CameraMoved,
@@ -433,6 +473,7 @@ export const facts = {
   "mozaic:canvas/panel-collapsed": PanelCollapsed,
   "mozaic:canvas/sections-arranged": SectionsArranged,
   "mozaic:canvas/panels-docked": PanelsDocked,
+  "mozaic:canvas/text-scaled": TextScaled,
   "mozaic:canvas/size-remembered": SizeRemembered,
 } as const
 
@@ -451,6 +492,8 @@ export const requests = {
   "mozaic:canvas/size-editor": { payload: SizeEditor, reply: SizeEditorReply },
   "mozaic:canvas/set-kind-size": { payload: SetKindSize, reply: SetKindSizeReply },
   "mozaic:canvas/set-kind-look": { payload: SetKindLook, reply: SetKindLookReply },
+  "mozaic:canvas/scale-text": { payload: ScaleText, reply: ScaleTextReply },
+  "mozaic:canvas/use-text-for-kind": { payload: UseTextForKind, reply: UseTextForKindReply },
   "mozaic:canvas/remember-size": { payload: RememberSize, reply: RememberSizeReply },
   "mozaic:canvas/use-size-for-new": { payload: UseSizeForNew, reply: UseSizeForNewReply },
   "mozaic:canvas/arrange-left-rail": { payload: ArrangeLeftRail, reply: ArrangeLeftRailReply },
@@ -463,4 +506,5 @@ export const queries = {
   "mozaic:canvas/layout": { args: Layout, reply: LayoutReply },
   "mozaic:canvas/docked": { args: Docked, reply: DockedReply },
   "mozaic:canvas/remembered-sizes": { args: RememberedSizes, reply: RememberedSizesReply },
+  "mozaic:canvas/text-scales": { args: TextScales, reply: TextScalesReply },
 } as const

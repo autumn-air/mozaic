@@ -11,6 +11,7 @@ import {
   sizesOf,
   sketchContent,
   terminalContent,
+  textScope,
 } from "../src/renderer/panelSizing.ts"
 
 const MOST = { w: 720, h: 460 }
@@ -132,5 +133,20 @@ describe("a kind's text size", () => {
     expect(texts.file).toBe(1.2)
     expect(texts.terminal).toBe(1)
     expect(kindTextsOf(undefined).apps).toBe(1)
+  })
+})
+
+describe("where a panel's text size is kept", () => {
+  it("is the same for the same file reopened, so it comes back at its text size", () => {
+    const closed = textScope("panel:old", "mozaic:file", "/a.rs")
+    const reopened = textScope("panel:new", "mozaic:file", "/a.rs")
+    const kept = new Map([[closed, 1.3]])
+    expect(kept.get(reopened)).toBe(1.3)
+  })
+
+  it("is different for another file, another kind, and a panel that shows nothing in particular", () => {
+    expect(textScope("panel:1", "mozaic:file", "/b.rs")).not.toBe(textScope("panel:1", "mozaic:file", "/a.rs"))
+    expect(textScope("panel:1", "mozaic:sketch", "/a.rs")).not.toBe(textScope("panel:1", "mozaic:file", "/a.rs"))
+    expect(textScope("panel:1", "mozaic:terminal", undefined)).toBe("panel:1")
   })
 })

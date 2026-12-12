@@ -73,9 +73,11 @@ import {
   REMOVE_PANEL,
   RENAME_GROUP,
   RENAME_PANEL,
+  SCALE_TEXT,
   SKETCH_BLOCKS,
   UNLINK_GROUP,
   USE_SIZE_FOR_NEW,
+  USE_TEXT_FOR_KIND,
 } from "./hosts.ts"
 import { APP, SKETCH, TERMINAL } from "./kinds.ts"
 import {
@@ -333,6 +335,16 @@ export const measuredSize = async (
   payload: string,
 ): Promise<PanelSize> =>
   sizing === "fixed" ? most : sizedFor(sizing, most, await contentSize(connection, kind, panel, payload))
+
+export const scaleText = (connection: Connection, scope: string, scale: number) =>
+  answered(pool(connection), SCALE_TEXT, JSON.stringify({ scope, percent: Math.round(scale * 100) }))
+
+export const setTextForKind = (connection: Connection, kind: string, percent: number) =>
+  answered(
+    pool(connection),
+    USE_TEXT_FOR_KIND,
+    JSON.stringify({ kind: sizeKindOf(kind), percent: Math.round(percent) }),
+  )
 
 export const rememberSize = (connection: Connection, kind: string, key: string, { w, h }: PanelSize) =>
   answered(pool(connection), REMEMBER_SIZE, JSON.stringify({ kind, key, width: Math.round(w), height: Math.round(h) }))

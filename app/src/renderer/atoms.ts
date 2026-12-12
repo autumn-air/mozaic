@@ -7,6 +7,7 @@ import {
   type LinkOpening,
   type RememberedSize,
   Remembering,
+  TextScaling,
 } from "../generated/mozaic_canvas.ts"
 import { Repo } from "../generated/mozaic_git.ts"
 import type { Density, OutputLine } from "../generated/mozaic_terminal.ts"
@@ -73,6 +74,7 @@ import {
   REMEMBERED_SIZES,
   SKETCH_PANELS_WANTED,
   SKETCH_WANTED,
+  TEXT_SCALES,
   THREADS,
   WORKSPACES_QUERY,
 } from "./hosts.ts"
@@ -510,6 +512,13 @@ const rememberings = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(
 export const rememberedSizesAtom = Atom.make((get): readonly RememberedSize[] => {
   const asked = answer(get(rememberings(REMEMBERED_SIZES, POOL, "{}")))
   return asked?.sizes ?? []
+})
+
+const scalings = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(TextScaling)))
+
+export const textScalesAtom = Atom.make((get): ReadonlyMap<string, number> => {
+  const asked = answer(get(scalings(TEXT_SCALES, POOL, "{}")))
+  return new Map((asked?.scales ?? []).map(({ scope, percent }) => [scope, percent / 100]))
 })
 
 export const dockedPanelsAtom = Atom.make((get): readonly DockedPanel[] => answer(get(dockedAtom))?.panels ?? [])

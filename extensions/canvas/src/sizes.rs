@@ -82,6 +82,24 @@ pub fn with(mut sizes: PanelSizes, kind: &SizeKind, size: PanelKindSize) -> Pane
     sizes
 }
 
+const LEAST_SCALE: u32 = 50;
+const MOST_SCALE: u32 = 200;
+
+pub fn checked_scale(percent: u32) -> Result<(), String> {
+    if !(LEAST_SCALE..=MOST_SCALE).contains(&percent) {
+        return Err(format!(
+            "a panel's text size is {LEAST_SCALE}% to {MOST_SCALE}%, not {percent}%"
+        ));
+    }
+    Ok(())
+}
+
+pub fn with_text(sizes: PanelSizes, kind: &SizeKind, percent: u32) -> Result<PanelSizes, String> {
+    let now = of(&sizes, kind).clone();
+    let text = checked_text(percent)?;
+    Ok(with(sizes, kind, PanelKindSize { text, ..now }))
+}
+
 pub fn checked(width: u32, height: u32) -> Result<(), String> {
     if !(LEAST..=MOST_WIDE).contains(&width) || !(LEAST_TALL..=MOST_TALL).contains(&height) {
         return Err(format!(
@@ -320,6 +338,17 @@ mod tests {
         assert_eq!(kept.file.text, 120);
         assert!(resized(starting(), &SizeKind::File, None, 720, 460, Some(60)).is_err());
         assert!(resized(starting(), &SizeKind::File, None, 720, 460, Some(200)).is_err());
+    }
+
+    #[test]
+    fn a_kinds_text_can_be_set_alone_and_a_panels_scale_is_held_to_50_to_200() {
+        let sizes = with_text(starting(), &SizeKind::Sketch, 130).unwrap();
+        assert_eq!(sizes.sketch.text, 130);
+        assert_eq!(sizes.sketch.width, 720);
+        assert!(with_text(starting(), &SizeKind::Sketch, 160).is_err());
+        assert!(checked_scale(50).is_ok());
+        assert!(checked_scale(49).is_err());
+        assert!(checked_scale(201).is_err());
     }
 
     #[test]

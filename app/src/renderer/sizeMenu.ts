@@ -21,6 +21,28 @@ const KIND_NAMES: Readonly<Record<SizeKind, string>> = {
 
 const FITTED: ReadonlySet<SizeKind> = new Set(["terminal", "file", "sketch"])
 
+const KIND_ONES: Readonly<Record<SizeKind, string>> = {
+  terminal: "terminal",
+  file: "file",
+  sketch: "sketch",
+  webPage: "web page",
+  claude: "Claude panel",
+  apps: "app",
+}
+
+const LEAST_KIND_TEXT = 80
+
+const MOST_KIND_TEXT = 150
+
+export const textChoice = (kind: string, own: number, kindText: number, onUse: (percent: number) => void) => {
+  const percent = Math.round(own * kindText * 100)
+  if (percent < LEAST_KIND_TEXT || percent > MOST_KIND_TEXT || percent === Math.round(kindText * 100)) return undefined
+  return {
+    label: "Text size",
+    choices: [{ label: `Use ${percent}% for every ${KIND_ONES[sizeKindOf(kind)]}`, run: () => onUse(percent) }],
+  } satisfies MenuChoice
+}
+
 export const fitsContent = (kind: string) => FITTED.has(sizeKindOf(kind))
 
 export const quickRect = (rect: Rect, quick: QuickSize, view: PanelSize, content?: PanelSize): Rect => {

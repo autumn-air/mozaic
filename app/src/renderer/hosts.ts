@@ -92,6 +92,12 @@ export const SHOW_APP = "mozaic:window/show-app"
 export const SHOW_THREAD = "mozaic:window/show-thread"
 export const NEW_TERMINAL = "mozaic:terminal/start"
 
+export const SCALE_TEXT = "mozaic:canvas/scale-text"
+
+export const USE_TEXT_FOR_KIND = "mozaic:canvas/use-text-for-kind"
+
+export const TEXT_SCALES = "mozaic:canvas/text-scales"
+
 export const REMEMBER_SIZE = "mozaic:canvas/remember-size"
 
 export const REMEMBERED_SIZES = "mozaic:canvas/remembered-sizes"
