@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "explain-off-rail",
+    id: "explain-off-rail",
+    date: "2026-12-11",
+    area: "Agent",
+    title: "Explain tool calls starts off the top rail",
+    how: "Settings → Agent → Tool calls still has Explain tool calls; right-click a rail and choose Rail buttons… to put the button back.",
+  },
+  {
     key: "inbox-rows-open",
     id: "inbox-rows-open",
     date: "2026-12-11",
