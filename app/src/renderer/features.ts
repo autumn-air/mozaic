@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "web-text-size",
+    id: "web-text-size",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "⌘+ and ⌘− zoom a web page",
+    how: "With a web page focused, ⌘+ and ⌘− make its text bigger or smaller and ⌘0 puts it back. The size is remembered for that site, and the rest of Mozaic stays as it was.",
+  },
+  {
     key: "picture-sizes",
     id: "picture-sizes",
     date: "2026-12-11",

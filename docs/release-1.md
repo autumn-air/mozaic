@@ -674,6 +674,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-11, slice 8: **A drag ends when the release is missed** (D630). Panning the canvas or resizing a panel's height kept going when you let go over a web page; a move with no button held now ends the drag. Window only.
 - ✅ 2026-12-11, slice 8: **Panels snap to their neighbors as you move and resize** (D631). Panels snap to their neighbors' edges, widths, and heights within 8 points as you move and resize, with guide lines, and ⌘ places freely. Window only.
 - ✅ 2026-12-11, slice 8: **A picture draws at the size it appeared** (D632). Pictures draw at the size they appeared, halved for Retina, no taller than their panel; clicking still opens them whole, and Mozaic's own captures are saved at 1x. Window only.
+- ✅ 2026-12-11, slice 8: **⌘+ and ⌘− zoom a web page, remembered for its site** (D633). ⌘+ and ⌘− zoom a focused web page, remembered for its site, instead of zooming all of Mozaic. Window only.
 
 ## Done when
 

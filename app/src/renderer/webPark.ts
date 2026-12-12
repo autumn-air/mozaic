@@ -1,6 +1,7 @@
 import type { WebviewTag } from "electron"
 import { restoringSrc, WEB_SESSION } from "../main/web.ts"
 import { webHasHistory, webKeep, webLive, webSave } from "./bridge.ts"
+import { applyZoom } from "./pageZoom.ts"
 import { type Box, boxAround, clipOf, keepsDrawing, stale, stylesOf, visibleParts } from "./webPlace.ts"
 
 export type Kept = {
@@ -155,6 +156,8 @@ export const keptPage = (key: string, url: string): Kept => {
     keep()
   }
   shown.addEventListener("dom-ready", ready)
+  shown.addEventListener("dom-ready", () => applyZoom(shown))
+  shown.addEventListener("did-navigate", () => applyZoom(shown))
   hide(entry)
   layerOf().append(shown)
   kept.set(key, entry)
@@ -185,3 +188,8 @@ export const letGoOfPagesOutside = (live: ReadonlySet<string>) => {
 
 export const viewInside = (frame: Element): WebviewTag | undefined =>
   [...kept.values()].find((entry) => entry.slot !== null && frame.contains(entry.slot))?.shown
+
+export const panelOfPage = (target: EventTarget | null): string | null => {
+  const entry = [...kept.values()].find(({ shown }) => shown === target)
+  return entry?.slot?.closest("[data-panel]")?.getAttribute("data-panel") ?? null
+}
