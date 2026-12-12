@@ -17,7 +17,7 @@ const sketchFile = () => {
 const inbox = (page: Page) => page.getByRole("button", { name: /^Inbox/ })
 
 export const openedInbox = async (page: Page) => {
-  const listing = page.getByRole("dialog", { name: "Inbox" })
+  const listing = page.getByRole("dialog", { name: "Inbox", exact: true })
   if (!(await listing.isVisible())) await inbox(page).click()
   return listing
 }
@@ -74,26 +74,28 @@ export const inboxRows = async (page: Page, you: Profile, shots?: string) => {
     })
 
     let listing: Locator = await openedInbox(page)
-    await expect(listing.getByRole("button", { name: "make failed in the sketch" })).toBeVisible({ timeout: 30_000 })
+    await expect(listing.getByRole("button", { name: "make failed in the sketch", exact: true })).toBeVisible({
+      timeout: 30_000,
+    })
     await shot("rows")
 
     await page.keyboard.press("Escape")
     await focusedPanel(page, terminal)
     await page.locator(`[data-panel="${terminal}"]`).click()
     listing = await openedInbox(page)
-    await listing.getByRole("button", { name: "make failed in the sketch" }).click()
+    await listing.getByRole("button", { name: "make failed in the sketch", exact: true }).click()
     await expect(sketch.locator(".tp-shield")).toHaveCount(0)
 
     listing = await openedInbox(page)
-    await listing.getByRole("button", { name: "A panel that is closed" }).click()
-    await expect(listing.getByRole("button", { name: "A panel that is closed" })).toBeVisible()
+    await listing.getByRole("button", { name: "A panel that is closed", exact: true }).click()
+    await expect(listing.getByRole("button", { name: "A panel that is closed", exact: true })).toBeVisible()
 
-    await listing.getByRole("button", { name: "3 tune-ups from today's review" }).click()
-    await expect(page.getByRole("region", { name: "Tune-ups" })).toBeVisible()
+    await listing.getByRole("button", { name: "3 tune-ups from today's review", exact: true }).click()
+    await expect(page.getByRole("region", { name: "Tune-ups", exact: true })).toBeVisible()
 
     listing = await openedInbox(page)
-    await listing.getByRole("button", { name: "Claude usage is at 80%" }).click()
-    await expect(page.getByRole("dialog", { name: "Claude usage" })).toBeVisible()
+    await listing.getByRole("button", { name: "Claude usage is at 80%", exact: true }).click()
+    await expect(page.getByRole("dialog", { name: "Claude usage", exact: true })).toBeVisible()
     await shot("opened")
   } catch (error) {
     await shot("failed")
