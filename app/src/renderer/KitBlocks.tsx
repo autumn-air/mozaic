@@ -27,6 +27,7 @@ import { counted, EVERYTHING, kept, type Narrowing, ofCard, ofEntry } from "./fi
 import { draftKey } from "./forms.ts"
 import { GraphView } from "./GraphView.tsx"
 import { useHeld } from "./held.ts"
+import { NEW_TERMINAL } from "./hosts.ts"
 import { ImageBlock } from "./ImageBlock.tsx"
 import { ItemView } from "./ItemSegment.tsx"
 import { MeterView, ToggleView } from "./KitControls.tsx"
@@ -36,6 +37,7 @@ import { Button } from "./kit/Button.tsx"
 import { ListingView } from "./ListingView.tsx"
 import { MadeBarView } from "./MadeBar.tsx"
 import { pageLanguage } from "./markdown.ts"
+import { askMenuCommand, NEW_TERMINAL_COMMAND } from "./menu.ts"
 import { OpenedView } from "./OpenedView.tsx"
 import { OptionsView } from "./OptionsView.tsx"
 import { OutputView } from "./OutputView.tsx"
@@ -85,6 +87,10 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   })
   const windowRequest = useWindowRequest(connection, setProblem)
   const act = async ({ label, request, payload, strm, confirm: question }: Action) => {
+    if (request === NEW_TERMINAL) {
+      askMenuCommand(NEW_TERMINAL_COMMAND)
+      return true
+    }
     if (question !== null) {
       const { title, detail } = questionParts(question)
       if (!(await confirmed(title, detail, actionName(label)))) return false

@@ -61,6 +61,14 @@ export const FEATURES: readonly Feature[] = [
     how: "Drag a panel or its edge near another panel's edge, or until it matches another's width or height, and it snaps into line with a guide. Hold ⌘ while you drag to place it freely.",
   },
   {
+    key: "new-terminal-button",
+    id: "new-terminal-button",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "An empty panel can offer a new terminal",
+    how: "When Send to… finds no other Claude, its card has a New terminal button that opens one, as ⌘T does.",
+  },
+  {
     key: "settings-in-menu",
     id: "settings-in-menu",
     date: "2026-12-11",

@@ -6,6 +6,10 @@ export const CLOSE = "close"
 
 export const OPEN_SETTINGS = "open-settings"
 
+export const NEW_TERMINAL_COMMAND = "new-terminal"
+
+export const askMenuCommand = (command: string) => window.postMessage({ menu: command }, "*")
+
 type MaybeCloser = () => boolean
 
 const beneath = new Set<MaybeCloser>()

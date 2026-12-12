@@ -57,7 +57,7 @@ import { Menu, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { tip } from "./kit/tip.ts"
 import { ListView } from "./ListView.tsx"
 import type { ReferencesAnswer } from "./languageHelp.ts"
-import { useCloses, useMenuCommands } from "./menu.ts"
+import { NEW_TERMINAL_COMMAND, useCloses, useMenuCommands } from "./menu.ts"
 import { NewPanelButton } from "./NewPanelButton.tsx"
 import { useNewPanel } from "./newPanel.tsx"
 import { PanelDot } from "./PanelDot.tsx"
@@ -162,7 +162,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   useMenuCommands((command) => {
     if (command === "next-tab") change(stepped(tabs, 1))
     if (command === "previous-tab") change(stepped(tabs, -1))
-    if (command === "new-terminal") newTerminal()
+    if (command === NEW_TERMINAL_COMMAND) newTerminal()
     if (command === "new-panel") chooseNewPanel()
   })
 

@@ -90,3 +90,4 @@ export const SHOW_PANEL = "mozaic:window/show-panel"
 export const SHOW_APP = "mozaic:window/show-app"
 
 export const SHOW_THREAD = "mozaic:window/show-thread"
+export const NEW_TERMINAL = "mozaic:terminal/start"
