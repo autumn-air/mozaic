@@ -100,6 +100,7 @@ function FormControl({ id, field, value, onChange }: ControlProps) {
         picks={input}
         chosen={pickedValues(value)}
         onPick={(option) => onChange(toggled(input, value, option))}
+        onPickAgain={(option) => onChange(toggled(input, value, option))}
       />
     )
   if (input._tag === "choice" && segmented(input.value.length, field.segmented))

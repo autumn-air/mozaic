@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "pick-again",
+    id: "pick-again",
+    date: "2026-12-11",
+    area: "Agent",
+    title: "Click a picked answer again to clear it",
+    how: "When Claude asks a question with one choice, click the answer you picked again, or press Space on it, to pick nothing.",
+  },
+  {
     key: "explain-off-rail",
     id: "explain-off-rail",
     date: "2026-12-11",

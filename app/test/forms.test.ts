@@ -142,8 +142,15 @@ describe("a form", () => {
     const both = toggled(checks, toggled(checks, lint, "Types"), "Tests")
     expect(pickedValues(both)).toEqual(["Lint", "Tests", "Types"])
     expect(pickedValues(toggled(checks, both, "Lint"))).toEqual(["Tests", "Types"])
-    expect(pickedValues(toggled({ ...checks, many: false }, both, "Lint"))).toEqual(["Lint"])
+    expect(pickedValues(toggled({ ...checks, many: false }, '["Tests"]', "Lint"))).toEqual(["Lint"])
     expect(pickedValues("not json")).toEqual([])
+  })
+
+  it("clears a one-choice list when its picked option is picked again, and picks another alone", () => {
+    const one = { ...checks, many: false }
+    expect(toggled(one, '["Lint"]', "Lint")).toBe("[]")
+    expect(pickedValues(toggled(one, '["Lint"]', "Tests"))).toEqual(["Tests"])
+    expect(pickedValues(toggled(one, "[]", "Lint"))).toEqual(["Lint"])
   })
 
   it("sends what's picked as a list of the form's own options, and forgets it once sent", () => {

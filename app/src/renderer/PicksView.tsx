@@ -7,9 +7,10 @@ type PicksProps = {
   picks: Picks
   chosen: readonly string[]
   onPick: (option: string) => void
+  onPickAgain?: (option: string) => void
 }
 
-export function PicksView({ id, picks, chosen, onPick }: PicksProps) {
+export function PicksView({ id, picks, chosen, onPick, onPickAgain }: PicksProps) {
   return (
     <div className="kit-picks">
       {picks.options.map((option) => (
@@ -19,6 +20,14 @@ export function PicksView({ id, picks, chosen, onPick }: PicksProps) {
             name={id}
             checked={chosen.includes(option.value)}
             onChange={() => onPick(option.value)}
+            onClick={() => {
+              if (!picks.many && chosen.includes(option.value)) onPickAgain?.(option.value)
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== " " || picks.many || !chosen.includes(option.value)) return
+              event.preventDefault()
+              onPickAgain?.(option.value)
+            }}
           />
           <span className="kit-pick-text">
             <span>{option.label}</span>

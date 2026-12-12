@@ -26,8 +26,11 @@ export const toggledValues = (picks: Picks, chosen: readonly string[], option: s
   return picks.options.map((each) => each.value).filter((each) => was.has(each))
 }
 
-export const toggled = (picks: Picks, value: string, option: string): string =>
-  JSON.stringify(toggledValues(picks, pickedValues(value), option))
+export const toggled = (picks: Picks, value: string, option: string): string => {
+  const chosen = pickedValues(value)
+  if (!picks.many && chosen.includes(option)) return "[]"
+  return JSON.stringify(toggledValues(picks, chosen, option))
+}
 
 export const currentValue = ({ name, value }: FormField, values: Values): string => values[name] ?? value
 
