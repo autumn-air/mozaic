@@ -62,10 +62,10 @@ reads = true
 [settings]
 new-panel = "always-new"
 spacing = "compact"
-announce-after = 10
+announce-after = 30
 announce-interrupted = false
 new-terminal-folder = "current"
-keep-open = 3
+keep-open = 5
 show-ports = true
 cursor = "block"
 font-size = 13
@@ -76,7 +76,7 @@ density = "detailed"
 
 [settings.chapters]
 show = true
-break-after = 900
+break-after = 0
 open = "latest"
 
 [[setting-range]]
@@ -157,6 +157,12 @@ group = "Repeat"
 choices = "recent-commands"
 front = "mozaic:terminal"
 inline = true
+
+[[feature]]
+id = "new-defaults"
+date = "2026-12-11"
+title = "Terminal's new defaults"
+how = "A failed command tells you after 30 seconds, the latest 5 outputs stay open, and a chapter no longer ends after a break. Anything you set keeps your value; Settings → Terminal changes them."
 
 [[feature]]
 id = "server-chip"
