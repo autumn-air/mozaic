@@ -1,4 +1,7 @@
-use mozaic_containers::{Chip, LaunchShell, More, Placement, Runtime, ShellPlaced, WhichRuntime};
+use mozaic_containers::{
+    Chip, LaunchShell, More, Placement, Runtime, ServerChips, ServerClosed, ServerOpened,
+    ShellPlaced, StopServer, WhichRuntime,
+};
 use mozaic_test::Rig;
 use mozaic_wit_json::WitResult;
 
@@ -120,6 +123,7 @@ fn the_menu_lists_each_runtime_with_what_the_checking_script_found() {
         },
     );
     rig.wait_for::<ShellPlaced>("terminal:a", |placed| placed.container.is_some());
+    let _watcher = rig.spawned();
     let asked = rig.request_driving("terminal:a", &More {}, |check| {
         assert_eq!(check.program, "/bin/sh");
         check.send_line("docker=stopped");
@@ -148,4 +152,82 @@ fn the_menu_lists_each_runtime_with_what_the_checking_script_found() {
             .unwrap()
             .starts_with("Not running")
     );
+}
+
+fn in_docker(ports: &str) -> (Rig, String) {
+    let work = tempfile::tempdir().unwrap().keep();
+    let folder = work.display().to_string();
+    let settings = format!(
+        "[extensions.\"mozaic:containers\"]\nfolders = [{folder:?}]\nports = [{ports:?}]\n"
+    );
+    let rig = Rig::with_settings(&["extensions/containers", "extensions/terminal"], &settings);
+    rig.request(
+        "terminal:a",
+        &LaunchShell {
+            cwd: folder.clone(),
+            rebuild: false,
+        },
+    );
+    rig.wait_for::<ShellPlaced>("terminal:a", |placed| placed.container.is_some());
+    (rig, folder)
+}
+
+#[test]
+fn what_listens_inside_a_container_gets_a_chip_that_goes_when_it_stops() {
+    let (rig, _) = in_docker("5173");
+    let watcher = rig.spawned();
+    assert_eq!(watcher.program, "docker");
+    assert_eq!(watcher.args[..3], ["exec", "-u", "0"]);
+    watcher.send_line("I 172.17.0.2");
+    watcher.send_line("S 5173 any 42 terminal:a node");
+    watcher.send_line("S 8000 any 77 - python3");
+    watcher.send_line("S 3000 local 78 terminal:a vite");
+    watcher.send_line(".");
+    rig.wait_for::<ServerOpened>("terminal:a", |opened| opened.server.port == 3000);
+    let chips = rig.query("terminal:a", &ServerChips {});
+    let said: Vec<(&str, &str)> = chips
+        .iter()
+        .map(|chip| (chip.text.as_str(), chip.detail.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("● node", ":5173"),
+            ("● python3", ":8000"),
+            ("● vite", ":3000")
+        ]
+    );
+    let labels = |chip: &mozaic_ui::Item| -> Vec<String> {
+        chip.menu.iter().map(|entry| entry.label.clone()).collect()
+    };
+    assert_eq!(
+        labels(&chips[0]),
+        [
+            "Open localhost:5173 in Mozaic",
+            "Open localhost:5173 in your browser",
+            "Stop node",
+            "In the container"
+        ]
+        .map(str::to_owned)
+    );
+    assert_eq!(labels(&chips[1])[0], "Add 8000 to Ports and rebuild…");
+    assert_eq!(labels(&chips[2])[0], "Only inside the container");
+    watcher.send_line("I 172.17.0.2");
+    watcher.send_line("S 5173 any 42 terminal:a node");
+    watcher.send_line(".");
+    rig.wait_for::<ServerClosed>("terminal:a", |closed| closed.port == 3000);
+    assert_eq!(rig.query("terminal:a", &ServerChips {}).len(), 1);
+}
+
+#[test]
+fn stopping_a_server_kills_its_process_inside_the_container() {
+    let (rig, _) = in_docker("5173");
+    let _watcher = rig.spawned();
+    let stopped = rig.request_driving("terminal:a", &StopServer { pid: 42 }, |stop| {
+        assert_eq!(stop.program, "docker");
+        assert_eq!(stop.args[..3], ["exec", "-u", "0"]);
+        assert_eq!(stop.args[4..], ["kill", "42"]);
+        stop.exit(Some(0));
+    });
+    assert_eq!(stopped, WitResult::Ok { value: () });
 }

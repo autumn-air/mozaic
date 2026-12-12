@@ -1,7 +1,7 @@
 icon = "box"
 color = "cyan"
 
-not-tools = ["adapter-command", "run-adapter", "more", "which-runtime"]
+not-tools = ["adapter-command", "run-adapter", "more", "which-runtime", "stop-server", "open-server", "publish-port"]
 
 [[tool]]
 function = "placement"
@@ -27,12 +27,19 @@ query = "chip"
 order = 10
 shown-while = "show-chip"
 
+[[item]]
+place = "mozaic:terminal/prompt.where"
+query = "server-chips"
+order = 41
+shown-while = "show-servers"
+
 [settings]
 folders = []
 apple-folders = []
 image = "mcr.microsoft.com/devcontainers/base:ubuntu"
 ports = []
 show-chip = true
+show-servers = true
 
 [[setting-choices]]
 setting = "image"
@@ -57,13 +64,19 @@ date = "2026-12-11"
 title = "Run a project in Apple's container"
 how = "Click This Mac under a terminal's input and pick Apple container. Docker and Apple container say Not running or Not installed before you pick, and picking starts it or opens its download page."
 
+[[feature]]
+id = "container-servers"
+date = "2026-12-12"
+title = "Servers inside a container get a chip"
+how = "Start a server in a terminal that runs in Docker or Apple container and its chip shows on the prompt line like a server on your Mac: click it to open the page in Mozaic or your browser, or to stop it."
+
 [[settings-tab]]
 title = "Terminal"
 order = 31
 
 [[setting-group]]
 title = "Prompt line"
-settings = ["show-chip"]
+settings = ["show-chip", "show-servers"]
 order = 31
 on = "mozaic:terminal"
 

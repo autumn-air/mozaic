@@ -14,6 +14,27 @@ interface types {
     folder: string,
   }
 
+  /// Whether a server inside a container can be reached from this Mac.
+  enum reach {
+    /// At `address`.
+    reachable,
+    /// It listens on 127.0.0.1 inside, which nothing outside can reach.
+    only-inside,
+    /// It listens on all addresses, but Docker has no published port for it.
+    not-published,
+  }
+
+  /// Something listening inside a container.
+  record server {
+    pid: u32,
+    port: u16,
+    /// The process, such as node.
+    name: string,
+    reach: reach,
+    /// Where it opens from this Mac, such as localhost:5173 or 192.168.64.3:5173, when it is reachable.
+    address: option<string>,
+  }
+
   /// A program and its arguments.
   record run {
     program: string,
@@ -29,7 +50,18 @@ interface types {
 }
 
 interface facts {
-  use types.{container, runtime};
+  use types.{container, runtime, server};
+
+  /// A process inside the terminal's container started listening, or its address changed.
+  record server-opened {
+    server: server,
+  }
+
+  /// A process inside the terminal's container stopped listening.
+  record server-closed {
+    pid: u32,
+    port: u16,
+  }
 
   /// The runtime a terminal's container runs in, said just before `shell-placed`; nothing on this Mac.
   record runtime-placed {
@@ -53,6 +85,12 @@ interface requests {
   use-docker: func() -> result<_, string>;
   /// Moves the terminal into an Apple container: its git repo's root, else its folder, gets its own container.
   use-apple: func() -> result<_, string>;
+  /// Stops the process `pid` inside the terminal's container.
+  stop-server: func(pid: u32) -> result<_, string>;
+  /// Opens `address` in Mozaic, a server's address such as localhost:5173.
+  open-server: func(address: string) -> result<_, string>;
+  /// Adds `port` to the Ports setting and starts the terminal's container fresh, so a server inside Docker is published.
+  publish-port: func(port: u16) -> result<_, string>;
   /// Moves the terminal back to a shell on this Mac.
   use-mac: func() -> result<_, string>;
   /// The runtimes' choices in the terminal's menu, worked out when it opens: Docker and Apple container, each saying when it isn't installed or running, then Rebuild container while the terminal is in one.
@@ -66,7 +104,11 @@ interface requests {
 }
 
 interface folds {
-  use facts.{shell-placed, runtime-placed};
+  use facts.{shell-placed, runtime-placed, server-opened, server-closed};
+}
+
+interface reacts {
+  use mozaic:terminal/facts@0.6.0.{session-ended};
 }
 
 interface queries {
@@ -77,6 +119,8 @@ interface queries {
   placement: func() -> option<container>;
   /// The runtime the terminal's container runs in; nothing on this Mac.
   which-runtime: func() -> option<runtime>;
+  /// What listens inside the terminal's container, as items for the prompt line, each opening it or stopping it.
+  server-chips: func() -> list<item>;
   /// This Mac, Docker, or Apple container for the prompt line, with a menu to move the terminal or rebuild its container.
   chip: func() -> option<item>;
 }
@@ -96,6 +140,8 @@ interface settings {
     ports: list<string>,
     /// Show This Mac, Docker, or Apple container on each terminal's prompt line.
     show-chip: bool,
+    /// Show what listens inside each terminal's container on its prompt line, as servers on this Mac are.
+    show-servers: bool,
   }
 }
 

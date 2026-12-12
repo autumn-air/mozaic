@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 mozaic-pty.workspace = true
+mozaic-terminal.workspace = true
 mozaic-ui.workspace = true
 mozaic-wit-json.workspace = true
 serde.workspace = true

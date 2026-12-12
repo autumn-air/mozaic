@@ -547,6 +547,7 @@ name = "containers-extension"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures",
  "mozaic-containers",
  "mozaic-fold",
  "mozaic-git",
@@ -2002,6 +2003,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "mozaic-pty",
+ "mozaic-terminal",
  "mozaic-ui",
  "mozaic-wit-json",
  "mozaic-witgen",

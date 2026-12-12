@@ -263,6 +263,7 @@ mod tests {
             image: "base:zsh".into(),
             ports: vec!["3000".into()],
             show_chip: true,
+            show_servers: true,
         }
     }
 

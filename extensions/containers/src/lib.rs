@@ -13,6 +13,8 @@ mod place;
 mod reactor;
 #[cfg(feature = "reactor")]
 mod runtimes;
+#[cfg(feature = "reactor")]
+mod servers;
 
 #[cfg(feature = "folds")]
 mozaic_fold::fold!(folds::Placed, mozaic_containers);

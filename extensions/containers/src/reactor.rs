@@ -3,18 +3,20 @@ use std::time::Duration;
 
 use mozaic_git::CurrentRepo;
 use mozaic_reactor::{Command, Process, Restarted};
-use mozaic_terminal::{CurrentSession, Restart};
+use mozaic_terminal::{CurrentSession, OpenPage, Restart, SessionEnded};
 use mozaic_wit_json::{Answer, Event, Request, WitResult};
 
 use crate::adapter;
 use crate::mozaic_containers::{
     AdapterCommand, AdapterCommandReply, Container, LaunchShell, LaunchShellReply, More, MoreReply,
-    Placement, Reactor, Rebuild, RebuildReply, Run, RunAdapter, RunAdapterReply, Runtime,
-    RuntimePlaced, Settings, ShellPlaced, UseApple, UseAppleReply, UseDocker, UseDockerReply,
-    UseMac, UseMacReply, WhichRuntime,
+    OpenServer, OpenServerReply, Placement, PublishPort, PublishPortReply, Reactor, Rebuild,
+    RebuildReply, Run, RunAdapter, RunAdapterReply, Runtime, RuntimePlaced, Settings, ShellPlaced,
+    StopServer, StopServerReply, UseApple, UseAppleReply, UseDocker, UseDockerReply, UseMac,
+    UseMacReply, WhichRuntime,
 };
 use crate::place::{self, within};
 use crate::runtimes;
+use crate::servers;
 
 const WITHIN: Duration = Duration::from_secs(30);
 const INSTALL_WITHIN: Duration = Duration::from_secs(10 * 60);
@@ -133,6 +135,14 @@ impl Reactor for Containers {
             }),
         };
         mozaic_reactor::emit(&event.stream, &placed, Some(&event.id))?;
+        if let Some(container) = &container {
+            servers::join(
+                &event.stream,
+                &container.name,
+                container.runtime,
+                container.ports.clone(),
+            );
+        }
         let value = container.map(|container| container.launch(rebuild));
         Ok(Answer::Now(LaunchShellReply::Ok { value }))
     }
@@ -160,6 +170,63 @@ impl Reactor for Containers {
             }
             (false, false) => Ok(Answer::Now(UseMacReply::Ok { value: () })),
         }
+    }
+
+    fn session_ended(&mut self, event: Event<SessionEnded>) -> Result<(), String> {
+        servers::leave(&event.stream);
+        Ok(())
+    }
+
+    fn stop_server(&mut self, event: Event<StopServer>) -> Result<Answer<StopServerReply>, String> {
+        let name = placed_name(&event.stream)?;
+        let runtime = runtime_in(&event.stream)?;
+        let pid = event.payload.pid.to_string();
+        later::<StopServer>(event.id, async move {
+            let program = adapter::program(runtime);
+            let user = match runtime {
+                Runtime::Docker => "-u",
+                Runtime::Apple => "--user",
+            };
+            let args = ["exec", user, "0", &name, "kill", &pid];
+            let output = Process::run(&Command::new(program, &args, "/")).await;
+            if output.succeeded() {
+                return Ok(());
+            }
+            Err(format!("couldn't stop {pid}: {}", output.tail(2)))
+        })
+    }
+
+    fn open_server(&mut self, event: Event<OpenServer>) -> Result<Answer<OpenServerReply>, String> {
+        let url = format!("http://{}", event.payload.address);
+        let stream = event.stream;
+        later::<OpenServer>(event.id, async move {
+            match mozaic_reactor::request(&stream, &OpenPage { url }).await? {
+                WitResult::Ok { .. } => Ok(()),
+                WitResult::Err { value } => Err(value),
+            }
+        })
+    }
+
+    fn publish_port(
+        &mut self,
+        event: Event<PublishPort>,
+    ) -> Result<Answer<PublishPortReply>, String> {
+        let mut ports = mozaic_reactor::settings::<Settings>()?.ports;
+        let port = event.payload.port.to_string();
+        if !ports.contains(&port) {
+            ports.push(port);
+        }
+        mozaic_reactor::save_setting(&["ports"], &ports)?;
+        let stream = event.stream;
+        later::<PublishPort>(event.id, async move {
+            for _ in 0..APPLIED_TRIES {
+                if mozaic_reactor::settings::<Settings>()?.ports == ports {
+                    break;
+                }
+                mozaic_reactor::sleep(APPLIED_EVERY_MS).await;
+            }
+            restart(&stream, true).await
+        })
     }
 
     fn more(&mut self, event: Event<More>) -> Result<Answer<MoreReply>, String> {
@@ -217,6 +284,16 @@ impl Reactor for Containers {
             event.id, runtime, adapter, container, cwd,
         ))
     }
+}
+
+fn placed_name(stream: &str) -> Result<String, String> {
+    mozaic_reactor::query(stream, &Placement {})?
+        .map(|container| container.name)
+        .ok_or_else(|| "this terminal isn't in a container".to_owned())
+}
+
+fn runtime_in(stream: &str) -> Result<Runtime, String> {
+    Ok(mozaic_reactor::query(stream, &WhichRuntime {})?.unwrap_or(Runtime::Docker))
 }
 
 fn inside<R: Request<Reply = WitResult<Option<Run>, String>>>(
