@@ -16,9 +16,9 @@ use crate::questions;
 use crate::restart;
 use crate::runs::{Counts, Kept, Run};
 use mozaic_ui::{
-    Action, Banner, Block, Diff, Does, Entry, Fact, Facts, FoldedRun, FoldedText, Form, FormField,
-    FormInput, Image, Opening, Pages, PickOption, Picks, Prose, Sent, Step, StepButton, StepText,
-    StepTuning, Steps, StreamDivider, StreamEntry, StreamItem, Streaming, Tone,
+    Action, Banner, Block, Diff, Does, Emphasis, Entry, Fact, Facts, FoldedRun, FoldedText, Form,
+    FormField, FormInput, Image, Opening, Pages, PickOption, Picks, Prose, Sent, Step, StepButton,
+    StepText, StepTuning, Steps, StreamDivider, StreamEntry, StreamItem, Streaming, Tone,
 };
 use mozaic_wit_json::U64;
 use serde_json::{Value, json};
@@ -615,8 +615,15 @@ fn question_card(asked: &TurnQuestion) -> Block {
     Block::Form(Form {
         fields: answer_fields(&asked.question, asked.answer.as_ref()),
         buttons: vec![
-            answer_button("Answer", &asked.question, false),
-            answer_button("Skip", &asked.question, true),
+            Action {
+                emphasis: Some(Emphasis::Primary),
+                icon: Some("send".to_owned()),
+                ..answer_button("Answer", &asked.question, false)
+            },
+            Action {
+                emphasis: Some(Emphasis::Quiet),
+                ..answer_button("Skip", &asked.question, true)
+            },
         ],
         off: None,
         preview: None,
@@ -1900,6 +1907,25 @@ mod tests {
         };
         assert!(many.many);
         assert!(matches!(&body[4], Block::Prose(prose) if prose.text == "Thanks."));
+    }
+
+    #[test]
+    fn answer_is_the_cards_one_main_button_with_the_arrow_and_skip_is_quiet() {
+        let Block::Form(form) = question_card(&question("1-1-0", "ask", false)) else {
+            panic!("not a form")
+        };
+        let looks: Vec<_> = form
+            .buttons
+            .iter()
+            .map(|button| (button.emphasis, button.icon.as_deref()))
+            .collect();
+        assert_eq!(
+            looks,
+            [
+                (Some(Emphasis::Primary), Some("send")),
+                (Some(Emphasis::Quiet), None)
+            ]
+        );
     }
 
     #[test]

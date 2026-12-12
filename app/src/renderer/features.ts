@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "agent-cards",
+    id: "agent-cards",
+    date: "2026-12-11",
+    area: "Agent",
+    title: "Answer and Send to are the main button",
+    how: "When Claude asks a question, Answer is the filled button with the send arrow and Skip is quiet. Right-click anything, choose Agent ▸ Send to…: To shows how many Claudes it can reach, Send to <name> is the main button, and with none it offers a new terminal.",
+  },
+  {
     key: "tune-ups-numbers",
     id: "tune-ups-numbers",
     date: "2026-12-12",

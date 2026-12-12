@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use mozaic_ui::{
-    Action, Block, Form, FormField, FormInput, PickList, PickOption, Picks, SectionHeading, Sent,
+    Action, Block, Emphasis, EmptyState, Form, FormField, FormInput, PickList, PickOption, Picks,
+    SectionHeading, Sent,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -14,7 +15,11 @@ const PICK: &str = "pick-send-to";
 const SEND: &str = "send-from-card";
 const OTHERS: &str = "Other workspaces";
 const NOTE: &str = "What you'd like it to do with this";
-pub const NO_AGENTS: &str = "There's no other terminal to send this to.";
+pub const NO_AGENTS: &str = "No other Claude to send to";
+const NO_AGENTS_DETAIL: &str =
+    "Open a terminal and type @ to start Claude there; Send to… lists it.";
+const NEW_TERMINAL: &str = "New terminal";
+const TERMINAL_START: &str = "mozaic:terminal/start";
 const TO: &str = "To";
 const CONTEXT: &str = "Context";
 const NOTE_LABEL: &str = "Note";
@@ -111,6 +116,36 @@ fn others_heading(count: usize) -> Block {
     })
 }
 
+fn to_heading(count: usize) -> Block {
+    Block::Section(SectionHeading {
+        title: TO.to_owned(),
+        count: Some(count.to_string()),
+        folds: None,
+        closed: None,
+        sort: None,
+        actions: Vec::new(),
+        priority: None,
+    })
+}
+
+fn nobody() -> Block {
+    Block::Empty(EmptyState {
+        icon: Some("claude".to_owned()),
+        title: NO_AGENTS.to_owned(),
+        detail: Some(NO_AGENTS_DETAIL.to_owned()),
+        action: Some(Action {
+            label: NEW_TERMINAL.to_owned(),
+            request: TERMINAL_START.to_owned(),
+            payload: "{}".to_owned(),
+            strm: None,
+            confirm: None,
+            emphasis: None,
+            icon: Some("terminal".to_owned()),
+            hint: None,
+        }),
+    })
+}
+
 fn form(sending: &Sending) -> Block {
     let note = FormField {
         name: "text".to_owned(),
@@ -144,8 +179,8 @@ fn form(sending: &Sending) -> Block {
             .to_string(),
             strm: None,
             confirm: None,
-            emphasis: None,
-            icon: None,
+            emphasis: Some(Emphasis::Primary),
+            icon: Some("send".to_owned()),
             hint: None,
         }],
         off: None,
@@ -167,13 +202,9 @@ pub fn card(sending: Option<&Sending>) -> Vec<Block> {
     let (here, elsewhere): (Vec<&AgentListed>, Vec<&AgentListed>) =
         sending.pickable().partition(|agent| agent.here);
     if here.is_empty() && elsewhere.is_empty() {
-        return vec![Block::Text {
-            value: NO_AGENTS.to_owned(),
-        }];
+        return vec![nobody()];
     }
-    let mut blocks = vec![Block::Text {
-        value: TO.to_owned(),
-    }];
+    let mut blocks = vec![to_heading(here.len() + elsewhere.len())];
     if !here.is_empty() {
         blocks.push(list(&here, &sending.picked, false));
     }
@@ -307,9 +338,33 @@ mod tests {
             picked: None,
             done: None,
         };
-        let Block::Text { value } = &card(Some(&alone))[0] else {
-            panic!("not text")
+        let Block::Empty(empty) = &card(Some(&alone))[0] else {
+            panic!("not an empty state")
         };
-        assert_eq!(value, NO_AGENTS);
+        assert_eq!(empty.title, NO_AGENTS);
+        let button = empty.action.as_ref().expect("a way forward");
+        assert_eq!(
+            (button.label.as_str(), button.request.as_str()),
+            ("New terminal", "mozaic:terminal/start")
+        );
+    }
+
+    #[test]
+    fn to_is_a_heading_with_how_many_and_send_is_the_main_button_with_the_arrow() {
+        let blocks = card(Some(&opened(None)));
+        let Block::Section(heading) = &blocks[0] else {
+            panic!("To is not a heading")
+        };
+        assert_eq!(
+            (heading.title.as_str(), heading.count.as_deref()),
+            ("To", Some("4"))
+        );
+        let Some(Block::Form(form)) = blocks.last() else {
+            panic!("no form")
+        };
+        assert_eq!(
+            (form.buttons[0].emphasis, form.buttons[0].icon.as_deref()),
+            (Some(Emphasis::Primary), Some("send"))
+        );
     }
 }
