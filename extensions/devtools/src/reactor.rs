@@ -26,7 +26,7 @@ use crate::mozaic_devtools::{
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const UNSET: &str = "Set `checkout` under [extensions.\"mozaic:devtools\"] in settings.toml to your Mozaic checkout";
 const NO_CARD: &str = "The Send feedback card is gone: use Change it with your agent… from a right-click, ⌘P, or Help";
-const NO_ISSUES: &str = "Mozaic no longer files feedback as an issue: use Change it with your agent… to have your agent make the change, and offer it back as a pull request";
+const NO_ISSUES: &str = "Mozaic no longer files feedback as an issue: use Change it with your agent… to have your agent make the change, and make a PR from it";
 const NO_TOOLS: &str =
     "The extension builder can't find the mozaic command or your settings folder";
 const SLOW_WITHIN: Duration = Duration::from_secs(300);

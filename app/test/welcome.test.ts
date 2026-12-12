@@ -23,7 +23,7 @@ describe("the Welcome guide", () => {
   it("says your agent and promises no automatic offer", () => {
     const words = STEPS.map(({ title, how }) => `${title} ${how}`).join(" ")
     expect(words).not.toContain("Claude")
-    expect(words).toContain("you can offer it back")
+    expect(words).toContain("you can make a PR")
   })
 
   it("puts the terminal and Welcome side by side from the origin", () => {

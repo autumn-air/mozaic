@@ -139,15 +139,23 @@ app = "mozaic:catalog/extensions"
 id = "offer-upstream"
 date = "2026-11-16"
 title = "Offer your change back"
-how = "After changing it, commit and click Offer it back…: your agent reviews the change and offers it as a pull request."
+how = "After changing it, commit and click Make a PR…: your agent reviews the change and offers it as a pull request."
+developer = true
+app = "mozaic:catalog/extensions"
+
+[[feature]]
+id = "make-a-pr"
+date = "2026-12-11"
+title = "Offer it back… is now Make a PR…"
+how = "On a copy's page in Extensions, the button that has your agent review your change and open the pull request now says Make a PR…."
 developer = true
 app = "mozaic:catalog/extensions"
 
 [[feature]]
 id = "offer-from-a-fork"
 date = "2026-12-04"
-title = "Offer it back from your fork, with a review"
-how = "Offer it back… has your agent review your change, then opens the pull request, from your fork when you can't push to Mozaic."
+title = "Make a PR from your fork, with a review"
+how = "Make a PR… has your agent review your change, then opens the pull request, from your fork when you can't push to Mozaic."
 developer = true
 app = "mozaic:catalog/extensions"
 
@@ -170,7 +178,7 @@ app = "mozaic:catalog/extensions"
 id = "offer-nudge"
 date = "2026-12-05"
 title = "Offered back after a week"
-how = "When you've kept a change to an extension for a week, the Inbox quietly says so, and its page shows how long next to Offer it back…."
+how = "When you've kept a change to an extension for a week, the Inbox quietly says so, and its page shows how long next to Make a PR…."
 developer = true
 app = "mozaic:catalog/extensions"
 

@@ -39,7 +39,7 @@ pub fn signal(yours: &YourExtension, days: u32) -> Raise {
         key: format!("offer-it-back:{}", yours.name),
         severity: Severity::Info,
         title: format!(
-            "You've kept your change to {} for {}: offer it back?",
+            "You've kept your change to {} for {}: make a PR?",
             yours.name,
             in_days(days)
         ),
@@ -160,7 +160,7 @@ mod tests {
         assert_eq!(raised.key, "offer-it-back:git");
         assert_eq!(
             raised.title,
-            "You've kept your change to git for 8 days: offer it back?"
+            "You've kept your change to git for 8 days: make a PR?"
         );
         assert_eq!(raised.actions[0].request, "mozaic:catalog/show");
         assert_eq!(raised.actions[0].payload, r#"{"pkg":"mozaic:git"}"#);

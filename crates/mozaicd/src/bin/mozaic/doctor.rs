@@ -8,7 +8,7 @@ const TARGETS: [&str; 2] = ["wasm32-unknown-unknown", "wasm32-wasip2"];
 const RUST: &str = "1.99";
 const BUN: &str = "1.4.0";
 const BUILDING: &str = "Building extensions";
-const SHARING: &str = "Offer it back…";
+const SHARING: &str = "Make a PR…";
 
 #[derive(Debug, Default)]
 pub struct Found {

@@ -80,8 +80,8 @@ app = "extensions"
 [[feature]]
 id = "offer-beside-change"
 date = "2026-12-07"
-title = "Offer it back… beside Change it with your agent…"
-how = "Once your copy of one of Mozaic's extensions has a change that passes, its page shows Offer it back… beside Change it with your agent…, and makes Offer it back… the main button after you've kept it a week."
+title = "Make a PR… beside Change it with your agent…"
+how = "Once your copy of one of Mozaic's extensions has a change that passes, its page shows Make a PR… beside Change it with your agent…, and makes Make a PR… the main button after you've kept it a week."
 app = "extensions"
 
 [[feature]]
@@ -123,7 +123,7 @@ app = "extensions"
 id = "extension-next-step"
 date = "2026-12-04"
 title = "An extension's page shows one next step"
-how = "Extensions opens in the right sidebar, and an extension's page has one main button: Change it with your agent…, then Offer it back…."
+how = "Extensions opens in the right sidebar, and an extension's page has one main button: Change it with your agent…, then Make a PR…."
 app = "extensions"
 
 [[feature]]

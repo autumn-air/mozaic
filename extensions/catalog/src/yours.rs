@@ -89,7 +89,7 @@ pub fn buttons(extension: &Extension, progress: &Progress) -> Buttons {
             beside: Vec::new(),
         };
     }
-    let offer = asking("Offer it back…", OFFER, name, None);
+    let offer = asking("Make a PR…", OFFER, name, None);
     if progress.kept.is_some() {
         Buttons {
             primary: offer,
@@ -438,16 +438,13 @@ mod tests {
     fn change_beside(offer: bool) -> (String, Vec<String>) {
         (
             "Change it with your agent…".to_owned(),
-            offer
-                .then(|| "Offer it back…".to_owned())
-                .into_iter()
-                .collect(),
+            offer.then(|| "Make a PR…".to_owned()).into_iter().collect(),
         )
     }
 
     fn offer_beside() -> (String, Vec<String>) {
         (
-            "Offer it back…".to_owned(),
+            "Make a PR…".to_owned(),
             vec!["Change it with your agent…".to_owned()],
         )
     }

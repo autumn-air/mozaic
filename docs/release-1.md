@@ -728,6 +728,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-12, slice 8: **The lint on sketch passes again** (D703). D586 had added a record that copied a fact, which `mozaic lint` refuses; it is gone and nothing you see changes. Sketch only.
 - ✅ 2026-12-12, slice 8: **Devtools watches only its own copies again** (D704). D700's watching and D701's check for gone folders are reverted; the `folder-gone` fact stays so devtools still reads the ones it noted. Devtools tracked a linked extension's watch by the link's path while the watch reported the folder the link points to, so it started a new watch every few seconds and Azure DevOps and Queue rebuilt and reloaded in a loop, with the load near 90. Devtools rebuilds; nothing in the daemon, the host, or reactor.wit changed.
 - ✅ 2026-12-12, slice 8: **The menu bar holds what Mozaic can do** (D740). Autumn picked, from her menu bar sketch, the fuller File, View, Go, Agent, and Help menus: Find Anything… on ⌘P, workspaces and sketches by name, the sidebar apps, Theme, your agent's commands, and the guides.
+- ✅ 2026-12-11, slice 8: **Offer it back… is Make a PR…** (D583). The button that had your agent review a kept change and open the pull request is now Make a PR…, on a copy's page, in the Inbox ("make a PR?"), in doctor, and in the docs. Only the label changed; the request, `mozaic ext offer`, and the Offered badge keep their names. Tests: the page's buttons and the Inbox line (cargo), the welcome words (vitest), and the change flows' button label.
 
 ## Done when
 

@@ -1443,7 +1443,7 @@ mod tests {
         let changed = labels(&extension(&git(), true, Some(&with_changes()), None, None));
         assert_eq!(
             changed[1],
-            "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…! + Offer it back…]"
+            "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…! + Make a PR…]"
         );
         let kept = Progress {
             kept: Some("8 days".into()),
@@ -1451,7 +1451,7 @@ mod tests {
         };
         assert_eq!(
             labels(&extension(&git(), true, Some(&kept), None, None))[1],
-            "[header git: Your copy of Mozaic's git | Your copy | Offer it back…! + Change it with your agent…]"
+            "[header git: Your copy of Mozaic's git | Your copy | Make a PR…! + Change it with your agent…]"
         );
         assert_eq!(
             changed[2..],

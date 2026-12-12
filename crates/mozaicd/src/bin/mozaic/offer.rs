@@ -13,7 +13,7 @@ pub const MAIN_REF: &str = "refs/remotes/origin/main";
 const SHIPPED: &str = "Shipped ";
 const FROM: &str = " at ";
 const OFFERED: &str = "mozaic.offered";
-const NEEDS_REVIEW: &str = "offering needs a review of your change: mozaic ext offer <name> --review <file> [--title <title>] [--update]. Offer it back… in Extensions asks your agent to write one";
+const NEEDS_REVIEW: &str = "offering needs a review of your change: mozaic ext offer <name> --review <file> [--title <title>] [--update]. Make a PR… in Extensions asks your agent to write one";
 
 pub struct Shipped {
     pub base: String,

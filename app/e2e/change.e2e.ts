@@ -41,7 +41,7 @@ const newPanelEntry = async (page: Page, label: string) => {
   return { entry, close: () => page.keyboard.press("Escape") }
 }
 
-test("Change: customize a built-in, change it with Claude, see it live, merge a shipped update, offer it back, and undo it", async () => {
+test("Change: customize a built-in, change it with Claude, see it live, merge a shipped update, make a PR, and undo it", async () => {
   const claude = await fakeClaude(({ prompt, toolResults }) => {
     if (toolResults > 0) return { text: "Done." }
     if (prompt.includes(MERGE))
@@ -122,7 +122,7 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
       })
 
       await test.step("Offer web back", async () => {
-        await page$(page).getByRole("button", { name: "Offer it back…" }).click()
+        await page$(page).getByRole("button", { name: "Make a PR…" }).click()
         await allow(page)
         await expect(status(page).getByText("Offered")).toBeVisible({ timeout: 120_000 })
         expect(you.gh()).toContain("pr create")

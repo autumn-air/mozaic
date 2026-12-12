@@ -151,10 +151,10 @@ test("Change shots: a picture of each step of a change becoming a pull request",
         await expect(changed).toBeHidden({ timeout: 60_000 })
       })
 
-      await test.step("07 offer it back", async () => {
-        const offer = page$(page).getByRole("button", { name: "Offer it back…" })
+      await test.step("07 make a PR", async () => {
+        const offer = page$(page).getByRole("button", { name: "Make a PR…" })
         await page$(page).getByRole("button", { name: "More actions" }).click()
-        const inMenu = page.getByRole("menuitem", { name: "Offer it back…" })
+        const inMenu = page.getByRole("menuitem", { name: "Make a PR…" })
         await expect(offer.or(inMenu).first()).toBeVisible({ timeout: 60_000 })
         await shot(page, "07-offer-it-back")
         if (await inMenu.isVisible()) await inMenu.click()
