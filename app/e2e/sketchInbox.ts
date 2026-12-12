@@ -83,7 +83,7 @@ export const sketchInbox = async (page: Page, you: Profile, shots?: string) => {
     await expect(listing.getByText(WAITING)).toBeVisible({ timeout: 30_000 })
     await shot("waiting-in-the-inbox")
 
-    await listing.getByRole("button", { name: WAITING }).click()
+    await listing.getByRole("button", { name: WAITING, exact: true }).click()
     await expect(sketch.getByText("One app shows")).toBeVisible()
 
     await focusedPanel(page, sketch)

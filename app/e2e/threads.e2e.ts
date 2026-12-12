@@ -249,6 +249,7 @@ test("Threads: the Inbox line for an agent's answer opens that thread", async ()
     text: prompt.includes("Why this order?") ? "Because the turn's files come first." : "ok",
   }))
   const you = profile("threads-inbox", { api: claude.url })
+  fs.writeFileSync(path.join(you.config, "settings.toml"), '[extensions."mozaic:threads"]\ninbox = true\n')
   try {
     await inWindow(you, async (page) => {
       const editor = await opened(page, file, (on) =>
@@ -262,7 +263,7 @@ test("Threads: the Inbox line for an agent's answer opens that thread", async ()
       await expect(page.locator(".thread-chip")).toContainText("answered", { timeout: 120_000 })
       await page.getByRole("button", { name: /^Inbox/ }).click()
       const listing = page.getByRole("dialog", { name: "Inbox" })
-      await listing.getByRole("button", { name: /answered your thread on/ }).click()
+      await listing.getByRole("button", { name: /^(?!Dismiss).*answered your thread on/ }).click()
       await expect(page.getByRole("dialog", { name: "Thread" })).toContainText("Because the turn's files come first.")
     })
   } finally {
