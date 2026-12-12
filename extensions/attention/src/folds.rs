@@ -46,6 +46,26 @@ fn rank(signal: &&Signal) -> u8 {
     }
 }
 
+const WAITING_ON_YOU: &str = "Waiting on you";
+const FAILED: &str = "Failed";
+const FOR_YOU_TO_KNOW: &str = "For you to know";
+
+fn group_of(severity: &Severity) -> &'static str {
+    match severity {
+        Severity::Warn => WAITING_ON_YOU,
+        Severity::Bad => FAILED,
+        Severity::Info | Severity::Ok => FOR_YOU_TO_KNOW,
+    }
+}
+
+fn group_rank(signal: &&Signal) -> u8 {
+    match signal.severity {
+        Severity::Warn => 0,
+        Severity::Bad => 1,
+        Severity::Info | Severity::Ok => 2,
+    }
+}
+
 fn tone(severity: &Severity) -> Tone {
     match severity {
         Severity::Bad => Tone::Bad,
@@ -154,7 +174,7 @@ fn entry(signal: &Signal) -> ListEntry {
         badges: Vec::new(),
         edge: Some(tone(&signal.severity)),
         tags: Vec::new(),
-        group: None,
+        group: Some(group_of(&signal.severity).to_owned()),
         mark: None,
     }
 }
@@ -229,7 +249,7 @@ impl Fold for Signals {
 
     fn inbox(&self) -> InboxReply {
         let mut waiting: Vec<&Signal> = self.signals.iter().collect();
-        waiting.sort_by_key(rank);
+        waiting.sort_by_key(group_rank);
         if waiting.is_empty() {
             return vec![Block::Empty(EmptyState {
                 icon: Some(INBOX_ICON.to_owned()),
@@ -240,8 +260,8 @@ impl Fold for Signals {
         }
         vec![Block::Listing(Listing {
             entries: waiting.into_iter().map(entry).collect(),
-            grouping: Grouping::ByWorkspace,
-            fold_in_front: true,
+            grouping: Grouping::ByGroup,
+            fold_in_front: false,
             empty: Some(NOTHING_NEEDS_YOU.to_owned()),
             reorder: None,
             stacked: None,
@@ -321,7 +341,7 @@ mod tests {
     }
 
     #[test]
-    fn the_inbox_lists_what_needs_you_worst_first_by_workspace_and_counts_it() {
+    fn the_inbox_lists_what_waits_on_you_then_what_failed_then_what_to_know_and_counts_it() {
         let mut folded = folded();
         let nothing = &folded.ask("inbox", json!({}));
         assert_eq!(nothing.as_array().unwrap().len(), 1);
@@ -358,15 +378,22 @@ mod tests {
         }
         folded.raise("mozaic:agent", "ask", "ask");
         let inbox = &folded.ask("inbox", json!({}))[0];
-        assert_eq!(inbox["grouping"], "byWorkspace");
-        assert_eq!(inbox["foldInFront"], true);
+        assert_eq!(inbox["grouping"], "byGroup");
+        assert_eq!(inbox["foldInFront"], false);
         let titles: Vec<&str> = inbox["entries"]
             .as_array()
             .unwrap()
             .iter()
             .map(|entry| entry["row"]["label"].as_str().unwrap())
             .collect();
-        assert_eq!(titles, ["failed", "ask", "info"]);
+        assert_eq!(titles, ["ask", "failed", "info"]);
+        let groups: Vec<&str> = inbox["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["group"].as_str().unwrap())
+            .collect();
+        assert_eq!(groups, ["Waiting on you", "Failed", "For you to know"]);
         assert_eq!(folded.ask("waiting", json!({})), 3);
     }
 
