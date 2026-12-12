@@ -85,6 +85,14 @@ export const FEATURES: readonly Feature[] = [
     how: "New panel lists what it makes under New, what it opens under Open, and what it sends under Send, with ⌘T and ⌘O beside Terminal and A file…, and Files instead of New Files.",
   },
   {
+    key: "rail-sections",
+    id: "rail-sections",
+    date: "2026-12-11",
+    area: MOZAIC,
+    title: "Drag a rail's buttons into order in Settings",
+    how: "Settings → Workspaces and layout shows each rail as a section with how many buttons it holds and its line as a caption, and you drag a row to reorder it, as on the rails.",
+  },
+  {
     key: "inbox-rows-open",
     id: "inbox-rows-open",
     date: "2026-12-11",

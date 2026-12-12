@@ -178,6 +178,12 @@ interface requests {
   remember-size: func(kind: string, key: string, width: u32, height: u32) -> result<_, string>;
   /// Keep the width and height a panel has now as the size new panels of its kind open at, leaving whether they fit as it is.
   use-size-for-new: func(kind: size-kind, width: u32, height: u32) -> result<_, string>;
+  /// Put the left rail's buttons in the order given, keeping the ones no installed extension offers after them. Settings' rail editor sends it when you drag a row.
+  arrange-left-rail: func(order: list<string>) -> result<_, string>;
+  /// Put the top rail's buttons in the order given, as `arrange-left-rail` does.
+  arrange-top-rail: func(order: list<string>) -> result<_, string>;
+  /// Put the right rail's buttons in the order given, as `arrange-left-rail` does.
+  arrange-right-rail: func(order: list<string>) -> result<_, string>;
   /// Settings' rail editor: a list per rail, each button with a menu that moves it along its rail, to another, or off every rail.
   rail-editor: func(rails: rails) -> result<list<block>, string>;
 }

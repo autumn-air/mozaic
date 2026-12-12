@@ -1,6 +1,6 @@
 use mozaic_ui::{
     Block, Does, Entry, Grouping, Item, ListEntry, Listing, Openings, RailButton, RailButtons,
-    Rails, Row, SettingChange,
+    Rails, Row, SectionHeading, SettingChange,
 };
 
 const HIDDEN: &str = "hidden-apps";
@@ -28,6 +28,14 @@ impl Side {
             Side::Left => "left-rail",
             Side::Top => "top-rail",
             Side::Right => "right-rail",
+        }
+    }
+
+    fn arranging(self) -> &'static str {
+        match self {
+            Side::Left => "arrange-left-rail",
+            Side::Top => "arrange-top-rail",
+            Side::Right => "arrange-right-rail",
         }
     }
 
@@ -262,7 +270,7 @@ fn row(rails: &Rails, side: Side, button: &RailButton) -> ListEntry {
             at: None,
         },
         actions: Vec::new(),
-        key: None,
+        key: Some(button.key.clone()),
         glyph: None,
         color: None,
         current: false,
@@ -291,21 +299,32 @@ fn row(rails: &Rails, side: Side, button: &RailButton) -> ListEntry {
     }
 }
 
+pub fn arranged(order: &[String], current: &[String]) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::new();
+    for key in order.iter().chain(current) {
+        if !kept.contains(key) {
+            kept.push(key.clone());
+        }
+    }
+    kept
+}
+
 pub fn editor(rails: &Rails) -> Vec<Block> {
     SIDES
         .into_iter()
         .flat_map(|side| {
-            let entries = side
-                .of(rails)
-                .buttons
+            let buttons = &side.of(rails).buttons;
+            let entries = buttons
                 .iter()
                 .map(|button| row(rails, side, button))
                 .collect();
             [
-                Block::Heading {
-                    value: format!("{} rail", side.name()),
-                },
-                Block::Text {
+                Block::Section(SectionHeading {
+                    title: format!("{} rail", side.name()),
+                    count: Some(buttons.len().to_string()),
+                    ..Default::default()
+                }),
+                Block::Caption {
                     value: side.doc().to_owned(),
                 },
                 Block::Listing(Listing {
@@ -313,7 +332,7 @@ pub fn editor(rails: &Rails) -> Vec<Block> {
                     grouping: Grouping::AsGiven,
                     fold_in_front: false,
                     empty: Some("No buttons".to_owned()),
-                    reorder: None,
+                    reorder: Some(format!("mozaic:canvas/{}", side.arranging())),
                     stacked: None,
                 }),
             ]
@@ -396,16 +415,80 @@ mod tests {
     }
 
     #[test]
-    fn each_rail_lists_its_buttons_under_a_heading_each_showing_where_it_sits() {
+    fn each_rail_is_a_section_with_how_many_it_holds_and_its_line_as_a_caption() {
         let blocks = editor(&rails());
-        let headings: Vec<&str> = blocks
+        let sections: Vec<(&str, Option<&str>)> = blocks
             .iter()
             .filter_map(|block| match block {
-                Block::Heading { value } => Some(value.as_str()),
+                Block::Section(section) => Some((section.title.as_str(), section.count.as_deref())),
                 _ => None,
             })
             .collect();
-        assert_eq!(headings, ["Left rail", "Top rail", "Right rail"]);
+        assert_eq!(
+            sections,
+            [
+                ("Left rail", Some("2")),
+                ("Top rail", Some("3")),
+                ("Right rail", Some("0"))
+            ]
+        );
+        let Block::Caption { value } = &blocks[1] else {
+            panic!("the left rail's line")
+        };
+        assert_eq!(
+            value,
+            "Top to bottom. Dragging buttons on the rails does the same."
+        );
+    }
+
+    #[test]
+    fn dragging_a_row_sends_the_rails_own_request_with_every_row_named() {
+        let blocks = editor(&rails());
+        let reorders: Vec<Option<&str>> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Listing(listing) => Some(listing.reorder.as_deref()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            reorders,
+            [
+                Some("mozaic:canvas/arrange-left-rail"),
+                Some("mozaic:canvas/arrange-top-rail"),
+                Some("mozaic:canvas/arrange-right-rail")
+            ]
+        );
+        let Block::Listing(left) = &blocks[2] else {
+            panic!("the left rail's list")
+        };
+        let named: Vec<Option<&str>> = left
+            .entries
+            .iter()
+            .map(|entry| entry.key.as_deref())
+            .collect();
+        assert_eq!(named, [Some("files"), Some("workspaces")]);
+    }
+
+    #[test]
+    fn a_rail_dragged_into_order_keeps_what_is_away_after_it() {
+        let order = |keys: &[&str]| keys.iter().map(|key| (*key).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            arranged(
+                &order(&["workspaces", "files"]),
+                &order(&["files", "workspaces", "gone"])
+            ),
+            order(&["workspaces", "files", "gone"])
+        );
+        assert_eq!(
+            arranged(&order(&["a", "a", "b"]), &order(&[])),
+            order(&["a", "b"])
+        );
+    }
+
+    #[test]
+    fn each_rail_lists_its_buttons_each_showing_where_it_sits() {
+        let blocks = editor(&rails());
         let Block::Listing(top) = &blocks[5] else {
             panic!("the top rail's list")
         };

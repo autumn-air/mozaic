@@ -3,15 +3,16 @@ use mozaic_wit_json::{Answer, Event};
 
 use crate::docking::{Rails, closed, dock_key, docked_with, docked_without, opened, railed};
 use crate::mozaic_canvas::{
-    ArrangeSections, ArrangeSectionsReply, Camera, CameraMoved, CollapseGroup, CollapseGroupReply,
-    CollapsePanel, CollapsePanelReply, DockPanel, DockPanelReply, DockPanels, DockPanelsReply,
-    Docked, GroupCollapsed, Layout, MoveCamera, MoveCameraReply, PanelCollapsed, PanelPlaced,
-    PanelSizing, PanelsDocked, PanelsPlaced, PlacePanel, PlacePanelReply, PlacePanels,
-    PlacePanelsReply, Placed, RailEditor, RailEditorReply, Reactor, RememberSize,
-    RememberSizeReply, RememberedSize, SectionsArranged, SetKindSize, SetKindSizeReply, SetTabs,
-    SetTabsReply, Settings, ShowAs, ShowAsReply, SizeEditor, SizeEditorReply, SizeKind,
-    SizeRemembered, Tabs, TabsChanged, UndockPanel, UndockPanelReply, UseSizeForNew,
-    UseSizeForNewReply, ViewChanged,
+    ArrangeLeftRail, ArrangeLeftRailReply, ArrangeRightRail, ArrangeRightRailReply,
+    ArrangeSections, ArrangeSectionsReply, ArrangeTopRail, ArrangeTopRailReply, Camera,
+    CameraMoved, CollapseGroup, CollapseGroupReply, CollapsePanel, CollapsePanelReply, DockPanel,
+    DockPanelReply, DockPanels, DockPanelsReply, Docked, GroupCollapsed, Layout, MoveCamera,
+    MoveCameraReply, PanelCollapsed, PanelPlaced, PanelSizing, PanelsDocked, PanelsPlaced,
+    PlacePanel, PlacePanelReply, PlacePanels, PlacePanelsReply, Placed, RailEditor,
+    RailEditorReply, Reactor, RememberSize, RememberSizeReply, RememberedSize, SectionsArranged,
+    SetKindSize, SetKindSizeReply, SetTabs, SetTabsReply, Settings, ShowAs, ShowAsReply,
+    SizeEditor, SizeEditorReply, SizeKind, SizeRemembered, Tabs, TabsChanged, UndockPanel,
+    UndockPanelReply, UseSizeForNew, UseSizeForNewReply, ViewChanged,
 };
 
 const SMALLEST: (u32, u32) = (160, 100);
@@ -52,6 +53,10 @@ fn resized(
     let settings = mozaic_reactor::settings_or(Settings::defaults);
     let sizes = crate::sizes::resized(settings.panel_sizes, kind, opens, width, height)?;
     mozaic_reactor::save_setting(&["panel-sizes"], &sizes)
+}
+
+fn arranged_rail(setting: &str, order: &[String], current: &[String]) -> Result<(), String> {
+    mozaic_reactor::save_setting(&[setting], &crate::rails::arranged(order, current))
 }
 
 impl Reactor for Canvas {
@@ -125,6 +130,36 @@ impl Reactor for Canvas {
         Ok(Answer::Now(RailEditorReply::Ok {
             value: crate::rails::editor(&event.payload.rails),
         }))
+    }
+
+    fn arrange_left_rail(
+        &mut self,
+        event: Event<ArrangeLeftRail>,
+    ) -> Result<Answer<ArrangeLeftRailReply>, String> {
+        let current = mozaic_reactor::settings_or(Settings::defaults).left_rail;
+        Ok(Answer::Now(
+            arranged_rail("left-rail", &event.payload.order, &current).into(),
+        ))
+    }
+
+    fn arrange_top_rail(
+        &mut self,
+        event: Event<ArrangeTopRail>,
+    ) -> Result<Answer<ArrangeTopRailReply>, String> {
+        let current = mozaic_reactor::settings_or(Settings::defaults).top_rail;
+        Ok(Answer::Now(
+            arranged_rail("top-rail", &event.payload.order, &current).into(),
+        ))
+    }
+
+    fn arrange_right_rail(
+        &mut self,
+        event: Event<ArrangeRightRail>,
+    ) -> Result<Answer<ArrangeRightRailReply>, String> {
+        let current = mozaic_reactor::settings_or(Settings::defaults).right_rail;
+        Ok(Answer::Now(
+            arranged_rail("right-rail", &event.payload.order, &current).into(),
+        ))
     }
 
     fn place_panel(&mut self, event: Event<PlacePanel>) -> Result<Answer<PlacePanelReply>, String> {

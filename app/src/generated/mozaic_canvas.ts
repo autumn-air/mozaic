@@ -359,6 +359,30 @@ export type UseSizeForNew = typeof UseSizeForNew.Type
 export const UseSizeForNewReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type UseSizeForNewReply = typeof UseSizeForNewReply.Type
 
+export const ArrangeLeftRail = Schema.Struct({
+  order: Schema.Array(WitString),
+})
+export type ArrangeLeftRail = typeof ArrangeLeftRail.Type
+
+export const ArrangeLeftRailReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type ArrangeLeftRailReply = typeof ArrangeLeftRailReply.Type
+
+export const ArrangeTopRail = Schema.Struct({
+  order: Schema.Array(WitString),
+})
+export type ArrangeTopRail = typeof ArrangeTopRail.Type
+
+export const ArrangeTopRailReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type ArrangeTopRailReply = typeof ArrangeTopRailReply.Type
+
+export const ArrangeRightRail = Schema.Struct({
+  order: Schema.Array(WitString),
+})
+export type ArrangeRightRail = typeof ArrangeRightRail.Type
+
+export const ArrangeRightRailReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type ArrangeRightRailReply = typeof ArrangeRightRailReply.Type
+
 export const RailEditor = Schema.Struct({
   rails: Rails,
 })
@@ -414,6 +438,9 @@ export const requests = {
   "mozaic:canvas/set-kind-size": { payload: SetKindSize, reply: SetKindSizeReply },
   "mozaic:canvas/remember-size": { payload: RememberSize, reply: RememberSizeReply },
   "mozaic:canvas/use-size-for-new": { payload: UseSizeForNew, reply: UseSizeForNewReply },
+  "mozaic:canvas/arrange-left-rail": { payload: ArrangeLeftRail, reply: ArrangeLeftRailReply },
+  "mozaic:canvas/arrange-top-rail": { payload: ArrangeTopRail, reply: ArrangeTopRailReply },
+  "mozaic:canvas/arrange-right-rail": { payload: ArrangeRightRail, reply: ArrangeRightRailReply },
   "mozaic:canvas/rail-editor": { payload: RailEditor, reply: RailEditorReply },
 } as const
 
