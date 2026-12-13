@@ -15,6 +15,7 @@ not-tools = [
   "feedback-key",
   "fix",
   "fix-load",
+  "fix-stopped",
   "make-extension",
   "merge",
   "new-extension",

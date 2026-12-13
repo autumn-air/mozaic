@@ -1,12 +1,13 @@
 use crate::mozaic_catalog::{
     About, ChangeOpened, CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply,
-    Extension, ExtensionsLoaded, Guide, GuideReply, GuideText, Image, ImageReply, Installed,
-    NoteCheckout, NoteCheckoutReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview,
-    NotePreviewReply, NoteProgress, NoteProgressReply, OpenChange, OpenChangeReply, OpenStoreEntry,
-    OpenStoreEntryReply, PACKAGE, PickView, PickViewReply, PreviewNoted, PrintGuide,
-    PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply,
-    ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowReply, Shown,
-    Source, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
+    Extension, ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, Guide, GuideReply,
+    GuideText, Image, ImageReply, Installed, NoteCheckout, NoteCheckoutReply, NoteCoreChanges,
+    NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress, NoteProgressReply,
+    OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView,
+    PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, Progress, ProgressDropped,
+    ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply, RefreshStore,
+    RefreshStoreReply, Settings, Show, ShowReply, Shown, Source, Template, TemplatesFound, WitDocs,
+    WitDocsReply, WitText,
 };
 use crate::{about, adds, guide, inbox, parts, problems};
 use crate::{fetching, store};
@@ -334,6 +335,20 @@ impl Reactor for Pages {
                 mozaic_reactor::emit(&event.stream, &read, Some(&event.id))?;
             }
         }
+        Ok(())
+    }
+
+    fn extension_stopped(&mut self, event: Event<ExtensionStopped>) -> Result<(), String> {
+        let ExtensionStopped { stop } = event.payload;
+        let yours = installed_by_name()?
+            .iter()
+            .any(|each| each.pkg == stop.pkg && each.source != Source::Shipped);
+        inbox::stopped(stop, yours);
+        Ok(())
+    }
+
+    fn extension_restarted(&mut self, event: Event<ExtensionRestarted>) -> Result<(), String> {
+        inbox::running(&event.payload.pkg);
         Ok(())
     }
 

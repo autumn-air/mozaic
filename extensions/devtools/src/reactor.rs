@@ -16,11 +16,12 @@ use crate::mozaic_devtools::{
     ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply, ChangeHere, ChangeHereReply,
     ChangeWithClaude, ChangeWithClaudeReply, Customize, CustomizeReply, Deploy, DeployAsked,
     DeployForcing, DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, FeedbackAbout,
-    FeedbackAboutReply, Fix, FixLoad, FixLoadReply, FixReply, MakeExtension, MakeExtensionReply,
-    Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply,
-    OpenFeedback, OpenFeedbackReply, PreviewExtension, PreviewExtensionReply, PreviewFeedback,
-    PreviewFeedbackReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback,
-    SendFeedbackReply, Settings, StartFeedback, StartFeedbackReply, Yours,
+    FeedbackAboutReply, Fix, FixLoad, FixLoadReply, FixReply, FixStopped, FixStoppedReply,
+    MakeExtension, MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply,
+    OfferUpstream, OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PreviewExtension,
+    PreviewExtensionReply, PreviewFeedback, PreviewFeedbackReply, Reactor, Reset, ResetReply,
+    RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings, StartFeedback,
+    StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -330,6 +331,21 @@ impl Reactor for Builder {
             Err(value) => return Ok(Answer::Now(FixLoadReply::Err { value })),
         };
         mozaic_reactor::spawn(customizing::fix_load(tools, payload.name, payload.said, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn fix_stopped(&mut self, event: Event<FixStopped>) -> Result<Answer<FixStoppedReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(FixStoppedReply::Err { value })),
+        };
+        mozaic_reactor::spawn(customizing::fix_stopped(
+            tools,
+            payload.name,
+            payload.said,
+            id,
+        ));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 

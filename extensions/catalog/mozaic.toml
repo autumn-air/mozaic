@@ -19,6 +19,7 @@ not-tools = [
   "read-wit",
   "refresh-store",
   "show",
+  "stopped-extensions",
 ]
 
 [settings]
@@ -71,6 +72,13 @@ kind = "wit"
 
 [[swept-content]]
 kind = "guide"
+
+[[feature]]
+id = "extension-stopped"
+date = "2026-12-13"
+title = "An extension that stops running shows where you'd look"
+how = "When an extension stops running, it goes under Needs you in Extensions, its page says why, and the Inbox says so once your agents have stopped working. It no longer prints in every terminal."
+app = "extensions"
 
 [[feature]]
 id = "extension-problem-details"

@@ -4,7 +4,7 @@ use crate::adds::{self, Where};
 use crate::gallery;
 use crate::mozaic_catalog::{
     AboutRead, Checkout, Extension, FeatureLine, FeaturesRead, Offered, Picture, Preview, Progress,
-    ShowsRead, Source, Template,
+    ShowsRead, Source, Stop, Template,
 };
 use crate::problems::{self, Unloaded};
 use crate::store::{self, View};
@@ -275,11 +275,11 @@ fn tags(extension: &Extension, place: Where) -> Vec<String> {
 
 const FIRST_PLACE_RANK: usize = 2;
 
-fn rank(extension: &Extension, progress: Option<&Progress>, place: Where) -> usize {
-    match (progress.and_then(yours::needs), extension.source) {
-        (Some(_), _) => 0,
-        (None, Source::Yours | Source::Linked) => 1,
-        (None, Source::Shipped) => FIRST_PLACE_RANK + place.order(),
+fn rank(extension: &Extension, needs_you: bool, place: Where) -> usize {
+    match (needs_you, extension.source) {
+        (true, _) => 0,
+        (false, Source::Yours | Source::Linked) => 1,
+        (false, Source::Shipped) => FIRST_PLACE_RANK + place.order(),
     }
 }
 
@@ -297,7 +297,15 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
     let title = name(&extension.pkg);
     let progress = known.progress_of(extension);
     let place = known.place_of(extension);
-    let needs = progress.and_then(yours::needs);
+    let needs = known.needs_of(extension);
+    let badges = match known.stop_of(extension) {
+        Some(_) if progress.and_then(yours::needs).is_none() => vec![Badge {
+            text: "Stopped".to_owned(),
+            tone: Some(Tone::Bad),
+            color: None,
+        }],
+        _ => row_badge(extension, progress),
+    };
     let mut tags = tags(extension, place);
     tags.extend(needs.map(|_| NEEDS_YOU.to_owned()));
     ListEntry {
@@ -319,10 +327,10 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
         workspace: None,
         icon: extension.icon.clone(),
         controls: Vec::new(),
-        badges: row_badge(extension, progress),
+        badges,
         edge: needs.map(|(tone, _)| tone),
         tags,
-        group: Some(group(rank(extension, progress, place)).to_owned()),
+        group: Some(group(rank(extension, needs.is_some(), place)).to_owned()),
         mark: None,
         hint: sentence(extension, known.about_of(extension)),
         detail_lines: None,
@@ -342,7 +350,7 @@ fn unloaded_entry(problem: &Unloaded, current: bool) -> ListEntry {
         row: Row {
             tone: None,
             label: problem.name.clone(),
-            detail: Some("Didn't load".to_owned()),
+            detail: None,
             panel: None,
             at: None,
         },
@@ -360,11 +368,43 @@ fn unloaded_entry(problem: &Unloaded, current: bool) -> ListEntry {
         workspace: None,
         icon: None,
         controls: Vec::new(),
-        badges: vec![badge("Yours", "teal")],
+        badges: vec![Badge {
+            text: "Didn't load".to_owned(),
+            tone: Some(Tone::Bad),
+            color: None,
+        }],
         edge: Some(Tone::Bad),
         tags: vec![YOURS.to_owned(), NEEDS_YOU.to_owned()],
         group: Some(group(0).to_owned()),
         mark: None,
+    }
+}
+
+const STOPPED_AT: usize = 2;
+const FIX_STOPPED: &str = "mozaic:devtools/fix-stopped";
+
+fn stopped_banner(extension: &Extension, stop: &Stop, customizable: bool) -> Banner {
+    let name = name(&extension.pkg);
+    let said = problems::stop_said(&stop.pkg, &stop.reason);
+    let fix = (customizable && extension.source != Source::Shipped).then(|| Action {
+        icon: Some("claude".to_owned()),
+        ..sending(
+            "Fix it with your agent",
+            FIX_STOPPED,
+            serde_json::json!({ "name": name, "said": said }),
+        )
+    });
+    Banner {
+        tone: Tone::Bad,
+        title: format!("{name} stopped"),
+        detail: Some(problems::stop_reason(&stop.reason)),
+        output: None,
+        details: Some(FoldedText {
+            label: "Details".to_owned(),
+            text: said,
+        }),
+        primary: fix,
+        actions: Vec::new(),
     }
 }
 
@@ -508,6 +548,7 @@ pub struct Known<'a> {
     pub features: &'a [FeaturesRead],
     pub shows: &'a [ShowsRead],
     pub unloaded: &'a [Unloaded],
+    pub stops: &'a [Stop],
     pub store: store_page::Known<'a>,
     pub customizable: bool,
 }
@@ -618,10 +659,20 @@ impl Known<'_> {
         adds::place(self.shows.iter().find(|shows| shows.pkg == extension.pkg))
     }
 
+    fn stop_of(&self, extension: &Extension) -> Option<&Stop> {
+        self.stops.iter().find(|stop| stop.pkg == extension.pkg)
+    }
+
+    fn needs_of(&self, extension: &Extension) -> Option<(Tone, &'static str)> {
+        self.progress_of(extension)
+            .and_then(yours::needs)
+            .or_else(|| self.stop_of(extension).map(|_| (Tone::Bad, "Stopped")))
+    }
+
     fn rank_of(&self, extension: &Extension) -> usize {
         rank(
             extension,
-            self.progress_of(extension),
+            self.needs_of(extension).is_some(),
             self.place_of(extension),
         )
     }
@@ -881,14 +932,23 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         chosen: !matches!(shown, Shown::Overview),
     }));
     match shown {
-        Shown::Extension(shown) => blocks.extend(extension(
-            shown,
-            known.customizable,
-            known.progress_of(shown),
-            known.about_of(shown),
-            known.features_of(shown),
-            known.core_changes,
-        )),
+        Shown::Extension(shown) => {
+            let mut page = extension(
+                shown,
+                known.customizable,
+                known.progress_of(shown),
+                known.about_of(shown),
+                known.features_of(shown),
+                known.core_changes,
+            );
+            if let Some(stop) = known.stop_of(shown) {
+                page.insert(
+                    STOPPED_AT,
+                    Block::Banner(stopped_banner(shown, stop, known.customizable)),
+                );
+            }
+            blocks.extend(page);
+        }
         Shown::Unloaded(problem) => blocks.extend(unloaded_page(problem, known)),
         Shown::Authors(shown) => blocks.extend(authors(shown, chosen)),
         Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
@@ -2574,6 +2634,7 @@ mod tests {
             features: &[],
             shows: &[],
             unloaded: &[],
+            stops: &[],
             store: no_store(),
             customizable: false,
         }
@@ -2635,6 +2696,7 @@ mod tests {
             features: &[],
             shows: &[],
             unloaded: &[],
+            stops: &[],
             store: no_store(),
             customizable: true,
         };
@@ -2693,7 +2755,7 @@ mod tests {
         };
         let first = &listing.entries[0];
         assert_eq!(first.row.label, "queue");
-        assert_eq!(first.row.detail.as_deref(), Some("Didn't load"));
+        assert_eq!(first.badges[0].text, "Didn't load");
         assert_eq!(first.group.as_deref(), Some("Needs you"));
         assert_eq!(first.edge, Some(Tone::Bad));
         assert!(first.tags.iter().any(|tag| tag == NEEDS_YOU));
@@ -2744,6 +2806,129 @@ mod tests {
             banner.actions[0].payload,
             r#"{"path":"/me/extensions/queue"}"#
         );
+    }
+
+    fn git_stopped() -> Stop {
+        Stop {
+            pkg: "mozaic:git".into(),
+            reason: "it crashed (x) and couldn't start again: no memory".into(),
+        }
+    }
+
+    fn listing_rows(blocks: &[Block]) -> Vec<(String, String, Option<Tone>, String)> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Listing(listing) => Some(listing),
+                _ => None,
+            })
+            .flat_map(|listing| {
+                listing.entries.iter().map(|entry| {
+                    (
+                        entry.row.label.clone(),
+                        entry.group.clone().unwrap_or_default(),
+                        entry.edge,
+                        entry
+                            .badges
+                            .first()
+                            .map_or(String::new(), |badge| badge.text.clone()),
+                    )
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_extension_that_stopped_goes_first_under_needs_you_with_a_red_edge() {
+        let all = [git()];
+        let stops = [git_stopped()];
+        let known = Known {
+            stops: &stops,
+            customizable: true,
+            ..known(&all)
+        };
+        let rows = listing_rows(&section(&known, Shown::Overview, None));
+        assert_eq!(
+            rows[0],
+            (
+                "git".into(),
+                "Needs you".into(),
+                Some(Tone::Bad),
+                "Stopped".into()
+            )
+        );
+    }
+
+    #[test]
+    fn its_page_opens_on_a_banner_saying_what_stopped_why_and_with_the_line_folded() {
+        let all = [git()];
+        let stops = [git_stopped()];
+        let known = Known {
+            stops: &stops,
+            customizable: true,
+            ..known(&all)
+        };
+        let blocks = section(&known, shown(Some("mozaic:git"), &all, &[], true), None);
+        let Some(banner) = blocks.iter().find_map(|block| match block {
+            Block::Banner(banner) => Some(banner),
+            _ => None,
+        }) else {
+            panic!("a banner")
+        };
+        assert_eq!(banner.tone, Tone::Bad);
+        assert_eq!(banner.title, "git stopped");
+        assert_eq!(
+            banner.detail.as_deref(),
+            Some("It crashed, and then couldn't start again.")
+        );
+        let details = banner.details.as_ref().unwrap();
+        assert_eq!(details.label, "Details");
+        assert_eq!(
+            details.text,
+            "mozaic:git stopped: it crashed (x) and couldn't start again: no memory"
+        );
+        let fix = banner.primary.as_ref().unwrap();
+        assert_eq!(fix.request, "mozaic:devtools/fix-stopped");
+        assert_eq!(
+            fix.payload,
+            r#"{"name":"git","said":"mozaic:git stopped: it crashed (x) and couldn't start again: no memory"}"#
+        );
+    }
+
+    #[test]
+    fn a_shipped_extension_that_stopped_offers_no_fix_and_one_that_runs_again_has_no_banner() {
+        let shipped = [Extension {
+            source: Source::Shipped,
+            replaces_shipped: false,
+            ..git()
+        }];
+        let stops = [git_stopped()];
+        let stopped = Known {
+            stops: &stops,
+            customizable: true,
+            ..known(&shipped)
+        };
+        let blocks = section(
+            &stopped,
+            shown(Some("mozaic:git"), &shipped, &[], true),
+            None,
+        );
+        let banner = blocks.iter().find_map(|block| match block {
+            Block::Banner(banner) => Some(banner),
+            _ => None,
+        });
+        assert!(banner.unwrap().primary.is_none());
+        let running = Known {
+            customizable: true,
+            ..known(&shipped)
+        };
+        let blocks = section(
+            &running,
+            shown(Some("mozaic:git"), &shipped, &[], true),
+            None,
+        );
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Banner(_))));
+        assert!(listing_rows(&blocks).iter().all(|row| row.1 != "Needs you"));
     }
 
     #[test]

@@ -6,7 +6,8 @@ use mozaic_attention::{Action, Clear, Raise, Severity};
 use mozaic_wit_json::WitResult;
 use serde_json::json;
 
-use crate::problems::Unloaded;
+use crate::mozaic_catalog::Stop;
+use crate::problems::{self, Unloaded};
 
 const ATTENTION: &str = mozaic_attention::PACKAGE;
 const AGENT: &str = mozaic_agent::PACKAGE;
@@ -14,16 +15,27 @@ const CATALOG: &str = crate::mozaic_catalog::PACKAGE;
 const DEVTOOLS: &str = "mozaic:devtools";
 const SHOW: &str = "mozaic:catalog/show";
 const FIX_LOAD: &str = "mozaic:devtools/fix-load";
+const FIX_STOPPED: &str = "mozaic:devtools/fix-stopped";
 const POLL_MS: u32 = 5_000;
 const QUIET_MS: u32 = 30_000;
 const WORKING: &str = "Working";
 const WAITING_ON_YOU: &str = "Waiting on you";
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Issue {
+    pub key: String,
+    pub said: String,
+    pub title: String,
+    pub actions: Vec<Action>,
+}
+
 #[derive(Default)]
 struct Held {
-    noted: Vec<Unloaded>,
+    unloaded: Vec<Unloaded>,
+    stopped: Vec<(Stop, bool)>,
     raised: BTreeMap<String, String>,
     waiting: BTreeSet<String>,
+    wanted: Vec<Issue>,
 }
 
 thread_local! {
@@ -32,34 +44,26 @@ thread_local! {
 
 pub struct Plan {
     pub gone: Vec<String>,
-    pub wait: Vec<Unloaded>,
+    pub wait: Vec<Issue>,
 }
 
-pub fn plan(
-    raised: &BTreeMap<String, String>,
-    waiting: &BTreeSet<String>,
-    now: &[Unloaded],
-) -> Plan {
+fn waiting_key(issue: &Issue) -> String {
+    format!("{}\n{}", issue.key, issue.said)
+}
+
+pub fn plan(raised: &BTreeMap<String, String>, waiting: &BTreeSet<String>, now: &[Issue]) -> Plan {
     let gone = raised
         .keys()
-        .filter(|name| !now.iter().any(|problem| &problem.name == *name))
+        .filter(|key| !now.iter().any(|issue| &issue.key == *key))
         .cloned()
         .collect();
     let wait = now
         .iter()
-        .filter(|problem| raised.get(&problem.name) != Some(&problem.said))
-        .filter(|problem| !waiting.contains(&waiting_key(problem)))
+        .filter(|issue| raised.get(&issue.key) != Some(&issue.said))
+        .filter(|issue| !waiting.contains(&waiting_key(issue)))
         .cloned()
         .collect();
     Plan { gone, wait }
-}
-
-fn waiting_key(problem: &Unloaded) -> String {
-    format!("{}\n{}", problem.name, problem.said)
-}
-
-fn key(name: &str) -> String {
-    format!("didnt-load:{name}")
 }
 
 pub fn busy(agents: &[AgentListed]) -> bool {
@@ -76,27 +80,72 @@ pub fn settle(busy: bool, quiet: u32) -> (u32, bool) {
     (quiet, quiet >= QUIET_MS)
 }
 
-pub fn signal(problem: &Unloaded) -> Raise {
-    Raise {
-        key: key(&problem.name),
-        severity: Severity::Bad,
+fn action(label: &str, strm: &str, request: &str, payload: String) -> Action {
+    Action {
+        label: label.to_owned(),
+        strm: strm.to_owned(),
+        request: request.to_owned(),
+        payload,
+    }
+}
+
+pub fn unloaded_issue(problem: &Unloaded) -> Issue {
+    Issue {
+        key: format!("didnt-load:{}", problem.name),
+        said: problem.said.clone(),
         title: problem.title(),
+        actions: vec![
+            action(
+                "Fix it with your agent",
+                DEVTOOLS,
+                FIX_LOAD,
+                json!({ "name": problem.name, "said": problem.said }).to_string(),
+            ),
+            action(
+                "Open its page",
+                CATALOG,
+                SHOW,
+                json!({ "pkg": problem.pkg }).to_string(),
+            ),
+        ],
+    }
+}
+
+pub fn stopped_issue(stop: &Stop, yours: bool) -> Issue {
+    let name = problems::stop_name(&stop.pkg);
+    let said = problems::stop_said(&stop.pkg, &stop.reason);
+    let fix = yours.then(|| {
+        action(
+            "Fix it with your agent",
+            DEVTOOLS,
+            FIX_STOPPED,
+            json!({ "name": name, "said": said }).to_string(),
+        )
+    });
+    Issue {
+        key: format!("stopped:{}", stop.pkg),
+        title: format!("{name} stopped"),
+        actions: fix
+            .into_iter()
+            .chain([action(
+                "Open its page",
+                CATALOG,
+                SHOW,
+                json!({ "pkg": stop.pkg }).to_string(),
+            )])
+            .collect(),
+        said,
+    }
+}
+
+pub fn signal(issue: &Issue) -> Raise {
+    Raise {
+        key: issue.key.clone(),
+        severity: Severity::Bad,
+        title: issue.title.clone(),
         panel: None,
         workspace: None,
-        actions: vec![
-            Action {
-                label: "Fix it with your agent".to_owned(),
-                strm: DEVTOOLS.to_owned(),
-                request: FIX_LOAD.to_owned(),
-                payload: json!({ "name": problem.name, "said": problem.said }).to_string(),
-            },
-            Action {
-                label: "Open its page".to_owned(),
-                strm: CATALOG.to_owned(),
-                request: SHOW.to_owned(),
-                payload: json!({ "pkg": problem.pkg }).to_string(),
-            },
-        ],
+        actions: issue.actions.clone(),
     }
 }
 
@@ -104,8 +153,20 @@ fn held<T>(use_held: impl FnOnce(&mut Held) -> T) -> T {
     HELD.with(|held| use_held(&mut held.borrow_mut()))
 }
 
-fn still_there(problem: &Unloaded) -> bool {
-    held(|held| held.noted.iter().any(|each| each == problem))
+fn wanted(held: &Held) -> Vec<Issue> {
+    held.unloaded
+        .iter()
+        .map(unloaded_issue)
+        .chain(
+            held.stopped
+                .iter()
+                .map(|(stop, yours)| stopped_issue(stop, *yours)),
+        )
+        .collect()
+}
+
+fn still_there(issue: &Issue) -> bool {
+    held(|held| held.wanted.iter().any(|each| each == issue))
 }
 
 async fn agents_busy() -> bool {
@@ -118,11 +179,11 @@ async fn agents_busy() -> bool {
     }
 }
 
-async fn raise_when_quiet(problem: Unloaded) {
+async fn raise_when_quiet(issue: Issue) {
     let mut quiet = 0;
     loop {
         mozaic_reactor::sleep(POLL_MS).await;
-        if !still_there(&problem) {
+        if !still_there(&issue) {
             break;
         }
         let (next, ready) = settle(agents_busy().await, quiet);
@@ -130,45 +191,61 @@ async fn raise_when_quiet(problem: Unloaded) {
         if !ready {
             continue;
         }
-        match mozaic_reactor::request(ATTENTION, &signal(&problem)).await {
+        match mozaic_reactor::request(ATTENTION, &signal(&issue)).await {
             Ok(WitResult::Ok { .. }) => held(|held| {
-                held.raised
-                    .insert(problem.name.clone(), problem.said.clone());
+                held.raised.insert(issue.key.clone(), issue.said.clone());
             }),
             Ok(WitResult::Err { value }) | Err(value) => {
-                eprintln!("catalog: couldn't raise {}: {value}", problem.title());
+                eprintln!("catalog: couldn't raise {}: {value}", issue.title);
             }
         }
         break;
     }
-    held(|held| held.waiting.remove(&waiting_key(&problem)));
+    held(|held| held.waiting.remove(&waiting_key(&issue)));
 }
 
-async fn clear(name: String) {
-    let cleared = mozaic_reactor::request(ATTENTION, &Clear { key: key(&name) }).await;
+async fn clear(key: String) {
+    let cleared = mozaic_reactor::request(ATTENTION, &Clear { key: key.clone() }).await;
     if let Ok(WitResult::Err { value }) | Err(value) = cleared {
-        eprintln!("catalog: couldn't clear {name}'s Inbox item: {value}");
+        eprintln!("catalog: couldn't clear {key}'s Inbox item: {value}");
+    }
+}
+
+fn reconsider(change: impl FnOnce(&mut Held)) {
+    let planned = held(|held| {
+        change(held);
+        let now = wanted(held);
+        let planned = plan(&held.raised, &held.waiting, &now);
+        for key in &planned.gone {
+            held.raised.remove(key);
+        }
+        for issue in &planned.wait {
+            held.waiting.insert(waiting_key(issue));
+        }
+        held.wanted = now;
+        planned
+    });
+    for key in planned.gone {
+        mozaic_reactor::spawn(clear(key));
+    }
+    for issue in planned.wait {
+        mozaic_reactor::spawn(raise_when_quiet(issue));
     }
 }
 
 pub fn follow(now: Vec<Unloaded>) {
-    let planned = held(|held| {
-        let planned = plan(&held.raised, &held.waiting, &now);
-        for name in &planned.gone {
-            held.raised.remove(name);
-        }
-        for problem in &planned.wait {
-            held.waiting.insert(waiting_key(problem));
-        }
-        held.noted = now;
-        planned
+    reconsider(|held| held.unloaded = now);
+}
+
+pub fn stopped(stop: Stop, yours: bool) {
+    reconsider(|held| {
+        held.stopped.retain(|(each, _)| each.pkg != stop.pkg);
+        held.stopped.push((stop, yours));
     });
-    for name in planned.gone {
-        mozaic_reactor::spawn(clear(name));
-    }
-    for problem in planned.wait {
-        mozaic_reactor::spawn(raise_when_quiet(problem));
-    }
+}
+
+pub fn running(pkg: &str) {
+    reconsider(|held| held.stopped.retain(|(each, _)| each.pkg != pkg));
 }
 
 #[cfg(test)]
@@ -182,6 +259,13 @@ mod tests {
             pkg: format!(":broken:{name}"),
             reason: why.to_owned(),
             said: format!("your extension in /me/extensions/{name} didn't load: {why}"),
+        }
+    }
+
+    fn git_stop() -> Stop {
+        Stop {
+            pkg: "mozaic:git".to_owned(),
+            reason: "ran out of fuel".to_owned(),
         }
     }
 
@@ -224,8 +308,8 @@ mod tests {
     }
 
     #[test]
-    fn the_item_offers_your_agent_and_its_page_and_is_bad_news() {
-        let raised = signal(&unloaded("queue", "no wit"));
+    fn the_item_for_a_load_problem_offers_your_agent_and_its_page_and_is_bad_news() {
+        let raised = signal(&unloaded_issue(&unloaded("queue", "no wit")));
         assert_eq!(raised.key, "didnt-load:queue");
         assert_eq!(raised.severity, Severity::Bad);
         assert_eq!(raised.title, "queue didn't load");
@@ -240,8 +324,25 @@ mod tests {
     }
 
     #[test]
-    fn a_problem_is_waited_on_once_raised_once_and_cleared_once_it_loads() {
-        let queue = unloaded("queue", "no wit");
+    fn the_item_for_a_stop_offers_your_agent_only_for_an_extension_of_yours() {
+        let yours = signal(&stopped_issue(&git_stop(), true));
+        assert_eq!(yours.key, "stopped:mozaic:git");
+        assert_eq!(yours.title, "git stopped");
+        assert_eq!(yours.actions[0].label, "Fix it with your agent");
+        assert_eq!(yours.actions[0].request, "mozaic:devtools/fix-stopped");
+        assert_eq!(yours.actions[1].payload, r#"{"pkg":"mozaic:git"}"#);
+        let shipped = signal(&stopped_issue(&git_stop(), false));
+        let labels: Vec<&str> = shipped
+            .actions
+            .iter()
+            .map(|action| action.label.as_str())
+            .collect();
+        assert_eq!(labels, ["Open its page"]);
+    }
+
+    #[test]
+    fn a_problem_is_waited_on_once_raised_once_and_cleared_once_it_loads_or_runs_again() {
+        let queue = unloaded_issue(&unloaded("queue", "no wit"));
         let mut raised = BTreeMap::new();
         let mut waiting = BTreeSet::new();
         let first = plan(&raised, &waiting, std::slice::from_ref(&queue));
@@ -253,15 +354,19 @@ mod tests {
         assert!(again.wait.is_empty());
 
         waiting.clear();
-        raised.insert(queue.name.clone(), queue.said.clone());
+        raised.insert(queue.key.clone(), queue.said.clone());
         let after = plan(&raised, &waiting, std::slice::from_ref(&queue));
         assert!(after.wait.is_empty() && after.gone.is_empty());
 
-        let changed = unloaded("queue", "still no wit");
+        let changed = unloaded_issue(&unloaded("queue", "still no wit"));
         let new_words = plan(&raised, &waiting, std::slice::from_ref(&changed));
-        assert_eq!(new_words.wait, [changed]);
+        assert_eq!(new_words.wait, std::slice::from_ref(&changed));
 
         let loaded = plan(&raised, &waiting, &[]);
-        assert_eq!(loaded.gone, ["queue"]);
+        assert_eq!(loaded.gone, ["didnt-load:queue"]);
+
+        let stop = stopped_issue(&git_stop(), true);
+        let both = plan(&raised, &waiting, &[queue, stop.clone()]);
+        assert_eq!(both.wait, [stop]);
     }
 }

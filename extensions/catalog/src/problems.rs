@@ -102,6 +102,36 @@ fn plain(folder: &str, rest: &str, built: bool) -> String {
         .map_or_else(|| rest.to_owned(), |(_, said)| (*said).to_owned())
 }
 
+const STOP_REASONS: &[(&str, &str)] = &[
+    (
+        "couldn't start again",
+        "It crashed, and then couldn't start again.",
+    ),
+    (
+        "times within",
+        "It crashed too many times in a few minutes, so Mozaic stopped it.",
+    ),
+    (
+        "ran out of fuel",
+        "It used more work than Mozaic lets it do in one go.",
+    ),
+];
+
+pub fn stop_reason(reason: &str) -> String {
+    STOP_REASONS
+        .iter()
+        .find(|(marker, _)| reason.contains(marker))
+        .map_or_else(|| reason.to_owned(), |(_, said)| (*said).to_owned())
+}
+
+pub fn stop_said(pkg: &str, reason: &str) -> String {
+    format!("{pkg} stopped: {reason}")
+}
+
+pub fn stop_name(pkg: &str) -> &str {
+    pkg.rsplit(':').next().unwrap_or(pkg)
+}
+
 fn read_line(line: &str) -> Option<Unloaded> {
     let rest = line.strip_prefix(UNLOADED)?;
     let (folder, because, built) = match rest.split_once(DIDNT_LOAD) {
@@ -227,5 +257,29 @@ mod tests {
         ]));
         assert_eq!(found.len(), 1);
         assert_eq!(broken_name(&found[0].pkg), Some("q"));
+    }
+
+    #[test]
+    fn a_stop_reads_as_one_plain_sentence_and_keeps_the_daemons_line() {
+        assert_eq!(
+            stop_reason("it crashed (ran out of fuel) and couldn't start again: no memory"),
+            "It crashed, and then couldn't start again."
+        );
+        assert_eq!(
+            stop_reason(
+                "it crashed 3 times within 5 minutes, so it stays stopped. The last crash: x"
+            ),
+            "It crashed too many times in a few minutes, so Mozaic stopped it."
+        );
+        assert_eq!(
+            stop_reason("ran out of fuel: its budget comes from your settings"),
+            "It used more work than Mozaic lets it do in one go."
+        );
+        assert_eq!(stop_reason("something new"), "something new");
+        assert_eq!(
+            stop_said("mozaic:git", "out of fuel"),
+            "mozaic:git stopped: out of fuel"
+        );
+        assert_eq!(stop_name("mozaic:git"), "git");
     }
 }

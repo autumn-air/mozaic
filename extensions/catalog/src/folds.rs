@@ -1,10 +1,11 @@
 use crate::mozaic_catalog::{
     AboutRead, AboutReply, ChangeKeyReply, ChangeOpened, ChangePanelReply, ChangedFile, Checkout,
-    CheckoutNoted, CoreChangesNoted, Extension, ExtensionsLoaded, FeaturesRead, Fold,
-    InstalledReply, LoadProblemsReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted,
-    Progress, ProgressDropped, ProgressNoted, SectionReply, Shown, ShowsRead, Source, Store,
-    StoreAboutRead, StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0,
-    v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0,
+    CheckoutNoted, CoreChangesNoted, Extension, ExtensionRestarted, ExtensionStopped,
+    ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, LoadProblemsReply, NoteProgress, Offered,
+    Outcome, Preview, PreviewNoted, Progress, ProgressDropped, ProgressNoted, SectionReply, Shown,
+    ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
+    Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    v0_6_0, v0_7_0,
 };
 use mozaic_ui::Here;
 use mozaic_wit_json::Event;
@@ -22,6 +23,8 @@ pub struct Catalog {
     extensions: Vec<Extension>,
     #[serde(default)]
     problems: Vec<String>,
+    #[serde(default)]
+    stops: Vec<Stop>,
     shown: Option<String>,
     #[serde(default)]
     progress: Vec<Progress>,
@@ -57,6 +60,18 @@ impl Fold for Catalog {
         } = event.payload;
         self.extensions = extensions;
         self.problems = problems.unwrap_or_default();
+        Ok(())
+    }
+
+    fn extension_stopped(&mut self, event: Event<ExtensionStopped>) -> Result<(), String> {
+        let ExtensionStopped { stop } = event.payload;
+        self.stops.retain(|each| each.pkg != stop.pkg);
+        self.stops.push(stop);
+        Ok(())
+    }
+
+    fn extension_restarted(&mut self, event: Event<ExtensionRestarted>) -> Result<(), String> {
+        self.stops.retain(|each| each.pkg != event.payload.pkg);
         Ok(())
     }
 
@@ -151,6 +166,10 @@ impl Fold for Catalog {
         self.problems.clone()
     }
 
+    fn stopped_extensions(&self) -> StoppedExtensionsReply {
+        self.stops.clone()
+    }
+
     fn about(&self, name: String) -> AboutReply {
         let wanted = name.trim();
         self.extensions
@@ -189,6 +208,7 @@ impl Fold for Catalog {
             features: &self.features,
             shows: &self.shows,
             unloaded: &unloaded,
+            stops: &self.stops,
             store: store_page::Known {
                 stores: &self.stores,
                 fetched: self.fetched.as_deref(),
@@ -615,6 +635,38 @@ mod tests {
             json!({"extensions": [loaded("mozaic:git")]}),
         );
         assert!(folded.state.load_problems().is_empty());
+    }
+
+    #[test]
+    fn an_extension_stays_stopped_until_it_is_noted_running_again() {
+        let mut folded = folded();
+        assert!(folded.state.stopped_extensions().is_empty());
+        folded.fold(
+            "extension-stopped",
+            json!({"stop": {"pkg": "mozaic:git", "reason": "ran out of fuel"}}),
+        );
+        folded.fold(
+            "extension-stopped",
+            json!({"stop": {"pkg": "mozaic:git", "reason": "crashed again"}}),
+        );
+        folded.fold(
+            "extension-stopped",
+            json!({"stop": {"pkg": "mozaic:web", "reason": "crashed"}}),
+        );
+        let stops = folded.state.stopped_extensions();
+        assert_eq!(stops.len(), 2);
+        assert_eq!(
+            stops
+                .iter()
+                .find(|stop| stop.pkg == "mozaic:git")
+                .unwrap()
+                .reason,
+            "crashed again"
+        );
+        folded.fold("extension-restarted", json!({"pkg": "mozaic:git"}));
+        let stops = folded.state.stopped_extensions();
+        assert_eq!(stops.len(), 1);
+        assert_eq!(stops[0].pkg, "mozaic:web");
     }
 
     #[test]

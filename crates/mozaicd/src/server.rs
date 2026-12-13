@@ -129,8 +129,8 @@ pub async fn serve(paths: Paths) -> anyhow::Result<()> {
         saved: Notify::new(),
         tagged,
     });
-    forward(notices.folds, notices_out.clone(), notice_message);
-    forward(notices.reactors, notices_out, reactor_message);
+    forward(notices.folds, notices_out, notice_message);
+    forward_reactors(Arc::downgrade(&state), notices.reactors);
     {
         let mut tasks = state.tasks.lock().await;
         tasks.spawn(reload_settings(Arc::clone(&state)));
@@ -949,7 +949,7 @@ fn notice_message(notice: anyhow::Result<Notice>) -> Vec<ToWindow> {
     vec![ToWindow::Notice(notice)]
 }
 
-fn reactor_message(notice: anyhow::Result<ReactorNotice>) -> Vec<ToWindow> {
+fn reactor_message(notice: anyhow::Result<ReactorNotice>, catalog_listens: bool) -> Vec<ToWindow> {
     match notice {
         Ok(ReactorNotice::Restarted { package, reason }) => vec![
             reactor_notice(
@@ -960,6 +960,7 @@ fn reactor_message(notice: anyhow::Result<ReactorNotice>) -> Vec<ToWindow> {
             ToWindow::Restarted { value: package },
         ],
         Ok(ReactorNotice::Reloaded { package }) => vec![ToWindow::Restarted { value: package }],
+        Ok(ReactorNotice::Failed { .. }) if catalog_listens => Vec::new(),
         Ok(ReactorNotice::Failed { package, reason }) => {
             vec![reactor_notice(package, reason, true)]
         }
@@ -968,6 +969,63 @@ fn reactor_message(notice: anyhow::Result<ReactorNotice>) -> Vec<ToWindow> {
         }
         Err(_) => Vec::new(),
     }
+}
+
+const EXTENSION_STOPPED: &str = "mozaic:catalog/extension-stopped";
+const EXTENSION_RESTARTED: &str = "mozaic:catalog/extension-restarted";
+
+fn catalog_fact(notice: &ReactorNotice) -> Option<(&'static str, serde_json::Value)> {
+    let (type_name, payload) = match notice {
+        ReactorNotice::Failed { package, reason } => (
+            EXTENSION_STOPPED,
+            serde_json::to_value(mozaic_catalog::ExtensionStopped {
+                stop: mozaic_catalog::Stop {
+                    pkg: package.clone(),
+                    reason: reason.clone(),
+                },
+            }),
+        ),
+        ReactorNotice::Reloaded { package } | ReactorNotice::Restarted { package, .. } => (
+            EXTENSION_RESTARTED,
+            serde_json::to_value(mozaic_catalog::ExtensionRestarted {
+                pkg: package.clone(),
+            }),
+        ),
+        ReactorNotice::Warning { .. } => return None,
+    };
+    payload.ok().map(|payload| (type_name, payload))
+}
+
+async fn tell_catalog(state: &State, notice: &ReactorNotice) {
+    let Some((type_name, payload)) = catalog_fact(notice) else {
+        return;
+    };
+    if !catalog_listens(state) {
+        return;
+    }
+    if let Err(error) = note_catalog(state, type_name, &payload).await {
+        eprintln!("mozaicd: noting that an extension stopped or restarted: {error:#}");
+    }
+}
+
+fn forward_reactors(
+    state: std::sync::Weak<State>,
+    notices: std::sync::mpsc::Receiver<anyhow::Result<ReactorNotice>>,
+) {
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        for notice in notices {
+            let Some(state) = state.upgrade() else {
+                return;
+            };
+            if let Ok(notice) = &notice {
+                runtime.block_on(tell_catalog(&state, notice));
+            }
+            for message in reactor_message(notice, catalog_listens(&state)) {
+                broadcast(&state, &message);
+            }
+        }
+    });
 }
 
 fn reactor_notice(pkg: String, reason: String, failed: bool) -> ToWindow {
@@ -981,7 +1039,8 @@ fn reactor_notice(pkg: String, reason: String, failed: bool) -> ToWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::catalog_takes;
+    use super::{ReactorNotice, catalog_fact, catalog_takes, reactor_message};
+    use serde_json::json;
 
     #[test]
     fn catalog_takes_the_lines_about_an_extension_of_yours_that_didnt_load() {
@@ -997,5 +1056,55 @@ mod tests {
         assert!(!catalog_takes(
             "git's item is for `x/y`, which no loaded extension offers"
         ));
+    }
+
+    fn failed() -> ReactorNotice {
+        ReactorNotice::Failed {
+            package: "mozaic:git".to_owned(),
+            reason: "out of fuel".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_stopped_extension_is_noted_to_catalog_and_a_restart_or_a_reload_clears_it() {
+        assert_eq!(
+            catalog_fact(&failed()),
+            Some((
+                "mozaic:catalog/extension-stopped",
+                json!({"stop": {"pkg": "mozaic:git", "reason": "out of fuel"}})
+            ))
+        );
+        let reloaded = ReactorNotice::Reloaded {
+            package: "mozaic:git".to_owned(),
+        };
+        let restarted = ReactorNotice::Restarted {
+            package: "mozaic:git".to_owned(),
+            reason: "crashed".to_owned(),
+        };
+        for clears in [reloaded, restarted] {
+            assert_eq!(
+                catalog_fact(&clears),
+                Some((
+                    "mozaic:catalog/extension-restarted",
+                    json!({"pkg": "mozaic:git"})
+                ))
+            );
+        }
+        let warning = ReactorNotice::Warning {
+            package: "mozaic:git".to_owned(),
+            reason: "slow".to_owned(),
+        };
+        assert_eq!(catalog_fact(&warning), None);
+    }
+
+    #[test]
+    fn a_stop_prints_in_the_terminals_only_while_catalog_is_not_there_to_show_it() {
+        assert_eq!(reactor_message(Ok(failed()), false).len(), 1);
+        assert!(reactor_message(Ok(failed()), true).is_empty());
+        let warning = ReactorNotice::Warning {
+            package: "mozaic:git".to_owned(),
+            reason: "slow".to_owned(),
+        };
+        assert_eq!(reactor_message(Ok(warning), true).len(), 1);
     }
 }

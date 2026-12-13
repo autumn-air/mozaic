@@ -169,6 +169,12 @@ interface types {
     failed: option<string>,
   }
 
+  /// An extension that stopped running, and why in the daemon's words.
+  record stop {
+    pkg: string,
+    reason: string,
+  }
+
   /// An installed extension and what it offers.
   record extension {
     pkg: string,
@@ -200,13 +206,23 @@ interface types {
 }
 
 interface facts {
-  use types.{extension, progress, template, preview, checkout, picture, store, feature-line};
+  use types.{extension, progress, template, preview, checkout, picture, store, feature-line, stop};
 
   /// The extensions the daemon loaded, noted at start and after each reload.
   record extensions-loaded {
     extensions: list<extension>,
     /// What the daemon said about each of your extensions that didn't load, as it says it, such as `your extension in /Users/me/.config/mozaic/extensions/queue didn't load: …`. Each is there until the next note leaves it out.
     problems: option<list<string>>,
+  }
+
+  /// An extension stopped running and stays stopped, such as when it crashed and couldn't start again, until a restart or a reload of it is noted.
+  record extension-stopped {
+    stop: stop,
+  }
+
+  /// An extension runs again, after a crash restarted it or a rebuild reloaded it.
+  record extension-restarted {
+    pkg: string,
   }
 
   /// Which extension the Extensions app shows, `:add` or `:new` for adding or making one, or none for how they all fit together.
@@ -287,14 +303,14 @@ interface facts {
 
 interface folds {
   use facts.{
-    extensions-loaded, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
+    extensions-loaded, extension-stopped, extension-restarted, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
     core-changes-noted, templates-found, about-read, shows-read, features-read, change-opened, stores-fetched,
     store-about-read,
   };
 }
 
 interface reacts {
-  use facts.{extensions-loaded};
+  use facts.{extensions-loaded, extension-stopped, extension-restarted};
 }
 
 interface requests {
@@ -337,7 +353,7 @@ interface requests {
 }
 
 interface queries {
-  use types.{extension};
+  use types.{extension, stop};
   use mozaic:ui/section@0.1.0.{block, here};
 
   /// Every installed Mozaic extension and what it offers: what it does, the facts, requests, and queries it offers with their docs, the other extensions' facts it hears, the extensions it uses, its apps and tools, and the folder its source is in.
@@ -346,6 +362,8 @@ interface queries {
   about: func(name: string) -> option<extension>;
   /// What the daemon said about each of your extensions that didn't load, as it says it, from the last time it noted them.
   load-problems: func() -> list<string>;
+  /// The extensions that stopped running and haven't run again, with why in the daemon's words.
+  stopped-extensions: func() -> list<stop>;
   /// The Extensions app: every installed extension, or one extension's page, on the tab picked in `here`.
   section: func(here: here) -> list<block>;
   /// The Your change panel's body for the copy it was opened on: its steps and what it changed.

@@ -201,6 +201,49 @@ async fn a_reactor_runs_on_the_call_fuel_your_settings_give_it_and_its_crash_is_
 }
 
 #[tokio::test]
+#[ignore = "drives a real zsh with your config, the echo fixture, and the built catalog, so it runs in the real tier"]
+async fn an_extension_that_stops_for_good_is_noted_to_catalog() {
+    let (daemon, _) = start_with_echo("", |echo| {
+        std::os::unix::fs::symlink(built(ECHO), echo).unwrap();
+        let builtins = echo.parent().unwrap();
+        std::os::unix::fs::symlink(built("extensions/catalog"), builtins.join("catalog")).unwrap();
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let stream = open(&mut client, None).await;
+    watch(
+        &mut client,
+        7,
+        "mozaic:catalog",
+        "mozaic:catalog/stopped-extensions",
+        json!({}),
+    )
+    .await;
+    for _ in 0..2 {
+        run(&mut client, &stream, "trap").await;
+        client
+            .until(|message| match message {
+                ToWindow::Notice(notice) if notice.pkg == "fixture:echo" => Some(()),
+                _ => None,
+            })
+            .await;
+    }
+    run(&mut client, &stream, "trap").await;
+    let stops = answer_where(&mut client, 7, |stops| {
+        stops
+            .as_array()
+            .is_some_and(|stops| stops.iter().any(|stop| stop["pkg"] == "fixture:echo"))
+    })
+    .await;
+    let stop = &stops.as_array().unwrap()[0];
+    assert!(
+        stop["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("so it stays stopped")),
+        "{stop}"
+    );
+}
+
+#[tokio::test]
 #[ignore = "drives a real zsh with your config and the echo fixture extension, so it runs in the real tier"]
 async fn a_rebuilt_extension_reloads_in_place_and_windows_hear_it_restarted() {
     let (daemon, _, echo) = start_with_copied_echo();
