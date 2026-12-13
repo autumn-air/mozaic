@@ -1,10 +1,10 @@
 use crate::mozaic_catalog::{
     AboutRead, AboutReply, ChangeKeyReply, ChangeOpened, ChangePanelReply, ChangedFile, Checkout,
     CheckoutNoted, CoreChangesNoted, Extension, ExtensionsLoaded, FeaturesRead, Fold,
-    InstalledReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress,
-    ProgressDropped, ProgressNoted, SectionReply, Shown, ShowsRead, Source, Store, StoreAboutRead,
-    StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0,
-    v0_4_0, v0_5_0, v0_6_0, v0_7_0,
+    InstalledReply, LoadProblemsReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted,
+    Progress, ProgressDropped, ProgressNoted, SectionReply, Shown, ShowsRead, Source, Store,
+    StoreAboutRead, StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0,
+    v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0,
 };
 use mozaic_ui::Here;
 use mozaic_wit_json::Event;
@@ -20,6 +20,8 @@ const DEVTOOLS: &str = "mozaic:devtools";
 #[derive(Default, Serialize, Deserialize)]
 pub struct Catalog {
     extensions: Vec<Extension>,
+    #[serde(default)]
+    problems: Vec<String>,
     shown: Option<String>,
     #[serde(default)]
     progress: Vec<Progress>,
@@ -49,7 +51,12 @@ pub struct Catalog {
 
 impl Fold for Catalog {
     fn extensions_loaded(&mut self, event: Event<ExtensionsLoaded>) -> Result<(), String> {
-        self.extensions = event.payload.extensions;
+        let ExtensionsLoaded {
+            extensions,
+            problems,
+        } = event.payload;
+        self.extensions = extensions;
+        self.problems = problems.unwrap_or_default();
         Ok(())
     }
 
@@ -138,6 +145,10 @@ impl Fold for Catalog {
 
     fn installed(&self) -> InstalledReply {
         self.extensions.clone()
+    }
+
+    fn load_problems(&self) -> LoadProblemsReply {
+        self.problems.clone()
     }
 
     fn about(&self, name: String) -> AboutReply {
@@ -339,8 +350,50 @@ impl Upcasters for Catalog {
         }
     }
 
-    fn extensions_loaded_0_5_0(old: v0_5_0::ExtensionsLoaded) -> ExtensionsLoaded {
+    fn extensions_loaded_0_5_0(old: v0_5_0::ExtensionsLoaded) -> v0_6_0::ExtensionsLoaded {
+        v0_6_0::ExtensionsLoaded {
+            extensions: old
+                .extensions
+                .into_iter()
+                .map(|old| v0_6_0::Extension {
+                    pkg: old.pkg,
+                    version: old.version,
+                    description: old.description,
+                    source: match old.source {
+                        v0_5_0::Source::Shipped => v0_6_0::Source::Shipped,
+                        v0_5_0::Source::Yours => v0_6_0::Source::Yours,
+                        v0_5_0::Source::Linked => v0_6_0::Source::Linked,
+                    },
+                    replaces_shipped: old.replaces_shipped,
+                    folder: old.folder,
+                    reactor: old.reactor,
+                    facts: old.facts.into_iter().map(offered_0_6_0).collect(),
+                    requests: old.requests.into_iter().map(offered_0_6_0).collect(),
+                    queries: old.queries.into_iter().map(offered_0_6_0).collect(),
+                    hears: old.hears,
+                    settings: old.settings,
+                    apps: old.apps,
+                    scratches: old.scratches,
+                    tools: old.tools,
+                    uses: old
+                        .uses
+                        .into_iter()
+                        .map(|used| v0_6_0::Used {
+                            pkg: used.pkg,
+                            optional: used.optional,
+                            installed: used.installed,
+                        })
+                        .collect(),
+                    icon: None,
+                    color: None,
+                })
+                .collect(),
+        }
+    }
+
+    fn extensions_loaded_0_7_0(old: v0_7_0::ExtensionsLoaded) -> ExtensionsLoaded {
         ExtensionsLoaded {
+            problems: None,
             extensions: old
                 .extensions
                 .into_iter()
@@ -349,9 +402,9 @@ impl Upcasters for Catalog {
                     version: old.version,
                     description: old.description,
                     source: match old.source {
-                        v0_5_0::Source::Shipped => Source::Shipped,
-                        v0_5_0::Source::Yours => Source::Yours,
-                        v0_5_0::Source::Linked => Source::Linked,
+                        v0_7_0::Source::Shipped => Source::Shipped,
+                        v0_7_0::Source::Yours => Source::Yours,
+                        v0_7_0::Source::Linked => Source::Linked,
                     },
                     replaces_shipped: old.replaces_shipped,
                     folder: old.folder,
@@ -373,8 +426,8 @@ impl Upcasters for Catalog {
                             installed: used.installed,
                         })
                         .collect(),
-                    icon: None,
-                    color: None,
+                    icon: old.icon,
+                    color: old.color,
                 })
                 .collect(),
         }
@@ -484,8 +537,15 @@ fn progress_0_7_0(old: v0_7_0::Progress) -> Progress {
     }
 }
 
-fn current(old: v0_5_0::Offered) -> Offered {
+fn current(old: v0_7_0::Offered) -> Offered {
     Offered {
+        name: old.name,
+        doc: old.doc,
+    }
+}
+
+fn offered_0_6_0(old: v0_5_0::Offered) -> v0_6_0::Offered {
+    v0_6_0::Offered {
         name: old.name,
         doc: old.doc,
     }
@@ -526,6 +586,28 @@ mod tests {
 
     fn loaded(pkg: &str) -> Value {
         json!({"pkg": pkg, "version": "0.2.0", "description": "Does a thing.", "source": "shipped", "replacesShipped": false, "folder": "/x", "reactor": true, "facts": [{"name": "seen", "doc": null}], "requests": [], "queries": [], "hears": [], "settings": false, "apps": [], "scratches": [], "tools": [], "uses": []})
+    }
+
+    #[test]
+    fn the_problems_the_daemon_noted_stay_until_the_next_note_leaves_them_out() {
+        let mut folded = folded();
+        assert!(folded.state.load_problems().is_empty());
+        let said = "your extension in /yours/queue didn't load: it has 0 .wit files";
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git")], "problems": [said]}),
+        );
+        assert_eq!(folded.state.load_problems(), [said]);
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git")], "problems": []}),
+        );
+        assert!(folded.state.load_problems().is_empty());
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git")]}),
+        );
+        assert!(folded.state.load_problems().is_empty());
     }
 
     #[test]

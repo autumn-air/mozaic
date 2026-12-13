@@ -72,6 +72,13 @@ kind = "wit"
 kind = "guide"
 
 [[feature]]
+id = "load-problems-not-in-terminals"
+date = "2026-12-12"
+title = "A problem loading your extension no longer prints in every terminal"
+how = "When one of your extensions doesn't load, Mozaic no longer prints the problem in every open terminal; it tells Extensions instead, which shows it where you'd look."
+app = "extensions"
+
+[[feature]]
 id = "mozaic-guide-agents-tab"
 date = "2026-12-09"
 title = "See what your agent reads about an extension"

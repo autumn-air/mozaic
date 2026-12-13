@@ -271,17 +271,25 @@ async fn reload_extensions(state: Arc<State>, mut seen: Fingerprint) {
         settling = None;
         seen = now;
         let settings = state.settings.borrow().clone();
+        let problems_before = state.core.problems();
         match state.core.reload(&state.paths, &settings).await {
             Ok(reloaded) => {
+                let catalog_listens = catalog_listens(&state);
                 for problem in &reloaded.problems {
-                    broadcast_error(&state, problem);
+                    if !(catalog_listens && catalog_takes(problem)) {
+                        broadcast_error(&state, problem);
+                    }
                 }
                 if !reloaded.packages.is_empty() {
                     eprintln!("mozaicd: reloaded {}", reloaded.packages.join(", "));
                 }
                 if reloaded.tables {
                     broadcast(&state, &ToWindow::ExtensionsChanged);
+                }
+                if reloaded.tables || state.core.problems() != problems_before {
                     catalog_extensions(&state).await;
+                }
+                if reloaded.tables {
                     let watches = state.watches.lock().await.all();
                     reanswer(&state, watches).await;
                 }
@@ -296,15 +304,47 @@ async fn reload_extensions(state: Arc<State>, mut seen: Fingerprint) {
 
 const CATALOG: &str = "mozaic:catalog";
 const EXTENSIONS_LOADED: &str = "mozaic:catalog/extensions-loaded";
+const UNLOADED: &str = "your extension in ";
+
+fn catalog_takes(problem: &str) -> bool {
+    problem.starts_with(UNLOADED)
+}
+
+fn catalog_listens(state: &State) -> bool {
+    state
+        .core
+        .installed()
+        .iter()
+        .any(|extension| extension.pkg == CATALOG)
+}
+
+async fn note_catalog(
+    state: &State,
+    type_name: &str,
+    payload: &serde_json::Value,
+) -> anyhow::Result<()> {
+    state.core.emit(CATALOG, type_name, payload).await?;
+    changed(state, CATALOG).await;
+    Ok(())
+}
 
 async fn catalog_extensions(state: &State) {
     let extensions = state.core.installed();
     if !extensions.iter().any(|extension| extension.pkg == CATALOG) {
         return;
     }
-    let loaded = mozaic_catalog::ExtensionsLoaded { extensions };
+    let problems = state
+        .core
+        .problems()
+        .into_iter()
+        .filter(|problem| catalog_takes(problem))
+        .collect();
+    let loaded = mozaic_catalog::ExtensionsLoaded {
+        extensions,
+        problems: Some(problems),
+    };
     let written = match serde_json::to_value(&loaded) {
-        Ok(payload) => state.core.emit(CATALOG, EXTENSIONS_LOADED, &payload).await,
+        Ok(payload) => note_catalog(state, EXTENSIONS_LOADED, &payload).await,
         Err(error) => Err(error.into()),
     };
     if let Err(error) = written {
@@ -937,4 +977,25 @@ fn reactor_notice(pkg: String, reason: String, failed: bool) -> ToWindow {
         reason,
         failed,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::catalog_takes;
+
+    #[test]
+    fn catalog_takes_the_lines_about_an_extension_of_yours_that_didnt_load() {
+        assert!(catalog_takes(
+            "your extension in /yours/queue didn't load: it has 0 .wit files"
+        ));
+        assert!(catalog_takes(
+            "your extension in /yours/queue isn't built yet: run mozaic build /yours/queue"
+        ));
+        assert!(!catalog_takes(
+            "/a/x and /b/x both hold t:x, so only the first loads"
+        ));
+        assert!(!catalog_takes(
+            "git's item is for `x/y`, which no loaded extension offers"
+        ));
+    }
 }

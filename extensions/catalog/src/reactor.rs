@@ -64,6 +64,7 @@ fn change_panel_opened(
     )? {
         let loaded = ExtensionsLoaded {
             extensions: vec![extension],
+            problems: None,
         };
         mozaic_reactor::emit(stream, &loaded, Some(id))?;
     }

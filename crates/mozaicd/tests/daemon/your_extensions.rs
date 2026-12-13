@@ -70,6 +70,58 @@ async fn your_copy_of_a_builtin_replaces_it_and_a_broken_one_of_yours_is_skipped
     assert_eq!(titles(&mut client, 1).await, vec!["My extensions"]);
 }
 
+fn broken(yours: &Path, name: &str) {
+    std::fs::create_dir_all(yours.join(name)).unwrap();
+    std::fs::write(yours.join(name).join("mozaic.toml"), "id = \"me.broken\"\n").unwrap();
+}
+
+async fn problems_where(client: &mut Client, id: u32, found: impl Fn(&[String]) -> bool) {
+    answer_where(client, id, |value| {
+        let lines: Vec<String> = value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|line| line.as_str().map(str::to_owned))
+            .collect();
+        found(&lines)
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn catalog_is_told_which_of_your_extensions_didnt_load_at_start_and_after_each_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    let yours = dir.path().join("config/extensions");
+    broken(&yours, "first");
+    let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch(
+        &mut client,
+        1,
+        "mozaic:catalog",
+        "mozaic:catalog/load-problems",
+        json!({}),
+    )
+    .await;
+    problems_where(&mut client, 1, |lines| {
+        lines.len() == 1
+            && lines[0].starts_with("your extension in ")
+            && lines[0].contains("first didn't load")
+    })
+    .await;
+
+    broken(&yours, "second");
+    problems_where(&mut client, 1, |lines| lines.len() == 2).await;
+
+    std::fs::remove_dir_all(yours.join("first")).unwrap();
+    problems_where(&mut client, 1, |lines| {
+        lines.len() == 1 && lines[0].contains("second didn't load")
+    })
+    .await;
+}
+
 #[tokio::test]
 #[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
 async fn an_extension_linked_while_mozaic_runs_loads_and_unlinking_it_brings_the_builtin_back() {

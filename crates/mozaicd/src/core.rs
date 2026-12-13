@@ -38,6 +38,7 @@ pub struct Core {
     pub content: Arc<ContentStore>,
     cache: Cache,
     extensions: Mutex<Arc<Vec<Extension>>>,
+    problems: Mutex<Vec<String>>,
     chosen: Chosen,
 }
 
@@ -128,6 +129,7 @@ impl Core {
             content,
             cache,
             extensions: Mutex::new(Arc::new(loaded.extensions)),
+            problems: Mutex::new(loaded.problems),
             chosen,
         };
         for problem in core.apply(settings).await? {
@@ -160,6 +162,7 @@ impl Core {
             extensions: loaded,
             problems: load_problems,
         } = loaded;
+        *locked(&self.problems) = load_problems.clone();
         if let Some(gone) = before
             .iter()
             .find(|old| !loaded.iter().any(|new| new.package == old.package))
@@ -229,6 +232,10 @@ impl Core {
                 .with_context(|| format!("installing {}'s folds timed out", extension.package))??;
         }
         Ok(self.choose(settings))
+    }
+
+    pub fn problems(&self) -> Vec<String> {
+        locked(&self.problems).clone()
     }
 
     pub fn installed(&self) -> Vec<mozaic_catalog::Extension> {
