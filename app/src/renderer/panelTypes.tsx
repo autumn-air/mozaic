@@ -20,6 +20,8 @@ import { KitBlocks } from "./KitBlocks.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
 import { APP } from "./kinds.ts"
 import { Badge } from "./kit/Badge.tsx"
+import { Button } from "./kit/Button.tsx"
+import { MenuItem } from "./kit/Menu.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
 import { tip } from "./kit/tip.ts"
 import { Focused, Here, KeepPreview } from "./panel.ts"
@@ -157,19 +159,46 @@ const app: PanelType = {
 }
 
 function PreviewName({ panel, name }: { panel: string; name: string }) {
-  const held = useRef<HTMLElement>(null)
+  const held = useRef<HTMLSpanElement>(null)
   const keep = useContext(KeepPreview)
   const kept = useEffectEvent(() => keep(panel))
   useEffect(() => {
-    const italic = held.current
-    italic?.addEventListener("dblclick", kept)
-    return () => italic?.removeEventListener("dblclick", kept)
+    const title = held.current
+    title?.addEventListener("dblclick", kept)
+    return () => title?.removeEventListener("dblclick", kept)
   }, [])
   return (
-    <i ref={held} className="previewing" {...tip("A preview: double-click to keep it")}>
-      {name}
-    </i>
+    <>
+      <span ref={held} {...tip("A preview: double-click to keep it")}>
+        {name}
+      </span>
+      <Badge className="preview-badge" text="Preview" color="blue" />
+    </>
   )
+}
+
+export function KeepButton({ panel }: { panel: string }) {
+  const keep = useContext(KeepPreview)
+  const previewing = useAtomValue(previewingAtom).has(panel)
+  return previewing ? (
+    <Button className="preview-keep" emphasis="quiet" size="small" onClick={() => keep(panel)}>
+      Keep
+    </Button>
+  ) : null
+}
+
+export function KeepMenuItem({ panel, onChosen }: { panel: string; onChosen: () => void }) {
+  const keep = useContext(KeepPreview)
+  const previewing = useAtomValue(previewingAtom).has(panel)
+  return previewing ? (
+    <MenuItem
+      label="Keep"
+      onClick={() => {
+        keep(panel)
+        onChosen()
+      }}
+    />
+  ) : null
 }
 
 function OfferedName({ panel, kind }: Named) {

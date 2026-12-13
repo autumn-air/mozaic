@@ -297,6 +297,7 @@ describe("a file opened as a preview", () => {
     claude: false,
   })
   const kept = (path: string): WantedPanel => ({ ...preview(path), args: JSON.stringify({ path }) })
+  const CLAUDES_FILE = { panel: "file:1", terminal: "terminal:2" }
 
   it("takes the panel that is already the preview instead of making another", async () => {
     const { connection, asked } = daemon()
@@ -356,7 +357,7 @@ describe("a file opened as a preview", () => {
 
   it("gives each place in one answer a panel of its own, the first taking the old preview", async () => {
     const { connection, asked } = daemon()
-    const together = { ...placing(connection, ["file:1"]), now: () => 0 }
+    const together = { ...placing(connection, ["file:1"]), links: [CLAUDES_FILE], now: () => 0 }
     const workspace = into(showing("file:1"), NO_TABS)
     const wanted = (path: string) => ({ ...preview(path), claude: true })
     const first = await placeWanted(together, workspace, FILE, wanted("/repo/b.rs"))
@@ -371,12 +372,58 @@ describe("a file opened as a preview", () => {
   it("lets the next answer's first place take the preview again", async () => {
     const { connection } = daemon()
     let clock = 0
-    const together = { ...placing(connection, ["file:1"]), now: () => clock }
+    const together = { ...placing(connection, ["file:1"]), links: [CLAUDES_FILE], now: () => clock }
     const workspace = into(showing("file:1"), NO_TABS)
     const wanted = { ...preview("/repo/b.rs"), claude: true }
     await placeWanted(together, workspace, FILE, wanted)
     clock = 60_000
     expect(await placeWanted(together, workspace, FILE, { ...wanted, key: "/repo/d.rs" })).toBe("file:1")
+  })
+
+  it("is not linked to the terminal it was opened beside when Files opens it", async () => {
+    const { connection, asked } = daemon()
+    await placeWanted(placing(connection), into(showing(), NO_TABS), FILE, preview("/repo/a.rs"))
+    expect(asked.map(({ typ }) => typ)).not.toContain(LINK_PANEL)
+  })
+
+  it("is linked to the terminal when its Claude opens it", async () => {
+    const { connection, asked } = daemon()
+    await placeWanted(placing(connection), into(showing(), NO_TABS), FILE, { ...preview("/repo/a.rs"), claude: true })
+    expect(asked.map(({ typ }) => typ)).toContain(LINK_PANEL)
+  })
+
+  it("never replaces the preview of Files with the preview of a Claude", async () => {
+    const { connection, asked } = daemon()
+    const panel = await placeWanted(placing(connection, ["file:1"]), into(showing("file:1"), NO_TABS), FILE, {
+      ...preview("/repo/b.rs"),
+      claude: true,
+    })
+    expect(panel).not.toBe("file:1")
+    expect(asked.map(({ strm }) => strm)).not.toContain("file:1")
+  })
+
+  it("never replaces the preview of a Claude with the preview of Files", async () => {
+    const { connection, asked } = daemon()
+    const together = { ...placing(connection, ["file:1"]), links: [CLAUDES_FILE] }
+    const panel = await placeWanted(together, into(showing("file:1"), NO_TABS), FILE, preview("/repo/b.rs"))
+    expect(panel).not.toBe("file:1")
+    expect(asked.map(({ strm }) => strm)).not.toContain("file:1")
+  })
+
+  it("never replaces the preview of one Claude with the preview of another", async () => {
+    const { connection } = daemon()
+    const other = { panel: "terminal:3", kind: "mozaic:terminal" }
+    const workspace = into({ ...showing("file:1"), panels: [...showing("file:1").panels, other] }, NO_TABS)
+    const together = { ...placing(connection, ["file:1"]), links: [CLAUDES_FILE] }
+    const wanted = { ...preview("/repo/b.rs"), claude: true, beside: "terminal:3" }
+    expect(await placeWanted(together, workspace, FILE, wanted)).not.toBe("file:1")
+  })
+
+  it("takes the preview of the same Claude", async () => {
+    const { connection } = daemon()
+    const together = { ...placing(connection, ["file:1"]), links: [CLAUDES_FILE] }
+    const wanted = { ...preview("/repo/b.rs"), claude: true }
+    expect(await placeWanted(together, into(showing("file:1"), NO_TABS), FILE, wanted)).toBe("file:1")
   })
 
   it("is left as an ordinary open for a kind with no preview", async () => {

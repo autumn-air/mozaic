@@ -6,6 +6,7 @@ import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
 import { dockChoice } from "./dockMenu.ts"
 import { MenuItem, MenuSeparator } from "./kit/Menu.tsx"
+import { KeepMenuItem } from "./panelTypes.tsx"
 import { type QuickSize, sizeChoice, textChoice } from "./sizeMenu.ts"
 
 type Props = {
@@ -58,6 +59,7 @@ export function PanelMenu({
   const choices = usePanelChoices(connection, panel, kind)
   return (
     <RightClickBox label="Panel actions" placed={{ at }} offered={choices} onClose={onClose}>
+      <KeepMenuItem panel={panel} onChosen={onClose} />
       <MenuItem label="Open as a tab" onClick={onOpenTab} />
       <MenuItem label="Rename…" onClick={onRename} />
       {named && <MenuItem label="Use its own name" onClick={onForget} />}

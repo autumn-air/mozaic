@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "source-previews",
+    id: "source-previews",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "A file preview for Files and one for each Claude",
+    how: "Click a file in Files, or let Claude open one: each source keeps one preview, marked Preview, and the next from that source replaces it. Press Keep (or choose it in the panel's ⋮ menu), double-click its title, or type in it to keep it.",
+  },
+  {
     key: "sketch-samples-frame",
     id: "sketch-samples-frame",
     date: "2026-12-12",

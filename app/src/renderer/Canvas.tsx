@@ -112,7 +112,7 @@ import {
   unlinkGroup,
   useLaying,
 } from "./panels.ts"
-import { Edited, panelTitle, panelType } from "./panelTypes.tsx"
+import { Edited, KeepButton, panelTitle, panelType } from "./panelTypes.tsx"
 import { itemsIn } from "./places.ts"
 import { elsewhere } from "./pool.ts"
 import { savedPanel } from "./saving.ts"
@@ -1006,6 +1006,7 @@ function Panel({
                 <PanelDot panel={stream} kind={kind} />
                 <type.Name panel={stream} kind={kind} />
                 <Edited panel={stream} />
+                <KeepButton panel={stream} />
                 <BranchChip connection={connection} panel={stream} kind={kind} />
                 <ThreadChip panel={stream} />
                 <TextSizeChip panel={stream} />
