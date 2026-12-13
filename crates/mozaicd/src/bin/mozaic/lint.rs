@@ -20,6 +20,7 @@ pub const APPROVALS: &str = "approvals";
 pub const PACKAGE_NAMES: &str = "package-names";
 pub const TOOLS: &str = "tools";
 pub const DESIGN: &str = "design";
+pub const UI_DEFAULTS: &str = "ui-defaults";
 
 const HISTORY: &str = "history";
 const FIXTURES: &str = "fixtures";
@@ -102,7 +103,88 @@ pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
     let packages = lints::installed_packages(&installed).map_err(wit_error)?;
     found.extend(code.typed_package_names(&own, &packages, &crates(folder)?));
     found.extend(designed(folder)?);
+    if !folder.starts_with(&paths.sdk) {
+        found.extend(code.unfinished_ui_records(&ui_records(paths)));
+    }
     Ok(found)
+}
+
+fn ui_records(paths: &Paths) -> Vec<String> {
+    std::fs::read_to_string(paths.sdk.join("wit/ui.wit"))
+        .map(|text| records_with_options(&text))
+        .unwrap_or_default()
+}
+
+fn records_with_options(wit: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut open: Option<(String, bool)> = None;
+    for line in wit.lines().map(str::trim) {
+        if let Some(rest) = line.strip_prefix("record ") {
+            let name = rest.trim_end_matches('{').trim();
+            open = Some((pascal(name), false));
+        } else if line == "}" {
+            if let Some((name, true)) = open.take() {
+                found.push(name);
+            }
+            open = None;
+        } else if let Some((_, optional)) = open.as_mut() {
+            *optional |= !line.starts_with("///") && line.contains("option<");
+        }
+    }
+    found
+}
+
+fn pascal(name: &str) -> String {
+    name.split('-')
+        .map(|word| {
+            let mut letters = word.chars();
+            letters
+                .next()
+                .map(|first| first.to_uppercase().chain(letters).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+fn unfinished_literals(text: &str, records: &[String]) -> Vec<(usize, usize, String)> {
+    let mut found = Vec::new();
+    for name in records {
+        let needle = format!("{name} {{");
+        for (at, _) in text.match_indices(&needle) {
+            let before = text[..at].chars().next_back();
+            let header = ["struct", "impl", "for"]
+                .iter()
+                .any(|word| text[..at].trim_end().ends_with(word));
+            if header || before.is_some_and(|letter| letter.is_alphanumeric() || letter == '_') {
+                continue;
+            }
+            let body_at = at + needle.len();
+            let mut depth = 1;
+            let mut end = None;
+            for (offset, letter) in text[body_at..].char_indices() {
+                match letter {
+                    '{' => depth += 1,
+                    '}' => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    end = Some(body_at + offset);
+                    break;
+                }
+            }
+            let Some(end) = end else {
+                continue;
+            };
+            if text[body_at..end].contains("..") {
+                continue;
+            }
+            let line = text[..at].matches('\n').count();
+            let column = at - text[..at].rfind('\n').map_or(0, |newline| newline + 1);
+            found.push((line, column, name.clone()));
+        }
+    }
+    found.sort();
+    found
 }
 
 fn fixtures(folder: &Path) -> Result<Vec<PathBuf>, String> {
@@ -253,13 +335,31 @@ fn unbumped(
     let Some(type_name) = lints::changed(&old, current).map_err(wit_error)? else {
         return Ok(None);
     };
-    let message = format!(
-        "`{type_name}` changed since the last commit, but {} is still {}, so its events already in the log won't read; run mozaic ext bump",
-        package.name, package.version
+    let message = unbumped_message(
+        &type_name,
+        &package.name,
+        &package.version,
+        only_commit(folder),
     );
     let mut needles = source.declared(&type_name);
     needles.push(format!("package {}@", package.name));
     Ok(Some(source.finding(BUMP, message, &needles)))
+}
+
+fn only_commit(folder: &Path) -> bool {
+    crate::git::run(folder, &["rev-list", "--count", "HEAD"]).is_ok_and(|count| count == "1")
+}
+
+fn unbumped_message(type_name: &str, package: &str, version: &str, fresh: bool) -> String {
+    if fresh {
+        format!(
+            "commit this change to `{type_name}` rather than bump it, since {package} has only its first commit; what it already logged as the old `{type_name}` won't read. Once others have it, run mozaic ext bump"
+        )
+    } else {
+        format!(
+            "`{type_name}` changed since the last commit, but {package} is still {version}, so its events already in the log won't read; run mozaic ext bump"
+        )
+    }
 }
 
 fn unoffered(
@@ -362,6 +462,26 @@ impl Code {
                     message: "this builds a fold test's events by hand; use mozaic_fold::folded!, which folds at the current version and upcasts older ones".to_owned(),
                     at: file.at(index, column),
                 })
+            })
+            .collect()
+    }
+
+    fn unfinished_ui_records(&self, records: &[String]) -> Vec<Finding> {
+        self.source
+            .iter()
+            .filter(|file| file.text.contains("mozaic_ui"))
+            .flat_map(|file| {
+                let shipped = file.text.split(TESTS_START).next().unwrap_or_default();
+                unfinished_literals(shipped, records)
+                    .into_iter()
+                    .map(|(line, column, name)| Finding {
+                        lint: UI_DEFAULTS,
+                        message: format!(
+                            "this builds a `{name}` without `..Default::default()`, so it stops compiling when mozaic:ui adds a field; end it with `..Default::default()`"
+                        ),
+                        at: file.at(line, column),
+                    })
+                    .collect::<Vec<_>>()
             })
             .collect()
     }
@@ -542,6 +662,34 @@ mod tests {
             .iter()
             .map(|finding| (finding.lint, finding.at.as_ref().map_or(0, |at| at.line)))
             .collect()
+    }
+
+    #[test]
+    fn ui_records_with_options_are_found_in_the_wit() {
+        let wit = "interface blocks {\n  record row {\n    /// the tone\n    tone: option<tone>,\n    label: string,\n  }\n  record plain {\n    label: string,\n  }\n  record ask-action {\n    detail: option<string>,\n  }\n}\n";
+        assert_eq!(records_with_options(wit), vec!["Row", "AskAction"]);
+    }
+
+    #[test]
+    fn a_ui_record_without_the_default_rest_is_flagged_and_one_with_it_is_not() {
+        let records = vec!["Row".to_owned()];
+        let text = "let a = Block::Row(Row {\n    label: x,\n});\nlet b = Row {\n    label: y,\n    ..Default::default()\n};\nstruct Row {\n    x: u8,\n}\nlet c = MyRow { label: z };\n";
+        assert_eq!(
+            unfinished_literals(text, &records),
+            vec![(0, 19, "Row".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_fresh_extension_is_told_to_commit_and_a_shared_one_to_bump() {
+        let fresh = unbumped_message("note-taken", "me:notes", "0.1.0", true);
+        assert_eq!(
+            fresh,
+            "commit this change to `note-taken` rather than bump it, since me:notes has only its first commit; what it already logged as the old `note-taken` won't read. Once others have it, run mozaic ext bump"
+        );
+        let shared = unbumped_message("note-taken", "me:notes", "0.1.0", false);
+        assert!(shared.ends_with("; run mozaic ext bump"), "{shared}");
+        assert!(!shared.contains("commit this"), "{shared}");
     }
 
     #[test]

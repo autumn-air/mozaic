@@ -18,3 +18,10 @@ Before you build, check whether an installed extension already does this job. `m
 ## Seeing a change
 
 Mozaic rebuilds this folder each time a file changes and loads the new build within a few seconds. Its page in Extensions says how each build went, with a button that opens the line of any compiler problem. Click Test on that page, or run `mozaic test` here, to build it and run its tests.
+
+## The loop
+
+- `Cargo.toml` names the crate and its dependencies: add a `mozaic-<name>.workspace = true` line for each extension whose types you use.
+- `src/lib.rs` pulls in the generated types and registers the folds and the reactor; what you write goes in `src/folds.rs` and `src/reactor.rs`.
+- Run `cargo test` here for the quick check, and `mozaic build` to build it as Mozaic does. `mozaic test` builds it and runs its tests the way Test on its page does.
+- With Mozaic's tools, `devtools_yours` lists your extensions and how each one's last build went, and `devtools_run_tests` runs one's tests and returns the result.

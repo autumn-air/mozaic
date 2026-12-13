@@ -75,10 +75,6 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
         None => next_version(&package.version)?,
     };
     write(&wit, &versioned(&text, &package.version, &next))?;
-    println!(
-        "Bumped {} to {next}; wit/history/{}@{}.wit keeps {}.",
-        package.name, package.short, package.version, package.version
-    );
     let added = match stubbed(&folder, &wit, &beside) {
         Ok(added) => added,
         Err(reason) => {
@@ -90,6 +86,10 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
             return Err(undone(&reason));
         }
     };
+    println!(
+        "Bumped {} to {next}; wit/history/{}@{}.wit keeps {}.",
+        package.name, package.short, package.version, package.version
+    );
     if added.is_empty() {
         println!("Change its records now, then run mozaic ext bump again to add their upcasters.");
     } else {

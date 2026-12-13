@@ -15,10 +15,14 @@ A change here is a proposal for everyone who uses {name}, not a version only you
 
 Click Test on {name}'s page in Extensions (or run `mozaic test` here) to build it and run its tests. Mozaic rebuilds this folder each time a file changes and loads the new build within a few seconds. Its page shows how the last build went, with each compiler problem and a button that opens its file at the line.
 
+With Mozaic's tools, `devtools_yours` lists your extensions and how each one's last build went, and `devtools_run_tests` runs one's tests and returns the result. `cargo test` here is the quick check.
+
 ## Where things are
 
 - `mozaic.toml`: what the extension adds to Mozaic: sidebar sections, settings and their defaults, presets, prompt line items, tools for Claude, and What's new entries.
 - `wit/{name}.wit`: what happens in its job (facts), what you can ask it (requests), and what you can read (queries), each with a doc comment. Other extensions build on all of it, so change a record's shape only with a version bump and an upcaster: `mozaic ext bump` does both, before or after the change.
+- `Cargo.toml`: the crate and its dependencies; add a `mozaic-<name>.workspace = true` line for each extension whose types you use.
+- `src/lib.rs`: pulls in the generated types and registers the folds and the reactor.
 - `src/folds.rs`: state built from its facts, and the answers to its queries.
 - `src/reactor.rs`: what it does when asked, and the processes it runs.
 

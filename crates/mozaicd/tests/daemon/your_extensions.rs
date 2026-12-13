@@ -930,6 +930,7 @@ fn bump_changes_nothing_when_a_fact_was_removed_and_says_to_commit_instead() {
     assert!(!output.status.success());
     assert!(said.contains("nothing was bumped"), "{said}");
     assert!(said.contains("commit the change instead"), "{said}");
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("Bumped"));
     assert_eq!(
         std::fs::read_to_string(folder.join("wit/notes.wit")).unwrap(),
         without

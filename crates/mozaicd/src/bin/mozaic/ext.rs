@@ -125,7 +125,8 @@ fn customize(name: &str) -> Result<ExitCode, String> {
         &format!("Shipped {name}{revision}"),
     )?;
     crate::shipped::start(&folder)?;
-    if let Err(problem) = crate::build::build(&folder, &folder) {
+    let resolved = scaffold::resolved(&folder)?;
+    if let Err(problem) = crate::build::build(&resolved, &resolved) {
         eprintln!("mozaic ext customize: {problem}");
         return Ok(ExitCode::from(1));
     }

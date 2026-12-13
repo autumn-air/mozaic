@@ -44,7 +44,15 @@ pub fn new(args: &[String]) -> Result<ExitCode, String> {
         &guide,
         &format!("Started from the {template} template"),
     )?;
-    if let Err(problem) = crate::build::build(&folder, &folder) {
+    println!(
+        "{}",
+        building_line(
+            name,
+            crate::build::cache_is_warm(&paths, crate::build::Profile::Quick)
+        )
+    );
+    let resolved = resolved(&folder)?;
+    if let Err(problem) = crate::build::build(&resolved, &resolved) {
         eprintln!("mozaic ext new: {problem}");
         return Ok(ExitCode::from(1));
     }
@@ -53,6 +61,20 @@ pub fn new(args: &[String]) -> Result<ExitCode, String> {
         folder.display()
     );
     Ok(ExitCode::SUCCESS)
+}
+
+fn building_line(name: &str, warm: bool) -> String {
+    if warm {
+        format!("building {name}")
+    } else {
+        format!("building {name}; the first build takes a few minutes, later ones seconds")
+    }
+}
+
+pub fn resolved(folder: &Path) -> Result<PathBuf, String> {
+    folder
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", folder.display()))
 }
 
 pub fn named(name: &str) -> bool {
@@ -246,6 +268,54 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_rust_templates_guide_names_its_files_the_loop_and_the_agents_tools() {
+        let templates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(templates).unwrap().flatten() {
+            let folder = entry.path();
+            if !folder.join("Cargo.toml").is_file() {
+                continue;
+            }
+            let guide = read(&folder.join(GUIDE)).unwrap();
+            for named in [
+                "Cargo.toml",
+                "src/lib.rs",
+                "cargo test",
+                "devtools_yours",
+                "devtools_run_tests",
+            ] {
+                assert!(guide.contains(named), "{} lacks {named}", folder.display());
+            }
+            checked += 1;
+        }
+        assert!(checked >= 6);
+    }
+
+    #[test]
+    fn ext_new_says_only_building_when_the_cache_is_warm() {
+        assert_eq!(building_line("pr-watch", true), "building pr-watch");
+    }
+
+    #[test]
+    fn ext_new_says_the_first_build_takes_minutes_when_the_cache_is_cold() {
+        assert_eq!(
+            building_line("pr-watch", false),
+            "building pr-watch; the first build takes a few minutes, later ones seconds"
+        );
+    }
+
+    #[test]
+    fn a_folder_reached_through_a_link_builds_by_its_resolved_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert_eq!(resolved(&link).unwrap(), real.canonicalize().unwrap());
+        assert!(resolved(&dir.path().join("missing")).is_err());
+    }
 
     #[test]
     fn a_new_extensions_guide_sends_its_agent_to_mozaic_guide_in_place_of_a_list() {

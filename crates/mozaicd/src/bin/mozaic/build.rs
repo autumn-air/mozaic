@@ -372,23 +372,25 @@ fn rustc_version() -> String {
         .unwrap_or_default()
 }
 
+pub fn cache_is_warm(paths: &Paths, profile: Profile) -> bool {
+    std::fs::read_to_string(paths.cache.join(WARM_STAMP))
+        .is_ok_and(|kept| kept == warm_stamp(sdk_lock(&paths.sdk), &rustc_version(), profile))
+}
+
 fn warm(profile: Profile) -> Result<(), String> {
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let template = paths.sdk.join("templates").join(WARM_TEMPLATE);
-    if !template.join(CARGO).is_file() {
+    if !template.join(CARGO).is_file() || cache_is_warm(&paths, profile) {
         return Ok(());
     }
-    let stamp = paths.cache.join(WARM_STAMP);
     let now = warm_stamp(sdk_lock(&paths.sdk), &rustc_version(), profile);
-    if std::fs::read_to_string(&stamp).is_ok_and(|kept| kept == now) {
-        return Ok(());
-    }
     let root = paths.cache.join(WARM_FOLDER);
     let folder = root.join(WARM_TEMPLATE);
     std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     crate::scaffold::copy_tree(&template, &folder, &|text: &str| text.to_owned())?;
     mozaicd::write_workspace_in(&paths, &root).map_err(|error| format!("{error:#}"))?;
     prepare(&[&folder.display().to_string()], profile)?;
+    let stamp = paths.cache.join(WARM_STAMP);
     std::fs::write(&stamp, now).map_err(|error| format!("{}: {error}", stamp.display()))
 }
 
