@@ -1,23 +1,53 @@
 import { nextPlace, type Rect } from "./canvas.ts"
+import type { DropdownChoice } from "./Dropdown.tsx"
+import { PROVIDER_WANTED } from "./hosts.ts"
+import { AGENT, CANVAS, TERMINAL } from "./kinds.ts"
 
 export type Showing = "terminal" | "claude" | "palette" | "extension" | "customize" | "new"
 
-export type Group = "Use it" | "Change it"
+export type Group = "Set it up" | "Use it" | "Change it"
 
-export type Step = { readonly title: string; readonly how: string; readonly show: Showing; readonly group: Group }
+export type Question = "folder" | "theme" | "font" | "size" | "agent" | "build"
+
+export type Step = {
+  readonly title: string
+  readonly how: string
+  readonly show: Showing | null
+  readonly group: Group
+  readonly asks?: readonly Question[]
+}
+
+export const READY_PROMPT =
+  "Make me an extension that lists the Azure DevOps pull requests waiting on my review, in the right sidebar, with a button to open each one."
 
 export const STEPS: readonly Step[] = [
+  {
+    title: "Add your first project",
+    how: "A workspace holds the folders you work in. Add the folder of what you're working on and Files shows it.",
+    show: null,
+    group: "Set it up",
+    asks: ["folder"],
+  },
+  {
+    title: "Pick your look",
+    how: "Follow macOS, or pick a theme. ⌘P → Themes changes it any time.",
+    show: null,
+    group: "Set it up",
+    asks: ["theme"],
+  },
   {
     title: "Run a command",
     how: "Type it in a terminal and press Return. It becomes a block with its output, how long it took, and whether it worked, and its ⋮ menu can ask your agent about it.",
     show: "terminal",
     group: "Use it",
+    asks: ["font", "size"],
   },
   {
     title: "Type @ to ask your agent",
     how: "Start a terminal's line with @ and say what you'd like. Your agent works in that terminal's folder; ⌫ on an empty line goes back to the shell.",
     show: "claude",
     group: "Use it",
+    asks: ["agent"],
   },
   {
     title: "⌘P finds anything",
@@ -42,10 +72,11 @@ export const STEPS: readonly Step[] = [
     how: "New extension starts one from a template, and your agent can build it with you.",
     show: "new",
     group: "Change it",
+    asks: ["build"],
   },
 ]
 
-export const GROUPS: readonly Group[] = ["Use it", "Change it"]
+export const GROUPS: readonly Group[] = ["Set it up", "Use it", "Change it"]
 
 export const stepsIn = (group: Group) => STEPS.filter((step) => step.group === group)
 
@@ -64,4 +95,36 @@ export const firstPlaces = (): FirstPlaces => {
   return { terminal, welcome: nextPlace([terminal], FIRST_SIZES.welcome) }
 }
 
+export const FIRST_SETTINGS: {
+  readonly [question in Exclude<Question, "folder" | "build">]: { pkg: string; key: string }
+} = {
+  theme: { pkg: CANVAS, key: "theme" },
+  font: { pkg: TERMINAL, key: "font" },
+  size: { pkg: TERMINAL, key: "fontSize" },
+  agent: { pkg: AGENT, key: "provider" },
+}
+
 export const welcomeDue = (since: string, welcomed: boolean) => since !== "" && !welcomed
+
+export const UNCHECKED = "Checked the first time you type @ in a terminal"
+
+export type InstalledExtension = { readonly pkg: string; readonly hears: readonly string[] }
+
+const providerName = (pkg: string) => {
+  const name = pkg.slice(pkg.indexOf(":") + 1)
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`
+}
+
+export const firstProviders = (installed: readonly InstalledExtension[]): readonly DropdownChoice[] => [
+  { value: "", name: "Automatic", description: UNCHECKED, group: null },
+  ...installed
+    .filter(({ pkg, hears }) => pkg !== AGENT && hears.includes(PROVIDER_WANTED))
+    .map(
+      ({ pkg }): DropdownChoice => ({
+        value: pkg.slice(pkg.indexOf(":") + 1),
+        name: providerName(pkg),
+        description: UNCHECKED,
+        group: null,
+      }),
+    ),
+]

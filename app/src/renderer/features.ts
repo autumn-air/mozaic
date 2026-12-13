@@ -779,6 +779,15 @@ export const FEATURES: readonly Feature[] = [
     ask: "dock my terminal in the left sidebar, then put it back",
   },
   {
+    key: "welcome-asks",
+    id: "welcome-asks",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "Welcome asks your first settings",
+    how: "Welcome's steps now ask the setting they explain: your first project, a theme, the terminal's font and size, and your agent, and Make your own has a ready prompt to send to your agent.",
+    app: "welcome",
+  },
+  {
     key: "first-run-welcome",
     id: "first-run-welcome",
     date: "2026-12-04",

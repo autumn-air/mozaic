@@ -4621,7 +4621,7 @@ button.progress-step {
 
 .welcome-step {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   padding: 7px 0;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);

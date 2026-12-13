@@ -7,6 +7,7 @@ import { CATALOG_SHOW } from "./hosts.ts"
 import { useAskAgent, useInTerminal } from "./inTerminal.ts"
 import { Button } from "./kit/Button.tsx"
 import { requested } from "./requests.ts"
+import { useDescribed, WelcomeQuestions } from "./WelcomeQuestions.tsx"
 import { EXTENSIONS_PAGES, GROUPS, type Showing, stepsIn } from "./welcome.ts"
 
 const useExtensions = () => {
@@ -40,19 +41,30 @@ const useShowMe = (connection: Connection) => {
 
 export function WelcomeApp({ connection }: { connection: Connection }) {
   const shows = useShowMe(connection)
+  const described = useDescribed(connection)
+  const askAgent = useAskAgent()
+  const canAsk = askAgent() !== undefined
   return (
     <div className="welcome">
       {GROUPS.map((group) => (
         <section key={group} className="welcome-group">
           <h3 className="welcome-heading">{group}</h3>
           <ol className="welcome-steps">
-            {stepsIn(group).map(({ title, how, show }) => {
-              const run = shows[show]
+            {stepsIn(group).map(({ title, how, show, asks }) => {
+              const run = show === null ? undefined : shows[show]
               return (
-                <li key={show} className="welcome-step">
+                <li key={title} className="welcome-step">
                   <span className="welcome-text">
                     <span className="whats-new-title">{title}</span>
                     <span className="whats-new-how">{how}</span>
+                    {asks && (
+                      <WelcomeQuestions
+                        connection={connection}
+                        described={described}
+                        asks={asks}
+                        onAsk={canAsk ? (text) => askAgent(text)?.() : undefined}
+                      />
+                    )}
                   </span>
                   {run && (
                     <Button emphasis="quiet" size="small" aria-label={`Show me: ${title}`} onClick={run}>

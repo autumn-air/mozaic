@@ -56,6 +56,10 @@ export const CATALOG_SHOW = "mozaic:catalog/show"
 
 export const NOTE_OPENED = "mozaic:agent/note-opened"
 
+export const PROVIDER_WANTED = "mozaic:agent/provider-wanted"
+
+export const CATALOG_INSTALLED = "mozaic:catalog/installed"
+
 export const WEB_SHOW = "mozaic:web/show"
 
 export const GIT_REPO_OF = "mozaic:git/repo-of"

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { FIRST_SIZES, firstPlaces, GROUPS, STEPS, stepsIn, welcomeDue } from "../src/renderer/welcome.ts"
+import {
+  FIRST_SETTINGS,
+  FIRST_SIZES,
+  firstPlaces,
+  firstProviders,
+  GROUPS,
+  READY_PROMPT,
+  STEPS,
+  stepsIn,
+  welcomeDue,
+} from "../src/renderer/welcome.ts"
 
 describe("the Welcome guide", () => {
   it("opens once, on a profile that started fresh", () => {
@@ -8,14 +18,39 @@ describe("the Welcome guide", () => {
     expect(welcomeDue("", false)).toBe(false)
   })
 
-  it("has six steps, each with its own title and Show me", () => {
-    expect(STEPS).toHaveLength(6)
-    expect(new Set(STEPS.map(({ show }) => show)).size).toBe(6)
-    expect(new Set(STEPS.map(({ title }) => title)).size).toBe(6)
+  it("has eight steps with their own titles, six of them with a Show me", () => {
+    expect(STEPS).toHaveLength(8)
+    expect(new Set(STEPS.map(({ title }) => title)).size).toBe(8)
+    expect(STEPS.filter(({ show }) => show !== null)).toHaveLength(6)
+    expect(new Set(STEPS.flatMap(({ show }) => (show === null ? [] : [show]))).size).toBe(6)
   })
 
-  it("groups them as use it, then change it", () => {
-    expect(GROUPS).toEqual(["Use it", "Change it"])
+  it("asks each first setting inside the step that explains it", () => {
+    const asked = (title: string) => STEPS.find((step) => step.title === title)?.asks
+    expect(asked("Add your first project")).toEqual(["folder"])
+    expect(asked("Pick your look")).toEqual(["theme"])
+    expect(asked("Run a command")).toEqual(["font", "size"])
+    expect(asked("Type @ to ask your agent")).toEqual(["agent"])
+    expect(asked("Make your own")).toEqual(["build"])
+    expect(STEPS.flatMap(({ asks }) => asks ?? [])).toHaveLength(6)
+  })
+
+  it("saves each settings question through its extension's own setting", () => {
+    expect(FIRST_SETTINGS).toEqual({
+      theme: { pkg: "mozaic:canvas", key: "theme" },
+      font: { pkg: "mozaic:terminal", key: "font" },
+      size: { pkg: "mozaic:terminal", key: "fontSize" },
+      agent: { pkg: "mozaic:agent", key: "provider" },
+    })
+  })
+
+  it("has a ready prompt that asks for an extension", () => {
+    expect(READY_PROMPT).toMatch(/^Make me an extension that /)
+  })
+
+  it("groups them as set up, use it, then change it", () => {
+    expect(GROUPS).toEqual(["Set it up", "Use it", "Change it"])
+    expect(stepsIn("Set it up").map(({ show }) => show)).toEqual([null, null])
     expect(stepsIn("Use it").map(({ show }) => show)).toEqual(["terminal", "claude", "palette"])
     expect(stepsIn("Change it").map(({ show }) => show)).toEqual(["extension", "customize", "new"])
   })
@@ -32,5 +67,21 @@ describe("the Welcome guide", () => {
     expect(welcome.w).toBe(FIRST_SIZES.welcome.w)
     expect(welcome.y).toBe(0)
     expect(welcome.x).toBeGreaterThanOrEqual(terminal.w)
+  })
+
+  it("lists Automatic and each installed provider before any is checked", () => {
+    const installed = [
+      { pkg: "mozaic:agent", hears: ["mozaic:terminal/session-started"] },
+      { pkg: "mozaic:claude", hears: ["mozaic:agent/provider-wanted", "mozaic:agent/session-failed"] },
+      { pkg: "mozaic:git", hears: [] },
+    ]
+    expect(firstProviders(installed).map(({ value, name }) => [value, name])).toEqual([
+      ["", "Automatic"],
+      ["claude", "Claude"],
+    ])
+  })
+
+  it("lists only Automatic when no provider is installed", () => {
+    expect(firstProviders([]).map(({ value }) => value)).toEqual([""])
   })
 })

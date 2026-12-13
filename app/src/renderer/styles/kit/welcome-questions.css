@@ -1,0 +1,17 @@
+.welcome-questions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.welcome-build {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.welcome-build .kit-form-text {
+  width: 100%;
+}
