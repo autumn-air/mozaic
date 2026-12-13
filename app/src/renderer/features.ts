@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sketch-notes-keep",
+    id: "sketch-notes-keep",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "Sketch notes keep themselves",
+    how: "In a sketch that asks questions, type in the Note field under a question. It saves a moment after you stop, with nothing to press, and what's there goes with Send my picks.",
+  },
+  {
     key: "claude-ran-it",
     id: "claude-ran-it",
     date: "2026-12-12",

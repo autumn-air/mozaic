@@ -313,6 +313,8 @@ impl Fold for Pool {
             },
             strm: None,
             emphasis: Some(Emphasis::Primary),
+            open_lines: None,
+            open_text: None,
         });
         let templates = Block::Menu(Item {
             text: "From a template".to_owned(),

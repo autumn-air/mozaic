@@ -90,7 +90,7 @@ A `picks`, `choice`, or `tabs` written without `state` is the plain block, whose
 
 ### Notes and Send my picks
 
-Every block with a `state` is followed by an Add a note… button, so the person can say why or what they'd change, and the note shows under it. When a sketch you made from a terminal has at least one block with a `state`, Mozaic ends it with a Send my picks button, which sends every pick, in order, with its note, to you as a prompt such as:
+Every block with a `state` is followed by a Note field, three lines that keep what the person types, so they can say why or what they'd change. When a sketch you made from a terminal has at least one block with a `state`, Mozaic ends it with a Send my picks button, which sends every pick, in order, with its note, to you as a prompt such as:
 
 ```
 My picks in “Seven design calls”:
@@ -107,7 +107,7 @@ So give every choice you want an answer to a `state`, put a `heading` above it t
 There are two kinds of sketch. A **panel** has no `state`, and is drawn as a page, top to bottom. A **prototype** has at least one `picks`, `choice`, `tabs`, or `options` with a `state`, and asks one question at a time, as your own questions to the person do:
 
 - A row over it has a chip for each question, marked once answered, and a last one for the review. The person can jump to any of them.
-- A question is the blocks since the one before it, then its options listed with each `label` and `description`, then the blocks of the option picked, then Add a note…, then Back and Next.
+- A question is the blocks since the one before it, then its options listed with each `label` and `description`, then the blocks of the option picked, then the Note field, then Back and Next.
 - The review lists each question with what was picked and its note, then any blocks after the last question, then Send my picks.
 
 So write each decision as a `heading` and a sentence saying what is being decided, followed by its `options`, or its `picks`, `choice`, or `tabs`. An `options` question is drawn as its cards, not listed. An option's `blocks` are its preview, shown while it is picked, so put the picture or the explanation of that option there, not above the question. Blocks before the first question show on its step, and blocks after the last show on the review. Give a question a short `label`, since it names its chip, or it takes its heading. Settings → Files and sketches → Prototypes can switch a person to every question at once.
@@ -169,7 +169,7 @@ mod tests {
     fn the_format_says_every_choice_gets_a_note_and_the_picks_arrive_as_a_prompt() {
         let text = format(shapes());
         assert!(text.contains("### Notes and Send my picks\n"));
-        assert!(text.contains("followed by an Add a note… button"));
+        assert!(text.contains("followed by a Note field"));
         assert!(text.contains("Send my picks button"));
         assert!(text.contains("Send N changes"));
         assert!(text.contains("A Send and close button"));

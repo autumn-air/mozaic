@@ -73,6 +73,10 @@ interface section {
     strm: option<string>,
     /// Drawn in this emphasis. Left out, it is secondary.
     emphasis: option<emphasis>,
+    /// Draws the field open at this many lines, with no button, such as a note under a question: it sends the request, with its text as `field`, a moment after typing stops and when the field loses focus, and shows nothing when it does. Left out, the button asks first.
+    open-lines: option<u32>,
+    /// What an open field holds when it draws, such as a note already kept.
+    open-text: option<string>,
   }
 
   /// Sends one of the extension's requests with a JSON payload, its name relative to the extension.

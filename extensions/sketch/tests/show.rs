@@ -1174,17 +1174,17 @@ fn a_panel_with_no_picks_is_drawn_as_a_page_whatever_the_setting() {
     assert_eq!(blocks.len(), 3);
 }
 
-fn note_under(blocks: &[Block]) -> (String, Option<String>) {
+fn note_under(blocks: &[Block]) -> String {
     let at = blocks
         .iter()
         .position(|block| matches!(block, Block::Choice(_)))
         .expect("a dropdown");
-    let (note, ask) = match (blocks.get(at + 3), blocks.get(at + 4)) {
-        (Some(Block::Text { value }), Some(Block::Ask(ask))) => (Some(value.clone()), ask),
-        (Some(Block::Ask(ask)), _) => (None, ask),
-        other => panic!("expected a note under the dropdown, found {other:?}"),
-    };
-    (ask.label.clone(), note)
+    match blocks.get(at + 3) {
+        Some(Block::Ask(ask)) if ask.label == "Note" && ask.open_lines == Some(3) => {
+            ask.open_text.clone().unwrap_or_default()
+        }
+        other => panic!("expected a note field under the dropdown, found {other:?}"),
+    }
 }
 
 fn noted(key: &str, text: &str) -> Note {
@@ -1200,19 +1200,13 @@ fn a_note_under_a_pick_is_remembered_drawn_changed_and_taken_away() {
     let shown = shown(&rig, None, Some(&remembering()));
     opened(&rig, PANEL, &shown.path);
     let first = drawn_blocks(&rig, &drawing(&rig, PANEL));
-    assert_eq!(note_under(&first), ("Add a note…".to_owned(), None));
+    assert_eq!(note_under(&first), "");
     assert!(first.iter().any(|block| matches!(block, Block::Ask(_))));
 
     let said = noted("env", "  only for terminals  ");
     assert_eq!(rig.request(PANEL, &said), WitResult::Ok { value: () });
     let with = drawn_blocks(&rig, &drawing(&rig, PANEL));
-    assert_eq!(
-        note_under(&with),
-        (
-            "Change note…".to_owned(),
-            Some("Note: only for terminals".to_owned())
-        )
-    );
+    assert_eq!(note_under(&with), "only for terminals");
     let facts: Vec<StateChanged> = rig.facts(PACKAGE);
     assert_eq!(facts[0].state.key, "env#note");
     assert_eq!(facts[0].state.value, r#""only for terminals""#);
@@ -1222,12 +1216,12 @@ fn a_note_under_a_pick_is_remembered_drawn_changed_and_taken_away() {
         WitResult::Ok { value: () }
     );
     let without = drawn_blocks(&rig, &drawing(&rig, PANEL));
-    assert_eq!(note_under(&without), ("Add a note…".to_owned(), None));
+    assert_eq!(note_under(&without), "");
 
     opened(&rig, "panel:again", &shown.path);
     assert_eq!(
-        note_under(&drawn_blocks(&rig, &drawing(&rig, "panel:again"))).0,
-        "Add a note…"
+        note_under(&drawn_blocks(&rig, &drawing(&rig, "panel:again"))),
+        ""
     );
 }
 

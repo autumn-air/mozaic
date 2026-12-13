@@ -559,7 +559,7 @@ mod tests {
     fn a_question_with_no_label_or_heading_is_named_by_its_state() {
         let shown = drawn(vec![tabs("only", None, ["x", "y"])], json!({}), &[]);
         assert_eq!(chip_labels(&shown[0]), ["only", "Review"]);
-        assert_eq!(labels(&shown[1..]), ["Sample", "Add a note…", "Review"]);
+        assert_eq!(labels(&shown[1..]), ["Sample", "Note", "Review"]);
     }
 
     #[test]

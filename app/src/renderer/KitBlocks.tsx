@@ -38,6 +38,7 @@ import { ListingView } from "./ListingView.tsx"
 import { MadeBarView } from "./MadeBar.tsx"
 import { pageLanguage } from "./markdown.ts"
 import { askMenuCommand, NEW_TERMINAL_COMMAND } from "./menu.ts"
+import { OpenAsk } from "./OpenAsk.tsx"
 import { OpenedView } from "./OpenedView.tsx"
 import { OptionsView } from "./OptionsView.tsx"
 import { OutputView } from "./OutputView.tsx"
@@ -103,6 +104,11 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       return failed === undefined
     })
   }
+  const keep = (request: string, payload: string, strm: string | null) =>
+    requested({ connection, stream: strm ?? stream }, request, payload).then((failed) => {
+      setProblem(failed)
+      return failed === undefined
+    })
   const submit = ({ request, payload }: Sent) => {
     setProblem(undefined)
     return requested({ connection, stream }, `${pkg}/${request}`, payload).then((failed) => {
@@ -360,6 +366,17 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     }
     if (block._tag === "ask") {
       const { request, payload, field, placeholder } = block.asked
+      if (block.openLines !== null)
+        return (
+          <OpenAsk
+            key={key}
+            label={block.label}
+            placeholder={placeholder}
+            lines={block.openLines}
+            initial={block.openText ?? ""}
+            onKeep={(text) => keep(request, merged(payload, field, text), block.strm)}
+          />
+        )
       return (
         <AskButton
           key={key}

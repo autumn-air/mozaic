@@ -59,6 +59,10 @@ export const sketchNext = async (page: Page, you: Profile) => {
     await sketch.getByRole("button", { name: "Accept", exact: true }).click()
     await expect(sketch.getByText("Only a sample")).toBeVisible({ timeout: 30_000 })
 
+    const note = sketch.getByRole("textbox", { name: "Note" })
+    await expect(note).toHaveAttribute("rows", "3")
+    await note.fill("only for terminals")
+
     await sketch.getByRole("button", { name: "Next", exact: true }).click()
     await expect(sketch.getByRole("tab", { name: "✓ Layout" })).toBeVisible({ timeout: 30_000 })
     await expect(sketch.getByRole("checkbox", { name: /Keys/ })).toBeVisible()
@@ -67,6 +71,8 @@ export const sketchNext = async (page: Page, you: Profile) => {
     await expect(sketch.getByRole("tab", { name: "✓ Extras" })).toBeVisible({ timeout: 30_000 })
     await expect(sketch.getByText("One at a time")).toBeVisible()
     await expect(sketch.getByText("· passed with Next").first()).toBeVisible()
+    await sketch.getByText("Your note").first().click()
+    await expect(sketch.getByText("only for terminals")).toBeVisible()
   } finally {
     fs.rmSync(folder, { recursive: true, force: true })
   }

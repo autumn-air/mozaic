@@ -13,6 +13,9 @@ const PICTURE: &str = "picture";
 
 pub const AGENT_PROMPT: &str = "mozaic:agent/prompt";
 pub const NOTE: &str = "mozaic:sketch/note";
+const NOTE_LABEL: &str = "Note";
+const NOTE_PLACEHOLDER: &str = "What you'd change, or why";
+const NOTE_LINES: u32 = 3;
 const ASKING: [&str; 3] = ["action", "primary", "back"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,25 +168,19 @@ pub fn note_of(key: &str, context: &Context) -> Option<String> {
 }
 
 fn noted(key: &str, context: &Context) -> Vec<Value> {
-    let note = note_of(key, context);
-    let ask = json!({
+    vec![json!({
         "_tag": "ask",
-        "label": if note.is_some() { "Change note…" } else { "Add a note…" },
+        "label": NOTE_LABEL,
         "strm": null,
+        "openLines": NOTE_LINES,
+        "openText": note_of(key, context).unwrap_or_default(),
         "asked": {
             "request": NOTE,
             "payload": json!({ "key": key }).to_string(),
             "field": "text",
-            "placeholder": "What you'd change, or why",
+            "placeholder": NOTE_PLACEHOLDER,
         },
-    });
-    match note {
-        Some(note) => vec![
-            json!({ "_tag": "text", "value": format!("Note: {note}") }),
-            ask,
-        ],
-        None => vec![ask],
-    }
+    })]
 }
 
 fn pictured(
@@ -605,26 +602,31 @@ mod tests {
     }
 
     #[test]
-    fn every_remembered_block_is_followed_by_a_note_to_add_or_change() {
+    fn every_remembered_block_is_followed_by_a_three_line_note_that_holds_what_was_kept() {
         let initial = Map::new();
         let none = BTreeMap::new();
         let (blocks, _) = expand(vec![choice("tabs")], &noting(&initial, &none));
         assert_eq!(blocks.len(), 4);
         assert_eq!(blocks[2]["value"], "under a");
         assert_eq!(blocks[3]["_tag"], "ask");
-        assert_eq!(blocks[3]["label"], "Add a note…");
+        assert_eq!(blocks[3]["label"], "Note");
+        assert_eq!(blocks[3]["openLines"], 3);
+        assert_eq!(blocks[3]["openText"], "");
         assert_eq!(blocks[3]["asked"]["request"], NOTE);
         assert_eq!(blocks[3]["asked"]["payload"], r#"{"key":"view"}"#);
         assert_eq!(blocks[3]["asked"]["field"], "text");
+        assert_eq!(
+            blocks[3]["asked"]["placeholder"],
+            "What you'd change, or why"
+        );
 
         let remembered =
             BTreeMap::from([("view#note".to_owned(), r#"" only terminals ""#.to_owned())]);
         let (blocks, _) = expand(vec![picks()], &noting(&initial, &remembered));
         assert_eq!(blocks.len(), 2);
         let (blocks, _) = expand(vec![choice("tabs")], &noting(&initial, &remembered));
-        assert_eq!(blocks[2]["value"], "under a");
-        assert_eq!(blocks[3]["value"], "Note: only terminals");
-        assert_eq!(blocks[4]["label"], "Change note…");
+        assert_eq!(blocks.len(), 4);
+        assert_eq!(blocks[3]["openText"], "only terminals");
     }
 
     #[test]
