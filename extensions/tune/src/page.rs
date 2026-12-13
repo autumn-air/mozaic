@@ -516,7 +516,7 @@ pub fn open_card(
     revision: Option<&Revision>,
     claudes: &[(String, String)],
 ) -> Vec<Block> {
-    let mut inside = vec![Block::Text {
+    let mut inside = vec![Block::Markdown {
         value: proposal.why.clone(),
     }];
     inside.extend(revision.map(|revision| revised_block(revision, proposal)));
@@ -537,6 +537,36 @@ pub fn open_card(
     blocks
 }
 
+fn undo_line(proposal: &Proposal, applied: &Applied) -> Block {
+    let undo = Action {
+        hint: Some(format!(
+            "Puts {} back as it was, for 30 days, if nothing has changed it since.",
+            proposal.scope
+        )),
+        ..action("Undo", "undo", &proposal.id)
+    };
+    Block::Listing(Listing {
+        entries: vec![ListEntry {
+            actions: vec![undo],
+            ..entry(Row {
+                tone: None,
+                label: format!(
+                    "Undo until {}",
+                    day_name(applied.at.0.saturating_add(UNDO_MS))
+                ),
+                detail: None,
+                panel: None,
+                at: None,
+            })
+        }],
+        grouping: Grouping::AsGiven,
+        fold_in_front: false,
+        empty: None,
+        reorder: None,
+        stacked: None,
+    })
+}
+
 pub fn applied_card(
     proposal: &Proposal,
     revision: Option<&Revision>,
@@ -550,19 +580,7 @@ pub fn applied_card(
             value: "Sent to your agent as a prompt. What it makes is a change in your copy, which Undo your changes… in Extensions covers.".to_owned(),
         });
     } else if can_undo(applied, clock) {
-        inside.push(Block::Action(Action {
-            hint: Some(format!(
-                "Puts {} back as it was, for 30 days, if nothing has changed it since.",
-                proposal.scope
-            )),
-            ..action("Undo", "undo", &proposal.id)
-        }));
-        inside.push(Block::Caption {
-            value: format!(
-                "Undo until {}",
-                day_name(applied.at.0.saturating_add(UNDO_MS))
-            ),
-        });
+        inside.push(undo_line(proposal, applied));
     }
     let mut blocks = vec![card(
         &proposal.title,
@@ -826,7 +844,7 @@ mod tests {
         assert_eq!(card.said.as_deref(), Some("Friction · ~/.claude/CLAUDE.md"));
         assert_eq!(card.badges[0].text, "Recurring · 2 days");
         assert_eq!(card.badges[1].text, "Always-on · 120 characters");
-        assert!(matches!(&blocks[1], Block::Text { value } if value == "You stopped it."));
+        assert!(matches!(&blocks[1], Block::Markdown { value } if value == "You stopped it."));
         assert!(matches!(&blocks[2], Block::Facts(facts) if facts.title == "Your words"));
         assert!(matches!(&blocks[3], Block::Listing(_)));
         assert!(
@@ -894,7 +912,7 @@ mod tests {
         assert_eq!(card.badges[0].text, "Recurring · 5 days");
         assert_eq!(card.badges[1].text, "A skill");
         assert_eq!(card.holds as usize, blocks.len() - 1);
-        assert!(matches!(&blocks[1], Block::Text { .. }));
+        assert!(matches!(&blocks[1], Block::Markdown { .. }));
         let Block::Stats { value: stats } = &blocks[2] else {
             panic!("{:?}", blocks[2])
         };
@@ -1045,10 +1063,24 @@ mod tests {
             detail.text,
             "-- Ask before restarting the stack.\n+- For sketches only: ask before restarting the stack."
         );
+        let Block::Listing(listing) = &blocks[2] else {
+            panic!("{:?}", blocks[2])
+        };
+        assert_eq!(listing.entries.len(), 1);
+        assert_eq!(listing.entries[0].row.label, "Undo until Jan 31");
+        assert_eq!(listing.entries[0].actions.len(), 1);
+        let undo = &listing.entries[0].actions[0];
+        assert_eq!(undo.label, "Undo");
         assert!(
-            matches!(&blocks[2], Block::Action(action) if action.label == "Undo" && action.hint.as_deref().is_some_and(|hint| hint.contains("for 30 days")))
+            undo.hint
+                .as_deref()
+                .is_some_and(|hint| hint.contains("for 30 days"))
         );
-        assert!(matches!(&blocks[3], Block::Caption { value } if value == "Undo until Jan 31"));
+        assert!(
+            !blocks
+                .iter()
+                .any(|block| matches!(block, Block::Caption { .. }))
+        );
         let plain = applied_card(&revised, None, &applied, 1_000);
         assert!(!plain.iter().any(|block| matches!(block, Block::Facts(_))));
     }
@@ -1100,20 +1132,18 @@ mod tests {
             clock: 1_000 + UNDO_MS - 1,
             ..view(&held, false)
         };
-        assert!(
-            app(&within)
-                .iter()
-                .any(|block| matches!(block, Block::Action(action) if action.label == "Undo"))
-        );
+        assert!(offers_undo(&app(&within)));
         let after = View {
             clock: 1_000 + UNDO_MS,
             ..view(&held, false)
         };
-        assert!(
-            !app(&after)
-                .iter()
-                .any(|block| matches!(block, Block::Action(action) if action.label == "Undo"))
-        );
+        assert!(!offers_undo(&app(&after)));
+    }
+
+    fn offers_undo(blocks: &[Block]) -> bool {
+        blocks.iter().any(|block| {
+            matches!(block, Block::Listing(listing) if listing.entries.iter().any(|entry| entry.actions.iter().any(|action| action.label == "Undo")))
+        })
     }
 
     #[test]

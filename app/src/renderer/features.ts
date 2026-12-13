@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-undo-line",
+    id: "tune-ups-undo-line",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "Tune-ups put Undo on the line with its date",
+    how: "Open Tune-ups after you Accept one: Undo sits at the end of a line reading Undo until the date, and the why shows commands as code. Autumn picked it from the Tune-ups small fixes sketch.",
+  },
+  {
     key: "new-workspace-filled",
     id: "new-workspace-filled",
     date: "2026-12-12",

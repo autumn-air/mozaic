@@ -224,7 +224,7 @@ test("Tune-ups: a card accepted with a comment shows what changed, not yet keeps
       await page.keyboard.press("Meta+Enter")
       await expect(page.getByText("Revised").first()).toBeVisible({ timeout: 120_000 })
       await expect(page.getByText(/^Undo until /).first()).toBeVisible()
-      await expect(page.getByRole("button", { name: "Undo", exact: true }).first()).toHaveAttribute(
+      await expect(page.getByRole("button", { name: /^Undo: Undo until / }).first()).toHaveAttribute(
         "data-tip",
         /back as it was, for 30 days, if nothing has changed it since\.$/,
       )
