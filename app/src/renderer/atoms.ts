@@ -275,6 +275,12 @@ export const streamItemsAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJ
 
 export const barItemsAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(BarItem))))
 
+export const claimedCommandsAtom = watchingAny(
+  Schema.decodeUnknownSync(
+    Schema.fromJsonString(Schema.Array(Schema.Struct({ block: Schema.String, claude: Schema.String }))),
+  ),
+)
+
 export const runStepsAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Step))))
 
 export const searchHitsAtom = Atom.family((_stream: string) => Atom.make({ found: 0, of: 0 }).pipe(Atom.keepAlive))

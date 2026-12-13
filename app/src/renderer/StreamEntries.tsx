@@ -20,8 +20,10 @@ import type { Connection } from "./connection.ts"
 import { useDensity } from "./density.ts"
 import { useDescribes } from "./described.ts"
 import { useEntries } from "./entries.ts"
+import { FromClaude } from "./FromClaude.tsx"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { TERMINAL } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
 import { duration, placed, runStyle, stamped, tilde } from "./output.ts"
@@ -378,6 +380,9 @@ function EntryView({ connection, stream, pkg, entry, open, density, here, onTogg
               {button.label}
             </Button>
           ))}
+          {pkg === TERMINAL && (
+            <FromClaude connection={connection} stream={stream} block={entry.id} onProblem={setProblem} />
+          )}
           <EntryMenu
             connection={connection}
             stream={stream}

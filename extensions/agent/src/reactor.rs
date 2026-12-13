@@ -13,10 +13,10 @@ use crate::mozaic_agent::{
     AttachedPicture, AttachedPictures, Attachment, AttachmentsSent, Cancel, CancelCarryOn,
     CancelCarryOnReply, CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow,
     CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply, ClaudeState, ClaudeTarget,
-    ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened, ClearOpenedReply, CommandFinished,
-    CommandMenu, CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet, CopyAsContext,
-    CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply, Excerpt,
-    ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply,
+    ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened, ClearOpenedReply, CommandClaimed,
+    CommandFinished, CommandMenu, CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet,
+    CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply,
+    Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply,
     LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OfferedCommands,
     OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo, PickSendToReply, Picture,
     PictureAttached, Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChoices,
@@ -1387,6 +1387,16 @@ impl Reactor for Agent {
             return Ok(());
         };
         let block = U64(event.seq);
+        if claude != event.stream {
+            let claimed = CommandClaimed {
+                block,
+                claude: claude.clone(),
+                command: command.clone(),
+            };
+            if let Err(reason) = mozaic_reactor::emit(&event.stream, &claimed, Some(&event.id)) {
+                eprintln!("couldn't log a command's source: {reason}");
+            }
+        }
         if let Some(turn) = turn {
             let started = CommandStarted {
                 turn,

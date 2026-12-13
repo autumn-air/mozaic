@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "claude-ran-it",
+    id: "claude-ran-it",
+    date: "2026-12-12",
+    area: "Agent",
+    title: "A command Claude ran in another terminal says so",
+    how: "When Claude runs a command in one of your other terminals, that command's block carries a purple from Claude chip. Click it to open the terminal Claude ran it from.",
+  },
+  {
     key: "claude-command-running",
     id: "claude-command-running",
     date: "2026-12-12",

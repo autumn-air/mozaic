@@ -741,6 +741,13 @@ export const CommandStarted = Schema.Struct({
 })
 export type CommandStarted = typeof CommandStarted.Type
 
+export const CommandClaimed = Schema.Struct({
+  block: U64,
+  claude: WitString,
+  command: WitString,
+})
+export type CommandClaimed = typeof CommandClaimed.Type
+
 export const CommandFinished = Schema.Struct({
   block: U64,
   exitCode: OptionalField(S32),
@@ -1365,6 +1372,12 @@ export type CommandsRunning = typeof CommandsRunning.Type
 export const CommandsRunningReply = Schema.Array(CommandStarted)
 export type CommandsRunningReply = typeof CommandsRunningReply.Type
 
+export const ClaimedCommands = Schema.Struct({})
+export type ClaimedCommands = typeof ClaimedCommands.Type
+
+export const ClaimedCommandsReply = Schema.Array(CommandClaimed)
+export type ClaimedCommandsReply = typeof ClaimedCommandsReply.Type
+
 export const AskedQuestion = Schema.Struct({
   question: WitString,
 })
@@ -1452,6 +1465,7 @@ export const facts = {
   "mozaic:agent/answer-moved": AnswerMoved,
   "mozaic:agent/opened-seen": OpenedSeen,
   "mozaic:agent/command-started": CommandStarted,
+  "mozaic:agent/command-claimed": CommandClaimed,
   "mozaic:agent/command-finished": CommandFinished,
   "mozaic:agent/subagent-began": SubagentBegan,
   "mozaic:agent/limit-read": LimitRead,
@@ -1537,6 +1551,7 @@ export const queries = {
   "mozaic:agent/plan": { args: Plan, reply: PlanReply },
   "mozaic:agent/running": { args: Running, reply: RunningReply },
   "mozaic:agent/commands-running": { args: CommandsRunning, reply: CommandsRunningReply },
+  "mozaic:agent/claimed-commands": { args: ClaimedCommands, reply: ClaimedCommandsReply },
   "mozaic:agent/asked-question": { args: AskedQuestion, reply: AskedQuestionReply },
   "mozaic:agent/tool-lines": { args: ToolLines, reply: ToolLinesReply },
   "mozaic:agent/usage-limits": { args: UsageLimits, reply: UsageLimitsReply },

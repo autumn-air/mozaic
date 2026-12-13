@@ -6,24 +6,25 @@ use crate::mozaic_agent::{
     Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, AnswerMoved, Ask, AskOption,
     AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedPicture,
     AttachedPicturesReply, AttachedReply, Attachment, AttachmentsSent, BusyReply, CarryOnCancelled,
-    CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ClaudeStateReply,
-    ClaudeUsageReply, CommandFinished, CommandStarted, CommandsOffered, CommandsRunningReply,
-    ContentRef, Cost, CurrentProviderReply, CurrentSessionReply, Excerpt, ExcerptAttached,
-    ExcerptDetached, FieldAttachment, Fold, ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead,
-    LimitReset, MessageAnswered, MessageReceived, MessageSent, ModeChanged, OfferedCommand,
-    OfferedCommandsReply, OpenedSeen, OptionsChanged, OwedAnswer, PanelOpened, Part,
-    PermissionAnswered, PermissionAsked, PictureAttached, PicturesSent, PlanReply, PlanUpdated,
-    Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged, ProviderReady, ProviderState,
-    ProviderStatus, ProviderStatusesReply, ProviderWanted, ProvidersReply, QuestionAnswer,
-    QuestionAnswered, QuestionAsked, QueuedPromptsReply, RunStepsReply, RunningReply, Said,
-    SaidAtReply, SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked, Session,
-    SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
-    SessionStarted, Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost,
-    SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard,
-    Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply,
-    TurnFinished, TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters,
-    Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0,
-    v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ClaimedCommandsReply,
+    ClaudeStateReply, ClaudeUsageReply, CommandClaimed, CommandFinished, CommandStarted,
+    CommandsOffered, CommandsRunningReply, ContentRef, Cost, CurrentProviderReply,
+    CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached, FieldAttachment, Fold,
+    ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset, MessageAnswered,
+    MessageReceived, MessageSent, ModeChanged, OfferedCommand, OfferedCommandsReply, OpenedSeen,
+    OptionsChanged, OwedAnswer, PanelOpened, Part, PermissionAnswered, PermissionAsked,
+    PictureAttached, PicturesSent, PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply,
+    Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply,
+    ProviderWanted, ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked,
+    QueuedPromptsReply, RunStepsReply, RunningReply, Said, SaidAtReply, SendCardKeyReply,
+    SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply, SessionEnded,
+    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, Steered, Subagent,
+    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
+    SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
+    ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
+    TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
+    UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
+    v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -77,6 +78,8 @@ pub struct Agent {
     #[serde(default)]
     ran: Vec<Ran>,
     #[serde(default)]
+    claimed: Vec<CommandClaimed>,
+    #[serde(default)]
     pulse: Pulse,
     #[serde(default)]
     costs: Costs,
@@ -98,6 +101,7 @@ pub struct Agent {
 }
 
 const UNSEEN_TOOL: &str = "Tool";
+const CLAIMED_KEPT: usize = 50;
 
 fn working(state: SubagentState) -> bool {
     matches!(state, SubagentState::Running | SubagentState::Waiting)
@@ -974,6 +978,13 @@ impl Fold for Agent {
         Ok(())
     }
 
+    fn command_claimed(&mut self, event: Event<CommandClaimed>) -> Result<(), String> {
+        self.claimed.push(event.payload);
+        let extra = self.claimed.len().saturating_sub(CLAIMED_KEPT);
+        self.claimed.drain(..extra);
+        Ok(())
+    }
+
     fn command_finished(&mut self, event: Event<CommandFinished>) -> Result<(), String> {
         let finished = event.payload;
         if let Some(ran) = self
@@ -1131,6 +1142,10 @@ impl Fold for Agent {
             .filter(|ran| ran.running())
             .map(|ran| ran.command().clone())
             .collect()
+    }
+
+    fn claimed_commands(&self) -> ClaimedCommandsReply {
+        self.claimed.clone()
     }
 
     fn attached(&self) -> AttachedReply {
@@ -1962,6 +1977,23 @@ mod tests {
             json!({"turn": turn, "terminal": "terminal:b", "block": block.to_string(),
                    "command": command}),
         );
+    }
+
+    #[test]
+    fn a_terminal_remembers_which_of_its_commands_claude_ran_and_from_where_for_the_latest_fifty() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("claimed-commands", json!({})), json!([]));
+        for block in 1..=52u64 {
+            folded.fold(
+                "command-claimed",
+                json!({"block": block.to_string(), "claude": "terminal:c", "command": "npm test"}),
+            );
+        }
+        let claimed = folded.ask("claimed-commands", json!({}));
+        let claimed = claimed.as_array().unwrap();
+        assert_eq!(claimed.len(), 50);
+        assert_eq!(claimed[0]["block"], "3");
+        assert_eq!(claimed[49]["claude"], "terminal:c");
     }
 
     fn finish_command(folded: &mut Folded<Agent>, block: u64, exit_code: Option<i32>) {

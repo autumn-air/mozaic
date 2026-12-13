@@ -18,6 +18,7 @@ not-tools = [
   "carry-on-now",
   "carrying-on",
   "change-answer",
+  "claimed-commands",
   "claude-state",
   "clear-opened",
   "commands-running",

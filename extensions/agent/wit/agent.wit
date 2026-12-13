@@ -828,6 +828,13 @@ interface facts {
     command: string,
   }
 
+  /// A command Claude ran with `terminal_run` in this terminal started as block `block`, run from the terminal `claude`, so the block can say who ran it.
+  record command-claimed {
+    block: u64,
+    claude: string,
+    command: string,
+  }
+
   /// That command finished, with its exit code when it had one and how long it took.
   record command-finished {
     block: u64,
@@ -971,7 +978,7 @@ interface folds {
     permission-asked, permission-answered, question-asked, question-answered, answer-changed, turn-finished, turn-interrupted,
     excerpt-attached, picture-attached, pictures-sent, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-sent, answer-heard, message-answered,
     subagent-started, subagent-changed, subagent-progressed, subagent-began, plan-updated, thought-heard, panel-opened, answer-moved, opened-seen,
-    command-started, command-finished, limit-read, limit-reset, subagent-cost
+    command-started, command-finished, command-claimed, limit-read, limit-reset, subagent-cost
   };
 }
 
@@ -981,7 +988,7 @@ interface queries {
   use mozaic:ui/section@0.1.0.{step};
   use mozaic:ui/input-mode@0.1.0.{field-attachment, bar-item};
   use mozaic:ui/section@0.1.0.{block, item, progress};
-  use facts.{command-started};
+  use facts.{command-started, command-claimed};
 
   /// The provider the agent is using now. Nothing when none has been offered.
   current-provider: func() -> option<provider>;
@@ -1039,6 +1046,8 @@ interface queries {
   running: func() -> list<block>;
   /// The commands Claude ran with `terminal_run` in this terminal that haven't finished, which agent watches again when it restarts.
   commands-running: func() -> list<command-started>;
+  /// The latest commands Claude ran in this terminal from another terminal, each with the blocks they are and where Claude ran them from, at most 50, oldest first.
+  claimed-commands: func() -> list<command-claimed>;
   /// A question asked in this terminal, by its key, with how it was settled. Nothing when no turn here asked it.
   asked-question: func(question: string) -> option<turn-question>;
   /// The latest turn's last `count` tool calls, oldest first, each as how it stands and its title, such as `✓ Read notes.txt`, so reading them costs the same however much each one printed.
