@@ -8,7 +8,7 @@ use crate::mozaic_catalog::{
     ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowReply, Shown,
     Source, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
-use crate::{about, adds, guide, parts};
+use crate::{about, adds, guide, inbox, parts, problems};
 use crate::{fetching, store};
 use mozaic_reactor::{Restarted, Showing};
 use mozaic_ui::Printed;
@@ -320,6 +320,9 @@ fn shown(stream: &str, pkg: Option<String>, cause: &str) -> Result<(), String> {
 
 impl Reactor for Pages {
     fn extensions_loaded(&mut self, event: Event<ExtensionsLoaded>) -> Result<(), String> {
+        inbox::follow(problems::read(
+            event.payload.problems.as_deref().unwrap_or_default(),
+        ));
         for extension in &event.payload.extensions {
             if let Some(read) = about_of(&extension.pkg, &extension.folder) {
                 mozaic_reactor::emit(&event.stream, &read, Some(&event.id))?;

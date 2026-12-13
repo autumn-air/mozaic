@@ -20,10 +20,15 @@ mod folds;
 mod gallery;
 #[cfg(feature = "reactor")]
 mod guide;
+#[cfg(feature = "reactor")]
+mod inbox;
 #[cfg(feature = "folds")]
 mod page;
 #[cfg(feature = "reactor")]
 mod parts;
+#[cfg(any(feature = "folds", feature = "reactor"))]
+#[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]
+mod problems;
 #[cfg(feature = "reactor")]
 mod reactor;
 #[cfg(feature = "reactor")]

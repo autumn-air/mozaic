@@ -402,6 +402,8 @@ name = "catalog-extension"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "mozaic-agent",
+ "mozaic-attention",
  "mozaic-common",
  "mozaic-design",
  "mozaic-fold",

@@ -6,6 +6,7 @@ not-tools = [
   "change-panel",
   "drop-progress",
   "image",
+  "load-problems",
   "note-checkout",
   "note-core-changes",
   "note-preview",
@@ -70,6 +71,13 @@ kind = "wit"
 
 [[swept-content]]
 kind = "guide"
+
+[[feature]]
+id = "extension-didnt-load"
+date = "2026-12-12"
+title = "An extension that didn't load shows where you'd look"
+how = "When one of your extensions doesn't load, it goes first under Needs you in Extensions, and its page says why and has Fix it with your agent. The Inbox says so too, once your agents have stopped working."
+app = "extensions"
 
 [[feature]]
 id = "load-problems-not-in-terminals"

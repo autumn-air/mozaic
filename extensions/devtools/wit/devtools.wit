@@ -300,6 +300,8 @@ interface requests {
   change-core: func(name: string) -> result<string, string>;
   /// Asks your agent to fix what your extension `name`'s last build or test run found, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
   fix: func(name: string) -> result<string, string>;
+  /// Asks your agent to fix why your extension `name` didn't load, with `said`, what the daemon said about it, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
+  fix-load: func(name: string, said: string) -> result<string, string>;
   /// Gone with the Send feedback panel: answers that Change it with your agent… is how a change is made.
   open-feedback: func(here: option<here>) -> result<_, string>;
   /// Asks your agent to make the change `text` says in your copy of the extension that drew what you right-clicked or selected, `selection`, quoting it as context, as `change-with-claude` does. Answers with where your agent is working.

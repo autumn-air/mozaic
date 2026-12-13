@@ -21,7 +21,7 @@ use crate::checkout;
 use crate::mozaic_devtools::{
     ChangeCopy, ChangeCore, ChangeReviewed, ChangedFile, ChangesSeen, CopyReset, CopyRetired,
     Customized, ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild,
-    Fix, FolderGone, Merge, OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen,
+    Fix, FixLoad, FolderGone, Merge, OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen,
     PullRequestState, Reset, RunTests, Settings, ShippedSeen, TestRun, YourExtension, Yours,
 };
 use crate::names::{WINDOW, subject};
@@ -41,6 +41,7 @@ const CHECK_EVERY_MS: u32 = 10 * 60 * 1000;
 const STARTING_TRIES: u32 = 40;
 const STARTING_MS: u32 = 250;
 const FIXING: &str = "This extension, {name}, {what}:\n\n{said}\n\nFix it: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds it each time a file changes. Ask me when you can't tell what's wrong.";
+const FIXING_LOAD: &str = "This extension, {name}, didn't load. Mozaic said:\n\n{said}\n\nFix it: change what's needed so it loads, run `mozaic test`, and commit with a message that says what changed. Mozaic reloads it each time a file changes, and clears its notice once it loads. Ask me when you can't tell what's wrong.";
 const OFFERING: &str = "I'd like to offer my change to Mozaic's {name} extension back to Mozaic, as a pull request. First review it as a careful stranger would, and don't soften what you find: commit everything first (`git status` should be clean), then read `mozaic ext diff {name}` and the files around it. Check:\n- Correctness: logic errors, unhandled cases, bad edge conditions, and tests that don't test what they claim.\n- Where it lives: the change belongs in this extension's folder; tell me when it needs the daemon, the host, or `wit/reactor.wit`, which need an issue first.\n- No code comments: flag every comment the change adds.\n- Neighboring conventions: naming, layout, error handling, test style, and imports match the files beside the change, with shared code pulled out rather than copied.\n- Shared types: a changed record shape in `wit/` has `mozaic ext bump` and upcasters.\n- Checks: run `mozaic test` yourself now, after the last change, and report whether it passed.\n- Visible design choices: layout, wording, sizes, and interactions nothing settles must be listed with 2 to 4 options and a recommendation, not picked silently.\n- Nothing stray: no secrets, personal paths or names, or build output, and no decision entries or release notes.\nFix what you can in a small commit with a message that says what changed, and run `mozaic test` again; leave design questions in Left. Then write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it offers:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\nThen run `mozaic ext offer {name} --review {review}` and tell me the pull request's address, or what stopped it. Ask me when you can't tell what I mean.";
 const REVIEW_FILE: &str = ".git/mozaic-review.md";
 const REVIEW_WRITTEN_SINCE: &str = "test -f \"$0\" && [ \"$(stat -f %m \"$0\")\" -ge \"$1\" ]";
@@ -975,6 +976,23 @@ pub async fn fix(tools: Tools, name: String, id: String) {
     answer::<Fix>(&id, fixed(&tools, &name).await);
 }
 
+pub async fn fix_load(tools: Tools, name: String, said: String, id: String) {
+    answer::<FixLoad>(&id, fixed_load(&tools, &name, &said).await);
+}
+
+async fn fixed_load(tools: &Tools, name: &str, said: &str) -> Result<String, String> {
+    let folder = tools.folder(name);
+    if !Path::new(&folder).is_dir() {
+        return Err(format!("{name} isn't one of your extensions"));
+    }
+    let terminal = started_terminal(name, &folder).await?;
+    let text = FIXING_LOAD.replace("{name}", name).replace("{said}", said);
+    prompted(&terminal, &folder, text).await?;
+    Ok(format!(
+        "Asked your agent to fix why {name} didn't load, in the terminal in its folder"
+    ))
+}
+
 fn failure(yours: &YourExtension) -> Option<(&'static str, String)> {
     if let Some(build) = yours.last.as_ref().filter(|build| !build.succeeded) {
         return Some((
@@ -1088,6 +1106,18 @@ mod tests {
                 "Mozaic's git now has everything yours had, so your copy went to the Trash and Mozaic's runs again.".to_owned()
             )
         );
+    }
+
+    #[test]
+    fn the_agent_is_told_which_extension_didnt_load_and_what_mozaic_said() {
+        let asked = FIXING_LOAD.replace("{name}", "queue").replace(
+            "{said}",
+            "your extension in /yours/queue didn't load: no wit",
+        );
+        assert!(asked.starts_with("This extension, queue, didn't load."));
+        assert!(asked.contains("your extension in /yours/queue didn't load: no wit"));
+        assert!(asked.contains("run `mozaic test`"));
+        assert!(!asked.contains("{"));
     }
 
     #[test]

@@ -16,9 +16,9 @@ use crate::mozaic_devtools::{
     ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply, ChangeHere, ChangeHereReply,
     ChangeWithClaude, ChangeWithClaudeReply, Customize, CustomizeReply, Deploy, DeployAsked,
     DeployForcing, DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, FeedbackAbout,
-    FeedbackAboutReply, Fix, FixReply, MakeExtension, MakeExtensionReply, Merge, MergeReply,
-    NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply, OpenFeedback,
-    OpenFeedbackReply, PreviewExtension, PreviewExtensionReply, PreviewFeedback,
+    FeedbackAboutReply, Fix, FixLoad, FixLoadReply, FixReply, MakeExtension, MakeExtensionReply,
+    Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply,
+    OpenFeedback, OpenFeedbackReply, PreviewExtension, PreviewExtensionReply, PreviewFeedback,
     PreviewFeedbackReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback,
     SendFeedbackReply, Settings, StartFeedback, StartFeedbackReply, Yours,
 };
@@ -320,6 +320,16 @@ impl Reactor for Builder {
             Err(value) => return Ok(Answer::Now(FixReply::Err { value })),
         };
         mozaic_reactor::spawn(customizing::fix(tools, payload.name, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn fix_load(&mut self, event: Event<FixLoad>) -> Result<Answer<FixLoadReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(FixLoadReply::Err { value })),
+        };
+        mozaic_reactor::spawn(customizing::fix_load(tools, payload.name, payload.said, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 

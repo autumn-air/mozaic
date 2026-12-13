@@ -177,6 +177,7 @@ impl Fold for Catalog {
             .extensions
             .iter()
             .any(|extension| extension.pkg == DEVTOOLS);
+        let unloaded = crate::problems::read(&self.problems);
         let known = page::Known {
             extensions: &self.extensions,
             progress: &self.progress,
@@ -187,6 +188,7 @@ impl Fold for Catalog {
             abouts: &self.abouts,
             features: &self.features,
             shows: &self.shows,
+            unloaded: &unloaded,
             store: store_page::Known {
                 stores: &self.stores,
                 fetched: self.fetched.as_deref(),
@@ -195,7 +197,12 @@ impl Fold for Catalog {
             },
             customizable,
         };
-        let shown = page::shown(self.shown.as_deref(), &self.extensions, customizable);
+        let shown = page::shown(
+            self.shown.as_deref(),
+            &self.extensions,
+            &unloaded,
+            customizable,
+        );
         page::section(&known, shown, here.chosen.as_deref())
     }
 }

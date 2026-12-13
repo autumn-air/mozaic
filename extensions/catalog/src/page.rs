@@ -6,6 +6,7 @@ use crate::mozaic_catalog::{
     AboutRead, Checkout, Extension, FeatureLine, FeaturesRead, Offered, Picture, Preview, Progress,
     ShowsRead, Source, Template,
 };
+use crate::problems::{self, Unloaded};
 use crate::store::{self, View};
 use crate::store_page;
 use crate::yours;
@@ -42,6 +43,8 @@ const CHANGED: &str = ":changed:";
 const UNDO: &str = ":undo:";
 const ADDS_SHOWN: usize = 5;
 const BUILD: &str = "mozaic:devtools/build";
+const FIX_LOAD: &str = "mozaic:devtools/fix-load";
+const OPEN_FOLDER: &str = "mozaic:file/open-folder";
 const PALETTE: [&str; 9] = [
     "purple", "orange", "cyan", "green", "yellow", "pink", "teal", "blue", "red",
 ];
@@ -332,6 +335,91 @@ fn sentence(extension: &Extension, about: Option<&AboutRead>) -> Option<String> 
         .or_else(|| extension.description.clone())
 }
 
+fn unloaded_entry(problem: &Unloaded, current: bool) -> ListEntry {
+    ListEntry {
+        hint: None,
+        detail_lines: None,
+        row: Row {
+            tone: None,
+            label: problem.name.clone(),
+            detail: Some("Didn't load".to_owned()),
+            panel: None,
+            at: None,
+        },
+        actions: Vec::new(),
+        key: Some(problem.pkg.clone()),
+        glyph: Some(initials(&problem.name)),
+        color: Some(color_of(&problem.name).to_owned()),
+        current,
+        open: Some(showing(
+            format!("More about {}", problem.name),
+            Some(&problem.pkg),
+        )),
+        rename: None,
+        menu: Vec::new(),
+        workspace: None,
+        icon: None,
+        controls: Vec::new(),
+        badges: vec![badge("Yours", "teal")],
+        edge: Some(Tone::Bad),
+        tags: vec![YOURS.to_owned(), NEEDS_YOU.to_owned()],
+        group: Some(group(0).to_owned()),
+        mark: None,
+    }
+}
+
+fn unloaded_banner(problem: &Unloaded, customizable: bool) -> Banner {
+    let fix = customizable.then(|| Action {
+        icon: Some("claude".to_owned()),
+        ..sending(
+            "Fix it with your agent",
+            FIX_LOAD,
+            serde_json::json!({ "name": problem.name, "said": problem.said }),
+        )
+    });
+    Banner {
+        tone: Tone::Bad,
+        title: problem.title(),
+        detail: Some(problem.reason.clone()),
+        output: Some(problem.said.clone()),
+        primary: fix,
+        actions: vec![sending(
+            "Open its folder",
+            OPEN_FOLDER,
+            serde_json::json!({ "path": problem.folder }),
+        )],
+    }
+}
+
+fn unloaded_page(problem: &Unloaded, known: &Known) -> Vec<Block> {
+    let running = known
+        .extensions
+        .iter()
+        .any(|extension| yours::folder_name(&extension.folder) == problem.name);
+    let mut blocks = vec![
+        Block::Back(showing("All extensions".to_owned(), None)),
+        Block::Header(Header {
+            title: problem.name.clone(),
+            subtitle: Some("Yours, didn't load".to_owned()),
+            description: None,
+            glyph: Some(initials(&problem.name)),
+            color: Some(color_of(&problem.name).to_owned()),
+            icon: None,
+            badges: Vec::new(),
+            primary: None,
+            actions: Vec::new(),
+            menu: Vec::new(),
+        }),
+        Block::Banner(unloaded_banner(problem, known.customizable)),
+    ];
+    if running {
+        blocks.push(text(
+            "The version that loaded before is still running until this one loads.",
+        ));
+    }
+    blocks
+}
+
 fn tint(extension: &Extension) -> String {
     extension
         .color
@@ -415,6 +503,7 @@ pub struct Known<'a> {
     pub abouts: &'a [AboutRead],
     pub features: &'a [FeaturesRead],
     pub shows: &'a [ShowsRead],
+    pub unloaded: &'a [Unloaded],
     pub store: store_page::Known<'a>,
     pub customizable: bool,
 }
@@ -453,6 +542,7 @@ pub fn part_pkg(part: Part, pkg: &str) -> String {
 pub enum Shown<'a> {
     Overview,
     Extension(&'a Extension),
+    Unloaded(&'a Unloaded),
     Authors(&'a Extension),
     Changes(&'a Extension),
     Undo(&'a Extension),
@@ -465,7 +555,12 @@ pub enum Shown<'a> {
     StoreEntry(String),
 }
 
-pub fn shown<'a>(pkg: Option<&str>, extensions: &'a [Extension], customizable: bool) -> Shown<'a> {
+pub fn shown<'a>(
+    pkg: Option<&str>,
+    extensions: &'a [Extension],
+    unloaded: &'a [Unloaded],
+    customizable: bool,
+) -> Shown<'a> {
     match store::view_of(pkg) {
         View::Store => return Shown::Store,
         View::Entry(link) => return Shown::StoreEntry(link.to_owned()),
@@ -479,6 +574,10 @@ pub fn shown<'a>(pkg: Option<&str>, extensions: &'a [Extension], customizable: b
         }
         Some(MAP) => Shown::Map,
         Some(gallery::KIT) => Shown::Kit,
+        Some(pkg) if problems::broken_name(pkg).is_some() => unloaded
+            .iter()
+            .find(|each| each.pkg == pkg)
+            .map_or(Shown::Overview, Shown::Unloaded),
         Some(pkg) => {
             let (part, pkg) = Part::split(pkg);
             match (extensions.iter().find(|each| each.pkg == pkg), part) {
@@ -544,12 +643,14 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
             ],
         ),
         Block::Listing(Listing {
-            entries: extensions
+            entries: known
+                .unloaded
                 .iter()
-                .map(|extension| {
+                .map(|problem| unloaded_entry(problem, current == Some(problem.pkg.as_str())))
+                .chain(extensions.iter().map(|extension| {
                     let current = current == Some(extension.pkg.as_str());
                     entry(known, extension, current)
-                })
+                }))
                 .chain(known.checkout.map(checkout_row))
                 .collect(),
             grouping: Grouping::ByGroup,
@@ -754,6 +855,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         | Shown::Authors(extension)
         | Shown::Changes(extension)
         | Shown::Undo(extension) => Some(extension.pkg.as_str()),
+        Shown::Unloaded(problem) => Some(problem.pkg.as_str()),
         Shown::Overview
         | Shown::New
         | Shown::Add
@@ -782,6 +884,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
             known.features_of(shown),
             known.core_changes,
         )),
+        Shown::Unloaded(problem) => blocks.extend(unloaded_page(problem, known)),
         Shown::Authors(shown) => blocks.extend(authors(shown, chosen)),
         Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
         Shown::Undo(shown) => blocks.extend(undo_page(shown, known.progress_of(shown))),
@@ -1965,15 +2068,15 @@ mod tests {
     fn changes_and_undo_are_pages_of_a_copy_only_and_authors_are_a_page_of_any_extension() {
         let all = [git()];
         assert!(matches!(
-            shown(Some(":authors:mozaic:git"), &all, false),
+            shown(Some(":authors:mozaic:git"), &all, &[], false),
             Shown::Authors(_)
         ));
         assert!(matches!(
-            shown(Some(":changed:mozaic:git"), &all, false),
+            shown(Some(":changed:mozaic:git"), &all, &[], false),
             Shown::Changes(_)
         ));
         assert!(matches!(
-            shown(Some(":undo:mozaic:git"), &all, false),
+            shown(Some(":undo:mozaic:git"), &all, &[], false),
             Shown::Undo(_)
         ));
         let shipped = [Extension {
@@ -1981,11 +2084,11 @@ mod tests {
             ..git()
         }];
         assert!(matches!(
-            shown(Some(":undo:mozaic:git"), &shipped, false),
+            shown(Some(":undo:mozaic:git"), &shipped, &[], false),
             Shown::Extension(_)
         ));
         assert!(matches!(
-            shown(Some(":authors:mozaic:gone"), &all, false),
+            shown(Some(":authors:mozaic:gone"), &all, &[], false),
             Shown::Overview
         ));
         let undo = undo_page(&git(), Some(&unchanged()));
@@ -2465,6 +2568,7 @@ mod tests {
             abouts: &[],
             features: &[],
             shows: &[],
+            unloaded: &[],
             store: no_store(),
             customizable: false,
         }
@@ -2525,6 +2629,7 @@ mod tests {
             abouts: &[],
             features: &[],
             shows: &[],
+            unloaded: &[],
             store: no_store(),
             customizable: true,
         };
@@ -2558,18 +2663,122 @@ mod tests {
         assert!(listing.entries[0].tags.iter().any(|tag| tag == NEEDS_YOU));
     }
 
+    fn queue_didnt_load() -> Unloaded {
+        crate::problems::read(&[
+            "your extension in /me/extensions/queue didn't load: /me/extensions/queue/wit should hold the extension's one package, but it has 0 .wit files".to_owned(),
+        ])
+        .remove(0)
+    }
+
+    #[test]
+    fn an_extension_that_didnt_load_goes_first_under_needs_you_with_a_red_edge() {
+        let all = [git()];
+        let unloaded = [queue_didnt_load()];
+        let known = Known {
+            unloaded: &unloaded,
+            customizable: true,
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let Some(listing) = blocks.iter().find_map(|block| match block {
+            Block::Listing(listing) => Some(listing),
+            _ => None,
+        }) else {
+            panic!("a listing")
+        };
+        let first = &listing.entries[0];
+        assert_eq!(first.row.label, "queue");
+        assert_eq!(first.row.detail.as_deref(), Some("Didn't load"));
+        assert_eq!(first.group.as_deref(), Some("Needs you"));
+        assert_eq!(first.edge, Some(Tone::Bad));
+        assert!(first.tags.iter().any(|tag| tag == NEEDS_YOU));
+        assert_eq!(
+            first.open.as_ref().unwrap().payload,
+            r#"{"pkg":":broken:queue"}"#
+        );
+    }
+
+    #[test]
+    fn its_page_opens_on_a_banner_with_what_broke_why_and_how_to_fix_it() {
+        let all = [git()];
+        let unloaded = [queue_didnt_load()];
+        let known = Known {
+            unloaded: &unloaded,
+            customizable: true,
+            ..known(&all)
+        };
+        let shown = shown(Some(":broken:queue"), &all, &unloaded, true);
+        assert!(matches!(shown, Shown::Unloaded(_)));
+        let blocks = section(&known, shown, None);
+        let Some(banner) = blocks.iter().find_map(|block| match block {
+            Block::Banner(banner) => Some(banner),
+            _ => None,
+        }) else {
+            panic!("a banner")
+        };
+        assert_eq!(banner.tone, Tone::Bad);
+        assert_eq!(banner.title, "queue didn't load");
+        assert_eq!(
+            banner.detail.as_deref(),
+            Some("Its wit folder has no .wit files; it should hold the extension's one package.")
+        );
+        assert!(
+            banner
+                .output
+                .as_deref()
+                .unwrap()
+                .starts_with("your extension in /me/extensions/queue didn't load")
+        );
+        let fix = banner.primary.as_ref().unwrap();
+        assert_eq!(fix.label, "Fix it with your agent");
+        assert_eq!(fix.request, "mozaic:devtools/fix-load");
+        assert_eq!(banner.actions[0].label, "Open its folder");
+        assert_eq!(banner.actions[0].request, "mozaic:file/open-folder");
+        assert_eq!(
+            banner.actions[0].payload,
+            r#"{"path":"/me/extensions/queue"}"#
+        );
+    }
+
+    #[test]
+    fn once_it_loads_again_the_row_and_the_banner_are_gone_and_its_page_is_the_overview() {
+        let all = [git()];
+        let loaded = Known {
+            customizable: true,
+            ..known(&all)
+        };
+        assert!(matches!(
+            shown(Some(":broken:queue"), &all, &[], true),
+            Shown::Overview
+        ));
+        let blocks = section(&loaded, Shown::Overview, None);
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Banner(_))));
+        let labels: Vec<String> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Listing(listing) => Some(listing),
+                _ => None,
+            })
+            .flat_map(|listing| listing.entries.iter().map(|entry| entry.row.label.clone()))
+            .collect();
+        assert!(!labels.contains(&"queue".to_owned()));
+    }
+
     #[test]
     fn new_and_add_are_pages_only_where_extensions_can_be_built() {
         let all = [git()];
-        assert!(matches!(shown(Some(NEW), &all, true), Shown::New));
-        assert!(matches!(shown(Some(ADD), &all, true), Shown::Add));
-        assert!(matches!(shown(Some(NEW), &all, false), Shown::Overview));
+        assert!(matches!(shown(Some(NEW), &all, &[], true), Shown::New));
+        assert!(matches!(shown(Some(ADD), &all, &[], true), Shown::Add));
         assert!(matches!(
-            shown(Some("mozaic:git"), &all, false),
+            shown(Some(NEW), &all, &[], false),
+            Shown::Overview
+        ));
+        assert!(matches!(
+            shown(Some("mozaic:git"), &all, &[], false),
             Shown::Extension(_)
         ));
         assert!(matches!(
-            shown(Some("mozaic:gone"), &all, true),
+            shown(Some("mozaic:gone"), &all, &[], true),
             Shown::Overview
         ));
         let customizing = Known {
@@ -2591,7 +2800,10 @@ mod tests {
     #[test]
     fn blocks_and_components_open_as_their_own_page_beside_the_list() {
         let all = [git()];
-        assert!(matches!(shown(Some(gallery::KIT), &all, false), Shown::Kit));
+        assert!(matches!(
+            shown(Some(gallery::KIT), &all, &[], false),
+            Shown::Kit
+        ));
         let page = labels(&section(&known(&all), Shown::Kit, Some("card")));
         let split = page.iter().position(|label| label == "[split true]");
         let after = &page[split.expect("a chosen split") + 1..];
@@ -2630,7 +2842,7 @@ mod tests {
                 ("Blocks and components", r#"{"pkg":":kit"}"#),
             ]
         );
-        assert!(matches!(shown(Some(MAP), &all, false), Shown::Map));
+        assert!(matches!(shown(Some(MAP), &all, &[], false), Shown::Map));
         let page = labels(&section(&known(&all), Shown::Map, None));
         let split = page.iter().position(|label| label == "[split true]");
         let after = &page[split.expect("a chosen split") + 1..];
@@ -2756,12 +2968,12 @@ mod tests {
         assert_eq!(form.fields[0].value, link);
         assert!(!blocks.iter().any(|block| matches!(block, Block::Banner(_))));
         let all = [git()];
-        let customizable = |pkg: &str| shown(Some(pkg), &all, true);
+        let customizable = |pkg: &str| shown(Some(pkg), &all, &[], true);
         assert!(
             matches!(customizable(&format!(":add:{link}")), Shown::AddFrom(from) if from == link)
         );
         assert!(matches!(
-            shown(Some(&format!(":add:{link}")), &all, false),
+            shown(Some(&format!(":add:{link}")), &all, &[], false),
             Shown::Overview
         ));
         assert!(matches!(customizable(":store"), Shown::Store));
