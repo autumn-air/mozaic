@@ -17,7 +17,7 @@ afterEach(() => {
 })
 
 const environment = (extra: Record<string, string> = {}) => {
-  const { MOZAIC_HEAVY_HELD: _held, MOZAIC_HEAVY_SLOTS: _slots, ...rest } = process.env
+  const { MOZAIC_HEAVY_HELD: _held, MOZAIC_HEAVY_SLOTS: _slots, MOZAIC_BUILD_CORES: _cores, ...rest } = process.env
   return { ...rest, HOME: home, MOZAIC_HEAVY_LOCKS: path.join(home, "lock"), ...extra }
 }
 
@@ -55,6 +55,20 @@ const secondRunsWithin = async (extra: Record<string, string>, milliseconds: num
 
 vi.setConfig({ testTimeout: 30_000 })
 
+const clamped = () => path.join(home, "clamped")
+
+const watchedTaskpolicy = () => {
+  const bin = path.join(home, "bin")
+  mkdirSync(bin, { recursive: true })
+  writeFileSync(path.join(bin, "taskpolicy"), `#!/bin/sh\ntouch "${clamped()}"\nshift 2\nexec "$@"\n`, { mode: 0o755 })
+  return { PATH: `${bin}:${process.env.PATH}` }
+}
+
+const saysCores = (cores: string) => {
+  mkdirSync(path.join(home, ".config/mozaic"), { recursive: true })
+  writeFileSync(path.join(home, ".config/mozaic/build-cores"), `${cores}\n`)
+}
+
 describe("scripts/heavy's slots", () => {
   it("runs the command and passes its exit status", () => {
     expect(spawnSync(heavy, ["sh", "-c", "exit 3"], { env: environment() }).status).toBe(3)
@@ -88,5 +102,24 @@ describe("scripts/heavy's slots", () => {
     const inner = `${heavy} sh -c 'echo $MOZAIC_BUILD_JOBS'`
     const ran = spawnSync(heavy, ["sh", "-c", inner], { env: environment(), encoding: "utf8" })
     expect(ran.stdout.trim()).toBe("3")
+  })
+})
+
+describe("scripts/heavy's cores", () => {
+  it("runs on the efficiency cores when nothing says otherwise", () => {
+    spawnSync(heavy, ["true"], { env: environment(watchedTaskpolicy()) })
+    expect(existsSync(clamped())).toBe(true)
+  })
+
+  it("runs on every core when the build-cores file says performance", () => {
+    saysCores("performance")
+    spawnSync(heavy, ["true"], { env: environment(watchedTaskpolicy()) })
+    expect(existsSync(clamped())).toBe(false)
+  })
+
+  it("prefers the environment over the build-cores file", () => {
+    saysCores("performance")
+    spawnSync(heavy, ["true"], { env: environment({ ...watchedTaskpolicy(), MOZAIC_BUILD_CORES: "efficiency" }) })
+    expect(existsSync(clamped())).toBe(true)
   })
 })

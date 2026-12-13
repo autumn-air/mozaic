@@ -3,4 +3,4 @@ set -e
 cd "$(dirname "$0")/.."
 
 cargo fmt --all --check
-CARGO_BUILD_JOBS=3 taskpolicy -c background cargo clippy --workspace --all-targets --quiet -- -D warnings < /dev/null
+CARGO_BUILD_JOBS=3 scripts/clamp cargo clippy --workspace --all-targets --quiet -- -D warnings < /dev/null

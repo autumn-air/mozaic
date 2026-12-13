@@ -1,0 +1,6 @@
+#!/bin/sh
+cores=${MOZAIC_BUILD_CORES:-$(head -n 1 "$HOME/.config/mozaic/build-cores" 2>/dev/null)}
+case "$cores" in
+  performance) exec "$@" ;;
+  *) exec taskpolicy -c background "$@" ;;
+esac
