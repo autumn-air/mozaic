@@ -1214,6 +1214,14 @@ button.segment[aria-expanded="true"] {
   color: var(--fg);
 }
 
+.tool.running > .tool-head > .tool-summary {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.tool.running .tool-title {
+  color: var(--fg);
+}
+
 .tool-section {
   padding: 6px 10px 2px;
   border-top: 1px solid var(--line);

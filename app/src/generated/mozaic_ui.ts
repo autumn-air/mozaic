@@ -306,6 +306,7 @@ export const Step = Schema.Struct({
   answers: Schema.Array(StepButton),
   open: WitBool,
   opened: OptionalField(Schema.Array(WitString)),
+  runningSince: OptionalField(U64),
 })
 export type Step = typeof Step.Type
 

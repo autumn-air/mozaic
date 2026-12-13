@@ -11,6 +11,8 @@ const PLAN: &str = "plan";
 const QUIET_AFTER: &str = "no-activity-after";
 const ASKED_CUT: usize = 80;
 const SECOND_MS: u64 = 1000;
+const SHELL: &str = "execute";
+const IN_PROGRESS: &str = "in_progress";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Pulse {
@@ -20,6 +22,8 @@ pub struct Pulse {
     plan: Vec<PlanEntry>,
     #[serde(default)]
     since: Vec<(String, u64)>,
+    #[serde(default)]
+    shells: Vec<(String, u64)>,
 }
 
 fn finished(status: &str) -> bool {
@@ -33,11 +37,13 @@ impl Pulse {
         self.afoot.clear();
         self.plan.clear();
         self.since.clear();
+        self.shells.clear();
     }
 
     pub fn ended(&mut self) {
         self.afoot.clear();
         self.since.clear();
+        self.shells.clear();
     }
 
     pub fn last_heard(&self) -> u64 {
@@ -64,13 +70,21 @@ impl Pulse {
         self.writing = false;
     }
 
-    pub fn called(&mut self, id: &str, label: &str, status: &str, at: u64) {
+    pub fn running_commands(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.shells.iter().map(|(id, began)| (id.as_str(), *began))
+    }
+
+    pub fn called(&mut self, id: &str, label: &str, kind: &str, status: &str, at: u64) {
         self.thought(at);
         self.afoot.retain(|(held, _)| held != id);
         self.since.retain(|(held, _)| held != id);
+        self.shells.retain(|(held, _)| held != id);
         if !finished(status) {
             self.afoot.push((id.to_owned(), label.to_owned()));
             self.since.push((id.to_owned(), at));
+            if kind == SHELL {
+                self.shells.push((id.to_owned(), at));
+            }
         }
     }
 
@@ -79,10 +93,20 @@ impl Pulse {
         if status.is_some_and(finished) {
             self.afoot.retain(|(held, _)| held != id);
             self.since.retain(|(held, _)| held != id);
+            self.shells.retain(|(held, _)| held != id);
         } else if let (Some(label), Some((_, held))) =
             (label, self.afoot.iter_mut().find(|(held, _)| held == id))
         {
             *held = label.to_owned();
+        }
+        if status == Some(IN_PROGRESS) {
+            self.approved(id, at);
+        }
+    }
+
+    pub fn approved(&mut self, id: &str, at: u64) {
+        if let Some((_, began)) = self.shells.iter_mut().find(|(held, _)| held == id) {
+            *began = at;
         }
     }
 
@@ -351,7 +375,7 @@ mod tests {
     fn every_kind_of_update_from_claude_moves_the_last_heard_time() {
         let mut pulse = Pulse::default();
         pulse.began(1_000);
-        pulse.called("t1", "Read a.rs", "pending", 2_000);
+        pulse.called("t1", "Read a.rs", "read", "pending", 2_000);
         assert_eq!(pulse.heard, 2_000);
         pulse.updated("t1", None, Some("in_progress"), 3_000);
         assert_eq!(pulse.heard, 3_000);
@@ -368,8 +392,8 @@ mod tests {
     #[test]
     fn the_tool_in_hand_is_the_latest_one_not_yet_finished_under_its_newest_title() {
         let mut pulse = Pulse::default();
-        pulse.called("t1", "Read a.rs", "pending", 1);
-        pulse.called("t2", "Bash", "pending", 2);
+        pulse.called("t1", "Read a.rs", "read", "pending", 1);
+        pulse.called("t2", "Bash", "execute", "pending", 2);
         assert_eq!(
             pulse.afoot.last().map(|(_, title)| title.as_str()),
             Some("Bash")
@@ -384,10 +408,32 @@ mod tests {
             pulse.afoot.last().map(|(_, title)| title.as_str()),
             Some("Read a.rs")
         );
-        pulse.called("t3", "Read b.rs", "completed", 5);
+        pulse.called("t3", "Read b.rs", "read", "completed", 5);
         assert_eq!(pulse.afoot.len(), 1);
         pulse.ended();
         assert!(pulse.afoot.is_empty());
+    }
+
+    #[test]
+    fn a_command_counts_from_when_it_was_called_and_again_from_when_it_was_approved_or_started() {
+        let mut pulse = Pulse::default();
+        pulse.called("b1", "Bash", "execute", "pending", 10);
+        pulse.called("r1", "Read a.rs", "read", "pending", 11);
+        assert_eq!(pulse.running_commands().collect::<Vec<_>>(), [("b1", 10)]);
+        pulse.approved("b1", 20);
+        pulse.approved("r1", 21);
+        assert_eq!(pulse.running_commands().collect::<Vec<_>>(), [("b1", 20)]);
+        pulse.updated("b1", None, Some("in_progress"), 25);
+        assert_eq!(pulse.running_commands().collect::<Vec<_>>(), [("b1", 25)]);
+        pulse.called("b2", "Bash", "execute", "in_progress", 30);
+        assert_eq!(
+            pulse.running_commands().collect::<Vec<_>>(),
+            [("b1", 25), ("b2", 30)]
+        );
+        pulse.updated("b1", None, Some("failed"), 40);
+        assert_eq!(pulse.running_commands().collect::<Vec<_>>(), [("b2", 30)]);
+        pulse.ended();
+        assert_eq!(pulse.running_commands().count(), 0);
     }
 
     #[test]

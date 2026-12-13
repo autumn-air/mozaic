@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cost::Costs;
 use crate::marks::{Mark, Restarts, Told};
-use crate::opened::Opened;
+use crate::opened::{Notes, Opened};
 use crate::paths::without_line;
 use crate::progress::{Pulse, Standing};
 use crate::running::{Ran, Shown};
@@ -215,6 +215,12 @@ impl Agent {
     fn shown(&self) -> Shown<'_> {
         let live: Vec<&Turn> = self.live().collect();
         Shown::of(&live, &self.ran, |turn| self.turn_running(turn))
+    }
+
+    fn notes(&self, turn: u32) -> Notes {
+        self.opened
+            .notes(turn)
+            .running(self.pulse.running_commands())
     }
 
     fn live(&self) -> impl Iterator<Item = &Turn> {
@@ -674,7 +680,8 @@ impl Fold for Agent {
         let latest = self.turns.last().is_some_and(|last| last.turn == turn);
         let id = call.id.clone();
         let label = call.explanation.as_deref().unwrap_or(&call.title);
-        self.pulse.called(&id, label, &call.status, event.ts);
+        self.pulse
+            .called(&id, label, &call.kind, &call.status, event.ts);
         let Some(turn) = turn_in(&mut self.turns, turn) else {
             return Ok(());
         };
@@ -768,6 +775,7 @@ impl Fold for Agent {
         };
         let tool = ask.tool.clone();
         turn.asking.retain(|ask| ask.ask != answered.ask);
+        self.pulse.approved(&tool, event.ts);
         if let Some(tool) = self.tool(answered.turn, &tool) {
             tool.answered = Some(answer);
         }
@@ -1072,7 +1080,7 @@ impl Fold for Agent {
             |turn| self.own.contains(&turn.seq.0),
             &queued,
             &self.changed,
-            |turn| self.opened.notes(turn.turn),
+            |turn| self.notes(turn.turn),
             &self.restarts,
         )
     }
@@ -1084,7 +1092,7 @@ impl Fold for Agent {
         let kept = self.kept_of(turn);
         kept.runs
             .get(run as usize)
-            .map(|found| stream::run_steps(turn, found, &self.opened.notes(turn.turn)))
+            .map(|found| stream::run_steps(turn, found, &self.notes(turn.turn)))
             .unwrap_or_default()
     }
 
@@ -2208,6 +2216,47 @@ mod tests {
             folded.ask("latest-said", json!({}))["texts"],
             json!(["first line of notes"])
         );
+    }
+
+    #[test]
+    fn a_command_claude_runs_itself_says_when_it_began_running_while_it_runs_even_folded() {
+        let mut folded = folded();
+        folded.start_turn(1);
+        folded.call_tool(1, "r");
+        folded.fold(
+            "tool-called",
+            json!({"turn": 1, "tool": {
+                "id": "b", "title": "Bash", "kind": "execute", "status": "pending",
+                "locations": [], "input": null, "explanation": null, "changes": [],
+            }}),
+        );
+        let update = |folded: &mut Folded<Agent>, id: &str, status: &str| {
+            folded.fold(
+                "tool-updated",
+                json!({"turn": 1, "id": id, "title": null, "status": status,
+                       "input": null, "output": null, "explanation": null}),
+            );
+        };
+        update(&mut folded, "r", "completed");
+        let shown = |folded: &Folded<Agent>| {
+            let body = folded.ask("items", json!({"count": 1}))[0]["body"].clone();
+            let step = &body[0]["items"][0];
+            (
+                step["id"].clone(),
+                step["chip"].clone(),
+                step["runningSince"].clone(),
+            )
+        };
+        let (id, chip, called) = shown(&folded);
+        assert_eq!((id, chip), (json!("b"), json!("pending")));
+        let called: u64 = called.as_str().unwrap().parse().unwrap();
+        update(&mut folded, "b", "in_progress");
+        let (id, chip, since) = shown(&folded);
+        assert_eq!((id, chip), (json!("b"), json!("in progress")));
+        let began: u64 = since.as_str().unwrap().parse().unwrap();
+        assert!(began > called);
+        update(&mut folded, "b", "completed");
+        assert_eq!(shown(&folded).2, json!(null));
     }
 
     #[test]

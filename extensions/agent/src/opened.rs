@@ -1,12 +1,14 @@
 use std::collections::HashMap;
 
-use mozaic_ui::{Block, OpenedPanels, Sent, Step};
+use mozaic_ui::{Block, OpenedPanels, Sent, Step, Tone};
+use mozaic_wit_json::U64;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 const KEPT: usize = 200;
 const CLEAR: &str = "clear-opened";
 const STYLE: &str = "opened-notice";
+const STILL_GOING: [&str; 2] = ["pending", "in progress"];
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Landed {
@@ -27,6 +29,7 @@ pub struct Notes {
     unseen: Vec<String>,
     anchor: Option<String>,
     here: bool,
+    running: HashMap<String, u64>,
 }
 
 fn notice(panels: Vec<String>, floating: bool) -> Block {
@@ -93,9 +96,19 @@ impl Opened {
 }
 
 impl Notes {
+    pub fn running<'a>(mut self, commands: impl Iterator<Item = (&'a str, u64)>) -> Notes {
+        self.running = commands.map(|(id, at)| (id.to_owned(), at)).collect();
+        self
+    }
+
     pub fn mark(&self, steps: &mut [Step]) {
         for step in steps {
             step.opened = self.tools.get(&step.id).cloned();
+            step.running_since = self
+                .running
+                .get(&step.id)
+                .filter(|_| step.tone == Tone::Idle && STILL_GOING.contains(&step.chip.as_str()))
+                .map(|at| U64(*at));
         }
     }
 
@@ -143,6 +156,43 @@ mod tests {
         assert!(opened.floating().is_none());
         assert!(opened.notes(1).anchored(|id| id == "web_show_2").is_none());
         assert_eq!(opened.notes(1).tools["web_show"], vec!["panel:a"]);
+    }
+
+    fn step(id: &str, tone: Tone, chip: &str) -> Step {
+        Step {
+            id: id.to_owned(),
+            tone,
+            chip: chip.to_owned(),
+            title: id.to_owned(),
+            explained: None,
+            note: None,
+            files: Vec::new(),
+            diffs: Vec::new(),
+            texts: Vec::new(),
+            answers: Vec::new(),
+            open: false,
+            opened: None,
+            running_since: None,
+        }
+    }
+
+    #[test]
+    fn a_step_running_a_command_says_when_it_began_and_one_waiting_or_done_does_not() {
+        let notes = Opened::default()
+            .notes(1)
+            .running([("a", 5), ("b", 6), ("c", 7)].into_iter());
+        let mut steps = [
+            step("a", Tone::Idle, "pending"),
+            step("b", Tone::Warn, "needs approval"),
+            step("c", Tone::Ok, "✓"),
+            step("d", Tone::Idle, "in progress"),
+        ];
+        notes.mark(&mut steps);
+        let began: Vec<Option<u64>> = steps
+            .iter()
+            .map(|step| step.running_since.as_ref().map(|at| at.0))
+            .collect();
+        assert_eq!(began, [Some(5), None, None, None]);
     }
 
     #[test]

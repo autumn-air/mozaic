@@ -1,6 +1,7 @@
 import type { FoldedRun, Step, Steps, Tone } from "../generated/mozaic_ui.ts"
 import type { Answered } from "./atoms.ts"
 import type { Emphasis } from "./kit/Button.tsx"
+import { elapsed } from "./progress.ts"
 
 export type RunShown = { readonly steps: readonly Step[]; readonly leftOut: number }
 
@@ -20,4 +21,12 @@ export const answerEmphasis = (tone: Tone): Emphasis => {
   if (tone === "ok") return "primary"
   if (tone === "bad" || tone === "warn") return "quiet"
   return "secondary"
+}
+
+const RUNNING_AFTER_MS = 5000
+
+export const runningNow = (step: Step, now: number): { readonly tone: Tone; readonly chip: string } | null => {
+  if (step.runningSince === null) return null
+  const took = now - Number(step.runningSince)
+  return took < RUNNING_AFTER_MS ? null : { tone: "info", chip: `running · ${elapsed(took)}` }
 }

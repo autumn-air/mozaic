@@ -557,6 +557,8 @@ interface section {
     open: bool,
     /// Panels this step opened beside the window's terminal, by id, each a quiet button that shows it. One that has since closed is left out.
     opened: option<list<string>>,
+    /// When the step began running, in milliseconds since 1970, such as a command Claude runs itself. Once 5 seconds have passed since, the window draws the step blue with its chip saying running and counting up; until then it is drawn as given. Leave it out once the step ends.
+    running-since: option<u64>,
   }
 
   /// Every step of a run, or only the last with the rest folded. A folded run shows as its one line until it's opened, or opened from the start with `all`.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { FoldedRun, Step, Steps } from "../src/generated/mozaic_ui.ts"
-import { answerEmphasis, leftOutLine, runShown } from "../src/renderer/steps.ts"
+import { answerEmphasis, leftOutLine, runningNow, runShown } from "../src/renderer/steps.ts"
 
 const step = (id: string): Step => ({
   id,
@@ -15,6 +15,7 @@ const step = (id: string): Step => ({
   answers: [],
   open: false,
   opened: null,
+  runningSince: null,
 })
 
 const folded: FoldedRun = {
@@ -55,5 +56,21 @@ describe("a step's answer buttons", () => {
     expect(answerEmphasis("idle")).toBe("secondary")
     expect(answerEmphasis("bad")).toBe("quiet")
     expect(answerEmphasis("warn")).toBe("quiet")
+  })
+})
+
+describe("a step running a command", () => {
+  const began = 1_000_000
+  const going: Step = { ...step("b"), tone: "idle", chip: "in progress", runningSince: BigInt(began) as never }
+
+  it("is drawn as given for the first 5 seconds, so a quick command goes straight to its result", () => {
+    expect(runningNow(going, began + 4_999)).toBeNull()
+    expect(runningNow(step("b"), began + 60_000)).toBeNull()
+  })
+
+  it("then turns blue, saying running and counting up in the words Claude's line uses", () => {
+    expect(runningNow(going, began + 5_000)).toEqual({ tone: "info", chip: "running · 5s" })
+    expect(runningNow(going, began + 72_400)).toEqual({ tone: "info", chip: "running · 1m 12s" })
+    expect(runningNow(going, began + 3_723_000)).toEqual({ tone: "info", chip: "running · 1h 02m" })
   })
 })

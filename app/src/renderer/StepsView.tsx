@@ -24,7 +24,8 @@ import { Problem } from "./Problem.tsx"
 import { OpenBeside } from "./panel.ts"
 import { answered, failure, requested } from "./requests.ts"
 import { named } from "./settingRows.ts"
-import { answerEmphasis, leftOutLine, runShown } from "./steps.ts"
+import { answerEmphasis, leftOutLine, runningNow, runShown } from "./steps.ts"
+import { useNow } from "./useNow.ts"
 
 type Answering = { readonly connection: Connection; readonly stream: string; readonly pkg: string }
 
@@ -130,9 +131,10 @@ function StepView({ step, folder, tuned, answering }: StepProps) {
   const added = step.diffs.reduce((sum, diff) => sum + diff.added, 0)
   const removed = step.diffs.reduce((sum, diff) => sum + diff.removed, 0)
   const explained = tuned.explain && step.explained !== null
+  const running = runningNow(step, useNow(step.runningSince !== null))
   return (
     <div className="tool-item">
-      <div className={`tool${asking ? " asking" : ""}${open ? " open" : ""}`}>
+      <div className={`tool${asking ? " asking" : ""}${open ? " open" : ""}${running ? " running" : ""}`}>
         <div className="tool-head">
           <button
             type="button"
@@ -141,7 +143,7 @@ function StepView({ step, folder, tuned, answering }: StepProps) {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => setChosen(!open)}
           >
-            <span className={`chip ${chipTone(step.tone)}`}>{step.chip}</span>
+            <span className={`chip ${running ? "info" : chipTone(step.tone)}`}>{running?.chip ?? step.chip}</span>
             <span className={explained ? "tool-title explain" : "tool-title"}>
               {explained ? step.explained : step.title}
             </span>

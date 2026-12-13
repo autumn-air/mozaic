@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "claude-command-running",
+    id: "claude-command-running",
+    date: "2026-12-12",
+    area: "Agent",
+    title: "A command Claude runs shows as running, with its time",
+    how: "When Claude runs a command with its own Bash tool and it takes more than 5 seconds, its step in the turn turns blue and says running with the seconds counting up, then ✓ or ✕ when it ends. Quick commands go straight to their result.",
+  },
+  {
     key: "command-menu",
     id: "command-menu",
     date: "2026-12-12",

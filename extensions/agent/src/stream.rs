@@ -410,6 +410,7 @@ fn subagent_step(turn: &Turn, subagent: &Subagent, ask: Option<&Ask>) -> Step {
         answers: ask.map(answers).unwrap_or_default(),
         open: false,
         opened: None,
+        running_since: None,
     }
 }
 
@@ -450,6 +451,7 @@ fn step(turn: &Turn, tool: &Tool, ask: Option<&Ask>) -> Step {
         answers: ask.map(answers).unwrap_or_default(),
         open: false,
         opened: None,
+        running_since: None,
     }
 }
 
@@ -467,6 +469,7 @@ fn asked(ask: &Ask) -> Step {
         answers: answers(ask),
         open: false,
         opened: None,
+        running_since: None,
     }
 }
 
