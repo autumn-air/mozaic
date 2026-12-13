@@ -26,7 +26,8 @@ test("See: an extension's page says what it adds, what it listens to, and what o
       await expect(extensions.getByRole("button", { name: "For extension authors ›" })).toBeVisible()
       await mouseBack(page, extensions)
       await expect(extensionRow(extensions, "agent")).toBeVisible()
-      await extensions.getByRole("button", { name: "How they fit together ›" }).click()
+      await extensions.getByRole("button", { name: /^Show:/ }).click()
+      await page.getByRole("menuitemradio", { name: "How they fit together" }).click()
       await expect(extensions.getByRole("heading", { name: "How they fit together" })).toBeVisible()
 
       const left = page.getByRole("complementary", { name: "Left sidebar" })

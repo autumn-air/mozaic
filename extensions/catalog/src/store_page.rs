@@ -58,12 +58,20 @@ fn to_view(label: &str, chosen: &str) -> FilterChip {
     }
 }
 
-pub fn filter(view: &View, placeholder: &str, mut chips: Vec<FilterChip>) -> Block {
+pub fn filter(
+    view: &View,
+    placeholder: &str,
+    mut chips: Vec<FilterChip>,
+    views: Vec<FilterChip>,
+) -> Block {
     let in_store = !matches!(view, View::Installed);
     if in_store {
         chips = vec![to_view(INSTALLED_LABEL, INSTALLED)];
     }
     chips.push(to_view(STORE_LABEL, STORE));
+    if !in_store {
+        chips.extend(views);
+    }
     Block::Filter(Filter {
         placeholder: placeholder.to_owned(),
         chips,
@@ -480,17 +488,18 @@ mod tests {
             tone: None,
             sends: None,
         };
-        let described = |view: View, chips: Vec<FilterChip>| match filter(&view, "Search", chips) {
-            Block::Filter(filter) => (
-                filter.current,
-                filter
-                    .chips
-                    .into_iter()
-                    .map(|chip| (chip.label, chip.sends.map(|sent| sent.request)))
-                    .collect::<Vec<_>>(),
-            ),
-            _ => panic!("a filter"),
-        };
+        let described =
+            |view: View, chips: Vec<FilterChip>| match filter(&view, "Search", chips, Vec::new()) {
+                Block::Filter(filter) => (
+                    filter.current,
+                    filter
+                        .chips
+                        .into_iter()
+                        .map(|chip| (chip.label, chip.sends.map(|sent| sent.request)))
+                        .collect::<Vec<_>>(),
+                ),
+                _ => panic!("a filter"),
+            };
         let go = Some(PICK_VIEW.to_owned());
         assert_eq!(
             described(View::Installed, vec![own.clone()]),

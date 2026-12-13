@@ -29,6 +29,7 @@ const makes = (you: Profile) =>
 const installs = (them: Profile, from: string) =>
   inWindow(them, async (page) => {
     const extensions = await opened(page)
+    await extensions.getByRole("button", { name: "New extension" }).click()
     await extensions.getByRole("button", { name: "Add from a git URL…" }).click()
     await extensions.getByRole("textbox", { name: "Its git URL" }).fill(`file://${from}`)
     await extensions.getByRole("button", { name: "Check it" }).click()

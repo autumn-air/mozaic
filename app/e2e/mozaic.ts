@@ -361,7 +361,9 @@ export const openPalette = async (page: Page) => {
 export const extensionsSidebar = (page: Page) => page.getByRole("complementary", { name: "Right sidebar" })
 
 export const extensionRow = (extensions: Locator, name: string) =>
-  extensions.locator(".split-list").getByRole("button", { name: `More about ${name}` })
+  extensions
+    .locator(".split-list")
+    .getByRole("button", { name: new RegExp(`^(More about )?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(,|$)`) })
 
 export const settled = async (over: Locator) => {
   let last = ""

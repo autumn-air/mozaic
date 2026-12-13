@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use crate::about;
 use crate::adds::{self, Where};
 use crate::gallery;
 use crate::mozaic_catalog::{
@@ -206,21 +205,48 @@ pub(crate) fn badge(text: &str, color: &str) -> Badge {
     }
 }
 
+fn offered_badge(progress: Option<&Progress>) -> Option<Badge> {
+    progress
+        .is_some_and(|progress| progress.upstream.is_some())
+        .then(|| badge("Offered", "cyan"))
+}
+
 fn badges(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
     let whose = match extension.source {
         Source::Linked => Some(badge("Linked", "blue")),
         Source::Yours if !extension.replaces_shipped => Some(badge("Yours", "teal")),
         Source::Yours | Source::Shipped => None,
     };
-    let offered = progress
-        .is_some_and(|progress| progress.upstream.is_some())
-        .then(|| badge("Offered", "cyan"));
+    let offered = offered_badge(progress);
     extension
         .replaces_shipped
         .then(|| badge("Your copy", "purple"))
         .into_iter()
         .chain(whose)
         .chain(offered)
+        .collect()
+}
+
+fn row_badge(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
+    if let Some((tone, why)) = progress.and_then(yours::needs) {
+        return vec![Badge {
+            text: why.to_owned(),
+            tone: Some(tone),
+            color: None,
+        }];
+    }
+    if progress.is_some_and(|progress| progress.building) {
+        return vec![Badge {
+            text: "Building".to_owned(),
+            tone: Some(Tone::Info),
+            color: None,
+        }];
+    }
+    let offered = offered_badge(progress);
+    offered
+        .into_iter()
+        .chain(badges(extension, None))
+        .take(1)
         .collect()
 }
 
@@ -258,13 +284,6 @@ fn group(rank: usize) -> &'static str {
     }
 }
 
-fn plain_line(extension: &Extension, about: Option<&AboutRead>) -> String {
-    about
-        .and_then(|about| about::first_sentence(&about.text))
-        .or_else(|| extension.description.clone())
-        .unwrap_or_else(|| "It doesn't say what it does yet.".to_owned())
-}
-
 fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
     let title = name(&extension.pkg);
     let progress = known.progress_of(extension);
@@ -272,22 +291,11 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
     let needs = progress.and_then(yours::needs);
     let mut tags = tags(extension, place);
     tags.extend(needs.map(|_| NEEDS_YOU.to_owned()));
-    let mut badges = badges(extension, progress);
-    if progress.is_some_and(|progress| progress.building) {
-        badges.push(Badge {
-            text: "Building".to_owned(),
-            tone: Some(Tone::Info),
-            color: None,
-        });
-    }
     ListEntry {
         row: Row {
             tone: None,
             label: title.to_owned(),
-            detail: Some(needs.map_or_else(
-                || plain_line(extension, known.about_of(extension)),
-                |(_, why)| why.to_owned(),
-            )),
+            detail: None,
             panel: None,
             at: None,
         },
@@ -302,7 +310,7 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
         workspace: None,
         icon: extension.icon.clone(),
         controls: Vec::new(),
-        badges,
+        badges: row_badge(extension, progress),
         edge: needs.map(|(tone, _)| tone),
         tags,
         group: Some(group(rank(extension, progress, place)).to_owned()),
@@ -368,6 +376,15 @@ pub(crate) fn chip(label: &str, tag: &str, tone: Option<Tone>) -> FilterChip {
         tag: tag.to_owned(),
         tone,
         sends: None,
+    }
+}
+
+fn view_chip(label: &str, pkg: &str) -> FilterChip {
+    FilterChip {
+        label: label.to_owned(),
+        tag: String::new(),
+        tone: None,
+        sends: Some(showing(label.to_owned(), Some(pkg))),
     }
 }
 
@@ -496,6 +513,10 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
                 chip("Prompt line", Where::PromptLine.tag(), None),
                 chip("Behind the scenes", Where::BehindTheScenes.tag(), None),
             ],
+            vec![
+                view_chip("How they fit together", MAP),
+                view_chip(gallery::TITLE, gallery::KIT),
+            ],
         ),
         Block::Listing(Listing {
             entries: extensions
@@ -519,11 +540,8 @@ fn fitting_together(sorted: &[&Extension]) -> [Block; 3] {
     [heading("How they fit together"), text(LEGEND), map(sorted)]
 }
 
-fn making() -> [Block; 2] {
-    [
-        Block::Primary(showing("New extension".to_owned(), Some(NEW))),
-        Block::Action(showing("Add from a git URL…".to_owned(), Some(ADD))),
-    ]
+fn making() -> Block {
+    Block::Primary(showing("New extension".to_owned(), Some(NEW)))
 }
 
 fn titled(template: &str) -> String {
@@ -606,6 +624,7 @@ fn new_page(templates: &[Template]) -> Vec<Block> {
             preview: None,
         }),
         text("Create builds it, then opens it in a workspace of its own with Claude ready."),
+        Block::Action(showing("Add from a git URL…".to_owned(), Some(ADD))),
     ]
 }
 
@@ -680,7 +699,12 @@ fn storefront(known: &Known, shown: &Shown) -> Vec<Block> {
         Shown::StoreEntry(link) => (View::Entry(link), Some(link.as_str())),
         _ => (View::Store, None),
     };
-    let mut blocks = vec![store_page::filter(&view, "Search the store", Vec::new())];
+    let mut blocks = vec![store_page::filter(
+        &view,
+        "Search the store",
+        Vec::new(),
+        Vec::new(),
+    )];
     blocks.extend(store_page::list(&known.store, link));
     blocks.push(Block::Split(Split {
         chosen: link.is_some(),
@@ -717,13 +741,8 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
     }
     let mut blocks: Vec<Block> = list(known, &sorted, current).into();
     if known.customizable {
-        blocks.extend(making());
+        blocks.push(making());
     }
-    blocks.push(Block::Action(showing(
-        "How they fit together ›".to_owned(),
-        Some(MAP),
-    )));
-    blocks.push(gallery::opening());
     blocks.push(Block::Split(Split {
         chosen: !matches!(shown, Shown::Overview),
     }));
@@ -1862,7 +1881,7 @@ mod tests {
         assert_eq!(listing.entries[0].glyph.as_deref(), Some("fc"));
         assert_eq!(listing.entries[1].glyph.as_deref(), Some("gi"));
         assert!(matches!(blocks[0], Block::Filter(_)));
-        assert!(matches!(blocks[4], Block::Split(Split { chosen: false })));
+        assert!(matches!(blocks[2], Block::Split(Split { chosen: false })));
         assert!(listing.entries.iter().all(|entry| !entry.current));
     }
 
@@ -1948,8 +1967,8 @@ mod tests {
     }
 
     #[test]
-    fn a_row_says_the_first_sentence_of_its_about_and_falls_back_to_its_description() {
-        let all = [shipped("mozaic:web"), shipped("mozaic:git")];
+    fn a_row_is_its_name_and_one_badge_with_no_sentence() {
+        let all = [shipped("mozaic:web"), git()];
         let abouts = [AboutRead {
             pkg: "mozaic:web".into(),
             text: "Shows a web page in a panel. Click a chip.\n\nMore.".into(),
@@ -1960,22 +1979,81 @@ mod tests {
             ..known(&all)
         };
         let blocks = section(&known, Shown::Overview, None);
-        let lines: Vec<(&str, &str)> = the_listing(&blocks)
+        let lines: Vec<(&str, Option<&str>, Vec<&str>)> = the_listing(&blocks)
             .entries
             .iter()
             .map(|entry| {
                 (
                     entry.row.label.as_str(),
-                    entry.row.detail.as_deref().unwrap_or_default(),
+                    entry.row.detail.as_deref(),
+                    entry
+                        .badges
+                        .iter()
+                        .map(|badge| badge.text.as_str())
+                        .collect(),
                 )
             })
             .collect();
         assert_eq!(
             lines,
-            [
-                ("git", "From its WIT."),
-                ("web", "Shows a web page in a panel."),
-            ]
+            [("git", None, vec!["Your copy"]), ("web", None, vec![]),]
+        );
+    }
+
+    #[test]
+    fn a_row_has_one_badge_the_first_that_applies() {
+        let building = Progress {
+            folder: "/me/extensions/git".into(),
+            building: true,
+            built: None,
+            tested: None,
+            changes: None,
+            newer: None,
+            upstream: None,
+            kept: None,
+        };
+        let offered = Progress {
+            building: false,
+            upstream: Some(crate::mozaic_catalog::Upstream {
+                url: "u".into(),
+                said: Some("open".into()),
+            }),
+            ..building.clone()
+        };
+        let failing = Progress {
+            tested: Some(crate::mozaic_catalog::Outcome {
+                ok: false,
+                said: "1 failed".into(),
+                output: None,
+            }),
+            ..building.clone()
+        };
+        let texts = |progress: &Progress| {
+            let entry = entry(
+                &Known {
+                    progress: std::slice::from_ref(progress),
+                    ..known(&[git()])
+                },
+                &git(),
+                false,
+            );
+            entry
+                .badges
+                .iter()
+                .map(|badge| (badge.text.clone(), badge.tone))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            texts(&building),
+            [("Building".to_owned(), Some(Tone::Info))]
+        );
+        assert_eq!(texts(&offered), [("Offered".to_owned(), None)]);
+        assert_eq!(
+            texts(&Progress {
+                building: true,
+                ..failing
+            }),
+            [("Tests failed".to_owned(), Some(Tone::Bad))]
         );
     }
 
@@ -1985,7 +2063,7 @@ mod tests {
         let blocks = section(&known(&all), Shown::Overview, None);
         assert_eq!(
             labels(&blocks)[0],
-            "[Search extensions: Needs you / Yours / Your copies / Panels / Rail apps / Prompt line / Behind the scenes / Store]"
+            "[Search extensions: Needs you / Yours / Your copies / Panels / Rail apps / Prompt line / Behind the scenes / Store / How they fit together / Blocks and components]"
         );
     }
 
@@ -2069,7 +2147,7 @@ mod tests {
                     entry.row.label.as_str(),
                     entry.group.as_deref().unwrap_or_default(),
                     entry.edge,
-                    entry.row.detail.as_deref().unwrap_or_default(),
+                    entry.badges.first().map_or("", |badge| badge.text.as_str()),
                 )
             })
             .collect();
@@ -2077,13 +2155,8 @@ mod tests {
             rows,
             [
                 ("git", "Needs you", Some(Tone::Bad), "Tests failed"),
-                ("pr-watch", "Yours", None, "Follows each terminal's repo."),
-                (
-                    "agent",
-                    "Behind the scenes",
-                    None,
-                    "Follows each terminal's repo."
-                ),
+                ("pr-watch", "Yours", None, "Yours"),
+                ("agent", "Behind the scenes", None, ""),
             ]
         );
         assert!(listing.entries[0].tags.iter().any(|tag| tag == NEEDS_YOU));
@@ -2109,14 +2182,8 @@ mod tests {
         };
         let listed = labels(&section(&customizing, Shown::Overview, None));
         assert_eq!(
-            listed[2..7],
-            [
-                r#"[New extension!] {"pkg":":new"}"#,
-                r#"[Add from a git URL…] {"pkg":":add"}"#,
-                r#"[How they fit together ›] {"pkg":":map"}"#,
-                r#"[Blocks and components ›] {"pkg":":kit"}"#,
-                "[split false]",
-            ]
+            listed[2..4],
+            [r#"[New extension!] {"pkg":":new"}"#, "[split false]"]
         );
         assert!(
             !labels(&section(&known(&all), Shown::Overview, None))
@@ -2146,15 +2213,25 @@ mod tests {
     }
 
     #[test]
-    fn how_they_fit_together_opens_from_under_the_list_as_its_own_page() {
+    fn how_they_fit_together_opens_from_show_as_its_own_page() {
         let all = [git()];
         let listed = labels(&section(&known(&all), Shown::Overview, None));
+        assert_eq!(listed[2], "[split false]");
+        let blocks = section(&known(&all), Shown::Overview, None);
+        let Block::Filter(filter) = &blocks[0] else {
+            panic!("a filter")
+        };
+        let views: Vec<(&str, &str)> = filter
+            .chips
+            .iter()
+            .filter_map(|chip| Some((chip.label.as_str(), chip.sends.as_ref()?.payload.as_str())))
+            .filter(|(_, payload)| payload.contains(":map") || payload.contains(":kit"))
+            .collect();
         assert_eq!(
-            listed[2..5],
+            views,
             [
-                r#"[How they fit together ›] {"pkg":":map"}"#,
-                r#"[Blocks and components ›] {"pkg":":kit"}"#,
-                "[split false]"
+                ("How they fit together", r#"{"pkg":":map"}"#),
+                ("Blocks and components", r#"{"pkg":":kit"}"#),
             ]
         );
         assert!(matches!(shown(Some(MAP), &all, false), Shown::Map));
@@ -2209,6 +2286,10 @@ mod tests {
             panic!("a form")
         };
         assert_eq!(bare.fields.len(), 1);
+        assert!(matches!(
+            page.last(),
+            Some(Block::Action(action)) if action.label == "Add from a git URL…" && action.payload == r#"{"pkg":":add"}"#
+        ));
     }
 
     #[test]
@@ -2328,7 +2409,14 @@ mod tests {
         };
         assert_eq!(
             filtering(&installed),
-            (None, vec![r#"{"chosen":"store"}"#.to_owned()])
+            (
+                None,
+                vec![
+                    r#"{"chosen":"store"}"#.to_owned(),
+                    r#"{"pkg":":map"}"#.to_owned(),
+                    r#"{"pkg":":kit"}"#.to_owned()
+                ]
+            )
         );
         let store = section(&with_store, Shown::Store, None);
         assert_eq!(

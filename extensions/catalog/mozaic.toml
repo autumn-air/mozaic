@@ -181,3 +181,10 @@ id = "store-heading"
 date = "2026-12-11"
 title = "The Store says when it was read in its heading"
 how = "Open the Store on the Extensions page: its heading counts the extensions and says when the list was read, with a quiet Refresh at its end."
+
+[[feature]]
+id = "list-one-line"
+date = "2026-12-13"
+title = "The Extensions list is one line a row"
+how = "Open Extensions: each row is the extension's name and one badge, such as Your copy, Building, or why it needs you. How they fit together and Blocks and components are in the Show dropdown, and Add from a git URL… is on the New extension page."
+app = "extensions"

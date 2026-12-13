@@ -8,7 +8,7 @@ use mozaic_ui_shapes::{named_blocks, shapes};
 
 pub const KIT: &str = ":kit";
 
-const TITLE: &str = "Blocks and components";
+pub const TITLE: &str = "Blocks and components";
 
 const INTRO: &str = "Every block an extension's app or panel answers, and every block a sketch writes, is drawn by one of the window's components, so a page looks like the rest of Mozaic without asking for it. Each tab shows one component drawn, then the blocks that draw it, as a sketch writes them.";
 
