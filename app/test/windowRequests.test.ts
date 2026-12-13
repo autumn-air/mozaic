@@ -53,6 +53,7 @@ describe("a row whose panel has closed", () => {
     emphasis: null,
     confirm: null,
     icon: null,
+    hint: null,
   }
   const workspaces = [{ panels: [{ panel: "terminal:1" }] }]
 

@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "new-workspace-filled",
+    id: "new-workspace-filled",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "New workspace is a filled button",
+    how: "Open the Workspaces panel: New workspace is now the filled button, so it is the one main thing to press. Autumn picked it from the workspace and canvas picks.",
+  },
+  {
     key: "agent-names-chip",
     id: "agent-names-chip",
     date: "2026-12-11",

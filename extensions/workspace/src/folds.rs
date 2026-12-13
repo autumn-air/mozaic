@@ -1,6 +1,6 @@
 use mozaic_ui::{
-    Action, AskAction, Asked, Block, Does, Entry, Group as GroupBlock, GroupArrangement, Grouping,
-    Here, Item, ListEntry, Listing, Row, Sent,
+    Action, AskAction, Asked, Block, Does, Emphasis, Entry, Group as GroupBlock, GroupArrangement,
+    Grouping, Here, Item, ListEntry, Listing, Row, Sent,
 };
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
@@ -310,7 +310,7 @@ impl Fold for Pool {
                 placeholder: "Name".to_owned(),
             },
             strm: None,
-            emphasis: None,
+            emphasis: Some(Emphasis::Primary),
         });
         let templates = Block::Menu(Item {
             text: "From a template".to_owned(),
@@ -803,6 +803,7 @@ mod tests {
         let app: Value = serde_json::from_str(&answer).unwrap();
         assert_eq!(app[0]["holds"], 2);
         assert_eq!(app[1]["label"], "New workspace");
+        assert_eq!(app[1]["emphasis"], "primary");
         let asked = &app[1]["asked"];
         assert_eq!(asked["request"], "new-workspace");
         assert_eq!(asked["field"], "name");
