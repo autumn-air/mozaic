@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sketch-samples-frame",
+    id: "sketch-samples-frame",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "A sketch's samples stand apart from the sketch",
+    how: "Open a sketch that asks one question at a time. The picked option's picture sits in a card headed with the option's name and a Sample tag, and pressing a button in it says it's only a sample.",
+  },
+  {
     key: "sketch-next-takes",
     id: "sketch-next-takes",
     date: "2026-12-12",

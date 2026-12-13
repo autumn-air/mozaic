@@ -18,17 +18,20 @@ use serde_json::{Value, json};
 
 use crate::banner::banner;
 use crate::design;
-use crate::expand::{Context, Terminal, expand, next_key, note_key, unreadable_pictures};
+use crate::expand::{
+    Context, ONLY_A_SAMPLE, Terminal, expand, next_key, note_key, unreadable_pictures,
+};
 use crate::mozaic_sketch::{
     Blocks, BlocksReply, Check, CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef,
     Decisions, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply,
-    Maker, Next, NextReply, Note, NoteReply, Open, OpenReply, PACKAGE, PanelPictured,
-    PanelPicturedReply, Pick, PickReply, PicksSent, Pictured, PicturedReply, Problem, Reactor,
-    Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, See, SeePanel, SeePanelReply,
-    SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show,
-    ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchChecked, SketchDrawn, SketchFile,
-    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, SketchesListed,
-    StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken, TerminalNamed,
+    Maker, Next, NextReply, Noop, NoopReply, Note, NoteReply, Open, OpenReply, PACKAGE,
+    PanelPictured, PanelPicturedReply, Pick, PickReply, PicksSent, Pictured, PicturedReply,
+    Problem, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, See, SeePanel,
+    SeePanelReply, SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings,
+    Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchChecked, SketchDrawn,
+    SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures,
+    SketchesListed, StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken,
+    TerminalNamed,
 };
 use crate::names::{last_name, maker_said};
 use crate::paths::cleaned;
@@ -1633,6 +1636,10 @@ impl Reactor for Sketcher {
         Ok(Answer::Later(SEND_WITHIN))
     }
 
+    fn noop(&mut self, _: Event<Noop>) -> Result<Answer<NoopReply>, String> {
+        Ok(Answer::Now(pretended()))
+    }
+
     fn next(&mut self, event: Event<Next>) -> Result<Answer<NextReply>, String> {
         let Event {
             id,
@@ -1695,9 +1702,23 @@ impl Reactor for Sketcher {
     }
 }
 
+fn pretended() -> NoopReply {
+    NoopReply::Err {
+        value: ONLY_A_SAMPLE.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_in_a_sample_answers_that_it_is_only_a_sample() {
+        assert!(matches!(
+            pretended(),
+            NoopReply::Err { value } if value == "Only a sample"
+        ));
+    }
 
     #[test]
     fn a_recent_sketch_expires_after_its_days_and_zero_days_keeps_it_for_good() {

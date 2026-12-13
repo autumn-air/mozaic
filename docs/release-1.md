@@ -733,6 +733,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-12, slice 8: **The menu bar holds what Mozaic can do** (D740). Autumn picked, from her menu bar sketch, the fuller File, View, Go, Agent, and Help menus: Find Anything… on ⌘P, workspaces and sketches by name, the sidebar apps, Theme, your agent's commands, and the guides.
 - ✅ 2026-12-12, slice 8: **Welcome asks the first settings inside its steps** (D750). She picked it from the onboarding sketch: a first project, a theme, the terminal font and size, and your agent, each with the step that explains it, and a ready prompt with an Ask your agent button. Tests: the steps and their questions (vitest), and a window flow that answers the theme and project and sees the ready prompt.
 - ✅ 2026-12-12, slice 8: **Next takes the pick that's showing** (D780). Next on a question you didn't click counts the option showing as your answer, and the review says it passed with Next.
+- ✅ 2026-12-12, slice 8: **A sketch's samples stand apart from the sketch** (D782). A question's sample sits in a card headed Sample, and pressing its pretend buttons says it's only a sample.
 - ✅ 2026-12-13, slice 8: **Builds can use every core** (D786). Autumn asked builds to use the performance cores after a night of queued builds; `~/.config/mozaic/build-cores` saying `performance` does that, and without it builds stay on the quiet efficiency cores.
 
 ## Done when

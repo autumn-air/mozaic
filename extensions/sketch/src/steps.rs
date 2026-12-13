@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use crate::expand::{
-    BLOCKS, Context, STATE, chosen_at, expand, is_options, is_picks, next_key, option_values,
-    picks_chosen, wanted,
+    BLOCKS, Context, STATE, chosen_at, expand, is_options, is_picks, next_key, option_title,
+    option_values, picks_chosen, sampled, wanted,
 };
 use crate::mozaic_sketch::Problem;
 use crate::picks;
@@ -294,7 +294,10 @@ fn options_of(question: &Question, context: &Context) -> Vec<Value> {
     let mut shown = expand(vec![radios(object, &question.key)], context).0;
     let notes = shown.split_off(1);
     shown[0]["chosen"] = json!(values.get(at).into_iter().collect::<Vec<_>>());
-    shown.extend(expand(preview_of(object, at), context).0);
+    shown.extend(sampled(
+        option_title(&object["options"], at),
+        expand(preview_of(object, at), context).0,
+    ));
     shown.extend(notes);
     shown
 }
@@ -446,17 +449,20 @@ mod tests {
         assert_eq!(
             tags(&shown),
             [
-                "tabs", "text", "heading", "text", "picks", "text", "ask", "primary"
+                "tabs", "text", "heading", "text", "picks", "card", "text", "ask", "primary"
             ]
         );
         assert_eq!(shown[1]["value"], "intro");
         assert_eq!(shown[3]["value"], "how apps share");
         assert_eq!(shown[4]["picks"]["many"], false);
         assert_eq!(shown[4]["chosen"], json!(["a"]));
-        assert_eq!(shown[5]["value"], "one at a time");
-        assert_eq!(shown[7]["label"], "Next");
-        assert_eq!(shown[7]["request"], "mozaic:sketch/next");
-        assert_eq!(shown[7]["payload"], r#"{"chosen":"1","key":"layout"}"#);
+        assert_eq!(shown[5]["title"], "A");
+        assert_eq!(shown[5]["label"], "Sample");
+        assert_eq!(shown[5]["holds"], 1);
+        assert_eq!(shown[6]["value"], "one at a time");
+        assert_eq!(shown[8]["label"], "Next");
+        assert_eq!(shown[8]["request"], "mozaic:sketch/next");
+        assert_eq!(shown[8]["payload"], r#"{"chosen":"1","key":"layout"}"#);
     }
 
     #[test]
@@ -553,7 +559,7 @@ mod tests {
     fn a_question_with_no_label_or_heading_is_named_by_its_state() {
         let shown = drawn(vec![tabs("only", None, ["x", "y"])], json!({}), &[]);
         assert_eq!(chip_labels(&shown[0]), ["only", "Review"]);
-        assert_eq!(labels(&shown[1..]), ["Add a note…", "Review"]);
+        assert_eq!(labels(&shown[1..]), ["Sample", "Add a note…", "Review"]);
     }
 
     #[test]

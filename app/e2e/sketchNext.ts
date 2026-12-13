@@ -19,7 +19,14 @@ const prototype = () => ({
         state: "layout",
         label: "Layout",
         options: [
-          { value: "one", label: "One at a time", blocks: [{ text: "One app shows" }] },
+          {
+            value: "one",
+            label: "One at a time",
+            blocks: [
+              { text: "One app shows" },
+              { action: { label: "Accept", request: "mozaic:sketch/noop", payload: "{}" } },
+            ],
+          },
           { value: "tiled", label: "Tiled", blocks: [{ text: "Apps tile" }] },
         ],
       },
@@ -47,6 +54,10 @@ export const sketchNext = async (page: Page, you: Profile) => {
     await expect(sketch.getByText("One app shows")).toBeVisible({ timeout: 30_000 })
     await focusedPanel(page, sketch)
     await expect(sketch.getByRole("tab", { name: "Layout", exact: true })).toBeVisible()
+
+    await expect(sketch.getByText("Sample", { exact: true })).toBeVisible()
+    await sketch.getByRole("button", { name: "Accept", exact: true }).click()
+    await expect(sketch.getByText("Only a sample")).toBeVisible({ timeout: 30_000 })
 
     await sketch.getByRole("button", { name: "Next", exact: true }).click()
     await expect(sketch.getByRole("tab", { name: "✓ Layout" })).toBeVisible({ timeout: 30_000 })

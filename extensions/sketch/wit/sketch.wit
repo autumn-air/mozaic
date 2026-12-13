@@ -247,6 +247,8 @@ interface requests {
   step: func(chosen: string) -> result<_, string>;
   /// What a question's Next sends in a prototype: remembers the option showing for the state `key` when nothing was picked there, as the pick it counts as answered, remembers that Next took it so the review can say so, and moves to the step `chosen` as `step` does. A question already answered is left as it is. Refused when the sketch has no such question or step.
   next: func(key: string, chosen: string) -> result<_, string>;
+  /// What a button in a sketch's sample sends when it only pretends, such as the Accept in a picture of a tune-up: always answers that it's only a sample, so the window says so where an error would show.
+  noop: func() -> result<_, string>;
   /// Sends the panel's picks and notes to the terminal that made its sketch, as agent's `prompt` does, once its Send my picks or Send and close is pressed: all of them the first time, and afterwards only what changed since, each with its earlier pick. Remembers what was sent and what the agent did with it, and draws that where the button was. With `close`, closes the panel once it's sent; when sending fails, the panel stays open and the problem is the answer.
   send: func(close: bool) -> result<_, string>;
 }

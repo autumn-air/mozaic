@@ -3,11 +3,12 @@ use std::path::Path;
 use mozaic_agent::{Provider, ProviderReady, SessionMeta};
 use mozaic_attention::{Dismiss, DismissReply, Severity, Signal, Signals};
 use mozaic_sketch::{
-    Check, Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Note, Open, Panel, PanelPictured,
-    PanelWanted, PanelsWanted, Pick, PicksSent, Pictured, PicturesWanted, Recent, RecentMenu,
-    Remembered, See, SeePanel, SeeReply, Send as SendPicks, Show, ShowUnanswered, Shown,
-    SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened,
-    SketchPictures, Sketches, SketchesListed, StateChanged, StateValue, Step, Sweep, Wanted,
+    Check, Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Next, Noop, Note, Open, Panel,
+    PanelPictured, PanelWanted, PanelsWanted, Pick, PicksSent, Pictured, PicturesWanted, Recent,
+    RecentMenu, Remembered, See, SeePanel, SeeReply, Send as SendPicks, Show, ShowUnanswered,
+    Shown, SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved,
+    SketchOpened, SketchPictures, Sketches, SketchesListed, StateChanged, StateValue, Step, Sweep,
+    Wanted,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::{Rig, until};
@@ -908,7 +909,7 @@ fn chosen_of(blocks: &[Block]) -> (String, Option<String>) {
     let Block::Choice(choice) = &blocks[at] else {
         unreachable!("found a dropdown");
     };
-    let under = match blocks.get(at + 1) {
+    let under = match blocks.get(at + 2) {
         Some(Block::Text { value }) => Some(value.clone()),
         _ => None,
     };
@@ -1040,14 +1041,23 @@ fn a_prototype_asks_one_question_at_a_time_and_remembers_the_step_after_a_restar
     };
     assert_eq!(rig.request(PANEL, &review), WitResult::Ok { value: () });
     let last = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    let picks: Vec<(String, String)> = last
+        .iter()
+        .filter_map(|block| match block {
+            Block::Facts(facts) => Some(facts.facts.iter()),
+            _ => None,
+        })
+        .flatten()
+        .map(|fact| (fact.label.clone(), fact.value.clone()))
+        .collect();
     assert_eq!(
-        texts_of(&last),
+        picks,
         [
-            "**Layout**\n\nTiled",
-            "**Also**\n\nnothing ticked",
-            "That is all"
+            ("Layout".to_owned(), "Tiled".to_owned()),
+            ("Also".to_owned(), "nothing ticked".to_owned()),
         ]
     );
+    assert_eq!(texts_of(&last), ["That is all"]);
 
     let nowhere = Step {
         chosen: "7".to_owned(),
@@ -1056,6 +1066,71 @@ fn a_prototype_asks_one_question_at_a_time_and_remembers_the_step_after_a_restar
         rig.request(PANEL, &nowhere),
         WitResult::Err { .. }
     ));
+}
+
+#[test]
+fn next_keeps_the_option_showing_as_an_answer_and_leaves_an_answered_question_alone() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&prototype()));
+    opened(&rig, PANEL, &shown.path);
+    let kept = |rig: &Rig| {
+        rig.query(
+            PACKAGE,
+            &Remembered {
+                path: shown.path.clone(),
+            },
+        )
+        .into_iter()
+        .map(|value| (value.key, value.value))
+        .collect::<Vec<_>>()
+    };
+    let next = Next {
+        key: "layout".to_owned(),
+        chosen: "1".to_owned(),
+    };
+    assert_eq!(rig.request(PANEL, &next), WitResult::Ok { value: () });
+    let first = kept(&rig);
+    assert!(first.contains(&("layout".to_owned(), r#""one""#.to_owned())));
+    assert!(first.contains(&("layout#next".to_owned(), r#""one""#.to_owned())));
+    assert!(first.contains(&("#step".to_owned(), r#""1""#.to_owned())));
+
+    let tiled = Pick {
+        key: "layout".to_owned(),
+        values: vec!["tiled".to_owned()],
+    };
+    assert_eq!(rig.request(PANEL, &tiled), WitResult::Ok { value: () });
+    assert_eq!(rig.request(PANEL, &next), WitResult::Ok { value: () });
+    let later = kept(&rig);
+    assert!(later.contains(&("layout".to_owned(), r#""tiled""#.to_owned())));
+
+    let ticked = Next {
+        key: "also".to_owned(),
+        chosen: "review".to_owned(),
+    };
+    assert_eq!(rig.request(PANEL, &ticked), WitResult::Ok { value: () });
+    assert!(kept(&rig).contains(&("also".to_owned(), "[]".to_owned())));
+
+    let nowhere = Next {
+        key: "layout".to_owned(),
+        chosen: "9".to_owned(),
+    };
+    assert!(matches!(
+        rig.request(PANEL, &nowhere),
+        WitResult::Err { .. }
+    ));
+}
+
+#[test]
+fn a_press_in_a_sample_answers_only_a_sample() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&prototype()));
+    opened(&rig, PANEL, &shown.path);
+    assert_eq!(
+        rig.request(PANEL, &Noop {}),
+        WitResult::Err {
+            value: "Only a sample".to_owned()
+        }
+    );
 }
 
 #[test]
@@ -1104,7 +1179,7 @@ fn note_under(blocks: &[Block]) -> (String, Option<String>) {
         .iter()
         .position(|block| matches!(block, Block::Choice(_)))
         .expect("a dropdown");
-    let (note, ask) = match (blocks.get(at + 2), blocks.get(at + 3)) {
+    let (note, ask) = match (blocks.get(at + 3), blocks.get(at + 4)) {
         (Some(Block::Text { value }), Some(Block::Ask(ask))) => (Some(value.clone()), ask),
         (Some(Block::Ask(ask)), _) => (None, ask),
         other => panic!("expected a note under the dropdown, found {other:?}"),

@@ -106,7 +106,8 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
                 _ => None,
             })
             .unwrap_or_default();
-        expanded(following, context, problems)
+        let title = option_title(&object["options"], at);
+        sampled(title, expanded(following, context, problems))
     };
     let mut out = vec![block];
     out.extend(following);
@@ -114,6 +115,39 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
         out.extend(noted(&key, context));
     }
     out
+}
+
+pub const SAMPLE: &str = "Sample";
+pub const ONLY_A_SAMPLE: &str = "Only a sample";
+
+pub fn sampled(title: Option<String>, blocks: Vec<Value>) -> Vec<Value> {
+    if blocks.is_empty() {
+        return blocks;
+    }
+    let mut framed = vec![json!({
+        "_tag": "card",
+        "holds": blocks.len(),
+        "person": null,
+        "title": title,
+        "path": null,
+        "said": null,
+        "badges": [],
+        "label": SAMPLE,
+        "color": null,
+        "actions": [],
+        "rail": false,
+        "priority": null,
+    })];
+    framed.extend(blocks);
+    framed
+}
+
+pub fn option_title(options: &Value, at: usize) -> Option<String> {
+    options
+        .get(at)
+        .and_then(|option| option.get("label"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 pub fn next_key(key: &str) -> String {
@@ -520,9 +554,11 @@ mod tests {
         let initial = Map::new();
         let none = BTreeMap::new();
         let (blocks, _) = expand(vec![choice("tabs")], &context(&initial, &none, &[], false));
-        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks.len(), 3);
         assert_eq!(blocks[0]["chosen"], "a");
-        assert_eq!(blocks[1]["value"], "under a");
+        assert_eq!(blocks[1]["_tag"], "card");
+        assert_eq!(blocks[1]["label"], "Sample");
+        assert_eq!(blocks[2]["value"], "under a");
         assert!(blocks[0].get("_blocks").is_none());
 
         let remembered = BTreeMap::from([("view".to_owned(), r#""b""#.to_owned())]);
@@ -531,7 +567,7 @@ mod tests {
             &context(&initial, &remembered, &[], false),
         );
         assert_eq!(blocks[0]["chosen"], "b");
-        assert_eq!(blocks[1]["value"], "under b");
+        assert_eq!(blocks[2]["value"], "under b");
 
         let stale = BTreeMap::from([("view".to_owned(), r#""gone""#.to_owned())]);
         let (blocks, _) = expand(
@@ -552,26 +588,43 @@ mod tests {
     }
 
     #[test]
+    fn a_sample_is_framed_in_a_card_named_for_its_option_and_an_empty_one_is_not() {
+        let framed = sampled(
+            Some("B. One row".to_owned()),
+            vec![
+                json!({ "_tag": "text", "value": "x" }),
+                json!({ "_tag": "text", "value": "y" }),
+            ],
+        );
+        assert_eq!(framed[0]["_tag"], "card");
+        assert_eq!(framed[0]["title"], "B. One row");
+        assert_eq!(framed[0]["label"], "Sample");
+        assert_eq!(framed[0]["holds"], 2);
+        assert_eq!(framed.len(), 3);
+        assert!(sampled(None, Vec::new()).is_empty());
+    }
+
+    #[test]
     fn every_remembered_block_is_followed_by_a_note_to_add_or_change() {
         let initial = Map::new();
         let none = BTreeMap::new();
         let (blocks, _) = expand(vec![choice("tabs")], &noting(&initial, &none));
-        assert_eq!(blocks.len(), 3);
-        assert_eq!(blocks[1]["value"], "under a");
-        assert_eq!(blocks[2]["_tag"], "ask");
-        assert_eq!(blocks[2]["label"], "Add a note…");
-        assert_eq!(blocks[2]["asked"]["request"], NOTE);
-        assert_eq!(blocks[2]["asked"]["payload"], r#"{"key":"view"}"#);
-        assert_eq!(blocks[2]["asked"]["field"], "text");
+        assert_eq!(blocks.len(), 4);
+        assert_eq!(blocks[2]["value"], "under a");
+        assert_eq!(blocks[3]["_tag"], "ask");
+        assert_eq!(blocks[3]["label"], "Add a note…");
+        assert_eq!(blocks[3]["asked"]["request"], NOTE);
+        assert_eq!(blocks[3]["asked"]["payload"], r#"{"key":"view"}"#);
+        assert_eq!(blocks[3]["asked"]["field"], "text");
 
         let remembered =
             BTreeMap::from([("view#note".to_owned(), r#"" only terminals ""#.to_owned())]);
         let (blocks, _) = expand(vec![picks()], &noting(&initial, &remembered));
         assert_eq!(blocks.len(), 2);
         let (blocks, _) = expand(vec![choice("tabs")], &noting(&initial, &remembered));
-        assert_eq!(blocks[1]["value"], "under a");
-        assert_eq!(blocks[2]["value"], "Note: only terminals");
-        assert_eq!(blocks[3]["label"], "Change note…");
+        assert_eq!(blocks[2]["value"], "under a");
+        assert_eq!(blocks[3]["value"], "Note: only terminals");
+        assert_eq!(blocks[4]["label"], "Change note…");
     }
 
     #[test]
@@ -580,7 +633,7 @@ mod tests {
         let blank = BTreeMap::from([("view#note".to_owned(), r#""  ""#.to_owned())]);
         assert_eq!(note_of("view", &noting(&initial, &blank)), None);
         let (blocks, _) = expand(vec![choice("tabs")], &context(&initial, &blank, &[], false));
-        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks.len(), 3);
     }
 
     fn button(request: &str) -> Value {
