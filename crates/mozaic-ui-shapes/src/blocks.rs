@@ -187,6 +187,13 @@ fn parts(shapes: &Shapes) -> BTreeSet<String> {
             held(named, &mut names);
         }
     }
+    shapes
+        .blocks()
+        .iter()
+        .filter_map(|case| case.ty.as_ref())
+        .filter(|ty| record_of(ty, shapes).is_none())
+        .for_each(|ty| named_in(ty, &mut names));
+    names.remove(&shapes.root);
     without_enums(&mut names, shapes);
     names
 }
@@ -321,6 +328,14 @@ mod tests {
         assert!(text.contains("- `primary` (an `action`, optional)"));
         assert!(text.contains("`{ \"back\": { … } }`, with the fields of `action` above."));
         assert!(!text.contains("\n### `action`\n\n- `label`"));
+    }
+
+    #[test]
+    fn a_record_a_block_holds_in_a_list_is_described_as_a_part() {
+        let text = every_block(shapes());
+        assert!(text.contains("\n### `stat`\n"), "{text}");
+        assert!(text.contains("- `change` (text, optional)"));
+        assert!(text.contains("- `tone` (one of"));
     }
 
     #[test]
