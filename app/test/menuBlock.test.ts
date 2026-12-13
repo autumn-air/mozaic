@@ -54,6 +54,7 @@ const newWorkspace: Block = {
     },
   ],
   more: null,
+  popover: null,
   placing: null,
 }
 

@@ -34,6 +34,7 @@ fn item(text: &str, tone: Tone, detail: String) -> Item {
         tone: Some(tone),
         menu: Vec::new(),
         more: None,
+        popover: None,
         placing: None,
     }
 }

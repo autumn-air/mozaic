@@ -18,6 +18,7 @@ const status = (text: string, tone: Item["tone"], detail: string): Item => ({
   tone,
   menu: [],
   more: null,
+  popover: null,
   placing: null,
 })
 

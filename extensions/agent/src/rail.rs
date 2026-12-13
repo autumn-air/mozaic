@@ -143,6 +143,7 @@ impl Usage {
             tone,
             menu: Vec::new(),
             more: None,
+            popover: None,
             placing: None,
         }
     }

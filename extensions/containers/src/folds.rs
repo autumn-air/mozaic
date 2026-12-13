@@ -1,12 +1,16 @@
 use std::path::Path;
 
-use mozaic_ui::{Does, Entry, Item, Placing, Quiet, Sent};
+use mozaic_ui::{
+    Action, Block, Does, Entry, Grouping, Item, ListEntry, Listing, Placing, Popover, Quiet, Row,
+    Sent, Tone,
+};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_containers::{
     ChipReply, Container, Fold, PlacementReply, Reach, Runtime, RuntimePlaced, Server,
-    ServerChipsReply, ServerClosed, ServerOpened, ShellPlaced, Upcasters, WhichRuntimeReply,
+    ServerChipsReply, ServerClosed, ServerOpened, ServerRowsReply, ShellPlaced, Upcasters,
+    WhichRuntimeReply,
 };
 
 const SERVER_CHIP_SECONDS: u32 = 10;
@@ -65,11 +69,11 @@ fn server_chip(server: &Server, container: &str) -> Item {
     match (&server.reach, &server.address) {
         (Reach::Reachable, Some(address)) => {
             menu.push(plain(
-                format!("Open {address} in Mozaic"),
+                "Open in Mozaic".to_owned(),
                 sent("open-server", serde_json::json!({ "address": address })),
             ));
             menu.push(plain(
-                format!("Open {address} in your browser"),
+                "Open in your browser".to_owned(),
                 Does::Link {
                     value: format!("http://{address}"),
                 },
@@ -96,11 +100,12 @@ fn server_chip(server: &Server, container: &str) -> Item {
     ));
     menu.push(heading("In the container", container));
     Item {
-        text: format!("● {}", server.name),
+        text: server.name.clone(),
+        tone: Some(Tone::Ok),
         detail: Some(format!(":{}", server.port)),
-        tone: None,
         menu,
         more: None,
+        popover: None,
         placing: Some(Placing {
             quiet: Some(Quiet::AfterSeconds {
                 value: SERVER_CHIP_SECONDS,
@@ -112,6 +117,72 @@ fn server_chip(server: &Server, container: &str) -> Item {
                 None => format!(":{}, in {container}", server.port),
             }),
         }),
+    }
+}
+
+const SERVER_ROWS: &str = "server-rows";
+
+fn grouped(chips: Vec<Item>, container: &str) -> Item {
+    let text = format!("{} servers", chips.len());
+    let placing = chips.first().and_then(|chip| chip.placing.clone());
+    Item {
+        text: text.clone(),
+        detail: None,
+        tone: Some(Tone::Ok),
+        menu: chips.into_iter().flat_map(|chip| chip.menu).collect(),
+        more: None,
+        popover: Some(Popover {
+            text,
+            marks: Vec::new(),
+            label: Some(format!("Servers in {container}")),
+            detail: None,
+            query: SERVER_ROWS.to_owned(),
+        }),
+        placing: placing.map(|placing| Placing {
+            hover: None,
+            ..placing
+        }),
+    }
+}
+
+fn server_row(server: &Server) -> ListEntry {
+    let action = |label: &str, request: &str, payload: serde_json::Value| Action {
+        label: label.to_owned(),
+        request: format!("{}/{request}", crate::mozaic_containers::PACKAGE),
+        payload: payload.to_string(),
+        strm: None,
+        confirm: None,
+        emphasis: None,
+        icon: None,
+        hint: None,
+    };
+    let mut actions = Vec::new();
+    if let (Reach::Reachable, Some(address)) = (&server.reach, &server.address) {
+        actions.push(action(
+            "Open",
+            "open-server",
+            serde_json::json!({ "address": address }),
+        ));
+    }
+    actions.push(action(
+        "Stop",
+        "stop-server",
+        serde_json::json!({ "pid": server.pid }),
+    ));
+    ListEntry {
+        row: Row {
+            tone: None,
+            label: server.name.clone(),
+            detail: Some(match &server.reach {
+                Reach::Reachable => server.address.clone().unwrap_or_default(),
+                Reach::OnlyInside => format!(":{} · only inside the container", server.port),
+                Reach::NotPublished => format!(":{} · not published", server.port),
+            }),
+            panel: None,
+            at: None,
+        },
+        actions,
+        ..ListEntry::default()
     }
 }
 
@@ -155,10 +226,30 @@ impl Fold for Placed {
                 || "the container".to_owned(),
                 |name| format!("{}'s container", name.to_string_lossy()),
             );
-        self.servers
+        let chips: Vec<Item> = self
+            .servers
             .iter()
             .map(|server| server_chip(server, &container))
-            .collect()
+            .collect();
+        if chips.len() < 2 {
+            return chips;
+        }
+        vec![grouped(chips, &container)]
+    }
+
+    fn server_rows(&self) -> ServerRowsReply {
+        if self.servers.len() < 2 {
+            return Vec::new();
+        }
+        vec![Block::Listing(Listing {
+            entries: self.servers.iter().map(server_row).collect(),
+            grouping: Grouping::AsGiven,
+            fold_in_front: false,
+            empty: None,
+            reorder: None,
+            stacked: None,
+            fold_groups: None,
+        })]
     }
 
     fn which_runtime(&self) -> WhichRuntimeReply {
@@ -183,6 +274,7 @@ impl Fold for Placed {
                 "use-mac",
             )],
             more: Some("more".to_owned()),
+            popover: None,
             placing: Some(Placing {
                 quiet: (!placed).then_some(Quiet::MenuOnly),
                 section: Some("Runs on".to_owned()),

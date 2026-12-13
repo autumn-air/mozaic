@@ -1,6 +1,6 @@
 use mozaic_containers::{
     Chip, LaunchShell, More, Placement, Runtime, ServerChips, ServerClosed, ServerOpened,
-    ShellPlaced, StopServer, WhichRuntime,
+    ServerRows, ShellPlaced, StopServer, WhichRuntime,
 };
 use mozaic_test::Rig;
 use mozaic_wit_json::WitResult;
@@ -184,43 +184,94 @@ fn what_listens_inside_a_container_gets_a_chip_that_goes_when_it_stops() {
     assert_eq!(watcher.args[..3], ["exec", "-u", "0"]);
     watcher.send_line("I 172.17.0.2");
     watcher.send_line("S 5173 any 42 terminal:a node");
+    watcher.send_line(".");
+    rig.wait_for::<ServerOpened>("terminal:a", |opened| opened.server.port == 5173);
+    let chips = rig.query("terminal:a", &ServerChips {});
+    assert_eq!(chips.len(), 1);
+    assert_eq!(chips[0].text, "node");
+    assert_eq!(chips[0].detail.as_deref(), Some(":5173"));
+    assert!(chips[0].popover.is_none());
+    let labels: Vec<&str> = chips[0]
+        .menu
+        .iter()
+        .map(|entry| entry.label.as_str())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Open in Mozaic",
+            "Open in your browser",
+            "Stop node",
+            "In the container"
+        ]
+    );
+    watcher.send_line("I 172.17.0.2");
+    watcher.send_line(".");
+    rig.wait_for::<ServerClosed>("terminal:a", |closed| closed.port == 5173);
+    assert!(rig.query("terminal:a", &ServerChips {}).is_empty());
+}
+
+#[test]
+fn a_server_that_is_not_published_or_only_inside_says_so_in_its_menu() {
+    let (rig, _) = in_docker("5173");
+    let watcher = rig.spawned();
+    watcher.send_line("I 172.17.0.2");
+    watcher.send_line("S 8000 any 77 - python3");
+    watcher.send_line(".");
+    rig.wait_for::<ServerOpened>("terminal:a", |opened| opened.server.port == 8000);
+    let chips = rig.query("terminal:a", &ServerChips {});
+    assert_eq!(chips[0].menu[0].label, "Add 8000 to Ports and rebuild…");
+    watcher.send_line("S 3000 local 78 terminal:a vite");
+    watcher.send_line(".");
+    rig.wait_for::<ServerOpened>("terminal:a", |opened| opened.server.port == 3000);
+}
+
+#[test]
+fn two_or_more_servers_are_one_chip_that_opens_a_list_with_a_stop_on_each_row() {
+    let (rig, _) = in_docker("5173");
+    let watcher = rig.spawned();
+    watcher.send_line("I 172.17.0.2");
+    watcher.send_line("S 5173 any 42 terminal:a node");
     watcher.send_line("S 8000 any 77 - python3");
     watcher.send_line("S 3000 local 78 terminal:a vite");
     watcher.send_line(".");
     rig.wait_for::<ServerOpened>("terminal:a", |opened| opened.server.port == 3000);
     let chips = rig.query("terminal:a", &ServerChips {});
-    let said: Vec<(&str, &str)> = chips
+    assert_eq!(chips.len(), 1);
+    assert_eq!(chips[0].text, "3 servers");
+    let popover = chips[0].popover.as_ref().unwrap();
+    assert_eq!(popover.text, "3 servers");
+    assert_eq!(popover.query, "server-rows");
+    let rows = rig.query("terminal:a", &ServerRows {});
+    let mozaic_ui::Block::Listing(listing) = &rows[0] else {
+        panic!("{rows:?}")
+    };
+    let said: Vec<(&str, Vec<&str>)> = listing
+        .entries
         .iter()
-        .map(|chip| (chip.text.as_str(), chip.detail.as_deref().unwrap_or("")))
+        .map(|entry| {
+            (
+                entry.row.label.as_str(),
+                entry
+                    .actions
+                    .iter()
+                    .map(|action| action.label.as_str())
+                    .collect(),
+            )
+        })
         .collect();
     assert_eq!(
         said,
         [
-            ("● node", ":5173"),
-            ("● python3", ":8000"),
-            ("● vite", ":3000")
+            ("node", vec!["Open", "Stop"]),
+            ("python3", vec!["Stop"]),
+            ("vite", vec!["Stop"])
         ]
     );
-    let labels = |chip: &mozaic_ui::Item| -> Vec<String> {
-        chip.menu.iter().map(|entry| entry.label.clone()).collect()
-    };
     assert_eq!(
-        labels(&chips[0]),
-        [
-            "Open localhost:5173 in Mozaic",
-            "Open localhost:5173 in your browser",
-            "Stop node",
-            "In the container"
-        ]
-        .map(str::to_owned)
+        listing.entries[0].actions[1].request,
+        "mozaic:containers/stop-server"
     );
-    assert_eq!(labels(&chips[1])[0], "Add 8000 to Ports and rebuild…");
-    assert_eq!(labels(&chips[2])[0], "Only inside the container");
-    watcher.send_line("I 172.17.0.2");
-    watcher.send_line("S 5173 any 42 terminal:a node");
-    watcher.send_line(".");
-    rig.wait_for::<ServerClosed>("terminal:a", |closed| closed.port == 3000);
-    assert_eq!(rig.query("terminal:a", &ServerChips {}).len(), 1);
 }
 
 #[test]

@@ -133,6 +133,7 @@ describe("a menu entry's shortcut", () => {
         tone: null,
         menu: [entry("Find", "⌘F"), entry("Copy", null)],
         more: null,
+        popover: null,
         placing: null,
       },
     ])

@@ -225,6 +225,7 @@ fn chip_of(known: &Known) -> Item {
         tone: Some(tone),
         menu,
         more: None,
+        popover: None,
         placing: None,
     }
 }

@@ -269,6 +269,12 @@ export type PortChips = typeof PortChips.Type
 export const PortChipsReply = Schema.Array(Item)
 export type PortChipsReply = typeof PortChipsReply.Type
 
+export const ServerRows = Schema.Struct({})
+export type ServerRows = typeof ServerRows.Type
+
+export const ServerRowsReply = Content
+export type ServerRowsReply = typeof ServerRowsReply.Type
+
 export const LastBlocks = Schema.Struct({
   count: U32,
 })
@@ -362,6 +368,7 @@ export const queries = {
   "mozaic:terminal/folder": { args: Folder, reply: FolderReply },
   "mozaic:terminal/ports": { args: Ports, reply: PortsReply },
   "mozaic:terminal/port-chips": { args: PortChips, reply: PortChipsReply },
+  "mozaic:terminal/server-rows": { args: ServerRows, reply: ServerRowsReply },
   "mozaic:terminal/last-blocks": { args: LastBlocks, reply: LastBlocksReply },
   "mozaic:terminal/commands": { args: Commands, reply: CommandsReply },
   "mozaic:terminal/sessions": { args: Sessions, reply: SessionsReply },

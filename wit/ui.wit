@@ -217,6 +217,8 @@ interface section {
     /// A request whose reply adds entries when the menu opens, for choices worked out on demand.
     more: option<string>,
     placing: option<placing>,
+    /// Opens a box of blocks in place of the menu, such as several servers each with its own Stop, drawn as the button `text` and `detail` give it.
+    popover: option<popover>,
   }
 
   /// How something running stands, drawn as a mark of its own shape: a filled dot while it works, an amber one while it waits on you, a ring when it's idle, a red square when it stopped by itself, ✓ when it's done, ✕ when it failed, and a grey square when you stopped it.

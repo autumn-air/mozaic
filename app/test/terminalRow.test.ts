@@ -5,7 +5,7 @@ import { headingsOf } from "../src/renderer/terminalRow.ts"
 
 const row = (text: string, section: string | null) => {
   const placing: Placing = { quiet: null, section, inline: false, hover: null }
-  const item: Item = { text, detail: null, tone: null, menu: [], more: null, placing }
+  const item: Item = { text, detail: null, tone: null, menu: [], more: null, placing, popover: null }
   return { pkg: "mozaic:terminal", item }
 }
 

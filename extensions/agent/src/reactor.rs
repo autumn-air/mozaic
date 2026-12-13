@@ -1074,6 +1074,7 @@ impl Agent {
             tone: None,
             menu,
             more: None,
+            popover: None,
             placing: None,
         })
     }
@@ -1195,6 +1196,7 @@ impl Agent {
             tone: None,
             menu,
             more: None,
+            popover: None,
             placing: None,
         })
     }

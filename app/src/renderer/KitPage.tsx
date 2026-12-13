@@ -56,7 +56,15 @@ function More({ menu, extra = [], ...placed }: MoreProps) {
   return (
     <ItemView
       {...placed}
-      item={{ text: "⋯", detail: "More actions", tone: null, menu: [...menu], more: null, placing: null }}
+      item={{
+        text: "⋯",
+        detail: "More actions",
+        tone: null,
+        menu: [...menu],
+        more: null,
+        placing: null,
+        popover: null,
+      }}
       extra={extra}
       compact
     />

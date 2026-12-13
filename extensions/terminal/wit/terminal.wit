@@ -168,6 +168,8 @@ interface queries {
   ports: func() -> list<port>;
   /// What's listening on a port in this terminal, as items for the prompt line, each opening it in your browser or stopping it.
   port-chips: func() -> list<item>;
+  /// The servers listed in the box the chip opens when two or more listen: each with its own Open and Stop.
+  server-rows: func() -> content;
   /// The terminal's `count` latest blocks, oldest first, since its screen was last cleared.
   last-blocks: func(count: u32) -> list<block>;
   /// The commands most recently run in the terminal, oldest first, each with its id, folder, and how it ended: 10 unless `count` says, at most 50.

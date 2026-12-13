@@ -109,6 +109,7 @@ fn more_choices(id: &str, changes: bool) -> Block {
         tone: None,
         menu,
         more: None,
+        popover: None,
         placing: None,
     })
 }

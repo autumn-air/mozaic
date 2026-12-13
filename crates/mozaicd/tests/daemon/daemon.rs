@@ -142,6 +142,7 @@ async fn extensions_offer_places_and_fill_each_others() {
         [
             "mozaic:attention/waiting-in in mozaic:workspace/row",
             "mozaic:containers/chip in mozaic:terminal/prompt.where",
+            "mozaic:containers/server-chips in mozaic:terminal/prompt.where",
             "mozaic:git/current-branch in mozaic:terminal/prompt.where",
             "mozaic:git/current-branch in mozaic:file/root",
             "mozaic:terminal/folder in mozaic:terminal/prompt.head",

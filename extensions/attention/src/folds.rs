@@ -355,6 +355,7 @@ impl Fold for Signals {
                 .chain([to_the_inbox()])
                 .collect(),
             more: None,
+            popover: None,
             placing: None,
         })
     }

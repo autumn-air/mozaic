@@ -4,12 +4,12 @@ use mozaic_terminal::{
     Block, BlockFinished, BlockStarted, BusyReply, CommandStateReply, CommandsReply,
     CurrentSessionReply, CwdChanged, CwdReply, FindBlockReply, FolderReply, ItemsReply,
     LastBlocksReply, PanelReply, Port, PortChipsReply, PortClosed, PortOpened, PortsReply,
-    RecentCommand, Session, SessionEnded, SessionReason, SessionStarted, SessionsReply, StyledRun,
-    v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    RecentCommand, ServerRowsReply, Session, SessionEnded, SessionReason, SessionStarted,
+    SessionsReply, StyledRun, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 use mozaic_ui::{
-    Block as Shown, Does, Entry, Item, Placing, Quiet, Sent, StreamItem, TerminalTuning,
-    TerminalView, Tone,
+    Action, Block as Shown, Does, Entry, Grouping, Item, ListEntry, Listing, Placing, Popover,
+    Quiet, Row, Sent, StreamItem, TerminalTuning, TerminalView, Tone,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -89,6 +89,67 @@ fn port_chip(port: &Port) -> Item {
             entry(format!("Stop {}", port.process), Does::Request(stop)),
         ],
         more: None,
+        popover: None,
+    }
+}
+
+const SERVER_ROWS: &str = "server-rows";
+
+fn grouped(chips: Vec<Item>) -> Item {
+    let text = format!("{} servers", chips.len());
+    let placing = chips.first().and_then(|chip| chip.placing.clone());
+    Item {
+        text: text.clone(),
+        detail: None,
+        tone: Some(Tone::Ok),
+        menu: chips.into_iter().flat_map(|chip| chip.menu).collect(),
+        more: None,
+        popover: Some(Popover {
+            text,
+            marks: Vec::new(),
+            label: Some("Servers".to_owned()),
+            detail: None,
+            query: SERVER_ROWS.to_owned(),
+        }),
+        placing: placing.map(|placing| Placing {
+            hover: None,
+            ..placing
+        }),
+    }
+}
+
+fn server_row(port: &Port) -> ListEntry {
+    let action = |label: &str, request: &str, payload: serde_json::Value| Action {
+        label: label.to_owned(),
+        request: format!("{}/{request}", mozaic_terminal::PACKAGE),
+        payload: payload.to_string(),
+        strm: None,
+        confirm: None,
+        emphasis: None,
+        icon: None,
+        hint: None,
+    };
+    ListEntry {
+        row: Row {
+            tone: None,
+            label: port.process.clone(),
+            detail: Some(format!(":{}", port.port)),
+            panel: None,
+            at: None,
+        },
+        actions: vec![
+            action(
+                "Open",
+                "open-page",
+                serde_json::json!({ "url": format!("http://localhost:{}", port.port) }),
+            ),
+            action(
+                "Stop",
+                "stop-process",
+                serde_json::json!({ "pid": port.pid }),
+            ),
+        ],
+        ..ListEntry::default()
     }
 }
 
@@ -201,7 +262,26 @@ impl mozaic_terminal::Fold for Terminal {
     }
 
     fn port_chips(&self) -> PortChipsReply {
-        self.ports.iter().map(port_chip).collect()
+        let chips: Vec<Item> = self.ports.iter().map(port_chip).collect();
+        if chips.len() < 2 {
+            return chips;
+        }
+        vec![grouped(chips)]
+    }
+
+    fn server_rows(&self) -> ServerRowsReply {
+        if self.ports.len() < 2 {
+            return Vec::new();
+        }
+        vec![Shown::Listing(Listing {
+            entries: self.ports.iter().map(server_row).collect(),
+            grouping: Grouping::AsGiven,
+            fold_in_front: false,
+            empty: None,
+            reorder: None,
+            stacked: None,
+            fold_groups: None,
+        })]
     }
 
     fn folder(&self) -> FolderReply {
@@ -222,6 +302,7 @@ impl mozaic_terminal::Fold for Terminal {
                 shortcut: None,
             }],
             more: None,
+            popover: None,
             placing: Some(Placing {
                 quiet: None,
                 section: None,
@@ -535,6 +616,46 @@ mod tests {
             chips[0]["menu"][2]["does"],
             json!({"_tag": "request", "request": "stop-process", "payload": r#"{"pid":41}"#})
         );
+    }
+
+    #[test]
+    fn two_or_more_servers_are_one_chip_that_lists_each_with_its_own_open_and_stop() {
+        let mut terminal = folded();
+        terminal.session();
+        for (pid, port, process) in [
+            (41, 4201, "node"),
+            (42, 4202, "python3"),
+            (43, 4203, "vite"),
+        ] {
+            terminal.fold(
+                "port-opened",
+                json!({"port": {"pid": pid, "port": port, "process": process}}),
+            );
+            let chips = terminal.ask("port-chips", json!({}));
+            let count = chips.as_array().unwrap().len();
+            if pid == 41 {
+                assert_eq!(count, 1);
+                assert_eq!(chips[0]["text"], "node");
+                assert_eq!(chips[0]["popover"], Value::Null);
+            }
+        }
+        let chips = terminal.ask("port-chips", json!({}));
+        assert_eq!(chips.as_array().unwrap().len(), 1);
+        assert_eq!(chips[0]["text"], "3 servers");
+        assert_eq!(chips[0]["tone"], "ok");
+        assert_eq!(chips[0]["popover"]["query"], "server-rows");
+        assert_eq!(chips[0]["popover"]["text"], "3 servers");
+        let rows = terminal.ask("server-rows", json!({}));
+        let entries = &rows[0]["entries"];
+        assert_eq!(entries.as_array().unwrap().len(), 3);
+        assert_eq!(entries[1]["row"]["label"], "python3");
+        assert_eq!(entries[1]["actions"][0]["label"], "Open");
+        assert_eq!(entries[1]["actions"][1]["label"], "Stop");
+        assert_eq!(
+            entries[1]["actions"][1]["request"],
+            "mozaic:terminal/stop-process"
+        );
+        assert_eq!(entries[1]["actions"][1]["payload"], r#"{"pid":42}"#);
     }
 
     #[test]

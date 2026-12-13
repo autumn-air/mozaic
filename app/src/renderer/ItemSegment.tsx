@@ -12,6 +12,7 @@ import { NestedMenu } from "./NestedMenu.tsx"
 import { isNested } from "./nested.ts"
 import { foldingOf } from "./options.ts"
 import { tilde } from "./output.ts"
+import { PopoverBlock } from "./PopoverBlock.tsx"
 import type { Placed } from "./places.ts"
 import { entriesAnswered, failure } from "./requests.ts"
 import { type Choice, Segment } from "./Segment.tsx"
@@ -58,6 +59,14 @@ export function ItemView({
       run: () => run(entry),
     })),
   ]
+  if (item.popover !== null) {
+    return (
+      <>
+        {lead && <span className="prompt-sep">›</span>}
+        <PopoverBlock connection={connection} stream={stream} pkg={pkg} popover={item.popover} tone={item.tone} />
+      </>
+    )
+  }
   if (isNested(item)) return <NestedMenu item={item} run={run} />
   return (
     <>

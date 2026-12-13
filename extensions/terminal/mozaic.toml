@@ -9,6 +9,7 @@ not-tools = [
   "open-page",
   "output-text",
   "restart",
+  "server-rows",
   "send-input",
   "sessions",
 ]
@@ -209,6 +210,12 @@ id = "block-menu"
 date = "2026-11-12"
 title = "A menu on every block"
 how = "Hover a finished command and click ⋮ for Re-run, Copy command, Copy output, or Ask Claude with the block's output attached."
+
+[[feature]]
+id = "grouped-servers"
+date = "2026-12-12"
+title = "Several servers are one chip"
+how = "Start two or more servers in a terminal and its prompt line shows one chip, N servers: click it for a list with Open and Stop on each server."
 
 [[feature]]
 id = "port-chips"

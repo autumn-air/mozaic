@@ -79,6 +79,7 @@ impl Fold for Repos {
             tone: None,
             menu: Vec::new(),
             more: Some("branch-menu".to_owned()),
+            popover: None,
             placing: Some(Placing {
                 quiet: (self.on_default(repo) && repo.changed == 0).then_some(Quiet::MenuOnly),
                 section: Some("Branch".to_owned()),

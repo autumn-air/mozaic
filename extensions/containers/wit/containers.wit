@@ -114,6 +114,7 @@ interface reacts {
 interface queries {
   use types.{container, runtime};
   use mozaic:ui/item@0.1.0.{item};
+  use mozaic:ui/section@0.1.0.{content};
 
   /// The container the terminal's shell runs in; nothing on this Mac.
   placement: func() -> option<container>;
@@ -121,6 +122,8 @@ interface queries {
   which-runtime: func() -> option<runtime>;
   /// What listens inside the terminal's container, as items for the prompt line, each opening it or stopping it.
   server-chips: func() -> list<item>;
+  /// The servers listed in the box the chip opens when two or more listen: each with its own Open and Stop.
+  server-rows: func() -> content;
   /// This Mac, Docker, or Apple container for the prompt line, with a menu to move the terminal or rebuild its container.
   chip: func() -> option<item>;
 }

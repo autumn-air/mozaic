@@ -143,6 +143,7 @@ fn menu(text: String, detail: Option<String>, menu: Vec<Entry>) -> BarItem {
             tone: None,
             menu,
             more: None,
+            popover: None,
             placing: None,
         }),
     }

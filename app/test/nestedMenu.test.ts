@@ -19,6 +19,7 @@ const item = (...menu: Entry[]): Item => ({
   tone: null,
   menu,
   more: null,
+  popover: null,
   placing: null,
 })
 

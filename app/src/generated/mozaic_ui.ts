@@ -486,39 +486,6 @@ export const Entry = Schema.Struct({
 })
 export type Entry = typeof Entry.Type
 
-export const Item = Schema.Struct({
-  text: WitString,
-  detail: OptionalField(WitString),
-  tone: OptionalField(Tone),
-  menu: Schema.Array(Entry),
-  more: OptionalField(WitString),
-  placing: OptionalField(Placing),
-})
-export type Item = typeof Item.Type
-
-export const ListEntry = Schema.Struct({
-  row: Row,
-  actions: Schema.Array(Action),
-  key: OptionalField(WitString),
-  glyph: OptionalField(WitString),
-  color: OptionalField(WitString),
-  current: WitBool,
-  open: OptionalField(Action),
-  rename: OptionalField(Asked),
-  menu: Schema.Array(Entry),
-  workspace: OptionalField(WitString),
-  icon: OptionalField(WitString),
-  controls: Schema.Array(Item),
-  badges: Schema.Array(Badge),
-  edge: OptionalField(Tone),
-  tags: Schema.Array(WitString),
-  group: OptionalField(WitString),
-  mark: OptionalField(RunState),
-  hint: OptionalField(WitString),
-  detailLines: OptionalField(U32),
-})
-export type ListEntry = typeof ListEntry.Type
-
 export const Header = Schema.Struct({
   title: WitString,
   subtitle: OptionalField(WitString),
@@ -532,17 +499,6 @@ export const Header = Schema.Struct({
   menu: Schema.Array(Entry),
 })
 export type Header = typeof Header.Type
-
-export const Listing = Schema.Struct({
-  entries: Schema.Array(ListEntry),
-  grouping: Grouping,
-  foldInFront: WitBool,
-  empty: OptionalField(WitString),
-  reorder: OptionalField(WitString),
-  stacked: OptionalField(WitBool),
-  foldGroups: OptionalField(WitBool),
-})
-export type Listing = typeof Listing.Type
 
 export const NodeShape = Schema.Literals(["rectangle", "roundEdges", "stadium", "subroutine", "cylinder", "circle", "asymmetric", "rhombus", "hexagon", "parallelogram", "parallelogramAlt", "trapezoid", "trapezoidAlt", "doubleCircle"])
 export type NodeShape = typeof NodeShape.Type
@@ -591,41 +547,6 @@ export const Graph = Schema.Struct({
   edges: Schema.Array(GraphEdge),
 })
 export type Graph = typeof Graph.Type
-
-export const BoardCard = Schema.Struct({
-  key: WitString,
-  title: WitString,
-  detail: OptionalField(WitString),
-  kind: OptionalField(WitString),
-  color: OptionalField(WitString),
-  people: Schema.Array(WitString),
-  badges: Schema.Array(Badge),
-  links: Schema.Array(Item),
-  actions: Schema.Array(Action),
-  current: WitBool,
-  popup: OptionalField(Sent),
-  open: OptionalField(Action),
-  menu: Schema.Array(Entry),
-  tags: Schema.Array(WitString),
-})
-export type BoardCard = typeof BoardCard.Type
-
-export const BoardColumn = Schema.Struct({
-  key: WitString,
-  title: WitString,
-  cards: Schema.Array(BoardCard),
-  total: OptionalField(U32),
-  empty: OptionalField(WitString),
-})
-export type BoardColumn = typeof BoardColumn.Type
-
-export const Board = Schema.Struct({
-  label: WitString,
-  columns: Schema.Array(BoardColumn),
-  move: OptionalField(WitString),
-  compact: OptionalField(WitBool),
-})
-export type Board = typeof Board.Type
 
 export const BylinePart = Schema.Union([
   Schema.TaggedStruct("text", { value: WitString }),
@@ -809,6 +730,86 @@ export const Popover = Schema.Struct({
   query: WitString,
 })
 export type Popover = typeof Popover.Type
+
+export const Item = Schema.Struct({
+  text: WitString,
+  detail: OptionalField(WitString),
+  tone: OptionalField(Tone),
+  menu: Schema.Array(Entry),
+  more: OptionalField(WitString),
+  placing: OptionalField(Placing),
+  popover: OptionalField(Popover),
+})
+export type Item = typeof Item.Type
+
+export const ListEntry = Schema.Struct({
+  row: Row,
+  actions: Schema.Array(Action),
+  key: OptionalField(WitString),
+  glyph: OptionalField(WitString),
+  color: OptionalField(WitString),
+  current: WitBool,
+  open: OptionalField(Action),
+  rename: OptionalField(Asked),
+  menu: Schema.Array(Entry),
+  workspace: OptionalField(WitString),
+  icon: OptionalField(WitString),
+  controls: Schema.Array(Item),
+  badges: Schema.Array(Badge),
+  edge: OptionalField(Tone),
+  tags: Schema.Array(WitString),
+  group: OptionalField(WitString),
+  mark: OptionalField(RunState),
+  hint: OptionalField(WitString),
+  detailLines: OptionalField(U32),
+})
+export type ListEntry = typeof ListEntry.Type
+
+export const Listing = Schema.Struct({
+  entries: Schema.Array(ListEntry),
+  grouping: Grouping,
+  foldInFront: WitBool,
+  empty: OptionalField(WitString),
+  reorder: OptionalField(WitString),
+  stacked: OptionalField(WitBool),
+  foldGroups: OptionalField(WitBool),
+})
+export type Listing = typeof Listing.Type
+
+export const BoardCard = Schema.Struct({
+  key: WitString,
+  title: WitString,
+  detail: OptionalField(WitString),
+  kind: OptionalField(WitString),
+  color: OptionalField(WitString),
+  people: Schema.Array(WitString),
+  badges: Schema.Array(Badge),
+  links: Schema.Array(Item),
+  actions: Schema.Array(Action),
+  current: WitBool,
+  popup: OptionalField(Sent),
+  open: OptionalField(Action),
+  menu: Schema.Array(Entry),
+  tags: Schema.Array(WitString),
+})
+export type BoardCard = typeof BoardCard.Type
+
+export const BoardColumn = Schema.Struct({
+  key: WitString,
+  title: WitString,
+  cards: Schema.Array(BoardCard),
+  total: OptionalField(U32),
+  empty: OptionalField(WitString),
+})
+export type BoardColumn = typeof BoardColumn.Type
+
+export const Board = Schema.Struct({
+  label: WitString,
+  columns: Schema.Array(BoardColumn),
+  move: OptionalField(WitString),
+  compact: OptionalField(WitBool),
+})
+export type Board = typeof Board.Type
 
 export const Progress = Schema.Struct({
   state: RunState,

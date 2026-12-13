@@ -134,6 +134,7 @@ fn menu() -> Vec<Block> {
             copying("Another", None, None),
         ],
         more: None,
+        popover: None,
         placing: None,
     })]
 }

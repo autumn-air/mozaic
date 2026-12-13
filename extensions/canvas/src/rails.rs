@@ -151,6 +151,7 @@ fn opening(rails: &Rails, button: &RailButton) -> Option<Item> {
             })
             .collect(),
         more: None,
+        popover: None,
         placing: None,
     })
 }
@@ -285,6 +286,7 @@ fn row(rails: &Rails, side: Side, button: &RailButton) -> ListEntry {
             tone: None,
             menu,
             more: None,
+            popover: None,
             placing: None,
         })]
         .into_iter()

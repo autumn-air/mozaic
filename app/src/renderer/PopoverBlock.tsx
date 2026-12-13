@@ -14,11 +14,17 @@ import { keyedMarks, RunMark } from "./RunMark.tsx"
 const WIDTH = 520
 const EDGE = 8
 
-type Props = { connection: Connection; stream: string; pkg: string; popover: Popover }
+type Props = {
+  connection: Connection
+  stream: string
+  pkg: string
+  popover: Popover
+  tone?: string | null
+}
 
 const widthFor = () => Math.min(WIDTH, innerWidth - 2 * EDGE)
 
-export function PopoverBlock({ connection, stream, pkg, popover }: Props) {
+export function PopoverBlock({ connection, stream, pkg, popover, tone }: Props) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const id = useId()
@@ -29,7 +35,7 @@ export function PopoverBlock({ connection, stream, pkg, popover }: Props) {
       <button
         ref={trigger}
         type="button"
-        className="segment run-chip"
+        className={tone ? `segment run-chip ${tone}` : "segment run-chip"}
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
         aria-label={title || undefined}

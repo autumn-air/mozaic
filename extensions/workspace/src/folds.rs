@@ -322,6 +322,7 @@ impl Fold for Pool {
             tone: None,
             menu: Vec::new(),
             more: Some("template-menu".to_owned()),
+            popover: None,
             placing: None,
         });
         let order: Vec<&str> = self
