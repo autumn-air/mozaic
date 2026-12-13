@@ -27,8 +27,8 @@ use crate::mozaic_tune::{
     Applied, Change, CommandTyped, Deny, DenyReply, Digest, FileWritten, Held, LastReview, Moment,
     MomentNoted, NotYet, NotYetReply, Proposal, Reactor, RequestChanges, RequestChangesReply,
     ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted, SentForYou,
-    SettingEdit, Settings, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised, TuneUpState,
-    TuneUpUndone, TuneUpWatched, Undo, UndoReply,
+    SettingEdit, Settings, ToolTrouble, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised,
+    TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
 };
 use crate::noticing::{Noticer, Said};
 use crate::review::{self, Material};
@@ -77,6 +77,12 @@ fn note(moments: impl IntoIterator<Item = Moment>, caused_by: &str) -> Result<()
         mozaic_reactor::emit(STREAM, &MomentNoted { moment }, Some(caused_by))?;
     }
     Ok(())
+}
+
+fn count(trouble: Option<ToolTrouble>, caused_by: &str) -> Result<(), String> {
+    trouble.map_or(Ok(()), |fact| {
+        mozaic_reactor::emit(STREAM, &fact, Some(caused_by))
+    })
 }
 
 fn home() -> Result<PathBuf, String> {
@@ -181,7 +187,7 @@ impl Reactor for Tuner {
             .map(|option| (option.id.clone(), option.kind.clone()))
             .collect();
         self.noticer
-            .permission_asked(&event.stream, &ask.ask, &ask.title, options);
+            .permission_asked(&event.stream, &ask.ask, &ask.tool, &ask.title, options);
         Ok(())
     }
 
@@ -190,12 +196,15 @@ impl Reactor for Tuner {
         if !enabled() {
             return Ok(());
         }
-        let moment = self.noticer.permission_answered(
+        let Some((moment, trouble)) = self.noticer.permission_answered(
             &said!(event, event.payload.turn),
             &event.payload.ask,
             event.payload.chosen.as_deref(),
-        );
-        note(moment, &event.id)
+        ) else {
+            return Ok(());
+        };
+        note([moment], &event.id)?;
+        count(trouble, &event.id)
     }
 
     fn question_answered(&mut self, event: Event<QuestionAnswered>) -> Result<(), String> {
@@ -221,8 +230,9 @@ impl Reactor for Tuner {
     }
 
     fn tool_called(&mut self, event: Event<ToolCalled>) -> Result<(), String> {
+        let tool = &event.payload.tool;
         self.noticer
-            .tool_called(&event.stream, &event.payload.tool.title);
+            .tool_called(&event.stream, &tool.id, &tool.title);
         Ok(())
     }
 
@@ -230,11 +240,13 @@ impl Reactor for Tuner {
         if !enabled() || event.payload.status.as_deref() != Some(FAILED) {
             return Ok(());
         }
-        let moment = self.noticer.tool_failed(
+        let (moment, trouble) = self.noticer.tool_failed(
             &said!(event, event.payload.turn),
+            &event.payload.id,
             event.payload.title.as_deref(),
         );
-        note(moment, &event.id)
+        note(moment, &event.id)?;
+        count(trouble, &event.id)
     }
 
     fn carry_on_sent(&mut self, event: Event<CarryOnSent>) -> Result<(), String> {

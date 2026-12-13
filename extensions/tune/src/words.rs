@@ -65,6 +65,27 @@ pub fn cap(text: &str, limit: usize) -> String {
     format!("{}…", kept.trim_end())
 }
 
+pub fn tool_element(title: &str) -> (String, Option<String>) {
+    let first = title.split_whitespace().next().unwrap_or("");
+    let named = first
+        .strip_prefix("mcp__")
+        .and_then(|rest| rest.split_once("__"))
+        .filter(|(server, tool)| !server.is_empty() && !tool.is_empty());
+    match named {
+        Some((server, tool)) => {
+            let extension = match server.starts_with("mozaic") {
+                true => tool.split('_').next().unwrap_or(tool),
+                false => server,
+            };
+            (cap(tool, 40), Some(cap(extension, 40)))
+        }
+        None => match first.trim_matches(':') {
+            "" => ("a tool".to_owned(), None),
+            plain => (cap(plain, 40), None),
+        },
+    }
+}
+
 pub fn redact(text: &str, limit: usize) -> String {
     let without_code = fenced_out(text);
     let cleaned: Vec<String> = without_code.lines().map(redact_line).collect();
@@ -271,6 +292,20 @@ mod tests {
         assert!(!said.contains("secret code"));
         assert!(said.contains("[code block]"));
         assert!(said.ends_with("then stop"));
+    }
+
+    #[test]
+    fn a_tool_is_named_by_its_title_and_an_extensions_tool_by_its_extension() {
+        assert_eq!(tool_element("Bash cargo test"), ("Bash".to_owned(), None));
+        assert_eq!(tool_element(""), ("a tool".to_owned(), None));
+        assert_eq!(
+            tool_element("mcp__mozaic-act__sketch_show"),
+            ("sketch_show".to_owned(), Some("sketch".to_owned()))
+        );
+        assert_eq!(
+            tool_element("mcp__github__create_issue"),
+            ("create_issue".to_owned(), Some("github".to_owned()))
+        );
     }
 
     #[test]

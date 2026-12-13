@@ -6,10 +6,12 @@ use crate::counting::{self, KEPT_COMMANDS, KEPT_PAIRS, KEPT_PANELS};
 use crate::mozaic_tune::{
     AppReply, CommandTyped, Counter, CounterKind, DigestReply, Fold, Held, Kept, Known,
     LastReviewReply, MomentKind, MomentNoted, OpenReply, PanelsOpened, ReviewFailed,
-    ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed, TuneUpApplied,
-    TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters,
+    ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble,
+    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
+    TuneUpWatched, Upcasters,
 };
 use crate::page::{self, View};
+use crate::trouble;
 
 pub const KEPT_MOMENTS: usize = 400;
 pub const KEPT_CHARS: usize = 60_000;
@@ -35,6 +37,8 @@ pub struct Tuning {
     panels: Vec<Counter>,
     #[serde(default)]
     named: Vec<(String, String)>,
+    #[serde(default)]
+    troubles: Vec<trouble::Tally>,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -162,6 +166,12 @@ impl Fold for Tuning {
         self.chars += weight(&kept);
         self.moments.push(kept);
         self.drop_oldest_moments();
+        Ok(())
+    }
+
+    fn tool_trouble(&mut self, event: Event<ToolTrouble>) -> Result<(), String> {
+        self.tick(event.ts);
+        trouble::bump(&mut self.troubles, event.payload, event.ts);
         Ok(())
     }
 
@@ -360,6 +370,7 @@ impl Fold for Tuning {
                 })
                 .collect(),
             counters: counting::shown(&self.commands, &self.pairs, &self.panels, &self.moments),
+            troubles: trouble::shown(&self.troubles, self.clock),
             next_review: self.reviews + 1,
         }
     }
@@ -563,6 +574,26 @@ mod tests {
         assert_eq!(state.panels[0].what, ["mozaic:git"]);
         assert_eq!(state.panels[0].folder.as_deref(), Some("jis"));
         assert!(digest(&folded)["counters"].as_array().is_some());
+    }
+
+    #[test]
+    fn tool_troubles_are_added_up_and_only_the_often_ones_reach_the_review() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        for kind in ["failed", "failed", "declined"] {
+            folded.fold(
+                "tool-trouble",
+                json!({"tool": "Bash", "extension": null, "kind": kind}),
+            );
+        }
+        folded.fold(
+            "tool-trouble",
+            json!({"tool": "Edit", "extension": null, "kind": "failed"}),
+        );
+        let troubles = digest(&folded)["troubles"].clone();
+        assert_eq!(troubles.as_array().unwrap().len(), 1);
+        assert_eq!(troubles[0]["tool"], "Bash");
+        assert_eq!(troubles[0]["failed"], 2);
+        assert_eq!(troubles[0]["declined"], 1);
     }
 
     #[test]

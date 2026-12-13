@@ -24,6 +24,8 @@ mod page;
 mod reactor;
 #[cfg(feature = "reactor")]
 mod review;
+#[cfg(feature = "folds")]
+mod trouble;
 mod words;
 
 #[cfg(feature = "folds")]

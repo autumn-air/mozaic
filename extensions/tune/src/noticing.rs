@@ -3,9 +3,10 @@ use std::collections::{HashMap, VecDeque};
 use mozaic_agent::{QuestionAnswer, QuestionReply};
 use mozaic_wit_json::U64;
 
-use crate::mozaic_tune::{Moment, MomentKind};
+use crate::mozaic_tune::{Moment, MomentKind, ToolTrouble, TroubleKind};
 use crate::words::{
-    cap, is_older_reply, marks_of, overlaps, redact, sent_by_an_extension, skill_named, word_set,
+    cap, is_older_reply, marks_of, overlaps, redact, sent_by_an_extension, skill_named,
+    tool_element, word_set,
 };
 
 pub const WORDS_LIMIT: usize = 1500;
@@ -15,6 +16,8 @@ const RECENT_PROMPTS: usize = 50;
 const PENDING_ASKS: usize = 8;
 const FAILURES_NOTED: u32 = 3;
 const FAILURES_MARKING: u32 = 2;
+const TROUBLES_COUNTED: u32 = 25;
+const TOOLS_KNOWN: usize = 64;
 const LONG_OUTPUT: usize = 1500;
 const REJECT: &str = "reject";
 const SKILL_TOOL: &str = "skill";
@@ -29,10 +32,40 @@ struct Flow {
     steered: bool,
     denied: bool,
     failures: u32,
+    troubles: u32,
+    tools: VecDeque<(String, String)>,
+    declined: Vec<String>,
     skill: Option<String>,
     written: usize,
     carry_on: bool,
-    asks: VecDeque<(String, String, Vec<String>)>,
+    asks: VecDeque<Ask>,
+}
+
+struct Ask {
+    ask: String,
+    tool: String,
+    title: String,
+    rejects: Vec<String>,
+}
+
+impl Flow {
+    fn trouble(&mut self, tool: &str, title: &str, kind: TroubleKind) -> Option<ToolTrouble> {
+        self.troubles += 1;
+        if self.troubles > TROUBLES_COUNTED {
+            return None;
+        }
+        let known = self
+            .tools
+            .iter()
+            .find(|(id, _)| id == tool)
+            .map_or(title, |(_, known)| known.as_str());
+        let (tool, extension) = tool_element(known);
+        Some(ToolTrouble {
+            tool,
+            extension,
+            kind,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -136,6 +169,8 @@ impl Noticer {
         flow.steered = false;
         flow.denied = false;
         flow.failures = 0;
+        flow.troubles = 0;
+        flow.declined.clear();
         flow.carry_on = false;
         flow.skill = skill_named(prompt);
         flow.written = 0;
@@ -179,6 +214,7 @@ impl Noticer {
         &mut self,
         terminal: &str,
         ask: &str,
+        tool: &str,
         title: &str,
         options: Vec<(String, String)>,
     ) {
@@ -188,8 +224,12 @@ impl Noticer {
             .filter(|(_, kind)| kind.starts_with(REJECT))
             .map(|(id, _)| id)
             .collect();
-        flow.asks
-            .push_back((ask.to_owned(), cap(title, 80), rejects));
+        flow.asks.push_back(Ask {
+            ask: ask.to_owned(),
+            tool: tool.to_owned(),
+            title: cap(title, 80),
+            rejects,
+        });
         if flow.asks.len() > PENDING_ASKS {
             flow.asks.pop_front();
         }
@@ -200,20 +240,23 @@ impl Noticer {
         said: &Said,
         ask: &str,
         chosen: Option<&str>,
-    ) -> Option<Moment> {
+    ) -> Option<(Moment, Option<ToolTrouble>)> {
         let flow = self.flow(said.terminal);
-        let at = flow.asks.iter().position(|(id, _, _)| id == ask)?;
-        let (_, title, rejects) = flow.asks.remove(at)?;
+        let at = flow.asks.iter().position(|each| each.ask == ask)?;
+        let asked = flow.asks.remove(at)?;
         let chosen = chosen?;
-        if !rejects.iter().any(|reject| reject == chosen) {
+        if !asked.rejects.iter().any(|reject| reject == chosen) {
             return None;
         }
         flow.denied = true;
-        Some(said.moment(
+        flow.declined.push(asked.tool.clone());
+        let trouble = flow.trouble(&asked.tool, &asked.title, TroubleKind::Declined);
+        let moment = said.moment(
             flow,
             MomentKind::Denied,
-            format!("you denied an approval: {title}"),
-        ))
+            format!("you denied an approval: {}", asked.title),
+        );
+        Some((moment, trouble))
     }
 
     pub fn question_answered(&mut self, said: &Said, answer: &QuestionAnswer) -> Option<Moment> {
@@ -235,28 +278,45 @@ impl Noticer {
         said.moment(flow, MomentKind::AnswerChanged, words)
     }
 
-    pub fn tool_called(&mut self, terminal: &str, title: &str) {
+    pub fn tool_called(&mut self, terminal: &str, id: &str, title: &str) {
         let flow = self.flow(terminal);
+        flow.tools.push_back((id.to_owned(), title.to_owned()));
+        if flow.tools.len() > TOOLS_KNOWN {
+            flow.tools.pop_front();
+        }
         if title.to_lowercase().starts_with(SKILL_TOOL) {
             flow.skill = Some(cap(title, 60));
             flow.written = 0;
         }
     }
 
-    pub fn tool_failed(&mut self, said: &Said, title: Option<&str>) -> Option<Moment> {
+    pub fn tool_failed(
+        &mut self,
+        said: &Said,
+        id: &str,
+        title: Option<&str>,
+    ) -> (Option<Moment>, Option<ToolTrouble>) {
         let flow = self.flow(said.terminal);
         flow.failures += 1;
+        let trouble = if flow.declined.iter().any(|declined| declined == id) {
+            None
+        } else {
+            flow.trouble(id, title.unwrap_or(""), TroubleKind::Failed)
+        };
         if flow.failures > FAILURES_NOTED {
-            return None;
+            return (None, trouble);
         }
-        let tool = title
+        let known = flow.tools.iter().find(|(known, _)| known == id);
+        let named = title.or(known.map(|(_, title)| title.as_str()));
+        let tool = named
             .and_then(|title| title.split_whitespace().next())
             .unwrap_or("a tool");
-        Some(said.moment(
+        let moment = said.moment(
             flow,
             MomentKind::ToolFailed,
             format!("{} failed", cap(tool, 40)),
-        ))
+        );
+        (Some(moment), trouble)
     }
 
     pub fn turn_finished(&mut self, said: &Said) -> Option<Moment> {
@@ -388,7 +448,7 @@ mod tests {
         noticer.text_added("t", "short");
         assert!(noticer.turn_finished(&said("t", 4, 2)).is_none());
         noticer.turn_started(&said("t", 5, 3), "plain prompt", "/w", &[]);
-        noticer.tool_called("t", "Skill: simplify");
+        noticer.tool_called("t", "k1", "Skill: simplify");
         noticer.text_added("t", &"y".repeat(1600));
         assert!(noticer.turn_finished(&said("t", 6, 3)).is_some());
     }
@@ -400,22 +460,61 @@ mod tests {
             ("allow".to_owned(), "allow_once".to_owned()),
             ("no".to_owned(), "reject_once".to_owned()),
         ];
-        noticer.permission_asked("t", "a1", "Run rm", options.clone());
+        noticer.permission_asked("t", "a1", "k1", "Run rm", options.clone());
         assert!(
             noticer
                 .permission_answered(&said("t", 1, 1), "a1", Some("allow"))
                 .is_none()
         );
-        noticer.permission_asked("t", "a2", "Run rm", options);
-        let denied = noticer
+        noticer.permission_asked("t", "a2", "k2", "Run rm", options);
+        let (denied, trouble) = noticer
             .permission_answered(&said("t", 2, 1), "a2", Some("no"))
             .unwrap();
         assert_eq!(denied.kind, MomentKind::Denied);
+        let trouble = trouble.unwrap();
+        assert_eq!(
+            (trouble.tool.as_str(), trouble.kind),
+            ("Run", TroubleKind::Declined)
+        );
         assert!(
             noticer
                 .permission_answered(&said("t", 3, 1), "ghost", Some("no"))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn every_failure_and_declined_approval_is_counted_by_tool_but_a_declined_tool_is_not_counted_failing_too()
+     {
+        let mut noticer = Noticer::default();
+        noticer.tool_called("t", "k1", "mcp__mozaic__sketch_show");
+        let (_, failed) = noticer.tool_failed(&said("t", 1, 1), "k1", None);
+        let failed = failed.unwrap();
+        assert_eq!(failed.tool, "sketch_show");
+        assert_eq!(failed.extension.as_deref(), Some("sketch"));
+        assert_eq!(failed.kind, TroubleKind::Failed);
+        let options = vec![("no".to_owned(), "reject_once".to_owned())];
+        noticer.tool_called("t", "k2", "Bash ls");
+        noticer.permission_asked("t", "a1", "k2", "Run ls", options);
+        let (_, declined) = noticer
+            .permission_answered(&said("t", 2, 1), "a1", Some("no"))
+            .unwrap();
+        assert_eq!(declined.unwrap().tool, "Bash");
+        assert!(
+            noticer
+                .tool_failed(&said("t", 3, 1), "k2", None)
+                .1
+                .is_none()
+        );
+        let counted = (0..40)
+            .filter(|_| {
+                noticer
+                    .tool_failed(&said("t", 4, 1), "k1", None)
+                    .1
+                    .is_some()
+            })
+            .count();
+        assert_eq!(counted, 23);
     }
 
     #[test]
@@ -461,7 +560,8 @@ mod tests {
         let noted = (0..5)
             .filter(|n| {
                 noticer
-                    .tool_failed(&said("t", *n, 1), Some("Bash cargo"))
+                    .tool_failed(&said("t", *n, 1), "k1", Some("Bash cargo"))
+                    .0
                     .is_some()
             })
             .count();

@@ -65,6 +65,21 @@ interface types {
     last: list<u64>,
   }
 
+  /// How a tool let you down: its call failed, or you declined the approval it asked for.
+  enum trouble-kind {
+    failed,
+    declined,
+  }
+
+  /// A tool that often failed or was declined in your sessions over the last 30 days, with the extension it belongs to when it is one's, how many times each, and on how many days. Counts only: a hint where to look, never evidence.
+  record trouble {
+    tool: string,
+    extension: option<string>,
+    failed: u32,
+    declined: u32,
+    days: u32,
+  }
+
   /// How big a fix an automation is, from the smallest: a panel or sketch page, a skill, a setting, a ⌘P command, or an extension.
   enum fix-kind {
     panel,
@@ -198,6 +213,7 @@ interface types {
     moments: list<kept>,
     known: list<known>,
     counters: list<counter>,
+    troubles: list<trouble>,
     next-review: u32,
   }
 
@@ -215,11 +231,18 @@ interface types {
 }
 
 interface facts {
-  use types.{moment, proposal, applied, content-ref};
+  use types.{moment, proposal, applied, content-ref, trouble-kind};
 
   /// A moment worth noting happened, from what an agent or another extension recorded.
   record moment-noted {
     moment: moment,
+  }
+
+  /// A call to `tool`, of `extension` when it is one's, failed or had its approval declined by you, as `kind` says.
+  record tool-trouble {
+    tool: string,
+    extension: option<string>,
+    kind: trouble-kind,
   }
 
   /// A prompt on `terminal` that `moment-noted` held as yours was sent by an extension for you, such as Send my picks, so it is not evidence.
@@ -303,7 +326,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, tool-trouble, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
