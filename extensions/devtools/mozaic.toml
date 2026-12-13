@@ -93,7 +93,7 @@ detail = "Your agent changes the extension of the panel you're in"
 request = "change-here"
 ask = { field = "text", placeholder = "What should change{ in extension}?" }
 here = true
-help = true
+menu = "help"
 
 [[feature]]
 id = "update-chip"
