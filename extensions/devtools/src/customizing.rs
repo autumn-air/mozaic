@@ -1,11 +1,10 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
 use futures::StreamExt;
 use mozaic_agent::{Prompt, PromptReply};
-use mozaic_catalog::{Show, ShowReply};
+use mozaic_catalog::{Installed, Show, ShowReply};
 use mozaic_file::CloseFile;
 use mozaic_reactor::{Command, Process};
 use mozaic_terminal::Close;
@@ -20,12 +19,13 @@ use serde::Deserialize;
 use crate::checkout;
 use crate::mozaic_devtools::{
     ChangeCopy, ChangeCore, ChangedFile, ChangesSeen, CopyReset, CopyRetired, Customized,
-    ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild, Fix, Merge,
-    OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen, PullRequestState, Reset,
-    RunTests, Settings, ShippedSeen, TestRun, YourExtension, Yours,
+    ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild, Fix,
+    FolderGone, Merge, OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen,
+    PullRequestState, Reset, RunTests, Settings, ShippedSeen, TestRun, YourExtension, Yours,
 };
 use crate::names::{WINDOW, subject};
 use crate::progress;
+use crate::watched;
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
@@ -34,6 +34,7 @@ const FILE: &str = mozaic_file::PACKAGE;
 const APP: &str = "mozaic:app";
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const PATCH: &str = "patch";
+const FOLDERS_EVERY_MS: u32 = 5000;
 const CHECK_EVERY_MS: u32 = 10 * 60 * 1000;
 const STARTING_TRIES: u32 = 40;
 const STARTING_MS: u32 = 250;
@@ -120,13 +121,25 @@ pub fn named(name: &str) -> bool {
 }
 
 #[derive(Clone, Default)]
-pub struct Watching(Rc<RefCell<HashMap<String, Process>>>);
+pub struct Watching {
+    registry: Rc<RefCell<watched::Registry<Process>>>,
+    now: Rc<Cell<u64>>,
+}
 
 impl Watching {
     pub fn start(&self, tools: &Tools, folder: &str) {
-        let watch = tools.command(&tools.mozaic, &["build", "--watch", "--json", folder]);
+        let key = self
+            .registry
+            .borrow()
+            .key(folder)
+            .unwrap_or_else(|| watched::key_of(folder));
+        let watch = tools.command(&tools.mozaic, &["build", "--watch", "--json", &key]);
         let process = Process::start(&watch);
-        if let Some(old) = self.0.borrow_mut().insert(folder.to_owned(), process) {
+        let old = self
+            .registry
+            .borrow_mut()
+            .started(folder, &key, process, self.now.get());
+        if let Some(old) = old {
             old.kill();
         }
         mozaic_reactor::spawn(report(
@@ -137,8 +150,40 @@ impl Watching {
         ));
     }
 
+    async fn real_key(&self, tools: &Tools, folder: &str) -> Option<String> {
+        if let Some(key) = self.registry.borrow().key(folder) {
+            return Some(key);
+        }
+        let real = real_folder(tools, folder).await?;
+        let loser = self.registry.borrow_mut().learned(folder, &real);
+        if let Some(loser) = loser {
+            loser.kill();
+        }
+        Some(real)
+    }
+
+    pub async fn keep(&self, tools: &Tools, folder: &str) {
+        let Some(key) = self.real_key(tools, folder).await else {
+            return;
+        };
+        let due = self
+            .registry
+            .borrow_mut()
+            .due(&key, self.now.get(), |process| {
+                process.exit_code().is_none()
+            });
+        if due {
+            self.start(tools, folder);
+        }
+    }
+
+    pub fn passed(&self, ms: u32) {
+        self.now.set(self.now.get() + u64::from(ms));
+    }
+
     fn stop(&self, folder: &str) {
-        if let Some(process) = self.0.borrow_mut().remove(folder) {
+        let stopped = self.registry.borrow_mut().stopped(folder);
+        if let Some(process) = stopped {
             process.kill();
         }
     }
@@ -278,6 +323,57 @@ pub async fn follow_offers(tools: Tools, watching: Watching) {
             Err(reason) => eprintln!("listing your extensions: {reason}"),
         }
         mozaic_reactor::sleep(CHECK_EVERY_MS).await;
+    }
+}
+
+async fn real_folder(tools: &Tools, folder: &str) -> Option<String> {
+    let output =
+        Process::run(&tools.command("/bin/sh", &["-c", "cd \"$0\" && pwd -P", folder])).await;
+    output.succeeded().then(|| output.text().trim().to_owned())
+}
+
+async fn is_gone(tools: &Tools, folder: &str) -> bool {
+    let output = Process::run(&tools.command("/bin/sh", &["-c", "test -d \"$0\"", folder])).await;
+    output.code == Some(1)
+}
+
+async fn dropped_when_gone(watching: &Watching, folder: &str) -> Result<(), String> {
+    watching.stop(folder);
+    mozaic_reactor::emit(
+        STREAM,
+        &FolderGone {
+            folder: folder.to_owned(),
+        },
+        None,
+    )?;
+    progress::reported(folder).await;
+    Ok(())
+}
+
+async fn follow_folders_once(tools: &Tools, watching: &Watching) -> Result<(), String> {
+    let installed = mozaic_reactor::query(CATALOG, &Installed {})?;
+    for folder in watched::to_rebuild(&installed) {
+        watching.keep(tools, &folder).await;
+    }
+    let listed: Vec<String> = mozaic_reactor::query(STREAM, &Yours {})?
+        .into_iter()
+        .map(|yours| yours.folder)
+        .collect();
+    for folder in listed {
+        if is_gone(tools, &folder).await {
+            dropped_when_gone(watching, &folder).await?;
+        }
+    }
+    Ok(())
+}
+
+pub async fn follow_folders(tools: Tools, watching: Watching) {
+    loop {
+        if let Err(reason) = follow_folders_once(&tools, &watching).await {
+            eprintln!("watching your extensions' folders: {reason}");
+        }
+        mozaic_reactor::sleep(FOLDERS_EVERY_MS).await;
+        watching.passed(FOLDERS_EVERY_MS);
     }
 }
 
