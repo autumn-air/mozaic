@@ -210,6 +210,7 @@ fn guide_of(name: Option<&str>, part: Option<&str>) -> Result<String, String> {
             folder: &extension.folder,
             wit: &wit,
             manifest: &manifest,
+            rust: !matches!(extension.source, Source::Shipped),
         },
         part,
     )

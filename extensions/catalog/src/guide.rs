@@ -10,6 +10,7 @@ const MORE: &str = "more";
 const LIVE: &str = "live";
 const SETTINGS: &str = "settings";
 const REACTS: &str = "reacts";
+const RUST: &str = "rust";
 
 const SKIPPED_TABLES: [&str; 12] = [
     "settings",
@@ -56,6 +57,10 @@ pub struct Item {
 }
 
 impl Item {
+    pub fn returns(&self) -> &str {
+        &self.ret
+    }
+
     fn new(kind: Kind, doc: Option<String>) -> Self {
         Self {
             kind,
@@ -111,7 +116,7 @@ fn flat(docs: &[String]) -> Option<String> {
     Some(joined.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
-fn split_top(text: &str) -> Vec<String> {
+pub(crate) fn split_top(text: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut depth = 0i32;
     let mut current = String::new();
@@ -621,7 +626,7 @@ struct Part {
     text: String,
 }
 
-fn parts_of(wit: &Wit, manifest: &toml::Table, order: &[String]) -> Vec<Part> {
+fn parts_of(wit: &Wit, manifest: &toml::Table, order: &[String], rust: bool) -> Vec<Part> {
     let mut parts = Vec::new();
     let mut facts = Vec::new();
     let recorded: Vec<&Item> = wit.of_kind("facts", &Kind::Record);
@@ -710,6 +715,17 @@ fn parts_of(wit: &Wit, manifest: &toml::Table, order: &[String]) -> Vec<Part> {
             text: more.join("\n"),
         });
     }
+    let methods = if rust {
+        crate::rust_shapes::lines(wit)
+    } else {
+        Vec::new()
+    };
+    if !methods.is_empty() {
+        parts.push(Part {
+            key: RUST,
+            text: section("Rust to write", methods),
+        });
+    }
     parts
 }
 
@@ -726,6 +742,7 @@ pub struct Reading<'a> {
     pub folder: &'a str,
     pub wit: &'a str,
     pub manifest: &'a str,
+    pub rust: bool,
 }
 
 fn header(reading: &Reading, wit: &Wit) -> String {
@@ -759,7 +776,12 @@ pub fn extension(reading: &Reading, part: Option<&str>) -> Result<String, String
         .manifest
         .parse()
         .map_err(|error| format!("couldn't read {}'s mozaic.toml: {error}", reading.name))?;
-    let parts = parts_of(&wit, &manifest, &kinds_in_order(reading.manifest));
+    let parts = parts_of(
+        &wit,
+        &manifest,
+        &kinds_in_order(reading.manifest),
+        reading.rust,
+    );
     let top = header(reading, &wit);
     if let Some(wanted) = part {
         let Some(found) = parts.iter().find(|each| each.key == wanted) else {
@@ -996,7 +1018,21 @@ label = "Switch branch"
             folder: "/ext/git",
             wit,
             manifest,
+            rust: false,
         }
+    }
+
+    #[test]
+    fn rust_to_write_is_a_part_of_an_extension_of_yours_and_not_of_a_shipped_one() {
+        let shipped = extension(&reading(WIT, MANIFEST), None).unwrap();
+        assert!(!shipped.contains("Rust to write"));
+        let yours = Reading {
+            rust: true,
+            ..reading(WIT, MANIFEST)
+        };
+        let text = extension(&yours, Some("rust")).unwrap();
+        assert!(text.contains("### Rust to write"), "{text}");
+        assert!(text.contains("`fn "), "{text}");
     }
 
     #[test]

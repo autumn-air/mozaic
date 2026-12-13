@@ -23,6 +23,8 @@ mod page;
 mod parts;
 #[cfg(feature = "reactor")]
 mod reactor;
+#[cfg(feature = "reactor")]
+mod rust_shapes;
 #[cfg(any(feature = "folds", feature = "reactor"))]
 #[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]
 mod store;
