@@ -26,6 +26,7 @@ fn listed(problems: &[Problem]) -> String {
 
 pub fn banner(problems: &[Problem]) -> Block {
     Block::Banner(Banner {
+        details: None,
         tone: Tone::Warn,
         title: counted(problems.len(), "a problem", "problems"),
         detail: Some("It draws again once the file is fixed.".to_owned()),

@@ -348,6 +348,8 @@ interface section {
     output: option<string>,
     primary: option<action>,
     actions: list<action>,
+    /// More about it, folded behind its label until you open it, such as the line a daemon wrote.
+    details: option<folded-text>,
   }
 
   /// Text folded behind ▸ and its label until you open it.

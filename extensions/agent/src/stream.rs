@@ -869,6 +869,7 @@ fn restart_banner(mark: &Mark, failure: &Failure) -> Block {
         ),
     };
     Block::Banner(Banner {
+        details: None,
         tone: Tone::Bad,
         title: title.to_owned(),
         detail: Some(detail.to_owned()),

@@ -154,6 +154,7 @@ impl Usage {
             .filter(|limit| limit.status == LimitStatus::Reached)
             .map(|limit| {
                 Block::Banner(Banner {
+                    details: None,
                     tone: Tone::Bad,
                     title: reached(limit.window, limit.resets.as_deref()),
                     detail: Some(STOPPED.to_owned()),

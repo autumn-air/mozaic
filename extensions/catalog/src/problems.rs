@@ -4,7 +4,6 @@ const UNLOADED: &str = "your extension in ";
 const DIDNT_LOAD: &str = " didn't load: ";
 const NOT_BUILT: &str = " isn't built yet: ";
 const BROKEN: &str = ":broken:";
-const NO_WIT: &str = "0 .wit files";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unloaded {
@@ -25,18 +24,82 @@ pub fn broken_name(pkg: &str) -> Option<&str> {
     pkg.strip_prefix(BROKEN)
 }
 
+const REASONS: &[(&str, &str)] = &[
+    (
+        "should hold the extension's one package, but it has 0 .wit files",
+        "Its wit folder has no .wit files; it should hold the extension's one package.",
+    ),
+    (
+        "should hold the extension's one package, but it has",
+        "Its wit folder has more than one .wit file; it should hold the extension's one package.",
+    ),
+    (
+        "/wit: No such file or directory",
+        "It has no wit folder; it should hold the extension's one package.",
+    ),
+    (
+        "folds facts but has no folds.wasm",
+        "It records facts but hasn't been built; run mozaic build on its folder.",
+    ),
+    (
+        "isn't a query that replies with Mozaic's section content",
+        "A section in its mozaic.toml names a query that doesn't answer with page content.",
+    ),
+    (
+        "with `here = true`",
+        "A section with here = true needs its query to take one argument, here.",
+    ),
+    (
+        "its badge",
+        "A section's badge in its mozaic.toml names a query that doesn't answer with a count.",
+    ),
+    (
+        "its status",
+        "A section's status in its mozaic.toml names a query that doesn't answer with an item.",
+    ),
+    (
+        "isn't a query or request in",
+        "A [[tool]] in its mozaic.toml names something its WIT doesn't have.",
+    ),
+    (
+        "'s not-tools:",
+        "Its not-tools list in mozaic.toml names something its WIT doesn't have.",
+    ),
+    (
+        "has `[settings]`, but its WIT has no `interface settings`",
+        "Its mozaic.toml has settings, but its WIT has no settings interface.",
+    ),
+    (
+        "mozaic.toml settings:",
+        "A setting's default in its mozaic.toml doesn't fit its WIT.",
+    ),
+    (
+        "[[command]]",
+        "A [[command]] in its mozaic.toml isn't set up right.",
+    ),
+    (
+        "[[preset]]",
+        "A [[preset]] in its mozaic.toml names a setting that doesn't fit.",
+    ),
+    ("[[", "A table in its mozaic.toml isn't set up right."),
+    (
+        "not found",
+        "Its WIT uses a package that isn't installed at that version.",
+    ),
+    (
+        "wasm",
+        "Its built wasm won't start; build it again with mozaic build.",
+    ),
+];
+
 fn plain(folder: &str, rest: &str, built: bool) -> String {
     if !built {
         return format!("It hasn't been built yet. Build it with `mozaic build {folder}`.");
     }
-    if rest.contains(NO_WIT) {
-        return "Its wit folder has no .wit files; it should hold the extension's one package."
-            .to_owned();
-    }
-    let mut letters = rest.chars();
-    letters.next().map_or_else(String::new, |first| {
-        format!("{}{}", first.to_uppercase(), letters.as_str())
-    })
+    REASONS
+        .iter()
+        .find(|(marker, _)| rest.contains(marker))
+        .map_or_else(|| rest.to_owned(), |(_, said)| (*said).to_owned())
 }
 
 fn read_line(line: &str) -> Option<Unloaded> {
@@ -99,7 +162,60 @@ mod tests {
             found[0].reason,
             "It hasn't been built yet. Build it with `mozaic build /me/extensions/a`."
         );
-        assert_eq!(found[1].reason, "Parsing mozaic.toml: bad key");
+        assert_eq!(found[1].reason, "parsing mozaic.toml: bad key");
+    }
+
+    #[test]
+    fn each_error_the_daemon_can_give_a_load_reads_as_one_plain_sentence() {
+        let said = |reason: &str| {
+            read(&lines(&[&format!(
+                "your extension in /me/extensions/q didn't load: {reason}"
+            )]))
+            .remove(0)
+            .reason
+        };
+        let cases = [
+            (
+                "/q/wit should hold the extension's one package, but it has 2 .wit files",
+                "Its wit folder has more than one .wit file; it should hold the extension's one package.",
+            ),
+            (
+                "reading /q/wit: No such file or directory (os error 2)",
+                "It has no wit folder; it should hold the extension's one package.",
+            ),
+            (
+                "t:q folds facts but has no folds.wasm: run mozaic build /q",
+                "It records facts but hasn't been built; run mozaic build on its folder.",
+            ),
+            (
+                "t:q's section `x`: `t:q/y` isn't a query that replies with Mozaic's section content (`mozaic:ui`)",
+                "A section in its mozaic.toml names a query that doesn't answer with page content.",
+            ),
+            (
+                "t:q's tool `z` isn't a query or request in t:q's WIT",
+                "A [[tool]] in its mozaic.toml names something its WIT doesn't have.",
+            ),
+            (
+                "t:q's [[command]] `c`: no keys",
+                "A [[command]] in its mozaic.toml isn't set up right.",
+            ),
+            (
+                "t:q's [[viewer]]: bad",
+                "A table in its mozaic.toml isn't set up right.",
+            ),
+            (
+                "t:q's mozaic.toml has `[settings]`, but its WIT has no `interface settings`",
+                "Its mozaic.toml has settings, but its WIT has no settings interface.",
+            ),
+            (
+                "package 't:shell@0.5.0' not found",
+                "Its WIT uses a package that isn't installed at that version.",
+            ),
+        ];
+        for (reason, plain) in cases {
+            assert_eq!(said(reason), plain, "{reason}");
+        }
+        assert_eq!(said("something new went wrong"), "something new went wrong");
     }
 
     #[test]

@@ -169,6 +169,12 @@ export const Pages = Schema.Struct({
 })
 export type Pages = typeof Pages.Type
 
+export const FoldedText = Schema.Struct({
+  label: WitString,
+  text: WitString,
+})
+export type FoldedText = typeof FoldedText.Type
+
 export const Banner = Schema.Struct({
   tone: Tone,
   title: WitString,
@@ -176,14 +182,9 @@ export const Banner = Schema.Struct({
   output: OptionalField(WitString),
   primary: OptionalField(Action),
   actions: Schema.Array(Action),
+  details: OptionalField(FoldedText),
 })
 export type Banner = typeof Banner.Type
-
-export const FoldedText = Schema.Struct({
-  label: WitString,
-  text: WitString,
-})
-export type FoldedText = typeof FoldedText.Type
 
 export const Branch = Schema.Struct({
   request: WitString,

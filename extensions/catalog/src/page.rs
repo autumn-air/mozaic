@@ -12,9 +12,9 @@ use crate::store_page;
 use crate::yours;
 use mozaic_ui::{
     Action, ActivityLog, ActivityShows, Badge, Banner, Block, Choice, ChoiceOption, Code,
-    EdgeStyle, Editor, Fact, Facts, FilterChip, Form, FormField, FormInput, Graph, GraphEdge,
-    GraphNode, Grouping, Header, Image, ListEntry, Listing, Row, SectionHeading, Split, TextView,
-    Tone,
+    EdgeStyle, Editor, Fact, Facts, FilterChip, FoldedText, Form, FormField, FormInput, Graph,
+    GraphEdge, GraphNode, Grouping, Header, Image, ListEntry, Listing, Row, SectionHeading, Split,
+    TextView, Tone,
 };
 
 const SHOW: &str = "mozaic:catalog/show";
@@ -381,7 +381,11 @@ fn unloaded_banner(problem: &Unloaded, customizable: bool) -> Banner {
         tone: Tone::Bad,
         title: problem.title(),
         detail: Some(problem.reason.clone()),
-        output: Some(problem.said.clone()),
+        output: None,
+        details: Some(FoldedText {
+            label: "Details".to_owned(),
+            text: problem.said.clone(),
+        }),
         primary: fix,
         actions: vec![sending(
             "Open its folder",
@@ -771,6 +775,7 @@ fn added(preview: &Preview) -> Banner {
         (false, _) => (Tone::Bad, format!("Couldn't add {}", preview.url), None),
     };
     Banner {
+        details: None,
         tone,
         title,
         detail: None,
@@ -2722,11 +2727,12 @@ mod tests {
             banner.detail.as_deref(),
             Some("Its wit folder has no .wit files; it should hold the extension's one package.")
         );
+        assert_eq!(banner.output, None);
+        let details = banner.details.as_ref().unwrap();
+        assert_eq!(details.label, "Details");
         assert!(
-            banner
-                .output
-                .as_deref()
-                .unwrap()
+            details
+                .text
                 .starts_with("your extension in /me/extensions/queue didn't load")
         );
         let fix = banner.primary.as_ref().unwrap();

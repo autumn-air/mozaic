@@ -211,6 +211,7 @@ impl Deploys {
         }
         if let Some(problem) = &self.failed {
             blocks.push(Block::Banner(Banner {
+                details: None,
                 tone: Tone::Bad,
                 title: "The last update failed".to_owned(),
                 detail: Some("Everything running is as it was.".to_owned()),
@@ -243,6 +244,7 @@ impl Deploys {
             )
         };
         Block::Banner(Banner {
+            details: None,
             tone: Tone::Warn,
             title: "Update waiting".to_owned(),
             detail: Some(detail),

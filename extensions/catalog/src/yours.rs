@@ -206,6 +206,7 @@ pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
     };
     let failed = match (&progress.built, &progress.tested) {
         (Some(built), _) if !built.ok => Some(Banner {
+            details: None,
             tone: Tone::Bad,
             title: built.said.clone(),
             detail: None,
@@ -214,6 +215,7 @@ pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
             actions: opening(&built.output),
         }),
         (_, Some(tested)) if !tested.ok => Some(Banner {
+            details: None,
             tone: Tone::Bad,
             title: "Tests failed".to_owned(),
             detail: Some(tested.said.clone()),
@@ -222,6 +224,7 @@ pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
             actions: Vec::new(),
         }),
         (Some(built), _) if built.output.is_some() => Some(Banner {
+            details: None,
             tone: Tone::Warn,
             title: built.said.clone(),
             detail: None,
@@ -236,6 +239,7 @@ pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
         .as_ref()
         .filter(|newer| !newer.is_empty())
         .map(|newer| Banner {
+            details: None,
             tone: Tone::Warn,
             title: format!("Mozaic's {title} changed since you copied it"),
             detail: Some(format!(

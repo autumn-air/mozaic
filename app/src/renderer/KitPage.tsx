@@ -218,6 +218,12 @@ export function BannerView({ banner, ...acting }: Acting & { banner: Banner }) {
         <b>{banner.title}</b>
         {banner.detail && <span>{banner.detail}</span>}
         {banner.output && <pre className="kit-banner-output">{banner.output}</pre>}
+        {banner.details && (
+          <details className="kit-banner-details">
+            <summary>{banner.details.label}</summary>
+            <pre className="kit-banner-output">{banner.details.text}</pre>
+          </details>
+        )}
       </div>
       <div className="kit-banner-actions">{buttons(banner.primary, banner.actions, acting)}</div>
     </div>

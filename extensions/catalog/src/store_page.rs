@@ -127,6 +127,7 @@ fn unread(store: &Store) -> Option<Block> {
             "Its list from before is shown."
         };
         Block::Banner(Banner {
+            details: None,
             tone: Tone::Warn,
             title: format!("Couldn't read {}", store::label_of(&store.url)),
             detail: Some(kept.to_owned()),

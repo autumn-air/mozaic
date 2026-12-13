@@ -73,6 +73,13 @@ kind = "wit"
 kind = "guide"
 
 [[feature]]
+id = "extension-problem-details"
+date = "2026-12-13"
+title = "An extension's problem reads in plain words, with the daemon's line under Details"
+how = "Open an extension that didn't load in Extensions: its banner says why in plain words, and the line Mozaic wrote for your agent is folded under Details."
+app = "extensions"
+
+[[feature]]
 id = "extension-didnt-load"
 date = "2026-12-12"
 title = "An extension that didn't load shows where you'd look"

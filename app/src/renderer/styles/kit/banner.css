@@ -65,3 +65,12 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+.kit-banner-details {
+  margin-top: var(--space-2);
+  color: var(--muted);
+}
+
+.kit-banner-details summary {
+  cursor: pointer;
+}
