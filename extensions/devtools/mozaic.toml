@@ -54,6 +54,7 @@ build = "scripts/build-wasm"
 upstream = ""
 core-changes = "copy"
 warm-builds = true
+days-before-a-nudge = 7
 
 [[shell-command]]
 name = "deploy"
@@ -198,6 +199,13 @@ how = "In Extensions, pick one of yours and click Test: Mozaic builds it and run
 developer = true
 app = "mozaic:catalog/extensions"
 
+[[feature]]
+id = "store-nudge"
+date = "2026-12-13"
+title = "A nudge to list your extension in the store"
+how = "Keep an extension you made for a week and the Inbox quietly asks if you'd list it in the store. Change the days in Settings, Advanced, Sharing, Days before a nudge."
+app = "mozaic:catalog/extensions"
+
 [[settings-tab]]
 title = "Advanced"
 order = 100
@@ -213,6 +221,6 @@ label = "Warm builds"
 doc = "Build a starter extension in the background when Mozaic starts, so your first New extension builds in seconds, not minutes. It uses about 900 MB of disk and a few minutes of low-priority work, once for each update."
 
 [[setting-group]]
-title = "Offer it back"
-settings = ["upstream"]
+title = "Sharing"
+settings = ["upstream", "days-before-a-nudge"]
 order = 20

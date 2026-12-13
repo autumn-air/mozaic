@@ -11,9 +11,9 @@ use crate::mozaic_devtools::{
     DeployFailed, DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding,
     ExtensionBuilt, ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply,
     FeedbackOpened, FeedbackReply, FeedbackSent, Fold, FolderGone, LastBuildReply, MarksReply,
-    OfferSuggested, Offered, PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback, Upcasters,
-    UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
-    v0_5_0,
+    OfferSuggested, Offered, PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback,
+    StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0,
+    v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -45,6 +45,7 @@ impl Builds {
                     suggested: None,
                     made: None,
                     reviewed: None,
+                    store_suggested: None,
                 });
                 self.yours.len() - 1
             }
@@ -148,6 +149,12 @@ impl Fold for Builds {
     fn offer_suggested(&mut self, event: Event<OfferSuggested>) -> Result<(), String> {
         let OfferSuggested { folder, days } = event.payload;
         self.yours_in(&folder).suggested = Some(days);
+        Ok(())
+    }
+
+    fn store_suggested(&mut self, event: Event<StoreSuggested>) -> Result<(), String> {
+        let StoreSuggested { folder, days } = event.payload;
+        self.yours_in(&folder).store_suggested = Some(days);
         Ok(())
     }
 
@@ -524,6 +531,21 @@ mod tests {
             json!({"folder": "/yours/git", "days": 8}),
         );
         assert_eq!(folded.state.yours()[0].suggested, Some(8));
+    }
+
+    #[test]
+    fn an_extension_remembers_that_listing_it_in_the_store_was_suggested() {
+        let mut folded = folded();
+        folded.fold(
+            "extension-made",
+            json!({"name": "queue", "folder": "/yours/queue"}),
+        );
+        assert_eq!(folded.state.yours()[0].store_suggested, None);
+        folded.fold(
+            "store-suggested",
+            json!({"folder": "/yours/queue", "days": 7}),
+        );
+        assert_eq!(folded.state.yours()[0].store_suggested, Some(7));
     }
 
     #[test]

@@ -10,6 +10,7 @@ use crate::{git, prompt};
 const YES: &str = "--yes";
 const STAGING: &str = "adding";
 const HISTORY: &str = "history";
+pub const ADDED: &str = "mozaic.added";
 
 struct Staged {
     folder: PathBuf,
@@ -124,9 +125,14 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
         .map_err(|error| format!("{}: {error}", paths.your_extensions().display()))?;
     std::fs::rename(&staged.folder, &folder)
         .map_err(|error| format!("moving {name} into {}: {error}", folder.display()))?;
+    marked_added(&folder, url)?;
     write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
     println!("added {name}; Mozaic loads it within a few seconds");
     Ok(ExitCode::SUCCESS)
+}
+
+fn marked_added(folder: &Path, url: &str) -> Result<(), String> {
+    git::run(folder, &["config", ADDED, url]).map(drop)
 }
 
 fn untouched(folder: &Path, name: &str) -> Result<(), String> {
@@ -227,6 +233,17 @@ mod tests {
         );
         assert_eq!(repo_name("git@github.com:someone/pr-watch"), "pr-watch");
         assert_eq!(repo_name("/Users/me/code/pr-watch/"), "pr-watch");
+    }
+
+    #[test]
+    fn an_added_folder_records_where_it_came_from() {
+        let folder = std::env::temp_dir().join(format!("mozaic-added-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        git::run(&folder, &["init", "--quiet"]).unwrap();
+        marked_added(&folder, "https://github.com/someone/pr-watch").unwrap();
+        let said = git::run(&folder, &["config", "--get", ADDED]).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(said, "https://github.com/someone/pr-watch");
     }
 
     #[test]

@@ -296,6 +296,7 @@ mod tests {
             suggested: None,
             made: None,
             reviewed: None,
+            store_suggested: None,
         }
     }
 

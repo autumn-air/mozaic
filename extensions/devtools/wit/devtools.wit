@@ -82,6 +82,8 @@ interface types {
     made: option<u64>,
     /// When your agent wrote its review for the round of offering it's in, in milliseconds since 1970; none before it did, and again once the pull request is made.
     reviewed: option<u64>,
+    /// How many days it had been kept when Mozaic suggested listing it in the store; none until it did.
+    store-suggested: option<u32>,
   }
 
   /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
@@ -178,6 +180,12 @@ interface facts {
 
   /// Mozaic suggested offering your copy of an extension back, since you had kept its changes for `days` days. Once, for each copy.
   record offer-suggested {
+    folder: string,
+    days: u32,
+  }
+
+  /// Mozaic suggested listing your extension in the store, since you had kept it for `days` days. Once, for each extension.
+  record store-suggested {
     folder: string,
     days: u32,
   }
@@ -316,7 +324,7 @@ interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
-    copy-retired, folder-gone, offer-suggested, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    copy-retired, folder-gone, offer-suggested, store-suggested, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }
@@ -360,12 +368,14 @@ interface settings {
     checkout: folder-path,
     /// The command Build extensions runs there.
     build: string,
-    /// The repository Offer it back… sends your changes to, as a git URL. Empty means Mozaic's own, autumn-air/mozaic.
+    /// The repository Make a PR… sends your changes to, as a git URL. Empty means Mozaic's own, autumn-air/mozaic.
     upstream: string,
     /// Where your agent changes one of Mozaic's extensions: in your own copy of it, or in Mozaic's checkout itself, on a branch.
     core-changes: core-changes,
     /// Whether devtools builds a starter extension in the background when it starts, so your first New extension builds in seconds, not minutes.
     warm-builds: bool,
+    /// How many days you keep a change to a copy, or an extension you made, before Mozaic suggests making a pull request or listing it in the store.
+    days-before-a-nudge: u32,
   }
 }
 

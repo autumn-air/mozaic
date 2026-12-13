@@ -334,6 +334,13 @@ async fn real_folder(tools: &Tools, folder: &str) -> Option<String> {
     output.succeeded().then(|| output.text().trim().to_owned())
 }
 
+pub async fn was_added(tools: &Tools, folder: &str) -> bool {
+    let script = "git -C \"$0\" config --get mozaic.added";
+    Process::run(&tools.command("/bin/sh", &["-c", script, folder]))
+        .await
+        .succeeded()
+}
+
 async fn is_gone(tools: &Tools, folder: &str) -> bool {
     let output = Process::run(&tools.command("/bin/sh", &["-c", "test -d \"$0\"", folder])).await;
     output.code == Some(1)
