@@ -2,9 +2,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::ledger::{self, RawObservation};
 use crate::mozaic_tune::{
-    Applied, Change, Counter, Edit, FixKind, Kept, Known, MemoryNote, MomentKind, Proposal,
-    ProposalKind, Quote, SettingEdit, SkillNote, Task, TuneUpState,
+    Applied, Change, Counter, Edit, FixKind, Kept, Known, MemoryNote, MomentKind, Observation,
+    Proposal, ProposalKind, Quote, SettingEdit, SkillNote, Task, TuneUpState,
 };
 use crate::words::{cap, fingerprint, has_secret, neutralize, overlaps, word_set};
 
@@ -67,12 +68,16 @@ pub struct Raw {
     pub fix: String,
     #[serde(default)]
     pub prompt: String,
+    #[serde(default)]
+    pub observations: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Answer {
     pub proposals: Vec<Raw>,
     pub note: String,
+    #[serde(default)]
+    pub observations: Vec<RawObservation>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -89,6 +94,7 @@ pub struct Context<'a> {
     pub known: &'a [Known],
     pub settings: &'a [Leaf],
     pub counters: &'a [Counter],
+    pub observations: &'a [Observation],
 }
 
 pub fn can_undo(applied: &Applied, clock: u64) -> bool {
@@ -556,7 +562,10 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
     if already_proposed(&planned.change, ctx.known) {
         return Err(format!("“{title}” repeats a tune-up you already have"));
     }
-    let quotes = quotes_of(&raw.quotes, ctx.moments);
+    let cited = ledger::cited(&raw.observations, ctx.observations);
+    let quotes = ledger::carry(quotes_of(&raw.quotes, ctx.moments), &cited);
+    let observations =
+        (!cited.is_empty()).then(|| cited.iter().map(|held| held.id.clone()).collect());
     Ok(Proposal {
         id: format!("r{review}-{}", index + 1),
         review,
@@ -574,6 +583,7 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         size: planned.size,
         budget: planned.budget,
         evidence: planned.evidence,
+        observations,
     })
 }
 
@@ -606,6 +616,7 @@ pub fn raw_of(proposal: &Proposal) -> Raw {
             .unwrap_or_default(),
         fix: String::new(),
         prompt: String::new(),
+        observations: proposal.observations.clone().unwrap_or_default(),
     };
     match &proposal.change {
         Change::Edit(edit) => {
@@ -682,6 +693,7 @@ pub fn revised(
     };
     let mut proposal = check(raw, held.review, 0, &others)?;
     proposal.id = held.id.clone();
+    proposal.observations = held.observations.clone();
     if !proposal.quotes.iter().any(|quote| quote.verified) {
         proposal.quotes = held.quotes.clone();
         proposal.days = held.days;
@@ -732,6 +744,7 @@ pub fn checked(answer: &Answer, review: u32, ctx: &Context) -> (Vec<Proposal>, V
             Err(reason) => dropped.push(reason),
         }
     }
+    ledger::ranked(&mut proposals);
     (proposals, dropped)
 }
 
@@ -779,6 +792,7 @@ mod tests {
             counter: String::new(),
             fix: String::new(),
             prompt: String::new(),
+            observations: Vec::new(),
         }
     }
 
@@ -862,6 +876,7 @@ mod tests {
             known: &[],
             settings: &[],
             counters: &[],
+            observations: &[],
         };
         let proposal = check(&raw("rule"), 3, 0, &ctx).unwrap();
         assert_eq!(proposal.id, "r3-1");
@@ -886,6 +901,7 @@ mod tests {
                 known: &[],
                 settings: &[],
                 counters: &[],
+                observations: &[],
             },
         )
         .unwrap();
@@ -901,6 +917,7 @@ mod tests {
             known: &known,
             settings: &[],
             counters: &[],
+            observations: &[],
         };
         let mut narrower = raw("rule");
         narrower.new = "- For sketches only: ask before restarting the stack.".to_owned();
@@ -908,6 +925,7 @@ mod tests {
         let answer = Answer {
             proposals: vec![narrower.clone()],
             note: "Limited it to sketches.".to_owned(),
+            observations: Vec::new(),
         };
         let (proposal, said) = revised(&answer, &first, &ctx).unwrap();
         assert_eq!(proposal.id, first.id);
@@ -919,6 +937,7 @@ mod tests {
         let leaked = Answer {
             proposals: vec![leaking],
             note: String::new(),
+            observations: Vec::new(),
         };
         assert!(
             revised(&leaked, &first, &ctx)
@@ -928,13 +947,58 @@ mod tests {
         let two = Answer {
             proposals: vec![narrower.clone(), narrower],
             note: String::new(),
+            observations: Vec::new(),
         };
         assert!(revised(&two, &first, &ctx).is_err());
         let none = Answer {
             proposals: Vec::new(),
             note: String::new(),
+            observations: Vec::new(),
         };
         assert!(revised(&none, &first, &ctx).is_err());
+    }
+
+    #[test]
+    fn a_proposal_citing_friction_seen_before_carries_its_quotes_and_ranks_above_a_one_off() {
+        let home = home_with_rules("");
+        let moments = [moment(1, MomentKind::Prompt, "don't restart the stack", 5)];
+        let earlier = Observation {
+            id: "o1-1".to_owned(),
+            review: 1,
+            at: U64(5),
+            cue: "restarts the stack unasked".to_owned(),
+            lens: crate::mozaic_tune::Lens::Claude,
+            note: String::new(),
+            quotes: vec![Quote {
+                moment: 4,
+                words: "stop restarting my stack".to_owned(),
+                verified: true,
+                terminal: "terminal:b".to_owned(),
+                folder: None,
+                at: U64(5 + 3 * DAY_MS),
+            }],
+        };
+        let ctx = Context {
+            home: home.path(),
+            moments: &moments,
+            known: &[],
+            settings: &[],
+            counters: &[],
+            observations: std::slice::from_ref(&earlier),
+        };
+        let one_off = check(&raw("rule"), 2, 0, &ctx).unwrap();
+        assert_eq!(one_off.observations, None);
+        assert_eq!(ledger::sessions_of(&one_off.quotes), 1);
+        let mut again = raw("rule");
+        again.observations = vec!["o1-1".to_owned(), "o9-9".to_owned()];
+        let recurring = check(&again, 2, 1, &ctx).unwrap();
+        assert_eq!(recurring.observations, Some(vec!["o1-1".to_owned()]));
+        assert_eq!(recurring.quotes.len(), 2);
+        assert_eq!(recurring.days, 2);
+        assert_eq!(ledger::sessions_of(&recurring.quotes), 2);
+        let mut both = [one_off, recurring];
+        ledger::ranked(&mut both);
+        assert_eq!(both[0].id, "r2-2");
     }
 
     fn counter(id: &str) -> Counter {
@@ -974,6 +1038,7 @@ mod tests {
             known: &[],
             settings: &[],
             counters: &counters,
+            observations: &[],
         };
         let skill = check(&automation("skill"), 1, 0, &ctx).unwrap();
         assert_eq!(skill.kind, ProposalKind::Skill);
@@ -1025,6 +1090,7 @@ mod tests {
             known: &[],
             settings: &[],
             counters: &[],
+            observations: &[],
         };
         let proposal = check(&raw("rule"), 1, 0, &ctx).unwrap();
         let again = raw_of(&proposal);
@@ -1044,6 +1110,7 @@ mod tests {
             known: &[],
             settings: &[],
             counters: &[],
+            observations: &[],
         };
         let mut edit = raw("rule");
         edit.old = "- a".to_owned();
@@ -1073,6 +1140,7 @@ mod tests {
             known: &[],
             settings: &[],
             counters: &[],
+            observations: &[],
         };
         let mut secret = raw("rule");
         secret.new = "- use ghp_abcdefghijklmnopqrstuvwxyz0123 always".to_owned();
@@ -1117,6 +1185,7 @@ mod tests {
             known: &[],
             settings: &[],
             counters: &[],
+            observations: &[],
         };
         assert!(
             check(&raw("rule"), 1, 0, &ctx)
@@ -1146,6 +1215,7 @@ mod tests {
             known: std::slice::from_ref(&denied_known),
             settings: &[],
             counters: &[],
+            observations: &[],
         };
         assert!(
             check(&raw("rule"), 2, 0, &ctx)
@@ -1182,6 +1252,7 @@ mod tests {
             known: &[],
             settings: &leaves,
             counters: &[],
+            observations: &[],
         };
         let mut setting = raw("setting");
         setting.extension = "agent".to_owned();
@@ -1216,6 +1287,7 @@ mod tests {
             known: &[],
             settings: &[],
             counters: &[],
+            observations: &[],
         };
         let proposals = (0..8)
             .map(|n| {
@@ -1240,6 +1312,7 @@ mod tests {
         let answer = Answer {
             proposals,
             note: String::new(),
+            observations: Vec::new(),
         };
         let (kept, dropped) = checked(&answer, 4, &ctx);
         assert_eq!(kept.len(), MAX_PER_REVIEW);

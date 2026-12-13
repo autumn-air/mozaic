@@ -80,6 +80,23 @@ interface types {
     days: u32,
   }
 
+  /// Whether friction a review saw but didn't act on is about how Claude works (tools, checking, sequencing, finishing) or about your project (its facts, conventions, and your taste).
+  enum lens {
+    claude,
+    project,
+  }
+
+  /// Friction a review saw and proposed nothing for, kept for 60 days: `cue` is the shape of the situation, not its specifics, and `quotes` are your words that showed it, checked when it was recorded because later reviews no longer read those moments. A later review that sees the same situation again proposes a change citing it.
+  record observation {
+    id: string,
+    review: u32,
+    at: u64,
+    cue: string,
+    lens: lens,
+    note: string,
+    quotes: list<quote>,
+  }
+
   /// How big a fix an automation is, from the smallest: a panel or sketch page, a skill, a setting, a ⌘P command, or an extension.
   enum fix-kind {
     panel,
@@ -160,6 +177,8 @@ interface types {
     budget: option<u32>,
     /// For an automation: the counter it rests on, copied from Tune-ups' own counters when it was proposed.
     evidence: option<counter>,
+    /// The ids of the observations this proposal cites, whose quotes it carries.
+    observations: option<list<string>>,
   }
 
   /// A file Accept wrote: its path, what it held before (none when Accept made it), what it holds now, and a fingerprint of that.
@@ -214,6 +233,7 @@ interface types {
     known: list<known>,
     counters: list<counter>,
     troubles: list<trouble>,
+    observations: list<observation>,
     next-review: u32,
   }
 
@@ -231,7 +251,7 @@ interface types {
 }
 
 interface facts {
-  use types.{moment, proposal, applied, content-ref, trouble-kind};
+  use types.{moment, proposal, applied, content-ref, trouble-kind, observation};
 
   /// A moment worth noting happened, from what an agent or another extension recorded.
   record moment-noted {
@@ -286,6 +306,8 @@ interface facts {
     dropped: list<string>,
     prompt: content-ref,
     answer: content-ref,
+    /// Friction the review saw and proposed nothing for.
+    observations: option<list<observation>>,
   }
 
   /// A review couldn't finish, for `reason`.

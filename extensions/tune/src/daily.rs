@@ -202,6 +202,7 @@ mod tests {
             known: Vec::new(),
             counters: Vec::new(),
             troubles: Vec::new(),
+            observations: Vec::new(),
             next_review: 1,
         };
         let old = reading(vec![kept(MomentKind::Prompt, 5)]);

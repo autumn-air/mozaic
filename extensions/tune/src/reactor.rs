@@ -22,6 +22,7 @@ use crate::cli;
 use crate::daily::{self, Conditions};
 use crate::files::{self, Taken, Written};
 use crate::habits::Typing;
+use crate::ledger;
 use crate::mozaic_tune::{
     Accept, AcceptIn, AcceptInReply, AcceptReply, AcceptWithComments, AcceptWithCommentsReply,
     Applied, Change, CommandTyped, Deny, DenyReply, Digest, FileWritten, Held, LastReview, Moment,
@@ -666,8 +667,18 @@ async fn run_review(
         known: &reading.known,
         settings: &material.settings,
         counters: &reading.counters,
+        observations: &reading.observations,
     };
-    let (proposals, dropped) = checks::checked(&answer, review, &context);
+    let (proposals, mut dropped) = checks::checked(&answer, review, &context);
+    let latest = reading
+        .moments
+        .iter()
+        .map(|kept| kept.moment.at.0)
+        .max()
+        .unwrap_or_default();
+    let (observations, unseen) =
+        ledger::observed(&answer.observations, review, latest, &reading.moments);
+    dropped.extend(unseen);
     Ok(ReviewFinished {
         review,
         read: reading.moments.len() as u32,
@@ -676,6 +687,7 @@ async fn run_review(
         dropped,
         prompt: prompt_ref,
         answer: answer_ref,
+        observations: Some(observations),
     })
 }
 
@@ -872,6 +884,7 @@ async fn revise(proposal: &Proposal, comment: &str) -> Result<(Proposal, String)
         known: &reading.known,
         settings: &material.settings,
         counters: &reading.counters,
+        observations: &reading.observations,
     };
     checks::revised(&answer, proposal, &context)
 }

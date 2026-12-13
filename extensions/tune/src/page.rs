@@ -812,6 +812,7 @@ mod tests {
             size: Some(120),
             budget: Some(6000),
             evidence: None,
+            observations: None,
         }
     }
 

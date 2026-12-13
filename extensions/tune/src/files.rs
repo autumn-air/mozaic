@@ -203,6 +203,7 @@ mod tests {
             size: None,
             budget: None,
             evidence: None,
+            observations: None,
         }
     }
 

@@ -3,9 +3,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::checks::{change_text, yours};
 use crate::counting::{self, KEPT_COMMANDS, KEPT_PAIRS, KEPT_PANELS};
+use crate::ledger;
 use crate::mozaic_tune::{
     AppReply, CommandTyped, Counter, CounterKind, DigestReply, Fold, Held, Kept, Known,
-    LastReviewReply, MomentKind, MomentNoted, OpenReply, PanelsOpened, ReviewFailed,
+    LastReviewReply, MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened, ReviewFailed,
     ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble,
     TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
     TuneUpWatched, Upcasters,
@@ -39,6 +40,8 @@ pub struct Tuning {
     named: Vec<(String, String)>,
     #[serde(default)]
     troubles: Vec<trouble::Tally>,
+    #[serde(default)]
+    observed: Vec<Observation>,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -267,6 +270,10 @@ impl Fold for Tuning {
             answer: Some(finished.answer),
             failed: None,
         });
+        ledger::promote(&mut self.observed, &finished.proposals);
+        for made in finished.observations.into_iter().flatten() {
+            ledger::remember(&mut self.observed, made, event.ts);
+        }
         for proposal in finished.proposals {
             if !self.held.iter().any(|held| held.proposal.id == proposal.id) {
                 self.held.push(Held {
@@ -371,6 +378,7 @@ impl Fold for Tuning {
                 .collect(),
             counters: counting::shown(&self.commands, &self.pairs, &self.panels, &self.moments),
             troubles: trouble::shown(&self.troubles, self.clock),
+            observations: self.observed.clone(),
             next_review: self.reviews + 1,
         }
     }
@@ -415,6 +423,44 @@ mod tests {
         let content = json!({"hash": "h", "bytes": "1"});
         json!({"review": 1, "read": 2, "proposals": proposals, "note": "", "dropped": [],
             "prompt": content, "answer": content})
+    }
+
+    fn observation(id: &str, cue: &str) -> Value {
+        json!({"id": id, "review": 1, "at": "5", "cue": cue, "lens": "claude", "note": "twice",
+            "quotes": [{"moment": 1, "words": "docs nobody asked for", "verified": true,
+                "terminal": "terminal:a", "folder": null, "at": "5"}]})
+    }
+
+    #[test]
+    fn friction_not_acted_on_is_kept_until_a_proposal_cites_it() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        let mut first = finished(Vec::new());
+        first["observations"] = json!([observation("o1-1", "adds docs files unasked")]);
+        folded.fold("review-finished", first);
+        let kept = digest(&folded)["observations"].clone();
+        assert_eq!(kept.as_array().unwrap().len(), 1);
+        assert_eq!(kept[0]["id"], "o1-1");
+        let mut cited = proposal("r2-1");
+        cited["observations"] = json!(["o1-1"]);
+        folded.fold("review-finished", finished(vec![cited]));
+        assert!(
+            digest(&folded)["observations"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn facts_from_before_observations_still_read() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold("review-finished", finished(vec![proposal("r1-1")]));
+        assert!(
+            digest(&folded)["observations"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
