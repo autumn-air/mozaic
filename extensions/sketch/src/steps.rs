@@ -12,7 +12,7 @@ use crate::picks;
 pub const STEP_KEY: &str = "#step";
 pub const STEP: &str = "mozaic:sketch/step";
 const NEXT: &str = "mozaic:sketch/next";
-const PASSED: &str = " · passed with Next";
+const PASSED: &str = "· passed with Next";
 const CHOOSE_BY_PICKING: &str = "pick";
 const MOVE: &str = "step";
 const REVIEW: &str = "review";
@@ -236,23 +236,20 @@ fn passed_with_next(key: &str, context: &Context) -> bool {
 }
 
 fn fact(pick: &picks::Pick, context: &Context) -> Value {
-    let value = if passed_with_next(&pick.key, context) {
-        format!("{}{PASSED}", pick.answer)
-    } else {
-        pick.answer.clone()
-    };
+    let aside = passed_with_next(&pick.key, context).then_some(PASSED);
     let detail = pick
         .note
         .as_ref()
         .map(|note| json!({ "label": "Your note", "text": note }));
     json!({
         "label": pick.question,
-        "value": value,
+        "value": pick.answer,
         "tone": null,
         "quoted": null,
         "detail": detail,
         "was": null,
         "change": null,
+        "aside": aside,
     })
 }
 
@@ -630,14 +627,17 @@ mod tests {
             ],
         );
         let facts = &shown[1]["facts"];
-        assert_eq!(facts[0]["value"], "A · passed with Next");
+        assert_eq!(facts[0]["value"], "A");
+        assert_eq!(facts[0]["aside"], "· passed with Next");
         assert_eq!(facts[1]["value"], "B");
+        assert_eq!(facts[1]["aside"], Value::Null);
         let shown = drawn(
             sketch(),
             json!({}),
             &[review, ("layout", r#""b""#), ("layout#next", r#""a""#)],
         );
         assert_eq!(shown[1]["facts"][0]["value"], "B");
+        assert_eq!(shown[1]["facts"][0]["aside"], Value::Null);
     }
 
     fn remembered(keys: &[&str]) -> BTreeMap<String, String> {

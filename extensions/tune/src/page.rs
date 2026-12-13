@@ -390,6 +390,7 @@ fn fact_of(quote: &Quote) -> Fact {
         detail: None,
         was: None,
         change: None,
+        aside: None,
     }
 }
 
@@ -493,6 +494,7 @@ fn revised_block(revision: &Revision, proposal: &Proposal) -> Block {
                 detail: None,
                 was: None,
                 change: None,
+                aside: None,
             },
             Fact {
                 label: "Revised".to_owned(),
@@ -505,6 +507,7 @@ fn revised_block(revision: &Revision, proposal: &Proposal) -> Block {
                 }),
                 was: None,
                 change: None,
+                aside: None,
             },
         ],
         rows: Some(true),

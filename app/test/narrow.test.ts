@@ -28,6 +28,7 @@ const fact = (label: string, value: string, rest: Partial<Fact> = {}): Fact => (
   quoted: null,
   detail: null,
   was: null,
+  aside: null,
   change: null,
   ...rest,
 })

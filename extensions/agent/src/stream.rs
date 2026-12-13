@@ -498,6 +498,7 @@ fn answered(label: String, answer: &QuestionAnswer) -> Fact {
         detail: None,
         was: None,
         change: None,
+        aside: None,
     }
 }
 

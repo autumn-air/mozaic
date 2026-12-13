@@ -140,7 +140,16 @@ describe("Claude's questions in the window", () => {
         _tag: "facts",
         title: "Answered · 1 question",
         facts: [
-          { label: "Where", value: "Diffs", tone: null, quoted: null, detail: null, was: "Claude's messages", change },
+          {
+            label: "Where",
+            value: "Diffs",
+            tone: null,
+            quoted: null,
+            detail: null,
+            was: "Claude's messages",
+            change,
+            aside: null,
+          },
         ],
         rows: true,
       },

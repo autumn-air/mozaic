@@ -1117,7 +1117,7 @@ mod tests {
             [
                 ("variants".to_owned(), "isn't something a sketch has; it has sketch, title, state, terminal, and blocks".to_owned()),
                 ("blocks[1].sparkline".to_owned(), "`sparkline` isn't a block Mozaic draws".to_owned()),
-                ("blocks[2].facts.facts[0].colour".to_owned(), "isn't part of a fact, which has `label`, `value`, `tone`, `quoted`, `detail`, `was`, and `change`".to_owned()),
+                ("blocks[2].facts.facts[0].colour".to_owned(), "isn't part of a fact, which has `label`, `value`, `tone`, `quoted`, `detail`, `was`, `change`, and `aside`".to_owned()),
                 ("blocks[3]".to_owned(), "names more than one block: `heading` and `markdown`".to_owned()),
                 ("blocks[5].row.label".to_owned(), "expected text, found a list".to_owned()),
                 ("blocks[6].banner.tone".to_owned(), "`loud` isn't a tone; it's one of `ok`, `warn`, `bad`, `info`, and `idle`".to_owned()),

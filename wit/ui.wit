@@ -369,6 +369,8 @@ interface section {
     was: option<string>,
     /// A form that changes the value, opened in its place by Change… and closed by Cancel or once one of its buttons' requests succeeds, such as a question's options to answer it again.
     change: option<form>,
+    /// Quiet words after the value, such as how it was picked.
+    aside: option<string>,
   }
 
   /// A small card of labeled values, such as how an extension's last build and tests went. The window lays cards that follow one another side by side.

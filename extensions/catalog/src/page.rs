@@ -862,6 +862,7 @@ fn fact(label: &str, value: String, tone: Option<Tone>) -> Fact {
         detail: None,
         was: None,
         change: None,
+        aside: None,
     }
 }
 

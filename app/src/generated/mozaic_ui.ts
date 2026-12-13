@@ -427,6 +427,7 @@ export const Fact = Schema.Struct({
   detail: OptionalField(FoldedText),
   was: OptionalField(WitString),
   change: OptionalField(Form),
+  aside: OptionalField(WitString),
 })
 export type Fact = typeof Fact.Type
 
