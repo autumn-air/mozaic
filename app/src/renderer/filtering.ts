@@ -1,4 +1,4 @@
-import type { Action, BoardCard, Filter, ListEntry, Tone } from "../generated/mozaic_ui.ts"
+import type { Action, Block, BoardCard, Filter, ListEntry, Tone } from "../generated/mozaic_ui.ts"
 
 export type Narrowing = { readonly text: string; readonly tag: string | null }
 
@@ -70,3 +70,9 @@ export const chipChoices = (chips: readonly Counted[]) =>
   }))
 
 export const narrowedTo = (narrowing: Narrowing, tag: string | null): Narrowing => ({ ...narrowing, tag })
+
+export const narrowsBlock = (blocks: readonly Block[], at: number) => {
+  const filterAt = blocks.findIndex((block) => block._tag === "filter")
+  const splitAt = blocks.findIndex((block) => block._tag === "split")
+  return filterAt >= 0 && at > filterAt && (splitAt < 0 || at < splitAt)
+}

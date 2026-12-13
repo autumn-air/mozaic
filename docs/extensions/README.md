@@ -53,7 +53,7 @@ When you build a `mozaic_ui` block in Rust, write the fields you set and end wit
 
 Each layer in full: [reference](reference.md#what-an-extension-is-made-of).
 
-Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain sentences on what it does for someone deciding whether to use it. Extensions shows its first sentence under the name in its list, and all of it first on its page, above What it adds and any pictures you add in a `screenshots/` folder. [How](reference.md#its-description-and-pictures).
+Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain sentences on what it does for someone deciding whether to use it. Extensions shows its first sentence under the name on its page, then the first picture from a `screenshots/` folder, then What it adds, one row for each `[[feature]]` in your `mozaic.toml`. [How](reference.md#its-description-and-pictures).
 
 ## Templates
 

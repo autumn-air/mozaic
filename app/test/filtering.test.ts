@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { ListEntry } from "../src/generated/mozaic_ui.ts"
+import type { Block, ListEntry } from "../src/generated/mozaic_ui.ts"
 import {
   chipChoices,
   chosenChip,
@@ -7,6 +7,7 @@ import {
   EVERYTHING,
   kept,
   narrowedTo,
+  narrowsBlock,
   ofEntry,
   offersChoice,
   summed,
@@ -133,5 +134,14 @@ describe("a filter drawn as one dropdown", () => {
   it("narrows to the tag picked, keeping the text, and back to everything", () => {
     expect(narrowedTo({ text: "git", tag: null }, "yours")).toEqual({ text: "git", tag: "yours" })
     expect(narrowedTo({ text: "git", tag: "yours" }, null)).toEqual({ text: "git", tag: null })
+  })
+
+  it("narrows only the blocks after the filter and before the split, never a detail beside the list", () => {
+    const at = (tag: string) => ({ _tag: tag }) as unknown as Block
+    const blocks = [at("filter"), at("listing"), at("split"), at("listing")]
+    expect([0, 1, 2, 3].map((index) => narrowsBlock(blocks, index))).toEqual([false, true, false, false])
+    const unsplit = [at("text"), at("filter"), at("listing")]
+    expect([0, 1, 2].map((index) => narrowsBlock(unsplit, index))).toEqual([false, false, true])
+    expect(narrowsBlock([at("listing")], 0)).toBe(false)
   })
 })

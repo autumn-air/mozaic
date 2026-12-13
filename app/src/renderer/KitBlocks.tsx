@@ -23,7 +23,7 @@ import { FileTreeView } from "./FileTree.tsx"
 import { FilterBar } from "./FilterBar.tsx"
 import { FormView } from "./FormView.tsx"
 import { besideOthers } from "./facts.ts"
-import { counted, EVERYTHING, kept, type Narrowing, ofCard, ofEntry } from "./filtering.ts"
+import { counted, EVERYTHING, kept, type Narrowing, narrowsBlock, ofCard, ofEntry } from "./filtering.ts"
 import { draftKey } from "./forms.ts"
 import { GraphView } from "./GraphView.tsx"
 import { useHeld } from "./held.ts"
@@ -77,8 +77,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   const [pending, setPending] = useState<string>()
   const [narrowing, setNarrowing] = useState<Narrowing>(EVERYTHING)
   const language = useMemo(() => pageLanguage(blocks), [blocks])
-  const filterAt = blocks.findIndex((block) => block._tag === "filter")
-  const narrowed = (at: number) => filterAt >= 0 && at > filterAt
+  const narrowed = (at: number) => narrowsBlock(blocks, at)
   const filtered = blocks.flatMap((block, at) => {
     if (!narrowed(at)) return []
     if (block._tag === "listing") return block.entries.map(ofEntry)

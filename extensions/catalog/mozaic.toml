@@ -191,3 +191,10 @@ date = "2026-12-13"
 title = "The Extensions list is one line a row"
 how = "Open Extensions: each row is the extension's name and one badge, such as Your copy, Building, or why it needs you. How they fit together and Blocks and components are in the Show dropdown, and Add from a git URL… is on the New extension page."
 app = "extensions"
+
+[[feature]]
+id = "page-picture-first"
+date = "2026-12-13"
+title = "An extension's page leads with its picture and what it added"
+how = "Open an extension on the Extensions page: under its one sentence come its first picture, then What it adds, one row for each thing it added, newest first, with a closed fold such as 18 more holding the rest after five."
+app = "extensions"

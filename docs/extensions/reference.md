@@ -102,7 +102,7 @@ Every table is checked when the extension loads, so a typo shows up as a problem
 
 ### Its description and pictures
 
-`ABOUT.md` beside `mozaic.toml` says what the extension does, and Extensions shows its first sentence under the extension's name in its list and all of it first on its page, above What it adds. Write two to four plain sentences for someone deciding whether to use it ("your agent" where it fits), not a list of its tools, with the one sentence that says what it does first. Without one, the list and the page show the one line from the WIT package's doc comment.
+`ABOUT.md` beside `mozaic.toml` says what the extension does, and Extensions shows its first sentence under the extension's name on its page, above its first picture and What it adds; the rest of the file doesn't show there. Write two to four plain sentences for someone deciding whether to use it ("your agent" where it fits), not a list of its tools, with the one sentence that says what it does first. Without one, the list and the page show the one line from the WIT package's doc comment.
 
 Extensions groups the built-in extensions in its list by where you will see each one, from what its `mozaic.toml` adds: **Panels** for a `[[panel]]` that opens as a panel (not a `sheet`) or a `[[layout]]`, then **Prompt line and ⌘P** for an `[[input-mode]]` or an `[[item]]` placed on a terminal's prompt line or at Files' root, then **Apps on the rail** for a `[[section]]`, then **Prompt line and ⌘P** again for only `[[command]]`s, and **Behind the scenes** for the rest. Yours and ones that need you come first.
 

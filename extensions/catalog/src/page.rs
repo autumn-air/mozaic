@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use crate::adds::{self, Where};
 use crate::gallery;
 use crate::mozaic_catalog::{
-    AboutRead, Checkout, Extension, Offered, Preview, Progress, ShowsRead, Source, Template,
+    AboutRead, Checkout, Extension, FeatureLine, FeaturesRead, Offered, Picture, Preview, Progress,
+    ShowsRead, Source, Template,
 };
 use crate::store::{self, View};
 use crate::store_page;
@@ -39,6 +40,7 @@ const FIRST_TEMPLATE: &str = "sidebar-app";
 const AUTHORS: &str = ":authors:";
 const CHANGED: &str = ":changed:";
 const UNDO: &str = ":undo:";
+const ADDS_SHOWN: usize = 5;
 const BUILD: &str = "mozaic:devtools/build";
 const PALETTE: [&str; 9] = [
     "purple", "orange", "cyan", "green", "yellow", "pink", "teal", "blue", "red",
@@ -402,6 +404,7 @@ pub struct Known<'a> {
     pub checkout: Option<&'a Checkout>,
     pub core_changes: Option<&'a str>,
     pub abouts: &'a [AboutRead],
+    pub features: &'a [FeaturesRead],
     pub shows: &'a [ShowsRead],
     pub store: store_page::Known<'a>,
     pub customizable: bool,
@@ -490,6 +493,13 @@ impl Known<'_> {
 
     fn about_of(&self, extension: &Extension) -> Option<&AboutRead> {
         self.abouts.iter().find(|about| about.pkg == extension.pkg)
+    }
+
+    fn features_of(&self, extension: &Extension) -> &[FeatureLine] {
+        self.features
+            .iter()
+            .find(|read| read.pkg == extension.pkg)
+            .map_or(&[], |read| read.features.as_slice())
     }
 
     fn place_of(&self, extension: &Extension) -> Where {
@@ -760,6 +770,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
             known.customizable,
             known.progress_of(shown),
             known.about_of(shown),
+            known.features_of(shown),
             known.core_changes,
         )),
         Shown::Authors(shown) => blocks.extend(authors(shown, chosen)),
@@ -822,12 +833,12 @@ fn header(
     Header {
         title: title.to_owned(),
         subtitle: Some(kind(extension)),
-        description: about.is_none_or(|about| about.text.is_empty()).then(|| {
-            extension
-                .description
-                .clone()
-                .unwrap_or_else(|| "Its WIT package doesn't say what it does yet.".to_owned())
-        }),
+        description: Some(
+            about
+                .and_then(|about| crate::about::first_sentence(&about.text))
+                .or_else(|| extension.description.clone())
+                .unwrap_or_else(|| "Its WIT package doesn't say what it does yet.".to_owned()),
+        ),
         glyph: Some(initials(title)),
         color: Some(tint(extension)),
         icon: extension.icon.clone(),
@@ -995,6 +1006,7 @@ pub fn extension(
     customizable: bool,
     progress: Option<&Progress>,
     about: Option<&AboutRead>,
+    features: &[FeatureLine],
     checkout: Option<&str>,
 ) -> Vec<Block> {
     let title = name(&extension.pkg);
@@ -1015,9 +1027,11 @@ pub fn extension(
         }
         blocks.extend(yours::copy(extension, title, progress));
     }
-    blocks.extend(about.and_then(described));
-    blocks.extend(adds(extension, title));
-    blocks.extend(about.into_iter().flat_map(pictured));
+    let pictures = about.map_or(&[][..], |about| about.pictures.as_slice());
+    let (first, rest) = pictures.split_at(pictures.len().min(1));
+    blocks.extend(first.iter().map(pictured));
+    blocks.extend(adds(extension, title, features));
+    blocks.extend(rest.iter().map(pictured));
     blocks.push(Block::Action(showing(
         "For extension authors ›".to_owned(),
         Some(&part_pkg(Part::Authors, &extension.pkg)),
@@ -1083,61 +1097,147 @@ pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
     blocks
 }
 
-fn described(about: &AboutRead) -> Option<Block> {
-    (!about.text.is_empty()).then(|| markdown(about.text.clone()))
+fn pictured(picture: &Picture) -> Block {
+    Block::Image(Image {
+        alt: picture.alt.clone(),
+        caption: picture.caption.clone(),
+        width: None,
+        content: None,
+        format: None,
+        path: Some(picture.path.clone()),
+        load: Some(IMAGE.to_owned()),
+    })
 }
 
-fn pictured(about: &AboutRead) -> Vec<Block> {
-    about
-        .pictures
-        .iter()
-        .map(|picture| {
-            Block::Image(Image {
-                alt: picture.alt.clone(),
-                caption: picture.caption.clone(),
-                width: None,
-                content: None,
-                format: None,
-                path: Some(picture.path.clone()),
-                load: Some(IMAGE.to_owned()),
-            })
-        })
-        .collect()
+const ADDED_DETAIL_LINES: u32 = 2;
+
+fn added_entry(extension: &Extension, label: String, detail: Option<String>) -> ListEntry {
+    let title = name(&extension.pkg);
+    ListEntry {
+        row: Row {
+            tone: None,
+            label,
+            detail,
+            panel: None,
+            at: None,
+        },
+        actions: Vec::new(),
+        key: None,
+        glyph: Some(initials(title)),
+        color: Some(tint(extension)),
+        current: false,
+        open: None,
+        rename: None,
+        menu: Vec::new(),
+        workspace: None,
+        icon: extension.icon.clone(),
+        controls: Vec::new(),
+        badges: Vec::new(),
+        edge: None,
+        tags: Vec::new(),
+        group: None,
+        mark: None,
+        hint: None,
+        detail_lines: Some(ADDED_DETAIL_LINES),
+    }
 }
 
-fn adds(extension: &Extension, title: &str) -> Vec<Block> {
-    let mut rows: Vec<Fact> = Vec::new();
+fn added_list(entries: Vec<ListEntry>) -> Block {
+    Block::Listing(Listing {
+        entries,
+        grouping: Grouping::AsGiven,
+        fold_in_front: false,
+        empty: None,
+        reorder: None,
+        stacked: None,
+        fold_groups: None,
+    })
+}
+
+fn added_section(title: &str, count: Option<String>, folds: Option<u32>) -> Block {
+    Block::Section(SectionHeading {
+        title: title.to_owned(),
+        count,
+        folds,
+        closed: folds.map(|_| true),
+        sort: None,
+        actions: Vec::new(),
+        priority: None,
+    })
+}
+
+fn plain_adds(extension: &Extension, title: &str) -> Vec<(String, Option<String>)> {
+    let mut rows: Vec<(String, Option<String>)> = Vec::new();
     rows.extend(
         extension
             .apps
             .iter()
-            .map(|app| fact("Sidebar app", app.clone(), None)),
+            .map(|app| (app.clone(), Some("Sidebar app".to_owned()))),
     );
     rows.extend(
         extension
             .scratches
             .iter()
-            .map(|scratch| fact("Scratch kind", scratch.name.clone(), None)),
+            .map(|scratch| (scratch.name.clone(), Some("Scratch kind".to_owned()))),
     );
-    rows.extend(
-        extension
-            .tools
-            .iter()
-            .map(|tool| fact("A tool your agent can use", tool.replace('-', " "), None)),
-    );
+    rows.extend(extension.tools.iter().map(|tool| {
+        (
+            tool.replace('-', " "),
+            Some("A tool your agent can use".to_owned()),
+        )
+    }));
     if extension.settings {
-        rows.push(fact("Settings", format!("Press ⌘, and pick {title}"), None));
+        rows.push((
+            "Settings".to_owned(),
+            Some(format!("Press ⌘, and pick {title}")),
+        ));
     }
+    rows
+}
+
+fn adds(extension: &Extension, title: &str, features: &[FeatureLine]) -> Vec<Block> {
+    let rows: Vec<(String, Option<String>)> = if features.is_empty() {
+        plain_adds(extension, title)
+    } else {
+        features
+            .iter()
+            .map(|feature| {
+                (
+                    feature.title.clone(),
+                    Some(feature.how.clone()).filter(|how| !how.is_empty()),
+                )
+            })
+            .collect()
+    };
     if rows.is_empty() {
         return vec![text(
             "Nothing on screen of its own. It works through the extensions that build on it.",
         )];
     }
-    vec![Block::Facts(Facts {
-        title: "What it adds".to_owned(),
-        facts: rows,
-        rows: Some(true),
-    })]
+    let total = rows.len();
+    let mut entries: Vec<ListEntry> = rows
+        .into_iter()
+        .map(|(label, detail)| added_entry(extension, label, detail))
+        .collect();
+    let later = entries.split_off(entries.len().min(ADDS_SHOWN));
+    let count = if later.is_empty() {
+        total.to_string()
+    } else {
+        format!("{ADDS_SHOWN} of {total}")
+    };
+    let mut blocks = vec![
+        added_section("What it adds", Some(count), None),
+        added_list(entries),
+    ];
+    if !later.is_empty() {
+        blocks.push(added_section(
+            &format!("{} more", later.len()),
+            None,
+            Some(1),
+        ));
+        blocks.push(added_list(later));
+    }
+    blocks
 }
 
 fn hearing(extension: &Extension) -> Option<Block> {
@@ -1388,47 +1488,197 @@ mod tests {
             .collect()
     }
 
+    fn picture(file: &str) -> crate::mozaic_catalog::Picture {
+        crate::mozaic_catalog::Picture {
+            path: format!("/x/git/screenshots/{file}.png"),
+            alt: file.into(),
+            caption: None,
+        }
+    }
+
+    fn feature(id: &str, date: &str) -> FeatureLine {
+        FeatureLine {
+            id: id.into(),
+            date: date.into(),
+            title: format!("Title {id}"),
+            how: format!("How {id}"),
+        }
+    }
+
+    fn header_of(blocks: &[Block]) -> &Header {
+        blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::Header(header) => Some(header),
+                _ => None,
+            })
+            .expect("a header")
+    }
+
     #[test]
-    fn a_page_leads_with_what_it_does_and_its_pictures_before_what_it_adds() {
+    fn a_page_leads_with_its_one_sentence_and_its_picture_before_what_it_adds() {
         let about = AboutRead {
             pkg: "mozaic:git".into(),
-            text: "Shows the branch you're on.".into(),
-            pictures: vec![crate::mozaic_catalog::Picture {
-                path: "/x/git/screenshots/chip.png".into(),
-                alt: "The branch chip".into(),
-                caption: Some("The chip".into()),
-            }],
+            text: "Shows the branch you're on. It also does more.\n\nAnd a second paragraph."
+                .into(),
+            pictures: vec![picture("chip"), picture("second")],
         };
-        let blocks = extension(&git(), true, None, Some(&about), None);
+        let features = [feature("new", "2026-12-09"), feature("old", "2026-11-01")];
+        let blocks = extension(&git(), true, None, Some(&about), &features, None);
+        assert_eq!(
+            header_of(&blocks).description.as_deref(),
+            Some("Shows the branch you're on.")
+        );
+        assert!(
+            !blocks
+                .iter()
+                .any(|block| matches!(block, Block::Markdown { .. }))
+        );
         let kinds: Vec<&str> = blocks
             .iter()
             .map(|block| match block {
-                Block::Markdown { .. } => "markdown",
                 Block::Image(_) => "image",
-                Block::Facts(_) => "facts",
+                Block::Section(_) => "section",
+                Block::Listing(_) => "listing",
                 _ => "other",
             })
             .collect();
         assert_eq!(
             kinds,
-            ["other", "other", "markdown", "facts", "image", "other"]
+            [
+                "other", "other", "image", "section", "listing", "image", "other"
+            ]
         );
-        let Block::Image(image) = &blocks[4] else {
+        let Block::Image(image) = &blocks[2] else {
             panic!("an image")
         };
         assert_eq!(image.path.as_deref(), Some("/x/git/screenshots/chip.png"));
         assert_eq!(image.load.as_deref(), Some("image"));
-        assert_eq!(image.caption.as_deref(), Some("The chip"));
+    }
+
+    #[test]
+    fn what_it_adds_is_one_row_per_feature_newest_first_and_folds_after_five() {
+        let dates = [
+            "2026-01-01",
+            "2026-02-01",
+            "2026-03-01",
+            "2026-04-01",
+            "2026-05-01",
+            "2026-06-01",
+            "2026-07-01",
+        ];
+        let features = crate::adds::newest_first(
+            dates
+                .iter()
+                .enumerate()
+                .map(|(at, date)| feature(&at.to_string(), date))
+                .collect(),
+        );
+        let blocks = extension(&git(), true, None, None, &features, None);
+        let listings: Vec<&Listing> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Listing(listing) => Some(listing),
+                _ => None,
+            })
+            .collect();
+        let rows = |listing: &Listing| -> Vec<(String, Option<String>)> {
+            listing
+                .entries
+                .iter()
+                .map(|entry| (entry.row.label.clone(), entry.row.detail.clone()))
+                .collect()
+        };
+        assert_eq!(
+            rows(listings[0]),
+            [
+                ("Title 6".to_owned(), Some("How 6".to_owned())),
+                ("Title 5".to_owned(), Some("How 5".to_owned())),
+                ("Title 4".to_owned(), Some("How 4".to_owned())),
+                ("Title 3".to_owned(), Some("How 3".to_owned())),
+                ("Title 2".to_owned(), Some("How 2".to_owned())),
+            ]
+        );
+        assert_eq!(
+            rows(listings[1]),
+            [
+                ("Title 1".to_owned(), Some("How 1".to_owned())),
+                ("Title 0".to_owned(), Some("How 0".to_owned())),
+            ]
+        );
+        let sections: Vec<String> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Section(section) => Some(format!(
+                    "{} {} {:?} {:?}",
+                    section.title,
+                    section.count.as_deref().unwrap_or_default(),
+                    section.folds,
+                    section.closed
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            sections,
+            [
+                "What it adds 5 of 7 None None",
+                "2 more  Some(1) Some(true)"
+            ]
+        );
+    }
+
+    #[test]
+    fn what_it_adds_rows_show_two_lines_of_how_and_a_button_for_the_rest() {
+        let features = crate::adds::newest_first(vec![feature("0", "2026-01-01")]);
+        let blocks = extension(&git(), true, None, None, &features, None);
+        let Some(Block::Listing(listing)) = blocks
+            .iter()
+            .find(|block| matches!(block, Block::Listing(_)))
+        else {
+            panic!("a listing")
+        };
+        assert_eq!(listing.entries[0].detail_lines, Some(2));
+    }
+
+    #[test]
+    fn an_extension_without_features_lists_what_it_adds_as_plain_rows() {
+        let with_settings = Extension {
+            settings: true,
+            apps: vec!["git".into()],
+            ..git()
+        };
+        let blocks = extension(&with_settings, true, None, None, &[], None);
+        let Some(Block::Listing(listing)) = blocks
+            .iter()
+            .find(|block| matches!(block, Block::Listing(_)))
+        else {
+            panic!("a listing")
+        };
+        let rows: Vec<(&str, Option<&str>)> = listing
+            .entries
+            .iter()
+            .map(|entry| (entry.row.label.as_str(), entry.row.detail.as_deref()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("git", Some("Sidebar app")),
+                ("current repo", Some("A tool your agent can use")),
+                ("Settings", Some("Press ⌘, and pick git")),
+            ]
+        );
     }
 
     #[test]
     fn an_extensions_page_says_what_it_adds_in_plain_words_and_points_authors_to_their_page() {
         assert_eq!(
-            labels(&extension(&git(), true, None, None, None)),
+            labels(&extension(&git(), true, None, None, &[], None)),
             [
                 "[‹ All extensions] {\"pkg\":null}",
                 "[header git: Your copy of Mozaic's git | Your copy]",
-                "[What it adds: A tool your agent can use current repo]",
+                "[section What it adds: 1]",
+                "current repo",
                 "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
             ]
         );
@@ -1437,7 +1687,7 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&quiet, true, None, None, None))[2],
+            labels(&extension(&quiet, true, None, None, &[], None))[2],
             "Nothing on screen of its own. It works through the extensions that build on it."
         );
     }
@@ -1451,10 +1701,17 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&shipped, true, None, None, None))[1],
+            labels(&extension(&shipped, true, None, None, &[], None))[1],
             "[header git: Comes with Mozaic |  | Change it with your agent…!]"
         );
-        let copied = labels(&extension(&git(), true, Some(&unchanged()), None, None));
+        let copied = labels(&extension(
+            &git(),
+            true,
+            Some(&unchanged()),
+            None,
+            &[],
+            None,
+        ));
         assert_eq!(
             copied[1],
             "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…!]"
@@ -1468,7 +1725,14 @@ mod tests {
             "[Your copy: Build Built in 219 ms, Tests test result: ok. 5 passed, Changes None yet]"
         );
         assert_eq!(copied[4], "[Test] {\"name\":\"git\"}");
-        let changed = labels(&extension(&git(), true, Some(&with_changes()), None, None));
+        let changed = labels(&extension(
+            &git(),
+            true,
+            Some(&with_changes()),
+            None,
+            &[],
+            None,
+        ));
         assert_eq!(
             changed[1],
             "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…! + Make a PR…]"
@@ -1478,7 +1742,7 @@ mod tests {
             ..with_changes()
         };
         assert_eq!(
-            labels(&extension(&git(), true, Some(&kept), None, None))[1],
+            labels(&extension(&git(), true, Some(&kept), None, &[], None))[1],
             "[header git: Your copy of Mozaic's git | Your copy | Make a PR…! + Change it with your agent…]"
         );
         assert_eq!(
@@ -1487,7 +1751,8 @@ mod tests {
                 "[Your copy: Build Built in 219 ms, Tests test result: ok. 5 passed, Changes 1 file, +9 −3]",
                 "[Test] {\"name\":\"git\"}",
                 "[See your changes] {\"pkg\":\":changed:mozaic:git\"}",
-                "[What it adds: A tool your agent can use current repo]",
+                "[section What it adds: 1]",
+                "current repo",
                 "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
             ]
         );
@@ -1505,7 +1770,7 @@ mod tests {
             ..with_changes()
         };
         assert_eq!(
-            labels(&extension(&git(), true, Some(&offered), None, None))[1],
+            labels(&extension(&git(), true, Some(&offered), None, &[], None))[1],
             "[header git: Your copy of Mozaic's git | Your copy, Offered | Change it with your agent…!]"
         );
     }
@@ -1723,7 +1988,7 @@ mod tests {
             Some(r#"Change it with your agent… mozaic:devtools/change-core {"name":"git"}"#)
         );
         let said = |checkout: Option<&str>| {
-            labels(&extension(&shipped, true, None, None, checkout))[2].clone()
+            labels(&extension(&shipped, true, None, None, &[], checkout))[2].clone()
         };
         assert_eq!(
             said(Some("/Users/me/source/mozaic")),
@@ -1734,7 +1999,7 @@ mod tests {
             "Your agent changes git on a new branch of your Mozaic checkout, as Core changes says. Set Checkout in Settings first."
         );
         assert!(
-            !labels(&extension(&shipped, true, None, None, None))
+            !labels(&extension(&shipped, true, None, None, &[], None))
                 .iter()
                 .any(|line| line.contains("Core changes"))
         );
@@ -2103,6 +2368,7 @@ mod tests {
             checkout: None,
             core_changes: None,
             abouts: &[],
+            features: &[],
             shows: &[],
             store: no_store(),
             customizable: false,
@@ -2162,6 +2428,7 @@ mod tests {
             checkout: None,
             core_changes: None,
             abouts: &[],
+            features: &[],
             shows: &[],
             store: no_store(),
             customizable: true,

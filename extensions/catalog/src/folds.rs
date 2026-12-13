@@ -171,6 +171,7 @@ impl Fold for Catalog {
             checkout: self.checkout.as_ref(),
             core_changes: self.core_changes.as_deref(),
             abouts: &self.abouts,
+            features: &self.features,
             shows: &self.shows,
             store: store_page::Known {
                 stores: &self.stores,
