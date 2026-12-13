@@ -12,7 +12,7 @@
 }
 
 .kit-group[data-arrangement="row"] > * {
-  flex: 1 1 var(--overlay-sm);
+  flex: 0 1 auto;
   min-width: 0;
 }
 

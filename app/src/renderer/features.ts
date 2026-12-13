@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "row-buttons-natural",
+    id: "row-buttons-natural",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "Rows of buttons keep their own width",
+    how: "Open Tune-ups in the rail: Accept, Accept with comments, Deny, and the more menu take two lines instead of four, and one line when the panel is wider. Other rows of buttons, such as New workspace and From a template, stop stretching too. Autumn picked it from the Tune-ups small fixes sketch.",
+  },
+  {
     key: "tune-ups-undo-line",
     id: "tune-ups-undo-line",
     date: "2026-12-12",
