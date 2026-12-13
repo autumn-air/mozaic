@@ -1,4 +1,4 @@
-use crate::mozaic_catalog::ShowsRead;
+use crate::mozaic_catalog::{FeatureLine, FeaturesRead, ShowsRead};
 
 const PROMPT_PLACES: &str = "/prompt.";
 const FILE_ROOT: &str = "mozaic:file/root";
@@ -87,6 +87,43 @@ pub fn read(pkg: &str, manifest: &str) -> Result<ShowsRead, String> {
         rail: count(&manifest, "section", always),
         palette: count(&manifest, "command", always),
     })
+}
+
+fn text(table: &toml::Table, key: &str) -> Option<String> {
+    table
+        .get(key)
+        .and_then(toml::Value::as_str)
+        .map(str::to_owned)
+}
+
+fn feature_line(table: &toml::Table) -> Option<FeatureLine> {
+    Some(FeatureLine {
+        id: text(table, "id")?,
+        date: text(table, "date").unwrap_or_default(),
+        title: text(table, "title")?,
+        how: text(table, "how").unwrap_or_default(),
+    })
+}
+
+pub fn features(pkg: &str, manifest: &str) -> Result<FeaturesRead, String> {
+    let manifest: toml::Table = manifest.parse().map_err(|error| format!("{error}"))?;
+    let features = manifest
+        .get("feature")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_table)
+        .filter_map(feature_line)
+        .collect();
+    Ok(FeaturesRead {
+        pkg: pkg.to_owned(),
+        features,
+    })
+}
+
+pub fn newest_first(mut features: Vec<FeatureLine>) -> Vec<FeatureLine> {
+    features.sort_by(|a, b| b.date.cmp(&a.date));
+    features
 }
 
 #[cfg(test)]
@@ -196,5 +233,25 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
             assert_eq!(lands(&manifest), expected, "{name}");
         }
+    }
+
+    #[test]
+    fn features_are_read_from_each_feature_table_and_skip_ones_without_a_title() {
+        let manifest = "[[feature]]\nid = \"a\"\ndate = \"2026-12-01\"\ntitle = \"A\"\nhow = \"Do a.\"\n[[feature]]\nid = \"b\"\n[[feature]]\nid = \"c\"\ntitle = \"C\"\n";
+        let read = features("acme:x", manifest).unwrap();
+        assert_eq!(read.pkg, "acme:x");
+        assert_eq!(read.features.len(), 2);
+        assert_eq!(read.features[0].how, "Do a.");
+        assert_eq!(read.features[1].date, "");
+    }
+
+    #[test]
+    fn a_manifest_without_features_reads_none() {
+        assert!(
+            features("acme:x", "[settings]\n")
+                .unwrap()
+                .features
+                .is_empty()
+        );
     }
 }

@@ -423,6 +423,13 @@ mod tests {
             newer: Some(Vec::new()),
             upstream: None,
             kept: None,
+            made: None,
+            kept_for: None,
+            reviewed: false,
+            ready: None,
+            listed: None,
+            in_store: false,
+            unpushed: None,
         }
     }
 
@@ -497,6 +504,8 @@ mod tests {
             upstream: Some(Upstream {
                 url: "https://github.com/autumn-air/mozaic/pull/142".into(),
                 said: Some("Waiting for review".into()),
+                number: None,
+                state: None,
             }),
             ..progress()
         };
@@ -684,6 +693,8 @@ mod tests {
             upstream: Some(Upstream {
                 url: "https://github.com/autumn-air/mozaic/pull/142".into(),
                 said: None,
+                number: None,
+                state: None,
             }),
             ..kept
         };
@@ -696,6 +707,8 @@ mod tests {
             upstream: Some(Upstream {
                 url: "https://github.com/autumn-air/mozaic/pull/142".into(),
                 said: said.map(Into::into),
+                number: None,
+                state: None,
             }),
             ..progress()
         };

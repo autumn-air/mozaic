@@ -6,13 +6,14 @@ use mozaic_ui::{Mark, Tone};
 use crate::agent_only::for_the_agent_only;
 use crate::deploys::Deploys;
 use crate::mozaic_devtools::{
-    BuildFinished, BuildStarted, BuildingReply, ChangeWithClaude, ChangesSeen, ClaudeTerminal,
-    CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped, DeployFailed,
-    DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding, ExtensionBuilt,
-    ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply, FeedbackOpened, FeedbackReply,
-    FeedbackSent, Fold, FolderGone, LastBuildReply, MarksReply, OfferSuggested, Offered,
-    PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback, Upcasters, UpdateReply,
-    UpdateStatusReply, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    BuildFinished, BuildStarted, BuildingReply, ChangeReviewed, ChangeWithClaude, ChangesSeen,
+    ClaudeTerminal, CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped,
+    DeployFailed, DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding,
+    ExtensionBuilt, ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply,
+    FeedbackOpened, FeedbackReply, FeedbackSent, Fold, FolderGone, LastBuildReply, MarksReply,
+    OfferSuggested, Offered, PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback, Upcasters,
+    UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
+    v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -42,6 +43,8 @@ impl Builds {
                     newer: None,
                     kept_since: None,
                     suggested: None,
+                    made: None,
+                    reviewed: None,
                 });
                 self.yours.len() - 1
             }
@@ -64,18 +67,29 @@ impl Fold for Builds {
 
     fn customized(&mut self, event: Event<Customized>) -> Result<(), String> {
         let Customized { name, folder } = event.payload;
-        self.yours_in(&folder).name = name;
+        let yours = self.yours_in(&folder);
+        yours.name = name;
+        yours.made = Some(U64(event.ts));
         Ok(())
     }
 
     fn extension_made(&mut self, event: Event<ExtensionMade>) -> Result<(), String> {
         let ExtensionMade { name, folder } = event.payload;
-        self.yours_in(&folder).name = name;
+        let yours = self.yours_in(&folder);
+        yours.name = name;
+        yours.made = Some(U64(event.ts));
         Ok(())
     }
 
     fn extension_building(&mut self, event: Event<ExtensionBuilding>) -> Result<(), String> {
-        self.yours_in(&event.payload.folder).building = true;
+        let yours = self.yours_in(&event.payload.folder);
+        yours.building = true;
+        yours.made.get_or_insert(U64(event.ts));
+        Ok(())
+    }
+
+    fn change_reviewed(&mut self, event: Event<ChangeReviewed>) -> Result<(), String> {
+        self.yours_in(&event.payload.folder).reviewed = Some(U64(event.ts));
         Ok(())
     }
 
@@ -90,6 +104,7 @@ impl Fold for Builds {
         let yours = self.yours_in(&folder);
         yours.offered = Some(url);
         yours.pull_request = None;
+        yours.reviewed = None;
         Ok(())
     }
 
@@ -146,6 +161,7 @@ impl Fold for Builds {
         let ExtensionBuilt { folder, build } = event.payload;
         let yours = self.yours_in(&folder);
         yours.building = false;
+        yours.made.get_or_insert(U64(event.ts));
         yours.last = Some(build);
         Ok(())
     }
@@ -508,6 +524,38 @@ mod tests {
             json!({"folder": "/yours/git", "days": 8}),
         );
         assert_eq!(folded.state.yours()[0].suggested, Some(8));
+    }
+
+    #[test]
+    fn a_copy_is_made_when_it_was_copied_and_a_linked_one_when_its_first_build_was_seen() {
+        let mut folded = folded();
+        folded.fold("customized", json!({"name": "git", "folder": "/yours/git"}));
+        let made = folded.state.yours()[0].made;
+        assert!(made.is_some());
+        folded.fold("extension-building", json!({"folder": "/yours/git"}));
+        assert_eq!(folded.state.yours()[0].made, made);
+        folded.fold("extension-building", json!({"folder": "/linked/queue"}));
+        let linked = folded
+            .state
+            .yours()
+            .into_iter()
+            .find(|yours| yours.folder == "/linked/queue");
+        assert!(linked.unwrap().made.is_some());
+    }
+
+    #[test]
+    fn a_review_is_kept_for_its_round_and_ends_when_the_pull_request_is_made() {
+        let mut folded = folded();
+        folded.fold("customized", json!({"name": "git", "folder": "/yours/git"}));
+        assert_eq!(folded.state.yours()[0].reviewed, None);
+        folded.fold("change-reviewed", json!({"folder": "/yours/git"}));
+        assert!(folded.state.yours()[0].reviewed.is_some());
+        let url = "https://github.com/autumn-air/mozaic/pull/7";
+        folded.fold(
+            "offered",
+            json!({"name": "git", "folder": "/yours/git", "url": url}),
+        );
+        assert_eq!(folded.state.yours()[0].reviewed, None);
     }
 
     #[test]

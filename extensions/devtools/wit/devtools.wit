@@ -78,6 +78,10 @@ interface types {
     kept-since: option<u64>,
     /// How many days it had been kept when Mozaic suggested offering it back; none until it did.
     suggested: option<u32>,
+    /// When it was made or copied, in milliseconds since 1970, or when devtools first saw it for one that was linked in.
+    made: option<u64>,
+    /// When your agent wrote its review for the round of offering it's in, in milliseconds since 1970; none before it did, and again once the pull request is made.
+    reviewed: option<u64>,
   }
 
   /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
@@ -176,6 +180,11 @@ interface facts {
   record offer-suggested {
     folder: string,
     days: u32,
+  }
+
+  /// Your agent wrote the review of your copy's changes it was asked for before making a pull request.
+  record change-reviewed {
+    folder: string,
   }
 
   /// You put a shipped extension back, moving your copy of it to the Trash.
@@ -307,7 +316,7 @@ interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
-    copy-retired, folder-gone, offer-suggested, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    copy-retired, folder-gone, offer-suggested, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }
@@ -368,7 +377,7 @@ world optional {
   import mozaic:terminal/requests@0.6.0;
   import mozaic:terminal/queries@0.6.0;
   import mozaic:file/requests@0.5.0;
-  import mozaic:catalog/queries@0.7.0;
-  import mozaic:catalog/requests@0.7.0;
+  import mozaic:catalog/queries@0.8.0;
+  import mozaic:catalog/requests@0.8.0;
   import mozaic:attention/requests@0.1.0;
 }

@@ -1,9 +1,10 @@
 use crate::mozaic_catalog::{
-    AboutRead, AboutReply, ChangedFile, Checkout, CheckoutNoted, CoreChangesNoted, Extension,
-    ExtensionsLoaded, Fold, InstalledReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted,
-    Progress, ProgressDropped, ProgressNoted, SectionReply, Shown, ShowsRead, Source, Store,
-    StoreAboutRead, StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0,
-    v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0,
+    AboutRead, AboutReply, ChangeKeyReply, ChangeOpened, ChangePanelReply, ChangedFile, Checkout,
+    CheckoutNoted, CoreChangesNoted, Extension, ExtensionsLoaded, FeaturesRead, Fold,
+    InstalledReply, NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress,
+    ProgressDropped, ProgressNoted, SectionReply, Shown, ShowsRead, Source, Store, StoreAboutRead,
+    StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0,
+    v0_4_0, v0_5_0, v0_6_0, v0_7_0,
 };
 use mozaic_ui::Here;
 use mozaic_wit_json::Event;
@@ -34,6 +35,10 @@ pub struct Catalog {
     abouts: Vec<AboutRead>,
     #[serde(default)]
     shows: Vec<ShowsRead>,
+    #[serde(default)]
+    features: Vec<FeaturesRead>,
+    #[serde(default)]
+    change: Option<String>,
     #[serde(default)]
     stores: Vec<Store>,
     #[serde(default)]
@@ -100,6 +105,21 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn features_read(&mut self, event: Event<FeaturesRead>) -> Result<(), String> {
+        let FeaturesRead { pkg, features } = event.payload;
+        self.features.retain(|each| each.pkg != pkg);
+        self.features.push(FeaturesRead {
+            pkg,
+            features: crate::adds::newest_first(features),
+        });
+        Ok(())
+    }
+
+    fn change_opened(&mut self, event: Event<ChangeOpened>) -> Result<(), String> {
+        self.change = Some(event.payload.name);
+        Ok(())
+    }
+
     fn stores_fetched(&mut self, event: Event<StoresFetched>) -> Result<(), String> {
         let StoresFetched { stores, fetched } = event.payload;
         self.stores = crate::store::settled(&self.stores, stores);
@@ -128,6 +148,14 @@ impl Fold for Catalog {
                 extension.pkg == wanted || extension.pkg.rsplit(':').next() == Some(wanted)
             })
             .cloned()
+    }
+
+    fn change_panel(&self) -> ChangePanelReply {
+        Vec::new()
+    }
+
+    fn change_key(&self) -> ChangeKeyReply {
+        self.change.clone()
     }
 
     fn section(&self, here: Here) -> SectionReply {
@@ -328,20 +356,67 @@ impl Upcasters for Catalog {
         }
     }
 
-    fn note_progress_0_6_0(old: v0_6_0::NoteProgress) -> NoteProgress {
-        NoteProgress {
+    fn note_progress_0_6_0(old: v0_6_0::NoteProgress) -> v0_7_0::NoteProgress {
+        v0_7_0::NoteProgress {
             progress: progress_0_6_0(old.progress),
         }
     }
 
-    fn progress_noted_0_6_0(old: v0_6_0::ProgressNoted) -> ProgressNoted {
-        ProgressNoted {
+    fn progress_noted_0_6_0(old: v0_6_0::ProgressNoted) -> v0_7_0::ProgressNoted {
+        v0_7_0::ProgressNoted {
             progress: progress_0_6_0(old.progress),
+        }
+    }
+
+    fn note_progress_0_7_0(old: v0_7_0::NoteProgress) -> NoteProgress {
+        NoteProgress {
+            progress: progress_0_7_0(old.progress),
+        }
+    }
+
+    fn progress_noted_0_7_0(old: v0_7_0::ProgressNoted) -> ProgressNoted {
+        ProgressNoted {
+            progress: progress_0_7_0(old.progress),
         }
     }
 }
 
-fn outcome_0_7_0(old: v0_6_0::Outcome) -> Outcome {
+fn outcome_0_7_0(old: v0_6_0::Outcome) -> v0_7_0::Outcome {
+    v0_7_0::Outcome {
+        ok: old.ok,
+        said: old.said,
+        output: old.output,
+    }
+}
+
+fn changed_files_0_7_0(old: Vec<v0_6_0::ChangedFile>) -> Vec<v0_7_0::ChangedFile> {
+    old.into_iter()
+        .map(|file| v0_7_0::ChangedFile {
+            path: file.path,
+            patch: file.patch,
+            added: file.added,
+            removed: file.removed,
+        })
+        .collect()
+}
+
+fn progress_0_6_0(old: v0_6_0::Progress) -> v0_7_0::Progress {
+    v0_7_0::Progress {
+        folder: old.folder,
+        building: old.building,
+        built: old.built.map(outcome_0_7_0),
+        tested: old.tested.map(outcome_0_7_0),
+        changes: old.changes.map(changed_files_0_7_0),
+        newer: old.newer.map(changed_files_0_7_0),
+        upstream: old.upstream.map(|upstream| v0_7_0::Upstream {
+            url: upstream.url,
+            said: upstream.said,
+        }),
+        kept: None,
+    }
+}
+
+fn outcome_0_8_0(old: v0_7_0::Outcome) -> Outcome {
     Outcome {
         ok: old.ok,
         said: old.said,
@@ -349,7 +424,7 @@ fn outcome_0_7_0(old: v0_6_0::Outcome) -> Outcome {
     }
 }
 
-fn changed_files_0_7_0(old: Vec<v0_6_0::ChangedFile>) -> Vec<ChangedFile> {
+fn changed_files_0_8_0(old: Vec<v0_7_0::ChangedFile>) -> Vec<ChangedFile> {
     old.into_iter()
         .map(|file| ChangedFile {
             path: file.path,
@@ -360,19 +435,28 @@ fn changed_files_0_7_0(old: Vec<v0_6_0::ChangedFile>) -> Vec<ChangedFile> {
         .collect()
 }
 
-fn progress_0_6_0(old: v0_6_0::Progress) -> Progress {
+fn progress_0_7_0(old: v0_7_0::Progress) -> Progress {
     Progress {
         folder: old.folder,
         building: old.building,
-        built: old.built.map(outcome_0_7_0),
-        tested: old.tested.map(outcome_0_7_0),
-        changes: old.changes.map(changed_files_0_7_0),
-        newer: old.newer.map(changed_files_0_7_0),
+        built: old.built.map(outcome_0_8_0),
+        tested: old.tested.map(outcome_0_8_0),
+        changes: old.changes.map(changed_files_0_8_0),
+        newer: old.newer.map(changed_files_0_8_0),
         upstream: old.upstream.map(|upstream| Upstream {
             url: upstream.url,
             said: upstream.said,
+            number: None,
+            state: None,
         }),
-        kept: None,
+        kept: old.kept,
+        made: None,
+        kept_for: None,
+        reviewed: false,
+        ready: None,
+        listed: None,
+        in_store: false,
+        unpushed: None,
     }
 }
 
@@ -468,6 +552,72 @@ mod tests {
             (web.pkg.as_str(), &web.icon, &web.color),
             ("mozaic:web", &None, &None)
         );
+    }
+
+    fn kept_progress(folded: &Folded<Catalog>) -> Value {
+        serde_json::to_value(&folded.state).unwrap()["progress"][0].clone()
+    }
+
+    #[test]
+    fn an_old_progress_reads_with_the_new_fields_empty() {
+        let mut folded = folded();
+        let before_kept = json!({"progress": {"folder": "/x", "building": false, "built": {"ok": true, "said": "Built.", "output": null}, "tested": null, "changes": null, "newer": null, "upstream": {"url": "https://github.com/a/b/pull/1", "said": "Waiting for review"}}});
+        folded.fold_at("progress-noted", "0.6.0", before_kept);
+        let progress = kept_progress(&folded);
+        assert_eq!(progress["built"]["said"], "Built.");
+        assert_eq!(progress["upstream"]["said"], "Waiting for review");
+        assert_eq!(progress["upstream"]["number"], Value::Null);
+        assert_eq!(progress["upstream"]["state"], Value::Null);
+        assert_eq!(progress["kept"], Value::Null);
+        let kept = json!({"progress": {"folder": "/x", "building": false, "built": null, "tested": null, "changes": null, "newer": null, "upstream": null, "kept": "8 days"}});
+        folded.fold_at("progress-noted", "0.7.0", kept);
+        let progress = kept_progress(&folded);
+        assert_eq!(progress["kept"], "8 days");
+        for empty in ["made", "keptFor", "ready", "listed", "unpushed"] {
+            assert_eq!(progress[empty], Value::Null, "{empty}");
+        }
+        assert_eq!(progress["reviewed"], false);
+        assert_eq!(progress["inStore"], false);
+    }
+
+    #[test]
+    fn features_read_are_kept_newest_first_for_each_extension() {
+        let mut folded = folded();
+        let line =
+            |id: &str, date: &str| json!({"id": id, "date": date, "title": id, "how": "Try it."});
+        folded.fold(
+            "features-read",
+            json!({"pkg": "mozaic:git", "features": [line("old", "2026-11-01"), line("new", "2026-12-09"), line("mid", "2026-11-20")]}),
+        );
+        folded.fold(
+            "features-read",
+            json!({"pkg": "mozaic:web", "features": [line("w", "2026-12-01")]}),
+        );
+        let state = serde_json::to_value(&folded.state).unwrap();
+        let ids: Vec<&str> = state["features"][0]["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|line| line["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["new", "mid", "old"]);
+        folded.fold(
+            "features-read",
+            json!({"pkg": "mozaic:git", "features": [line("only", "2026-12-10")]}),
+        );
+        let state = serde_json::to_value(&folded.state).unwrap();
+        assert_eq!(state["features"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_your_change_panel_has_no_key_until_a_change_is_opened() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("change-key", json!({})), Value::Null);
+        assert_eq!(folded.ask("change-panel", json!({})), json!([]));
+        folded.fold("change-opened", json!({"name": "git"}));
+        assert_eq!(folded.ask("change-key", json!({})), json!("git"));
+        folded.fold("change-opened", json!({"name": "web"}));
+        assert_eq!(folded.ask("change-key", json!({})), json!("web"));
     }
 
     #[test]

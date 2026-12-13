@@ -1,6 +1,6 @@
 use mozaic_catalog::{
     Checkout, DropProgress, DropProgressReply, NoteCheckout, NoteCheckoutReply, NoteCoreChanges,
-    NoteCoreChangesReply, NoteProgress, NoteProgressReply, Outcome, Progress, Upstream,
+    NoteCoreChangesReply, NoteProgress, NoteProgressReply, Outcome, PrState, Progress, Upstream,
 };
 
 use crate::agent_only::for_the_agent_only;
@@ -8,7 +8,8 @@ use crate::mozaic_devtools::{
     BuildFinished, Building, ChangedFile, FinishedBuild, LastBuild, Problem, PullRequest,
     PullRequestState, Review, Settings, TestRun, YourExtension, Yours,
 };
-use crate::names::{in_days, seconds};
+use crate::names::{day_of, in_days, kept_for, seconds};
+use crate::suggesting::now;
 
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -98,7 +99,45 @@ fn said(pull_request: &PullRequest) -> &'static str {
     }
 }
 
-pub fn of(yours: &YourExtension) -> Progress {
+fn state_of(pull_request: &PullRequest) -> PrState {
+    match (&pull_request.state, &pull_request.review) {
+        (PullRequestState::Merged, _) => PrState::Merged,
+        (PullRequestState::Closed, _) => PrState::Closed,
+        (PullRequestState::Draft, _) => PrState::Draft,
+        (PullRequestState::Open, Review::Approved) => PrState::Approved,
+        (PullRequestState::Open, Review::ChangesRequested) => PrState::ChangesRequested,
+        (PullRequestState::Open, Review::Waiting) => PrState::Waiting,
+        (PullRequestState::Open, Review::None) => PrState::Open,
+    }
+}
+
+fn number_of(url: &str) -> Option<u32> {
+    let (_, after) = url.rsplit_once("/pull/")?;
+    after
+        .split(['/', '?', '#'])
+        .next()
+        .and_then(|number| number.parse().ok())
+}
+
+fn upstream(url: &str, pull_request: Option<&PullRequest>) -> Upstream {
+    Upstream {
+        url: url.to_owned(),
+        said: pull_request.map(|seen| said(seen).to_owned()),
+        number: number_of(url),
+        state: pull_request.map(state_of),
+    }
+}
+
+fn kept_since(yours: &YourExtension, now: u64) -> Option<String> {
+    let changed = yours
+        .changes
+        .as_ref()
+        .is_some_and(|files| !files.is_empty());
+    let since = yours.kept_since.as_ref()?.0;
+    changed.then(|| kept_for(since, now))
+}
+
+pub fn of(yours: &YourExtension, now: u64) -> Progress {
     Progress {
         folder: yours.folder.clone(),
         building: yours.building,
@@ -106,14 +145,18 @@ pub fn of(yours: &YourExtension) -> Progress {
         tested: yours.tested.as_ref().map(tested),
         changes: yours.changes.as_deref().map(files),
         newer: yours.newer.as_deref().map(files),
-        upstream: yours.offered.as_ref().map(|url| Upstream {
-            url: url.clone(),
-            said: yours
-                .pull_request
-                .as_ref()
-                .map(|seen| said(seen).to_owned()),
-        }),
+        upstream: yours
+            .offered
+            .as_ref()
+            .map(|url| upstream(url, yours.pull_request.as_ref())),
         kept: yours.suggested.map(in_days),
+        made: yours.made.as_ref().map(|made| day_of(made.0)),
+        kept_for: kept_since(yours, now),
+        reviewed: yours.reviewed.is_some(),
+        ready: None,
+        listed: None,
+        in_store: false,
+        unpushed: None,
     }
 }
 
@@ -135,7 +178,7 @@ async fn dropped(folder: &str) -> Result<(), String> {
 pub async fn reported(folder: &str) {
     let told = match mozaic_reactor::query(STREAM, &Yours {}) {
         Ok(yours) => match yours.iter().find(|each| each.folder == folder) {
-            Some(yours) => noted(of(yours)).await,
+            Some(yours) => noted(of(yours, now())).await,
             None => dropped(folder).await,
         },
         Err(reason) => Err(reason),
@@ -218,7 +261,7 @@ pub async fn all() {
         Err(reason) => return eprintln!("couldn't list your extensions for the catalog: {reason}"),
     };
     for each in &yours {
-        if let Err(reason) = noted(of(each)).await {
+        if let Err(reason) = noted(of(each, now())).await {
             eprintln!(
                 "couldn't tell the catalog how {} is doing: {reason}",
                 each.folder
@@ -235,6 +278,9 @@ mod tests {
     use super::*;
     use crate::mozaic_devtools::Location;
 
+    const NOW: u64 = 1_796_731_200_000;
+    const DAY: u64 = 24 * 60 * 60 * 1000;
+
     fn yours() -> YourExtension {
         YourExtension {
             name: "git".into(),
@@ -248,17 +294,19 @@ mod tests {
             newer: None,
             kept_since: None,
             suggested: None,
+            made: None,
+            reviewed: None,
         }
     }
 
     #[test]
     fn how_long_a_change_was_kept_is_told_once_mozaic_suggested_offering_it() {
-        assert_eq!(of(&yours()).kept, None);
+        assert_eq!(of(&yours(), NOW).kept, None);
         let suggested = YourExtension {
             suggested: Some(8),
             ..yours()
         };
-        assert_eq!(of(&suggested).kept.as_deref(), Some("8 days"));
+        assert_eq!(of(&suggested, NOW).kept.as_deref(), Some("8 days"));
     }
 
     #[test]
@@ -298,7 +346,7 @@ mod tests {
             }]),
             ..yours()
         };
-        let progress = of(&failing);
+        let progress = of(&failing, NOW);
         let built = progress.built.unwrap();
         assert!(!built.ok);
         assert_eq!(built.said, "Its last build failed");
@@ -318,10 +366,13 @@ mod tests {
             }],
             ms: U64(4200),
         };
-        let warned = of(&YourExtension {
-            last: Some(symlinked),
-            ..yours()
-        })
+        let warned = of(
+            &YourExtension {
+                last: Some(symlinked),
+                ..yours()
+            },
+            NOW,
+        )
         .built
         .unwrap();
         assert_eq!(warned.said, "Built in 4.2 s, 1 lint warning");
@@ -341,10 +392,13 @@ mod tests {
             }],
             ms: U64(4200),
         };
-        let quiet = of(&YourExtension {
-            last: Some(noted),
-            ..yours()
-        })
+        let quiet = of(
+            &YourExtension {
+                last: Some(noted),
+                ..yours()
+            },
+            NOW,
+        )
         .built
         .unwrap();
         assert_eq!(quiet.said, "Built in 4.2 s");
@@ -360,19 +414,113 @@ mod tests {
 
     #[test]
     fn a_build_that_worked_says_how_long_it_took() {
-        let built = of(&YourExtension {
-            last: Some(FinishedBuild {
-                succeeded: true,
-                problems: Vec::new(),
-                ms: U64(219),
-            }),
-            ..yours()
-        })
+        let built = of(
+            &YourExtension {
+                last: Some(FinishedBuild {
+                    succeeded: true,
+                    problems: Vec::new(),
+                    ms: U64(219),
+                }),
+                ..yours()
+            },
+            NOW,
+        )
         .built
         .unwrap();
         assert_eq!(
             (built.ok, built.said.as_str(), built.output),
             (true, "Built in 219 ms", None)
         );
+    }
+
+    fn pull_request(state: PullRequestState, review: Review) -> PullRequest {
+        PullRequest {
+            url: "https://github.com/autumn-air/mozaic/pull/142".into(),
+            title: "git: say the remote".into(),
+            state,
+            review,
+        }
+    }
+
+    fn offered_with(pull_request: Option<PullRequest>) -> Progress {
+        of(
+            &YourExtension {
+                offered: Some("https://github.com/autumn-air/mozaic/pull/142".into()),
+                pull_request,
+                ..yours()
+            },
+            NOW,
+        )
+    }
+
+    #[test]
+    fn the_pull_requests_number_and_state_come_with_what_github_said() {
+        let waiting = offered_with(Some(pull_request(PullRequestState::Open, Review::Waiting)))
+            .upstream
+            .unwrap();
+        assert_eq!(waiting.number, Some(142));
+        assert_eq!(waiting.state, Some(PrState::Waiting));
+        let unchecked = offered_with(None).upstream.unwrap();
+        assert_eq!((unchecked.number, unchecked.state), (Some(142), None));
+        assert_eq!(unchecked.said, None);
+        let states = [
+            (PullRequestState::Open, Review::None, PrState::Open),
+            (PullRequestState::Open, Review::Approved, PrState::Approved),
+            (
+                PullRequestState::Open,
+                Review::ChangesRequested,
+                PrState::ChangesRequested,
+            ),
+            (PullRequestState::Draft, Review::Waiting, PrState::Draft),
+            (PullRequestState::Merged, Review::Approved, PrState::Merged),
+            (PullRequestState::Closed, Review::None, PrState::Closed),
+        ];
+        for (state, review, expected) in states {
+            let upstream = offered_with(Some(pull_request(state, review)))
+                .upstream
+                .unwrap();
+            assert_eq!(upstream.state, Some(expected));
+        }
+        assert_eq!(number_of("https://example.com/not-a-pull-request"), None);
+        assert_eq!(number_of("https://github.com/a/b/pull/7/files"), Some(7));
+    }
+
+    #[test]
+    fn when_it_was_made_and_how_long_its_changes_were_kept_come_before_any_nudge() {
+        let changed = ChangedFile {
+            path: "src/prompt.rs".into(),
+            patch: ContentRef {
+                hash: "abc".into(),
+                bytes: U64(10),
+            },
+            added: 1,
+            removed: 0,
+        };
+        let copy = YourExtension {
+            made: Some(U64(NOW - 3 * DAY)),
+            kept_since: Some(U64(NOW - 3 * DAY - 5)),
+            changes: Some(vec![changed]),
+            ..yours()
+        };
+        let progress = of(&copy, NOW);
+        assert_eq!(progress.made.as_deref(), Some("Dec 5"));
+        assert_eq!(progress.kept_for.as_deref(), Some("3 days"));
+        assert_eq!(progress.kept, None);
+        let reverted = YourExtension {
+            changes: Some(Vec::new()),
+            ..copy
+        };
+        assert_eq!(of(&reverted, NOW).kept_for, None);
+        assert_eq!(of(&yours(), NOW).made, None);
+    }
+
+    #[test]
+    fn a_review_counts_for_the_round_until_the_pull_request_is_made() {
+        assert!(!of(&yours(), NOW).reviewed);
+        let reviewed = YourExtension {
+            reviewed: Some(U64(NOW)),
+            ..yours()
+        };
+        assert!(of(&reviewed, NOW).reviewed);
     }
 }

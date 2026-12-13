@@ -1,5 +1,5 @@
 /// Knows which extensions are installed and what each one offers, from what the daemon notes each time it loads them.
-package mozaic:catalog@0.7.0;
+package mozaic:catalog@0.8.0;
 
 interface types {
   use mozaic:ui/scratch@0.1.0.{scratch-kind};
@@ -56,11 +56,26 @@ interface types {
     removed: u32,
   }
 
+  /// How far a pull request has come, as the steps read it without parsing what GitHub said.
+  enum pr-state {
+    draft,
+    open,
+    waiting,
+    changes-requested,
+    approved,
+    merged,
+    closed,
+  }
+
   /// Where one of your extensions was offered upstream.
   record upstream {
     url: string,
     /// What GitHub last said of it, such as Waiting for review; none before the first check.
     said: option<string>,
+    /// The pull request's number, such as 142; none before the first check.
+    number: option<u32>,
+    /// How far it has come; none before the first check.
+    state: option<pr-state>,
   }
 
   /// How one of your extensions is doing, as the extension that builds it says.
@@ -76,6 +91,20 @@ interface types {
     upstream: option<upstream>,
     /// How long you have kept the changes when Mozaic suggested offering them back, such as 8 days; none before it did.
     kept: option<string>,
+    /// The day the copy or extension was made, such as Dec 8; none when Mozaic never saw it made.
+    made: option<string>,
+    /// How long its changes have been kept, such as 3 days, whether or not Mozaic has suggested offering them; none before it has any.
+    kept-for: option<string>,
+    /// Whether your agent has written its review of the changes for this round of offering.
+    reviewed: bool,
+    /// For one of your own extensions, what listing it in the store still needs, in words; none when it isn't one, empty when it needs nothing more.
+    ready: option<list<string>>,
+    /// Where one of your own extensions was proposed for the store, as its pull request; none before it was.
+    listed: option<upstream>,
+    /// Whether one of your own extensions is in the store now.
+    in-store: bool,
+    /// For one of your own extensions, how many commits wait to be pushed to GitHub; none when it isn't a repository with a remote.
+    unpushed: option<u32>,
   }
 
   /// What adding an extension from a git URL would do, as `mozaic ext add` said before adding it.
@@ -94,6 +123,16 @@ interface types {
     folder: string,
     building: bool,
     built: option<outcome>,
+  }
+
+  /// One thing an extension adds, as its `[[feature]]` in `mozaic.toml` says it.
+  record feature-line {
+    id: string,
+    /// The day it landed, such as 2026-12-09.
+    date: string,
+    title: string,
+    /// How you try it, in a sentence or two.
+    how: string,
   }
 
   /// A template a new extension can start from.
@@ -161,7 +200,7 @@ interface types {
 }
 
 interface facts {
-  use types.{extension, progress, template, preview, checkout, picture, store};
+  use types.{extension, progress, template, preview, checkout, picture, store, feature-line};
 
   /// The extensions the daemon loaded, noted at start and after each reload.
   record extensions-loaded {
@@ -223,6 +262,17 @@ interface facts {
     pictures: list<picture>,
   }
 
+  /// What an extension's `mozaic.toml` lists under `[[feature]]`, read when the extensions load, newest first once folded.
+  record features-read {
+    pkg: string,
+    features: list<feature-line>,
+  }
+
+  /// Your change to a copy was opened beside your agent, as the Your change panel shows it.
+  record change-opened {
+    name: string,
+  }
+
   /// What an extension's `mozaic.toml` adds to the window, counted when the extensions load: panels of its own, items on the prompt line, apps on the rail, and entries in the command palette.
   record shows-read {
     pkg: string,
@@ -236,7 +286,8 @@ interface facts {
 interface folds {
   use facts.{
     extensions-loaded, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
-    core-changes-noted, templates-found, about-read, shows-read, stores-fetched, store-about-read,
+    core-changes-noted, templates-found, about-read, shows-read, features-read, change-opened, stores-fetched,
+    store-about-read,
   };
 }
 
@@ -263,6 +314,8 @@ interface requests {
   note-core-changes: func(checkout: option<string>) -> result<_, string>;
   /// Switches the Extensions app between `installed` and `store`, reading the store pages when it shows the store.
   pick-view: func(chosen: string) -> result<_, string>;
+  /// Opens your change to the copy `name` beside your agent, in the Your change panel.
+  open-change: func(name: string) -> result<_, string>;
   /// Shows a stored extension's page in the Extensions app and reads its `ABOUT.md` from its repository.
   open-store-entry: func(link: string) -> result<_, string>;
   /// Reads every store page again.
@@ -291,6 +344,10 @@ interface queries {
   about: func(name: string) -> option<extension>;
   /// The Extensions app: every installed extension, or one extension's page, on the tab picked in `here`.
   section: func(here: here) -> list<block>;
+  /// The Your change panel's body for the copy it was opened on: its steps and what it changed.
+  change-panel: func() -> list<block>;
+  /// The copy the Your change panel is about, so opening one again brings it in front. Nothing before one is opened.
+  change-key: func() -> option<string>;
 }
 
 interface settings {

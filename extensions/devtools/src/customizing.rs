@@ -18,9 +18,9 @@ use serde::Deserialize;
 
 use crate::checkout;
 use crate::mozaic_devtools::{
-    ChangeCopy, ChangeCore, ChangedFile, ChangesSeen, CopyReset, CopyRetired, Customized,
-    ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild, Fix,
-    FolderGone, Merge, OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen,
+    ChangeCopy, ChangeCore, ChangeReviewed, ChangedFile, ChangesSeen, CopyReset, CopyRetired,
+    Customized, ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild,
+    Fix, FolderGone, Merge, OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen,
     PullRequestState, Reset, RunTests, Settings, ShippedSeen, TestRun, YourExtension, Yours,
 };
 use crate::names::{WINDOW, subject};
@@ -40,6 +40,8 @@ const STARTING_TRIES: u32 = 40;
 const STARTING_MS: u32 = 250;
 const FIXING: &str = "This extension, {name}, {what}:\n\n{said}\n\nFix it: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds it each time a file changes. Ask me when you can't tell what's wrong.";
 const OFFERING: &str = "I'd like to offer my change to Mozaic's {name} extension back to Mozaic, as a pull request. First review it as a careful stranger would, and don't soften what you find: commit everything first (`git status` should be clean), then read `mozaic ext diff {name}` and the files around it. Check:\n- Correctness: logic errors, unhandled cases, bad edge conditions, and tests that don't test what they claim.\n- Where it lives: the change belongs in this extension's folder; tell me when it needs the daemon, the host, or `wit/reactor.wit`, which need an issue first.\n- No code comments: flag every comment the change adds.\n- Neighboring conventions: naming, layout, error handling, test style, and imports match the files beside the change, with shared code pulled out rather than copied.\n- Shared types: a changed record shape in `wit/` has `mozaic ext bump` and upcasters.\n- Checks: run `mozaic test` yourself now, after the last change, and report whether it passed.\n- Visible design choices: layout, wording, sizes, and interactions nothing settles must be listed with 2 to 4 options and a recommendation, not picked silently.\n- Nothing stray: no secrets, personal paths or names, or build output, and no decision entries or release notes.\nFix what you can in a small commit with a message that says what changed, and run `mozaic test` again; leave design questions in Left. Then write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it offers:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\nThen run `mozaic ext offer {name} --review {review}` and tell me the pull request's address, or what stopped it. Ask me when you can't tell what I mean.";
+const REVIEW_FILE: &str = ".git/mozaic-review.md";
+const REVIEW_WRITTEN_SINCE: &str = "test -f \"$0\" && [ \"$(stat -f %m \"$0\")\" -ge \"$1\" ]";
 const OFFER_EVERY_MS: u32 = 5000;
 const OFFER_TRIES: u32 = 720;
 const MERGING: &str = "Mozaic now ships a newer {name} than the one this copy last took in; it's on the `shipped` branch. Merge it into this copy: run `git merge shipped`, resolve any conflicts so my changes still do what they did (ask me when you can't tell), run `mozaic test`, and commit the merge.";
@@ -590,9 +592,15 @@ async fn offered(tools: &Tools, name: &str) -> Result<String, String> {
     let folder = tools.folder(name);
     let before = yours_at(&folder)?.and_then(|yours| yours.offered);
     let terminal = started_terminal(name, &folder).await?;
-    let review = format!("{folder}/.git/mozaic-review.md");
+    let review = format!("{folder}/{REVIEW_FILE}");
     prompted(&terminal, &folder, offering(name, &review)).await?;
-    mozaic_reactor::spawn(offer_followed(tools.clone(), name.to_owned(), before));
+    let asked_at = crate::suggesting::now() / 1000;
+    mozaic_reactor::spawn(offer_followed(
+        tools.clone(),
+        name.to_owned(),
+        before,
+        asked_at,
+    ));
     Ok(format!(
         "Asked your agent to review your {name} change and offer it, in the terminal in your copy's folder"
     ))
@@ -625,9 +633,33 @@ async fn offered_url(tools: &Tools, name: &str) -> Option<String> {
         .filter(|url| !url.is_empty())
 }
 
-async fn offer_followed(tools: Tools, name: String, before: Option<String>) {
+async fn review_written(tools: &Tools, folder: &str, since_seconds: u64) -> bool {
+    let file = format!("{folder}/{REVIEW_FILE}");
+    let since = since_seconds.to_string();
+    let asked = tools.command("/bin/sh", &["-c", REVIEW_WRITTEN_SINCE, &file, &since]);
+    Process::run(&asked).await.succeeded()
+}
+
+async fn review_recorded(folder: &str) -> Result<(), String> {
+    let reviewed = ChangeReviewed {
+        folder: folder.to_owned(),
+    };
+    mozaic_reactor::emit(STREAM, &reviewed, None)?;
+    progress::reported(folder).await;
+    Ok(())
+}
+
+async fn offer_followed(tools: Tools, name: String, before: Option<String>, asked_at: u64) {
+    let folder = tools.folder(&name);
+    let mut reviewed = false;
     for _ in 0..OFFER_TRIES {
         mozaic_reactor::sleep(OFFER_EVERY_MS).await;
+        if !reviewed && review_written(&tools, &folder, asked_at).await {
+            reviewed = true;
+            if let Err(reason) = review_recorded(&folder).await {
+                eprintln!("recording {name}'s review: {reason}");
+            }
+        }
         let Some(url) = offered_url(&tools, &name)
             .await
             .filter(|url| before.as_ref() != Some(url))
@@ -961,6 +993,25 @@ fn workspace(name: &str, folder: &str) -> Template {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_review_file_counts_only_when_it_was_written_after_the_agent_was_asked() {
+        let file = std::env::temp_dir().join(format!("mozaic-review-{}.md", std::process::id()));
+        let at = |path: &Path, since: &str| {
+            std::process::Command::new("/bin/sh")
+                .args(["-c", REVIEW_WRITTEN_SINCE])
+                .arg(path)
+                .arg(since)
+                .status()
+                .unwrap()
+                .success()
+        };
+        assert!(!at(&file, "0"));
+        std::fs::write(&file, "### Found\n").unwrap();
+        assert!(at(&file, "0"));
+        assert!(!at(&file, "99999999999"));
+        std::fs::remove_file(&file).unwrap();
+    }
+
     use mozaic_workspace::{ListedPanel, ListedWorkspace};
 
     use super::*;

@@ -1,12 +1,12 @@
 use crate::mozaic_catalog::{
-    About, CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply, Extension,
-    ExtensionsLoaded, Guide, GuideReply, GuideText, Image, ImageReply, Installed, NoteCheckout,
-    NoteCheckoutReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply,
-    NoteProgress, NoteProgressReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView,
-    PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, ProgressDropped, ProgressNoted,
-    Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply,
-    Settings, Show, ShowReply, Shown, Source, Template, TemplatesFound, WitDocs, WitDocsReply,
-    WitText,
+    About, ChangeOpened, CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply,
+    Extension, ExtensionsLoaded, Guide, GuideReply, GuideText, Image, ImageReply, Installed,
+    NoteCheckout, NoteCheckoutReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview,
+    NotePreviewReply, NoteProgress, NoteProgressReply, OpenChange, OpenChangeReply, OpenStoreEntry,
+    OpenStoreEntryReply, PACKAGE, PickView, PickViewReply, PreviewNoted, PrintGuide,
+    PrintGuideReply, ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit,
+    ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowReply, Shown, Source,
+    Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, guide, parts};
 use crate::{fetching, store};
@@ -46,6 +46,14 @@ fn shows_of(pkg: &str, folder: &str) -> Option<crate::mozaic_catalog::ShowsRead>
     let manifest = std::fs::read_to_string(file).ok()?;
     adds::read(pkg, &manifest)
         .inspect_err(|reason| eprintln!("catalog: couldn't read {pkg}'s manifest: {reason}"))
+        .ok()
+}
+
+fn features_of(pkg: &str, folder: &str) -> Option<crate::mozaic_catalog::FeaturesRead> {
+    let file = std::path::Path::new(folder).join(MANIFEST);
+    let manifest = std::fs::read_to_string(file).ok()?;
+    adds::features(pkg, &manifest)
+        .inspect_err(|reason| eprintln!("catalog: couldn't read {pkg}'s features: {reason}"))
         .ok()
 }
 
@@ -257,6 +265,9 @@ impl Reactor for Pages {
             if let Some(read) = shows_of(&extension.pkg, &extension.folder) {
                 mozaic_reactor::emit(&event.stream, &read, Some(&event.id))?;
             }
+            if let Some(read) = features_of(&extension.pkg, &extension.folder) {
+                mozaic_reactor::emit(&event.stream, &read, Some(&event.id))?;
+            }
         }
         Ok(())
     }
@@ -357,6 +368,17 @@ impl Reactor for Pages {
         } = event;
         mozaic_reactor::emit(&stream, &Shown { pkg: payload.pkg }, Some(&id))?;
         Ok(Answer::Now(ShowReply::Ok { value: () }))
+    }
+
+    fn open_change(&mut self, event: Event<OpenChange>) -> Result<Answer<OpenChangeReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let opened = ChangeOpened { name: payload.name };
+        mozaic_reactor::record(&stream, &id, Ok(opened), ())
     }
 
     fn pick_view(&mut self, event: Event<PickView>) -> Result<Answer<PickViewReply>, String> {

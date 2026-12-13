@@ -1494,6 +1494,8 @@ mod tests {
             upstream: Some(crate::mozaic_catalog::Upstream {
                 url: "https://github.com/autumn-air/mozaic/pull/142".into(),
                 said: Some("Waiting for review".into()),
+                number: None,
+                state: None,
             }),
             ..with_changes()
         };
@@ -1521,6 +1523,13 @@ mod tests {
             newer: Some(Vec::new()),
             upstream: None,
             kept: None,
+            made: None,
+            kept_for: None,
+            reviewed: false,
+            ready: None,
+            listed: None,
+            in_store: false,
+            unpushed: None,
         }
     }
 
@@ -2015,12 +2024,21 @@ mod tests {
             newer: None,
             upstream: None,
             kept: None,
+            made: None,
+            kept_for: None,
+            reviewed: false,
+            ready: None,
+            listed: None,
+            in_store: false,
+            unpushed: None,
         };
         let offered = Progress {
             building: false,
             upstream: Some(crate::mozaic_catalog::Upstream {
                 url: "u".into(),
                 said: Some("open".into()),
+                number: None,
+                state: None,
             }),
             ..building.clone()
         };
@@ -2122,6 +2140,13 @@ mod tests {
             newer: None,
             upstream: None,
             kept: None,
+            made: None,
+            kept_for: None,
+            reviewed: false,
+            ready: None,
+            listed: None,
+            in_store: false,
+            unpushed: None,
         };
         let all = [shipped, own, git()];
         let known = Known {

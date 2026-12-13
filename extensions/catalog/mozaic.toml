@@ -2,12 +2,15 @@ icon = "puzzle"
 color = "teal"
 
 not-tools = [
+  "change-key",
+  "change-panel",
   "drop-progress",
   "image",
   "note-checkout",
   "note-core-changes",
   "note-preview",
   "note-progress",
+  "open-change",
   "open-store-entry",
   "pick-view",
   "print-guide",

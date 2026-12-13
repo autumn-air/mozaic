@@ -118,6 +118,8 @@ mod tests {
             newer: None,
             kept_since: Some(U64(KEPT_AT)),
             suggested: None,
+            made: None,
+            reviewed: None,
         }
     }
 
