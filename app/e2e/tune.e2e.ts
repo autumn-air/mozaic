@@ -217,7 +217,7 @@ test("Tune-ups: a card accepted with a comment shows what changed, not yet keeps
       await page.getByRole("button", { name: "⋯" }).nth(2).click()
       await shot(page, "2-more-menu")
       await page.keyboard.press("Escape")
-      await page.getByRole("button", { name: "Accept with comments…" }).nth(2).click()
+      await page.getByRole("button", { name: "Comment…" }).nth(2).click()
       await shot(page, "3-comment-box")
       await page.getByRole("textbox").last().fill("only for sketches")
       await shot(page, "3b-comment-typed")

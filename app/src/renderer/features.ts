@@ -29,12 +29,20 @@ export const FEATURES: readonly Feature[] = [
     app: "inbox",
   },
   {
+    key: "tune-comment-label",
+    id: "tune-comment-label",
+    date: "2026-12-13",
+    area: MOZAIC,
+    title: "A tune-up's Accept with comments… reads Comment…",
+    how: "Open Tune-ups in the rail: a proposal's choices read Accept, Comment…, Deny…, and the more menu, two lines in the narrowest rail. Comment… still lets you say what should change before Claude rewrites it.",
+  },
+  {
     key: "row-buttons-natural",
     id: "row-buttons-natural",
     date: "2026-12-12",
     area: MOZAIC,
     title: "Rows of buttons keep their own width",
-    how: "Open Tune-ups in the rail: Accept, Accept with comments, Deny, and the more menu take two lines instead of four, and one line when the panel is wider. Other rows of buttons, such as New workspace and From a template, stop stretching too. Autumn picked it from the Tune-ups small fixes sketch.",
+    how: "Open Tune-ups in the rail: Accept, Comment…, Deny…, and the more menu take two lines instead of four, and one line when the panel is wider. Other rows of buttons, such as New workspace and From a template, stop stretching too. Autumn picked it from the Tune-ups small fixes sketch.",
   },
   {
     key: "tune-ups-undo-line",

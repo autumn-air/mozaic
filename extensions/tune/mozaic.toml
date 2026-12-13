@@ -47,7 +47,7 @@ app = "tune-ups"
 id = "tune-ups-comments"
 date = "2026-12-07"
 title = "Accept a tune-up with a comment"
-how = "On a Tune-ups card press Accept with comments… and say what should change, such as only for sketches: Claude rewrites the change to fit, it is written at once, and the card shows what changed from the proposal before Undo."
+how = "On a Tune-ups card press Comment… and say what should change, such as only for sketches: Claude rewrites the change to fit, it is written at once, and the card shows what changed from the proposal before Undo."
 app = "tune-ups"
 
 [[feature]]

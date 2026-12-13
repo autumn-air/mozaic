@@ -99,7 +99,7 @@ fn more_choices(id: &str) -> Block {
 
 fn accept_with_comments(id: &str) -> AskAction {
     AskAction {
-        label: "Accept with comments…".to_owned(),
+        label: "Comment…".to_owned(),
         asked: Asked {
             request: requested("accept-with-comments"),
             payload: json!({ "id": id }).to_string(),
@@ -862,7 +862,7 @@ mod tests {
             matches!(&blocks[6], Block::Action(action) if action.label == "Accept" && action.request == "mozaic:tune/accept" && matches!(action.emphasis, Some(Emphasis::Primary)))
         );
         assert!(
-            matches!(&blocks[7], Block::Ask(ask) if ask.label == "Accept with comments…" && ask.asked.field == "comment" && ask.asked.request == "mozaic:tune/accept-with-comments" && matches!(ask.emphasis, Some(Emphasis::Quiet)))
+            matches!(&blocks[7], Block::Ask(ask) if ask.label == "Comment…" && ask.asked.field == "comment" && ask.asked.request == "mozaic:tune/accept-with-comments" && matches!(ask.emphasis, Some(Emphasis::Quiet)))
         );
         assert!(
             matches!(&blocks[8], Block::Ask(ask) if ask.label == "Deny…" && ask.asked.field == "reason" && matches!(ask.emphasis, Some(Emphasis::Quiet)))
