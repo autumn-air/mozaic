@@ -58,6 +58,7 @@ fn listing(entries: Vec<ListEntry>) -> Block {
         empty: None,
         reorder: None,
         stacked: None,
+        fold_groups: None,
     })
 }
 

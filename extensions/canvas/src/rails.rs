@@ -296,6 +296,8 @@ fn row(rails: &Rails, side: Side, button: &RailButton) -> ListEntry {
         tags: Vec::new(),
         group: None,
         mark: None,
+        hint: None,
+        detail_lines: None,
     }
 }
 
@@ -334,6 +336,7 @@ pub fn editor(rails: &Rails) -> Vec<Block> {
                     empty: Some("No buttons".to_owned()),
                     reorder: Some(format!("mozaic:canvas/{}", side.arranging())),
                     stacked: None,
+                    fold_groups: None,
                 }),
             ]
         })

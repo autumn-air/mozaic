@@ -144,6 +144,8 @@ impl Pool {
             tags: Vec::new(),
             group: None,
             mark: None,
+            hint: None,
+            detail_lines: None,
         }
     }
 }
@@ -345,6 +347,7 @@ impl Fold for Pool {
                 empty: None,
                 reorder: Some(format!("{PACKAGE}/arrange-workspaces")),
                 stacked: None,
+                fold_groups: None,
             }),
         ]
     }

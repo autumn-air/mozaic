@@ -30,6 +30,8 @@ const entry = (label: string, detail: string, tags: readonly string[]): ListEntr
   tags,
   group: null,
   mark: null,
+  hint: null,
+  detailLines: null,
 })
 
 const entries = [

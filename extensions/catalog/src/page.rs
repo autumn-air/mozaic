@@ -316,6 +316,8 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
         tags,
         group: Some(group(rank(extension, progress, place)).to_owned()),
         mark: None,
+        hint: None,
+        detail_lines: None,
     }
 }
 
@@ -369,6 +371,8 @@ fn checkout_row(checkout: &Checkout) -> ListEntry {
         tags: Vec::new(),
         group: Some("This checkout".to_owned()),
         mark: None,
+        hint: None,
+        detail_lines: None,
     }
 }
 
@@ -534,6 +538,7 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
             empty: Some("No extension matches.".to_owned()),
             reorder: None,
             stacked: None,
+            fold_groups: None,
         }),
     ]
 }

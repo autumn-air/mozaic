@@ -371,6 +371,7 @@ fn words(proposal: &Proposal) -> Vec<Block> {
             empty: None,
             reorder: None,
             stacked: None,
+            fold_groups: None,
         }));
     }
     blocks
@@ -395,6 +396,8 @@ fn entry(row: Row) -> ListEntry {
         tags: Vec::new(),
         group: None,
         mark: None,
+        hint: None,
+        detail_lines: None,
     }
 }
 
@@ -564,6 +567,7 @@ fn undo_line(proposal: &Proposal, applied: &Applied) -> Block {
         empty: None,
         reorder: None,
         stacked: None,
+        fold_groups: None,
     })
 }
 

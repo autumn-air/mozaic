@@ -75,6 +75,8 @@ fn row(file: &SketchFile, detail: String, group: &str) -> ListEntry {
         tags: Vec::new(),
         group: Some(group.to_owned()),
         mark: None,
+        hint: None,
+        detail_lines: None,
     }
 }
 
@@ -202,6 +204,7 @@ pub fn sketches(
             empty: Some(EMPTY.to_owned()),
             reorder: None,
             stacked: None,
+            fold_groups: None,
         }),
     ]
 }

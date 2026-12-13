@@ -114,6 +114,8 @@ fn row(listed: &Listed, many: bool, current: bool) -> ListEntry {
         tags: Vec::new(),
         group: many.then(|| store::label_of(listed.from)),
         mark: None,
+        hint: None,
+        detail_lines: None,
     }
 }
 
@@ -191,6 +193,7 @@ pub fn list(known: &Known, current: Option<&str>) -> Vec<Block> {
             empty: Some("Nothing in the store matches.".to_owned()),
             reorder: None,
             stacked: None,
+            fold_groups: None,
         }));
     }
     blocks

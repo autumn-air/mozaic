@@ -4,6 +4,7 @@ import type { Action, Asked, ListEntry, Listing } from "../generated/mozaic_ui.t
 import { lookOf } from "./actionLook.tsx"
 import { frontAtom, listed, openedAtom, placedItemsAtom, workspaceColorsAtom, workspacesAtom } from "./atoms.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
+import { ClampedDetail } from "./ClampedDetail.tsx"
 import type { Point } from "./canvas.ts"
 import { closedPanelOf, dismissalOf } from "./closedRow.ts"
 import type { Connection } from "./connection.ts"
@@ -143,11 +144,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
               </span>
               {badgesOf(entry.badges)}
             </span>
-            {hint && (
-              <span className="hint" {...tip(hint)}>
-                {hint}
-              </span>
-            )}
+            {hint && <ClampedDetail key={hint} text={hint} lines={entry.detailLines} />}
           </span>
         ) : (
           <span className="name" {...tip(entry.row.label)}>
@@ -197,7 +194,7 @@ function EntryRow({
   connection,
   stream,
   pkg,
-  entry: { row, actions, icon, controls, badges, edge, mark },
+  entry: { row, actions, icon, controls, badges, edge, mark, detailLines },
   onAct,
   onProblem,
 }: EntryProps) {
@@ -219,11 +216,7 @@ function EntryRow({
           </span>
           {badgesOf(badges)}
         </span>
-        {row.detail && (
-          <span className="hint" {...tip(row.detail)}>
-            {row.detail}
-          </span>
-        )}
+        {row.detail && <ClampedDetail key={row.detail} text={row.detail} lines={detailLines} />}
         {row.panel && <PanelChip connection={connection} panel={row.panel} onProblem={onProblem} />}
       </span>
       <span className="listing-actions">

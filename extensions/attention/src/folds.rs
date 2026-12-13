@@ -189,6 +189,8 @@ fn entry(signal: &Signal) -> ListEntry {
         tags: Vec::new(),
         group: Some(group_of(&signal.severity).to_owned()),
         mark: None,
+        hint: None,
+        detail_lines: None,
     }
 }
 
@@ -322,6 +324,7 @@ impl Fold for Signals {
                 empty: Some(NOTHING_NEEDS_YOU.to_owned()),
                 reorder: None,
                 stacked: None,
+                fold_groups: None,
             }),
         ]
     }

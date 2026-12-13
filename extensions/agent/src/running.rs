@@ -162,6 +162,7 @@ impl<'a> Shown<'a> {
                 empty: None,
                 reorder: None,
                 stacked: None,
+                fold_groups: None,
             }),
             Block::Caption {
                 value: FOOT.to_owned(),
@@ -230,6 +231,8 @@ fn entry(row: Row, state: RunState, stop: Option<Action>, group: &str) -> ListEn
         tags: Vec::new(),
         group: Some(group.to_owned()),
         mark: Some(state),
+        hint: None,
+        detail_lines: None,
     }
 }
 

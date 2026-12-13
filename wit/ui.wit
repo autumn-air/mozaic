@@ -270,6 +270,10 @@ interface section {
     group: option<string>,
     /// Shown in place of the tone dot: how something running stands, such as a subagent that's done.
     mark: option<run-state>,
+    /// Shown when you point at the row, such as what an extension does when its row shows only its name.
+    hint: option<string>,
+    /// Limits the row's detail to this many lines, ending in an ellipsis, with a More button that shows the rest.
+    detail-lines: option<u32>,
   }
 
   enum grouping {
@@ -383,6 +387,8 @@ interface section {
     reorder: option<string>,
     /// Draw each row's buttons under it, one to a line, its last one quiet at the end, such as the Inbox's answers and Dismiss.
     stacked: option<bool>,
+    /// Each `by-group` heading folds the rows under it, starting open; the window remembers each fold for the app.
+    fold-groups: option<bool>,
   }
 
   /// A request on the app's own stream whose reply, a `list<tree-node>`, gives a branch's children when it opens.

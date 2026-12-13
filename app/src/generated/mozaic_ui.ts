@@ -509,6 +509,8 @@ export const ListEntry = Schema.Struct({
   tags: Schema.Array(WitString),
   group: OptionalField(WitString),
   mark: OptionalField(RunState),
+  hint: OptionalField(WitString),
+  detailLines: OptionalField(U32),
 })
 export type ListEntry = typeof ListEntry.Type
 
@@ -533,6 +535,7 @@ export const Listing = Schema.Struct({
   empty: OptionalField(WitString),
   reorder: OptionalField(WitString),
   stacked: OptionalField(WitBool),
+  foldGroups: OptionalField(WitBool),
 })
 export type Listing = typeof Listing.Type
 

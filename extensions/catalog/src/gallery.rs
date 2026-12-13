@@ -163,6 +163,8 @@ fn entry(label: &str, tags: &[&str]) -> ListEntry {
         tags: tags.iter().map(|&tag| tag.to_owned()).collect(),
         group: None,
         mark: None,
+        hint: None,
+        detail_lines: None,
     }
 }
 
@@ -174,6 +176,7 @@ fn listing(entries: Vec<ListEntry>) -> Block {
         empty: None,
         reorder: None,
         stacked: None,
+        fold_groups: None,
     })
 }
 
