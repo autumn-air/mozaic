@@ -101,9 +101,14 @@ export const inboxRows = async (page: Page, you: Profile, shots?: string) => {
       ),
     )
     if (!title || answers.some((box) => !box)) throw new Error("the approval's title or buttons are missing")
-    const tops = new Set(answers.map((box) => Math.round(box?.y ?? 0)))
-    expect(tops.size).toBe(1)
-    expect(answers[0]?.y ?? 0).toBeGreaterThan(title.y + title.height - 4)
+    const lefts = new Set(answers.map((box) => Math.round(box?.x ?? 0)))
+    const widths = new Set(answers.map((box) => Math.round(box?.width ?? 0)))
+    expect(lefts.size).toBe(1)
+    expect(widths.size).toBe(1)
+    const tops = answers.map((box) => box?.y ?? 0)
+    expect(tops).toEqual([...tops].sort((a, b) => a - b))
+    expect(new Set(tops.map(Math.round)).size).toBe(answers.length)
+    expect(tops[0] ?? 0).toBeGreaterThan(title.y + title.height - 4)
     expect(title.height).toBeGreaterThan(40)
     await shot("rows")
 

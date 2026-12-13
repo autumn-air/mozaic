@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "inbox-answers-column",
+    id: "inbox-answers-column",
+    date: "2026-12-13",
+    area: MOZAIC,
+    title: "Inbox answers sit in one column under the whole title",
+    how: "Open the Inbox: an approval, a question, or a problem now shows its whole title, with each button on its own line under it and Dismiss last.",
+    app: "inbox",
+  },
+  {
     key: "row-buttons-natural",
     id: "row-buttons-natural",
     date: "2026-12-12",

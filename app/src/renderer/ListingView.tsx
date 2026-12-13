@@ -24,7 +24,7 @@ import { itemsIn, merged } from "./places.ts"
 import { RunMark } from "./RunMark.tsx"
 import { requested } from "./requests.ts"
 import { hintOf } from "./rowHint.ts"
-import { rowClass } from "./rowLayout.ts"
+import { entryRowClass, rowClass } from "./rowLayout.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { useHere } from "./useHere.ts"
 
@@ -202,7 +202,7 @@ function EntryRow({
   onProblem,
 }: EntryProps) {
   return (
-    <div className={icon === null ? "listing-row" : "listing-row iconed"} data-edge={edge ?? undefined}>
+    <div className={entryRowClass(icon !== null, actions.length, pkg === ATTENTION)} data-edge={edge ?? undefined}>
       {mark !== null ? (
         <RunMark state={mark} said />
       ) : icon === null ? (
