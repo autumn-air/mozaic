@@ -92,12 +92,6 @@ interface types {
     problems: list<problem>,
   }
 
-  /// A picture of a panel that is waited for.
-  record panel-wish {
-    panel: string,
-    width: option<u32>,
-  }
-
   /// Pictures of a sketch as its panel draws it, PNG files the window kept: `canvas` at the panel's own width and `narrow` at a sidebar's 280 points, each its absolute path, or none when it couldn't be taken.
   record sketch-pictures {
     canvas: option<string>,
@@ -256,7 +250,8 @@ interface requests {
 }
 
 interface queries {
-  use types.{drawing, recent-sketch, state-value, sent-picks, panel-wish};
+  use types.{drawing, recent-sketch, state-value, sent-picks};
+  use facts.{panel-wanted};
   use mozaic:ui/section@0.1.0.{block, here};
 
   /// A sketch panel's body: its blocks, under a banner naming what's wrong with the file when something is.
@@ -282,7 +277,7 @@ interface queries {
   /// The sketch files whose pictures are waited for, which the window takes from a panel showing each, asked on `mozaic:sketch`.
   wanted: func() -> list<string>;
   /// The pictures of panels that are waited for, which the window takes in a window you don't see, asked on `mozaic:sketch`.
-  panels-wanted: func() -> list<panel-wish>;
+  panels-wanted: func() -> list<panel-wanted>;
   /// How to write a sketch file: its keys, every block and what each field holds, the fields that can be left out, and an example.
   format: func() -> string;
 }

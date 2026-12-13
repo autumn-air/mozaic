@@ -10,7 +10,7 @@ use crate::banner::banner;
 use crate::bar::bar;
 use crate::mozaic_sketch::{
     Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
-    PanelReply, PanelTaken, PanelWanted, PanelWish, PanelsWantedReply, PicksSent, PicturesTaken,
+    PanelReply, PanelTaken, PanelWanted, PanelsWantedReply, PicksSent, PicturesTaken,
     PicturesWanted, Problem, RecentReply, RecentSketch, RememberedReply, SentPicks, SentReply,
     SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened,
     SketchesListed, SketchesReply, StateChanged, StateValue, TerminalNamed, Upcasters, WantedReply,
@@ -32,7 +32,7 @@ pub struct Sketch {
     #[serde(default)]
     wanted: Vec<String>,
     #[serde(default)]
-    panels_wanted: Vec<PanelWish>,
+    panels_wanted: Vec<PanelWanted>,
     #[serde(default)]
     recent: Vec<RecentSketch>,
     #[serde(default)]
@@ -78,10 +78,8 @@ impl Fold for Sketch {
     }
 
     fn panel_wanted(&mut self, event: Event<PanelWanted>) -> Result<(), String> {
-        let PanelWanted { panel, width } = event.payload;
-        let wish = PanelWish { panel, width };
-        if !self.panels_wanted.contains(&wish) {
-            self.panels_wanted.push(wish);
+        if !self.panels_wanted.contains(&event.payload) {
+            self.panels_wanted.push(event.payload);
         }
         Ok(())
     }
