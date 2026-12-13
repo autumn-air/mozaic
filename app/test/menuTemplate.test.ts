@@ -32,6 +32,7 @@ const lists = {
   ],
   theme: "latte",
   stoppable: true,
+  contributed: [],
 }
 
 const menu = (label: string, given: MenuState) => {
@@ -275,6 +276,7 @@ describe("the lists the window sends", () => {
       [{ id: "latte", name: "Latte" }],
       "latte",
       true,
+      [],
     )
     expect(sent).toEqual({
       workspaces: [{ id: "w1", name: "Finance" }],
@@ -282,9 +284,43 @@ describe("the lists the window sends", () => {
       themes: [{ id: "latte", name: "Latte" }],
       theme: "latte",
       stoppable: true,
+      contributed: [],
     })
     expect(isMenuLists(sent)).toBe(true)
     expect(isMenuLists({ ...sent, rails: [1] })).toBe(false)
     expect(isMenuLists(null)).toBe(false)
+  })
+})
+
+describe("commands that name a menu", () => {
+  const contributed = [
+    { menu: "go", command: "command/me.notes/open", label: "Open notes" },
+    { menu: "help", command: "command/mozaic:devtools/change-it", label: "Change it" },
+    { menu: "help", command: "command/me.notes/tour", label: "Notes tour" },
+  ]
+
+  it("are listed at the end of that menu under From your extensions", () => {
+    const go = menu("Go", state({ lists: { ...lists, contributed } }))
+    expect(shown(go).slice(-2)).toEqual(["# From your extensions", "Open Notes"])
+    const run = pick(go, "Open Notes")
+    ran.length = 0
+    press(run)
+    expect(ran).toEqual(["command/me.notes/open"])
+  })
+
+  it("show once in Help, not again when a help command already is there", () => {
+    const help = menu(
+      "Help",
+      state({
+        lists: { ...lists, contributed },
+        help: [{ command: "command/mozaic:devtools/change-it", label: "change it" }],
+      }),
+    )
+    expect(shown(help).filter((label) => label === "Change It")).toHaveLength(1)
+    expect(shown(help).at(-1)).toBe("Notes Tour")
+  })
+
+  it("leave the menus alone when none name one", () => {
+    expect(shown(menu("Go", state({ lists })))).not.toContain("# From your extensions")
   })
 })

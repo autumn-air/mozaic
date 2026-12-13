@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "command-menu",
+    id: "command-menu",
+    date: "2026-12-12",
+    area: MOZAIC,
+    title: "A command can name its menu",
+    how: "Ask your agent to put a command of your extension in the menu bar: a command's `menu` can be file, view, go, agent, or help, and it is listed at the end of that menu under From your extensions.",
+    developer: true,
+  },
+  {
     key: "tune-ups-ideas",
     id: "tune-ups-ideas",
     date: "2026-12-14",

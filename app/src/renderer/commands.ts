@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Command, type Sheet } from "../generated/mozaic_ui.ts"
 import type { OfferedContribution } from "../generated/mozaic_window.ts"
 import type { HelpItem } from "../main/help.ts"
+import { type Contributed, MENU_NAMES } from "../main/menuLists.ts"
 import { decodedTables } from "./contributions.ts"
 import { askSheet, runSheet } from "./scratch.ts"
 
@@ -44,6 +45,13 @@ export const helpItems = (offered: readonly Offered[]): readonly HelpItem[] =>
   offered
     .filter(({ command }) => command.help === true)
     .map(({ pkg, command }) => ({ command: commandKey(pkg, command.id), label: command.label }))
+
+export const menuEntries = (offered: readonly Offered[]): readonly Contributed[] =>
+  offered.flatMap(({ pkg, command }) =>
+    command.menu !== undefined && command.menu !== null && MENU_NAMES.includes(command.menu)
+      ? [{ menu: command.menu, command: commandKey(pkg, command.id), label: command.label }]
+      : [],
+  )
 
 export const commandPayload = (command: Command, here: string, fields: Readonly<Record<string, unknown>>): string =>
   JSON.stringify({

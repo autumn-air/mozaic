@@ -10,6 +10,7 @@ import {
   helpItems,
   isCommandKey,
   matching,
+  menuEntries,
   offeredCommands,
 } from "../src/renderer/commands.ts"
 
@@ -147,5 +148,14 @@ describe("extension commands", () => {
     ])
     expect(isCommandKey(commandKey("mozaic:devtools", "change-it"))).toBe(true)
     expect(isCommandKey("new-workspace")).toBe(false)
+  })
+
+  it("that name a menu are listed in it, and one that names no menu of ours is left out", () => {
+    const offered = offeredCommands([
+      { ...table({ id: "tour", label: "Notes tour", menu: "help" }), pkg: "me.notes" },
+      { ...table({ id: "odd", label: "Odd", menu: "nowhere" }), pkg: "me.notes" },
+      table({}),
+    ])
+    expect(menuEntries(offered)).toEqual([{ menu: "help", command: "command/me.notes/tour", label: "Notes tour" }])
   })
 })

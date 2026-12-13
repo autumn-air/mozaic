@@ -1696,6 +1696,8 @@ interface command {
     first: option<bool>,
     /// Also lists it in the menu bar's Help menu.
     help: option<bool>,
+    /// Also lists it at the end of one of the menu bar's menus, under From your extensions: `file`, `view`, `go`, `agent`, or `help`.
+    menu: option<string>,
   }
 }
 

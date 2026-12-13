@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import { idAfter, OPEN_WORKSPACE, THEME } from "../main/menuLists.ts"
 import { WELCOME, WHATS_NEW } from "./apps.ts"
 import {
+  commandTablesAtom,
   listed,
   offeredPanelsAtom,
   openedAtom,
@@ -15,6 +16,7 @@ import {
   workspacesAtom,
 } from "./atoms.ts"
 import { sendMenuLists } from "./bridge.ts"
+import { menuEntries, offeredCommands } from "./commands.ts"
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
 import { useAskAgent } from "./inTerminal.ts"
@@ -44,10 +46,11 @@ export function MenuHost({ connection, rail, titles, onShowApp, onProblem }: Pro
   const setScratch = useAtomSet(scratchAtom)
   const setDialog = useAtomSet(settingsDialogAtom)
   const askAgent = useAskAgent()
+  const contributed = menuEntries(offeredCommands(useAtomValue(commandTablesAtom)))
   const stoppable = useAtomValue(stoppableAtom) > 0
 
   const names = [...rail.shown("left"), ...rail.shown("right")].flatMap((app) => titles(app) ?? [])
-  const lists = JSON.stringify(menuListsOf(workspaces, names, themes, theme, stoppable))
+  const lists = JSON.stringify(menuListsOf(workspaces, names, themes, theme, stoppable, contributed))
 
   useEffect(() => sendMenuLists(JSON.parse(lists)), [lists])
 

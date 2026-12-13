@@ -1,7 +1,7 @@
 import type { MenuItemConstructorOptions } from "electron"
 import type { HelpItem } from "./help.ts"
 import { menuTitle } from "./help.ts"
-import { type MenuLists, OPEN_WORKSPACE, THEME } from "./menuLists.ts"
+import { type MENU_NAMES, type MenuLists, OPEN_WORKSPACE, THEME } from "./menuLists.ts"
 import {
   APP,
   ASKING,
@@ -112,6 +112,17 @@ const developer: MenuItemConstructorOptions = {
   submenu: [{ role: "reload" }, { role: "forceReload" }, { role: "toggleDevTools" }],
 }
 
+const contributed = (state: MenuState, { run }: MenuActions, menu: (typeof MENU_NAMES)[number]): Items =>
+  section(
+    "From your extensions",
+    state.lists.contributed
+      .filter(
+        (each) =>
+          each.menu === menu && !(menu === "help" && state.help.some(({ command }) => command === each.command)),
+      )
+      .map(({ command, label }) => ({ label: menuTitle(label), click: run(command) })),
+  )
+
 const fileMenu = (state: MenuState, actions: MenuActions): Items =>
   between(
     menuItems(state, actions, NEW),
@@ -124,6 +135,7 @@ const fileMenu = (state: MenuState, actions: MenuActions): Items =>
       ...menuItems(state, actions, CLOSING),
       { role: "close", label: "Close Window", accelerator: "Shift+CmdOrCtrl+W" },
     ]),
+    contributed(state, actions, "file"),
   )
 
 const viewMenu = (state: MenuState, actions: MenuActions): Items =>
@@ -137,6 +149,7 @@ const viewMenu = (state: MenuState, actions: MenuActions): Items =>
       { role: "togglefullscreen" },
     ]),
     section("For extension authors", [developer]),
+    contributed(state, actions, "view"),
   )
 
 const goMenu = (state: MenuState, actions: MenuActions): Items =>
@@ -144,6 +157,7 @@ const goMenu = (state: MenuState, actions: MenuActions): Items =>
     menuItems(state, actions, FINDING),
     section("Panels", menuItems(state, actions, STEPS)),
     section("Workspaces", workspaceItems(state, actions)),
+    contributed(state, actions, "go"),
   )
 
 const agentMenu = (state: MenuState, actions: MenuActions): Items =>
@@ -152,6 +166,7 @@ const agentMenu = (state: MenuState, actions: MenuActions): Items =>
     section("This terminal's agent", menuItems(state, actions, THIS_TERMINAL, state.lists.stoppable ? [] : ["stop"])),
     section("Together", menuItems(state, actions, TOGETHER)),
     section("Setup", menuItems(state, actions, SETUP)),
+    contributed(state, actions, "agent"),
   )
 
 const helpMenu = (state: MenuState, actions: MenuActions): Items =>
@@ -165,6 +180,7 @@ const helpMenu = (state: MenuState, actions: MenuActions): Items =>
       ...menuItems(state, actions, ASKING_ABOUT),
       ...state.help.map(({ command, label }) => ({ label: menuTitle(label), click: actions.run(command) })),
     ]),
+    contributed(state, actions, "help"),
   )
 
 export const menuTemplate = (state: MenuState, actions: MenuActions): readonly MenuItemConstructorOptions[] => [

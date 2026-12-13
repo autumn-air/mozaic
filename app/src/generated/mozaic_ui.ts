@@ -1187,6 +1187,7 @@ export const Command = Schema.Struct({
   inline: OptionalField(WitBool),
   first: OptionalField(WitBool),
   help: OptionalField(WitBool),
+  menu: OptionalField(WitString),
 })
 export type Command = typeof Command.Type
 

@@ -35,10 +35,12 @@ export const menuListsOf = (
   themes: readonly Themed[],
   theme: string,
   stoppable: boolean,
+  contributed: MenuLists["contributed"],
 ): MenuLists => ({
   workspaces: workspaces.map(({ workspace, name }) => ({ id: workspace, name })),
   rails,
   themes: themes.map(({ id, name }) => ({ id, name })),
   theme,
   stoppable,
+  contributed,
 })
