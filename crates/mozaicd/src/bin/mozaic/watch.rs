@@ -7,7 +7,7 @@ use mozaicd::BUILDING;
 use notify::{Event, EventKind, RecursiveMode, Watcher};
 use serde_json::json;
 
-use crate::build::{Problems, Profile, Report, build_reporting, shown};
+use crate::build::{Problems, Profile, Report, built, shown, warnings};
 
 const QUIET: Duration = Duration::from_millis(200);
 const OUTPUTS: [&str; 3] = [BUILDING, "folds.wasm", "reactor.wasm"];
@@ -51,20 +51,27 @@ pub fn once(folder: &Path, into: &Path, report: Report, profile: Profile) -> boo
     if report == Report::Json {
         println!("{}", json!({ "started": { "folder": folder } }));
     }
-    let built = build_reporting(folder, into, report, profile);
-    let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    match (report, &built) {
+    let outcome = built(folder, into, report, profile);
+    let built_ms = elapsed_ms(started);
+    if report == Report::Human && outcome.is_ok() {
+        println!("built {} in {built_ms} ms", into.display());
+    }
+    let warnings = if outcome.is_ok() {
+        warnings(folder)
+    } else {
+        Vec::new()
+    };
+    match (report, &outcome) {
         (Report::Json, _) => {
-            let problems = match &built {
-                Ok(warnings) => warnings,
+            let problems = match &outcome {
+                Ok(()) => &warnings,
                 Err(Problems(problems)) => problems,
             };
-            let finished = json!({ "succeeded": built.is_ok(), "problems": problems, "ms": ms });
+            let finished = json!({ "succeeded": outcome.is_ok(), "problems": problems, "ms": elapsed_ms(started) });
             println!("{}", json!({ "finished": finished }));
         }
-        (Report::Human, Ok(warnings)) => {
-            println!("built {} in {ms} ms", into.display());
-            for warning in warnings {
+        (Report::Human, Ok(())) => {
+            for warning in &warnings {
                 eprintln!("mozaic build: warning: {}", shown(warning));
             }
         }
@@ -74,7 +81,11 @@ pub fn once(folder: &Path, into: &Path, report: Report, profile: Profile) -> boo
             }
         }
     }
-    built.is_ok()
+    outcome.is_ok()
+}
+
+fn elapsed_ms(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 fn is_source(path: &Path, folder: &Path, into: &Path) -> bool {

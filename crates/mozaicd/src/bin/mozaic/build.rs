@@ -8,6 +8,8 @@ use serde_json::Value;
 
 const CARGO: &str = "Cargo.toml";
 const BUILT: [&str; 2] = ["folds.wasm", "reactor.wasm"];
+const FOLDS_BUILD: &str = "folds/build";
+const REACTOR_BUILD: &str = "reactor/build";
 const FOLDS_TARGET: &str = "wasm32-unknown-unknown";
 const REACTOR_TARGET: &str = "wasm32-wasip2";
 const FOLDS_STACK: &str = "-C link-arg=-zstack-size=65536";
@@ -233,6 +235,11 @@ pub fn build_reporting(
     report: Report,
     profile: Profile,
 ) -> Result<Vec<Problem>, Problems> {
+    built(folder, into, report, profile)?;
+    Ok(warnings(folder))
+}
+
+pub fn built(folder: &Path, into: &Path, report: Report, profile: Profile) -> Result<(), Problems> {
     if !folder.join(CARGO).is_file() {
         return data_only(folder, into);
     }
@@ -242,45 +249,72 @@ pub fn build_reporting(
     let _building = Building(into.join(BUILDING));
     let krate = read_crate(folder)?;
     let (target, root) = metadata(folder)?;
-    let target = target.join("folds/build");
     let artifact = krate.name.replace('-', "_");
-    let cargo = Cargo {
+    let cargo = |dir: &Path| Cargo {
         folder,
         root: &root,
-        target_dir: &target,
+        target_dir: dir.to_owned(),
         report,
         profile,
     };
-    cargo.build_folds(&krate)?;
-    let folds = into.join("folds.wasm");
-    run_tool(
-        Command::new("wasm-tools")
-            .args(["component", "new"])
-            .arg(
-                target
-                    .join(FOLDS_TARGET)
-                    .join(profile.name())
-                    .join(format!("{artifact}.wasm")),
-            )
-            .arg("-o")
-            .arg(&folds),
-        "wasm-tools component new",
-    )?;
-    refuse_imports(&folds)?;
-    if krate.reactor {
-        cargo.build_reactor(&krate)?;
-        copy(
-            &target
+    let (folds_dir, reactor_dir) = target_folders(&target);
+    let folds = || -> Result<(), Problems> {
+        let cargo = cargo(&folds_dir);
+        cargo.build_folds(&krate)?;
+        let folds = into.join("folds.wasm");
+        run_tool(
+            Command::new("wasm-tools")
+                .args(["component", "new"])
+                .arg(
+                    folds_dir
+                        .join(FOLDS_TARGET)
+                        .join(profile.name())
+                        .join(format!("{artifact}.wasm")),
+                )
+                .arg("-o")
+                .arg(&folds),
+            "wasm-tools component new",
+        )?;
+        Ok(refuse_imports(&folds)?)
+    };
+    let reactor = || -> Result<(), Problems> {
+        if !krate.reactor {
+            return Ok(());
+        }
+        cargo(&reactor_dir).build_reactor(&krate)?;
+        Ok(copy(
+            &reactor_dir
                 .join(REACTOR_TARGET)
                 .join(profile.name())
                 .join(format!("{artifact}.wasm")),
             &into.join("reactor.wasm"),
-        )?;
+        )?)
+    };
+    let (folded, reacted) = std::thread::scope(|scope| {
+        let reactor = scope.spawn(reactor);
+        let folded = folds();
+        (
+            folded,
+            reactor.join().unwrap_or_else(|_| {
+                Err(Problems::from(
+                    "the reactor build stopped unexpectedly".to_owned(),
+                ))
+            }),
+        )
+    });
+    let mut problems = Vec::new();
+    for outcome in [folded, reacted] {
+        if let Err(Problems(found)) = outcome {
+            problems.extend(found);
+        }
+    }
+    if !problems.is_empty() {
+        return Err(Problems(problems));
     }
     if into != folder {
         copy_package(folder, into)?;
     }
-    Ok(warnings(folder))
+    Ok(())
 }
 
 fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
@@ -293,20 +327,24 @@ fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
         }
         let krate = read_crate(&folder)?;
         let (target, root) = metadata(&folder)?;
-        let target = target.join("folds/build");
-        let cargo = Cargo {
+        let (folds_dir, reactor_dir) = target_folders(&target);
+        let cargo = |dir: PathBuf| Cargo {
             folder: &folder,
             root: &root,
-            target_dir: &target,
+            target_dir: dir,
             report: Report::Human,
             profile,
         };
-        cargo
+        cargo(folds_dir)
             .build_folds(&krate)
-            .and_then(|()| cargo.build_reactor(&krate))
+            .and_then(|()| cargo(reactor_dir).build_reactor(&krate))
             .map_err(|problems| problems.summary())?;
     }
     Ok(())
+}
+
+fn target_folders(target: &Path) -> (PathBuf, PathBuf) {
+    (target.join(FOLDS_BUILD), target.join(REACTOR_BUILD))
 }
 
 fn warm_stamp(lock: Option<(u64, u64)>, rustc: &str, profile: Profile) -> String {
@@ -354,7 +392,7 @@ fn warm(profile: Profile) -> Result<(), String> {
     std::fs::write(&stamp, now).map_err(|error| format!("{}: {error}", stamp.display()))
 }
 
-fn data_only(folder: &Path, into: &Path) -> Result<Vec<Problem>, Problems> {
+fn data_only(folder: &Path, into: &Path) -> Result<(), Problems> {
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let wit = crate::bump::package_wit(folder)?;
     let dirs = crate::bump::wit_dirs(&paths)?;
@@ -386,10 +424,10 @@ fn data_only(folder: &Path, into: &Path) -> Result<Vec<Problem>, Problems> {
     if into != folder {
         copy_package(folder, into)?;
     }
-    Ok(warnings(folder))
+    Ok(())
 }
 
-fn warnings(folder: &Path) -> Vec<Problem> {
+pub fn warnings(folder: &Path) -> Vec<Problem> {
     match Paths::from_env().map_err(|error| format!("{error:#}")) {
         Ok(paths) => warned(folder, &paths),
         Err(reason) => vec![unlintable(reason)],
@@ -481,7 +519,7 @@ fn metadata(folder: &Path) -> Result<(PathBuf, PathBuf), String> {
 struct Cargo<'a> {
     folder: &'a Path,
     root: &'a Path,
-    target_dir: &'a Path,
+    target_dir: PathBuf,
     report: Report,
     profile: Profile,
 }
@@ -521,7 +559,7 @@ impl Cargo<'_> {
             .arg("--manifest-path")
             .arg(self.folder.join("Cargo.toml"))
             .arg("--target-dir")
-            .arg(self.target_dir)
+            .arg(&self.target_dir)
             .args(features);
         if let Some(flags) = rustflags {
             command.env("RUSTFLAGS", flags);
@@ -704,6 +742,14 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(into, PathBuf::from("/tmp/out"));
+    }
+
+    #[test]
+    fn folds_and_reactor_build_in_folders_of_their_own_so_cargo_never_makes_one_wait() {
+        let (folds, reactor) = target_folders(Path::new("/cache/build"));
+        assert_ne!(folds, reactor);
+        assert!(folds.starts_with("/cache/build") && reactor.starts_with("/cache/build"));
+        assert!(!folds.starts_with(&reactor) && !reactor.starts_with(&folds));
     }
 
     #[test]
