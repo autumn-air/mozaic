@@ -476,7 +476,7 @@ fn steps_section(
         sort: None,
         actions: Vec::new(),
         priority: None,
-        remember: None,
+        remember: Some(true),
     });
     let list = Block::Checklist(Checklist {
         checks,
@@ -1408,6 +1408,26 @@ mod tests {
         assert!(
             matches!(&panel[0], Block::Section(heading) if heading.title == "Your change to git")
         );
+    }
+
+    #[test]
+    fn the_steps_headings_remember_their_fold_on_the_page_and_in_the_panel() {
+        let remembers = |blocks: &[Block]| matches!(&blocks[0], Block::Section(heading) if heading.remember == Some(true));
+        assert!(remembers(&super::copy(&copy(), "git", &progress())));
+        assert!(remembers(&super::panel(&copy(), "git", &progress())));
+        assert!(remembers(&super::copy(&own(), "queue", &progress())));
+        assert!(remembers(&super::panel(&own(), "queue", &progress())));
+    }
+
+    #[test]
+    fn your_change_stays_out_of_new_panel_and_the_palette() {
+        let toml: toml::Table = include_str!("../mozaic.toml").parse().unwrap();
+        let panels = toml["panel"].as_array().unwrap();
+        let change = panels
+            .iter()
+            .find(|panel| panel["title"].as_str() == Some("Your change"))
+            .unwrap();
+        assert_eq!(change["unlisted"].as_bool(), Some(true));
     }
 
     #[test]

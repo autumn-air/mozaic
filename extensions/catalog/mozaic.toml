@@ -40,6 +40,7 @@ icon = "puzzle"
 query = "change-panel"
 key = "change-key"
 open = "open-change"
+unlisted = true
 
 [panel.ask]
 field = "name"
