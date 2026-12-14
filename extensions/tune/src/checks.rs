@@ -590,6 +590,7 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         observations,
         row: None,
         usage: None,
+        idea: None,
     })
 }
 

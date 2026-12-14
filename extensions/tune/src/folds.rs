@@ -8,10 +8,11 @@ use crate::models;
 use crate::mozaic_tune::{
     AppReply, AvailabilityNoted, Change, CommandTyped, CommandUsed, Counter, CounterKind,
     DigestReply, Fold, Held, KeepingNoted, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict,
-    MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened, ReviewFailed, ReviewFinished,
-    ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble, TuneUpApplied,
-    TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters,
-    UsageCounted, UsageKept, UsageKind, UsageUnkept, UsageVerdict, UseCount,
+    MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened, Proposal, ReviewFailed,
+    ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble,
+    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
+    TuneUpWatched, Upcasters, UsageCounted, UsageKept, UsageKind, UsageUnkept, UsageVerdict,
+    UseCount,
 };
 use crate::page::{self, View};
 use crate::trouble;
@@ -60,6 +61,8 @@ pub struct Tuning {
     usage_checked: Option<u64>,
     #[serde(default)]
     keeping: Option<String>,
+    #[serde(default)]
+    ideas_checked: Option<u64>,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -96,6 +99,19 @@ impl Tuning {
                 .unwrap_or(0);
             self.held.remove(closed);
         }
+    }
+
+    fn hold(&mut self, proposals: Vec<Proposal>) {
+        for proposal in proposals {
+            if !self.held.iter().any(|held| held.proposal.id == proposal.id) {
+                self.held.push(Held {
+                    proposal,
+                    state: TuneUpState::Open,
+                    revision: None,
+                });
+            }
+        }
+        self.drop_oldest_tune_ups();
     }
 
     fn deciding(&mut self, id: &str, state: TuneUpState) -> Result<(), String> {
@@ -333,16 +349,23 @@ impl Fold for Tuning {
 
     fn review_started(&mut self, event: Event<ReviewStarted>) -> Result<(), String> {
         self.tick(event.ts);
-        self.reviewing = true;
         self.reviews = self.reviews.max(event.payload.review);
+        if !crate::ideas::is_ideas(event.payload.kind.as_deref()) {
+            self.reviewing = true;
+        }
         Ok(())
     }
 
     fn review_finished(&mut self, event: Event<ReviewFinished>) -> Result<(), String> {
         self.tick(event.ts);
         let finished = event.payload;
-        self.reviewing = false;
         self.reviews = self.reviews.max(finished.review);
+        if crate::ideas::is_ideas(finished.kind.as_deref()) {
+            self.ideas_checked = Some(event.ts);
+            self.hold(finished.proposals);
+            return Ok(());
+        }
+        self.reviewing = false;
         self.last = Some(ReviewNote {
             review: finished.review,
             at: mozaic_wit_json::U64(event.ts),
@@ -367,23 +390,17 @@ impl Fold for Tuning {
             self.usage_verdicts.truncate(usage::CHECKED_ROWS);
             self.usage_checked = Some(event.ts);
         }
-        for proposal in finished.proposals {
-            if !self.held.iter().any(|held| held.proposal.id == proposal.id) {
-                self.held.push(Held {
-                    proposal,
-                    state: TuneUpState::Open,
-                    revision: None,
-                });
-            }
-        }
-        self.drop_oldest_tune_ups();
+        self.hold(finished.proposals);
         Ok(())
     }
 
     fn review_failed(&mut self, event: Event<ReviewFailed>) -> Result<(), String> {
         self.tick(event.ts);
-        self.reviewing = false;
         self.reviews = self.reviews.max(event.payload.review);
+        if crate::ideas::is_ideas(event.payload.kind.as_deref()) {
+            return Ok(());
+        }
+        self.reviewing = false;
         self.last = Some(ReviewNote {
             review: event.payload.review,
             at: mozaic_wit_json::U64(event.ts),
@@ -506,6 +523,8 @@ impl Fold for Tuning {
                 self.clock,
             ),
             observations: self.observed.clone(),
+            setup: self.usage.setup(self.clock),
+            ideas_checked: self.ideas_checked.map(mozaic_wit_json::U64),
             next_review: self.reviews + 1,
         }
     }
@@ -1113,5 +1132,86 @@ mod tests {
             json!({"row": "u3", "reason": "for releases only"}),
         );
         assert!(folded.state.keeping.is_none());
+    }
+    fn ideas_finished(proposals: Vec<Value>) -> Value {
+        let mut made = finished(proposals);
+        made["kind"] = json!("ideas");
+        made
+    }
+
+    #[test]
+    fn an_ideas_run_keeps_when_it_was_made_and_its_proposals_and_touches_nothing_else() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        let mut friction = finished(vec![proposal("r1-1")]);
+        friction["observations"] = json!([observation("o1-1", "adds docs files unasked")]);
+        folded.fold("review-finished", friction);
+        let before = serde_json::to_value(folded.state.last_review()).unwrap();
+        assert!(digest(&folded)["ideasChecked"].is_null());
+        folded.fold(
+            "review-started",
+            json!({"review": 2, "model": "opus", "read": 0, "kind": "ideas"}),
+        );
+        assert!(!folded.state.reviewing);
+        let mut idea = proposal("r2-i1");
+        idea["review"] = json!(2);
+        folded.fold("review-finished", {
+            let mut made = ideas_finished(vec![idea]);
+            made["review"] = json!(2);
+            made
+        });
+        let read = digest(&folded);
+        assert!(!read["ideasChecked"].is_null());
+        assert_eq!(read["nextReview"], 3);
+        assert_eq!(read["known"].as_array().unwrap().len(), 2);
+        assert_eq!(read["observations"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            serde_json::to_value(folded.state.last_review()).unwrap(),
+            before
+        );
+        assert_eq!(folded.state.open(), 2);
+    }
+
+    #[test]
+    fn a_failed_ideas_run_leaves_the_last_review_and_the_check_time_alone_and_old_reviews_are_not_ideas()
+     {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold("review-finished", finished(vec![proposal("r1-1")]));
+        assert!(digest(&folded)["ideasChecked"].is_null());
+        let before = serde_json::to_value(folded.state.last_review()).unwrap();
+        folded.fold(
+            "review-failed",
+            json!({"review": 2, "reason": "no", "kind": "ideas"}),
+        );
+        assert_eq!(
+            serde_json::to_value(folded.state.last_review()).unwrap(),
+            before
+        );
+        assert!(digest(&folded)["ideasChecked"].is_null());
+        assert_eq!(digest(&folded)["nextReview"], 3);
+        folded.fold("review-failed", json!({"review": 3, "reason": "no"}));
+        assert!(folded.state.last_review().unwrap().failed.is_some());
+    }
+
+    #[test]
+    fn the_digest_carries_one_setup_row_per_extension_however_much_was_counted() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        assert!(digest(&folded)["setup"].as_array().unwrap().is_empty());
+        let names: Vec<Value> = (0..90)
+            .map(|n| json!({"name": format!("ext{n}"), "unit": null}))
+            .collect();
+        folded.fold(
+            "availability-noted",
+            json!({"kind": "extension", "names": names}),
+        );
+        for _ in 0..1_000 {
+            folded.fold(
+                "usage-counted",
+                json!({"by": [{"kind": "tool", "name": "ext1_do", "unit": "ext1", "you": 0, "claude": 1}]}),
+            );
+        }
+        let setup = digest(&folded)["setup"].clone();
+        assert_eq!(setup.as_array().unwrap().len(), 60);
+        assert_eq!(setup[0]["extension"], "ext1");
+        assert_eq!(setup[0]["claude"], 1_000);
     }
 }

@@ -817,6 +817,7 @@ async fn review_run(daily: bool) -> Result<String, String> {
         review,
         model: settings.model.clone(),
         read: reading.moments.len() as u32,
+        kind: None,
     };
     mozaic_reactor::emit(STREAM, &started, None)?;
     mozaic_reactor::emit(
@@ -844,6 +845,7 @@ async fn review_run(daily: bool) -> Result<String, String> {
                 &ReviewFailed {
                     review,
                     reason: reason.clone(),
+                    kind: None,
                 },
                 None,
             )?;
@@ -1018,6 +1020,7 @@ async fn run_review(
         observations: Some(observations),
         model_verdicts,
         usage_verdicts,
+        kind: None,
     })
 }
 

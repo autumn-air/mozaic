@@ -258,7 +258,7 @@ pub fn kind_name(kind: crate::mozaic_tune::MomentKind) -> &'static str {
     }
 }
 
-fn state_name(state: &TuneUpState) -> &'static str {
+pub fn state_name(state: &TuneUpState) -> &'static str {
     match state {
         TuneUpState::Open => "open",
         TuneUpState::Watching => "not yet, kept under watch",
@@ -433,6 +433,8 @@ pub fn revision_prompt(
         usage_verdicts: Vec::new(),
         usage_checked: None,
         rules: Vec::new(),
+        setup: Vec::new(),
+        ideas_checked: None,
         next_review: reading.next_review,
     };
     sections.push(format!("<history>\n{}\n</history>", history(&others)));
@@ -532,6 +534,8 @@ mod tests {
             usage_verdicts: Vec::new(),
             usage_checked: None,
             rules: Vec::new(),
+            setup: Vec::new(),
+            ideas_checked: None,
             next_review: 1,
         }
     }
@@ -691,6 +695,7 @@ mod tests {
             observations: None,
             row: None,
             usage: None,
+            idea: None,
         }
     }
 

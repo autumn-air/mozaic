@@ -16,6 +16,11 @@ mod files;
 mod folds;
 #[cfg(feature = "reactor")]
 mod habits;
+#[allow(dead_code)]
+mod ideas;
+#[cfg(feature = "reactor")]
+#[allow(dead_code)]
+mod ideascheck;
 #[cfg(feature = "reactor")]
 mod inventory;
 mod ledger;

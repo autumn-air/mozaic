@@ -220,6 +220,25 @@ interface types {
     kept: option<string>,
   }
 
+  /// What one installed extension offers and how much it was used over the last 30 days: how many tools, panels, and ⌘P commands it offers now, on how many days any of them was used, by you and by Claude, and when it was first seen. `extension` is its short name, such as `git`. Names and counts only; an ideas check reads these to see what you have.
+  record setup-row {
+    extension: string,
+    tools: u32,
+    panels: u32,
+    commands: u32,
+    days: u32,
+    you: u32,
+    claude: u32,
+    since: option<u64>,
+  }
+
+  /// What an idea rests on, for the Ideas tab: the ids of the rows it cites in the check that made it, how big a piece of work it is (`small`, `medium`, or `large`), and what could go wrong with it.
+  record idea-note {
+    cites: list<string>,
+    effort: string,
+    risk: string,
+  }
+
   /// How big a fix an automation is, from the smallest: a panel or sketch page, a skill, a setting, a ⌘P command, or an extension.
   enum fix-kind {
     panel,
@@ -306,6 +325,8 @@ interface types {
     row: option<model-row>,
     /// For a usage check's suggestion: the row it rests on, as the check read it.
     usage: option<usage-row>,
+    /// For an idea from the weekly ideas check: what it cites, how big it is, and its risk. A proposal with this shows in the Ideas tab.
+    idea: option<idea-note>,
   }
 
   /// A file Accept wrote: its path, what it held before (none when Accept made it), what it holds now, and a fingerprint of that.
@@ -375,6 +396,10 @@ interface types {
     usage-checked: option<u64>,
     /// The rules and memory notes Tune-ups wrote and how they have been used since, newest first, at most 40.
     rules: list<rule-use>,
+    /// One row per extension with what it offers and how much it was used in the last 30 days, most used first, at most 60.
+    setup: list<setup-row>,
+    /// When the last ideas check was made.
+    ideas-checked: option<u64>,
     next-review: u32,
   }
 
@@ -479,6 +504,8 @@ interface facts {
     review: u32,
     model: string,
     read: u32,
+    /// What kind of review: none for the friction review, `ideas` for the weekly ideas check, which shares the review's numbering, proposals, and decisions but not its moments, observations, or verdicts.
+    kind: option<string>,
   }
 
   /// A review finished with these `proposals`, what it said in `note`, why it dropped some in `dropped`, and the prompt and answer it kept in the content store.
@@ -496,12 +523,16 @@ interface facts {
     model-verdicts: option<list<model-verdict>>,
     /// A verdict for every candidate row, when the review was also a weekly usage check.
     usage-verdicts: option<list<usage-verdict>>,
+    /// What kind of review it was, as `review-started` says.
+    kind: option<string>,
   }
 
   /// A review couldn't finish, for `reason`.
   record review-failed {
     review: u32,
     reason: string,
+    /// What kind of review it was, as `review-started` says.
+    kind: option<string>,
   }
 
   /// You accepted tune-up `id`, and it changed what `applied` says.

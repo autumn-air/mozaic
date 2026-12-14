@@ -1288,6 +1288,7 @@ mod tests {
             observations: None,
             row: None,
             usage: None,
+            idea: None,
         }
     }
 

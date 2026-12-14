@@ -6,7 +6,8 @@ use crate::checks::DAY_MS;
 use crate::mozaic_tune::{Available, CommandUsed, UsageKind, UseCount};
 #[cfg(feature = "folds")]
 use crate::mozaic_tune::{
-    Change, Counter, Held, Kept, ProposalKind, RuleUse, TuneUpState, UsageRow, UsageStatus,
+    Change, Counter, Held, Kept, ProposalKind, RuleUse, SetupRow, TuneUpState, UsageRow,
+    UsageStatus,
 };
 #[cfg(feature = "folds")]
 use crate::words::fingerprint;
@@ -20,7 +21,6 @@ pub const ANNOUNCED_NAMES: usize = 800;
 pub const KEPT_ELEMENTS: usize = 1_000;
 #[cfg(feature = "folds")]
 pub const KEPT_REASONS: usize = 200;
-#[cfg(feature = "folds")]
 pub const SHOWN_ROWS: usize = 80;
 #[cfg(feature = "folds")]
 pub const WINDOW_DAYS: u64 = 30;
@@ -424,6 +424,43 @@ impl Ledger {
         rows
     }
 
+    pub fn setup(&self, clock: u64) -> Vec<SetupRow> {
+        let mut found: Vec<SetupRow> = self
+            .rows(clock)
+            .into_iter()
+            .filter(|row| row.kind == UsageKind::Extension)
+            .map(|row| {
+                let offered = |kind: UsageKind| {
+                    self.elements
+                        .iter()
+                        .filter(|element| {
+                            element.kind == kind
+                                && element.unit.as_deref() == Some(row.name.as_str())
+                                && element.since.is_some()
+                                && !self.gone(element, clock)
+                        })
+                        .count() as u32
+                };
+                SetupRow {
+                    tools: offered(UsageKind::Tool),
+                    panels: offered(UsageKind::Panel),
+                    commands: offered(UsageKind::Command),
+                    extension: row.name,
+                    days: row.days,
+                    you: row.you,
+                    claude: row.claude,
+                    since: row.since,
+                }
+            })
+            .collect();
+        found.sort_by(|a, b| {
+            (std::cmp::Reverse(a.days), &a.extension)
+                .cmp(&(std::cmp::Reverse(b.days), &b.extension))
+        });
+        found.truncate(crate::ideas::SETUP_ROWS);
+        found
+    }
+
     pub fn shown(&self, clock: u64) -> Vec<UsageRow> {
         let mut rows: Vec<UsageRow> = self
             .rows(clock)
@@ -541,6 +578,73 @@ mod tests {
         rows.iter()
             .find(|row| row.kind == kind && row.name == name)
             .unwrap_or_else(|| panic!("no row for {name}"))
+    }
+
+    #[test]
+    fn an_extension_is_one_setup_row_counting_what_it_offers_and_how_much_it_was_used() {
+        let mut ledger = Ledger::default();
+        ledger.available(
+            UsageKind::Extension,
+            offered(&[("git", None), ("diagram", None)]),
+            DAY,
+        );
+        ledger.available(
+            UsageKind::Tool,
+            offered(&[("git_log", Some("git")), ("git_branches", Some("git"))]),
+            DAY,
+        );
+        ledger.available(
+            UsageKind::Panel,
+            offered(&[("mozaic:git/log", Some("git"))]),
+            DAY,
+        );
+        ledger.available(
+            UsageKind::Command,
+            offered(&[("git/switch-branch", Some("git"))]),
+            DAY,
+        );
+        ledger.count(
+            vec![one(UsageKind::Tool, "git_log", Some("git"), 1, 4)],
+            3 * DAY,
+        );
+        ledger.count(
+            vec![one(UsageKind::Tool, "git_log", Some("git"), 0, 1)],
+            4 * DAY,
+        );
+        let rows = ledger.setup(5 * DAY);
+        let git = rows.iter().find(|row| row.extension == "git").unwrap();
+        assert_eq!(
+            (
+                git.tools,
+                git.panels,
+                git.commands,
+                git.days,
+                git.you,
+                git.claude
+            ),
+            (2, 1, 1, 2, 1, 5)
+        );
+        assert_eq!(git.since.as_ref().map(|since| since.0), Some(DAY));
+        let diagram = rows.iter().find(|row| row.extension == "diagram").unwrap();
+        assert_eq!((diagram.tools, diagram.days), (0, 0));
+        assert_eq!(rows[0].extension, "git");
+    }
+
+    #[test]
+    fn setup_rows_are_capped_at_sixty_and_hold_names_and_counts_alone() {
+        let mut ledger = Ledger::default();
+        let names: Vec<String> = (0..90).map(|n| format!("ext{n}")).collect();
+        let listed: Vec<Available> = names
+            .iter()
+            .map(|name| Available {
+                name: name.clone(),
+                unit: None,
+            })
+            .collect();
+        ledger.available(UsageKind::Extension, listed, DAY);
+        let rows = ledger.setup(2 * DAY);
+        assert_eq!(rows.len(), crate::ideas::SETUP_ROWS);
+        assert!(rows.iter().all(|row| row.extension.starts_with("ext")));
     }
 
     #[test]

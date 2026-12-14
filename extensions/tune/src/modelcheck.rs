@@ -351,6 +351,7 @@ pub fn suggestions(
                 observations: None,
                 row: None,
                 usage: None,
+                idea: None,
             })
         };
         match made {
@@ -403,6 +404,8 @@ mod tests {
             usage_verdicts: Vec::new(),
             usage_checked: None,
             rules: Vec::new(),
+            setup: Vec::new(),
+            ideas_checked: None,
             next_review: 1,
         }
     }
