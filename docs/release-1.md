@@ -801,10 +801,11 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-14, slice 8: **Selected text says where it came from** (D799). Text sent to your agent from a terminal block, one of its answers, or a sketch starts with a line naming its source; nothing new shows in the prompt box. Window and agent.
 - ✅ 2026-12-14, slice 8: **A panel kind can stay out of New panel… and ⌘P** (D800). A `[[panel]]` can say `unlisted` to stay out of both; nothing sets it yet. `mozaic:ui` and the window only.
 - ✅ 2026-12-14, slice 8: **Four out-of-date daemon tests are fixed** (D801). They read where the daemon now puts a row's sentence, used an extension with no settings, and waited for a copy's Your change steps. Tests only.
+- ✅ 2026-12-14, slice 8: **Dependencies with known problems are bumped** (D906). dompurify, ws, and electron-builder's cross-spawn, tar, glob, and minimatch are bumped; bun audit is clean.
+- ✅ 2026-12-14, slice 8: **Your agent can't change what it may do unasked, and new silent tools are reviewed** (D908). Your agent can no longer turn on Quiet reads, Mozaic tools, or Add asks to the queue for itself; the ten tools that run without asking are listed in a test.
 - ✅ 2026-12-14, slice 8: **Web pages remember which panel they belong to again** (D909). The preload's `web-keep` message now matches how the main process listens, so a page's back and forward history is saved again. bo-french found and fixed it in pull request #3.
 - ✅ 2026-12-14, slice 8: **⌘R no longer reloads the window or a web page** (D910). Developer's Reload and Force Reload stay in the menu, with no shortcut.
 - ✅ 2026-12-14, slice 8: **Two window tests survive a busy machine** (D911). The scripts/heavy test runs off the efficiency cores and the header-click test gives its browser launch 60 seconds, so commit hooks stop timing out under load. Tests only.
-- ✅ 2026-12-14, slice 8: **Your agent can't change what it may do unasked, and new silent tools are reviewed** (D908). Your agent can no longer turn on Quiet reads, Mozaic tools, or Add asks to the queue for itself; the ten tools that run without asking are listed in a test.
 
 ## Done when
 
