@@ -1,4 +1,4 @@
-import type { MenuItemConstructorOptions } from "electron"
+import type { BrowserWindow, MenuItemConstructorOptions } from "electron"
 import type { HelpItem } from "./help.ts"
 import { menuTitle } from "./help.ts"
 import { type MENU_NAMES, type MenuLists, OPEN_WORKSPACE, THEME } from "./menuLists.ts"
@@ -109,7 +109,14 @@ const themeItems = ({ lists }: MenuState, { run }: MenuActions): Items => [
 
 const developer: MenuItemConstructorOptions = {
   label: "Developer",
-  submenu: [{ role: "reload" }, { role: "forceReload" }, { role: "toggleDevTools" }],
+  submenu: [
+    { label: "Reload", click: (_, window) => (window as BrowserWindow | undefined)?.webContents.reload() },
+    {
+      label: "Force Reload",
+      click: (_, window) => (window as BrowserWindow | undefined)?.webContents.reloadIgnoringCache(),
+    },
+    { role: "toggleDevTools" },
+  ],
 }
 
 const contributed = (state: MenuState, { run }: MenuActions, menu: (typeof MENU_NAMES)[number]): Items =>

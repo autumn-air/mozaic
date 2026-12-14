@@ -741,4 +741,5 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D800 | A panel kind can stay out of New panel… and ⌘P | A `[[panel]]` gains `unlisted`: true leaves the kind out of the New panel menu and ⌘P, for a kind its extension opens itself. Left out, nothing changes. Autumn picked it through the queue. |
 | D801 | Four out-of-date daemon tests are fixed | The sections, settings, and customize tests read where the daemon now puts a row's sentence, an extension with no settings, and a copy's steps. Tests only. |
 | D909 | Web pages remember their panel again | The preload sent `web-keep` with `invoke` while the main process listens with `on`, so it never arrived since D405. It is now sent one way. bo-french found and fixed it in PR #3. |
+| D910 | ⌘R does nothing | Developer's Reload and Force Reload are plain menu items with no shortcut, so ⌘R and ⇧⌘R no longer reload a web panel or the window. Autumn's ask. |
 | D911 | Two window tests survive a busy machine | The scripts/heavy test no longer runs clamped to the efficiency cores, and the header-click test gives Chromium 60 seconds to launch. Tests only. |

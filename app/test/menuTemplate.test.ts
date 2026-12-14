@@ -145,7 +145,24 @@ describe("the View menu", () => {
 
   it("folds the developer tools into Developer", () => {
     const developer = pick(menu("View", state({ lists })), "Developer")
-    expect(entries(developer).map(({ role }) => role)).toEqual(["reload", "forceReload", "toggleDevTools"])
+    expect(entries(developer).map(({ label, role }) => label ?? role)).toEqual([
+      "Reload",
+      "Force Reload",
+      "toggleDevTools",
+    ])
+  })
+
+  it("gives Reload and Force Reload no shortcut, and nothing in any menu takes ⌘R or ⇧⌘R", () => {
+    const every = (items: readonly MenuItemConstructorOptions[]): MenuItemConstructorOptions[] =>
+      items.flatMap((item) => [item, ...every(Array.isArray(item.submenu) ? item.submenu : [])])
+    const keys = every(menuTemplate(state({ lists }), actions)).flatMap(({ accelerator }) =>
+      typeof accelerator === "string" ? [accelerator.toLowerCase().replace(/\s/g, "")] : [],
+    )
+    expect(keys).not.toContain("cmdorctrl+r")
+    expect(keys).not.toContain("shift+cmdorctrl+r")
+    expect(keys).not.toContain("cmdorctrl+shift+r")
+    const developer = pick(menu("View", state({ lists })), "Developer")
+    for (const label of ["Reload", "Force Reload"]) expect(pick(developer, label).accelerator).toBeUndefined()
   })
 })
 
