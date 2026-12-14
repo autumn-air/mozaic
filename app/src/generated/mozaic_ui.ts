@@ -1334,6 +1334,7 @@ export const Panel = Schema.Struct({
   keep: OptionalField(RequestName),
   bare: OptionalField(WitBool),
   shapeMoved: OptionalField(RequestName),
+  unlisted: OptionalField(WitBool),
 })
 export type Panel = typeof Panel.Type
 

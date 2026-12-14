@@ -2,7 +2,13 @@
 import { describe, expect, it } from "vitest"
 import type { Panel } from "../src/generated/mozaic_ui.ts"
 import type { OfferedPanel } from "../src/renderer/atoms.ts"
-import { newPanelEntries, RECENT_KINDS, rememberedKinds, sectionedLabel } from "../src/renderer/newPanelMenu.ts"
+import {
+  madeByHand,
+  newPanelEntries,
+  RECENT_KINDS,
+  rememberedKinds,
+  sectionedLabel,
+} from "../src/renderer/newPanelMenu.ts"
 import { isRule, isSection, type MenuAction } from "../src/renderer/textMenu.ts"
 
 const offered = (kind: string, title: string, extra: Partial<Panel> = {}): OfferedPanel => ({
@@ -158,6 +164,26 @@ describe("the New panel menu", () => {
     )
     expect(labels(entries)).not.toContain("Diagram")
     expect(labels(entries).slice(0, 2)).toEqual(["Open a file…", "---"])
+  })
+
+  it("leaves out an unlisted kind from the menu and ⌘P, and still offers one without the field", () => {
+    const withChange = new Map([
+      ...kinds,
+      ["change", offered("change", "Your change", { unlisted: true, ask: { field: "x" } as never })],
+      ["plain", offered("plain", "Plain", { unlisted: null })],
+    ])
+    const entries = labels(
+      newPanelEntries(
+        withChange,
+        ["change"],
+        () => {},
+        () => {},
+      ),
+    )
+    expect(entries.join("|")).not.toContain("Your change")
+    expect(entries).toContain("Plain")
+    expect([...withChange.values()].filter(madeByHand).map((each) => each.kind)).not.toContain("change")
+    expect([...withChange.values()].filter(madeByHand).map((each) => each.kind)).toContain("plain")
   })
 
   it("shows only Panel types… when no extension offers a panel", () => {

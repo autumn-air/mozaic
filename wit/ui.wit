@@ -1914,6 +1914,8 @@ interface panel {
     bare: option<bool>,
     /// A request sent on a bare panel's stream when you drag one of its graph's nodes, its payload the node's id as `node` and where its top left went as `x` and `y`, from the graph's top left.
     shape-moved: option<request-name>,
+    /// True leaves this kind out of New panel… and ⌘P, for a kind your extension opens itself. Left out, it is offered as before.
+    unlisted: option<bool>,
   }
 }
 

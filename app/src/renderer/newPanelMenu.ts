@@ -8,7 +8,7 @@ export const RECENT_KINDS = 3
 export const rememberedKinds = (recent: readonly string[], kind: string) =>
   [kind, ...recent.filter((each) => each !== kind)].slice(0, RECENT_KINDS)
 
-export const madeByHand = ({ panel }: OfferedPanel) => panel.bare !== true
+export const madeByHand = ({ panel }: OfferedPanel) => panel.bare !== true && panel.unlisted !== true
 
 const SECTIONS = ["New", "Open", "Send"] as const
 const SHOWN_SECTIONS = ["New", "Open", "Send", null] as const

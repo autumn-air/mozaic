@@ -794,6 +794,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-14, slice 8: **A section heading can remember its fold** (D796). Autumn picked this in the queue session's lane: a heading can ask the window to keep its fold by its title, as a listing's groups do. Tests: remembered across a remount, not when left out (vitest).
 - ✅ 2026-12-14, slice 8: **A program that has exited gives back its pipe** (D797). Autumn approved this after the daemon ran out of file handles: each program an extension ran kept a pipe open until it reloaded. Tests: many programs run leave the open files where they were (host).
 - ✅ 2026-12-14, slice 8: **Selected text says where it came from** (D799). Text sent to your agent from a terminal block, one of its answers, or a sketch starts with a line naming its source; nothing new shows in the prompt box. Window and agent.
+- ✅ 2026-12-14, slice 8: **A panel kind can stay out of New panel… and ⌘P** (D800). A `[[panel]]` can say `unlisted` to stay out of both; nothing sets it yet. `mozaic:ui` and the window only.
 
 ## Done when
 
