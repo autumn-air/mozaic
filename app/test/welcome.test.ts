@@ -27,13 +27,13 @@ describe("the Welcome guide", () => {
 
   it("asks each first setting inside the step that explains it", () => {
     const asked = (title: string) => STEPS.find((step) => step.title === title)?.asks
-    expect(asked("Check your setup")).toEqual(["setup"])
+    expect(asked("Check your setup")).toEqual(["setup", "tuneUps"])
     expect(asked("Add your first project")).toEqual(["folder"])
     expect(asked("Pick your look")).toEqual(["theme"])
     expect(asked("Run a command")).toEqual(["font", "size"])
     expect(asked("Type @ to ask your agent")).toEqual(["agent"])
     expect(asked("Make your own")).toEqual(["build"])
-    expect(STEPS.flatMap(({ asks }) => asks ?? [])).toHaveLength(7)
+    expect(STEPS.flatMap(({ asks }) => asks ?? [])).toHaveLength(8)
   })
 
   it("saves each settings question through its extension's own setting", () => {

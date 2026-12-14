@@ -112,6 +112,7 @@ const SETTINGS_FOLDS_KEY = "mozaic-settings-folds"
 
 const FEATURES_SINCE_KEY = "mozaic-features-since"
 const WELCOMED_KEY = "mozaic-welcomed"
+const TUNE_NOTICE_KEY = "mozaic-tune-notice"
 const UNSENT_KEY = "mozaic-unsent"
 const DRAFTS_KEY = "mozaic-drafts"
 const NOTE_DRAFT_KEY = "mozaic-note-draft"
@@ -996,6 +997,12 @@ export const hiddenFeaturesAtom = persisted<readonly string[]>(
 
 export const welcomedAtom = persisted<boolean>(
   WELCOMED_KEY,
+  (stored) => stored !== null,
+  () => "true",
+)
+
+export const tuneNoticeSeenAtom = persisted<boolean>(
+  TUNE_NOTICE_KEY,
   (stored) => stored !== null,
   () => "true",
 )

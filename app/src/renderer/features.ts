@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-notice",
+    id: "tune-notice",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Tune-ups says what it reviews",
+    how: "Open Welcome (Help \u203a Welcome): under Check your setup, a card says what Tune-ups reviews, how often, and what it runs on. Keep it on or Turn it off; it's shown once, and Settings turns Tune-ups back on.",
+  },
+  {
     key: "check-setup",
     id: "check-setup",
     date: "2026-12-14",

@@ -25,6 +25,7 @@ import { OneOf, RowControl, type Said, type Save } from "./SettingControls.tsx"
 import { SetupCheck } from "./SetupCheck.tsx"
 import { decodeShape, decodeValues, rowsOf, type SettingRow } from "./settingRows.ts"
 import { choicesFor, choicesOf, offeredChoices, rangesOf } from "./settingsPage.ts"
+import { TuneNotice } from "./TuneNotice.tsx"
 import { FIRST_SETTINGS, firstProviders, type Question, READY_PROMPT } from "./welcome.ts"
 
 const LABELS = {
@@ -150,6 +151,7 @@ export function WelcomeQuestions({ connection, described, asks, onAsk }: Props) 
     <div className="welcome-questions">
       {asks.map((ask) => {
         if (ask === "setup") return <SetupCheck key={ask} />
+        if (ask === "tuneUps") return <TuneNotice key={ask} connection={connection} />
         if (ask === "folder") return <FolderQuestion key={ask} connection={connection} />
         if (ask === "build") return <BuildQuestion key={ask} onAsk={onAsk} />
         return <SettingQuestion key={ask} connection={connection} described={described} ask={ask} />

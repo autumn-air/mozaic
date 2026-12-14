@@ -811,6 +811,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-14, slice 8: **A broken panel or block shows a card in its place** (D810). A React error boundary guards each panel and each block, so one that throws draws the problem card in its place rather than blanking the window. The window only.
 - ✅ 2026-12-14, slice 8: **The window has a smallest size, and Help has Report an Issue…** (D811). The window's smallest size is 720 × 480, a saved smaller size opens at it, and Help has Report an Issue…, which opens GitHub's new-issue page in the browser. The window only.
 - ✅ 2026-12-14, slice 8: **Welcome starts with Check your setup** (D812). Welcome's Set it up starts with Check your setup, listing Claude Code (installed, new enough, signed in), node and npm, and gh as optional, with a fix button that types the command into a new terminal. `mozaic doctor --setup --json` supplies the list, and `mozaic doctor` checks Claude Code's version and sign-in too. The window and the `mozaic` command line only.
+- ✅ 2026-12-14, slice 8: **Tune-ups tells you once what it reviews** (D813). Welcome's Set it up shows a card once, Tune-ups reviews how you work, with Keep it on and Turn it off; Turn it off sets Tune-ups' enabled setting to off and Settings turns it back on. The window only.
 
 ## Done when
 
