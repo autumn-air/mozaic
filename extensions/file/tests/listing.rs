@@ -132,3 +132,26 @@ fn find_files_stops_a_listing_that_runs_past_its_time() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_huge_folder_lists_its_first_entries_instead_of_running_the_reactor_out_of_fuel() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("cache");
+    std::fs::create_dir_all(&folder).unwrap();
+    for at in 0..150_000 {
+        std::fs::File::create(folder.join(format!("entry-{at:06}.bin"))).unwrap();
+    }
+    let rig = Rig::new(&["extensions/file"]);
+    let listed: WitResult<Vec<TreeNode>, String> = rig.request(
+        "panel:files",
+        &ListFolder {
+            path: folder.display().to_string(),
+            beside: None,
+        },
+    );
+    let WitResult::Ok { value: nodes } = listed else {
+        panic!("the folder wasn't listed: {listed:?}");
+    };
+    assert_eq!(nodes.len(), 2_001);
+    assert_eq!(nodes.last().unwrap().label, "and more");
+}

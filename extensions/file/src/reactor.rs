@@ -23,7 +23,8 @@ use crate::mozaic_file::{
 };
 use crate::{TEXT, is_image};
 
-const LISTED_AT_MOST: usize = 5_000;
+const LISTED_AT_MOST: usize = 2_000;
+const READ_AT_MOST: usize = 4_000;
 const LOOKING_WITHIN: Duration = Duration::from_secs(10);
 const FINDING_WITHIN: Duration = Duration::from_secs(20);
 const LISTING_FOR: Duration = Duration::from_secs(10);
@@ -327,24 +328,24 @@ fn nodes(
     folder: &str,
     beside: Option<&str>,
     mut entries: Vec<Listed>,
+    unseen: bool,
     left_out: &[String],
 ) -> Vec<TreeNode> {
     entries.retain(|entry| !left_out.contains(&entry.name));
-    entries.sort_by(|one, other| {
-        other
-            .folder
-            .cmp(&one.folder)
-            .then_with(|| one.name.to_lowercase().cmp(&other.name.to_lowercase()))
-    });
+    entries.sort_by_cached_key(|entry| (!entry.folder, entry.name.to_lowercase()));
     let more = entries.len().saturating_sub(LISTED_AT_MOST);
     entries.truncate(LISTED_AT_MOST);
     let mut listed: Vec<TreeNode> = entries
         .into_iter()
         .map(|entry| node(folder, beside, entry))
         .collect();
-    if more > 0 {
+    if more > 0 || unseen {
         listed.push(TreeNode {
-            label: format!("and {more} more"),
+            label: if unseen {
+                "and more".to_owned()
+            } else {
+                format!("and {more} more")
+            },
             action: None,
             branch: None,
             path: None,
@@ -413,25 +414,30 @@ async fn stop_if_slow(process: Process) {
     }
 }
 
-fn listed(path: &str) -> Result<Vec<Listed>, String> {
-    std::fs::read_dir(path)
-        .map_err(|error| format!("couldn't read {path}: {error}"))?
-        .map(|entry| {
-            let entry = entry.map_err(|error| format!("couldn't read {path}: {error}"))?;
-            let at = entry.path();
-            let link = std::fs::symlink_metadata(&at)
-                .is_ok_and(|metadata| metadata.file_type().is_symlink());
-            Ok(Listed {
-                name: entry.file_name().to_string_lossy().into_owned(),
-                folder: std::fs::metadata(&at).is_ok_and(|metadata| metadata.is_dir()),
-                link,
-                target: link
-                    .then(|| std::fs::read_link(&at).ok())
-                    .flatten()
-                    .map(|target| resolved(path, &target)),
-            })
-        })
-        .collect()
+fn listed(path: &str) -> Result<(Vec<Listed>, bool), String> {
+    let mut reading =
+        std::fs::read_dir(path).map_err(|error| format!("couldn't read {path}: {error}"))?;
+    let mut entries = Vec::new();
+    for entry in reading.by_ref().take(READ_AT_MOST) {
+        let entry = entry.map_err(|error| format!("couldn't read {path}: {error}"))?;
+        let file_type = entry.file_type().ok();
+        let link = file_type.is_some_and(|kind| kind.is_symlink());
+        let at = entry.path();
+        entries.push(Listed {
+            name: entry.file_name().to_string_lossy().into_owned(),
+            folder: if link {
+                std::fs::metadata(&at).is_ok_and(|metadata| metadata.is_dir())
+            } else {
+                file_type.is_some_and(|kind| kind.is_dir())
+            },
+            link,
+            target: link
+                .then(|| std::fs::read_link(&at).ok())
+                .flatten()
+                .map(|target| resolved(path, &target)),
+        });
+    }
+    Ok((entries, reading.next().is_some()))
 }
 
 impl Reactor for Files {
@@ -593,9 +599,12 @@ impl Reactor for Files {
 
     fn table(&mut self, event: Event<Table>) -> Result<Answer<TableReply>, String> {
         let Table { path, content } = event.payload;
-        let reply = mozaic_reactor::content::read(&content)
-            .and_then(|bytes| String::from_utf8(bytes).map_err(|_| format!("{path} isn't text")))
-            .map(|text| crate::table::table(&path, &text));
+        let reply = mozaic_reactor::content::read(&content).and_then(|bytes| {
+            let (head, cut) = crate::table::head(&bytes);
+            String::from_utf8(head.to_vec())
+                .map_err(|_| format!("{path} isn't text"))
+                .map(|text| crate::table::table(&path, &text, cut))
+        });
         Ok(Answer::Now(match reply {
             Ok(value) => TableReply::Ok { value },
             Err(value) => TableReply::Err { value },
@@ -633,18 +642,18 @@ impl Reactor for Files {
         let ListFolder { path, beside } = payload;
         let left_out = mozaic_reactor::settings_or(Settings::defaults).left_out;
         let stamp = listings::stamp(&path);
-        let mut entries = match listed(&path) {
-            Ok(entries) => entries,
+        let (mut entries, unseen) = match listed(&path) {
+            Ok(read) => read,
             Err(value) => return Ok(Answer::Now(ListFolderReply::Err { value })),
         };
         self.follow(&stream, &path, stamp);
         if unread(&entries).is_empty() {
-            let value = nodes(&path, beside.as_deref(), entries, &left_out);
+            let value = nodes(&path, beside.as_deref(), entries, unseen, &left_out);
             return Ok(Answer::Now(ListFolderReply::Ok { value }));
         }
         mozaic_reactor::spawn(async move {
             read_links(&path, &mut entries).await;
-            let value = nodes(&path, beside.as_deref(), entries, &left_out);
+            let value = nodes(&path, beside.as_deref(), entries, unseen, &left_out);
             if let Err(reason) =
                 mozaic_reactor::reply::<ListFolder>(&id, &ListFolderReply::Ok { value })
             {
@@ -725,7 +734,7 @@ mod tests {
         .map(|(name, folder)| entry(name, folder))
         .to_vec();
         let left_out = [".git", ".DS_Store", "target"].map(ToOwned::to_owned);
-        let listed = nodes("/repo", Some("terminal:1"), entries, &left_out);
+        let listed = nodes("/repo", Some("terminal:1"), entries, false, &left_out);
         let names: Vec<(&str, bool, Option<bool>)> = listed
             .iter()
             .map(|node| (node.label.as_str(), node.branch.is_some(), node.hidden))
@@ -770,7 +779,7 @@ mod tests {
             link: true,
             target: Some(resolved("/Users/me", Path::new("/Volumes/shared"))),
         };
-        let listed = nodes("/Users/me", None, vec![linked, shared], &[]);
+        let listed = nodes("/Users/me", None, vec![linked, shared], false, &[]);
         assert_eq!(listed[0].label, "shared");
         assert_eq!(listed[0].link, Some(true));
         assert_eq!(listed[0].path.as_deref(), Some("/Users/me/shared"));
@@ -816,11 +825,18 @@ mod tests {
         let entries = (0..LISTED_AT_MOST + 3)
             .map(|at| entry(&format!("{at:05}.log"), false))
             .collect();
-        let listed = nodes("/", None, entries, &[]);
+        let listed = nodes("/", None, entries, false, &[]);
         assert_eq!(listed.len(), LISTED_AT_MOST + 1);
         assert_eq!(listed[0].path.as_deref(), Some("/00000.log"));
         let last = listed.last().unwrap();
         assert_eq!(last.label, "and 3 more");
         assert!(last.action.is_none() && last.path.is_none());
+    }
+
+    #[test]
+    fn a_folder_read_only_in_part_says_there_is_more() {
+        let listed = nodes("/", None, vec![entry("a.log", false)], true, &[]);
+        assert_eq!(listed.last().unwrap().label, "and more");
+        assert_eq!(listed.len(), 2);
     }
 }
