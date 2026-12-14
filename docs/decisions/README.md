@@ -732,3 +732,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D795 | `mozaic guide` for an extension of yours lists the Rust to write | A `rust` part lists the Fold and Reactor methods to write and each record's Rust fields, for extensions that are yours or linked. |
 | D796 | A section heading can remember its fold | `remember` on a `section-heading` keeps its fold for the app by its title, as a listing's groups do. |
 | D797 | A program that has exited gives back its pipe | The host removes a finished program from its reactor, closing its pipe, so the daemon no longer runs out of file handles. |
+| D799 | Selected text says where it came from | The window fills `entry` and `title` on a text selection from the page, and agent writes `From the output of `cmd`:`, `From Claude's reply to “prompt”:`, or `From “panel · heading”:` above the quote; the fallback stays `From the text I selected:`. Autumn picked it from the open-picks sketch. |

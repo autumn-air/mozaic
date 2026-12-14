@@ -423,7 +423,25 @@ pub enum Pointed {
     Nothing,
 }
 
+pub fn selected_from(selection: &Selection, agent: &str) -> Option<String> {
+    if selection.text.is_empty() || selection.path.is_some() || selection.url.is_some() {
+        return None;
+    }
+    let title = selection
+        .title
+        .as_deref()
+        .filter(|title| !title.is_empty())?;
+    Some(match (&selection.entry, selection.about.as_deref()) {
+        (Some(_), Some(TERMINAL)) => format!("the output of `{title}`"),
+        (Some(_), Some(crate::mozaic_agent::PACKAGE)) => reply_source(agent, title),
+        _ => format!("“{title}”"),
+    })
+}
+
 pub fn pointed_at(selection: &Selection) -> Pointed {
+    if !selection.text.is_empty() && selection.path.is_none() && selection.url.is_none() {
+        return Pointed::Here(None);
+    }
     let entry = selection
         .entry
         .as_deref()
@@ -1729,6 +1747,66 @@ mod tests {
             ..right_clicked("mozaic:file")
         };
         assert!(matches!(pointed_at(&file), Pointed::Here(None)));
+    }
+
+    fn selected_text(about: &str, entry: Option<&str>, title: Option<&str>) -> Selection {
+        Selection {
+            text: "Tune-ups restarts alone.".to_owned(),
+            entry: entry.map(str::to_owned),
+            title: title.map(str::to_owned),
+            ..right_clicked(about)
+        }
+    }
+
+    fn quoted_from(selection: &Selection) -> String {
+        let source = selected_from(selection, "Claude");
+        let excerpt = selected(selection, source, None);
+        copied(&excerpt, &selection.text)
+    }
+
+    #[test]
+    fn selected_text_says_which_command_answer_or_block_it_came_from() {
+        let command = selected_text(TERMINAL, Some("17"), Some("npm test"));
+        assert_eq!(
+            quoted_from(&command),
+            "From the output of `npm test`:\n```\nTune-ups restarts alone.\n```"
+        );
+        let answer = selected_text(
+            crate::mozaic_agent::PACKAGE,
+            Some("4"),
+            Some("why did it say this?"),
+        );
+        assert_eq!(
+            quoted_from(&answer),
+            "From Claude's reply to “why did it say this?”:\n```\nTune-ups restarts alone.\n```"
+        );
+        let sketch = selected_text("mozaic:sketch", None, Some("Open picks · 3. Source"));
+        assert_eq!(
+            quoted_from(&sketch),
+            "From “Open picks · 3. Source”:\n```\nTune-ups restarts alone.\n```"
+        );
+        for selection in [&command, &answer, &sketch] {
+            assert!(matches!(pointed_at(selection), Pointed::Here(None)));
+        }
+    }
+
+    #[test]
+    fn selected_text_keeps_todays_line_where_its_source_cant_be_known() {
+        let loose = selected_text("mozaic:markdown", None, None);
+        assert_eq!(selected_from(&loose, "Claude"), None);
+        assert_eq!(
+            quoted_from(&loose),
+            "From the text I selected:\n```\nTune-ups restarts alone.\n```"
+        );
+        let nameless = selected_text(TERMINAL, Some("17"), Some(""));
+        assert_eq!(selected_from(&nameless, "Claude"), None);
+        let page = Selection {
+            url: Some("http://localhost/docs".to_owned()),
+            ..selected_text("mozaic:web", None, Some("Docs"))
+        };
+        assert_eq!(selected_from(&page, "Claude"), None);
+        let right_click = right_clicked(TERMINAL);
+        assert_eq!(selected_from(&right_click, "Claude"), None);
     }
 
     #[test]

@@ -59,8 +59,8 @@ use crate::tools;
 use crate::turn::{
     Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note, chosen, claimed,
     copied, folder_name, holding, looking_at, offered_options, pointed_at, prompted,
-    provider_choices, renews, replied, reply_source, reply_text, selected, subagent_said, told,
-    tool_text, unavailable,
+    provider_choices, renews, replied, reply_source, reply_text, selected, selected_from,
+    subagent_said, told, tool_text, unavailable,
 };
 
 pub const PROVIDERS: &str = crate::mozaic_agent::PACKAGE;
@@ -438,6 +438,9 @@ impl Agent {
     }
 
     fn shown(&mut self, selection: &Selection) -> Result<(Option<String>, String), String> {
+        if let Some(source) = selected_from(selection, &self.name("the agent")) {
+            return Ok((Some(source), selection.text.clone()));
+        }
         match pointed_at(selection) {
             Pointed::Here(source) => Ok((source, selection.text.clone())),
             Pointed::Clicked(source) => Ok((Some(source), String::new())),

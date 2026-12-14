@@ -326,6 +326,8 @@ function EntryView({ connection, stream, pkg, entry, open, density, here, onTogg
         className={`block ${toneClass(entry.tone)}${signed ? " signed" : ""}${shape}`}
         data-about={pkg}
         data-thread={threadKey}
+        data-entry={entry.id}
+        data-entry-title={entry.title}
         ref={holder}
         onContextMenu={(event) => {
           if (event.defaultPrevented || inEditable(event.target) || selectedWithin(event.currentTarget)) return

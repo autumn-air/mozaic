@@ -208,11 +208,31 @@ export const clickedSelection = (target: Element, workspace: string | null): Sel
 export const notOffered = (clicked: readonly MenuChoice[], offered: readonly MenuChoice[]) =>
   clicked.filter((choice) => !offered.some((each) => each.label === choice.label))
 
+const entryOf = (target: Element) => {
+  const block = target.closest<HTMLElement>("[data-entry]")
+  const { entry, entryTitle } = block?.dataset ?? {}
+  return entry === undefined || !entryTitle ? null : { id: entry, title: entryTitle }
+}
+
+const HEADINGS = "h1, h2, h3, h4, legend.kit-options-label"
+
+const headingAbove = (target: Element) => {
+  const headings = [...(target.closest("[data-panel]")?.querySelectorAll(HEADINGS) ?? [])]
+  const above = headings.filter((heading) => heading.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)
+  const nearest = above.at(-1)
+  return nearest === undefined ? null : shortText(nearest)
+}
+
+const sourceOf = (target: Element) => {
+  const entry = entryOf(target)
+  return { entry: entry?.id ?? null, title: entry?.title ?? headingAbove(target) }
+}
+
 export const selectedInPanel = (target: Element): Selection | null => {
   const panel = panelOf(target)
   const text = getSelection()?.toString() ?? ""
   if (panel === null || target.closest(EDITABLE) || text.trim() === "") return null
-  return { ...bareSelection(panel, aboutOf(target)), text, key: threadKeyOf(target) }
+  return { ...bareSelection(panel, aboutOf(target)), text, key: threadKeyOf(target), ...sourceOf(target) }
 }
 
 type ActionsFor = (selection: Selection) => readonly MenuChoice[]
@@ -223,9 +243,10 @@ const bareMenu = (clicked: Selection | null, at: Point, actionsFor: ActionsFor):
   return { at, label: clicked.title === null ? "Actions" : `Actions for ${clicked.title}`, items: choiceItems(choices) }
 }
 
-const withSelected = (clicked: Selection, editable: boolean): Selection => {
+const withSelected = (clicked: Selection, target: Element, editable: boolean): Selection => {
   const text = editable ? "" : (getSelection()?.toString() ?? "")
-  return text.trim() === "" ? clicked : { ...clicked, text }
+  if (text.trim() === "") return clicked
+  return clicked.path === null ? { ...clicked, text, ...sourceOf(target) } : { ...clicked, text }
 }
 
 export const plainMenu = (event: MouseEvent, workspace: string | null, actionsFor: ActionsFor): TextMenu | null => {
@@ -235,7 +256,7 @@ export const plainMenu = (event: MouseEvent, workspace: string | null, actionsFo
   const selected = selectedIn(event.target)
   const clicked = clickedSelection(event.target, workspace)
   if (!editable && !selected) return bareMenu(clicked, at, actionsFor)
-  const choices = clicked === null ? [] : actionsFor(withSelected(clicked, editable))
+  const choices = clicked === null ? [] : actionsFor(withSelected(clicked, event.target, editable))
   return { at, label: "Text", items: textMenuItems({ editable, selected, choices }) }
 }
 

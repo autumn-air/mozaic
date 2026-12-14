@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "selection-source",
+    id: "selection-source",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Your agent learns where selected text came from",
+    how: "Select text in a terminal command's output, one of your agent's answers, or a sketch and use Send to agent or Prompt…: the text now starts with a line naming its source, such as the command or the question above it. The prompt box looks the same.",
+  },
+  {
     key: "sketch-notes-keep",
     id: "sketch-notes-keep",
     date: "2026-12-12",

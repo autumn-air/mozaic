@@ -5,6 +5,7 @@ import { type CSSProperties, type RefObject, useContext, useEffect, useEffectEve
 import { Item, Selection } from "../generated/mozaic_ui.ts"
 import { askedAbout, extensionOfPanel } from "./askedAbout.ts"
 import {
+  aboutAtom,
   askBoxAtom,
   copiedAtom,
   panelKindsAtom,
@@ -41,6 +42,7 @@ import {
   targetsOf,
   threadStarter,
   wholeFile,
+  withPanelName,
 } from "./selections.ts"
 import { grouped, type MenuChoice, selectedInPanel, type TargetText } from "./textMenu.ts"
 import { subjectOf } from "./threads.ts"
@@ -103,7 +105,9 @@ const useRun = (connection: Connection) => {
   const setBox = useAtomSet(askBoxAtom)
   const setRan = useAtomSet(ranAtom)
   const send = useSend(connection)
-  return (offered: OfferedAction, selection: Selection, at: Point | Anchor) => {
+  const names = useAtomValue(aboutAtom)
+  return (offered: OfferedAction, picked: Selection, at: Point | Anchor) => {
+    const selection = withPanelName(picked, names.get(picked.panel)?.name ?? null)
     const anchor = "x" in at ? (selectedWithin(selection.panel) ?? pointAt(at)) : at
     setRan({ selection, anchor })
     if (offered.value.asks === null) send(offered, selection, "")

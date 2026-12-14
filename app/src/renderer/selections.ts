@@ -56,6 +56,13 @@ export const entrySelection = (panel: string, about: string, entry: string, titl
   title,
 })
 
+export const withPanelName = (selection: Selection, name: string | null): Selection => {
+  const { path, url, entry, text, title } = selection
+  if (text === "" || path !== null || url !== null || entry !== null) return selection
+  const named = [name, title].filter((part): part is string => part !== null && part !== "").join(" · ")
+  return { ...selection, title: named === "" ? null : named }
+}
+
 const pointsAt = ({ text, path, url, entry }: Selection) =>
   text !== "" || path !== null || url !== null || entry !== null
 
