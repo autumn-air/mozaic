@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { DEFAULT_SIZE, keepOnScreen, readBounds, writeBounds } from "../src/main/bounds.ts"
+import { DEFAULT_SIZE, keepOnScreen, MIN_SIZE, readBounds, writeBounds } from "../src/main/bounds.ts"
 
 const folders: string[] = []
 
@@ -45,6 +45,16 @@ describe("where the window opens", () => {
       y: 25,
       width: 1440,
       height: 875,
+    })
+  })
+
+  it("is never smaller than 720 by 480, even from a smaller saved window", () => {
+    expect(MIN_SIZE).toEqual({ width: 720, height: 480 })
+    expect(keepOnScreen({ x: 10, y: 40, width: 500, height: 300 }, [laptop])).toEqual({
+      x: 10,
+      y: 40,
+      width: 720,
+      height: 480,
     })
   })
 

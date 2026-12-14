@@ -17,6 +17,7 @@ import {
   OPENING,
   PANES,
   RAILS,
+  REPORT_ISSUE,
   RESIZING,
   SETUP,
   type Shortcuts,
@@ -187,6 +188,7 @@ const helpMenu = (state: MenuState, actions: MenuActions): Items =>
       ...menuItems(state, actions, ASKING_ABOUT),
       ...state.help.map(({ command, label }) => ({ label: menuTitle(label), click: actions.run(command) })),
     ]),
+    [{ label: REPORT_ISSUE.label, click: actions.open(REPORT_ISSUE.url) }],
     contributed(state, actions, "help"),
   )
 

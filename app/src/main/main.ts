@@ -18,7 +18,7 @@ import {
   webContents,
 } from "electron"
 import type { OpensOutside } from "../generated/mozaic_ui.ts"
-import { type Bounds, keepOnScreen, readBounds, writeBounds } from "./bounds.ts"
+import { type Bounds, keepOnScreen, MIN_SIZE, readBounds, writeBounds } from "./bounds.ts"
 import { ensureDaemon, place, reconnectWhenBack, stopDaemon } from "./daemon.ts"
 import { isEdit } from "./edits.ts"
 import { type Fitted, fitted } from "./fitPicture.ts"
@@ -152,6 +152,8 @@ const openWindow = () => {
   const { showWhenReady, backgroundThrottling, ...visibility } = windowVisibility(testWindow)
   const window = new BrowserWindow({
     ...savedBounds(),
+    minWidth: MIN_SIZE.width,
+    minHeight: MIN_SIZE.height,
     ...visibility,
     backgroundColor: "#232634",
     title: "Mozaic",

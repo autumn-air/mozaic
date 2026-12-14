@@ -5,7 +5,7 @@ export type Bounds = { readonly x: number; readonly y: number; readonly width: n
 
 export const DEFAULT_SIZE = { width: 1100, height: 820 }
 
-const MIN_SIZE = { width: 400, height: 300 }
+export const MIN_SIZE = { width: 720, height: 480 }
 
 const FILE = "window-bounds.json"
 

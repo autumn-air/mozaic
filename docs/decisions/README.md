@@ -748,3 +748,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D910 | ⌘R does nothing | Developer's Reload and Force Reload are plain menu items with no shortcut, so ⌘R and ⇧⌘R no longer reload a web panel or the window. Autumn's ask. |
 | D911 | Two window tests survive a busy machine | The scripts/heavy test no longer runs clamped to the efficiency cores, and the header-click test gives Chromium 60 seconds to launch. Tests only. |
 | D810 | A broken panel or block shows a card in its place | A panel or block that throws while drawing shows a card with the error, Try again, Ask your agent to fix it, and Copy details; the rest of the window keeps working. |
+| D811 | The window has a smallest size, and Help has Report an Issue… | The window can't shrink below 720 × 480, and Help gains Report an Issue…, which opens GitHub's new-issue page in your browser. |

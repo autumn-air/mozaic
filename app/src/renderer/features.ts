@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "report-issue",
+    id: "report-issue",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Report an Issue\u2026 in Help",
+    how: "Open Help and choose Report an Issue\u2026 to see GitHub's new-issue page in your browser. The window also stops shrinking at 720 \u00d7 480, so its panels stop overlapping.",
+  },
+  {
     key: "stopped-panel",
     id: "stopped-panel",
     date: "2026-12-14",

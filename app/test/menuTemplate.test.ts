@@ -247,7 +247,15 @@ describe("the Help menu", () => {
       "# Ask",
       "Ask Your Agent About Mozaic…",
       "Change It",
+      "—",
+      "Report an Issue…",
     ])
+  })
+
+  it("opens GitHub's new-issue page for Report an Issue…, filing nothing itself", () => {
+    ran.length = 0
+    press(pick(menu("Help", state()), "Report an Issue…"))
+    expect(ran).toEqual(["open https://github.com/autumn-air/mozaic/issues/new"])
   })
 
   it("opens the guides in the browser", () => {

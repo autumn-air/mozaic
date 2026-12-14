@@ -120,6 +120,11 @@ export const GUIDES: readonly Guide[] = [
   { label: "Extension Guide", url: "https://github.com/autumn-air/mozaic/blob/main/docs/extensions/README.md" },
 ]
 
+export const REPORT_ISSUE: Guide = {
+  label: "Report an Issue…",
+  url: "https://github.com/autumn-air/mozaic/issues/new",
+}
+
 export const MENU_COMMANDS: readonly { readonly menu: string; readonly commands: readonly MenuCommand[] }[] = [
   { menu: "Mozaic", commands: APP },
   { menu: "File", commands: [...NEW, ...OPENING, ...SKETCHES, ...CLOSING] },

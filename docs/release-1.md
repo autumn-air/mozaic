@@ -809,6 +809,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-14, slice 8: **⌘R no longer reloads the window or a web page** (D910). Developer's Reload and Force Reload stay in the menu, with no shortcut.
 - ✅ 2026-12-14, slice 8: **Two window tests survive a busy machine** (D911). The scripts/heavy test runs off the efficiency cores and the header-click test gives its browser launch 60 seconds, so commit hooks stop timing out under load. Tests only.
 - ✅ 2026-12-14, slice 8: **A broken panel or block shows a card in its place** (D810). A React error boundary guards each panel and each block, so one that throws draws the problem card in its place rather than blanking the window. The window only.
+- ✅ 2026-12-14, slice 8: **The window has a smallest size, and Help has Report an Issue…** (D811). The window's smallest size is 720 × 480, a saved smaller size opens at it, and Help has Report an Issue…, which opens GitHub's new-issue page in the browser. The window only.
 
 ## Done when
 
