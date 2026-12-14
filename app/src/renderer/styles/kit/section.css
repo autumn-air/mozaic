@@ -15,19 +15,32 @@
 }
 
 .kit-section-toggle {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
-  gap: var(--space-2);
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
+  text-align: start;
   cursor: pointer;
 }
 
 .kit-section-head:not(:has(button)) {
   gap: var(--space-2);
+}
+
+.kit-section-toggle .kit-section-caret {
+  flex: none;
+  margin-inline-end: var(--space-2);
+}
+
+.kit-section-label {
+  min-width: 0;
+}
+
+.kit-section-label > * + * {
+  margin-inline-start: var(--space-2);
 }
 
 .kit-section-caret {

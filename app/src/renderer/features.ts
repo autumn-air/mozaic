@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-models",
+    id: "tune-ups-models",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Tune-ups checks which model each thing runs on",
+    how: "Open Tune-ups and look under the open tune-ups: Which model each thing runs on lists your sessions, each kind of helper, and Tune-ups' own reviews with the model and effort they ran on, marks a helper that asked for no model, and each week suggests a change as a normal card.",
+    app: "tune-ups",
+  },
+  {
     key: "inbox-answers-column",
     id: "inbox-answers-column",
     date: "2026-12-13",

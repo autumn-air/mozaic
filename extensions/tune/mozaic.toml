@@ -71,3 +71,10 @@ date = "2026-12-10"
 title = "Tune-ups' Effort is a dropdown"
 how = "Open Settings and search for effort: pick how hard Claude thinks about a review, from Low to Max, instead of typing it."
 settings = "effort"
+
+[[feature]]
+id = "tune-ups-models"
+date = "2026-12-14"
+title = "Tune-ups checks which model each thing runs on"
+how = "Open Tune-ups and look under the open tune-ups: Which model each thing runs on lists your sessions, each kind of helper, and Tune-ups' own reviews with the model and effort they ran on, marks a helper that asked for no model, and each week suggests a change as a normal card."
+app = "tune-ups"

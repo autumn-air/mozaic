@@ -586,6 +586,7 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         budget: planned.budget,
         evidence: planned.evidence,
         observations,
+        row: None,
     })
 }
 
@@ -696,6 +697,7 @@ pub fn revised(
     let mut proposal = check(raw, held.review, 0, &others)?;
     proposal.id = held.id.clone();
     proposal.observations = held.observations.clone();
+    proposal.row = held.row.clone();
     if !proposal.quotes.iter().any(|quote| quote.verified) {
         proposal.quotes = held.quotes.clone();
         proposal.days = held.days;

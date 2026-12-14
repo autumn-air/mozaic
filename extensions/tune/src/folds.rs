@@ -364,6 +364,7 @@ impl Fold for Tuning {
 
     fn app(&self) -> AppReply {
         let noticed = self.counts();
+        let rows = self.models.rows(self.clock);
         page::app(&View {
             held: &self.held,
             last: self.last.as_ref(),
@@ -371,6 +372,9 @@ impl Fold for Tuning {
             clock: self.clock,
             noticed: &noticed,
             claudes: &self.claudes(),
+            models: &rows,
+            verdicts: &self.verdicts,
+            checked: self.checked,
         })
     }
 

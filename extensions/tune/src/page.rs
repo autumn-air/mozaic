@@ -7,9 +7,11 @@ use mozaic_wit_json::U64;
 use serde_json::json;
 
 use crate::checks::{UNDO_MS, can_undo, fix_of, written_text, yours};
+use crate::models::label;
 use crate::mozaic_tune::{
-    Applied, Change, Counter, CounterKind, FixKind, Held, MomentKind, Proposal, ProposalKind,
-    Quote, ReviewNote, Revision, SettingEdit, TuneUpState,
+    Applied, Change, Counter, CounterKind, FixKind, Held, ModelRow, ModelSource, ModelVerdict,
+    MomentKind, Proposal, ProposalKind, Quote, ReviewNote, Revision, SettingEdit, TuneUpState,
+    VerdictWord,
 };
 
 pub struct View<'a> {
@@ -19,6 +21,9 @@ pub struct View<'a> {
     pub clock: u64,
     pub noticed: &'a [(MomentKind, u32)],
     pub claudes: &'a [(String, String)],
+    pub models: &'a [ModelRow],
+    pub verdicts: &'a [ModelVerdict],
+    pub checked: Option<u64>,
 }
 
 fn requested(name: &str) -> String {
@@ -60,38 +65,39 @@ fn deny(id: &str) -> AskAction {
     }
 }
 
-fn more_choices(id: &str) -> Block {
+fn more_choices(id: &str, changes: bool) -> Block {
     let payload = json!({ "id": id }).to_string();
+    let mut menu = vec![Entry {
+        label: "Not yet".to_owned(),
+        description: Some("Keep watching, and ask again later".to_owned()),
+        current: false,
+        does: Does::Request(Sent {
+            request: "not-yet".to_owned(),
+            payload: payload.clone(),
+        }),
+        fold: None,
+        shortcut: None,
+    }];
+    if changes {
+        menu.push(Entry {
+            label: "Request changes…".to_owned(),
+            description: None,
+            current: false,
+            does: Does::Ask(Asked {
+                request: "request-changes".to_owned(),
+                payload,
+                field: "comment".to_owned(),
+                placeholder: "What should it change?".to_owned(),
+            }),
+            fold: None,
+            shortcut: None,
+        });
+    }
     Block::Menu(Item {
         text: "⋯".to_owned(),
         detail: None,
         tone: None,
-        menu: vec![
-            Entry {
-                label: "Not yet".to_owned(),
-                description: Some("Keep watching, and ask again later".to_owned()),
-                current: false,
-                does: Does::Request(Sent {
-                    request: "not-yet".to_owned(),
-                    payload: payload.clone(),
-                }),
-                fold: None,
-                shortcut: None,
-            },
-            Entry {
-                label: "Request changes…".to_owned(),
-                description: None,
-                current: false,
-                does: Does::Ask(Asked {
-                    request: "request-changes".to_owned(),
-                    payload,
-                    field: "comment".to_owned(),
-                    placeholder: "What should it change?".to_owned(),
-                }),
-                fold: None,
-                shortcut: None,
-            },
-        ],
+        menu,
         more: None,
         placing: None,
     })
@@ -279,6 +285,9 @@ fn kind_name(kind: ProposalKind) -> &'static str {
 }
 
 fn said_of(proposal: &Proposal) -> String {
+    if proposal.row.is_some() {
+        return "Model check".to_owned();
+    }
     match proposal.kind {
         ProposalKind::Setting => "Friction · a setting".to_owned(),
         ProposalKind::Skill | ProposalKind::Task => "Automation".to_owned(),
@@ -287,6 +296,13 @@ fn said_of(proposal: &Proposal) -> String {
 }
 
 fn evidence(proposal: &Proposal) -> Badge {
+    if let Some(row) = &proposal.row {
+        return badge(
+            format!("{} in 30 days", runs_said(row.runs)),
+            Some(Tone::Idle),
+            None,
+        );
+    }
     if let Some(counter) = &proposal.evidence {
         return match counter.days {
             0 | 1 => badge(
@@ -309,7 +325,8 @@ fn evidence(proposal: &Proposal) -> Badge {
 
 fn badges_of(proposal: &Proposal) -> Vec<Badge> {
     let mut badges = vec![evidence(proposal)];
-    if let Some(fix) = fix_of(&proposal.change) {
+    let model_task = proposal.row.is_some() && matches!(proposal.change, Change::Task(_));
+    if let Some(fix) = fix_of(&proposal.change).filter(|_| !model_task) {
         badges.push(badge(fix_label(fix).to_owned(), None, Some("purple")));
     }
     if let (Some(size), ProposalKind::Rule | ProposalKind::Memory) = (proposal.size, proposal.kind)
@@ -493,11 +510,13 @@ fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
 
 fn choices(proposal: &Proposal, claudes: &[(String, String)]) -> Vec<Block> {
     let accept = accept_block(proposal, claudes);
-    let others = [
-        Block::Ask(accept_with_comments(&proposal.id)),
-        Block::Ask(deny(&proposal.id)),
-        more_choices(&proposal.id),
-    ];
+    let plain = proposal.row.is_none();
+    let mut others = Vec::new();
+    if plain {
+        others.push(Block::Ask(accept_with_comments(&proposal.id)));
+    }
+    others.push(Block::Ask(deny(&proposal.id)));
+    others.push(more_choices(&proposal.id, plain));
     let mut row = Vec::new();
     let mut blocks = Vec::new();
     if matches!(accept, Block::Form(_)) {
@@ -514,6 +533,110 @@ fn choices(proposal: &Proposal, claudes: &[(String, String)]) -> Vec<Block> {
     blocks
 }
 
+fn runs_said(runs: u32) -> String {
+    match runs {
+        1 => "1 run".to_owned(),
+        runs => format!("{runs} runs"),
+    }
+}
+
+fn model_detail(row: &ModelRow, verdict: Option<&ModelVerdict>) -> String {
+    let ran = verdict.and_then(|verdict| verdict.ran_instead.as_deref());
+    let mut parts = vec![match (row.source, ran) {
+        (ModelSource::Parent, _) => format!("Asked for no model, so ran on {}", label(&row.model)),
+        (_, Some(ran)) => format!("Asked for {}, ran on {}", label(&row.model), label(ran)),
+        _ => label(&row.model),
+    }];
+    if let Some(effort) = &row.effort {
+        parts.push(format!("{effort} effort"));
+    }
+    parts.push(if row.source == ModelSource::Parent {
+        runs_said(row.runs)
+    } else {
+        format!("{} in 30 days", runs_said(row.runs))
+    });
+    parts.join(" · ")
+}
+
+fn model_badges(row: &ModelRow, verdict: Option<&ModelVerdict>, checked: bool) -> Vec<Badge> {
+    let mut badges = Vec::new();
+    if verdict.is_some_and(|verdict| verdict.ran_instead.is_some()) {
+        badges.push(badge("Mismatch".to_owned(), Some(Tone::Warn), None));
+    }
+    if row.source == ModelSource::Parent {
+        badges.push(badge("Inherited".to_owned(), Some(Tone::Warn), None));
+    }
+    let said = match verdict.map(|verdict| verdict.verdict) {
+        Some(VerdictWord::Keep) => Some("Keep"),
+        Some(VerdictWord::Change) => Some("Change"),
+        Some(VerdictWord::NotReviewed) => Some("Not reviewed"),
+        None => checked.then_some("Not reviewed"),
+    };
+    badges.extend(said.map(|said| badge(said.to_owned(), Some(Tone::Idle), None)));
+    badges
+}
+
+fn models(view: &View) -> Vec<Block> {
+    if view.models.is_empty() {
+        return Vec::new();
+    }
+    let entries = view
+        .models
+        .iter()
+        .map(|row| {
+            let verdict = view.verdicts.iter().find(|verdict| verdict.row == row.id);
+            ListEntry {
+                badges: model_badges(row, verdict, view.checked.is_some()),
+                ..entry(Row {
+                    tone: None,
+                    label: row.name.clone(),
+                    detail: Some(model_detail(row, verdict)),
+                    panel: None,
+                    at: None,
+                })
+            }
+        })
+        .collect();
+    vec![
+        Block::Section(SectionHeading {
+            title: "Which model each thing runs on".to_owned(),
+            count: Some(view.models.len().to_string()),
+            folds: Some(1),
+            closed: None,
+            sort: None,
+            actions: Vec::new(),
+            priority: None,
+        }),
+        Block::Listing(Listing {
+            entries,
+            grouping: Grouping::AsGiven,
+            fold_in_front: false,
+            empty: None,
+            reorder: None,
+            stacked: None,
+            fold_groups: None,
+        }),
+    ]
+}
+
+fn model_evidence(row: &ModelRow) -> Vec<Block> {
+    vec![
+        Block::Stats {
+            value: vec![
+                stat("Runs", row.runs.to_string()),
+                stat("Days", row.days.to_string()),
+            ],
+        },
+        Block::Row(Row {
+            tone: None,
+            label: row.name.clone(),
+            detail: Some(model_detail(row, None)),
+            panel: None,
+            at: Some(U64(row.last.0)),
+        }),
+    ]
+}
+
 pub fn open_card(
     proposal: &Proposal,
     revision: Option<&Revision>,
@@ -524,11 +647,14 @@ pub fn open_card(
     }];
     inside.extend(revision.map(|revision| revised_block(revision, proposal)));
     inside.extend(proposal.evidence.iter().flat_map(evidence_blocks));
+    inside.extend(proposal.row.iter().flat_map(model_evidence));
     inside.extend(words(proposal));
-    inside.push(code(
-        diff_of(&proposal.change),
-        preview_language(&proposal.change),
-    ));
+    if proposal.row.is_none() {
+        inside.push(code(
+            diff_of(&proposal.change),
+            preview_language(&proposal.change),
+        ));
+    }
     inside.extend(choices(proposal, claudes));
     let mut blocks = vec![card(
         &proposal.title,
@@ -600,8 +726,9 @@ pub fn applied_card(
 }
 
 pub fn rank(proposal: &Proposal) -> (u8, std::cmp::Reverse<u32>) {
-    let verified =
-        proposal.evidence.is_some() || proposal.quotes.iter().any(|quote| quote.verified);
+    let verified = proposal.evidence.is_some()
+        || proposal.row.is_some()
+        || proposal.quotes.iter().any(|quote| quote.verified);
     (u8::from(!verified), std::cmp::Reverse(proposal.days))
 }
 
@@ -780,6 +907,7 @@ pub fn app(view: &View) -> Vec<Block> {
             })
         }));
     }
+    blocks.extend(models(view));
     blocks.extend(noticed(view));
     blocks
 }
@@ -817,6 +945,7 @@ mod tests {
             budget: Some(6000),
             evidence: None,
             observations: None,
+            row: None,
         }
     }
 
@@ -836,7 +965,225 @@ mod tests {
             clock: 0,
             noticed: &[],
             claudes: &[],
+            models: &[],
+            verdicts: &[],
+            checked: None,
         }
+    }
+
+    fn model_row(name: &str, model: &str, source: ModelSource, runs: u32) -> ModelRow {
+        ModelRow {
+            id: format!("m-{name}"),
+            kind: crate::mozaic_tune::ModelKind::Subagent,
+            name: name.to_owned(),
+            model: model.to_owned(),
+            effort: Some("high".to_owned()),
+            source,
+            runs,
+            days: 6,
+            first: U64(1),
+            last: U64(2),
+        }
+    }
+
+    fn word(row: &ModelRow, verdict: VerdictWord, ran: Option<&str>) -> ModelVerdict {
+        ModelVerdict {
+            row: row.id.clone(),
+            verdict,
+            model: None,
+            effort: None,
+            reason: String::new(),
+            ran_instead: ran.map(str::to_owned),
+        }
+    }
+
+    fn model_entries(blocks: &[Block]) -> Vec<ListEntry> {
+        let Some(Block::Listing(listing)) = blocks.last() else {
+            panic!("{:?}", blocks.last())
+        };
+        listing.entries.clone()
+    }
+
+    #[test]
+    fn the_page_has_no_models_section_until_something_ran() {
+        let blocks = app(&view(&[], false));
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Section(heading) if heading.title == "Which model each thing runs on")));
+    }
+
+    #[test]
+    fn the_models_section_folds_and_each_row_says_what_ran_how_hard_and_how_often() {
+        let build = model_row("build", "claude-opus-5-5", ModelSource::Asked, 41);
+        let inherited = model_row("review", "claude-opus-5-5", ModelSource::Parent, 23);
+        let rows = [build, inherited];
+        let blocks = app(&View {
+            models: &rows,
+            ..view(&[], false)
+        });
+        let at = blocks
+            .iter()
+            .position(|block| matches!(block, Block::Section(heading) if heading.title == "Which model each thing runs on"))
+            .expect("the section");
+        let Block::Section(heading) = &blocks[at] else {
+            unreachable!()
+        };
+        assert_eq!(heading.folds, Some(1));
+        assert_eq!(heading.count.as_deref(), Some("2"));
+        let entries = model_entries(&blocks);
+        assert_eq!(
+            entries[0].row.detail.as_deref(),
+            Some("Opus 5.5 · high effort · 41 runs in 30 days")
+        );
+        assert_eq!(
+            entries[1].row.detail.as_deref(),
+            Some("Asked for no model, so ran on Opus 5.5 · high effort · 23 runs")
+        );
+        assert!(entries[0].badges.is_empty());
+        assert_eq!(entries[1].badges[0].text, "Inherited");
+        assert_eq!(entries[1].badges[0].tone, Some(Tone::Warn));
+        assert!(entries.iter().all(|entry| entry.actions.is_empty()));
+    }
+
+    #[test]
+    fn a_row_shows_its_verdict_quietly_and_a_mismatch_in_the_warn_tone() {
+        let kept = model_row("build", "sonnet", ModelSource::Asked, 5);
+        let changed = model_row("plan", "opus", ModelSource::Asked, 5);
+        let wrong = model_row("fix", "sonnet", ModelSource::Asked, 5);
+        let missed = model_row("scout", "haiku", ModelSource::Asked, 5);
+        let verdicts = [
+            word(&kept, VerdictWord::Keep, None),
+            word(&changed, VerdictWord::Change, None),
+            word(&wrong, VerdictWord::Keep, Some("claude-opus-5-5")),
+        ];
+        let rows = [kept, changed, wrong, missed];
+        let blocks = app(&View {
+            models: &rows,
+            verdicts: &verdicts,
+            checked: Some(5),
+            ..view(&[], false)
+        });
+        let entries = model_entries(&blocks);
+        let said = |at: usize| -> Vec<(String, Option<Tone>)> {
+            entries[at]
+                .badges
+                .iter()
+                .map(|badge| (badge.text.clone(), badge.tone))
+                .collect()
+        };
+        assert_eq!(said(0), [("Keep".to_owned(), Some(Tone::Idle))]);
+        assert_eq!(said(1), [("Change".to_owned(), Some(Tone::Idle))]);
+        assert_eq!(
+            said(2),
+            [
+                ("Mismatch".to_owned(), Some(Tone::Warn)),
+                ("Keep".to_owned(), Some(Tone::Idle))
+            ]
+        );
+        assert_eq!(said(3), [("Not reviewed".to_owned(), Some(Tone::Idle))]);
+        assert_eq!(
+            entries[2].row.detail.as_deref(),
+            Some("Asked for Sonnet, ran on Opus 5.5 · high effort · 5 runs in 30 days")
+        );
+    }
+
+    fn has_comment(blocks: &[Block]) -> bool {
+        blocks
+            .iter()
+            .any(|block| matches!(block, Block::Ask(ask) if ask.label == "Comment…"))
+    }
+
+    fn has_code(blocks: &[Block]) -> bool {
+        blocks.iter().any(|block| matches!(block, Block::Code(_)))
+    }
+
+    fn badge_texts(blocks: &[Block]) -> Vec<String> {
+        let Block::Card(card) = &blocks[0] else {
+            panic!("{:?}", blocks[0])
+        };
+        card.badges.iter().map(|badge| badge.text.clone()).collect()
+    }
+
+    fn model_setting() -> Proposal {
+        let mut made = proposal(0, false);
+        made.kind = ProposalKind::Setting;
+        made.change = Change::Setting(SettingEdit {
+            extension: "tune".to_owned(),
+            key: vec!["model".to_owned()],
+            was: "\"opus\"".to_owned(),
+            becomes: "\"sonnet\"".to_owned(),
+        });
+        made.row = Some(model_row(
+            "Tune-ups' reviews",
+            "opus",
+            ModelSource::Settings,
+            3,
+        ));
+        made
+    }
+
+    fn model_task() -> Proposal {
+        let mut made = proposal(0, false);
+        made.kind = ProposalKind::Task;
+        made.change = Change::Task(crate::mozaic_tune::Task {
+            fix: FixKind::Setting,
+            prompt: "Run build on Sonnet".to_owned(),
+        });
+        made.row = Some(model_row("build", "opus", ModelSource::Parent, 23));
+        made
+    }
+
+    #[test]
+    fn a_setting_card_of_the_model_check_says_a_setting_and_a_task_card_says_no_fix() {
+        assert!(
+            badge_texts(&open_card(&model_setting(), None, &[])).contains(&"A setting".to_owned())
+        );
+        let task = badge_texts(&open_card(&model_task(), None, &[]));
+        assert_eq!(task, ["23 runs in 30 days"]);
+    }
+
+    #[test]
+    fn model_cards_have_no_code_box_and_no_comment_but_an_ordinary_card_keeps_both() {
+        for made in [model_setting(), model_task()] {
+            let blocks = open_card(&made, None, &[]);
+            assert!(!has_code(&blocks));
+            assert!(!has_comment(&blocks));
+            assert!(
+                blocks
+                    .iter()
+                    .any(|block| matches!(block, Block::Ask(ask) if ask.label == "Deny…"))
+            );
+            let menu = blocks.iter().find_map(|block| match block {
+                Block::Menu(item) => Some(item),
+                _ => None,
+            });
+            let labels: Vec<&str> = menu
+                .expect("a more menu")
+                .menu
+                .iter()
+                .map(|entry| entry.label.as_str())
+                .collect();
+            assert_eq!(labels, ["Not yet"]);
+        }
+        let ordinary = open_card(&proposal(2, true), None, &[]);
+        assert!(has_code(&ordinary));
+        assert!(has_comment(&ordinary));
+    }
+
+    #[test]
+    fn a_models_suggestion_is_a_normal_card_citing_its_row() {
+        let mut made = proposal(0, false);
+        made.row = Some(model_row("build", "opus", ModelSource::Parent, 23));
+        let blocks = open_card(&made, None, &[]);
+        let Block::Card(card) = &blocks[0] else {
+            panic!("{:?}", blocks[0])
+        };
+        assert_eq!(card.said.as_deref(), Some("Model check"));
+        assert_eq!(card.badges[0].text, "23 runs in 30 days");
+        assert!(
+            blocks
+                .iter()
+                .any(|block| matches!(block, Block::Row(row) if row.label == "build"))
+        );
+        assert_eq!(rank(&made).0, 0);
     }
 
     #[test]

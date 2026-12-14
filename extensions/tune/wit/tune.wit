@@ -231,6 +231,8 @@ interface types {
     evidence: option<counter>,
     /// The ids of the observations this proposal cites, whose quotes it carries.
     observations: option<list<string>>,
+    /// For a model check's suggestion: the row it rests on, as the check read it.
+    row: option<model-row>,
   }
 
   /// A file Accept wrote: its path, what it held before (none when Accept made it), what it holds now, and a fingerprint of that.

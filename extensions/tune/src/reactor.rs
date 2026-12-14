@@ -762,7 +762,7 @@ async fn run_review(
         counters: &reading.counters,
         observations: &reading.observations,
     };
-    let (proposals, mut dropped) = checks::checked(&answer, review, &context);
+    let (mut proposals, mut dropped) = checks::checked(&answer, review, &context);
     let latest = reading
         .moments
         .iter()
@@ -775,6 +775,10 @@ async fn run_review(
     let model_verdicts = found.as_ref().map(|found| {
         let (verdicts, unchecked) = modelcheck::checked(&answer.model_verdicts, reading, found);
         dropped.extend(unchecked);
+        let (suggested, unsuggested) =
+            modelcheck::suggestions(&verdicts, reading, review, &context);
+        proposals.extend(suggested);
+        dropped.extend(unsuggested);
         verdicts
     });
     Ok(ReviewFinished {

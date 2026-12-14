@@ -1,13 +1,18 @@
 use std::collections::HashSet;
 
+use crate::checks::{Context, Raw, check};
 use crate::inventory::Inventory;
-use crate::models::{RawVerdict, kind_name, same_model, source_name};
-use crate::mozaic_tune::{ModelRow, ModelSource, ModelVerdict, Reading, VerdictWord};
+use crate::models::{RawVerdict, kind_name, label, same_model, source_name};
+use crate::mozaic_tune::{
+    Change, FixKind, ModelKind, ModelRow, ModelSource, ModelVerdict, Proposal, ProposalKind,
+    Reading, Task, TuneUpState, VerdictWord,
+};
 use crate::words::{cap, has_secret, neutralize};
 
 pub const EVERY_MS: u64 = 7 * crate::checks::DAY_MS;
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const FAMILIES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
+pub const MOST_SUGGESTED: usize = 5;
 const REASON_LIMIT: usize = 400;
 const QUOTE_LIMIT: usize = 200;
 
@@ -208,6 +213,157 @@ pub fn checked(
     (verdicts, dropped)
 }
 
+fn effort_name(effort: Option<&str>) -> String {
+    effort.map_or("its default effort".to_owned(), |effort| {
+        format!("{effort} effort")
+    })
+}
+
+fn wanted(row: &ModelRow, verdict: &ModelVerdict) -> Option<(String, &'static str, String)> {
+    if let Some(model) = verdict
+        .model
+        .as_deref()
+        .filter(|model| !same_model(&row.model, model))
+    {
+        return Some((
+            format!(
+                "Run {} on {}, not {}",
+                row.name,
+                label(model),
+                label(&row.model)
+            ),
+            "model",
+            model.to_owned(),
+        ));
+    }
+    let effort = verdict
+        .effort
+        .as_deref()
+        .filter(|effort| row.effort.as_deref() != Some(*effort))?;
+    Some((
+        format!(
+            "Run {} at {effort} effort, not {}",
+            row.name,
+            effort_name(row.effort.as_deref())
+        ),
+        "effort",
+        effort.to_owned(),
+    ))
+}
+
+fn own_setting(title: &str, key: &str, value: &str, verdict: &ModelVerdict) -> Raw {
+    Raw {
+        title: title.to_owned(),
+        why: verdict.reason.clone(),
+        kind: "setting".to_owned(),
+        project: String::new(),
+        quotes: Vec::new(),
+        old: String::new(),
+        new: String::new(),
+        name: String::new(),
+        description: String::new(),
+        body: String::new(),
+        extension: "tune".to_owned(),
+        key: vec![key.to_owned()],
+        value: serde_json::Value::String(value.to_owned()).to_string(),
+        counter: String::new(),
+        fix: String::new(),
+        prompt: String::new(),
+        observations: Vec::new(),
+    }
+}
+
+fn task_prompt(title: &str, row: &ModelRow, verdict: &ModelVerdict) -> String {
+    format!(
+        "Tune-ups' weekly model check suggests: {title}.\nWhy: {}\nWhat it read: {}\nChange it where it is set: the model in the Agent call or the brief that launches it, the agent's definition file, or the session's model option, whichever decides this. Change nothing else.",
+        verdict.reason,
+        row_line(row, verdict.ran_instead.as_deref())
+    )
+}
+
+fn repeats(title: &str, known: &[crate::mozaic_tune::Known]) -> bool {
+    known.iter().any(|known| {
+        known.title == title
+            && matches!(
+                known.state,
+                TuneUpState::Open
+                    | TuneUpState::Watching
+                    | TuneUpState::Applied(_)
+                    | TuneUpState::Denied { .. }
+            )
+    })
+}
+
+pub fn suggestions(
+    verdicts: &[ModelVerdict],
+    reading: &Reading,
+    review: u32,
+    context: &Context,
+) -> (Vec<Proposal>, Vec<String>) {
+    let mut found: Vec<(&ModelRow, &ModelVerdict)> = verdicts
+        .iter()
+        .filter(|verdict| verdict.verdict == VerdictWord::Change)
+        .filter_map(|verdict| {
+            let row = reading.models.iter().find(|row| row.id == verdict.row)?;
+            Some((row, verdict))
+        })
+        .collect();
+    found.sort_by_key(|(row, _)| std::cmp::Reverse(row.runs));
+    let mut proposals: Vec<Proposal> = Vec::new();
+    let mut dropped = Vec::new();
+    for (row, verdict) in found {
+        let Some((title, what, value)) = wanted(row, verdict) else {
+            continue;
+        };
+        if proposals.len() == MOST_SUGGESTED || repeats(&title, context.known) {
+            continue;
+        }
+        let id = format!("r{review}-m{}", proposals.len() + 1);
+        let made = if row.kind == ModelKind::Review {
+            check(
+                &own_setting(&title, what, &value, verdict),
+                review,
+                0,
+                context,
+            )
+            .map(|mut made| {
+                made.id = id;
+                made
+            })
+        } else {
+            Ok(Proposal {
+                id,
+                review,
+                title: title.clone(),
+                why: cap(verdict.reason.trim(), REASON_LIMIT),
+                kind: ProposalKind::Task,
+                scope: "Your agent".to_owned(),
+                quotes: Vec::new(),
+                days: row.days,
+                change: Change::Task(Task {
+                    fix: FixKind::Setting,
+                    prompt: task_prompt(&title, row, verdict),
+                }),
+                target_hash: String::new(),
+                size: None,
+                budget: None,
+                evidence: None,
+                observations: None,
+                row: None,
+            })
+        };
+        match made {
+            Ok(mut made) => {
+                made.row = Some(row.clone());
+                made.days = row.days;
+                proposals.push(made);
+            }
+            Err(reason) => dropped.push(reason),
+        }
+    }
+    (proposals, dropped)
+}
+
 #[cfg(test)]
 mod tests {
     use mozaic_wit_json::U64;
@@ -368,6 +524,100 @@ mod tests {
         let read = reading(vec![asked.clone()], one_run(&asked));
         let (verdicts, _) = checked(&[], &read, &ran("claude-opus-4-5"));
         assert_eq!(verdicts[0].ran_instead.as_deref(), Some("claude-opus-4-5"));
+    }
+
+    fn context<'a>(
+        home: &'a std::path::Path,
+        settings: &'a [crate::checks::Leaf],
+        known: &'a [crate::mozaic_tune::Known],
+    ) -> Context<'a> {
+        Context {
+            home,
+            moments: &[],
+            known,
+            settings,
+            counters: &[],
+            observations: &[],
+        }
+    }
+
+    fn change(row: &ModelRow, model: &str) -> ModelVerdict {
+        ModelVerdict {
+            row: row.id.clone(),
+            verdict: VerdictWord::Change,
+            model: Some(model.to_owned()),
+            effort: None,
+            reason: "A builder doesn't need the biggest model.".to_owned(),
+            ran_instead: None,
+        }
+    }
+
+    #[test]
+    fn a_change_verdict_for_a_helper_becomes_a_task_for_your_agent_citing_the_row() {
+        let helper = row("build", "opus", ModelSource::Parent);
+        let read = reading(vec![helper.clone()], Vec::new());
+        let home = std::path::Path::new("/nowhere");
+        let (made, dropped) = suggestions(
+            &[change(&helper, "sonnet")],
+            &read,
+            4,
+            &context(home, &[], &[]),
+        );
+        assert!(dropped.is_empty(), "{dropped:?}");
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].id, "r4-m1");
+        assert_eq!(made[0].title, "Run build on Sonnet, not Opus");
+        assert_eq!(made[0].kind, ProposalKind::Task);
+        assert_eq!(
+            made[0].row.as_ref().map(|row| row.id.clone()),
+            Some(helper.id.clone())
+        );
+        assert!(matches!(&made[0].change, Change::Task(task) if task.prompt.contains("INHERITED")));
+    }
+
+    #[test]
+    fn a_change_to_tune_ups_own_review_is_a_setting_it_can_apply_itself() {
+        let mut own = row("Tune-ups' reviews", "opus", ModelSource::Settings);
+        own.kind = ModelKind::Review;
+        let read = reading(vec![own.clone()], Vec::new());
+        let leaves = [crate::checks::Leaf {
+            extension: "tune".to_owned(),
+            key: vec!["model".to_owned()],
+            value: "\"opus\"".to_owned(),
+        }];
+        let home = std::path::Path::new("/nowhere");
+        let (made, dropped) = suggestions(
+            &[change(&own, "sonnet")],
+            &read,
+            4,
+            &context(home, &leaves, &[]),
+        );
+        assert!(dropped.is_empty(), "{dropped:?}");
+        assert_eq!(made[0].kind, ProposalKind::Setting);
+        assert!(matches!(&made[0].change, Change::Setting(edit) if edit.becomes == "\"sonnet\""));
+        assert!(made[0].row.is_some());
+    }
+
+    #[test]
+    fn keep_and_not_reviewed_rows_and_repeats_make_no_card_and_at_most_five_are_made() {
+        let rows: Vec<ModelRow> = (0..8)
+            .map(|n| row(&format!("helper-{n}"), "opus", ModelSource::Asked))
+            .collect();
+        let read = reading(rows.clone(), Vec::new());
+        let home = std::path::Path::new("/nowhere");
+        let mut verdicts: Vec<ModelVerdict> = rows.iter().map(|row| change(row, "haiku")).collect();
+        verdicts[0].verdict = VerdictWord::Keep;
+        verdicts[1].verdict = VerdictWord::NotReviewed;
+        let (made, _) = suggestions(&verdicts, &read, 1, &context(home, &[], &[]));
+        assert_eq!(made.len(), MOST_SUGGESTED);
+        let known = [crate::mozaic_tune::Known {
+            id: "r1-m1".to_owned(),
+            title: made[0].title.clone(),
+            text: String::new(),
+            state: TuneUpState::Open,
+        }];
+        let (again, _) = suggestions(&verdicts, &read, 2, &context(home, &[], &known));
+        assert!(again.iter().all(|card| card.title != made[0].title));
     }
 
     #[test]

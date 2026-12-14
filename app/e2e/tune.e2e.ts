@@ -251,3 +251,170 @@ test("Tune-ups: a card accepted with a comment shows what changed, not yet keeps
     removed(you)
   }
 })
+
+const hash = (text: string) => {
+  let value = 0xcbf29ce484222325n
+  for (const byte of new TextEncoder().encode(text)) {
+    value ^= BigInt(byte)
+    value = (value * 0x100000001b3n) & 0xffffffffffffffffn
+  }
+  return value.toString(16).padStart(16, "0")
+}
+
+type Source = "sessionOption" | "asked" | "parent" | "settings"
+const SOURCE_NAMES: Readonly<Record<Source, string>> = {
+  sessionOption: "session option",
+  asked: "asked for",
+  parent: "parent session",
+  settings: "settings",
+}
+
+const thing = (kind: string, name: string, model: string, effort: string | null, source: Source, runs: number) => ({
+  id: `m${hash(`${kind}|${name}|${model}|${effort ?? ""}|${SOURCE_NAMES[source]}`).slice(0, 8)}`,
+  kind,
+  name,
+  model,
+  effort,
+  source,
+  runs,
+  days: 4,
+  first: String(NOW - 20 * DAY),
+  last: String(NOW - 3_600_000),
+})
+
+const ran = (row: ReturnType<typeof thing>): ReadonlyArray<readonly [string, string, unknown]> =>
+  Array.from(
+    { length: row.runs },
+    () =>
+      [
+        "mozaic:tune",
+        "model-seen",
+        { kind: row.kind, name: row.name, model: row.model, effort: row.effort, source: row.source, session: null },
+      ] as const,
+  )
+
+const verdict = (row: { id: string }, word: string, extra: object = {}) => ({
+  row: row.id,
+  verdict: word,
+  model: null,
+  effort: null,
+  reason: "",
+  ranInstead: null,
+  ...extra,
+})
+
+test("Tune-ups: which model each thing runs on shows its rows, an inherited and a mismatched one, and a change as a card", async () => {
+  const you = profile("tmodels")
+  const sessions = thing("session", "Your sessions", "claude-opus-5-5", "high", "sessionOption", 12)
+  const builders = thing("subagent", "build", "claude-opus-5-5", null, "parent", 8)
+  const reviewers = thing("subagent", "review", "sonnet", null, "asked", 6)
+  const own = thing("review", "Tune-ups' reviews", "opus", "high", "settings", 3)
+  const rows = [sessions, builders, reviewers, own]
+  const card = {
+    id: "r2-m1",
+    review: 2,
+    title: "Run build on Sonnet, not Opus 5.5",
+    why: "Build helpers asked for no model, so they ran on your session's Opus 5.5.",
+    kind: "task",
+    scope: "Your agent",
+    quotes: [],
+    days: builders.days,
+    change: {
+      _tag: "task",
+      fix: "setting",
+      prompt: "Tune-ups' weekly model check suggests: Run build on Sonnet, not Opus 5.5.",
+    },
+    targetHash: "",
+    size: null,
+    budget: null,
+    evidence: null,
+    observations: null,
+    row: builders,
+  }
+  const ownCard = {
+    ...card,
+    id: "r2-m2",
+    title: "Run Tune-ups' reviews on Sonnet, not Opus",
+    why: "Reviews are short; Sonnet is enough.",
+    kind: "setting",
+    scope: "tune · model",
+    days: own.days,
+    change: { _tag: "setting", extension: "tune", key: ["model"], was: '"opus"', becomes: '"sonnet"' },
+    row: own,
+  }
+  const finished = [
+    "mozaic:tune",
+    "review-finished",
+    {
+      review: 2,
+      read: 0,
+      note: "",
+      dropped: [],
+      prompt: CONTENT,
+      answer: CONTENT,
+      proposals: [card, ownCard],
+      modelVerdicts: [
+        verdict(sessions, "keep"),
+        verdict(builders, "change", { model: "sonnet", reason: card.why }),
+        verdict(reviewers, "keep", { ranInstead: "claude-opus-5-5" }),
+        verdict(own, "notReviewed"),
+      ],
+    },
+  ] as const
+  const noted = [
+    "mozaic:tune",
+    "moment-noted",
+    {
+      moment: {
+        kind: "prompt",
+        terminal: "terminal:a",
+        folder: "/work/jis",
+        turn: 1,
+        at: String(NOW - DAY),
+        words: "run the wasm build and then the agent tests",
+        before: null,
+        marks: [],
+      },
+    },
+  ] as const
+  const all: ReadonlyArray<readonly [string, string, unknown]> = [noted, ...rows.flatMap(ran), finished]
+  const rowsAt = all.map(([stream, type, payload], at) =>
+    eventRow(String(at + 1).padStart(26, "0"), NOW - 60_000 + at, stream, type, payload),
+  )
+  seedLog(you, rowsAt)
+  try {
+    await inWindow(you, async (page) => {
+      await page
+        .getByRole("button", { name: /Tune-ups/ })
+        .first()
+        .click()
+      await expect(page.getByText("Run build on Sonnet, not Opus 5.5").first()).toBeVisible({ timeout: 60_000 })
+      await expect(page.getByText("Which model each thing runs on").first()).toBeVisible()
+      await expect(page.getByText("Inherited", { exact: true })).toHaveCount(1)
+      await expect(page.getByText("Mismatch", { exact: true })).toHaveCount(1)
+      await expect(page.getByText("Asked for no model, so ran on Opus 5.5 · 8 runs").first()).toBeVisible()
+      await expect(page.getByText("Opus 5.5 · high effort · 12 runs in 30 days").first()).toBeVisible()
+      await expect(page.getByText("Model check", { exact: true })).toHaveCount(2)
+      await expect(page.getByText("A setting", { exact: true })).toHaveCount(1)
+      await expect(page.getByRole("button", { name: /^Comment/ })).toHaveCount(0)
+      await expect(page.getByText("weekly model check")).toHaveCount(0)
+      await expect(page.getByRole("button", { name: /^Deny/ })).toHaveCount(2)
+      const panel = page.getByRole("complementary", { name: "Right sidebar" })
+      const look = async (text: string, name: string) => {
+        await page
+          .getByText(text)
+          .first()
+          .evaluate((node) => node.scrollIntoView({ block: "start" }))
+        if (SHOTS) {
+          fs.mkdirSync(SHOTS, { recursive: true })
+          await panel.screenshot({ path: `${SHOTS}/${name}.png` })
+        }
+      }
+      await look("Which model each thing runs on", "models-section")
+      await look("Run build on Sonnet, not Opus 5.5", "models-card")
+      await look("What it noticed", "other-fold")
+    })
+  } finally {
+    removed(you)
+  }
+})

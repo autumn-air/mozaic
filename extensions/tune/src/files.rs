@@ -204,6 +204,7 @@ mod tests {
             budget: None,
             evidence: None,
             observations: None,
+            row: None,
         }
     }
 

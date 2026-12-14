@@ -38,10 +38,10 @@ export function SectionView({ section, role, folded, onChoose, children, ...fitt
   const [opened, setOpened] = useState<boolean | null>(null)
   const closed = opened === null ? startsClosed(section.closed, priority, narrow) : !opened
   const named = (
-    <>
+    <span className="kit-section-label">
       <span className="kit-section-title">{title}</span>
       {count !== null && <span className="kit-section-count">{count}</span>}
-    </>
+    </span>
   )
   return (
     <>
