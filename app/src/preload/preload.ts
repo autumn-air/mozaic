@@ -57,5 +57,6 @@ contextBridge.exposeInMainWorld("mozaic", {
   zoom: () => webFrame.getZoomFactor(),
   hiddenReady: () => ipcRenderer.send("hidden-ready"),
   zoomWindow: (way: ZoomWay) => ipcRenderer.send("zoom-window", way),
+  setupCheck: () => ipcRenderer.invoke("setup-check"),
   setWindowTextSize: (factor: number) => ipcRenderer.send("window-text-size", factor),
 })

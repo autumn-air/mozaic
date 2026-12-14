@@ -10,6 +10,11 @@ export const NEW_TERMINAL_COMMAND = "new-terminal"
 
 export const askMenuCommand = (command: string) => window.postMessage({ menu: command }, "*")
 
+export const askNewTerminalTyping = (text: string) => window.postMessage({ menu: NEW_TERMINAL_COMMAND, text }, "*")
+
+export const menuTextOf = (data: unknown) =>
+  typeof data === "object" && data !== null && "text" in data && typeof data.text === "string" ? data.text : undefined
+
 type MaybeCloser = () => boolean
 
 const beneath = new Set<MaybeCloser>()
@@ -40,12 +45,12 @@ addEventListener("message", (event) => {
   for (const close of beneath) if (close()) break
 })
 
-export const useMenuCommands = (run: (command: string) => void) => {
+export const useMenuCommands = (run: (command: string, text?: string) => void) => {
   const ran = useEffectEvent(run)
   useEffect(() => {
     const heard = (event: MessageEvent) => {
       const command = event.source === window ? menuOf(event.data) : null
-      if (command !== null) ran(command)
+      if (command !== null) ran(command, menuTextOf(event.data))
     }
     addEventListener("message", heard)
     return () => removeEventListener("message", heard)

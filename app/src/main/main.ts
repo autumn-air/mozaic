@@ -42,6 +42,7 @@ import {
 } from "./pictures.ts"
 import { relay } from "./relay.ts"
 import { type Fingerprint, nextStep, readFingerprint, watchBuilds } from "./reload.ts"
+import { lookAtSetup } from "./setup.ts"
 import { isShortcuts, type Shortcuts } from "./shortcuts.ts"
 import {
   daemonWaitAttempts,
@@ -231,6 +232,8 @@ ipcMain.on("menu-lists", (_, chosen: unknown) => {
   lists = chosen
   buildMenu()
 })
+
+ipcMain.handle("setup-check", () => lookAtSetup(path.join(path.dirname(daemon.binary), "mozaic")))
 
 ipcMain.on("help-items", (_, items: unknown) => {
   if (!isHelpItems(items)) return

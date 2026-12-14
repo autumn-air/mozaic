@@ -3,6 +3,7 @@ import type { Edit } from "../main/edits.ts"
 import type { HelpItem } from "../main/help.ts"
 import type { MenuLists } from "../main/menuLists.ts"
 import type { Box, Fits, Hidden } from "../main/pictures.ts"
+import type { Setup } from "../main/setup.ts"
 import type { Shortcuts } from "../main/shortcuts.ts"
 import type { ZoomWay } from "../main/zooming.ts"
 
@@ -32,6 +33,7 @@ declare global {
       readonly zoom: () => number
       readonly zoomWindow: (way: ZoomWay) => void
       readonly setWindowTextSize: (factor: number) => void
+      readonly setupCheck: () => Promise<Setup>
     }
   }
 }

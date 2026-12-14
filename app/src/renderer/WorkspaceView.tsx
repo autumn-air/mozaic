@@ -154,21 +154,22 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
 
   const nextPlace = () => besideOf(undefined, [...arranged(panels, arrangement?.panels ?? []).values()], panelSize)
 
-  const newTerminal = (withAgent = false) => {
+  const newTerminal = (withAgent = false, typing?: string) => {
     const offered = offeredPanels.get(TERMINAL)
     if (!offered) return setProblem(`No installed extension draws ${TERMINAL} panels`)
     newOfferedPanel(laying, id, offered, openPayload(offered, null, hereFor(offered, where)), nextPlace())
       .then((panel) => {
         if (withAgent) registry.set(composerAtom(panel), { mode: "field", prefix: AGENT_PREFIX })
+        if (typing !== undefined) connection.send({ _tag: "text", strm: panel, text: typing, paste: false })
         show(panel)
       })
       .catch(failed)
   }
 
-  useMenuCommands((command) => {
+  useMenuCommands((command, text) => {
     if (command === "next-tab") change(stepped(tabs, 1))
     if (command === "previous-tab") change(stepped(tabs, -1))
-    if (command === NEW_TERMINAL_COMMAND) newTerminal()
+    if (command === NEW_TERMINAL_COMMAND) newTerminal(false, text)
     if (command === "new-agent-terminal") newTerminal(true)
     if (command === "new-panel") chooseNewPanel()
   })

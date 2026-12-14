@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "check-setup",
+    id: "check-setup",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Check your setup in Welcome",
+    how: "Open Welcome (Help \u203a Welcome): the first step lists whether Claude Code, node, and npm are ready and gh is signed in. For anything missing, a button opens a new terminal with the fix typed in; press Return to run it.",
+  },
+  {
     key: "report-issue",
     id: "report-issue",
     date: "2026-12-14",

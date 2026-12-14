@@ -7,7 +7,7 @@ export type Showing = "terminal" | "claude" | "palette" | "extension" | "customi
 
 export type Group = "Set it up" | "Use it" | "Change it"
 
-export type Question = "folder" | "theme" | "font" | "size" | "agent" | "build"
+export type Question = "setup" | "folder" | "theme" | "font" | "size" | "agent" | "build"
 
 export type Step = {
   readonly title: string
@@ -21,6 +21,13 @@ export const READY_PROMPT =
   "Make me an extension that lists the Azure DevOps pull requests waiting on my review, in the right sidebar, with a button to open each one."
 
 export const STEPS: readonly Step[] = [
+  {
+    title: "Check your setup",
+    how: "Your agent needs its program installed and signed in, and node. Each thing missing has a button that types its fix into a new terminal; press Return to run it.",
+    show: null,
+    group: "Set it up",
+    asks: ["setup"],
+  },
   {
     title: "Add your first project",
     how: "A workspace holds the folders you work in. Add the folder of what you're working on and Files shows it.",
@@ -96,7 +103,7 @@ export const firstPlaces = (): FirstPlaces => {
 }
 
 export const FIRST_SETTINGS: {
-  readonly [question in Exclude<Question, "folder" | "build">]: { pkg: string; key: string }
+  readonly [question in Exclude<Question, "setup" | "folder" | "build">]: { pkg: string; key: string }
 } = {
   theme: { pkg: CANVAS, key: "theme" },
   font: { pkg: TERMINAL, key: "font" },

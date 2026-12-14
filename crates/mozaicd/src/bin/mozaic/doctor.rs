@@ -9,6 +9,10 @@ const RUST: &str = "1.99";
 const BUN: &str = "1.4.0";
 const BUILDING: &str = "Building extensions";
 const SHARING: &str = "Make a PR…";
+const YOUR_AGENT: &str = "Claude in Mozaic";
+const OLDEST_CLAUDE: &str = "2.1.83";
+const SETUP: &str = "--setup";
+const JSON: &str = "--json";
 
 #[derive(Debug, Default)]
 pub struct Found {
@@ -20,6 +24,7 @@ pub struct Found {
     pub node: Option<String>,
     pub npm: Option<String>,
     pub claude: Option<String>,
+    pub claude_signed_in: bool,
     pub gh: Option<String>,
     pub gh_signed_in: bool,
     pub docker: Option<String>,
@@ -160,23 +165,18 @@ pub fn checks(found: &Found, wanted: &str) -> Vec<Check> {
             Fix::Run("xcode-select --install".to_owned()),
         ),
         Check::found(
-            "Claude in Mozaic",
+            YOUR_AGENT,
             "node",
             found.node.as_ref(),
             installed(brew, "node", Fix::Visit("https://nodejs.org".to_owned())),
         ),
         Check::found(
-            "Claude in Mozaic",
+            YOUR_AGENT,
             "npm",
             found.npm.as_ref(),
             installed(brew, "node", Fix::Visit("https://nodejs.org".to_owned())),
         ),
-        Check::found(
-            "Claude in Mozaic",
-            "Claude Code",
-            found.claude.as_ref(),
-            Fix::Run("curl -fsSL https://claude.ai/install.sh | bash".to_owned()),
-        ),
+        claude(found),
         Check::found(
             SHARING,
             "gh",
@@ -220,6 +220,35 @@ fn bun(found: &Found) -> Check {
             version.as_ref(),
             Fix::Run("curl -fsSL https://bun.sh/install | bash".to_owned()),
         ),
+    }
+}
+
+fn claude(found: &Found) -> Check {
+    let install = Fix::Run("curl -fsSL https://claude.ai/install.sh | bash".to_owned());
+    let Some(version) = found.claude.as_ref() else {
+        return Check::found(YOUR_AGENT, "Claude Code", None, install);
+    };
+    let name = format!("Claude Code {version}");
+    let (problem, fix) = if !at_least(version, OLDEST_CLAUDE) {
+        (
+            Some(format!(
+                "is older than the {OLDEST_CLAUDE} your agent needs"
+            )),
+            Some(Fix::Run("claude update".to_owned())),
+        )
+    } else if !found.claude_signed_in {
+        (
+            Some("isn't signed in".to_owned()),
+            Some(Fix::Run("claude auth login".to_owned())),
+        )
+    } else {
+        (None, None)
+    };
+    Check {
+        group: YOUR_AGENT,
+        name,
+        problem,
+        fix,
     }
 }
 
@@ -295,12 +324,29 @@ impl Shell {
             node: self.version("node"),
             npm: self.version("npm"),
             claude: self.version("claude"),
+            claude_signed_in: self.said("claude", &["auth", "status"]).is_some(),
             gh: self.version("gh"),
             gh_signed_in: self.said("gh", &["auth", "status"]).is_some(),
             docker: self.version("docker"),
             container: self.version("container"),
             bun: self.version("bun"),
             brew: self.said("brew", &["--version"]).is_some(),
+        }
+    }
+
+    fn look_setup(&self) -> Found {
+        let gh = self.version("gh");
+        let claude = self.version("claude");
+        Found {
+            node: self.version("node"),
+            npm: self.version("npm"),
+            claude_signed_in: claude.is_some()
+                && self.said("claude", &["auth", "status"]).is_some(),
+            claude,
+            gh_signed_in: gh.is_some() && self.said("gh", &["auth", "status"]).is_some(),
+            gh,
+            brew: self.said("brew", &["--version"]).is_some(),
+            ..Found::default()
         }
     }
 
@@ -327,6 +373,29 @@ fn wanted_rust(sdk: &Path) -> String {
         .unwrap_or_else(|| RUST.to_owned())
 }
 
+fn json_of(check: &Check) -> serde_json::Value {
+    let fix = match &check.fix {
+        Some(Fix::Run(line)) => serde_json::json!({ "run": line }),
+        Some(Fix::Visit(url)) => serde_json::json!({ "visit": url }),
+        None => serde_json::Value::Null,
+    };
+    serde_json::json!({
+        "name": check.name,
+        "problem": check.problem,
+        "fix": fix,
+        "optional": check.group == SHARING,
+    })
+}
+
+pub fn setup_json(found: &Found) -> String {
+    let setup: Vec<serde_json::Value> = checks(found, RUST)
+        .iter()
+        .filter(|check| check.group == YOUR_AGENT || check.group == SHARING)
+        .map(json_of)
+        .collect();
+    serde_json::Value::Array(setup).to_string()
+}
+
 fn shown(checks: &[Check]) {
     let mut group = "";
     for check in checks {
@@ -348,12 +417,17 @@ fn shown(checks: &[Check]) {
 }
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
+    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let yes = match args {
         [] => false,
         [flag] if flag == YES => true,
+        [setup, json] if setup == SETUP && json == JSON => {
+            let shell = Shell::new(&paths.home, paths.home.clone());
+            println!("{}", setup_json(&shell.look_setup()));
+            return Ok(ExitCode::SUCCESS);
+        }
         _ => return Err(crate::USAGE.to_owned()),
     };
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let yours = paths.your_extensions();
     let dir = if yours.is_dir() {
         yours
@@ -422,6 +496,7 @@ mod tests {
             node: have("v24.1.0"),
             npm: have("11.3.0"),
             claude: have("2.1.308"),
+            claude_signed_in: true,
             gh: have("2.80.0"),
             gh_signed_in: true,
             docker: have("28.3.2"),
@@ -615,6 +690,86 @@ mod tests {
             checks(&unbuildable, "1.99")
                 .iter()
                 .any(|check| check.required() && check.problem.is_some())
+        );
+    }
+
+    #[test]
+    fn claude_code_has_to_be_new_enough_and_signed_in() {
+        let old = Found {
+            claude: Some("2.0.9".to_owned()),
+            ..ready()
+        };
+        assert_eq!(
+            problems(&old),
+            [(
+                "Claude Code 2.0.9".to_owned(),
+                Some(Fix::Run("claude update".to_owned()))
+            )]
+        );
+        let signed_out = Found {
+            claude_signed_in: false,
+            ..ready()
+        };
+        assert_eq!(
+            problems(&signed_out),
+            [(
+                "Claude Code 2.1.308".to_owned(),
+                Some(Fix::Run("claude auth login".to_owned()))
+            )]
+        );
+        let missing = Found {
+            claude: None,
+            ..ready()
+        };
+        assert_eq!(
+            problems(&missing),
+            [(
+                "Claude Code".to_owned(),
+                Some(Fix::Run(
+                    "curl -fsSL https://claude.ai/install.sh | bash".to_owned()
+                ))
+            )]
+        );
+    }
+
+    #[test]
+    fn the_setup_list_is_json_of_what_your_agent_and_make_a_pr_need() {
+        let found = Found {
+            gh_signed_in: false,
+            node: None,
+            brew: false,
+            ..ready()
+        };
+        let listed: serde_json::Value = serde_json::from_str(&setup_json(&found)).unwrap();
+        let names: Vec<&str> = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|check| check["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "node",
+                "npm 11.3.0",
+                "Claude Code 2.1.308",
+                "gh 2.80.0",
+                "gh signed in"
+            ]
+        );
+        assert_eq!(
+            listed[0]["fix"],
+            serde_json::json!({ "visit": "https://nodejs.org" })
+        );
+        assert_eq!(listed[0]["optional"], false);
+        assert_eq!(
+            listed[4],
+            serde_json::json!({
+                "name": "gh signed in",
+                "problem": "isn't signed in",
+                "fix": { "run": "gh auth login" },
+                "optional": true
+            })
         );
     }
 }
