@@ -1,4 +1,6 @@
+use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -17,6 +19,8 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_tungstenite::tungstenite::Message;
 
 const SCROLLBACK: usize = 10_000;
+const KEY_CHARS: usize = 32;
+const KEY_ENV: &str = "MOZAIC_TERMINAL_KEY";
 const CONNECT_FOR: Duration = Duration::from_secs(5);
 const CONNECT_EVERY: Duration = Duration::from_millis(10);
 const SYNC_TIMEOUT: Duration = Duration::from_millis(150);
@@ -37,6 +41,7 @@ pub struct Shell<'a> {
     pub stream: &'a str,
     pub holder: &'a Path,
     pub held: &'a Path,
+    pub key_file: &'a Path,
     pub socket: &'a Path,
     pub bin: &'a Path,
     pub launch: Option<&'a Launch>,
@@ -74,7 +79,9 @@ impl Terminal {
             std::fs::create_dir_all(dir)?;
         }
         drop(std::fs::remove_file(shell.held));
-        let mut holder = command(shell)
+        let key = new_key().context("making the terminal's key")?;
+        save_key(shell.key_file, &key).context("saving the terminal's key")?;
+        let mut holder = command(shell, &key)
             .spawn()
             .with_context(|| format!("starting {}", shell.holder.display()))?;
         let started = Instant::now();
@@ -95,6 +102,7 @@ impl Terminal {
             shell.columns,
             shell.rows,
             Capture::default(),
+            Some(&key),
             output,
         )?)
     }
@@ -104,9 +112,17 @@ impl Terminal {
         columns: u16,
         rows: u16,
         capture: Capture,
+        key: Option<&str>,
         output: tokio::sync::mpsc::UnboundedSender<Output>,
     ) -> std::io::Result<Arc<Self>> {
-        let terminal = Self::over(UnixStream::connect(held)?, columns, rows, capture, output)?;
+        let terminal = Self::over(
+            UnixStream::connect(held)?,
+            columns,
+            rows,
+            capture,
+            key,
+            output,
+        )?;
         terminal.resize(columns, rows.saturating_sub(1).max(1))?;
         terminal.resize(columns, rows)?;
         Ok(terminal)
@@ -117,6 +133,7 @@ impl Terminal {
         columns: u16,
         rows: u16,
         mut capture: Capture,
+        key: Option<&str>,
         output: tokio::sync::mpsc::UnboundedSender<Output>,
     ) -> std::io::Result<Arc<Self>> {
         let process = peer(&stream);
@@ -135,7 +152,10 @@ impl Terminal {
                     }
                 }
             })?;
-        let vt = Arc::new(Mutex::new(Alacritty::new(columns, rows, SCROLLBACK)));
+        let vt = Arc::new(Mutex::new(match key {
+            Some(key) => Alacritty::signed(columns, rows, SCROLLBACK, key),
+            None => Alacritty::new(columns, rows, SCROLLBACK),
+        }));
         let dirty = Arc::new(AtomicBool::new(true));
         let ended = Arc::new(AtomicBool::new(false));
         let exit_code = Arc::new(Mutex::new(None));
@@ -318,7 +338,33 @@ fn peer(stream: &UnixStream) -> Option<u32> {
     u32::try_from(pid).ok()
 }
 
-fn command(shell: &Shell<'_>) -> Command {
+pub fn saved_key(key_file: &Path) -> Option<String> {
+    let key = std::fs::read_to_string(key_file).ok()?;
+    let key = key.trim();
+    (key.len() == KEY_CHARS && key.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| key.to_owned())
+}
+
+fn new_key() -> std::io::Result<String> {
+    let mut bytes = [0u8; KEY_CHARS / 2];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn save_key(key_file: &Path, key: &str) -> std::io::Result<()> {
+    if let Some(dir) = key_file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    drop(std::fs::remove_file(key_file));
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(key_file)?
+        .write_all(key.as_bytes())
+}
+
+fn command(shell: &Shell<'_>, key: &str) -> Command {
     let mut command = Command::new(shell.holder);
     command
         .arg(shell.held)
@@ -347,6 +393,7 @@ fn command(shell: &Shell<'_>) -> Command {
     command.env("MOZAIC_SOCKET", shell.socket);
     command.env("MOZAIC_BIN", shell.bin);
     command.env("MOZAIC_INPUT_PREFIXES", shell.input_prefixes);
+    command.env(KEY_ENV, key);
     if shell.keep_prompt_eol_mark {
         command.env("MOZAIC_KEEP_PROMPT_EOL_MARK", "1");
     }

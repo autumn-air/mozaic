@@ -65,7 +65,7 @@ fn a_folder_without_a_container_gets_one_with_its_folder_and_a_mac_folder_for_cl
             ),
             "exec --user 0 mozaic-app-1a2b3c4d sh -c mkdir -p /opt/mozaic/claude && chmod 777 /opt/mozaic/claude; ln -sf /opt/mozaic/bin/claude /usr/local/bin/claude".to_owned(),
             "exec mozaic-app-1a2b3c4d sh -c command -v zsh".to_owned(),
-            "exec --interactive --tty --workdir /work/app/src --env TERM --env COLORTERM --env TERM_PROGRAM --env MOZAIC_TERMINAL --env ZDOTDIR --env MOZAIC_KEEP_PROMPT_EOL_MARK mozaic-app-1a2b3c4d zsh -il".to_owned(),
+            "exec --interactive --tty --workdir /work/app/src --env TERM --env COLORTERM --env TERM_PROGRAM --env MOZAIC_TERMINAL --env ZDOTDIR --env MOZAIC_TERMINAL_KEY --env MOZAIC_KEEP_PROMPT_EOL_MARK mozaic-app-1a2b3c4d zsh -il".to_owned(),
         ]
     );
     assert!(Path::new(&shared).join("claude").is_dir());

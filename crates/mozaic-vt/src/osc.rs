@@ -34,18 +34,19 @@ pub(crate) enum Seen {
 #[derive(Default)]
 pub(crate) struct PreParser {
     parser: Parser,
+    token: Option<Vec<u8>>,
 }
 
-#[derive(Default)]
-struct Collector {
+struct Collector<'a> {
     seen: Option<Seen>,
+    token: Option<&'a [u8]>,
 }
 
 const SYNCHRONIZED_UPDATE: u16 = 2026;
 
-impl Perform for Collector {
+impl Perform for Collector<'_> {
     fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
-        self.seen = parse_osc(params).map(Seen::Signal);
+        self.seen = parse_signed_osc(params, self.token).map(Seen::Signal);
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], _ignore: bool, action: char) {
@@ -62,15 +63,36 @@ impl Perform for Collector {
 }
 
 impl PreParser {
+    pub(crate) fn signed(token: &str) -> Self {
+        PreParser {
+            parser: Parser::default(),
+            token: Some(token.as_bytes().to_vec()),
+        }
+    }
+
     pub(crate) fn push(&mut self, byte: u8) -> Option<Seen> {
-        let mut collector = Collector::default();
+        let mut collector = Collector {
+            seen: None,
+            token: self.token.as_deref(),
+        };
         self.parser.advance(&mut collector, &[byte]);
         collector.seen
     }
 }
 
 pub fn parse_osc(params: &[&[u8]]) -> Option<Signal> {
+    parse_signed_osc(params, None)
+}
+
+pub fn parse_signed_osc(params: &[&[u8]], token: Option<&[u8]>) -> Option<Signal> {
     let (&kind, rest) = params.split_first()?;
+    let rest = match token {
+        Some(token) => match rest.split_first() {
+            Some((&signed, rest)) if signed == token => rest,
+            _ => return None,
+        },
+        None => rest,
+    };
     match kind {
         b"133" => semantic_prompt(rest),
         b"633" => match rest.split_first() {
@@ -174,6 +196,51 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn scan_signed(input: &[u8]) -> Vec<Signal> {
+        let mut parser = PreParser::signed("k3y");
+        input
+            .iter()
+            .filter_map(|&byte| match parser.push(byte) {
+                Some(Seen::Signal(signal)) => Some(signal),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_signed_terminal_takes_only_codes_that_carry_its_token() {
+        assert_eq!(
+            scan_signed(
+                b"\x1b]133;k3y;A\x07\x1b]7;k3y;file://mac.local/Users/me\x07\x1b]633;k3y;E;ls\x07\x1b]6973;k3y;clear\x07\x1b]6973;k3y;input;@;hi\x07"
+            ),
+            [
+                Signal::PromptStart,
+                Signal::Cwd("/Users/me".into()),
+                Signal::CommandLine("ls".into()),
+                Signal::Clear,
+                Signal::Input {
+                    prefix: "@".into(),
+                    text: "hi".into()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_signed_terminal_drops_codes_with_no_token_or_another() {
+        assert!(
+            scan_signed(
+                b"\x1b]133;A\x07\x1b]7;file://evil/tmp\x07\x1b]6973;clear\x07\x1b]6973;input;@;hi\x07\x1b]6973;nope;clear\x07\x1b]133;k3\x07\x1b]133;k3yy;A\x07"
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_terminal_with_no_token_still_takes_codes_without_one() {
+        assert_eq!(scan(b"\x1b]133;A\x07"), [Signal::PromptStart]);
     }
 
     #[test]

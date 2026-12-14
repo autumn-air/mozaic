@@ -96,6 +96,14 @@ pub struct Alacritty {
 
 impl Alacritty {
     pub fn new(columns: u16, rows: u16, scrollback: usize) -> Self {
+        Self::with(columns, rows, scrollback, PreParser::default())
+    }
+
+    pub fn signed(columns: u16, rows: u16, scrollback: usize, token: &str) -> Self {
+        Self::with(columns, rows, scrollback, PreParser::signed(token))
+    }
+
+    fn with(columns: u16, rows: u16, scrollback: usize, pre_parser: PreParser) -> Self {
         let replies = Replies {
             bytes: Arc::default(),
             palette: Arc::default(),
@@ -108,7 +116,7 @@ impl Alacritty {
         Alacritty {
             term: Term::new(config, &size, replies.clone()),
             processor: Processor::new(),
-            pre_parser: PreParser::default(),
+            pre_parser,
             replies,
             synchronizing: false,
             scrollback,

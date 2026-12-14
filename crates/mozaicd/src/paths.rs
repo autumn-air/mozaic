@@ -98,6 +98,12 @@ impl Paths {
         self.data.join("pty")
     }
 
+    pub fn holder_key(&self, stream: &str) -> PathBuf {
+        let socket = self.holder_socket(stream);
+        let name = socket.file_name().unwrap_or_default();
+        self.data.join("pty-keys").join(name).with_extension("key")
+    }
+
     pub fn holder_socket(&self, stream: &str) -> PathBuf {
         let digest = Sha256::digest(stream.as_bytes());
         let name: String = digest
@@ -179,6 +185,18 @@ mod tests {
         );
         assert!(socket.as_os_str().len() < SUN_LEN, "{}", socket.display());
         assert!(paths.former_holder_socket(panel).as_os_str().len() >= SUN_LEN);
+    }
+
+    #[test]
+    fn a_shells_key_is_kept_outside_the_folder_the_holders_clean_up() {
+        let paths = Paths::under(Path::new("/data"), Path::new("/repo"));
+        let key = paths.holder_key("terminal:01ABC");
+        assert_eq!(key.extension().unwrap(), "key");
+        assert!(!key.starts_with(paths.held()));
+        assert_eq!(
+            key.file_stem(),
+            paths.holder_socket("terminal:01ABC").file_stem()
+        );
     }
 
     #[test]

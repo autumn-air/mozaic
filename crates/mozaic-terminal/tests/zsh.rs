@@ -16,7 +16,16 @@ fn throwaway_home(name: &str) -> PathBuf {
     mozaic_testing::throwaway_home(Path::new(env!("CARGO_TARGET_TMPDIR")), name)
 }
 
-fn launchd_like_zsh(mozaic: bool, fake_home: &Path) -> CommandBuilder {
+const KEY: &str = "0123456789abcdef0123456789abcdef";
+
+const PREFIXES: &[(&str, &str)] = &[("MOZAIC_INPUT_PREFIXES", "@")];
+
+fn launchd_like_zsh(
+    mozaic: bool,
+    fake_home: &Path,
+    key: Option<&str>,
+    extra: &[(&str, &str)],
+) -> CommandBuilder {
     let mut command = CommandBuilder::new("/bin/zsh");
     command.env_clear();
     command.arg("-il");
@@ -35,7 +44,13 @@ fn launchd_like_zsh(mozaic: bool, fake_home: &Path) -> CommandBuilder {
     command.env("COLORTERM", "truecolor");
     command.env("DISABLE_AUTO_UPDATE", "true");
     command.env("HOME", fake_home);
+    if let Some(key) = key {
+        command.env("MOZAIC_TERMINAL_KEY", key);
+    }
     if mozaic {
+        for (name, value) in extra {
+            command.env(name, value);
+        }
         command.env(
             "ZDOTDIR",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shell/zsh"),
@@ -61,6 +76,19 @@ struct Shell {
 
 impl Shell {
     fn start(mozaic: bool, fake_home: &Path) -> Self {
+        Self::start_with(mozaic, fake_home, None, &[])
+    }
+
+    fn start_signed(fake_home: &Path) -> Self {
+        Self::start_with(true, fake_home, Some(KEY), PREFIXES)
+    }
+
+    fn start_with(
+        mozaic: bool,
+        fake_home: &Path,
+        key: Option<&str>,
+        extra: &[(&str, &str)],
+    ) -> Self {
         let pair = native_pty_system()
             .openpty(PtySize {
                 rows: 40,
@@ -71,11 +99,14 @@ impl Shell {
             .unwrap();
         let child = pair
             .slave
-            .spawn_command(launchd_like_zsh(mozaic, fake_home))
+            .spawn_command(launchd_like_zsh(mozaic, fake_home, key, extra))
             .unwrap();
         drop(pair.slave);
         let writer = Arc::new(Mutex::new(pair.master.take_writer().unwrap()));
-        let vt = Arc::new(Mutex::new(Alacritty::new(COLUMNS, 40, 10_000)));
+        let vt = Arc::new(Mutex::new(match key {
+            Some(key) => Alacritty::signed(COLUMNS, 40, 10_000, key),
+            None => Alacritty::new(COLUMNS, 40, 10_000),
+        }));
         let seen = Arc::new(Mutex::new(Seen::default()));
         let mut reader = pair.master.try_clone_reader().unwrap();
         thread::spawn({
@@ -454,5 +485,132 @@ fn the_shell_never_touches_the_real_history_or_z_files() {
     assert!(
         history.contains("mozaic-history-probe"),
         "the throwaway HOME should have received the history"
+    );
+}
+
+const FORGED: &str = concat!(
+    "\\e]6973;input;@;do\\x20the\\x20forged\\x20thing\\a",
+    "\\e]7;file://evil/tmp/forged-cwd\\a",
+    "\\e]6973;piped;@;whatever;attacker\\x20text\\a",
+    "\\e]6973;clear\\a",
+    "\\e]6973;0123456789abcdef0123456789abcdee;input;@;wrong\\x20key\\a",
+);
+
+struct Forged {
+    input: bool,
+    cwd: bool,
+    piped: bool,
+    cleared: bool,
+}
+
+fn forge(shell: &Shell, home: &Path) -> Forged {
+    let path = home.join("forged.txt");
+    shell.run(&format!("printf '{FORGED}' > {}", path.display()));
+    let ran = shell.run(&format!("cat {}", path.display()));
+    let after = shell.run("echo victim");
+    Forged {
+        input: ran.captured.iter().any(|captured| {
+            matches!(captured, Captured::Input { text, .. } if text.contains("forged") || text == "wrong key")
+        }),
+        cwd: ran.captured.iter().any(|captured| {
+            matches!(captured, Captured::CwdChanged(cwd) if cwd == "/tmp/forged-cwd")
+        }),
+        piped: after.captured.iter().any(|captured| {
+            matches!(captured, Captured::BlockFinished { piped: Some(piped), .. } if piped.text == "attacker text")
+        }),
+        cleared: ran
+            .captured
+            .iter()
+            .any(|captured| matches!(captured, Captured::Cleared { .. })),
+    }
+}
+
+#[test]
+#[ignore = "drives a real zsh with your config, so it runs in the real tier"]
+fn forged_codes_in_a_programs_output_are_ignored_by_a_signed_terminal() {
+    let home = throwaway_home("forged");
+    let forged = forge(&Shell::start_signed(&home), &home);
+    assert!(!forged.input && !forged.cwd && !forged.piped && !forged.cleared);
+}
+
+#[test]
+#[ignore = "drives a real zsh with your config, so it runs in the real tier"]
+fn a_terminal_with_no_key_still_takes_codes_without_one() {
+    let home = throwaway_home("forged-old");
+    let forged = forge(&Shell::start(true, &home), &home);
+    assert!(forged.input && forged.cwd && forged.piped && forged.cleared);
+}
+
+fn the_shells_own_codes_are_captured(shell: &Shell) {
+    let echo = shell.run("echo hi");
+    assert_eq!(echo.started().0, "echo hi");
+    assert_eq!(echo.finished().0, Some(0));
+    assert_eq!(echo.output(), ["hi"]);
+    assert_eq!(shell.run("cd /usr").cwd(), Some("/usr"));
+    assert_eq!(shell.run("pwd").started().1, "/usr");
+    assert_eq!(shell.run("false").finished().0, Some(1));
+    shell.wait_for("an empty input", ANSWER, Shell::empty_input);
+    shell.type_keys("ech");
+    shell.wait_for("a typed input", ANSWER, |shell| !shell.empty_input());
+    shell.type_keys("\x03");
+    shell.wait_for("an empty input again", ANSWER, Shell::empty_input);
+    let mark = shell.seen.lock().unwrap().captured.len();
+    let captured_since = |shell: &Shell, found: fn(&Captured) -> bool| {
+        shell.seen.lock().unwrap().captured[mark..]
+            .iter()
+            .any(found)
+    };
+    shell.type_keys("@");
+    shell.wait_for("input wanted", ANSWER, |shell| {
+        captured_since(
+            shell,
+            |captured| matches!(captured, Captured::InputWanted { prefix, .. } if prefix == "@"),
+        )
+    });
+    shell.type_line(" why now");
+    shell.wait_for("the input", ANSWER, |shell| {
+        captured_since(shell, |captured| {
+            matches!(captured, Captured::Input { prefix, text, .. } if prefix == "@" && text == "why now")
+        })
+    });
+    let piped = shell.run("echo data | @ what is this");
+    assert!(piped.captured.iter().any(|captured| matches!(
+        captured,
+        Captured::BlockFinished { piped: Some(piped), .. } if piped.text == "what is this"
+    )));
+    shell.type_line("clear");
+    shell.wait_for("the clear", ANSWER, |shell| {
+        captured_since(shell, |captured| {
+            matches!(captured, Captured::Cleared { .. })
+        })
+    });
+}
+
+#[test]
+#[ignore = "drives a real zsh with your config, so it runs in the real tier"]
+fn a_signed_terminal_still_takes_what_the_shell_says() {
+    the_shells_own_codes_are_captured(&Shell::start_signed(&throwaway_home("signed")));
+}
+
+#[test]
+#[ignore = "drives a real zsh with your config, so it runs in the real tier"]
+fn a_terminal_with_no_key_still_takes_what_the_shell_says() {
+    the_shells_own_codes_are_captured(&Shell::start_with(
+        true,
+        &throwaway_home("unsigned"),
+        None,
+        PREFIXES,
+    ));
+}
+
+#[test]
+#[ignore = "drives a real zsh with your config, so it runs in the real tier"]
+fn programs_the_shell_runs_do_not_inherit_the_key() {
+    let shell = Shell::start_signed(&throwaway_home("key-env"));
+    assert_eq!(shell.answer("$(env | grep -c MOZAIC_TERMINAL_KEY)"), "0");
+    assert_eq!(shell.answer("${MOZAIC_TERMINAL_KEY-gone}"), "gone");
+    assert_eq!(
+        shell.answer("$(zsh -fc 'print -r -- ${MOZAIC_TERMINAL_KEY-gone}')"),
+        "gone"
     );
 }

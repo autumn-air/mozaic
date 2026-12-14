@@ -1,4 +1,9 @@
-typeset -g __mz_status=0 __mz_running= __mz_wanted= __mz_display_command= __mz_piped= __mz_said= __mz_empty_input=
+typeset -g +x __mz_status=0 __mz_running= __mz_wanted= __mz_display_command= __mz_piped= __mz_said= __mz_empty_input=
+typeset -g +x __mz_tag=${__mz_tag-}
+if [[ -n ${MOZAIC_TERMINAL_KEY-} ]]; then
+  __mz_tag="$MOZAIC_TERMINAL_KEY;"
+fi
+unset MOZAIC_TERMINAL_KEY
 
 __mz_escape() {
   local text=$1
@@ -17,25 +22,25 @@ __mz_capture_status() {
 
 __mz_precmd() {
   if [[ -n $__mz_running ]]; then
-    printf '\e]133;D;%s\a' "$__mz_status"
+    printf '\e]133;%sD;%s\a' "$__mz_tag" "$__mz_status"
     __mz_running=
   fi
   __mz_display_command= __mz_piped= __mz_said= __mz_empty_input=1
-  printf '\e]7;file://%s%s\a' "$HOST" "$PWD"
-  printf '\e]6973;empty-input;1\a'
-  if [[ $PS1 != *$'\e]133;A'* ]]; then
-    PS1=$'%{\e]133;A\a%}'"$PS1"$'%{\e]133;B\a%}'
+  printf '\e]7;%sfile://%s%s\a' "$__mz_tag" "$HOST" "$PWD"
+  printf '\e]6973;%sempty-input;1\a' "$__mz_tag"
+  if [[ $PS1 != *$'\e]133;'${__mz_tag}A* ]]; then
+    PS1=$'%{\e]133;'${__mz_tag}$'A\a%}'"$PS1"$'%{\e]133;'${__mz_tag}$'B\a%}'
   fi
 }
 
 __mz_preexec() {
   __mz_running=1
-  printf '\e]633;E;%s\a' "$(__mz_escape "${__mz_display_command:-$1}")"
+  printf '\e]633;%sE;%s\a' "$__mz_tag" "$(__mz_escape "${__mz_display_command:-$1}")"
   if [[ -n $__mz_piped ]]; then
-    printf '\e]6973;piped;%s;%s;%s\a' "$(__mz_escape "$__mz_piped")" "$(__mz_escape "$1")" "$(__mz_escape "$__mz_said")"
+    printf '\e]6973;%spiped;%s;%s;%s\a' "$__mz_tag" "$(__mz_escape "$__mz_piped")" "$(__mz_escape "$1")" "$(__mz_escape "$__mz_said")"
   fi
   __mz_display_command= __mz_piped= __mz_said=
-  printf '\e]133;C\a'
+  printf '\e]133;%sC\a' "$__mz_tag"
 }
 
 __mz_history() {
@@ -49,7 +54,7 @@ __mz_want_input() {
   for prefix in ${(s::)MOZAIC_INPUT_PREFIXES-}; do
     if [[ $BUFFER == ${prefix}* || $BUFFER == *[^\|[:space:]][[:space:]]#\|[[:space:]]#${prefix}* ]]; then
       __mz_wanted=1
-      printf '\e]6973;input-wanted;%s\a' "$(__mz_escape "$prefix")"
+      printf '\e]6973;%sinput-wanted;%s\a' "$__mz_tag" "$(__mz_escape "$prefix")"
       return
     fi
   done
@@ -58,10 +63,10 @@ __mz_want_input() {
 __mz_report_input() {
   if [[ -z $BUFFER ]]; then
     __mz_empty_input=1
-    printf '\e]6973;empty-input;1\a'
+    printf '\e]6973;%sempty-input;1\a' "$__mz_tag"
   elif [[ -n $__mz_empty_input ]]; then
     __mz_empty_input=
-    printf '\e]6973;empty-input;0\a'
+    printf '\e]6973;%sempty-input;0\a' "$__mz_tag"
   fi
 }
 
@@ -70,7 +75,7 @@ __mz_accept_line() {
   local prefix text
   if [[ $BUFFER == clear ]]; then
     print -s -- "$BUFFER"
-    printf '\e]6973;clear\a'
+    printf '\e]6973;%sclear\a' "$__mz_tag"
     __mz_wanted=
     BUFFER=
   else
@@ -87,7 +92,7 @@ __mz_accept_line() {
         text=${text#"${text%%[![:space:]]*}"}
         print -s -- "$BUFFER"
         if [[ -n $text ]]; then
-          printf '\e]6973;input;%s;%s\a' "$(__mz_escape "$prefix")" "$(__mz_escape "$text")"
+          printf '\e]6973;%sinput;%s;%s\a' "$__mz_tag" "$(__mz_escape "$prefix")" "$(__mz_escape "$text")"
         fi
         BUFFER=
         break

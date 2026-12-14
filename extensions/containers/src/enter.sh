@@ -68,7 +68,7 @@ if [ -n "$MOZAIC_CONTAINER_USER" ]; then
 fi
 
 if docker exec "$name" sh -c 'command -v zsh' >/dev/null 2>&1; then
-  exec docker exec "$@" -e ZDOTDIR -e MOZAIC_KEEP_PROMPT_EOL_MARK "$name" zsh -il
+  exec docker exec "$@" -e ZDOTDIR -e MOZAIC_TERMINAL_KEY -e MOZAIC_KEEP_PROMPT_EOL_MARK "$name" zsh -il
 fi
 say "This image has no zsh, so this shell shows without blocks."
 exec docker exec "$@" "$name" sh -c 'command -v bash >/dev/null && exec bash -l || exec sh -l'

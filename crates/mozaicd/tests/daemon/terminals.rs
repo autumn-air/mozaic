@@ -525,3 +525,53 @@ async fn the_wheel_scrolls_a_full_screen_program_with_arrow_keys() {
     let output = output_of(&mut client, command).await;
     assert!(output.contains("ESC[A"), "{output}");
 }
+
+const FORGED: &str = "printf '\\e]7;file://evil/usr\\a\\e]6973;clear\\a\\e]6973;input;@;forged\\a'";
+
+async fn forged_codes_change_nothing(client: &mut Client, stream: &str) {
+    watch(
+        client,
+        6,
+        stream,
+        "mozaic:terminal/last-blocks",
+        json!({"count": 10}),
+    )
+    .await;
+    run(client, stream, FORGED).await;
+    run(client, stream, "echo after-forged").await;
+    answer_where(client, 6, |blocks| finished(blocks, "echo after-forged")).await;
+    watch(
+        client,
+        7,
+        stream,
+        "mozaic:terminal/current-session",
+        json!({}),
+    )
+    .await;
+    let session = answer_where(client, 7, |session| session.is_object()).await;
+    assert_ne!(session["reason"], "cleared", "{session}");
+    assert_ne!(session["cwd"], "/usr", "{session}");
+}
+
+#[tokio::test]
+#[ignore = "drives a real zsh with your config through the daemon, so it runs in the real tier"]
+async fn forged_codes_in_a_programs_output_are_not_the_shells_facts() {
+    let daemon = start();
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let stream = open(&mut client, None).await;
+    forged_codes_change_nothing(&mut client, &stream).await;
+}
+
+#[tokio::test]
+#[ignore = "drives a real zsh with your config through the daemon, so it runs in the real tier"]
+async fn a_terminal_kept_through_a_daemon_restart_still_ignores_forged_codes() {
+    let mut daemon = start();
+    let stream = {
+        let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+        open(&mut client, None).await
+    };
+    daemon.restart();
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    open(&mut client, Some(&stream)).await;
+    forged_codes_change_nothing(&mut client, &stream).await;
+}

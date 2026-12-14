@@ -54,7 +54,7 @@ fn a_folder_without_a_container_gets_one_with_its_folder_at_the_same_path_then_a
             "run -d --init --name mozaic-app-1a2b3c4d --label dev.mozaic.folder=/work/app -v /work/app:/work/app -v /mozaic/shell/zsh:/mozaic/shell/zsh:ro -v mozaic-agents:/opt/mozaic -w /work/app -e CLAUDE_CONFIG_DIR=/opt/mozaic/claude -e IS_SANDBOX=1 -p 3000:3000 -p 8080:80 --entrypoint tail base:zsh -f /dev/null",
             "exec -u 0 mozaic-app-1a2b3c4d sh -c mkdir -p /opt/mozaic/claude && chmod 777 /opt/mozaic/claude; ln -sf /opt/mozaic/bin/claude /usr/local/bin/claude",
             "exec mozaic-app-1a2b3c4d sh -c command -v zsh",
-            "exec -it -w /work/app/src -e TERM -e COLORTERM -e TERM_PROGRAM -e MOZAIC_TERMINAL -e ZDOTDIR -e MOZAIC_KEEP_PROMPT_EOL_MARK mozaic-app-1a2b3c4d zsh -il",
+            "exec -it -w /work/app/src -e TERM -e COLORTERM -e TERM_PROGRAM -e MOZAIC_TERMINAL -e ZDOTDIR -e MOZAIC_TERMINAL_KEY -e MOZAIC_KEEP_PROMPT_EOL_MARK mozaic-app-1a2b3c4d zsh -il",
         ]
     );
 }

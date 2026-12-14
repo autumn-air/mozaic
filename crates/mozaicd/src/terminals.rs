@@ -19,7 +19,7 @@ use crate::ports;
 use crate::remembered::Remembered;
 use crate::server::{State, changed};
 use crate::shells;
-use crate::terminal::{Output, Shell, Terminal, output_channel};
+use crate::terminal::{Output, Shell, Terminal, output_channel, saved_key};
 
 const FRAME_EVERY: Duration = Duration::from_millis(16);
 const SHELL: &str = "/bin/zsh";
@@ -95,7 +95,17 @@ async fn start(
         let cwd = remembered.cwd.clone().unwrap_or_default();
         let running = remembered.running.then(Instant::now);
         let capture = Capture::resumed(cwd, running.is_some());
-        if let Ok(terminal) = Terminal::reattach(&socket, columns, rows, capture, output.clone()) {
+        let key = (socket == held)
+            .then(|| saved_key(&state.paths.holder_key(stream)))
+            .flatten();
+        if let Ok(terminal) = Terminal::reattach(
+            &socket,
+            columns,
+            rows,
+            capture,
+            key.as_deref(),
+            output.clone(),
+        ) {
             return keep(state, stream, terminal, outputs, None, running).await;
         }
     }
@@ -117,6 +127,7 @@ async fn start(
             stream,
             holder: &state.paths.holder,
             held: &held,
+            key_file: &state.paths.holder_key(stream),
             socket: &state.paths.socket(),
             bin: &state.paths.bin,
             launch: launch.as_ref(),
