@@ -84,7 +84,7 @@ app = "extensions"
 id = "offer-beside-change"
 date = "2026-12-07"
 title = "Make a PR… beside Change it with your agent…"
-how = "Once your copy of one of Mozaic's extensions has a change that passes, its page shows Make a PR… beside Change it with your agent…, and makes Make a PR… the main button after you've kept it a week."
+how = "Once your copy of one of Mozaic's extensions has a change that passes, its page shows Make a PR… under the Your change steps, and the steps count where the change is, from Copy made to Merged into Mozaic."
 app = "extensions"
 
 [[feature]]
@@ -204,4 +204,11 @@ id = "extensions-folds-hover"
 date = "2026-12-13"
 title = "Fold the Extensions list's groups, and point at a row for its sentence"
 how = "Open Extensions: click a group's name, such as Panels, to fold its rows; it stays folded after you close the list and when Mozaic restarts. Point at a row to see what that extension does. Typing in the search shows every match, even in a folded group."
+app = "extensions"
+
+[[feature]]
+id = "copy-steps"
+date = "2026-12-13"
+title = "See where your copy's change stands"
+how = "Open Extensions, then a copy of one of Mozaic's extensions you changed: Your change lists seven steps from Copy made to Merged into Mozaic, with the next button under them, such as Make a PR…. In the list, its row says where it is, such as Kept 3 days or PR open."
 app = "extensions"

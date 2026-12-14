@@ -82,7 +82,7 @@ test("Change shots: a picture of each step of a change becoming a pull request",
   const you = profile("shots", { api: claude.url, sdk, upstream: upstream.url })
   const copy = path.join(you.config, "extensions/web")
   const page$ = (page: Page) => extensionsSidebar(page)
-  const status = (page: Page) => page$(page).getByRole("region", { name: "Your copy" })
+  const steps = (page: Page) => page$(page).getByRole("list").filter({ hasText: "Copy made" })
   try {
     await inWindow(you, async (page) => {
       await test.step("01 an extension's page", async () => {
@@ -105,7 +105,7 @@ test("Change shots: a picture of each step of a change becoming a pull request",
       await test.step("03 your copy", async () => {
         const extensions = extensionsSidebar(page)
         await extensions.getByRole("button", { name: "Change it with your agent…" }).click()
-        await expect(status(page).getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
+        await expect(steps(page).getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
         await expect(page$(page).getByRole("heading", { name: "web", exact: true })).toBeVisible()
         await shot(page, "03-your-copy")
       })
@@ -152,6 +152,8 @@ test("Change shots: a picture of each step of a change becoming a pull request",
       })
 
       await test.step("07 make a PR", async () => {
+        await page$(page).getByRole("button", { name: "Test", exact: true }).click()
+        await expect(page$(page).getByRole("button", { name: "Make a PR…" })).toBeVisible({ timeout: 300_000 })
         const offer = page$(page).getByRole("button", { name: "Make a PR…" })
         await page$(page).getByRole("button", { name: "More actions" }).click()
         const inMenu = page.getByRole("menuitem", { name: "Make a PR…" })
@@ -172,13 +174,13 @@ test("Change shots: a picture of each step of a change becoming a pull request",
       })
 
       await test.step("09 offered as a pull request", async () => {
-        await expect(status(page).getByText("Offered")).toBeVisible({ timeout: 120_000 })
+        await expect(steps(page).getByText("PR open")).toBeVisible({ timeout: 120_000 })
         expect(you.gh()).toContain("pr create")
         await shot(page, "09-offered-as-a-pull-request")
       })
 
       await test.step("10 your copy says offered", async () => {
-        await page$(page).getByRole("region", { name: "Your copy" }).scrollIntoViewIfNeeded()
+        await steps(page).scrollIntoViewIfNeeded()
         await shot(page, "10-your-copy-says-offered")
       })
 

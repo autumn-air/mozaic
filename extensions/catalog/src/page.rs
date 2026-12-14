@@ -210,8 +210,8 @@ pub(crate) fn badge(text: &str, color: &str) -> Badge {
 
 fn offered_badge(progress: Option<&Progress>) -> Option<Badge> {
     progress
-        .is_some_and(|progress| progress.upstream.is_some())
-        .then(|| badge("Offered", "cyan"))
+        .and_then(|progress| progress.upstream.as_ref())
+        .map(|upstream| badge(yours::pr_word(upstream), "cyan"))
 }
 
 fn badges(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
@@ -238,10 +238,13 @@ fn row_badge(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
             color: None,
         }];
     }
-    if progress.is_some_and(|progress| progress.building) {
+    if let Some((tone, word)) = progress
+        .filter(|_| extension.replaces_shipped)
+        .and_then(yours::row_word)
+    {
         return vec![Badge {
-            text: "Building".to_owned(),
-            tone: Some(Tone::Info),
+            text: word,
+            tone: Some(tone),
             color: None,
         }];
     }
@@ -824,10 +827,7 @@ fn header(
 ) -> Header {
     let title = name(&extension.pkg);
     let (primary, actions) = match progress {
-        Some(progress) if customizable => {
-            let buttons = yours::buttons(extension, progress);
-            (Some(buttons.primary), buttons.beside)
-        }
+        Some(_) if customizable => (Some(yours::change_it(extension)), Vec::new()),
         Some(_) => (None, Vec::new()),
         None => (
             (customizable && extension.source == Source::Shipped)
@@ -1033,9 +1033,24 @@ pub fn extension(
     }
     let pictures = about.map_or(&[][..], |about| about.pictures.as_slice());
     let (first, rest) = pictures.split_at(pictures.len().min(1));
-    blocks.extend(first.iter().map(pictured));
-    blocks.extend(adds(extension, title, features));
-    blocks.extend(rest.iter().map(pictured));
+    let about_it: Vec<Block> = first
+        .iter()
+        .map(pictured)
+        .chain(adds(extension, title, features))
+        .chain(rest.iter().map(pictured))
+        .collect();
+    if progress.is_some() && extension.replaces_shipped {
+        blocks.push(Block::Section(SectionHeading {
+            title: format!("About {title}"),
+            count: None,
+            folds: u32::try_from(about_it.len()).ok(),
+            closed: Some(true),
+            sort: None,
+            actions: Vec::new(),
+            priority: None,
+        }));
+    }
+    blocks.extend(about_it);
     blocks.push(Block::Action(showing(
         "For extension authors ›".to_owned(),
         Some(&part_pkg(Part::Authors, &extension.pkg)),
@@ -1724,11 +1739,9 @@ mod tests {
             copied[2],
             "Your agent works in the terminal of the Extension: git workspace. git rebuilds each time a file changes, so you can try it as you go."
         );
-        assert_eq!(
-            copied[3],
-            "[Your copy: Build Built in 219 ms, Tests test result: ok. 5 passed, Changes None yet]"
-        );
-        assert_eq!(copied[4], "[Test] {\"name\":\"git\"}");
+        assert_eq!(copied[3], "[section Your change: step 4 of 7]");
+        assert_eq!(copied[4], "[checklist: 7]");
+        assert_eq!(copied[5], "[section About git: ]");
         let changed = labels(&extension(
             &git(),
             true,
@@ -1739,22 +1752,16 @@ mod tests {
         ));
         assert_eq!(
             changed[1],
-            "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…! + Make a PR…]"
-        );
-        let kept = Progress {
-            kept: Some("8 days".into()),
-            ..with_changes()
-        };
-        assert_eq!(
-            labels(&extension(&git(), true, Some(&kept), None, &[], None))[1],
-            "[header git: Your copy of Mozaic's git | Your copy | Make a PR…! + Change it with your agent…]"
+            "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…!]"
         );
         assert_eq!(
             changed[2..],
             [
-                "[Your copy: Build Built in 219 ms, Tests test result: ok. 5 passed, Changes 1 file, +9 −3]",
-                "[Test] {\"name\":\"git\"}",
+                "[section Your change: step 4 of 7]",
+                "[checklist: 7]",
+                "[Make a PR…] {\"name\":\"git\"}",
                 "[See your changes] {\"pkg\":\":changed:mozaic:git\"}",
+                "[section About git: ]",
                 "[section What it adds: 1]",
                 "current repo",
                 "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
@@ -1763,7 +1770,46 @@ mod tests {
     }
 
     #[test]
-    fn an_offered_copy_wears_the_offered_badge_on_its_page_as_in_the_list() {
+    fn a_copys_about_folds_closed_over_its_picture_what_it_adds_and_the_other_pictures() {
+        let blocks = extension(&git(), true, Some(&with_changes()), None, &[], None);
+        let at = blocks
+            .iter()
+            .position(
+                |block| matches!(block, Block::Section(section) if section.title == "About git"),
+            )
+            .unwrap();
+        let Block::Section(about) = &blocks[at] else {
+            unreachable!()
+        };
+        assert_eq!(about.closed, Some(true));
+        assert_eq!(
+            usize::try_from(about.folds.unwrap()).unwrap(),
+            blocks.len() - at - 2
+        );
+        let Block::Section(change) = &blocks[2] else {
+            panic!("the steps")
+        };
+        assert_eq!(
+            (change.title.as_str(), change.closed),
+            ("Your change", None)
+        );
+        assert_eq!(change.folds, Some(2));
+    }
+
+    #[test]
+    fn a_shipped_page_has_no_steps_and_no_folded_about() {
+        let shipped = Extension {
+            source: Source::Shipped,
+            replaces_shipped: false,
+            folder: "/Applications/Mozaic.app/extensions/git".into(),
+            ..git()
+        };
+        let blocks = extension(&shipped, true, None, None, &[], None);
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Section(section) if section.title.starts_with("About") || section.title == "Your change")));
+    }
+
+    #[test]
+    fn an_offered_copy_wears_its_pr_word_on_its_page_as_in_the_list() {
         let offered = Progress {
             upstream: Some(crate::mozaic_catalog::Upstream {
                 url: "https://github.com/autumn-air/mozaic/pull/142".into(),
@@ -1775,7 +1821,7 @@ mod tests {
         };
         assert_eq!(
             labels(&extension(&git(), true, Some(&offered), None, &[], None))[1],
-            "[header git: Your copy of Mozaic's git | Your copy, Offered | Change it with your agent…!]"
+            "[header git: Your copy of Mozaic's git | Your copy, PR open | Change it with your agent…!]"
         );
     }
 
@@ -2383,7 +2429,7 @@ mod tests {
             texts(&building),
             [("Building".to_owned(), Some(Tone::Info))]
         );
-        assert_eq!(texts(&offered), [("Offered".to_owned(), None)]);
+        assert_eq!(texts(&offered), [("PR open".to_owned(), Some(Tone::Info))]);
         assert_eq!(
             texts(&Progress {
                 building: true,

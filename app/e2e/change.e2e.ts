@@ -63,7 +63,7 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
   const you = profile("change", { api: claude.url, sdk, upstream: upstream.url })
   const copy = path.join(you.config, "extensions/web")
   const page$ = (page: Page) => extensionsSidebar(page)
-  const status = (page: Page) => page$(page).getByRole("region", { name: "Your copy" })
+  const steps = (page: Page) => page$(page).getByRole("list").filter({ hasText: "Copy made" })
   try {
     await inWindow(you, async (page) => {
       await test.step("Change it with your agent… web", async () => {
@@ -71,8 +71,10 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
         const extensions = extensionsSidebar(page)
         await extensionRow(extensions, "web").click()
         await extensions.getByRole("button", { name: "Change it with your agent…" }).click()
-        await expect(status(page).getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
+        await expect(steps(page).getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
         await expect(page$(page).getByRole("heading", { name: "web", exact: true })).toBeVisible()
+        await expect(page$(page).getByRole("button", { name: /^Your change/ })).toHaveAttribute("aria-expanded", "true")
+        await expect(page$(page).getByRole("button", { name: /^About web/ })).toHaveAttribute("aria-expanded", "false")
       })
 
       await test.step("Change it with your agent and see it live", async () => {
@@ -122,9 +124,11 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
       })
 
       await test.step("Offer web back", async () => {
+        await page$(page).getByRole("button", { name: "Test", exact: true }).click()
+        await expect(page$(page).getByRole("button", { name: "Make a PR…" })).toBeVisible({ timeout: 300_000 })
         await page$(page).getByRole("button", { name: "Make a PR…" }).click()
         await allow(page)
-        await expect(status(page).getByText("Offered")).toBeVisible({ timeout: 120_000 })
+        await expect(steps(page).getByText("PR open")).toBeVisible({ timeout: 120_000 })
         expect(you.gh()).toContain("pr create")
       })
 
