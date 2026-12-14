@@ -801,6 +801,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-14, slice 8: **Selected text says where it came from** (D799). Text sent to your agent from a terminal block, one of its answers, or a sketch starts with a line naming its source; nothing new shows in the prompt box. Window and agent.
 - ✅ 2026-12-14, slice 8: **A panel kind can stay out of New panel… and ⌘P** (D800). A `[[panel]]` can say `unlisted` to stay out of both; nothing sets it yet. `mozaic:ui` and the window only.
 - ✅ 2026-12-14, slice 8: **Four out-of-date daemon tests are fixed** (D801). They read where the daemon now puts a row's sentence, used an extension with no settings, and waited for a copy's Your change steps. Tests only.
+- ✅ 2026-12-14, slice 8: **Web pages remember which panel they belong to again** (D909). The preload's `web-keep` message now matches how the main process listens, so a page's back and forward history is saved again. bo-french found and fixed it in pull request #3.
 
 ## Done when
 
