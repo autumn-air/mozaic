@@ -819,6 +819,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-14, slice 8: **⌘R no longer reloads the window or a web page** (D910). Developer's Reload and Force Reload stay in the menu, with no shortcut.
 - ✅ 2026-12-14, slice 8: **Two window tests survive a busy machine** (D911). The scripts/heavy test runs off the efficiency cores and the header-click test gives its browser launch 60 seconds, so commit hooks stop timing out under load. Tests only.
 - ✅ 2026-12-14, slice 8: **Terminal codes are signed per terminal** (D901). Each new terminal has a key its shell writes into the codes it sends, and ignores codes without it. A terminal that was open before keeps working until you close it.
+- ✅ 2026-12-14, slice 8: **wasmtime moves to 50.0.4 and the lockfile takes its security updates** (D902). The host runs wasmtime 50.0.4, and the lockfile's out-of-date and yanked crates are updated. No code changed.
 
 ## Done when
 
