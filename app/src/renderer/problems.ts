@@ -36,3 +36,13 @@ export const askToFix = (title: string, details: string) =>
   `${title}. Find out why and fix it. What Mozaic said:\n\n${details}`
 
 export const copiedDetails = (title: string, details: string) => `${title}\n\n${details}`
+
+export const stoppedTitle = (name: string | null | undefined) =>
+  name ? `${name}'s panel stopped` : "This panel stopped"
+
+export const crashDetails = (error: unknown, stack: string | null | undefined) => {
+  const said = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+  return stack ? `${said}${stack.trimEnd()}` : said
+}
+
+export const BLOCK_STOPPED = "This block stopped"

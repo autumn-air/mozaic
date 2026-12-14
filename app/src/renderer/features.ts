@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "stopped-panel",
+    id: "stopped-panel",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "A broken panel no longer blanks the window",
+    how: "If a panel or a block fails while drawing, only it changes: a card says which panel stopped and shows the error, with Try again, Ask your agent to fix it, and Copy details.",
+  },
+  {
     key: "selection-source",
     id: "selection-source",
     date: "2026-12-14",

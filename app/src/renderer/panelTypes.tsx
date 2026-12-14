@@ -15,6 +15,7 @@ import {
 import type { Connection } from "./connection.ts"
 import { EditorBlock, EditorSwitch } from "./EditorBlock.tsx"
 import { FileTreeView } from "./FileTree.tsx"
+import { Guard } from "./Guard.tsx"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
@@ -27,6 +28,7 @@ import { tip } from "./kit/tip.ts"
 import { Focused, Here, KeepPreview } from "./panel.ts"
 import { useTextScale } from "./panelsKept.ts"
 import type { About } from "./pool.ts"
+import { stoppedTitle } from "./problems.ts"
 import { QueryProblem } from "./QueryProblem.tsx"
 import { requested } from "./requests.ts"
 import { useCatalog } from "./Sidebar.tsx"
@@ -149,11 +151,23 @@ function AppBody({ connection, panel }: BodyProps) {
   )
 }
 
+const guarded = (Inner: ComponentType<BodyProps>) =>
+  function Guarded(props: BodyProps) {
+    const name = useAtomValue(aboutAtom).get(props.panel)?.name
+    return (
+      <Guard title={stoppedTitle(name)}>
+        <Inner {...props} />
+      </Guard>
+    )
+  }
+
+const AppGuarded = guarded(AppBody)
+
 const app: PanelType = {
   name: "App",
   title: ({ name }) => name ?? "App",
   Name: AppName,
-  Body: AppBody,
+  Body: AppGuarded,
   useClosing: () => null,
   end: () => {},
 }
@@ -233,11 +247,13 @@ function OfferedTools({ connection, panel, kind }: ToolsProps) {
   return <Tools connection={connection} panel={panel} pkg={offered.pkg} query={queryOf(offered)} />
 }
 
+const OfferedGuarded = guarded(OfferedBody)
+
 const offered: PanelType = {
   name: "Panel",
   title: ({ name }, kind) => name ?? kind,
   Name: OfferedName,
-  Body: OfferedBody,
+  Body: OfferedGuarded,
   Hint: GridSize,
   Tools: OfferedTools,
   useClosing,

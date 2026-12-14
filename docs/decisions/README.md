@@ -747,3 +747,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D909 | Web pages remember their panel again | The preload sent `web-keep` with `invoke` while the main process listens with `on`, so it never arrived since D405. It is now sent one way. bo-french found and fixed it in PR #3. |
 | D910 | ⌘R does nothing | Developer's Reload and Force Reload are plain menu items with no shortcut, so ⌘R and ⇧⌘R no longer reload a web panel or the window. Autumn's ask. |
 | D911 | Two window tests survive a busy machine | The scripts/heavy test no longer runs clamped to the efficiency cores, and the header-click test gives Chromium 60 seconds to launch. Tests only. |
+| D810 | A broken panel or block shows a card in its place | A panel or block that throws while drawing shows a card with the error, Try again, Ask your agent to fix it, and Copy details; the rest of the window keeps working. |

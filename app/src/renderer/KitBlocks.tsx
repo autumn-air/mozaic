@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type ReactNode, useMemo, useState } from "react"
+import { isValidElement, type ReactNode, useMemo, useState } from "react"
 import type { Action, Block, Card, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
 import { AskButton, BUSY } from "./AskButton.tsx"
@@ -26,6 +26,7 @@ import { besideOthers } from "./facts.ts"
 import { counted, EVERYTHING, kept, type Narrowing, narrowsBlock, ofCard, ofEntry } from "./filtering.ts"
 import { draftKey } from "./forms.ts"
 import { GraphView } from "./GraphView.tsx"
+import { Guard } from "./Guard.tsx"
 import { useHeld } from "./held.ts"
 import { NEW_TERMINAL } from "./hosts.ts"
 import { ImageBlock } from "./ImageBlock.tsx"
@@ -50,6 +51,7 @@ import { Problem } from "./Problem.tsx"
 import { ProgressView } from "./ProgressView.tsx"
 import { pageSpans } from "./pages.ts"
 import { merged, type Placed } from "./places.ts"
+import { BLOCK_STOPPED } from "./problems.ts"
 import { isProseField } from "./prose.ts"
 import { argued, requested } from "./requests.ts"
 import { labelAt } from "./rowTime.ts"
@@ -124,7 +126,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   const chooser = ({ sent }: { readonly sent: Sent | null }): Chose =>
     sent === null ? onChoose : (chosen) => sentWith(sent, { chosen })
   const storedBefore = (at: number) => blocks.slice(0, at).filter((earlier) => earlier._tag === "stored").length
-  const draw = (block: Block, at: number) => {
+  const drawBlock = (block: Block, at: number) => {
     const key = `${block._tag}:${at}`
     if (block._tag === "stored")
       return (
@@ -418,6 +420,15 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       >
         {busy ? BUSY : block.label}
       </Button>
+    )
+  }
+  const draw = (block: Block, at: number) => {
+    const drawnBlock = drawBlock(block, at)
+    if (drawnBlock === null) return null
+    return (
+      <Guard key={isValidElement(drawnBlock) ? drawnBlock.key : `${block._tag}:${at}`} title={BLOCK_STOPPED}>
+        {drawnBlock}
+      </Guard>
     )
   }
   const carded = (card: Card, at: number, held: readonly Block[], depth: number) => (
