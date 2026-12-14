@@ -20,7 +20,7 @@ Run what your change needs, once, when you think it is done.
 
 | Changed | Run |
 |---|---|
-| Docs only | `bun scripts/docs-lists.ts` |
+| Docs only | nothing beyond the commit hooks |
 | Window (`app/`) | `bun run typecheck`, `bun run check`, `bun run test` |
 | An extension | the above if the window changed, plus `scripts/build-wasm` and `cargo test -p <name>-extension` |
 | `wit/` or a shared crate | the commands in [CLAUDE.md](CLAUDE.md) under "Checks by tier", then the window checks |
@@ -41,6 +41,6 @@ The review is advisory. CI warns, and does not fail, when the description has no
 - What changed and why, how you checked it, and the review. The pull request template has all three.
 - The change, with tests where the code has them.
 
-It doesn't carry decision entries: no D numbers, no lines in `docs/decisions/`, no release notes, and no What's new entry. Autumn adds those when she merges. Where a change has a visible design choice nothing in the repository settles, such as layout, wording, or what shows where, list the options in the description with a recommendation rather than picking one quietly.
+It doesn't carry decision entries: no D numbers, no decision log or release-note lines, no changelog line, and no What's new entry. Autumn adds those when she merges. Where a change has a visible design choice nothing in the repository settles, such as layout, wording, or what shows where, list the options in the description with a recommendation rather than picking one quietly.
 
 Please follow the [code of conduct](CODE_OF_CONDUCT.md). To report a security problem, see [SECURITY.md](SECURITY.md) and don't open an issue.

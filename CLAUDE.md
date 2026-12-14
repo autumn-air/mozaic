@@ -1,6 +1,6 @@
 # Mozaic: guide for agents
 
-Mozaic is a highly extendable agentic development environment for macOS, for tinkerers and extension authors (see [the vision](docs/vision.md)). Everything beyond holding windows and running shells is an extension. The [README](README.md) is for people trying Mozaic, [docs/reference.md](docs/reference.md) has every command, [docs/extensions/README.md](docs/extensions/README.md) is the extension guide, and [docs/decisions/](docs/decisions/README.md) holds the why. Read those instead of asking for them here.
+Mozaic is a highly extendable agentic development environment for macOS, for tinkerers and extension authors (see [the vision](docs/vision.md)). Everything beyond holding windows and running shells is an extension. The [README](README.md) is for people trying Mozaic, [docs/reference.md](docs/reference.md) has every command, [docs/extensions/README.md](docs/extensions/README.md) is the extension guide, and [docs/why.md](docs/why.md) holds the why. Read those instead of asking for them here.
 
 ## Layout
 
@@ -14,15 +14,15 @@ Mozaic is a highly extendable agentic development environment for macOS, for tin
 - `app/`: the Electron window. `src/main` is the main process, `src/renderer` the React UI, `src/generated` the generated types, `src/renderer/styles/` the CSS.
 - `templates/`: the starters `mozaic ext new` copies. Each is a real extension whose tests run with the rest.
 - `fixtures/`: test extensions, folds, and agents. `shell/zsh`: shell integration. `scripts/`: builds, checks, and tests.
-- `docs/`: `decisions/` (D-numbered), `release-1.md` (release notes), `extensions/`, `backlog.md`.
+- `docs/`: `why.md` (the big decisions), `extensions/`, `reference.md`. `CHANGELOG.md` is generated from What's new.
 
 ## Rules for every change
 
 - **Features live in extensions and the window.** The `mozaic` command line (`crates/mozaicd/src/bin/mozaic/`) and the window (`app/`) change freely. Changing the daemon (`crates/mozaicd/src` outside that folder), the host (`crates/mozaic-host/src`), or `wit/reactor.wit` needs an issue first. If a change seems to need one, stop and tell the person you are working with why, the smallest change, and the alternatives, and suggest they open the issue.
 - **Changes are additive.** To make something behave differently, add a setting for the new way and keep today's behavior as the default, so people who want either get one extension with a setting, not two. Don't remove or rename a setting, request, query, fact, or tool that others may use; when a record's shape must change, `mozaic ext bump` it and write upcasters so old facts still read.
 - **Visible design choices are the person's you are working with.** If nothing in the repository settles layout, wording, sizes, interactions, or what shows where, build the most conventional option and list each unsettled choice with 2 to 4 options and your recommendation, to them and in the pull request.
-- **Contributors write no decision entries.** No D numbers, no lines in `docs/decisions/`, no release notes, and no What's new entry; the maintainer adds those at merge.
-- Follow-ups you notice but don't do go in your report or the pull request, not in `docs/backlog.md`.
+- **Contributors write no decision entries.** No D numbers, no decision or release-note lines, no `CHANGELOG.md` line, and no What's new entry; the maintainer adds those at merge.
+- Follow-ups you notice but don't do go in your report or the pull request, not in a backlog file.
 
 ## Work in a worktree
 
@@ -43,7 +43,7 @@ When you are finished, run `scripts/worktree done <slug>`. It removes that slug'
 
 ## Long commands
 
-Run every heavy command through `scripts/heavy`: cargo builds, tests, and runs, `scripts/build-wasm`, `scripts/loop`, `scripts/test-changed`, and `mozaic build`, as in `scripts/heavy scripts/build-wasm`. It closes stdin (a build once hung for an hour on open input), stops the command after 40 minutes, caps it at three jobs (`MOZAIC_BUILD_JOBS`, `CARGO_BUILD_JOBS`, `NEXTEST_TEST_THREADS`) on the efficiency cores (`taskpolicy -c background`, so the fans stay quiet, unless the one-line file `~/.config/mozaic/build-cores` or `MOZAIC_BUILD_CORES` says `performance`, which runs it on every core), and lets one heavy command per build slot run at a time across every agent on the machine, waiting while every slot is busy. There is one slot unless you set more: `MOZAIC_HEAVY_SLOTS` in the environment, else the number in the one-line file `~/.config/mozaic/build-slots` (read by every session and the deploy watcher), else 1; with 2, a heavy command takes whichever of `/tmp/mozaic-heavy.lock` and `/tmp/mozaic-heavy-2.lock` is free, and each slot keeps its three-job caps. The deploy watcher's build steps, the clippy in the push checks, and the tests in `scripts/test-rust` (so the push's tests too) wait for the same slots, and a heavy command run inside another takes the slot its parent holds. The commit check's clippy (`scripts/check-rust-fast`) skips the queue: it runs at once, on the efficiency cores with three jobs, so a commit never waits behind a build. So does `scripts/window`, except its build step: run it directly, not through `scripts/heavy`, and it takes the slot only to build the window, then opens at background priority beside whatever holds the slot. Run Playwright flows (`bun x playwright test`) the same way, as `taskpolicy -c background bun x playwright test …`. Light commands take no slot: `bun run check`, `bun run typecheck`, vitest, and `bun scripts/docs-lists.ts`. Keep working while you wait, and stop waiting when the command exits or fails.
+Run every heavy command through `scripts/heavy`: cargo builds, tests, and runs, `scripts/build-wasm`, `scripts/loop`, `scripts/test-changed`, and `mozaic build`, as in `scripts/heavy scripts/build-wasm`. It closes stdin (a build once hung for an hour on open input), stops the command after 40 minutes, caps it at three jobs (`MOZAIC_BUILD_JOBS`, `CARGO_BUILD_JOBS`, `NEXTEST_TEST_THREADS`) on the efficiency cores (`taskpolicy -c background`, so the fans stay quiet, unless the one-line file `~/.config/mozaic/build-cores` or `MOZAIC_BUILD_CORES` says `performance`, which runs it on every core), and lets one heavy command per build slot run at a time across every agent on the machine, waiting while every slot is busy. There is one slot unless you set more: `MOZAIC_HEAVY_SLOTS` in the environment, else the number in the one-line file `~/.config/mozaic/build-slots` (read by every session and the deploy watcher), else 1; with 2, a heavy command takes whichever of `/tmp/mozaic-heavy.lock` and `/tmp/mozaic-heavy-2.lock` is free, and each slot keeps its three-job caps. The deploy watcher's build steps, the clippy in the push checks, and the tests in `scripts/test-rust` (so the push's tests too) wait for the same slots, and a heavy command run inside another takes the slot its parent holds. The commit check's clippy (`scripts/check-rust-fast`) skips the queue: it runs at once, on the efficiency cores with three jobs, so a commit never waits behind a build. So does `scripts/window`, except its build step: run it directly, not through `scripts/heavy`, and it takes the slot only to build the window, then opens at background priority beside whatever holds the slot. Run Playwright flows (`bun x playwright test`) the same way, as `taskpolicy -c background bun x playwright test …`. Light commands take no slot: `bun run check`, `bun run typecheck`, and vitest. Keep working while you wait, and stop waiting when the command exits or fails.
 
 ## Inner loop
 
@@ -59,7 +59,7 @@ Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun
 
 | Changed | Run |
 |---|---|
-| Docs only | `bun scripts/docs-lists.ts`, then the commit hooks |
+| Docs only | the commit hooks |
 | Window (`app/`) | `bun run typecheck`, `bun run check` (Biome), `bun run test` |
 | An extension | the above if the window changed, plus `cargo test -p <name>-extension` and `scripts/build-wasm` first |
 | `wit/` or a shared crate | `UPDATE_GOLDEN=1 cargo test -p mozaicd --test daemon the_app_has_the_generated_types_for_each_protocol`, then the window checks |
@@ -97,35 +97,4 @@ CI checks the tiers, and warns, without failing, when the description's Review s
 
 ## Maintainer
 
-Only when working for Autumn in her checkout (`~/source/mozaic`) and its worktrees. Everyone else's Claude ignores this section, and the rules above apply to them. Where this section and the rules above differ, this section wins: her changes carry decision entries, and nothing is pushed or opened as a pull request.
-
-### Rules that need Autumn
-
-- **Features live in extensions and the window.** Don't change `crates/mozaicd/src`, `crates/mozaic-host/src`, or `wit/reactor.wit` without asking. If a change seems to need one, stop and say why, the smallest change, and the alternatives. (The `mozaic` command line under `src/bin/mozaic/` is not covered.)
-- **Visible design choices are hers.** If nothing settles layout, wording, sizes, interactions, or what shows where, build the most conventional option and list each unsettled choice with 2 to 4 options and your recommendation.
-- Don't push, open PRs, or comment on or close issues. Never commit `docs/backlog.md`; put follow-ups in your report.
-
-### Where Mozaic runs
-
-Mozaic runs from `~/source/mozaic` and loads extensions from its `target/extensions`. Building or testing there reloads every extension and restarts every Claude, so never run `scripts/build-wasm`, `mozaic test`, `scripts/test-rust`, or cargo builds in that checkout.
-
-Merges into `main` deploy themselves: a watcher running `scripts/deploy --watch` builds what changed in that checkout and puts it in place, holding agent and a changed daemon until `mozaic claudes` says nothing would be cut off. Don't run `scripts/deploy` yourself or build there to "finish" a merge.
-
-When Autumn asks for a push, push from a worktree that has `main`, never from `~/source/mozaic`: the pre-push hook runs the full suite in the checkout the push comes from. Export that worktree's `MOZAIC_BUILT`, `CARGO_TARGET_DIR`, and `MOZAIC_SDK` (and the three-job caps) first, as `git -C /tmp/mozaic-wt-<slug> push origin main`, and let the hook run; never skip it.
-
-### Commits and docs
-
-One commit per change, one D number (the next free one, or the one you were given), through the hooks. The title is `<Title> (D<n>, Release 1, slice 8): <one long prose paragraph saying what changed and why>`, then the trailer `Co-Authored-By:` naming the model that wrote it. Read the last few `git log` entries to match.
-
-A change that records a decision adds one line to each list, in D-number order ("Adding your entries" in docs/reference.md has the shapes):
-
-- `docs/decisions/0026-release-1-open-extensions.md`: the decision under `## Decision`, and its entry under `## Feedback log`.
-- `docs/decisions/README.md`: its table row.
-- `docs/release-1.md`: its release note under `## Progress`.
-- What's new (`app/src/renderer/features.ts`) when the change is something she can try; the extension guide when it changes what extensions can do.
-
-`bun scripts/docs-lists.ts` checks all of it; `--fix` sorts. Edit an existing line only to change your own entry. Before handing back, `git rebase main`, keep both sides of any conflict (check that every brace closes), and rerun your tier so the branch fast-forwards onto `main`.
-
-### Writing she reads
-
-Commits, docs, and What's new: plain words, "she" in decisions and "you" in guides, matching the existing entries.
+If `~/source/mozaic/.claude/maintainer.md` exists, you are working for Autumn, the maintainer: read it before you change anything, and where it differs from the rules above, it wins. If it doesn't exist, ignore this section; the rules above are yours.

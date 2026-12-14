@@ -103,7 +103,7 @@ describe("what changed", () => {
     expect(
       changedWorkspace([
         "app/src/renderer/hosts.ts",
-        "docs/release-1.md",
+        "docs/why.md",
         "README.md",
         "wit/ui.wit",
         "scripts/loop",

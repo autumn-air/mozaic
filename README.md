@@ -172,8 +172,8 @@ The first launch opens a Welcome panel that walks through running a command, ask
 - [Threat model](docs/threat-model.md): what extensions can do with your rights, and what reaches your agent from outside.
 - [Your data and uninstalling](docs/your-data.md): where Mozaic keeps what it records, and how to remove it.
 - [Contributing](CONTRIBUTING.md): reporting problems, changing Mozaic, and sending changes back.
-- [Vision](docs/vision.md) and [decisions](docs/decisions/README.md): why Mozaic is built the way it is.
-- Design history: [milestones](docs/milestones.md), the [M3 plan and repo layout](docs/mvp-m3.md).
+- [Vision](docs/vision.md) and [why Mozaic is built this way](docs/why.md): what it is for, and the big decisions behind it.
+- [Changelog](CHANGELOG.md): what changed and how to try it.
 
 ## License
 

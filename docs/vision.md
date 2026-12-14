@@ -31,7 +31,7 @@ Tuning your own copy is how changes reach everyone. Personal tuning and upstream
 3. The core is thin and opinionated. Opinions that might change live in extensions.
 4. Tell things apart at a glance, without reading. Too much information is the same as none.
 5. Tunable, not compromised. My way is the default, and others get theirs through settings and extensions, never by watering mine down.
-6. Build on what's there. Mozaic is a thin shell that connects functionality, and new functionality goes on top of the extension that already owns that job, where everyone gets it, rather than into a new tool that only works for its author. Settings are how each person tunes it to their liking (D138).
+6. Build on what's there. Mozaic is a thin shell that connects functionality, and new functionality goes on top of the extension that already owns that job, where everyone gets it, rather than into a new tool that only works for its author. Settings are how each person tunes it to their liking.
 
 ## Where it started
 

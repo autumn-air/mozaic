@@ -6,3 +6,5 @@ app/dist/
 app/dist.next/
 /extensions/*/*.wasm
 /fixtures/extensions/*/*.wasm
+docs/backlog.md
+.claude/maintainer.md

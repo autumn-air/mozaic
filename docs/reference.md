@@ -39,7 +39,7 @@
 | `.github/workflows/checks.yml` | The checks CI runs on every pull request and push to `main` (D348), on macOS arm64: `scripts/check-rust-fast`; `cargo nextest run --workspace` (no built extensions, so no `--run-ignored`); and, after `bun install --frozen-lockfile --ignore-scripts`, `bun run check`, `bun run typecheck`, `bun run test`, and `scripts/renderer-purity`. Read-only permissions, no secrets, actions pinned to SHAs. The wasm builds, the wit-json contract, and the tests that load built extensions stay in the pre-push tier |
 | `scripts/check-rust` | Rust format, clippy, and the guest-target checks |
 | `scripts/check-rust-fast` | Rust format and clippy exactly as the pre-commit tier runs them, at once rather than waiting for `scripts/heavy`'s slot, on the efficiency cores with three jobs (D490). Run clippy only through this or `scripts/check-rust`: clippy remembers its arguments, so one run with others (or on one package) makes the next commit re-check the whole workspace and rerun every WIT build script, about 2½ minutes instead of seconds |
-| `bun scripts/docs-lists.ts [--fix]` | Checks the lists every change appends to (D318): each list in D-number order, no D number twice in one, and every decision from D274 on with its table row, feedback log entry, and release note. `--fix` sorts the lists. The pre-commit tier runs it on a change to those docs, and `bun run test` runs it too |
+| `bun scripts/changelog.ts [--check]` | Writes `CHANGELOG.md` from What's new (`app/src/renderer/features.ts`), newest day first. `--check` fails when the file is out of date; `bun run test` checks it too. Run it after adding a What's new entry |
 | `bun run test` | TS tests |
 | `UPDATE_GOLDEN=1 cargo test -p mozaic-witgen` | Rewrites the generated goldens (types, strategies, TS) and `fixture.json` |
 | `cargo run --release -p mozaic-log --example commit_wait` | How long an append waits for its commit at each durability setting. Run on demand, not in the hooks |
@@ -48,14 +48,8 @@
 | `scripts/app` | Makes `target/Mozaic.app` for running Mozaic from the checkout (D258): Electron with Mozaic's name, icon, and version, its `app` linked to this checkout's `app/` (downloading Electron first if `node_modules` has none, since Electron 45 doesn't on install), so the Dock, ⌘Tab, the menu bar, About, and notifications say Mozaic. `cd app && bun run start` builds the window and runs it; Finder and the Dock open it too. Its helper processes keep Electron's names |
 | `cargo run -p mozaicd` | Runs the daemon in the foreground (needs `scripts/build-wasm` first). `cargo run -p mozaicd --bin mozaic -- health` or `-- stop` talks to it |
 
-## Adding your entries
+## What's new and the changelog
 
-A change that records a decision adds one line to each of these lists, in D-number order, using the next free D number:
-
-- `docs/decisions/0026-release-1-open-extensions.md`: the decision, as `- **D<n> (date):** **Title.** …`, under `## Decision`, and its feedback log entry under `## Feedback log`
-- `docs/decisions/README.md`: a table row, `| D<n> | Title | accepted | … |`
-- `docs/release-1.md`: a release note under `## Progress`, `- ✅ date, slice: **Title** (D<n>). …`
-
-Write each entry on one line (the feedback log's sub-bullets are indented lines under theirs). `.gitattributes` has git keep both sides of these three files when a rebase meets them, so two changes appending entries don't conflict; `bun scripts/docs-lists.ts --fix` puts the result back in order, and a D number it reports twice means a merge kept two versions of an edited line, so keep one by hand. Edit an existing line only to change your own entry.
+A change someone can try adds an entry to What's new in `app/src/renderer/features.ts`, then runs `bun scripts/changelog.ts` to regenerate `CHANGELOG.md`. Only the maintainer adds these; a pull request carries neither.
 
 A block's styles go in their own file, `app/src/renderer/styles/kit/<block>.css`, never appended to another block's. The build joins `styles/base.css`, then every other `.css` under `styles/` in name order, into the window's one `styles.css`, so a later file wins a tie between rules of the same weight: write a new file's rules so they don't depend on that order.

@@ -24,7 +24,7 @@ describe("what a merge needs built", () => {
   })
 
   it("builds nothing for docs", () => {
-    expect(stepsFor(["docs/release-1.md", "README.md", "docs/decisions/README.md"])).toEqual(nothing)
+    expect(stepsFor(["CHANGELOG.md", "README.md", "docs/why.md"])).toEqual(nothing)
   })
 
   it("builds the window for a change under app", () => {

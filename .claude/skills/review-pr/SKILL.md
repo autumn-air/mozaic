@@ -20,7 +20,7 @@ Every Mozaic pull request includes a review of its latest commit, made by the co
    - **Shared types.** A `wit/` change has regenerated types and goldens, new `mozaic:ui` fields are `option<...>`, a changed record shape has `mozaic ext bump` and upcasters, and `scripts/renderer-purity` passes.
    - **Checks.** The tier in `CLAUDE.md`'s table for what changed was run, once, after the last change. Run what it names yourself when the pull request doesn't show results, or when HEAD has moved since; report each command and whether it passed. If one can't run here, say which and why.
    - **Visible design choices.** Layout, wording, sizes, interactions, and what shows where must be settled by something already in the repo, or the pull request lists each unsettled choice with 2 to 4 options and a recommendation, and built the most conventional one. A silent pick is a finding.
-   - **No decision entries.** Contributors add no D numbers, no lines in `docs/decisions/`, no release notes, and no What's new entry. Autumn adds them when she merges. Flag any.
+   - **No decision entries.** Contributors add no D numbers, no decision log or release-note lines, no `CHANGELOG.md` line, and no What's new entry. Autumn adds them when she merges. Flag any.
    - **Nothing stray.** No `docs/backlog.md`, no build output, no secrets, no personal paths or names.
 4. Fix what you can fix in a small, clearly correct commit, and run the affected check again. A fix changes the head, so finish all fixes before step 5. Leave design questions, and anything that needs the person's decision, in "Left".
 5. Get the final head with `git rev-parse HEAD` after the last commit, and write the section.

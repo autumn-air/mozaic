@@ -9,7 +9,6 @@
   ],
   "scripts": {
     "check": "biome check .",
-    "docs": "bun scripts/docs-lists.ts",
     "typecheck": "tsc && tsc -p app",
     "test": "vitest run"
   },
