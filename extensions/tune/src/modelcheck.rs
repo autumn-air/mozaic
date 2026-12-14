@@ -399,6 +399,8 @@ mod tests {
             model_verdicts: Vec::new(),
             models_checked: None,
             usage: Vec::new(),
+            usage_verdicts: Vec::new(),
+            usage_checked: None,
             next_review: 1,
         }
     }

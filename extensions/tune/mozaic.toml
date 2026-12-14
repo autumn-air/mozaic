@@ -9,6 +9,7 @@ model = "opus"
 effort = "high"
 daily-review = true
 model-check = true
+usage-check = true
 
 [[setting-choices]]
 setting = "model"

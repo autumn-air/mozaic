@@ -11,6 +11,7 @@ use crate::words::fingerprint;
 use crate::words::{element_name, kind_unit, scoped, short_unit};
 
 pub const COUNTED_NAMES: usize = 60;
+pub const CHECKED_ROWS: usize = 60;
 pub const ANNOUNCED_NAMES: usize = 800;
 #[cfg(feature = "folds")]
 pub const KEPT_ELEMENTS: usize = 1_000;
@@ -26,6 +27,16 @@ const GONE_AFTER_MS: u64 = 7 * DAY_MS;
 const STALE_AFTER_MS: u64 = WINDOW_DAYS * DAY_MS;
 #[cfg(feature = "folds")]
 const USED_DAYS: u32 = 2;
+
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct RawUsage {
+    pub row: String,
+    pub verdict: String,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub quote: String,
+}
 
 pub fn kind_name(kind: UsageKind) -> &'static str {
     match kind {

@@ -11,7 +11,7 @@ use crate::mozaic_tune::{
     MomentNoted, Observation, OpenReply, PanelsOpened, ReviewFailed, ReviewFinished, ReviewNote,
     ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble, TuneUpApplied, TuneUpDenied,
     TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted,
-    UsageKept, UsageKind, UsageUnkept, UseCount,
+    UsageKept, UsageKind, UsageUnkept, UsageVerdict, UseCount,
 };
 use crate::page::{self, View};
 use crate::trouble;
@@ -54,6 +54,10 @@ pub struct Tuning {
     checked: Option<u64>,
     #[serde(default)]
     usage: usage::Ledger,
+    #[serde(default)]
+    usage_verdicts: Vec<UsageVerdict>,
+    #[serde(default)]
+    usage_checked: Option<u64>,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -349,6 +353,11 @@ impl Fold for Tuning {
             self.verdicts.truncate(models::KEPT_ROWS);
             self.checked = Some(event.ts);
         }
+        if let Some(verdicts) = finished.usage_verdicts {
+            self.usage_verdicts = verdicts;
+            self.usage_verdicts.truncate(usage::CHECKED_ROWS);
+            self.usage_checked = Some(event.ts);
+        }
         for proposal in finished.proposals {
             if !self.held.iter().any(|held| held.proposal.id == proposal.id) {
                 self.held.push(Held {
@@ -474,6 +483,8 @@ impl Fold for Tuning {
             model_verdicts: self.verdicts.clone(),
             models_checked: self.checked.map(mozaic_wit_json::U64),
             usage: self.usage.shown(self.clock),
+            usage_verdicts: self.usage_verdicts.clone(),
+            usage_checked: self.usage_checked.map(mozaic_wit_json::U64),
             observations: self.observed.clone(),
             next_review: self.reviews + 1,
         }
@@ -967,5 +978,34 @@ mod tests {
         }
         assert_eq!(usage_rows(&folded).len(), usage::SHOWN_ROWS);
         assert!(folded.state.usage.len() <= usage::KEPT_ELEMENTS);
+    }
+
+    #[test]
+    fn a_usage_check_keeps_its_verdicts_and_when_it_was_made_and_older_reviews_do_not_touch_them() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold("review-finished", finished(Vec::new()));
+        assert!(
+            digest(&folded)["usageVerdicts"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(digest(&folded)["usageChecked"].is_null());
+        let mut checked = finished(Vec::new());
+        checked["usageVerdicts"] = json!([
+            {"row": "u1", "verdict": "drop", "reason": "unused"},
+            {"row": "u2", "verdict": "notReviewed", "reason": ""}
+        ]);
+        folded.fold("review-finished", checked);
+        assert_eq!(
+            digest(&folded)["usageVerdicts"].as_array().unwrap().len(),
+            2
+        );
+        assert!(!digest(&folded)["usageChecked"].is_null());
+        folded.fold("review-finished", finished(Vec::new()));
+        assert_eq!(
+            digest(&folded)["usageVerdicts"].as_array().unwrap().len(),
+            2
+        );
     }
 }

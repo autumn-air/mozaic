@@ -41,6 +41,7 @@ use crate::mozaic_tune::{
 use crate::noticing::{Noticer, Said};
 use crate::review::{self, Material};
 use crate::usage;
+use crate::usagecheck;
 use crate::words::{element_name, fingerprint, redact, short_unit, skill_named};
 
 const STREAM: &str = crate::mozaic_tune::PACKAGE;
@@ -805,13 +806,13 @@ fn review_folder() -> Result<PathBuf, String> {
     Ok(folder)
 }
 
-type Arguments = fn(&str, &str, &str) -> Vec<String>;
+type Arguments<'a> = &'a dyn Fn(&str, &str, &str) -> Vec<String>;
 
 async fn confined(
     folder: &Path,
     file: &str,
     prompt: &str,
-    arguments: Arguments,
+    arguments: Arguments<'_>,
     settings: &Settings,
     timeout_ms: u32,
 ) -> Result<Output, String> {
@@ -828,6 +829,34 @@ async fn confined(
     run_claude(&command, timeout_ms).await
 }
 
+fn note_memory_notes(reading: &crate::mozaic_tune::Reading, home: &Path) {
+    let mut listed: Vec<Available> = Vec::new();
+    let mut folders: Vec<&String> = Vec::new();
+    for kept in reading.moments.iter().rev() {
+        if let Some(folder) = &kept.moment.folder
+            && !folders.contains(&folder)
+            && folders.len() < REMEMBERED_FOLDERS
+        {
+            folders.push(folder);
+            listed.extend(usagecheck::memory_listing(&checks::memory_dir(
+                home, folder,
+            )));
+        }
+    }
+    listed.sort_by(|a, b| a.name.cmp(&b.name));
+    listed.dedup_by(|a, b| a.name == b.name);
+    if listed.is_empty() {
+        return;
+    }
+    let noted = AvailabilityNoted {
+        kind: UsageKind::Memory,
+        names: listed,
+    };
+    if let Err(reason) = mozaic_reactor::emit(STREAM, &noted, None) {
+        eprintln!("couldn't note the memory notes: {reason}");
+    }
+}
+
 async fn run_review(
     reading: &crate::mozaic_tune::Reading,
     settings: &Settings,
@@ -842,17 +871,32 @@ async fn run_review(
     let section = found
         .as_ref()
         .map(|found| modelcheck::section(reading, found));
-    let prompt = review::prompt_with(reading, &material, section.as_deref());
-    let arguments: Arguments = if checking {
-        review::models_arguments
-    } else {
-        review::arguments
+    let now = daily::now();
+    let counting = settings.usage_check
+        && !usagecheck::candidates(reading).is_empty()
+        && usagecheck::due(now, reading.usage_checked.map(|at| at.0));
+    let usage_section = counting.then(|| usagecheck::section(reading, now));
+    if counting {
+        note_memory_notes(reading, &home);
+    }
+    let prompt = review::prompt_with(
+        reading,
+        &material,
+        section.as_deref(),
+        usage_section.as_deref(),
+    );
+    let checks = review::Checks {
+        models: checking,
+        usage: counting,
+    };
+    let arguments = |file: &str, model: &str, effort: &str| {
+        review::checking_arguments(checks, file, model, effort)
     };
     let output = confined(
         &folder,
         "prompt.txt",
         &prompt,
-        arguments,
+        &arguments,
         settings,
         REVIEW_TIMEOUT_MS,
     )
@@ -898,6 +942,11 @@ async fn run_review(
         dropped.extend(unsuggested);
         verdicts
     });
+    let usage_verdicts = counting.then(|| {
+        let (verdicts, unchecked) = usagecheck::checked(&answer.usage_verdicts, reading, now);
+        dropped.extend(unchecked);
+        verdicts
+    });
     Ok(ReviewFinished {
         review,
         read: reading.moments.len() as u32,
@@ -908,6 +957,7 @@ async fn run_review(
         answer: answer_ref,
         observations: Some(observations),
         model_verdicts,
+        usage_verdicts,
     })
 }
 
@@ -1083,7 +1133,7 @@ async fn revise(proposal: &Proposal, comment: &str) -> Result<(Proposal, String)
         &review_folder()?,
         "revision.txt",
         &prompt,
-        review::revision_arguments,
+        &review::revision_arguments,
         &settings,
         REVISION_TIMEOUT_MS,
     )

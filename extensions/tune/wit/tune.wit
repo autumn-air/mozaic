@@ -143,6 +143,19 @@ interface types {
     ran-instead: option<string>,
   }
 
+  /// What a usage check said about one thing: keep it, drop it for `reason`, or `not-reviewed` when the reviewer gave no verdict for it.
+  enum usage-word {
+    keep,
+    drop,
+    not-reviewed,
+  }
+
+  record usage-verdict {
+    row: string,
+    verdict: usage-word,
+    reason: string,
+  }
+
   /// A recent subagent run: its session id, and the id of the model row it counted under.
   record subagent-run {
     session: string,
@@ -351,6 +364,9 @@ interface types {
     models-checked: option<u64>,
     /// What Mozaic offers and how much it was used in the last 30 days, unused and rarely used first, at most 80 rows.
     usage: list<usage-row>,
+    /// The verdict for each row at the last usage check, and when it was made.
+    usage-verdicts: list<usage-verdict>,
+    usage-checked: option<u64>,
     next-review: u32,
   }
 
@@ -368,7 +384,7 @@ interface types {
 }
 
 interface facts {
-  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source, model-verdict, usage-kind, use-count, available};
+  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source, model-verdict, usage-kind, use-count, available, usage-verdict};
 
   /// A moment worth noting happened, from what an agent or another extension recorded.
   record moment-noted {
@@ -465,6 +481,8 @@ interface facts {
     observations: option<list<observation>>,
     /// A verdict for every model row, when the review was also a weekly model check.
     model-verdicts: option<list<model-verdict>>,
+    /// A verdict for every candidate row, when the review was also a weekly usage check.
+    usage-verdicts: option<list<usage-verdict>>,
   }
 
   /// A review couldn't finish, for `reason`.
@@ -570,6 +588,8 @@ interface settings {
     daily-review: bool,
     /// Whether a review also checks, once a week, which model and effort each thing runs on: your sessions, each kind of helper, and Tune-ups' own reviews. It adds a section to that review's prompt and no extra Claude call.
     model-check: bool,
+    /// Whether a review also checks, once a week, what you use and what sits unused: extensions, tools, skills, panels, ⌘P commands, and memory notes, as names and counts only. It adds a section to that review's prompt and no extra Claude call.
+    usage-check: bool,
   }
 }
 
