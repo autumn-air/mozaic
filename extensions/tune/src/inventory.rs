@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -19,6 +17,7 @@ const RULE_LINE_LIMIT: usize = 300;
 const SETTINGS_KEYS: [&str; 3] = ["model", "effortLevel", "modelSettings"];
 const MODEL_NAMES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
 const INHERIT: &str = "inherit";
+#[cfg(test)]
 pub const COVERED_SETTINGS: [&str; 2] = ["model", "effort"];
 
 #[derive(Debug, Default, PartialEq)]

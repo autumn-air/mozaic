@@ -7,10 +7,10 @@ use crate::ledger;
 use crate::models;
 use crate::mozaic_tune::{
     AppReply, CommandTyped, Counter, CounterKind, DigestReply, Fold, Held, Kept, Known,
-    LastReviewReply, ModelSeen, MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened,
-    ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed,
-    ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState,
-    TuneUpUndone, TuneUpWatched, Upcasters,
+    LastReviewReply, ModelSeen, ModelVerdict, MomentKind, MomentNoted, Observation, OpenReply,
+    PanelsOpened, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou,
+    TerminalNamed, ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised,
+    TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters,
 };
 use crate::page::{self, View};
 use crate::trouble;
@@ -45,6 +45,10 @@ pub struct Tuning {
     observed: Vec<Observation>,
     #[serde(default)]
     models: models::Ledger,
+    #[serde(default)]
+    verdicts: Vec<ModelVerdict>,
+    #[serde(default)]
+    checked: Option<u64>,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -283,6 +287,11 @@ impl Fold for Tuning {
         for made in finished.observations.into_iter().flatten() {
             ledger::remember(&mut self.observed, made, event.ts);
         }
+        if let Some(verdicts) = finished.model_verdicts {
+            self.verdicts = verdicts;
+            self.verdicts.truncate(models::KEPT_ROWS);
+            self.checked = Some(event.ts);
+        }
         for proposal in finished.proposals {
             if !self.held.iter().any(|held| held.proposal.id == proposal.id) {
                 self.held.push(Held {
@@ -389,6 +398,8 @@ impl Fold for Tuning {
             troubles: trouble::shown(&self.troubles, self.clock),
             models: self.models.rows(self.clock),
             recent_runs: self.models.recent_runs(),
+            model_verdicts: self.verdicts.clone(),
+            models_checked: self.checked.map(mozaic_wit_json::U64),
             observations: self.observed.clone(),
             next_review: self.reviews + 1,
         }
@@ -471,6 +482,36 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    fn verdict(row: &str, word: &str) -> Value {
+        json!({"row": row, "verdict": word, "model": null, "effort": null, "reason": "", "ranInstead": null})
+    }
+
+    #[test]
+    fn a_model_check_keeps_its_verdicts_and_when_it_was_made_and_older_reviews_do_not_touch_them() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold("review-finished", finished(Vec::new()));
+        assert!(
+            digest(&folded)["modelVerdicts"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(digest(&folded)["modelsChecked"].is_null());
+        let mut checked = finished(Vec::new());
+        checked["modelVerdicts"] = json!([verdict("m1", "keep"), verdict("m2", "notReviewed")]);
+        folded.fold("review-finished", checked);
+        assert_eq!(
+            digest(&folded)["modelVerdicts"].as_array().unwrap().len(),
+            2
+        );
+        assert!(!digest(&folded)["modelsChecked"].is_null());
+        folded.fold("review-finished", finished(Vec::new()));
+        assert_eq!(
+            digest(&folded)["modelVerdicts"].as_array().unwrap().len(),
+            2
         );
     }
 

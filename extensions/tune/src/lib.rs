@@ -19,6 +19,8 @@ mod habits;
 #[cfg(feature = "reactor")]
 mod inventory;
 mod ledger;
+#[cfg(feature = "reactor")]
+mod modelcheck;
 mod models;
 #[cfg(feature = "reactor")]
 mod noticing;

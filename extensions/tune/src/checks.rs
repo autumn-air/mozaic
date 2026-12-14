@@ -78,6 +78,8 @@ pub struct Answer {
     pub note: String,
     #[serde(default)]
     pub observations: Vec<RawObservation>,
+    #[serde(default)]
+    pub model_verdicts: Vec<crate::models::RawVerdict>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -926,6 +928,7 @@ mod tests {
             proposals: vec![narrower.clone()],
             note: "Limited it to sketches.".to_owned(),
             observations: Vec::new(),
+            model_verdicts: Vec::new(),
         };
         let (proposal, said) = revised(&answer, &first, &ctx).unwrap();
         assert_eq!(proposal.id, first.id);
@@ -938,6 +941,7 @@ mod tests {
             proposals: vec![leaking],
             note: String::new(),
             observations: Vec::new(),
+            model_verdicts: Vec::new(),
         };
         assert!(
             revised(&leaked, &first, &ctx)
@@ -948,12 +952,14 @@ mod tests {
             proposals: vec![narrower.clone(), narrower],
             note: String::new(),
             observations: Vec::new(),
+            model_verdicts: Vec::new(),
         };
         assert!(revised(&two, &first, &ctx).is_err());
         let none = Answer {
             proposals: Vec::new(),
             note: String::new(),
             observations: Vec::new(),
+            model_verdicts: Vec::new(),
         };
         assert!(revised(&none, &first, &ctx).is_err());
     }
@@ -1313,6 +1319,7 @@ mod tests {
             proposals,
             note: String::new(),
             observations: Vec::new(),
+            model_verdicts: Vec::new(),
         };
         let (kept, dropped) = checked(&answer, 4, &ctx);
         assert_eq!(kept.len(), MAX_PER_REVIEW);

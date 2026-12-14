@@ -25,6 +25,7 @@ use crate::files::{self, Taken, Written};
 use crate::habits::Typing;
 use crate::inventory;
 use crate::ledger;
+use crate::modelcheck;
 use crate::mozaic_tune::{
     Accept, AcceptIn, AcceptInReply, AcceptReply, AcceptWithComments, AcceptWithCommentsReply,
     Applied, Change, CommandTyped, Deny, DenyReply, Digest, FileWritten, Held, LastReview,
@@ -717,12 +718,24 @@ async fn run_review(
     let home = home()?;
     let folder = review_folder()?;
     let material = material(reading, &home).await;
-    let prompt = review::prompt(reading, &material);
+    let checking = settings.model_check
+        && !reading.models.is_empty()
+        && modelcheck::due(daily::now(), reading.models_checked.map(|at| at.0));
+    let found = checking.then(|| inventory::read(&home));
+    let section = found
+        .as_ref()
+        .map(|found| modelcheck::section(reading, found));
+    let prompt = review::prompt_with(reading, &material, section.as_deref());
+    let arguments: Arguments = if checking {
+        review::models_arguments
+    } else {
+        review::arguments
+    };
     let output = confined(
         &folder,
         "prompt.txt",
         &prompt,
-        review::arguments,
+        arguments,
         settings,
         REVIEW_TIMEOUT_MS,
     )
@@ -759,6 +772,11 @@ async fn run_review(
     let (observations, unseen) =
         ledger::observed(&answer.observations, review, latest, &reading.moments);
     dropped.extend(unseen);
+    let model_verdicts = found.as_ref().map(|found| {
+        let (verdicts, unchecked) = modelcheck::checked(&answer.model_verdicts, reading, found);
+        dropped.extend(unchecked);
+        verdicts
+    });
     Ok(ReviewFinished {
         review,
         read: reading.moments.len() as u32,
@@ -768,6 +786,7 @@ async fn run_review(
         prompt: prompt_ref,
         answer: answer_ref,
         observations: Some(observations),
+        model_verdicts,
     })
 }
 

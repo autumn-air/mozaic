@@ -1,7 +1,8 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
+use serde::Deserialize;
 #[cfg(feature = "folds")]
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 #[cfg(feature = "folds")]
 use crate::checks::DAY_MS;
@@ -10,7 +11,6 @@ use crate::mozaic_tune::{ModelKind, ModelSource};
 use crate::mozaic_tune::{ModelRow, ModelSeen, SubagentRun};
 use crate::words::fingerprint;
 
-#[cfg(feature = "folds")]
 pub const KEPT_ROWS: usize = 40;
 #[cfg(feature = "folds")]
 pub const KEPT_RUNS: usize = 20;
@@ -20,6 +20,20 @@ pub const SESSIONS: &str = "Your sessions";
 pub const REVIEWS: &str = "Tune-ups' reviews";
 const FAMILIES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
 const LONG_CONTEXT: &str = "[1m]";
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RawVerdict {
+    pub row: String,
+    pub verdict: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub effort: String,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub quote: String,
+}
 
 pub fn kind_name(kind: ModelKind) -> &'static str {
     match kind {

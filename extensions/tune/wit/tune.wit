@@ -127,6 +127,22 @@ interface types {
     last: u64,
   }
 
+  /// What a model check said about one row: keep it, change it to `model` and `effort` for `reason`, or `not-reviewed` when the reviewer gave no verdict for it. `ran-instead` is set by the code, not the reviewer, when a recent run of the row asked for one model and ran on another, and holds the model it ran on.
+  enum verdict-word {
+    keep,
+    change,
+    not-reviewed,
+  }
+
+  record model-verdict {
+    row: string,
+    verdict: verdict-word,
+    model: option<string>,
+    effort: option<string>,
+    reason: string,
+    ran-instead: option<string>,
+  }
+
   /// A recent subagent run: its session id, and the id of the model row it counted under.
   record subagent-run {
     session: string,
@@ -274,6 +290,9 @@ interface types {
     models: list<model-row>,
     /// The newest 20 subagent runs, so a check can read the model each really ran on.
     recent-runs: list<subagent-run>,
+    /// The verdict for each row at the last model check, and when it was made.
+    model-verdicts: list<model-verdict>,
+    models-checked: option<u64>,
     next-review: u32,
   }
 
@@ -291,7 +310,7 @@ interface types {
 }
 
 interface facts {
-  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source};
+  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source, model-verdict};
 
   /// A moment worth noting happened, from what an agent or another extension recorded.
   record moment-noted {
@@ -358,6 +377,8 @@ interface facts {
     answer: content-ref,
     /// Friction the review saw and proposed nothing for.
     observations: option<list<observation>>,
+    /// A verdict for every model row, when the review was also a weekly model check.
+    model-verdicts: option<list<model-verdict>>,
   }
 
   /// A review couldn't finish, for `reason`.
@@ -454,6 +475,8 @@ interface settings {
     effort: string,
     /// Whether Tune-ups reviews by itself once a day: after you've been away 30 minutes, while your Claude usage is under 75%, and only when something new was noted. It puts one line in the Inbox when a review finds tune-ups.
     daily-review: bool,
+    /// Whether a review also checks, once a week, which model and effort each thing runs on: your sessions, each kind of helper, and Tune-ups' own reviews. It adds a section to that review's prompt and no extra Claude call.
+    model-check: bool,
   }
 }
 
