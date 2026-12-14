@@ -16,6 +16,7 @@ reactor = ["dep:futures", "dep:mozaic-reactor"]
 
 [dependencies]
 futures = { workspace = true, optional = true }
+mozaic-attention.workspace = true
 mozaic-fold = { workspace = true, optional = true }
 mozaic-git.workspace = true
 mozaic-pty.workspace = true
@@ -34,3 +35,4 @@ mozaic-witgen.workspace = true
 mozaic-containers.workspace = true
 mozaic-test.workspace = true
 tempfile.workspace = true
+toml.workspace = true

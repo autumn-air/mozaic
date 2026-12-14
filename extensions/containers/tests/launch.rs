@@ -12,7 +12,14 @@ fn a_terminal_in_a_docker_folder_starts_in_its_container_and_one_elsewhere_stays
     std::fs::create_dir_all(folder.join("src")).unwrap();
     let folder = folder.display().to_string();
     let settings = format!("[extensions.\"mozaic:containers\"]\nfolders = [{folder:?}]\n");
-    let rig = Rig::with_settings(&["extensions/containers", "extensions/terminal"], &settings);
+    let rig = Rig::with_settings(
+        &[
+            "extensions/containers",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &settings,
+    );
     let cwd = format!("{folder}/src");
     let launched = rig.request(
         "terminal:a",
@@ -79,7 +86,14 @@ fn a_terminal_in_an_apple_folder_starts_in_apples_container_and_the_chip_says_so
     let work = tempfile::tempdir().unwrap();
     let folder = work.path().display().to_string();
     let settings = format!("[extensions.\"mozaic:containers\"]\napple-folders = [{folder:?}]\n");
-    let rig = Rig::with_settings(&["extensions/containers", "extensions/terminal"], &settings);
+    let rig = Rig::with_settings(
+        &[
+            "extensions/containers",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &settings,
+    );
     let launched = rig.request(
         "terminal:a",
         &LaunchShell {
@@ -114,7 +128,14 @@ fn the_menu_lists_each_runtime_with_what_the_checking_script_found() {
     let work = tempfile::tempdir().unwrap();
     let folder = work.path().display().to_string();
     let settings = format!("[extensions.\"mozaic:containers\"]\napple-folders = [{folder:?}]\n");
-    let rig = Rig::with_settings(&["extensions/containers", "extensions/terminal"], &settings);
+    let rig = Rig::with_settings(
+        &[
+            "extensions/containers",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &settings,
+    );
     rig.request(
         "terminal:a",
         &LaunchShell {
@@ -164,7 +185,14 @@ fn in_docker_stopping(ports: &str, stop_after: u32) -> (Rig, String) {
     let settings = format!(
         "[extensions.\"mozaic:containers\"]\nfolders = [{folder:?}]\nports = [{ports:?}]\nstop-after = {stop_after}\n"
     );
-    let rig = Rig::with_settings(&["extensions/containers", "extensions/terminal"], &settings);
+    let rig = Rig::with_settings(
+        &[
+            "extensions/containers",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &settings,
+    );
     rig.request(
         "terminal:a",
         &LaunchShell {

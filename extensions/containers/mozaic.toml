@@ -1,7 +1,7 @@
 icon = "box"
 color = "cyan"
 
-not-tools = ["adapter-command", "run-adapter", "more", "which-runtime", "server-rows", "stop-server", "open-server", "publish-port"]
+not-tools = ["use-mac", "adapter-command", "run-adapter", "more", "which-runtime", "server-rows", "stop-server", "open-server", "publish-port"]
 
 [[tool]]
 function = "placement"
@@ -13,7 +13,7 @@ function = "use-docker"
 function = "use-apple"
 
 [[tool]]
-function = "use-mac"
+function = "ask-use-mac"
 
 [[tool]]
 function = "rebuild"

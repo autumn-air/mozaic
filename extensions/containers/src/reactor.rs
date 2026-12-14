@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use mozaic_attention::{Action, Clear, Raise, Severity};
 use mozaic_git::CurrentRepo;
 use mozaic_reactor::{Command, Process, Restarted};
 use mozaic_terminal::{CurrentSession, OpenPage, Restart, SessionEnded};
@@ -8,16 +9,17 @@ use mozaic_wit_json::{Answer, Event, Request, WitResult};
 
 use crate::adapter;
 use crate::mozaic_containers::{
-    AdapterCommand, AdapterCommandReply, Container, LaunchShell, LaunchShellReply, More, MoreReply,
-    OpenServer, OpenServerReply, Placement, PublishPort, PublishPortReply, Reactor, Rebuild,
-    RebuildReply, Run, RunAdapter, RunAdapterReply, Runtime, RuntimePlaced, Settings, ShellPlaced,
-    StopServer, StopServerReply, UseApple, UseAppleReply, UseDocker, UseDockerReply, UseMac,
-    UseMacReply, WhichRuntime,
+    AdapterCommand, AdapterCommandReply, AskUseMac, AskUseMacReply, Container, LaunchShell,
+    LaunchShellReply, More, MoreReply, OpenServer, OpenServerReply, Placement, PublishPort,
+    PublishPortReply, Reactor, Rebuild, RebuildReply, Run, RunAdapter, RunAdapterReply, Runtime,
+    RuntimePlaced, Settings, ShellPlaced, StopServer, StopServerReply, UseApple, UseAppleReply,
+    UseDocker, UseDockerReply, UseMac, UseMacReply, WhichRuntime,
 };
 use crate::place::{self, within};
 use crate::runtimes;
 use crate::servers;
 
+const ATTENTION: &str = mozaic_attention::PACKAGE;
 const WITHIN: Duration = Duration::from_secs(30);
 const INSTALL_WITHIN: Duration = Duration::from_secs(10 * 60);
 const APPLIED_EVERY_MS: u32 = 50;
@@ -46,6 +48,34 @@ fn later<R: Request<Reply = Done>>(
         }
     });
     Ok(Answer::Later(WITHIN))
+}
+
+fn leaving(stream: &str) -> String {
+    format!("leave-container:{stream}")
+}
+
+async fn ask_to_leave(stream: String) -> Result<(), String> {
+    if mozaic_reactor::query(&stream, &Placement {})?.is_none() {
+        return Ok(());
+    }
+    let folder = folder_name(&stream).await;
+    let raise = Raise {
+        key: leaving(&stream),
+        severity: Severity::Warn,
+        title: format!("Your agent asks to leave {folder}'s container and run on this Mac"),
+        panel: None,
+        workspace: None,
+        actions: vec![Action {
+            label: "Move to this Mac".to_owned(),
+            strm: stream,
+            request: format!("{}/use-mac", crate::mozaic_containers::PACKAGE),
+            payload: "{}".to_owned(),
+        }],
+    };
+    match mozaic_reactor::request(ATTENTION, &raise).await? {
+        WitResult::Ok { .. } => Ok(()),
+        WitResult::Err { value } => Err(value),
+    }
 }
 
 async fn restart(stream: &str, rebuild: bool) -> Result<(), String> {
@@ -156,7 +186,17 @@ impl Reactor for Containers {
         choose::<UseApple>(event, Runtime::Apple)
     }
 
+    fn ask_use_mac(&mut self, event: Event<AskUseMac>) -> Result<Answer<AskUseMacReply>, String> {
+        later::<AskUseMac>(event.id, ask_to_leave(event.stream))
+    }
+
     fn use_mac(&mut self, event: Event<UseMac>) -> Result<Answer<UseMacReply>, String> {
+        let asked = Clear {
+            key: leaving(&event.stream),
+        };
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &asked).await);
+        });
         let cwd = cwd_of(&event.stream)?;
         let settings = mozaic_reactor::settings::<Settings>()?;
         let docker = without(&settings.folders, &cwd);

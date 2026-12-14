@@ -93,6 +93,8 @@ interface requests {
   publish-port: func(port: u16) -> result<_, string>;
   /// Moves the terminal back to a shell on this Mac.
   use-mac: func() -> result<_, string>;
+  /// Asks you, in the Inbox, to move the terminal back to this Mac, and does nothing more: the terminal moves only when you press the button there, whatever permission mode your agent is in. What an agent calls to leave its container.
+  ask-use-mac: func() -> result<_, string>;
   /// The runtimes' choices in the terminal's menu, worked out when it opens: Docker and Apple container, each saying when it isn't installed or running, then Rebuild container while the terminal is in one.
   more: func() -> result<list<entry>, string>;
   /// Starts the terminal's container fresh, with the current image and ports.
@@ -151,6 +153,7 @@ interface settings {
 }
 
 world uses {
+  import mozaic:attention/requests@0.1.0;
   import mozaic:terminal/requests@0.6.0;
   import mozaic:terminal/queries@0.6.0;
 }
