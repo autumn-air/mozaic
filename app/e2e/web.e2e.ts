@@ -89,7 +89,10 @@ test("Web: a page keeps its place when you look at another panel, dock it, or re
       const web = page.locator("section[data-panel]").filter({ has: page.locator(".web-frame") })
       const name = (await web.getAttribute("aria-label")) ?? ""
       await page.getByRole("button", { name: "Fit all panels" }).click()
-      await web.getByRole("button", { name: `Actions for ${name}` }).click()
+      await expect(async () => {
+        await web.getByRole("button", { name: `Actions for ${name}` }).click()
+        await expect(page.getByRole("menuitem", { name: "Dock in" })).toBeVisible({ timeout: 3_000 })
+      }).toPass()
       await page.getByRole("menuitem", { name: "Dock in" }).click()
       await page.getByRole("menuitem", { name: "Right sidebar" }).click()
       const sidebar = page.getByRole("complementary", { name: "Right sidebar" })
