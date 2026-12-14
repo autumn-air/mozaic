@@ -1936,7 +1936,7 @@ interface panel {
     color: option<string>,
     /// A query answering `option<string>`, asked on each panel's stream: a palette color tinting that panel as `color` does, in place of `color` while it answers one, such as the color you picked for one sticky note.
     tint: option<query-name>,
-    /// A query answering `list<entry>`, asked on each panel's stream: entries added to that panel's ⋮ menu and its title bar's right-click menu, their requests sent on the panel's stream. A `request` entry is an item, and a `submenu` entry opens a menu of its own, such as a sticky note's Color.
+    /// A query answering `list<entry>`, asked on each panel's stream: entries added to that panel's ⋮ menu and its title bar's right-click menu, their requests sent on the panel's stream. A `request` entry is an item, and a `submenu` entry opens a menu of its own, or is a row of circles when each of its entries has a `swatch`, such as a sticky note's Color.
     menu: option<query-name>,
   }
 }
