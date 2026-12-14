@@ -8,4 +8,4 @@
 
 ## Review
 
-<!-- Run /review-pr in Claude Code on this branch and paste what it writes here, replacing this comment. It must have a "Reviewed:" line with the full sha of the last commit. Run it again after every push. -->
+<!-- Run /review-pr in Claude Code on this branch and paste what it writes here, replacing this comment. It should have a "Reviewed:" line with the full sha of the last commit; the check only warns when it is missing or older. Run it again after every push. -->

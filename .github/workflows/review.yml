@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   review-is-current:
-    name: The pull request includes a review of its latest commit
+    name: The pull request includes a review of its latest commit (a warning, not a failure)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -23,7 +23,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.0
-      - name: Check the review names the head commit
+      - name: Warn when the review is missing or names an older commit
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}

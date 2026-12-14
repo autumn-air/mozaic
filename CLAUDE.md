@@ -93,7 +93,7 @@ Your work becomes a pull request on `autumn-air/mozaic` from a fork, and only wh
 2. Run `/review-pr` (`.claude/skills/review-pr/`). It reviews the branch against `main` for correctness and these rules, fixes what it can, and writes a `## Review` section starting with `Reviewed: <full sha of HEAD>`. Any commit after it makes it out of date, so run it again and replace the section.
 3. Push the branch to the person's fork, never to `autumn-air/mozaic`, and open the pull request with `gh pr create --repo autumn-air/mozaic`, using `.github/pull_request_template.md`: what changed and why, how it was checked, and the review.
 
-CI checks the tiers and that the description's Review section names the pull request's latest commit (`scripts/check-review`). Commit messages are plain: a short title, then a paragraph saying what changed and why. Run the commit hooks (lefthook); don't skip them. Don't push or open a pull request before the person says the branch is ready.
+CI checks the tiers, and warns, without failing, when the description's Review section is missing or names an older commit (`scripts/check-review`); the review is advice, and Autumn reviews the pull request herself at merge. Commit messages are plain: a short title, then a paragraph saying what changed and why. Run the commit hooks (lefthook); don't skip them. Don't push or open a pull request before the person says the branch is ready.
 
 ## Maintainer
 

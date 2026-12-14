@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process"
+import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import { reviewedCommits, reviewProblem } from "../../scripts/reviewPlan.ts"
 
@@ -60,5 +62,34 @@ describe("a pull request's review", () => {
 
   it("handles an empty description", () => {
     expect(reviewProblem("", head)).toContain('no "## Review" section')
+  })
+})
+
+describe("scripts/check-review", () => {
+  const run = (prBody: string) =>
+    spawnSync("bun", ["scripts/check-review.ts"], {
+      cwd: resolve(import.meta.dirname, "../.."),
+      env: { ...process.env, PR_BODY: prBody, HEAD_SHA: head },
+      encoding: "utf8",
+      input: "",
+    })
+
+  it("warns and exits 0 when the review is missing", () => {
+    const result = run("A change.")
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain("::warning")
+    expect(result.stdout).toContain('no "## Review" section')
+  })
+
+  it("warns and exits 0 when the review names an older commit", () => {
+    const result = run(["## Review", `Reviewed: ${older}`].join("\n"))
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain("::warning")
+  })
+
+  it("prints no warning when the review names the latest commit", () => {
+    const result = run(["## Review", `Reviewed: ${head}`].join("\n"))
+    expect(result.status).toBe(0)
+    expect(result.stdout).not.toContain("::warning")
   })
 })

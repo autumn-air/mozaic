@@ -10,7 +10,6 @@ if (!/^[0-9a-f]{40}$/i.test(headSha)) {
 
 const problem = reviewProblem(body, headSha)
 if (problem) {
-  console.error(problem)
-  process.exit(1)
-}
-console.log(`The review names the latest commit, ${headSha}.`)
+  console.log(`::warning title=The review is missing or out of date::${problem}`)
+  console.log(`Warning only: ${problem}`)
+} else console.log(`The review names the latest commit, ${headSha}.`)

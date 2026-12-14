@@ -1,11 +1,11 @@
 ---
 name: review-pr
-description: Review the current branch against main for correctness and Mozaic's own rules, and write the "## Review" section every pull request carries. Use when the person says a branch is ready, before opening or updating a pull request, or when CI says the review is missing or out of date.
+description: Review the current branch against main for correctness and Mozaic's own rules, and write the "## Review" section every pull request carries. Use when the person says a branch is ready, before opening or updating a pull request, or when CI warns that the review is missing or out of date.
 ---
 
 # Review this branch for a pull request
 
-Every Mozaic pull request includes a review of its latest commit, made by the contributor's Claude with this command. CI checks only that the pull request's description has a `## Review` section naming the head commit; the content is yours to get right. Review the branch as a careful stranger would, and don't soften what you find.
+Every Mozaic pull request includes a review of its latest commit, made by the contributor's Claude with this command. CI only warns when the pull request's description has no `## Review` section naming the head commit, and the maintainer reviews again at merge, but the content is yours to get right. Review the branch as a careful stranger would, and don't soften what you find.
 
 ## Steps
 
@@ -49,7 +49,7 @@ Base: <branch and short sha it was compared with>
 - <open item for the author or Autumn, or "nothing">
 ```
 
-`Reviewed:` carries the full sha on a line of its own, nothing else on it, because CI reads it. If nothing was wrong, say so under "Found" in one line rather than inventing findings.
+`Reviewed:` carries the full sha on a line of its own, nothing else on it, because the CI warning reads it. If nothing was wrong, say so under "Found" in one line rather than inventing findings.
 
 ## After the review
 

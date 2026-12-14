@@ -34,7 +34,7 @@ When you push, a hook runs the real tier: every check on everything, which needs
 
 Every pull request carries a review of its latest commit, written by your Claude with the `/review-pr` command in this repository's `.claude/skills/review-pr/`. It reads your branch against `main`, checks it for correctness and for Mozaic's rules (where a feature lives, no code comments, matching the neighboring files, the right checks run, design choices offered as options), fixes what it can, and writes a `## Review` section that starts with `Reviewed: <full commit sha>`. Your Claude does this for you when it opens the pull request.
 
-CI checks that the description has that section and that it names the pull request's latest commit. If you push again, run `/review-pr` again and replace the section; editing the description reruns the check without a new push.
+The review is advisory. CI warns, and does not fail, when the description has no such section or it names an older commit. If you push again, run `/review-pr` again and replace the section; editing the description reruns the check without a new push. At merge, Autumn's own Claude reviews the pull request again and she picks what to do about its open items, so your review helps her but doesn't replace hers.
 
 ## What a pull request carries
 
