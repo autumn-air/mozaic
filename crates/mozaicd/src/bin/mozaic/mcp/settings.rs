@@ -6,6 +6,30 @@ use serde_json::{Value, json};
 use crate::daemon::Daemon;
 
 const PRESET: &str = "preset";
+const AGENT: &str = "mozaic:agent";
+const APPROVAL: [&str; 3] = ["mozaic-tools", "quiet-reads", "add-asks-to-queue"];
+
+fn approval_setting(pkg: &str, key: &[String]) -> Option<&'static str> {
+    if pkg != AGENT {
+        return None;
+    }
+    APPROVAL
+        .into_iter()
+        .find(|guarded| key.first().is_some_and(|first| first == guarded))
+}
+
+fn approval_in_preset(pkg: &str, preset: &Value) -> Option<&'static str> {
+    preset["settings"]
+        .as_object()?
+        .keys()
+        .find_map(|name| approval_setting(pkg, std::slice::from_ref(name)))
+}
+
+fn refused(setting: &str) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{setting} decides what your agent may do without asking, so your agent can't change it. You can change it in Settings, under Your agent."
+    )
+}
 
 pub async fn listed(daemon: &mut Daemon) -> anyhow::Result<Value> {
     let described = daemon.settings().await?;
@@ -30,6 +54,9 @@ pub async fn change(daemon: &mut Daemon, arguments: &Value) -> anyhow::Result<()
     let pkg = package(daemon, &arguments["extension"]).await?;
     let key: Vec<String> = serde_json::from_value(arguments["key"].clone())
         .context("say which setting, by its key from mozaic_settings")?;
+    if let Some(setting) = approval_setting(&pkg, &key) {
+        return Err(refused(setting));
+    }
     daemon.save_setting(&pkg, &key, &arguments["value"]).await
 }
 
@@ -38,6 +65,16 @@ pub async fn apply(daemon: &mut Daemon, arguments: &Value) -> anyhow::Result<()>
     let preset = arguments["preset"]
         .as_str()
         .context("say which preset, by its id from mozaic_settings")?;
+    let offered = daemon.contributions(PRESET).await?;
+    let touched = offered
+        .iter()
+        .filter(|offered| offered.pkg == pkg)
+        .filter_map(|offered| serde_json::from_str::<Value>(&offered.table).ok())
+        .filter(|table| table["id"] == preset)
+        .find_map(|table| approval_in_preset(&pkg, &table));
+    if let Some(setting) = touched {
+        return Err(refused(setting));
+    }
     daemon.apply_preset(&pkg, preset).await
 }
 
@@ -97,6 +134,49 @@ fn presets_of(offered: &[OfferedContribution], pkg: &str) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn key(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| (*part).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_settings_that_decide_what_the_agent_may_do_unasked_are_refused() {
+        for name in ["mozaic-tools", "quiet-reads", "add-asks-to-queue"] {
+            assert_eq!(approval_setting("mozaic:agent", &key(&[name])), Some(name));
+        }
+        assert_eq!(
+            approval_setting("mozaic:agent", &key(&["tool-calls"])),
+            None
+        );
+        assert_eq!(
+            approval_setting("mozaic:terminal", &key(&["quiet-reads"])),
+            None
+        );
+        assert_eq!(approval_setting("mozaic:agent", &[]), None);
+        assert!(
+            refused("quiet-reads")
+                .to_string()
+                .contains("You can change it in Settings")
+        );
+    }
+
+    #[test]
+    fn a_preset_that_names_one_of_them_is_refused() {
+        let touching =
+            json!({"id": "all-quiet", "settings": {"tool-calls": "last", "quiet-reads": true}});
+        let harmless =
+            json!({"id": "quiet", "settings": {"tool-calls": "last", "announce-after": 300}});
+        assert_eq!(
+            approval_in_preset("mozaic:agent", &touching),
+            Some("quiet-reads")
+        );
+        assert_eq!(approval_in_preset("mozaic:agent", &harmless), None);
+        assert_eq!(approval_in_preset("mozaic:terminal", &touching), None);
+        assert_eq!(
+            approval_in_preset("mozaic:agent", &json!({"id": "bare"})),
+            None
+        );
+    }
 
     #[test]
     fn each_setting_is_listed_by_its_key_as_settings_toml_spells_it_with_its_value() {

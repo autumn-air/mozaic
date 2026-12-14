@@ -845,4 +845,45 @@ mod tests {
             .collect();
         assert!(found.is_empty(), "{}", found.join("\n"));
     }
+
+    const SILENT_TOOLS: [&str; 10] = [
+        "agent: agents",
+        "catalog: guide",
+        "diagram: read",
+        "git: branches",
+        "language-servers: references",
+        "sketch: check",
+        "sketch: see",
+        "sketch: see-panel",
+        "terminal: command-output",
+        "workspace: list-panels",
+    ];
+
+    #[test]
+    fn the_tools_your_agent_may_call_without_asking_are_the_ones_reviewed_here() {
+        let repo = repo();
+        let mut found: Vec<String> = extensions(&repo.join("extensions"))
+            .into_iter()
+            .flat_map(|folder| {
+                let manifest: toml::Table =
+                    toml::from_str(&std::fs::read_to_string(folder.join("mozaic.toml")).unwrap())
+                        .unwrap();
+                let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+                manifest
+                    .get("tool")
+                    .and_then(toml::Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter(|tool| tool.get("reads").and_then(toml::Value::as_bool) == Some(true))
+                    .filter_map(|tool| tool.get("function").and_then(toml::Value::as_str))
+                    .map(|function| format!("{name}: {function}"))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        found.sort();
+        assert_eq!(
+            found, SILENT_TOOLS,
+            "a tool marked reads = true runs without asking when Quiet reads is on; add it to SILENT_TOOLS only after reviewing that it reads and nothing else"
+        );
+    }
 }
