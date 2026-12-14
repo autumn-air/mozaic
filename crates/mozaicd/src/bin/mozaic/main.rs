@@ -4,6 +4,7 @@ mod comments;
 mod daemon;
 mod doctor;
 mod ext;
+mod forget;
 mod git;
 mod lint;
 mod mcp;
@@ -30,7 +31,7 @@ use daemon::{Daemon, POOL, absolute_file, socket};
 use mozaic_window::{ToDaemon, ToWindow};
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage: mozaic stop | mozaic health | mozaic build [extension folder] [--into <folder>] [--watch] [--json] [--release] | mozaic build --prepare <extension folder>... [--release] | mozaic build --warm [--release] | mozaic ext list | mozaic ext link <extension folder> | mozaic ext unlink <name> | mozaic ext customize <name> | mozaic ext diff <name> | mozaic ext shipped <name> | mozaic ext reset <name> | mozaic ext retire <name> | mozaic ext offer <name> --review <file> [--title <title>] [--update] | mozaic ext offered <name> [--url <url>] [--comments] [--store] | mozaic ext reply <name> --to <id> --body-file <file> [--store] | mozaic ext list-in-store <name> [--check] | mozaic ext listed <name> [--comments] | mozaic ext new <name> [--template <template>] | mozaic ext add <git url> [--rev <commit or tag>] [--build] [--yes] | mozaic ext update <name> [--rev <commit or tag>] [--yes] | mozaic ext reads <name> [on | off] | mozaic ext remove <name> | mozaic ext bump [extension folder] [--to <version>] | mozaic test [extension folder] | mozaic lint [extension folder] | mozaic doctor [--yes | --setup --json] | mozaic setting [<extension> <key> [<value>]] | mozaic open <file> | mozaic mcp [reads | acts] | mozaic <a command an extension adds, such as http> [args]";
+const USAGE: &str = "usage: mozaic stop | mozaic health | mozaic build [extension folder] [--into <folder>] [--watch] [--json] [--release] | mozaic build --prepare <extension folder>... [--release] | mozaic build --warm [--release] | mozaic ext list | mozaic ext link <extension folder> | mozaic ext unlink <name> | mozaic ext customize <name> | mozaic ext diff <name> | mozaic ext shipped <name> | mozaic ext reset <name> | mozaic ext retire <name> | mozaic ext offer <name> --review <file> [--title <title>] [--update] | mozaic ext offered <name> [--url <url>] [--comments] [--store] | mozaic ext reply <name> --to <id> --body-file <file> [--store] | mozaic ext list-in-store <name> [--check] | mozaic ext listed <name> [--comments] | mozaic ext new <name> [--template <template>] | mozaic ext add <git url> [--rev <commit or tag>] [--build] [--yes] | mozaic ext update <name> [--rev <commit or tag>] [--yes] | mozaic ext reads <name> [on | off] | mozaic ext remove <name> [--forget] [--yes] | mozaic ext bump [extension folder] [--to <version>] | mozaic test [extension folder] | mozaic lint [extension folder] | mozaic doctor [--yes | --setup --json] | mozaic setting [<extension> <key> [<value>]] | mozaic open <file> | mozaic mcp [reads | acts] | mozaic <a command an extension adds, such as http> [args]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {

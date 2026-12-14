@@ -825,6 +825,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-14, slice 8: **Web pages remember which panel they belong to again** (D909). The preload's `web-keep` message now matches how the main process listens, so a page's back and forward history is saved again. bo-french found and fixed it in pull request #3.
 - ✅ 2026-12-14, slice 8: **⌘R no longer reloads the window or a web page** (D910). Developer's Reload and Force Reload stay in the menu, with no shortcut.
 - ✅ 2026-12-14, slice 8: **Two window tests survive a busy machine** (D911). The scripts/heavy test runs off the efficiency cores and the header-click test gives its browser launch 60 seconds, so commit hooks stop timing out under load. Tests only.
+- ✅ 2026-12-14, slice 8: **Remove an extension and forget its data** (D913). `mozaic ext remove <name> --forget` also moves its data, cache, and presets to the Trash and takes its settings out of `settings.toml`, after listing them and asking; its history in the log stays.
 
 ## Done when
 

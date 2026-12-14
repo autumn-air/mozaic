@@ -32,7 +32,11 @@ The log has no such limit today. To clear everything, follow the steps for remov
 
 ## Removing an extension
 
-`mozaic ext remove <name>` moves the extension's folder from `~/.config/mozaic/extensions/` to your Trash, and Mozaic stops running it the next time it starts. That is all it does. The facts the extension recorded in the log, its data folder, its cache, its settings, and its content stay. To forget them, delete its folder under `~/Library/Application Support/Mozaic/extensions/` and `~/Library/Caches/Mozaic/extensions/` yourself, and its entries in `settings.toml`. The folder is named for its package id with the `:` replaced by `-`, such as `mozaic-git`.
+`mozaic ext remove <name>` moves the extension's folder from `~/.config/mozaic/extensions/` to your Trash, and Mozaic stops running it the next time it starts. That is all it does. The facts the extension recorded in the log, its data folder, its cache, its settings, and its content stay.
+
+`mozaic ext remove <name> --forget` also forgets what it can. It lists each thing it will change, with its path, and asks first (`--yes` agrees). Then it moves the extension's data folder (under `~/Library/Application Support/Mozaic/extensions/`), its cache folder (under `~/Library/Caches/Mozaic/extensions/`), and its presets to your Trash, and takes its tables out of `settings.toml`, leaving the rest of the file as it was and putting a copy of the old file in your Trash. The folders are named for the package id with the `:` replaced by `-`, such as `mozaic-git`.
+
+It can't forget two things yet. The facts the extension recorded stay in the log, which only grows. What its commands printed and what its tools returned stay in the content store, which keeps content by what it is and when it was opened, not by which extension made it, so it ages out under the limits above. To clear them now, follow the steps for removing your data below.
 
 ## Uninstall Mozaic
 

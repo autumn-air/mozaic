@@ -764,3 +764,4 @@ Each ADR covers one topic and lists the decision numbers (D-numbers) it records.
 | D909 | Web pages remember their panel again | The preload sent `web-keep` with `invoke` while the main process listens with `on`, so it never arrived since D405. It is now sent one way. bo-french found and fixed it in PR #3. |
 | D910 | ⌘R does nothing | Developer's Reload and Force Reload are plain menu items with no shortcut, so ⌘R and ⇧⌘R no longer reload a web panel or the window. Autumn's ask. |
 | D911 | Two window tests survive a busy machine | The scripts/heavy test no longer runs clamped to the efficiency cores, and the header-click test gives Chromium 60 seconds to launch. Tests only. |
+| D913 | Remove an extension and forget its data | `mozaic ext remove <name> --forget` lists, asks, then trashes the extension's data, cache, and presets and removes its settings; the log and content store entries stay until the daemon can forget them. |

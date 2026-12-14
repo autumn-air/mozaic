@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use mozaicd::{Paths, write_extensions_workspace, write_workspace_in};
 
 use crate::bump::{Package, package_of, package_wit, read, wit_dirs};
+use crate::forget;
 use crate::review::{Review, review, shown};
 use crate::source::{self, Source};
 use crate::{git, prompt};
@@ -11,6 +12,7 @@ use crate::{git, prompt};
 const YES: &str = "--yes";
 const REV: &str = "--rev";
 const BUILD: &str = "--build";
+const FORGET: &str = "--forget";
 const COMMIT: &str = "mozaic.commit";
 const PINNED: &str = "mozaic.rev";
 const STAGING: &str = "adding";
@@ -349,8 +351,54 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-pub fn remove(name: &str) -> Result<ExitCode, String> {
+#[derive(Debug, PartialEq, Eq)]
+struct Removal<'a> {
+    name: &'a str,
+    forget: bool,
+    yes: bool,
+}
+
+fn removal(args: &[String]) -> Result<Removal<'_>, String> {
+    let mut found = Removal {
+        name: "",
+        forget: false,
+        yes: false,
+    };
+    for arg in args {
+        match arg.as_str() {
+            FORGET => found.forget = true,
+            YES => found.yes = true,
+            other if other.starts_with("--") => {
+                return Err(format!("mozaic ext remove doesn't take {other}"));
+            }
+            _ if found.name.is_empty() => found.name = arg,
+            _ => return Err("usage: mozaic ext remove <name> [--forget] [--yes]".to_owned()),
+        }
+    }
+    if found.name.is_empty() {
+        return Err("usage: mozaic ext remove <name> [--forget] [--yes]".to_owned());
+    }
+    Ok(found)
+}
+
+pub fn remove(args: &[String]) -> Result<ExitCode, String> {
+    let Removal { name, forget, yes } = removal(args)?;
     let paths = paths()?;
+    let code = remove_in(&paths, name, forget, |question, otherwise| {
+        agreed(yes, question, otherwise)
+    })?;
+    if code == ExitCode::SUCCESS {
+        write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
+    }
+    Ok(code)
+}
+
+fn remove_in(
+    paths: &Paths,
+    name: &str,
+    forget: bool,
+    agree: impl FnOnce(&str, &str) -> bool,
+) -> Result<ExitCode, String> {
     let folder = paths.your_extensions().join(name);
     let metadata = std::fs::symlink_metadata(&folder)
         .map_err(|_| format!("you have no extension named {name}"))?;
@@ -365,15 +413,38 @@ pub fn remove(name: &str) -> Result<ExitCode, String> {
     } else {
         "Mozaic stops running it when it next starts".to_owned()
     };
+    let forgetting = if forget {
+        Some(forget::plan(paths, &folder)?)
+    } else {
+        None
+    };
+    if let Some(plan) = &forgetting {
+        println!("Removing {name} ({}) will:", plan.package);
+        println!("  move its folder to the Trash: {}", folder.display());
+        for line in plan.lines() {
+            println!("{line}");
+        }
+        if !agree(
+            &format!("Remove {name} and move all of this to the Trash?"),
+            &format!("Run mozaic ext remove {name} --forget --yes to do it."),
+        ) {
+            return Ok(ExitCode::from(1));
+        }
+    }
     if metadata.file_type().is_symlink() {
         std::fs::remove_file(&folder)
             .map_err(|error| format!("unlinking {}: {error}", folder.display()))?;
         println!("removed the link to {name}; {after}");
-        return Ok(ExitCode::SUCCESS);
+    } else {
+        let into = mozaicd::trashed(paths, &folder, name)?;
+        println!("removed {name}: it's in the Trash as {into}, and {after}");
     }
-    let into = mozaicd::trashed(&paths, &folder, name)?;
-    write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
-    println!("removed {name}: it's in the Trash as {into}, and {after}");
+    if let Some(plan) = forgetting {
+        for line in plan.apply(paths)? {
+            println!("{line}");
+        }
+        println!("{}", forget::HISTORY_STAYS);
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -545,5 +616,161 @@ mod tests {
                 .unwrap()
                 .contains("a | 2 +-")
         );
+    }
+
+    struct Home {
+        dir: tempfile::TempDir,
+        paths: Paths,
+    }
+
+    fn home() -> Home {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        let folder = paths.your_extensions().join("pr-watch");
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        std::fs::write(
+            folder.join("wit/pr-watch.wit"),
+            "package acme:pr-watch@0.1.0;\n",
+        )
+        .unwrap();
+        for kept in [
+            paths.extension_data("acme:pr-watch"),
+            paths.extension_cache("acme:pr-watch"),
+            paths.extension_cache("acme:other"),
+        ] {
+            std::fs::create_dir_all(&kept).unwrap();
+            std::fs::write(kept.join("note"), "x").unwrap();
+        }
+        std::fs::create_dir_all(&paths.config).unwrap();
+        std::fs::write(
+            paths.settings(),
+            "# mine\n[terminal]\nkeep-prompt-eol-mark = true\n\n[extensions.\"acme:pr-watch\"]\nlimit = 3\n\n[extensions.\"acme:other\"]\nlimit = 5 # five\n",
+        )
+        .unwrap();
+        Home { dir, paths }
+    }
+
+    fn trash(home: &Home) -> Vec<String> {
+        std::fs::read_dir(home.dir.path().join(".Trash"))
+            .map(|entries| {
+                entries
+                    .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn always(_: &str, _: &str) -> bool {
+        true
+    }
+
+    #[test]
+    fn remove_takes_forget_and_yes_in_either_order() {
+        assert_eq!(
+            removal(&args(&["--yes", "pr-watch", "--forget"])).unwrap(),
+            Removal {
+                name: "pr-watch",
+                forget: true,
+                yes: true
+            }
+        );
+        assert!(removal(&args(&["--forget"])).is_err());
+        assert!(removal(&args(&["a", "b"])).is_err());
+        assert!(removal(&args(&["a", "--other"])).is_err());
+    }
+
+    #[test]
+    fn plain_remove_leaves_data_cache_and_settings() {
+        let home = home();
+        remove_in(&home.paths, "pr-watch", false, |_, _| panic!("no question")).unwrap();
+        assert_eq!(trash(&home), ["pr-watch"]);
+        assert!(home.paths.extension_data("acme:pr-watch").exists());
+        assert!(home.paths.extension_cache("acme:pr-watch").exists());
+        assert!(
+            std::fs::read_to_string(home.paths.settings())
+                .unwrap()
+                .contains("acme:pr-watch")
+        );
+    }
+
+    #[test]
+    fn forget_lists_what_it_will_remove_with_paths() {
+        let home = home();
+        let folder = home.paths.your_extensions().join("pr-watch");
+        let plan = forget::plan(&home.paths, &folder).unwrap();
+        let lines = plan.lines().join("\n");
+        assert_eq!(plan.package, "acme:pr-watch");
+        assert!(
+            lines.contains(
+                &home
+                    .paths
+                    .extension_data("acme:pr-watch")
+                    .display()
+                    .to_string()
+            )
+        );
+        assert!(
+            lines.contains(
+                &home
+                    .paths
+                    .extension_cache("acme:pr-watch")
+                    .display()
+                    .to_string()
+            )
+        );
+        assert!(lines.contains("settings.toml"));
+        assert!(!lines.contains("acme-other"));
+    }
+
+    #[test]
+    fn forget_trashes_the_cache_and_data_and_keeps_other_settings() {
+        let home = home();
+        remove_in(&home.paths, "pr-watch", true, always).unwrap();
+        assert!(!home.paths.extension_data("acme:pr-watch").exists());
+        assert!(!home.paths.extension_cache("acme:pr-watch").exists());
+        assert!(home.paths.extension_cache("acme:other").exists());
+        let settings = std::fs::read_to_string(home.paths.settings()).unwrap();
+        assert_eq!(
+            settings,
+            "# mine\n[terminal]\nkeep-prompt-eol-mark = true\n\n[extensions.\"acme:other\"]\nlimit = 5 # five\n"
+        );
+        let trashed = trash(&home);
+        assert!(trashed.contains(&"pr-watch".to_owned()));
+        assert!(trashed.contains(&"settings.toml".to_owned()));
+        assert_eq!(trashed.len(), 4);
+    }
+
+    #[test]
+    fn forget_that_is_declined_changes_nothing() {
+        let home = home();
+        let mut asked = Vec::new();
+        let code = remove_in(&home.paths, "pr-watch", true, |question, otherwise| {
+            asked.push((question.to_owned(), otherwise.to_owned()));
+            false
+        })
+        .unwrap();
+        assert_eq!(code, ExitCode::from(1));
+        assert_eq!(
+            asked,
+            [(
+                "Remove pr-watch and move all of this to the Trash?".to_owned(),
+                "Run mozaic ext remove pr-watch --forget --yes to do it.".to_owned()
+            )]
+        );
+        assert!(trash(&home).is_empty());
+        assert!(home.paths.your_extensions().join("pr-watch").exists());
+        assert!(home.paths.extension_cache("acme:pr-watch").exists());
+    }
+
+    #[test]
+    fn yes_answers_the_question_without_a_terminal() {
+        assert!(agreed(true, "Remove?", "Run it with --yes."));
+    }
+
+    #[test]
+    fn removing_an_extension_you_dont_have_says_so() {
+        let home = home();
+        let said = remove_in(&home.paths, "nothing", true, always).unwrap_err();
+        assert_eq!(said, "you have no extension named nothing");
     }
 }
