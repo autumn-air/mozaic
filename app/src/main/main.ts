@@ -12,7 +12,9 @@ import {
   Menu,
   MessageChannelMain,
   Notification,
+  type Session,
   screen,
+  session,
   shell,
   type WebContents,
   webContents,
@@ -27,6 +29,7 @@ import { opensOutside } from "./links.ts"
 import { isMenuLists, type MenuLists, NO_LISTS } from "./menuLists.ts"
 import { menuTemplate } from "./menus.ts"
 import { PAGE_THREADS, TINT_CSS } from "./pageThreads.ts"
+import { permissionAllowed } from "./permissions.ts"
 import {
   discard,
   type Fits,
@@ -159,7 +162,14 @@ const openWindow = () => {
     backgroundColor: "#232634",
     title: "Mozaic",
     titleBarStyle: "hiddenInset",
-    webPreferences: { preload: path.join(dist, "preload.cjs"), webviewTag: true, backgroundThrottling },
+    webPreferences: {
+      preload: path.join(dist, "preload.cjs"),
+      webviewTag: true,
+      backgroundThrottling,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   })
   let stop = () => {}
   let cancelReconnect = () => {}
@@ -265,6 +275,8 @@ app.on("web-contents-created", (_, contents) => {
   contents.on("before-input-event", () => touched(contents))
   contents.on("will-attach-webview", (event, preferences, params) => {
     delete preferences.preload
+    delete params.allowpopups
+    delete params.webpreferences
     preferences.nodeIntegration = false
     preferences.contextIsolation = true
     preferences.sandbox = true
@@ -446,7 +458,13 @@ const openHidden = (hidden: Hidden) => {
     width: Math.round(hidden.width),
     height: Math.round(hidden.height),
     backgroundColor: "#232634",
-    webPreferences: { preload: path.join(dist, "preload.cjs"), backgroundThrottling: false },
+    webPreferences: {
+      preload: path.join(dist, "preload.cjs"),
+      backgroundThrottling: false,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   })
   let stop = () => {}
   window.webContents.on("did-finish-load", () => {
@@ -511,10 +529,17 @@ ipcMain.on("notify", (event, title: string, body: string, bounce: unknown) => {
   if (bounce !== false) app.dock?.bounce("informational")
 })
 
-app.whenReady().then(() =>
-  started(openWindow).then(() => {
+const limitPermissions = (target: Session) => {
+  target.setPermissionRequestHandler((_, permission, done) => done(permissionAllowed(permission)))
+  target.setPermissionCheckHandler((_, permission) => permissionAllowed(permission))
+}
+
+app.whenReady().then(() => {
+  limitPermissions(session.defaultSession)
+  limitPermissions(session.fromPartition(WEB_SESSION))
+  return started(openWindow).then(() => {
     if (BrowserWindow.getAllWindows().length === 0) app.quit()
-  }),
-)
+  })
+})
 
 app.on("window-all-closed", () => app.quit())

@@ -38,7 +38,8 @@ Anything that runs as you on your Mac can also talk to Mozaic's socket and drive
 
 - Mozaic's socket (`mozaicd.sock`) is mode `0600` and its data folder `0700`, so only your user can open them (`crates/mozaicd/src/server.rs`).
 - Links leave the window only when they are `http` or `https`, and open in your browser (`app/src/main/links.ts`).
-- Web pages in panels run in Electron webviews with no preload, no Node, context isolation, and the sandbox on (`app/src/main/main.ts`), in their own session.
+- Web pages in panels run in Electron webviews with no preload, no Node, context isolation, and the sandbox on (`app/src/main/main.ts`), in their own session. A page that asks for a permission is refused unless it is fullscreen or copying; camera, microphone, location, and notifications never reach you. Webviews can't set `allowpopups` or `webpreferences`.
+- The main window and its capture window set the sandbox, context isolation, and no Node explicitly, and the window's content security policy also blocks plugins (`object-src`), a changed base address (`base-uri`), and form posts (`form-action`).
 - The window draws what extensions say as its own blocks and doesn't use `dangerouslySetInnerHTML`.
 - The terminal emulator reads only the few escape codes Mozaic uses. It doesn't act on the clipboard-write code (OSC 52).
 - Quiet reads, which lets your agent call read-only tools without asking, is off by default.
@@ -47,6 +48,6 @@ Anything that runs as you on your Mac can also talk to Mozaic's socket and drive
 
 ## Not yet checked
 
-The Rust and JavaScript dependencies haven't been audited with `cargo audit` or `bun audit`. The main window's content security policy and its explicit sandbox setting haven't been checked. What the `mozaic-act` tools can change without a prompt when your agent is allowed to edit files hasn't been checked.
+The Rust and JavaScript dependencies haven't been audited with `cargo audit` or `bun audit`. What the `mozaic-act` tools can change without a prompt when your agent is allowed to edit files hasn't been checked.
 
 To report a problem, see [SECURITY.md](../SECURITY.md).
