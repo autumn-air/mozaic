@@ -47,15 +47,16 @@ export const pullsFromEveryEdge = async (page: Page, shots?: string) => {
   await dragFrom(page, handles(first).left, { x: 150, y: 0 })
   await dragFrom(page, handles(await boxOf(panel)).right, { x: -150, y: 0 })
   const start = await boxOf(panel)
-  await dragFrom(page, { x: start.x + start.width / 2, y: start.y + 12 }, { x: 0, y: -150 })
+  const title = await boxOf(panel.locator("> header .grow"))
+  await dragFrom(page, { x: title.x + title.width / 2, y: title.y + title.height / 2 }, { x: 150, y: 0 })
   await expect
     .poll(async () => {
       const moved = await boxOf(panel)
       return (
         Math.abs(moved.width - start.width) < NEARLY &&
         Math.abs(moved.height - start.height) < NEARLY &&
-        Math.abs(moved.x - start.x) < NEARLY &&
-        Math.abs(moved.y - (start.y - 150)) < NEARLY
+        Math.abs(moved.x - (start.x + 150)) < NEARLY &&
+        Math.abs(moved.y - start.y) < NEARLY
       )
     })
     .toBe(true)

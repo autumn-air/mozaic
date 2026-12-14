@@ -16,7 +16,7 @@ export const served = async () => {
 
 export const openWebPanel = async (page: Page, origin: string) => {
   await page.getByRole("button", { name: "New panel" }).click()
-  await page.getByRole("menuitem", { name: /Open a web page/ }).click()
+  await page.getByRole("menuitem", { name: /A web page/ }).click()
   await page.getByPlaceholder(/A page to open/).fill(`${origin.replace("http://", "")}/one`)
   await page.keyboard.press("Enter")
   await expect(page.locator(".web-layer > .web-view")).toHaveCount(1)

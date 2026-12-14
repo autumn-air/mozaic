@@ -72,9 +72,11 @@ const fetched = () => {
     )
 }
 
+const SHORT_ROOT = "/tmp"
+
 export const profile = (name: string, { api, sdk, upstream }: Options = {}): Profile => {
   if (api) fetched()
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), `mz-${name}-`))
+  const root = fs.mkdtempSync(path.join(SHORT_ROOT, `mz-${name}-`))
   const [home, data, config, cache, bin] = ["home", "data", "home/.config/mozaic", "cache", "bin"].map((dir) => {
     const made = path.join(root, dir)
     fs.mkdirSync(made, { recursive: true })
