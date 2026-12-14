@@ -10,7 +10,7 @@ Pick an extension below, then ask your agent to add it, or run:
 mozaic ext add <its GitHub link>
 ```
 
-Mozaic builds it, shows you what it can do (run programs, read and write files, notify, open panels) and what it adds, and asks before it goes into your extensions. **Store** in the Show dropdown at the top of Extensions lists this page's extensions, and **Add…** on one does the same; so does **Add from a git URL…** under the list.
+Mozaic builds it, shows you the abilities its code was built to use (run programs, read and write files, notify, open panels) and what it adds, and asks before it goes into your extensions. Extensions aren't sandboxed: an extension runs with your rights, and that list isn't enforced. Read the [threat model](../threat-model.md), and add only extensions you trust. **Store** in the Show dropdown at the top of Extensions lists this page's extensions, and **Add…** on one does the same; so does **Add from a git URL…** under the list.
 
 ## Your own store page
 
@@ -31,4 +31,4 @@ No extensions are listed yet. Yours could be the first.
 
 `mozaic ext list-in-store <name> --check` says what yours still needs, and `mozaic ext list-in-store <name>` opens that pull request for you.
 
-The review checks that the extension builds, says what it does, and asks only for what it needs.
+The review is a person reading the pull request. It checks that the extension builds, says what it does, and asks only for what it needs; it isn't a security audit, and a listing isn't a promise the extension is safe.

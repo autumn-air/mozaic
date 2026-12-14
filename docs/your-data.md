@@ -1,0 +1,46 @@
+# Where your data lives, and how to uninstall
+
+Mozaic keeps what it records on your Mac, in these places. Your agent's own conversations with Anthropic are Claude Code's business, and Claude Code keeps its own history in `~/.claude`, which this page doesn't cover.
+
+## Where it is
+
+| Place | What's there |
+|---|---|
+| `~/Library/Application Support/Mozaic/` | Everything Mozaic records. Only you can open it (mode `0700`). |
+| `.../log.sqlite` | The log: every fact Mozaic and its extensions record, such as commands that ran, what you and your agent said, panels opened, and settings changed. Mozaic doesn't trim it. |
+| `.../content.sqlite` | The content store: what each command printed, text from files you opened, and the larger parts of your agent's work (tool output, tool input, diffs, pictures you attached). It is plain text and pictures, not encrypted. |
+| `.../logs/` | One log file per extension, for what it writes to its error output. |
+| `.../extensions/` | Each extension's own data, in a folder named for it. |
+| `.../pty/` | What keeps your shells running when the window is closed. |
+| `.../window/` | The window's own profile: Electron's cookies, storage, and cache, including the session web panels use. |
+| `~/Library/Caches/Mozaic/` | Things Mozaic can rebuild: compiled extensions (`folds/`), builds (`build/`, `warm-up/`), the copy `mozaic ext add` builds before it asks (`adding/`), and each extension's cache (`extensions/`). |
+| `~/.config/mozaic/` | What you've chosen and made: `settings.toml`, your extensions (`extensions/`), your presets, and the sketches you keep. |
+
+Your terminal output and your agent's work are in the content store, so a command that printed a secret has the secret in the content store until it is cleared.
+
+## How long the content store keeps things
+
+Content is cleared by age and size, once an hour, for each kind of content: output of commands, files you opened, and the agent's tool output, tool input, diffs, and pictures are among them. By default it keeps what was opened in the last 30 days and up to 2 GB of each kind, so the whole store can be larger than 2 GB. It goes by when the content was last opened, and the oldest goes first. You change both in `~/.config/mozaic/settings.toml`:
+
+```toml
+[retention.block-output]
+max-age = "7d"
+max-size = "500MB"
+```
+
+The log has no such limit today. To clear everything, follow the steps for removing your data below.
+
+## Removing an extension
+
+`mozaic ext remove <name>` moves the extension's folder from `~/.config/mozaic/extensions/` to your Trash, and Mozaic stops running it the next time it starts. That is all it does. The facts the extension recorded in the log, its data folder, its cache, its settings, and its content stay. To forget them, delete its folder under `~/Library/Application Support/Mozaic/extensions/` and `~/Library/Caches/Mozaic/extensions/` yourself, and its entries in `settings.toml`. The folder is named for its package id with the `:` replaced by `-`, such as `mozaic-git`.
+
+## Uninstall Mozaic
+
+Mozaic is built from source, so it has no installer to run backwards. It keeps its files in the places above and in the checkout you built, and it doesn't edit your shell's startup files; its terminals load their own shell integration. If `mozaic doctor` installed tools for you (Rust, wasm-tools), those are yours to keep or remove.
+
+1. Quit the window.
+2. Stop the daemon: `mozaic stop`. Shells you left running keep their own processes (`mozaic-pty`); check Activity Monitor for any left and quit them.
+3. Move the checkout you cloned to the Trash. It holds the build, including the Electron app.
+4. Move `~/Library/Application Support/Mozaic` and `~/Library/Caches/Mozaic` to the Trash. This deletes the log and the content store.
+5. Move `~/.config/mozaic` to the Trash if you want to forget your settings, extensions, and sketches. Keep it if you might come back.
+6. If you used Claude Code through Mozaic and want its history gone, that is in `~/.claude`, and it is Claude Code's, not Mozaic's.

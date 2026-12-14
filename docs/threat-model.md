@@ -1,0 +1,52 @@
+# Threat model
+
+This page says what Mozaic protects you from today and what it doesn't. It describes what is true now.
+
+## Extensions are reviewed, not sandboxed
+
+An extension runs with your rights. Every extension's reactor can read and write every file you can (the host gives it `/` read and write, in `crates/mozaic-host/src/reactors.rs`), and it can run any program (`spawn`, which the host doesn't check). Mozaic doesn't confine it to the abilities it lists.
+
+"Reviewed" means two things today:
+
+- **The install review.** `mozaic ext add` and `mozaic ext update` show a list of abilities (run programs, read and write your files, use the network, watch files, notify, open panels, change its own settings) before asking. The list is found by scanning the imports of the extension's compiled wasm (`crates/mozaicd/src/bin/mozaic/review.rs`). It is a description of what the extension was built to call. Nothing enforces it, and an extension that lists fewer abilities isn't stopped from doing more.
+- **The store review.** A pull request that lists an extension in the [store](extensions/store.md) is read by a person, who checks that it builds, says what it does, and asks only for what it needs.
+
+Add an extension only from someone you trust, and read its code the way you would read a script you were about to run. The extensions Mozaic ships are in this repository and are reviewed with it.
+
+Some things to know before you add one:
+
+- `mozaic ext add <git url>` builds the extension on your Mac before it asks you (`share.rs` builds at line 114 and asks at 117). Building runs the extension's build scripts, macros, and dependencies' build code with your rights. Look at the repository first.
+- Add and update take the newest commit of the repository's default branch (`git clone --depth 1`, `share.rs:49`). There is no way to pin a commit, and the review doesn't show which commit you got. Update shows what abilities changed, not a code diff.
+- A tool an extension marks `reads = true` can be called by your agent without asking when your agent's **Quiet reads** setting is on. It is off by default. The install review lists the tools an extension adds but doesn't say which ones need no approval.
+
+## What reaches your agent from outside
+
+Your agent reads text that other people and programs wrote. Any of it can contain instructions written to look like yours, and a model can follow them. This is prompt injection, and Mozaic can't rule it out. Treat these as untrusted:
+
+- **Tool descriptions.** Every extension's tools reach your agent with the doc comment its author wrote. An extension you add can say anything there.
+- **Store pages.** When you ask your agent to add an extension from a store page, it reads that page.
+- **Web pages.** Text you select in a web panel and send to your agent goes in with the page's title and address, and your agent can ask what a web panel's title and address are.
+- **Terminal output.** A command's output reaches your agent when you send it, and your agent can read recent commands and their output with its tools. Output comes from every program you run and every file you print.
+- **Sketches.** Your agent reads sketches and their text, including ones other people made.
+- **Files, issues, pull requests, and anything else a tool fetches.** Whatever your agent reads is in this list.
+
+Mozaic doesn't promise to filter or mark any of this before your agent sees it. Your agent's own approval prompts are the guard: before it runs a command or changes a file, it asks unless you've turned a mode on that doesn't. Read what it asks before you approve, and be most careful with the modes that skip asking.
+
+Anything that runs as you on your Mac can also talk to Mozaic's socket and drive its terminals and agents. That is normal for local tools; the socket is yours alone (below).
+
+## What is done right
+
+- Mozaic's socket (`mozaicd.sock`) is mode `0600` and its data folder `0700`, so only your user can open them (`crates/mozaicd/src/server.rs`).
+- Links leave the window only when they are `http` or `https`, and open in your browser (`app/src/main/links.ts`).
+- Web pages in panels run in Electron webviews with no preload, no Node, context isolation, and the sandbox on (`app/src/main/main.ts`), in their own session.
+- The window draws what extensions say as its own blocks and doesn't use `dangerouslySetInnerHTML`.
+- The terminal emulator reads only the few escape codes Mozaic uses. It doesn't act on the clipboard-write code (OSC 52).
+- Quiet reads, which lets your agent call read-only tools without asking, is off by default.
+- Tune-ups checks a web address before it fetches, and refuses one that answers from a private address (`extensions/tune/src/urlguard.rs`).
+- Pull request checks run on `pull_request` with read-only permissions and no secrets.
+
+## Not yet checked
+
+The Rust and JavaScript dependencies haven't been audited with `cargo audit` or `bun audit`. The main window's content security policy and its explicit sandbox setting haven't been checked. What the `mozaic-act` tools can change without a prompt when your agent is allowed to edit files hasn't been checked.
+
+To report a problem, see [SECURITY.md](../SECURITY.md).

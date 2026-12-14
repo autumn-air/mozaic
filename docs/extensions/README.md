@@ -47,7 +47,7 @@ An extension is a folder with up to three layers. Many need only the first.
 
 1. **A manifest and settings:** `mozaic.toml` and a WIT file say what it adds (panels, ⌘P commands, sidebar apps, menu items, themes, tools for your agent) and which settings people can change. A theme is nothing more.
 2. **Facts and folds:** what it records about the world, and small WebAssembly functions that turn those facts into what its panels show.
-3. **A reactor,** when it has to act: run a program, watch files, notify, or open panels. Mozaic shows people what a reactor can do before they install it.
+3. **A reactor,** when it has to act: run a program, watch files, notify, or open panels. Mozaic shows people the abilities a reactor's code was built to use before they install it. That list is read from the compiled wasm and isn't enforced: extensions aren't sandboxed and run with the user's rights (see the [threat model](../threat-model.md)).
 
 When you build a `mozaic_ui` block in Rust, write the fields you set and end with `..Default::default()`, so a field Mozaic adds later never stops your extension building.
 

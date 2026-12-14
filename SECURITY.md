@@ -8,4 +8,6 @@ If you find a security problem in Mozaic, report it privately so it can be fixed
 
 Please don't open a public issue or pull request for a vulnerability, and don't post it anywhere else until it has been fixed.
 
-Mozaic runs extensions in a sandbox and runs shells and Claude on your Mac, so problems that let an extension escape its permissions, read or change what it wasn't given, or run something you didn't ask for are the ones to report this way.
+Extensions are reviewed, not sandboxed. An extension runs with your rights: it can read and write your files and run programs, and Mozaic doesn't stop it. Mozaic also runs shells and your agent on your Mac. What this means, what reaches your agent from outside, and what is protected today is in the [threat model](docs/threat-model.md). Where your data lives and how to remove it is in [your data](docs/your-data.md).
+
+Problems that let a page, a file, a program's output, or an extension do something to your Mac or your agent that this page doesn't say it can do are the ones to report this way.

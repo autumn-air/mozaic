@@ -91,7 +91,7 @@ Every extension it makes is a new tool your agent can use next time.
 
 ### Share and update
 
-**Your own extension.** An extension is a git repository. Push it to GitHub, and anyone can add it with `mozaic ext add <link>` after seeing what it's allowed to do. List it in the [extension store](docs/extensions/store.md) with a one-line pull request so people can find it.
+**Your own extension.** An extension is a git repository. Push it to GitHub, and anyone can add it with `mozaic ext add <link>`, which shows a list of the abilities its code was built to use before it asks. Extensions aren't sandboxed, so add only ones you trust. List it in the [extension store](docs/extensions/store.md) with a one-line pull request so people can find it.
 
 **A change to a built-in.** When you've changed one of Mozaic's own extensions in your copy, choose **Make a PR…** on its page in Extensions. Your agent reviews the change, then Mozaic forks Mozaic's repository for you if you can't push to it and opens a pull request with the review included. Working in your own checkout instead, tell your agent the branch is ready and it does the same. [CONTRIBUTING](CONTRIBUTING.md) has the details.
 
@@ -169,6 +169,8 @@ The first launch opens a Welcome panel that walks through running a command, ask
 - [Building extensions](docs/extensions/README.md): the extension guide and its [walkthrough](docs/extensions/walkthrough.md).
 - [Extension store](docs/extensions/store.md): extensions other people share, and how to list yours.
 - [Reference](docs/reference.md): every command and script.
+- [Threat model](docs/threat-model.md): what extensions can do with your rights, and what reaches your agent from outside.
+- [Your data and uninstalling](docs/your-data.md): where Mozaic keeps what it records, and how to remove it.
 - [Contributing](CONTRIBUTING.md): reporting problems, changing Mozaic, and sending changes back.
 - [Vision](docs/vision.md) and [decisions](docs/decisions/README.md): why Mozaic is built the way it is.
 - Design history: [milestones](docs/milestones.md), the [M3 plan and repo layout](docs/mvp-m3.md), and the [clickable mock](prototypes/mock/index.html).
