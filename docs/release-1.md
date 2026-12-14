@@ -792,6 +792,7 @@ Walk every workflow the way someone new to Mozaic would, and fix what gets in th
 - ✅ 2026-12-12, slice 8: **The sketch format lists a stat's fields** (D794). Autumn picked this from the DX study: the sketch format said `stats` held a list of `stat` and never what a stat is. Now it does. Tests: a record held in a list is a part, with its fields and its tone's cases (cargo).
 - ✅ 2026-12-12, slice 8: **`mozaic guide` for an extension of yours lists the Rust to write** (D795). Autumn picked this from the DX study: the guide said what an extension records and answers but not the Rust to write. Yours now has it. Tests: the types, the methods, and the fields (cargo), and the part only for yours; catalog built for real.
 - ✅ 2026-12-14, slice 8: **A section heading can remember its fold** (D796). Autumn picked this in the queue session's lane: a heading can ask the window to keep its fold by its title, as a listing's groups do. Tests: remembered across a remount, not when left out (vitest).
+- ✅ 2026-12-14, slice 8: **A program that has exited gives back its pipe** (D797). Autumn approved this after the daemon ran out of file handles: each program an extension ran kept a pipe open until it reloaded. Tests: many programs run leave the open files where they were (host).
 
 ## Done when
 

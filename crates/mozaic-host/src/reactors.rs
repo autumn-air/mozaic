@@ -640,6 +640,10 @@ impl Guest {
         note(&self.stderr, line);
     }
 
+    fn forget_child(&mut self, process: u32) {
+        self.children.remove(&process);
+    }
+
     fn stop_children(&mut self) {
         for child in self.children.values_mut() {
             child.kill();
@@ -930,6 +934,17 @@ impl Reactors {
 
     fn deliver(&mut self, owner: &Owner, message: Message) {
         self.call(owner, message);
+    }
+
+    fn deliver_exit(&mut self, owner: &Owner, process: u32, code: Option<i32>) {
+        if let Some(running) = self
+            .running
+            .get_mut(&owner.package)
+            .filter(|running| running.instance == owner.instance)
+        {
+            running.store.data_mut().forget_child(process);
+        }
+        self.deliver(owner, Message::Exited((process, code)));
     }
 
     fn call(&mut self, owner: &Owner, message: Message) -> Called {
@@ -1277,7 +1292,7 @@ fn run(mut reactors: Reactors, inbox: &Receiver<Command>) {
                 reactors.deliver(&owner, Message::Output((process, bytes)));
             }
             Ok(Command::Exited(owner, process, code)) => {
-                reactors.deliver(&owner, Message::Exited((process, code)));
+                reactors.deliver_exit(&owner, process, code);
             }
             Ok(Command::Changed(owner, watcher)) => {
                 reactors.deliver(&owner, Message::Changed(watcher));

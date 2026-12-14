@@ -285,6 +285,10 @@ fn sleeping(seconds: u32) -> bool {
         .success()
 }
 
+fn open_files() -> usize {
+    std::fs::read_dir("/dev/fd").unwrap().count()
+}
+
 fn unique_seconds() -> u32 {
     80_000 + std::process::id() % 10_000
 }
@@ -438,6 +442,23 @@ fn a_reloaded_reactor_starts_fresh_hears_why_and_its_old_work_stops() {
     assert_eq!(failed(waiting), "fixture:echo was reloaded");
     rig.start_block("after");
     assert_eq!(payload(&rig.wait_for("echoed")), json!({"text": "after"}));
+}
+
+#[test]
+#[ignore = "loads the echo fixture extension and the terminal fold, which the real tier builds"]
+fn a_program_that_has_exited_gives_back_its_pipes() {
+    let rig = Rig::new(accept_all());
+    rig.start_block("warm up");
+    rig.wait_for("echoed");
+    let runs = 30;
+    let before = open_files();
+    for run in 0..runs {
+        rig.start_block(&format!("run {run}"));
+    }
+    wait_until("every program's output", || {
+        rig.emitted("echoed").len() > runs
+    });
+    wait_until("the pipes given back", || open_files() < before + runs / 3);
 }
 
 #[test]
