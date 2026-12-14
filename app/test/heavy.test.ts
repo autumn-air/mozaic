@@ -18,7 +18,13 @@ afterEach(() => {
 
 const environment = (extra: Record<string, string> = {}) => {
   const { MOZAIC_HEAVY_HELD: _held, MOZAIC_HEAVY_SLOTS: _slots, MOZAIC_BUILD_CORES: _cores, ...rest } = process.env
-  return { ...rest, HOME: home, MOZAIC_HEAVY_LOCKS: path.join(home, "lock"), ...extra }
+  return {
+    ...rest,
+    HOME: home,
+    MOZAIC_HEAVY_LOCKS: path.join(home, "lock"),
+    MOZAIC_BUILD_CORES: "performance",
+    ...extra,
+  }
 }
 
 const holdFor = (seconds: number, extra: Record<string, string>) =>
@@ -107,13 +113,13 @@ describe("scripts/heavy's slots", () => {
 
 describe("scripts/heavy's cores", () => {
   it("runs on the efficiency cores when nothing says otherwise", () => {
-    spawnSync(heavy, ["true"], { env: environment(watchedTaskpolicy()) })
+    spawnSync(heavy, ["true"], { env: environment({ ...watchedTaskpolicy(), MOZAIC_BUILD_CORES: "" }) })
     expect(existsSync(clamped())).toBe(true)
   })
 
   it("runs on every core when the build-cores file says performance", () => {
     saysCores("performance")
-    spawnSync(heavy, ["true"], { env: environment(watchedTaskpolicy()) })
+    spawnSync(heavy, ["true"], { env: environment({ ...watchedTaskpolicy(), MOZAIC_BUILD_CORES: "" }) })
     expect(existsSync(clamped())).toBe(false)
   })
 

@@ -52,11 +52,11 @@ describe.skipIf(!available)("a command block's header takes mouse clicks", () =>
     browser = await chromium.launch({ executablePath })
     tab = await browser.newPage({ viewport: { width: 900, height: 300 } })
     await tab.setContent(page)
-  })
+  }, 60_000)
 
   afterAll(async () => {
     await browser.close()
-  })
+  }, 60_000)
 
   const hits = (block: string) =>
     tab.evaluate((id) => {
