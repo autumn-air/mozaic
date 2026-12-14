@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.6.0;
+package mozaic:devtools@0.7.0;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -84,6 +84,12 @@ interface types {
     reviewed: option<u64>,
     /// How many days it had been kept when Mozaic suggested listing it in the store; none until it did.
     store-suggested: option<u32>,
+    /// What listing it in the store still needs, in words, as the last check said; none before one, empty when it needs nothing more. Only for an extension that isn't a copy.
+    ready: option<list<string>>,
+    /// The pull request that proposed it for the store; none before it was.
+    listed: option<string>,
+    /// That pull request as GitHub last said; none before the first check.
+    store-pull-request: option<pull-request>,
   }
 
   /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
@@ -190,6 +196,24 @@ interface facts {
     days: u32,
   }
 
+  /// Mozaic checked whether one of your extensions is ready to list in the store: `missing` says in words what it still needs, and is empty when it needs nothing more.
+  record store-checked {
+    folder: string,
+    missing: list<string>,
+  }
+
+  /// One of your extensions was proposed for the store, as the pull request at `url`.
+  record listed {
+    folder: string,
+    url: string,
+  }
+
+  /// What GitHub said about the pull request that proposed one of your extensions for the store.
+  record store-pull-request-seen {
+    folder: string,
+    pull-request: pull-request,
+  }
+
   /// Your agent wrote the review of your copy's changes it was asked for before making a pull request.
   record change-reviewed {
     folder: string,
@@ -290,6 +314,8 @@ interface requests {
   run-tests: func(name: string) -> result<string, string>;
   /// Asks your agent to review your changes to your copy of Mozaic's extension `name` and offer them back as a pull request that carries the review, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went; the pull request is recorded when your agent has opened it.
   offer-upstream: func(name: string) -> result<string, string>;
+  /// Asks your agent to check the store and your extensions for one that already does what your extension `name` does, and if none does, to get it ready and list it in the store with `mozaic ext list-in-store`, in a terminal in its folder, opening its workspace when none has one. Refuses a copy of one of Mozaic's extensions. Answers with where it went; the pull request is recorded when your agent has made it.
+  list-in-store: func(name: string) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
   reset: func(name: string) -> result<string, string>;
   /// Asks your agent to merge Mozaic's newer `name` into your copy, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went.
@@ -328,7 +354,8 @@ interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
-    copy-retired, folder-gone, offer-suggested, store-suggested, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
+    store-pull-request-seen, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }

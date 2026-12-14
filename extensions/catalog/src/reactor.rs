@@ -324,6 +324,23 @@ impl Reactor for Pages {
         inbox::follow(problems::read(
             event.payload.problems.as_deref().unwrap_or_default(),
         ));
+        let on_a_panel = self.panels.iter().any(|(panel, _)| *panel == event.stream);
+        if !on_a_panel {
+            for (panel, name) in &self.panels {
+                let loaded = event
+                    .payload
+                    .extensions
+                    .iter()
+                    .find(|extension| extension.pkg.rsplit(':').next() == Some(name.as_str()));
+                if let Some(extension) = loaded {
+                    let told = ExtensionsLoaded {
+                        extensions: vec![extension.clone()],
+                        problems: None,
+                    };
+                    mozaic_reactor::emit(panel, &told, None)?;
+                }
+            }
+        }
         for extension in &event.payload.extensions {
             if let Some(read) = about_of(&extension.pkg, &extension.folder) {
                 mozaic_reactor::emit(&event.stream, &read, Some(&event.id))?;

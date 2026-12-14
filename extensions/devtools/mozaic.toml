@@ -16,6 +16,7 @@ not-tools = [
   "fix",
   "fix-load",
   "fix-stopped",
+  "list-in-store",
   "make-extension",
   "merge",
   "new-extension",

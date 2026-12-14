@@ -14,6 +14,8 @@ use crate::suggesting::now;
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const SHOWN: usize = 10;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+const DEFAULT_NUDGE_DAYS: u32 = 7;
 const CORE_CHANGES_EVERY_MS: u32 = 3000;
 
 fn inside(file: &str, folder: &str) -> String {
@@ -128,7 +130,21 @@ fn upstream(url: &str, pull_request: Option<&PullRequest>) -> Upstream {
     }
 }
 
-fn kept_since(yours: &YourExtension, now: u64) -> Option<String> {
+fn kept_while_made(made: u64, now: u64, nudge_after: u32) -> String {
+    let days = now.saturating_sub(made) / DAY_MS;
+    match u32::try_from(days) {
+        Ok(days) if days < nudge_after => format!("{days} of {nudge_after} days"),
+        _ => kept_for(made, now),
+    }
+}
+
+fn kept_since(yours: &YourExtension, now: u64, nudge_after: u32) -> Option<String> {
+    if yours.changes.is_none() {
+        return yours
+            .made
+            .as_ref()
+            .map(|made| kept_while_made(made.0, now, nudge_after));
+    }
     let changed = yours
         .changes
         .as_ref()
@@ -137,7 +153,19 @@ fn kept_since(yours: &YourExtension, now: u64) -> Option<String> {
     changed.then(|| kept_for(since, now))
 }
 
+fn in_store(yours: &YourExtension) -> bool {
+    yours
+        .store_pull_request
+        .as_ref()
+        .is_some_and(|seen| seen.state == PullRequestState::Merged)
+}
+
+#[cfg(test)]
 pub fn of(yours: &YourExtension, now: u64) -> Progress {
+    nudging(yours, now, DEFAULT_NUDGE_DAYS)
+}
+
+pub fn nudging(yours: &YourExtension, now: u64, nudge_after: u32) -> Progress {
     Progress {
         folder: yours.folder.clone(),
         building: yours.building,
@@ -151,13 +179,21 @@ pub fn of(yours: &YourExtension, now: u64) -> Progress {
             .map(|url| upstream(url, yours.pull_request.as_ref())),
         kept: yours.suggested.map(in_days),
         made: yours.made.as_ref().map(|made| day_of(made.0)),
-        kept_for: kept_since(yours, now),
+        kept_for: kept_since(yours, now, nudge_after),
         reviewed: yours.reviewed.is_some(),
-        ready: None,
-        listed: None,
-        in_store: false,
+        ready: yours.ready.clone().filter(|_| yours.changes.is_none()),
+        listed: yours
+            .listed
+            .as_ref()
+            .map(|url| upstream(url, yours.store_pull_request.as_ref())),
+        in_store: in_store(yours),
         unpushed: None,
     }
+}
+
+fn nudge_days() -> u32 {
+    mozaic_reactor::settings::<Settings>()
+        .map_or(DEFAULT_NUDGE_DAYS, |settings| settings.days_before_a_nudge)
 }
 
 async fn noted(progress: Progress) -> Result<(), String> {
@@ -178,7 +214,7 @@ async fn dropped(folder: &str) -> Result<(), String> {
 pub async fn reported(folder: &str) {
     let told = match mozaic_reactor::query(STREAM, &Yours {}) {
         Ok(yours) => match yours.iter().find(|each| each.folder == folder) {
-            Some(yours) => noted(of(yours, now())).await,
+            Some(yours) => noted(nudging(yours, now(), nudge_days())).await,
             None => dropped(folder).await,
         },
         Err(reason) => Err(reason),
@@ -261,7 +297,7 @@ pub async fn all() {
         Err(reason) => return eprintln!("couldn't list your extensions for the catalog: {reason}"),
     };
     for each in &yours {
-        if let Err(reason) = noted(of(each, now())).await {
+        if let Err(reason) = noted(nudging(each, now(), nudge_days())).await {
             eprintln!(
                 "couldn't tell the catalog how {} is doing: {reason}",
                 each.folder
@@ -297,6 +333,9 @@ mod tests {
             made: None,
             reviewed: None,
             store_suggested: None,
+            ready: None,
+            listed: None,
+            store_pull_request: None,
         }
     }
 
@@ -513,6 +552,73 @@ mod tests {
         };
         assert_eq!(of(&reverted, NOW).kept_for, None);
         assert_eq!(of(&yours(), NOW).made, None);
+    }
+
+    #[test]
+    fn what_you_made_has_been_kept_since_it_was_made_and_a_copy_since_its_changes() {
+        let own = YourExtension {
+            made: Some(U64(NOW - 3 * DAY)),
+            ..yours()
+        };
+        assert_eq!(of(&own, NOW).kept_for.as_deref(), Some("3 of 7 days"));
+        assert_eq!(nudging(&own, NOW, 3).kept_for.as_deref(), Some("3 days"));
+        let later = YourExtension {
+            made: Some(U64(NOW - 9 * DAY)),
+            ..yours()
+        };
+        assert_eq!(of(&later, NOW).kept_for.as_deref(), Some("9 days"));
+        let today = YourExtension {
+            made: Some(U64(NOW - 5)),
+            ..yours()
+        };
+        assert_eq!(of(&today, NOW).kept_for.as_deref(), Some("0 of 7 days"));
+        assert_eq!(of(&yours(), NOW).kept_for, None);
+    }
+
+    #[test]
+    fn the_stores_check_and_pull_request_fill_ready_and_listed_for_what_you_made() {
+        let own = of(&yours(), NOW);
+        assert_eq!((own.ready, own.listed, own.in_store), (None, None, false));
+        let checked = YourExtension {
+            ready: Some(vec!["no picture in ABOUT.md".into()]),
+            ..yours()
+        };
+        assert_eq!(
+            of(&checked, NOW).ready,
+            Some(vec!["no picture in ABOUT.md".to_owned()])
+        );
+        let proposed = YourExtension {
+            ready: Some(Vec::new()),
+            listed: Some("https://github.com/autumn-air/mozaic/pull/9".into()),
+            ..yours()
+        };
+        let progress = of(&proposed, NOW);
+        assert_eq!(progress.ready, Some(Vec::new()));
+        let listed = progress.listed.unwrap();
+        assert_eq!((listed.number, listed.state), (Some(9), None));
+        assert!(!progress.in_store);
+        let merged = YourExtension {
+            store_pull_request: Some(PullRequest {
+                url: "https://github.com/autumn-air/mozaic/pull/9".into(),
+                title: "List queue in the store".into(),
+                state: PullRequestState::Merged,
+                review: Review::Approved,
+            }),
+            ..proposed
+        };
+        let progress = of(&merged, NOW);
+        assert!(progress.in_store);
+        assert_eq!(progress.listed.unwrap().state, Some(PrState::Merged));
+    }
+
+    #[test]
+    fn a_copy_is_never_ready_to_share() {
+        let copy = YourExtension {
+            changes: Some(Vec::new()),
+            ready: Some(Vec::new()),
+            ..yours()
+        };
+        assert_eq!(of(&copy, NOW).ready, None);
     }
 
     #[test]

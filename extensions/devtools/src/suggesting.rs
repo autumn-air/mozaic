@@ -194,6 +194,9 @@ mod tests {
             made: None,
             reviewed: None,
             store_suggested: None,
+            ready: None,
+            listed: None,
+            store_pull_request: None,
         }
     }
 

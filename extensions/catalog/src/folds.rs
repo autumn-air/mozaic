@@ -238,13 +238,14 @@ fn copy_panel(
     let shipped = extensions.iter().find(|extension| {
         page::name(&extension.pkg) == name || crate::folder::name(&extension.folder) == name
     })?;
-    let copy = Extension {
-        source: Source::Yours,
-        replaces_shipped: true,
+    let made = shipped.source != Source::Shipped && !shipped.replaces_shipped;
+    let shown = Extension {
+        source: if made { shipped.source } else { Source::Yours },
+        replaces_shipped: !made,
         folder: progress.folder.clone(),
         ..shipped.clone()
     };
-    Some(crate::yours::panel(&copy, name, progress))
+    Some(crate::yours::panel(&shown, name, progress))
 }
 
 impl Upcasters for Catalog {
@@ -801,6 +802,21 @@ mod tests {
         assert_eq!(blocks[0]["title"], "Your change to git");
         folded.fold("change-opened", json!({"name": "web"}));
         assert_eq!(folded.ask("change-panel", json!({})), json!([]));
+    }
+
+    #[test]
+    fn the_panel_for_an_extension_you_made_draws_its_steps_to_the_store() {
+        let mut folded = folded();
+        let mut made = loaded("me:queue");
+        made["source"] = json!("yours");
+        made["folder"] = json!("/me/.config/mozaic/extensions/queue");
+        folded.fold("extensions-loaded", json!({"extensions": [made]}));
+        folded.fold("change-opened", json!({"name": "queue"}));
+        let noted = json!({"progress": {"folder": "/me/.config/mozaic/extensions/queue", "building": false, "built": null, "tested": null, "changes": null, "newer": null, "upstream": null, "kept": null, "reviewed": false, "inStore": false}});
+        folded.fold("progress-noted", noted);
+        let blocks = folded.ask("change-panel", json!({}));
+        let blocks = blocks.as_array().unwrap();
+        assert_eq!(blocks[0]["title"], "On its way to the store");
     }
 
     #[test]

@@ -17,11 +17,11 @@ use crate::mozaic_devtools::{
     ChangeWithClaude, ChangeWithClaudeReply, Customize, CustomizeReply, Deploy, DeployAsked,
     DeployForcing, DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, FeedbackAbout,
     FeedbackAboutReply, Fix, FixLoad, FixLoadReply, FixReply, FixStopped, FixStoppedReply,
-    MakeExtension, MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply,
-    OfferUpstream, OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PreviewExtension,
-    PreviewExtensionReply, PreviewFeedback, PreviewFeedbackReply, Reactor, Reset, ResetReply,
-    RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings, StartFeedback,
-    StartFeedbackReply, Yours,
+    ListInStore, ListInStoreReply, MakeExtension, MakeExtensionReply, Merge, MergeReply,
+    NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply, OpenFeedback,
+    OpenFeedbackReply, PreviewExtension, PreviewExtensionReply, PreviewFeedback,
+    PreviewFeedbackReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback,
+    SendFeedbackReply, Settings, StartFeedback, StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -273,6 +273,19 @@ impl Reactor for Builder {
         Ok(Answer::Later(SLOW_WITHIN))
     }
 
+    fn list_in_store(
+        &mut self,
+        event: Event<ListInStore>,
+    ) -> Result<Answer<ListInStoreReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(ListInStoreReply::Err { value })),
+        };
+        mozaic_reactor::spawn(crate::listing::list(tools, payload.name, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
     fn reset(&mut self, event: Event<Reset>) -> Result<Answer<ResetReply>, String> {
         let Event { id, payload, .. } = event;
         let tools = match tools_for(&payload.name) {
@@ -441,6 +454,7 @@ impl Restarted for Builder {
                 self.watching.clone(),
             ));
             mozaic_reactor::spawn(crate::suggesting::follow_kept(tools.clone()));
+            mozaic_reactor::spawn(crate::listing::follow_listed(tools.clone()));
             mozaic_reactor::spawn(customizing::follow_offers(tools, self.watching.clone()));
             mozaic_reactor::spawn(crate::progress::all());
             mozaic_reactor::spawn(crate::progress::checkout());

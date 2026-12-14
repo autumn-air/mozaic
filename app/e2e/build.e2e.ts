@@ -19,11 +19,14 @@ const makes = (you: Profile) =>
     await extensions.getByRole("button", { name: "Create" }).click()
 
     const its = extensionsSidebar(page)
-    const status = its.getByRole("region", { name: "Your copy" })
-    await expect(status.getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
+    const steps = its.getByRole("list").filter({ hasText: "Ready to share" })
+    await expect(steps.getByText(/^Built in/)).toBeVisible({ timeout: 240_000 })
     await expect(its.getByRole("heading", { name: NAME, exact: true })).toBeVisible()
-    await its.getByRole("button", { name: "Test", exact: true }).click()
-    await expect(status.getByText(/^test result: ok/)).toBeVisible({ timeout: 300_000 })
+    await expect(its.getByRole("button", { name: /^On its way to the store/ })).toHaveAttribute("aria-expanded", "true")
+    await its.getByRole("button", { name: "Test", exact: true }).first().click()
+    await expect(steps.getByText(/passed/)).toBeVisible({ timeout: 300_000 })
+    await expect(its.getByRole("button", { name: "List it in the store…" })).toBeVisible()
+    await expect(steps.getByText(/^Missing:|^Not checked yet/)).toBeVisible({ timeout: 120_000 })
   })
 
 const installs = (them: Profile, from: string) =>

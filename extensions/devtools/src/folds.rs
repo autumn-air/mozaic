@@ -10,10 +10,10 @@ use crate::mozaic_devtools::{
     ClaudeTerminal, CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped,
     DeployFailed, DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding,
     ExtensionBuilt, ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply,
-    FeedbackOpened, FeedbackReply, FeedbackSent, Fold, FolderGone, LastBuildReply, MarksReply,
-    OfferSuggested, Offered, PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback,
-    StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0,
-    v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    FeedbackOpened, FeedbackReply, FeedbackSent, Fold, FolderGone, LastBuildReply, Listed,
+    MarksReply, OfferSuggested, Offered, PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback,
+    StoreChecked, StorePullRequestSeen, StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply,
+    YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -46,6 +46,9 @@ impl Builds {
                     made: None,
                     reviewed: None,
                     store_suggested: None,
+                    ready: None,
+                    listed: None,
+                    store_pull_request: None,
                 });
                 self.yours.len() - 1
             }
@@ -155,6 +158,32 @@ impl Fold for Builds {
     fn store_suggested(&mut self, event: Event<StoreSuggested>) -> Result<(), String> {
         let StoreSuggested { folder, days } = event.payload;
         self.yours_in(&folder).store_suggested = Some(days);
+        Ok(())
+    }
+
+    fn store_checked(&mut self, event: Event<StoreChecked>) -> Result<(), String> {
+        let StoreChecked { folder, missing } = event.payload;
+        self.yours_in(&folder).ready = Some(missing);
+        Ok(())
+    }
+
+    fn listed(&mut self, event: Event<Listed>) -> Result<(), String> {
+        let Listed { folder, url } = event.payload;
+        let yours = self.yours_in(&folder);
+        yours.listed = Some(url);
+        yours.store_pull_request = None;
+        Ok(())
+    }
+
+    fn store_pull_request_seen(
+        &mut self,
+        event: Event<StorePullRequestSeen>,
+    ) -> Result<(), String> {
+        let StorePullRequestSeen {
+            folder,
+            pull_request,
+        } = event.payload;
+        self.yours_in(&folder).store_pull_request = Some(pull_request);
         Ok(())
     }
 
@@ -386,6 +415,40 @@ mod tests {
 
     fn folded() -> Folded<Builds> {
         mozaic_fold::folded!(Builds, crate::mozaic_devtools)
+    }
+
+    #[test]
+    fn the_stores_check_and_its_pull_request_are_kept_for_the_extension() {
+        let mut folded = folded();
+        let folder = "/me/extensions/queue";
+        folded.fold("extension-made", json!({"name": "queue", "folder": folder}));
+        folded.fold(
+            "store-checked",
+            json!({"folder": folder, "missing": ["no picture in ABOUT.md"]}),
+        );
+        let yours = folded.ask("yours", json!({}));
+        assert_eq!(yours[0]["ready"], json!(["no picture in ABOUT.md"]));
+        assert_eq!(yours[0]["listed"], Value::Null);
+        folded.fold(
+            "listed",
+            json!({"folder": folder, "url": "https://github.com/autumn-air/mozaic/pull/9"}),
+        );
+        folded.fold(
+            "store-pull-request-seen",
+            json!({"folder": folder, "pullRequest": {"url": "https://github.com/autumn-air/mozaic/pull/9", "title": "List queue in the store", "state": "open", "review": "waiting"}}),
+        );
+        let yours = folded.ask("yours", json!({}));
+        assert_eq!(
+            yours[0]["listed"],
+            "https://github.com/autumn-air/mozaic/pull/9"
+        );
+        assert_eq!(yours[0]["storePullRequest"]["state"], "open");
+        folded.fold(
+            "listed",
+            json!({"folder": folder, "url": "https://github.com/autumn-air/mozaic/pull/12"}),
+        );
+        let yours = folded.ask("yours", json!({}));
+        assert_eq!(yours[0]["storePullRequest"], Value::Null);
     }
 
     #[test]

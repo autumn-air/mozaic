@@ -261,3 +261,10 @@ date = "2026-12-14"
 title = "Keep your change's steps beside your agent"
 how = "Open Extensions, then a copy of one of Mozaic's extensions, and click Open beside your agent › under Your change: your copy's workspace opens with Your change beside its terminal, with the same steps and next button. Change it with your agent… and Make a PR… put the card there too."
 app = "extensions"
+
+[[feature]]
+id = "list-in-store"
+date = "2026-12-14"
+title = "Take your extension to the store, step by step"
+how = "Open Extensions, then an extension you made, and On its way to the store lists what is done and what is left, such as Ready to share, with List it in the store… under it: your agent first checks the store and your other extensions for one that already does the job, asks you, and then readies yours and opens the store's pull request."
+app = "extensions"

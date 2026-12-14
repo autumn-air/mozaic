@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -131,6 +132,7 @@ pub fn named(name: &str) -> bool {
 pub struct Watching {
     registry: Rc<RefCell<watched::Registry<Process>>>,
     now: Rc<Cell<u64>>,
+    store_checks: Rc<RefCell<HashMap<String, u64>>>,
 }
 
 impl Watching {
@@ -182,6 +184,15 @@ impl Watching {
         if due {
             self.start(tools, folder);
         }
+    }
+
+    pub fn store_check_due(&self, folder: &str, now_ms: u64) -> bool {
+        let mut checks = self.store_checks.borrow_mut();
+        let due = crate::listing::check_due(checks.get(folder).copied(), now_ms);
+        if due {
+            checks.insert(folder.to_owned(), now_ms);
+        }
+        due
     }
 
     pub fn passed(&self, ms: u32) {
@@ -398,7 +409,7 @@ fn copy_at(folder: &str) -> bool {
         .is_some_and(|yours| yours.changes.is_some())
 }
 
-fn yours_at(folder: &str) -> Result<Option<YourExtension>, String> {
+pub fn yours_at(folder: &str) -> Result<Option<YourExtension>, String> {
     let yours = mozaic_reactor::query(STREAM, &Yours {})?;
     Ok(yours.into_iter().find(|each| each.folder == folder))
 }
@@ -406,6 +417,9 @@ fn yours_at(folder: &str) -> Result<Option<YourExtension>, String> {
 async fn compared(tools: &Tools, watching: &Watching, folder: &str) -> Result<(), String> {
     let name = name_of(folder);
     let Some(files) = patched(tools, "diff", &name).await? else {
+        if watching.store_check_due(folder, crate::suggesting::now()) {
+            mozaic_reactor::spawn(crate::listing::checked(tools.clone(), folder.to_owned()));
+        }
         return Ok(());
     };
     let changed = ChangesSeen {
@@ -554,7 +568,7 @@ pub fn package_in(wit: &str) -> Option<String> {
     Some(named.split('@').next()?.trim().to_owned())
 }
 
-fn package_of(folder: &str) -> Result<String, String> {
+pub fn package_of(folder: &str) -> Result<String, String> {
     let wit = Path::new(folder).join("wit");
     let listed = std::fs::read_dir(&wit).map_err(|error| format!("{}: {error}", wit.display()))?;
     listed
@@ -647,8 +661,12 @@ async fn offer_recorded(tools: &Tools, name: &str, url: &str) -> Result<(), Stri
 }
 
 async fn offered_url(tools: &Tools, name: &str) -> Option<String> {
+    config_url(tools, name, "mozaic.offered").await
+}
+
+pub async fn config_url(tools: &Tools, name: &str, key: &str) -> Option<String> {
     let folder = tools.folder(name);
-    let asked = tools.command("git", &["-C", &folder, "config", "--get", "mozaic.offered"]);
+    let asked = tools.command("git", &["-C", &folder, "config", "--get", key]);
     let output = Process::run(&asked).await;
     output
         .succeeded()

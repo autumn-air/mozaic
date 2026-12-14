@@ -16,6 +16,8 @@ mod deploys;
 mod feedback;
 #[cfg(feature = "folds")]
 mod folds;
+#[cfg(feature = "reactor")]
+mod listing;
 mod names;
 #[cfg(feature = "reactor")]
 mod origin;

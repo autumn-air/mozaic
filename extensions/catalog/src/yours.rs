@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use mozaic_ui::{
-    Action, Banner, Block, Check, Checklist, Diff, Does, Emphasis, Entry, Fact, Facts, Group,
-    GroupArrangement, SectionHeading, Sent, Tone,
+    Action, Banner, Block, Check, Checklist, Diff, Does, Emphasis, Entry, Group, GroupArrangement,
+    SectionHeading, Sent, Tone,
 };
 use serde_json::json;
 
@@ -21,7 +21,11 @@ const SHOW_REQUEST: &str = "mozaic:catalog/show";
 const OPEN_AT: &str = "mozaic:file/open-at";
 const SPOTS: usize = 5;
 const UNDER_A_DAY: &str = "under a day";
-const STEP_COUNT: usize = 7;
+const LIST: &str = "mozaic:devtools/list-in-store";
+const ON_ITS_WAY: &str = "On its way to the store";
+const LIST_LABEL: &str = "List it in the store…";
+const STORE_PR_MADE: &str = "Store PR made";
+const OTHERS_COULD_USE_IT: &str = "Others could use it";
 const BESIDE: &str = "Open beside your agent ›";
 const PR_MADE: &str = "PR made";
 const PR_OPEN: &str = "PR open";
@@ -253,19 +257,6 @@ pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
     failed.into_iter().chain(newer).map(Block::Banner).collect()
 }
 
-fn fact(label: &str, value: String, tone: Tone) -> Fact {
-    Fact {
-        label: label.to_owned(),
-        value,
-        tone: Some(tone),
-        quoted: None,
-        detail: None,
-        was: None,
-        change: None,
-        aside: None,
-    }
-}
-
 fn check(tone: Tone, label: &str, detail: Option<String>) -> Check {
     Check {
         tone,
@@ -318,19 +309,23 @@ fn kept_step(progress: &Progress) -> Check {
     }
 }
 
-fn pr_step(progress: &Progress) -> Check {
-    match &progress.upstream {
+fn pr_check(upstream: Option<&Upstream>, label: &str) -> Check {
+    match upstream {
         Some(upstream) => Check {
             tone: pr_tone(upstream),
-            label: PR_MADE.to_owned(),
+            label: label.to_owned(),
             detail: Some(match upstream.number {
                 Some(number) => format!("#{number} on GitHub"),
                 None => "on GitHub".to_owned(),
             }),
             chips: vec![pr_word(upstream).to_owned()],
         },
-        None => check(Tone::Idle, PR_MADE, None),
+        None => check(Tone::Idle, label, None),
     }
+}
+
+fn pr_step(progress: &Progress) -> Check {
+    pr_check(progress.upstream.as_ref(), PR_MADE)
 }
 
 fn step_checks(progress: &Progress) -> Vec<Check> {
@@ -355,8 +350,7 @@ fn step_checks(progress: &Progress) -> Vec<Check> {
     ]
 }
 
-pub fn steps(progress: &Progress) -> (Vec<Check>, Option<usize>) {
-    let mut checks = step_checks(progress);
+fn current_step(mut checks: Vec<Check>) -> (Vec<Check>, Option<usize>) {
     let current = checks.iter().position(|each| each.tone != Tone::Ok);
     if let Some(each) = current.and_then(|at| checks.get_mut(at))
         && each.tone == Tone::Idle
@@ -364,6 +358,65 @@ pub fn steps(progress: &Progress) -> (Vec<Check>, Option<usize>) {
         each.tone = Tone::Info;
     }
     (checks, current)
+}
+
+pub fn steps(progress: &Progress) -> (Vec<Check>, Option<usize>) {
+    current_step(step_checks(progress))
+}
+
+fn kept_for_others(progress: &Progress) -> Check {
+    match &progress.kept_for {
+        Some(kept) => {
+            let tone = if kept.contains(" of ") {
+                Tone::Info
+            } else {
+                Tone::Ok
+            };
+            check(
+                tone,
+                "Kept",
+                Some(format!("Kept {kept} · {OTHERS_COULD_USE_IT}")),
+            )
+        }
+        None => check(Tone::Idle, "Kept", Some(OTHERS_COULD_USE_IT.to_owned())),
+    }
+}
+
+fn ready_step(progress: &Progress) -> Check {
+    match progress.ready.as_deref() {
+        None => check(
+            Tone::Idle,
+            "Ready to share",
+            Some("Not checked yet".to_owned()),
+        ),
+        Some([]) => check(Tone::Ok, "Ready to share", None),
+        Some(missing) => check(
+            Tone::Idle,
+            "Ready to share",
+            Some(format!("Missing: {}", missing.join(", "))),
+        ),
+    }
+}
+
+fn in_the_store(progress: &Progress) -> Check {
+    let tone = if progress.in_store {
+        Tone::Ok
+    } else {
+        Tone::Idle
+    };
+    check(tone, "In the store", None)
+}
+
+fn store_checks(progress: &Progress) -> Vec<Check> {
+    vec![
+        check(Tone::Ok, "Made", progress.made.clone()),
+        built_step(progress),
+        tested_step(progress),
+        kept_for_others(progress),
+        ready_step(progress),
+        pr_check(progress.listed.as_ref(), STORE_PR_MADE),
+        in_the_store(progress),
+    ]
 }
 
 fn next_step(extension: &Extension, progress: &Progress) -> Option<Block> {
@@ -387,9 +440,13 @@ fn next_step(extension: &Extension, progress: &Progress) -> Option<Block> {
 }
 
 fn open_beside(extension: &Extension) -> Vec<Block> {
+    quietly(asking(BESIDE, CHANGE, folder_name(&extension.folder), None))
+}
+
+fn quietly(link: Action) -> Vec<Block> {
     let link = Action {
         emphasis: Some(Emphasis::Quiet),
-        ..asking(BESIDE, CHANGE, folder_name(&extension.folder), None)
+        ..link
     };
     vec![
         Block::Group(Group {
@@ -400,22 +457,15 @@ fn open_beside(extension: &Extension) -> Vec<Block> {
     ]
 }
 
-fn your_change(
-    progress: &Progress,
-    extension: &Extension,
+fn steps_section(
     heading: String,
-    beside: bool,
+    (checks, current): (Vec<Check>, Option<usize>),
+    next: Option<Block>,
+    closing: Vec<Block>,
 ) -> Vec<Block> {
-    let (checks, current) = steps(progress);
     let count = match current {
-        Some(at) => format!("step {} of {STEP_COUNT}", at + 1),
+        Some(at) => format!("step {} of {}", at + 1, checks.len()),
         None => "done".to_owned(),
-    };
-    let next = next_step(extension, progress);
-    let closing = if beside {
-        open_beside(extension)
-    } else {
-        Vec::new()
     };
     let held = 1 + usize::from(next.is_some()) + closing.len();
     let heading = Block::Section(SectionHeading {
@@ -439,6 +489,25 @@ fn your_change(
         .collect()
 }
 
+fn your_change(
+    progress: &Progress,
+    extension: &Extension,
+    heading: String,
+    beside: bool,
+) -> Vec<Block> {
+    let closing = if beside {
+        open_beside(extension)
+    } else {
+        Vec::new()
+    };
+    steps_section(
+        heading,
+        steps(progress),
+        next_step(extension, progress),
+        closing,
+    )
+}
+
 fn see_changes(extension: &Extension, progress: &Progress) -> Option<Block> {
     changed(progress).then(|| {
         Block::Action(Action {
@@ -454,33 +523,48 @@ fn see_changes(extension: &Extension, progress: &Progress) -> Option<Block> {
     })
 }
 
-fn own_card(extension: &Extension, title: &str, progress: &Progress) -> Vec<Block> {
-    let build = match (&progress.built, progress.building) {
-        (_, true) => fact("Build", "Building…".to_owned(), Tone::Info),
-        (Some(built), false) => {
-            let tone = match (built.ok, &built.output) {
-                (false, _) => Tone::Bad,
-                (true, Some(_)) => Tone::Warn,
-                (true, None) => Tone::Ok,
-            };
-            fact("Build", built.said.clone(), tone)
-        }
-        (None, false) => fact("Build", "Not built yet".to_owned(), Tone::Idle),
-    };
-    let tests = match &progress.tested {
-        Some(tested) if tested.ok => fact("Tests", tested.said.clone(), Tone::Ok),
-        Some(_) => fact("Tests", "Failed".to_owned(), Tone::Bad),
-        None => fact("Tests", "Not run yet".to_owned(), Tone::Idle),
-    };
+fn own_next(extension: &Extension, progress: &Progress) -> Option<Block> {
     let name = folder_name(&extension.folder);
+    let failing = needs(progress).is_some_and(|(tone, _)| tone == Tone::Bad);
+    if failing {
+        return Some(Block::Action(asking(
+            "Fix it with your agent",
+            FIX,
+            name,
+            None,
+        )));
+    }
+    if progress.tested.is_none() && !progress.building {
+        return Some(Block::Action(asking("Test", TEST, name, None)));
+    }
+    match (&progress.listed, progress.in_store) {
+        (Some(upstream), _) => Some(Block::Action(open_on_github(upstream))),
+        (None, false) => Some(Block::Action(asking(LIST_LABEL, LIST, name, None))),
+        (None, true) => None,
+    }
+}
+
+fn test_again(extension: &Extension, progress: &Progress) -> Vec<Block> {
+    let name = folder_name(&extension.folder);
+    if progress.tested.is_none() {
+        return Vec::new();
+    }
+    quietly(asking("Test", TEST, name, None))
+}
+
+fn own_steps(extension: &Extension, progress: &Progress) -> Vec<Block> {
+    steps_section(
+        ON_ITS_WAY.to_owned(),
+        current_step(store_checks(progress)),
+        own_next(extension, progress),
+        test_again(extension, progress),
+    )
+}
+
+fn own_card(extension: &Extension, title: &str, progress: &Progress) -> Vec<Block> {
     banners(extension, title, progress)
         .into_iter()
-        .chain([Block::Facts(Facts {
-            title: "Your copy".to_owned(),
-            facts: vec![build, tests],
-            rows: Some(true),
-        })])
-        .chain([Block::Action(asking("Test", TEST, name, None))])
+        .chain(own_steps(extension, progress))
         .collect()
 }
 
@@ -501,6 +585,9 @@ pub fn copy(extension: &Extension, title: &str, progress: &Progress) -> Vec<Bloc
 }
 
 pub fn panel(extension: &Extension, title: &str, progress: &Progress) -> Vec<Block> {
+    if !extension.replaces_shipped {
+        return own_steps(extension, progress);
+    }
     your_change(
         progress,
         extension,
@@ -1171,15 +1258,257 @@ mod tests {
         assert!(!blocks.iter().any(|block| matches!(block, Block::Action(action) if action.label.starts_with("Open beside") || action.label == "See your changes")));
     }
 
-    #[test]
-    fn one_of_your_own_keeps_its_build_and_tests_card() {
-        let own = Extension {
+    fn own() -> Extension {
+        Extension {
+            pkg: "me:queue".into(),
+            source: Source::Yours,
             replaces_shipped: false,
+            folder: "/me/extensions/queue".into(),
             ..copy()
+        }
+    }
+
+    fn own_progress() -> Progress {
+        Progress {
+            folder: "/Users/me/.config/mozaic/extensions/queue".into(),
+            made: Some("Dec 8".into()),
+            kept_for: Some("3 days".into()),
+            changes: None,
+            newer: None,
+            ..progress()
+        }
+    }
+
+    fn own_lines(progress: &Progress) -> Vec<(Tone, String)> {
+        let blocks = super::copy(&own(), "queue", progress);
+        let Some(Block::Checklist(list)) = blocks
+            .iter()
+            .find(|block| matches!(block, Block::Checklist(_)))
+        else {
+            panic!("the steps")
         };
-        let blocks = super::copy(&own, "git", &progress());
-        assert!(matches!(&blocks[0], Block::Facts(card) if card.title == "Your copy"));
-        assert!(matches!(&blocks[1], Block::Action(action) if action.label == "Test"));
+        list.checks
+            .iter()
+            .map(|each| {
+                let detail = each
+                    .detail
+                    .as_ref()
+                    .map(|said| format!(" ({said})"))
+                    .unwrap_or_default();
+                let chips = each.chips.join(", ");
+                let chips = if chips.is_empty() {
+                    chips
+                } else {
+                    format!(" [{chips}]")
+                };
+                (each.tone, format!("{}{detail}{chips}", each.label))
+            })
+            .collect()
+    }
+
+    fn own_buttons(progress: &Progress) -> Vec<(String, Option<Emphasis>)> {
+        super::copy(&own(), "queue", progress)
+            .into_iter()
+            .filter_map(|block| match block {
+                Block::Action(action) => Some((action.label, action.emphasis)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn listed(state: Option<PrState>) -> Option<Upstream> {
+        Some(Upstream {
+            url: "https://github.com/autumn-air/mozaic/pull/9".into(),
+            said: None,
+            number: Some(9),
+            state,
+        })
+    }
+
+    #[test]
+    fn one_of_yours_has_the_steps_on_its_way_to_the_store_and_list_it_under_them() {
+        let ready = Progress {
+            ready: Some(Vec::new()),
+            ..own_progress()
+        };
+        let blocks = super::copy(&own(), "queue", &ready);
+        let Block::Section(heading) = &blocks[0] else {
+            panic!("the section")
+        };
+        assert_eq!(heading.title, "On its way to the store");
+        assert_eq!(heading.count.as_deref(), Some("step 6 of 7"));
+        assert_eq!(heading.folds, Some(4));
+        assert!(
+            matches!(&blocks[1], Block::Checklist(list) if list.numbered == Some(true) && list.checks.len() == 7)
+        );
+        assert!(
+            matches!(&blocks[2], Block::Action(action) if action.label == "List it in the store…" && action.request == "mozaic:devtools/list-in-store" && action.payload == r#"{"name":"queue"}"#)
+        );
+        assert!(
+            matches!(&blocks[3], Block::Group(group) if group.holds == 1 && group.arrangement == GroupArrangement::Stack)
+        );
+        assert!(
+            matches!(&blocks[4], Block::Action(action) if action.label == "Test" && action.emphasis == Some(Emphasis::Quiet))
+        );
+        assert_eq!(blocks.len(), 5);
+    }
+
+    #[test]
+    fn kept_is_under_way_until_the_days_before_a_nudge_have_passed() {
+        let under_way = Progress {
+            kept_for: Some("2 of 7 days".into()),
+            ..own_progress()
+        };
+        assert_eq!(
+            own_lines(&under_way)[3],
+            (
+                Tone::Info,
+                "Kept (Kept 2 of 7 days · Others could use it)".to_owned()
+            )
+        );
+        let ticked = Progress {
+            kept_for: Some("9 days".into()),
+            ..own_progress()
+        };
+        assert_eq!(
+            own_lines(&ticked)[3],
+            (
+                Tone::Ok,
+                "Kept (Kept 9 days · Others could use it)".to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn the_panel_for_one_you_made_is_the_steps_under_one_folding_heading_and_a_copy_keeps_your_change()
+     {
+        let ready = Progress {
+            ready: Some(Vec::new()),
+            ..own_progress()
+        };
+        let blocks = super::panel(&own(), "queue", &ready);
+        let Block::Section(heading) = &blocks[0] else {
+            panic!("the section")
+        };
+        assert_eq!(heading.title, "On its way to the store");
+        assert_eq!(heading.count.as_deref(), Some("step 6 of 7"));
+        assert_eq!(heading.folds, Some(4));
+        assert!(matches!(&blocks[1], Block::Checklist(list) if list.checks.len() == 7));
+        assert!(
+            matches!(&blocks[2], Block::Action(action) if action.label == "List it in the store…")
+        );
+        assert_eq!(blocks.len(), 5);
+        let page = super::copy(&own(), "queue", &ready);
+        assert_eq!(page.len(), blocks.len());
+        let kept = Progress {
+            kept_for: Some("3 days".into()),
+            ..progress()
+        };
+        let panel = super::panel(&copy(), "git", &kept);
+        assert!(
+            matches!(&panel[0], Block::Section(heading) if heading.title == "Your change to git")
+        );
+    }
+
+    #[test]
+    fn the_steps_for_what_you_made_run_from_made_to_in_the_store() {
+        let lines = own_lines(&Progress {
+            kept_for: None,
+            ready: None,
+            ..own_progress()
+        });
+        assert_eq!(
+            lines,
+            [
+                (Tone::Ok, "Made (Dec 8)".to_owned()),
+                (Tone::Ok, "Built (Built in 219 ms)".to_owned()),
+                (Tone::Ok, "Tests pass (5 passed)".to_owned()),
+                (Tone::Info, "Kept (Others could use it)".to_owned()),
+                (Tone::Idle, "Ready to share (Not checked yet)".to_owned()),
+                (Tone::Idle, "Store PR made".to_owned()),
+                (Tone::Idle, "In the store".to_owned()),
+            ]
+        );
+        let kept = own_lines(&own_progress());
+        assert_eq!(
+            kept[3],
+            (
+                Tone::Ok,
+                "Kept (Kept 3 days · Others could use it)".to_owned()
+            )
+        );
+        assert_eq!(kept[4].0, Tone::Info);
+    }
+
+    #[test]
+    fn ready_to_share_lists_what_the_check_says_is_missing() {
+        let missing = Progress {
+            ready: Some(vec![
+                "no picture in ABOUT.md".into(),
+                "not pushed to GitHub".into(),
+            ]),
+            ..own_progress()
+        };
+        assert_eq!(
+            own_lines(&missing)[4],
+            (
+                Tone::Info,
+                "Ready to share (Missing: no picture in ABOUT.md, not pushed to GitHub)".to_owned()
+            )
+        );
+        let ready = Progress {
+            ready: Some(Vec::new()),
+            ..own_progress()
+        };
+        assert_eq!(
+            own_lines(&ready)[4],
+            (Tone::Ok, "Ready to share".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_store_pr_and_the_store_finish_the_steps_and_the_button_follows_the_pr() {
+        let opened = Progress {
+            ready: Some(Vec::new()),
+            listed: listed(Some(PrState::Open)),
+            ..own_progress()
+        };
+        let lines = own_lines(&opened);
+        assert_eq!(
+            lines[5],
+            (
+                Tone::Info,
+                "Store PR made (#9 on GitHub) [PR open]".to_owned()
+            )
+        );
+        assert_eq!(own_buttons(&opened)[0].0, "Open on GitHub");
+        let merged = Progress {
+            listed: listed(Some(PrState::Merged)),
+            in_store: true,
+            ..opened
+        };
+        let lines = own_lines(&merged);
+        assert!(lines.iter().all(|(tone, _)| *tone == Tone::Ok));
+        let blocks = super::copy(&own(), "queue", &merged);
+        assert!(
+            matches!(&blocks[0], Block::Section(heading) if heading.count.as_deref() == Some("done"))
+        );
+    }
+
+    #[test]
+    fn a_failed_build_or_untested_code_comes_before_listing_it() {
+        let failed = Progress {
+            tested: outcome(false, "1 failed"),
+            ..own_progress()
+        };
+        assert_eq!(own_buttons(&failed)[0].0, "Fix it with your agent");
+        let untested = Progress {
+            tested: None,
+            ..own_progress()
+        };
+        let buttons = own_buttons(&untested);
+        assert_eq!(buttons.len(), 1);
+        assert_eq!(buttons[0].0, "Test");
     }
 
     fn copy_blocks(progress: &Progress) -> Vec<Block> {
