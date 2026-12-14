@@ -206,6 +206,7 @@ mod tests {
             observations: None,
             row: None,
             usage: None,
+            research: None,
             idea: None,
         }
     }

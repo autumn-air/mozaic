@@ -509,6 +509,7 @@ fn setting_idea(
         fix: String::new(),
         prompt: String::new(),
         observations: Vec::new(),
+        research: String::new(),
     };
     check(&as_raw, review, 0, context)
 }
@@ -555,6 +556,7 @@ fn task_idea(
         observations: None,
         row: None,
         usage: None,
+        research: None,
         idea: None,
     })
 }
@@ -889,6 +891,7 @@ mod tests {
             settings: &listed,
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         checked(&answer(ideas), &made, 5, &context)
     }

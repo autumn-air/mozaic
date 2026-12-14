@@ -11,11 +11,9 @@ mod counting;
 #[cfg(feature = "reactor")]
 mod daily;
 #[cfg(feature = "reactor")]
-#[allow(dead_code)]
 mod fetch;
 #[cfg(feature = "reactor")]
 mod files;
-#[allow(dead_code)]
 mod findings;
 #[cfg(feature = "folds")]
 mod folds;
@@ -37,14 +35,14 @@ mod page;
 #[cfg(feature = "reactor")]
 mod reactor;
 #[cfg(feature = "reactor")]
+mod research;
+#[cfg(feature = "reactor")]
 mod review;
 #[cfg(feature = "reactor")]
-#[allow(dead_code)]
 mod sources;
 #[cfg(feature = "folds")]
 mod trouble;
 #[cfg(feature = "reactor")]
-#[allow(dead_code)]
 mod urlguard;
 mod usage;
 #[cfg(feature = "reactor")]

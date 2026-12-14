@@ -219,6 +219,7 @@ pub fn suggestions(
             observations: None,
             row: None,
             usage: Some(row.clone()),
+            research: None,
             idea: None,
         });
     }

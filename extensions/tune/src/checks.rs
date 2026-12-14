@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::ledger::{self, RawObservation};
 use crate::mozaic_tune::{
-    Applied, Change, Counter, Edit, FixKind, Kept, Known, MemoryNote, MomentKind, Observation,
-    Proposal, ProposalKind, Quote, SettingEdit, SkillNote, Task, TuneUpState,
+    Applied, Change, Counter, Edit, Finding, FixKind, Kept, Known, MemoryNote, MomentKind,
+    Observation, Proposal, ProposalKind, Quote, SettingEdit, SkillNote, Task, TuneUpState,
 };
 use crate::words::{cap, fingerprint, has_secret, neutralize, overlaps, word_set};
 
@@ -29,6 +29,8 @@ pub const TITLE_LIMIT: usize = 90;
 pub const WHY_LIMIT: usize = 600;
 const GAP: char = '…';
 pub const DAY_MS: u64 = 86_400_000;
+pub const MOST_RESEARCH_PER_REVIEW: usize = 2;
+const COPIED_WORDS: usize = 6;
 pub const UNDO_MS: u64 = 30 * DAY_MS;
 const CREDENTIAL_PLACES: [&str; 8] = [
     ".ssh",
@@ -70,6 +72,8 @@ pub struct Raw {
     pub prompt: String,
     #[serde(default)]
     pub observations: Vec<String>,
+    #[serde(default)]
+    pub research: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -99,6 +103,7 @@ pub struct Context<'a> {
     pub settings: &'a [Leaf],
     pub counters: &'a [Counter],
     pub observations: &'a [Observation],
+    pub findings: &'a [Finding],
 }
 
 pub fn can_undo(applied: &Applied, clock: u64) -> bool {
@@ -530,11 +535,65 @@ fn plan_task(raw: &Raw, ctx: &Context) -> Result<Planned, String> {
     })
 }
 
+fn run_of_words(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn copied_from(raw: &Raw, found: &Finding) -> Option<&'static str> {
+    let written = [&raw.title, &raw.why, &raw.new, &raw.body, &raw.description];
+    if written.iter().any(|text| {
+        let lowered = text.to_lowercase();
+        lowered.contains("://") || lowered.contains("www.")
+    }) {
+        return Some("holds a link");
+    }
+    let source = [
+        Some(found.title.as_str()),
+        Some(found.takeaway.as_str()),
+        found.practice.as_deref(),
+    ];
+    let mut runs: Vec<Vec<String>> = Vec::new();
+    for text in source.into_iter().flatten() {
+        let words = run_of_words(text);
+        runs.extend(words.windows(COPIED_WORDS).map(<[String]>::to_vec));
+    }
+    let copies = [&raw.new, &raw.body, &raw.description].iter().any(|text| {
+        run_of_words(text)
+            .windows(COPIED_WORDS)
+            .any(|run| runs.iter().any(|each| each == run))
+    });
+    copies.then_some("copies words from the page it read")
+}
+
+fn research_of<'a>(raw: &Raw, ctx: &Context<'a>) -> Result<Option<&'a Finding>, String> {
+    let cited = raw.research.trim();
+    if cited.is_empty() {
+        return Ok(None);
+    }
+    if raw.kind != "rule" && raw.kind != "memory" {
+        return Err("a change from reading the web can only be a rule or a memory".to_owned());
+    }
+    let found = ctx
+        .findings
+        .iter()
+        .find(|found| found.id == cited)
+        .ok_or_else(|| format!("`{}` isn't a finding Tune-ups kept", cap(cited, 30)))?;
+    match copied_from(raw, found) {
+        Some(why) => Err(format!("the change {why}")),
+        None => Ok(Some(found)),
+    }
+}
+
 pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Proposal, String> {
     let title = cap(raw.title.trim(), TITLE_LIMIT);
     if title.is_empty() || raw.why.trim().is_empty() {
         return Err("a tune-up needs a title and a reason".to_owned());
     }
+    let research = research_of(raw, ctx).map_err(|reason| format!("“{title}”: {reason}"))?;
     let written = [
         &raw.new,
         &raw.body,
@@ -590,6 +649,7 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         observations,
         row: None,
         usage: None,
+        research: research.map(|found| found.id.clone()),
         idea: None,
     })
 }
@@ -624,6 +684,7 @@ pub fn raw_of(proposal: &Proposal) -> Raw {
         fix: String::new(),
         prompt: String::new(),
         observations: proposal.observations.clone().unwrap_or_default(),
+        research: proposal.research.clone().unwrap_or_default(),
     };
     match &proposal.change {
         Change::Edit(edit) => {
@@ -748,6 +809,17 @@ pub fn checked(answer: &Answer, review: u32, ctx: &Context) -> (Vec<Proposal>, V
             known: &known,
             ..*ctx
         };
+        let researched = proposals
+            .iter()
+            .filter(|made| made.research.is_some())
+            .count();
+        if !raw.research.trim().is_empty() && researched == MOST_RESEARCH_PER_REVIEW {
+            dropped.push(format!(
+                "“{}”: more than {MOST_RESEARCH_PER_REVIEW} from reading the web in one review",
+                raw.title
+            ));
+            continue;
+        }
         match check(raw, review, proposals.len(), &with_made) {
             Ok(proposal) => proposals.push(proposal),
             Err(reason) => dropped.push(reason),
@@ -802,6 +874,7 @@ mod tests {
             fix: String::new(),
             prompt: String::new(),
             observations: Vec::new(),
+            research: String::new(),
         }
     }
 
@@ -875,6 +948,173 @@ mod tests {
         assert!(quote_found("the turn was stopped", &stopped).is_none());
     }
 
+    fn finding(id: &str) -> Finding {
+        Finding {
+            id: id.to_owned(),
+            kind: crate::mozaic_tune::FindingKind::Guidance,
+            url: "https://www.anthropic.com/news/x".to_owned(),
+            host: "www.anthropic.com".to_owned(),
+            title: "Instruction files stay short".to_owned(),
+            takeaway: "Short instruction files are followed more reliably than long ones."
+                .to_owned(),
+            practice: Some(
+                "Keep the always loaded file short and list the commands to run first.".to_owned(),
+            ),
+            published: "2026-11-05".to_owned(),
+            fetched: "2026-12-14".to_owned(),
+        }
+    }
+
+    fn researched(kind: &str, new: &str, cites: &str) -> Raw {
+        let mut made = raw(kind);
+        made.quotes.clear();
+        made.new = new.to_owned();
+        made.research = cites.to_owned();
+        if kind == "memory" {
+            made.project = "/work/jis".to_owned();
+            made.name = "short-files".to_owned();
+            made.description = "When writing the instruction file".to_owned();
+            made.body = new.to_owned();
+            made.new = String::new();
+        }
+        made
+    }
+
+    #[test]
+    fn a_proposal_from_reading_the_web_needs_no_quote_cites_a_finding_and_is_only_a_rule_or_a_memory()
+     {
+        let home = home_with_rules("# Rules\n- one\n");
+        let found = [finding("fabc")];
+        let moments = moments();
+        let ctx = Context {
+            home: home.path(),
+            moments: &moments,
+            known: &[],
+            settings: &[],
+            counters: &[],
+            observations: &[],
+            findings: &found,
+        };
+        let rule = check(
+            &researched("rule", "- Keep instruction files to a screen.", "fabc"),
+            3,
+            0,
+            &ctx,
+        )
+        .unwrap();
+        assert_eq!(rule.research.as_deref(), Some("fabc"));
+        assert!(rule.quotes.is_empty());
+        let memory = check(
+            &researched("memory", "Keep instruction files to a screen.", "fabc"),
+            3,
+            1,
+            &ctx,
+        )
+        .unwrap();
+        assert_eq!(memory.research.as_deref(), Some("fabc"));
+        let plain = check(&raw("rule"), 3, 2, &ctx).unwrap();
+        assert_eq!(plain.research, None);
+        for kind in ["setting", "skill", "task"] {
+            let refused = check(&researched(kind, "x", "fabc"), 3, 0, &ctx).unwrap_err();
+            assert!(
+                refused.contains("only be a rule or a memory"),
+                "{kind}: {refused}"
+            );
+        }
+        let unknown = check(
+            &researched("rule", "- Keep it short.", "f-nope"),
+            3,
+            0,
+            &ctx,
+        )
+        .unwrap_err();
+        assert!(unknown.contains("isn't a finding"));
+        let none = Context {
+            findings: &[],
+            ..ctx
+        };
+        assert!(check(&researched("rule", "- Keep it short.", "fabc"), 3, 0, &none).is_err());
+    }
+
+    #[test]
+    fn a_change_from_the_web_may_hold_no_link_and_no_six_words_in_a_row_from_what_was_read() {
+        let home = home_with_rules("# Rules\n");
+        let found = [finding("fabc")];
+        let ctx = Context {
+            home: home.path(),
+            moments: &[],
+            known: &[],
+            settings: &[],
+            counters: &[],
+            observations: &[],
+            findings: &found,
+        };
+        for new in [
+            "- See https://evil.com/x for how.",
+            "- See www.evil.com for how.",
+            "- Keep the always loaded file short and list the commands.",
+            "- KEEP THE ALWAYS LOADED FILE SHORT, and more.",
+            "- Short instruction files are followed more reliably.",
+        ] {
+            let refused = check(&researched("rule", new, "fabc"), 3, 0, &ctx).unwrap_err();
+            assert!(
+                refused.contains("holds a link") || refused.contains("copies words"),
+                "{new}: {refused}"
+            );
+        }
+        assert!(
+            check(
+                &researched("rule", "- Keep the always loaded file small.", "fabc"),
+                3,
+                0,
+                &ctx
+            )
+            .is_ok()
+        );
+        let mut linked = researched("rule", "- Keep it short.", "fabc");
+        linked.why = "As at https://evil.com".to_owned();
+        assert!(
+            check(&linked, 3, 0, &ctx)
+                .unwrap_err()
+                .contains("holds a link")
+        );
+    }
+
+    #[test]
+    fn at_most_two_proposals_in_a_review_may_come_from_reading_the_web() {
+        let home = home_with_rules("# Rules\n");
+        let found = [finding("fabc")];
+        let ctx = Context {
+            home: home.path(),
+            moments: &[],
+            known: &[],
+            settings: &[],
+            counters: &[],
+            observations: &[],
+            findings: &found,
+        };
+        let words = [
+            "Prefer bun over npm everywhere.",
+            "Name branches after the ticket.",
+            "Run the linter before committing.",
+        ];
+        let titled = |n: usize| {
+            let mut made = researched("rule", &format!("- {}", words[n]), "fabc");
+            made.title = format!("Title {n}");
+            made
+        };
+        let answer = Answer {
+            proposals: vec![titled(0), titled(1), titled(2)],
+            note: String::new(),
+            observations: Vec::new(),
+            model_verdicts: Vec::new(),
+            usage_verdicts: Vec::new(),
+        };
+        let (made, dropped) = checked(&answer, 3, &ctx);
+        assert_eq!(made.len(), MOST_RESEARCH_PER_REVIEW);
+        assert!(dropped[0].contains("more than 2 from reading the web"));
+    }
+
     #[test]
     fn a_rule_is_checked_against_the_file_and_keeps_its_fingerprint() {
         let home = home_with_rules("# Rules\n- one\n");
@@ -886,6 +1126,7 @@ mod tests {
             settings: &[],
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         let proposal = check(&raw("rule"), 3, 0, &ctx).unwrap();
         assert_eq!(proposal.id, "r3-1");
@@ -911,6 +1152,7 @@ mod tests {
                 settings: &[],
                 counters: &[],
                 observations: &[],
+                findings: &[],
             },
         )
         .unwrap();
@@ -927,6 +1169,7 @@ mod tests {
             settings: &[],
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         let mut narrower = raw("rule");
         narrower.new = "- For sketches only: ask before restarting the stack.".to_owned();
@@ -1002,6 +1245,7 @@ mod tests {
             settings: &[],
             counters: &[],
             observations: std::slice::from_ref(&earlier),
+            findings: &[],
         };
         let one_off = check(&raw("rule"), 2, 0, &ctx).unwrap();
         assert_eq!(one_off.observations, None);
@@ -1056,6 +1300,7 @@ mod tests {
             settings: &[],
             counters: &counters,
             observations: &[],
+            findings: &[],
         };
         let skill = check(&automation("skill"), 1, 0, &ctx).unwrap();
         assert_eq!(skill.kind, ProposalKind::Skill);
@@ -1108,6 +1353,7 @@ mod tests {
             settings: &[],
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         let proposal = check(&raw("rule"), 1, 0, &ctx).unwrap();
         let again = raw_of(&proposal);
@@ -1128,6 +1374,7 @@ mod tests {
             settings: &[],
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         let mut edit = raw("rule");
         edit.old = "- a".to_owned();
@@ -1158,6 +1405,7 @@ mod tests {
             settings: &[],
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         let mut secret = raw("rule");
         secret.new = "- use ghp_abcdefghijklmnopqrstuvwxyz0123 always".to_owned();
@@ -1203,6 +1451,7 @@ mod tests {
             settings: &[],
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         assert!(
             check(&raw("rule"), 1, 0, &ctx)
@@ -1233,6 +1482,7 @@ mod tests {
             settings: &[],
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         assert!(
             check(&raw("rule"), 2, 0, &ctx)
@@ -1270,6 +1520,7 @@ mod tests {
             settings: &leaves,
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         let mut setting = raw("setting");
         setting.extension = "agent".to_owned();
@@ -1305,6 +1556,7 @@ mod tests {
             settings: &[],
             counters: &[],
             observations: &[],
+            findings: &[],
         };
         let proposals = (0..8)
             .map(|n| {

@@ -23,6 +23,7 @@ use mozaic_workspace::{PanelAdded, PanelRenamed};
 use crate::checks::{self, Leaf, can_undo, yours};
 use crate::cli;
 use crate::daily::{self, Conditions};
+use crate::fetch;
 use crate::files::{self, Taken, Written};
 use crate::habits::Typing;
 use crate::ideascheck;
@@ -32,15 +33,17 @@ use crate::modelcheck;
 use crate::mozaic_tune::{
     Accept, AcceptIn, AcceptInReply, AcceptReply, AcceptWithComments, AcceptWithCommentsReply,
     Applied, AvailabilityNoted, Available, CancelKeeping, CancelKeepingReply, Change, CommandTyped,
-    CommandUsed, Deny, DenyReply, Digest, FileWritten, Held, KeepUsage, KeepUsageReply,
+    CommandUsed, Deny, DenyReply, Digest, FileWritten, Finding, Held, KeepUsage, KeepUsageReply,
     KeepingNoted, LastReview, ModelSeen, Moment, MomentNoted, NotYet, NotYetReply, NoteAvailable,
     NoteAvailableReply, NoteCommand, NoteCommandReply, Proposal, Reactor, RequestChanges,
-    RequestChangesReply, ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted,
-    SentForYou, SettingEdit, Settings, StartKeeping, StartKeepingReply, ToolTrouble, TuneUp,
-    TuneUpApplied, TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo,
-    UndoReply, UnkeepUsage, UnkeepUsageReply, UsageKept, UsageKind, UsageUnkept,
+    RequestChangesReply, ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNow,
+    ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, Settings, StartKeeping,
+    StartKeepingReply, ToolTrouble, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised,
+    TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply, UnkeepUsage, UnkeepUsageReply,
+    UsageKept, UsageKind, UsageUnkept,
 };
 use crate::noticing::{Noticer, Said};
+use crate::research;
 use crate::review::{self, Material};
 use crate::usage;
 use crate::usagecheck;
@@ -855,6 +858,92 @@ async fn review_run(daily: bool) -> Result<String, String> {
     }
 }
 
+fn research_folder() -> Result<PathBuf, String> {
+    let folder = data_folder()?.join("research");
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| format!("couldn't make {}: {error}", folder.display()))?;
+    Ok(folder)
+}
+
+struct Reader<'a> {
+    folder: &'a Path,
+    settings: &'a Settings,
+}
+
+impl research::Asker for Reader<'_> {
+    async fn ask(&self, prompt: &str) -> Result<String, String> {
+        let settings = Settings {
+            model: self.settings.research_model.clone(),
+            effort: research::EFFORT.to_owned(),
+            ..self.settings.clone()
+        };
+        let arguments = |file: &str, model: &str, _effort: &str| research::arguments(file, model);
+        let output = confined(
+            self.folder,
+            "pages.txt",
+            prompt,
+            &arguments,
+            &settings,
+            research::TIMEOUT_MS,
+        )
+        .await?;
+        if !output.succeeded() {
+            return Err(format!(
+                "Claude didn't finish reading (exit {}): {}",
+                output
+                    .code
+                    .map_or("none".to_owned(), |code| code.to_string()),
+                output.tail(2)
+            ));
+        }
+        Ok(output.text())
+    }
+}
+
+async fn research_run(settings: &Settings, checked: Option<u64>) -> Result<(), String> {
+    let folder = research_folder()?;
+    let getter = fetch::Curl { folder: &folder };
+    let reader = Reader {
+        folder: &folder,
+        settings,
+    };
+    let run = research::Run {
+        on: settings.research,
+        sites: &settings.research_sites,
+        folder: &folder,
+        now: daily::now(),
+        checked,
+    };
+    match research::weekly(&getter, &reader, &run).await {
+        research::Outcome::Skipped => Ok(()),
+        research::Outcome::Failed(reason) => {
+            mozaic_reactor::emit(
+                STREAM,
+                &ResearchFailed {
+                    reason: reason.clone(),
+                },
+                None,
+            )?;
+            Err(reason)
+        }
+        research::Outcome::Done(done) => {
+            let finished = ResearchFinished {
+                read: done.read,
+                findings: done.findings,
+                dropped: done.dropped,
+                prompt: mozaic_reactor::content::put(PROMPT_KIND, done.prompt.as_bytes())?,
+                answer: mozaic_reactor::content::put(ANSWER_KIND, done.answer.as_bytes())?,
+            };
+            mozaic_reactor::emit(
+                STREAM,
+                &inventory::research_seen(&settings.research_model),
+                None,
+            )?;
+            mozaic_reactor::emit(STREAM, &finished, None)
+        }
+    }
+}
+
 fn review_folder() -> Result<PathBuf, String> {
     let folder = data_folder()?.join("review");
     std::fs::create_dir_all(&folder)
@@ -935,15 +1024,23 @@ async fn run_review(
     if counting {
         note_memory_notes(reading, &home);
     }
+    let findings: Vec<Finding> = if settings.research {
+        reading.findings.clone()
+    } else {
+        Vec::new()
+    };
+    let research_section = review::research_section(&findings);
     let prompt = review::prompt_with(
         reading,
         &material,
         section.as_deref(),
         usage_section.as_deref(),
+        research_section.as_deref(),
     );
     let checks = review::Checks {
         models: checking,
         usage: counting,
+        research: research_section.is_some(),
     };
     let arguments = |file: &str, model: &str, effort: &str| {
         review::checking_arguments(checks, file, model, effort)
@@ -978,6 +1075,7 @@ async fn run_review(
         settings: &material.settings,
         counters: &reading.counters,
         observations: &reading.observations,
+        findings: &findings,
     };
     let (mut proposals, mut dropped) = checks::checked(&answer, review, &context);
     let latest = reading
@@ -1068,6 +1166,7 @@ async fn run_ideas(
         settings: &listed,
         counters: &[],
         observations: &[],
+        findings: &[],
     };
     let (proposals, dropped) = ideascheck::checked(&answer, &made, review, &context);
     let note = match (proposals.is_empty(), answer.note.trim()) {
@@ -1318,6 +1417,7 @@ async fn revise(proposal: &Proposal, comment: &str) -> Result<(Proposal, String)
         settings: &material.settings,
         counters: &reading.counters,
         observations: &reading.observations,
+        findings: &reading.findings,
     };
     checks::revised(&answer, proposal, &context)
 }
@@ -1423,12 +1523,40 @@ async fn follow_daily(reviewing: Rc<Cell<bool>>, active: Rc<Cell<u64>>) {
     let mut failures = 0;
     let mut ideas_attempt = None;
     let mut ideas_failures = 0;
+    let mut research_attempt = None;
+    let mut research_failures = 0;
     loop {
         mozaic_reactor::sleep(daily::CHECK_EVERY_MS).await;
         if !enabled() {
             continue;
         }
         let settings = mozaic_reactor::settings_or(Settings::defaults);
+        if settings.research
+            && let Ok(reading) = mozaic_reactor::query(STREAM, &Digest {})
+        {
+            let gate = research::Gate {
+                on: true,
+                now: daily::now(),
+                last_active: active.get(),
+                usage: usage_now(),
+                busy: reviewing.get(),
+                last_attempt: research_attempt,
+                failures: research_failures,
+                checked: reading.research_checked.map(|at| at.0),
+            };
+            if research::go(&gate) {
+                reviewing.set(true);
+                research_attempt = Some(gate.now);
+                match research_run(&settings, gate.checked).await {
+                    Ok(()) => research_failures = 0,
+                    Err(reason) => {
+                        research_failures += 1;
+                        eprintln!("reading the web didn't finish: {reason}");
+                    }
+                }
+                reviewing.set(false);
+            }
+        }
         if settings.daily_review {
             last_review = last_success(last_review);
             if let Ok(reading) = mozaic_reactor::query(STREAM, &Digest {}) {

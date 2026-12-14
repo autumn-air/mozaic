@@ -351,6 +351,8 @@ interface types {
     row: option<model-row>,
     /// For a usage check's suggestion: the row it rests on, as the check read it.
     usage: option<usage-row>,
+    /// For a suggestion that rests on something read on the web: the id of the finding, which the card shows with its link and date.
+    research: option<string>,
     /// For an idea from the weekly ideas check: what it cites, how big it is, and its risk. A proposal with this shows in the Ideas tab.
     idea: option<idea-note>,
   }
@@ -688,6 +690,12 @@ interface settings {
     usage-check: bool,
     /// Whether Tune-ups also asks Claude once a week for ideas: a setting, an extension change, or a workflow your setup suggests. It makes one extra Claude call that reads names and counts only, runs after you've been away 30 minutes while your Claude usage is under 75%, and waits until the model check has a verdict for everything.
     ideas-check: bool,
+    /// Whether Tune-ups reads what is new from Anthropic and research, once a week: it fetches fixed pages of Anthropic's and a few paper sites, plus the sites listed in `research-sites`, and a Claude with no tools and none of your words summarizes them. Off until you turn it on.
+    research: bool,
+    /// Sites Tune-ups may also read when `research` is on, as host names such as `blog.example.org`, https only. Anthropic's pages and the paper sites are read without being listed.
+    research-sites: list<string>,
+    /// The Claude model that reads the pages: an alias such as sonnet, or a model's full name. It is given page text only, never anything of yours.
+    research-model: string,
   }
 }
 

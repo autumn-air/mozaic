@@ -270,6 +270,7 @@ fn own_setting(title: &str, key: &str, value: &str, verdict: &ModelVerdict) -> R
         fix: String::new(),
         prompt: String::new(),
         observations: Vec::new(),
+        research: String::new(),
     }
 }
 
@@ -351,6 +352,7 @@ pub fn suggestions(
                 observations: None,
                 row: None,
                 usage: None,
+                research: None,
                 idea: None,
             })
         };
@@ -548,6 +550,7 @@ mod tests {
             settings,
             counters: &[],
             observations: &[],
+            findings: &[],
         }
     }
 

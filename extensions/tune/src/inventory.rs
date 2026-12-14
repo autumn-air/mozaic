@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::models::REVIEWS;
+use crate::models::{RESEARCH, REVIEWS};
 use crate::mozaic_tune::{ModelKind, ModelSeen, ModelSource};
 use crate::words::{cap, has_secret};
 
@@ -34,6 +34,17 @@ pub fn review_seen(model: &str, effort: &str) -> ModelSeen {
         name: REVIEWS.to_owned(),
         model: model.to_owned(),
         effort: Some(effort.to_owned()).filter(|effort| !effort.is_empty()),
+        source: ModelSource::Settings,
+        session: None,
+    }
+}
+
+pub fn research_seen(model: &str) -> ModelSeen {
+    ModelSeen {
+        kind: ModelKind::Review,
+        name: RESEARCH.to_owned(),
+        model: model.to_owned(),
+        effort: Some(crate::research::EFFORT.to_owned()),
         source: ModelSource::Settings,
         session: None,
     }

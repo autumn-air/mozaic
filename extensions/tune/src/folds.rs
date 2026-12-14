@@ -407,7 +407,6 @@ impl Fold for Tuning {
 
     fn research_failed(&mut self, event: Event<ResearchFailed>) -> Result<(), String> {
         self.tick(event.ts);
-        self.research_checked = Some(event.ts);
         Ok(())
     }
 
@@ -1092,6 +1091,9 @@ mod tests {
         assert_eq!(digest(&folded)["findings"].as_array().unwrap().len(), 2);
         folded.fold("research-failed", json!({"reason": "offline"}));
         assert_eq!(digest(&folded)["findings"].as_array().unwrap().len(), 2);
+        let mut failed = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        failed.fold("research-failed", json!({"reason": "offline"}));
+        assert!(digest(&failed)["researchChecked"].is_null());
     }
 
     fn applied_memory(folded: &mut Folded<Tuning>, id: &str, file: &str, quote: &str, at: u64) {

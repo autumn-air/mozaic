@@ -16,6 +16,7 @@ pub const KEPT_RUNS: usize = 20;
 pub const WINDOW_DAYS: u64 = 30;
 pub const SESSIONS: &str = "Your sessions";
 pub const REVIEWS: &str = "Tune-ups' reviews";
+pub const RESEARCH: &str = "Tune-ups' web reading";
 const FAMILIES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
 const LONG_CONTEXT: &str = "[1m]";
 

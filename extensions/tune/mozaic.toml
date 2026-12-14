@@ -10,6 +10,9 @@ effort = "high"
 daily-review = true
 model-check = true
 usage-check = true
+research = false
+research-sites = []
+research-model = "sonnet"
 ideas-check = true
 
 [[setting-choices]]
@@ -19,6 +22,15 @@ choices = [
   { value = "opus", detail = "the latest Opus", group = "Aliases" },
   { value = "sonnet", detail = "the latest Sonnet", group = "Aliases" },
   { value = "haiku", detail = "the latest Haiku", group = "Aliases" },
+]
+
+[[setting-choices]]
+setting = "research-model"
+open = true
+choices = [
+  { value = "sonnet", detail = "the latest Sonnet", group = "Aliases" },
+  { value = "haiku", detail = "the latest Haiku", group = "Aliases" },
+  { value = "opus", detail = "the latest Opus", group = "Aliases" },
 ]
 
 [[setting-choices]]
