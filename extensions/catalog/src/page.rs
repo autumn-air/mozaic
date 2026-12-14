@@ -37,6 +37,8 @@ const MAP: &str = ":map";
 const NEW_EXTENSION: &str = "mozaic:devtools/make-extension";
 const PREVIEW: &str = "mozaic:devtools/preview-extension";
 const ADD_EXTENSION: &str = "mozaic:devtools/add-extension";
+const BUILD_EXTENSION: &str = "mozaic:devtools/build-extension";
+const REVIEWED: &str = "\nIt can\n";
 const FIRST_TEMPLATE: &str = "sidebar-app";
 const AUTHORS: &str = ":authors:";
 const CHANGED: &str = ":changed:";
@@ -812,9 +814,19 @@ fn new_page(templates: &[Template]) -> Vec<Block> {
 }
 
 fn added(preview: &Preview) -> Banner {
-    let (tone, title, primary) = match (preview.ok, preview.added) {
-        (true, true) => (Tone::Ok, format!("Added from {}", preview.url), None),
-        (true, false) => (
+    let built = preview.said.contains(REVIEWED);
+    let (tone, title, primary) = match (preview.ok, preview.added, built) {
+        (true, true, _) => (Tone::Ok, format!("Added from {}", preview.url), None),
+        (true, false, false) => (
+            Tone::Info,
+            format!("Ready to build from {}", preview.url),
+            Some(sending(
+                "Build and review",
+                BUILD_EXTENSION,
+                serde_json::json!({ "url": preview.url }),
+            )),
+        ),
+        (true, false, true) => (
             Tone::Info,
             format!("Ready to add from {}", preview.url),
             Some(sending(
@@ -823,7 +835,7 @@ fn added(preview: &Preview) -> Banner {
                 serde_json::json!({ "url": preview.url }),
             )),
         ),
-        (false, _) => (Tone::Bad, format!("Couldn't add {}", preview.url), None),
+        (false, _, _) => (Tone::Bad, format!("Couldn't add {}", preview.url), None),
     };
     Banner {
         details: None,
@@ -863,7 +875,7 @@ fn add_page(preview: Option<&Preview>, from: Option<&str>) -> Vec<Block> {
         page_header(
             "Add an extension",
             "Someone else's, from a git URL",
-            "Mozaic clones and builds it in its cache first, and shows what it would add and ask for, so nothing of it runs until you add it.",
+            "Mozaic clones it into its cache first and shows where it is from, its commit, and whether it has a build.rs or proc-macro crates and how many dependencies, without building it. Build and review then builds it and shows what it can do, and Add it adds it, so nothing of it runs until you say so.",
             "↓",
         ),
         Block::Form(Form {
@@ -3117,9 +3129,30 @@ mod tests {
             banner(add_page(Some(&preview(true, false)), None)),
             Some((
                 Tone::Info,
-                "Ready to add from https://github.com/kim/github-prs".into(),
+                "Ready to build from https://github.com/kim/github-prs".into(),
                 Some(r#"{"url":"https://github.com/kim/github-prs"}"#.into())
             ))
+        );
+        let request = |preview: &Preview| {
+            add_page(Some(preview), None)
+                .into_iter()
+                .find_map(|block| match block {
+                    Block::Banner(banner) => banner.primary.map(|primary| primary.request),
+                    _ => None,
+                })
+        };
+        assert_eq!(
+            request(&preview(true, false)).as_deref(),
+            Some(BUILD_EXTENSION)
+        );
+        let reviewed = Preview {
+            said: "Building it runs code\ngithub-prs 0.3.0\nIt can\n  notify".into(),
+            ..preview(true, false)
+        };
+        assert_eq!(request(&reviewed).as_deref(), Some(ADD_EXTENSION));
+        assert_eq!(
+            banner(add_page(Some(&reviewed), None)).map(|shown| shown.1),
+            Some("Ready to add from https://github.com/kim/github-prs".to_owned())
         );
         assert_eq!(
             banner(add_page(Some(&preview(true, true)), None)),

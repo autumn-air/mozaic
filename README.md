@@ -91,12 +91,12 @@ Every extension it makes is a new tool your agent can use next time.
 
 ### Share and update
 
-**Your own extension.** An extension is a git repository. Push it to GitHub, and anyone can add it with `mozaic ext add <link>`, which shows a list of the abilities its code was built to use before it asks. Extensions aren't sandboxed, so add only ones you trust. List it in the [extension store](docs/extensions/store.md) with a one-line pull request so people can find it.
+**Your own extension.** An extension is a git repository. Push it to GitHub, and anyone can add it with `mozaic ext add <link>`, which shows the commit and whether it has build scripts before it builds anything, then a list of the abilities its code was built to use before it asks. `--rev` pins a commit, which a plain update keeps. Extensions aren't sandboxed, so add only ones you trust. List it in the [extension store](docs/extensions/store.md) with a one-line pull request so people can find it.
 
 **A change to a built-in.** When you've changed one of Mozaic's own extensions in your copy, choose **Make a PR…** on its page in Extensions. Your agent reviews the change, then Mozaic forks Mozaic's repository for you if you can't push to it and opens a pull request with the review included. Working in your own checkout instead, tell your agent the branch is ready and it does the same. [CONTRIBUTING](CONTRIBUTING.md) has the details.
 
 **Updates.**
-- An extension you added: `mozaic ext update <name>` shows what its newest version adds before taking it in.
+- An extension you added: `mozaic ext update <name>` shows the commit and the files that changed, and what its newest version adds, before taking it in.
 - A built-in you changed: when Mozaic's version moves on, your copy's page in Extensions says so and offers to have your agent merge the new version into your copy.
 - Mozaic itself: `git pull`, then run the build steps below again from step 2.
 

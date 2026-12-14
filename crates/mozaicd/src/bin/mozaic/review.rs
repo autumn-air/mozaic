@@ -15,6 +15,7 @@ const ABILITIES: [(&str, &str); 6] = [
     ("show-panel", "open panels"),
     ("save-settings", "change its own settings"),
 ];
+const UNASKED: &str = "Your agent can call these without asking when Quiet reads is on";
 const WASI: [(&str, &str); 3] = [
     ("wasi:filesystem/", "read and write your files"),
     ("wasi:sockets/", "use the network"),
@@ -30,6 +31,7 @@ pub struct Review {
     pub hears: BTreeSet<String>,
     pub logs: BTreeSet<String>,
     pub offers: BTreeSet<String>,
+    pub unasked: BTreeSet<String>,
 }
 
 pub fn abilities(reactor: &[u8]) -> Result<BTreeSet<String>, String> {
@@ -72,6 +74,17 @@ fn offers(manifest: &toml::Table) -> BTreeSet<String> {
         .into_iter()
         .map(|name| format!("`mozaic {name}` in your terminals"));
     tools.chain(commands).collect()
+}
+
+fn unasked(manifest: &toml::Table) -> BTreeSet<String> {
+    manifest
+        .get("tool")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|tool| tool.get("reads").and_then(toml::Value::as_bool) == Some(true))
+        .filter_map(|tool| tool.get("function")?.as_str().map(str::to_owned))
+        .collect()
 }
 
 pub fn review(folder: &Path, packages: &[&Path]) -> Result<Review, String> {
@@ -120,6 +133,7 @@ pub fn review(folder: &Path, packages: &[&Path]) -> Result<Review, String> {
             .filter(|type_name| !type_name.starts_with(&format!("{named}/")))
             .collect(),
         offers: offers(&manifest),
+        unasked: unasked(&manifest),
     })
 }
 
@@ -186,6 +200,12 @@ pub fn shown(review: &Review, before: Option<&Review>) -> String {
         &review.offers,
         before.map(|before| &before.offers),
     );
+    section(
+        &mut out,
+        UNASKED,
+        &review.unasked,
+        before.map(|before| &before.unasked),
+    );
     out
 }
 
@@ -243,6 +263,26 @@ mod tests {
                 .any(|offer| offer.starts_with("a tool Claude can call")),
             "{file:?}"
         );
+    }
+
+    #[test]
+    fn tools_marked_as_reads_are_named_as_called_without_asking() {
+        let manifest: toml::Table = "[[tool]]\nfunction = \"look\"\nreads = true\n[[tool]]\nfunction = \"change\"\n[[tool]]\nfunction = \"peek\"\nreads = false\n"
+            .parse()
+            .unwrap();
+        let review = Review {
+            package: "me:x 0.1.0".into(),
+            unasked: unasked(&manifest),
+            ..Review::default()
+        };
+        assert_eq!(review.unasked, lines(&["look"]));
+        assert!(
+            shown(&review, None).contains(
+                "Your agent can call these without asking when Quiet reads is on\n  look\n"
+            )
+        );
+        let before = Review::default();
+        assert!(shown(&review, Some(&before)).contains("  new: look\n"));
     }
 
     #[test]

@@ -1488,23 +1488,48 @@ fn an_extension_added_from_git_shows_what_it_can_do_and_what_an_update_newly_ask
 
     let unanswered = share(&mine, &["add", &url]);
     assert_eq!(unanswered.status.code(), Some(1), "{}", said(&unanswered));
+    let asked = said(&unanswered);
+    assert!(asked.contains("Run mozaic ext add"), "{asked}");
+    assert!(asked.contains("to build and add it."), "{asked}");
+    assert!(asked.contains("runs a build.rs"), "{asked}");
     assert!(
-        said(&unanswered).contains("Run mozaic ext add"),
+        asked.contains(&format!(
+            "commit   {}",
+            git(&source, &["rev-parse", "HEAD"])
+        )),
+        "{asked}"
+    );
+    assert!(!asked.contains("It can"), "{asked}");
+    assert!(!mine.join("extensions/pr-watch").exists());
+    let first = git(&source, &["rev-parse", "HEAD"]);
+    let reviewed = share(&mine, &["add", &url, "--build"]);
+    assert_eq!(reviewed.status.code(), Some(1), "{}", said(&reviewed));
+    assert!(
+        said(&reviewed).contains("\nIt can\n"),
         "{}",
-        said(&unanswered)
+        said(&reviewed)
+    );
+    assert!(
+        said(&reviewed).contains("--yes to add it."),
+        "{}",
+        said(&reviewed)
     );
     assert!(!mine.join("extensions/pr-watch").exists());
 
     let added = share(&mine, &["add", &url, "--yes"]);
     assert!(added.status.success(), "{}", said(&added));
     let review = said(&added);
-    assert!(review.starts_with("me:pr-watch 0.1.0\n"), "{review}");
+    assert!(review.contains("\nme:pr-watch 0.1.0\n"), "{review}");
     assert!(
         review.contains("It listens to\n  mozaic:git/branch-changed"),
         "{review}"
     );
-    assert!(review.contains(&format!("from {url}")), "{review}");
+    assert!(
+        review.contains(&format!("from {url} at {}", &first[..12])),
+        "{review}"
+    );
     let folder = mine.join("extensions/pr-watch");
+    assert_eq!(git(&folder, &["config", "--get", "mozaic.commit"]), first);
     assert!(folder.join("reactor.wasm").is_file());
     assert!(
         std::fs::read_to_string(mine.join("extensions/Cargo.toml"))
@@ -1525,6 +1550,17 @@ fn an_extension_added_from_git_shows_what_it_can_do_and_what_an_update_newly_ask
     assert!(updated.status.success(), "{}", said(&updated));
     assert!(
         said(&updated).contains("It asks\n  new: mozaic:terminal\n"),
+        "{}",
+        said(&updated)
+    );
+    let now = git(&source, &["rev-parse", "HEAD"]);
+    assert!(
+        said(&updated).contains(&format!("would go from {} to {}", &first[..12], &now[..12])),
+        "{}",
+        said(&updated)
+    );
+    assert!(
+        said(&updated).contains("wit/pr-watch.wit"),
         "{}",
         said(&updated)
     );

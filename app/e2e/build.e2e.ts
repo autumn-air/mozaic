@@ -36,6 +36,7 @@ const installs = (them: Profile, from: string) =>
     await extensions.getByRole("button", { name: "Add from a git URL…" }).click()
     await extensions.getByRole("textbox", { name: "Its git URL" }).fill(`file://${from}`)
     await extensions.getByRole("button", { name: "Check it" }).click()
+    await extensions.getByRole("button", { name: "Build and review" }).click({ timeout: 60_000 })
     await extensions.getByRole("button", { name: "Add it" }).click({ timeout: 240_000 })
     await expect(extensions.getByText(/^Added from/)).toBeVisible({ timeout: 60_000 })
     await extensions.getByRole("button", { name: "All extensions" }).click()

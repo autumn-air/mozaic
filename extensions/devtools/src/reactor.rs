@@ -12,16 +12,16 @@ use crate::reports::{Report, parse};
 use mozaic_ui::Printed;
 
 use crate::mozaic_devtools::{
-    AddExtension, AddExtensionReply, Build, BuildFinished, BuildReply, BuildStarted, Building,
-    ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply, ChangeHere, ChangeHereReply,
-    ChangeWithClaude, ChangeWithClaudeReply, Customize, CustomizeReply, Deploy, DeployAsked,
-    DeployForcing, DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, FeedbackAbout,
-    FeedbackAboutReply, Fix, FixLoad, FixLoadReply, FixReply, FixStopped, FixStoppedReply,
-    ListInStore, ListInStoreReply, MakeExtension, MakeExtensionReply, Merge, MergeReply,
-    NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply, OpenFeedback,
-    OpenFeedbackReply, PreviewExtension, PreviewExtensionReply, PreviewFeedback,
-    PreviewFeedbackReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback,
-    SendFeedbackReply, Settings, StartFeedback, StartFeedbackReply, Yours,
+    AddExtension, AddExtensionReply, Build, BuildExtension, BuildExtensionReply, BuildFinished,
+    BuildReply, BuildStarted, Building, ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply,
+    ChangeHere, ChangeHereReply, ChangeWithClaude, ChangeWithClaudeReply, Customize,
+    CustomizeReply, Deploy, DeployAsked, DeployForcing, DeployLandedSeen, DeployNow,
+    DeployNowReply, DeployReply, FeedbackAbout, FeedbackAboutReply, Fix, FixLoad, FixLoadReply,
+    FixReply, FixStopped, FixStoppedReply, ListInStore, ListInStoreReply, MakeExtension,
+    MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream,
+    OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PreviewExtension, PreviewExtensionReply,
+    PreviewFeedback, PreviewFeedbackReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply,
+    SendFeedback, SendFeedbackReply, Settings, StartFeedback, StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -234,6 +234,19 @@ impl Reactor for Builder {
             return Ok(Answer::Now(PreviewExtensionReply::Err { value }));
         };
         mozaic_reactor::spawn(crate::sharing::preview(tools, payload.url, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn build_extension(
+        &mut self,
+        event: Event<BuildExtension>,
+    ) -> Result<Answer<BuildExtensionReply>, String> {
+        let Event { id, payload, .. } = event;
+        let Some(tools) = Tools::from_env() else {
+            let value = NO_TOOLS.to_owned();
+            return Ok(Answer::Now(BuildExtensionReply::Err { value }));
+        };
+        mozaic_reactor::spawn(crate::sharing::build(tools, payload.url, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 

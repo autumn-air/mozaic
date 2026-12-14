@@ -3,6 +3,7 @@ color = "pink"
 
 not-tools = [
   "add-extension",
+  "build-extension",
   "change-copy",
   "change-core",
   "change-here",

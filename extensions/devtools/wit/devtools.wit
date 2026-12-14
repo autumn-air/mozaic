@@ -306,8 +306,10 @@ interface requests {
   new-extension: func(name: string) -> result<string, string>;
   /// Makes a new extension of yours named `name` from the SDK's template `template`, as `new-extension` does from sidebar-app. Answers with its folder.
   make-extension: func(name: string, template: string) -> result<string, string>;
-  /// Clones and builds the extension at the git URL `url` in the cache, without adding it, and notes what it would add and ask for on Extensions' Add page.
+  /// Clones the extension at the git URL `url` into the cache without building it, and notes where it is from, its commit, whether it has a build.rs or proc-macro crates, and how many dependencies it has on Extensions' Add page.
   preview-extension: func(url: string) -> result<_, string>;
+  /// Builds the extension at the git URL `url` in the cache, without adding it, and notes what it would add and ask for on Extensions' Add page, after the person has agreed to the build.
+  build-extension: func(url: string) -> result<_, string>;
   /// Adds the extension at the git URL `url` to your extensions, as `mozaic ext add` does. Answers with what it said.
   add-extension: func(url: string) -> result<string, string>;
   /// Builds your extension `name` and runs its tests with mozaic test. Answers with cargo's summary.

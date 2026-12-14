@@ -5,9 +5,14 @@ use mozaicd::{Paths, write_extensions_workspace, write_workspace_in};
 
 use crate::bump::{Package, package_of, package_wit, read, wit_dirs};
 use crate::review::{Review, review, shown};
+use crate::source::{self, Source};
 use crate::{git, prompt};
 
 const YES: &str = "--yes";
+const REV: &str = "--rev";
+const BUILD: &str = "--build";
+const COMMIT: &str = "mozaic.commit";
+const PINNED: &str = "mozaic.rev";
 const STAGING: &str = "adding";
 const HISTORY: &str = "history";
 pub const ADDED: &str = "mozaic.added";
@@ -22,10 +27,45 @@ impl Drop for Staged {
     }
 }
 
-fn given(args: &[String]) -> Result<(&str, bool), String> {
-    match args {
-        [what] => Ok((what, false)),
-        [what, flag] | [flag, what] if flag == YES => Ok((what, true)),
+#[derive(Debug, PartialEq, Eq)]
+struct Given<'a> {
+    what: &'a str,
+    yes: bool,
+    build: bool,
+    rev: Option<&'a str>,
+}
+
+fn given(args: &[String]) -> Result<Given<'_>, String> {
+    let mut what = None;
+    let mut yes = false;
+    let mut build = false;
+    let mut rev = None;
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        if arg == YES {
+            yes = true;
+        } else if arg == BUILD {
+            build = true;
+        } else if arg == REV {
+            rev = Some(rest.next().ok_or_else(|| crate::USAGE.to_owned())?.as_str());
+        } else if let Some(value) = arg.strip_prefix("--rev=") {
+            rev = Some(value);
+        } else if what.is_none() && !arg.starts_with("--") {
+            what = Some(arg.as_str());
+        } else {
+            return Err(crate::USAGE.to_owned());
+        }
+    }
+    match (what, rev) {
+        (Some(what), Some(rev)) if rev.is_empty() || rev.starts_with('-') => {
+            Err(format!("{rev:?} isn't a commit or tag to pin {what} to"))
+        }
+        (Some(what), rev) => Ok(Given {
+            what,
+            yes,
+            build,
+            rev,
+        }),
         _ => Err(crate::USAGE.to_owned()),
     }
 }
@@ -40,14 +80,39 @@ fn repo_name(url: &str) -> String {
     last.strip_suffix(".git").unwrap_or(last).to_owned()
 }
 
-fn staged(paths: &Paths, url: &str) -> Result<(Staged, Package), String> {
+fn cloned(root: &Path, url: &str, into: &str, rev: Option<&str>) -> Result<(), String> {
+    let Some(rev) = rev else {
+        return git::run(root, &["clone", "--quiet", "--depth", "1", url, into]).map(drop);
+    };
+    git::run(root, &["clone", "--quiet", "--no-checkout", url, into])?;
+    let folder = root.join(into);
+    git::run(
+        &folder,
+        &[
+            "checkout",
+            "--quiet",
+            "--detach",
+            &format!("{rev}^{{commit}}"),
+        ],
+    )
+    .map(drop)
+    .map_err(|_| format!("{url} has no commit or tag {rev}"))
+}
+
+fn staged(
+    paths: &Paths,
+    url: &str,
+    rev: Option<&str>,
+) -> Result<(Staged, Package, Source), String> {
     let root = paths.cache.join(STAGING);
     let folder = root.join(repo_name(url));
     drop(std::fs::remove_dir_all(&folder));
     std::fs::create_dir_all(&root).map_err(|error| format!("{}: {error}", root.display()))?;
     let into = folder.display().to_string();
-    git::run(&root, &["clone", "--quiet", "--depth", "1", url, &into])?;
-    let staged = Staged { folder };
+    let staged = Staged {
+        folder: folder.clone(),
+    };
+    cloned(&root, url, &into, rev)?;
     if !staged.folder.join("mozaic.toml").is_file() {
         return Err(format!(
             "{url} has no mozaic.toml at its root, so it isn't an extension"
@@ -55,7 +120,8 @@ fn staged(paths: &Paths, url: &str) -> Result<(Staged, Package), String> {
     }
     let package = package_of(&read(&package_wit(&staged.folder)?)?)
         .ok_or_else(|| format!("{url}'s WIT has no versioned package line"))?;
-    Ok((staged, package))
+    let source = source::inspect(&staged.folder, url, rev)?;
+    Ok((staged, package, source))
 }
 
 fn built(paths: &Paths, staged: &Staged) -> Result<Review, String> {
@@ -94,10 +160,19 @@ fn agreed(yes: bool, question: &str, otherwise: &str) -> bool {
     false
 }
 
+fn rev_flag(rev: Option<&str>) -> String {
+    rev.map_or_else(String::new, |rev| format!(" --rev {rev}"))
+}
+
 pub fn add(args: &[String]) -> Result<ExitCode, String> {
-    let (url, yes) = given(args)?;
+    let Given {
+        what: url,
+        yes,
+        build,
+        rev,
+    } = given(args)?;
     let paths = paths()?;
-    let (staged, package) = staged(&paths, url)?;
+    let (staged, package, source) = staged(&paths, url, rev)?;
     let name = package.short.clone();
     let folder = paths.your_extensions().join(&name);
     if std::fs::symlink_metadata(&folder).is_ok() {
@@ -111,13 +186,24 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
             package.name
         ));
     }
+    print!("{}", source::shown(&source));
+    if !agreed(
+        yes || build,
+        &format!("Build {name}?"),
+        &format!(
+            "Run mozaic ext add {url}{} --yes to build and add it.",
+            rev_flag(rev)
+        ),
+    ) {
+        return Ok(ExitCode::from(1));
+    }
     let review = built(&paths, &staged)?;
     print!("{}", shown(&review, None));
-    println!("from {url}");
+    println!("from {url} at {}", source::short(&source.sha));
     if !agreed(
         yes,
         &format!("Add {name}?"),
-        &format!("Run mozaic ext add {url} --yes to add it."),
+        &format!("Run mozaic ext add {url}{} --yes to add it.", rev_flag(rev)),
     ) {
         return Ok(ExitCode::from(1));
     }
@@ -125,9 +211,12 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
         .map_err(|error| format!("{}: {error}", paths.your_extensions().display()))?;
     std::fs::rename(&staged.folder, &folder)
         .map_err(|error| format!("moving {name} into {}: {error}", folder.display()))?;
-    marked_added(&folder, url)?;
+    recorded(&folder, url, &source.sha, rev)?;
     write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
-    println!("added {name}; Mozaic loads it within a few seconds");
+    println!(
+        "added {name} at {}; Mozaic loads it within a few seconds",
+        source::short(&source.sha)
+    );
     Ok(ExitCode::SUCCESS)
 }
 
@@ -135,10 +224,31 @@ fn marked_added(folder: &Path, url: &str) -> Result<(), String> {
     git::run(folder, &["config", ADDED, url]).map(drop)
 }
 
+fn recorded(folder: &Path, url: &str, sha: &str, rev: Option<&str>) -> Result<(), String> {
+    marked_added(folder, url)?;
+    git::run(folder, &["config", COMMIT, sha])?;
+    match rev {
+        Some(rev) => git::run(folder, &["config", PINNED, rev]).map(drop),
+        None => {
+            drop(git::run(folder, &["config", "--unset", PINNED]));
+            Ok(())
+        }
+    }
+}
+
+fn pin_of(folder: &Path) -> Option<String> {
+    git::run(folder, &["config", "--get", PINNED])
+        .ok()
+        .filter(|pin| !pin.is_empty())
+}
+
 fn untouched(folder: &Path, name: &str) -> Result<(), String> {
     let changed = !git::run(folder, &["status", "--porcelain"])?.is_empty();
-    let committed = git::run(folder, &["rev-parse", "HEAD"])?
-        != git::run(folder, &["rev-parse", "@{upstream}"])?;
+    let head = git::run(folder, &["rev-parse", "HEAD"])?;
+    let committed = match git::run(folder, &["config", "--get", COMMIT]) {
+        Ok(recorded) => head != recorded,
+        Err(_) => head != git::run(folder, &["rev-parse", "@{upstream}"])?,
+    };
     if changed || committed {
         return Err(format!(
             "{name} has changes of yours that an update would lose; move them aside first"
@@ -147,8 +257,31 @@ fn untouched(folder: &Path, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn code_changes(folder: &Path, old: &str, new: &str) -> Result<(), String> {
+    git::run(folder, &["fetch", "--quiet", "--depth", "1", "origin", new])?;
+    println!("{}", git::run(folder, &["diff", "--stat", old, new])?);
+    if prompt::answerable() {
+        if prompt::confirmed("Read the whole code diff?", false) {
+            let diff = git::output(folder, &["diff", old, new], &[])?;
+            print!("{}", String::from_utf8_lossy(&diff));
+        }
+    } else {
+        println!(
+            "To read it all: git -C {} diff {old} {new}",
+            folder.display()
+        );
+    }
+    Ok(())
+}
+
 pub fn update(args: &[String]) -> Result<ExitCode, String> {
-    let (name, yes) = given(args)?;
+    let Given {
+        what: name,
+        yes,
+        build,
+        rev,
+    } = given(args)?;
+    let given_rev = rev;
     let paths = paths()?;
     let folder = paths.your_extensions().join(name);
     let metadata = std::fs::symlink_metadata(&folder)
@@ -160,36 +293,58 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
         format!("{name} wasn't added from a git URL, so there's nothing to update it from")
     })?;
     untouched(&folder, name)?;
-    let (staged, package) = staged(&paths, &url)?;
+    let pin = pin_of(&folder);
+    let rev = rev.or(pin.as_deref());
+    if let (Some(pin), None) = (&pin, given_rev) {
+        println!("{name} is pinned at {pin}; pass --rev to move it");
+    }
+    let (staged, package, source) = staged(&paths, &url, rev)?;
     let now = git::run(&folder, &["rev-parse", "HEAD"])?;
-    let newest = git::run(&staged.folder, &["rev-parse", "HEAD"])?;
-    if now == newest {
-        println!("{name} is up to date");
+    if now == source.sha {
+        println!("{name} is up to date at {}", source::short(&now));
         return Ok(ExitCode::SUCCESS);
     }
     if package.short != name {
         return Err(format!("{url} now holds {}, not {name}", package.name));
     }
-    let before = reviewed(&paths, &folder)?;
-    let after = built(&paths, &staged)?;
-    print!("{}", shown(&after, Some(&before)));
-    println!("from {url}");
+    println!(
+        "{name} would go from {} to {}",
+        source::short(&now),
+        source::short(&source.sha)
+    );
+    code_changes(&folder, &now, &source.sha)?;
+    print!("{}", source::shown(&source));
     if !agreed(
-        yes,
-        &format!("Update {name}?"),
-        &format!("Run mozaic ext update {name} --yes to update it."),
+        yes || build,
+        &format!("Build the update of {name}?"),
+        &format!(
+            "Run mozaic ext update {name}{} --yes to build and update it.",
+            rev_flag(rev)
+        ),
     ) {
         return Ok(ExitCode::from(1));
     }
-    git::run(&folder, &["fetch", "--quiet", "--depth", "1", "origin"])?;
-    if git::run(&folder, &["rev-parse", "FETCH_HEAD"])? != newest {
-        return Err(format!(
-            "{url} changed again while you looked; run mozaic ext update {name} again"
-        ));
+    let before = reviewed(&paths, &folder)?;
+    let after = built(&paths, &staged)?;
+    print!("{}", shown(&after, Some(&before)));
+    println!("from {url} at {}", source::short(&source.sha));
+    if !agreed(
+        yes,
+        &format!("Update {name}?"),
+        &format!(
+            "Run mozaic ext update {name}{} --yes to update it.",
+            rev_flag(rev)
+        ),
+    ) {
+        return Ok(ExitCode::from(1));
     }
-    git::run(&folder, &["reset", "--quiet", "--hard", &newest])?;
+    git::run(&folder, &["reset", "--quiet", "--hard", &source.sha])?;
+    recorded(&folder, &url, &source.sha, rev)?;
     crate::build::build(&folder, &folder)?;
-    println!("updated {name}; Mozaic loads the new build within a few seconds");
+    println!(
+        "updated {name} to {}; Mozaic loads the new build within a few seconds",
+        source::short(&source.sha)
+    );
     Ok(ExitCode::SUCCESS)
 }
 
@@ -246,12 +401,148 @@ mod tests {
         assert_eq!(said, "https://github.com/someone/pr-watch");
     }
 
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| (*arg).to_owned()).collect()
+    }
+
+    fn found<'a>(what: &'a str, yes: bool, rev: Option<&'a str>) -> Given<'a> {
+        Given {
+            what,
+            yes,
+            build: false,
+            rev,
+        }
+    }
+
+    #[test]
+    fn build_agrees_to_the_build_alone() {
+        let list = args(&["url", "--build"]);
+        let parsed = given(&list).unwrap();
+        assert!(parsed.build && !parsed.yes);
+    }
+
     #[test]
     fn yes_can_come_before_or_after_what_it_adds() {
-        let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
-        assert_eq!(given(&args(&["url"])).unwrap(), ("url", false));
-        assert_eq!(given(&args(&["url", "--yes"])).unwrap(), ("url", true));
-        assert_eq!(given(&args(&["--yes", "url"])).unwrap(), ("url", true));
+        assert_eq!(given(&args(&["url"])).unwrap(), found("url", false, None));
+        assert_eq!(
+            given(&args(&["url", "--yes"])).unwrap(),
+            found("url", true, None)
+        );
+        assert_eq!(
+            given(&args(&["--yes", "url"])).unwrap(),
+            found("url", true, None)
+        );
         assert!(given(&args(&[])).is_err());
+    }
+
+    #[test]
+    fn rev_pins_what_is_added_either_way_it_is_written() {
+        assert_eq!(
+            given(&args(&["url", "--rev", "v1.2"])).unwrap(),
+            found("url", false, Some("v1.2"))
+        );
+        assert_eq!(
+            given(&args(&["--rev=abc123", "url", "--yes"])).unwrap(),
+            found("url", true, Some("abc123"))
+        );
+        assert!(given(&args(&["url", "--rev"])).is_err());
+        assert!(given(&args(&["url", "--rev", "--yes"])).is_err());
+        assert!(given(&args(&["url", "--other"])).is_err());
+    }
+
+    fn commit(folder: &Path, file: &str, text: &str) -> String {
+        std::fs::write(folder.join(file), text).unwrap();
+        git::run(folder, &["add", "--all"]).unwrap();
+        git::run(
+            folder,
+            &[
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@localhost",
+                "commit",
+                "--quiet",
+                "--message",
+                text,
+            ],
+        )
+        .unwrap();
+        git::run(folder, &["rev-parse", "HEAD"]).unwrap()
+    }
+
+    #[test]
+    fn a_clone_is_the_newest_commit_or_the_one_asked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let theirs = dir.path().join("theirs");
+        std::fs::create_dir_all(&theirs).unwrap();
+        git::run(&theirs, &["init", "--quiet"]).unwrap();
+        let first = commit(&theirs, "a", "one");
+        git::run(&theirs, &["tag", "v1"]).unwrap();
+        let second = commit(&theirs, "a", "two");
+        let url = theirs.display().to_string();
+        let sha_at = |into: &str, rev: Option<&str>| {
+            cloned(dir.path(), &url, into, rev)
+                .map(|()| git::run(&dir.path().join(into), &["rev-parse", "HEAD"]).unwrap())
+        };
+        assert_eq!(sha_at("newest", None).unwrap(), second);
+        assert_eq!(sha_at("by-sha", Some(&first)).unwrap(), first);
+        assert_eq!(sha_at("by-tag", Some("v1")).unwrap(), first);
+        let missing = sha_at("missing", Some("v9")).unwrap_err();
+        assert!(missing.ends_with("has no commit or tag v9"), "{missing}");
+    }
+
+    #[test]
+    fn what_was_added_remembers_its_commit_and_pin() {
+        let dir = tempfile::tempdir().unwrap();
+        git::run(dir.path(), &["init", "--quiet"]).unwrap();
+        let sha = commit(dir.path(), "a", "one");
+        recorded(dir.path(), "https://x/y", &sha, Some("v1")).unwrap();
+        let config = |key: &str| git::run(dir.path(), &["config", "--get", key]).unwrap();
+        assert_eq!(config(ADDED), "https://x/y");
+        assert_eq!(config(COMMIT), sha);
+        assert_eq!(config(PINNED), "v1");
+        untouched(dir.path(), "y").unwrap();
+        recorded(dir.path(), "https://x/y", &sha, None).unwrap();
+        assert!(git::run(dir.path(), &["config", "--get", PINNED]).is_err());
+        commit(dir.path(), "a", "two");
+        assert!(untouched(dir.path(), "y").is_err());
+    }
+
+    #[test]
+    fn a_pin_is_what_an_update_keeps_until_rev_moves_it() {
+        let dir = tempfile::tempdir().unwrap();
+        git::run(dir.path(), &["init", "--quiet"]).unwrap();
+        let sha = commit(dir.path(), "a", "one");
+        assert_eq!(pin_of(dir.path()), None);
+        recorded(dir.path(), "https://x/y", &sha, Some("v1")).unwrap();
+        assert_eq!(pin_of(dir.path()).as_deref(), Some("v1"));
+        recorded(dir.path(), "https://x/y", &sha, Some("v2")).unwrap();
+        assert_eq!(pin_of(dir.path()).as_deref(), Some("v2"));
+        recorded(dir.path(), "https://x/y", &sha, None).unwrap();
+        assert_eq!(pin_of(dir.path()), None);
+    }
+
+    #[test]
+    fn an_update_shows_the_code_that_changed_between_two_commits() {
+        let dir = tempfile::tempdir().unwrap();
+        let theirs = dir.path().join("theirs");
+        std::fs::create_dir_all(&theirs).unwrap();
+        git::run(&theirs, &["init", "--quiet"]).unwrap();
+        let first = commit(&theirs, "a", "one");
+        let mine = dir.path().join("mine");
+        cloned(
+            dir.path(),
+            &theirs.display().to_string(),
+            &mine.display().to_string(),
+            None,
+        )
+        .unwrap();
+        let second = commit(&theirs, "a", "two");
+        code_changes(&mine, &first, &second).unwrap();
+        assert!(
+            git::run(&mine, &["diff", "--stat", &first, &second])
+                .unwrap()
+                .contains("a | 2 +-")
+        );
     }
 }
