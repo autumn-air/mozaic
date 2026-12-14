@@ -328,19 +328,14 @@ fn unbumped(
         return Ok(None);
     };
     let published = package_of(&head).is_some_and(|head| head.version == package.version);
-    if !published || head == source.text {
+    if !published || head == source.text || only_commit(folder) {
         return Ok(None);
     }
     let old = WitPackage::load_text_beside(source.path, &head, beside).map_err(wit_error)?;
     let Some(type_name) = lints::changed(&old, current).map_err(wit_error)? else {
         return Ok(None);
     };
-    let message = unbumped_message(
-        &type_name,
-        &package.name,
-        &package.version,
-        only_commit(folder),
-    );
+    let message = unbumped_message(&type_name, &package.name, &package.version);
     let mut needles = source.declared(&type_name);
     needles.push(format!("package {}@", package.name));
     Ok(Some(source.finding(BUMP, message, &needles)))
@@ -350,16 +345,10 @@ fn only_commit(folder: &Path) -> bool {
     crate::git::run(folder, &["rev-list", "--count", "HEAD"]).is_ok_and(|count| count == "1")
 }
 
-fn unbumped_message(type_name: &str, package: &str, version: &str, fresh: bool) -> String {
-    if fresh {
-        format!(
-            "commit this change to `{type_name}` rather than bump it, since {package} has only its first commit; what it already logged as the old `{type_name}` won't read. Once others have it, run mozaic ext bump"
-        )
-    } else {
-        format!(
-            "`{type_name}` changed since the last commit, but {package} is still {version}, so its events already in the log won't read; run mozaic ext bump"
-        )
-    }
+fn unbumped_message(type_name: &str, package: &str, version: &str) -> String {
+    format!(
+        "`{type_name}` changed since the last commit, but {package} is still {version}, so its events already in the log won't read; run mozaic ext bump"
+    )
 }
 
 fn unoffered(
@@ -681,15 +670,42 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_extension_is_told_to_commit_and_a_shared_one_to_bump() {
-        let fresh = unbumped_message("note-taken", "me:notes", "0.1.0", true);
-        assert_eq!(
-            fresh,
-            "commit this change to `note-taken` rather than bump it, since me:notes has only its first commit; what it already logged as the old `note-taken` won't read. Once others have it, run mozaic ext bump"
-        );
-        let shared = unbumped_message("note-taken", "me:notes", "0.1.0", false);
-        assert!(shared.ends_with("; run mozaic ext bump"), "{shared}");
-        assert!(!shared.contains("commit this"), "{shared}");
+    fn an_extension_with_only_its_first_commit_is_not_told_to_bump() {
+        let wit = "package me:notes@0.1.0;\n\ninterface facts {\n  record note-taken {\n    text: string,\n  }\n}\n\ninterface folds {\n  use facts.{note-taken};\n}\n";
+        let changed = wit.replace("text: string,", "text: string,\n    tags: list<string>,");
+        let finding = |commits: usize| {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::create_dir(dir.path().join("wit")).unwrap();
+            let path = dir.path().join("wit/notes.wit");
+            let git = |args: &[&str]| {
+                std::process::Command::new("git")
+                    .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                    .args(args)
+                    .current_dir(dir.path())
+                    .output()
+                    .unwrap()
+            };
+            git(&["init", "-q"]);
+            for number in 0..commits {
+                std::fs::write(&path, if number == 0 { wit } else { &changed }).unwrap();
+                git(&["add", "."]);
+                git(&["commit", "-q", "-m", "commit"]);
+            }
+            std::fs::write(
+                &path,
+                changed.replace("text: string,", "text: string,\n    when: u64,"),
+            )
+            .unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let current = WitPackage::load_text_beside(&path, &text, &[]).unwrap();
+            let source = Source {
+                path: &path,
+                text: &text,
+            };
+            unbumped(dir.path(), &source, &current, &[]).unwrap()
+        };
+        assert!(finding(1).is_none());
+        assert!(finding(2).is_some());
     }
 
     #[test]

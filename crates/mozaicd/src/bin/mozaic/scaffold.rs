@@ -51,8 +51,7 @@ pub fn new(args: &[String]) -> Result<ExitCode, String> {
             crate::build::cache_is_warm(&paths, crate::build::Profile::Quick)
         )
     );
-    let resolved = resolved(&folder)?;
-    if let Err(problem) = crate::build::build(&resolved, &resolved) {
+    if let Err(problem) = crate::build::build(&folder, &folder) {
         eprintln!("mozaic ext new: {problem}");
         return Ok(ExitCode::from(1));
     }
@@ -193,6 +192,7 @@ pub fn fresh_folder(paths: &Paths, name: &str, instead: &str) -> Result<PathBuf,
         return Err(format!("{} already exists, so {instead}", folder.display()));
     }
     std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    let folder = resolved(&folder)?;
     crate::build::mark_building(&folder)?;
     Ok(folder)
 }
@@ -304,6 +304,21 @@ mod tests {
             building_line("pr-watch", false),
             "building pr-watch; the first build takes a few minutes, later ones seconds"
         );
+    }
+
+    #[test]
+    fn a_new_folder_under_a_linked_config_is_named_by_its_real_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        std::os::unix::fs::symlink(&real, &paths.config).unwrap();
+        let folder = fresh_folder(&paths, "notes", "pick another name").unwrap();
+        assert_eq!(
+            folder,
+            real.canonicalize().unwrap().join("extensions/notes")
+        );
+        assert!(folder.join(BUILDING).is_file());
     }
 
     #[test]
