@@ -12,6 +12,8 @@ import {
   useState,
 } from "react"
 import { useAway } from "../away.ts"
+import { EmptyView } from "../EmptyView.tsx"
+import { emptyOf } from "../empty.ts"
 import { type Placement, usePlaced } from "../fitted.ts"
 import { ChevronRightIcon, NamedIcon } from "../icons.tsx"
 import { useMenuKeys } from "../menuKeys.ts"
@@ -127,7 +129,7 @@ function MenuFrame({
         />
       )}
       <Filter value={filter}>{children}</Filter>
-      {unmatched && <p className="kit-menu-empty">No matches</p>}
+      {unmatched && <EmptyView className="kit-menu-empty" empty={emptyOf("No matches")} />}
     </div>
   )
 }

@@ -47,6 +47,8 @@ describe("the Welcome guide", () => {
 
   it("has a ready prompt that asks for an extension", () => {
     expect(READY_PROMPT).toMatch(/^Make me an extension that /)
+    expect(READY_PROMPT).toContain("GitHub pull requests")
+    expect(READY_PROMPT).not.toContain("Azure DevOps")
   })
 
   it("groups them as set up, use it, then change it", () => {

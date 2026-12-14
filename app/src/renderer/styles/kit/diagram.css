@@ -43,13 +43,6 @@
   position: absolute;
 }
 
-.diagram-empty {
-  margin: 0;
-  color: var(--faint);
-  font-size: var(--text-detail);
-  white-space: nowrap;
-}
-
 .diagram-problem {
   position: absolute;
   padding-top: var(--space-1);

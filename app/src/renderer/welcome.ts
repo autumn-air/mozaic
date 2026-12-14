@@ -18,7 +18,7 @@ export type Step = {
 }
 
 export const READY_PROMPT =
-  "Make me an extension that lists the Azure DevOps pull requests waiting on my review, in the right sidebar, with a button to open each one."
+  "Make me an extension that lists the GitHub pull requests waiting on my review, in the right sidebar, with a button to open each one."
 
 export const TUNE_NOTICE = {
   title: "Tune-ups reviews how you work",

@@ -6,6 +6,8 @@ import { moved, type Point, type Rect } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { FRAME_PAD, framePart, graphIn, NAME_H, namePart } from "./diagram.ts"
 import { drag, still } from "./dragging.ts"
+import { EmptyView } from "./EmptyView.tsx"
+import { emptyOf } from "./empty.ts"
 import { GraphView } from "./GraphView.tsx"
 import { useHeld } from "./held.ts"
 import { tip } from "./kit/tip.ts"
@@ -182,7 +184,7 @@ export function BarePanel({
             }}
           />
         ) : (
-          <p className="diagram-empty">Nothing drawn yet</p>
+          <EmptyView empty={emptyOf("Nothing drawn yet")} />
         )}
       </div>
       {problem && (

@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "empty-block",
+    id: "empty-block",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Nothing to show looks the same",
+    how: "Type something no menu item matches, or open a diagram with nothing drawn: both show the same empty block as other panels. Welcome's example prompt now asks for your GitHub pull requests.",
+  },
+  {
     key: "tune-notice",
     id: "tune-notice",
     date: "2026-12-14",
