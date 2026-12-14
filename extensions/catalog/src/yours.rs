@@ -24,6 +24,9 @@ const UNDER_A_DAY: &str = "under a day";
 const LIST: &str = "mozaic:devtools/list-in-store";
 const ON_ITS_WAY: &str = "On its way to the store";
 const LIST_LABEL: &str = "List it in the store…";
+const PUSH: &str = "mozaic:devtools/push-to-github";
+const PUSH_LABEL: &str = "Push to GitHub…";
+const IN_THE_STORE: &str = "In the store";
 const STORE_PR_MADE: &str = "Store PR made";
 const OTHERS_COULD_USE_IT: &str = "Others could use it";
 const BESIDE: &str = "Open beside your agent ›";
@@ -141,6 +144,15 @@ pub fn row_word(progress: &Progress) -> Option<(Tone, String)> {
     Some((Tone::Info, word))
 }
 
+pub fn own_row_word(progress: &Progress) -> Option<(Tone, String)> {
+    if let Some(count) = progress.unpushed.filter(|count| *count > 0) {
+        return Some((Tone::Info, format!("{count} to push")));
+    }
+    progress
+        .in_store
+        .then(|| (Tone::Ok, IN_THE_STORE.to_owned()))
+}
+
 pub fn menu(extension: &Extension, progress: &Progress) -> Vec<Entry> {
     let pull_request = progress.upstream.iter().map(|upstream| Entry {
         label: "View pull request".to_owned(),
@@ -255,6 +267,41 @@ pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
             actions: Vec::new(),
         });
     failed.into_iter().chain(newer).map(Block::Banner).collect()
+}
+
+fn commits(count: u32) -> String {
+    match count {
+        1 => "1 commit isn't".to_owned(),
+        many => format!("{many} commits aren't"),
+    }
+}
+
+fn pushing_detail(name: &str, progress: &Progress) -> String {
+    if progress.in_store || progress.listed.is_some() {
+        format!("People who added {name} get them once they're pushed.")
+    } else {
+        "They are only on this computer until you push them.".to_owned()
+    }
+}
+
+fn unpushed_banner(extension: &Extension, progress: &Progress) -> Option<Block> {
+    let count = progress.unpushed.filter(|count| *count > 0)?;
+    let name = folder_name(&extension.folder);
+    let noun = if count == 1 { "commit" } else { "commits" };
+    Some(Block::Banner(Banner {
+        tone: Tone::Info,
+        title: format!("{} on GitHub yet", commits(count)),
+        detail: Some(pushing_detail(name, progress)),
+        details: None,
+        output: None,
+        primary: Some(asking(
+            PUSH_LABEL,
+            PUSH,
+            name,
+            Some(format!("Push {count} {noun} to GitHub?")),
+        )),
+        actions: Vec::new(),
+    }))
 }
 
 fn check(tone: Tone, label: &str, detail: Option<String>) -> Check {
@@ -404,7 +451,7 @@ fn in_the_store(progress: &Progress) -> Check {
     } else {
         Tone::Idle
     };
-    check(tone, "In the store", None)
+    check(tone, IN_THE_STORE, None)
 }
 
 fn store_checks(progress: &Progress) -> Vec<Check> {
@@ -462,17 +509,19 @@ fn steps_section(
     (checks, current): (Vec<Check>, Option<usize>),
     next: Option<Block>,
     closing: Vec<Block>,
+    closed: bool,
+    finished: &str,
 ) -> Vec<Block> {
     let count = match current {
         Some(at) => format!("step {} of {}", at + 1, checks.len()),
-        None => "done".to_owned(),
+        None => finished.to_owned(),
     };
     let held = 1 + usize::from(next.is_some()) + closing.len();
     let heading = Block::Section(SectionHeading {
         title: heading,
         count: Some(count),
         folds: u32::try_from(held).ok(),
-        closed: None,
+        closed: closed.then_some(true),
         sort: None,
         actions: Vec::new(),
         priority: None,
@@ -505,6 +554,8 @@ fn your_change(
         steps(progress),
         next_step(extension, progress),
         closing,
+        false,
+        "done",
     )
 }
 
@@ -552,18 +603,38 @@ fn test_again(extension: &Extension, progress: &Progress) -> Vec<Block> {
     quietly(asking("Test", TEST, name, None))
 }
 
+fn all_done(checks: Vec<Check>) -> Vec<Check> {
+    checks
+        .into_iter()
+        .map(|each| Check {
+            tone: Tone::Ok,
+            ..each
+        })
+        .collect()
+}
+
 fn own_steps(extension: &Extension, progress: &Progress) -> Vec<Block> {
+    let (heading, checks, finished) = if progress.in_store {
+        let checks = all_done(store_checks(progress));
+        let finished = format!("{0} of {0} steps", checks.len());
+        (IN_THE_STORE, checks, finished)
+    } else {
+        (ON_ITS_WAY, store_checks(progress), "done".to_owned())
+    };
     steps_section(
-        ON_ITS_WAY.to_owned(),
-        current_step(store_checks(progress)),
+        heading.to_owned(),
+        current_step(checks),
         own_next(extension, progress),
         test_again(extension, progress),
+        progress.in_store,
+        &finished,
     )
 }
 
 fn own_card(extension: &Extension, title: &str, progress: &Progress) -> Vec<Block> {
     banners(extension, title, progress)
         .into_iter()
+        .chain(unpushed_banner(extension, progress))
         .chain(own_steps(extension, progress))
         .collect()
 }
@@ -1511,7 +1582,95 @@ mod tests {
         assert!(lines.iter().all(|(tone, _)| *tone == Tone::Ok));
         let blocks = super::copy(&own(), "queue", &merged);
         assert!(
-            matches!(&blocks[0], Block::Section(heading) if heading.count.as_deref() == Some("done"))
+            matches!(&blocks[0], Block::Section(heading) if heading.title == "In the store" && heading.count.as_deref() == Some("7 of 7 steps") && heading.closed == Some(true))
+        );
+    }
+
+    #[test]
+    fn commits_not_on_github_make_a_banner_with_push_to_github_and_a_word_on_the_row() {
+        let waiting = Progress {
+            unpushed: Some(2),
+            ..own_progress()
+        };
+        let blocks = super::copy(&own(), "queue", &waiting);
+        let Block::Banner(banner) = &blocks[0] else {
+            panic!("the banner")
+        };
+        assert_eq!(banner.title, "2 commits aren't on GitHub yet");
+        assert_eq!(
+            banner.detail.as_deref(),
+            Some("They are only on this computer until you push them.")
+        );
+        let push = banner.primary.as_ref().expect("the button");
+        assert_eq!(push.label, "Push to GitHub…");
+        assert_eq!(push.request, "mozaic:devtools/push-to-github");
+        assert_eq!(push.payload, "{\"name\":\"queue\"}");
+        assert_eq!(push.confirm.as_deref(), Some("Push 2 commits to GitHub?"));
+        assert_eq!(
+            own_row_word(&waiting),
+            Some((Tone::Info, "2 to push".to_owned()))
+        );
+        let listed = Progress {
+            unpushed: Some(1),
+            listed: listed(Some(PrState::Open)),
+            ..own_progress()
+        };
+        let blocks = super::copy(&own(), "queue", &listed);
+        assert!(matches!(&blocks[0], Block::Banner(banner)
+            if banner.title == "1 commit isn't on GitHub yet"
+                && banner.detail.as_deref() == Some("People who added queue get them once they're pushed.")));
+        assert_eq!(
+            own_row_word(&listed),
+            Some((Tone::Info, "1 to push".to_owned()))
+        );
+        for none in [None, Some(0)] {
+            let pushed = Progress {
+                unpushed: none,
+                ..own_progress()
+            };
+            let blocks = super::copy(&own(), "queue", &pushed);
+            assert!(
+                blocks
+                    .iter()
+                    .all(|block| !matches!(block, Block::Banner(_)))
+            );
+            assert_eq!(own_row_word(&pushed), None);
+        }
+    }
+
+    #[test]
+    fn in_the_store_closes_the_steps_and_wears_in_the_store_on_the_row() {
+        let live = Progress {
+            ready: Some(Vec::new()),
+            listed: listed(Some(PrState::Merged)),
+            in_store: true,
+            ..own_progress()
+        };
+        let blocks = super::copy(&own(), "queue", &live);
+        let Block::Section(heading) = &blocks[0] else {
+            panic!("the section")
+        };
+        assert_eq!(heading.closed, Some(true));
+        assert_eq!(
+            own_row_word(&live),
+            Some((Tone::Ok, "In the store".to_owned()))
+        );
+        let waiting = Progress {
+            in_store: false,
+            listed: listed(Some(PrState::Open)),
+            ..live
+        };
+        let blocks = super::copy(&own(), "queue", &waiting);
+        assert!(matches!(&blocks[0], Block::Section(heading) if heading.closed.is_none()));
+        assert_eq!(own_row_word(&waiting), None);
+        let pushing = Progress {
+            unpushed: Some(2),
+            in_store: true,
+            ..waiting
+        };
+        assert_eq!(
+            own_row_word(&pushing),
+            Some((Tone::Info, "2 to push".to_owned()))
         );
     }
 

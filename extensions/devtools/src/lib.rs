@@ -24,6 +24,8 @@ mod origin;
 #[cfg(feature = "reactor")]
 mod progress;
 #[cfg(feature = "reactor")]
+mod pushing;
+#[cfg(feature = "reactor")]
 mod reactor;
 #[cfg(feature = "reactor")]
 mod reports;

@@ -226,11 +226,15 @@ fn badges(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
         Source::Yours | Source::Shipped => None,
     };
     let offered = offered_badge(progress);
+    let in_store = progress
+        .filter(|progress| progress.in_store && !extension.replaces_shipped)
+        .map(|_| badge("In the store", "green"));
     extension
         .replaces_shipped
         .then(|| badge("Your copy", "purple"))
         .into_iter()
         .chain(whose)
+        .chain(in_store)
         .chain(offered)
         .collect()
 }
@@ -246,6 +250,16 @@ fn row_badge(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
     if let Some((tone, word)) = progress
         .filter(|_| extension.replaces_shipped)
         .and_then(yours::row_word)
+    {
+        return vec![Badge {
+            text: word,
+            tone: Some(tone),
+            color: None,
+        }];
+    }
+    if let Some((tone, word)) = progress
+        .filter(|_| !extension.replaces_shipped)
+        .and_then(yours::own_row_word)
     {
         return vec![Badge {
             text: word,
@@ -2625,6 +2639,69 @@ mod tests {
             }),
             [("Tests failed".to_owned(), Some(Tone::Bad))]
         );
+    }
+
+    #[test]
+    fn one_of_yours_wears_in_the_store_on_its_header_and_to_push_or_in_the_store_on_its_row() {
+        let own = Extension {
+            source: Source::Yours,
+            replaces_shipped: false,
+            ..git()
+        };
+        let progress = Progress {
+            folder: "/me/extensions/git".into(),
+            building: false,
+            built: None,
+            tested: None,
+            changes: None,
+            newer: None,
+            upstream: None,
+            kept: None,
+            made: None,
+            kept_for: None,
+            reviewed: false,
+            ready: None,
+            listed: None,
+            in_store: true,
+            unpushed: None,
+        };
+        let row = |progress: &Progress| {
+            entry(
+                &Known {
+                    progress: std::slice::from_ref(progress),
+                    ..known(std::slice::from_ref(&own))
+                },
+                &own,
+                false,
+            )
+            .badges
+            .iter()
+            .map(|badge| (badge.text.clone(), badge.tone))
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            row(&progress),
+            [("In the store".to_owned(), Some(Tone::Ok))]
+        );
+        let waiting = Progress {
+            unpushed: Some(2),
+            ..progress.clone()
+        };
+        assert_eq!(row(&waiting), [("2 to push".to_owned(), Some(Tone::Info))]);
+        let header = badges(&own, Some(&progress));
+        assert!(
+            header.iter().any(
+                |badge| badge.text == "In the store" && badge.color.as_deref() == Some("green")
+            )
+        );
+        let before = badges(
+            &own,
+            Some(&Progress {
+                in_store: false,
+                ..progress
+            }),
+        );
+        assert!(before.iter().all(|badge| badge.text != "In the store"));
     }
 
     #[test]

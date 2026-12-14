@@ -25,6 +25,7 @@ not-tools = [
   "open-feedback",
   "preview-extension",
   "preview-feedback",
+  "push-to-github",
   "reset",
   "send-feedback",
   "start-feedback",

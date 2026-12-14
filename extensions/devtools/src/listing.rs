@@ -156,6 +156,7 @@ async fn listed_followed(tools: &Tools, folder: &str) -> Result<(), String> {
 }
 
 async fn followed(tools: &Tools, yours: &YourExtension) -> Result<(), String> {
+    crate::pushing::counted(tools, &yours.folder).await?;
     if !in_the_store(yours) {
         store_checked(tools, &yours.folder).await?;
     }
@@ -299,6 +300,7 @@ mod tests {
             ready: None,
             listed: None,
             store_pull_request: None,
+            unpushed: None,
         };
         assert!(own(&yours));
         assert!(!in_the_store(&yours) && !closed(&yours));

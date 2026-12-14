@@ -20,8 +20,9 @@ use crate::mozaic_devtools::{
     FixReply, FixStopped, FixStoppedReply, ListInStore, ListInStoreReply, MakeExtension,
     MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream,
     OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PreviewExtension, PreviewExtensionReply,
-    PreviewFeedback, PreviewFeedbackReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply,
-    SendFeedback, SendFeedbackReply, Settings, StartFeedback, StartFeedbackReply, Yours,
+    PreviewFeedback, PreviewFeedbackReply, PushToGithub, PushToGithubReply, Reactor, Reset,
+    ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings, StartFeedback,
+    StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -296,6 +297,19 @@ impl Reactor for Builder {
             Err(value) => return Ok(Answer::Now(ListInStoreReply::Err { value })),
         };
         mozaic_reactor::spawn(crate::listing::list(tools, payload.name, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn push_to_github(
+        &mut self,
+        event: Event<PushToGithub>,
+    ) -> Result<Answer<PushToGithubReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(PushToGithubReply::Err { value })),
+        };
+        mozaic_reactor::spawn(crate::pushing::push(tools, payload.name, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 

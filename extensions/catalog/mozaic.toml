@@ -269,3 +269,10 @@ date = "2026-12-14"
 title = "Take your extension to the store, step by step"
 how = "Open Extensions, then an extension you made, and On its way to the store lists what is done and what is left, such as Ready to share, with List it in the store… under it: your agent first checks the store and your other extensions for one that already does the job, asks you, and then readies yours and opens the store's pull request."
 app = "extensions"
+
+[[feature]]
+id = "push-to-github"
+date = "2026-12-14"
+title = "See what your extension hasn't pushed, and push it"
+how = "Open Extensions, then an extension you made. When commits aren't on GitHub yet, a banner says how many, and its row says 2 to push; Push to GitHub… asks once and pushes them. Once it is in the store it says In the store and folds its steps away."
+app = "extensions"

@@ -187,7 +187,7 @@ pub fn nudging(yours: &YourExtension, now: u64, nudge_after: u32) -> Progress {
             .as_ref()
             .map(|url| upstream(url, yours.store_pull_request.as_ref())),
         in_store: in_store(yours),
-        unpushed: None,
+        unpushed: yours.unpushed.filter(|_| yours.changes.is_none()),
     }
 }
 
@@ -336,6 +336,7 @@ mod tests {
             ready: None,
             listed: None,
             store_pull_request: None,
+            unpushed: None,
         }
     }
 
@@ -609,6 +610,20 @@ mod tests {
         let progress = of(&merged, NOW);
         assert!(progress.in_store);
         assert_eq!(progress.listed.unwrap().state, Some(PrState::Merged));
+    }
+
+    #[test]
+    fn the_commits_waiting_are_told_for_what_you_made_and_never_for_a_copy() {
+        let waiting = YourExtension {
+            unpushed: Some(2),
+            ..yours()
+        };
+        assert_eq!(of(&waiting, NOW).unpushed, Some(2));
+        let copy = YourExtension {
+            changes: Some(Vec::new()),
+            ..waiting
+        };
+        assert_eq!(of(&copy, NOW).unpushed, None);
     }
 
     #[test]

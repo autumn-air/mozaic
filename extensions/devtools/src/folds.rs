@@ -7,13 +7,14 @@ use crate::agent_only::for_the_agent_only;
 use crate::deploys::Deploys;
 use crate::mozaic_devtools::{
     BuildFinished, BuildStarted, BuildingReply, ChangeReviewed, ChangeWithClaude, ChangesSeen,
-    ClaudeTerminal, CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped,
-    DeployFailed, DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding,
-    ExtensionBuilt, ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply,
-    FeedbackOpened, FeedbackReply, FeedbackSent, Fold, FolderGone, LastBuildReply, Listed,
-    MarksReply, OfferSuggested, Offered, PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback,
-    StoreChecked, StorePullRequestSeen, StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply,
-    YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    ClaudeTerminal, CommitsCounted, CopyReset, CopyRetired, Customized, DeployAskedReply,
+    DeployDropped, DeployFailed, DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen,
+    ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FeedbackAdded,
+    FeedbackKeyReply, FeedbackOpened, FeedbackReply, FeedbackSent, Fold, FolderGone,
+    LastBuildReply, Listed, MarksReply, OfferSuggested, Offered, PullRequestSeen, SendFeedback,
+    ShippedSeen, StartFeedback, StoreChecked, StorePullRequestSeen, StoreSuggested, Upcasters,
+    UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
+    v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -49,6 +50,7 @@ impl Builds {
                     ready: None,
                     listed: None,
                     store_pull_request: None,
+                    unpushed: None,
                 });
                 self.yours.len() - 1
             }
@@ -164,6 +166,12 @@ impl Fold for Builds {
     fn store_checked(&mut self, event: Event<StoreChecked>) -> Result<(), String> {
         let StoreChecked { folder, missing } = event.payload;
         self.yours_in(&folder).ready = Some(missing);
+        Ok(())
+    }
+
+    fn commits_counted(&mut self, event: Event<CommitsCounted>) -> Result<(), String> {
+        let CommitsCounted { folder, unpushed } = event.payload;
+        self.yours_in(&folder).unpushed = unpushed;
         Ok(())
     }
 
@@ -415,6 +423,21 @@ mod tests {
 
     fn folded() -> Folded<Builds> {
         mozaic_fold::folded!(Builds, crate::mozaic_devtools)
+    }
+
+    #[test]
+    fn the_commits_counted_are_kept_for_the_extension_and_none_clears_them() {
+        let mut folded = folded();
+        let folder = "/me/extensions/queue";
+        folded.fold("extension-made", json!({"name": "queue", "folder": folder}));
+        assert_eq!(folded.ask("yours", json!({}))[0]["unpushed"], Value::Null);
+        folded.fold("commits-counted", json!({"folder": folder, "unpushed": 2}));
+        assert_eq!(folded.ask("yours", json!({}))[0]["unpushed"], 2);
+        folded.fold(
+            "commits-counted",
+            json!({"folder": folder, "unpushed": null}),
+        );
+        assert_eq!(folded.ask("yours", json!({}))[0]["unpushed"], Value::Null);
     }
 
     #[test]

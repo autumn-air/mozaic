@@ -71,7 +71,7 @@ impl Tools {
         })
     }
 
-    fn command(&self, program: &str, args: &[&str]) -> Command {
+    pub fn command(&self, program: &str, args: &[&str]) -> Command {
         let mut command = Command::new(program, args, "/");
         command.env = vec![
             ("MOZAIC_CONFIG_DIR".to_owned(), self.config.clone()),
@@ -420,6 +420,7 @@ async fn compared(tools: &Tools, watching: &Watching, folder: &str) -> Result<()
         if watching.store_check_due(folder, crate::suggesting::now()) {
             mozaic_reactor::spawn(crate::listing::checked(tools.clone(), folder.to_owned()));
         }
+        mozaic_reactor::spawn(crate::pushing::counting(tools.clone(), folder.to_owned()));
         return Ok(());
     };
     let changed = ChangesSeen {

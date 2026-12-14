@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.7.0;
+package mozaic:devtools@0.8.0;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -90,6 +90,8 @@ interface types {
     listed: option<string>,
     /// That pull request as GitHub last said; none before the first check.
     store-pull-request: option<pull-request>,
+    /// How many commits aren't on GitHub yet, as the last count said; none before one, and when it has no remote branch to count against. Only for an extension that isn't a copy.
+    unpushed: option<u32>,
   }
 
   /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
@@ -214,6 +216,12 @@ interface facts {
     pull-request: pull-request,
   }
 
+  /// Mozaic counted the commits of one of your extensions that aren't on GitHub yet; `unpushed` is none when it has no remote branch to count against.
+  record commits-counted {
+    folder: string,
+    unpushed: option<u32>,
+  }
+
   /// Your agent wrote the review of your copy's changes it was asked for before making a pull request.
   record change-reviewed {
     folder: string,
@@ -318,6 +326,8 @@ interface requests {
   offer-upstream: func(name: string) -> result<string, string>;
   /// Asks your agent to check the store and your extensions for one that already does what your extension `name` does, and if none does, to get it ready and list it in the store with `mozaic ext list-in-store`, in a terminal in its folder, opening its workspace when none has one. Refuses a copy of one of Mozaic's extensions. Answers with where it went; the pull request is recorded when your agent has made it.
   list-in-store: func(name: string) -> result<string, string>;
+  /// Pushes the commits of your extension `name` that aren't on GitHub yet, with the GitHub CLI's credentials, and counts them again. Answers with what it pushed.
+  push-to-github: func(name: string) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
   reset: func(name: string) -> result<string, string>;
   /// Asks your agent to merge Mozaic's newer `name` into your copy, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went.
@@ -357,7 +367,7 @@ interface folds {
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
     copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
-    store-pull-request-seen, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    store-pull-request-seen, commits-counted, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }
