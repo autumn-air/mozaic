@@ -5496,3 +5496,33 @@ button.progress-step {
   color: var(--accent);
   font-weight: 600;
 }
+
+.tp.tinted {
+  --ink: color-mix(in srgb, black 82%, var(--tint));
+  --fg: var(--ink);
+  --muted: color-mix(in srgb, var(--ink) 72%, var(--tint));
+  --faint: color-mix(in srgb, var(--ink) 50%, var(--tint));
+  --accent: var(--ink);
+  --accent-soft: color-mix(in srgb, var(--ink) 16%, var(--tint));
+  --line: color-mix(in srgb, var(--ink) 25%, var(--tint));
+  --surface: color-mix(in srgb, var(--ink) 8%, var(--tint));
+  --surface-sunken: color-mix(in srgb, var(--ink) 14%, var(--tint));
+  --selection: color-mix(in srgb, var(--ink) 22%, transparent);
+  --term-bg: transparent;
+  --panel-header-fg: var(--ink);
+  border-color: var(--tint);
+  border-radius: 0;
+  background: var(--tint);
+  color: var(--ink);
+}
+
+.tp.tinted > header {
+  border-bottom-color: transparent;
+  background: transparent;
+}
+
+.tp.tinted .editor,
+.tp.tinted .cm-editor,
+.tp.tinted .cm-gutters {
+  background-color: transparent;
+}

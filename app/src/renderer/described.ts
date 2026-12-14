@@ -2,10 +2,12 @@ import { useAtomValue } from "@effect/atom-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { Selection } from "../generated/mozaic_ui.ts"
 import { appOfPanel } from "./apps.ts"
-import { aboutAtom, offeredPanelsAtom } from "./atoms.ts"
+import { aboutAtom, offeredPanelsAtom, panelEntriesAtom } from "./atoms.ts"
 import type { Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import type { DiagramElement } from "./diagramElement.ts"
+import { panelMenuChoices } from "./panelMenu.ts"
+import { requested } from "./requests.ts"
 import { useSelectionMenu } from "./Selections.tsx"
 import { bareSelection, labelled } from "./selections.ts"
 
@@ -69,6 +71,7 @@ export const usePanelChoices = (connection: Connection, panel: string, kind: str
   const about = usePanelAbout(panel, kind)
   const name = useAtomValue(aboutAtom).get(panel)?.name ?? null
   const actionsFor = useSelectionMenu(connection)
+  const own = useAtomValue(panelEntriesAtom(kind, panel))
   const [selection, setSelection] = useState<Selection>()
   useEffect(() => {
     let current = true
@@ -83,5 +86,11 @@ export const usePanelChoices = (connection: Connection, panel: string, kind: str
   }, [panel, about])
   const picked = describedElement(panel, element)
   if (picked !== null) return actionsFor(picked, frameAt(panel))
-  return actionsFor(labelled(selection ?? bareSelection(panel, about), name), frameAt(panel))
+  const kinds =
+    own === null
+      ? []
+      : panelMenuChoices(own.entries, ({ request, payload }) =>
+          requested({ connection, stream: panel }, `${own.pkg}/${request}`, payload),
+        )
+  return [...kinds, ...actionsFor(labelled(selection ?? bareSelection(panel, about), name), frameAt(panel))]
 }

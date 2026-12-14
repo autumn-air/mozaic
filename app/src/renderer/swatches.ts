@@ -1,4 +1,11 @@
+import type { CSSProperties } from "react"
+
 export const SWATCHES = ["red", "orange", "yellow", "green", "teal", "cyan", "blue", "purple", "pink"]
+
+export const swatchOf = (color: string | null | undefined) => (color != null && SWATCHES.includes(color) ? color : null)
+
+export const tinted = (swatch: string | null): CSSProperties =>
+  swatch === null ? {} : ({ "--tint": `var(--${swatch})` } as CSSProperties)
 
 export type Colored = { readonly key: string; readonly color: string }
 

@@ -14,6 +14,7 @@ export type MenuAction = {
   readonly current?: boolean
   readonly shortcut?: string | null
   readonly target?: TargetText
+  readonly swatch?: string | null
 }
 
 export type Heading = { readonly name: string; readonly detail: string | null }

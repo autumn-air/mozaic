@@ -166,6 +166,8 @@ interface section {
     /// Marks the entry in effect now, such as the current model.
     current: bool,
     sent: sent,
+    /// A palette color drawn as a circle in place of the label, such as a sticky note's colors. A submenu whose entries all have one is drawn as a row of circles, the label kept for screen readers and the tooltip.
+    swatch: option<string>,
   }
 
   /// A group of entries in a menu that folds, such as the agents of the other workspaces.
@@ -1201,6 +1203,8 @@ interface section {
     auto-save: option<string>,
     /// A place holding `blocks`, as `package/place`, whose blocks are drawn in the panel's header and asked on the panel's stream, such as buttons that stage and commit a file.
     tools: option<string>,
+    /// One that starts the next item of a Markdown list when you press Return in one, and ends the list on an empty item. Without one, Return only starts a new line.
+    continue-lists: option<string>,
   }
 
   /// A button with a mark for each item and its text, such as 3 running, that opens a box of the blocks `query` answers over or under it, asked again while it's open.
@@ -1924,6 +1928,16 @@ interface panel {
     shape-moved: option<request-name>,
     /// True leaves this kind out of New panel… and ⌘P, for a kind your extension opens itself. Left out, it is offered as before.
     unlisted: option<bool>,
+    /// How wide a new one is on the canvas, in points. Left out, it takes the canvas's panel width.
+    width: option<u32>,
+    /// How tall a new one is on the canvas, in points. Left out, it takes the canvas's panel height.
+    height: option<u32>,
+    /// A palette color tinting its frame, title bar, and body on the canvas, such as yellow for a sticky note.
+    color: option<string>,
+    /// A query answering `option<string>`, asked on each panel's stream: a palette color tinting that panel as `color` does, in place of `color` while it answers one, such as the color you picked for one sticky note.
+    tint: option<query-name>,
+    /// A query answering `list<entry>`, asked on each panel's stream: entries added to that panel's ⋮ menu and its title bar's right-click menu, their requests sent on the panel's stream. A `request` entry is an item, and a `submenu` entry opens a menu of its own, such as a sticky note's Color.
+    menu: option<query-name>,
   }
 }
 

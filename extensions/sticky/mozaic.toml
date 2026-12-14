@@ -1,0 +1,49 @@
+icon = "list"
+color = "yellow"
+
+not-tools = [
+  "load",
+  "save",
+  "set-color",
+]
+
+[[swept-content]]
+kind = "note-text"
+
+[settings]
+folder = "~/Notes/Stickies"
+notepad-panel = "one-shared"
+continue-lists = true
+autosave = true
+wrap-lines = true
+line-numbers = false
+close-brackets = false
+
+[[panel]]
+id = "note"
+title = "Sticky note"
+icon = "list"
+query = "note"
+name = "name"
+key = "path"
+open = "new-note"
+close = "close-note"
+width = 280
+height = 240
+color = "yellow"
+tint = "tint"
+menu = "note-menu"
+
+[[panel]]
+id = "notepad"
+title = "Notepad"
+icon = "file"
+query = "note"
+key = "path"
+open = "open-notepad"
+close = "close-note"
+reuse = "notepad-panel"
+
+[[settings-tab]]
+title = "Sticky notes"
+order = 62

@@ -1173,6 +1173,7 @@ fn source(extension: &Extension) -> [Block; 2] {
             line_numbers: None,
             close_brackets: None,
             auto_save: None,
+            continue_lists: None,
             tools: None,
         }),
     ]
@@ -1200,6 +1201,7 @@ fn for_agents(extension: &Extension) -> [Block; 2] {
             line_numbers: None,
             close_brackets: None,
             auto_save: None,
+            continue_lists: None,
             tools: None,
         }),
     ]

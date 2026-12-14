@@ -72,7 +72,17 @@ fn editor(file: &OpenedFile) -> Editor {
         line_numbers: named("line-numbers"),
         close_brackets: named("close-brackets"),
         auto_save: named("auto-save"),
+        continue_lists: None,
         tools: Some(format!("{PACKAGE}/{TOOLS}")),
+    }
+}
+
+fn short(path: &str, home: &str) -> String {
+    match path.strip_prefix(home) {
+        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
+            format!("~{rest}")
+        }
+        _ => path.to_owned(),
     }
 }
 

@@ -1,7 +1,9 @@
 import { RegistryContext } from "@effect/atom-react"
 import { type ComponentProps, useContext, useEffect, useId, useRef, useState } from "react"
 import { rightClickedAtom } from "./atoms.ts"
+import { ColorRow } from "./ColorRow.tsx"
 import type { Point } from "./canvas.ts"
+import { colorChoices } from "./colorRow.ts"
 import { Menu, MenuGroup as MenuGroupLabel, MenuHeading, MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { MENU_ITEMS } from "./kit/menuFilter.ts"
 import { headedLabel, useDescription } from "./MenuParts.tsx"
@@ -142,7 +144,22 @@ export function MenuChoices({ choices, onChosen }: { choices: readonly MenuEntry
   return choices.map((choice) => {
     if (isRule(choice)) return <MenuSeparator key={`rule:${rules++}`} />
     if (isSection(choice)) return <MenuGroupLabel key={`section:${choice.section}`} label={choice.section} />
-    if ("choices" in choice)
+    if ("choices" in choice) {
+      const colors = colorChoices(choice.choices.filter((each): each is MenuAction => !isRule(each) && !isSection(each)))
+      if (colors !== null)
+        return (
+          <ColorRow
+            key={`group:${choice.label}`}
+            label={choice.label}
+            choices={colors.map((color) => ({
+              ...color,
+              run: () => {
+                onChosen()
+                color.run()
+              },
+            }))}
+          />
+        )
       return (
         <Submenu
           key={`group:${choice.label}`}
@@ -152,6 +169,7 @@ export function MenuChoices({ choices, onChosen }: { choices: readonly MenuEntry
           onChosen={onChosen}
         />
       )
+    }
     return <ChoiceRow key={choice.label} choice={choice} onChosen={onChosen} />
   })
 }

@@ -91,6 +91,7 @@ fn nested(option: &ConfigOption, select: &ConfigSelect) -> Entry {
                     description: choice.description.clone(),
                     current: choice.value == select.current,
                     sent: choose(option, &choice.value),
+                    swatch: None,
                 })
                 .collect(),
         },

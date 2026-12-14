@@ -108,6 +108,7 @@ export const SubEntry = Schema.Struct({
   description: OptionalField(WitString),
   current: WitBool,
   sent: Sent,
+  swatch: OptionalField(WitString),
 })
 export type SubEntry = typeof SubEntry.Type
 
@@ -722,6 +723,7 @@ export const Editor = Schema.Struct({
   closeBrackets: OptionalField(WitString),
   autoSave: OptionalField(WitString),
   tools: OptionalField(WitString),
+  continueLists: OptionalField(WitString),
 })
 export type Editor = typeof Editor.Type
 
@@ -1339,6 +1341,11 @@ export const Panel = Schema.Struct({
   bare: OptionalField(WitBool),
   shapeMoved: OptionalField(RequestName),
   unlisted: OptionalField(WitBool),
+  width: OptionalField(U32),
+  height: OptionalField(U32),
+  color: OptionalField(WitString),
+  tint: OptionalField(QueryName),
+  menu: OptionalField(QueryName),
 })
 export type Panel = typeof Panel.Type
 

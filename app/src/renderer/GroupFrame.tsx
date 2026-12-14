@@ -1,6 +1,7 @@
 import { type CSSProperties, type PointerEvent, useEffect, useEffectEvent, useRef } from "react"
 import type { Group } from "../generated/mozaic_workspace.ts"
 import { RightClickBox } from "./ChoiceMenu.tsx"
+import { ColorRow } from "./ColorRow.tsx"
 import type { Rect } from "./canvas.ts"
 import { MenuItem } from "./kit/Menu.tsx"
 import { tip } from "./kit/tip.ts"
@@ -122,23 +123,12 @@ export function GroupMenu({
     <RightClickBox label="Group actions" placed={{ at }} onClose={onClose}>
       <MenuItem label="Rename" onClick={onRename} />
       <MenuItem label={collapsed ? "Expand" : "Collapse"} onClick={onToggle} />
-      <fieldset className="group-colors" aria-label="Color">
-        {swatches
+      <ColorRow
+        label="Color"
+        choices={swatches
           .filter((color) => color !== avoiding)
-          .map((color) => (
-            <button
-              key={color}
-              type="button"
-              role="menuitemradio"
-              aria-checked={color === current}
-              aria-label={color}
-              {...tip(color)}
-              className="group-color"
-              style={{ "--gc": `var(--${color})` } as CSSProperties}
-              onClick={() => onColor(color)}
-            />
-          ))}
-      </fieldset>
+          .map((color) => ({ color, label: color, current: color === current, run: () => onColor(color) }))}
+      />
       <MenuItem label="Unlink panels" onClick={onUnlink} />
       {onMove && <MenuItem label="Move to New Workspace" onClick={onMove} />}
     </RightClickBox>

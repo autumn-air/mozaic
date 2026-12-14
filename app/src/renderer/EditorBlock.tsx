@@ -88,6 +88,7 @@ const useTuning = (pkg: string, stream: string, editor: EditorBlockData): Editor
     wrapLines: setting(editor.wrapLines, false),
     lineNumbers: setting(editor.lineNumbers, true),
     closeBrackets: setting(editor.closeBrackets, true),
+    continueLists: setting(editor.continueLists, false),
     fontSize: scaledSize(BASE_FONT_SIZE, scale),
     bracketsByDepth,
   }
@@ -780,10 +781,10 @@ function Editing({
 
   useEffect(() => open.current?.threads(spots), [spots])
 
-  const { wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth } = tuning
+  const { wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth, continueLists } = tuning
   useEffect(
-    () => open.current?.tune({ wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth }),
-    [wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth],
+    () => open.current?.tune({ wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth, continueLists }),
+    [wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth, continueLists],
   )
 
   const aimLine = aim?.line

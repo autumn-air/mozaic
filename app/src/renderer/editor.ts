@@ -2,7 +2,7 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/language"
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search"
-import { Compartment, EditorSelection, EditorState, RangeSet, StateEffect, StateField } from "@codemirror/state"
+import { Compartment, EditorSelection, EditorState, Prec, RangeSet, StateEffect, StateField } from "@codemirror/state"
 import {
   Decoration,
   type DecorationSet,
@@ -24,6 +24,7 @@ import { mozaicHighlighter } from "./highlighting.ts"
 import { hoverCards } from "./hoverCard.ts"
 import { type LanguageHelp, type Spot, spotAt } from "./languageHelp.ts"
 import { describePath, grammarFor } from "./languages.ts"
+import { listKeymap } from "./lists.ts"
 import type { Cursor } from "./panelMemory.ts"
 import { fileLines, type Picked } from "./selections.ts"
 import { loadGrammar } from "./textmate.ts"
@@ -35,6 +36,7 @@ export type EditorTuning = {
   readonly closeBrackets: boolean
   readonly fontSize: number
   readonly bracketsByDepth?: boolean
+  readonly continueLists?: boolean
 }
 
 export const BASE_FONT_SIZE = 13
@@ -43,6 +45,7 @@ const tuned = (tuning: EditorTuning) => [
   tuning.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
   tuning.closeBrackets ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : [],
   tuning.wrapLines ? EditorView.lineWrapping : [],
+  tuning.continueLists === true ? Prec.high(keymap.of(listKeymap)) : [],
   EditorView.theme({ "&": { fontSize: `${tuning.fontSize}px` } }),
 ]
 

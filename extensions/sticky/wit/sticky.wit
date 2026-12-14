@@ -1,0 +1,98 @@
+/// Sticky notes you put anywhere on a workspace's canvas, and a notepad, each a Markdown file you write bullet points in.
+package mozaic:sticky@0.1.0;
+
+interface types {
+  use mozaic:common/types@0.1.0.{content-ref};
+
+  record loaded {
+    content: content-ref,
+    modified: u64,
+  }
+}
+
+interface facts {
+  /// A note panel opened the Markdown file at `path`, whose first line, without its list marker, is `first-line`.
+  record note-opened {
+    path: string,
+    first-line: string,
+  }
+
+  /// A note panel saved its file, whose first line, without its list marker, is now `first-line`.
+  record note-saved {
+    first-line: string,
+  }
+
+  /// A sticky note's color changed to `color`, a palette color from red to pink.
+  record note-colored {
+    color: string,
+  }
+}
+
+interface live {
+  /// A note's file changed on disk, at the time `modified`.
+  record note-changed {
+    modified: u64,
+  }
+}
+
+interface requests {
+  use types.{content-ref, loaded};
+
+  /// Makes a new, empty sticky note file in Settings → Sticky notes → Folder and shows it in the panel it's asked on.
+  new-note: func() -> result<_, string>;
+  /// Shows your notes file, the one Settings → File → Notes names, in the panel it's asked on.
+  open-notepad: func() -> result<_, string>;
+  /// Reads the panel's note and starts watching it for changes on disk.
+  load: func() -> result<loaded, string>;
+  /// Writes `content` to the panel's note, unless the file changed on disk since the content whose hash is `base`.
+  save: func(content: content-ref, base: option<string>) -> result<loaded, string>;
+  /// Stops watching the panel's note for changes on disk.
+  close-note: func() -> result<_, string>;
+  /// Colors the panel's sticky note `color`: red, orange, yellow, green, teal, cyan, blue, purple, or pink.
+  set-color: func(color: string) -> result<_, string>;
+}
+
+interface folds {
+  use facts.{note-opened, note-saved, note-colored};
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block, entry};
+
+  /// The path of the note a panel shows. Nothing before one is opened.
+  path: func() -> option<string>;
+  /// A sticky note's name: its first line, or Sticky note while it has none.
+  name: func() -> string;
+  /// A note panel's body: its file in the editor.
+  note: func() -> list<block>;
+  /// A sticky note's color, once you pick one. Nothing while it has the kind's yellow.
+  tint: func() -> option<string>;
+  /// A sticky note's ⋮ menu: Color, with each palette color to pick.
+  note-menu: func() -> list<entry>;
+}
+
+interface settings {
+  use mozaic:ui/panel@0.1.0.{new-panel};
+
+  /// Sticky notes and the notepad.
+  record settings {
+    /// The folder new sticky notes are saved in, one Markdown file each.
+    folder: string,
+    /// What New Notepad does: always a new panel, a new one or an existing one, or one shared panel.
+    notepad-panel: new-panel,
+    /// Starts the next bullet, number, or checkbox when you press Return in a list, and ends the list on an empty one.
+    continue-lists: bool,
+    /// Saves a note a moment after you stop typing, so you never press ⌘S.
+    autosave: bool,
+    /// Wraps long lines in notes.
+    wrap-lines: bool,
+    /// Shows line numbers in notes.
+    line-numbers: bool,
+    /// Types the closing bracket or quote when you type the opening one.
+    close-brackets: bool,
+  }
+}
+
+world uses {
+  import mozaic:file/requests@0.5.0;
+}

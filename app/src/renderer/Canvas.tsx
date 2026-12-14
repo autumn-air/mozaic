@@ -25,6 +25,7 @@ import {
   kindTextsAtom,
   layoutAtom,
   offeredPanelsAtom,
+  panelTintAtom,
   placedItemsAtom,
   swatchesAtom,
   textScalesAtom,
@@ -121,6 +122,7 @@ import { savedPanel } from "./saving.ts"
 import { type QuickSize, quickRect } from "./sizeMenu.ts"
 import { type Guide, snapRect, unsnapped } from "./snapping.ts"
 import { overAt } from "./sortable.ts"
+import { swatchOf, tinted } from "./swatches.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
 import { ThreadChip } from "./Threads.tsx"
 import { useHere } from "./useHere.ts"
@@ -934,6 +936,7 @@ function Panel({
   const frame = useRef<HTMLElement>(null)
   const openTab = useEffectEvent(onOpenTab)
   const offered = useAtomValue(offeredPanelsAtom).get(kind)
+  const tint = swatchOf(useAtomValue(panelTintAtom(kind, stream)))
   const close = ending ? () => type.end(connection, stream, offered) : undefined
   const asked = async () => {
     if (!ending || closing === null) return onClose(close)
@@ -1015,10 +1018,17 @@ function Panel({
     <>
       <section
         ref={frame}
-        className={`tp${focused ? " focused" : ""}${collapsed ? " collapsed" : ""}`}
+        className={`tp${focused ? " focused" : ""}${collapsed ? " collapsed" : ""}${tint === null ? "" : " tinted"}`}
         aria-label={title}
         data-panel={stream}
-        style={{ left: rect.x, top: rect.y, width: rect.w, height: collapsed ? TITLE_H : rect.h, zIndex: layer }}
+        style={{
+          left: rect.x,
+          top: rect.y,
+          width: rect.w,
+          height: collapsed ? TITLE_H : rect.h,
+          zIndex: layer,
+          ...tinted(tint),
+        }}
       >
         <header onPointerDown={(event) => reshape(event, moved, true)}>
           <span className="grow" {...tip(title)}>

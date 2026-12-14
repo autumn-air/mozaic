@@ -20,7 +20,7 @@ import {
   Content,
   Docked,
   type DockedPanel,
-  type Entry,
+  Entry,
   FieldAttachment,
   InputMode,
   Item,
@@ -410,6 +410,37 @@ const panelRunning = Atom.family((key: string) => {
 })
 
 export const panelRunningAtom = (kind: string, panel: string) => panelRunning(`${kind}\n${panel}`)
+
+const panelTintAnswer = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.NullOr(Schema.String))))
+
+const panelTint = Atom.family((key: string) => {
+  const [kind = "", panel = ""] = key.split("\n")
+  return Atom.make((get): string | null => {
+    const own = get(offeredPanelsAtom).get(kind)
+    if (own === undefined) return null
+    const { tint, color } = own.panel
+    const asked = tint === null ? undefined : answer(get(panelTintAnswer(`${own.pkg}/${tint}`, panel, "{}")))
+    return asked ?? color
+  })
+})
+
+export const panelTintAtom = (kind: string, panel: string) => panelTint(`${kind}\n${panel}`)
+
+export type PanelEntries = { readonly pkg: string; readonly entries: readonly Entry[] }
+
+const panelMenuAnswer = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Entry))))
+
+const panelEntries = Atom.family((key: string) => {
+  const [kind = "", panel = ""] = key.split("\n")
+  return Atom.make((get): PanelEntries | null => {
+    const own = get(offeredPanelsAtom).get(kind)
+    if (own === undefined || own.panel.menu === null) return null
+    const entries = answer(get(panelMenuAnswer(`${own.pkg}/${own.panel.menu}`, panel, "{}")))
+    return entries === undefined ? null : { pkg: own.pkg, entries }
+  })
+})
+
+export const panelEntriesAtom = (kind: string, panel: string) => panelEntries(`${kind}\n${panel}`)
 
 export const placedItemsAtom = Atom.make<readonly OfferedContribution[]>([]).pipe(Atom.keepAlive)
 
