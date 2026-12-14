@@ -9,7 +9,7 @@ type Nested = readonly [string, string, string]
 
 export const nestedFolders = (home: string): Nested => {
   const outer = path.join(home, "source")
-  const middle = path.join(outer, "JIS")
+  const middle = path.join(outer, "Acme")
   const inner = path.join(middle, "Finance")
   fs.mkdirSync(inner, { recursive: true })
   fs.writeFileSync(path.join(inner, "Program.cs"), "class Program {}\n")

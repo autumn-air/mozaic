@@ -1653,7 +1653,7 @@ mod tests {
                 words: "don't restart the stack".to_owned(),
                 verified,
                 terminal: "terminal:a".to_owned(),
-                folder: Some("/work/jis".to_owned()),
+                folder: Some("/work/acme".to_owned()),
                 at: U64(5),
             }],
             days,
@@ -1975,13 +1975,13 @@ mod tests {
         made.change = Change::Skill(SkillNote {
             name: "restart-then-logs".to_owned(),
             description: "Restart, then read logs.".to_owned(),
-            body: "Run `jis restart`, then `jis logs`.".to_owned(),
+            body: "Run `acme restart`, then `acme logs`.".to_owned(),
         });
         made.evidence = Some(Counter {
             id: "c1".to_owned(),
             kind: CounterKind::Pair,
-            what: vec!["jis restart".to_owned(), "jis logs api".to_owned()],
-            folder: Some("/work/jis".to_owned()),
+            what: vec!["acme restart".to_owned(), "acme logs api".to_owned()],
+            folder: Some("/work/acme".to_owned()),
             runs: 9,
             days: 5,
             last: vec![U64(1_000), U64(500)],
@@ -2013,7 +2013,7 @@ mod tests {
             .collect();
         assert_eq!(shown, [("Runs", "9"), ("Days", "5"), ("Apart", "< 2 min")]);
         assert!(
-            matches!(&blocks[3], Block::Code(code) if code.language.as_deref() == Some("bash") && code.text == "jis restart\njis logs api")
+            matches!(&blocks[3], Block::Code(code) if code.language.as_deref() == Some("bash") && code.text == "acme restart\njis logs api")
         );
         let rows: Vec<&str> = blocks
             .iter()
@@ -2042,7 +2042,7 @@ mod tests {
         });
         let claudes = [
             ("terminal:b".to_owned(), "Claude in mozaic".to_owned()),
-            ("terminal:a".to_owned(), "Claude in jis".to_owned()),
+            ("terminal:a".to_owned(), "Claude in acme".to_owned()),
         ];
         let blocks = open_card(&made, None, &claudes, &[]);
         let form = blocks
@@ -2056,7 +2056,7 @@ mod tests {
         assert_eq!(form.fields[0].label, "Claude in");
         assert_eq!(form.fields[0].value, "terminal:b");
         assert!(
-            matches!(&form.fields[0].input, FormInput::Choice { value } if value.len() == 2 && value[1].label == "Claude in jis")
+            matches!(&form.fields[0].input, FormInput::Choice { value } if value.len() == 2 && value[1].label == "Claude in acme")
         );
         assert_eq!(form.buttons[0].label, "Ask your agent to make it");
         assert_eq!(form.buttons[0].request, "mozaic:tune/accept-in");
@@ -2757,7 +2757,7 @@ mod tests {
 
     #[test]
     fn an_idea_task_asks_which_claude_like_any_other_task() {
-        let claudes = vec![("terminal:a".to_owned(), "Claude in jis".to_owned())];
+        let claudes = vec![("terminal:a".to_owned(), "Claude in acme".to_owned())];
         let blocks = open_card(&idea_task(), None, &claudes, &[]);
         assert!(blocks.iter().any(|block| matches!(
             block,

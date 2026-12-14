@@ -200,10 +200,10 @@ fn a_diagram_in_another_workspace_is_not_drawn_over() {
 fn a_drawing_that_does_not_hold_together_is_refused_with_where() {
     let rig = rig();
     let mut loose = flow("Flow");
-    loose.edges.push(edge("page", "terminal:jis", None));
+    loose.edges.push(edge("page", "terminal:acme", None));
     assert_eq!(
         refused(rig.request(CLAUDE, &loose)),
-        "edges[2].to is `terminal:jis`, which no node's `id` is"
+        "edges[2].to is `terminal:acme`, which no node's `id` is"
     );
     assert!(rig.shown_panels().is_empty());
 }

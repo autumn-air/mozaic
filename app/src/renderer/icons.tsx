@@ -1,21 +1,3 @@
-export function SidebarIcon() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="2" y="2.5" width="12" height="11" rx="2" />
-      <path d="M6.5 2.5v11" />
-    </svg>
-  )
-}
-
-export function SidebarRightIcon() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="2" y="2.5" width="12" height="11" rx="2" />
-      <path d="M9.5 2.5v11" />
-    </svg>
-  )
-}
-
 export function ChevronUpIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">

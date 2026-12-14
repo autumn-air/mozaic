@@ -23,7 +23,7 @@ export const fitBlocks = () => [
     headline: {
       title: "Refuse saves to run-protected settings while a court's run is open",
       number: "#30740",
-      crumb: "MiCourt.Finance.Ui",
+      crumb: "Acme.Finance.Ui",
       state: { text: "Active", tone: "ok" },
       byline: [{ person: "Rehab Jadallah" }, { text: "wants to merge" }, { code: "66174-run-protection" }],
       primary: action("Approve"),

@@ -131,15 +131,15 @@ mod tests {
     #[test]
     fn a_held_folder_is_found_by_the_path_as_held_then_without_slashes_then_in_any_case() {
         let held = [
-            "/Users/me/source/JIS".to_owned(),
+            "/Users/me/source/Acme".to_owned(),
             "/Users/me/source".to_owned(),
-            "/Users/me/source/JIS/Api/".to_owned(),
+            "/Users/me/source/Acme/Api/".to_owned(),
         ];
         assert_eq!(held_as(&held, "/Users/me/source"), Some(&held[1]));
         assert_eq!(held_as(&held, "/Users/me/source/"), Some(&held[1]));
-        assert_eq!(held_as(&held, "/Users/me/source/JIS/Api"), Some(&held[2]));
-        assert_eq!(held_as(&held, "/Users/me/source/JIS/Api/"), Some(&held[2]));
-        assert_eq!(held_as(&held, "/users/me/SOURCE/jis"), Some(&held[0]));
+        assert_eq!(held_as(&held, "/Users/me/source/Acme/Api"), Some(&held[2]));
+        assert_eq!(held_as(&held, "/Users/me/source/Acme/Api/"), Some(&held[2]));
+        assert_eq!(held_as(&held, "/users/me/SOURCE/acme"), Some(&held[0]));
         assert_eq!(held_as(&held, "/Users/me/other"), None);
     }
 

@@ -23,13 +23,13 @@ describe("clicking a path that matches files", () => {
 
   it("says nothing matched", () => {
     expect(landing([], "menu")).toEqual({ kind: "missing" })
-    expect(missing("settings-radio-row.component.ts", "JIS")).toBe(
-      "Couldn't find `settings-radio-row.component.ts` in JIS",
+    expect(missing("settings-radio-row.component.ts", "Acme")).toBe(
+      "Couldn't find `settings-radio-row.component.ts` in Acme",
     )
   })
 
   it("shows each match's folder from home", () => {
-    expect(shownFolder("/Users/me/JIS/web/a.ts", "/Users/me")).toBe("~/JIS/web")
+    expect(shownFolder("/Users/me/Acme/web/a.ts", "/Users/me")).toBe("~/Acme/web")
     expect(shownFolder("/tmp/x/a.ts", "/Users/me")).toBe("/tmp/x")
     expect(shownFolder("/Users/me/a.ts", "/Users/me")).toBe("~")
     expect(shownFolder("/tmp/a.ts", "")).toBe("/tmp")

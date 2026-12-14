@@ -41,10 +41,7 @@ mod tests {
 
     #[test]
     fn a_thread_turn_is_signed_with_who_said_it_and_a_terminals_with_claude_in() {
-        assert_eq!(
-            sender_signed("thread:mozaic:file|/a.rs", "Autumn"),
-            "Autumn"
-        );
+        assert_eq!(sender_signed("thread:mozaic:file|/a.rs", "Sam"), "Sam");
         assert_eq!(sender_signed("terminal:1", "mozaic"), "Claude in mozaic");
         assert!(is_thread("thread:x") && !is_thread("terminal:1"));
     }

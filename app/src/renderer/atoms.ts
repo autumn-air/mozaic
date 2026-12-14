@@ -51,7 +51,6 @@ import {
   OpenedReply,
   PanelNames,
   PanelNamesReply,
-  Settings as WorkspaceSettings,
   Workspaces,
   WorkspacesReply,
 } from "../generated/mozaic_workspace.ts"
@@ -797,15 +796,6 @@ export const kindTextsAtom = Atom.make((get) => kindTextsOf(answer(get(canvasSet
 export const windowTextAtom = Atom.make((get): number => answer(get(canvasSettingsAtom))?.textSize ?? 100)
 
 export const panelSizeAtom = Atom.make((get) => get(panelSizesAtom).apps.most)
-
-const workspaceSettingsAtom = settingsOf(
-  "mozaic:workspace",
-  Schema.decodeUnknownSync(Schema.fromJsonString(WorkspaceSettings)),
-)
-
-export const workspaceTuningAtom = Atom.make((get) => ({
-  startsWith: answer(get(workspaceSettingsAtom))?.startsWith ?? "terminal",
-}))
 
 export const themesAtom = Atom.make<readonly Theme[]>([]).pipe(Atom.keepAlive)
 

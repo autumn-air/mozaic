@@ -849,8 +849,8 @@ mod tests {
             "~/source/mozaic · 9 panels"
         );
         assert_eq!(
-            contents(&folders(&["/Users/me/source/JIS"]), 0, home),
-            "~/source/JIS · empty"
+            contents(&folders(&["/Users/me/source/Acme"]), 0, home),
+            "~/source/Acme · empty"
         );
         assert_eq!(
             contents(&folders(&["/a", "/b", "/c"]), 11, home),

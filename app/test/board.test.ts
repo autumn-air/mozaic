@@ -31,7 +31,7 @@ const column = (cards: readonly BoardCard[], total: number | null = null): Board
 
 describe("a board", () => {
   it("draws a person as the first letters of their first two names", () => {
-    expect(initials("Autumn Rockwell")).toBe("AR")
+    expect(initials("Sam Lee")).toBe("SL")
     expect(initials("Grace  Hopper Jr")).toBe("GH")
     expect(initials("renovate")).toBe("R")
     expect(initials("[ACME]\\Reviewer Group")).toBe("AG")
@@ -69,7 +69,7 @@ describe("a board", () => {
 
   it("lets a filter keep cards by title, kind, detail, person, or chip", () => {
     const cards = [
-      card("1201", "Show the export page", ["mine"], ["Autumn Rockwell"]),
+      card("1201", "Show the export page", ["mine"], ["Sam Lee"]),
       { ...card("1202", "Change Owner opens a form", ["bug"], ["Grace Hopper"]), detail: "Replaces the dialog" },
     ]
     const keys = (text: string, tag: string | null) =>

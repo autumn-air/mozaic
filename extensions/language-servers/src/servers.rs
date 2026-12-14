@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn a_csharp_file_works_at_its_solution_in_a_folder_of_many_repositories() {
         let tree = Tree::new(
-            "jis",
+            "acme",
             &[
                 ("Api/Api.sln", ""),
                 ("Api/src/Api.csproj", ""),

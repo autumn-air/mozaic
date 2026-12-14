@@ -585,7 +585,7 @@ mod tests {
     use super::*;
 
     fn moment(kind: &str, words: &str, at: u64) -> Value {
-        json!({"moment": {"kind": kind, "terminal": "terminal:a", "folder": "/work/jis", "turn": 1,
+        json!({"moment": {"kind": kind, "terminal": "terminal:a", "folder": "/work/acme", "turn": 1,
             "at": at.to_string(), "words": words, "before": null, "marks": []}})
     }
 
@@ -815,7 +815,7 @@ mod tests {
             );
             folded.fold(
                 "panels-opened",
-                json!({"workspace": "jis", "kind": "mozaic:git"}),
+                json!({"workspace": "acme", "kind": "mozaic:git"}),
             );
         }
         folded.fold(
@@ -828,7 +828,7 @@ mod tests {
         assert_eq!(state.pairs.len(), 1);
         assert_eq!(state.pairs[0].what, ["bun install", "scripts/heavy build"]);
         assert_eq!(state.panels[0].what, ["mozaic:git"]);
-        assert_eq!(state.panels[0].folder.as_deref(), Some("jis"));
+        assert_eq!(state.panels[0].folder.as_deref(), Some("acme"));
         assert!(digest(&folded)["counters"].as_array().is_some());
     }
 
@@ -883,15 +883,18 @@ mod tests {
             json!({"moment": {"kind": kind, "terminal": terminal, "folder": folder, "turn": 1,
                 "at": "1", "words": "w", "before": null, "marks": []}})
         };
-        folded.fold("moment-noted", moment("terminal:a", "/work/jis", "prompt"));
+        folded.fold("moment-noted", moment("terminal:a", "/work/acme", "prompt"));
         folded.fold(
             "moment-noted",
             moment("terminal:b", "/work/mozaic", "prompt"),
         );
-        folded.fold("moment-noted", moment("terminal:c", "/other/jis", "prompt"));
         folded.fold(
             "moment-noted",
-            moment("terminal:c", "/other/jis", "stopped"),
+            moment("terminal:c", "/other/acme", "prompt"),
+        );
+        folded.fold(
+            "moment-noted",
+            moment("terminal:c", "/other/acme", "stopped"),
         );
         folded.fold(
             "moment-noted",
@@ -904,8 +907,8 @@ mod tests {
             .collect();
         assert_eq!(terminals, ["terminal:b", "terminal:c", "terminal:a"]);
         assert_eq!(claudes[0].1, "Claude in mozaic");
-        assert_eq!(claudes[1].1, "Claude in jis");
-        assert_eq!(claudes[2].1, "Claude in jis (2)");
+        assert_eq!(claudes[1].1, "Claude in acme");
+        assert_eq!(claudes[2].1, "Claude in acme (2)");
     }
 
     #[test]
@@ -913,7 +916,7 @@ mod tests {
         let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
         folded.fold(
             "moment-noted",
-            json!({"moment": {"kind": "prompt", "terminal": "terminal:a", "folder": "/work/jis", "turn": 1,
+            json!({"moment": {"kind": "prompt", "terminal": "terminal:a", "folder": "/work/acme", "turn": 1,
                 "at": "1", "words": "w", "before": null, "marks": []}}),
         );
         folded.fold(
@@ -925,7 +928,7 @@ mod tests {
             "terminal-named",
             json!({"terminal": "terminal:a", "name": null}),
         );
-        assert_eq!(folded.state.claudes()[0].1, "Claude in jis");
+        assert_eq!(folded.state.claudes()[0].1, "Claude in acme");
     }
 
     #[test]
@@ -996,11 +999,11 @@ mod tests {
         );
         folded.fold(
             "panels-opened",
-            json!({"workspace": "jis", "kind": "mozaic:git"}),
+            json!({"workspace": "acme", "kind": "mozaic:git"}),
         );
         folded.fold(
             "panels-opened",
-            json!({"workspace": "jis", "kind": "mozaic:git/log"}),
+            json!({"workspace": "acme", "kind": "mozaic:git/log"}),
         );
         let mut note = proposal("r1-1");
         note["change"] = json!({"_tag": "memory", "project": "/work", "file": "kiwi.md", "description": "d", "body": "b"});

@@ -21,7 +21,7 @@ const thread = (id: string, quote: string, line: number | null = null, resolved 
   quote,
   line,
   resolved,
-  comments: [{ author: "Autumn", agent: false, text: "Why?" }],
+  comments: [{ author: "Sam", agent: false, text: "Why?" }],
   agent: null,
   agentName: null,
   place: null,

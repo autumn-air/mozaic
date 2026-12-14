@@ -318,7 +318,7 @@ mod tests {
             )
             .unwrap()
         );
-        let project = "/work/jis";
+        let project = "/work/acme";
         let dir = memory_dir(home.path(), project);
         std::fs::create_dir_all(&dir).unwrap();
         let note = MemoryNote {
@@ -336,7 +336,7 @@ mod tests {
     #[test]
     fn two_memories_from_one_review_both_apply() {
         let home = tempfile::tempdir().unwrap();
-        let project = "/work/jis";
+        let project = "/work/acme";
         let dir = memory_dir(home.path(), project);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("MEMORY.md"), "- [A](a.md) — first\n").unwrap();
@@ -359,7 +359,7 @@ mod tests {
     #[test]
     fn a_memory_writes_its_file_and_its_index_line_and_undo_removes_what_it_made() {
         let home = tempfile::tempdir().unwrap();
-        let project = "/work/jis";
+        let project = "/work/acme";
         let dir = memory_dir(home.path(), project);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("MEMORY.md"), "- [A](a.md) — first\n").unwrap();

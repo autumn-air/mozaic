@@ -31,7 +31,7 @@ mod tests {
 
     #[test]
     fn the_home_folder_shows_as_a_tilde_and_nothing_else_does() {
-        assert_eq!(short("/Users/me/source/JIS", "/Users/me"), "~/source/JIS");
+        assert_eq!(short("/Users/me/source/Acme", "/Users/me"), "~/source/Acme");
         assert_eq!(short("/Users/me", "/Users/me"), "~");
         assert_eq!(short("/Users/mery/x", "/Users/me"), "/Users/mery/x");
         assert_eq!(short("/tmp/x", ""), "/tmp/x");

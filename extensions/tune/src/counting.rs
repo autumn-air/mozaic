@@ -153,7 +153,7 @@ mod tests {
                 &mut counters,
                 10,
                 CounterKind::Command,
-                line("jis restart"),
+                line("acme restart"),
                 Some("/work".to_owned()),
                 ts,
             );
@@ -192,7 +192,7 @@ mod tests {
                 &mut commands,
                 10,
                 CounterKind::Command,
-                line("jis restart"),
+                line("acme restart"),
                 None,
                 ts,
             );

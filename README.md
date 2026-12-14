@@ -173,7 +173,7 @@ The first launch opens a Welcome panel that walks through running a command, ask
 - [Your data and uninstalling](docs/your-data.md): where Mozaic keeps what it records, and how to remove it.
 - [Contributing](CONTRIBUTING.md): reporting problems, changing Mozaic, and sending changes back.
 - [Vision](docs/vision.md) and [decisions](docs/decisions/README.md): why Mozaic is built the way it is.
-- Design history: [milestones](docs/milestones.md), the [M3 plan and repo layout](docs/mvp-m3.md), and the [clickable mock](prototypes/mock/index.html).
+- Design history: [milestones](docs/milestones.md), the [M3 plan and repo layout](docs/mvp-m3.md).
 
 ## License
 

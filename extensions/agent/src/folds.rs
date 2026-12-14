@@ -4387,8 +4387,8 @@ mod tests {
 
     fn listed(terminal: &str, name: &str, here: bool, state: &str) -> Value {
         json!({"terminal": terminal, "name": name, "folder": format!("/work/{name}"),
-               "workspace": if here { "w:m" } else { "w:jis" },
-               "workspaceName": if here { "Mozaic" } else { "JIS" },
+               "workspace": if here { "w:m" } else { "w:acme" },
+               "workspaceName": if here { "Mozaic" } else { "Acme" },
                "here": here, "state": state})
     }
 
@@ -4473,10 +4473,10 @@ mod tests {
         folded.fold(
             "message-received",
             json!({"turn": 1, "request": "thread1", "terminal": "thread:mozaic:file|/a.rs",
-                   "name": "Autumn", "reply": true}),
+                   "name": "Sam", "reply": true}),
         );
-        assert_eq!(folded.last_turn()["sentBy"], "Autumn");
-        assert_eq!(stream_items(&folded)[0]["sign"], "Autumn");
+        assert_eq!(folded.last_turn()["sentBy"], "Sam");
+        assert_eq!(stream_items(&folded)[0]["sign"], "Sam");
         let owed = folded.ask("answer-due", json!({"turn": 1}));
         assert_eq!(owed["terminal"], "thread:mozaic:file|/a.rs");
         assert_eq!(owed["request"], "thread1");

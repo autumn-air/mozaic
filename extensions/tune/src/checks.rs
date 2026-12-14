@@ -842,7 +842,7 @@ mod tests {
             moment: Moment {
                 kind,
                 terminal: "terminal:a".to_owned(),
-                folder: Some("/work/jis".to_owned()),
+                folder: Some("/work/acme".to_owned()),
                 turn: 1,
                 at: U64(at),
                 words: words.to_owned(),
@@ -971,7 +971,7 @@ mod tests {
         made.new = new.to_owned();
         made.research = cites.to_owned();
         if kind == "memory" {
-            made.project = "/work/jis".to_owned();
+            made.project = "/work/acme".to_owned();
             made.name = "short-files".to_owned();
             made.description = "When writing the instruction file".to_owned();
             made.body = new.to_owned();
@@ -1266,8 +1266,8 @@ mod tests {
         Counter {
             id: id.to_owned(),
             kind: crate::mozaic_tune::CounterKind::Pair,
-            what: vec!["jis restart".to_owned(), "jis logs api".to_owned()],
-            folder: Some("/work/jis".to_owned()),
+            what: vec!["acme restart".to_owned(), "acme logs api".to_owned()],
+            folder: Some("/work/acme".to_owned()),
             runs: 9,
             days: 5,
             last: vec![U64(9)],
@@ -1282,7 +1282,7 @@ mod tests {
         raw.new = String::new();
         raw.name = "restart-then-logs".to_owned();
         raw.description = "Restart a service, then read its logs.".to_owned();
-        raw.body = "Run `jis restart <service>`, then `jis logs <service>`.".to_owned();
+        raw.body = "Run `acme restart <service>`, then `acme logs <service>`.".to_owned();
         raw.fix = "command".to_owned();
         raw.prompt =
             "Make a ⌘P command that restarts a service and then shows its logs.".to_owned();
@@ -1418,7 +1418,7 @@ mod tests {
         long.new = "x".repeat(MAX_CHANGE + 1);
         assert!(check(&long, 1, 0, &ctx).unwrap_err().contains("too much"));
         let mut memory = raw("memory");
-        memory.project = "/work/jis".to_owned();
+        memory.project = "/work/acme".to_owned();
         memory.name = "../escape".to_owned();
         memory.description = "d".to_owned();
         memory.body = "b".to_owned();
@@ -1630,8 +1630,8 @@ mod tests {
     #[test]
     fn a_project_key_is_the_folder_with_every_odd_character_a_dash() {
         assert_eq!(
-            project_key("/Users/autumn.rockwell/source/mozaic"),
-            "-Users-autumn-rockwell-source-mozaic"
+            project_key("/Users/sam.lee/source/mozaic"),
+            "-Users-sam-lee-source-mozaic"
         );
     }
 }

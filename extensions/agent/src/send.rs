@@ -240,7 +240,7 @@ mod tests {
             agent("t:mozaic", "mozaic", "w:m", true, "Idle"),
             agent("t:explorer", "explorer", "w:m", true, "Working"),
             agent("t:bare", "bare", "w:m", true, "No session"),
-            agent("t:finance", "finance-ui", "w:jis", false, "Idle"),
+            agent("t:finance", "finance-ui", "w:acme", false, "Idle"),
         ];
         Sending {
             excerpt: None,
@@ -282,7 +282,7 @@ mod tests {
         assert!(others.chosen.is_empty());
         assert_eq!(
             others.picks.options[0].description.as_deref(),
-            Some("Idle · W:JIS · /work/finance-ui")
+            Some("Idle · W:ACME · /work/finance-ui")
         );
         let Block::Form(form) = &blocks[4] else {
             panic!("no form")

@@ -25,16 +25,16 @@ const approval = (title: string, more: object = {}) =>
   })
 
 const LONG =
-  "Claude needs your approval: dotnet test MiCourt.Finance.Tests --filter FullyQualifiedName~CheckTotalPipe --no-build"
+  "Claude needs your approval: dotnet test Acme.Finance.Tests --filter FullyQualifiedName~CheckTotalPipe --no-build"
 
 const looks: Record<string, object[]> = {
   "tone-edge": [
     approval("Claude needs your approval: npm test", { edge: "warn", open: noop("Open") }),
-    row("jis up failed after 48s (exit 1)", "bad", "Main · Terminal · 9:02 PM", { edge: "bad", open: noop("Open") }),
+    row("acme up failed after 48s (exit 1)", "bad", "Main · Terminal · 9:02 PM", { edge: "bad", open: noop("Open") }),
   ],
   "tone-dot": [
     approval("Claude needs your approval: npm test"),
-    row("jis up failed after 48s (exit 1)", "bad", "Main · Terminal · 9:02 PM"),
+    row("acme up failed after 48s (exit 1)", "bad", "Main · Terminal · 9:02 PM"),
   ],
   "closed-reopen": [
     row("Graph shapes · 2 of 5 answered", "warn", "Main · Sketch · 9:20 PM", { edge: "warn", open: noop("Open") }),
@@ -44,11 +44,11 @@ const looks: Record<string, object[]> = {
     }),
   ],
   "closed-says": [
-    row("jis up failed after 48s (exit 1)", "bad", "Main · Terminal · closed · 9:02 PM", { edge: "bad" }),
+    row("acme up failed after 48s (exit 1)", "bad", "Main · Terminal · closed · 9:02 PM", { edge: "bad" }),
     row("Graph shapes · 2 of 5 answered", "warn", "Main · Sketch · closed · 9:20 PM", { edge: "warn" }),
   ],
   "closed-moves": [
-    row("jis up failed after 48s (exit 1)", "info", "Main · Terminal, closed · 9:02 PM", { edge: "info" }),
+    row("acme up failed after 48s (exit 1)", "info", "Main · Terminal, closed · 9:02 PM", { edge: "info" }),
     row("Graph shapes · 2 of 5 answered", "info", "Main · Sketch, closed · 9:20 PM", { edge: "info" }),
   ],
   "long-title": [approval(LONG, { edge: "warn", open: noop("Open") })],
@@ -88,7 +88,7 @@ export const inboxLooks = async (page: Page, you: Profile, shots: string) => {
     await tool(you, "acts", "attention_raise", {
       key: "failed",
       severity: "bad",
-      title: "jis up failed after 48s (exit 1)",
+      title: "acme up failed after 48s (exit 1)",
       panel: terminal,
       actions: [],
     })

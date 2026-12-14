@@ -184,15 +184,15 @@ describe("the folder Files offers for a file it doesn't show", () => {
 })
 
 describe("which folders Files can remove", () => {
-  const nested = ["/home/source", "/home/source/JIS", "/home/source/JIS/Api"]
+  const nested = ["/home/source", "/home/source/Acme", "/home/source/Acme/Api"]
 
   it("takes every root out, however deep it sits inside another root", () => {
     for (const root of nested) expect(isRoot(nested, root)).toBe(true)
   })
 
   it("leaves folders that are only inside a root, and near-misses, alone", () => {
-    expect(isRoot(nested, "/home/source/JIS/Api/src")).toBe(false)
-    expect(isRoot(nested, "/home/source/JIS2")).toBe(false)
+    expect(isRoot(nested, "/home/source/Acme/Api/src")).toBe(false)
+    expect(isRoot(nested, "/home/source/Acme2")).toBe(false)
     expect(isRoot(nested, "/home/source/")).toBe(false)
   })
 })

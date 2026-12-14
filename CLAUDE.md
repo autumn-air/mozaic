@@ -14,7 +14,7 @@ Mozaic is a highly extendable agentic development environment for macOS, for tin
 - `app/`: the Electron window. `src/main` is the main process, `src/renderer` the React UI, `src/generated` the generated types, `src/renderer/styles/` the CSS.
 - `templates/`: the starters `mozaic ext new` copies. Each is a real extension whose tests run with the rest.
 - `fixtures/`: test extensions, folds, and agents. `shell/zsh`: shell integration. `scripts/`: builds, checks, and tests.
-- `docs/`: `decisions/` (D-numbered), `release-1.md` (release notes), `extensions/`, `backlog.md`. `prototypes/` and `spike/` are history; leave them.
+- `docs/`: `decisions/` (D-numbered), `release-1.md` (release notes), `extensions/`, `backlog.md`.
 
 ## Rules for every change
 

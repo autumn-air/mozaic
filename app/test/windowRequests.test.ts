@@ -37,7 +37,7 @@ describe("a request to the window", () => {
 describe("a row's second line", () => {
   it("says where, what, and when, leaving out what it doesn't have", () => {
     const at = new Date(2026, 11, 5, 14, 32).getTime()
-    expect(hintOf("JIS", "Claude", BigInt(at))).toBe(`JIS · Claude · ${clockOf(at)}`)
+    expect(hintOf("Acme", "Claude", BigInt(at))).toBe(`Acme · Claude · ${clockOf(at)}`)
     expect(hintOf(undefined, "Tune-ups", null)).toBe("Tune-ups")
     expect(hintOf(undefined, null, BigInt(at))).toBe(clockOf(at))
     expect(hintOf(undefined, null, null)).toBeNull()

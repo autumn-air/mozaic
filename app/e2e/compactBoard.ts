@@ -13,7 +13,7 @@ const cards = (prefix: string) =>
     title,
     kind: `Story 120${at}`,
     color: "blue",
-    people: ["Autumn Rockwell", "Grace Hopper"],
+    people: ["Sam Lee", "Grace Hopper"],
     badges: [{ text: "Blocked", tone: "bad" }, { text: "Backend" }],
   }))
 

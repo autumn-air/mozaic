@@ -70,26 +70,26 @@ mod tests {
         let mut typing = Typing::default();
         assert!(
             typing
-                .typed("a", 1_000, "jis restart")
+                .typed("a", 1_000, "acme restart")
                 .unwrap()
                 .after
                 .is_none()
         );
-        let next = typing.typed("a", 60_000, "jis logs api").unwrap();
-        assert_eq!(next.after.as_deref(), Some("jis restart"));
+        let next = typing.typed("a", 60_000, "acme logs api").unwrap();
+        assert_eq!(next.after.as_deref(), Some("acme restart"));
         assert!(
             typing
-                .typed("b", 61_000, "jis logs api")
+                .typed("b", 61_000, "acme logs api")
                 .unwrap()
                 .after
                 .is_none()
         );
         let late = typing
-            .typed("a", 60_000 + 120_001, "jis status api")
+            .typed("a", 60_000 + 120_001, "acme status api")
             .unwrap();
         assert!(late.after.is_none());
         let again = typing
-            .typed("a", 60_000 + 120_002, "jis status api")
+            .typed("a", 60_000 + 120_002, "acme status api")
             .unwrap();
         assert!(again.after.is_none());
     }
@@ -102,7 +102,7 @@ mod tests {
             .unwrap();
         assert!(!typed.line.contains("sk-ant-api03"));
         for n in 0..100 {
-            typing.typed(&format!("t{n}"), 1, "jis restart");
+            typing.typed(&format!("t{n}"), 1, "acme restart");
         }
         assert!(typing.last.len() <= TERMINALS);
     }

@@ -57,8 +57,6 @@ export const RAILS: readonly MenuCommand[] = Array.from({ length: 9 }, (_, at) =
   keys: `Alt+CmdOrCtrl+${at + 1}`,
 }))
 
-export const SIDEBARS: readonly MenuCommand[] = [...PANES, ...RAILS]
-
 export const MOVES: readonly MenuCommand[] = ARROWS.map(([key, way]) => ({
   command: `move-${way}`,
   label: `Move Panel ${key}`,

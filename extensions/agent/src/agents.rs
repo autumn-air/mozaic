@@ -355,7 +355,7 @@ mod tests {
 
     fn world() -> Vec<Workspace> {
         vec![
-            workspace("w:jis", "JIS", &["t:finance"]),
+            workspace("w:acme", "Acme", &["t:finance"]),
             workspace(
                 "w:mozaic",
                 "Mozaic",
@@ -368,7 +368,7 @@ mod tests {
         ThreadQuestion {
             thread: "t1".to_owned(),
             strm: "thread:mozaic:file|/a.rs".to_owned(),
-            author: "Autumn".to_owned(),
+            author: "Sam".to_owned(),
             place: "src/a.rs:4".to_owned(),
             quote: " resolve_path ".to_owned(),
             text: "Why this order?".to_owned(),
@@ -388,19 +388,19 @@ mod tests {
     fn a_terminal_goes_by_the_name_you_gave_its_panel_and_else_by_its_folder() {
         let titled = titles(&[
             terminal("t:1", Some("Lakes board"), "mozaic"),
-            terminal("t:2", None, "jis"),
+            terminal("t:2", None, "acme"),
         ]);
         assert_eq!(titled["t:1"], "Lakes board");
-        assert_eq!(titled["t:2"], "jis");
+        assert_eq!(titled["t:2"], "acme");
     }
 
     #[test]
     fn terminals_with_the_same_name_are_numbered_and_one_in_two_workspaces_counts_once() {
         let titled = titles(&[
-            terminal("t:1", None, "jis"),
-            terminal("t:2", Some("jis"), "mozaic"),
-            terminal("t:1", None, "jis"),
-            terminal("t:3", None, "jis"),
+            terminal("t:1", None, "acme"),
+            terminal("t:2", Some("acme"), "mozaic"),
+            terminal("t:1", None, "acme"),
+            terminal("t:3", None, "acme"),
         ]);
         assert_eq!(
             (
@@ -408,7 +408,7 @@ mod tests {
                 titled["t:2"].as_str(),
                 titled["t:3"].as_str()
             ),
-            ("jis", "jis 2", "jis 3")
+            ("acme", "acme 2", "acme 3")
         );
     }
 
@@ -421,9 +421,9 @@ mod tests {
     fn a_thread_question_says_who_said_what_on_which_words() {
         assert_eq!(
             thread_prompt(&question(false)),
-            "Autumn started a thread on src/a.rs:4: “resolve_path”\n\nWhy this order?"
+            "Sam started a thread on src/a.rs:4: “resolve_path”\n\nWhy this order?"
         );
-        assert!(thread_prompt(&question(true)).starts_with("Autumn replied in a thread on"));
+        assert!(thread_prompt(&question(true)).starts_with("Sam replied in a thread on"));
     }
 
     #[test]

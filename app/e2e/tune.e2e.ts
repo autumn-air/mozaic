@@ -20,7 +20,7 @@ const quote = (words: string) => ({
   words,
   verified: true,
   terminal: "terminal:a",
-  folder: "/work/jis",
+  folder: "/work/acme",
   at: String(NOW - DAY),
 })
 
@@ -57,7 +57,7 @@ const facts = (home: string): ReadonlyArray<readonly [string, string, unknown]> 
       moment: {
         kind: "prompt",
         terminal: "terminal:a",
-        folder: "/work/jis",
+        folder: "/work/acme",
         turn: 1,
         at: String(NOW - DAY),
         words: "no, stop, don't restart the stack without asking me first",
@@ -240,7 +240,7 @@ test("Tune-ups: a card accepted with a comment shows what changed, not yet keeps
       await page.getByText("Make a command for build then test").first().scrollIntoViewIfNeeded()
       await shot(page, "7-automation-task")
       await expect(page.getByText("Claude in").first()).toBeVisible()
-      await page.getByText("Claude in jis", { exact: true }).first().click()
+      await page.getByText("Claude in acme", { exact: true }).first().click()
       await page.getByText("Ask your agent to make it").first().scrollIntoViewIfNeeded()
       await shot(page, "7b-task-claude-in")
       await page.getByRole("button", { name: /Inbox/ }).first().click()
@@ -368,7 +368,7 @@ test("Tune-ups: which model each thing runs on shows its rows, an inherited and 
       moment: {
         kind: "prompt",
         terminal: "terminal:a",
-        folder: "/work/jis",
+        folder: "/work/acme",
         turn: 1,
         at: String(NOW - DAY),
         words: "run the wasm build and then the agent tests",
@@ -649,7 +649,7 @@ const ideasSeed = (you: Profile, withVerdicts: boolean) => {
       moment: {
         kind: "prompt",
         terminal: "terminal:a",
-        folder: "/work/jis",
+        folder: "/work/acme",
         turn: 1,
         at: String(NOW - DAY),
         words: "show me the git log",
@@ -802,7 +802,7 @@ test("Tune-ups: what's new from Anthropic and research shows each finding with i
         moment: {
           kind: "prompt",
           terminal: "terminal:a",
-          folder: "/work/jis",
+          folder: "/work/acme",
           turn: 1,
           at: String(NOW - DAY),
           words: "keep it short",
@@ -898,7 +898,7 @@ test("Tune-ups: until something was read, what's new says how to switch it on", 
       moment: {
         kind: "prompt",
         terminal: "terminal:a",
-        folder: "/work/jis",
+        folder: "/work/acme",
         turn: 1,
         at: String(NOW - DAY),
         words: "keep it short",

@@ -50,7 +50,6 @@ After those, or when they come up in use: ✅ the scratch pop-up (wider, menus n
   - Fold memory compacts at 75% of its cap, retries alone at the cap, and warns or errors when loading crosses either line (ADR 0019).
   - A content store for large write-once data, and extensions own the rest of their data (D77, ADR 0019).
 - **Repo:** https://github.com/autumn-air/mozaic (private).
-- **Mock:** `prototypes/mock/index.html`, with browser tests in `prototypes/mock/tests/`.
 - **Milestones** (`milestones.md`): M1 Architecture → M2 Spike → **M3 MVP** → M4 Workspace model → M5 ccx + stack console port → M6 Shareable.
 
 ## Slice 2, Claude in the stream
@@ -102,8 +101,6 @@ The audit found that the fold host's live path could disagree with replaying the
    - The test counts in mvp-m3's dated progress entries were right when they were written, so they stay as history.
    - `.DS_Store` is ignored and no longer tracked.
 
-## Keeping the mock alive
+## Keeping the decisions current
 
-- Edit `prototypes/mock/index.html` and republish to the same artifact after every small change.
-- Run `prototypes/mock/tests/` (see its README) before publishing.
 - Log decisions in the matching ADR with the comment quoted, and keep `decisions/README.md` in sync.

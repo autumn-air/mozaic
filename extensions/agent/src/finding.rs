@@ -194,13 +194,13 @@ mod tests {
         assert_eq!(
             among_tracked(
                 "settings-radio-row.component.ts",
-                "/Users/me/JIS/web/src",
-                "/Users/me/JIS",
+                "/Users/me/Acme/web/src",
+                "/Users/me/Acme",
                 &tracked
             ),
             files(&[
-                "/Users/me/JIS/web/src/settings-radio-row.component.ts",
-                "/Users/me/JIS/web/src/deep/settings-radio-row.component.ts",
+                "/Users/me/Acme/web/src/settings-radio-row.component.ts",
+                "/Users/me/Acme/web/src/deep/settings-radio-row.component.ts",
             ])
         );
     }

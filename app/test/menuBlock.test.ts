@@ -60,7 +60,7 @@ const newWorkspace: Block = {
 
 describe("a menu block", () => {
   it("sits in its app's flow while closed, not as an open menu's box", () => {
-    const host = drawn([newWorkspace, { _tag: "text", value: "JIS" }])
+    const host = drawn([newWorkspace, { _tag: "text", value: "Acme" }])
     expect(host.textContent).toContain("New workspace")
     expect(host.querySelector(MENUS)).toBeNull()
   })

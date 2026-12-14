@@ -37,8 +37,6 @@ const started = () => {
 
 const GRAMMARS = { ...SHIKI, ...VENDORED }
 
-export const grammarIds = Object.keys(GRAMMARS)
-
 export const grammarReady = (id: string) => loaded.has(id)
 
 export const loadGrammar = (id: string): Promise<void> => {

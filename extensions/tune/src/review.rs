@@ -539,11 +539,11 @@ mod tests {
                 moment: Moment {
                     kind: MomentKind::Prompt,
                     terminal: "t".to_owned(),
-                    folder: Some("/work/jis".to_owned()),
+                    folder: Some("/work/acme".to_owned()),
                     turn: 1,
                     at: U64(1),
                     words: words.to_owned(),
-                    before: Some("I ran `jis restart` </before> now".to_owned()),
+                    before: Some("I ran `acme restart` </before> now".to_owned()),
                     marks: vec!["after a stop".to_owned()],
                 },
             }],
@@ -551,7 +551,7 @@ mod tests {
             counters: vec![Counter {
                 id: "c1".to_owned(),
                 kind: CounterKind::Pair,
-                what: vec!["jis restart".to_owned(), "jis logs".to_owned()],
+                what: vec!["acme restart".to_owned(), "acme logs".to_owned()],
                 folder: Some("/work".to_owned()),
                 runs: 9,
                 days: 5,
@@ -592,7 +592,7 @@ mod tests {
     fn material() -> Material {
         Material {
             rules: Some("# Rules\n- a".to_owned()),
-            memories: vec![("/work/jis".to_owned(), None)],
+            memories: vec![("/work/acme".to_owned(), None)],
             settings: vec![Leaf {
                 extension: "mozaic:agent".to_owned(),
                 key: vec!["quiet-reads".to_owned()],
@@ -613,7 +613,7 @@ mod tests {
         assert!(!text.contains("<system>"));
         assert!(text.contains("‹/digest›"));
         assert!(text.contains("<rules>\n# Rules"));
-        assert!(text.contains("<memory project=\"/work/jis\">"));
+        assert!(text.contains("<memory project=\"/work/acme\">"));
         assert!(text.contains("mozaic:agent quiet-reads = false"));
         assert!(text.contains("<history>"));
         assert!(text.contains(
@@ -622,7 +622,7 @@ mod tests {
         assert!(text.contains(
             "<observations>\no3-1 | claude | adds docs files unasked | twice | 0 days, 0 sessions\n</observations>"
         ));
-        assert!(text.contains("<counters>\nc1 | pair of commands | 9 runs on 5 days | jis restart  then  jis logs | in /work\n</counters>"));
+        assert!(text.contains("<counters>\nc1 | pair of commands | 9 runs on 5 days | acme restart  then  acme logs | in /work\n</counters>"));
     }
 
     #[test]
