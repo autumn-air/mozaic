@@ -50,7 +50,7 @@ const WINDOW_PATHS = [/^app\//, /^packages\//, /^package\.json$/, /^bun\.lock$/,
 
 const INSTALL_PATHS = [/^package\.json$/, /^bun\.lock$/, /^app\/package\.json$/, /^packages\/[^/]+\/package\.json$/]
 
-const FETCH_PATHS = [/^scripts\/fetch-agent$/]
+const FETCH_PATHS = [/^scripts\/fetch-agent$/, /^scripts\/agent\//]
 
 const touches = (paths: readonly string[], patterns: readonly RegExp[]) =>
   paths.some((path) => patterns.some((pattern) => pattern.test(path)))

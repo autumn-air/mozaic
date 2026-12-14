@@ -47,6 +47,8 @@ describe("what a merge needs built", () => {
 
   it("fetches the agent's tools only when their script changed", () => {
     expect(stepsFor(["scripts/fetch-agent"]).fetchAgent).toBe(true)
+    expect(stepsFor(["scripts/agent/package-lock.json"]).fetchAgent).toBe(true)
+    expect(stepsFor(["scripts/agent/claude-2.1.308.sha512"]).fetchAgent).toBe(true)
     expect(stepsFor(["scripts/build-wasm"]).fetchAgent).toBe(false)
   })
 })

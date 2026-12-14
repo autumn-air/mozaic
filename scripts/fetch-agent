@@ -2,7 +2,8 @@
 set -e
 cd "$(dirname "$0")/.."
 
-adapter=0.94.0
+pins=scripts/agent
+adapter=$(node -p "require('./$pins/package.json').dependencies['@agentclientprotocol/claude-agent-acp']")
 claude=2.1.308
 into=target/agent
 
@@ -15,14 +16,18 @@ esac
 
 if [ ! -f "$into/adapter-$adapter/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js" ]; then
   mkdir -p "$into/adapter-$adapter"
-  echo '{"private":true}' > "$into/adapter-$adapter/package.json"
-  npm install --silent --omit=optional --no-audit --no-fund --prefix "$into/adapter-$adapter" \
-    "@agentclientprotocol/claude-agent-acp@$adapter"
+  cp "$pins/package.json" "$pins/package-lock.json" "$into/adapter-$adapter/"
+  (cd "$into/adapter-$adapter" && npm ci --silent --ignore-scripts --omit=optional --no-audit --no-fund)
 fi
 
 if [ ! -x "$into/claude-$claude/claude" ]; then
   mkdir -p "$into/claude-$claude"
   tarball=$(cd "$into/claude-$claude" && npm pack --silent "@anthropic-ai/claude-code-$platform@$claude")
+  (cd "$into/claude-$claude" && grep "  $tarball\$" "../../../$pins/claude-$claude.sha512" | shasum -a 512 -c - > /dev/null) || {
+    echo "fetch-agent: $tarball does not match $pins/claude-$claude.sha512" >&2
+    rm -f "$into/claude-$claude/$tarball"
+    exit 1
+  }
   tar -xzf "$into/claude-$claude/$tarball" -C "$into/claude-$claude" --strip-components 1 package/claude
   rm "$into/claude-$claude/$tarball"
 fi
