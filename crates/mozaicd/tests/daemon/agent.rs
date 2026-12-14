@@ -88,11 +88,7 @@ fn fake_login(scratch: &Path, variables: &[(&str, String)]) -> PathBuf {
         &format!(
             r#"echo "$*" >> '{log}'
 case "$1 $2" in
-  "view @agentclientprotocol/"*) echo '[{{"version":"0.94.0","dependencies.@anthropic-ai/claude-agent-sdk":"0.3.303"}},{{"version":"0.101.1","dependencies.@anthropic-ai/claude-agent-sdk":"0.3.319"}}]' ;;
-  "view @anthropic-ai/"*) echo '[{{"version":"0.3.303","claudeCodeVersion":"2.1.303"}},{{"version":"0.3.319","claudeCodeVersion":"2.1.319"}}]' ;;
-  install*)
-    while [ "$#" -gt 0 ]; do [ "$1" = --prefix ] && prefix=$2; shift; done
-    cp -Rc '{adapters}' "$prefix/node_modules" ;;
+  ci*) cp -Rc '{adapters}' "$PWD/node_modules" ;;
 esac"#,
             log = log.display(),
             adapters = adapters.display(),
@@ -1095,7 +1091,7 @@ async fn a_command_piped_to_at_runs_as_typed_and_its_output_reaches_the_agent() 
 
 #[tokio::test]
 #[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
-async fn the_claude_extension_installs_the_adapter_built_for_your_claude_and_reuses_it() {
+async fn the_claude_extension_installs_the_pinned_adapter_from_its_lockfile_and_reuses_it() {
     let mut rig = Rig::start_with(read_then_answer, Login::Fake).await;
     rig.watch_turns().await;
     rig.prompt("What does hello.txt say?").await;
@@ -1163,9 +1159,7 @@ async fn the_claude_extension_installs_the_adapter_built_for_your_claude_and_reu
     })
     .await;
     let npm = std::fs::read_to_string(rig._scratch.path().join("npm.log")).unwrap();
-    let installs = npm
-        .lines()
-        .filter(|line| line.starts_with("install"))
-        .count();
-    assert_eq!((npm.lines().count(), installs), (3, 1), "{npm}");
+    let installs: Vec<&str> = npm.lines().filter(|line| line.starts_with("ci ")).collect();
+    assert_eq!((npm.lines().count(), installs.len()), (1, 1), "{npm}");
+    assert!(installs[0].contains("--ignore-scripts"), "{npm}");
 }

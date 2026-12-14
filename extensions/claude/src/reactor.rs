@@ -8,9 +8,8 @@ use mozaic_agent::{
 };
 use mozaic_reactor::{Command, Process, Restarted};
 use mozaic_wit_json::Event;
-use serde_json::{Value, json};
 
-use crate::matching::{Adapter, Probe, SDK_DEPENDENCY, Version, adapters, newest_for, start_mode};
+use crate::matching::{Adapter, PINNED_LOCK, PINNED_PACKAGE_JSON, Probe, for_claude, start_mode};
 use crate::mozaic_claude::{AdapterInstalled, Reactor};
 
 const PROVIDERS: &str = mozaic_agent::PACKAGE;
@@ -19,9 +18,6 @@ const PROVIDER: &str = "claude";
 const NAME: &str = "Claude";
 const SIGN_IN: &str = "Claude isn't signed in inside containers yet: run claude in this terminal, sign in, then ask again";
 const ADAPTER_PACKAGE: &str = "@agentclientprotocol/claude-agent-acp";
-const SDK_PACKAGE: &str = "@anthropic-ai/claude-agent-sdk";
-const OLDEST_ADAPTER: &str = "0.24.0";
-const OLDEST_SDK: &str = "0.2.6";
 const ENTRY: &str = "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js";
 const PROBE: &str = r#"claude=
 IFS=:
@@ -209,67 +205,24 @@ async fn shell(script: &str, cwd: &str) -> Result<String, String> {
     ))
 }
 
-fn remembered(cache: &str, claude: Version) -> Option<Adapter> {
-    let matches: Value =
-        serde_json::from_str(&std::fs::read_to_string(format!("{cache}/matches.json")).ok()?)
-            .ok()?;
-    let found = &matches[claude.to_string()];
-    let adapter = Adapter {
-        version: Version::parse(found["adapter"].as_str()?)?,
-        claude: Version::parse(found["claude"].as_str()?)?,
-    };
-    Path::new(&entry(cache, adapter, false))
-        .exists()
-        .then_some(adapter)
-}
-
-fn remember(cache: &str, claude: Version, adapter: Adapter) {
-    let path = format!("{cache}/matches.json");
-    let mut matches: Value = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_else(|| json!({}));
-    matches[claude.to_string()] = json!({
-        "adapter": adapter.version.to_string(),
-        "claude": adapter.claude.to_string(),
-    });
-    if let Err(error) = std::fs::write(&path, matches.to_string()) {
-        eprintln!("couldn't remember Claude's adapter: {error}");
-    }
-}
-
-async fn lookup(cache: &str, claude: Version) -> Result<Adapter, String> {
-    let adapters_json = shell(
-        &format!(
-            "npm view '{ADAPTER_PACKAGE}@>={OLDEST_ADAPTER}' version '{SDK_DEPENDENCY}' --json"
-        ),
-        cache,
-    )
-    .await?;
-    let sdks_json = shell(
-        &format!("npm view '{SDK_PACKAGE}@>={OLDEST_SDK}' version claudeCodeVersion --json"),
-        cache,
-    )
-    .await?;
-    newest_for(&adapters(&adapters_json, &sdks_json)?, claude).ok_or_else(|| {
-        format!("no claude-agent-acp release is built for Claude Code {claude} or older")
-    })
-}
-
 async fn install(cache: &str, adapter: Adapter, bundled: bool, cause: &str) -> Result<(), String> {
     if Path::new(&entry(cache, adapter, bundled)).exists() {
         return Ok(());
     }
     let dir = adapter_dir(cache, adapter, bundled);
     std::fs::create_dir_all(&dir).map_err(|error| format!("creating {dir}: {error}"))?;
-    std::fs::write(format!("{dir}/package.json"), r#"{"private":true}"#)
-        .map_err(|error| format!("writing {dir}/package.json: {error}"))?;
+    for (name, text) in [
+        ("package.json", PINNED_PACKAGE_JSON),
+        ("package-lock.json", PINNED_LOCK),
+    ] {
+        std::fs::write(format!("{dir}/{name}"), text)
+            .map_err(|error| format!("writing {dir}/{name}: {error}"))?;
+    }
     let omit = if bundled { "" } else { " --omit=optional" };
     shell(
         &format!(
-            "npm install --silent --no-audit --no-fund{omit} --prefix {} '{ADAPTER_PACKAGE}@{}' 2>&1",
-            quoted(&dir),
-            adapter.version
+            "cd {} && npm ci --silent --ignore-scripts --no-audit --no-fund{omit} 2>&1",
+            quoted(&dir)
         ),
         cache,
     )
@@ -302,15 +255,8 @@ async fn prepare(cause: &str) -> Result<(ProviderReady, Prepared), String> {
     let version = probe
         .version
         .ok_or_else(|| format!("`{claude} --version` printed no version"))?;
-    let adapter = match remembered(&cache, version) {
-        Some(adapter) => adapter,
-        None => {
-            let adapter = lookup(&cache, version).await?;
-            install(&cache, adapter, false, cause).await?;
-            remember(&cache, version, adapter);
-            adapter
-        }
-    };
+    let adapter = for_claude(version)?;
+    install(&cache, adapter, false, cause).await?;
     let start_mode = start_mode(adapter.version, probe.settings.as_deref());
     let ready = ready(
         node.clone(),

@@ -2,7 +2,10 @@ use std::fmt;
 
 use serde_json::Value;
 
-pub const SDK_DEPENDENCY: &str = "dependencies.@anthropic-ai/claude-agent-sdk";
+pub const PINNED_PACKAGE_JSON: &str = include_str!("../../../scripts/agent/package.json");
+pub const PINNED_LOCK: &str = include_str!("../../../scripts/agent/package-lock.json");
+const PINNED_CLAUDE_CODE: Version = Version(2, 1, 303);
+const ADAPTER_PACKAGE: &str = "@agentclientprotocol/claude-agent-acp";
 const AUTO_DEFAULT: Version = Version(0, 101, 0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,43 +32,27 @@ pub struct Adapter {
     pub claude: Version,
 }
 
-fn rows(json: &str) -> Result<Vec<Value>, String> {
-    match serde_json::from_str(json).map_err(|error| error.to_string())? {
-        Value::Array(rows) => Ok(rows),
-        row @ Value::Object(_) => Ok(vec![row]),
-        other => Err(format!("npm answered {other}")),
+pub fn pinned() -> Adapter {
+    let pin: Value = serde_json::from_str(PINNED_PACKAGE_JSON).unwrap_or_default();
+    let version = pin["dependencies"][ADAPTER_PACKAGE]
+        .as_str()
+        .and_then(Version::parse)
+        .unwrap_or(Version(0, 0, 0));
+    Adapter {
+        version,
+        claude: PINNED_CLAUDE_CODE,
     }
 }
 
-fn pairs(json: &str, field: &str) -> Result<Vec<(Version, Version)>, String> {
-    Ok(rows(json)?
-        .iter()
-        .filter_map(|row| {
-            Some((
-                Version::parse(row["version"].as_str()?)?,
-                Version::parse(row[field].as_str()?)?,
-            ))
-        })
-        .collect())
-}
-
-pub fn adapters(adapters: &str, sdks: &str) -> Result<Vec<Adapter>, String> {
-    let sdks = pairs(sdks, "claudeCodeVersion")?;
-    Ok(pairs(adapters, SDK_DEPENDENCY)?
-        .into_iter()
-        .filter_map(|(version, sdk)| {
-            let claude = sdks.iter().find(|(found, _)| *found == sdk)?.1;
-            Some(Adapter { version, claude })
-        })
-        .collect())
-}
-
-pub fn newest_for(adapters: &[Adapter], claude: Version) -> Option<Adapter> {
-    adapters
-        .iter()
-        .filter(|adapter| adapter.claude <= claude)
-        .max_by_key(|adapter| adapter.version)
-        .copied()
+pub fn for_claude(claude: Version) -> Result<Adapter, String> {
+    let adapter = pinned();
+    if adapter.claude <= claude {
+        return Ok(adapter);
+    }
+    Err(format!(
+        "Mozaic's Claude adapter {} needs Claude Code {} or newer, and yours is {claude}",
+        adapter.version, adapter.claude
+    ))
 }
 
 pub fn start_mode(adapter: Version, settings: Option<&str>) -> Option<String> {
@@ -104,19 +91,6 @@ impl Probe {
 mod tests {
     use super::*;
 
-    const ADAPTERS: &str = r#"[
-        {"version": "0.94.0", "dependencies.@anthropic-ai/claude-agent-sdk": "0.3.303"},
-        {"version": "0.98.0", "dependencies.@anthropic-ai/claude-agent-sdk": "0.3.310"},
-        {"version": "0.99.0", "dependencies.@anthropic-ai/claude-agent-sdk": "0.3.312"},
-        {"version": "0.101.1", "dependencies.@anthropic-ai/claude-agent-sdk": "0.3.319"}
-    ]"#;
-    const SDKS: &str = r#"[
-        {"version": "0.3.303", "claudeCodeVersion": "2.1.303"},
-        {"version": "0.3.310", "claudeCodeVersion": "2.1.310"},
-        {"version": "0.3.312", "claudeCodeVersion": "2.1.312"},
-        {"version": "0.3.319", "claudeCodeVersion": "2.1.319"}
-    ]"#;
-
     #[test]
     fn versions_read_from_claudes_own_output() {
         assert_eq!(
@@ -131,32 +105,37 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_adapter_built_for_your_claude_or_older_is_chosen() {
-        let adapters = adapters(ADAPTERS, SDKS).unwrap();
-        let pick = |claude| newest_for(&adapters, claude).map(|adapter| adapter.version);
-        assert_eq!(pick(Version(2, 1, 311)), Some(Version(0, 98, 0)));
-        assert_eq!(pick(Version(2, 1, 312)), Some(Version(0, 99, 0)));
-        assert_eq!(pick(Version(2, 1, 400)), Some(Version(0, 101, 1)));
-        assert_eq!(pick(Version(2, 1, 200)), None);
+    fn the_adapter_is_the_one_version_mozaic_tested() {
         assert_eq!(
-            newest_for(&adapters, Version(2, 1, 311)).unwrap().claude,
-            Version(2, 1, 310)
+            pinned(),
+            Adapter {
+                version: Version(0, 94, 0),
+                claude: Version(2, 1, 303)
+            }
         );
+        assert_eq!(for_claude(Version(2, 1, 303)), Ok(pinned()));
+        assert_eq!(for_claude(Version(2, 1, 400)), Ok(pinned()));
+        assert!(for_claude(Version(2, 1, 302)).is_err());
     }
 
     #[test]
-    fn npm_answers_one_match_as_an_object() {
-        let one =
-            r#"{"version": "0.94.0", "dependencies.@anthropic-ai/claude-agent-sdk": "0.3.303"}"#;
-        let sdk = r#"{"version": "0.3.303", "claudeCodeVersion": "2.1.303"}"#;
-        assert_eq!(
-            adapters(one, sdk).unwrap(),
-            [Adapter {
-                version: Version(0, 94, 0),
-                claude: Version(2, 1, 303)
-            }]
+    fn the_lockfile_holds_exactly_the_pinned_adapter_with_integrity_hashes() {
+        let lock: Value = serde_json::from_str(PINNED_LOCK).unwrap();
+        let packages = lock["packages"].as_object().unwrap();
+        let adapter = &packages[&format!("node_modules/{ADAPTER_PACKAGE}")];
+        assert_eq!(adapter["version"], pinned().version.to_string());
+        let sdk = packages["node_modules/@anthropic-ai/claude-agent-sdk"]["version"]
+            .as_str()
+            .and_then(Version::parse)
+            .unwrap();
+        assert_eq!(sdk.2, pinned().claude.2);
+        assert!(
+            packages
+                .iter()
+                .filter(|(path, _)| !path.is_empty())
+                .all(|(_, package)| package["integrity"].is_string()
+                    && package["hasInstallScript"].is_null())
         );
-        assert!(adapters("npm ERR!", sdk).is_err());
     }
 
     #[test]

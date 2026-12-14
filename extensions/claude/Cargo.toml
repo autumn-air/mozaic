@@ -25,3 +25,6 @@ serde_json.workspace = true
 [build-dependencies]
 anyhow.workspace = true
 mozaic-witgen.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
