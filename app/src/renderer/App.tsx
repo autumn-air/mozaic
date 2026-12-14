@@ -137,6 +137,7 @@ import { ThreadsHost } from "./Threads.tsx"
 import { useTextSizeCommands, useWindowTextSize } from "./textSizing.ts"
 import { useTheme } from "./theme.ts"
 import { offeredThemes } from "./themes.ts"
+import { useAvailableNotes } from "./usageNotes.ts"
 import { useSketchPictures } from "./useSketchPictures.ts"
 import { WorkspaceView } from "./WorkspaceView.tsx"
 import { letGoOfPagesOutside } from "./webPark.ts"
@@ -229,6 +230,7 @@ function Workbench({ connection }: { connection: Connection }) {
   }, [dockedLoaded, livePanelsKey, liveWorkspacesKey])
   useTextSizeCommands()
   useWindowTextSize()
+  useAvailableNotes(connection)
   const lost = useAtomValue(lostAtom)
   const setOffered = useAtomSet(offeredSectionsAtom)
   const setThemes = useAtomSet(themesAtom)

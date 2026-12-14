@@ -3,11 +3,12 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "folds")]
 use crate::checks::DAY_MS;
+use crate::mozaic_tune::{Available, OfferedId, UsageKind, UseCount};
 #[cfg(feature = "folds")]
-use crate::mozaic_tune::{Available, UsageRow, UsageStatus};
-use crate::mozaic_tune::{UsageKind, UseCount};
+use crate::mozaic_tune::{UsageRow, UsageStatus};
 #[cfg(feature = "folds")]
 use crate::words::fingerprint;
+use crate::words::{element_name, kind_unit, scoped, short_unit};
 
 pub const COUNTED_NAMES: usize = 60;
 pub const ANNOUNCED_NAMES: usize = 800;
@@ -41,6 +42,30 @@ pub fn kind_name(kind: UsageKind) -> &'static str {
 pub fn row_id(kind: UsageKind, unit: Option<&str>, name: &str) -> String {
     let key = format!("{}|{}|{name}", kind_name(kind), unit.unwrap_or(""));
     format!("u{}", &fingerprint(&key)[..8])
+}
+
+pub fn offered_commands(ids: Vec<OfferedId>) -> Vec<Available> {
+    ids.into_iter()
+        .filter_map(|each| {
+            let unit = short_unit(&each.pkg);
+            let name = scoped(&unit, &each.id)?;
+            Some(Available {
+                name,
+                unit: Some(unit),
+            })
+        })
+        .collect()
+}
+
+pub fn offered_panels(ids: Vec<OfferedId>) -> Vec<Available> {
+    ids.into_iter()
+        .filter_map(|each| {
+            Some(Available {
+                name: element_name(&each.id)?,
+                unit: Some(kind_unit(&each.pkg)),
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Default)]
@@ -425,6 +450,28 @@ mod tests {
         rows.iter()
             .find(|row| row.kind == kind && row.name == name)
             .unwrap_or_else(|| panic!("no row for {name}"))
+    }
+
+    #[test]
+    fn the_windows_ids_become_scoped_command_names_and_panel_kinds_and_odd_ones_are_dropped() {
+        let id = |pkg: &str, id: &str| OfferedId {
+            pkg: pkg.to_owned(),
+            id: id.to_owned(),
+        };
+        let commands = offered_commands(vec![
+            id("mozaic:git", "switch-branch"),
+            id("mozaic:git", "two words"),
+        ]);
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].name, "git/switch-branch");
+        assert_eq!(commands[0].unit.as_deref(), Some("git"));
+        let panels = offered_panels(vec![
+            id("mozaic:file", "mozaic:file/explorer"),
+            id("mozaic:git", "bad kind"),
+        ]);
+        assert_eq!(panels.len(), 1);
+        assert_eq!(panels[0].name, "mozaic:file/explorer");
+        assert_eq!(panels[0].unit.as_deref(), Some("file"));
     }
 
     #[test]

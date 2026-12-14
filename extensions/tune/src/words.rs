@@ -262,9 +262,12 @@ pub fn short_unit(package: &str) -> String {
     package.rsplit(':').next().unwrap_or(package).to_owned()
 }
 
-#[cfg(feature = "folds")]
 pub fn scoped(unit: &str, id: &str) -> Option<String> {
     element_name(&format!("{unit}/{id}"))
+}
+
+pub fn kind_unit(kind: &str) -> String {
+    short_unit(kind.split('/').next().unwrap_or(kind))
 }
 
 pub fn skill_tool(title: &str) -> Option<String> {

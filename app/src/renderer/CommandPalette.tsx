@@ -61,6 +61,7 @@ import { useCatalog } from "./Sidebar.tsx"
 import { ASK_AND_RUN } from "./scratch.ts"
 import { tabTitle } from "./settingsPage.ts"
 import { openSheet } from "./sheets.ts"
+import { noteCommandRun } from "./usageNotes.ts"
 import { useFileEntries } from "./useFileEntries.ts"
 import { useHere } from "./useHere.ts"
 import { useRevealInFiles } from "./useRevealInFiles.ts"
@@ -410,6 +411,7 @@ export function CommandPalette({ connection, onShowApp, folder, start, query: ty
 
   const run = (entry: Entry, alternate: boolean) => {
     setProblem(undefined)
+    noteCommandRun(connection, entry.key)
     if (!entry.next) return settle(entry.run(alternate))
     entry.next().then(
       (next) => {

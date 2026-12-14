@@ -30,12 +30,13 @@ use crate::ledger;
 use crate::modelcheck;
 use crate::mozaic_tune::{
     Accept, AcceptIn, AcceptInReply, AcceptReply, AcceptWithComments, AcceptWithCommentsReply,
-    Applied, AvailabilityNoted, Available, Change, CommandTyped, Deny, DenyReply, Digest,
-    FileWritten, Held, LastReview, ModelSeen, Moment, MomentNoted, NotYet, NotYetReply, Proposal,
-    Reactor, RequestChanges, RequestChangesReply, ReviewFailed, ReviewFinished, ReviewNow,
-    ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, Settings, ToolTrouble, TuneUp,
-    TuneUpApplied, TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo,
-    UndoReply, UsageKind,
+    Applied, AvailabilityNoted, Available, Change, CommandTyped, CommandUsed, Deny, DenyReply,
+    Digest, FileWritten, Held, LastReview, ModelSeen, Moment, MomentNoted, NotYet, NotYetReply,
+    NoteAvailable, NoteAvailableReply, NoteCommand, NoteCommandReply, Proposal, Reactor,
+    RequestChanges, RequestChangesReply, ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply,
+    ReviewStarted, SentForYou, SettingEdit, Settings, ToolTrouble, TuneUp, TuneUpApplied,
+    TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
+    UsageKind,
 };
 use crate::noticing::{Noticer, Said};
 use crate::review::{self, Material};
@@ -505,6 +506,31 @@ impl Reactor for Tuner {
         let Event { id, payload, .. } = event;
         mozaic_reactor::spawn(denied(id, payload.id, payload.reason));
         Ok(Answer::Later(WITHIN))
+    }
+
+    fn note_command(
+        &mut self,
+        event: Event<NoteCommand>,
+    ) -> Result<Answer<NoteCommandReply>, String> {
+        if enabled() {
+            let NoteCommand { pkg, id } = event.payload;
+            mozaic_reactor::emit(STREAM, &CommandUsed { pkg, id }, Some(&event.id))?;
+        }
+        Ok(Answer::Now(NoteCommandReply::Ok { value: () }))
+    }
+
+    fn note_available(
+        &mut self,
+        event: Event<NoteAvailable>,
+    ) -> Result<Answer<NoteAvailableReply>, String> {
+        if enabled() {
+            let NoteAvailable { commands, panels } = event.payload;
+            let commands = usage::offered_commands(commands);
+            let panels = usage::offered_panels(panels);
+            announce(&mut self.announced, UsageKind::Command, commands, &event.id)?;
+            announce(&mut self.announced, UsageKind::Panel, panels, &event.id)?;
+        }
+        Ok(Answer::Now(NoteAvailableReply::Ok { value: () }))
     }
 
     fn undo(&mut self, event: Event<Undo>) -> Result<Answer<UndoReply>, String> {

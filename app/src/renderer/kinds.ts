@@ -17,3 +17,5 @@ export const SKETCH = "mozaic:sketch"
 export const WEB = "mozaic:web"
 
 export const CLAUDE = "mozaic:claude"
+
+export const TUNE = "mozaic:tune"

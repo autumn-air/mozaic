@@ -272,7 +272,7 @@ impl Fold for Tuning {
         if let Some(name) = element_name(&kind) {
             let count = UseCount {
                 kind: UsageKind::Panel,
-                unit: Some(short_unit(&name)),
+                unit: Some(crate::words::kind_unit(&name)),
                 name,
                 you: 1,
                 claude: 0,
@@ -914,6 +914,10 @@ mod tests {
             "panels-opened",
             json!({"workspace": "jis", "kind": "mozaic:git"}),
         );
+        folded.fold(
+            "panels-opened",
+            json!({"workspace": "jis", "kind": "mozaic:git/log"}),
+        );
         let mut note = proposal("r1-1");
         note["change"] = json!({"_tag": "memory", "project": "/work", "file": "kiwi.md", "description": "d", "body": "b"});
         folded.fold("review-finished", finished(vec![note]));
@@ -929,9 +933,10 @@ mod tests {
         );
         assert!(rows.iter().all(|row| row["name"] != "git/two words"));
         assert_eq!(row(&rows, "mozaic:git")["kind"], "panel");
+        assert_eq!(row(&rows, "mozaic:git/log")["unit"], "git");
         assert_eq!(row(&rows, "git")["kind"], "extension");
         assert_eq!(row(&rows, "kiwi.md")["status"], "new");
-        assert_eq!(folded.state.panels.len(), 1);
+        assert_eq!(folded.state.panels.len(), 2);
     }
 
     #[test]
