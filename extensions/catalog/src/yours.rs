@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use mozaic_ui::{
-    Action, Banner, Block, Check, Checklist, Diff, Does, Entry, Fact, Facts, SectionHeading, Sent,
-    Tone,
+    Action, Banner, Block, Check, Checklist, Diff, Does, Emphasis, Entry, Fact, Facts, Group,
+    GroupArrangement, SectionHeading, Sent, Tone,
 };
 use serde_json::json;
 
@@ -22,6 +22,7 @@ const OPEN_AT: &str = "mozaic:file/open-at";
 const SPOTS: usize = 5;
 const UNDER_A_DAY: &str = "under a day";
 const STEP_COUNT: usize = 7;
+const BESIDE: &str = "Open beside your agent ›";
 const PR_MADE: &str = "PR made";
 const PR_OPEN: &str = "PR open";
 const PR_APPROVED: &str = "PR approved";
@@ -29,12 +30,7 @@ const PR_MERGED: &str = "PR merged";
 const PR_CLOSED: &str = "PR closed";
 const CHANGES_ASKED: &str = "Changes asked";
 
-pub fn folder_name(folder: &str) -> &str {
-    Path::new(folder)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or(folder)
-}
+pub use crate::folder::name as folder_name;
 
 pub fn of<'a>(extension: &Extension, progress: &'a [Progress]) -> Option<&'a Progress> {
     if extension.source == Source::Shipped {
@@ -385,16 +381,40 @@ fn next_step(extension: &Extension, progress: &Progress) -> Option<Block> {
     changed(progress).then(|| Block::Action(asking("Make a PR…", OFFER, name, None)))
 }
 
-fn your_change(progress: &Progress, extension: &Extension) -> Vec<Block> {
+fn open_beside(extension: &Extension) -> Vec<Block> {
+    let link = Action {
+        emphasis: Some(Emphasis::Quiet),
+        ..asking(BESIDE, CHANGE, folder_name(&extension.folder), None)
+    };
+    vec![
+        Block::Group(Group {
+            holds: 1,
+            arrangement: GroupArrangement::Stack,
+        }),
+        Block::Action(link),
+    ]
+}
+
+fn your_change(
+    progress: &Progress,
+    extension: &Extension,
+    heading: String,
+    beside: bool,
+) -> Vec<Block> {
     let (checks, current) = steps(progress);
     let count = match current {
         Some(at) => format!("step {} of {STEP_COUNT}", at + 1),
         None => "done".to_owned(),
     };
     let next = next_step(extension, progress);
-    let held = 1 + usize::from(next.is_some());
+    let closing = if beside {
+        open_beside(extension)
+    } else {
+        Vec::new()
+    };
+    let held = 1 + usize::from(next.is_some()) + closing.len();
     let heading = Block::Section(SectionHeading {
-        title: "Your change".to_owned(),
+        title: heading,
         count: Some(count),
         folds: u32::try_from(held).ok(),
         closed: None,
@@ -406,7 +426,11 @@ fn your_change(progress: &Progress, extension: &Extension) -> Vec<Block> {
         checks,
         numbered: Some(true),
     });
-    [heading, list].into_iter().chain(next).collect()
+    [heading, list]
+        .into_iter()
+        .chain(next)
+        .chain(closing)
+        .collect()
 }
 
 fn see_changes(extension: &Extension, progress: &Progress) -> Option<Block> {
@@ -460,9 +484,26 @@ pub fn copy(extension: &Extension, title: &str, progress: &Progress) -> Vec<Bloc
     }
     banners(extension, title, progress)
         .into_iter()
-        .chain(your_change(progress, extension))
+        .chain(your_change(
+            progress,
+            extension,
+            "Your change".to_owned(),
+            true,
+        ))
         .chain(see_changes(extension, progress))
         .collect()
+}
+
+pub fn panel(extension: &Extension, title: &str, progress: &Progress) -> Vec<Block> {
+    your_change(
+        progress,
+        extension,
+        format!("Your change to {title}"),
+        false,
+    )
+    .into_iter()
+    .chain(see_changes(extension, progress))
+    .collect()
 }
 
 fn diff(file: &ChangedFile, folder: &str) -> Block {
@@ -1075,7 +1116,7 @@ mod tests {
         };
         assert_eq!(heading.title, "Your change");
         assert_eq!(heading.count.as_deref(), Some("step 5 of 7"));
-        assert_eq!(heading.folds, Some(2));
+        assert_eq!(heading.folds, Some(4));
         assert_eq!(heading.closed, None);
         let Block::Checklist(list) = &blocks[1] else {
             panic!("the steps")
@@ -1083,8 +1124,44 @@ mod tests {
         assert_eq!(list.numbered, Some(true));
         assert_eq!(list.checks.len(), 7);
         assert!(matches!(&blocks[2], Block::Action(action) if action.label == "Make a PR…"));
+        assert!(
+            matches!(&blocks[3], Block::Group(group) if group.holds == 1 && group.arrangement == GroupArrangement::Stack)
+        );
+        assert!(
+            matches!(&blocks[4], Block::Action(action) if action.label == "Open beside your agent ›" && action.request == "mozaic:devtools/change-copy" && action.payload == r#"{"name":"git"}"# && action.emphasis == Some(Emphasis::Quiet))
+        );
+        assert!(matches!(&blocks[5], Block::Action(action) if action.label == "See your changes"));
+        assert_eq!(blocks.len(), 6);
+    }
+
+    #[test]
+    fn the_panel_is_one_folding_section_holding_the_steps_and_the_next_button_then_see_your_changes()
+     {
+        let kept = Progress {
+            kept_for: Some("3 days".into()),
+            ..progress()
+        };
+        let blocks = super::panel(&copy(), "git", &kept);
+        let Block::Section(heading) = &blocks[0] else {
+            panic!("the section")
+        };
+        assert_eq!(heading.title, "Your change to git");
+        assert_eq!(heading.count.as_deref(), Some("step 5 of 7"));
+        assert_eq!(heading.folds, Some(2));
+        assert!(matches!(&blocks[1], Block::Checklist(list) if list.checks.len() == 7));
+        assert!(matches!(&blocks[2], Block::Action(action) if action.label == "Make a PR…"));
         assert!(matches!(&blocks[3], Block::Action(action) if action.label == "See your changes"));
         assert_eq!(blocks.len(), 4);
+    }
+
+    #[test]
+    fn the_panel_leaves_out_the_link_that_opens_it_and_see_your_changes_when_nothing_changed() {
+        let unchanged = Progress {
+            changes: Some(Vec::new()),
+            ..progress()
+        };
+        let blocks = super::panel(&copy(), "git", &unchanged);
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Action(action) if action.label.starts_with("Open beside") || action.label == "See your changes")));
     }
 
     #[test]

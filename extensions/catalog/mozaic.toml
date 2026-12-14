@@ -31,6 +31,18 @@ query = "section"
 rail = "right"
 here = true
 
+[[panel]]
+id = "change"
+title = "Your change"
+icon = "puzzle"
+query = "change-panel"
+key = "change-key"
+open = "open-change"
+
+[panel.ask]
+field = "name"
+placeholder = "The name of your copy"
+
 [[tool]]
 function = "installed"
 stream = "mozaic:catalog"
@@ -211,4 +223,11 @@ id = "copy-steps"
 date = "2026-12-13"
 title = "See where your copy's change stands"
 how = "Open Extensions, then a copy of one of Mozaic's extensions you changed: Your change lists seven steps from Copy made to Merged into Mozaic, with the next button under them, such as Make a PR…. In the list, its row says where it is, such as Kept 3 days or PR open."
+app = "extensions"
+
+[[feature]]
+id = "change-beside"
+date = "2026-12-14"
+title = "Keep your change's steps beside your agent"
+how = "Open Extensions, then a copy of one of Mozaic's extensions, and click Open beside your agent › under Your change: your copy's workspace opens with Your change beside its terminal, with the same steps and next button. Change it with your agent… and Make a PR… put the card there too."
 app = "extensions"

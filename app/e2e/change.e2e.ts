@@ -63,6 +63,11 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
   const you = profile("change", { api: claude.url, sdk, upstream: upstream.url })
   const copy = path.join(you.config, "extensions/web")
   const page$ = (page: Page) => extensionsSidebar(page)
+  const yourChange = (page: Page) =>
+    page
+      .locator("[data-panel]")
+      .filter({ hasText: "Your change to web" })
+      .filter({ has: page.getByRole("list") })
   const steps = (page: Page) => page$(page).getByRole("list").filter({ hasText: "Copy made" })
   try {
     await inWindow(you, async (page) => {
@@ -75,6 +80,13 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
         await expect(page$(page).getByRole("heading", { name: "web", exact: true })).toBeVisible()
         await expect(page$(page).getByRole("button", { name: /^Your change/ })).toHaveAttribute("aria-expanded", "true")
         await expect(page$(page).getByRole("button", { name: /^About web/ })).toHaveAttribute("aria-expanded", "false")
+        await expect(page$(page).getByRole("button", { name: "Open beside your agent ›" })).toBeVisible()
+        await expect(yourChange(page).getByText("Your change to web")).toBeVisible({ timeout: 60_000 })
+        await expect(
+          yourChange(page)
+            .getByRole("list")
+            .getByText(/^Built in/),
+        ).toBeVisible({ timeout: 240_000 })
       })
 
       await test.step("Change it with your agent and see it live", async () => {

@@ -5,6 +5,7 @@ use std::rc::Rc;
 use futures::StreamExt;
 use mozaic_agent::{Prompt, PromptReply};
 use mozaic_catalog::{Installed, Show, ShowReply};
+use mozaic_catalog::{OpenChange, OpenChangeReply};
 use mozaic_file::CloseFile;
 use mozaic_reactor::{Command, Process};
 use mozaic_terminal::Close;
@@ -33,6 +34,7 @@ const TERMINAL: &str = mozaic_terminal::PACKAGE;
 const FILE: &str = mozaic_file::PACKAGE;
 const APP: &str = "mozaic:app";
 const CATALOG: &str = mozaic_catalog::PACKAGE;
+const CHANGE_PANEL: &str = "mozaic:catalog/change";
 const PATCH: &str = "patch";
 const FOLDERS_EVERY_MS: u32 = 5000;
 const CHECK_EVERY_MS: u32 = 10 * 60 * 1000;
@@ -386,6 +388,13 @@ pub async fn follow_folders(tools: Tools, watching: Watching) {
     }
 }
 
+fn copy_at(folder: &str) -> bool {
+    yours_at(folder)
+        .ok()
+        .flatten()
+        .is_some_and(|yours| yours.changes.is_some())
+}
+
 fn yours_at(folder: &str) -> Result<Option<YourExtension>, String> {
     let yours = mozaic_reactor::query(STREAM, &Yours {})?;
     Ok(yours.into_iter().find(|each| each.folder == folder))
@@ -523,9 +532,12 @@ pub async fn made(
     if let Err(reason) = shown(&folder).await {
         eprintln!("couldn't show {name} in Extensions: {reason}");
     }
-    let template = workspace(name, &folder);
+    let template = workspace(name, &folder, matches!(making, Making::Copy));
     match mozaic_reactor::request(WORKSPACES, &OpenTemplate { template }).await? {
-        OpenTemplateReply::Ok { .. } => Ok(folder),
+        OpenTemplateReply::Ok { .. } => {
+            change_beside_agent(name, &folder);
+            Ok(folder)
+        }
         OpenTemplateReply::Err { value } => Err(value),
     }
 }
@@ -599,6 +611,7 @@ async fn offered(tools: &Tools, name: &str) -> Result<String, String> {
     let folder = tools.folder(name);
     let before = yours_at(&folder)?.and_then(|yours| yours.offered);
     let terminal = started_terminal(name, &folder).await?;
+    change_beside_agent(name, &folder);
     let review = format!("{folder}/{REVIEW_FILE}");
     prompted(&terminal, &folder, offering(name, &review)).await?;
     let asked_at = crate::suggesting::now() / 1000;
@@ -717,7 +730,7 @@ fn made_here(panel: &ListedPanel, folder: &str) -> bool {
     match panel.kind.as_str() {
         TERMINAL => inside(&panel.folder),
         FILE => inside(&panel.path),
-        APP => true,
+        APP | CHANGE_PANEL => true,
         _ => false,
     }
 }
@@ -831,13 +844,36 @@ pub async fn started_terminal(name: &str, folder: &str) -> Result<String, String
         }
         Found::Nothing => {}
     }
-    let template = workspace(name, folder);
+    let template = workspace(name, folder, copy_at(folder));
     if let OpenTemplateReply::Err { value } =
         mozaic_reactor::request(WORKSPACES, &OpenTemplate { template }).await?
     {
         return Err(value);
     }
     waited_terminal(name, folder).await
+}
+
+async fn change_opened_beside(terminal: &str, name: &str) -> Result<(), String> {
+    let opening = OpenChange {
+        name: name.to_owned(),
+    };
+    match mozaic_reactor::request(terminal, &opening).await? {
+        OpenChangeReply::Ok { .. } => Ok(()),
+        OpenChangeReply::Err { value } => Err(value),
+    }
+}
+
+pub fn change_beside_agent(name: &str, folder: &str) {
+    let (name, folder) = (name.to_owned(), folder.to_owned());
+    mozaic_reactor::spawn(async move {
+        let shown = match waited_terminal(&name, &folder).await {
+            Ok(terminal) => change_opened_beside(&terminal, &name).await,
+            Err(reason) => Err(reason),
+        };
+        if let Err(reason) = shown {
+            eprintln!("couldn't show {name}'s Your change beside its agent: {reason}");
+        }
+    });
 }
 
 pub async fn waited_terminal(name: &str, folder: &str) -> Result<String, String> {
@@ -901,7 +937,7 @@ async fn changed(tools: &Tools, name: &str) -> Result<String, String> {
             }
         }
         None => {
-            let template = workspace(name, &folder);
+            let template = workspace(name, &folder, copy_at(&folder));
             if let OpenTemplateReply::Err { value } =
                 mozaic_reactor::request(WORKSPACES, &OpenTemplate { template }).await?
             {
@@ -909,6 +945,7 @@ async fn changed(tools: &Tools, name: &str) -> Result<String, String> {
             }
         }
     }
+    change_beside_agent(name, &folder);
     Ok(format!("Opened {named}, where your agent changes {name}"))
 }
 
@@ -966,7 +1003,7 @@ async fn fixed(tools: &Tools, name: &str) -> Result<String, String> {
     ))
 }
 
-fn workspace(name: &str, folder: &str) -> Template {
+fn workspace(name: &str, folder: &str, copy: bool) -> Template {
     let panel = |id: &str, kind: &str| TemplatePanel {
         id: id.to_owned(),
         kind: kind.to_owned(),
@@ -985,11 +1022,18 @@ fn workspace(name: &str, folder: &str) -> Template {
         cwd: Some(folder.to_owned()),
         ..panel("terminal", TERMINAL)
     };
+    let changes = copy.then(|| TemplatePanel {
+        path: Some(name.to_owned()),
+        ..panel("change", CHANGE_PANEL)
+    });
     Template {
         name: workspace_name(name),
         glyph: None,
         color: None,
-        panels: [Some(terminal), guided].into_iter().flatten().collect(),
+        panels: [Some(terminal), changes, guided]
+            .into_iter()
+            .flatten()
+            .collect(),
         groups: Vec::new(),
         places: Vec::new(),
         collapsed: Vec::new(),
@@ -1085,6 +1129,7 @@ mod tests {
             copy
         ));
         assert!(made_here(&panel(APP, None, None), copy));
+        assert!(made_here(&panel(CHANGE_PANEL, None, None), copy));
         assert!(!made_here(
             &panel(TERMINAL, Some("/source/app"), None),
             copy
@@ -1178,22 +1223,30 @@ mod tests {
     }
 
     #[test]
-    fn an_extensions_workspace_has_a_terminal_in_its_folder_and_its_guide_only() {
+    fn an_extensions_workspace_has_a_terminal_in_its_folder_the_change_panel_and_its_guide() {
         let folder = std::env::temp_dir().join("mozaic-guided-git");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("AGENTS.md"), "# git").unwrap();
         let folder = folder.to_str().unwrap();
-        let template = workspace("git", folder);
+        let template = workspace("git", folder, true);
         assert_eq!(template.name, "Extension: git");
         assert_eq!(template.panels[0].cwd.as_deref(), Some(folder));
-        assert_eq!(template.panels[1].path, Some(format!("{folder}/AGENTS.md")));
-        assert_eq!(template.panels.len(), 2);
-        let unguided = workspace("git", "/checkout/extensions/git");
+        assert_eq!(template.panels[1].kind, "mozaic:catalog/change");
+        assert_eq!(template.panels[1].path.as_deref(), Some("git"));
+        assert_eq!(template.panels[2].path, Some(format!("{folder}/AGENTS.md")));
+        assert_eq!(template.panels.len(), 3);
+        let unguided = workspace("git", "/checkout/extensions/git", true);
+        assert!(
+            workspace("git", "/checkout/extensions/git", false)
+                .panels
+                .iter()
+                .all(|panel| panel.kind != CHANGE_PANEL)
+        );
         let kinds: Vec<&str> = unguided
             .panels
             .iter()
             .map(|panel| panel.id.as_str())
             .collect();
-        assert_eq!(kinds, ["terminal"]);
+        assert_eq!(kinds, ["terminal", "change"]);
     }
 }

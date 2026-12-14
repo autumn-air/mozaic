@@ -216,7 +216,7 @@ mod tests {
             ("ask-and-run", Where::PromptLine),
             ("attention", Where::Rail),
             ("canvas", Where::Panels),
-            ("catalog", Where::Rail),
+            ("catalog", Where::Panels),
             ("claude", Where::BehindTheScenes),
             ("containers", Where::PromptLine),
             ("devtools", Where::Rail),

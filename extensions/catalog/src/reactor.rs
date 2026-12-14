@@ -4,26 +4,87 @@ use crate::mozaic_catalog::{
     NoteCheckout, NoteCheckoutReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview,
     NotePreviewReply, NoteProgress, NoteProgressReply, OpenChange, OpenChangeReply, OpenStoreEntry,
     OpenStoreEntryReply, PACKAGE, PickView, PickViewReply, PreviewNoted, PrintGuide,
-    PrintGuideReply, ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit,
-    ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowReply, Shown, Source,
-    Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
+    PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply,
+    ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowReply, Shown,
+    Source, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, guide, parts};
 use crate::{fetching, store};
-use mozaic_reactor::Restarted;
+use mozaic_reactor::{Restarted, Showing};
 use mozaic_ui::Printed;
 use mozaic_wit_json::{Answer, Event, WitResult};
+use serde_json::json;
 
 const WIT: &str = "wit";
 const GUIDE: &str = "guide";
 const MANIFEST: &str = "mozaic.toml";
 const TEMPLATES: &str = "templates";
 const PICTURE: &str = "picture";
+const CHANGE: &str = "change";
 const INSTALLED: &str = "installed";
 const STORE: &str = "store";
 
+const WINDOW: &str = "mozaic:window";
+const KEPT_PANELS: usize = 20;
+
 #[derive(Default)]
-pub struct Pages;
+pub struct Pages {
+    progress: Vec<Progress>,
+    panels: Vec<(String, String)>,
+}
+
+fn mirrored(stream: &str, name: &str, progress: &Progress) -> Result<(), String> {
+    if crate::folder::name(&progress.folder) != name {
+        return Ok(());
+    }
+    let noted = ProgressNoted {
+        progress: progress.clone(),
+    };
+    mozaic_reactor::emit(stream, &noted, None)
+}
+
+fn change_panel_opened(
+    pages: &mut Pages,
+    stream: &str,
+    id: &str,
+    name: &str,
+) -> Result<(), String> {
+    mozaic_reactor::emit(
+        stream,
+        &ChangeOpened {
+            name: name.to_owned(),
+        },
+        Some(id),
+    )?;
+    if let Some(extension) = mozaic_reactor::query(
+        PACKAGE,
+        &About {
+            name: name.to_owned(),
+        },
+    )? {
+        let loaded = ExtensionsLoaded {
+            extensions: vec![extension],
+        };
+        mozaic_reactor::emit(stream, &loaded, Some(id))?;
+    }
+    for progress in &pages.progress {
+        mirrored(stream, name, progress)?;
+    }
+    pages.panels.retain(|(each, _)| each != stream);
+    pages.panels.push((stream.to_owned(), name.to_owned()));
+    let surplus = pages.panels.len().saturating_sub(KEPT_PANELS);
+    pages.panels.drain(..surplus);
+    Ok(())
+}
+
+fn change_panel_shown(stream: String, name: String) -> Result<(), String> {
+    let showing = Showing {
+        key: Some(name.clone()),
+        beside: Some(stream),
+        line: None,
+    };
+    mozaic_reactor::show_panel(Some(CHANGE), &json!({ "name": name }), showing)
+}
 
 fn wit_text(folder: &str) -> Result<WitText, String> {
     let content = mozaic_reactor::content::put(WIT, wit_files(folder)?.as_bytes())?;
@@ -289,9 +350,15 @@ impl Reactor for Pages {
             payload,
             ..
         } = event;
-        let noted = ProgressNoted {
-            progress: payload.progress,
-        };
+        let progress = payload.progress;
+        self.progress.retain(|each| each.folder != progress.folder);
+        self.progress.push(progress.clone());
+        for (panel, name) in &self.panels {
+            if let Err(reason) = mirrored(panel, name, &progress) {
+                eprintln!("catalog: couldn't update Your change for {name}: {reason}");
+            }
+        }
+        let noted = ProgressNoted { progress };
         mozaic_reactor::record(&stream, &id, Ok(noted), ())
     }
 
@@ -353,6 +420,7 @@ impl Reactor for Pages {
             payload,
             ..
         } = event;
+        self.progress.retain(|each| each.folder != payload.folder);
         let dropped = ProgressDropped {
             folder: payload.folder,
         };
@@ -374,11 +442,17 @@ impl Reactor for Pages {
         let Event {
             id,
             stream,
+            source,
             payload,
             ..
         } = event;
-        let opened = ChangeOpened { name: payload.name };
-        mozaic_reactor::record(&stream, &id, Ok(opened), ())
+        let name = payload.name;
+        if source == WINDOW {
+            change_panel_opened(self, &stream, &id, &name)?;
+        } else {
+            change_panel_shown(stream, name)?;
+        }
+        Ok(Answer::Now(OpenChangeReply::Ok { value: () }))
     }
 
     fn pick_view(&mut self, event: Event<PickView>) -> Result<Answer<PickViewReply>, String> {

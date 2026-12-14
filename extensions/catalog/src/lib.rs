@@ -11,6 +11,9 @@ mod about;
 mod adds;
 #[cfg(feature = "reactor")]
 mod fetching;
+#[cfg(any(feature = "folds", feature = "reactor"))]
+#[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]
+mod folder;
 #[cfg(feature = "folds")]
 mod folds;
 #[cfg(feature = "folds")]

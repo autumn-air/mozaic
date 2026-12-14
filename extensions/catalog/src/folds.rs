@@ -151,7 +151,10 @@ impl Fold for Catalog {
     }
 
     fn change_panel(&self) -> ChangePanelReply {
-        Vec::new()
+        self.change
+            .as_deref()
+            .and_then(|name| copy_panel(&self.extensions, &self.progress, name))
+            .unwrap_or_default()
     }
 
     fn change_key(&self) -> ChangeKeyReply {
@@ -184,6 +187,26 @@ impl Fold for Catalog {
         let shown = page::shown(self.shown.as_deref(), &self.extensions, customizable);
         page::section(&known, shown, here.chosen.as_deref())
     }
+}
+
+fn copy_panel(
+    extensions: &[Extension],
+    progress: &[Progress],
+    name: &str,
+) -> Option<Vec<mozaic_ui::Block>> {
+    let progress = progress
+        .iter()
+        .find(|each| crate::folder::name(&each.folder) == name)?;
+    let shipped = extensions.iter().find(|extension| {
+        page::name(&extension.pkg) == name || crate::folder::name(&extension.folder) == name
+    })?;
+    let copy = Extension {
+        source: Source::Yours,
+        replaces_shipped: true,
+        folder: progress.folder.clone(),
+        ..shipped.clone()
+    };
+    Some(crate::yours::panel(&copy, name, progress))
 }
 
 impl Upcasters for Catalog {
@@ -619,6 +642,24 @@ mod tests {
         assert_eq!(folded.ask("change-key", json!({})), json!("git"));
         folded.fold("change-opened", json!({"name": "web"}));
         assert_eq!(folded.ask("change-key", json!({})), json!("web"));
+    }
+
+    #[test]
+    fn the_your_change_panel_draws_the_copy_it_was_opened_on_before_the_copy_is_loaded() {
+        let mut folded = folded();
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git")]}),
+        );
+        folded.fold("change-opened", json!({"name": "git"}));
+        assert_eq!(folded.ask("change-panel", json!({})), json!([]));
+        let noted = json!({"progress": {"folder": "/me/.config/mozaic/extensions/git", "building": false, "built": {"ok": true, "said": "Built in 219 ms", "output": null}, "tested": null, "changes": null, "newer": null, "upstream": null, "kept": null, "reviewed": false, "inStore": false}});
+        folded.fold("progress-noted", noted);
+        let blocks = folded.ask("change-panel", json!({}));
+        let blocks = blocks.as_array().unwrap();
+        assert_eq!(blocks[0]["title"], "Your change to git");
+        folded.fold("change-opened", json!({"name": "web"}));
+        assert_eq!(folded.ask("change-panel", json!({})), json!([]));
     }
 
     #[test]

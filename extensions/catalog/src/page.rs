@@ -47,7 +47,7 @@ const PALETTE: [&str; 9] = [
 ];
 const LEGEND: &str = "Each arrow points from an extension to one it uses: dashed where it hears that one's facts, solid where it only asks it, faint where it does without it. Click an extension for its page.";
 
-fn name(pkg: &str) -> &str {
+pub(crate) fn name(pkg: &str) -> &str {
     pkg.rsplit(':').next().unwrap_or(pkg)
 }
 
@@ -1741,7 +1741,9 @@ mod tests {
         );
         assert_eq!(copied[3], "[section Your change: step 4 of 7]");
         assert_eq!(copied[4], "[checklist: 7]");
-        assert_eq!(copied[5], "[section About git: ]");
+        assert_eq!(copied[5], "[group holding 1]");
+        assert_eq!(copied[6], "[Open beside your agent ›] {\"name\":\"git\"}");
+        assert_eq!(copied[7], "[section About git: ]");
         let changed = labels(&extension(
             &git(),
             true,
@@ -1760,6 +1762,8 @@ mod tests {
                 "[section Your change: step 4 of 7]",
                 "[checklist: 7]",
                 "[Make a PR…] {\"name\":\"git\"}",
+                "[group holding 1]",
+                "[Open beside your agent ›] {\"name\":\"git\"}",
                 "[See your changes] {\"pkg\":\":changed:mozaic:git\"}",
                 "[section About git: ]",
                 "[section What it adds: 1]",
@@ -1793,7 +1797,7 @@ mod tests {
             (change.title.as_str(), change.closed),
             ("Your change", None)
         );
-        assert_eq!(change.folds, Some(2));
+        assert_eq!(change.folds, Some(4));
     }
 
     #[test]
