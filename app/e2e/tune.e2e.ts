@@ -563,3 +563,182 @@ test("Tune-ups: what you use, and what you don't lists each extension with its p
     removed(you)
   }
 })
+
+const ideaNote = (cite: string) => ({ cites: [cite], effort: "small", risk: "It adds one command." })
+
+const ideaCard = (id: string, title: string, why: string, extra: object) => ({
+  id,
+  review: 3,
+  title,
+  why,
+  kind: "task",
+  scope: "Your agent",
+  quotes: [],
+  days: 14,
+  targetHash: "",
+  size: null,
+  budget: null,
+  evidence: null,
+  observations: null,
+  row: null,
+  usage: null,
+  ...extra,
+})
+
+const ideasSeed = (you: Profile, withVerdicts: boolean) => {
+  const sessions = thing("session", "Your sessions", "claude-opus-5-5", "high", "sessionOption", 4)
+  const builders = thing("subagent", "build", "sonnet", null, "asked", 3)
+  const git = "e1 | git | 12 tools, 3 panels, 4 commands | used on 14 of 30 days | 41 by you, 128 by Claude"
+  const task = ideaCard(
+    "r3-i1",
+    "Open the git log from ⌘P",
+    "You and Claude use git on most days, and it has no ⌘P command for its log.",
+    {
+      change: {
+        _tag: "task",
+        fix: "extension",
+        prompt: "Add a ⌘P command to the git extension that opens its log panel.",
+      },
+      idea: ideaNote(git),
+    },
+  )
+  const setting = ideaCard(
+    "r3-i2",
+    "Poll git more often",
+    "Branches change while you work, and git was used on 14 days.",
+    {
+      kind: "setting",
+      scope: "git · poll",
+      change: { _tag: "setting", extension: "git", key: ["poll"], was: "30", becomes: "10" },
+      idea: ideaNote(git),
+    },
+  )
+  const content = { hash: "aa", bytes: "1" }
+  const modelCheck = [
+    "mozaic:tune",
+    "review-finished",
+    {
+      review: 2,
+      read: 0,
+      note: "",
+      dropped: [],
+      prompt: content,
+      answer: content,
+      proposals: [],
+      ...(withVerdicts ? { modelVerdicts: [verdict(sessions, "keep"), verdict(builders, "keep")] } : {}),
+    },
+  ] as const
+  const ideas = [
+    "mozaic:tune",
+    "review-finished",
+    {
+      review: 3,
+      read: 0,
+      note: "Two ideas.",
+      dropped: [],
+      prompt: content,
+      answer: content,
+      proposals: withVerdicts ? [task, setting] : [],
+      kind: "ideas",
+    },
+  ] as const
+  const noted = [
+    "mozaic:tune",
+    "moment-noted",
+    {
+      moment: {
+        kind: "prompt",
+        terminal: "terminal:a",
+        folder: "/work/jis",
+        turn: 1,
+        at: String(NOW - DAY),
+        words: "show me the git log",
+        before: null,
+        marks: [],
+      },
+    },
+  ] as const
+  const all: ReadonlyArray<readonly [string, string, unknown]> = [
+    noted,
+    ...[sessions, builders].flatMap(ran),
+    modelCheck,
+    ...(withVerdicts ? [ideas] : []),
+  ]
+  const lastAt = all.length - 1
+  seedLog(
+    you,
+    all.map(([stream, type, payload], at) =>
+      eventRow(
+        String(at + 1).padStart(26, "0"),
+        withVerdicts && at === lastAt ? NOW - 4 * DAY : NOW - 60_000 + at,
+        stream,
+        type,
+        payload,
+      ),
+    ),
+  )
+}
+
+const lookAt = async (page: Page, name: string) => {
+  if (!SHOTS) return
+  fs.mkdirSync(SHOTS, { recursive: true })
+  await page.getByRole("complementary", { name: "Right sidebar" }).screenshot({ path: `${SHOTS}/${name}.png` })
+}
+
+test("Tune-ups: the Ideas tab counts its cards beside Friction, shows an idea as a card with its numbers, and says when it looked", async () => {
+  const you = profile("tideas")
+  ideasSeed(you, true)
+  try {
+    await inWindow(you, async (page) => {
+      await page
+        .getByRole("button", { name: /Tune-ups/ })
+        .first()
+        .click()
+      const ideas = page.getByRole("tab", { name: "Ideas · 2" })
+      await expect(ideas).toBeVisible({ timeout: 60_000 })
+      await expect(page.getByRole("tab", { name: "Friction", exact: true })).toBeVisible()
+      await expect(page.getByText("2 open").first()).toBeVisible()
+      await expect(page.getByText("Open the git log from ⌘P")).toHaveCount(0)
+      await lookAt(page, "ideas-1-friction-tab")
+      await ideas.click()
+      await expect(page.getByText("Open the git log from ⌘P").first()).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByText("Reviewed 4 days ago · next in 3 days")).toBeVisible()
+      await expect(page.getByText("Idea", { exact: true })).toHaveCount(2)
+      await expect(page.getByText("Ideas", { exact: true })).toHaveCount(0)
+      await expect(page.getByText("A setting", { exact: true })).toHaveCount(1)
+      await expect(page.getByText("Evidence", { exact: true })).toHaveCount(2)
+      await expect(page.getByRole("button", { name: "Ask your agent to build it" })).toHaveCount(1)
+      await expect(page.getByRole("button", { name: "Change the setting" })).toHaveCount(1)
+      await expect(page.getByRole("button", { name: /^Comment/ })).toHaveCount(0)
+      await expect(page.getByRole("button", { name: /^Deny/ })).toHaveCount(2)
+      await lookAt(page, "ideas-2-ideas-tab")
+      await page.getByRole("tab", { name: "Friction", exact: true }).click()
+      await expect(page.getByText("Nothing to tune yet")).toBeVisible()
+      await page.getByRole("tab", { name: "Ideas · 2" }).click()
+      await expect(page.getByText("Open the git log from ⌘P").first()).toBeVisible()
+    })
+  } finally {
+    removed(you)
+  }
+})
+
+test("Tune-ups: the Ideas tab waits for the model check and says so", async () => {
+  const you = profile("tiwait")
+  ideasSeed(you, false)
+  try {
+    await inWindow(you, async (page) => {
+      await page
+        .getByRole("button", { name: /Tune-ups/ })
+        .first()
+        .click()
+      const ideas = page.getByRole("tab", { name: "Ideas", exact: true })
+      await expect(ideas).toBeVisible({ timeout: 60_000 })
+      await ideas.click()
+      await expect(page.getByText("Waiting for the model check")).toBeVisible()
+      await expect(page.getByText("Ideas come once every model has a verdict.")).toBeVisible()
+      await lookAt(page, "ideas-3-waiting")
+    })
+  } finally {
+    removed(you)
+  }
+})

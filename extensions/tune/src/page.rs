@@ -1,17 +1,18 @@
 use mozaic_ui::{
-    Action, AskAction, Asked, Badge, Block, Card, ChoiceOption, Code, Does, Emphasis, EmptyState,
-    Entry, Fact, Facts, FoldedText, Form, FormField, FormInput, Group, GroupArrangement, Grouping,
-    Header, Item, ListEntry, Listing, Row, SectionHeading, Sent, Stat, Tone,
+    Action, AskAction, Asked, Badge, Block, Card, Choice, ChoiceOption, Code, Does, Emphasis,
+    EmptyState, Entry, Fact, Facts, FoldedText, Form, FormField, FormInput, Group,
+    GroupArrangement, Grouping, Header, Item, ListEntry, Listing, Row, SectionHeading, Sent, Stat,
+    Tone,
 };
 use mozaic_wit_json::U64;
 use serde_json::json;
 
-use crate::checks::{UNDO_MS, can_undo, fix_of, written_text, yours};
+use crate::checks::{DAY_MS, UNDO_MS, can_undo, fix_of, written_text, yours};
 use crate::models::label;
 use crate::mozaic_tune::{
-    Applied, Change, Counter, CounterKind, FixKind, Held, ModelRow, ModelSource, ModelVerdict,
-    MomentKind, Proposal, ProposalKind, Quote, ReviewNote, Revision, SettingEdit, TuneUpState,
-    UsageKind, UsageRow, UsageStatus, VerdictWord,
+    Applied, Change, Counter, CounterKind, FixKind, Held, IdeaNote, ModelRow, ModelSource,
+    ModelVerdict, MomentKind, Proposal, ProposalKind, Quote, ReviewNote, Revision, SettingEdit,
+    TuneUpState, UsageKind, UsageRow, UsageStatus, VerdictWord,
 };
 
 pub struct View<'a> {
@@ -26,6 +27,9 @@ pub struct View<'a> {
     pub checked: Option<u64>,
     pub usage: &'a [UsageRow],
     pub keeping: Option<&'a str>,
+    pub chosen: Option<&'a str>,
+    pub ideas_checked: Option<u64>,
+    pub ideas_ready: bool,
 }
 
 fn requested(name: &str) -> String {
@@ -287,6 +291,9 @@ fn kind_name(kind: ProposalKind) -> &'static str {
 }
 
 fn said_of(proposal: &Proposal) -> String {
+    if proposal.idea.is_some() {
+        return String::new();
+    }
     if proposal.row.is_some() {
         return "Model check".to_owned();
     }
@@ -301,6 +308,9 @@ fn said_of(proposal: &Proposal) -> String {
 }
 
 fn evidence(proposal: &Proposal) -> Badge {
+    if proposal.idea.is_some() {
+        return badge("Idea".to_owned(), None, Some("purple"));
+    }
     if let Some(row) = &proposal.row {
         return badge(
             format!("{} in 30 days", runs_said(row.runs)),
@@ -340,8 +350,9 @@ fn evidence(proposal: &Proposal) -> Badge {
 
 fn badges_of(proposal: &Proposal) -> Vec<Badge> {
     let mut badges = vec![evidence(proposal)];
-    let model_task = (proposal.row.is_some() || proposal.usage.is_some())
-        && matches!(proposal.change, Change::Task(_));
+    let model_task =
+        (proposal.row.is_some() || proposal.usage.is_some() || proposal.idea.is_some())
+            && matches!(proposal.change, Change::Task(_));
     if let Some(fix) = fix_of(&proposal.change).filter(|_| !model_task) {
         badges.push(badge(fix_label(fix).to_owned(), None, Some("purple")));
     }
@@ -440,7 +451,7 @@ fn card(title: &str, holds: usize, said: String, badges: Vec<Badge>) -> Block {
         person: None,
         title: Some(title.to_owned()),
         path: None,
-        said: Some(said),
+        said: Some(said).filter(|said| !said.is_empty()),
         badges,
         label: None,
         color: None,
@@ -494,6 +505,11 @@ fn revised_block(revision: &Revision, proposal: &Proposal) -> Block {
 fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
     let label = if proposal.usage.is_some() {
         "Ask your agent to remove it"
+    } else if proposal.idea.is_some() {
+        match proposal.change {
+            Change::Task(_) => "Ask your agent to build it",
+            _ => "Change the setting",
+        }
     } else {
         accept_label(&proposal.change)
     };
@@ -530,7 +546,7 @@ fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
 
 fn choices(proposal: &Proposal, claudes: &[(String, String)]) -> Vec<Block> {
     let accept = accept_block(proposal, claudes);
-    let plain = proposal.row.is_none() && proposal.usage.is_none();
+    let plain = proposal.row.is_none() && proposal.usage.is_none() && proposal.idea.is_none();
     let mut others = Vec::new();
     if plain {
         others.push(Block::Ask(accept_with_comments(&proposal.id)));
@@ -975,6 +991,26 @@ fn model_evidence(row: &ModelRow) -> Vec<Block> {
     ]
 }
 
+fn idea_evidence(note: &IdeaNote) -> Vec<Block> {
+    let numbers: Vec<String> = note
+        .cites
+        .iter()
+        .map(|line| {
+            let rest = line
+                .split_once(" | ")
+                .map_or(line.as_str(), |(_, rest)| rest);
+            rest.replace(" | ", " · ")
+        })
+        .collect();
+    vec![Block::Row(Row {
+        tone: None,
+        label: "Evidence".to_owned(),
+        detail: Some(numbers.join("; ")),
+        panel: None,
+        at: None,
+    })]
+}
+
 pub fn open_card(
     proposal: &Proposal,
     revision: Option<&Revision>,
@@ -987,8 +1023,9 @@ pub fn open_card(
     inside.extend(proposal.evidence.iter().flat_map(evidence_blocks));
     inside.extend(proposal.row.iter().flat_map(model_evidence));
     inside.extend(proposal.usage.iter().flat_map(usage_evidence));
+    inside.extend(proposal.idea.iter().flat_map(idea_evidence));
     inside.extend(words(proposal));
-    if proposal.row.is_none() && proposal.usage.is_none() {
+    if proposal.row.is_none() && proposal.usage.is_none() && proposal.idea.is_none() {
         inside.push(code(
             diff_of(&proposal.change),
             preview_language(&proposal.change),
@@ -1189,55 +1226,87 @@ fn header(view: &View, open: usize) -> Block {
     })
 }
 
-pub fn app(view: &View) -> Vec<Block> {
+const FRICTION: &str = "friction";
+const IDEAS: &str = "ideas";
+
+fn is_idea(held: &Held) -> bool {
+    held.proposal.idea.is_some()
+}
+
+fn tab_label(name: &str, open: usize) -> String {
+    match open {
+        0 => name.to_owned(),
+        open => format!("{name} · {open}"),
+    }
+}
+
+fn tabs(friction: usize, ideas: usize, chosen: &str) -> Block {
+    Block::Tabs(Choice {
+        label: "Tune-ups".to_owned(),
+        options: vec![
+            ChoiceOption {
+                value: FRICTION.to_owned(),
+                label: tab_label("Friction", friction),
+            },
+            ChoiceOption {
+                value: IDEAS.to_owned(),
+                label: tab_label("Ideas", ideas),
+            },
+        ],
+        chosen: chosen.to_owned(),
+        sent: None,
+    })
+}
+
+struct Lists<'a> {
+    open: Vec<&'a Held>,
+    applied: Vec<(&'a Held, &'a Applied)>,
+    watching: Vec<&'a Held>,
+}
+
+fn lists<'a>(view: &'a View, ideas: bool) -> Lists<'a> {
+    let own = |held: &&Held| is_idea(held) == ideas;
     let mut open: Vec<&Held> = view
         .held
         .iter()
         .filter(|held| matches!(held.state, TuneUpState::Open))
+        .filter(own)
         .collect();
-    open.sort_by_key(|held| rank(&held.proposal));
-    let applied: Vec<(&Held, &Applied)> = view
-        .held
-        .iter()
-        .rev()
-        .filter_map(|held| match &held.state {
-            TuneUpState::Applied(applied) => Some((held, applied)),
-            _ => None,
-        })
-        .collect();
-    let watching: Vec<&Held> = view
-        .held
-        .iter()
-        .filter(|held| matches!(held.state, TuneUpState::Watching))
-        .collect();
-    let mut blocks = vec![header(view, open.len())];
-    blocks.extend(last_review(view));
-    if open.is_empty() && applied.is_empty() && watching.is_empty() {
-        blocks.push(Block::Empty(EmptyState {
-            icon: Some("sliders".to_owned()),
-            title: "Nothing to tune yet".to_owned(),
-            detail: Some(
-                "Press Review now after you've worked with Claude for a while. A review that finds nothing says so."
-                    .to_owned(),
-            ),
-            action: None,
-        }));
-    } else if !open.is_empty() {
-        blocks.push(section("Friction", open.len()));
-        blocks.extend(
-            open.iter()
-                .flat_map(|held| open_card(&held.proposal, held.revision.as_ref(), view.claudes)),
-        );
+    if !ideas {
+        open.sort_by_key(|held| rank(&held.proposal));
     }
-    if !applied.is_empty() {
-        blocks.push(section("Applied", applied.len()));
-        blocks.extend(applied.iter().flat_map(|(held, applied)| {
+    Lists {
+        open,
+        applied: view
+            .held
+            .iter()
+            .rev()
+            .filter(own)
+            .filter_map(|held| match &held.state {
+                TuneUpState::Applied(applied) => Some((held, applied)),
+                _ => None,
+            })
+            .collect(),
+        watching: view
+            .held
+            .iter()
+            .filter(|held| matches!(held.state, TuneUpState::Watching))
+            .filter(own)
+            .collect(),
+    }
+}
+
+fn decided(view: &View, found: &Lists) -> Vec<Block> {
+    let mut blocks = Vec::new();
+    if !found.applied.is_empty() {
+        blocks.push(section("Applied", found.applied.len()));
+        blocks.extend(found.applied.iter().flat_map(|(held, applied)| {
             applied_card(&held.proposal, held.revision.as_ref(), applied, view.clock)
         }));
     }
-    if !watching.is_empty() {
-        blocks.push(section("Watching", watching.len()));
-        blocks.extend(watching.iter().map(|held| {
+    if !found.watching.is_empty() {
+        blocks.push(section("Watching", found.watching.len()));
+        blocks.extend(found.watching.iter().map(|held| {
             Block::Row(Row {
                 tone: Some(Tone::Idle),
                 label: held.proposal.title.clone(),
@@ -1247,9 +1316,112 @@ pub fn app(view: &View) -> Vec<Block> {
             })
         }));
     }
+    blocks
+}
+
+fn friction_tab(view: &View, found: &Lists) -> Vec<Block> {
+    let mut blocks = last_review(view);
+    if found.open.is_empty() && found.applied.is_empty() && found.watching.is_empty() {
+        blocks.push(Block::Empty(EmptyState {
+            icon: Some("sliders".to_owned()),
+            title: "Nothing to tune yet".to_owned(),
+            detail: Some(
+                "Press Review now after you've worked with Claude for a while. A review that finds nothing says so."
+                    .to_owned(),
+            ),
+            action: None,
+        }));
+    } else if !found.open.is_empty() {
+        blocks.push(section("Friction", found.open.len()));
+        blocks.extend(
+            found
+                .open
+                .iter()
+                .flat_map(|held| open_card(&held.proposal, held.revision.as_ref(), view.claudes)),
+        );
+    }
+    blocks.extend(decided(view, found));
     blocks.extend(models(view));
     blocks.extend(usage(view));
     blocks.extend(noticed(view));
+    blocks
+}
+
+fn days_said(days: u64) -> String {
+    match days {
+        0 => "today".to_owned(),
+        1 => "1 day ago".to_owned(),
+        days => format!("{days} days ago"),
+    }
+}
+
+fn next_said(view: &View, checked: u64) -> String {
+    let due = checked.saturating_add(crate::ideas::EVERY_MS);
+    match due.saturating_sub(view.clock).div_ceil(DAY_MS) {
+        0 => "next once you've been away".to_owned(),
+        1 => "next in 1 day".to_owned(),
+        days => format!("next in {days} days"),
+    }
+}
+
+fn reviewed_line(view: &View) -> Option<Block> {
+    let checked = view.ideas_checked?;
+    let ago = days_said(view.clock.saturating_sub(checked) / DAY_MS);
+    Some(Block::Row(Row {
+        tone: Some(Tone::Idle),
+        label: format!("Reviewed {ago} · {}", next_said(view, checked)),
+        detail: None,
+        panel: None,
+        at: None,
+    }))
+}
+
+fn ideas_tab(view: &View, found: &Lists) -> Vec<Block> {
+    let mut blocks: Vec<Block> = reviewed_line(view).into_iter().collect();
+    if !found.open.is_empty() {
+        blocks.extend(
+            found
+                .open
+                .iter()
+                .flat_map(|held| open_card(&held.proposal, held.revision.as_ref(), view.claudes)),
+        );
+    } else if !view.ideas_ready {
+        blocks.push(Block::Empty(EmptyState {
+            icon: Some("sliders".to_owned()),
+            title: "Waiting for the model check".to_owned(),
+            detail: Some("Ideas come once every model has a verdict.".to_owned()),
+            action: None,
+        }));
+    } else if found.applied.is_empty() && found.watching.is_empty() {
+        blocks.push(Block::Empty(EmptyState {
+            icon: Some("sliders".to_owned()),
+            title: "No ideas right now".to_owned(),
+            detail: Some(
+                "Tune-ups looks once a week, after you've been away for a while.".to_owned(),
+            ),
+            action: None,
+        }));
+    }
+    blocks.extend(decided(view, found));
+    blocks
+}
+
+pub fn app(view: &View) -> Vec<Block> {
+    let friction = lists(view, false);
+    let ideas = lists(view, true);
+    let chosen = match view.chosen {
+        Some(IDEAS) => IDEAS,
+        _ => FRICTION,
+    };
+    let mut blocks = vec![
+        header(view, friction.open.len() + ideas.open.len()),
+        tabs(friction.open.len(), ideas.open.len(), chosen),
+    ];
+    blocks.extend(if chosen == IDEAS {
+        ideas_tab(view, &ideas)
+    } else {
+        friction_tab(view, &friction)
+    });
     blocks
 }
 
@@ -1314,6 +1486,9 @@ mod tests {
             checked: None,
             usage: &[],
             keeping: None,
+            chosen: None,
+            ideas_checked: None,
+            ideas_ready: false,
         }
     }
 
@@ -2195,5 +2370,285 @@ mod tests {
                 .any(|block| matches!(block, Block::Row(row) if row.label == "pr-tour"))
         );
         assert_eq!(rank(&usage_drop()).0, 0);
+    }
+
+    fn idea_task() -> Proposal {
+        let mut made = proposal(14, false);
+        made.title = "Open the git log from ⌘P".to_owned();
+        made.kind = ProposalKind::Task;
+        made.quotes = Vec::new();
+        made.change = Change::Task(crate::mozaic_tune::Task {
+            fix: FixKind::Extension,
+            prompt: "Add a ⌘P command to git.".to_owned(),
+        });
+        made.idea = Some(IdeaNote {
+            cites: vec![
+                "e1 | git | 12 tools, 3 panels, 4 commands | used on 14 of 30 days | 41 by you, 128 by Claude"
+                    .to_owned(),
+            ],
+            effort: "small".to_owned(),
+            risk: "One more command.".to_owned(),
+        });
+        made
+    }
+
+    fn idea_setting() -> Proposal {
+        let mut made = idea_task();
+        made.title = "Poll git faster".to_owned();
+        made.kind = ProposalKind::Setting;
+        made.change = Change::Setting(SettingEdit {
+            extension: "git".to_owned(),
+            key: vec!["poll".to_owned()],
+            was: "30".to_owned(),
+            becomes: "10".to_owned(),
+        });
+        made
+    }
+
+    fn button_labels(blocks: &[Block]) -> Vec<String> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Action(action) => Some(action.label.clone()),
+                Block::Ask(ask) => Some(ask.label.clone()),
+                Block::Form(form) => form.buttons.first().map(|button| button.label.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn tab_options(blocks: &[Block]) -> (Vec<String>, String) {
+        let Some(Block::Tabs(tabs)) = blocks.get(1) else {
+            panic!("tabs follow the header: {:?}", blocks.get(1))
+        };
+        (
+            tabs.options
+                .iter()
+                .map(|option| option.label.clone())
+                .collect(),
+            tabs.chosen.clone(),
+        )
+    }
+
+    fn headline(blocks: &[Block]) -> Vec<String> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Card(card) => card.title.clone(),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn two_tabs_count_their_open_cards_leave_out_a_zero_and_start_on_friction() {
+        let held = [
+            held(proposal(2, true), TuneUpState::Open),
+            held(idea_task(), TuneUpState::Open),
+        ];
+        let blocks = app(&view(&held, false));
+        assert_eq!(
+            tab_options(&blocks),
+            (
+                vec!["Friction · 1".to_owned(), "Ideas · 1".to_owned()],
+                "friction".to_owned()
+            )
+        );
+        let none = app(&view(&[], false));
+        assert_eq!(
+            tab_options(&none).0,
+            vec!["Friction".to_owned(), "Ideas".to_owned()]
+        );
+        let odd = app(&View {
+            chosen: Some("other"),
+            ..view(&held, false)
+        });
+        assert_eq!(tab_options(&odd).1, "friction");
+    }
+
+    #[test]
+    fn the_heading_counts_both_tabs_and_each_tab_draws_only_its_own_cards() {
+        let held = [
+            held(proposal(2, true), TuneUpState::Open),
+            held(idea_task(), TuneUpState::Open),
+            held(idea_setting(), TuneUpState::Open),
+        ];
+        let Block::Header(header) = &app(&view(&held, false))[0] else {
+            panic!("header")
+        };
+        assert_eq!(header.badges[0].text, "3 open");
+        let friction = headline(&app(&view(&held, false)));
+        assert_eq!(friction.len(), 1);
+        assert!(!friction.contains(&"Open the git log from ⌘P".to_owned()));
+        let ideas = headline(&app(&View {
+            chosen: Some("ideas"),
+            ..view(&held, false)
+        }));
+        assert_eq!(ideas, ["Open the git log from ⌘P", "Poll git faster"]);
+    }
+
+    #[test]
+    fn an_idea_card_says_idea_shows_its_numbers_as_evidence_and_has_no_comment_or_code() {
+        let task = open_card(&idea_task(), None, &[]);
+        assert_eq!(badge_texts(&task), ["Idea"]);
+        let Block::Card(card) = &task[0] else {
+            panic!("card")
+        };
+        assert_eq!(card.said, None);
+        assert_eq!(card.badges[0].color.as_deref(), Some("purple"));
+        assert!(!has_comment(&task));
+        assert!(!has_code(&task));
+        let evidence: Vec<&Row> = task
+            .iter()
+            .filter_map(|block| match block {
+                Block::Row(row) => Some(row),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(evidence.len(), 1);
+        assert_eq!(evidence[0].label, "Evidence");
+        assert_eq!(
+            evidence[0].detail.as_deref(),
+            Some(
+                "git · 12 tools, 3 panels, 4 commands · used on 14 of 30 days · 41 by you, 128 by Claude"
+            )
+        );
+        assert_eq!(
+            button_labels(&task),
+            ["Ask your agent to build it", "Deny…"]
+        );
+        let setting = open_card(&idea_setting(), None, &[]);
+        assert_eq!(badge_texts(&setting), ["Idea", "A setting"]);
+        assert_eq!(button_labels(&setting), ["Change the setting", "Deny…"]);
+        assert!(!has_comment(&setting));
+        assert!(!has_code(&setting));
+        let menu = setting.iter().find_map(|block| match block {
+            Block::Menu(item) => Some(item),
+            _ => None,
+        });
+        let labels: Vec<&str> = menu
+            .unwrap()
+            .menu
+            .iter()
+            .map(|entry| entry.label.as_str())
+            .collect();
+        assert_eq!(labels, ["Not yet"]);
+    }
+
+    #[test]
+    fn an_idea_task_asks_which_claude_like_any_other_task() {
+        let claudes = vec![("terminal:a".to_owned(), "Claude in jis".to_owned())];
+        let blocks = open_card(&idea_task(), None, &claudes);
+        assert!(blocks.iter().any(|block| matches!(
+            block,
+            Block::Form(form) if form.buttons[0].label == "Ask your agent to build it"
+        )));
+    }
+
+    fn ideas_view<'a>(held: &'a [Held]) -> View<'a> {
+        View {
+            chosen: Some("ideas"),
+            clock: 10 * DAY_MS,
+            ..view(held, false)
+        }
+    }
+
+    fn empties(blocks: &[Block]) -> Vec<(String, Option<String>)> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Empty(empty) => Some((empty.title.clone(), empty.detail.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn reviewed_rows(blocks: &[Block]) -> Vec<String> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Row(row) if row.label.starts_with("Reviewed") => Some(row.label.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_ideas_tab_waits_for_the_model_check_and_says_so() {
+        let blocks = app(&ideas_view(&[]));
+        assert_eq!(
+            empties(&blocks),
+            [(
+                "Waiting for the model check".to_owned(),
+                Some("Ideas come once every model has a verdict.".to_owned())
+            )]
+        );
+        assert!(reviewed_rows(&blocks).is_empty());
+    }
+
+    #[test]
+    fn the_ideas_tab_says_when_it_last_looked_and_when_it_looks_next() {
+        let at = 6 * DAY_MS;
+        let blocks = app(&View {
+            ideas_checked: Some(at),
+            ideas_ready: true,
+            ..ideas_view(&[])
+        });
+        assert_eq!(
+            reviewed_rows(&blocks),
+            ["Reviewed 4 days ago · next in 3 days"]
+        );
+        assert!(blocks.iter().all(|block| !matches!(
+            block,
+            Block::Row(row) if row.label.starts_with("Reviewed") && row.at.is_some()
+        )));
+        assert_eq!(empties(&blocks)[0].0, "No ideas right now");
+        let today = app(&View {
+            ideas_checked: Some(10 * DAY_MS),
+            ideas_ready: true,
+            ..ideas_view(&[])
+        });
+        assert_eq!(reviewed_rows(&today), ["Reviewed today · next in 7 days"]);
+        let overdue = app(&View {
+            ideas_checked: Some(DAY_MS),
+            ideas_ready: true,
+            ..ideas_view(&[])
+        });
+        assert_eq!(
+            reviewed_rows(&overdue),
+            ["Reviewed 9 days ago · next once you've been away"]
+        );
+        let stale = app(&View {
+            ideas_checked: Some(at),
+            ideas_ready: false,
+            ..ideas_view(&[])
+        });
+        assert_eq!(empties(&stale)[0].0, "Waiting for the model check");
+        assert_eq!(reviewed_rows(&stale).len(), 1);
+    }
+
+    #[test]
+    fn open_ideas_replace_the_empty_state_and_a_held_or_applied_idea_stays_on_its_tab() {
+        let held = [
+            held(idea_task(), TuneUpState::Open),
+            held(idea_setting(), TuneUpState::Watching),
+        ];
+        let blocks = app(&View {
+            ideas_ready: true,
+            ..ideas_view(&held)
+        });
+        assert!(empties(&blocks).is_empty());
+        assert!(
+            blocks.iter().any(
+                |block| matches!(block, Block::Section(heading) if heading.title == "Watching")
+            )
+        );
+        let friction = app(&view(&held, false));
+        assert!(
+            !friction.iter().any(
+                |block| matches!(block, Block::Section(heading) if heading.title == "Watching")
+            )
+        );
+        assert_eq!(empties(&friction)[0].0, "Nothing to tune yet");
     }
 }

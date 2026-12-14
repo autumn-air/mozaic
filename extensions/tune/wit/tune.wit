@@ -659,10 +659,12 @@ interface requests {
 
 interface queries {
   use types.{reading, held, review-note};
-  use mozaic:ui/section@0.1.0.{block, count};
+  use mozaic:ui/section@0.1.0.{block, count, here};
 
   /// The Tune-ups app: what it noticed, the tune-ups to decide, and what you accepted.
   app: func() -> list<block>;
+  /// The Tune-ups app on the tab picked in `here`, Friction or Ideas, which is what the rail's button draws.
+  page: func(here: here) -> list<block>;
   /// How many tune-ups wait for you, shown on the app's rail button.
   open: func() -> count;
   /// The newest moments, at most 400 and 60,000 characters, and the tune-ups made so far, which a review reads.

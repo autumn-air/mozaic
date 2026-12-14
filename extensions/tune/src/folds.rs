@@ -1,3 +1,4 @@
+use mozaic_ui::Here;
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
@@ -9,9 +10,9 @@ use crate::models;
 use crate::mozaic_tune::{
     AppReply, AvailabilityNoted, Change, CommandTyped, CommandUsed, Counter, CounterKind,
     DigestReply, Fold, Held, KeepingNoted, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict,
-    MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened, Proposal, ResearchFailed,
-    ResearchFinished, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, Revision,
-    SentForYou, TerminalNamed, ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply,
+    MomentKind, MomentNoted, Observation, OpenReply, PageReply, PanelsOpened, Proposal,
+    ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted,
+    Revision, SentForYou, TerminalNamed, ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply,
     TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted, UsageKept,
     UsageKind, UsageUnkept, UsageVerdict, UseCount,
 };
@@ -116,6 +117,29 @@ impl Tuning {
             }
         }
         self.drop_oldest_tune_ups();
+    }
+
+    fn drawn(&self, chosen: Option<&str>) -> Vec<mozaic_ui::Block> {
+        let noticed = self.counts();
+        let rows = self.models.rows(self.clock);
+        let usage = self.usage.rows(self.clock);
+        let ready = crate::ideas::ready_with(&rows, &self.verdicts, self.checked, self.clock);
+        page::app(&View {
+            held: &self.held,
+            last: self.last.as_ref(),
+            reviewing: self.reviewing,
+            clock: self.clock,
+            noticed: &noticed,
+            claudes: &self.claudes(),
+            models: &rows,
+            verdicts: &self.verdicts,
+            checked: self.checked,
+            usage: &usage,
+            keeping: self.keeping.as_deref(),
+            chosen,
+            ideas_checked: self.ideas_checked,
+            ideas_ready: ready,
+        })
     }
 
     fn deciding(&mut self, id: &str, state: TuneUpState) -> Result<(), String> {
@@ -483,22 +507,11 @@ impl Fold for Tuning {
     }
 
     fn app(&self) -> AppReply {
-        let noticed = self.counts();
-        let rows = self.models.rows(self.clock);
-        let usage = self.usage.rows(self.clock);
-        page::app(&View {
-            held: &self.held,
-            last: self.last.as_ref(),
-            reviewing: self.reviewing,
-            clock: self.clock,
-            noticed: &noticed,
-            claudes: &self.claudes(),
-            models: &rows,
-            verdicts: &self.verdicts,
-            checked: self.checked,
-            usage: &usage,
-            keeping: self.keeping.as_deref(),
-        })
+        self.drawn(None)
+    }
+
+    fn page(&self, here: Here) -> PageReply {
+        self.drawn(here.chosen.as_deref())
     }
 
     fn open(&self) -> OpenReply {
@@ -1261,5 +1274,37 @@ mod tests {
         assert_eq!(setup.as_array().unwrap().len(), 60);
         assert_eq!(setup[0]["extension"], "ext1");
         assert_eq!(setup[0]["claude"], 1_000);
+    }
+
+    #[test]
+    fn the_page_draws_the_tab_the_window_passes_back_and_an_idea_waits_on_its_tab() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        let mut idea = proposal("r2-i1");
+        idea["idea"] = json!({"cites": ["e1 | git | 1 tools, 0 panels, 0 commands | used on 3 of 30 days | 1 by you, 2 by Claude"], "effort": "small", "risk": "r"});
+        folded.fold("review-finished", {
+            let mut made = ideas_finished(vec![idea]);
+            made["review"] = json!(2);
+            made
+        });
+        let here = |chosen: Value| json!({"here": {"workspace": null, "panels": [], "chosen": chosen, "home": "/Users/me"}});
+        let tabs = |page: &Value| page[1]["options"].clone();
+        let first = folded.ask("page", here(Value::Null));
+        assert_eq!(tabs(&first)[0]["label"], "Friction");
+        assert_eq!(tabs(&first)[1]["label"], "Ideas · 1");
+        assert_eq!(first[1]["chosen"], "friction");
+        let ideas = folded.ask("page", here(json!("ideas")));
+        assert_eq!(ideas[1]["chosen"], "ideas");
+        assert!(
+            ideas
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|block| block["title"] == "t")
+        );
+        assert_eq!(
+            serde_json::to_value(folded.state.app()).unwrap()[1]["chosen"],
+            "friction"
+        );
+        assert_eq!(folded.state.open(), 1);
     }
 }

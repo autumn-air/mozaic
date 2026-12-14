@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-ideas",
+    id: "tune-ups-ideas",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Tune-ups suggests ideas for your setup",
+    how: "Open Tune-ups and press the Ideas tab beside Friction: once a week, after every model has a verdict, it suggests a setting to change or something for your agent to build, from what you have installed and how much you use it. Each idea is a card with an Idea badge and its numbers under Evidence, and Not yet and Deny… as on any tune-up; the tab says when it last looked and when it looks next. Turn it off with Tune-ups' ideas-check setting.",
+    app: "tune-ups",
+  },
+  {
     key: "tune-ups-usage",
     id: "tune-ups-usage",
     date: "2026-12-14",

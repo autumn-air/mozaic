@@ -1,5 +1,5 @@
 use crate::checks::DAY_MS;
-use crate::mozaic_tune::{Reading, VerdictWord};
+use crate::mozaic_tune::{ModelRow, ModelVerdict, Reading, VerdictWord};
 
 pub const KIND: &str = "ideas";
 pub const EVERY_MS: u64 = 7 * DAY_MS;
@@ -16,15 +16,28 @@ pub fn due(now: u64, checked: Option<u64>) -> bool {
 }
 
 pub fn ready(reading: &Reading, now: u64) -> bool {
-    let Some(checked) = reading.models_checked.as_ref().map(|at| at.0) else {
+    ready_with(
+        &reading.models,
+        &reading.model_verdicts,
+        reading.models_checked.as_ref().map(|at| at.0),
+        now,
+    )
+}
+
+pub fn ready_with(
+    models: &[ModelRow],
+    verdicts: &[ModelVerdict],
+    checked: Option<u64>,
+    now: u64,
+) -> bool {
+    let Some(checked) = checked else {
         return false;
     };
-    if reading.models.is_empty() || now.saturating_sub(checked) > FRESH_MS {
+    if models.is_empty() || now.saturating_sub(checked) > FRESH_MS {
         return false;
     }
-    reading.models.iter().all(|row| {
-        reading
-            .model_verdicts
+    models.iter().all(|row| {
+        verdicts
             .iter()
             .any(|verdict| verdict.row == row.id && verdict.verdict != VerdictWord::NotReviewed)
     })
@@ -36,7 +49,7 @@ mod tests {
 
     use super::*;
     use crate::models::id_of;
-    use crate::mozaic_tune::{ModelKind, ModelRow, ModelSource, ModelVerdict};
+    use crate::mozaic_tune::{ModelKind, ModelSource};
 
     const NOW: u64 = 100 * DAY_MS;
 
