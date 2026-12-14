@@ -28,6 +28,17 @@ describe("what a new build changes", () => {
     expect(loaded && again && whatChanged(loaded, again)).toBe("nothing")
   })
 
+  it("fingerprints a build that has folders, such as third-party", () => {
+    const folder = built(FILES)
+    mkdirSync(path.join(folder, "third-party"))
+    writeFileSync(path.join(folder, "third-party", "grammar.json"), "one")
+    const loaded = readFingerprint(folder)
+    expect(loaded).not.toBeNull()
+    writeFileSync(path.join(folder, "third-party", "grammar.json"), "two")
+    const now = readFingerprint(folder)
+    expect(loaded && now && whatChanged(loaded, now)).toBe("reload")
+  })
+
   it("reloads for the renderer, the styles, and the preload", () => {
     const loaded = readFingerprint(built(FILES))
     for (const changed of ["renderer.js", "preload.cjs", "index.html"]) {

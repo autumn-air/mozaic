@@ -12,6 +12,15 @@ export type Fingerprint = { readonly main: string; readonly window: string }
 
 export type Change = "nothing" | "reload" | "restart"
 
+const filesIn = (dist: string, folder = ""): string[] =>
+  fs
+    .readdirSync(path.join(dist, folder), { withFileTypes: true })
+    .flatMap((entry) => {
+      const name = path.posix.join(folder, entry.name)
+      return entry.isDirectory() ? filesIn(dist, name) : [name]
+    })
+    .sort()
+
 const digest = (dist: string, names: readonly string[]) => {
   const hash = createHash("sha256")
   for (const name of names)
@@ -25,7 +34,7 @@ const digest = (dist: string, names: readonly string[]) => {
 
 export const readFingerprint = (dist: string): Fingerprint | null => {
   try {
-    const names = fs.readdirSync(dist).sort()
+    const names = filesIn(dist)
     if (!names.includes(MAIN_FILE) || !names.includes("index.html")) return null
     return {
       main: digest(dist, [MAIN_FILE]),
