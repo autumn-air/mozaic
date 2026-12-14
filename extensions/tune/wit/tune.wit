@@ -239,6 +239,32 @@ interface types {
     risk: string,
   }
 
+  /// What a finding from the web is about: a release of something Claude Code or Anthropic ships, guidance on how to work with it, or a paper.
+  enum finding-kind {
+    release,
+    guidance,
+    paper,
+  }
+
+  /// Something new read on a page Tune-ups was allowed to read, kept only after the code checked it against the page: `id` is stable for the same page, `url` is the page's own address, `takeaway` says what is new in a line, `practice` says how memory notes or instruction files are written or kept when the page says, `published` is the page's own date as `YYYY-MM-DD` or `YYYY-MM`, and `fetched` is the day Tune-ups read it.
+  record finding {
+    id: string,
+    kind: finding-kind,
+    url: string,
+    host: string,
+    title: string,
+    takeaway: string,
+    practice: option<string>,
+    published: string,
+    fetched: string,
+  }
+
+  /// How reading one address went: its host only, and the status, such as `read`, a refusal, or an error.
+  record source-note {
+    host: string,
+    status: string,
+  }
+
   /// How big a fix an automation is, from the smallest: a panel or sketch page, a skill, a setting, a ⌘P command, or an extension.
   enum fix-kind {
     panel,
@@ -400,6 +426,10 @@ interface types {
     setup: list<setup-row>,
     /// When the last ideas check was made.
     ideas-checked: option<u64>,
+    /// What was new on the pages Tune-ups may read, newest first, at most 60 and under 12 months old.
+    findings: list<finding>,
+    /// When the last weekly reading of those pages was made.
+    research-checked: option<u64>,
     next-review: u32,
   }
 
@@ -417,7 +447,7 @@ interface types {
 }
 
 interface facts {
-  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source, model-verdict, usage-kind, use-count, available, usage-verdict, rule-use};
+  use types.{moment, proposal, applied, content-ref, finding, source-note, trouble-kind, observation, model-kind, model-source, model-verdict, usage-kind, use-count, available, usage-verdict, rule-use};
 
   /// A moment worth noting happened, from what an agent or another extension recorded.
   record moment-noted {
@@ -527,6 +557,20 @@ interface facts {
     kind: option<string>,
   }
 
+  /// Tune-ups read the pages it may read and kept these `findings`, after checking each against its page; `read` says how each address went, `dropped` why it left others out, and the prompt and answer are in the content store so you can read what was sent.
+  record research-finished {
+    read: list<source-note>,
+    findings: list<finding>,
+    dropped: list<string>,
+    prompt: content-ref,
+    answer: content-ref,
+  }
+
+  /// Reading the web couldn't finish, for `reason`.
+  record research-failed {
+    reason: string,
+  }
+
   /// A review couldn't finish, for `reason`.
   record review-failed {
     review: u32,
@@ -567,7 +611,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, research-finished, research-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {

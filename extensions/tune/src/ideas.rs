@@ -89,6 +89,8 @@ mod tests {
             rules: Vec::new(),
             setup: Vec::new(),
             ideas_checked: None,
+            findings: Vec::new(),
+            research_checked: None,
             next_review: 1,
         }
     }

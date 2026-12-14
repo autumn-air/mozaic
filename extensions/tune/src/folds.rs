@@ -3,16 +3,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::checks::{change_text, yours};
 use crate::counting::{self, KEPT_COMMANDS, KEPT_PAIRS, KEPT_PANELS};
+use crate::findings;
 use crate::ledger;
 use crate::models;
 use crate::mozaic_tune::{
     AppReply, AvailabilityNoted, Change, CommandTyped, CommandUsed, Counter, CounterKind,
     DigestReply, Fold, Held, KeepingNoted, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict,
-    MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened, Proposal, ReviewFailed,
-    ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble,
-    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
-    TuneUpWatched, Upcasters, UsageCounted, UsageKept, UsageKind, UsageUnkept, UsageVerdict,
-    UseCount,
+    MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened, Proposal, ResearchFailed,
+    ResearchFinished, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, Revision,
+    SentForYou, TerminalNamed, ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply,
+    TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted, UsageKept,
+    UsageKind, UsageUnkept, UsageVerdict, UseCount,
 };
 use crate::page::{self, View};
 use crate::trouble;
@@ -63,6 +64,9 @@ pub struct Tuning {
     keeping: Option<String>,
     #[serde(default)]
     ideas_checked: Option<u64>,
+    findings: findings::Ledger,
+    #[serde(default)]
+    research_checked: Option<u64>,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -394,6 +398,19 @@ impl Fold for Tuning {
         Ok(())
     }
 
+    fn research_finished(&mut self, event: Event<ResearchFinished>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.findings.insert(event.payload.findings, event.ts);
+        self.research_checked = Some(event.ts);
+        Ok(())
+    }
+
+    fn research_failed(&mut self, event: Event<ResearchFailed>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.research_checked = Some(event.ts);
+        Ok(())
+    }
+
     fn review_failed(&mut self, event: Event<ReviewFailed>) -> Result<(), String> {
         self.tick(event.ts);
         self.reviews = self.reviews.max(event.payload.review);
@@ -522,6 +539,8 @@ impl Fold for Tuning {
                 &self.usage.rows(self.clock),
                 self.clock,
             ),
+            findings: self.findings.shown(self.clock),
+            research_checked: self.research_checked.map(mozaic_wit_json::U64),
             observations: self.observed.clone(),
             setup: self.usage.setup(self.clock),
             ideas_checked: self.ideas_checked.map(mozaic_wit_json::U64),
@@ -1046,6 +1065,33 @@ mod tests {
             digest(&folded)["usageVerdicts"].as_array().unwrap().len(),
             2
         );
+    }
+
+    fn found(url: &str, published: &str) -> Value {
+        json!({"id": "f1", "kind": "release", "url": url, "host": "www.anthropic.com", "title": "t",
+            "takeaway": "k", "practice": null, "published": published, "fetched": "2023-11-14"})
+    }
+
+    #[test]
+    fn what_the_web_reading_found_is_kept_newest_first_without_repeats_and_old_facts_read_as_none()
+    {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        assert!(digest(&folded)["findings"].as_array().unwrap().is_empty());
+        assert!(digest(&folded)["researchChecked"].is_null());
+        let two = json!([
+            found("https://a.com/1", "2023-10-01"),
+            found("https://a.com/2", "2023-11-01")
+        ]);
+        folded.fold("research-finished", json!({"read": [], "findings": two, "dropped": [], "prompt": json!({"hash": "h", "bytes": "1"}), "answer": json!({"hash": "h", "bytes": "1"})}));
+        let shown = digest(&folded)["findings"].as_array().unwrap().clone();
+        assert_eq!(shown.len(), 2);
+        assert_eq!(shown[0]["url"], "https://a.com/2");
+        assert!(!digest(&folded)["researchChecked"].is_null());
+        let again = json!([found("https://a.com/1", "2023-10-01")]);
+        folded.fold("research-finished", json!({"read": [], "findings": again, "dropped": [], "prompt": json!({"hash": "h", "bytes": "1"}), "answer": json!({"hash": "h", "bytes": "1"})}));
+        assert_eq!(digest(&folded)["findings"].as_array().unwrap().len(), 2);
+        folded.fold("research-failed", json!({"reason": "offline"}));
+        assert_eq!(digest(&folded)["findings"].as_array().unwrap().len(), 2);
     }
 
     fn applied_memory(folded: &mut Folded<Tuning>, id: &str, file: &str, quote: &str, at: u64) {

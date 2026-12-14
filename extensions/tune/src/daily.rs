@@ -213,6 +213,8 @@ mod tests {
             rules: Vec::new(),
             setup: Vec::new(),
             ideas_checked: None,
+            findings: Vec::new(),
+            research_checked: None,
             next_review: 1,
         };
         let old = reading(vec![kept(MomentKind::Prompt, 5)]);
