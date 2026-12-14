@@ -1,9 +1,13 @@
 use std::collections::{HashMap, VecDeque};
 
-use mozaic_agent::{QuestionAnswer, QuestionReply};
+use mozaic_agent::{ConfigOption, ConfigValue, QuestionAnswer, QuestionReply};
 use mozaic_wit_json::U64;
+use serde_json::Value;
 
-use crate::mozaic_tune::{Moment, MomentKind, ToolTrouble, TroubleKind};
+use crate::models::SESSIONS;
+use crate::mozaic_tune::{
+    ModelKind, ModelSeen, ModelSource, Moment, MomentKind, ToolTrouble, TroubleKind,
+};
 use crate::words::{
     cap, is_older_reply, marks_of, overlaps, redact, sent_by_an_extension, skill_named,
     tool_element, word_set,
@@ -22,6 +26,11 @@ const LONG_OUTPUT: usize = 1500;
 const REJECT: &str = "reject";
 const SKILL_TOOL: &str = "skill";
 const SKILL_OUTPUT_LIMIT: usize = 120;
+const AGENT_CALLS: usize = 16;
+const AGENT_TOOLS: [&str; 2] = ["task", "agent"];
+const INHERIT: &str = "inherit";
+const MODEL_OPTION: &str = "model";
+const EFFORT_OPTION: &str = "effort";
 
 #[derive(Default)]
 struct Flow {
@@ -39,6 +48,49 @@ struct Flow {
     written: usize,
     carry_on: bool,
     asks: VecDeque<Ask>,
+    model: Option<String>,
+    effort: Option<String>,
+    agent_calls: VecDeque<AgentCall>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct AgentInput {
+    pub description: Option<String>,
+    pub subagent_type: Option<String>,
+    pub model: Option<String>,
+}
+
+struct AgentCall {
+    id: String,
+    input: Option<AgentInput>,
+}
+
+pub fn agent_input(json: &[u8]) -> Option<AgentInput> {
+    let value: Value = serde_json::from_slice(json).ok()?;
+    let text = |name: &str| {
+        value[name]
+            .as_str()
+            .map(|text| cap(text.trim(), 120))
+            .filter(|text| !text.is_empty())
+    };
+    let input = AgentInput {
+        description: text("description"),
+        subagent_type: text("subagent_type"),
+        model: text("model").filter(|model| !model.eq_ignore_ascii_case(INHERIT)),
+    };
+    (input.description.is_some() || input.subagent_type.is_some() || input.model.is_some())
+        .then_some(input)
+}
+
+fn selected(options: &[ConfigOption], id: &str) -> Option<String> {
+    options
+        .iter()
+        .find(|option| option.id == id)
+        .and_then(|option| match &option.value {
+            ConfigValue::Select(select) => Some(select.current.clone()),
+            ConfigValue::Boolean { .. } => None,
+        })
+        .filter(|current| !current.is_empty())
 }
 
 struct Ask {
@@ -332,6 +384,103 @@ impl Noticer {
         })
     }
 
+    pub fn options(&mut self, terminal: &str, options: &[ConfigOption]) -> Option<ModelSeen> {
+        let model = selected(options, MODEL_OPTION)?;
+        let effort = selected(options, EFFORT_OPTION);
+        let flow = self.flow(terminal);
+        if flow.model.as_deref() == Some(&model) && flow.effort == effort {
+            return None;
+        }
+        flow.model = Some(model.clone());
+        flow.effort = effort.clone();
+        Some(ModelSeen {
+            kind: ModelKind::Session,
+            name: SESSIONS.to_owned(),
+            model,
+            effort,
+            source: ModelSource::SessionOption,
+            session: None,
+        })
+    }
+
+    pub fn agent_called(&mut self, terminal: &str, id: &str, title: &str) {
+        let first = title.split_whitespace().next().unwrap_or("").to_lowercase();
+        if !AGENT_TOOLS.contains(&first.trim_end_matches(':')) {
+            return;
+        }
+        let flow = self.flow(terminal);
+        flow.agent_calls.push_back(AgentCall {
+            id: id.to_owned(),
+            input: None,
+        });
+        if flow.agent_calls.len() > AGENT_CALLS {
+            flow.agent_calls.pop_front();
+        }
+    }
+
+    pub fn awaits_agent_input(&mut self, terminal: &str, id: &str) -> bool {
+        self.flow(terminal)
+            .agent_calls
+            .iter()
+            .any(|call| call.id == id && call.input.is_none())
+    }
+
+    pub fn agent_input(&mut self, terminal: &str, id: &str, input: AgentInput) {
+        if let Some(call) = self
+            .flow(terminal)
+            .agent_calls
+            .iter_mut()
+            .find(|call| call.id == id)
+        {
+            call.input = Some(input);
+        }
+    }
+
+    pub fn subagent_started(
+        &mut self,
+        terminal: &str,
+        session: &str,
+        title: &str,
+        role: Option<&str>,
+        definition: impl FnOnce(&str) -> Option<String>,
+    ) -> Option<ModelSeen> {
+        let flow = self.flow(terminal);
+        let at = role
+            .and_then(|role| {
+                flow.agent_calls.iter().position(|call| {
+                    call.input
+                        .as_ref()
+                        .and_then(|input| input.description.as_deref())
+                        .is_some_and(|description| description.eq_ignore_ascii_case(role.trim()))
+                })
+            })
+            .or_else(|| {
+                flow.agent_calls
+                    .iter()
+                    .position(|call| call.input.is_some())
+            });
+        let input = at
+            .and_then(|at| flow.agent_calls.remove(at))
+            .and_then(|call| call.input)
+            .unwrap_or_default();
+        let name = input.subagent_type.unwrap_or_else(|| cap(title.trim(), 60));
+        let (model, source) = match input.model {
+            Some(asked) => (asked, ModelSource::Asked),
+            None => match definition(&name) {
+                Some(named) => (named, ModelSource::Definition),
+                None => (flow.model.clone()?, ModelSource::Parent),
+            },
+        };
+        Some(ModelSeen {
+            kind: ModelKind::Subagent,
+            name,
+            model,
+            effort: None,
+            source,
+            session: Some(session.to_owned()),
+        })
+    }
+
     pub fn carry_on(&mut self, terminal: &str) {
         self.flow(terminal).carry_on = true;
     }
@@ -568,6 +717,125 @@ mod tests {
         assert_eq!(noted, 3);
         let moments = noticer.turn_started(&said("t", 9, 2), "try again", "/w", &[]);
         assert!(moments[0].marks.contains(&"after failed tools".to_owned()));
+    }
+
+    fn option(id: &str, current: &str) -> ConfigOption {
+        ConfigOption {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            description: None,
+            category: None,
+            value: ConfigValue::Select(mozaic_agent::ConfigSelect {
+                current: current.to_owned(),
+                choices: Vec::new(),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_session_is_seen_once_for_each_model_and_effort_it_runs_on() {
+        let mut noticer = Noticer::default();
+        let options = [option("model", "claude-opus-5-5"), option("effort", "high")];
+        let seen = noticer.options("t", &options).unwrap();
+        assert_eq!(
+            (
+                seen.name.as_str(),
+                seen.model.as_str(),
+                seen.effort.as_deref()
+            ),
+            ("Your sessions", "claude-opus-5-5", Some("high"))
+        );
+        assert_eq!(seen.source, ModelSource::SessionOption);
+        assert!(noticer.options("t", &options).is_none());
+        assert!(noticer.options("other", &options).is_some());
+        let lower = [option("model", "claude-opus-5-5"), option("effort", "low")];
+        assert_eq!(
+            noticer.options("t", &lower).unwrap().effort.as_deref(),
+            Some("low")
+        );
+        assert!(noticer.options("t", &[option("mode", "plan")]).is_none());
+    }
+
+    #[test]
+    fn what_an_agent_call_asked_for_is_read_from_its_input() {
+        let input = agent_input(
+            br#"{"description":"Read it","prompt":"long words","subagent_type":"coder","model":"sonnet"}"#,
+        )
+        .unwrap();
+        assert_eq!(input.model.as_deref(), Some("sonnet"));
+        assert_eq!(input.subagent_type.as_deref(), Some("coder"));
+        let inheriting = agent_input(br#"{"description":"x","model":"inherit"}"#).unwrap();
+        assert_eq!(inheriting.model, None);
+        assert!(agent_input(b"{}").is_none());
+        assert!(agent_input(b"not json").is_none());
+    }
+
+    fn started(
+        noticer: &mut Noticer,
+        session: &str,
+        role: &str,
+        definition: Option<&str>,
+    ) -> Option<ModelSeen> {
+        noticer.subagent_started("t", session, "general-purpose", Some(role), |_| {
+            definition.map(str::to_owned)
+        })
+    }
+
+    #[test]
+    fn a_subagent_runs_on_what_it_asked_for_then_its_definition_then_its_parents_model() {
+        let mut noticer = Noticer::default();
+        noticer.options("t", &[option("model", "claude-opus-5-5")]);
+        for (id, description, model) in [("k1", "Build it", Some("sonnet")), ("k2", "Look", None)] {
+            noticer.agent_called("t", id, "Task");
+            assert!(noticer.awaits_agent_input("t", id));
+            noticer.agent_input(
+                "t",
+                id,
+                AgentInput {
+                    description: Some(description.to_owned()),
+                    subagent_type: Some("coder".to_owned()),
+                    model: model.map(str::to_owned),
+                },
+            );
+            assert!(!noticer.awaits_agent_input("t", id));
+        }
+        let asked = started(&mut noticer, "s1", "Build it", Some("haiku")).unwrap();
+        assert_eq!(
+            (asked.name.as_str(), asked.model.as_str(), asked.source),
+            ("coder", "sonnet", ModelSource::Asked)
+        );
+        assert_eq!(asked.session.as_deref(), Some("s1"));
+        let defined = started(&mut noticer, "s2", "Look", Some("haiku")).unwrap();
+        assert_eq!(
+            (defined.model.as_str(), defined.source),
+            ("haiku", ModelSource::Definition)
+        );
+        noticer.agent_called("t", "k3", "Agent");
+        noticer.agent_input(
+            "t",
+            "k3",
+            AgentInput {
+                description: Some("Again".to_owned()),
+                ..AgentInput::default()
+            },
+        );
+        let inherited = started(&mut noticer, "s3", "Again", None).unwrap();
+        assert_eq!(
+            (
+                inherited.name.as_str(),
+                inherited.model.as_str(),
+                inherited.source
+            ),
+            ("general-purpose", "claude-opus-5-5", ModelSource::Parent)
+        );
+    }
+
+    #[test]
+    fn a_subagent_of_a_terminal_whose_model_is_unknown_is_not_guessed() {
+        let mut noticer = Noticer::default();
+        assert!(started(&mut noticer, "s1", "x", None).is_none());
+        noticer.agent_called("t", "k1", "Read file");
+        assert!(!noticer.awaits_agent_input("t", "k1"));
     }
 
     #[test]

@@ -321,6 +321,8 @@ pub fn revision_prompt(
         counters: Vec::new(),
         troubles: Vec::new(),
         observations: Vec::new(),
+        models: Vec::new(),
+        recent_runs: Vec::new(),
         next_review: reading.next_review,
     };
     sections.push(format!("<history>\n{}\n</history>", history(&others)));
@@ -412,6 +414,8 @@ mod tests {
                 note: "twice".to_owned(),
                 quotes: Vec::new(),
             }],
+            models: Vec::new(),
+            recent_runs: Vec::new(),
             next_review: 1,
         }
     }

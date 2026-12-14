@@ -16,7 +16,10 @@ mod files;
 mod folds;
 #[cfg(feature = "reactor")]
 mod habits;
+#[cfg(feature = "reactor")]
+mod inventory;
 mod ledger;
+mod models;
 #[cfg(feature = "reactor")]
 mod noticing;
 #[cfg(feature = "folds")]

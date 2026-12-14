@@ -6,8 +6,9 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::future::{Either, select};
 use mozaic_agent::{
-    AnswerChanged, CarryOnSent, PermissionAnswered, PermissionAsked, QuestionAnswered, Steered,
-    TextAdded, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnStarted,
+    AnswerChanged, CarryOnSent, OptionsChanged, PermissionAnswered, PermissionAsked,
+    QuestionAnswered, SessionStarted, Steered, SubagentStarted, TextAdded, ToolCalled, ToolUpdated,
+    TurnFinished, TurnInterrupted, TurnStarted,
 };
 use mozaic_agent::{Prompt, PromptReply, UsageLimits};
 use mozaic_attention::{Action, Clear, Raise, Severity};
@@ -22,14 +23,15 @@ use crate::cli;
 use crate::daily::{self, Conditions};
 use crate::files::{self, Taken, Written};
 use crate::habits::Typing;
+use crate::inventory;
 use crate::ledger;
 use crate::mozaic_tune::{
     Accept, AcceptIn, AcceptInReply, AcceptReply, AcceptWithComments, AcceptWithCommentsReply,
-    Applied, Change, CommandTyped, Deny, DenyReply, Digest, FileWritten, Held, LastReview, Moment,
-    MomentNoted, NotYet, NotYetReply, Proposal, Reactor, RequestChanges, RequestChangesReply,
-    ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted, SentForYou,
-    SettingEdit, Settings, ToolTrouble, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised,
-    TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
+    Applied, Change, CommandTyped, Deny, DenyReply, Digest, FileWritten, Held, LastReview,
+    ModelSeen, Moment, MomentNoted, NotYet, NotYetReply, Proposal, Reactor, RequestChanges,
+    RequestChangesReply, ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted,
+    SentForYou, SettingEdit, Settings, ToolTrouble, TuneUp, TuneUpApplied, TuneUpDenied,
+    TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
 };
 use crate::noticing::{Noticer, Said};
 use crate::review::{self, Material};
@@ -49,6 +51,7 @@ const PROMPT_KIND: &str = "tune-prompt";
 const ANSWER_KIND: &str = "tune-answer";
 const REMEMBERED_FOLDERS: usize = 5;
 const FAILED: &str = "failed";
+const AGENT_INPUT_LIMIT: u64 = 256_000;
 
 #[derive(Default)]
 pub struct Tuner {
@@ -84,6 +87,19 @@ fn count(trouble: Option<ToolTrouble>, caused_by: &str) -> Result<(), String> {
     trouble.map_or(Ok(()), |fact| {
         mozaic_reactor::emit(STREAM, &fact, Some(caused_by))
     })
+}
+
+fn seen(fact: Option<ModelSeen>, caused_by: &str) -> Result<(), String> {
+    fact.map_or(Ok(()), |fact| {
+        mozaic_reactor::emit(STREAM, &fact, Some(caused_by))
+    })
+}
+
+fn read_agent_input(content: &mozaic_common::ContentRef) -> Option<crate::noticing::AgentInput> {
+    if content.bytes.0 > AGENT_INPUT_LIMIT {
+        return None;
+    }
+    crate::noticing::agent_input(&mozaic_reactor::content::read(content).ok()?)
 }
 
 fn home() -> Result<PathBuf, String> {
@@ -123,6 +139,38 @@ macro_rules! said {
 }
 
 impl Reactor for Tuner {
+    fn session_started(&mut self, event: Event<SessionStarted>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let fact = self.noticer.options(&event.stream, &event.payload.options);
+        seen(fact, &event.id)
+    }
+
+    fn options_changed(&mut self, event: Event<OptionsChanged>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let fact = self.noticer.options(&event.stream, &event.payload.options);
+        seen(fact, &event.id)
+    }
+
+    fn subagent_started(&mut self, event: Event<SubagentStarted>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let started = &event.payload;
+        let home = home().ok();
+        let fact = self.noticer.subagent_started(
+            &event.stream,
+            &started.session_id,
+            &started.title,
+            started.role.as_deref(),
+            |name| inventory::definition_model(home.as_deref()?, started.cwd.as_deref(), name),
+        );
+        seen(fact, &event.id)
+    }
+
     fn turn_started(&mut self, event: Event<TurnStarted>) -> Result<(), String> {
         self.active.set(event.ts);
         if !enabled() {
@@ -234,10 +282,18 @@ impl Reactor for Tuner {
         let tool = &event.payload.tool;
         self.noticer
             .tool_called(&event.stream, &tool.id, &tool.title);
+        self.noticer
+            .agent_called(&event.stream, &tool.id, &tool.title);
+        self.read_agent_call(&event.stream, &tool.id, tool.input.as_ref());
         Ok(())
     }
 
     fn tool_updated(&mut self, event: Event<ToolUpdated>) -> Result<(), String> {
+        self.read_agent_call(
+            &event.stream,
+            &event.payload.id,
+            event.payload.input.as_ref(),
+        );
         if !enabled() || event.payload.status.as_deref() != Some(FAILED) {
             return Ok(());
         }
@@ -362,6 +418,25 @@ impl Reactor for Tuner {
     fn undo(&mut self, event: Event<Undo>) -> Result<Answer<UndoReply>, String> {
         mozaic_reactor::spawn(undone(event.id, event.payload.id, event.ts));
         Ok(Answer::Later(WITHIN))
+    }
+}
+
+impl Tuner {
+    fn read_agent_call(
+        &mut self,
+        terminal: &str,
+        id: &str,
+        input: Option<&mozaic_common::ContentRef>,
+    ) {
+        let Some(content) = input else {
+            return;
+        };
+        if !self.noticer.awaits_agent_input(terminal, id) {
+            return;
+        }
+        if let Some(read) = read_agent_input(content) {
+            self.noticer.agent_input(terminal, id, read);
+        }
     }
 }
 
@@ -572,6 +647,11 @@ async fn review_run(daily: bool) -> Result<String, String> {
         read: reading.moments.len() as u32,
     };
     mozaic_reactor::emit(STREAM, &started, None)?;
+    mozaic_reactor::emit(
+        STREAM,
+        &inventory::review_seen(&settings.model, &settings.effort),
+        None,
+    )?;
     match run_review(&reading, &settings).await {
         Ok(finished) => {
             let found = finished.proposals.len();

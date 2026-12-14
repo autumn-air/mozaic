@@ -4,12 +4,13 @@ use serde::{Deserialize, Serialize};
 use crate::checks::{change_text, yours};
 use crate::counting::{self, KEPT_COMMANDS, KEPT_PAIRS, KEPT_PANELS};
 use crate::ledger;
+use crate::models;
 use crate::mozaic_tune::{
     AppReply, CommandTyped, Counter, CounterKind, DigestReply, Fold, Held, Kept, Known,
-    LastReviewReply, MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened, ReviewFailed,
-    ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble,
-    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
-    TuneUpWatched, Upcasters,
+    LastReviewReply, ModelSeen, MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened,
+    ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed,
+    ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState,
+    TuneUpUndone, TuneUpWatched, Upcasters,
 };
 use crate::page::{self, View};
 use crate::trouble;
@@ -42,6 +43,8 @@ pub struct Tuning {
     troubles: Vec<trouble::Tally>,
     #[serde(default)]
     observed: Vec<Observation>,
+    #[serde(default)]
+    models: models::Ledger,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -175,6 +178,12 @@ impl Fold for Tuning {
     fn tool_trouble(&mut self, event: Event<ToolTrouble>) -> Result<(), String> {
         self.tick(event.ts);
         trouble::bump(&mut self.troubles, event.payload, event.ts);
+        Ok(())
+    }
+
+    fn model_seen(&mut self, event: Event<ModelSeen>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.models.bump(event.payload, event.ts);
         Ok(())
     }
 
@@ -378,6 +387,8 @@ impl Fold for Tuning {
                 .collect(),
             counters: counting::shown(&self.commands, &self.pairs, &self.panels, &self.moments),
             troubles: trouble::shown(&self.troubles, self.clock),
+            models: self.models.rows(self.clock),
+            recent_runs: self.models.recent_runs(),
             observations: self.observed.clone(),
             next_review: self.reviews + 1,
         }
@@ -640,6 +651,30 @@ mod tests {
         assert_eq!(troubles[0]["tool"], "Bash");
         assert_eq!(troubles[0]["failed"], 2);
         assert_eq!(troubles[0]["declined"], 1);
+    }
+
+    #[test]
+    fn model_runs_reach_the_digest_as_rows_and_the_newest_subagent_runs_are_listed() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        assert!(digest(&folded)["models"].as_array().unwrap().is_empty());
+        for session in ["s1", "s2"] {
+            folded.fold(
+                "model-seen",
+                json!({"kind": "subagent", "name": "coder", "model": "sonnet", "effort": null, "source": "asked", "session": session}),
+            );
+        }
+        folded.fold(
+            "model-seen",
+            json!({"kind": "session", "name": "Your sessions", "model": "claude-opus-5-5", "effort": "high", "source": "sessionOption", "session": null}),
+        );
+        let reading = digest(&folded);
+        let rows = reading["models"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["name"], "Your sessions");
+        assert_eq!(rows[1]["runs"], 2);
+        let runs = reading["recentRuns"].as_array().unwrap();
+        assert_eq!(runs[0]["session"], "s2");
+        assert_eq!(runs[0]["row"], rows[1]["id"]);
     }
 
     #[test]

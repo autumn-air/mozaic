@@ -97,6 +97,42 @@ interface types {
     quotes: list<quote>,
   }
 
+  /// What runs Claude: one of your sessions, a subagent or helper, or one of Tune-ups' own reviews.
+  enum model-kind {
+    session,
+    subagent,
+    review,
+  }
+
+  /// How a model was known: your session's own model option, the model the Agent call asked for, the model an agent's definition file names, none asked so the subagent runs on its parent session's model, or Tune-ups' own settings.
+  enum model-source {
+    session-option,
+    asked,
+    definition,
+    parent,
+    settings,
+  }
+
+  /// One thing that runs Claude over the last 30 days, with the model and effort it ran on, how it was known, how many times, on how many days, and when it was first and last seen. `id` is stable for the same thing, model, and effort, and is how a model check cites it. A subagent with no model asked ran on its parent's, which `source` says as parent.
+  record model-row {
+    id: string,
+    kind: model-kind,
+    name: string,
+    model: string,
+    effort: option<string>,
+    source: model-source,
+    runs: u32,
+    days: u32,
+    first: u64,
+    last: u64,
+  }
+
+  /// A recent subagent run: its session id, and the id of the model row it counted under.
+  record subagent-run {
+    session: string,
+    row: string,
+  }
+
   /// How big a fix an automation is, from the smallest: a panel or sketch page, a skill, a setting, a ⌘P command, or an extension.
   enum fix-kind {
     panel,
@@ -234,6 +270,10 @@ interface types {
     counters: list<counter>,
     troubles: list<trouble>,
     observations: list<observation>,
+    /// What ran Claude in the last 30 days, at most 40 rows.
+    models: list<model-row>,
+    /// The newest 20 subagent runs, so a check can read the model each really ran on.
+    recent-runs: list<subagent-run>,
     next-review: u32,
   }
 
@@ -251,7 +291,7 @@ interface types {
 }
 
 interface facts {
-  use types.{moment, proposal, applied, content-ref, trouble-kind, observation};
+  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source};
 
   /// A moment worth noting happened, from what an agent or another extension recorded.
   record moment-noted {
@@ -263,6 +303,16 @@ interface facts {
     tool: string,
     extension: option<string>,
     kind: trouble-kind,
+  }
+
+  /// `name` ran Claude on `model` with `effort` when it has one, known as `source` says: one of your sessions starting or changing its model option, a subagent starting, or a review of Tune-ups'. `session` is a subagent's session id.
+  record model-seen {
+    kind: model-kind,
+    name: string,
+    model: string,
+    effort: option<string>,
+    source: model-source,
+    session: option<string>,
   }
 
   /// A prompt on `terminal` that `moment-noted` held as yours was sent by an extension for you, such as Send my picks, so it is not evidence.
@@ -348,11 +398,11 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, tool-trouble, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, tool-trouble, model-seen, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
-  use mozaic:agent/facts@0.13.0.{turn-started, text-added, steered, turn-interrupted, turn-finished, permission-asked, permission-answered, question-answered, answer-changed, tool-called, tool-updated, carry-on-sent};
+  use mozaic:agent/facts@0.13.0.{session-started, options-changed, subagent-started, turn-started, text-added, steered, turn-interrupted, turn-finished, permission-asked, permission-answered, question-answered, answer-changed, tool-called, tool-updated, carry-on-sent};
   use mozaic:sketch/facts@0.1.0.{picks-sent};
   use mozaic:terminal/facts@0.6.0.{block-started};
   use mozaic:workspace/facts@0.9.0.{panel-added, panel-renamed};
