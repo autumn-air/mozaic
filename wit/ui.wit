@@ -1327,6 +1327,8 @@ interface section {
     actions: list<action>,
     /// What the window may leave out when the panel is narrow: the heading and the blocks its fold hides. Left out, keep.
     priority: option<priority>,
+    /// The window remembers this heading's fold for the app, by its title, as it does a listing's `fold-groups`.
+    remember: option<bool>,
   }
 
   /// What shows where there is nothing yet, such as an empty inbox: an icon, a title, a sentence saying what to do, and a button. It's a block of its own, so an app draws it in place of the list it has nothing to put in.

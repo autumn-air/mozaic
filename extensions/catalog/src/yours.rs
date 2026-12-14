@@ -426,6 +426,7 @@ fn your_change(
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     });
     let list = Block::Checklist(Checklist {
         checks,
@@ -535,6 +536,7 @@ fn section(title: String, files: &[ChangedFile]) -> Block {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     })
 }
 

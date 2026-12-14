@@ -154,6 +154,7 @@ fn heading(listed: usize, fetched: Option<&str>) -> Block {
         sort: None,
         actions: vec![refresh],
         priority: None,
+        remember: None,
     })
 }
 
@@ -209,6 +210,7 @@ fn about_blocks(known: &Known, link: &str) -> Vec<Block> {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     });
     let read = known.abouts.iter().find(|about| about.link == link);
     let body = match read {

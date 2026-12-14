@@ -146,6 +146,7 @@ fn section(title: &str, count: usize) -> Block {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     })
 }
 
@@ -658,6 +659,7 @@ fn models(view: &View) -> Vec<Block> {
             sort: None,
             actions: Vec::new(),
             priority: None,
+            remember: None,
         }),
         Block::Listing(Listing {
             entries,
@@ -904,6 +906,7 @@ fn usage_section(
         sort: None,
         actions,
         priority: None,
+        remember: None,
     })];
     found.extend(blocks);
     found
@@ -974,6 +977,7 @@ fn usage(view: &View) -> Vec<Block> {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     })];
     blocks.extend(inside);
     blocks
@@ -1100,6 +1104,7 @@ fn finding_blocks(found: &Finding) -> Vec<Block> {
                 }),
                 was: None,
                 change: None,
+                aside: None,
             }],
             rows: Some(true),
         }),
@@ -1146,6 +1151,7 @@ fn whats_new(view: &View) -> Vec<Block> {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     })];
     blocks.extend(inside);
     blocks
@@ -1325,6 +1331,7 @@ fn noticed(view: &View) -> Vec<Block> {
             sort: None,
             actions: Vec::new(),
             priority: None,
+            remember: None,
         }),
         Block::Stats { value: stats },
     ]

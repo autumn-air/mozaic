@@ -193,6 +193,7 @@ fn references_heading(references: &ReferencesFound) -> Block {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     })
 }
 

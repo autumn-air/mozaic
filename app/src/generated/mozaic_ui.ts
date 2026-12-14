@@ -897,6 +897,7 @@ export const SectionHeading = Schema.Struct({
   sort: OptionalField(Choice),
   actions: Schema.Array(Action),
   priority: OptionalField(Priority),
+  remember: OptionalField(WitBool),
 })
 export type SectionHeading = typeof SectionHeading.Type
 

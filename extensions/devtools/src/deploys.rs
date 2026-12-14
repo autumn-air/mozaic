@@ -48,6 +48,7 @@ fn section(title: &str, count: usize, folded: bool) -> Block {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     })
 }
 

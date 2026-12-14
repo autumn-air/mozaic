@@ -67,6 +67,8 @@ fn add() -> AskAction {
         },
         strm: None,
         emphasis: Some(Emphasis::Primary),
+        open_lines: None,
+        open_text: None,
     }
 }
 
@@ -80,6 +82,7 @@ pub fn editor(sites: &[String]) -> Vec<Block> {
             sort: None,
             actions: Vec::new(),
             priority: None,
+            remember: None,
         }),
         Block::Markdown {
             value: ABOUT.to_owned(),

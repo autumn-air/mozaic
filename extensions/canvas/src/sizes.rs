@@ -257,6 +257,7 @@ pub fn editor(sizes: &PanelSizes) -> Vec<Block> {
                 sort: None,
                 actions: Vec::new(),
                 priority: None,
+                remember: None,
             }),
             row_form(kind, size),
         ]

@@ -358,6 +358,7 @@ fn section(title: &str) -> Block {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     })
 }
 

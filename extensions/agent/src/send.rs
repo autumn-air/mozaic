@@ -113,6 +113,7 @@ fn others_heading(count: usize) -> Block {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     })
 }
 
@@ -125,6 +126,7 @@ fn to_heading(count: usize) -> Block {
         sort: None,
         actions: Vec::new(),
         priority: None,
+        remember: None,
     })
 }
 
