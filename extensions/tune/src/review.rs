@@ -210,7 +210,7 @@ pub fn revision_arguments(prompt_file: &str, model: &str, effort: &str) -> Vec<S
     )
 }
 
-fn arguments_for(
+pub fn arguments_for(
     prompt_file: &str,
     system: &str,
     schema: &str,
@@ -445,7 +445,7 @@ pub fn revision_prompt(
     sections.join("\n\n")
 }
 
-pub fn parse(output: &str) -> Result<Answer, String> {
+pub fn structured(output: &str) -> Result<Value, String> {
     let whole: Value = serde_json::from_str(output.trim()).map_err(|_| {
         format!(
             "Claude's answer wasn't JSON: {}",
@@ -459,19 +459,22 @@ pub fn parse(output: &str) -> Result<Answer, String> {
             cap(said, ERROR_LIMIT)
         ));
     }
-    let answer = match whole
+    match whole
         .get("structured_output")
         .filter(|value| value.is_object())
     {
-        Some(structured) => structured.clone(),
+        Some(structured) => Ok(structured.clone()),
         None => serde_json::from_str(said).map_err(|_| {
             format!(
                 "Claude's review wasn't in the shape asked for: {}",
                 cap(said, ERROR_LIMIT)
             )
-        })?,
-    };
-    serde_json::from_value(answer)
+        }),
+    }
+}
+
+pub fn parse(output: &str) -> Result<Answer, String> {
+    serde_json::from_value(structured(output)?)
         .map_err(|error| format!("Claude's review wasn't in the shape asked for: {error}"))
 }
 

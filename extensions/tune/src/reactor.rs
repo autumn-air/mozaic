@@ -25,6 +25,7 @@ use crate::cli;
 use crate::daily::{self, Conditions};
 use crate::files::{self, Taken, Written};
 use crate::habits::Typing;
+use crate::ideascheck;
 use crate::inventory;
 use crate::ledger;
 use crate::modelcheck;
@@ -1024,6 +1025,105 @@ async fn run_review(
     })
 }
 
+async fn run_ideas(
+    reading: &crate::mozaic_tune::Reading,
+    settings: &Settings,
+) -> Result<ReviewFinished, String> {
+    let home = home()?;
+    let folder = review_folder()?;
+    let leaves = all_settings().await;
+    let made = ideascheck::sections(reading, &leaves, daily::now());
+    let prompt = ideascheck::prompt(&made);
+    let output = confined(
+        &folder,
+        "ideas.txt",
+        &prompt,
+        &ideascheck::arguments,
+        settings,
+        REVIEW_TIMEOUT_MS,
+    )
+    .await?;
+    let text = output.text();
+    let answer_ref = mozaic_reactor::content::put(ANSWER_KIND, text.as_bytes())?;
+    if !output.succeeded() {
+        return Err(format!(
+            "Claude didn't finish the ideas check (exit {}): {}",
+            output
+                .code
+                .map_or("none".to_owned(), |code| code.to_string()),
+            output.tail(2)
+        ));
+    }
+    let answer = ideascheck::parse(&text)?;
+    let prompt_ref = mozaic_reactor::content::put(PROMPT_KIND, prompt.as_bytes())?;
+    let listed: Vec<Leaf> = ideascheck::offered_settings(&leaves)
+        .into_iter()
+        .cloned()
+        .collect();
+    let review = reading.next_review;
+    let context = checks::Context {
+        home: &home,
+        moments: &[],
+        known: &reading.known,
+        settings: &listed,
+        counters: &[],
+        observations: &[],
+    };
+    let (proposals, dropped) = ideascheck::checked(&answer, &made, review, &context);
+    let note = match (proposals.is_empty(), answer.note.trim()) {
+        (true, "") => "No ideas this week.".to_owned(),
+        (_, said) => said.to_owned(),
+    };
+    Ok(ReviewFinished {
+        review,
+        read: 0,
+        proposals,
+        note,
+        dropped,
+        prompt: prompt_ref,
+        answer: answer_ref,
+        observations: None,
+        model_verdicts: None,
+        usage_verdicts: None,
+        kind: Some(crate::ideas::KIND.to_owned()),
+    })
+}
+
+async fn ideas_run() -> Result<usize, String> {
+    let settings = mozaic_reactor::settings_or(Settings::defaults);
+    let reading = mozaic_reactor::query(STREAM, &Digest {})?;
+    let review = reading.next_review;
+    let kind = Some(crate::ideas::KIND.to_owned());
+    let started = ReviewStarted {
+        review,
+        model: settings.model.clone(),
+        read: 0,
+        kind: kind.clone(),
+    };
+    mozaic_reactor::emit(STREAM, &started, None)?;
+    mozaic_reactor::emit(
+        STREAM,
+        &inventory::review_seen(&settings.model, &settings.effort),
+        None,
+    )?;
+    match run_ideas(&reading, &settings).await {
+        Ok(finished) => {
+            let found = finished.proposals.len();
+            mozaic_reactor::emit(STREAM, &finished, None)?;
+            Ok(found)
+        }
+        Err(reason) => {
+            let failed = ReviewFailed {
+                review,
+                reason: reason.clone(),
+                kind,
+            };
+            mozaic_reactor::emit(STREAM, &failed, None)?;
+            Err(reason)
+        }
+    }
+}
+
 fn kept(written: &Written) -> Result<FileWritten, String> {
     let before = written
         .before
@@ -1321,36 +1421,65 @@ async fn follow_daily(reviewing: Rc<Cell<bool>>, active: Rc<Cell<u64>>) {
     let mut last_review = None;
     let mut last_attempt = None;
     let mut failures = 0;
+    let mut ideas_attempt = None;
+    let mut ideas_failures = 0;
     loop {
         mozaic_reactor::sleep(daily::CHECK_EVERY_MS).await;
-        if !mozaic_reactor::settings_or(Settings::defaults).daily_review || !enabled() {
+        if !enabled() {
             continue;
         }
-        last_review = last_success(last_review);
+        let settings = mozaic_reactor::settings_or(Settings::defaults);
+        if settings.daily_review {
+            last_review = last_success(last_review);
+            if let Ok(reading) = mozaic_reactor::query(STREAM, &Digest {}) {
+                let now = daily::now();
+                let conditions = Conditions {
+                    now,
+                    last_active: active.get(),
+                    last_review,
+                    last_attempt,
+                    failures,
+                    new_moments: daily::new_moments(&reading, last_review),
+                    usage: usage_now(),
+                    busy: reviewing.get(),
+                };
+                if daily::due(&conditions) {
+                    reviewing.set(true);
+                    last_attempt = Some(now);
+                    match review_run(true).await {
+                        Ok(_) => failures = 0,
+                        Err(reason) => {
+                            failures += 1;
+                            eprintln!("the daily review didn't finish: {reason}");
+                        }
+                    }
+                    reviewing.set(false);
+                }
+            }
+        }
         let Ok(reading) = mozaic_reactor::query(STREAM, &Digest {}) else {
             continue;
         };
         let now = daily::now();
-        let conditions = Conditions {
+        let gate = ideascheck::Gate {
+            on: settings.ideas_check,
             now,
             last_active: active.get(),
-            last_review,
-            last_attempt,
-            failures,
-            new_moments: daily::new_moments(&reading, last_review),
             usage: usage_now(),
             busy: reviewing.get(),
+            last_attempt: ideas_attempt,
+            failures: ideas_failures,
         };
-        if !daily::due(&conditions) {
+        if !ideascheck::go(&gate, &reading) {
             continue;
         }
         reviewing.set(true);
-        last_attempt = Some(now);
-        match review_run(true).await {
-            Ok(_) => failures = 0,
+        ideas_attempt = Some(now);
+        match ideas_run().await {
+            Ok(_) => ideas_failures = 0,
             Err(reason) => {
-                failures += 1;
-                eprintln!("the daily review didn't finish: {reason}");
+                ideas_failures += 1;
+                eprintln!("the ideas check didn't finish: {reason}");
             }
         }
         reviewing.set(false);

@@ -232,7 +232,7 @@ interface types {
     since: option<u64>,
   }
 
-  /// What an idea rests on, for the Ideas tab: the ids of the rows it cites in the check that made it, how big a piece of work it is (`small`, `medium`, or `large`), and what could go wrong with it.
+  /// What an idea rests on, for the Ideas tab: the lines of the rows it cites, as the check read them (such as `u3 | skill | pr-tour | … | used on 9 of 30 days`), how big a piece of work it is (`small`, `medium`, or `large`), and what could go wrong with it.
   record idea-note {
     cites: list<string>,
     effort: string,
@@ -642,6 +642,8 @@ interface settings {
     model-check: bool,
     /// Whether a review also checks, once a week, what you use and what sits unused: extensions, tools, skills, panels, ⌘P commands, and memory notes, as names and counts only. It adds a section to that review's prompt and no extra Claude call.
     usage-check: bool,
+    /// Whether Tune-ups also asks Claude once a week for ideas: a setting, an extension change, or a workflow your setup suggests. It makes one extra Claude call that reads names and counts only, runs after you've been away 30 minutes while your Claude usage is under 75%, and waits until the model check has a verdict for everything.
+    ideas-check: bool,
   }
 }
 

@@ -326,7 +326,7 @@ pub fn change_text(change: &Change) -> String {
     }
 }
 
-fn similar_to_a_denial(change: &Change, known: &[Known]) -> bool {
+pub fn similar_to_a_denial(change: &Change, known: &[Known]) -> bool {
     let words = word_set(&change_text(change));
     known
         .iter()
@@ -334,7 +334,7 @@ fn similar_to_a_denial(change: &Change, known: &[Known]) -> bool {
         .any(|known| overlaps(&words, &word_set(&known.text)))
 }
 
-fn already_proposed(change: &Change, known: &[Known]) -> bool {
+pub fn already_proposed(change: &Change, known: &[Known]) -> bool {
     let words = word_set(&change_text(change));
     known
         .iter()
