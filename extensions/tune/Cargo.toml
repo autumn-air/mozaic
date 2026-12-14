@@ -18,6 +18,7 @@ reactor = ["dep:mozaic-reactor", "dep:futures"]
 futures = { workspace = true, optional = true }
 mozaic-agent.workspace = true
 mozaic-attention.workspace = true
+mozaic-catalog.workspace = true
 mozaic-common.workspace = true
 mozaic-fold = { workspace = true, optional = true }
 mozaic-reactor = { workspace = true, optional = true }

@@ -32,6 +32,7 @@ mod reactor;
 mod review;
 #[cfg(feature = "folds")]
 mod trouble;
+mod usage;
 mod words;
 
 #[cfg(feature = "folds")]

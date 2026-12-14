@@ -371,6 +371,7 @@ pub fn revision_prompt(
         recent_runs: Vec::new(),
         model_verdicts: Vec::new(),
         models_checked: None,
+        usage: Vec::new(),
         next_review: reading.next_review,
     };
     sections.push(format!("<history>\n{}\n</history>", history(&others)));
@@ -466,6 +467,7 @@ mod tests {
             recent_runs: Vec::new(),
             model_verdicts: Vec::new(),
             models_checked: None,
+            usage: Vec::new(),
             next_review: 1,
         }
     }

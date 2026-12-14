@@ -3669,6 +3669,7 @@ dependencies = [
  "futures",
  "mozaic-agent",
  "mozaic-attention",
+ "mozaic-catalog",
  "mozaic-common",
  "mozaic-fold",
  "mozaic-reactor",

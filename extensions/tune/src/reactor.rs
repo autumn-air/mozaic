@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -6,12 +7,13 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::future::{Either, select};
 use mozaic_agent::{
-    AnswerChanged, CarryOnSent, OptionsChanged, PermissionAnswered, PermissionAsked,
-    QuestionAnswered, SessionStarted, Steered, SubagentStarted, TextAdded, ToolCalled, ToolUpdated,
-    TurnFinished, TurnInterrupted, TurnStarted,
+    AnswerChanged, CarryOnSent, CommandsOffered, OptionsChanged, PermissionAnswered,
+    PermissionAsked, QuestionAnswered, SessionStarted, Steered, SubagentStarted, TextAdded,
+    ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnStarted,
 };
 use mozaic_agent::{Prompt, PromptReply, UsageLimits};
 use mozaic_attention::{Action, Clear, Raise, Severity};
+use mozaic_catalog::ExtensionsLoaded;
 use mozaic_reactor::{Command, Output, Process, Restarted};
 use mozaic_sketch::PicksSent;
 use mozaic_terminal::BlockStarted;
@@ -28,15 +30,17 @@ use crate::ledger;
 use crate::modelcheck;
 use crate::mozaic_tune::{
     Accept, AcceptIn, AcceptInReply, AcceptReply, AcceptWithComments, AcceptWithCommentsReply,
-    Applied, Change, CommandTyped, Deny, DenyReply, Digest, FileWritten, Held, LastReview,
-    ModelSeen, Moment, MomentNoted, NotYet, NotYetReply, Proposal, Reactor, RequestChanges,
-    RequestChangesReply, ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted,
-    SentForYou, SettingEdit, Settings, ToolTrouble, TuneUp, TuneUpApplied, TuneUpDenied,
-    TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
+    Applied, AvailabilityNoted, Available, Change, CommandTyped, Deny, DenyReply, Digest,
+    FileWritten, Held, LastReview, ModelSeen, Moment, MomentNoted, NotYet, NotYetReply, Proposal,
+    Reactor, RequestChanges, RequestChangesReply, ReviewFailed, ReviewFinished, ReviewNow,
+    ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, Settings, ToolTrouble, TuneUp,
+    TuneUpApplied, TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo,
+    UndoReply, UsageKind,
 };
 use crate::noticing::{Noticer, Said};
 use crate::review::{self, Material};
-use crate::words::{fingerprint, redact};
+use crate::usage;
+use crate::words::{element_name, fingerprint, redact, short_unit, skill_named};
 
 const STREAM: &str = crate::mozaic_tune::PACKAGE;
 const WITHIN: Duration = Duration::from_secs(1500);
@@ -60,6 +64,8 @@ pub struct Tuner {
     typing: Typing,
     reviewing: Rc<Cell<bool>>,
     active: Rc<Cell<u64>>,
+    offered: HashSet<String>,
+    announced: HashMap<&'static str, String>,
 }
 
 impl Restarted for Tuner {
@@ -94,6 +100,28 @@ fn seen(fact: Option<ModelSeen>, caused_by: &str) -> Result<(), String> {
     fact.map_or(Ok(()), |fact| {
         mozaic_reactor::emit(STREAM, &fact, Some(caused_by))
     })
+}
+
+fn announce(
+    announced: &mut HashMap<&'static str, String>,
+    kind: UsageKind,
+    mut names: Vec<Available>,
+    caused_by: &str,
+) -> Result<(), String> {
+    names.sort_by(|a, b| a.name.cmp(&b.name));
+    names.dedup_by(|a, b| a.name == b.name);
+    names.truncate(usage::ANNOUNCED_NAMES);
+    if names.is_empty() {
+        return Ok(());
+    }
+    let listed: Vec<&str> = names.iter().map(|each| each.name.as_str()).collect();
+    let hash = fingerprint(&listed.join("\n"));
+    let key = usage::kind_name(kind);
+    if announced.get(key) == Some(&hash) {
+        return Ok(());
+    }
+    announced.insert(key, hash);
+    mozaic_reactor::emit(STREAM, &AvailabilityNoted { kind, names }, Some(caused_by))
 }
 
 fn read_agent_input(content: &mozaic_common::ContentRef) -> Option<crate::noticing::AgentInput> {
@@ -148,6 +176,54 @@ impl Reactor for Tuner {
         seen(fact, &event.id)
     }
 
+    fn commands_offered(&mut self, event: Event<CommandsOffered>) -> Result<(), String> {
+        let names: Vec<String> = event
+            .payload
+            .commands
+            .iter()
+            .filter_map(|command| element_name(command.name.trim_start_matches('/')))
+            .collect();
+        self.offered.extend(names.iter().cloned());
+        if !enabled() {
+            return Ok(());
+        }
+        let skills = names
+            .into_iter()
+            .map(|name| Available { name, unit: None })
+            .collect();
+        announce(&mut self.announced, UsageKind::Skill, skills, &event.id)
+    }
+
+    fn extensions_loaded(&mut self, event: Event<ExtensionsLoaded>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let mut extensions = Vec::new();
+        let mut tools = Vec::new();
+        for extension in &event.payload.extensions {
+            let unit = short_unit(&extension.pkg);
+            for function in &extension.tools {
+                let named = format!("{unit}_{function}").replace('-', "_");
+                if let Some(name) = element_name(&named) {
+                    tools.push(Available {
+                        name,
+                        unit: Some(unit.clone()),
+                    });
+                }
+            }
+            if let Some(name) = element_name(&unit) {
+                extensions.push(Available { name, unit: None });
+            }
+        }
+        announce(
+            &mut self.announced,
+            UsageKind::Extension,
+            extensions,
+            &event.id,
+        )?;
+        announce(&mut self.announced, UsageKind::Tool, tools, &event.id)
+    }
+
     fn options_changed(&mut self, event: Event<OptionsChanged>) -> Result<(), String> {
         if !enabled() {
             return Ok(());
@@ -189,6 +265,11 @@ impl Reactor for Tuner {
             &started.cwd,
             &sources,
         );
+        if let Some(skill) = skill_named(&started.prompt)
+            && self.offered.contains(&skill)
+        {
+            self.noticer.skill_used(&event.stream, &skill);
+        }
         note(moments, &event.id)
     }
 
@@ -210,8 +291,12 @@ impl Reactor for Tuner {
 
     fn turn_interrupted(&mut self, event: Event<TurnInterrupted>) -> Result<(), String> {
         self.active.set(event.ts);
+        let counted = self.noticer.usage_finished(&event.stream);
         if !enabled() {
             return Ok(());
+        }
+        if let Some(fact) = counted {
+            mozaic_reactor::emit(STREAM, &fact, Some(&event.id))?;
         }
         let moment = self
             .noticer
@@ -220,8 +305,12 @@ impl Reactor for Tuner {
     }
 
     fn turn_finished(&mut self, event: Event<TurnFinished>) -> Result<(), String> {
+        let counted = self.noticer.usage_finished(&event.stream);
         if !enabled() {
             return Ok(());
+        }
+        if let Some(fact) = counted {
+            mozaic_reactor::emit(STREAM, &fact, Some(&event.id))?;
         }
         let moment = self
             .noticer
@@ -283,6 +372,8 @@ impl Reactor for Tuner {
         let tool = &event.payload.tool;
         self.noticer
             .tool_called(&event.stream, &tool.id, &tool.title);
+        self.noticer
+            .tool_used(&event.stream, &tool.title, &tool.locations);
         self.noticer
             .agent_called(&event.stream, &tool.id, &tool.title);
         self.read_agent_call(&event.stream, &tool.id, tool.input.as_ref());

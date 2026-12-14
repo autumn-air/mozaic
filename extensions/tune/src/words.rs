@@ -245,6 +245,45 @@ pub fn skill_named(prompt: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+pub const ELEMENT_LIMIT: usize = 40;
+const MEMORY_INDEX: &str = "MEMORY.md";
+
+pub fn element_name(text: &str) -> Option<String> {
+    let name = text.trim();
+    let plain = !name.is_empty()
+        && name.chars().count() <= ELEMENT_LIMIT
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.' | '/'));
+    (plain && !looks_secret(name)).then(|| name.to_owned())
+}
+
+pub fn short_unit(package: &str) -> String {
+    package.rsplit(':').next().unwrap_or(package).to_owned()
+}
+
+#[cfg(feature = "folds")]
+pub fn scoped(unit: &str, id: &str) -> Option<String> {
+    element_name(&format!("{unit}/{id}"))
+}
+
+pub fn skill_tool(title: &str) -> Option<String> {
+    let (first, rest) = title
+        .trim()
+        .split_once(|c: char| c == ':' || c.is_whitespace())?;
+    if !first.eq_ignore_ascii_case("skill") {
+        return None;
+    }
+    element_name(rest.trim().trim_start_matches('/'))
+}
+
+pub fn memory_note(path: &str) -> Option<String> {
+    let (folder, file) = path.rsplit_once('/')?;
+    let in_memory = folder.ends_with("/memory") && folder.contains("/.claude/");
+    let note = in_memory && file.ends_with(".md") && file != MEMORY_INDEX;
+    note.then(|| element_name(file)).flatten()
+}
+
 pub fn said(prompt: &str) -> String {
     let first = prompt.lines().next().unwrap_or(prompt).trim();
     let said: String = first.chars().take(SAID_LIMIT).collect();
@@ -292,6 +331,35 @@ mod tests {
         assert!(!said.contains("secret code"));
         assert!(said.contains("[code block]"));
         assert!(said.ends_with("then stop"));
+    }
+
+    #[test]
+    fn only_id_like_names_are_kept_and_a_skill_or_memory_note_is_named_by_its_file() {
+        assert_eq!(element_name(" pr-tour "), Some("pr-tour".to_owned()));
+        assert_eq!(
+            element_name("ao-sdlc:plan"),
+            Some("ao-sdlc:plan".to_owned())
+        );
+        assert_eq!(element_name("two words"), None);
+        assert_eq!(element_name(&"x".repeat(41)), None);
+        assert_eq!(element_name("ghp_abcdefghijklmnopqrstuvwxyz0123"), None);
+        assert_eq!(skill_tool("Skill: simplify"), Some("simplify".to_owned()));
+        assert_eq!(skill_tool("Skill /pr-tour"), Some("pr-tour".to_owned()));
+        assert_eq!(skill_tool("Skill"), None);
+        assert_eq!(skill_tool("Skills: a"), None);
+        assert_eq!(skill_tool("Bash skill"), None);
+        let notes = "/Users/a/.claude/projects/-Users-a-work/memory";
+        assert_eq!(
+            memory_note(&format!("{notes}/work-in-a-worktree.md")),
+            Some("work-in-a-worktree.md".to_owned())
+        );
+        assert_eq!(memory_note(&format!("{notes}/MEMORY.md")), None);
+        assert_eq!(memory_note("/work/memory/notes.md"), None);
+        assert_eq!(memory_note(&format!("{notes}/secret.txt")), None);
+        assert_eq!(
+            scoped("git", "switch-branch"),
+            Some("git/switch-branch".to_owned())
+        );
     }
 
     #[test]

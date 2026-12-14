@@ -149,6 +149,54 @@ interface types {
     row: string,
   }
 
+  /// What a usage row counts: an extension with everything it offers rolled up, one of Claude's tools, a skill or command Claude Code offers, a panel you open, a ⌘P command, or the file name of a memory note.
+  enum usage-kind {
+    extension,
+    tool,
+    skill,
+    panel,
+    command,
+    memory,
+  }
+
+  /// Where a thing stands over the last 30 days: used on more than 2 days, used rarely on 1 or 2, new because it has been available for less than 30 days and not used, or unused because it was available the whole time and never used.
+  enum usage-status {
+    used,
+    rarely,
+    new,
+    unused,
+  }
+
+  /// What one turn of Claude, or you, used: the `name` of a `kind`, the extension it belongs to when it is one's, and how many times you used it and Claude did.
+  record use-count {
+    kind: usage-kind,
+    name: string,
+    unit: option<string>,
+    you: u32,
+    claude: u32,
+  }
+
+  /// A thing that is available to use: its name, and the extension it belongs to when it is one's.
+  record available {
+    name: string,
+    unit: option<string>,
+  }
+
+  /// One thing Mozaic offers and how much it was used over the last 30 days: on how many days, by you and by Claude (never by name of file or words), when it was last used and first seen available, and the reason you gave when you chose to keep it. `id` is stable for the same kind, extension, and name, and is how a usage check cites it. Names and counts only.
+  record usage-row {
+    id: string,
+    kind: usage-kind,
+    name: string,
+    unit: option<string>,
+    status: usage-status,
+    days: u32,
+    you: u32,
+    claude: u32,
+    last: option<u64>,
+    since: option<u64>,
+    kept: option<string>,
+  }
+
   /// How big a fix an automation is, from the smallest: a panel or sketch page, a skill, a setting, a ⌘P command, or an extension.
   enum fix-kind {
     panel,
@@ -295,6 +343,8 @@ interface types {
     /// The verdict for each row at the last model check, and when it was made.
     model-verdicts: list<model-verdict>,
     models-checked: option<u64>,
+    /// What Mozaic offers and how much it was used in the last 30 days, unused and rarely used first, at most 80 rows.
+    usage: list<usage-row>,
     next-review: u32,
   }
 
@@ -312,7 +362,7 @@ interface types {
 }
 
 interface facts {
-  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source, model-verdict};
+  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source, model-verdict, usage-kind, use-count, available};
 
   /// A moment worth noting happened, from what an agent or another extension recorded.
   record moment-noted {
@@ -334,6 +384,34 @@ interface facts {
     effort: option<string>,
     source: model-source,
     session: option<string>,
+  }
+
+  /// What a turn used, noted once when it ends and never for each call: at most 60 names, as counts. Names only, never what a tool was given or answered.
+  record usage-counted {
+    by: list<use-count>,
+  }
+
+  /// You ran the ⌘P command `id` of the extension `pkg`. The id only, never what you typed.
+  record command-used {
+    pkg: string,
+    id: string,
+  }
+
+  /// These are all the things of `kind` that are available now, as the source that knows them says; noted when the set changes and once a day, so a thing that goes away is seen to.
+  record availability-noted {
+    kind: usage-kind,
+    names: list<available>,
+  }
+
+  /// You chose to keep the thing `row`, because `reason`, so a usage check never suggests dropping it.
+  record usage-kept {
+    row: string,
+    reason: string,
+  }
+
+  /// You took back keeping the thing `row`.
+  record usage-unkept {
+    row: string,
   }
 
   /// A prompt on `terminal` that `moment-noted` held as yours was sent by an extension for you, such as Send my picks, so it is not evidence.
@@ -421,11 +499,12 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, tool-trouble, model-seen, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
-  use mozaic:agent/facts@0.13.0.{session-started, options-changed, subagent-started, turn-started, text-added, steered, turn-interrupted, turn-finished, permission-asked, permission-answered, question-answered, answer-changed, tool-called, tool-updated, carry-on-sent};
+  use mozaic:catalog/facts@0.8.0.{extensions-loaded};
+  use mozaic:agent/facts@0.13.0.{session-started, commands-offered, options-changed, subagent-started, turn-started, text-added, steered, turn-interrupted, turn-finished, permission-asked, permission-answered, question-answered, answer-changed, tool-called, tool-updated, carry-on-sent};
   use mozaic:sketch/facts@0.1.0.{picks-sent};
   use mozaic:terminal/facts@0.6.0.{block-started};
   use mozaic:workspace/facts@0.9.0.{panel-added, panel-renamed};
@@ -483,6 +562,7 @@ interface settings {
 }
 
 world optional {
+  import mozaic:catalog/facts@0.8.0;
   import mozaic:agent/facts@0.13.0;
   import mozaic:sketch/facts@0.1.0;
   import mozaic:terminal/facts@0.6.0;

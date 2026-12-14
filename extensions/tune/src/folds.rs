@@ -6,14 +6,17 @@ use crate::counting::{self, KEPT_COMMANDS, KEPT_PAIRS, KEPT_PANELS};
 use crate::ledger;
 use crate::models;
 use crate::mozaic_tune::{
-    AppReply, CommandTyped, Counter, CounterKind, DigestReply, Fold, Held, Kept, Known,
-    LastReviewReply, ModelSeen, ModelVerdict, MomentKind, MomentNoted, Observation, OpenReply,
-    PanelsOpened, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted, Revision, SentForYou,
-    TerminalNamed, ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised,
-    TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters,
+    AppReply, AvailabilityNoted, Change, CommandTyped, CommandUsed, Counter, CounterKind,
+    DigestReply, Fold, Held, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict, MomentKind,
+    MomentNoted, Observation, OpenReply, PanelsOpened, ReviewFailed, ReviewFinished, ReviewNote,
+    ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble, TuneUpApplied, TuneUpDenied,
+    TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted,
+    UsageKept, UsageKind, UsageUnkept, UseCount,
 };
 use crate::page::{self, View};
 use crate::trouble;
+use crate::usage;
+use crate::words::{element_name, short_unit};
 
 pub const KEPT_MOMENTS: usize = 400;
 pub const KEPT_CHARS: usize = 60_000;
@@ -49,6 +52,8 @@ pub struct Tuning {
     verdicts: Vec<ModelVerdict>,
     #[serde(default)]
     checked: Option<u64>,
+    #[serde(default)]
+    usage: usage::Ledger,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -191,6 +196,48 @@ impl Fold for Tuning {
         Ok(())
     }
 
+    fn usage_counted(&mut self, event: Event<UsageCounted>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.usage.count(event.payload.by, event.ts);
+        Ok(())
+    }
+
+    fn command_used(&mut self, event: Event<CommandUsed>) -> Result<(), String> {
+        self.tick(event.ts);
+        let CommandUsed { pkg, id } = event.payload;
+        let unit = short_unit(&pkg);
+        if let Some(name) = crate::words::scoped(&unit, &id) {
+            let count = UseCount {
+                kind: UsageKind::Command,
+                name,
+                unit: Some(unit),
+                you: 1,
+                claude: 0,
+            };
+            self.usage.count(vec![count], event.ts);
+        }
+        Ok(())
+    }
+
+    fn availability_noted(&mut self, event: Event<AvailabilityNoted>) -> Result<(), String> {
+        self.tick(event.ts);
+        let AvailabilityNoted { kind, names } = event.payload;
+        self.usage.available(kind, names, event.ts);
+        Ok(())
+    }
+
+    fn usage_kept(&mut self, event: Event<UsageKept>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.usage.keep(event.payload.row, event.payload.reason);
+        Ok(())
+    }
+
+    fn usage_unkept(&mut self, event: Event<UsageUnkept>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.usage.unkeep(&event.payload.row);
+        Ok(())
+    }
+
     fn command_typed(&mut self, event: Event<CommandTyped>) -> Result<(), String> {
         self.tick(event.ts);
         let CommandTyped {
@@ -222,6 +269,16 @@ impl Fold for Tuning {
     fn panels_opened(&mut self, event: Event<PanelsOpened>) -> Result<(), String> {
         self.tick(event.ts);
         let PanelsOpened { workspace, kind } = event.payload;
+        if let Some(name) = element_name(&kind) {
+            let count = UseCount {
+                kind: UsageKind::Panel,
+                unit: Some(short_unit(&name)),
+                name,
+                you: 1,
+                claude: 0,
+            };
+            self.usage.count(vec![count], event.ts);
+        }
         counting::bump(
             &mut self.panels,
             KEPT_PANELS,
@@ -343,6 +400,18 @@ impl Fold for Tuning {
     fn tune_up_applied(&mut self, event: Event<TuneUpApplied>) -> Result<(), String> {
         self.tick(event.ts);
         let TuneUpApplied { id, applied } = event.payload;
+        let note = self
+            .held
+            .iter()
+            .find_map(|held| match &held.proposal.change {
+                Change::Memory(note) if held.proposal.id == id => element_name(&note.file),
+                _ => None,
+            });
+        if let Some(name) = note {
+            let written = crate::mozaic_tune::Available { name, unit: None };
+            self.usage
+                .available(UsageKind::Memory, vec![written], event.ts);
+        }
         self.deciding(&id, TuneUpState::Applied(applied))
     }
 
@@ -404,6 +473,7 @@ impl Fold for Tuning {
             recent_runs: self.models.recent_runs(),
             model_verdicts: self.verdicts.clone(),
             models_checked: self.checked.map(mozaic_wit_json::U64),
+            usage: self.usage.shown(self.clock),
             observations: self.observed.clone(),
             next_review: self.reviews + 1,
         }
@@ -788,5 +858,109 @@ mod tests {
     fn deciding_a_tune_up_that_isnt_there_is_an_error() {
         let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
         assert!(folded.state.deciding("nope", TuneUpState::Undone).is_err());
+    }
+
+    fn usage_rows(folded: &Folded<Tuning>) -> Vec<Value> {
+        digest(folded)["usage"].as_array().unwrap().clone()
+    }
+
+    fn row<'a>(rows: &'a [Value], name: &str) -> &'a Value {
+        rows.iter()
+            .find(|row| row["name"] == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+    }
+
+    #[test]
+    fn a_turns_counts_and_what_is_offered_reach_the_digest_as_rows_and_older_facts_read_as_none() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        assert!(usage_rows(&folded).is_empty());
+        folded.fold(
+            "availability-noted",
+            json!({"kind": "skill", "names": [{"name": "pr-tour", "unit": null}, {"name": "simplify", "unit": null}]}),
+        );
+        folded.fold(
+            "usage-counted",
+            json!({"by": [{"kind": "skill", "name": "simplify", "unit": null, "you": 1, "claude": 2},
+                          {"kind": "tool", "name": "Bash", "unit": null, "you": 0, "claude": 5}]}),
+        );
+        let rows = usage_rows(&folded);
+        let simplify = row(&rows, "simplify");
+        assert_eq!(simplify["status"], "rarely");
+        assert_eq!(
+            (&simplify["you"], &simplify["claude"], &simplify["days"]),
+            (&json!(1), &json!(2), &json!(1))
+        );
+        assert_eq!(row(&rows, "pr-tour")["status"], "new");
+        assert_eq!(row(&rows, "Bash")["claude"], 5);
+    }
+
+    #[test]
+    fn a_command_you_ran_a_panel_you_opened_and_a_memory_tune_ups_wrote_are_counted_under_their_extension()
+     {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold(
+            "command-used",
+            json!({"pkg": "mozaic:git", "id": "switch-branch"}),
+        );
+        folded.fold(
+            "command-used",
+            json!({"pkg": "mozaic:git", "id": "switch-branch"}),
+        );
+        folded.fold(
+            "command-used",
+            json!({"pkg": "mozaic:git", "id": "two words"}),
+        );
+        folded.fold(
+            "panels-opened",
+            json!({"workspace": "jis", "kind": "mozaic:git"}),
+        );
+        let mut note = proposal("r1-1");
+        note["change"] = json!({"_tag": "memory", "project": "/work", "file": "kiwi.md", "description": "d", "body": "b"});
+        folded.fold("review-finished", finished(vec![note]));
+        folded.fold(
+            "tune-up-applied",
+            json!({"id": "r1-1", "applied": {"at": "5", "files": [], "setting": null}}),
+        );
+        let rows = usage_rows(&folded);
+        let command = row(&rows, "git/switch-branch");
+        assert_eq!(
+            (&command["kind"], &command["unit"], &command["you"]),
+            (&json!("command"), &json!("git"), &json!(2))
+        );
+        assert!(rows.iter().all(|row| row["name"] != "git/two words"));
+        assert_eq!(row(&rows, "mozaic:git")["kind"], "panel");
+        assert_eq!(row(&rows, "git")["kind"], "extension");
+        assert_eq!(row(&rows, "kiwi.md")["status"], "new");
+        assert_eq!(folded.state.panels.len(), 1);
+    }
+
+    #[test]
+    fn a_kept_thing_leaves_the_digest_and_comes_back_when_unkept() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold(
+            "availability-noted",
+            json!({"kind": "skill", "names": [{"name": "release", "unit": null}]}),
+        );
+        let id = row(&usage_rows(&folded), "release")["id"].clone();
+        folded.fold(
+            "usage-kept",
+            json!({"row": id, "reason": "for releases only"}),
+        );
+        assert!(usage_rows(&folded).is_empty());
+        folded.fold("usage-unkept", json!({"row": id}));
+        assert_eq!(usage_rows(&folded).len(), 1);
+    }
+
+    #[test]
+    fn a_thousand_counted_turns_leave_the_usage_ledger_bounded_and_the_digest_at_eighty_rows() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        for turn in 0..1_000 {
+            let by: Vec<Value> = (0..60)
+                .map(|n| json!({"kind": "tool", "name": format!("t{}", (turn * 7 + n) % 1500), "unit": null, "you": 0, "claude": 1}))
+                .collect();
+            folded.fold("usage-counted", json!({"by": by}));
+        }
+        assert_eq!(usage_rows(&folded).len(), usage::SHOWN_ROWS);
+        assert!(folded.state.usage.len() <= usage::KEPT_ELEMENTS);
     }
 }

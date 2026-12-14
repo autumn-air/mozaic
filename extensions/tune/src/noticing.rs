@@ -6,11 +6,13 @@ use serde_json::Value;
 
 use crate::models::SESSIONS;
 use crate::mozaic_tune::{
-    ModelKind, ModelSeen, ModelSource, Moment, MomentKind, ToolTrouble, TroubleKind,
+    ModelKind, ModelSeen, ModelSource, Moment, MomentKind, ToolTrouble, TroubleKind, UsageCounted,
+    UsageKind,
 };
+use crate::usage::{Tally, Who};
 use crate::words::{
-    cap, is_older_reply, marks_of, overlaps, redact, sent_by_an_extension, skill_named,
-    tool_element, word_set,
+    cap, element_name, is_older_reply, marks_of, memory_note, overlaps, redact,
+    sent_by_an_extension, skill_named, skill_tool, tool_element, word_set,
 };
 
 pub const WORDS_LIMIT: usize = 1500;
@@ -51,6 +53,7 @@ struct Flow {
     model: Option<String>,
     effort: Option<String>,
     agent_calls: VecDeque<AgentCall>,
+    usage: Tally,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -481,6 +484,38 @@ impl Noticer {
         })
     }
 
+    pub fn tool_used(&mut self, terminal: &str, title: &str, locations: &[String]) {
+        let flow = self.flow(terminal);
+        if let Some(skill) = skill_tool(title) {
+            flow.usage.add(UsageKind::Skill, skill, None, Who::Claude);
+            return;
+        }
+        let (tool, extension) = tool_element(title);
+        let Some(tool) = element_name(&tool) else {
+            return;
+        };
+        if tool.eq_ignore_ascii_case("read") {
+            for note in locations.iter().filter_map(|path| memory_note(path)) {
+                flow.usage.add(UsageKind::Memory, note, None, Who::Claude);
+            }
+        }
+        flow.usage
+            .add(UsageKind::Tool, tool, extension, Who::Claude);
+    }
+
+    pub fn skill_used(&mut self, terminal: &str, name: &str) {
+        if let Some(name) = element_name(name) {
+            self.flow(terminal)
+                .usage
+                .add(UsageKind::Skill, name, None, Who::You);
+        }
+    }
+
+    pub fn usage_finished(&mut self, terminal: &str) -> Option<UsageCounted> {
+        let by = self.flow(terminal).usage.take();
+        (!by.is_empty()).then_some(UsageCounted { by })
+    }
+
     pub fn carry_on(&mut self, terminal: &str) {
         self.flow(terminal).carry_on = true;
     }
@@ -847,5 +882,78 @@ mod tests {
         assert_eq!(noticer.flows.len(), TERMINALS);
         assert!(!noticer.flows.contains_key("t0"));
         assert!(noticer.flows.contains_key(&format!("t{}", TERMINALS + 9)));
+    }
+
+    fn counted(
+        noticer: &mut Noticer,
+        terminal: &str,
+    ) -> Vec<(UsageKind, String, Option<String>, u32, u32)> {
+        noticer
+            .usage_finished(terminal)
+            .map(|fact| {
+                fact.by
+                    .into_iter()
+                    .map(|count| (count.kind, count.name, count.unit, count.you, count.claude))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_turns_tools_skills_and_memory_reads_are_counted_by_name_and_emitted_once_at_its_end() {
+        let mut noticer = Noticer::default();
+        let memory =
+            "/Users/a/.claude/projects/-Users-a-work/memory/work-in-a-worktree.md".to_owned();
+        noticer.tool_used("t", "Bash cargo test --secret-flag", &[]);
+        noticer.tool_used("t", "Bash ls", &[]);
+        noticer.tool_used(
+            "t",
+            "Read /work/src/main.rs",
+            &["/work/src/main.rs".to_owned()],
+        );
+        noticer.tool_used("t", "Read", &[memory]);
+        noticer.tool_used("t", "mcp__mozaic__queue_add", &[]);
+        noticer.tool_used("t", "Skill: simplify", &[]);
+        noticer.skill_used("t", "pr-tour");
+        noticer.skill_used("t", "not a name");
+        let counts = counted(&mut noticer, "t");
+        let has = |kind, name: &str, unit: Option<&str>, you, claude| {
+            counts.contains(&(kind, name.to_owned(), unit.map(str::to_owned), you, claude))
+        };
+        assert!(has(UsageKind::Tool, "Bash", None, 0, 2));
+        assert!(has(UsageKind::Tool, "Read", None, 0, 2));
+        assert!(has(UsageKind::Tool, "queue_add", Some("queue"), 0, 1));
+        assert!(has(UsageKind::Skill, "simplify", None, 0, 1));
+        assert!(has(UsageKind::Skill, "pr-tour", None, 1, 0));
+        assert!(has(UsageKind::Memory, "work-in-a-worktree.md", None, 0, 1));
+        assert_eq!(counts.len(), 6);
+        assert!(
+            counts
+                .iter()
+                .all(|(_, name, ..)| !name.contains("secret") && !name.contains("main.rs"))
+        );
+        assert!(noticer.usage_finished("t").is_none());
+    }
+
+    #[test]
+    fn a_helpers_calls_on_its_own_stream_are_counted_like_any_terminals() {
+        let mut noticer = Noticer::default();
+        noticer.tool_used("subagent:a1", "Grep needle", &[]);
+        noticer.tool_used("subagent:a1", "mcp__mozaic__git_log", &[]);
+        let counts = counted(&mut noticer, "subagent:a1");
+        assert_eq!(counts.len(), 2);
+        assert!(counted(&mut noticer, "terminal:1").is_empty());
+    }
+
+    #[test]
+    fn a_turn_counts_at_most_sixty_names() {
+        let mut noticer = Noticer::default();
+        for n in 0..200 {
+            noticer.tool_used("t", &format!("tool{n}"), &[]);
+        }
+        assert_eq!(
+            counted(&mut noticer, "t").len(),
+            crate::usage::COUNTED_NAMES
+        );
     }
 }

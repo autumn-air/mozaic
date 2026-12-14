@@ -1,0 +1,718 @@
+#[cfg(feature = "folds")]
+use serde::{Deserialize, Serialize};
+
+#[cfg(feature = "folds")]
+use crate::checks::DAY_MS;
+#[cfg(feature = "folds")]
+use crate::mozaic_tune::{Available, UsageRow, UsageStatus};
+use crate::mozaic_tune::{UsageKind, UseCount};
+#[cfg(feature = "folds")]
+use crate::words::fingerprint;
+
+pub const COUNTED_NAMES: usize = 60;
+pub const ANNOUNCED_NAMES: usize = 800;
+#[cfg(feature = "folds")]
+pub const KEPT_ELEMENTS: usize = 1_000;
+#[cfg(feature = "folds")]
+pub const KEPT_REASONS: usize = 200;
+#[cfg(feature = "folds")]
+pub const SHOWN_ROWS: usize = 80;
+#[cfg(feature = "folds")]
+pub const WINDOW_DAYS: u64 = 30;
+#[cfg(feature = "folds")]
+const GONE_AFTER_MS: u64 = 7 * DAY_MS;
+#[cfg(feature = "folds")]
+const STALE_AFTER_MS: u64 = WINDOW_DAYS * DAY_MS;
+#[cfg(feature = "folds")]
+const USED_DAYS: u32 = 2;
+
+pub fn kind_name(kind: UsageKind) -> &'static str {
+    match kind {
+        UsageKind::Extension => "extension",
+        UsageKind::Tool => "tool",
+        UsageKind::Skill => "skill",
+        UsageKind::Panel => "panel",
+        UsageKind::Command => "command",
+        UsageKind::Memory => "memory",
+    }
+}
+
+#[cfg(feature = "folds")]
+pub fn row_id(kind: UsageKind, unit: Option<&str>, name: &str) -> String {
+    let key = format!("{}|{}|{name}", kind_name(kind), unit.unwrap_or(""));
+    format!("u{}", &fingerprint(&key)[..8])
+}
+
+#[derive(Debug, Default)]
+pub struct Tally {
+    counts: Vec<UseCount>,
+}
+
+impl Tally {
+    pub fn add(&mut self, kind: UsageKind, name: String, unit: Option<String>, by: Who) {
+        let at = self
+            .counts
+            .iter()
+            .position(|count| count.kind == kind && count.name == name);
+        let count = match at {
+            Some(at) => &mut self.counts[at],
+            None if self.counts.len() >= COUNTED_NAMES => return,
+            None => {
+                self.counts.push(UseCount {
+                    kind,
+                    name,
+                    unit,
+                    you: 0,
+                    claude: 0,
+                });
+                self.counts.last_mut().expect("just pushed")
+            }
+        };
+        match by {
+            Who::You => count.you = count.you.saturating_add(1),
+            Who::Claude => count.claude = count.claude.saturating_add(1),
+        }
+    }
+
+    pub fn take(&mut self) -> Vec<UseCount> {
+        std::mem::take(&mut self.counts)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Who {
+    You,
+    Claude,
+}
+
+#[cfg(feature = "folds")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Element {
+    kind: UsageKind,
+    name: String,
+    unit: Option<String>,
+    days: Vec<(u64, u32, u32)>,
+    last: Option<u64>,
+    since: Option<u64>,
+    seen: Option<u64>,
+}
+
+#[cfg(feature = "folds")]
+impl Element {
+    fn new(kind: UsageKind, name: String, unit: Option<String>) -> Self {
+        Self {
+            kind,
+            name,
+            unit,
+            days: Vec::new(),
+            last: None,
+            since: None,
+            seen: None,
+        }
+    }
+
+    fn id(&self) -> String {
+        row_id(self.kind, self.unit.as_deref(), &self.name)
+    }
+
+    fn activity(&self) -> u64 {
+        self.last.max(self.seen).unwrap_or(0)
+    }
+
+    fn within(&self, today: u64) -> impl Iterator<Item = &(u64, u32, u32)> {
+        let from = today.saturating_sub(WINDOW_DAYS - 1);
+        self.days.iter().filter(move |(day, _, _)| *day >= from)
+    }
+}
+
+#[cfg(feature = "folds")]
+fn lists_everything(kind: UsageKind) -> bool {
+    matches!(
+        kind,
+        UsageKind::Extension | UsageKind::Tool | UsageKind::Panel | UsageKind::Command
+    )
+}
+
+#[cfg(feature = "folds")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Ledger {
+    elements: Vec<Element>,
+    kept: Vec<(String, String)>,
+    noted: Vec<(UsageKind, u64)>,
+}
+
+#[cfg(feature = "folds")]
+fn standing(days: u32, since: Option<u64>, today: u64) -> Option<UsageStatus> {
+    if days > USED_DAYS {
+        return Some(UsageStatus::Used);
+    }
+    if days > 0 {
+        return Some(UsageStatus::Rarely);
+    }
+    let since = since?;
+    Some(if today.saturating_sub(since / DAY_MS) < WINDOW_DAYS {
+        UsageStatus::New
+    } else {
+        UsageStatus::Unused
+    })
+}
+
+#[cfg(feature = "folds")]
+fn rank(status: UsageStatus) -> u8 {
+    match status {
+        UsageStatus::Unused => 0,
+        UsageStatus::Rarely => 1,
+        UsageStatus::New => 2,
+        UsageStatus::Used => 3,
+    }
+}
+
+#[cfg(feature = "folds")]
+struct Sum {
+    days: Vec<u64>,
+    you: u32,
+    claude: u32,
+    last: Option<u64>,
+}
+
+#[cfg(feature = "folds")]
+impl Sum {
+    fn of<'a>(elements: impl Iterator<Item = &'a Element>, today: u64) -> Self {
+        let mut sum = Self {
+            days: Vec::new(),
+            you: 0,
+            claude: 0,
+            last: None,
+        };
+        for element in elements {
+            sum.last = sum.last.max(element.last);
+            for (day, you, claude) in element.within(today) {
+                sum.you = sum.you.saturating_add(*you);
+                sum.claude = sum.claude.saturating_add(*claude);
+                if you.saturating_add(*claude) > 0 && !sum.days.contains(day) {
+                    sum.days.push(*day);
+                }
+            }
+        }
+        sum
+    }
+
+    fn days(&self) -> u32 {
+        self.days.len() as u32
+    }
+}
+
+#[cfg(feature = "folds")]
+impl Ledger {
+    fn slot(&mut self, kind: UsageKind, name: &str) -> &mut Element {
+        let at = self
+            .elements
+            .iter()
+            .position(|element| element.kind == kind && element.name == name);
+        match at {
+            Some(at) => &mut self.elements[at],
+            None => {
+                self.elements
+                    .push(Element::new(kind, name.to_owned(), None));
+                self.elements.last_mut().expect("just pushed")
+            }
+        }
+    }
+
+    fn trim(&mut self) {
+        while self.elements.len() > KEPT_ELEMENTS {
+            let least = self
+                .elements
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, element)| element.activity())
+                .map_or(0, |(at, _)| at);
+            self.elements.remove(least);
+        }
+    }
+
+    pub fn count(&mut self, counts: Vec<UseCount>, ts: u64) {
+        for count in counts.into_iter().take(COUNTED_NAMES) {
+            self.used(count, ts);
+        }
+        self.trim();
+    }
+
+    pub fn used(&mut self, count: UseCount, ts: u64) {
+        let day = ts / DAY_MS;
+        let element = self.slot(count.kind, &count.name);
+        if element.unit.is_none() {
+            element.unit = count.unit;
+        }
+        element.last = element.last.max(Some(ts));
+        let from = day.saturating_sub(WINDOW_DAYS - 1);
+        element.days.retain(|(kept, _, _)| *kept >= from);
+        let at = element.days.iter().position(|(kept, _, _)| *kept == day);
+        let slot = match at {
+            Some(at) => &mut element.days[at],
+            None => {
+                element.days.push((day, 0, 0));
+                element.days.last_mut().expect("just pushed")
+            }
+        };
+        slot.1 = slot.1.saturating_add(count.you);
+        slot.2 = slot.2.saturating_add(count.claude);
+    }
+
+    pub fn available(&mut self, kind: UsageKind, names: Vec<Available>, ts: u64) {
+        if lists_everything(kind) {
+            self.noted.retain(|(noted, _)| *noted != kind);
+            self.noted.push((kind, ts));
+        }
+        for each in names.into_iter().take(KEPT_ELEMENTS) {
+            let element = self.slot(kind, &each.name);
+            if each.unit.is_some() {
+                element.unit = each.unit;
+            }
+            element.since.get_or_insert(ts);
+            element.seen = Some(element.seen.map_or(ts, |seen| seen.max(ts)));
+        }
+        self.trim();
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.elements.len()
+    }
+
+    pub fn keep(&mut self, row: String, reason: String) {
+        self.kept.retain(|(held, _)| *held != row);
+        self.kept.push((row, reason));
+        let over = self.kept.len().saturating_sub(KEPT_REASONS);
+        self.kept.drain(..over);
+    }
+
+    pub fn unkeep(&mut self, row: &str) {
+        self.kept.retain(|(held, _)| held != row);
+    }
+
+    fn gone(&self, element: &Element, clock: u64) -> bool {
+        let Some(seen) = element.seen else {
+            return false;
+        };
+        if lists_everything(element.kind) {
+            return self.noted.iter().any(|(kind, at)| {
+                *kind == element.kind && at.saturating_sub(seen) >= GONE_AFTER_MS
+            });
+        }
+        clock.saturating_sub(seen) >= STALE_AFTER_MS
+    }
+
+    fn reason(&self, id: &str) -> Option<String> {
+        self.kept
+            .iter()
+            .find(|(held, _)| held == id)
+            .map(|(_, reason)| reason.clone())
+    }
+
+    fn row(&self, element: &Element, sum: &Sum, status: UsageStatus) -> UsageRow {
+        let id = element.id();
+        UsageRow {
+            kept: self.reason(&id),
+            id,
+            kind: element.kind,
+            name: element.name.clone(),
+            unit: element.unit.clone(),
+            status,
+            days: sum.days(),
+            you: sum.you,
+            claude: sum.claude,
+            last: sum.last.map(mozaic_wit_json::U64),
+            since: element.since.map(mozaic_wit_json::U64),
+        }
+    }
+
+    fn units(&self) -> Vec<&str> {
+        let mut units: Vec<&str> = Vec::new();
+        for element in &self.elements {
+            let unit = match element.kind {
+                UsageKind::Extension => Some(element.name.as_str()),
+                _ => element.unit.as_deref(),
+            };
+            if let Some(unit) = unit
+                && !units.contains(&unit)
+            {
+                units.push(unit);
+            }
+        }
+        units
+    }
+
+    pub fn rows(&self, clock: u64) -> Vec<UsageRow> {
+        let today = clock / DAY_MS;
+        let mut rows = Vec::new();
+        for unit in self.units() {
+            let own = self
+                .elements
+                .iter()
+                .find(|element| element.kind == UsageKind::Extension && element.name == unit);
+            let parts = self.elements.iter().filter(|element| {
+                element.kind != UsageKind::Extension && element.unit.as_deref() == Some(unit)
+            });
+            let sum = Sum::of(parts, today);
+            let carrier = own
+                .cloned()
+                .unwrap_or_else(|| Element::new(UsageKind::Extension, unit.to_owned(), None));
+            if self.gone(&carrier, clock) && sum.days() == 0 {
+                continue;
+            }
+            if let Some(status) = standing(sum.days(), carrier.since, today) {
+                rows.push(self.row(&carrier, &sum, status));
+            }
+        }
+        for element in &self.elements {
+            if element.kind == UsageKind::Extension {
+                continue;
+            }
+            let sum = Sum::of(std::iter::once(element), today);
+            if self.gone(element, clock) && sum.days() == 0 {
+                continue;
+            }
+            if let Some(status) = standing(sum.days(), element.since, today) {
+                rows.push(self.row(element, &sum, status));
+            }
+        }
+        rows
+    }
+
+    pub fn shown(&self, clock: u64) -> Vec<UsageRow> {
+        let mut rows: Vec<UsageRow> = self
+            .rows(clock)
+            .into_iter()
+            .filter(|row| row.kept.is_none())
+            .collect();
+        rows.sort_by(|a, b| {
+            let since = |row: &UsageRow| row.since.as_ref().map_or(u64::MAX, |since| since.0);
+            (rank(a.status), since(a), &a.name).cmp(&(rank(b.status), since(b), &b.name))
+        });
+        rows.truncate(SHOWN_ROWS);
+        rows
+    }
+}
+
+#[cfg(all(test, feature = "folds"))]
+mod tests {
+    use super::*;
+
+    const DAY: u64 = DAY_MS;
+
+    fn one(kind: UsageKind, name: &str, unit: Option<&str>, you: u32, claude: u32) -> UseCount {
+        UseCount {
+            kind,
+            name: name.to_owned(),
+            unit: unit.map(str::to_owned),
+            you,
+            claude,
+        }
+    }
+
+    fn offered(names: &[(&str, Option<&str>)]) -> Vec<Available> {
+        names
+            .iter()
+            .map(|(name, unit)| Available {
+                name: (*name).to_owned(),
+                unit: unit.map(str::to_owned),
+            })
+            .collect()
+    }
+
+    fn find<'a>(rows: &'a [UsageRow], kind: UsageKind, name: &str) -> &'a UsageRow {
+        rows.iter()
+            .find(|row| row.kind == kind && row.name == name)
+            .unwrap_or_else(|| panic!("no row for {name}"))
+    }
+
+    #[test]
+    fn a_tally_adds_counts_by_who_and_stops_taking_new_names_at_sixty() {
+        let mut tally = Tally::default();
+        for _ in 0..3 {
+            tally.add(UsageKind::Tool, "Bash".to_owned(), None, Who::Claude);
+        }
+        tally.add(UsageKind::Skill, "simplify".to_owned(), None, Who::You);
+        for n in 0..100 {
+            tally.add(UsageKind::Tool, format!("t{n}"), None, Who::Claude);
+        }
+        let counts = tally.take();
+        assert_eq!(counts.len(), COUNTED_NAMES);
+        assert_eq!((counts[0].you, counts[0].claude), (0, 3));
+        assert_eq!((counts[1].you, counts[1].claude), (1, 0));
+        assert!(tally.take().is_empty());
+    }
+
+    #[test]
+    fn days_and_who_used_a_thing_are_counted_over_thirty_days_and_last_outlives_them() {
+        let mut ledger = Ledger::default();
+        ledger.count(vec![one(UsageKind::Skill, "pr-tour", None, 2, 1)], 5 * DAY);
+        ledger.count(vec![one(UsageKind::Skill, "pr-tour", None, 0, 4)], 6 * DAY);
+        ledger.count(
+            vec![one(UsageKind::Skill, "pr-tour", None, 1, 0)],
+            6 * DAY + 5,
+        );
+        let rows = ledger.rows(7 * DAY);
+        let row = find(&rows, UsageKind::Skill, "pr-tour");
+        assert_eq!((row.days, row.you, row.claude), (2, 3, 5));
+        assert_eq!(row.status, UsageStatus::Rarely);
+        assert_eq!(row.last.as_ref().map(|last| last.0), Some(6 * DAY + 5));
+        ledger.count(vec![one(UsageKind::Skill, "pr-tour", None, 1, 0)], 7 * DAY);
+        let used = ledger.rows(7 * DAY);
+        assert_eq!(
+            find(&used, UsageKind::Skill, "pr-tour").status,
+            UsageStatus::Used
+        );
+        assert!(ledger.rows(60 * DAY).is_empty());
+    }
+
+    #[test]
+    fn the_first_month_after_a_thing_is_seen_it_is_new_and_after_that_unused() {
+        let mut ledger = Ledger::default();
+        ledger.available(UsageKind::Skill, offered(&[("old", None)]), DAY);
+        ledger.available(UsageKind::Skill, offered(&[("old", None)]), 20 * DAY);
+        assert_eq!(
+            find(&ledger.rows(20 * DAY), UsageKind::Skill, "old").status,
+            UsageStatus::New
+        );
+        ledger.available(UsageKind::Skill, offered(&[("old", None)]), 30 * DAY);
+        assert_eq!(
+            find(&ledger.rows(30 * DAY), UsageKind::Skill, "old").status,
+            UsageStatus::New
+        );
+        ledger.available(UsageKind::Skill, offered(&[("old", None)]), 31 * DAY);
+        assert_eq!(
+            find(&ledger.rows(31 * DAY), UsageKind::Skill, "old").status,
+            UsageStatus::Unused
+        );
+    }
+
+    #[test]
+    fn a_thing_left_out_of_a_full_list_a_week_after_it_was_seen_is_gone_unless_it_was_used_lately()
+    {
+        let mut ledger = Ledger::default();
+        let both = offered(&[
+            ("git/a", Some("git")),
+            ("git/b", Some("git")),
+            ("git/c", Some("git")),
+        ]);
+        ledger.available(UsageKind::Command, both, DAY);
+        ledger.count(
+            vec![one(UsageKind::Command, "git/b", Some("git"), 1, 0)],
+            10 * DAY,
+        );
+        let left = offered(&[("git/c", Some("git"))]);
+        ledger.available(UsageKind::Command, left, 3 * DAY);
+        assert!(ledger.rows(3 * DAY).iter().any(|row| row.name == "git/a"));
+        ledger.available(
+            UsageKind::Command,
+            offered(&[("git/c", Some("git"))]),
+            10 * DAY,
+        );
+        let rows = ledger.rows(10 * DAY);
+        assert!(rows.iter().all(|row| row.name != "git/a"));
+        assert_eq!(
+            find(&rows, UsageKind::Command, "git/b").status,
+            UsageStatus::Rarely
+        );
+        assert!(rows.iter().any(|row| row.name == "git/c"));
+    }
+
+    #[test]
+    fn a_skill_or_note_that_no_session_has_offered_for_thirty_days_is_gone() {
+        let mut ledger = Ledger::default();
+        ledger.available(UsageKind::Skill, offered(&[("project-skill", None)]), DAY);
+        ledger.available(UsageKind::Skill, offered(&[("other", None)]), 20 * DAY);
+        let rows = ledger.rows(20 * DAY);
+        assert!(rows.iter().any(|row| row.name == "project-skill"));
+        assert!(
+            ledger
+                .rows(40 * DAY)
+                .iter()
+                .all(|row| row.name != "project-skill")
+        );
+    }
+
+    #[test]
+    fn an_extension_is_as_used_as_its_busiest_part_and_unused_only_when_nothing_in_it_was() {
+        let mut ledger = Ledger::default();
+        let names = offered(&[("git", None), ("queue", None)]);
+        ledger.available(UsageKind::Extension, names, DAY);
+        ledger.available(
+            UsageKind::Tool,
+            offered(&[
+                ("git_log", Some("git")),
+                ("git_pull", Some("git")),
+                ("queue_add", Some("queue")),
+            ]),
+            DAY,
+        );
+        for day in [33, 34, 35] {
+            ledger.count(
+                vec![one(UsageKind::Tool, "git_log", Some("git"), 0, 2)],
+                day * DAY,
+            );
+        }
+        ledger.count(
+            vec![one(UsageKind::Panel, "mozaic:git", Some("git"), 1, 0)],
+            35 * DAY,
+        );
+        for day in 33..=36 {
+            ledger.available(
+                UsageKind::Extension,
+                offered(&[("git", None), ("queue", None)]),
+                day * DAY,
+            );
+            ledger.available(
+                UsageKind::Tool,
+                offered(&[
+                    ("git_log", Some("git")),
+                    ("git_pull", Some("git")),
+                    ("queue_add", Some("queue")),
+                ]),
+                day * DAY,
+            );
+        }
+        let rows = ledger.rows(36 * DAY);
+        let git = find(&rows, UsageKind::Extension, "git");
+        assert_eq!(
+            (git.status, git.days, git.you, git.claude),
+            (UsageStatus::Used, 3, 1, 6)
+        );
+        assert_eq!(
+            find(&rows, UsageKind::Extension, "queue").status,
+            UsageStatus::Unused
+        );
+        assert_eq!(
+            find(&rows, UsageKind::Tool, "git_pull").status,
+            UsageStatus::Unused
+        );
+        assert_eq!(
+            find(&rows, UsageKind::Tool, "git_log").status,
+            UsageStatus::Used
+        );
+        assert_eq!(
+            find(&rows, UsageKind::Panel, "mozaic:git").status,
+            UsageStatus::Rarely
+        );
+    }
+
+    #[test]
+    fn something_used_but_never_seen_available_is_shown_used_and_never_unused() {
+        let mut ledger = Ledger::default();
+        ledger.count(vec![one(UsageKind::Tool, "Bash", None, 0, 9)], 3 * DAY);
+        let rows = ledger.rows(3 * DAY);
+        assert_eq!(
+            find(&rows, UsageKind::Tool, "Bash").status,
+            UsageStatus::Rarely
+        );
+        assert!(ledger.rows(50 * DAY).is_empty());
+    }
+
+    #[test]
+    fn the_unit_a_catalog_names_wins_over_the_one_guessed_from_a_title() {
+        let mut ledger = Ledger::default();
+        ledger.count(
+            vec![one(UsageKind::Tool, "ask_and_run_open", Some("ask"), 0, 1)],
+            DAY,
+        );
+        ledger.available(
+            UsageKind::Tool,
+            offered(&[("ask_and_run_open", Some("ask-and-run"))]),
+            DAY,
+        );
+        let rows = ledger.rows(DAY);
+        assert_eq!(
+            find(&rows, UsageKind::Tool, "ask_and_run_open")
+                .unit
+                .as_deref(),
+            Some("ask-and-run")
+        );
+    }
+
+    #[test]
+    fn a_kept_row_carries_its_reason_and_never_reaches_the_reviewer_until_unkept() {
+        let mut ledger = Ledger::default();
+        for day in [1, 40] {
+            ledger.available(
+                UsageKind::Skill,
+                offered(&[("release", None), ("other", None)]),
+                day * DAY,
+            );
+        }
+        let id = row_id(UsageKind::Skill, None, "release");
+        ledger.keep(id.clone(), "for releases only".to_owned());
+        let rows = ledger.rows(40 * DAY);
+        assert_eq!(
+            find(&rows, UsageKind::Skill, "release").kept.as_deref(),
+            Some("for releases only")
+        );
+        assert_eq!(
+            find(&rows, UsageKind::Skill, "release").status,
+            UsageStatus::Unused
+        );
+        let shown = ledger.shown(40 * DAY);
+        assert!(shown.iter().all(|row| row.name != "release"));
+        ledger.unkeep(&id);
+        assert!(
+            ledger
+                .shown(40 * DAY)
+                .iter()
+                .any(|row| row.name == "release")
+        );
+    }
+
+    #[test]
+    fn the_reviewer_sees_unused_first_oldest_first_and_at_most_eighty_rows() {
+        let mut ledger = Ledger::default();
+        for n in 0..120u64 {
+            ledger.available(
+                UsageKind::Skill,
+                offered(&[(&format!("s{n:03}"), None)]),
+                DAY + n,
+            );
+        }
+        for n in 0..120u64 {
+            ledger.available(
+                UsageKind::Skill,
+                offered(&[(&format!("s{n:03}"), None)]),
+                50 * DAY,
+            );
+        }
+        ledger.count(vec![one(UsageKind::Skill, "s119", None, 1, 0)], 50 * DAY);
+        let shown = ledger.shown(50 * DAY);
+        assert_eq!(shown.len(), SHOWN_ROWS);
+        assert_eq!(shown[0].name, "s000");
+        assert!(
+            shown
+                .iter()
+                .all(|row| row.status == UsageStatus::Unused || row.name == "s119")
+        );
+    }
+
+    #[test]
+    fn however_many_things_are_counted_or_offered_the_ledger_stays_bounded() {
+        let mut ledger = Ledger::default();
+        for n in 0..(KEPT_ELEMENTS as u64 + 300) {
+            ledger.count(
+                vec![one(UsageKind::Tool, &format!("t{n}"), None, 0, 1)],
+                n * 1_000,
+            );
+        }
+        for _ in 0..2_000 {
+            ledger.count(vec![one(UsageKind::Tool, "t1", None, 1, 1)], 5_000);
+        }
+        assert_eq!(ledger.elements.len(), KEPT_ELEMENTS);
+        assert!(
+            ledger
+                .elements
+                .iter()
+                .all(|element| element.days.len() <= WINDOW_DAYS as usize)
+        );
+        for n in 0..(KEPT_REASONS + 30) {
+            ledger.keep(format!("u{n}"), "r".to_owned());
+        }
+        assert_eq!(ledger.kept.len(), KEPT_REASONS);
+    }
+}

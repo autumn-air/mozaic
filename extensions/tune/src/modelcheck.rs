@@ -398,6 +398,7 @@ mod tests {
             recent_runs: runs,
             model_verdicts: Vec::new(),
             models_checked: None,
+            usage: Vec::new(),
             next_review: 1,
         }
     }
