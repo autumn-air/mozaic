@@ -369,31 +369,48 @@ async fn customize_makes_your_copy_opens_its_workspace_and_rebuilds_it_as_it_cha
     )
     .await;
     assert_eq!(shown["_tag"], "ok", "{shown}");
-    let status = |content: &serde_json::Value| {
-        content
+    let steps = |content: &serde_json::Value| {
+        let blocks = content.as_array()?;
+        blocks
+            .iter()
+            .any(|block| block["_tag"] == "section" && block["title"] == "Your change")
+            .then(|| {
+                blocks
+                    .iter()
+                    .find(|block| block["_tag"] == "checklist")
+                    .cloned()
+            })
+            .flatten()
+    };
+    let built_in = |checklist: &serde_json::Value| {
+        checklist["checks"]
             .as_array()
             .into_iter()
             .flatten()
-            .find(|block| block["_tag"] == "facts" && block["title"] == "Your copy")
-            .cloned()
+            .any(|check| {
+                check["label"] == "Built"
+                    && check["detail"]
+                        .as_str()
+                        .is_some_and(|built| built.starts_with("Built in"))
+            })
     };
     let shown = answer_where(&mut window, 5, |content| {
-        status(content).is_some_and(|facts| {
-            facts["facts"][0]["value"]
-                .as_str()
-                .is_some_and(|built| built.starts_with("Built in"))
-        })
+        steps(content).is_some_and(|checklist| built_in(&checklist))
     })
     .await;
-    let facts = status(&shown).unwrap();
-    let labels: Vec<&str> = facts["facts"]
+    let checklist = steps(&shown).unwrap();
+    let labels: Vec<&str> = checklist["checks"]
         .as_array()
         .unwrap()
         .iter()
-        .filter_map(|fact| fact["label"].as_str())
+        .filter_map(|check| check["label"].as_str())
         .collect();
-    assert_eq!(labels[..3], ["Build", "Tests", "Changes"], "{facts}");
-    assert!(!labels.contains(&"Offered"), "{facts}");
+    assert_eq!(
+        labels[..3],
+        ["Copy made", "Built", "Tests pass"],
+        "{checklist}"
+    );
+    assert!(!labels.contains(&"Offered"), "{checklist}");
 
     let again = ask(
         &mut page,

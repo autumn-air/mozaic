@@ -93,7 +93,7 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
         .into_iter()
         .find(|entry| entry["row"]["label"] == "devtools")
         .unwrap();
-    assert_eq!(devtools["row"]["detail"], "Helps you change Mozaic itself.");
+    assert_eq!(devtools["hint"], "Helps you change Mozaic itself.");
 
     client
         .send(&ToDaemon::Request(Request {
@@ -119,12 +119,27 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
     assert_eq!(header["title"], "devtools");
     assert_eq!(header["subtitle"], "Comes with Mozaic");
     let page = labels(&page);
-    for expected in ["New extension", "Add from a git URL…", "What it adds"] {
+    for expected in ["New extension", "What it adds"] {
         assert!(
             page.iter().any(|label| label == expected),
             "{expected} isn't on {page:?}"
         );
     }
+
+    client
+        .send(&ToDaemon::Request(Request {
+            id: 3,
+            strm: "mozaic:catalog".into(),
+            typ: "mozaic:catalog/show".into(),
+            payload: json!({"pkg": ":new"}).to_string(),
+        }))
+        .await;
+    answer_where(&mut client, 2, |content| {
+        labels(content)
+            .iter()
+            .any(|label| label == "Add from a git URL…")
+    })
+    .await;
 
     client
         .send(&ToDaemon::Request(Request {

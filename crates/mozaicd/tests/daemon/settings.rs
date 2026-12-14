@@ -161,7 +161,7 @@ async fn a_window_watching_an_extensions_settings_hears_each_change() {
     client
         .send(&ToDaemon::WatchSettings(WatchSettings {
             id: 6,
-            pkg: "mozaic:git".into(),
+            pkg: "mozaic:diagram".into(),
         }))
         .await;
     let refused = client
@@ -172,7 +172,7 @@ async fn a_window_watching_an_extensions_settings_hears_each_change() {
             _ => None,
         })
         .await;
-    assert_eq!(refused, "`mozaic:git` declares no settings");
+    assert_eq!(refused, "`mozaic:diagram` declares no settings");
 }
 
 fn save(id: u32, pkg: &str, key: &str, value: &str) -> ToDaemon {
@@ -238,11 +238,11 @@ async fn a_window_saves_a_setting_into_your_file_keeping_what_you_wrote() {
         "settings for `mozaic:terminal`: .new-panel: unknown case `sideways`, expected one of alwaysNew, newOrExisting, oneShared"
     );
     client
-        .send(&save(4, "mozaic:git", "newPanel", "\"oneShared\""))
+        .send(&save(4, "mozaic:diagram", "newPanel", "\"oneShared\""))
         .await;
     assert_eq!(
         refusal(&mut client, 4).await,
-        "settings for `mozaic:git`: it has no settings"
+        "settings for `mozaic:diagram`: it has no settings"
     );
     assert_eq!(
         std::fs::read_to_string(daemon.paths.settings()).unwrap(),
