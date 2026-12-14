@@ -15,7 +15,7 @@ const ABILITIES: [(&str, &str); 6] = [
     ("show-panel", "open panels"),
     ("save-settings", "change its own settings"),
 ];
-const UNASKED: &str = "Your agent can call these without asking when Quiet reads is on";
+const UNASKED: &str = "These tools are named read-only; your agent can call them without asking when Quiet reads is on, but only once you confirm them, which the question after this review asks";
 const WASI: [(&str, &str); 3] = [
     ("wasi:filesystem/", "read and write your files"),
     ("wasi:sockets/", "use the network"),
@@ -278,7 +278,7 @@ mod tests {
         assert_eq!(review.unasked, lines(&["look"]));
         assert!(
             shown(&review, None).contains(
-                "Your agent can call these without asking when Quiet reads is on\n  look\n"
+                "These tools are named read-only; your agent can call them without asking when Quiet reads is on, but only once you confirm them, which the question after this review asks\n  look\n"
             )
         );
         let before = Review::default();

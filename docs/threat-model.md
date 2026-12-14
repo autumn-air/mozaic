@@ -17,7 +17,7 @@ Some things to know before you add one:
 
 - `mozaic ext add <git url>` asks before it builds. It shows the repository, the commit, whether it has a `build.rs` or a proc-macro crate, and how many dependencies it has, and builds only when you say yes. Building still runs the extension's build scripts, macros, and its dependencies' build code with your rights, so read the repository first.
 - Add and update take the newest commit of the repository's default branch unless you pass `--rev <commit or tag>`. Both print the commit and record it in the extension's git config (`mozaic.commit`). A plain update of a pinned extension keeps its pin; only `--rev` moves it. Update shows the old and new commit and the files that changed, and offers the whole code diff beside the ability changes.
-- A tool an extension marks `reads = true` can be called by your agent without asking when your agent's **Quiet reads** setting is on. It is off by default. The install review names those tools: "Your agent can call these without asking when Quiet reads is on".
+- A tool an extension marks `reads = true` can be called by your agent without asking when your agent's **Quiet reads** setting is on. It is off by default. The install review names those tools as read-only, and for an extension you added, your agent asks about them until you confirm them when `mozaic ext add` asks (or with `mozaic ext reads <name> on`).
 
 ## What reaches your agent from outside
 

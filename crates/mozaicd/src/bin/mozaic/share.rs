@@ -15,7 +15,7 @@ const COMMIT: &str = "mozaic.commit";
 const PINNED: &str = "mozaic.rev";
 const STAGING: &str = "adding";
 const HISTORY: &str = "history";
-pub const ADDED: &str = "mozaic.added";
+pub use mozaicd::ADDED;
 
 struct Staged {
     folder: PathBuf,
@@ -212,6 +212,7 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
     std::fs::rename(&staged.folder, &folder)
         .map_err(|error| format!("moving {name} into {}: {error}", folder.display()))?;
     recorded(&folder, url, &source.sha, rev)?;
+    crate::reads::ask(&folder, &name, yes)?;
     write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
     println!(
         "added {name} at {}; Mozaic loads it within a few seconds",

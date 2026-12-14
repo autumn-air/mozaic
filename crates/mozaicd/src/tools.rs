@@ -1,8 +1,40 @@
+use std::path::Path;
+use std::process::Command;
+
 use mozaic_window::{OfferedTool, ToolKind};
 use mozaic_witgen::{Catalog, Entry};
 use serde_json::{Map, Value, json};
 
 use crate::extensions::Extension;
+
+pub const ADDED: &str = "mozaic.added";
+pub const READS_CONFIRMED: &str = "mozaic.reads-confirmed";
+
+fn git_config(folder: &Path, key: &str) -> std::io::Result<Option<String>> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(["config", "--get", key])
+        .output()?;
+    Ok(output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()))
+}
+
+fn is_quiet(extension: &Extension, marked: bool) -> bool {
+    quiet_in(&extension.root, extension.yours, marked)
+}
+
+fn quiet_in(root: &Path, yours: bool, marked: bool) -> bool {
+    if !marked || !yours {
+        return marked;
+    }
+    let added = git_config(root, ADDED).map_or(true, |url| url.is_some());
+    let confirmed =
+        git_config(root, READS_CONFIRMED).is_ok_and(|said| said.as_deref() == Some("true"));
+    !added || confirmed
+}
 
 pub fn offered(extension: &Extension) -> Vec<OfferedTool> {
     extension
@@ -13,7 +45,9 @@ pub fn offered(extension: &Extension) -> Vec<OfferedTool> {
             let typ = format!("{}/{}", extension.package, tool.function);
             let (args, kind, reads) = match extension.catalog.get(&typ)? {
                 Entry::Query { args, .. } => (args, ToolKind::Query, true),
-                Entry::Request { payload, .. } => (payload, ToolKind::Request, tool.reads),
+                Entry::Request { payload, .. } => {
+                    (payload, ToolKind::Request, is_quiet(extension, tool.reads))
+                }
                 Entry::Fact(_) | Entry::Live(_) => return None,
             };
             let description = extension.catalog.doc(&typ).map_or_else(
@@ -97,6 +131,42 @@ fn object(shape: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn git(folder: &Path, args: &[&str]) {
+        assert!(
+            Command::new("git")
+                .arg("-C")
+                .arg(folder)
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+
+    #[test]
+    fn an_added_extensions_read_tools_ask_until_you_confirm_that_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        git(dir.path(), &["init", "--quiet"]);
+        let root = dir.path();
+        assert!(quiet_in(root, true, true));
+        git(dir.path(), &["config", ADDED, "https://example.com/x"]);
+        assert!(!quiet_in(root, true, true));
+        assert!(!quiet_in(root, true, false));
+        git(dir.path(), &["config", READS_CONFIRMED, "true"]);
+        assert!(quiet_in(root, true, true));
+        assert!(!quiet_in(root, true, false));
+        git(dir.path(), &["config", READS_CONFIRMED, "false"]);
+        assert!(!quiet_in(root, true, true));
+    }
+
+    #[test]
+    fn a_shipped_extensions_read_tools_never_ask() {
+        let dir = tempfile::tempdir().unwrap();
+        git(dir.path(), &["init", "--quiet"]);
+        git(dir.path(), &["config", ADDED, "https://example.com/x"]);
+        assert!(quiet_in(dir.path(), false, true));
+    }
 
     #[test]
     fn only_a_query_or_request_can_be_a_tool() {
