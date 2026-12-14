@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { inWindow, type Profile, profile, removed } from "./mozaic.ts"
+import { inWindow, openPalette, type Profile, profile, removed } from "./mozaic.ts"
 import { eventRow, seedLog } from "./seed.ts"
 
 const SHOTS = process.env.TUNE_SHOTS
@@ -737,6 +737,191 @@ test("Tune-ups: the Ideas tab waits for the model check and says so", async () =
       await expect(page.getByText("Waiting for the model check")).toBeVisible()
       await expect(page.getByText("Ideas come once every model has a verdict.")).toBeVisible()
       await lookAt(page, "ideas-3-waiting")
+    })
+  } finally {
+    removed(you)
+  }
+})
+
+test("Tune-ups: what's new from Anthropic and research shows each finding with its link, dates, and takeaway, a Research-based card cites its page, and Settings lists sites with Add a site…", async () => {
+  const you = profile("tnew")
+  const found = (id: string, title: string, url: string, published: string, practice: string | null) => ({
+    id,
+    kind: "guidance",
+    url,
+    host: "www.anthropic.com",
+    title,
+    takeaway: "Short instruction files are followed more reliably than long ones.",
+    practice,
+    published,
+    fetched: new Date(NOW).toISOString().slice(0, 10),
+  })
+  const first = found(
+    "fabc",
+    "Keep instruction files short",
+    "https://www.anthropic.com/news/short-files",
+    "2026-11-05",
+    "Keep the always-loaded file to a screen and list the commands to run first.",
+  )
+  const second = found(
+    "fdef",
+    "How memory notes age",
+    "https://www.anthropic.com/engineering/memory-notes",
+    "2026-10",
+    null,
+  )
+  const card = {
+    id: "r3-1",
+    review: 3,
+    title: "Keep the rules file to a screen",
+    why: "A page Tune-ups read says short instruction files are followed more reliably.",
+    kind: "rule",
+    scope: "~/.claude/CLAUDE.md",
+    quotes: [],
+    days: 0,
+    change: {
+      _tag: "edit",
+      path: path.join(you.env.HOME as string, ".claude", "CLAUDE.md"),
+      old: "",
+      new: "- Keep this file to a screen, and move detail into linked notes so it stays quick to read.",
+    },
+    targetHash: "",
+    size: 120,
+    budget: 6000,
+    evidence: null,
+    observations: null,
+    row: null,
+    usage: null,
+    research: "fabc",
+  }
+  const rows: ReadonlyArray<readonly [number, string, unknown]> = [
+    [
+      NOW - DAY,
+      "moment-noted",
+      {
+        moment: {
+          kind: "prompt",
+          terminal: "terminal:a",
+          folder: "/work/jis",
+          turn: 1,
+          at: String(NOW - DAY),
+          words: "keep it short",
+          before: null,
+          marks: [],
+        },
+      },
+    ],
+    [
+      NOW - 3_600_000,
+      "research-finished",
+      {
+        read: [{ host: "www.anthropic.com", status: "read" }],
+        findings: [first, second],
+        dropped: [],
+        prompt: CONTENT,
+        answer: CONTENT,
+      },
+    ],
+    [
+      NOW - 60_000,
+      "review-finished",
+      { review: 3, read: 1, note: "", dropped: [], prompt: CONTENT, answer: CONTENT, proposals: [card] },
+    ],
+  ]
+  seedLog(
+    you,
+    rows.map(([ts, type, payload], at) => eventRow(String(at + 1).padStart(26, "0"), ts, "mozaic:tune", type, payload)),
+  )
+  try {
+    await inWindow(you, async (page) => {
+      await page
+        .getByRole("button", { name: /Tune-ups/ })
+        .first()
+        .click()
+      await expect(page.getByText("Keep the rules file to a screen").first()).toBeVisible({ timeout: 60_000 })
+      const panel = page.getByRole("complementary", { name: "Right sidebar" })
+      const look = async (text: string, name: string) => {
+        await page
+          .getByText(text)
+          .first()
+          .evaluate((node) => node.scrollIntoView({ block: "start" }))
+        if (SHOTS) {
+          fs.mkdirSync(SHOTS, { recursive: true })
+          await panel.screenshot({ path: `${SHOTS}/${name}.png` })
+        }
+      }
+      await expect(page.getByText("Research-based", { exact: true })).toHaveCount(1)
+      await expect(page.getByText("Read on the web", { exact: true })).toHaveCount(0)
+      await expect(page.getByText(/^Adds to .*CLAUDE.md:$/)).toHaveCount(1)
+      await expect(page.getByRole("button", { name: /^Comment/ })).toHaveCount(0)
+      await look("Keep the rules file to a screen", "research-card")
+      await expect(page.getByText("What's new from Anthropic and research").first()).toBeVisible()
+      await expect(page.getByRole("link", { name: "Keep instruction files short" }).first()).toBeVisible()
+      await expect(page.getByText(/www.anthropic.com · published Nov 5 · checked /)).toHaveCount(1)
+      await look("What's new from Anthropic and research", "whats-new-section")
+      const typing = await openPalette(page)
+      await typing.fill("settings")
+      await page
+        .getByRole("option", { name: /^Settings…/ })
+        .first()
+        .click()
+      const dialog = page.getByRole("dialog", { name: "Settings" })
+      await expect(dialog).toBeVisible()
+      const search = dialog.getByRole("textbox", { name: "Search settings" })
+      await expect(search).toBeVisible()
+      await dialog.getByText("Tune", { exact: true }).click()
+      await dialog.getByText("Read what's new").first().scrollIntoViewIfNeeded()
+      await expect(dialog.getByText("Read what's new").first()).toBeVisible()
+      await expect(dialog.getByText("Research model")).toHaveCount(0)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/setting-off.png` })
+      await expect(dialog.getByText("No sites added")).toBeVisible()
+      await dialog.getByRole("button", { name: "Add a site…" }).click()
+      await dialog.getByPlaceholder("blog.example.org").fill("blog.example.org")
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/add-a-site.png` })
+      await page.keyboard.press("Enter")
+      await expect(dialog.getByText("blog.example.org", { exact: true })).toBeVisible()
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/site-added.png` })
+      await page.keyboard.press("Escape")
+      await page.getByRole("link", { name: "How memory notes age" }).click()
+      await page.waitForTimeout(500)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/link-click.png` })
+    })
+  } finally {
+    removed(you)
+  }
+})
+
+test("Tune-ups: until something was read, what's new says how to switch it on", async () => {
+  const you = profile("tnone")
+  seedLog(you, [
+    eventRow("00000000000000000000000001", NOW - DAY, "mozaic:tune", "moment-noted", {
+      moment: {
+        kind: "prompt",
+        terminal: "terminal:a",
+        folder: "/work/jis",
+        turn: 1,
+        at: String(NOW - DAY),
+        words: "keep it short",
+        before: null,
+        marks: [],
+      },
+    }),
+  ])
+  try {
+    await inWindow(you, async (page) => {
+      await page
+        .getByRole("button", { name: /Tune-ups/ })
+        .first()
+        .click()
+      await expect(page.getByText("Nothing read yet")).toBeVisible({ timeout: 60_000 })
+      await expect(page.getByText(/It reads once a week while Read what's new is on/)).toBeVisible()
+      await page.getByText("Nothing read yet").evaluate((node) => node.scrollIntoView({ block: "center" }))
+      if (SHOTS) {
+        fs.mkdirSync(SHOTS, { recursive: true })
+        await page
+          .getByRole("complementary", { name: "Right sidebar" })
+          .screenshot({ path: `${SHOTS}/whats-new-empty.png` })
+      }
     })
   } finally {
     removed(you)

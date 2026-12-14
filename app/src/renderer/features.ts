@@ -29,6 +29,16 @@ export const FEATURES: readonly Feature[] = [
     app: "tune-ups",
   },
   {
+    key: "tune-ups-research",
+    id: "tune-ups-research",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Tune-ups can read what's new from Anthropic and research",
+    how: "Open Settings and search for Read what's new, and switch it on: once a week Tune-ups reads Anthropic's pages, a few paper sites, and any you add under Sites it may read, through a Claude that sees only the pages. Open Tune-ups and look at What's new from Anthropic and research, where each finding is one row with its link, the site and dates, and a takeaway, with the practice folded under it; a Research-based card suggests a rule or a memory from one and shows the text it would add.",
+    app: "tune-ups",
+    settings: "research",
+  },
+  {
     key: "tune-ups-usage",
     id: "tune-ups-usage",
     date: "2026-12-14",

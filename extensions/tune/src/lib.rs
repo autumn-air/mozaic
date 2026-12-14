@@ -39,6 +39,8 @@ mod research;
 #[cfg(feature = "reactor")]
 mod review;
 #[cfg(feature = "reactor")]
+mod sites;
+#[cfg(feature = "reactor")]
 mod sources;
 #[cfg(feature = "folds")]
 mod trouble;

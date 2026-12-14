@@ -626,6 +626,7 @@ interface reacts {
 
 interface requests {
   use facts.{command-used};
+  use mozaic:ui/section@0.1.0.{block};
 
   /// Asks Claude for tune-ups from the moments noted so far, as the review settings say, and answers how many it found.
   review-now: func() -> result<string, string>;
@@ -655,6 +656,12 @@ interface requests {
   cancel-keeping: func() -> result<_, string>;
   /// Takes back keeping the thing in usage row `row`.
   unkeep-usage: func(row: string) -> result<_, string>;
+  /// Settings' list of the sites Tune-ups may also read: each with Remove, and Add a site… asking for a host name.
+  sites-editor: func() -> result<list<block>, string>;
+  /// Adds the site `host`, such as `blog.example.org`, to the sites Tune-ups may read, when it is a public name; https only.
+  add-site: func(host: string) -> result<_, string>;
+  /// Takes the site `host` out of the sites Tune-ups may read.
+  remove-site: func(host: string) -> result<_, string>;
 }
 
 interface queries {
@@ -694,10 +701,10 @@ interface settings {
     ideas-check: bool,
     /// Whether Tune-ups reads what is new from Anthropic and research, once a week: it fetches fixed pages of Anthropic's and a few paper sites, plus the sites listed in `research-sites`, and a Claude with no tools and none of your words summarizes them. Off until you turn it on.
     research: bool,
-    /// Sites Tune-ups may also read when `research` is on, as host names such as `blog.example.org`, https only. Anthropic's pages and the paper sites are read without being listed.
-    research-sites: list<string>,
     /// The Claude model that reads the pages: an alias such as sonnet, or a model's full name. It is given page text only, never anything of yours.
     research-model: string,
+    /// Sites Tune-ups may also read when `research` is on, as host names such as `blog.example.org`, https only. Anthropic's pages and the paper sites are read without being listed.
+    research-sites: list<string>,
   }
 }
 

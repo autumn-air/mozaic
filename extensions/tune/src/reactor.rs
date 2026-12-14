@@ -32,15 +32,16 @@ use crate::ledger;
 use crate::modelcheck;
 use crate::mozaic_tune::{
     Accept, AcceptIn, AcceptInReply, AcceptReply, AcceptWithComments, AcceptWithCommentsReply,
-    Applied, AvailabilityNoted, Available, CancelKeeping, CancelKeepingReply, Change, CommandTyped,
-    CommandUsed, Deny, DenyReply, Digest, FileWritten, Finding, Held, KeepUsage, KeepUsageReply,
-    KeepingNoted, LastReview, ModelSeen, Moment, MomentNoted, NotYet, NotYetReply, NoteAvailable,
-    NoteAvailableReply, NoteCommand, NoteCommandReply, Proposal, Reactor, RequestChanges,
+    AddSite, AddSiteReply, Applied, AvailabilityNoted, Available, CancelKeeping,
+    CancelKeepingReply, Change, CommandTyped, CommandUsed, Deny, DenyReply, Digest, FileWritten,
+    Finding, Held, KeepUsage, KeepUsageReply, KeepingNoted, LastReview, ModelSeen, Moment,
+    MomentNoted, NotYet, NotYetReply, NoteAvailable, NoteAvailableReply, NoteCommand,
+    NoteCommandReply, Proposal, Reactor, RemoveSite, RemoveSiteReply, RequestChanges,
     RequestChangesReply, ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNow,
-    ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, Settings, StartKeeping,
-    StartKeepingReply, ToolTrouble, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised,
-    TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply, UnkeepUsage, UnkeepUsageReply,
-    UsageKept, UsageKind, UsageUnkept,
+    ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, Settings, SitesEditor,
+    SitesEditorReply, StartKeeping, StartKeepingReply, ToolTrouble, TuneUp, TuneUpApplied,
+    TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
+    UnkeepUsage, UnkeepUsageReply, UsageKept, UsageKind, UsageUnkept,
 };
 use crate::noticing::{Noticer, Said};
 use crate::research;
@@ -528,6 +529,30 @@ impl Reactor for Tuner {
             Err("That isn't a row Tune-ups knows".to_owned())
         };
         Ok(Answer::Now(KeepUsageReply::from(result)))
+    }
+
+    fn sites_editor(
+        &mut self,
+        _event: Event<SitesEditor>,
+    ) -> Result<Answer<SitesEditorReply>, String> {
+        let settings = mozaic_reactor::settings_or(Settings::defaults);
+        Ok(Answer::Now(SitesEditorReply::Ok {
+            value: crate::sites::editor(&settings.research_sites),
+        }))
+    }
+
+    fn add_site(&mut self, event: Event<AddSite>) -> Result<Answer<AddSiteReply>, String> {
+        let settings = mozaic_reactor::settings_or(Settings::defaults);
+        let result = crate::sites::added(&settings.research_sites, &event.payload.host)
+            .and_then(|now| mozaic_reactor::save_setting(&["research-sites"], &now));
+        Ok(Answer::Now(AddSiteReply::from(result)))
+    }
+
+    fn remove_site(&mut self, event: Event<RemoveSite>) -> Result<Answer<RemoveSiteReply>, String> {
+        let settings = mozaic_reactor::settings_or(Settings::defaults);
+        let now = crate::sites::removed(&settings.research_sites, &event.payload.host);
+        let result = mozaic_reactor::save_setting(&["research-sites"], &now);
+        Ok(Answer::Now(RemoveSiteReply::from(result)))
     }
 
     fn start_keeping(

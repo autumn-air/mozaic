@@ -55,6 +55,8 @@ Each layer in full: [reference](reference.md#what-an-extension-is-made-of).
 
 Tune-ups counts, by name only, which of your extension's tools, panels, and ⌘P commands people use, and suggests dropping what sits unused for 30 days, so give them plain names and ids of up to 40 characters.
 
+Tune-ups reads the web only when you switch on Read what's new in its settings, once a week, and then only https pages on Anthropic's sites, a few paper sites, and the hosts you list under Sites it may read; it never reads your extension's pages unless you list their host, and a Claude that sees only the page text and nothing of yours summarizes them.
+
 Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain sentences on what it does for someone deciding whether to use it. Extensions shows its first sentence under the name on its page, then the first picture from a `screenshots/` folder, then What it adds, one row for each `[[feature]]` in your `mozaic.toml`. [How](reference.md#its-description-and-pictures).
 
 ## Templates

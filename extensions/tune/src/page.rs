@@ -10,7 +10,7 @@ use serde_json::json;
 use crate::checks::{DAY_MS, UNDO_MS, can_undo, fix_of, written_text, yours};
 use crate::models::label;
 use crate::mozaic_tune::{
-    Applied, Change, Counter, CounterKind, FixKind, Held, IdeaNote, ModelRow, ModelSource,
+    Applied, Change, Counter, CounterKind, Finding, FixKind, Held, IdeaNote, ModelRow, ModelSource,
     ModelVerdict, MomentKind, Proposal, ProposalKind, Quote, ReviewNote, Revision, SettingEdit,
     TuneUpState, UsageKind, UsageRow, UsageStatus, VerdictWord,
 };
@@ -30,6 +30,8 @@ pub struct View<'a> {
     pub chosen: Option<&'a str>,
     pub ideas_checked: Option<u64>,
     pub ideas_ready: bool,
+    pub findings: &'a [Finding],
+    pub researched: Option<u64>,
 }
 
 fn requested(name: &str) -> String {
@@ -311,6 +313,9 @@ fn evidence(proposal: &Proposal) -> Badge {
     if proposal.idea.is_some() {
         return badge("Idea".to_owned(), None, Some("purple"));
     }
+    if proposal.research.is_some() {
+        return badge("Research-based".to_owned(), None, Some("teal"));
+    }
     if let Some(row) = &proposal.row {
         return badge(
             format!("{} in 30 days", runs_said(row.runs)),
@@ -546,7 +551,10 @@ fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
 
 fn choices(proposal: &Proposal, claudes: &[(String, String)]) -> Vec<Block> {
     let accept = accept_block(proposal, claudes);
-    let plain = proposal.row.is_none() && proposal.usage.is_none() && proposal.idea.is_none();
+    let plain = proposal.row.is_none()
+        && proposal.usage.is_none()
+        && proposal.idea.is_none()
+        && proposal.research.is_none();
     let mut others = Vec::new();
     if plain {
         others.push(Block::Ask(accept_with_comments(&proposal.id)));
@@ -952,7 +960,7 @@ fn usage(view: &View) -> Vec<Block> {
     }
     let mut blocks = vec![Block::Section(SectionHeading {
         title: "What you use, and what you don't".to_owned(),
-        count: Some(format!("{unused} unused")),
+        count: (unused > 0).then(|| format!("{unused} unused")),
         folds: Some(inside.len() as u32),
         closed: None,
         sort: None,
@@ -971,6 +979,168 @@ fn leading(group: &str) -> u8 {
         OTHER => 4,
         _ => 0,
     }
+}
+
+const MONTH_NAMES: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+fn shown_date(text: &str) -> String {
+    match crate::findings::parse_date(text) {
+        Some(date) => {
+            let month = MONTH_NAMES[date.month as usize - 1];
+            match date.day {
+                Some(day) => format!("{month} {day}, {}", date.year),
+                None => format!("{month} {}", date.year),
+            }
+        }
+        None => text.to_owned(),
+    }
+}
+
+fn link_text(title: &str) -> String {
+    title
+        .chars()
+        .filter(|c| !matches!(c, '[' | ']' | '\\' | '*' | '_'))
+        .collect()
+}
+
+fn link(title: &str, url: &str) -> String {
+    format!(
+        "[{}]({})",
+        link_text(title),
+        url.replace('(', "%28").replace(')', "%29")
+    )
+}
+
+fn research_evidence(id: &str, findings: &[Finding]) -> Vec<Block> {
+    let value = match findings.iter().find(|found| found.id == id) {
+        Some(found) => format!(
+            "Read on the web: {} · {} · published {}",
+            link(&found.title, &found.url),
+            found.host,
+            shown_date(&found.published)
+        ),
+        None => "From a page Tune-ups read, which it no longer keeps".to_owned(),
+    };
+    vec![Block::Markdown { value }]
+}
+
+fn adds_text(proposal: &Proposal) -> Vec<Block> {
+    let text = match &proposal.change {
+        Change::Edit(edit) => edit.new.clone(),
+        Change::Memory(note) => note.body.clone(),
+        _ => return Vec::new(),
+    };
+    vec![
+        Block::Caption {
+            value: format!("Adds to {}:", proposal.scope),
+        },
+        Block::Markdown {
+            value: text
+                .lines()
+                .map(|line| format!("> {line}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        },
+    ]
+}
+
+fn short_date(text: &str, year: Option<i64>) -> String {
+    match crate::findings::parse_date(text) {
+        Some(date) => {
+            let month = MONTH_NAMES[date.month as usize - 1];
+            let mut said = match date.day {
+                Some(day) => format!("{month} {day}"),
+                None => month.to_owned(),
+            };
+            if year.is_some_and(|year| year != date.year) {
+                said = format!("{said}, {}", date.year);
+            }
+            said
+        }
+        None => text.to_owned(),
+    }
+}
+
+fn finding_blocks(found: &Finding) -> Vec<Block> {
+    let year = crate::findings::parse_date(&found.fetched).map(|date| date.year);
+    let mut blocks = vec![
+        Block::Markdown {
+            value: link(&found.title, &found.url),
+        },
+        Block::Caption {
+            value: format!(
+                "{} · published {} · checked {}",
+                found.host,
+                short_date(&found.published, year),
+                short_date(&found.fetched, year)
+            ),
+        },
+    ];
+    blocks.push(match &found.practice {
+        Some(practice) => Block::Facts(Facts {
+            title: String::new(),
+            facts: vec![Fact {
+                label: String::new(),
+                value: found.takeaway.clone(),
+                tone: None,
+                quoted: None,
+                detail: Some(FoldedText {
+                    label: "The practice it suggests".to_owned(),
+                    text: practice.clone(),
+                }),
+                was: None,
+                change: None,
+            }],
+            rows: Some(true),
+        }),
+        None => Block::Text {
+            value: found.takeaway.clone(),
+        },
+    });
+    blocks
+}
+
+fn whats_new_empty(view: &View) -> Block {
+    let (title, detail) = match view.researched {
+        Some(at) => (
+            "Nothing new from the last reading".to_owned(),
+            format!(
+                "Tune-ups last read the pages it may read on {}, and found nothing it could check against the page.",
+                day_name(at)
+            ),
+        ),
+        None => (
+            "Nothing read yet".to_owned(),
+            "It reads once a week while Read what's new is on in Settings → Tune.".to_owned(),
+        ),
+    };
+    Block::Empty(EmptyState {
+        icon: Some("sliders".to_owned()),
+        title,
+        detail: Some(detail),
+        action: None,
+    })
+}
+
+fn whats_new(view: &View) -> Vec<Block> {
+    let inside: Vec<Block> = if view.findings.is_empty() {
+        vec![whats_new_empty(view)]
+    } else {
+        view.findings.iter().flat_map(finding_blocks).collect()
+    };
+    let mut blocks = vec![Block::Section(SectionHeading {
+        title: "What's new from Anthropic and research".to_owned(),
+        count: (!view.findings.is_empty()).then(|| view.findings.len().to_string()),
+        folds: Some(inside.len() as u32),
+        closed: None,
+        sort: None,
+        actions: Vec::new(),
+        priority: None,
+    })];
+    blocks.extend(inside);
+    blocks
 }
 
 fn model_evidence(row: &ModelRow) -> Vec<Block> {
@@ -1015,6 +1185,7 @@ pub fn open_card(
     proposal: &Proposal,
     revision: Option<&Revision>,
     claudes: &[(String, String)],
+    findings: &[Finding],
 ) -> Vec<Block> {
     let mut inside = vec![Block::Markdown {
         value: proposal.why.clone(),
@@ -1024,12 +1195,25 @@ pub fn open_card(
     inside.extend(proposal.row.iter().flat_map(model_evidence));
     inside.extend(proposal.usage.iter().flat_map(usage_evidence));
     inside.extend(proposal.idea.iter().flat_map(idea_evidence));
+    inside.extend(
+        proposal
+            .research
+            .iter()
+            .flat_map(|id| research_evidence(id, findings)),
+    );
     inside.extend(words(proposal));
-    if proposal.row.is_none() && proposal.usage.is_none() && proposal.idea.is_none() {
+    if proposal.row.is_none()
+        && proposal.usage.is_none()
+        && proposal.idea.is_none()
+        && proposal.research.is_none()
+    {
         inside.push(code(
             diff_of(&proposal.change),
             preview_language(&proposal.change),
         ));
+    }
+    if proposal.research.is_some() {
+        inside.extend(adds_text(proposal));
     }
     inside.extend(choices(proposal, claudes));
     let mut blocks = vec![card(
@@ -1038,6 +1222,11 @@ pub fn open_card(
         said_of(proposal),
         badges_of(proposal),
     )];
+    if proposal.research.is_some()
+        && let Block::Card(first) = &mut blocks[0]
+    {
+        first.said = None;
+    }
     blocks.extend(inside);
     blocks
 }
@@ -1333,16 +1522,19 @@ fn friction_tab(view: &View, found: &Lists) -> Vec<Block> {
         }));
     } else if !found.open.is_empty() {
         blocks.push(section("Friction", found.open.len()));
-        blocks.extend(
-            found
-                .open
-                .iter()
-                .flat_map(|held| open_card(&held.proposal, held.revision.as_ref(), view.claudes)),
-        );
+        blocks.extend(found.open.iter().flat_map(|held| {
+            open_card(
+                &held.proposal,
+                held.revision.as_ref(),
+                view.claudes,
+                view.findings,
+            )
+        }));
     }
     blocks.extend(decided(view, found));
     blocks.extend(models(view));
     blocks.extend(usage(view));
+    blocks.extend(whats_new(view));
     blocks.extend(noticed(view));
     blocks
 }
@@ -1379,12 +1571,14 @@ fn reviewed_line(view: &View) -> Option<Block> {
 fn ideas_tab(view: &View, found: &Lists) -> Vec<Block> {
     let mut blocks: Vec<Block> = reviewed_line(view).into_iter().collect();
     if !found.open.is_empty() {
-        blocks.extend(
-            found
-                .open
-                .iter()
-                .flat_map(|held| open_card(&held.proposal, held.revision.as_ref(), view.claudes)),
-        );
+        blocks.extend(found.open.iter().flat_map(|held| {
+            open_card(
+                &held.proposal,
+                held.revision.as_ref(),
+                view.claudes,
+                view.findings,
+            )
+        }));
     } else if !view.ideas_ready {
         blocks.push(Block::Empty(EmptyState {
             icon: Some("sliders".to_owned()),
@@ -1429,7 +1623,7 @@ pub fn app(view: &View) -> Vec<Block> {
 mod tests {
     use super::*;
     use crate::checks::UNDO_MS;
-    use crate::mozaic_tune::{Edit, Quote};
+    use crate::mozaic_tune::{Edit, FindingKind, Quote};
 
     fn proposal(days: u32, verified: bool) -> Proposal {
         Proposal {
@@ -1489,6 +1683,8 @@ mod tests {
             chosen: None,
             ideas_checked: None,
             ideas_ready: false,
+            findings: &[],
+            researched: None,
         }
     }
 
@@ -1519,8 +1715,12 @@ mod tests {
     }
 
     fn model_entries(blocks: &[Block]) -> Vec<ListEntry> {
-        let Some(Block::Listing(listing)) = blocks.last() else {
-            panic!("{:?}", blocks.last())
+        let at = blocks
+            .iter()
+            .position(|block| matches!(block, Block::Section(heading) if heading.title == "Which model each thing runs on"))
+            .expect("the models section");
+        let Some(Block::Listing(listing)) = blocks.get(at + 1) else {
+            panic!("{:?}", blocks.get(at + 1))
         };
         listing.entries.clone()
     }
@@ -1657,16 +1857,17 @@ mod tests {
     #[test]
     fn a_setting_card_of_the_model_check_says_a_setting_and_a_task_card_says_no_fix() {
         assert!(
-            badge_texts(&open_card(&model_setting(), None, &[])).contains(&"A setting".to_owned())
+            badge_texts(&open_card(&model_setting(), None, &[], &[]))
+                .contains(&"A setting".to_owned())
         );
-        let task = badge_texts(&open_card(&model_task(), None, &[]));
+        let task = badge_texts(&open_card(&model_task(), None, &[], &[]));
         assert_eq!(task, ["23 runs in 30 days"]);
     }
 
     #[test]
     fn model_cards_have_no_code_box_and_no_comment_but_an_ordinary_card_keeps_both() {
         for made in [model_setting(), model_task()] {
-            let blocks = open_card(&made, None, &[]);
+            let blocks = open_card(&made, None, &[], &[]);
             assert!(!has_code(&blocks));
             assert!(!has_comment(&blocks));
             assert!(
@@ -1686,7 +1887,7 @@ mod tests {
                 .collect();
             assert_eq!(labels, ["Not yet"]);
         }
-        let ordinary = open_card(&proposal(2, true), None, &[]);
+        let ordinary = open_card(&proposal(2, true), None, &[], &[]);
         assert!(has_code(&ordinary));
         assert!(has_comment(&ordinary));
     }
@@ -1695,7 +1896,7 @@ mod tests {
     fn a_models_suggestion_is_a_normal_card_citing_its_row() {
         let mut made = proposal(0, false);
         made.row = Some(model_row("build", "opus", ModelSource::Parent, 23));
-        let blocks = open_card(&made, None, &[]);
+        let blocks = open_card(&made, None, &[], &[]);
         let Block::Card(card) = &blocks[0] else {
             panic!("{:?}", blocks[0])
         };
@@ -1711,7 +1912,7 @@ mod tests {
 
     #[test]
     fn a_card_holds_why_your_words_the_change_and_the_two_answers() {
-        let blocks = open_card(&proposal(2, true), None, &[]);
+        let blocks = open_card(&proposal(2, true), None, &[], &[]);
         let Block::Card(card) = &blocks[0] else {
             panic!("{:?}", blocks[0])
         };
@@ -1779,7 +1980,7 @@ mod tests {
 
     #[test]
     fn an_automation_card_shows_the_counts_the_fix_and_what_accept_writes() {
-        let blocks = open_card(&automation(), None, &[]);
+        let blocks = open_card(&automation(), None, &[], &[]);
         let Block::Card(card) = &blocks[0] else {
             panic!("{:?}", blocks[0])
         };
@@ -1828,7 +2029,7 @@ mod tests {
             ("terminal:b".to_owned(), "Claude in mozaic".to_owned()),
             ("terminal:a".to_owned(), "Claude in jis".to_owned()),
         ];
-        let blocks = open_card(&made, None, &claudes);
+        let blocks = open_card(&made, None, &claudes, &[]);
         let form = blocks
             .iter()
             .find_map(|block| match block {
@@ -1847,7 +2048,7 @@ mod tests {
         assert!(!blocks.iter().any(
             |block| matches!(block, Block::Action(action) if action.request == "mozaic:tune/accept")
         ));
-        let friction = open_card(&proposal(2, true), None, &claudes);
+        let friction = open_card(&proposal(2, true), None, &claudes, &[]);
         assert!(!friction.iter().any(|block| matches!(block, Block::Form(_))));
     }
 
@@ -1867,7 +2068,7 @@ mod tests {
             fix: FixKind::Command,
             prompt: "Make a ⌘P command.".to_owned(),
         });
-        let blocks = open_card(&made, None, &[]);
+        let blocks = open_card(&made, None, &[], &[]);
         let Block::Card(card) = &blocks[0] else {
             panic!("{:?}", blocks[0])
         };
@@ -1891,7 +2092,9 @@ mod tests {
         let held = [held(proposal(1, true), TuneUpState::Watching)];
         let blocks = app(&view(&held, false));
         assert!(!blocks.iter().any(|block| matches!(block, Block::Card(_))));
-        assert!(!blocks.iter().any(|block| matches!(block, Block::Empty(_))));
+        assert!(!blocks.iter().any(
+            |block| matches!(block, Block::Empty(empty) if empty.title == "Nothing to tune yet")
+        ));
         assert!(
             blocks.iter().any(
                 |block| matches!(block, Block::Section(section) if section.title == "Watching")
@@ -2069,7 +2272,9 @@ mod tests {
         blocks[at + 1..]
             .iter()
             .filter_map(|block| match block {
-                Block::Section(heading) => Some(heading),
+                Block::Section(heading) if !heading.title.starts_with("What's new") => {
+                    Some(heading)
+                }
                 _ => None,
             })
             .take_while(|heading| !heading.title.starts_with("What it noticed"))
@@ -2339,7 +2544,7 @@ mod tests {
 
     #[test]
     fn a_drop_card_says_usage_check_cites_its_row_and_has_no_code_comment_or_fix_badge() {
-        let blocks = open_card(&usage_drop(), None, &[]);
+        let blocks = open_card(&usage_drop(), None, &[], &[]);
         let Block::Card(card) = &blocks[0] else {
             panic!("a card")
         };
@@ -2489,7 +2694,7 @@ mod tests {
 
     #[test]
     fn an_idea_card_says_idea_shows_its_numbers_as_evidence_and_has_no_comment_or_code() {
-        let task = open_card(&idea_task(), None, &[]);
+        let task = open_card(&idea_task(), None, &[], &[]);
         assert_eq!(badge_texts(&task), ["Idea"]);
         let Block::Card(card) = &task[0] else {
             panic!("card")
@@ -2517,7 +2722,7 @@ mod tests {
             button_labels(&task),
             ["Ask your agent to build it", "Deny…"]
         );
-        let setting = open_card(&idea_setting(), None, &[]);
+        let setting = open_card(&idea_setting(), None, &[], &[]);
         assert_eq!(badge_texts(&setting), ["Idea", "A setting"]);
         assert_eq!(button_labels(&setting), ["Change the setting", "Deny…"]);
         assert!(!has_comment(&setting));
@@ -2538,7 +2743,7 @@ mod tests {
     #[test]
     fn an_idea_task_asks_which_claude_like_any_other_task() {
         let claudes = vec![("terminal:a".to_owned(), "Claude in jis".to_owned())];
-        let blocks = open_card(&idea_task(), None, &claudes);
+        let blocks = open_card(&idea_task(), None, &claudes, &[]);
         assert!(blocks.iter().any(|block| matches!(
             block,
             Block::Form(form) if form.buttons[0].label == "Ask your agent to build it"
@@ -2650,5 +2855,253 @@ mod tests {
             )
         );
         assert_eq!(empties(&friction)[0].0, "Nothing to tune yet");
+    }
+
+    fn read_finding(title: &str, practice: Option<&str>) -> Finding {
+        Finding {
+            id: "fabc".to_owned(),
+            kind: FindingKind::Guidance,
+            url: "https://www.anthropic.com/news/short-files".to_owned(),
+            host: "www.anthropic.com".to_owned(),
+            title: title.to_owned(),
+            takeaway: "Short instruction files are followed more reliably.".to_owned(),
+            practice: practice.map(str::to_owned),
+            published: "2026-11-05".to_owned(),
+            fetched: "2026-12-14".to_owned(),
+        }
+    }
+
+    fn researched_rule() -> Proposal {
+        let mut made = proposal(0, false);
+        made.quotes.clear();
+        made.research = Some("fabc".to_owned());
+        made
+    }
+
+    fn texts_of(blocks: &[Block]) -> Vec<String> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Markdown { value } => Some(value.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn view_of<'a>(findings: &'a [Finding], researched: Option<u64>) -> View<'a> {
+        View {
+            held: &[],
+            last: None,
+            reviewing: false,
+            clock: 0,
+            noticed: &[],
+            claudes: &[],
+            models: &[],
+            verdicts: &[],
+            checked: None,
+            usage: &[],
+            keeping: None,
+            findings,
+            researched,
+            chosen: None,
+            ideas_checked: None,
+            ideas_ready: false,
+        }
+    }
+
+    #[test]
+    fn the_whats_new_section_says_how_to_switch_it_on_until_something_was_read() {
+        let blocks = whats_new(&view_of(&[], None));
+        let Block::Section(heading) = &blocks[0] else {
+            panic!("a section")
+        };
+        assert_eq!(heading.title, "What's new from Anthropic and research");
+        assert_eq!(heading.count, None);
+        assert_eq!(heading.folds, Some(1));
+        let Block::Empty(empty) = &blocks[1] else {
+            panic!("an empty state")
+        };
+        assert_eq!(empty.title, "Nothing read yet");
+        assert_eq!(
+            empty.detail.as_deref(),
+            Some("It reads once a week while Read what's new is on in Settings → Tune.")
+        );
+        let after = whats_new(&view_of(&[], Some(86_400_000 * 20_800)));
+        let Block::Empty(empty) = &after[1] else {
+            panic!("an empty state")
+        };
+        assert_eq!(empty.title, "Nothing new from the last reading");
+    }
+
+    #[test]
+    fn a_finding_is_a_linked_title_a_line_of_site_and_dates_the_takeaway_and_its_practice_folded() {
+        let found = [
+            read_finding(
+                "Instruction files stay short",
+                Some("Keep the always loaded file short."),
+            ),
+            read_finding("A paper [on] memory", None),
+        ];
+        let blocks = whats_new(&view_of(&found, None));
+        let Block::Section(heading) = &blocks[0] else {
+            panic!("a section")
+        };
+        assert_eq!(heading.count.as_deref(), Some("2"));
+        assert_eq!(heading.folds, Some(6));
+        assert!(!blocks.iter().any(|block| matches!(
+            block,
+            Block::Card(_)
+                | Block::Section(SectionHeading {
+                    closed: Some(true),
+                    ..
+                })
+        )));
+        assert!(matches!(
+            &blocks[1],
+            Block::Markdown { value } if value == "[Instruction files stay short](https://www.anthropic.com/news/short-files)"
+        ));
+        assert!(matches!(
+            &blocks[2],
+            Block::Caption { value: line } if line == "www.anthropic.com · published Nov 5 · checked Dec 14"
+        ));
+        let Block::Facts(row) = &blocks[3] else {
+            panic!("the takeaway with its fold")
+        };
+        assert_eq!(
+            row.facts[0].value,
+            "Short instruction files are followed more reliably."
+        );
+        let fold = row.facts[0].detail.as_ref().expect("a fold");
+        assert_eq!(
+            (fold.label.as_str(), fold.text.as_str()),
+            (
+                "The practice it suggests",
+                "Keep the always loaded file short."
+            )
+        );
+        assert!(matches!(
+            &blocks[4],
+            Block::Markdown { value } if value == "[A paper on memory](https://www.anthropic.com/news/short-files)"
+        ));
+        assert!(
+            matches!(&blocks[6], Block::Text { value } if value == "Short instruction files are followed more reliably.")
+        );
+    }
+
+    #[test]
+    fn a_date_in_another_year_than_the_check_says_its_year() {
+        assert_eq!(short_date("2025-11-05", Some(2026)), "Nov 5, 2025");
+        assert_eq!(short_date("2026-10", Some(2026)), "Oct");
+    }
+
+    #[test]
+    fn a_month_alone_is_shown_as_a_month_and_a_link_cannot_be_broken_by_its_address_or_title() {
+        assert_eq!(shown_date("2026-11"), "Nov 2026");
+        assert_eq!(shown_date("soon"), "soon");
+        assert_eq!(
+            link("a](https://evil.com) *b*", "https://x.org/a(b)"),
+            "[a(https://evil.com) b](https://x.org/a%28b%29)"
+        );
+    }
+
+    #[test]
+    fn a_research_based_card_says_so_cites_the_page_with_its_link_and_date_and_has_no_code_or_comment()
+     {
+        let found = [read_finding("Instruction files stay short", Some("p"))];
+        let blocks = open_card(&researched_rule(), None, &[], &found);
+        let Block::Card(card) = &blocks[0] else {
+            panic!("a card")
+        };
+        assert_eq!(card.said, None);
+        assert_eq!(
+            badge_texts(&blocks),
+            ["Research-based", "Always-on · 120 characters"]
+        );
+        assert_eq!(card.badges[0].color.as_deref(), Some("teal"));
+        assert!(!has_comment(&blocks));
+        let caption = blocks
+            .iter()
+            .position(|block| matches!(block, Block::Caption { value: line } if line == "Adds to ~/.claude/CLAUDE.md:"))
+            .expect("the caption");
+        assert!(matches!(
+            &blocks[caption + 1],
+            Block::Markdown { value } if value == "> - Ask before restarting."
+        ));
+        let mut long = researched_rule();
+        long.change = Change::Edit(Edit {
+            path: "/home/.claude/CLAUDE.md".to_owned(),
+            old: String::new(),
+            new: "- Keep this file to a screen, and move detail into linked notes.\n- Name the commands to run first.".to_owned(),
+        });
+        let tall = open_card(&long, None, &[], &found);
+        assert!(texts_of(&tall).iter().any(|text| text
+            == "> - Keep this file to a screen, and move detail into linked notes.\n> - Name the commands to run first."));
+        assert!(!has_code(&tall));
+        let accept = blocks
+            .iter()
+            .position(|block| matches!(block, Block::Action(action) if action.label.starts_with("Add") || action.label == "Accept"))
+            .expect("accept");
+        assert!(caption < accept);
+        let _ = card;
+        let menu = blocks.iter().find_map(|block| match block {
+            Block::Menu(item) => Some(item),
+            _ => None,
+        });
+        let labels: Vec<&str> = menu
+            .unwrap()
+            .menu
+            .iter()
+            .map(|entry| entry.label.as_str())
+            .collect();
+        assert_eq!(labels, ["Not yet"]);
+        let texts = texts_of(&blocks);
+        assert!(texts.iter().any(|text| text.contains(
+            "[Instruction files stay short](https://www.anthropic.com/news/short-files) · www.anthropic.com · published Nov 5, 2026"
+        )));
+        let gone = open_card(&researched_rule(), None, &[], &[]);
+        assert!(
+            texts_of(&gone)
+                .iter()
+                .any(|text| text.contains("no longer keeps"))
+        );
+        assert!(!has_code(&gone));
+    }
+
+    #[test]
+    fn the_usage_heading_leaves_its_count_out_when_nothing_is_unused() {
+        let row = |name: &str, status: UsageStatus| UsageRow {
+            id: crate::usage::row_id(UsageKind::Skill, None, name),
+            kind: UsageKind::Skill,
+            name: name.to_owned(),
+            unit: None,
+            status,
+            days: 3,
+            you: 1,
+            claude: 1,
+            last: Some(U64(1)),
+            since: Some(U64(1)),
+            kept: None,
+        };
+        let heading = |rows: &[UsageRow]| {
+            let mut view = view_of(&[], None);
+            view.usage = rows;
+            usage(&view)
+                .into_iter()
+                .find_map(|block| match block {
+                    Block::Section(heading) if heading.title == USAGE_TITLE => Some(heading),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        assert_eq!(heading(&[row("daily", UsageStatus::Used)]).count, None);
+        assert_eq!(
+            heading(&[
+                row("daily", UsageStatus::Used),
+                row("old", UsageStatus::Unused)
+            ])
+            .count
+            .as_deref(),
+            Some("1 unused")
+        );
     }
 }

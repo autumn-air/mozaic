@@ -1,7 +1,7 @@
 icon = "sliders"
 color = "teal"
 
-not-tools = ["review-now", "accept", "accept-in", "accept-with-comments", "request-changes", "not-yet", "deny", "undo", "note-command", "note-available", "keep-usage", "start-keeping", "cancel-keeping", "unkeep-usage", "app", "page", "open", "digest", "tune-up", "last-review"]
+not-tools = ["review-now", "accept", "accept-in", "accept-with-comments", "request-changes", "not-yet", "deny", "undo", "note-command", "note-available", "keep-usage", "start-keeping", "cancel-keeping", "unkeep-usage", "sites-editor", "add-site", "remove-site", "app", "page", "open", "digest", "tune-up", "last-review"]
 
 [settings]
 enabled = true
@@ -11,9 +11,24 @@ daily-review = true
 model-check = true
 usage-check = true
 research = false
-research-sites = []
 research-model = "sonnet"
+research-sites = []
 ideas-check = true
+
+[[setting-group]]
+title = "Anthropic and research"
+settings = ["research", "research-model"]
+order = 50
+
+[[setting-row]]
+settings = ["research", "research-model"]
+label = "Read what's new"
+doc = "Once a week, read what is new from Anthropic and research: fixed pages of Anthropic's and a few paper sites, plus the sites you add below, through a Claude that sees only the pages and nothing of yours. Off until you turn it on."
+when = "true"
+
+[[setting-editor]]
+request = "sites-editor"
+settings = ["research-sites"]
 
 [[setting-choices]]
 setting = "model"
@@ -107,3 +122,11 @@ date = "2026-12-14"
 title = "Tune-ups suggests ideas for your setup"
 how = "Open Tune-ups and press the Ideas tab beside Friction: once a week, after every model has a verdict, it suggests a setting to change or something for your agent to build, from what you have installed and how much you use it. Each idea is a card with an Idea badge and its numbers under Evidence, and Not yet and Deny… as on any tune-up; the tab says when it last looked and when it looks next. Turn it off with Tune-ups' ideas-check setting."
 app = "tune-ups"
+
+[[feature]]
+id = "tune-ups-research"
+date = "2026-12-14"
+title = "Tune-ups can read what's new from Anthropic and research"
+how = "Open Settings and search for Read what's new, and switch it on: once a week Tune-ups reads Anthropic's pages, a few paper sites, and any you add under Sites it may read, through a Claude that sees only the pages. Open Tune-ups and look at What's new from Anthropic and research, where each finding is one row with its link, the site and dates, and a takeaway, with the practice folded under it; a Research-based card suggests a rule or a memory from one and shows the text it would add."
+app = "tune-ups"
+settings = "research"
