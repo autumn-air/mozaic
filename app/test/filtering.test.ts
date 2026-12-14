@@ -51,6 +51,12 @@ describe("a filter over a listing", () => {
     expect(labels({ text: "  git ", tag: null })).toEqual(["git"])
   })
 
+  it("keeps rows whose hover text has the text", () => {
+    const hinted = { ...entry("agent", "", []), hint: "Runs your Claude sessions" }
+    expect(kept({ text: "claude", tag: null })(ofEntry(hinted))).toBe(true)
+    expect(kept({ text: "shell", tag: null })(ofEntry(hinted))).toBe(false)
+  })
+
   it("keeps rows tagged with the chip, within what the text keeps", () => {
     expect(labels({ text: "", tag: "yours" })).toEqual(["git", "pr-watch"])
     expect(labels({ text: "repo", tag: "yours" })).toEqual(["git"])

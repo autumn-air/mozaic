@@ -11,6 +11,8 @@ import type { Connection } from "./connection.ts"
 import { EmptyView } from "./EmptyView.tsx"
 import { emptyOf } from "./empty.ts"
 import { useEntries } from "./entries.ts"
+import { GroupHead, groupShows, useGroupFolds } from "./GroupHead.tsx"
+import { groupFolds } from "./groupFolds.ts"
 import { byGroup, byWorkspace, showingInFront, toneRank } from "./grouping.ts"
 import { useHeld } from "./held.ts"
 import { ATTENTION, ROW } from "./hosts.ts"
@@ -35,6 +37,7 @@ type Props = {
   pkg: string
   listing: Listing
   keep?: (entry: ListEntry) => boolean
+  searching?: boolean
   onAct: (action: Action) => void
   onProblem: (problem: string) => void
 }
@@ -104,6 +107,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
         className={described ? "flow described" : "flow"}
         aria-label={said}
         aria-description={said === undefined ? undefined : (hint ?? undefined)}
+        {...tip(entry.hint)}
         aria-current={entry.current}
         style={color ? ({ "--c": `var(--${color})` } as CSSProperties) : undefined}
         onClick={(event) => {
@@ -139,7 +143,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
         {described ? (
           <span className="flow-text">
             <span className="flow-name">
-              <span className="name" {...tip(entry.row.label)}>
+              <span className="name" {...(entry.hint === null ? tip(entry.row.label) : {})}>
                 {entry.row.label}
               </span>
               {badgesOf(entry.badges)}
@@ -147,7 +151,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
             {hint && <ClampedDetail key={hint} text={hint} lines={entry.detailLines} />}
           </span>
         ) : (
-          <span className="name" {...tip(entry.row.label)}>
+          <span className="name" {...(entry.hint === null ? tip(entry.row.label) : {})}>
             {entry.row.label}
           </span>
         )}
@@ -254,7 +258,8 @@ const rowRank = ({ row }: ListEntry) => toneRank(row.tone)
 const entryKey = ({ row, actions }: ListEntry) =>
   [row.label, row.panel, ...actions.map(({ request, payload }) => `${request} ${payload}`)].join("\n")
 
-export function ListingView({ connection, stream, pkg, listing, keep, onAct, onProblem }: Props) {
+export function ListingView({ connection, stream, pkg, listing, keep, searching = false, onAct, onProblem }: Props) {
+  const folds = useGroupFolds(groupFolds, pkg)
   const keys = listing.entries.flatMap(({ key }) => (key === null ? [] : [key]))
   const sorting = useSortable((key, _zone, before) => {
     if (listing.reorder === null) return
@@ -303,17 +308,29 @@ export function ListingView({ connection, stream, pkg, listing, keep, onAct, onP
     >
       {visible.length === 0 && listing.empty && <EmptyView empty={emptyOf(listing.empty)} />}
       {listing.grouping === "byGroup"
-        ? byGroup(shown, (entry) => entry.group).map(({ group, items }) => (
-            <div key={group ?? ""} className="listing-group">
-              {group !== null && (
-                <span className="listing-head group-head">
-                  <b>{group}</b>
-                  <span className="hint">{items.length}</span>
-                </span>
-              )}
-              {rows(items)}
-            </div>
-          ))
+        ? byGroup(shown, (entry) => entry.group).map(({ group, items }) => {
+            const folding = listing.foldGroups === true ? group : null
+            return (
+              <div key={group ?? ""} className="listing-group">
+                {group !== null &&
+                  (folding !== null ? (
+                    <GroupHead
+                      group={folding}
+                      count={items.length}
+                      closed={folds.closed(group)}
+                      searching={searching}
+                      onToggle={() => folds.toggle(group)}
+                    />
+                  ) : (
+                    <span className="listing-head group-head">
+                      <b>{group}</b>
+                      <span className="hint">{items.length}</span>
+                    </span>
+                  ))}
+                {(folding === null || groupShows(folds.closed(folding), searching)) && rows(items)}
+              </div>
+            )
+          })
         : listing.grouping === "byWorkspace"
           ? byWorkspace(shown, panelOf, workspaces, current, rowRank).map(({ workspace, items }) => (
               <div key={workspace?.workspace ?? "elsewhere"} className="listing-group">

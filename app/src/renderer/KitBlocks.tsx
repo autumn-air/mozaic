@@ -212,6 +212,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           pkg={pkg}
           listing={block}
           keep={narrowed(at) ? (entry) => kept(narrowing)(ofEntry(entry)) : undefined}
+          searching={narrowed(at) && narrowing.text.trim() !== ""}
           onAct={act}
           onProblem={setProblem}
         />

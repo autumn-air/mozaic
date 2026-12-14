@@ -1,0 +1,17 @@
+.group-toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.group-caret {
+  width: 10px;
+  color: var(--muted);
+  font-size: var(--text-small);
+}

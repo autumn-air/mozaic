@@ -7,7 +7,7 @@ export type Narrowable = { readonly said: readonly string[]; readonly tags: read
 export const EVERYTHING: Narrowing = { text: "", tag: null }
 
 export const ofEntry = (entry: ListEntry): Narrowable => ({
-  said: [entry.row.label, entry.row.detail ?? ""],
+  said: [entry.row.label, entry.row.detail ?? "", entry.hint ?? ""],
   tags: entry.tags,
 })
 

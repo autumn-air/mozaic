@@ -8,6 +8,7 @@ export type Memory = {
   readonly scrolls?: Readonly<Record<string, Scroll>>
   readonly cursor?: Cursor
   readonly scale?: number
+  readonly folds?: Readonly<Record<string, boolean>>
 }
 
 export type Memories = Kept<Memory>
@@ -33,7 +34,11 @@ const memoryFrom = (value: unknown): Memory | undefined => {
     ? Object.fromEntries(Object.entries(value.scrolls).filter(([, each]) => isScroll(each)))
     : {}
   const scale = typeof value.scale === "number" && Number.isFinite(value.scale) ? value.scale : undefined
+  const folds = isRecord(value.folds)
+    ? Object.fromEntries(Object.entries(value.folds).filter(([, each]) => each === true))
+    : {}
   const memory: Memory = {
+    ...(Object.keys(folds).length > 0 ? { folds: folds as Record<string, boolean> } : {}),
     ...(Object.keys(scrolls).length > 0 ? { scrolls: scrolls as Record<string, Scroll> } : {}),
     ...(isCursor(value.cursor) ? { cursor: value.cursor } : {}),
     ...(scale !== undefined && scale !== 1 ? { scale } : {}),
@@ -60,7 +65,12 @@ export const encoded = (memories: Memories) => JSON.stringify(memories)
 
 export const remembered = (memories: Memories, panel: string, patch: Memory): Memories => {
   const had = memories[panel] ?? {}
-  const next = memoryFrom({ ...had, ...patch, scrolls: { ...had.scrolls, ...patch.scrolls } })
+  const next = memoryFrom({
+    ...had,
+    ...patch,
+    scrolls: { ...had.scrolls, ...patch.scrolls },
+    folds: { ...had.folds, ...patch.folds },
+  })
   return withKept(memories, panel, next)
 }
 
@@ -72,14 +82,14 @@ export type PanelMemory = {
   readonly flush: () => void
 }
 
-export const panelMemory = (storage: Storing): PanelMemory => {
-  let memories = decoded(storage.getItem(STORED))
+export const panelMemory = (storage: Storing, stored = STORED): PanelMemory => {
+  let memories = decoded(storage.getItem(stored))
   let waiting: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
   const flush = () => {
     clearTimeout(waiting)
     waiting = undefined
-    storage.setItem(STORED, encoded(memories))
+    storage.setItem(stored, encoded(memories))
   }
   const changed = () => {
     waiting ??= setTimeout(flush, SAVE_AFTER_MS)

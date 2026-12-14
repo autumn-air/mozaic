@@ -318,9 +318,15 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
         tags,
         group: Some(group(rank(extension, progress, place)).to_owned()),
         mark: None,
-        hint: None,
+        hint: sentence(extension, known.about_of(extension)),
         detail_lines: None,
     }
+}
+
+fn sentence(extension: &Extension, about: Option<&AboutRead>) -> Option<String> {
+    about
+        .and_then(|about| crate::about::first_sentence(&about.text))
+        .or_else(|| extension.description.clone())
 }
 
 fn tint(extension: &Extension) -> String {
@@ -548,7 +554,7 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
             empty: Some("No extension matches.".to_owned()),
             reorder: None,
             stacked: None,
-            fold_groups: None,
+            fold_groups: Some(true),
         }),
     ]
 }
@@ -834,9 +840,7 @@ fn header(
         title: title.to_owned(),
         subtitle: Some(kind(extension)),
         description: Some(
-            about
-                .and_then(|about| crate::about::first_sentence(&about.text))
-                .or_else(|| extension.description.clone())
+            sentence(extension, about)
                 .unwrap_or_else(|| "Its WIT package doesn't say what it does yet.".to_owned()),
         ),
         glyph: Some(initials(title)),
@@ -2281,6 +2285,46 @@ mod tests {
             lines,
             [("git", None, vec!["Your copy"]), ("web", None, vec![]),]
         );
+    }
+
+    #[test]
+    fn the_extensions_list_folds_its_groups_and_each_row_says_its_sentence_when_pointed_at() {
+        let all = [shipped("mozaic:web"), git()];
+        let abouts = [AboutRead {
+            pkg: "mozaic:web".into(),
+            text: "Shows a web page in a panel. Click a chip.\n\nMore.".into(),
+            pictures: Vec::new(),
+        }];
+        let known = Known {
+            abouts: &abouts,
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let listing = the_listing(&blocks);
+        assert_eq!(listing.fold_groups, Some(true));
+        let hints: Vec<(&str, Option<&str>)> = listing
+            .entries
+            .iter()
+            .map(|entry| (entry.row.label.as_str(), entry.hint.as_deref()))
+            .collect();
+        assert_eq!(
+            hints,
+            [
+                ("git", git().description.as_deref()),
+                ("web", Some("Shows a web page in a panel."))
+            ]
+        );
+    }
+
+    #[test]
+    fn a_page_s_own_lists_do_not_fold() {
+        let all = [git()];
+        let blocks = extension(&all[0], true, None, None, &[], None);
+        for block in &blocks {
+            if let Block::Listing(listing) = block {
+                assert_eq!(listing.fold_groups, None);
+            }
+        }
     }
 
     #[test]
