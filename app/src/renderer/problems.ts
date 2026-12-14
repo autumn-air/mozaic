@@ -46,3 +46,10 @@ export const crashDetails = (error: unknown, stack: string | null | undefined) =
 }
 
 export const BLOCK_STOPPED = "This block stopped"
+
+export const AGENT_DOWN = "Your agent can't start yet"
+
+export const agentDownReason = (problem: string | undefined) => {
+  if (problem === undefined || !problem.startsWith(AGENT_DOWN)) return null
+  return problem.slice(AGENT_DOWN.length).replace(/^:\s*/, "")
+}

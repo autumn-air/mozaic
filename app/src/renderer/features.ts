@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "agent-down",
+    id: "agent-down",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "@ shows what's missing when your agent can't start",
+    how: "If Claude Code isn't installed or signed in, typing @ and pressing Return shows Your agent can't start yet with the setup list and a fix button for each missing thing, in place of the field.",
+  },
+  {
     key: "empty-block",
     id: "empty-block",
     date: "2026-12-14",

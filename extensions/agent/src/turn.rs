@@ -307,7 +307,7 @@ pub fn unavailable(wanted: &str, statuses: &[ProviderStatus]) -> Option<String> 
         return None;
     }
     let down = mine.first()?;
-    Some(format!("{} isn't available: {}", down.name, why(down)))
+    Some(format!("Your agent can't start yet: {}", why(down)))
 }
 
 fn why(status: &ProviderStatus) -> &str {
@@ -1586,7 +1586,7 @@ mod tests {
         );
         assert_eq!(
             unavailable("", std::slice::from_ref(&down)).as_deref(),
-            Some("CLAUDE isn't available: claude isn't on your login shell's PATH")
+            Some("Your agent can't start yet: claude isn't on your login shell's PATH")
         );
         let coming = status("codex", ProviderState::Preparing, None);
         assert_eq!(unavailable("", &[down.clone(), coming.clone()]), None);
@@ -1598,7 +1598,7 @@ mod tests {
         };
         assert_eq!(
             unavailable("claude", &[silent]).as_deref(),
-            Some("CLAUDE isn't available: it didn't say why")
+            Some("Your agent can't start yet: it didn't say why")
         );
     }
 

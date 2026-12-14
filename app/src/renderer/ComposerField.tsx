@@ -4,6 +4,7 @@ import { Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { type ClipboardEvent, type KeyboardEvent, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import { type FieldAttachment, type InputMode, MenuGroup, Selection } from "../generated/mozaic_ui.ts"
+import { AgentDown } from "./AgentDown.tsx"
 import {
   type Answered,
   aboutAtom,
@@ -22,6 +23,7 @@ import { Chip } from "./kit/Chip.tsx"
 import { PictureChip } from "./PictureChip.tsx"
 import { Problem } from "./Problem.tsx"
 import { Focused } from "./panel.ts"
+import { agentDownReason } from "./problems.ts"
 import { onFirstLine, onLastLine, recalled, unsentAfterSending } from "./prompts.ts"
 import { answered, failure, requested } from "./requests.ts"
 import { MENU_ID, optionId, SkillMenu } from "./SkillMenu.tsx"
@@ -279,6 +281,9 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
       recall(-1)
     }
   }
+
+  const down = agentDownReason(problem)
+  if (down !== null) return <AgentDown reason={down} onTryAgain={() => setProblem(undefined)} />
 
   return (
     <div className="agent-input" data-dropping={dropping || undefined} ref={row}>
