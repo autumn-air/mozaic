@@ -27,7 +27,7 @@ type Props = {
   offered: OfferedPanel
   rect: Rect
   layer: number
-  zoom: number
+  zoom: () => number
   focused: boolean
   renaming: boolean
   onRenamed: (name: string | undefined) => void
@@ -127,13 +127,13 @@ export function BarePanel({
       event,
       (by) => {
         latest = by
-        onPlacing(moved(from, by, zoom))
+        onPlacing(moved(from, by, zoom()))
       },
       (by) => {
-        if (!still(by)) onPlaced(moved(from, by, zoom))
+        if (!still(by)) onPlaced(moved(from, by, zoom()))
       },
       () => {
-        if (!still(latest)) onPlaced(moved(from, latest, zoom))
+        if (!still(latest)) onPlaced(moved(from, latest, zoom()))
       },
     )
   }

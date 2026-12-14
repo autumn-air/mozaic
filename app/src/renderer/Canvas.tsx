@@ -514,7 +514,8 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
         return rect ? [[panel, rect] as const] : []
       }),
     )
-    const shifted = (by: Point) => new Map([...members].map(([panel, rect]) => [panel, moved(rect, by, zoom)]))
+    const shifted = (by: Point) =>
+      new Map([...members].map(([panel, rect]) => [panel, moved(rect, by, current().zoom)]))
     let latest: Point = { x: 0, y: 0 }
     drag(
       event.currentTarget,
@@ -655,7 +656,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
                   offered={bare}
                   rect={rects.get(panel) ?? seen}
                   layer={raised.indexOf(panel) + 1}
-                  zoom={zoom}
+                  zoom={() => current().zoom}
                   focused={panel === focused}
                   renaming={panel === renamingPanel}
                   onRenamed={(name) => renamedPanel(panel, name)}
@@ -676,7 +677,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
                 rect={rects.get(panel) ?? seen}
                 collapsed={shut.has(panel)}
                 layer={raised.indexOf(panel) + 1}
-                zoom={zoom}
+                zoom={() => current().zoom}
                 focused={panel === focused}
                 renaming={panel === renamingPanel}
                 onRenamed={(name) => renamedPanel(panel, name)}
@@ -862,7 +863,7 @@ type PanelProps = {
   rect: Rect
   collapsed: boolean
   layer: number
-  zoom: number
+  zoom: () => number
   focused: boolean
   renaming: boolean
   onRenamed: (name: string | undefined) => void
@@ -953,8 +954,8 @@ function Panel({
     const from = rect
     let latest: Rect | undefined
     const target = (by: Point, free: boolean) => {
-      const next = change(from, by, zoom)
-      return free ? unsnapped(next) : snapRect(next, from, neighbors, zoom)
+      const next = change(from, by, zoom())
+      return free ? unsnapped(next) : snapRect(next, from, neighbors, zoom())
     }
     drag(
       frame.current,

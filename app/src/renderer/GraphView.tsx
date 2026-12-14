@@ -32,7 +32,7 @@ import { tip } from "./kit/tip.ts"
 import { nodeTextWidth } from "./textWidth.ts"
 
 export type OnCanvas = {
-  readonly zoom: number
+  readonly zoom: () => number
   readonly selected: string | null
   readonly onSelect: (node: string) => void
   readonly onMoved?: (node: string, at: Point) => Promise<void>
@@ -298,11 +298,11 @@ function CanvasGraph({ graph, canvas }: { graph: Graph; canvas: OnCanvas }) {
     drag(
       event.currentTarget,
       event,
-      (by) => setMoving({ id, at: shiftedBy(from, by, zoom) }),
+      (by) => setMoving({ id, at: shiftedBy(from, by, zoom()) }),
       (by) => {
         setMoving(null)
         if (still(by)) return
-        const at = shiftedBy(from, by, zoom)
+        const at = shiftedBy(from, by, zoom())
         setPending((now) => new Map(now).set(id, at))
         onMoved(id, at).catch(() => setPending((now) => without(now, id)))
       },
