@@ -190,12 +190,6 @@ interface types {
     unused,
   }
 
-  /// A ⌘P command or a panel kind the window offers, by the extension `pkg` and its `id`: a command's id, or a panel's kind.
-  record offered-id {
-    pkg: string,
-    id: string,
-  }
-
   /// What one turn of Claude, or you, used: the `name` of a `kind`, the extension it belongs to when it is one's, and how many times you used it and Claude did.
   record use-count {
     kind: usage-kind,
@@ -554,7 +548,7 @@ interface reacts {
 }
 
 interface requests {
-  use types.{offered-id};
+  use facts.{command-used};
 
   /// Asks Claude for tune-ups from the moments noted so far, as the review settings say, and answers how many it found.
   review-now: func() -> result<string, string>;
@@ -575,7 +569,7 @@ interface requests {
   /// The window tells Tune-ups you ran the ⌘P command `id` of the extension `pkg`: the ids only, never what you typed.
   note-command: func(pkg: string, id: string) -> result<_, string>;
   /// The window tells Tune-ups which ⌘P commands and panels are on offer, as ids with their extension, at most 400 of each, when they change.
-  note-available: func(commands: list<offered-id>, panels: list<offered-id>) -> result<_, string>;
+  note-available: func(commands: list<command-used>, panels: list<command-used>) -> result<_, string>;
   /// Keeps the thing in usage row `row`, because `reason` (such as "for releases only"), so a usage check never suggests dropping it.
   keep-usage: func(row: string, reason: string) -> result<_, string>;
   /// Opens the reason field under usage row `row`, which closes the one open under another row.

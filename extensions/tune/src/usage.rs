@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "folds")]
 use crate::checks::DAY_MS;
-use crate::mozaic_tune::{Available, OfferedId, UsageKind, UseCount};
+use crate::mozaic_tune::{Available, CommandUsed, UsageKind, UseCount};
 #[cfg(feature = "folds")]
 use crate::mozaic_tune::{
     Change, Counter, Held, Kept, ProposalKind, RuleUse, TuneUpState, UsageRow, UsageStatus,
@@ -63,7 +63,7 @@ pub fn row_id(kind: UsageKind, unit: Option<&str>, name: &str) -> String {
     format!("u{}", &fingerprint(&key)[..8])
 }
 
-pub fn offered_commands(ids: Vec<OfferedId>) -> Vec<Available> {
+pub fn offered_commands(ids: Vec<CommandUsed>) -> Vec<Available> {
     ids.into_iter()
         .filter_map(|each| {
             let unit = short_unit(&each.pkg);
@@ -76,7 +76,7 @@ pub fn offered_commands(ids: Vec<OfferedId>) -> Vec<Available> {
         .collect()
 }
 
-pub fn offered_panels(ids: Vec<OfferedId>) -> Vec<Available> {
+pub fn offered_panels(ids: Vec<CommandUsed>) -> Vec<Available> {
     ids.into_iter()
         .filter_map(|each| {
             Some(Available {
@@ -545,7 +545,7 @@ mod tests {
 
     #[test]
     fn the_windows_ids_become_scoped_command_names_and_panel_kinds_and_odd_ones_are_dropped() {
-        let id = |pkg: &str, id: &str| OfferedId {
+        let id = |pkg: &str, id: &str| CommandUsed {
             pkg: pkg.to_owned(),
             id: id.to_owned(),
         };
