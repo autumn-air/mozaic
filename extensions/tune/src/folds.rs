@@ -7,11 +7,11 @@ use crate::ledger;
 use crate::models;
 use crate::mozaic_tune::{
     AppReply, AvailabilityNoted, Change, CommandTyped, CommandUsed, Counter, CounterKind,
-    DigestReply, Fold, Held, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict, MomentKind,
-    MomentNoted, Observation, OpenReply, PanelsOpened, ReviewFailed, ReviewFinished, ReviewNote,
-    ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble, TuneUpApplied, TuneUpDenied,
-    TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted,
-    UsageKept, UsageKind, UsageUnkept, UsageVerdict, UseCount,
+    DigestReply, Fold, Held, KeepingNoted, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict,
+    MomentKind, MomentNoted, Observation, OpenReply, PanelsOpened, ReviewFailed, ReviewFinished,
+    ReviewNote, ReviewStarted, Revision, SentForYou, TerminalNamed, ToolTrouble, TuneUpApplied,
+    TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters,
+    UsageCounted, UsageKept, UsageKind, UsageUnkept, UsageVerdict, UseCount,
 };
 use crate::page::{self, View};
 use crate::trouble;
@@ -58,6 +58,8 @@ pub struct Tuning {
     usage_verdicts: Vec<UsageVerdict>,
     #[serde(default)]
     usage_checked: Option<u64>,
+    #[serde(default)]
+    keeping: Option<String>,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -233,6 +235,13 @@ impl Fold for Tuning {
     fn usage_kept(&mut self, event: Event<UsageKept>) -> Result<(), String> {
         self.tick(event.ts);
         self.usage.keep(event.payload.row, event.payload.reason);
+        self.keeping = None;
+        Ok(())
+    }
+
+    fn keeping_noted(&mut self, event: Event<KeepingNoted>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.keeping = event.payload.row;
         Ok(())
     }
 
@@ -443,6 +452,7 @@ impl Fold for Tuning {
     fn app(&self) -> AppReply {
         let noticed = self.counts();
         let rows = self.models.rows(self.clock);
+        let usage = self.usage.rows(self.clock);
         page::app(&View {
             held: &self.held,
             last: self.last.as_ref(),
@@ -453,6 +463,8 @@ impl Fold for Tuning {
             models: &rows,
             verdicts: &self.verdicts,
             checked: self.checked,
+            usage: &usage,
+            keeping: self.keeping.as_deref(),
         })
     }
 
@@ -464,6 +476,7 @@ impl Fold for Tuning {
     }
 
     fn digest(&self) -> DigestReply {
+        let counters = counting::shown(&self.commands, &self.pairs, &self.panels, &self.moments);
         crate::mozaic_tune::Reading {
             moments: self.moments.clone(),
             known: self
@@ -476,7 +489,7 @@ impl Fold for Tuning {
                     state: held.state.clone(),
                 })
                 .collect(),
-            counters: counting::shown(&self.commands, &self.pairs, &self.panels, &self.moments),
+            counters: counters.clone(),
             troubles: trouble::shown(&self.troubles, self.clock),
             models: self.models.rows(self.clock),
             recent_runs: self.models.recent_runs(),
@@ -485,6 +498,13 @@ impl Fold for Tuning {
             usage: self.usage.shown(self.clock),
             usage_verdicts: self.usage_verdicts.clone(),
             usage_checked: self.usage_checked.map(mozaic_wit_json::U64),
+            rules: usage::for_rules(
+                &self.held,
+                &self.moments,
+                &counters,
+                &self.usage.rows(self.clock),
+                self.clock,
+            ),
             observations: self.observed.clone(),
             next_review: self.reviews + 1,
         }
@@ -1007,5 +1027,91 @@ mod tests {
             digest(&folded)["usageVerdicts"].as_array().unwrap().len(),
             2
         );
+    }
+
+    fn applied_memory(folded: &mut Folded<Tuning>, id: &str, file: &str, quote: &str, at: u64) {
+        let mut note = proposal(id);
+        note["change"] = json!({"_tag": "memory", "project": "/work", "file": file, "description": "d", "body": "b"});
+        note["kind"] = json!("memory");
+        note["quotes"] = json!([{"moment": 1, "words": quote, "verified": true,
+            "terminal": "terminal:a", "folder": null, "at": "1"}]);
+        let mut made = finished(vec![note]);
+        made["review"] = json!(1);
+        folded.fold("review-finished", made);
+        folded.fold(
+            "tune-up-applied",
+            json!({"id": id, "applied": {"at": at.to_string(), "files": [], "setting": null}}),
+        );
+    }
+
+    #[test]
+    fn the_rules_and_notes_tune_ups_wrote_come_with_their_age_reads_and_whether_the_friction_came_back()
+     {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        let day = 86_400_000u64;
+        applied_memory(
+            &mut folded,
+            "r1-1",
+            "worktree.md",
+            "always work in a worktree please",
+            2 * day,
+        );
+        applied_memory(
+            &mut folded,
+            "r1-2",
+            "quiet.md",
+            "keep the fans quiet during builds",
+            2 * day,
+        );
+        folded.fold(
+            "usage-counted",
+            json!({"by": [{"kind": "memory", "name": "worktree.md", "unit": null, "you": 0, "claude": 3}]}),
+        );
+        let later = json!({"moment": {"kind": "prompt", "terminal": "terminal:a", "folder": null, "turn": 1,
+            "at": (5 * day).to_string(), "words": "please always work in a worktree not here", "before": null, "marks": []}});
+        folded.fold("moment-noted", later);
+        folded.fold("command-used", json!({"pkg": "mozaic:git", "id": "x"}));
+        let rules = digest(&folded)["rules"].as_array().unwrap().clone();
+        assert_eq!(rules.len(), 2);
+        let worktree = rules.iter().find(|rule| rule["id"] == "r1-1").unwrap();
+        assert_eq!(worktree["reads"], 3);
+        assert_eq!(worktree["recurred"], true);
+        assert!(worktree["ageDays"].as_u64().unwrap() >= 3);
+        let quiet = rules.iter().find(|rule| rule["id"] == "r1-2").unwrap();
+        assert_eq!(quiet["reads"], 0);
+        assert_eq!(quiet["recurred"], false);
+    }
+
+    #[test]
+    fn a_rule_has_no_read_count_and_a_tune_up_not_applied_is_not_listed() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold(
+            "review-finished",
+            finished(vec![proposal("r1-1"), proposal("r1-2")]),
+        );
+        folded.fold(
+            "tune-up-applied",
+            json!({"id": "r1-1", "applied": {"at": "5", "files": [], "setting": null}}),
+        );
+        let rules = digest(&folded)["rules"].as_array().unwrap().clone();
+        assert_eq!(rules.len(), 1);
+        assert!(rules[0]["reads"].is_null());
+    }
+
+    #[test]
+    fn one_reason_field_is_open_at_a_time_and_it_closes_on_keep_and_cancel() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        assert!(folded.state.keeping.is_none());
+        folded.fold("keeping-noted", json!({"row": "u1"}));
+        folded.fold("keeping-noted", json!({"row": "u2"}));
+        assert_eq!(folded.state.keeping.as_deref(), Some("u2"));
+        folded.fold("keeping-noted", json!({"row": null}));
+        assert!(folded.state.keeping.is_none());
+        folded.fold("keeping-noted", json!({"row": "u3"}));
+        folded.fold(
+            "usage-kept",
+            json!({"row": "u3", "reason": "for releases only"}),
+        );
+        assert!(folded.state.keeping.is_none());
     }
 }

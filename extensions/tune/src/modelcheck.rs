@@ -281,7 +281,7 @@ fn task_prompt(title: &str, row: &ModelRow, verdict: &ModelVerdict) -> String {
     )
 }
 
-fn repeats(title: &str, known: &[crate::mozaic_tune::Known]) -> bool {
+pub fn repeats(title: &str, known: &[crate::mozaic_tune::Known]) -> bool {
     known.iter().any(|known| {
         known.title == title
             && matches!(
@@ -350,6 +350,7 @@ pub fn suggestions(
                 evidence: None,
                 observations: None,
                 row: None,
+                usage: None,
             })
         };
         match made {
@@ -401,6 +402,7 @@ mod tests {
             usage: Vec::new(),
             usage_verdicts: Vec::new(),
             usage_checked: None,
+            rules: Vec::new(),
             next_review: 1,
         }
     }

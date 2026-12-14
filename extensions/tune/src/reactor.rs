@@ -30,13 +30,14 @@ use crate::ledger;
 use crate::modelcheck;
 use crate::mozaic_tune::{
     Accept, AcceptIn, AcceptInReply, AcceptReply, AcceptWithComments, AcceptWithCommentsReply,
-    Applied, AvailabilityNoted, Available, Change, CommandTyped, CommandUsed, Deny, DenyReply,
-    Digest, FileWritten, Held, LastReview, ModelSeen, Moment, MomentNoted, NotYet, NotYetReply,
-    NoteAvailable, NoteAvailableReply, NoteCommand, NoteCommandReply, Proposal, Reactor,
-    RequestChanges, RequestChangesReply, ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply,
-    ReviewStarted, SentForYou, SettingEdit, Settings, ToolTrouble, TuneUp, TuneUpApplied,
-    TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
-    UsageKind,
+    Applied, AvailabilityNoted, Available, CancelKeeping, CancelKeepingReply, Change, CommandTyped,
+    CommandUsed, Deny, DenyReply, Digest, FileWritten, Held, KeepUsage, KeepUsageReply,
+    KeepingNoted, LastReview, ModelSeen, Moment, MomentNoted, NotYet, NotYetReply, NoteAvailable,
+    NoteAvailableReply, NoteCommand, NoteCommandReply, Proposal, Reactor, RequestChanges,
+    RequestChangesReply, ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted,
+    SentForYou, SettingEdit, Settings, StartKeeping, StartKeepingReply, ToolTrouble, TuneUp,
+    TuneUpApplied, TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo,
+    UndoReply, UnkeepUsage, UnkeepUsageReply, UsageKept, UsageKind, UsageUnkept,
 };
 use crate::noticing::{Noticer, Said};
 use crate::review::{self, Material};
@@ -509,6 +510,58 @@ impl Reactor for Tuner {
         Ok(Answer::Later(WITHIN))
     }
 
+    fn keep_usage(&mut self, event: Event<KeepUsage>) -> Result<Answer<KeepUsageReply>, String> {
+        let KeepUsage { row, reason } = event.payload;
+        let reason = redact(reason.trim(), usage::REASON_LIMIT);
+        let reason = if reason.is_empty() {
+            "Kept".to_owned()
+        } else {
+            reason
+        };
+        let result = if usage::is_row_id(&row) {
+            mozaic_reactor::emit(STREAM, &UsageKept { row, reason }, Some(&event.id))
+        } else {
+            Err("That isn't a row Tune-ups knows".to_owned())
+        };
+        Ok(Answer::Now(KeepUsageReply::from(result)))
+    }
+
+    fn start_keeping(
+        &mut self,
+        event: Event<StartKeeping>,
+    ) -> Result<Answer<StartKeepingReply>, String> {
+        let row = event.payload.row;
+        let result = if usage::is_row_id(&row) {
+            let noted = KeepingNoted { row: Some(row) };
+            mozaic_reactor::emit(STREAM, &noted, Some(&event.id))
+        } else {
+            Err("That isn't a row Tune-ups knows".to_owned())
+        };
+        Ok(Answer::Now(StartKeepingReply::from(result)))
+    }
+
+    fn cancel_keeping(
+        &mut self,
+        event: Event<CancelKeeping>,
+    ) -> Result<Answer<CancelKeepingReply>, String> {
+        let noted = KeepingNoted { row: None };
+        let result = mozaic_reactor::emit(STREAM, &noted, Some(&event.id));
+        Ok(Answer::Now(CancelKeepingReply::from(result)))
+    }
+
+    fn unkeep_usage(
+        &mut self,
+        event: Event<UnkeepUsage>,
+    ) -> Result<Answer<UnkeepUsageReply>, String> {
+        let row = event.payload.row;
+        let result = if usage::is_row_id(&row) {
+            mozaic_reactor::emit(STREAM, &UsageUnkept { row }, Some(&event.id))
+        } else {
+            Err("That isn't a row Tune-ups knows".to_owned())
+        };
+        Ok(Answer::Now(UnkeepUsageReply::from(result)))
+    }
+
     fn note_command(
         &mut self,
         event: Event<NoteCommand>,
@@ -945,6 +998,13 @@ async fn run_review(
     let usage_verdicts = counting.then(|| {
         let (verdicts, unchecked) = usagecheck::checked(&answer.usage_verdicts, reading, now);
         dropped.extend(unchecked);
+        proposals.extend(usagecheck::suggestions(
+            &verdicts,
+            reading,
+            review,
+            &reading.known,
+            now,
+        ));
         verdicts
     });
     Ok(ReviewFinished {

@@ -418,3 +418,148 @@ test("Tune-ups: which model each thing runs on shows its rows, an inherited and 
     removed(you)
   }
 })
+
+const FNV_START = 0xcbf29ce484222325n
+const FNV_STEP = 0x100000001b3n
+
+const rowId = (kind: string, unit: string | null, name: string) => {
+  let hash = FNV_START
+  for (const byte of new TextEncoder().encode(`${kind}|${unit ?? ""}|${name}`))
+    hash = ((hash ^ BigInt(byte)) * FNV_STEP) & 0xffffffffffffffffn
+  return `u${hash.toString(16).padStart(16, "0").slice(0, 8)}`
+}
+
+const offered = (name: string, unit: string | null = null) => ({ name, unit })
+
+const counted = (kind: string, name: string, unit: string | null, you: number, claude: number) => ({
+  by: [{ kind, name, unit, you, claude }],
+})
+
+test("Tune-ups: what you use, and what you don't lists each extension with its parts, marks the unused, keeps one with a reason, and a drop is a card", async () => {
+  const you = profile("tusage")
+  const dropRow = {
+    id: rowId("skill", null, "old-skill"),
+    kind: "skill",
+    name: "old-skill",
+    unit: null,
+    status: "unused",
+    days: 0,
+    you: 0,
+    claude: 0,
+    last: null,
+    since: String(NOW - 40 * DAY),
+    kept: null,
+  }
+  const card = {
+    id: "r2-u1",
+    review: 2,
+    title: "Drop the old-skill skill, unused for 30 days",
+    why: "Nothing has used it in a month and it only adds noise.",
+    kind: "task",
+    scope: "Your agent",
+    quotes: [],
+    days: 0,
+    change: {
+      _tag: "task",
+      fix: "setting",
+      prompt: "Tune-ups' weekly usage check suggests: Drop the old-skill skill.",
+    },
+    targetHash: "",
+    size: null,
+    budget: null,
+    evidence: null,
+    observations: null,
+    row: null,
+    usage: dropRow,
+  }
+  const skills = ["pr-tour", "cmux-release", "old-skill"].map((name) => offered(name))
+  const extensions = [offered("git"), offered("queue")]
+  const tools = [offered("git_log", "git"), offered("git_pull", "git"), offered("queue_add", "queue")]
+  const early = NOW - 40 * DAY
+  const facts: ReadonlyArray<readonly [number, string, unknown]> = [
+    [early, "availability-noted", { kind: "extension", names: extensions }],
+    [early, "availability-noted", { kind: "tool", names: tools }],
+    [early, "availability-noted", { kind: "skill", names: skills }],
+    ...[4, 3, 2, 1].map(
+      (back) => [NOW - back * DAY, "usage-counted", counted("tool", "git_log", "git", 0, 5)] as const,
+    ),
+    [NOW - 2 * DAY, "usage-counted", counted("tool", "Bash", null, 0, 40)],
+    [NOW - 2 * DAY, "usage-counted", counted("skill", "pr-tour", null, 1, 0)],
+    [NOW - 2 * DAY, "command-used", { pkg: "mozaic:git", id: "switch-branch" }],
+    [NOW - 3_600_000, "availability-noted", { kind: "extension", names: extensions }],
+    [NOW - 3_600_000, "availability-noted", { kind: "tool", names: tools }],
+    [NOW - 3_600_000, "availability-noted", { kind: "skill", names: skills }],
+    [NOW - 3_000_000, "usage-kept", { row: rowId("skill", null, "cmux-release"), reason: "for releases only" }],
+    [
+      NOW - 60_000,
+      "review-finished",
+      {
+        review: 2,
+        read: 0,
+        note: "",
+        dropped: [],
+        prompt: CONTENT,
+        answer: CONTENT,
+        proposals: [card],
+        usageVerdicts: [{ row: dropRow.id, verdict: "drop", reason: card.why }],
+      },
+    ],
+  ]
+  seedLog(
+    you,
+    facts.map(([ts, type, payload], at) =>
+      eventRow(String(at + 1).padStart(26, "0"), ts, "mozaic:tune", type, payload),
+    ),
+  )
+  try {
+    await inWindow(you, async (page) => {
+      await page
+        .getByRole("button", { name: /Tune-ups/ })
+        .first()
+        .click()
+      await expect(page.getByText("Drop the old-skill skill, unused for 30 days").first()).toBeVisible({
+        timeout: 60_000,
+      })
+      const panel = page.getByRole("complementary", { name: "Right sidebar" })
+      const look = async (text: string, name: string, block: ScrollLogicalPosition = "start") => {
+        await page
+          .getByText(text)
+          .first()
+          .evaluate((node, where) => node.scrollIntoView({ block: where }), block)
+        if (SHOTS) {
+          fs.mkdirSync(SHOTS, { recursive: true })
+          await panel.screenshot({ path: `${SHOTS}/${name}.png` })
+        }
+      }
+      await expect(page.getByText("What you use, and what you don't").first()).toBeVisible()
+      await expect(page.getByText("3 unused", { exact: true })).toHaveCount(1)
+      await expect(page.getByText("Tool git_pull")).toHaveCount(0)
+      await look("What you use, and what you don't", "usage-section")
+      await page.getByText(/^git · used on 4 of 30 days$/).click()
+      await expect(page.getByText("Used on 4 of 30 days · 0 by you, 20 by Claude").first()).toBeVisible()
+      await expect(page.getByText("Unused for 30 days").first()).toBeVisible()
+      await look("Tool git_pull", "usage-group", "center")
+      await page.getByRole("button", { name: "Keep…" }).first().click()
+      await expect(page.getByRole("textbox", { name: /Why keep/ })).toBeVisible()
+      await look("Why keep", "usage-reason", "center")
+      await page.getByRole("textbox", { name: /Why keep/ }).fill("only for pulls")
+      await page.getByRole("button", { name: "Keep", exact: true }).click()
+      await expect(page.getByText("only for pulls", { exact: true })).toHaveCount(1)
+      await expect(page.getByText("Kept", { exact: true })).toHaveCount(1)
+      await look("only for pulls", "usage-kept", "center")
+      await page
+        .getByText(/^Skills/)
+        .first()
+        .click()
+      await expect(page.getByText("for releases only", { exact: true })).toHaveCount(1)
+      await expect(page.getByText("Kept", { exact: true })).toHaveCount(2)
+      await expect(page.getByText("Usage check", { exact: true })).toHaveCount(1)
+      await expect(page.getByText("Not checked for helpers")).toHaveCount(0)
+      await expect(page.getByRole("button", { name: /^Comment/ })).toHaveCount(0)
+      await expect(page.getByRole("button", { name: "Ask your agent to remove it" })).toHaveCount(1)
+      await look("Drop the old-skill skill, unused for 30 days", "usage-card")
+    })
+  } finally {
+    removed(you)
+  }
+})

@@ -53,6 +53,8 @@ When you build a `mozaic_ui` block in Rust, write the fields you set and end wit
 
 Each layer in full: [reference](reference.md#what-an-extension-is-made-of).
 
+Tune-ups counts, by name only, which of your extension's tools, panels, and ⌘P commands people use, and suggests dropping what sits unused for 30 days, so give them plain names and ids of up to 40 characters.
+
 Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain sentences on what it does for someone deciding whether to use it. Extensions shows its first sentence under the name on its page, then the first picture from a `screenshots/` folder, then What it adds, one row for each `[[feature]]` in your `mozaic.toml`. [How](reference.md#its-description-and-pictures).
 
 ## Templates

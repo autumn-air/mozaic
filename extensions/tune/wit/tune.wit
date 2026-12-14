@@ -156,6 +156,16 @@ interface types {
     reason: string,
   }
 
+  /// A rule or memory note Tune-ups wrote, for a later tidy-up: when it was applied (`age-days` ago), how many times Claude or you read the note in the last 30 days (`reads`, none for a rule, which is always loaded), and whether the evidence it rested on happened again after it was applied.
+  record rule-use {
+    id: string,
+    title: string,
+    applied: u64,
+    age-days: u32,
+    reads: option<u32>,
+    recurred: bool,
+  }
+
   /// A recent subagent run: its session id, and the id of the model row it counted under.
   record subagent-run {
     session: string,
@@ -300,6 +310,8 @@ interface types {
     observations: option<list<string>>,
     /// For a model check's suggestion: the row it rests on, as the check read it.
     row: option<model-row>,
+    /// For a usage check's suggestion: the row it rests on, as the check read it.
+    usage: option<usage-row>,
   }
 
   /// A file Accept wrote: its path, what it held before (none when Accept made it), what it holds now, and a fingerprint of that.
@@ -367,6 +379,8 @@ interface types {
     /// The verdict for each row at the last usage check, and when it was made.
     usage-verdicts: list<usage-verdict>,
     usage-checked: option<u64>,
+    /// The rules and memory notes Tune-ups wrote and how they have been used since, newest first, at most 40.
+    rules: list<rule-use>,
     next-review: u32,
   }
 
@@ -384,7 +398,7 @@ interface types {
 }
 
 interface facts {
-  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source, model-verdict, usage-kind, use-count, available, usage-verdict};
+  use types.{moment, proposal, applied, content-ref, trouble-kind, observation, model-kind, model-source, model-verdict, usage-kind, use-count, available, usage-verdict, rule-use};
 
   /// A moment worth noting happened, from what an agent or another extension recorded.
   record moment-noted {
@@ -429,6 +443,11 @@ interface facts {
   record usage-kept {
     row: string,
     reason: string,
+  }
+
+  /// You pressed Keep… on the thing `row`, so its reason field is open under it, or on none when you cancelled or kept it; only one is open at a time.
+  record keeping-noted {
+    row: option<string>,
   }
 
   /// You took back keeping the thing `row`.
@@ -523,7 +542,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
@@ -557,6 +576,14 @@ interface requests {
   note-command: func(pkg: string, id: string) -> result<_, string>;
   /// The window tells Tune-ups which ⌘P commands and panels are on offer, as ids with their extension, at most 400 of each, when they change.
   note-available: func(commands: list<offered-id>, panels: list<offered-id>) -> result<_, string>;
+  /// Keeps the thing in usage row `row`, because `reason` (such as "for releases only"), so a usage check never suggests dropping it.
+  keep-usage: func(row: string, reason: string) -> result<_, string>;
+  /// Opens the reason field under usage row `row`, which closes the one open under another row.
+  start-keeping: func(row: string) -> result<_, string>;
+  /// Closes the reason field without keeping anything.
+  cancel-keeping: func() -> result<_, string>;
+  /// Takes back keeping the thing in usage row `row`.
+  unkeep-usage: func(row: string) -> result<_, string>;
 }
 
 interface queries {

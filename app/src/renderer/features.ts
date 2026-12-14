@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-usage",
+    id: "tune-ups-usage",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Tune-ups shows what you use, and what you don't",
+    how: "Open Tune-ups and look under Which model each thing runs on: What you use, and what you don't lists each extension with its tools, panels, and commands, and your skills, saying how many days you and Claude used each in the last 30 and marking what went unused. Press Keep… on an unused row to say why it stays, and each week a drop suggestion arrives as a normal card for your agent to act on.",
+    app: "tune-ups",
+  },
+  {
     key: "tune-ups-models",
     id: "tune-ups-models",
     date: "2026-12-14",

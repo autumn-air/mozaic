@@ -2,13 +2,16 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::checks::DAY_MS;
+use crate::modelcheck::repeats;
 use crate::mozaic_tune::{
-    Available, Reading, UsageKind, UsageRow, UsageStatus, UsageVerdict, UsageWord,
+    Available, Change, FixKind, Known, Proposal, ProposalKind, Reading, Task, UsageKind, UsageRow,
+    UsageStatus, UsageVerdict, UsageWord,
 };
 use crate::usage::{CHECKED_ROWS, RawUsage, kind_name};
 use crate::words::{cap, element_name, has_secret, neutralize};
 
 pub const EVERY_MS: u64 = 7 * DAY_MS;
+pub const MOST_SUGGESTED: usize = 5;
 const REASON_LIMIT: usize = 400;
 const QUOTE_LIMIT: usize = 200;
 const NOTES_LISTED: usize = 200;
@@ -150,6 +153,77 @@ pub fn checked(raws: &[RawUsage], reading: &Reading, now: u64) -> (Vec<UsageVerd
     (verdicts, dropped)
 }
 
+pub fn kind_word(kind: UsageKind) -> &'static str {
+    match kind {
+        UsageKind::Extension => "extension",
+        UsageKind::Tool => "tool",
+        UsageKind::Skill => "skill",
+        UsageKind::Panel => "panel",
+        UsageKind::Command => "command",
+        UsageKind::Memory => "memory note",
+    }
+}
+
+pub fn drop_title(row: &UsageRow) -> String {
+    let why = if row.status == UsageStatus::Unused {
+        "unused for 30 days"
+    } else {
+        "rarely used"
+    };
+    format!("Drop the {} {}, {why}", row.name, kind_word(row.kind))
+}
+
+fn task_prompt(title: &str, row: &UsageRow, reason: &str, now: u64) -> String {
+    format!(
+        "Tune-ups' weekly usage check suggests: {title}.\nWhy: {reason}\nWhat it read: {}\nRemove it where it is installed or set up, such as the extension's folder or your copy of it, the skill's folder, the setting that adds it, or the memory note and its line in MEMORY.md, whichever applies, and tell me what you removed. Tune-ups deletes nothing itself. Change nothing else.",
+        row_line(row, now)
+    )
+}
+
+pub fn suggestions(
+    verdicts: &[UsageVerdict],
+    reading: &Reading,
+    review: u32,
+    known: &[Known],
+    now: u64,
+) -> Vec<Proposal> {
+    let mut proposals: Vec<Proposal> = Vec::new();
+    for row in candidates(reading) {
+        let Some(verdict) = verdicts
+            .iter()
+            .find(|verdict| verdict.row == row.id && verdict.verdict == UsageWord::Drop)
+        else {
+            continue;
+        };
+        let title = drop_title(row);
+        if proposals.len() == MOST_SUGGESTED || repeats(&title, known) {
+            continue;
+        }
+        proposals.push(Proposal {
+            id: format!("r{review}-u{}", proposals.len() + 1),
+            review,
+            title: title.clone(),
+            why: cap(verdict.reason.trim(), REASON_LIMIT),
+            kind: ProposalKind::Task,
+            scope: "Your agent".to_owned(),
+            quotes: Vec::new(),
+            days: row.days,
+            change: Change::Task(Task {
+                fix: FixKind::Setting,
+                prompt: task_prompt(&title, row, &verdict.reason, now),
+            }),
+            target_hash: String::new(),
+            size: None,
+            budget: None,
+            evidence: None,
+            observations: None,
+            row: None,
+            usage: Some(row.clone()),
+        });
+    }
+    proposals
+}
+
 pub fn memory_listing(folder: &Path) -> Vec<Available> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
@@ -208,6 +282,7 @@ mod tests {
             usage: rows,
             usage_verdicts: Vec::new(),
             usage_checked: None,
+            rules: Vec::new(),
             next_review: 1,
         }
     }
@@ -343,6 +418,100 @@ mod tests {
         let (verdicts, dropped) = checked(&[raw(&a, "change", "never used")], &reading, NOW);
         assert_eq!(verdicts[0].verdict, UsageWord::NotReviewed);
         assert!(dropped[0].contains("not keep or drop"));
+    }
+
+    fn known(title: &str, state: crate::mozaic_tune::TuneUpState) -> Known {
+        Known {
+            id: "r0-u1".to_owned(),
+            title: title.to_owned(),
+            text: String::new(),
+            state,
+        }
+    }
+
+    #[test]
+    fn a_drop_becomes_a_task_for_your_agent_citing_its_row_and_a_keep_or_unreviewed_row_does_not() {
+        let a = skill("alpha");
+        let b = skill("beta");
+        let c = skill("gamma");
+        let reading = reading(vec![a.clone(), b.clone(), c.clone()]);
+        let verdicts = vec![
+            UsageVerdict {
+                row: a.id.clone(),
+                verdict: UsageWord::Drop,
+                reason: "Nothing used it.".to_owned(),
+            },
+            UsageVerdict {
+                row: b.id.clone(),
+                verdict: UsageWord::Keep,
+                reason: String::new(),
+            },
+            UsageVerdict {
+                row: c.id.clone(),
+                verdict: UsageWord::NotReviewed,
+                reason: String::new(),
+            },
+        ];
+        let made = suggestions(&verdicts, &reading, 4, &[], NOW);
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].id, "r4-u1");
+        assert_eq!(made[0].title, "Drop the alpha skill, unused for 30 days");
+        assert_eq!(made[0].usage.as_ref().map(|row| row.id.clone()), Some(a.id));
+        assert!(made[0].quotes.is_empty() && made[0].row.is_none());
+        let Change::Task(task) = &made[0].change else {
+            panic!("a task")
+        };
+        assert!(task.prompt.contains("Tune-ups deletes nothing itself"));
+        assert!(task.prompt.contains("alpha"));
+    }
+
+    #[test]
+    fn at_most_five_are_suggested_and_one_already_open_denied_watched_or_applied_is_skipped() {
+        let rows: Vec<UsageRow> = (0..9).map(|n| skill(&format!("s{n}"))).collect();
+        let verdicts: Vec<UsageVerdict> = rows
+            .iter()
+            .map(|row| UsageVerdict {
+                row: row.id.clone(),
+                verdict: UsageWord::Drop,
+                reason: "Unused.".to_owned(),
+            })
+            .collect();
+        let reading = reading(rows);
+        assert_eq!(
+            suggestions(&verdicts, &reading, 1, &[], NOW).len(),
+            MOST_SUGGESTED
+        );
+        let denied = known(
+            "Drop the s0 skill, unused for 30 days",
+            crate::mozaic_tune::TuneUpState::Denied { value: None },
+        );
+        let watching = known(
+            "Drop the s1 skill, unused for 30 days",
+            crate::mozaic_tune::TuneUpState::Watching,
+        );
+        let undone = known(
+            "Drop the s2 skill, unused for 30 days",
+            crate::mozaic_tune::TuneUpState::Undone,
+        );
+        let made = suggestions(&verdicts, &reading, 1, &[denied, watching, undone], NOW);
+        let titles: Vec<&str> = made.iter().map(|made| made.title.as_str()).collect();
+        assert!(
+            !titles
+                .iter()
+                .any(|title| title.contains("s0 ") || title.contains("s1 "))
+        );
+        assert!(titles.iter().any(|title| title.contains("s2 ")));
+        assert_eq!(made[0].id, "r1-u1");
+    }
+
+    #[test]
+    fn a_rarely_used_thing_is_titled_by_that_and_not_by_a_count_that_changes_each_week() {
+        let rare = row("rare", UsageKind::Tool, UsageStatus::Rarely, Some("git"));
+        assert_eq!(drop_title(&rare), "Drop the rare tool, rarely used");
+        assert_eq!(
+            drop_title(&row("n", UsageKind::Memory, UsageStatus::Unused, None)),
+            "Drop the n memory note, unused for 30 days"
+        );
     }
 
     #[test]

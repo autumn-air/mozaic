@@ -589,6 +589,7 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         evidence: planned.evidence,
         observations,
         row: None,
+        usage: None,
     })
 }
 
@@ -700,6 +701,7 @@ pub fn revised(
     proposal.id = held.id.clone();
     proposal.observations = held.observations.clone();
     proposal.row = held.row.clone();
+    proposal.usage = held.usage.clone();
     if !proposal.quotes.iter().any(|quote| quote.verified) {
         proposal.quotes = held.quotes.clone();
         proposal.days = held.days;

@@ -11,7 +11,7 @@ use crate::models::label;
 use crate::mozaic_tune::{
     Applied, Change, Counter, CounterKind, FixKind, Held, ModelRow, ModelSource, ModelVerdict,
     MomentKind, Proposal, ProposalKind, Quote, ReviewNote, Revision, SettingEdit, TuneUpState,
-    VerdictWord,
+    UsageKind, UsageRow, UsageStatus, VerdictWord,
 };
 
 pub struct View<'a> {
@@ -24,6 +24,8 @@ pub struct View<'a> {
     pub models: &'a [ModelRow],
     pub verdicts: &'a [ModelVerdict],
     pub checked: Option<u64>,
+    pub usage: &'a [UsageRow],
+    pub keeping: Option<&'a str>,
 }
 
 fn requested(name: &str) -> String {
@@ -288,6 +290,9 @@ fn said_of(proposal: &Proposal) -> String {
     if proposal.row.is_some() {
         return "Model check".to_owned();
     }
+    if proposal.usage.is_some() {
+        return "Usage check".to_owned();
+    }
     match proposal.kind {
         ProposalKind::Setting => "Friction · a setting".to_owned(),
         ProposalKind::Skill | ProposalKind::Task => "Automation".to_owned(),
@@ -302,6 +307,16 @@ fn evidence(proposal: &Proposal) -> Badge {
             Some(Tone::Idle),
             None,
         );
+    }
+    if let Some(row) = &proposal.usage {
+        return match row.status {
+            UsageStatus::Unused => badge("Unused · 30 days".to_owned(), Some(Tone::Warn), None),
+            _ => badge(
+                format!("Used on {} of 30 days", row.days),
+                Some(Tone::Idle),
+                None,
+            ),
+        };
     }
     if let Some(counter) = &proposal.evidence {
         return match counter.days {
@@ -325,7 +340,8 @@ fn evidence(proposal: &Proposal) -> Badge {
 
 fn badges_of(proposal: &Proposal) -> Vec<Badge> {
     let mut badges = vec![evidence(proposal)];
-    let model_task = proposal.row.is_some() && matches!(proposal.change, Change::Task(_));
+    let model_task = (proposal.row.is_some() || proposal.usage.is_some())
+        && matches!(proposal.change, Change::Task(_));
     if let Some(fix) = fix_of(&proposal.change).filter(|_| !model_task) {
         badges.push(badge(fix_label(fix).to_owned(), None, Some("purple")));
     }
@@ -476,7 +492,11 @@ fn revised_block(revision: &Revision, proposal: &Proposal) -> Block {
 }
 
 fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
-    let label = accept_label(&proposal.change);
+    let label = if proposal.usage.is_some() {
+        "Ask your agent to remove it"
+    } else {
+        accept_label(&proposal.change)
+    };
     let Some((latest, _)) = claudes
         .first()
         .filter(|_| matches!(proposal.change, Change::Task(_)))
@@ -510,7 +530,7 @@ fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
 
 fn choices(proposal: &Proposal, claudes: &[(String, String)]) -> Vec<Block> {
     let accept = accept_block(proposal, claudes);
-    let plain = proposal.row.is_none();
+    let plain = proposal.row.is_none() && proposal.usage.is_none();
     let mut others = Vec::new();
     if plain {
         others.push(Block::Ask(accept_with_comments(&proposal.id)));
@@ -619,6 +639,324 @@ fn models(view: &View) -> Vec<Block> {
     ]
 }
 
+const OWN_TOOLS: &str = "Claude Code's own tools";
+const SKILLS: &str = "Skills";
+const MEMORY_NOTES: &str = "Memory notes";
+const OTHER: &str = "Other";
+
+fn usage_group(row: &UsageRow) -> String {
+    match (&row.unit, row.kind) {
+        (Some(unit), _) => unit.clone(),
+        (None, UsageKind::Extension) => row.name.clone(),
+        (None, UsageKind::Skill) => SKILLS.to_owned(),
+        (None, UsageKind::Memory) => MEMORY_NOTES.to_owned(),
+        (None, UsageKind::Tool) => OWN_TOOLS.to_owned(),
+        (None, _) => OTHER.to_owned(),
+    }
+}
+
+fn usage_order(row: &UsageRow) -> (u8, String) {
+    let kind = match row.kind {
+        UsageKind::Extension => 0,
+        UsageKind::Tool => 1,
+        UsageKind::Panel => 2,
+        UsageKind::Command => 3,
+        UsageKind::Skill | UsageKind::Memory => 4,
+    };
+    (kind, row.name.clone())
+}
+
+fn usage_label(row: &UsageRow) -> String {
+    let id = |name: &str| name.rsplit_once('/').map_or(name, |(_, id)| id).to_owned();
+    match (row.kind, &row.unit) {
+        (UsageKind::Tool, Some(_)) => format!("Tool {}", row.name),
+        (UsageKind::Panel, Some(_)) => format!("Panel {}", id(&row.name)),
+        (UsageKind::Command, Some(_)) => format!("Command {}", id(&row.name)),
+        _ => row.name.clone(),
+    }
+}
+
+fn since_days(row: &UsageRow, clock: u64) -> u64 {
+    row.since
+        .as_ref()
+        .map_or(0, |since| clock.saturating_sub(since.0) / 86_400_000)
+}
+
+fn used_said(row: &UsageRow) -> String {
+    format!(
+        "Used on {} of 30 days · {} by you, {} by Claude",
+        row.days, row.you, row.claude
+    )
+}
+
+fn installed_said(row: &UsageRow, clock: u64) -> String {
+    match since_days(row, clock) {
+        0 => "Installed today".to_owned(),
+        1 => "Installed yesterday".to_owned(),
+        days => format!("Installed {days} days ago"),
+    }
+}
+
+fn usage_detail(row: &UsageRow, clock: u64) -> String {
+    if let Some(reason) = &row.kept {
+        return reason.clone();
+    }
+    match row.status {
+        UsageStatus::Unused => "Unused for 30 days".to_owned(),
+        UsageStatus::New => installed_said(row, clock),
+        UsageStatus::Used | UsageStatus::Rarely => used_said(row),
+    }
+}
+
+fn usage_badge(row: &UsageRow) -> Badge {
+    if row.kept.is_some() {
+        return badge("Kept".to_owned(), None, Some("purple"));
+    }
+    match row.status {
+        UsageStatus::Used => badge("Used".to_owned(), Some(Tone::Ok), None),
+        UsageStatus::Rarely => badge("Rarely".to_owned(), Some(Tone::Idle), None),
+        UsageStatus::New => badge("New".to_owned(), Some(Tone::Idle), None),
+        UsageStatus::Unused => badge("Unused".to_owned(), Some(Tone::Warn), None),
+    }
+}
+
+fn row_action(label: &str, request: &str, row: &UsageRow) -> Action {
+    Action {
+        label: label.to_owned(),
+        request: requested(request),
+        payload: json!({ "row": row.id }).to_string(),
+        strm: None,
+        confirm: None,
+        emphasis: Some(Emphasis::Quiet),
+        icon: None,
+        hint: None,
+    }
+}
+
+fn keep_form(row: &UsageRow) -> Block {
+    Block::Form(Form {
+        fields: vec![FormField {
+            name: "reason".to_owned(),
+            label: format!("Why keep {}?", row.name),
+            input: FormInput::Line {
+                value: "For example: for releases only".to_owned(),
+            },
+            value: String::new(),
+            segmented: None,
+        }],
+        buttons: vec![
+            Action {
+                emphasis: Some(Emphasis::Primary),
+                ..row_action("Keep", "keep-usage", row)
+            },
+            Action {
+                payload: "{}".to_owned(),
+                ..row_action("Cancel", "cancel-keeping", row)
+            },
+        ],
+        off: None,
+        preview: None,
+    })
+}
+
+fn unkeep_entry(row: &UsageRow) -> Entry {
+    Entry {
+        label: "Stop keeping".to_owned(),
+        description: Some("Tune-ups may suggest dropping it again".to_owned()),
+        current: false,
+        does: Does::Request(Sent {
+            request: "unkeep-usage".to_owned(),
+            payload: json!({ "row": row.id }).to_string(),
+        }),
+        fold: None,
+        shortcut: None,
+    }
+}
+
+fn usage_entry(row: &UsageRow, clock: u64, keeping: bool) -> ListEntry {
+    let mut listed = ListEntry {
+        badges: vec![usage_badge(row)],
+        ..entry(Row {
+            tone: None,
+            label: usage_label(row),
+            detail: Some(usage_detail(row, clock)),
+            panel: None,
+            at: None,
+        })
+    };
+    if row.kept.is_some() {
+        listed.menu = vec![unkeep_entry(row)];
+    } else if row.status == UsageStatus::Unused && !keeping {
+        listed.actions = vec![row_action("Keep…", "start-keeping", row)];
+    }
+    listed
+}
+
+fn usage_evidence(row: &UsageRow) -> Vec<Block> {
+    vec![
+        Block::Stats {
+            value: vec![
+                stat("Days used", row.days.to_string()),
+                stat("By you", row.you.to_string()),
+                stat("By Claude", row.claude.to_string()),
+            ],
+        },
+        Block::Row(Row {
+            tone: None,
+            label: usage_label(row),
+            detail: Some(if row.status == UsageStatus::Unused {
+                "Unused for 30 days".to_owned()
+            } else {
+                used_said(row)
+            }),
+            panel: None,
+            at: row.last.as_ref().map(|last| U64(last.0)),
+        }),
+    ]
+}
+
+fn plain_listing(entries: Vec<ListEntry>) -> Block {
+    Block::Listing(Listing {
+        entries,
+        grouping: Grouping::AsGiven,
+        fold_in_front: false,
+        empty: None,
+        reorder: None,
+        stacked: None,
+        fold_groups: None,
+    })
+}
+
+fn group_blocks(parts: &[&UsageRow], view: &View, carrier: Option<&UsageRow>) -> Vec<Block> {
+    let mut blocks = Vec::new();
+    let mut pending: Vec<ListEntry> = Vec::new();
+    if carrier.is_some_and(|row| view.keeping == Some(row.id.as_str())) {
+        blocks.extend(carrier.map(keep_form));
+    }
+    for row in parts {
+        let keeping = view.keeping == Some(row.id.as_str());
+        pending.push(usage_entry(row, view.clock, keeping));
+        if keeping {
+            blocks.push(plain_listing(std::mem::take(&mut pending)));
+            blocks.push(keep_form(row));
+        }
+    }
+    if !pending.is_empty() {
+        blocks.push(plain_listing(pending));
+    }
+    blocks
+}
+
+fn heading_said(row: &UsageRow, clock: u64) -> String {
+    if let Some(reason) = &row.kept {
+        return format!("kept, {reason}");
+    }
+    match row.status {
+        UsageStatus::Used | UsageStatus::Rarely => format!("used on {} of 30 days", row.days),
+        UsageStatus::Unused => "unused for 30 days".to_owned(),
+        UsageStatus::New => installed_said(row, clock).to_lowercase(),
+    }
+}
+
+fn usage_section(
+    title: String,
+    count: Option<String>,
+    actions: Vec<Action>,
+    blocks: Vec<Block>,
+) -> Vec<Block> {
+    let mut found = vec![Block::Section(SectionHeading {
+        title,
+        count,
+        folds: Some(blocks.len() as u32),
+        closed: Some(true),
+        sort: None,
+        actions,
+        priority: None,
+    })];
+    found.extend(blocks);
+    found
+}
+
+fn usage(view: &View) -> Vec<Block> {
+    if view.usage.is_empty() {
+        return Vec::new();
+    }
+    let mut groups: Vec<String> = view.usage.iter().map(usage_group).collect();
+    groups.sort_by_key(|group| (leading(group), group.clone()));
+    groups.dedup();
+    let unused = view
+        .usage
+        .iter()
+        .filter(|row| row.status == UsageStatus::Unused && row.kept.is_none())
+        .filter(|row| row.kind != UsageKind::Extension)
+        .count();
+    let mut inside = Vec::new();
+    for group in groups {
+        let members: Vec<&UsageRow> = view
+            .usage
+            .iter()
+            .filter(|row| usage_group(row) == group)
+            .collect();
+        let carrier = members
+            .iter()
+            .copied()
+            .find(|row| row.kind == UsageKind::Extension);
+        let mut parts: Vec<&UsageRow> = members
+            .iter()
+            .copied()
+            .filter(|row| row.kind != UsageKind::Extension)
+            .collect();
+        parts.sort_by_key(|row| usage_order(row));
+        let loose = parts
+            .iter()
+            .filter(|row| row.status == UsageStatus::Unused && row.kept.is_none())
+            .count();
+        let count = (loose > 0).then(|| format!("{loose} unused"));
+        let title = match carrier {
+            Some(row) => format!("{group} · {}", heading_said(row, view.clock)),
+            None => group.clone(),
+        };
+        let actions = match carrier {
+            Some(row) if row.kept.is_some() => {
+                vec![row_action("Stop keeping", "unkeep-usage", row)]
+            }
+            Some(row)
+                if row.status == UsageStatus::Unused && view.keeping != Some(row.id.as_str()) =>
+            {
+                vec![row_action("Keep…", "start-keeping", row)]
+            }
+            _ => Vec::new(),
+        };
+        inside.extend(usage_section(
+            title,
+            count,
+            actions,
+            group_blocks(&parts, view, carrier),
+        ));
+    }
+    let mut blocks = vec![Block::Section(SectionHeading {
+        title: "What you use, and what you don't".to_owned(),
+        count: Some(format!("{unused} unused")),
+        folds: Some(inside.len() as u32),
+        closed: None,
+        sort: None,
+        actions: Vec::new(),
+        priority: None,
+    })];
+    blocks.extend(inside);
+    blocks
+}
+
+fn leading(group: &str) -> u8 {
+    match group {
+        OWN_TOOLS => 1,
+        SKILLS => 2,
+        MEMORY_NOTES => 3,
+        OTHER => 4,
+        _ => 0,
+    }
+}
+
 fn model_evidence(row: &ModelRow) -> Vec<Block> {
     vec![
         Block::Stats {
@@ -648,8 +986,9 @@ pub fn open_card(
     inside.extend(revision.map(|revision| revised_block(revision, proposal)));
     inside.extend(proposal.evidence.iter().flat_map(evidence_blocks));
     inside.extend(proposal.row.iter().flat_map(model_evidence));
+    inside.extend(proposal.usage.iter().flat_map(usage_evidence));
     inside.extend(words(proposal));
-    if proposal.row.is_none() {
+    if proposal.row.is_none() && proposal.usage.is_none() {
         inside.push(code(
             diff_of(&proposal.change),
             preview_language(&proposal.change),
@@ -728,6 +1067,7 @@ pub fn applied_card(
 pub fn rank(proposal: &Proposal) -> (u8, std::cmp::Reverse<u32>) {
     let verified = proposal.evidence.is_some()
         || proposal.row.is_some()
+        || proposal.usage.is_some()
         || proposal.quotes.iter().any(|quote| quote.verified);
     (u8::from(!verified), std::cmp::Reverse(proposal.days))
 }
@@ -908,6 +1248,7 @@ pub fn app(view: &View) -> Vec<Block> {
         }));
     }
     blocks.extend(models(view));
+    blocks.extend(usage(view));
     blocks.extend(noticed(view));
     blocks
 }
@@ -946,6 +1287,7 @@ mod tests {
             evidence: None,
             observations: None,
             row: None,
+            usage: None,
         }
     }
 
@@ -968,6 +1310,8 @@ mod tests {
             models: &[],
             verdicts: &[],
             checked: None,
+            usage: &[],
+            keeping: None,
         }
     }
 
@@ -1059,6 +1403,8 @@ mod tests {
             models: &rows,
             verdicts: &verdicts,
             checked: Some(5),
+            usage: &[],
+            keeping: None,
             ..view(&[], false)
         });
         let entries = model_entries(&blocks);
@@ -1510,5 +1856,342 @@ mod tests {
             diff_of(&change),
             " [extensions.\"mozaic:agent\"]\n-quiet-reads = false\n+quiet-reads = true"
         );
+    }
+
+    fn usage_row(
+        name: &str,
+        kind: UsageKind,
+        unit: Option<&str>,
+        status: UsageStatus,
+        days: u32,
+    ) -> UsageRow {
+        UsageRow {
+            id: format!("u-{name}"),
+            kind,
+            name: name.to_owned(),
+            unit: unit.map(str::to_owned),
+            status,
+            days,
+            you: if days > 0 { 41 } else { 0 },
+            claude: if days > 0 { 128 } else { 0 },
+            last: (days > 0).then_some(U64(5)),
+            since: Some(U64(1)),
+            kept: None,
+        }
+    }
+
+    const USAGE_TITLE: &str = "What you use, and what you don't";
+
+    fn headings(blocks: &[Block]) -> Vec<&SectionHeading> {
+        let at = blocks
+            .iter()
+            .position(
+                |block| matches!(block, Block::Section(heading) if heading.title == USAGE_TITLE),
+            )
+            .expect("the section");
+        blocks[at + 1..]
+            .iter()
+            .filter_map(|block| match block {
+                Block::Section(heading) => Some(heading),
+                _ => None,
+            })
+            .take_while(|heading| !heading.title.starts_with("What it noticed"))
+            .collect()
+    }
+
+    fn entries_of<'a>(blocks: &'a [Block], title: &str) -> Vec<&'a ListEntry> {
+        let at = blocks
+            .iter()
+            .position(|block| matches!(block, Block::Section(heading) if heading.title.starts_with(title)))
+            .expect("a heading");
+        let Block::Section(heading) = &blocks[at] else {
+            unreachable!()
+        };
+        blocks[at + 1..=at + heading.folds.unwrap() as usize]
+            .iter()
+            .filter_map(|block| match block {
+                Block::Listing(listing) => Some(listing.entries.iter()),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+
+    #[test]
+    fn each_extension_is_one_closed_line_saying_how_much_it_was_used_and_how_many_parts_are_unused()
+    {
+        let rows = [
+            usage_row("git", UsageKind::Extension, None, UsageStatus::Used, 4),
+            usage_row(
+                "git_log",
+                UsageKind::Tool,
+                Some("git"),
+                UsageStatus::Used,
+                4,
+            ),
+            usage_row(
+                "git_pull",
+                UsageKind::Tool,
+                Some("git"),
+                UsageStatus::Unused,
+                0,
+            ),
+            usage_row(
+                "git/switch-branch",
+                UsageKind::Command,
+                Some("git"),
+                UsageStatus::Rarely,
+                1,
+            ),
+            usage_row(
+                "diagram",
+                UsageKind::Extension,
+                None,
+                UsageStatus::Unused,
+                0,
+            ),
+            usage_row(
+                "diagram_draw",
+                UsageKind::Tool,
+                Some("diagram"),
+                UsageStatus::Used,
+                0,
+            ),
+            usage_row("pr-tour", UsageKind::Skill, None, UsageStatus::Rarely, 1),
+            usage_row("fresh", UsageKind::Skill, None, UsageStatus::New, 0),
+            usage_row("Bash", UsageKind::Tool, None, UsageStatus::Used, 20),
+        ];
+        let blocks = app(&View {
+            usage: &rows,
+            clock: 3 * 86_400_000,
+            ..view(&[], false)
+        });
+        let outer = blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::Section(heading) if heading.title == USAGE_TITLE => Some(heading),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(outer.count.as_deref(), Some("1 unused"));
+        assert_eq!(outer.closed, None);
+        let lines = headings(&blocks);
+        let titles: Vec<&str> = lines.iter().map(|heading| heading.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "diagram · unused for 30 days",
+                "git · used on 4 of 30 days",
+                "Claude Code's own tools",
+                "Skills"
+            ]
+        );
+        assert!(
+            lines
+                .iter()
+                .all(|heading| heading.closed == Some(true) && heading.folds.is_some())
+        );
+        assert_eq!(lines[0].count, None);
+        assert_eq!(lines[1].count.as_deref(), Some("1 unused"));
+        assert_eq!(lines[3].count, None);
+        let git = entries_of(&blocks, "git ·");
+        let labels: Vec<&str> = git.iter().map(|entry| entry.row.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            ["Tool git_log", "Tool git_pull", "Command switch-branch"]
+        );
+        assert_eq!(
+            git[0].row.detail.as_deref(),
+            Some("Used on 4 of 30 days · 41 by you, 128 by Claude")
+        );
+        assert_eq!(git[0].badges[0].text, "Used");
+        assert_eq!(git[1].row.detail.as_deref(), Some("Unused for 30 days"));
+        assert_eq!(git[1].badges[0].tone, Some(Tone::Warn));
+        assert_eq!(git[2].badges[0].text, "Rarely");
+        let skills = entries_of(&blocks, "Skills");
+        let fresh = skills
+            .iter()
+            .find(|entry| entry.row.label == "fresh")
+            .unwrap();
+        assert_eq!(fresh.badges[0].text, "New");
+        assert_eq!(fresh.row.detail.as_deref(), Some("Installed 2 days ago"));
+    }
+
+    #[test]
+    fn a_new_thing_says_when_it_arrived_in_words() {
+        let mut fresh = usage_row("fresh", UsageKind::Skill, None, UsageStatus::New, 0);
+        fresh.since = Some(U64(2 * 86_400_000));
+        let detail = |clock: u64| usage_detail(&fresh, clock);
+        assert_eq!(detail(2 * 86_400_000 + 5), "Installed today");
+        assert_eq!(detail(3 * 86_400_000), "Installed yesterday");
+        assert_eq!(detail(5 * 86_400_000), "Installed 3 days ago");
+    }
+
+    #[test]
+    fn keep_opens_one_reason_field_under_its_row_and_a_kept_row_is_purple_with_its_reason() {
+        let mut kept = usage_row("release", UsageKind::Skill, None, UsageStatus::Unused, 0);
+        kept.kept = Some("for releases only".to_owned());
+        let rows = [
+            usage_row("old", UsageKind::Skill, None, UsageStatus::Unused, 0),
+            usage_row("other", UsageKind::Skill, None, UsageStatus::Unused, 0),
+            usage_row("daily", UsageKind::Skill, None, UsageStatus::Used, 9),
+            kept,
+        ];
+        let blocks = app(&View {
+            usage: &rows,
+            ..view(&[], false)
+        });
+        let skills = entries_of(&blocks, "Skills");
+        let by = |name: &str| {
+            skills
+                .iter()
+                .find(|entry| entry.row.label == name)
+                .copied()
+                .unwrap()
+        };
+        assert_eq!(by("old").actions[0].label, "Keep…");
+        assert!(by("old").actions[0].request.ends_with("start-keeping"));
+        assert!(by("old").actions[0].payload.contains("u-old"));
+        assert!(by("daily").actions.is_empty());
+        assert!(by("release").actions.is_empty());
+        let purple = by("release");
+        assert_eq!(purple.badges[0].text, "Kept");
+        assert_eq!(purple.badges[0].color.as_deref(), Some("purple"));
+        assert_eq!(purple.row.detail.as_deref(), Some("for releases only"));
+        let Does::Request(sent) = &purple.menu[0].does else {
+            panic!("a request")
+        };
+        assert_eq!(sent.request, "unkeep-usage");
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Form(_))));
+        let open = app(&View {
+            usage: &rows,
+            keeping: Some("u-old"),
+            ..view(&[], false)
+        });
+        let forms: Vec<&Form> = open
+            .iter()
+            .filter_map(|block| match block {
+                Block::Form(form) => Some(form),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(forms.len(), 1);
+        assert_eq!(forms[0].fields[0].name, "reason");
+        assert!(matches!(forms[0].fields[0].input, FormInput::Line { .. }));
+        let buttons: Vec<&str> = forms[0]
+            .buttons
+            .iter()
+            .map(|button| button.label.as_str())
+            .collect();
+        assert_eq!(buttons, ["Keep", "Cancel"]);
+        assert!(forms[0].buttons[0].request.ends_with("keep-usage"));
+        assert!(forms[0].buttons[0].payload.contains("u-old"));
+        assert!(forms[0].buttons[1].request.ends_with("cancel-keeping"));
+        let at = open
+            .iter()
+            .position(|block| matches!(block, Block::Form(_)))
+            .unwrap();
+        let Block::Listing(before) = &open[at - 1] else {
+            panic!("the row first")
+        };
+        assert_eq!(before.entries.last().unwrap().row.label, "old");
+        assert!(before.entries.last().unwrap().actions.is_empty());
+        let Block::Listing(after) = &open[at + 1] else {
+            panic!("the rest after")
+        };
+        assert_eq!(after.entries[0].row.label, "other");
+        assert_eq!(after.entries[0].actions[0].label, "Keep…");
+        let Block::Section(heading) = open
+            .iter()
+            .find(|block| matches!(block, Block::Section(heading) if heading.title == "Skills"))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!(heading.folds, Some(3));
+    }
+
+    #[test]
+    fn an_unused_extension_is_kept_from_its_line_and_a_kept_one_stops_there() {
+        let mut quiet = usage_row(
+            "diagram",
+            UsageKind::Extension,
+            None,
+            UsageStatus::Unused,
+            0,
+        );
+        let blocks = app(&View {
+            usage: &[quiet.clone()],
+            ..view(&[], false)
+        });
+        let line = headings(&blocks)[0];
+        assert_eq!(line.actions[0].label, "Keep…");
+        quiet.kept = Some("for sketches".to_owned());
+        let blocks = app(&View {
+            usage: &[quiet],
+            ..view(&[], false)
+        });
+        let line = headings(&blocks)[0];
+        assert_eq!(line.title, "diagram · kept, for sketches");
+        assert_eq!(line.actions[0].label, "Stop keeping");
+    }
+
+    #[test]
+    fn the_page_has_no_usage_section_until_something_was_offered() {
+        let blocks = app(&view(&[], false));
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Section(heading) if heading.title.starts_with("What you use"))));
+    }
+
+    fn usage_drop() -> Proposal {
+        let mut made = proposal(0, false);
+        made.kind = ProposalKind::Task;
+        made.title = "Drop the pr-tour skill, unused for 30 days".to_owned();
+        made.change = Change::Task(crate::mozaic_tune::Task {
+            fix: FixKind::Setting,
+            prompt: "Remove it".to_owned(),
+        });
+        made.usage = Some(usage_row(
+            "pr-tour",
+            UsageKind::Skill,
+            None,
+            UsageStatus::Unused,
+            0,
+        ));
+        made
+    }
+
+    #[test]
+    fn a_drop_card_says_usage_check_cites_its_row_and_has_no_code_comment_or_fix_badge() {
+        let blocks = open_card(&usage_drop(), None, &[]);
+        let Block::Card(card) = &blocks[0] else {
+            panic!("a card")
+        };
+        assert_eq!(card.said.as_deref(), Some("Usage check"));
+        assert_eq!(badge_texts(&blocks), ["Unused · 30 days"]);
+        assert!(!has_code(&blocks));
+        assert!(!has_comment(&blocks));
+        assert!(blocks.iter().any(|block| matches!(block, Block::Action(action) if action.label == "Ask your agent to remove it")));
+        assert!(
+            blocks
+                .iter()
+                .any(|block| matches!(block, Block::Ask(ask) if ask.label == "Deny…"))
+        );
+        let menu = blocks.iter().find_map(|block| match block {
+            Block::Menu(item) => Some(item),
+            _ => None,
+        });
+        let labels: Vec<&str> = menu
+            .unwrap()
+            .menu
+            .iter()
+            .map(|entry| entry.label.as_str())
+            .collect();
+        assert_eq!(labels, ["Not yet"]);
+        assert!(
+            blocks
+                .iter()
+                .any(|block| matches!(block, Block::Row(row) if row.label == "pr-tour"))
+        );
+        assert_eq!(rank(&usage_drop()).0, 0);
     }
 }

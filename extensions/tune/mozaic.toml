@@ -1,7 +1,7 @@
 icon = "sliders"
 color = "teal"
 
-not-tools = ["review-now", "accept", "accept-in", "accept-with-comments", "request-changes", "not-yet", "deny", "undo", "note-command", "note-available", "app", "open", "digest", "tune-up", "last-review"]
+not-tools = ["review-now", "accept", "accept-in", "accept-with-comments", "request-changes", "not-yet", "deny", "undo", "note-command", "note-available", "keep-usage", "start-keeping", "cancel-keeping", "unkeep-usage", "app", "open", "digest", "tune-up", "last-review"]
 
 [settings]
 enabled = true
@@ -78,4 +78,11 @@ id = "tune-ups-models"
 date = "2026-12-14"
 title = "Tune-ups checks which model each thing runs on"
 how = "Open Tune-ups and look under the open tune-ups: Which model each thing runs on lists your sessions, each kind of helper, and Tune-ups' own reviews with the model and effort they ran on, marks a helper that asked for no model, and each week suggests a change as a normal card."
+app = "tune-ups"
+
+[[feature]]
+id = "tune-ups-usage"
+date = "2026-12-14"
+title = "Tune-ups shows what you use, and what you don't"
+how = "Open Tune-ups and look under Which model each thing runs on: What you use, and what you don't lists each extension with its tools, panels, and commands, and your skills, saying how many days you and Claude used each in the last 30 and marking what went unused. Press Keep… on an unused row to say why it stays, and each week a drop suggestion arrives as a normal card for your agent to act on."
 app = "tune-ups"

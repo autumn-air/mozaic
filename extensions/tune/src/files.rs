@@ -205,6 +205,7 @@ mod tests {
             evidence: None,
             observations: None,
             row: None,
+            usage: None,
         }
     }
 

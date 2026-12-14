@@ -432,6 +432,7 @@ pub fn revision_prompt(
         usage: Vec::new(),
         usage_verdicts: Vec::new(),
         usage_checked: None,
+        rules: Vec::new(),
         next_review: reading.next_review,
     };
     sections.push(format!("<history>\n{}\n</history>", history(&others)));
@@ -530,6 +531,7 @@ mod tests {
             usage: Vec::new(),
             usage_verdicts: Vec::new(),
             usage_checked: None,
+            rules: Vec::new(),
             next_review: 1,
         }
     }
@@ -688,6 +690,7 @@ mod tests {
             evidence: None,
             observations: None,
             row: None,
+            usage: None,
         }
     }
 

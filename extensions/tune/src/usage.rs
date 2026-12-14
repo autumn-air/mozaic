@@ -5,13 +5,16 @@ use serde::{Deserialize, Serialize};
 use crate::checks::DAY_MS;
 use crate::mozaic_tune::{Available, OfferedId, UsageKind, UseCount};
 #[cfg(feature = "folds")]
-use crate::mozaic_tune::{UsageRow, UsageStatus};
+use crate::mozaic_tune::{
+    Change, Counter, Held, Kept, ProposalKind, RuleUse, TuneUpState, UsageRow, UsageStatus,
+};
 #[cfg(feature = "folds")]
 use crate::words::fingerprint;
 use crate::words::{element_name, kind_unit, scoped, short_unit};
 
 pub const COUNTED_NAMES: usize = 60;
 pub const CHECKED_ROWS: usize = 60;
+pub const REASON_LIMIT: usize = 200;
 pub const ANNOUNCED_NAMES: usize = 800;
 #[cfg(feature = "folds")]
 pub const KEPT_ELEMENTS: usize = 1_000;
@@ -47,6 +50,11 @@ pub fn kind_name(kind: UsageKind) -> &'static str {
         UsageKind::Command => "command",
         UsageKind::Memory => "memory",
     }
+}
+
+#[cfg(feature = "reactor")]
+pub fn is_row_id(id: &str) -> bool {
+    id.len() == 9 && id.starts_with('u') && id[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 #[cfg(feature = "folds")]
@@ -429,6 +437,78 @@ impl Ledger {
         rows.truncate(SHOWN_ROWS);
         rows
     }
+}
+
+#[cfg(feature = "folds")]
+pub const KEPT_RULES: usize = 40;
+
+#[cfg(feature = "folds")]
+fn recurred(held: &Held, applied_at: u64, moments: &[Kept], counters: &[Counter]) -> bool {
+    if let Some(counter) = &held.proposal.evidence {
+        return counters
+            .iter()
+            .find(|each| each.id == counter.id)
+            .is_some_and(|each| each.last.iter().any(|at| at.0 > applied_at));
+    }
+    let said: Vec<Vec<String>> = held
+        .proposal
+        .quotes
+        .iter()
+        .map(|quote| crate::words::word_set(&quote.words))
+        .collect();
+    moments
+        .iter()
+        .filter(|kept| kept.moment.at.0 > applied_at && crate::checks::yours(kept.moment.kind))
+        .any(|kept| {
+            let words = crate::words::word_set(&kept.moment.words);
+            said.iter()
+                .any(|quote| crate::words::overlaps(&words, quote))
+        })
+}
+
+#[cfg(feature = "folds")]
+pub fn for_rules(
+    held: &[Held],
+    moments: &[Kept],
+    counters: &[Counter],
+    rows: &[UsageRow],
+    now: u64,
+) -> Vec<RuleUse> {
+    let mut found: Vec<RuleUse> = held
+        .iter()
+        .filter(|each| {
+            matches!(
+                each.proposal.kind,
+                ProposalKind::Rule | ProposalKind::Memory
+            )
+        })
+        .filter_map(|each| {
+            let TuneUpState::Applied(applied) = &each.state else {
+                return None;
+            };
+            let reads = match &each.proposal.change {
+                Change::Memory(note) => {
+                    let name = element_name(&note.file);
+                    let row = rows.iter().find(|row| {
+                        row.kind == UsageKind::Memory && Some(&row.name) == name.as_ref()
+                    });
+                    Some(row.map_or(0, |row| row.you.saturating_add(row.claude)))
+                }
+                _ => None,
+            };
+            Some(RuleUse {
+                id: each.proposal.id.clone(),
+                title: each.proposal.title.clone(),
+                applied: mozaic_wit_json::U64(applied.at.0),
+                age_days: (now.saturating_sub(applied.at.0) / DAY_MS) as u32,
+                reads,
+                recurred: recurred(each, applied.at.0, moments, counters),
+            })
+        })
+        .collect();
+    found.sort_by_key(|each| std::cmp::Reverse(each.applied.0));
+    found.truncate(KEPT_RULES);
+    found
 }
 
 #[cfg(all(test, feature = "folds"))]

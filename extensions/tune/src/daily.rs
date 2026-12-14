@@ -210,6 +210,7 @@ mod tests {
             usage: Vec::new(),
             usage_verdicts: Vec::new(),
             usage_checked: None,
+            rules: Vec::new(),
             next_review: 1,
         };
         let old = reading(vec![kept(MomentKind::Prompt, 5)]);
