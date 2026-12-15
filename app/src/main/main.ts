@@ -529,14 +529,14 @@ ipcMain.on("notify", (event, title: string, body: string, bounce: unknown) => {
   if (bounce !== false) app.dock?.bounce("informational")
 })
 
-const limitPermissions = (target: Session) => {
-  target.setPermissionRequestHandler((_, permission, done) => done(permissionAllowed(permission)))
-  target.setPermissionCheckHandler((_, permission) => permissionAllowed(permission))
+const limitPermissions = (target: Session, own: boolean) => {
+  target.setPermissionRequestHandler((_, permission, done) => done(permissionAllowed(permission, own)))
+  target.setPermissionCheckHandler((_, permission) => permissionAllowed(permission, own))
 }
 
 app.whenReady().then(() => {
-  limitPermissions(session.defaultSession)
-  limitPermissions(session.fromPartition(WEB_SESSION))
+  limitPermissions(session.defaultSession, true)
+  limitPermissions(session.fromPartition(WEB_SESSION), false)
   return started(openWindow).then(() => {
     if (BrowserWindow.getAllWindows().length === 0) app.quit()
   })

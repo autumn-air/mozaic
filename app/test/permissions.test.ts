@@ -7,6 +7,12 @@ describe("permissionAllowed", () => {
     expect(permissionAllowed("clipboard-sanitized-write")).toBe(true)
   })
 
+  it("lists installed fonts only for the window's own pages", () => {
+    expect(permissionAllowed("local-fonts", true)).toBe(true)
+    expect(permissionAllowed("local-fonts", false)).toBe(false)
+    expect(permissionAllowed("local-fonts")).toBe(false)
+  })
+
   it("refuses everything else", () => {
     for (const name of [
       "media",
@@ -19,6 +25,7 @@ describe("permissionAllowed", () => {
       "unknown",
     ]) {
       expect(permissionAllowed(name)).toBe(false)
+      expect(permissionAllowed(name, true)).toBe(false)
     }
   })
 })
