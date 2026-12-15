@@ -185,3 +185,39 @@ export const niced = (command: string, args: readonly string[]): [string, string
   HEAVY,
   ["nice", "-n", String(BUILD_NICENESS), command, ...args],
 ]
+
+const NOT_COMPILED_INTO_EXTENSIONS = [
+  "mozaicd",
+  "mozaic-host",
+  "mozaic-holder",
+  "mozaic-log",
+  "mozaic-content",
+  "mozaic-test",
+  "mozaic-testing",
+  "mozaic-fold-test",
+]
+
+const SHARED_TYPES_PATHS = [
+  /^wit\//,
+  /^(fixtures\/)?extensions\/[^/]+\/wit\//,
+  new RegExp(`^crates/(?!(${NOT_COMPILED_INTO_EXTENSIONS.join("|")})/)`),
+  /^Cargo\.toml$/,
+  /^rust-toolchain\.toml$/,
+  /^\.cargo\//,
+]
+
+export const touchesSharedTypes = (changed: readonly string[] | null) =>
+  changed === null || touches(changed, SHARED_TYPES_PATHS)
+
+export type YoursReason = "shared types changed"
+
+export type YoursBuild = {
+  readonly name: string
+  readonly folder: string
+  readonly why: YoursReason
+}
+
+export const yoursLine = (build: YoursBuild, succeeded: boolean) =>
+  succeeded
+    ? `rebuilt your extension ${build.name} (${build.why})`
+    : `couldn't rebuild your extension ${build.name} (${build.why}); the main deploy carries on, and devtools shows why`

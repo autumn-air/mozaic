@@ -38,8 +38,12 @@ import {
   splitByRestart,
   stepsFor,
   stillShipped,
+  touchesSharedTypes,
   waitUntilQuiet,
+  type YoursBuild,
+  yoursLine,
 } from "./deployPlan.ts"
+import { buildYours, listYours, yoursDirectory } from "./deployYours.ts"
 import { ORIGIN_EVERY_MS, type OriginSay, type OriginWatch, readAhead, START, watchOrigin } from "./originAhead.ts"
 
 const USAGE = "usage: scripts/deploy [--watch] [--now]"
@@ -392,6 +396,29 @@ const changedPaths = (deployed: string | null, head: string) => {
   return listed === null ? null : listed.split("\n").filter(Boolean)
 }
 
+const buildYourExtensions = (builds: readonly YoursBuild[]) => {
+  for (const each of builds) {
+    try {
+      const built = buildYours(mozaic, root, each.folder)
+      say(yoursLine(each, built.succeeded))
+      if (!built.succeeded && built.said) say(`  ${built.said}`)
+    } catch (error) {
+      say(yoursLine(each, false))
+      say(`  ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+}
+
+const lookAfterYourExtensions = (sharedTypes: boolean) => {
+  try {
+    const why = "shared types changed" as const
+    const builds = sharedTypes ? listYours(yoursDirectory()).map((yours) => ({ ...yours, why })) : []
+    buildYourExtensions(builds)
+  } catch (error) {
+    say(`couldn't look after your extensions: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
 const record = (
   state: State,
   head: string,
@@ -418,7 +445,8 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
     say(`${head.slice(0, 7)} is already deployed`)
     return
   }
-  const steps = unfinished ? stepsFor(null) : stepsFor(changedPaths(state.deployed, head))
+  const changed = changedPaths(state.deployed, head)
+  const steps = unfinished ? stepsFor(null) : stepsFor(changed)
   if (!needsAnyBuild(steps)) {
     say(`${head.slice(0, 7)} changes nothing that is built`)
     record(state, head, merged, [], null)
@@ -439,6 +467,7 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
   if (isEmpty(held)) {
     say(landed.length > 0 ? `landed ${landed.join(", ")}` : "nothing changed that is running")
     record(running, head, merged, landed, null)
+    lookAfterYourExtensions(touchesSharedTypes(changed))
     return
   }
   const heldNames = describeChanges(held)
@@ -470,6 +499,7 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
   if (held.window) swapInWindow()
   record(running, head, merged, [...landed, ...heldNames], null)
   say(`landed ${[...landed, ...heldNames].join(", ")}`)
+  lookAfterYourExtensions(touchesSharedTypes(changed))
 }
 
 let lastProblem: string | null = null

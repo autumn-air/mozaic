@@ -12,8 +12,10 @@ import {
   splitByRestart,
   stepsFor,
   stillShipped,
+  touchesSharedTypes,
   type Waiting,
   waitUntilQuiet,
+  yoursLine,
 } from "../../scripts/deployPlan.ts"
 
 const nothing = { install: false, fetchAgent: false, rust: false, window: false }
@@ -343,5 +345,62 @@ describe("how a deploy step runs", () => {
       HEAVY,
       ["nice", "-n", "10", "cargo", "build", "-p", "mozaicd"],
     ])
+  })
+})
+
+describe("when a merge means rebuilding your own extensions", () => {
+  it("rebuilds when the shared interfaces change", () => {
+    expect(touchesSharedTypes(["wit/ui.wit"])).toBe(true)
+    expect(touchesSharedTypes(["wit/reactor.wit"])).toBe(true)
+    expect(touchesSharedTypes(["extensions/terminal/wit/terminal.wit"])).toBe(true)
+    expect(touchesSharedTypes(["extensions/terminal/wit/history/terminal-1.wit"])).toBe(true)
+    expect(touchesSharedTypes(["fixtures/extensions/echo/wit/echo.wit"])).toBe(true)
+  })
+
+  it("rebuilds when the crates an extension compiles with change", () => {
+    expect(touchesSharedTypes(["crates/mozaic-ui/src/lib.rs"])).toBe(true)
+    expect(touchesSharedTypes(["crates/mozaic-reactor/src/lib.rs"])).toBe(true)
+    expect(touchesSharedTypes(["crates/mozaic-fold/src/lib.rs"])).toBe(true)
+    expect(touchesSharedTypes(["crates/mozaic-wit-json/src/lib.rs"])).toBe(true)
+    expect(touchesSharedTypes(["crates/mozaic-witgen/src/lib.rs"])).toBe(true)
+    expect(touchesSharedTypes(["crates/mozaic-terminal/Cargo.toml"])).toBe(true)
+  })
+
+  it("rebuilds when the shared dependencies or the toolchain change", () => {
+    expect(touchesSharedTypes(["Cargo.toml"])).toBe(true)
+    expect(touchesSharedTypes(["rust-toolchain.toml"])).toBe(true)
+    expect(touchesSharedTypes([".cargo/config.toml"])).toBe(true)
+  })
+
+  it("does not rebuild for what an extension is not built against", () => {
+    expect(touchesSharedTypes(["crates/mozaicd/src/core.rs"])).toBe(false)
+    expect(touchesSharedTypes(["crates/mozaic-host/src/lib.rs"])).toBe(false)
+    expect(touchesSharedTypes(["crates/mozaic-test/src/lib.rs"])).toBe(false)
+    expect(touchesSharedTypes(["extensions/agent/src/lib.rs"])).toBe(false)
+    expect(touchesSharedTypes(["extensions/agent/mozaic.toml"])).toBe(false)
+    expect(touchesSharedTypes(["app/src/renderer/hosts.ts"])).toBe(false)
+    expect(touchesSharedTypes(["docs/reference.md", "scripts/deploy.ts", "Cargo.lock"])).toBe(false)
+  })
+
+  it("rebuilds when there is no earlier deploy to compare with", () => {
+    expect(touchesSharedTypes(null)).toBe(true)
+  })
+
+  it("rebuilds when any one of many paths is shared", () => {
+    expect(touchesSharedTypes(["docs/why.md", "extensions/git/src/lib.rs", "wit/ui.wit"])).toBe(true)
+  })
+})
+
+describe("how the watcher tells you about your own extensions", () => {
+  const queue = { name: "queue", folder: "/x/queue/extension", why: "shared types changed" as const }
+
+  it("says a shared-types rebuild was rebuilt, with the reason", () => {
+    expect(yoursLine(queue, true)).toBe("rebuilt your extension queue (shared types changed)")
+  })
+
+  it("says a failed build carried on", () => {
+    expect(yoursLine(queue, false)).toBe(
+      "couldn't rebuild your extension queue (shared types changed); the main deploy carries on, and devtools shows why",
+    )
   })
 })
