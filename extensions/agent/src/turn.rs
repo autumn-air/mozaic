@@ -283,6 +283,8 @@ const ANSWER_ASK: &str = "mozaic:agent/answer-ask";
 const ANSWER_QUESTION: &str = "mozaic:agent/answer-question";
 const QUESTION_FIELD: &str = "question_";
 const OTHER_FIELD: &str = "_custom";
+const SKIP: &str = "Skip";
+const SKIPPED: &str = "skipped";
 
 pub const TERMINAL: &str = mozaic_terminal::PACKAGE;
 
@@ -588,6 +590,64 @@ pub fn question_signal(stream: &str, question: &Question) -> Raise {
         workspace: None,
         actions,
     }
+}
+
+pub fn parked_signal(stream: &str, question: &Question) -> Raise {
+    let mut raise = question_signal(stream, question);
+    raise.actions.push(Action {
+        label: SKIP.to_owned(),
+        strm: stream.to_owned(),
+        request: ANSWER_QUESTION.to_owned(),
+        payload: json!(AnswerQuestion {
+            question: question.question.clone(),
+            picked: Vec::new(),
+            other: String::new(),
+            skip: true,
+        })
+        .to_string(),
+    });
+    raise
+}
+
+pub fn parked_question(
+    header: String,
+    text: String,
+    many: bool,
+    options: Vec<QuestionOption>,
+) -> Result<Question, String> {
+    if text.trim().is_empty() {
+        return Err("Say what you're asking".to_owned());
+    }
+    if options.len() < 2 {
+        return Err("Offer at least two options".to_owned());
+    }
+    for (at, option) in options.iter().enumerate() {
+        if option.label.trim().is_empty() {
+            return Err("Give each option a label".to_owned());
+        }
+        if options[..at]
+            .iter()
+            .any(|before| before.label == option.label)
+        {
+            return Err(format!("“{}” is offered twice", option.label));
+        }
+    }
+    Ok(Question {
+        question: String::new(),
+        tool: String::new(),
+        header,
+        text,
+        many,
+        options,
+    })
+}
+
+pub fn parked_note(question: &Question, answer: &QuestionAnswer) -> String {
+    let said = match answer {
+        QuestionAnswer::Answered(reply) => questions::said(reply),
+        QuestionAnswer::Skipped | QuestionAnswer::Cancelled => SKIPPED.to_owned(),
+    };
+    format!("My answer to “{}”: {said}", question.text)
 }
 
 pub struct Field {
@@ -2971,6 +3031,88 @@ mod tests {
         let several = question_signal("terminal:a", &fields[1].question);
         assert_eq!(several.title, "Which checks should run?");
         assert!(several.actions.is_empty());
+    }
+
+    fn held_question(many: bool) -> Question {
+        Question {
+            question: "3-2-0".to_owned(),
+            tool: "parked-3-2".to_owned(),
+            header: "Database".to_owned(),
+            text: "Which database should the new service use?".to_owned(),
+            many,
+            options: ["Postgres", "SQLite"]
+                .map(|label| QuestionOption {
+                    label: label.to_owned(),
+                    description: None,
+                })
+                .to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_parked_question_is_a_signal_with_its_options_and_a_skip_that_tells_claude() {
+        let raise = parked_signal("terminal:a", &held_question(false));
+        assert_eq!(raise.key, "terminal:a/3-2-0");
+        assert_eq!(raise.title, "Which database should the new service use?");
+        let labels: Vec<&str> = raise.actions.iter().map(|a| a.label.as_str()).collect();
+        assert_eq!(labels, ["Postgres", "SQLite", "Skip"]);
+        let dismiss = raise.actions.last().unwrap();
+        assert_eq!(dismiss.request, "mozaic:agent/answer-question");
+        assert_eq!(
+            serde_json::from_str::<Value>(&dismiss.payload).unwrap(),
+            json!({"question": "3-2-0", "picked": [], "other": "", "skip": true})
+        );
+        let several = parked_signal("terminal:a", &held_question(true));
+        let labels: Vec<&str> = several.actions.iter().map(|a| a.label.as_str()).collect();
+        assert_eq!(labels, ["Skip"]);
+    }
+
+    #[test]
+    fn a_question_claude_parks_needs_its_text_and_two_different_labelled_options() {
+        let options = |labels: &[&str]| {
+            labels
+                .iter()
+                .map(|label| QuestionOption {
+                    label: (*label).to_owned(),
+                    description: None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let park = |text: &str, labels: &[&str]| {
+            parked_question(
+                "Database".to_owned(),
+                text.to_owned(),
+                false,
+                options(labels),
+            )
+        };
+        assert!(park("Which database?", &["Postgres", "SQLite"]).is_ok());
+        assert!(park(" ", &["Postgres", "SQLite"]).is_err());
+        assert!(park("Which database?", &["Postgres"]).is_err());
+        assert!(park("Which database?", &["Postgres", ""]).is_err());
+        assert_eq!(
+            park("Which database?", &["Postgres", "Postgres"]),
+            Err("“Postgres” is offered twice".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_parked_answer_reaches_claude_as_my_answer_to_the_question_with_the_picks() {
+        let asked = held_question(true);
+        assert_eq!(
+            parked_note(
+                &asked,
+                &QuestionAnswer::Answered(QuestionReply {
+                    picked: vec!["Postgres".to_owned(), "SQLite".to_owned()],
+                    other: Some("Both".to_owned()),
+                })
+            ),
+            "My answer to “Which database should the new service use?”: Postgres, SQLite, “Both”"
+        );
+        assert_eq!(
+            parked_note(&asked, &QuestionAnswer::Skipped),
+            "My answer to “Which database should the new service use?”: skipped"
+        );
     }
 
     #[test]

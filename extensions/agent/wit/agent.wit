@@ -229,6 +229,8 @@ interface types {
   record turn-question {
     question: question,
     answer: option<question-answer>,
+    /// Claude asked it with `ask-later` and carried on, so it doesn't hold the turn or a restart, and its answer goes to Claude as a message.
+    parked: bool,
   }
 
   variant part {
@@ -715,6 +717,12 @@ interface facts {
     question: question,
   }
 
+  /// Claude asked question `question` with `ask-later` and carried on, so it stays until you answer it, past the end of its turn, and your answer reaches Claude as a message.
+  record question-parked {
+    turn: u32,
+    question: string,
+  }
+
   /// A question was answered, skipped, or cancelled. Claude hears the answers to questions asked together once the last of them is settled, and until then answering one again changes its answer.
   record question-answered {
     turn: u32,
@@ -877,7 +885,7 @@ interface live {
 }
 
 interface requests {
-  use types.{attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent};
+  use types.{attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option};
   use mozaic:ui/section@0.1.0.{entry, choice-option, item};
   use mozaic:ui/selection-action@0.1.0.{selection};
   use mozaic:ui/section@0.1.0.{here};
@@ -952,6 +960,8 @@ interface requests {
   answer-ask: func(ask: string, chosen: option<string>) -> result<_, string>;
   /// Answers question `question` with the options `picked`, by label, and `other`, what you wrote under Other, or skips it when `skip` says so.
   answer-question: func(question: string, picked: list<string>, other: string, skip: bool) -> result<_, string>;
+  /// Asks you one question and returns at once, so you can carry on or end your turn: your answer arrives later as a message beginning `My answer to`, or `skipped` when you dismiss it. Use it instead of AskUserQuestion while helpers run, since that holds your turn until you answer. `header` is a short label such as Auth method, `question` is the question, `options` are the answers you offer, each with a label and what picking it means, and `multi-select` says you can pick more than one.
+  ask-later: func(header: string, question: string, options: list<question-option>, multi-select: bool) -> result<string, string>;
   /// Changes your answer to question `question` to the options `picked`, by label, and `other`, what you wrote under Other. Once Claude has heard how it was settled, Claude is told what changed, in its running turn or as your next prompt.
   change-answer: func(question: string, picked: list<string>, other: string) -> result<_, string>;
   /// Sets a session option, such as a model or mode, to a value.
@@ -975,7 +985,7 @@ interface folds {
     provider-ready, provider-changed, session-started, session-ended, mode-changed, commands-offered, options-changed, usage-changed,
     session-failed, session-restarted, session-lost, carry-on-planned, carry-on-cancelled, carry-on-sent, carry-on-dismissed,
     turn-started, turn-opened, text-added, steered, prompt-queued, tool-called, tool-updated,
-    permission-asked, permission-answered, question-asked, question-answered, answer-changed, turn-finished, turn-interrupted,
+    permission-asked, permission-answered, question-asked, question-parked, question-answered, answer-changed, turn-finished, turn-interrupted,
     excerpt-attached, picture-attached, pictures-sent, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-sent, answer-heard, message-answered,
     subagent-started, subagent-changed, subagent-progressed, subagent-began, plan-updated, thought-heard, panel-opened, answer-moved, opened-seen,
     command-started, command-finished, command-claimed, limit-read, limit-reset, subagent-cost
@@ -1094,6 +1104,11 @@ interface settings {
     in-the-turn,
   }
 
+  enum answer-mid-turn {
+    wait-for-the-turn,
+    steer-it-in,
+  }
+
   /// Claude in your terminals: which provider runs it, its session bar, how its turns show, and what it's asked about selected text.
   record settings {
     /// The provider that runs the agent, with how each is doing. Automatic takes the one offered last.
@@ -1133,6 +1148,8 @@ interface settings {
     opened-notice: opened-notice,
     /// Where a skill's answer longer than 40 lines shows: written to a file and opened in a panel beside the terminal, with the turn keeping its first line, or in the turn as any answer is.
     long-skill-answers: long-skill-answers,
+    /// When you answer a question Claude asked without holding its turn, and Claude is working: send the answer when its turn ends, or steer it into the turn now. Idle, it starts a turn either way.
+    answer-mid-turn: answer-mid-turn,
     /// When a restart cuts a turn off, ask Claude to carry on after a few seconds, unless you cancel. Off, the turn offers Continue instead.
     carry-on-a-cut-off-turn: bool,
     /// How long to wait, after a restart cuts a turn off, before asking Claude to carry on, so you can cancel first.

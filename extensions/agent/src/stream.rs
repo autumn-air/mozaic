@@ -81,14 +81,24 @@ fn asking<'a>(turn: &'a Turn, id: &str) -> Option<&'a Ask> {
     turn.asking.iter().find(|ask| ask.tool == id)
 }
 
+const PARKED_LINE: &str = "Claude carried on; your answer goes to it as a message.";
+
+fn holds_parked(asked: &TurnQuestion) -> bool {
+    asked.parked && asked.answer.is_none()
+}
+
+fn holds(asked: &TurnQuestion) -> bool {
+    asked.answer.is_none() && !asked.parked
+}
+
 fn questioning(turn: &Turn, tool: &str) -> bool {
     turn.questions
         .iter()
-        .any(|asked| asked.answer.is_none() && asked.question.tool == tool)
+        .any(|asked| holds(asked) && asked.question.tool == tool)
 }
 
 pub fn waits(turn: &Turn) -> bool {
-    !turn.asking.is_empty() || turn.questions.iter().any(|asked| asked.answer.is_none())
+    !turn.asking.is_empty() || turn.questions.iter().any(holds)
 }
 
 fn status(turn: &Turn) -> (Tone, String) {
@@ -615,6 +625,12 @@ fn answered_card(together: &[&TurnQuestion], changed: &Changed) -> Block {
     })
 }
 
+fn parked_line(asked: &TurnQuestion) -> Option<Block> {
+    holds_parked(asked).then(|| Block::Text {
+        value: PARKED_LINE.to_owned(),
+    })
+}
+
 fn question_card(asked: &TurnQuestion) -> Block {
     Block::Form(Form {
         fields: answer_fields(&asked.question, asked.answer.as_ref()),
@@ -658,7 +674,7 @@ fn held(turn: &Turn, found: &Run, tools: &[Tool]) -> Vec<usize> {
     let waiting = turn.asking.iter().map(|ask| ask.tool.as_str()).chain(
         turn.questions
             .iter()
-            .filter(|asked| asked.answer.is_none())
+            .filter(|asked| holds(asked))
             .map(|asked| asked.question.tool.as_str()),
     );
     let mut held: Vec<usize> = waiting
@@ -732,7 +748,11 @@ fn asked_together(together: &[&TurnQuestion], changed: &Changed) -> Vec<Block> {
         start: u32::try_from(start).unwrap_or(0),
     });
     std::iter::once(pages)
-        .chain(together.iter().map(|asked| question_card(asked)))
+        .chain(
+            together
+                .iter()
+                .flat_map(|asked| parked_line(asked).into_iter().chain([question_card(asked)])),
+        )
         .collect()
 }
 
@@ -1819,6 +1839,7 @@ mod tests {
                 ],
             },
             answer: None,
+            parked: false,
         }
     }
 

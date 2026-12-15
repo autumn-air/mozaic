@@ -226,6 +226,7 @@ export type QuestionAnswer = typeof QuestionAnswer.Type
 export const TurnQuestion = Schema.Struct({
   question: Question,
   answer: OptionalField(QuestionAnswer),
+  parked: WitBool,
 })
 export type TurnQuestion = typeof TurnQuestion.Type
 
@@ -628,6 +629,12 @@ export const QuestionAsked = Schema.Struct({
 })
 export type QuestionAsked = typeof QuestionAsked.Type
 
+export const QuestionParked = Schema.Struct({
+  turn: U32,
+  question: WitString,
+})
+export type QuestionParked = typeof QuestionParked.Type
+
 export const QuestionAnswered = Schema.Struct({
   turn: U32,
   question: WitString,
@@ -805,6 +812,9 @@ export type OpenedNotice = typeof OpenedNotice.Type
 export const LongSkillAnswers = Schema.Literals(["inAPanel", "inTheTurn"])
 export type LongSkillAnswers = typeof LongSkillAnswers.Type
 
+export const AnswerMidTurn = Schema.Literals(["waitForTheTurn", "steerItIn"])
+export type AnswerMidTurn = typeof AnswerMidTurn.Type
+
 export const Settings = Schema.Struct({
   provider: WitString,
   whenShellMoves: WhenShellMoves,
@@ -825,6 +835,7 @@ export const Settings = Schema.Struct({
   noActivityAfter: Seconds,
   openedNotice: OpenedNotice,
   longSkillAnswers: LongSkillAnswers,
+  answerMidTurn: AnswerMidTurn,
   carryOnACutOffTurn: WitBool,
   carryOnAfter: Seconds,
 })
@@ -1122,6 +1133,17 @@ export type AnswerQuestion = typeof AnswerQuestion.Type
 
 export const AnswerQuestionReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type AnswerQuestionReply = typeof AnswerQuestionReply.Type
+
+export const AskLater = Schema.Struct({
+  header: WitString,
+  question: WitString,
+  options: Schema.Array(QuestionOption),
+  multiSelect: WitBool,
+})
+export type AskLater = typeof AskLater.Type
+
+export const AskLaterReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type AskLaterReply = typeof AskLaterReply.Type
 
 export const ChangeAnswer = Schema.Struct({
   question: WitString,
@@ -1447,6 +1469,7 @@ export const facts = {
   "mozaic:agent/permission-asked": PermissionAsked,
   "mozaic:agent/permission-answered": PermissionAnswered,
   "mozaic:agent/question-asked": QuestionAsked,
+  "mozaic:agent/question-parked": QuestionParked,
   "mozaic:agent/question-answered": QuestionAnswered,
   "mozaic:agent/answer-changed": AnswerChanged,
   "mozaic:agent/turn-finished": TurnFinished,
@@ -1512,6 +1535,7 @@ export const requests = {
   "mozaic:agent/subagent-text": { payload: SubagentText, reply: SubagentTextReply },
   "mozaic:agent/answer-ask": { payload: AnswerAsk, reply: AnswerAskReply },
   "mozaic:agent/answer-question": { payload: AnswerQuestion, reply: AnswerQuestionReply },
+  "mozaic:agent/ask-later": { payload: AskLater, reply: AskLaterReply },
   "mozaic:agent/change-answer": { payload: ChangeAnswer, reply: ChangeAnswerReply },
   "mozaic:agent/set-option": { payload: SetOption, reply: SetOptionReply },
   "mozaic:agent/recent-prompts": { payload: RecentPrompts, reply: RecentPromptsReply },

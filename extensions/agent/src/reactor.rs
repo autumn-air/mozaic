@@ -6,29 +6,30 @@ use std::time::{Duration, Instant};
 
 use crate::mozaic_agent::{
     AddToPrompt, AddToPromptReply, AgentListed, AgentWanted, AgentWantedReply, Agents, AgentsReply,
-    AnswerAsk, AnswerAskReply, AnswerChanged, AnswerDue, AnswerHeard, AnswerQuestion,
-    AnswerQuestionReply, AskAbout, AskAboutCommand, AskAboutCommandReply, AskAboutReply,
-    AskInThread, AskInThreadReply, AskedQuestion, Attach, AttachCapture, AttachCaptureReply,
-    AttachPicture, AttachPictureReply, AttachReply, AttachedExcerpt, AttachedExcerpts,
-    AttachedPicture, AttachedPictures, Attachment, AttachmentsSent, Cancel, CancelCarryOn,
-    CancelCarryOnReply, CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow,
-    CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply, ClaudeState, ClaudeTarget,
-    ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened, ClearOpenedReply, CommandClaimed,
-    CommandFinished, CommandMenu, CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet,
-    CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply,
-    Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply,
-    LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OfferedCommands,
-    OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo, PickSendToReply, Picture,
-    PictureAttached, Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChanged,
-    ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted,
-    Providers, Question, QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath,
-    ResolvePathReply, ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard,
-    SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply,
-    SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply, Settings,
-    SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
-    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent,
-    ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply, ToolLines, ToolText,
-    ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
+    AnswerAsk, AnswerAskReply, AnswerChanged, AnswerDue, AnswerHeard, AnswerMidTurn,
+    AnswerQuestion, AnswerQuestionReply, AskAbout, AskAboutCommand, AskAboutCommandReply,
+    AskAboutReply, AskInThread, AskInThreadReply, AskLater, AskLaterReply, AskedQuestion, Attach,
+    AttachCapture, AttachCaptureReply, AttachPicture, AttachPictureReply, AttachReply,
+    AttachedExcerpt, AttachedExcerpts, AttachedPicture, AttachedPictures, Attachment,
+    AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply, CancelReply, CarryOnCancelled,
+    CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply,
+    ClaudeState, ClaudeTarget, ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened,
+    ClearOpenedReply, CommandClaimed, CommandFinished, CommandMenu, CommandMenuReply,
+    CommandStarted, CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider,
+    CurrentSession, Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid,
+    LinkTerminal, LinkTerminalReply, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened,
+    NoteOpenedReply, OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened,
+    PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt, PromptReply, Prompted, Prompts,
+    Provider, ProviderChanged, ProviderChoices, ProviderChoicesReply, ProviderReady,
+    ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer, QuestionAnswered,
+    Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply, ResumeWanted,
+    ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked,
+    SendTo, SendToAbout, SendToAboutReply, SendToReply, SessionEnded, SessionOptions,
+    SessionOptionsReply, SetOption, SetOptionReply, Settings, SkillMenu, SkillMenuReply,
+    StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart, SubagentText,
+    SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent, ThreadAnswered, ThreadQuestion,
+    ThreadTarget, ThreadTargetReply, ToolLines, ToolText, ToolTextReply, TurnFinished,
+    TurnInterrupted, TurnQuestion, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -58,11 +59,13 @@ use crate::skills::{self, Places};
 use crate::tools;
 use crate::turn::{
     Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note, chosen, claimed,
-    copied, folder_name, holding, looking_at, offered_options, pointed_at, prompted,
-    provider_choices, renews, replied, reply_source, reply_text, selected, selected_from,
-    subagent_said, told, tool_text, unavailable,
+    copied, folder_name, holding, looking_at, offered_options, parked_note, parked_question,
+    pointed_at, prompted, provider_choices, renews, replied, reply_source, reply_text, selected,
+    selected_from, signal_key, subagent_said, told, tool_text, unavailable,
 };
+use mozaic_attention::Clear;
 
+const ATTENTION: &str = mozaic_attention::PACKAGE;
 pub const PROVIDERS: &str = crate::mozaic_agent::PACKAGE;
 const CLEARED: &str = "the terminal was cleared";
 const WORKSPACES: &str = mozaic_workspace::PACKAGE;
@@ -92,6 +95,7 @@ pub enum Command {
         excerpts: Vec<Excerpt>,
         pictures: Vec<Picture>,
         from_agent: Option<Sender>,
+        waits: bool,
         settled: oneshot::Sender<Prompted>,
     },
     Cancel,
@@ -111,6 +115,10 @@ pub enum Command {
         request: String,
         id: String,
         value: ConfigSet,
+    },
+    Park {
+        request: String,
+        question: Question,
     },
 }
 
@@ -172,6 +180,10 @@ fn tell_when_commands_finish() -> bool {
     settings().tell_when_commands_finish
 }
 
+fn parked_answers_wait() -> bool {
+    settings().answer_mid_turn == AnswerMidTurn::WaitForTheTurn
+}
+
 pub fn long_answers_in_panels() -> bool {
     settings().long_skill_answers == LongSkillAnswers::InAPanel
 }
@@ -213,6 +225,7 @@ struct Handed {
     excerpts: Vec<Excerpt>,
     pictures: Vec<Picture>,
     from_agent: Option<Sender>,
+    waits: bool,
 }
 
 pub struct Sender {
@@ -633,6 +646,7 @@ impl Agent {
             excerpts,
             pictures,
             from_agent: None,
+            waits: false,
         };
         let sent = self.dispatch(stream, request, handed)?;
         if !keys.is_empty() {
@@ -657,8 +671,61 @@ impl Agent {
             excerpts,
             pictures: Vec::new(),
             from_agent: None,
+            waits: false,
         };
         self.dispatch(stream, request, handed)
+    }
+
+    fn telling(
+        &mut self,
+        stream: &str,
+        request: String,
+        text: String,
+        cwd: String,
+    ) -> Result<Prompted, String> {
+        let handed = Handed {
+            text,
+            cwd,
+            attachment: None,
+            excerpts: Vec::new(),
+            pictures: Vec::new(),
+            from_agent: None,
+            waits: parked_answers_wait(),
+        };
+        self.dispatch(stream, request, handed)
+            .map(|(decision, _)| decision)
+    }
+
+    fn answering_parked(
+        &mut self,
+        stream: &str,
+        request: &str,
+        asked: &TurnQuestion,
+        change: ChangeAnswer,
+        skip: bool,
+    ) -> Result<(), String> {
+        let ChangeAnswer {
+            question,
+            picked,
+            other,
+        } = change;
+        let answer = replied(&asked.question, picked, &other, skip)?;
+        let note = parked_note(&asked.question, &answer);
+        let turn = turn_of(&question).ok_or_else(|| format!("`{question}` isn't a question"))?;
+        let cwd = self.cwd_of(stream)?;
+        self.telling(stream, request.to_owned(), note, cwd)?;
+        let cleared = Clear {
+            key: signal_key(stream, &question),
+        };
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &cleared).await);
+        });
+        let answered = QuestionAnswered {
+            turn,
+            question,
+            answer,
+        };
+        mozaic_reactor::emit(stream, &answered, Some(request))
     }
 
     fn dispatch(
@@ -674,6 +741,7 @@ impl Agent {
             excerpts,
             pictures,
             from_agent,
+            waits,
         } = handed;
         self.renew_if_moved(stream, &cwd);
         let entry = self.ensure(stream, &cwd);
@@ -683,7 +751,7 @@ impl Agent {
                 Phase::Ready { steering } => prompted(
                     true,
                     shared.running,
-                    steering && attachment.is_none() && from_agent.is_none(),
+                    steering && !waits && attachment.is_none() && from_agent.is_none(),
                 ),
                 _ => Prompted::Queued,
             };
@@ -701,6 +769,7 @@ impl Agent {
             excerpts,
             pictures,
             from_agent,
+            waits,
             settled,
         })?;
         Ok((decision, outcome))
@@ -1017,6 +1086,7 @@ impl Agent {
                 reply: wants,
                 answer: false,
             }),
+            waits: false,
         };
         let (decision, _) = self.dispatch(&target.terminal, id.to_owned(), handed)?;
         self.messages.insert(stream.to_owned(), counted);
@@ -1075,6 +1145,7 @@ impl Agent {
                 reply: false,
                 answer: true,
             }),
+            waits: false,
         };
         let _ = self.dispatch(&owed.terminal, caused_by.to_owned(), handed)?;
         mozaic_reactor::emit(stream, &MessageAnswered { turn }, Some(caused_by))?;
@@ -1192,6 +1263,7 @@ impl Agent {
                 reply: true,
                 answer: false,
             }),
+            waits: false,
         };
         let _ = self.dispatch(&terminal, question.thread, handed)?;
         Ok(ThreadAgent {
@@ -2063,6 +2135,7 @@ impl Reactor for Agent {
                     excerpts,
                     pictures: Vec::new(),
                     from_agent: None,
+                    waits: false,
                 };
                 let done = SendDone {
                     text: format!("Sent to {}", claude_in(&target.name)),
@@ -2187,6 +2260,31 @@ impl Reactor for Agent {
         }))
     }
 
+    fn ask_later(&mut self, event: Event<AskLater>) -> Result<Answer<AskLaterReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let sent = parked_question(
+            payload.header,
+            payload.question,
+            payload.multi_select,
+            payload.options,
+        )
+        .and_then(|question| {
+            self.existing(&stream)?.send(Command::Park {
+                request: id,
+                question,
+            })
+        });
+        Ok(match sent {
+            Ok(()) => Answer::Later(SET_WITHIN),
+            Err(value) => Answer::Now(AskLaterReply::Err { value }),
+        })
+    }
+
     fn answer_question(
         &mut self,
         event: Event<AnswerQuestion>,
@@ -2197,6 +2295,24 @@ impl Reactor for Agent {
             payload,
             ..
         } = event;
+        let parked = mozaic_reactor::query(
+            &stream,
+            &AskedQuestion {
+                question: payload.question.clone(),
+            },
+        )
+        .ok()
+        .flatten()
+        .filter(|asked| asked.parked && asked.answer.is_none());
+        if let Some(asked) = parked {
+            let change = ChangeAnswer {
+                question: payload.question,
+                picked: payload.picked,
+                other: payload.other,
+            };
+            let reply = self.answering_parked(&stream, &id, &asked, change, payload.skip);
+            return Ok(Answer::Now(WitResult::from(reply)));
+        }
         let reply = self.existing(&stream).and_then(|entry| {
             let question = entry
                 .shared

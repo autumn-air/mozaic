@@ -76,6 +76,9 @@ reads = true
 [[tool]]
 function = "send-to"
 
+[[tool]]
+function = "ask-later"
+
 [[shell-command]]
 name = "claudes"
 request = "claudes"
@@ -202,6 +205,7 @@ tell-when-commands-finish = true
 no-activity-after = 180
 opened-notice = "chip"
 long-skill-answers = "in-a-panel"
+answer-mid-turn = "wait-for-the-turn"
 carry-on-a-cut-off-turn = true
 carry-on-after = 5
 
@@ -465,6 +469,11 @@ under = true
 title = "Notices"
 settings = ["opened-notice", "long-skill-answers", "no-activity-after"]
 order = 50
+
+[[setting-group]]
+title = "Questions"
+settings = ["answer-mid-turn"]
+order = 52
 
 [[setting-group]]
 title = "Usage warnings"

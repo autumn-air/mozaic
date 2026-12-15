@@ -215,7 +215,7 @@ impl Standing<'_> {
                     .or_else(|| {
                         turn.questions
                             .iter()
-                            .find(|asked| asked.answer.is_none())
+                            .find(|asked| asked.answer.is_none() && !asked.parked)
                             .map(|asked| asked.question.text.clone())
                     })
             })

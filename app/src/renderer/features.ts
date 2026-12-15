@@ -28,6 +28,16 @@ export const FEATURES: readonly Feature[] = [
     how: "Click in the prompt or on a button: no ring. Press Tab or Shift+Tab and the ring shows on each control you reach; click, or start typing in a field, and it goes away.",
   },
   {
+    key: "ask-later",
+    id: "ask-later",
+    date: "2026-12-14",
+    area: "Agent",
+    title: "Claude can ask without waiting for you",
+    how: "Ask your agent to ask you a question while its helpers work: the card in the terminal and the Inbox row appear, Claude carries on, and your pick reaches it as a message. Skip on the card or the Inbox row tells it you skipped. Settings → Your agent → Questions chooses whether a pick waits for Claude's turn to end or steers it now. Needs Mozaic tools on.",
+    settings: "answer mid turn",
+    ask: "while a helper reads the README, ask me which of two options I prefer with agent_ask_later",
+  },
+  {
     key: "long-output",
     id: "long-output",
     date: "2026-12-14",

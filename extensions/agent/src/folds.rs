@@ -16,15 +16,15 @@ use crate::mozaic_agent::{
     PictureAttached, PicturesSent, PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply,
     Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply,
     ProviderWanted, ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QueuedPromptsReply, RunStepsReply, RunningReply, Said, SaidAtReply, SendCardKeyReply,
-    SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply, SessionEnded,
-    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, Steered, Subagent,
-    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
-    SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
-    ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
-    TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
-    UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
-    v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    QuestionParked, QueuedPromptsReply, RunStepsReply, RunningReply, Said, SaidAtReply,
+    SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply,
+    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
+    Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed,
+    SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall,
+    ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished,
+    TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage,
+    UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0,
+    v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -304,7 +304,7 @@ impl Agent {
         for waiting in turn
             .questions
             .iter_mut()
-            .filter(|each| each.answer.is_none())
+            .filter(|each| each.answer.is_none() && !each.parked)
         {
             waiting.answer = Some(QuestionAnswer::Cancelled);
         }
@@ -792,7 +792,21 @@ impl Fold for Agent {
             turn.questions.push(TurnQuestion {
                 question,
                 answer: None,
+                parked: false,
             });
+        }
+        Ok(())
+    }
+
+    fn question_parked(&mut self, event: Event<QuestionParked>) -> Result<(), String> {
+        let QuestionParked { turn, question } = event.payload;
+        if let Some(asked) = self.turn(turn).and_then(|found| {
+            found
+                .questions
+                .iter_mut()
+                .find(|asked| asked.question.question == question)
+        }) {
+            asked.parked = true;
         }
         Ok(())
     }
@@ -3764,6 +3778,87 @@ mod tests {
             json!({"turn": 1, "ask": "ask-1", "chosen": "reject"}),
         );
         assert_eq!(would_cut_off(&folded)["asking"], Value::Null);
+    }
+
+    fn park_question(folded: &mut Folded<Agent>, turn: u32, key: &str) {
+        folded.fold(
+            "question-asked",
+            json!({"turn": turn, "question": {
+                "question": key, "tool": format!("parked-{turn}-1"), "header": "Database",
+                "text": "Which database should the new service use?", "many": false,
+                "options": [
+                    {"label": "Postgres", "description": null},
+                    {"label": "SQLite", "description": "One file"},
+                ],
+            }}),
+        );
+        folded.fold("question-parked", json!({"turn": turn, "question": key}));
+    }
+
+    fn items_body(folded: &Folded<Agent>) -> Vec<Value> {
+        folded.ask("items", json!({"count": 5}))[0]["body"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_parked_question_does_not_hold_the_turn_or_a_restart() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        park_question(&mut folded, 1, "1-1-0");
+        assert_eq!(would_cut_off(&folded), Value::Null);
+        assert_eq!(standing(&folded)["label"], "Working");
+        assert_eq!(
+            folded.ask("asked-question", json!({"question": "1-1-0"}))["parked"],
+            json!(true)
+        );
+    }
+
+    #[test]
+    fn a_parked_question_stays_unanswered_when_its_turn_ends_and_a_held_one_is_cancelled() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        park_question(&mut folded, 1, "1-1-0");
+        folded.fold(
+            "question-asked",
+            json!({"turn": 1, "question": {
+                "question": "1-2-0", "tool": "toolu_ask", "header": "", "text": "Which?",
+                "many": false, "options": [{"label": "A", "description": null}],
+            }}),
+        );
+        finish_turn(&mut folded, 1);
+        let questions = folded.last_turn()["questions"].clone();
+        assert_eq!(questions[0]["answer"], Value::Null);
+        assert_eq!(questions[1]["answer"], json!({"_tag": "cancelled"}));
+        assert_eq!(would_cut_off(&folded), Value::Null);
+    }
+
+    #[test]
+    fn a_parked_question_card_says_claude_carried_on_until_it_is_answered() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        park_question(&mut folded, 1, "1-1-0");
+        finish_turn(&mut folded, 1);
+        let body = items_body(&folded);
+        let said = |block: &Value| block["value"].as_str().map(ToOwned::to_owned);
+        assert!(body.iter().any(|block| said(block)
+            == Some("Claude carried on; your answer goes to it as a message.".to_owned())));
+        assert!(body.iter().any(|block| block["_tag"] == "form"));
+        folded.fold(
+            "question-answered",
+            json!({"turn": 1, "question": "1-1-0",
+                   "answer": {"_tag": "answered", "picked": ["Postgres"], "other": null}}),
+        );
+        let body = items_body(&folded);
+        assert!(
+            body.iter()
+                .all(|block| said(block).is_none_or(|text| !text.contains("carried on")))
+        );
+        assert!(body.iter().any(|block| block["_tag"] == "facts"));
     }
 
     #[test]

@@ -3,20 +3,21 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mozaic_agent::{
     AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion,
-    AnswerQuestionReply, Ask, AskOption, Attachment, Cancel, CancelCarryOn, CancelReply,
-    CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer, ChangeAnswerReply, ClaudeState, Claudes,
-    ClaudesReply, CommandFinished, CommandStarted, ConfigSet, ConfigValue, ContentRef,
-    CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt, Items, LastTurns, LatestSaid,
-    LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow, OptionsChanged,
-    PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued,
-    PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
-    ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionReply, RecentPrompts,
-    RecentPromptsReply, ResumeWanted, RunSteps, Running, Selection, SessionEnded, SessionFailed,
-    SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered,
-    SubagentBegan, SubagentChanged, SubagentCost, SubagentPart, SubagentProgressed,
-    SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents, TextAdded,
-    TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted,
-    TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus,
+    AnswerQuestionReply, Ask, AskLater, AskLaterReply, AskOption, Attachment, Cancel,
+    CancelCarryOn, CancelReply, CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer,
+    ChangeAnswerReply, ClaudeState, Claudes, ClaudesReply, CommandFinished, CommandStarted,
+    ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt,
+    Items, LastTurns, LatestSaid, LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow,
+    OptionsChanged, PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt,
+    PromptQueued, PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState,
+    ProviderStatus, ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked,
+    QuestionOption, QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, ResumeWanted,
+    RunSteps, Running, Selection, SessionEnded, SessionFailed, SessionLost, SessionMeta,
+    SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan,
+    SubagentChanged, SubagentCost, SubagentPart, SubagentProgressed, SubagentStarted,
+    SubagentState, SubagentText, SubagentTextReply, Subagents, TextAdded, TextStreamed,
+    ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened,
+    TurnStarted, UsageLimit, UsageLimits, UsageStatus, WouldCutOff,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, Signals};
 use mozaic_terminal::{BlockFinished, BlockStarted, SessionReason};
@@ -3079,4 +3080,251 @@ fn claudes_takes_no_arguments() {
         },
     );
     assert!(matches!(reply, ClaudesReply::Err { .. }), "{reply:?}");
+}
+
+fn parking(rig: &Rig) -> AskLaterReply {
+    let question = |label: &str| QuestionOption {
+        label: label.into(),
+        description: None,
+    };
+    rig.request(
+        STREAM,
+        &AskLater {
+            header: "Database".into(),
+            question: "Which database should the new service use?".into(),
+            options: vec![question("Postgres"), question("SQLite")],
+            multi_select: false,
+        },
+    )
+}
+
+fn answer_mid_turn(choice: &str) -> String {
+    format!("[extensions.\"mozaic:agent\"]\nanswer-mid-turn = \"{choice}\"\n")
+}
+
+fn held_open(recorded: Transcript, then: impl IntoIterator<Item = Line>) -> Transcript {
+    let prompted = recorded
+        .position(
+            |line| matches!(line, Line::Client(message) if message["method"] == "session/prompt"),
+        )
+        .expect("the recording prompts");
+    let mut held = recorded.through(prompted + 2);
+    held.lines.extend(then);
+    held
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_question_claude_parks_returns_at_once_and_holds_neither_the_turn_nor_a_restart() {
+    let rig = provided(Rig::new(&[
+        "extensions/agent",
+        "extensions/terminal",
+        "extensions/attention",
+    ]));
+    prompt(&rig, "Run the tests.");
+    let full = transcript("steered");
+    let turn = client_id(&full, "session/prompt");
+    let steered = client_id(&full, "_session/steering");
+    let recorded = held_open(
+        full,
+        [
+            Line::Client(json!({"jsonrpc": "2.0", "method": "session/cancel"})),
+            Line::Agent(
+                json!({"jsonrpc": "2.0", "id": "uuid-4", "result": {"stopReason": "cancelled"}}),
+            ),
+        ],
+    );
+    let mut player = play(&rig, recorded);
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    let AskLaterReply::Ok { value } = parking(&rig) else {
+        panic!("the question was refused");
+    };
+    assert!(value.contains("you can carry on"), "{value}");
+    let asked = rig.wait_for::<QuestionAsked>(STREAM, |_| true);
+    assert_eq!(asked.question.question, "1-1-0");
+    rig.wait_for::<QuestionParked>(STREAM, |parked| parked.question == "1-1-0");
+    assert_eq!(rig.query(STREAM, &WouldCutOff {}), None);
+    let key = format!("{STREAM}/1-1-0");
+    rig.wait_for::<SignalRaised>(ATTENTION, |raised| raised.key == key);
+    let signal = rig
+        .query(ATTENTION, &Signals {})
+        .into_iter()
+        .find(|signal| signal.key == key)
+        .expect("the question is in the Inbox");
+    assert_eq!(
+        signal
+            .actions
+            .iter()
+            .map(|a| a.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Postgres", "SQLite", "Skip"]
+    );
+    assert_eq!(player.replied(&turn), None);
+    assert_eq!(player.replied(&steered), None);
+    rig.request(STREAM, &Cancel {});
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    let _ = player.finished();
+    assert_eq!(
+        rig.facts::<QuestionAnswered>(STREAM),
+        Vec::<QuestionAnswered>::new(),
+        "ending the turn doesn't withdraw a parked question"
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_parked_question_is_refused_with_fewer_than_two_options() {
+    let rig = started();
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    let reply = rig.request(
+        STREAM,
+        &AskLater {
+            header: String::new(),
+            question: "Which?".into(),
+            options: Vec::new(),
+            multi_select: false,
+        },
+    );
+    assert_eq!(
+        reply,
+        AskLaterReply::Err {
+            value: "Offer at least two options".into()
+        }
+    );
+    assert!(rig.facts::<QuestionAsked>(STREAM).is_empty());
+    drop(player.finished());
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn answering_a_parked_question_while_claude_works_waits_for_the_turn_unless_set_to_steer() {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &answer_mid_turn("wait-for-the-turn"),
+    ));
+    prompt(&rig, "Run the tests.");
+    let recorded = held_open(
+        transcript("steered"),
+        [
+            Line::Client(json!({"jsonrpc": "2.0", "method": "session/cancel"})),
+            Line::Agent(
+                json!({"jsonrpc": "2.0", "id": "uuid-4", "result": {"stopReason": "cancelled"}}),
+            ),
+            Line::Client(json!({"jsonrpc": "2.0", "id": "told", "method": "session/prompt"})),
+            Line::Agent(
+                json!({"jsonrpc": "2.0", "id": "told", "result": {"stopReason": "end_turn"}}),
+            ),
+        ],
+    );
+    let mut player = play(&rig, recorded);
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    parking(&rig);
+    rig.wait_for::<QuestionParked>(STREAM, |_| true);
+    assert_eq!(
+        answer_question(&rig, "1-1-0", &["Postgres"], false),
+        AnswerQuestionReply::Ok { value: () }
+    );
+    let note = "My answer to “Which database should the new service use?”: Postgres";
+    assert_eq!(
+        rig.facts::<PromptQueued>(STREAM),
+        [PromptQueued { text: note.into() }]
+    );
+    assert!(rig.facts::<Steered>(STREAM).is_empty());
+    assert_eq!(answers(&rig), [("1-1-0".to_owned(), picked(&["Postgres"]))]);
+    let key = format!("{STREAM}/1-1-0");
+    rig.wait_for::<SignalCleared>(ATTENTION, |cleared| cleared.key == key);
+    assert!(
+        rig.query(ATTENTION, &Signals {})
+            .iter()
+            .all(|signal| signal.key != key)
+    );
+    assert_eq!(
+        answer_question(&rig, "1-1-0", &["SQLite"], false),
+        AnswerQuestionReply::Err {
+            value: "`1-1-0` isn't waiting for an answer".into()
+        }
+    );
+    rig.request(STREAM, &Cancel {});
+    rig.wait_for::<TurnFinished>(STREAM, |finished| finished.turn == 2);
+    drop(player.finished());
+    let prompts: Vec<String> = rig
+        .facts::<TurnStarted>(STREAM)
+        .into_iter()
+        .map(|started| started.prompt)
+        .collect();
+    assert_eq!(prompts, ["Run the tests.", note]);
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn answering_a_parked_question_steers_the_turn_when_set_to() {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &answer_mid_turn("steer-it-in"),
+    ));
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    parking(&rig);
+    rig.wait_for::<QuestionParked>(STREAM, |_| true);
+    assert_eq!(
+        answer_question(&rig, "1-1-0", &["SQLite"], false),
+        AnswerQuestionReply::Ok { value: () }
+    );
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    drop(player.finished());
+    assert_eq!(
+        rig.facts::<Steered>(STREAM)[0].text,
+        "My answer to “Which database should the new service use?”: SQLite"
+    );
+    assert!(rig.facts::<PromptQueued>(STREAM).is_empty());
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn skipping_a_parked_question_tells_claude_skipped_and_clears_it_from_the_inbox() {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &answer_mid_turn("steer-it-in"),
+    ));
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    parking(&rig);
+    rig.wait_for::<QuestionParked>(STREAM, |_| true);
+    assert_eq!(
+        answer_question(&rig, "1-1-0", &[], true),
+        AnswerQuestionReply::Ok { value: () }
+    );
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    drop(player.finished());
+    assert_eq!(
+        rig.facts::<Steered>(STREAM)[0].text,
+        "My answer to “Which database should the new service use?”: skipped"
+    );
+    assert_eq!(
+        answers(&rig),
+        [("1-1-0".to_owned(), QuestionAnswer::Skipped)]
+    );
+    let key = format!("{STREAM}/1-1-0");
+    rig.wait_for::<SignalCleared>(ATTENTION, |cleared| cleared.key == key);
+    assert!(
+        rig.query(ATTENTION, &Signals {})
+            .iter()
+            .all(|signal| signal.key != key)
+    );
 }

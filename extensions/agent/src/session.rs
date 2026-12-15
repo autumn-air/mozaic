@@ -9,15 +9,16 @@ use std::time::Instant;
 use crate::attaching;
 use crate::looking;
 use crate::mozaic_agent::{
-    AnswerMoved, Ask, AskOption, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn,
-    CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange, LatestSaid,
-    MessageReceived, ModeChanged, OptionsChanged, PermissionAnswered, PermissionAsked, Picture,
-    PicturesSent, PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider, QuestionAnswer,
-    QuestionAnswered, QuestionAsked, QueuedPrompts, Session as Logged, SessionEnded, SessionFailed,
-    SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered,
-    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
-    SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
-    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
+    AnswerMoved, Ask, AskLater, AskLaterReply, AskOption, Attachment, CarryOnPlanned, CarryOnSent,
+    CarryingOn, CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange,
+    LatestSaid, MessageReceived, ModeChanged, OptionsChanged, PermissionAnswered, PermissionAsked,
+    Picture, PicturesSent, PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider, Question,
+    QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionParked, QueuedPrompts,
+    Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
+    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
+    SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, Subagents, TextAdded,
+    TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted,
+    TurnOpened, TurnStarted, TurnStatus, UsageChanged,
 };
 use crate::places::{Place, gathered, opened_when_finished, places_in};
 use crate::skills::offered;
@@ -63,14 +64,15 @@ use crate::tools::{ACTS, Habits, READS, instructions, quiet_tools};
 use crate::turn::{
     Change, Ended, Field, Murmur, Output, Pending, Run, accepted, allowing, approval,
     asked_questions, changes, config_options, context_note, explain, finished, given, last_tool,
-    locations, meta_at, own_tool_title, patched, plan_entries, previewed, question_signal,
-    ran_in_terminal, remembered, reported, restored, resumed_mode, resumes, said_text,
-    sending_title, session_meta, setting, signal_key, start_mode, steered_text, steering,
-    subagent_title, takes_pictures, text, turn_done, usage, with_attachment, with_excerpts,
-    with_note,
+    locations, meta_at, own_tool_title, parked_signal, patched, plan_entries, previewed,
+    question_signal, ran_in_terminal, remembered, reported, restored, resumed_mode, resumes,
+    said_text, sending_title, session_meta, setting, signal_key, start_mode, steered_text,
+    steering, subagent_title, takes_pictures, text, turn_done, usage, with_attachment,
+    with_excerpts, with_note,
 };
 
 const START_MS: u32 = 30_000;
+const PARKED: &str = "Your question is with the person and you can carry on. Their answer arrives later as a message beginning \"My answer to\", or \"skipped\" if they dismiss it.";
 const TERMINAL_RUN: &str = "terminal_run";
 const ATTENTION: &str = mozaic_attention::PACKAGE;
 const FLUSH_MS: u32 = 200;
@@ -1159,6 +1161,7 @@ impl Session {
                 excerpts,
                 pictures,
                 from_agent,
+                waits,
                 settled,
             } => {
                 let queued = Queued {
@@ -1177,6 +1180,7 @@ impl Session {
                     }
                     Some(current)
                         if self.steering
+                            && !waits
                             && queued.attachment.is_none()
                             && queued
                                 .from_agent
@@ -1241,6 +1245,10 @@ impl Session {
                 answer,
             } => {
                 self.answer_question(&question, answer, &request);
+                Ok(())
+            }
+            Command::Park { request, question } => {
+                self.park(&request, question);
                 Ok(())
             }
             Command::SetOption { request, id, value } => {
@@ -2207,6 +2215,47 @@ impl Session {
         };
         self.elicited.insert(ask, elicited);
         Ok(())
+    }
+
+    fn park(&mut self, request: &str, mut question: Question) {
+        self.flush();
+        let reply = match self.asking_turn("") {
+            None => AskLaterReply::Err {
+                value: "Claude isn't in a turn".to_owned(),
+            },
+            Some(turn) => {
+                self.asked += 1;
+                let ask = format!("{turn}-{}", self.asked);
+                question.question = format!("{ask}-0");
+                question.tool = format!("parked-{ask}");
+                let raise = parked_signal(&self.stream, &question);
+                log(
+                    &self.stream,
+                    &QuestionAsked {
+                        turn,
+                        question: question.clone(),
+                    },
+                    Some(request),
+                );
+                log(
+                    &self.stream,
+                    &QuestionParked {
+                        turn,
+                        question: question.question,
+                    },
+                    Some(request),
+                );
+                mozaic_reactor::spawn(async move {
+                    drop(mozaic_reactor::request(ATTENTION, &raise).await);
+                });
+                AskLaterReply::Ok {
+                    value: PARKED.to_owned(),
+                }
+            }
+        };
+        if let Err(reason) = mozaic_reactor::reply::<AskLater>(request, &reply) {
+            eprintln!("couldn't answer `{request}`: {reason}");
+        }
     }
 
     fn settle_question(
