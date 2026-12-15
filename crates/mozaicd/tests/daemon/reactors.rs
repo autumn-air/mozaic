@@ -79,6 +79,19 @@ async fn request(client: &mut Client, id: u32, type_name: &str, payload: Value) 
         .await
 }
 
+async fn settled(client: &mut Client, stream: &str) {
+    watch(
+        client,
+        90,
+        stream,
+        "fixture:echo/echoes",
+        json!({"count": 5}),
+    )
+    .await;
+    run(client, stream, "settled").await;
+    answer_where(client, 90, |echoes| echoes == &json!(["settled"])).await;
+}
+
 fn wait_until(what: &str, done: impl Fn() -> bool) {
     let started = Instant::now();
     while !done() {
@@ -249,6 +262,7 @@ async fn a_rebuilt_extension_reloads_in_place_and_windows_hear_it_restarted() {
     let (daemon, _, echo) = start_with_copied_echo();
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     let stream = open(&mut client, None).await;
+    settled(&mut client, &stream).await;
     let seconds = 60_000 + std::process::id() % 10_000;
     run(&mut client, &stream, &format!("hold {seconds}")).await;
     wait_until("held process", || sleeping(seconds));
@@ -270,6 +284,7 @@ async fn a_reactor_whose_code_did_not_change_keeps_running_through_a_reload() {
     let (daemon, _, echo) = start_with_copied_echo();
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     let stream = open(&mut client, None).await;
+    settled(&mut client, &stream).await;
     let seconds = 60_000 + std::process::id() % 10_000;
     run(&mut client, &stream, &format!("hold {seconds}")).await;
     wait_until("held process", || sleeping(seconds));
@@ -298,6 +313,7 @@ async fn a_broken_build_says_why_and_keeps_the_running_extension() {
     let (daemon, _, echo) = start_with_copied_echo();
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     let stream = open(&mut client, None).await;
+    settled(&mut client, &stream).await;
     std::fs::write(echo.join("folds.wasm"), b"not a component").unwrap();
     let error = client
         .until(|message| match message {
@@ -321,6 +337,7 @@ async fn processes_a_reactor_started_stop_with_the_daemon() {
     let (daemon, _) = start();
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     let stream = open(&mut client, None).await;
+    settled(&mut client, &stream).await;
     let seconds = 70_000 + std::process::id() % 10_000;
     run(&mut client, &stream, &format!("hold {seconds}")).await;
     wait_until("held process", || sleeping(seconds));
