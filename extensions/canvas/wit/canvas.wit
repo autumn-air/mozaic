@@ -249,6 +249,16 @@ interface settings {
     chips,
   }
 
+  /// Whether the window draws borders, separators, and muted text stronger.
+  enum higher-contrast {
+    /// As macOS does: stronger while System Settings → Accessibility → Display → Increase contrast is on.
+    follow-macos,
+    /// Always stronger.
+    on,
+    /// Never stronger, whatever macOS says.
+    off,
+  }
+
   enum code-colors {
     quiet,
     plain,
@@ -377,6 +387,8 @@ interface settings {
     main-share: percent,
     /// How big text is in the window, from 80% to 150%.
     text-size: percent,
+    /// Whether borders, separators, and muted text are drawn stronger so they stand out more: follow macOS's Increase contrast, always, or never.
+    higher-contrast: higher-contrast,
     /// How each kind of panel is sized when it opens: Fit to content or Fixed, and its width and height.
     panel-sizes: panel-sizes,
     /// What a kind of panel that you haven't changed opens as: exactly the width and height below, or only as big as its content needs.

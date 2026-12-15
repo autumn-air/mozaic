@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { Roles, Theme } from "../generated/mozaic_ui.ts"
 import type { OfferedContribution } from "../generated/mozaic_window.ts"
+import { strengthened } from "./contrast.ts"
 
 export type ThemeChoice = { readonly theme: string; readonly light: string; readonly dark: string }
 
@@ -29,9 +30,10 @@ export const chosenTheme = (themes: readonly Theme[], choice: ThemeChoice, dark:
   )
 }
 
-export const applyTheme = (root: HTMLElement, theme: Theme) => {
+export const applyTheme = (root: HTMLElement, theme: Theme, higher = false) => {
   const { style } = root
   for (const [field, value] of Object.entries(theme.palette)) style.setProperty(cssName(field), value)
+  for (const [name, value] of Object.entries(higher ? strengthened(theme.palette) : {})) style.setProperty(name, value)
   for (const field of ROLES) {
     const value = theme.roles?.[field as keyof typeof Roles.fields]
     if (value == null) style.removeProperty(cssName(field))
@@ -41,4 +43,5 @@ export const applyTheme = (root: HTMLElement, theme: Theme) => {
   style.colorScheme = theme.appearance
   root.dataset.theme = theme.id
   root.dataset.appearance = theme.appearance
+  root.dataset.contrast = higher ? "more" : "normal"
 }

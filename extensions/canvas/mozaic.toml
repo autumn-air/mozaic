@@ -47,6 +47,7 @@ links-you-click = "ask"
 tile-gap = 10
 main-share = 60
 text-size = 100
+higher-contrast = "follow-macos"
 panel-sizing = "fixed"
 panel-width = 720
 panel-height = 460
@@ -501,6 +502,11 @@ when = "system"
 title = "Text size"
 settings = ["text-size"]
 order = 15
+
+[[setting-group]]
+title = "Contrast"
+settings = ["higher-contrast"]
+order = 16
 
 [[setting-group]]
 title = "Code and changes"

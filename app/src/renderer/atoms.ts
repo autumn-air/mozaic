@@ -56,6 +56,7 @@ import {
 } from "../generated/mozaic_workspace.ts"
 import { appKey, appOfPanel, currentApp, type DockingSide, ownAppTitle } from "./apps.ts"
 import { Connection, type Watched } from "./connection.ts"
+import { type ContrastChoice, contrastChoice } from "./contrast.ts"
 import { decodedTables } from "./contributions.ts"
 import type { DraggedEntry } from "./entryDrop.ts"
 import type { Lines } from "./excerpt.ts"
@@ -810,6 +811,10 @@ export const themeChoiceAtom = Atom.make((get): ThemeChoice => {
   const tuned = answer(get(canvasSettingsAtom))
   return { theme: tuned?.theme ?? "frappe", light: tuned?.lightTheme ?? "latte", dark: tuned?.darkTheme ?? "frappe" }
 })
+
+export const contrastChoiceAtom = Atom.make(
+  (get): ContrastChoice => contrastChoice(answer(get(canvasSettingsAtom))?.higherContrast),
+)
 
 export const stoppableAtom = Atom.make(0).pipe(Atom.keepAlive)
 

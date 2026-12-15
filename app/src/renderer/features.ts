@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "higher-contrast",
+    id: "higher-contrast",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Stronger borders and muted text when macOS asks for more contrast",
+    how: "Turn on Increase contrast in System Settings → Accessibility → Display and the window draws borders, separators, and muted text stronger. Settings → Appearance → Higher contrast can keep it on or off whatever macOS says.",
+    settings: "higher contrast",
+  },
+  {
     key: "focus-ring",
     id: "focus-ring",
     date: "2026-12-14",

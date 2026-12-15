@@ -151,6 +151,9 @@ export type SidebarLayout = typeof SidebarLayout.Type
 export const FilterStyle = Schema.Literals(["dropdown", "chips"])
 export type FilterStyle = typeof FilterStyle.Type
 
+export const HigherContrast = Schema.Literals(["followMacos", "on", "off"])
+export type HigherContrast = typeof HigherContrast.Type
+
 export const CodeColors = Schema.Literals(["quiet", "plain", "full"])
 export type CodeColors = typeof CodeColors.Type
 
@@ -223,6 +226,7 @@ export const Settings = Schema.Struct({
   tileGap: Pixels,
   mainShare: Percent,
   textSize: Percent,
+  higherContrast: HigherContrast,
   panelSizes: PanelSizes,
   panelSizing: PanelSizing,
   panelWidth: Pixels,
