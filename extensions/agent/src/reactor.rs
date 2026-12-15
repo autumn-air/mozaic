@@ -63,7 +63,8 @@ use crate::turn::{
     Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note, chosen, claimed,
     copied, folder_name, holding, looking_at, offered_options, parked_note, parked_question,
     pointed_at, prompted, provider_choices, renews, replied, reply_source, reply_text, selected,
-    selected_from, signal_key, subagent_said, told, tool_text, unavailable,
+    selected_from, signal_key, subagent_said, told, tool_text, typed_key, typed_not_sent,
+    unavailable,
 };
 use mozaic_attention::{Clear, SignalCleared};
 
@@ -302,12 +303,13 @@ struct Held {
     request: String,
     asked: Prompt,
     since: Instant,
+    typed: bool,
 }
 
 #[derive(Default)]
 pub struct Agent {
     provider: Option<Provider>,
-    held: Vec<Held>,
+    held: Rc<RefCell<Vec<Held>>>,
     streams: HashMap<String, Stream>,
     retiring: HashMap<String, oneshot::Receiver<()>>,
     last_asked: Option<String>,
@@ -566,53 +568,69 @@ impl Agent {
         self.provider().is_none() && self.unavailable(stream).is_none()
     }
 
-    fn hold(&mut self, stream: String, request: String, asked: Prompt) {
+    fn hold(&mut self, stream: String, request: String, asked: Prompt, typed: bool) {
         self.ensure(&stream, &asked.cwd);
-        self.held.push(Held {
+        self.held.borrow_mut().push(Held {
             stream,
             request,
             asked,
             since: Instant::now(),
+            typed,
         });
+        if typed {
+            let held = Rc::clone(&self.held);
+            let wait = u32::try_from(HOLD_WITHIN.as_millis()).unwrap_or(u32::MAX);
+            mozaic_reactor::spawn(async move {
+                mozaic_reactor::sleep(wait).await;
+                let lapsed = take_lapsed(&mut held.borrow_mut());
+                for each in lapsed {
+                    each.lapse();
+                }
+            });
+        }
+    }
+
+    fn settle_held(held: &Held, decided: PromptReply) {
+        match (held.typed, decided) {
+            (false, decided) => answer_held(&held.request, decided),
+            (true, PromptReply::Err { value }) => not_sent(&held.stream, &value),
+            (true, PromptReply::Ok { .. }) => clear_not_sent(&held.stream),
+        }
     }
 
     fn held_now(&mut self) -> Vec<Held> {
-        std::mem::take(&mut self.held)
+        let (lapsed, live): (Vec<_>, Vec<_>) = std::mem::take(&mut *self.held.borrow_mut())
             .into_iter()
-            .filter(|held| held.since.elapsed() < HOLD_WITHIN)
-            .collect()
+            .partition(|held| held.since.elapsed() >= HOLD_WITHIN);
+        for each in lapsed {
+            each.lapse();
+        }
+        live
     }
 
     fn release_held(&mut self) {
-        for Held {
-            stream,
-            request,
-            asked,
-            ..
-        } in self.held_now()
-        {
+        for held in self.held_now() {
+            let asked = held.asked.clone();
             let decided = self
                 .prompting(
-                    &stream,
-                    request.clone(),
+                    &held.stream,
+                    held.request.clone(),
                     asked.text,
                     asked.cwd,
                     asked.attachment,
                     asked.excerpts,
                 )
                 .map(|(decision, _)| decision);
-            answer_held(&request, WitResult::from(decided));
+            Self::settle_held(&held, WitResult::from(decided));
         }
     }
 
     fn refuse_held(&mut self, problem: &str) {
         for held in self.held_now() {
-            answer_held(
-                &held.request,
-                WitResult::Err {
-                    value: problem.to_owned(),
-                },
-            );
+            let refused = WitResult::Err {
+                value: problem.to_owned(),
+            };
+            Self::settle_held(&held, refused);
         }
     }
 
@@ -1477,6 +1495,45 @@ fn attached(
     })
 }
 
+const NOT_READY_IN_TIME: &str = "your agent didn't get ready within a minute";
+
+fn not_sent(stream: &str, problem: &str) {
+    eprintln!("a typed @ wasn't sent: {problem}");
+    let raise = typed_not_sent(stream, problem);
+    mozaic_reactor::spawn(async move {
+        drop(mozaic_reactor::request(ATTENTION, &raise).await);
+    });
+}
+
+fn clear_not_sent(stream: &str) {
+    let key = typed_key(stream);
+    let showing = mozaic_reactor::query(ATTENTION, &mozaic_attention::Signals {})
+        .is_ok_and(|signals| signals.iter().any(|signal| signal.key == key));
+    if !showing {
+        return;
+    }
+    let clear = Clear { key };
+    mozaic_reactor::spawn(async move {
+        drop(mozaic_reactor::request(ATTENTION, &clear).await);
+    });
+}
+
+fn take_lapsed(held: &mut Vec<Held>) -> Vec<Held> {
+    let (lapsed, live): (Vec<_>, Vec<_>) = std::mem::take(held)
+        .into_iter()
+        .partition(|each| each.typed && each.since.elapsed() >= HOLD_WITHIN);
+    *held = live;
+    lapsed
+}
+
+impl Held {
+    fn lapse(&self) {
+        if self.typed {
+            not_sent(&self.stream, NOT_READY_IN_TIME);
+        }
+    }
+}
+
 fn answer_held(request: &str, reply: PromptReply) {
     if let Err(reason) = mozaic_reactor::reply::<Prompt>(request, &reply) {
         eprintln!("couldn't answer {request}: {reason}");
@@ -1489,7 +1546,7 @@ impl Reactor for Agent {
     }
 
     fn provider_changed(&mut self, event: Event<ProviderChanged>) -> Result<(), String> {
-        if self.held.is_empty() {
+        if self.held.borrow().is_empty() {
             return Ok(());
         }
         let status = event.payload.status;
@@ -1511,6 +1568,9 @@ impl Reactor for Agent {
         }
         self.provider = Some(provider.clone());
         let account = self.account();
+        for stream in self.streams.keys() {
+            clear_not_sent(stream);
+        }
         for (stream, entry) in &mut self.streams {
             if let Some(commands) = entry.waiting.take() {
                 let before = self.retiring.remove(stream);
@@ -1560,8 +1620,27 @@ impl Reactor for Agent {
         if prefix != PREFIX {
             return Ok(());
         }
-        self.prompting(&event.stream, event.id, text, cwd, None, Vec::new())
-            .map(drop)
+        if self.getting_ready(&event.stream) {
+            let typed = Prompt {
+                text,
+                cwd,
+                attachment: None,
+                excerpts: Vec::new(),
+            };
+            self.hold(event.stream, event.id, typed, true);
+            return Ok(());
+        }
+        let stream = event.stream.clone();
+        match self.prompting(&event.stream, event.id, text, cwd, None, Vec::new()) {
+            Ok(_) => {
+                clear_not_sent(&stream);
+                Ok(())
+            }
+            Err(problem) => {
+                not_sent(&stream, &problem);
+                Err(problem)
+            }
+        }
     }
 
     fn output_piped(&mut self, event: Event<OutputPiped>) -> Result<(), String> {
@@ -1829,7 +1908,7 @@ impl Reactor for Agent {
             return Ok(Answer::Now(WitResult::from(opened)));
         }
         if self.getting_ready(&stream) {
-            self.hold(stream, id, payload);
+            self.hold(stream, id, payload, false);
             return Ok(Answer::Later(HOLD_WITHIN));
         }
         let decided = self

@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, anyhow, bail};
 use mozaic_content::ContentRef;
-use mozaic_host::{Asked, Launch, ProcessOutput, Processes, RunningProcess, WantedPanel};
+use mozaic_host::{
+    Asked, CorePackage, Launch, ProcessOutput, Processes, RunningProcess, WantedPanel,
+};
 use mozaic_log::Reader;
 use mozaic_wit_json::{Fact, Live, Query, Request};
 use mozaicd::{Core, Paths, Settings, Wiring};
@@ -57,11 +59,33 @@ impl Rig {
     }
 
     pub fn with_settings(extensions: &[&str], settings: &str) -> Self {
-        Self::try_new(extensions, settings)
+        Self::try_new(extensions, settings, HashMap::new())
             .unwrap_or_else(|error| panic!("starting the rig: {error:#}"))
     }
 
-    fn try_new(extensions: &[&str], settings: &str) -> anyhow::Result<Self> {
+    pub fn with_shell_facts(extensions: &[&str]) -> Self {
+        let shells = CorePackage {
+            version: "0.1.0".to_owned(),
+            check: Arc::new(|_, _, _| Ok(())),
+            answer: Arc::new(|_| {
+                let (answer, reply) = mozaic_reply::channel("the test rig's shells");
+                answer.send(Err(anyhow!("the test rig has no shells")));
+                reply
+            }),
+        };
+        Self::try_new(
+            extensions,
+            "",
+            HashMap::from([("mozaic:pty".to_owned(), shells)]),
+        )
+        .unwrap_or_else(|error| panic!("starting the rig: {error:#}"))
+    }
+
+    fn try_new(
+        extensions: &[&str],
+        settings: &str,
+        answered: HashMap<String, CorePackage>,
+    ) -> anyhow::Result<Self> {
         let settings = Settings::parse(settings, Path::new("settings.toml"))?;
         let dir = tempfile::tempdir()?;
         let builtins = dir.path().join("builtins");
@@ -107,7 +131,7 @@ impl Rig {
                 reply
             }),
             processes: Arc::clone(&scripted) as Arc<dyn Processes>,
-            answered: HashMap::new(),
+            answered,
         };
         let (core, _) = runtime.block_on(Core::open(&paths, &settings, wiring))?;
         core.set_environment(vec![("PATH".into(), "/usr/bin:/bin".into())]);
@@ -277,6 +301,10 @@ impl Rig {
     pub fn spawned(&self) -> Spawned {
         self.scripted.next()
     }
+
+    pub fn spawned_within(&self, wait: Duration) -> Option<Spawned> {
+        self.scripted.next_within(wait)
+    }
 }
 
 fn asked<R: Request>(stream: &str, request: &R) -> Asked {
@@ -320,14 +348,17 @@ struct Scripted {
 
 impl Scripted {
     fn next(&self) -> Spawned {
+        self.next_within(WAIT)
+            .expect("no process was started within 10 s")
+    }
+
+    fn next_within(&self, wait: Duration) -> Option<Spawned> {
         let started = locked(&self.started);
         let (mut started, _) = self
             .arrived
-            .wait_timeout_while(started, WAIT, |started| started.is_empty())
+            .wait_timeout_while(started, wait, |started| started.is_empty())
             .unwrap_or_else(PoisonError::into_inner);
-        started
-            .pop_front()
-            .expect("no process was started within 10 s")
+        started.pop_front()
     }
 }
 

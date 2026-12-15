@@ -564,6 +564,25 @@ pub fn approval(stream: &str, name: &str, asked: &Ask) -> Raise {
     }
 }
 
+pub fn typed_key(stream: &str) -> String {
+    format!("{stream}/typed")
+}
+
+pub fn typed_not_sent(stream: &str, problem: &str) -> Raise {
+    let reason = problem
+        .strip_prefix("Your agent can't start yet: ")
+        .unwrap_or(problem);
+    Raise {
+        key: typed_key(stream),
+        severity: Severity::Warn,
+        title: "Your @ message wasn't sent: your agent can't start yet".to_owned(),
+        detail: Some(reason.to_owned()),
+        panel: Some(stream.to_owned()),
+        workspace: None,
+        actions: Vec::new(),
+    }
+}
+
 pub fn question_signal(stream: &str, question: &Question) -> Raise {
     let action = |option: &QuestionOption| Action {
         label: option.label.clone(),
@@ -1403,6 +1422,29 @@ pub fn again<'a>(prompts: impl IntoIterator<Item = &'a str>, cwd: &str) -> Vec<E
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_typed_ask_that_was_not_sent_says_why_and_opens_its_terminal() {
+        let raise = typed_not_sent(
+            "terminal:a",
+            "Your agent can't start yet: claude isn't on your login shell's PATH",
+        );
+        assert_eq!(raise.key, "terminal:a/typed");
+        assert_eq!(
+            raise.title,
+            "Your @ message wasn't sent: your agent can't start yet"
+        );
+        assert_eq!(
+            raise.detail.as_deref(),
+            Some("claude isn't on your login shell's PATH")
+        );
+        assert_eq!(raise.panel.as_deref(), Some("terminal:a"));
+        let slow = typed_not_sent("terminal:a", "it didn't get ready within a minute");
+        assert_eq!(
+            slow.detail.as_deref(),
+            Some("it didn't get ready within a minute")
+        );
+    }
+
     use crate::mozaic_agent::AskOption;
     use serde_json::json;
 

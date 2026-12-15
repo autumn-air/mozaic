@@ -21,6 +21,7 @@ use mozaic_agent::{
     TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus, WouldCutOff,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, SignalRaised, Signals};
+use mozaic_pty::InputSent;
 use mozaic_terminal::{BlockFinished, BlockStarted, SessionReason};
 use mozaic_test::{Line, Player, Rig, Transcript, until_within};
 use mozaic_wit_json::U64;
@@ -132,6 +133,85 @@ fn the_first_ask_runs_as_normal_when_the_provider_then_says_it_is_ready() {
         Rig::said(PROVIDERS, &ProviderReady { provider: claude() }),
     ]);
     assert!(matches!(reply, PromptReply::Ok { .. }), "{reply:?}");
+}
+
+fn typed_at_the_shell_while_claude_gets_ready(rig: &Rig) {
+    rig.log(
+        PROVIDERS,
+        &claude_is_changed(ProviderState::Preparing, None),
+    );
+    rig.log(
+        STREAM,
+        &InputSent {
+            prefix: "@".into(),
+            text: "hello".into(),
+            cwd: "/work".into(),
+        },
+    );
+    std::thread::sleep(Duration::from_secs(1));
+}
+
+fn claude_is_changed(state: ProviderState, detail: Option<&str>) -> ProviderChanged {
+    ProviderChanged {
+        status: ProviderStatus {
+            provider: "claude".into(),
+            name: "Claude".into(),
+            state,
+            detail: detail.map(Into::into),
+        },
+    }
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_typed_first_ask_waits_for_the_provider_and_runs_when_it_is_ready() {
+    let rig = Rig::with_shell_facts(&["extensions/agent", "extensions/terminal"]);
+    typed_at_the_shell_while_claude_gets_ready(&rig);
+    rig.log(PROVIDERS, &ProviderReady { provider: claude() });
+    let mut player = play(&rig, transcript("read-file"));
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    player.finished().unwrap();
+    assert_eq!(
+        player.sent("session/prompt")[0]["params"]["prompt"][0]["text"],
+        "hello"
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_typed_first_ask_that_cant_be_sent_raises_an_inbox_line_that_clears_when_the_agent_can_start() {
+    let rig = Rig::with_shell_facts(&[
+        "extensions/agent",
+        "extensions/terminal",
+        "extensions/attention",
+    ]);
+    typed_at_the_shell_while_claude_gets_ready(&rig);
+    rig.log(
+        PROVIDERS,
+        &claude_is_changed(
+            ProviderState::Unavailable,
+            Some("claude isn't on your login shell's PATH"),
+        ),
+    );
+    let key = format!("{STREAM}/typed");
+    let raised = rig.wait_for::<SignalRaised>(ATTENTION, |raised| raised.key == key);
+    assert_eq!(
+        raised.title,
+        "Your @ message wasn't sent: your agent can't start yet"
+    );
+    assert_eq!(
+        raised.detail.as_deref(),
+        Some("claude isn't on your login shell's PATH")
+    );
+    assert_eq!(raised.panel.as_deref(), Some(STREAM));
+    std::thread::sleep(Duration::from_secs(1));
+    rig.log(PROVIDERS, &ProviderReady { provider: claude() });
+    rig.wait_for::<SignalCleared>(ATTENTION, |cleared| cleared.key == key);
+    let player = play(&rig, transcript("read-file"));
+    rig.wait_for::<SessionStarted>(STREAM, |_| true);
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(player.sent("session/prompt"), Vec::<Value>::new());
+    assert!(rig.facts::<TurnStarted>(STREAM).is_empty());
 }
 
 fn prompt(rig: &Rig, text: &str) -> Prompted {
