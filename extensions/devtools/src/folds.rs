@@ -8,7 +8,7 @@ use crate::deploys::Deploys;
 use crate::mozaic_devtools::{
     BuildFinished, BuildStarted, BuildingReply, CatchUpFinished, CatchUpKept, CatchUpStarted,
     CatchUpState, ChangeReviewed, ChangeWithClaude, ChangesSeen, ClaudeTerminal, CommitsCounted,
-    CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped, DeployFailed,
+    CopyKept, CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped, DeployFailed,
     DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding, ExtensionBuilt,
     ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply, FeedbackOpened, FeedbackReply,
     FeedbackSent, Fold, FolderGone, LastBuildReply, Listed, MarksReply, OfferSuggested, Offered,
@@ -272,6 +272,10 @@ impl Fold for Builds {
             pull_request,
         } = event.payload;
         self.yours_in(&folder).store_pull_request = Some(pull_request);
+        Ok(())
+    }
+
+    fn copy_kept(&mut self, _event: Event<CopyKept>) -> Result<(), String> {
         Ok(())
     }
 
@@ -795,6 +799,14 @@ mod tests {
             json!({"name": "git", "folder": "/yours/git", "url": url}),
         );
         assert_eq!(folded.state.yours()[0].reviewed, None);
+    }
+
+    #[test]
+    fn keeping_a_copy_after_its_pull_request_closed_leaves_it_listed() {
+        let mut folded = folded();
+        folded.fold("customized", json!({"name": "git", "folder": "/yours/git"}));
+        folded.fold("copy-kept", json!({"name": "git", "folder": "/yours/git"}));
+        assert_eq!(folded.state.yours().len(), 1);
     }
 
     #[test]

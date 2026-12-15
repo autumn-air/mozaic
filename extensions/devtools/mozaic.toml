@@ -20,6 +20,7 @@ not-tools = [
   "fix",
   "fix-load",
   "fix-stopped",
+  "keep-copy",
   "list-in-store",
   "make-extension",
   "merge",

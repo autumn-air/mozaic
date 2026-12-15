@@ -1,7 +1,9 @@
 /// Keeps the signals that need you, such as an approval Claude is waiting on or a long command that failed, until you see or dismiss them. A plain success needs nothing from you, so it is not kept.
-package mozaic:attention@0.2.0;
+package mozaic:attention@0.3.0;
 
 interface types {
+  use mozaic:ui/section@0.1.0.{emphasis};
+
   enum severity {
     bad,
     warn,
@@ -20,6 +22,8 @@ interface types {
     strm: string,
     request: string,
     payload: string,
+    /// How strongly the button asks to be pressed; none leaves it to the label's wording, as before.
+    emphasis: option<emphasis>,
   }
 
   record signal {

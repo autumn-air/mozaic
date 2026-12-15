@@ -547,6 +547,7 @@ pub fn approval(stream: &str, name: &str, asked: &Ask) -> Raise {
             chosen: Some(id.to_owned()),
         })
         .to_string(),
+        emphasis: None,
     };
     Raise {
         key: signal_key(stream, &asked.ask),
@@ -575,6 +576,7 @@ pub fn question_signal(stream: &str, question: &Question) -> Raise {
             skip: false,
         })
         .to_string(),
+        emphasis: None,
     };
     let actions = if question.many {
         Vec::new()
@@ -605,6 +607,7 @@ pub fn parked_signal(stream: &str, question: &Question) -> Raise {
             skip: true,
         })
         .to_string(),
+        emphasis: None,
     });
     raise
 }

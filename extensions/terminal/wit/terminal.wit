@@ -267,6 +267,6 @@ interface settings {
 }
 
 world optional {
-  import mozaic:attention/requests@0.2.0;
+  import mozaic:attention/requests@0.3.0;
   import mozaic:web/requests@0.1.0;
 }

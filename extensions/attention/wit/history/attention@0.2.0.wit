@@ -1,0 +1,109 @@
+/// Keeps the signals that need you, such as an approval Claude is waiting on or a long command that failed, until you see or dismiss them. A plain success needs nothing from you, so it is not kept.
+package mozaic:attention@0.2.0;
+
+interface types {
+  enum severity {
+    bad,
+    warn,
+    info,
+    ok,
+  }
+
+  variant outcome {
+    finished,
+    failed(s32),
+    stopped,
+  }
+
+  record action {
+    label: string,
+    strm: string,
+    request: string,
+    payload: string,
+  }
+
+  record signal {
+    source: string,
+    key: string,
+    severity: severity,
+    title: string,
+    /// A line under the title that says more, such as what a proposed fix does.
+    detail: option<string>,
+    panel: option<string>,
+    workspace: option<string>,
+    actions: list<action>,
+    raised-at: u64,
+  }
+}
+
+interface facts {
+  use types.{severity, action};
+
+  /// A signal was raised by `source`, to tell you something needs you. Raising the same `key` again replaces it. One with the `ok` severity, a plain success, is kept nowhere.
+  record signal-raised {
+    source: string,
+    key: string,
+    severity: severity,
+    title: string,
+    detail: option<string>,
+    panel: option<string>,
+    workspace: option<string>,
+    actions: list<action>,
+  }
+
+  /// A signal was cleared or dismissed, so it no longer shows.
+  record signal-cleared {
+    source: string,
+    key: string,
+  }
+}
+
+interface requests {
+  use types.{severity, action, outcome};
+
+  /// Raise a signal under `key`, with a severity, a title, an optional detail line under it, and the panel or workspace it's about, replacing any signal that source already has under that key.
+  raise: func(key: string, severity: severity, title: string, detail: option<string>, panel: option<string>, workspace: option<string>, actions: list<action>) -> result<_, string>;
+  /// Something you started ended after long enough to tell you, like a command or a Claude turn: when it failed or was stopped, attention raises a signal saying how long it took; when it finished well, nothing is raised and a signal still showing under `key` is cleared.
+  run-finished: func(key: string, what: string, outcome: outcome, took-ms: u64, panel: option<string>) -> result<_, string>;
+  /// Clears the caller's own signal under `key`.
+  clear: func(key: string) -> result<_, string>;
+  /// Dismisses the signal that `source` raised under `key`, as you do from the Inbox.
+  dismiss: func(source: string, key: string) -> result<_, string>;
+  /// Clears every signal that is only for you to know, the `info` ones, as Clear notices does in the Inbox, leaving approvals, questions, and failures until they're answered or dismissed. Answers how many it cleared.
+  clear-notices: func() -> result<u32, string>;
+}
+
+interface folds {
+  use facts.{signal-raised, signal-cleared};
+}
+
+interface queries {
+  use types.{signal};
+  use mozaic:ui/section@0.1.0.{block, count, here};
+  use mozaic:ui/item@0.1.0.{item};
+
+  /// Every signal still showing, with where it came from, how bad it is, and when it was raised.
+  signals: func() -> list<signal>;
+  /// The Inbox: what needs you, worst first, under the workspace each is in, with what's already in front of you counted in one line.
+  inbox: func() -> list<block>;
+  /// How many signals need you, shown on the Inbox's rail button.
+  waiting: func() -> count;
+  /// A workspace's row: how many signals there need you, in the tone of the worst, each opening its panel.
+  waiting-in: func(here: here) -> option<item>;
+}
+
+interface settings {
+  enum notify {
+    needs-you,
+    approvals,
+    off,
+  }
+
+  /// Signals: the Inbox and macOS notifications.
+  record settings {
+    /// Which new signals post a macOS notification while Mozaic isn't in front: anything that needs you, only Claude asking for your approval or asking you a question, or none.
+    notify: notify,
+    /// Bounce the Dock icon with each notification.
+    bounce-dock: bool,
+  }
+}

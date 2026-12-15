@@ -62,6 +62,14 @@ export const FEATURES: readonly Feature[] = [
     how: "Press ⌘P and type Pause all agents, or open the Agent menu: every Claude and helper in every workspace finishes its running tool call, then stops. Resume all agents carries each paused one on where it left off.",
   },
   {
+    key: "closed-pr-asks-once",
+    id: "closed-pr-asks-once",
+    date: "2026-12-15",
+    area: "Mozaic",
+    title: "A PR that was closed asks once what to do with your copy",
+    how: "When the PR for a copy of one of Mozaic's extensions is closed without merging, the Inbox gets one line, such as Your web PR was closed, with Keep your copy and Go back to the built-in web. Keep your copy leaves it running and doesn't ask again for that PR.",
+  },
+  {
     key: "pause-claude",
     id: "pause-claude",
     date: "2026-12-14",

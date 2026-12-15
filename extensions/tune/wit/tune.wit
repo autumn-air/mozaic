@@ -716,5 +716,5 @@ world optional {
   import mozaic:workspace/facts@0.9.0;
   import mozaic:agent/queries@0.13.0;
   import mozaic:agent/requests@0.13.0;
-  import mozaic:attention/requests@0.2.0;
+  import mozaic:attention/requests@0.3.0;
 }

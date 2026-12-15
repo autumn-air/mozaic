@@ -226,6 +226,7 @@ pub fn warning(limit: &UsageLimit) -> Raise {
             strm: "mozaic:window".to_owned(),
             request: "mozaic:window/show-app".to_owned(),
             payload: json!({ "app": "mozaic:agent/usage" }).to_string(),
+            emphasis: None,
         }],
     }
 }

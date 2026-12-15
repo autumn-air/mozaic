@@ -19,6 +19,8 @@ mod changes;
 #[cfg(feature = "reactor")]
 mod checkout;
 #[cfg(feature = "reactor")]
+mod closedpr;
+#[cfg(feature = "reactor")]
 mod customizing;
 #[cfg(feature = "folds")]
 mod deploys;

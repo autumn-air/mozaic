@@ -72,6 +72,7 @@ pub fn store_signal(yours: &YourExtension, days: u32) -> Raise {
             strm: CATALOG.to_owned(),
             request: SHOW.to_owned(),
             payload: json!({ "pkg": format!("mozaic:{}", yours.name) }).to_string(),
+            emphasis: None,
         }],
     }
 }
@@ -93,6 +94,7 @@ pub fn signal(yours: &YourExtension, days: u32) -> Raise {
             strm: CATALOG.to_owned(),
             request: SHOW.to_owned(),
             payload: json!({ "pkg": format!("mozaic:{}", yours.name) }).to_string(),
+            emphasis: None,
         }],
     }
 }

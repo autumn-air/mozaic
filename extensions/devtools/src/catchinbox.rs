@@ -27,6 +27,7 @@ fn button(label: &str, request: &str, name: &str) -> Action {
         strm: STREAM.to_owned(),
         request: request.to_owned(),
         payload: json!({ "name": name }).to_string(),
+        emphasis: None,
     }
 }
 

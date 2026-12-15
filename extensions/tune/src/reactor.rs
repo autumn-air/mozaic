@@ -722,6 +722,7 @@ fn review_signal(review: u32, found: usize) -> Raise {
             strm: WINDOW.to_owned(),
             request: SHOW_APP.to_owned(),
             payload: serde_json::json!({ "app": TUNE_UPS }).to_string(),
+            emphasis: None,
         }],
     }
 }

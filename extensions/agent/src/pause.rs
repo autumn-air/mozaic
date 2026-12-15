@@ -113,6 +113,7 @@ pub mod told {
                 strm: stream.to_owned(),
                 request: format!("{PACKAGE}/resume"),
                 payload: json!({}).to_string(),
+                emphasis: None,
             }],
         }
     }
@@ -130,6 +131,7 @@ pub mod told {
                 strm: stream.to_owned(),
                 request: format!("{PACKAGE}/carry-on-now"),
                 payload: json!({ "turn": turn }).to_string(),
+                emphasis: None,
             }],
         }
     }

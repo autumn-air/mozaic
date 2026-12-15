@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::kept::collected;
 use crate::mozaic_attention::{
     Action as Answered, Fold, InboxReply, PACKAGE, Raise, Severity, Signal, SignalCleared,
-    SignalRaised, SignalsReply, Upcasters, WaitingInReply, WaitingReply, v0_1_0,
+    SignalRaised, SignalsReply, Upcasters, WaitingInReply, WaitingReply, v0_1_0, v0_2_0,
 };
 
 const NOTHING_NEEDS_YOU: &str = "Nothing needs you";
@@ -104,8 +104,15 @@ fn declines(label: &str) -> bool {
     DECLINES.iter().any(|word| label.starts_with(word))
 }
 
-fn emphasis(label: &str, first: bool, asks_approval: bool) -> Option<Emphasis> {
-    if declines(label) {
+fn emphasis(
+    own: Option<Emphasis>,
+    label: &str,
+    first: bool,
+    asks_approval: bool,
+) -> Option<Emphasis> {
+    if own.is_some() {
+        own
+    } else if declines(label) {
         Some(Emphasis::Quiet)
     } else if first && asks_approval {
         Some(Emphasis::Primary)
@@ -159,7 +166,7 @@ fn entry(signal: &Signal) -> ListEntry {
         .collect();
     let asks_approval = answers.iter().any(|action| declines(&action.label));
     let actions = answers.iter().enumerate().map(|(at, action)| Action {
-        emphasis: emphasis(&action.label, at == 0, asks_approval),
+        emphasis: emphasis(action.emphasis, &action.label, at == 0, asks_approval),
         ..button(
             &action.label,
             &action.request,
@@ -368,8 +375,8 @@ impl Fold for Signals {
     }
 }
 
-fn answered(old: v0_1_0::Action) -> Answered {
-    Answered {
+fn answered(old: v0_1_0::Action) -> v0_2_0::Action {
+    v0_2_0::Action {
         label: old.label,
         strm: old.strm,
         request: old.request,
@@ -377,18 +384,37 @@ fn answered(old: v0_1_0::Action) -> Answered {
     }
 }
 
-fn severity_of(old: v0_1_0::Severity) -> Severity {
+fn answered_0_2_0(old: v0_2_0::Action) -> Answered {
+    Answered {
+        label: old.label,
+        strm: old.strm,
+        request: old.request,
+        payload: old.payload,
+        emphasis: None,
+    }
+}
+
+fn severity_of_0_2_0(old: v0_2_0::Severity) -> Severity {
     match old {
-        v0_1_0::Severity::Bad => Severity::Bad,
-        v0_1_0::Severity::Warn => Severity::Warn,
-        v0_1_0::Severity::Info => Severity::Info,
-        v0_1_0::Severity::Ok => Severity::Ok,
+        v0_2_0::Severity::Bad => Severity::Bad,
+        v0_2_0::Severity::Warn => Severity::Warn,
+        v0_2_0::Severity::Info => Severity::Info,
+        v0_2_0::Severity::Ok => Severity::Ok,
+    }
+}
+
+fn severity_of(old: v0_1_0::Severity) -> v0_2_0::Severity {
+    match old {
+        v0_1_0::Severity::Bad => v0_2_0::Severity::Bad,
+        v0_1_0::Severity::Warn => v0_2_0::Severity::Warn,
+        v0_1_0::Severity::Info => v0_2_0::Severity::Info,
+        v0_1_0::Severity::Ok => v0_2_0::Severity::Ok,
     }
 }
 
 impl Upcasters for Signals {
-    fn raise_0_1_0(old: v0_1_0::Raise) -> Raise {
-        Raise {
+    fn raise_0_1_0(old: v0_1_0::Raise) -> v0_2_0::Raise {
+        v0_2_0::Raise {
             key: old.key,
             severity: severity_of(old.severity),
             title: old.title,
@@ -399,8 +425,8 @@ impl Upcasters for Signals {
         }
     }
 
-    fn signal_raised_0_1_0(old: v0_1_0::SignalRaised) -> SignalRaised {
-        SignalRaised {
+    fn signal_raised_0_1_0(old: v0_1_0::SignalRaised) -> v0_2_0::SignalRaised {
+        v0_2_0::SignalRaised {
             source: old.source,
             key: old.key,
             severity: severity_of(old.severity),
@@ -409,6 +435,31 @@ impl Upcasters for Signals {
             panel: old.panel,
             workspace: old.workspace,
             actions: old.actions.into_iter().map(answered).collect(),
+        }
+    }
+
+    fn raise_0_2_0(old: v0_2_0::Raise) -> Raise {
+        Raise {
+            key: old.key,
+            severity: severity_of_0_2_0(old.severity),
+            title: old.title,
+            detail: old.detail,
+            panel: old.panel,
+            workspace: old.workspace,
+            actions: old.actions.into_iter().map(answered_0_2_0).collect(),
+        }
+    }
+
+    fn signal_raised_0_2_0(old: v0_2_0::SignalRaised) -> SignalRaised {
+        SignalRaised {
+            source: old.source,
+            key: old.key,
+            severity: severity_of_0_2_0(old.severity),
+            title: old.title,
+            detail: old.detail,
+            panel: old.panel,
+            workspace: old.workspace,
+            actions: old.actions.into_iter().map(answered_0_2_0).collect(),
         }
     }
 }
@@ -630,6 +681,50 @@ mod tests {
                 ("Dismiss", &json!("quiet")),
             ]
         );
+    }
+
+    #[test]
+    fn an_actions_own_emphasis_wins_over_its_labels_wording() {
+        let mut folded = folded();
+        let answer = |label: &str, emphasis: Value| json!({"label": label, "strm": "mozaic:devtools", "request": "mozaic:devtools/keep-copy", "payload": "{}", "emphasis": emphasis});
+        raised_with(
+            &mut folded,
+            "mozaic:devtools",
+            json!(null),
+            json!([
+                answer("Keep your copy", json!("primary")),
+                answer("Go back to the built-in web", Value::Null),
+            ]),
+        );
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
+        let looks: Vec<&Value> = entry["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|action| &action["emphasis"])
+            .collect();
+        assert_eq!(looks, [&json!("primary"), &Value::Null, &json!("quiet")]);
+    }
+
+    #[test]
+    fn an_action_raised_before_emphasis_existed_still_reads_by_its_label() {
+        let mut folded = folded();
+        folded.fold_at(
+            "signal-raised",
+            "0.2.0",
+            json!({
+                "source": "mozaic:devtools",
+                "key": "old",
+                "severity": "info",
+                "title": "Old",
+                "detail": null,
+                "panel": null,
+                "workspace": null,
+                "actions": [{"label": "Keep mine for now", "strm": "mozaic:devtools", "request": "r", "payload": "{}"}],
+            }),
+        );
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
+        assert_eq!(entry["actions"][0]["emphasis"], "quiet");
     }
 
     #[test]

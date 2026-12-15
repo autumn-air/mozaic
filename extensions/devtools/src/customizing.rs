@@ -20,11 +20,11 @@ use serde::Deserialize;
 
 use crate::checkout;
 use crate::mozaic_devtools::{
-    ChangeCopy, ChangeCore, ChangeReviewed, ChangedFile, ChangesSeen, CopyReset, CopyRetired,
-    Customized, ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FinishedBuild,
-    Fix, FixLoad, FixStopped, FolderGone, Merge, OfferUpstream, Offered, Problem, PullRequest,
-    PullRequestSeen, PullRequestState, Reset, RunTests, Settings, ShippedSeen, TestRun,
-    YourExtension, Yours,
+    ChangeCopy, ChangeCore, ChangeReviewed, ChangedFile, ChangesSeen, CopyKept, CopyReset,
+    CopyRetired, Customized, ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested,
+    FinishedBuild, Fix, FixLoad, FixStopped, FolderGone, KeepCopy, Merge, OfferUpstream, Offered,
+    Problem, PullRequest, PullRequestSeen, PullRequestState, Reset, RunTests, Settings,
+    ShippedSeen, TestRun, YourExtension, Yours,
 };
 use crate::names::{WINDOW, subject};
 use crate::progress;
@@ -323,6 +323,9 @@ async fn seen_pull_request(
         };
         mozaic_reactor::emit(STREAM, &recorded, None)?;
         progress::reported(&yours.folder).await;
+        if crate::closedpr::due(yours.pull_request.as_ref(), &seen) {
+            crate::closedpr::ask(&yours.name).await;
+        }
     }
     Ok(seen)
 }
@@ -771,10 +774,30 @@ async fn put_back(
     };
     mozaic_reactor::emit(STREAM, &reset, Some(id))?;
     progress::reported(&reset.folder).await;
+    crate::closedpr::clear(name).await;
     if let Err(reason) = closed_workspace(name, &reset.folder).await {
         eprintln!("couldn't close the workspace of {name}'s copy: {reason}");
     }
     Ok(said)
+}
+
+pub async fn keep_copy(tools: Tools, name: String, id: String) {
+    answer::<KeepCopy>(&id, kept(&tools, &name, &id).await);
+}
+
+async fn kept(tools: &Tools, name: &str, id: &str) -> Result<String, String> {
+    let folder = tools.folder(name);
+    let yours = yours_at(&folder)?.ok_or_else(|| format!("{name} isn't one of your extensions"))?;
+    if yours.changes.is_none() {
+        return Err(format!("{name} isn't a copy of one of Mozaic's extensions"));
+    }
+    let kept = CopyKept {
+        name: name.to_owned(),
+        folder,
+    };
+    mozaic_reactor::emit(STREAM, &kept, Some(id))?;
+    crate::closedpr::clear(name).await;
+    Ok(format!("Your copy of {name} stays as it is"))
 }
 
 fn made_here(panel: &ListedPanel, folder: &str) -> bool {

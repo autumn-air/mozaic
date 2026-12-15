@@ -18,12 +18,12 @@ use crate::mozaic_devtools::{
     ChangeCoreReply, ChangeHere, ChangeHereReply, ChangeWithClaude, ChangeWithClaudeReply,
     Customize, CustomizeReply, Deploy, DeployAsked, DeployForcing, DeployLandedSeen, DeployNow,
     DeployNowReply, DeployReply, FeedbackAbout, FeedbackAboutReply, Fix, FixLoad, FixLoadReply,
-    FixReply, FixStopped, FixStoppedReply, ListInStore, ListInStoreReply, MakeExtension,
-    MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream,
-    OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PreviewExtension, PreviewExtensionReply,
-    PreviewFeedback, PreviewFeedbackReply, PushToGithub, PushToGithubReply, Reactor, Reset,
-    ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings, StartFeedback,
-    StartFeedbackReply, Yours,
+    FixReply, FixStopped, FixStoppedReply, KeepCopy, KeepCopyReply, ListInStore, ListInStoreReply,
+    MakeExtension, MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply,
+    OfferUpstream, OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PreviewExtension,
+    PreviewExtensionReply, PreviewFeedback, PreviewFeedbackReply, PushToGithub, PushToGithubReply,
+    Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings,
+    StartFeedback, StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -326,6 +326,16 @@ impl Reactor for Builder {
         };
         let watching = self.watching.clone();
         mozaic_reactor::spawn(customizing::reset(tools, payload.name, id, watching));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn keep_copy(&mut self, event: Event<KeepCopy>) -> Result<Answer<KeepCopyReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(KeepCopyReply::Err { value })),
+        };
+        mozaic_reactor::spawn(customizing::keep_copy(tools, payload.name, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 

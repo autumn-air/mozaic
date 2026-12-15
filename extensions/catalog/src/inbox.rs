@@ -86,6 +86,7 @@ fn action(label: &str, strm: &str, request: &str, payload: String) -> Action {
         strm: strm.to_owned(),
         request: request.to_owned(),
         payload,
+        emphasis: None,
     }
 }
 

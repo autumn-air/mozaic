@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { OptionalField, S32, U32, U64, WitBool, WitString } from "@mozaic/wit-json"
-import { Block, Count, Here, Item } from "./mozaic_ui.ts"
+import { Block, Count, Emphasis, Here, Item } from "./mozaic_ui.ts"
 
-export { Block, Count, Here, Item }
+export { Block, Count, Emphasis, Here, Item }
 
 export const Severity = Schema.Literals(["bad", "warn", "info", "ok"])
 export type Severity = typeof Severity.Type
@@ -19,6 +19,7 @@ export const Action = Schema.Struct({
   strm: WitString,
   request: WitString,
   payload: WitString,
+  emphasis: OptionalField(Emphasis),
 })
 export type Action = typeof Action.Type
 

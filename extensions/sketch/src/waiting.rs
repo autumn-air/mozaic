@@ -37,6 +37,7 @@ pub fn raise(path: &str, maker: &str, title: String) -> Raise {
             strm: maker.to_owned(),
             request: OPEN.to_owned(),
             payload: json!({ "path": path }).to_string(),
+            emphasis: None,
         }],
     }
 }

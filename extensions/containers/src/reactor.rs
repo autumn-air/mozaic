@@ -71,6 +71,7 @@ async fn ask_to_leave(stream: String) -> Result<(), String> {
             strm: stream,
             request: format!("{}/use-mac", crate::mozaic_containers::PACKAGE),
             payload: "{}".to_owned(),
+            emphasis: None,
         }],
     };
     match mozaic_reactor::request(ATTENTION, &raise).await? {

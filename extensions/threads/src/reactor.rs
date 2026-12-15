@@ -94,6 +94,7 @@ fn answer_signal(thread: &str, strm: &str, name: &str, quote: &str) -> Raise {
             strm: WINDOW.to_owned(),
             request: SHOW_THREAD.to_owned(),
             payload: serde_json::json!({ "thread": thread, "strm": strm }).to_string(),
+            emphasis: None,
         }],
     }
 }

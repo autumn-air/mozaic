@@ -297,6 +297,12 @@ interface facts {
     folder: string,
   }
 
+  /// You chose to keep your copy of a shipped extension after its pull request was closed without merging, so Mozaic doesn't ask again for that pull request.
+  record copy-kept {
+    name: string,
+    folder: string,
+  }
+
   /// The folder of one of your extensions, or of a copy of one of Mozaic's, is no longer there, so it is no longer listed in `yours`.
   record folder-gone {
     folder: string,
@@ -394,6 +400,8 @@ interface requests {
   push-to-github: func(name: string) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
   reset: func(name: string) -> result<string, string>;
+  /// Keeps your copy of the shipped extension `name` running after its pull request was closed without merging, clears the Inbox line that asked, and doesn't ask again for that pull request. Answers with what it did.
+  keep-copy: func(name: string) -> result<string, string>;
   /// Moves your copy's branch to the fix a catch-up proposed for your copy `name`, only when its folder has nothing unsaved and its branch hasn't moved since the catch-up began. Answers with what it did.
   catch-up-land: func(name: string) -> result<string, string>;
   /// Keeps your copy `name` as it is for Mozaic's current update, and removes the proposed fix. Answers with what it did.
@@ -435,7 +443,7 @@ interface requests {
 interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
-    extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
+    extension-tested, offered, changes-seen, shipped-seen, copy-reset, copy-kept, pull-request-seen,
     copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
     store-pull-request-seen, commits-counted, catch-up-started, catch-up-finished, catch-up-kept, repair-started, repair-finished, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
@@ -508,5 +516,5 @@ world optional {
   import mozaic:file/requests@0.5.0;
   import mozaic:catalog/queries@0.8.0;
   import mozaic:catalog/requests@0.8.0;
-  import mozaic:attention/requests@0.2.0;
+  import mozaic:attention/requests@0.3.0;
 }
