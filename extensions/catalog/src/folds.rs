@@ -3,10 +3,12 @@ use crate::mozaic_catalog::{
     CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension, ExtensionRestarted,
     ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, LoadProblemsReply,
     NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress, ProgressDropped,
-    ProgressNoted, SectionReply, Shown, ShownMe, ShowsRead, Source, Stop, StoppedExtensionsReply,
-    Store, StoreAboutRead, StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used,
-    v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0,
+    ProgressNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted, Shown, ShownMe,
+    ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
+    Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    v0_6_0, v0_7_0,
 };
+use crate::showme::Kept;
 use mozaic_ui::Here;
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
@@ -50,8 +52,8 @@ pub struct Catalog {
     fetched: Option<String>,
     #[serde(default)]
     store_abouts: Vec<StoreAboutRead>,
-    #[serde(default)]
-    shown_me: Vec<ShownMe>,
+    #[serde(default, flatten)]
+    show_me: Kept,
     #[serde(default)]
     comments: Vec<CommentsNoted>,
 }
@@ -147,10 +149,24 @@ impl Fold for Catalog {
     }
 
     fn shown_me(&mut self, event: Event<ShownMe>) -> Result<(), String> {
-        let kept = event.payload;
-        self.shown_me
-            .retain(|each| (&each.pkg, &each.feature) != (&kept.pkg, &kept.feature));
-        self.shown_me.push(kept);
+        self.show_me.answered(event.payload);
+        Ok(())
+    }
+
+    fn show_me_asked(&mut self, event: Event<ShowMeAsked>) -> Result<(), String> {
+        let ShowMeAsked { pkg, feature } = event.payload;
+        self.show_me.asked(&pkg, &feature);
+        Ok(())
+    }
+
+    fn show_me_failed(&mut self, event: Event<ShowMeFailed>) -> Result<(), String> {
+        let ShowMeFailed { pkg, feature, why } = event.payload;
+        self.show_me.failed(&pkg, &feature, &why);
+        Ok(())
+    }
+
+    fn show_me_interrupted(&mut self, event: Event<ShowMeInterrupted>) -> Result<(), String> {
+        self.show_me.interrupted(&event.payload.reason);
         Ok(())
     }
 
@@ -225,7 +241,7 @@ impl Fold for Catalog {
             core_changes: self.core_changes.as_deref(),
             abouts: &self.abouts,
             features: &self.features,
-            shown_me: &self.shown_me,
+            shown_me: &self.show_me,
             shows: &self.shows,
             unloaded: &unloaded,
             stops: &self.stops,
@@ -788,6 +804,53 @@ mod tests {
         let graph = kept.iter().find(|each| each["feature"] == "graph").unwrap();
         assert_eq!(graph["path"], "/c.sketch.json");
         assert_eq!(graph["at"], "18:00");
+    }
+
+    #[test]
+    fn an_ask_is_kept_as_one_state_for_each_line_until_it_is_answered_or_fails() {
+        let mut folded = folded();
+        let line = |feature: &str| json!({"pkg": "mozaic:git", "feature": feature});
+        folded.fold("show-me-asked", line("graph"));
+        folded.fold("show-me-asked", line("blame"));
+        folded.fold("show-me-asked", line("menu"));
+        folded.fold(
+            "shown-me",
+            json!({"pkg": "mozaic:git", "feature": "graph", "path": "/a.sketch.json", "at": "17:05"}),
+        );
+        folded.fold(
+            "show-me-failed",
+            json!({"pkg": "mozaic:git", "feature": "blame", "why": "Your agent stopped"}),
+        );
+        folded.fold(
+            "shown-me",
+            json!({"pkg": "mozaic:git", "feature": "menu", "path": "", "at": "Asking your agent…"}),
+        );
+        let state = serde_json::to_value(&folded.state).unwrap();
+        assert_eq!(state["shown_me"].as_array().unwrap().len(), 1);
+        let waiting = state["waiting"].as_array().unwrap();
+        let blame = waiting
+            .iter()
+            .find(|each| each["feature"] == "blame")
+            .unwrap();
+        assert_eq!(blame["failure"], "Your agent stopped");
+        let menu = waiting
+            .iter()
+            .find(|each| each["feature"] == "menu")
+            .unwrap();
+        assert_eq!(menu["failure"], Value::Null);
+        folded.fold("show-me-interrupted", json!({"reason": "Restarted"}));
+        let state = serde_json::to_value(&folded.state).unwrap();
+        let waiting = state["waiting"].as_array().unwrap();
+        let menu = waiting
+            .iter()
+            .find(|each| each["feature"] == "menu")
+            .unwrap();
+        assert_eq!(menu["failure"], "Restarted");
+        let blame = waiting
+            .iter()
+            .find(|each| each["feature"] == "blame")
+            .unwrap();
+        assert_eq!(blame["failure"], "Your agent stopped");
     }
 
     #[test]

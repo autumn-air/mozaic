@@ -26,6 +26,17 @@ not-tools = [
 
 [settings]
 store-links = ["https://raw.githubusercontent.com/autumn-air/mozaic/main/docs/extensions/store.md"]
+show-me-model = "sonnet"
+
+[[setting-group]]
+title = "Show me"
+settings = ["show-me-model"]
+order = 10
+
+[[setting-row]]
+settings = ["show-me-model"]
+label = "Show me's model"
+doc = "The Claude model your agent uses to answer Show me on an extension's page. It uses your Claude usage."
 
 [[section]]
 id = "extensions"
@@ -75,6 +86,13 @@ kind = "wit"
 
 [[swept-content]]
 kind = "guide"
+
+[[feature]]
+id = "show-me-model"
+date = "2026-12-15"
+title = "Pick the model Show me uses"
+how = "Press ⌘, and pick catalog, then Show me's model: it is the Claude model your agent uses to answer Show me, sonnet unless you change it. A Show me that was cut off by a restart now says so on its line, and pressing it while your agent is still answering says Your agent is already answering this."
+app = "extensions"
 
 [[feature]]
 id = "show-me"

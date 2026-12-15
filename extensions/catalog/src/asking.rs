@@ -5,10 +5,10 @@ use std::time::SystemTime;
 
 use futures::future::{Either, select};
 use mozaic_reactor::{Command, Output, Process};
-use mozaic_wit_json::WitResult;
+use mozaic_wit_json::{Fact, WitResult};
 use serde::Deserialize;
 
-use crate::mozaic_catalog::{Extension, FeatureLine, FeaturesRead, ShowMe, ShowMeReply, ShownMe};
+use crate::mozaic_catalog::{Extension, FeatureLine, FeaturesRead, ShowMe, ShowMeReply};
 use crate::showagent;
 use crate::showme::{self, Line};
 use crate::{adds, fetching};
@@ -60,12 +60,23 @@ impl Places {
     }
 }
 
-pub fn model() -> String {
-    mozaic_reactor::settings::<Chosen>()
-        .ok()
-        .and_then(|chosen| chosen.show_me_model)
-        .filter(|model| !model.trim().is_empty())
+fn model_named(chosen: Option<String>) -> String {
+    chosen
+        .map(|model| model.trim().to_owned())
+        .filter(|model| !model.is_empty())
         .unwrap_or_else(|| showagent::DEFAULT_MODEL.to_owned())
+}
+
+pub fn model() -> String {
+    model_named(
+        mozaic_reactor::settings::<Chosen>()
+            .ok()
+            .and_then(|chosen| chosen.show_me_model),
+    )
+}
+
+pub fn is_asking(pkg: &str, feature: &str) -> bool {
+    ASKING.with_borrow(|asking| asking.contains(&(pkg.to_owned(), feature.to_owned())))
 }
 
 pub fn found(
@@ -213,7 +224,7 @@ async fn opened(file: &str, stream: &str) -> Result<(), String> {
     }
 }
 
-fn noted(stream: &str, cause: &str, kept: &ShownMe) {
+pub fn noted(stream: &str, cause: &str, kept: &impl Fact) {
     if let Err(reason) = mozaic_reactor::emit(stream, kept, Some(cause)) {
         eprintln!("catalog: couldn't note a Show me: {reason}");
     }
@@ -311,6 +322,23 @@ mod tests {
                 how: "Type ? at an empty prompt".into(),
             }],
         })
+    }
+
+    #[test]
+    fn the_model_is_the_one_set_or_sonnet_when_none_is() {
+        assert_eq!(model_named(Some(" opus ".into())), "opus");
+        assert_eq!(model_named(Some("  ".into())), "sonnet");
+        assert_eq!(model_named(None), "sonnet");
+    }
+
+    #[test]
+    fn a_line_is_asking_from_when_it_begins_until_it_ends() {
+        assert!(!is_asking("mozaic:u", "x"));
+        assert!(begin("mozaic:u", "x"));
+        assert!(is_asking("mozaic:u", "x"));
+        assert!(!is_asking("mozaic:u", "y"));
+        finish("mozaic:u", "x");
+        assert!(!is_asking("mozaic:u", "x"));
     }
 
     #[test]

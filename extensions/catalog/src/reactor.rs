@@ -6,8 +6,9 @@ use crate::mozaic_catalog::{
     NotePreviewReply, NoteProgress, NoteProgressReply, OpenChange, OpenChangeReply, OpenStoreEntry,
     OpenStoreEntryReply, PACKAGE, PickView, PickViewReply, PreviewNoted, PrintGuide,
     PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply,
-    ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowMe, ShowMeReply,
-    ShowReply, Shown, Source, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
+    ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowMe,
+    ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Template, TemplatesFound, WitDocs,
+    WitDocsReply, WitText,
 };
 use crate::{about, adds, asking, guide, inbox, parts, problems, showme};
 use crate::{fetching, store};
@@ -308,7 +309,7 @@ fn printed_guide(args: &[String]) -> Result<Printed, String> {
 }
 
 fn refresh(stream: String, cause: String) -> Result<(), String> {
-    let Settings { store_links } = mozaic_reactor::settings()?;
+    let Settings { store_links, .. } = mozaic_reactor::settings()?;
     mozaic_reactor::spawn(async move {
         let fetched = fetching::stores(&store_links).await;
         if let Err(reason) = mozaic_reactor::emit(&stream, &fetched, Some(&cause)) {
@@ -333,15 +334,17 @@ fn shown_me(event: Event<ShowMe>) -> Result<Answer<ShowMeReply>, String> {
     )?;
     let places = asking::Places::from_env()?;
     let file = places.kept_at(&extension.pkg, &line.id);
+    if asking::is_asking(&extension.pkg, &line.id) {
+        return Err(showme::ALREADY.to_owned());
+    }
     if asking::plan(payload.again, std::path::Path::new(&file).is_file()) == asking::Plan::Open {
         mozaic_reactor::spawn(asking::open_kept(id, stream, file));
         return Ok(Answer::Later(SHOW_WITHIN));
     }
     if !asking::begin(&extension.pkg, &line.id) {
-        return Ok(Answer::Now(ShowMeReply::Ok { value: () }));
+        return Err(showme::ALREADY.to_owned());
     }
-    let asking = showme::asking(&extension.pkg, &line.id);
-    mozaic_reactor::emit(&stream, &asking, Some(&id))?;
+    mozaic_reactor::emit(&stream, &showme::asked(&extension.pkg, &line.id), Some(&id))?;
     mozaic_reactor::spawn(asking::ask(asking::Ask {
         request: id,
         stream,
@@ -647,6 +650,12 @@ impl Reactor for Pages {
 
 impl Restarted for Pages {
     fn restarted(&mut self, _reason: &str) -> Result<(), String> {
+        let interrupted = ShowMeInterrupted {
+            reason: showme::INTERRUPTED.to_owned(),
+        };
+        if let Err(reason) = mozaic_reactor::emit(PACKAGE, &interrupted, None) {
+            eprintln!("catalog: couldn't note the asks that ended: {reason}");
+        }
         let Ok(sdk) = std::env::var("MOZAIC_SDK") else {
             return Ok(());
         };

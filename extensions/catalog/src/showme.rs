@@ -1,7 +1,12 @@
-use crate::mozaic_catalog::{Extension, FeatureLine, ShownMe};
+use serde::{Deserialize, Serialize};
+
+use crate::mozaic_catalog::{Extension, FeatureLine, ShowMeAsked, ShowMeFailed, ShownMe};
 
 pub const ASKING: &str = "Asking your agent…";
 pub const ANSWERED: &str = "Answered";
+pub const INTERRUPTED: &str =
+    "Mozaic restarted while your agent was answering. Press Show me to ask again.";
+pub const ALREADY: &str = "Your agent is already answering this.";
 pub const TITLE_START: &str = "Show me · ";
 const FOLDER: &str = "show-me";
 const SUFFIX: &str = ".sketch.json";
@@ -21,6 +26,80 @@ pub enum Status<'a> {
     Failed(&'a str),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub pkg: String,
+    pub feature: String,
+    pub failure: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Kept {
+    #[serde(default)]
+    pub shown_me: Vec<ShownMe>,
+    #[serde(default)]
+    pub waiting: Vec<Waiting>,
+}
+
+impl Kept {
+    fn forget(&mut self, pkg: &str, feature: &str) {
+        self.shown_me
+            .retain(|each| (each.pkg.as_str(), each.feature.as_str()) != (pkg, feature));
+        self.waiting
+            .retain(|each| (each.pkg.as_str(), each.feature.as_str()) != (pkg, feature));
+    }
+
+    fn wait(&mut self, pkg: &str, feature: &str, failure: Option<String>) {
+        self.forget(pkg, feature);
+        self.waiting.push(Waiting {
+            pkg: pkg.to_owned(),
+            feature: feature.to_owned(),
+            failure,
+        });
+    }
+
+    pub fn asked(&mut self, pkg: &str, feature: &str) {
+        self.wait(pkg, feature, None);
+    }
+
+    pub fn failed(&mut self, pkg: &str, feature: &str, reason: &str) {
+        self.wait(pkg, feature, Some(reason.to_owned()));
+    }
+
+    pub fn answered(&mut self, kept: ShownMe) {
+        if kept.path.is_empty() {
+            let failure = Some(kept.at.clone()).filter(|at| at != ASKING);
+            self.wait(&kept.pkg, &kept.feature, failure);
+        } else {
+            self.forget(&kept.pkg, &kept.feature);
+            self.shown_me.push(kept);
+        }
+    }
+
+    pub fn interrupted(&mut self, reason: &str) {
+        for each in &mut self.waiting {
+            each.failure.get_or_insert_with(|| reason.to_owned());
+        }
+    }
+
+    pub fn status(&self, pkg: &str, feature: &str) -> Status<'_> {
+        if let Some(each) = self
+            .waiting
+            .iter()
+            .find(|each| each.pkg == pkg && each.feature == feature)
+        {
+            return each
+                .failure
+                .as_deref()
+                .map_or(Status::Asking, Status::Failed);
+        }
+        self.shown_me
+            .iter()
+            .find(|each| each.pkg == pkg && each.feature == feature)
+            .map_or(Status::Unasked, |each| Status::Answered(&each.at))
+    }
+}
+
 pub fn answered(pkg: &str, feature: &str, path: &str, at: &str) -> ShownMe {
     ShownMe {
         pkg: pkg.to_owned(),
@@ -30,23 +109,18 @@ pub fn answered(pkg: &str, feature: &str, path: &str, at: &str) -> ShownMe {
     }
 }
 
-pub fn asking(pkg: &str, feature: &str) -> ShownMe {
-    answered(pkg, feature, "", ASKING)
+pub fn asked(pkg: &str, feature: &str) -> ShowMeAsked {
+    ShowMeAsked {
+        pkg: pkg.to_owned(),
+        feature: feature.to_owned(),
+    }
 }
 
-pub fn failed(pkg: &str, feature: &str, why: &str) -> ShownMe {
-    answered(pkg, feature, "", why)
-}
-
-pub fn status<'a>(kept: &'a [ShownMe], pkg: &str, feature: &str) -> Status<'a> {
-    match kept
-        .iter()
-        .find(|each| each.pkg == pkg && each.feature == feature)
-    {
-        None => Status::Unasked,
-        Some(each) if !each.path.is_empty() => Status::Answered(&each.at),
-        Some(each) if each.at == ASKING => Status::Asking,
-        Some(each) => Status::Failed(&each.at),
+pub fn failed(pkg: &str, feature: &str, reason: &str) -> ShowMeFailed {
+    ShowMeFailed {
+        pkg: pkg.to_owned(),
+        feature: feature.to_owned(),
+        why: reason.to_owned(),
     }
 }
 
@@ -234,23 +308,74 @@ mod tests {
         assert_eq!(panel_title("A menu"), "Show me · A menu");
     }
 
+    fn kept_of(each: &[(&str, &str)]) -> Kept {
+        let mut kept = Kept::default();
+        for (feature, how) in each {
+            match *how {
+                "asked" => kept.asked("mozaic:git", feature),
+                "failed" => kept.failed("mozaic:git", feature, "Your agent stopped"),
+                _ => kept.answered(answered("mozaic:git", feature, how, "Dec 15, 17:05")),
+            }
+        }
+        kept
+    }
+
     #[test]
     fn a_line_is_unasked_asking_answered_or_failed_by_what_was_last_noted() {
-        let kept = [
-            answered("mozaic:git", "a", "/a.sketch.json", "Dec 15, 17:05"),
-            asking("mozaic:git", "b"),
-            failed("mozaic:git", "c", "Your agent stopped"),
-        ];
+        let kept = kept_of(&[("a", "/a.sketch.json"), ("b", "asked"), ("c", "failed")]);
         assert_eq!(
-            status(&kept, "mozaic:git", "a"),
+            kept.status("mozaic:git", "a"),
             Status::Answered("Dec 15, 17:05")
         );
-        assert_eq!(status(&kept, "mozaic:git", "b"), Status::Asking);
+        assert_eq!(kept.status("mozaic:git", "b"), Status::Asking);
         assert_eq!(
-            status(&kept, "mozaic:git", "c"),
+            kept.status("mozaic:git", "c"),
             Status::Failed("Your agent stopped")
         );
-        assert_eq!(status(&kept, "mozaic:git", "d"), Status::Unasked);
-        assert_eq!(status(&kept, "mozaic:other", "a"), Status::Unasked);
+        assert_eq!(kept.status("mozaic:git", "d"), Status::Unasked);
+        assert_eq!(kept.status("mozaic:other", "a"), Status::Unasked);
+    }
+
+    #[test]
+    fn asked_then_answered_and_asked_then_failed_each_leave_one_state() {
+        let mut kept = kept_of(&[("a", "asked"), ("b", "asked")]);
+        kept.answered(answered("mozaic:git", "a", "/a.sketch.json", "17:05"));
+        kept.failed("mozaic:git", "b", "Your agent took more than 10 minutes");
+        assert_eq!(kept.status("mozaic:git", "a"), Status::Answered("17:05"));
+        assert_eq!(
+            kept.status("mozaic:git", "b"),
+            Status::Failed("Your agent took more than 10 minutes")
+        );
+        assert_eq!((kept.shown_me.len(), kept.waiting.len()), (1, 1));
+        kept.asked("mozaic:git", "a");
+        assert_eq!(kept.status("mozaic:git", "a"), Status::Asking);
+        assert_eq!((kept.shown_me.len(), kept.waiting.len()), (0, 2));
+    }
+
+    #[test]
+    fn an_old_shown_me_with_no_path_reads_as_asking_or_failed_as_it_did() {
+        let mut kept = Kept::default();
+        kept.answered(answered("mozaic:git", "a", "", ASKING));
+        kept.answered(answered("mozaic:git", "b", "", "Your agent stopped"));
+        assert_eq!(kept.status("mozaic:git", "a"), Status::Asking);
+        assert_eq!(
+            kept.status("mozaic:git", "b"),
+            Status::Failed("Your agent stopped")
+        );
+    }
+
+    #[test]
+    fn a_restart_fails_each_ask_still_going_and_leaves_the_rest() {
+        let mut kept = kept_of(&[("a", "/a.sketch.json"), ("b", "asked"), ("c", "failed")]);
+        kept.interrupted(INTERRUPTED);
+        assert_eq!(
+            kept.status("mozaic:git", "a"),
+            Status::Answered("Dec 15, 17:05")
+        );
+        assert_eq!(kept.status("mozaic:git", "b"), Status::Failed(INTERRUPTED));
+        assert_eq!(
+            kept.status("mozaic:git", "c"),
+            Status::Failed("Your agent stopped")
+        );
     }
 }

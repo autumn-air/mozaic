@@ -4,10 +4,10 @@ use crate::adds::{self, Where};
 use crate::gallery;
 use crate::mozaic_catalog::{
     AboutRead, Checkout, Extension, FeatureLine, FeaturesRead, Offered, Picture, Preview, Progress,
-    ShownMe, ShowsRead, Source, Stop, Template,
+    ShowsRead, Source, Stop, Template,
 };
 use crate::problems::{self, Unloaded};
-use crate::showme::{self, Line, Status};
+use crate::showme::{self, Kept, Line, Status};
 use crate::store::{self, View};
 use crate::store_page;
 use crate::yours;
@@ -565,7 +565,7 @@ pub struct Known<'a> {
     pub core_changes: Option<&'a str>,
     pub abouts: &'a [AboutRead],
     pub features: &'a [FeaturesRead],
-    pub shown_me: &'a [ShownMe],
+    pub shown_me: &'a Kept,
     pub shows: &'a [ShowsRead],
     pub unloaded: &'a [Unloaded],
     pub stops: &'a [Stop],
@@ -1215,7 +1215,7 @@ pub fn extension(
     progress: Option<&Progress>,
     about: Option<&AboutRead>,
     features: &[FeatureLine],
-    answers: &[ShownMe],
+    answers: &Kept,
     checkout: Option<&str>,
 ) -> Vec<Block> {
     let title = name(&extension.pkg);
@@ -1367,9 +1367,9 @@ fn answer_badge(status: Status) -> (Vec<Badge>, Option<String>) {
     }
 }
 
-fn added_entry(extension: &Extension, line: Line, answers: &[ShownMe]) -> ListEntry {
+fn added_entry(extension: &Extension, line: Line, answers: &Kept) -> ListEntry {
     let title = name(&extension.pkg);
-    let (badges, hint) = answer_badge(showme::status(answers, &extension.pkg, &line.id));
+    let (badges, hint) = answer_badge(answers.status(&extension.pkg, &line.id));
     ListEntry {
         row: Row {
             tone: None,
@@ -1428,7 +1428,7 @@ fn adds(
     extension: &Extension,
     title: &str,
     features: &[FeatureLine],
-    answers: &[ShownMe],
+    answers: &Kept,
 ) -> Vec<Block> {
     let rows = showme::lines(extension, title, features);
     if rows.is_empty() {
@@ -1531,6 +1531,11 @@ mod tests {
     use crate::mozaic_catalog::Used;
 
     use super::*;
+
+    static NO_ANSWERS: Kept = Kept {
+        shown_me: Vec::new(),
+        waiting: Vec::new(),
+    };
 
     fn git() -> Extension {
         Extension {
@@ -1747,7 +1752,15 @@ mod tests {
             pictures: vec![picture("chip"), picture("second")],
         };
         let features = [feature("new", "2026-12-09"), feature("old", "2026-11-01")];
-        let blocks = extension(&git(), true, None, Some(&about), &features, &[], None);
+        let blocks = extension(
+            &git(),
+            true,
+            None,
+            Some(&about),
+            &features,
+            &Kept::default(),
+            None,
+        );
         assert_eq!(
             header_of(&blocks).description.as_deref(),
             Some("Shows the branch you're on.")
@@ -1797,7 +1810,7 @@ mod tests {
                 .map(|(at, date)| feature(&at.to_string(), date))
                 .collect(),
         );
-        let blocks = extension(&git(), true, None, None, &features, &[], None);
+        let blocks = extension(&git(), true, None, None, &features, &Kept::default(), None);
         let listings: Vec<&Listing> = blocks
             .iter()
             .filter_map(|block| match block {
@@ -1854,7 +1867,7 @@ mod tests {
     #[test]
     fn what_it_adds_rows_show_two_lines_of_how_and_a_button_for_the_rest() {
         let features = crate::adds::newest_first(vec![feature("0", "2026-01-01")]);
-        let blocks = extension(&git(), true, None, None, &features, &[], None);
+        let blocks = extension(&git(), true, None, None, &features, &Kept::default(), None);
         let Some(Block::Listing(listing)) = blocks
             .iter()
             .find(|block| matches!(block, Block::Listing(_)))
@@ -1867,7 +1880,7 @@ mod tests {
     #[test]
     fn every_what_it_adds_line_has_a_quiet_show_me_that_asks_for_its_feature() {
         let features = [feature("one", "2026-12-02"), feature("two", "2026-12-01")];
-        let blocks = extension(&git(), true, None, None, &features, &[], None);
+        let blocks = extension(&git(), true, None, None, &features, &Kept::default(), None);
         let Some(Block::Listing(listing)) = blocks
             .iter()
             .find(|block| matches!(block, Block::Listing(_)))
@@ -1915,7 +1928,15 @@ mod tests {
             apps: vec!["git".into()],
             ..git()
         };
-        let blocks = extension(&with_settings, true, None, None, &[], &[], None);
+        let blocks = extension(
+            &with_settings,
+            true,
+            None,
+            None,
+            &[],
+            &Kept::default(),
+            None,
+        );
         let Some(Block::Listing(listing)) = blocks
             .iter()
             .find(|block| matches!(block, Block::Listing(_)))
@@ -1945,11 +1966,15 @@ mod tests {
             feature("failed", "2026-12-02"),
             feature("fresh", "2026-12-01"),
         ];
-        let answers = [
-            crate::showme::asking("mozaic:git", "asked"),
-            crate::showme::answered("mozaic:git", "kept", "/k.sketch.json", "Dec 15, 17:05"),
-            crate::showme::failed("mozaic:git", "failed", "Your agent stopped: no sign-in"),
-        ];
+        let mut answers = Kept::default();
+        answers.asked("mozaic:git", "asked");
+        answers.answered(crate::showme::answered(
+            "mozaic:git",
+            "kept",
+            "/k.sketch.json",
+            "Dec 15, 17:05",
+        ));
+        answers.failed("mozaic:git", "failed", "Your agent stopped: no sign-in");
         let blocks = extension(&git(), true, None, None, &features, &answers, None);
         let Some(Block::Listing(listing)) = blocks
             .iter()
@@ -1987,7 +2012,15 @@ mod tests {
             apps: vec!["git".into()],
             ..git()
         };
-        let blocks = extension(&with_settings, true, None, None, &[], &[], None);
+        let blocks = extension(
+            &with_settings,
+            true,
+            None,
+            None,
+            &[],
+            &Kept::default(),
+            None,
+        );
         let Some(Block::Listing(listing)) = blocks
             .iter()
             .find(|block| matches!(block, Block::Listing(_)))
@@ -2012,7 +2045,15 @@ mod tests {
     #[test]
     fn an_extensions_page_says_what_it_adds_in_plain_words_and_points_authors_to_their_page() {
         assert_eq!(
-            labels(&extension(&git(), true, None, None, &[], &[], None)),
+            labels(&extension(
+                &git(),
+                true,
+                None,
+                None,
+                &[],
+                &Kept::default(),
+                None
+            )),
             [
                 "[‹ All extensions] {\"pkg\":null}",
                 "[header git: Your copy of Mozaic's git | Your copy]",
@@ -2026,7 +2067,15 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&quiet, true, None, None, &[], &[], None))[2],
+            labels(&extension(
+                &quiet,
+                true,
+                None,
+                None,
+                &[],
+                &Kept::default(),
+                None
+            ))[2],
             "Nothing on screen of its own. It works through the extensions that build on it."
         );
     }
@@ -2040,7 +2089,15 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&extension(&shipped, true, None, None, &[], &[], None))[1],
+            labels(&extension(
+                &shipped,
+                true,
+                None,
+                None,
+                &[],
+                &Kept::default(),
+                None
+            ))[1],
             "[header git: Comes with Mozaic |  | Change it with your agent…!]"
         );
         let copied = labels(&extension(
@@ -2049,7 +2106,7 @@ mod tests {
             Some(&unchanged()),
             None,
             &[],
-            &[],
+            &NO_ANSWERS,
             None,
         ));
         assert_eq!(
@@ -2071,7 +2128,7 @@ mod tests {
             Some(&with_changes()),
             None,
             &[],
-            &[],
+            &NO_ANSWERS,
             None,
         ));
         assert_eq!(
@@ -2097,7 +2154,15 @@ mod tests {
 
     #[test]
     fn a_copys_about_folds_closed_over_its_picture_what_it_adds_and_the_other_pictures() {
-        let blocks = extension(&git(), true, Some(&with_changes()), None, &[], &[], None);
+        let blocks = extension(
+            &git(),
+            true,
+            Some(&with_changes()),
+            None,
+            &[],
+            &Kept::default(),
+            None,
+        );
         let at = blocks
             .iter()
             .position(
@@ -2130,7 +2195,7 @@ mod tests {
             folder: "/Applications/Mozaic.app/extensions/git".into(),
             ..git()
         };
-        let blocks = extension(&shipped, true, None, None, &[], &[], None);
+        let blocks = extension(&shipped, true, None, None, &[], &Kept::default(), None);
         assert!(!blocks.iter().any(|block| matches!(block, Block::Section(section) if section.title.starts_with("About") || section.title == "Your change")));
     }
 
@@ -2152,7 +2217,7 @@ mod tests {
                 Some(&offered),
                 None,
                 &[],
-                &[],
+                &NO_ANSWERS,
                 None
             ))[1],
             "[header git: Your copy of Mozaic's git | Your copy, PR open | Change it with your agent…!]"
@@ -2372,7 +2437,16 @@ mod tests {
             Some(r#"Change it with your agent… mozaic:devtools/change-core {"name":"git"}"#)
         );
         let said = |checkout: Option<&str>| {
-            labels(&extension(&shipped, true, None, None, &[], &[], checkout))[2].clone()
+            labels(&extension(
+                &shipped,
+                true,
+                None,
+                None,
+                &[],
+                &Kept::default(),
+                checkout,
+            ))[2]
+                .clone()
         };
         assert_eq!(
             said(Some("/Users/me/source/mozaic")),
@@ -2383,9 +2457,17 @@ mod tests {
             "Your agent changes git on a new branch of your Mozaic checkout, as Core changes says. Set Checkout in Settings first."
         );
         assert!(
-            !labels(&extension(&shipped, true, None, None, &[], &[], None))
-                .iter()
-                .any(|line| line.contains("Core changes"))
+            !labels(&extension(
+                &shipped,
+                true,
+                None,
+                None,
+                &[],
+                &Kept::default(),
+                None
+            ))
+            .iter()
+            .any(|line| line.contains("Core changes"))
         );
         assert_eq!(
             header(
@@ -2606,7 +2688,7 @@ mod tests {
             shows("mozaic:claude", 0, 0, 0, 0),
         ];
         let known = Known {
-            shown_me: &[],
+            shown_me: &NO_ANSWERS,
             shows: &seen,
             ..known(&all)
         };
@@ -2700,7 +2782,7 @@ mod tests {
     #[test]
     fn a_page_s_own_lists_do_not_fold() {
         let all = [git()];
-        let blocks = extension(&all[0], true, None, None, &[], &[], None);
+        let blocks = extension(&all[0], true, None, None, &[], &Kept::default(), None);
         for block in &blocks {
             if let Block::Listing(listing) = block {
                 assert_eq!(listing.fold_groups, None);
@@ -2857,7 +2939,7 @@ mod tests {
             core_changes: None,
             abouts: &[],
             features: &[],
-            shown_me: &[],
+            shown_me: &NO_ANSWERS,
             shows: &[],
             unloaded: &[],
             stops: &[],
@@ -2920,7 +3002,7 @@ mod tests {
             core_changes: None,
             abouts: &[],
             features: &[],
-            shown_me: &[],
+            shown_me: &NO_ANSWERS,
             shows: &[],
             unloaded: &[],
             stops: &[],

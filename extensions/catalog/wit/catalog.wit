@@ -316,8 +316,29 @@ interface facts {
     /// The `[[feature]]` id of the thing it answers for.
     feature: string,
     path: string,
-    /// When it was written, in the words it is shown in, such as 17:05.
+    /// When it was written, in the words it is shown in, such as 17:05. From before `show-me-asked` and `show-me-failed`, a record with an empty `path` is an ask still going, or its reason for failing when `at` is any other words.
     at: string,
+  }
+
+  /// Your agent was asked how to use one thing an extension adds, and is working on it.
+  record show-me-asked {
+    pkg: string,
+    /// The `[[feature]]` id of the thing it is asked about.
+    feature: string,
+  }
+
+  /// Your agent's answer to Show me didn't come, with the reason in plain words.
+  record show-me-failed {
+    pkg: string,
+    /// The `[[feature]]` id of the thing it was asked about.
+    feature: string,
+    /// What went wrong, in plain words.
+    why: string,
+  }
+
+  /// Catalog started again, so every ask that was still going has ended, and fails with `reason`.
+  record show-me-interrupted {
+    reason: string,
   }
 
   /// The comments on the pull request for the copy or extension in `folder`, as the extension that follows it last read them, with what became of the replies.
@@ -340,7 +361,7 @@ interface folds {
   use facts.{
     extensions-loaded, extension-stopped, extension-restarted, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
     core-changes-noted, templates-found, about-read, shows-read, features-read, change-opened, stores-fetched,
-    store-about-read, shown-me, comments-noted,
+    store-about-read, shown-me, show-me-asked, show-me-failed, show-me-interrupted, comments-noted,
   };
 }
 
@@ -415,5 +436,7 @@ interface settings {
   record settings {
     /// Store pages to list in the Extensions app's Store, each the address of a Markdown page whose Extensions section lists lines like `- [name](https://github.com/owner/repo): one sentence.`. The first is Mozaic's own.
     store-links: list<string>,
+    /// The Claude model your agent uses to answer Show me, such as `sonnet`, `opus`, or `haiku`. It uses your Claude usage.
+    show-me-model: string,
   }
 }
