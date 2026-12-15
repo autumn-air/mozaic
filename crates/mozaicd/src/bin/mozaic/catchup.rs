@@ -33,6 +33,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [name, flag] if flag == "--start" => start(&paths, name),
         [name, flag] if flag == "--test" => test(&paths, name),
         [name, flag] if flag == "--land" => land(&paths, name).map(printed),
+        [name, flag] if flag == "--ready" => ready(&paths, name).map(printed),
         [name, flag] if flag == "--show" => show(&paths, name),
         [name, flag] if flag == "--close" => close(&paths, name).map(printed),
         [name, flag] if flag == "--drop" => drop_it(&paths, name).map(printed),
@@ -193,6 +194,33 @@ fn test(paths: &Paths, name: &str) -> Result<ExitCode, String> {
     })
 }
 
+fn holds_both(copy: &Path, state: &State) -> Result<(), String> {
+    let fix = git::run(copy, &["rev-parse", "--verify", &state.branch])
+        .map_err(|_| format!("the fix on {} is gone", state.branch))?;
+    if is_ancestor(copy, &state.base, &fix) && is_ancestor(copy, &state.tip, &fix) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} doesn't hold your branch and Mozaic's update together yet",
+            state.branch
+        ))
+    }
+}
+
+fn ready(paths: &Paths, name: &str) -> Result<String, String> {
+    let copy = copy_of(paths, name)?;
+    let state = waiting(&copy, name)?;
+    holds_both(&copy, &state)?;
+    if state.worktree.exists() && !git::run(&state.worktree, &["status", "--porcelain"])?.is_empty()
+    {
+        return Err(format!(
+            "the fix on {} has changes that aren't committed",
+            state.branch
+        ));
+    }
+    Ok(format!("{} is ready", state.branch))
+}
+
 pub fn check_landable(copy: &Path, state: &State) -> Result<(), String> {
     let unsaved = git::run(copy, &["status", "--porcelain"])?;
     if !unsaved.is_empty() {
@@ -206,14 +234,7 @@ pub fn check_landable(copy: &Path, state: &State) -> Result<(), String> {
             state.her_branch
         ));
     }
-    let fix = git::run(copy, &["rev-parse", "--verify", &state.branch])
-        .map_err(|_| format!("the fix on {} is gone", state.branch))?;
-    if !is_ancestor(copy, &state.base, &fix) || !is_ancestor(copy, &state.tip, &fix) {
-        return Err(format!(
-            "{} doesn't hold your branch and Mozaic's update together yet",
-            state.branch
-        ));
-    }
+    holds_both(copy, state)?;
     Ok(())
 }
 
@@ -391,7 +412,9 @@ mod tests {
             "one\nmine and theirs\nthree\nfour\nfive\n",
         );
         run_git(&state.worktree, &["add", "--all"]);
+        assert!(ready(&fixture.paths, "git").is_err());
         run_git(&state.worktree, &["commit", "--quiet", "--no-edit"]);
+        assert!(ready(&fixture.paths, "git").is_ok());
         land(&fixture.paths, "git").unwrap();
         assert_eq!(
             std::fs::read_to_string(fixture.copy.join("lib.txt")).unwrap(),

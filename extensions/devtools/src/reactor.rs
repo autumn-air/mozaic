@@ -113,6 +113,9 @@ fn record_report(report: Report, caused_by: &str) -> Result<Printed, String> {
             mozaic_reactor::emit(STREAM, &landed, Some(caused_by))?;
             if landed_something {
                 mozaic_reactor::spawn(updated_for_a_minute(commits));
+                if let Some(tools) = Tools::from_env() {
+                    mozaic_reactor::spawn(crate::catchingup::check_all(tools));
+                }
             }
         }
         Report::Failed(failed) => mozaic_reactor::emit(STREAM, &failed, Some(caused_by))?,
@@ -522,6 +525,7 @@ impl Restarted for Builder {
             ));
             mozaic_reactor::spawn(crate::suggesting::follow_kept(tools.clone()));
             mozaic_reactor::spawn(crate::listing::follow_listed(tools.clone()));
+            mozaic_reactor::spawn(crate::catchingup::follow(tools.clone()));
             mozaic_reactor::spawn(customizing::follow_offers(tools, self.watching.clone()));
             mozaic_reactor::spawn(crate::progress::all());
             mozaic_reactor::spawn(crate::progress::checkout());

@@ -81,6 +81,12 @@ impl Tools {
         command
     }
 
+    pub fn command_in(&self, program: &str, args: &[&str], cwd: &str) -> Command {
+        let mut command = self.command(program, args);
+        command.cwd = cwd.to_owned();
+        command
+    }
+
     pub fn cli(&self, args: &[&str]) -> Command {
         let script = ["-c", "\"$0\" \"$@\" 2>&1", &self.mozaic];
         self.command("/bin/sh", &[&script[..], args].concat())
@@ -108,6 +114,14 @@ impl Tools {
 
     pub fn sdk(&self) -> &str {
         &self.sdk
+    }
+
+    pub fn bin(&self) -> &str {
+        self.mozaic.trim_end_matches("/mozaic")
+    }
+
+    pub fn cache(&self) -> &str {
+        &self.cache
     }
 }
 
@@ -414,6 +428,18 @@ pub fn yours_at(folder: &str) -> Result<Option<YourExtension>, String> {
     Ok(yours.into_iter().find(|each| each.folder == folder))
 }
 
+pub async fn shipped_checked(tools: &Tools, folder: &str) -> Result<bool, String> {
+    let Some(files) = patched(tools, "shipped", &name_of(folder)).await? else {
+        return Ok(false);
+    };
+    let newer = ShippedSeen {
+        folder: folder.to_owned(),
+        files,
+    };
+    mozaic_reactor::emit(STREAM, &newer, None)?;
+    Ok(true)
+}
+
 async fn compared(tools: &Tools, watching: &Watching, folder: &str) -> Result<(), String> {
     let name = name_of(folder);
     let Some(files) = patched(tools, "diff", &name).await? else {
@@ -428,14 +454,9 @@ async fn compared(tools: &Tools, watching: &Watching, folder: &str) -> Result<()
         files,
     };
     mozaic_reactor::emit(STREAM, &changed, None)?;
-    let Some(files) = patched(tools, "shipped", &name).await? else {
+    if !shipped_checked(tools, folder).await? {
         return Ok(());
-    };
-    let newer = ShippedSeen {
-        folder: folder.to_owned(),
-        files,
-    };
-    mozaic_reactor::emit(STREAM, &newer, None)?;
+    }
     match yours_at(folder)? {
         Some(yours) if pull_request_merged(&yours) => retired(tools, watching, folder).await,
         _ => Ok(()),
