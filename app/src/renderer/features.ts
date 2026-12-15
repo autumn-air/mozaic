@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "long-output",
+    id: "long-output",
+    date: "2026-12-14",
+    area: "Mozaic",
+    title: "A very long command output opens on its last 100 lines",
+    how: "Click Show the output on a command that printed thousands of lines: it draws the last 100, with a Show more button above them that adds 100 earlier lines as you scroll up.",
+  },
+  {
     key: "long-logs",
     id: "long-logs",
     date: "2026-12-14",
