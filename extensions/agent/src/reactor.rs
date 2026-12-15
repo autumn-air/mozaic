@@ -65,7 +65,7 @@ use crate::turn::{
     pointed_at, prompted, provider_choices, renews, replied, reply_source, reply_text, selected,
     selected_from, signal_key, subagent_said, told, tool_text, unavailable,
 };
-use mozaic_attention::Clear;
+use mozaic_attention::{Clear, SignalCleared};
 
 const ATTENTION: &str = mozaic_attention::PACKAGE;
 pub const PROVIDERS: &str = crate::mozaic_agent::PACKAGE;
@@ -721,15 +721,43 @@ impl Agent {
         let cleared = Clear {
             key: signal_key(stream, &question),
         };
-        mozaic_reactor::spawn(async move {
-            drop(mozaic_reactor::request(ATTENTION, &cleared).await);
-        });
         let answered = QuestionAnswered {
             turn,
             question,
             answer,
         };
-        mozaic_reactor::emit(stream, &answered, Some(request))
+        let logged = mozaic_reactor::emit(stream, &answered, Some(request));
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &cleared).await);
+        });
+        logged
+    }
+
+    fn skip_dismissed(&mut self, cleared: &SignalCleared, caused_by: &str) -> Result<(), String> {
+        if cleared.source != PROVIDERS {
+            return Ok(());
+        }
+        let Some((stream, question)) = cleared.key.rsplit_once('/') else {
+            return Ok(());
+        };
+        let parked = mozaic_reactor::query(
+            stream,
+            &AskedQuestion {
+                question: question.to_owned(),
+            },
+        )
+        .ok()
+        .flatten()
+        .filter(|asked| asked.parked && asked.answer.is_none());
+        let Some(asked) = parked else {
+            return Ok(());
+        };
+        let change = ChangeAnswer {
+            question: question.to_owned(),
+            picked: Vec::new(),
+            other: String::new(),
+        };
+        self.answering_parked(stream, caused_by, &asked, change, true)
     }
 
     fn dispatch(
@@ -1456,6 +1484,10 @@ fn answer_held(request: &str, reply: PromptReply) {
 }
 
 impl Reactor for Agent {
+    fn signal_cleared(&mut self, event: Event<SignalCleared>) -> Result<(), String> {
+        self.skip_dismissed(&event.payload, &event.id)
+    }
+
     fn provider_changed(&mut self, event: Event<ProviderChanged>) -> Result<(), String> {
         if self.held.is_empty() {
             return Ok(());

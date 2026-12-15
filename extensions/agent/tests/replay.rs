@@ -3330,6 +3330,45 @@ fn skipping_a_parked_question_tells_claude_skipped_and_clears_it_from_the_inbox(
     );
 }
 
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn dismissing_a_parked_question_in_the_inbox_tells_claude_skipped_and_clears_its_card() {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &answer_mid_turn("steer-it-in"),
+    ));
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    parking(&rig);
+    rig.wait_for::<QuestionParked>(STREAM, |_| true);
+    let key = format!("{STREAM}/1-1-0");
+    let dismissed = rig.request(
+        ATTENTION,
+        &Dismiss {
+            source: PROVIDERS.into(),
+            key: key.clone(),
+        },
+    );
+    assert_eq!(dismissed, DismissReply::Ok { value: () });
+    rig.wait_for::<QuestionAnswered>(STREAM, |answered| answered.question == "1-1-0");
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    drop(player.finished());
+    assert_eq!(
+        rig.facts::<Steered>(STREAM)[0].text,
+        "My answer to “Which database should the new service use?”: skipped"
+    );
+    assert_eq!(
+        answers(&rig),
+        [("1-1-0".to_owned(), QuestionAnswer::Skipped)]
+    );
+    assert_eq!(rig.facts::<Steered>(STREAM).len(), 1);
+}
+
 const PAUSE_WAIT: Duration = Duration::from_secs(5);
 
 fn tool_update_done(recorded: &Transcript) -> Value {

@@ -1197,6 +1197,7 @@ interface reacts {
     session-started as terminal-session-started, session-ended as terminal-session-ended, block-started, block-finished
   };
   use mozaic:pty/facts@0.1.0.{input-wanted, input-sent, output-piped};
+  use mozaic:attention/facts@0.3.0.{signal-cleared};
 }
 
 world uses {
