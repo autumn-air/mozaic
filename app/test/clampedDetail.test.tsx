@@ -35,3 +35,17 @@ describe("a row's detail limited to some lines", () => {
     expect(clampStyle(null, false)).toBeUndefined()
   })
 })
+
+describe("a detail with something after More", () => {
+  it("draws it in the same foot line", () => {
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
+    const host = document.createElement("div")
+    document.body.append(host)
+    act(() =>
+      createRoot(host).render(
+        <ClampedDetail text="A long sentence" lines={2} after={<button type="button">Go</button>} />,
+      ),
+    )
+    expect(host.querySelector(".clamped-foot button")?.textContent).toBe("Go")
+  })
+})

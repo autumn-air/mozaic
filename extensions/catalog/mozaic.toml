@@ -77,6 +77,13 @@ kind = "wit"
 kind = "guide"
 
 [[feature]]
+id = "show-me"
+date = "2026-12-15"
+title = "Show me on every line of What it adds"
+how = "Open an extension in Extensions and press Show me at the end of a What it adds line: your agent works out of sight, takes a picture of the place, and the steps open beside Extensions as Show me · the line's name. Press it again to open the kept answer at once, or Ask again at its end. What's new and Welcome's buttons that open an app now say Open it."
+app = "extensions"
+
+[[feature]]
 id = "extension-stopped"
 date = "2026-12-13"
 title = "An extension that stops running shows where you'd look"

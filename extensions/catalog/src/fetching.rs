@@ -51,7 +51,7 @@ async fn store_at(url: &str) -> Store {
     }
 }
 
-async fn now() -> String {
+pub async fn now() -> String {
     let output = Process::run(&Command::new(DATE, &["+%b %-d, %H:%M"], FROM)).await;
     output
         .lines

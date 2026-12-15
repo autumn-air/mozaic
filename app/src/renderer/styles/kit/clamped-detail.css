@@ -25,3 +25,30 @@
 .clamped-more:hover {
   text-decoration: underline;
 }
+
+.clamped-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.clamped-foot > * + *::before {
+  content: "·";
+  margin-right: var(--space-2);
+  color: var(--muted);
+}
+
+.clamped-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.clamped-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}

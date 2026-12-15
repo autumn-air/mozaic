@@ -195,7 +195,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
 
 type EntryProps = Omit<Props, "listing"> & { entry: ListEntry }
 
-function EntryRow({
+export function EntryRow({
   connection,
   stream,
   pkg,
@@ -203,8 +203,21 @@ function EntryRow({
   onAct,
   onProblem,
 }: EntryProps) {
+  const underneath = detailLines !== null
+  const beside = underneath ? [] : actions
+  const links = (underneath ? actions : []).map((action) => (
+    <button
+      key={action.label}
+      type="button"
+      className="clamped-link"
+      aria-label={`${action.label}: ${row.label}`}
+      onClick={() => onAct(action)}
+    >
+      {action.label}
+    </button>
+  ))
   return (
-    <div className={entryRowClass(icon !== null, actions.length, pkg === ATTENTION)} data-edge={edge ?? undefined}>
+    <div className={entryRowClass(icon !== null, beside.length, pkg === ATTENTION)} data-edge={edge ?? undefined}>
       {mark !== null ? (
         <RunMark state={mark} said />
       ) : icon === null ? (
@@ -221,11 +234,20 @@ function EntryRow({
           </span>
           {badgesOf(badges)}
         </span>
-        {row.detail && <ClampedDetail key={row.detail} text={row.detail} lines={detailLines} />}
+        {row.detail ? (
+          <ClampedDetail
+            key={row.detail}
+            text={row.detail}
+            lines={detailLines}
+            after={links.length > 0 ? links : undefined}
+          />
+        ) : (
+          links.length > 0 && <span className="clamped-foot">{links}</span>
+        )}
         {row.panel && <PanelChip connection={connection} panel={row.panel} onProblem={onProblem} />}
       </span>
       <span className="listing-actions">
-        {actions.map((action) => (
+        {beside.map((action) => (
           <Button
             key={action.label}
             {...lookOf(action, "secondary")}

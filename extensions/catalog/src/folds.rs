@@ -225,6 +225,7 @@ impl Fold for Catalog {
             core_changes: self.core_changes.as_deref(),
             abouts: &self.abouts,
             features: &self.features,
+            shown_me: &self.shown_me,
             shows: &self.shows,
             unloaded: &unloaded,
             stops: &self.stops,

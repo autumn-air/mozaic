@@ -5,7 +5,7 @@ import type { Connection } from "./connection.ts"
 import { welcomeApp } from "./features.ts"
 import { CATALOG_SHOW } from "./hosts.ts"
 import { useAskAgent, useInTerminal } from "./inTerminal.ts"
-import { Button } from "./kit/Button.tsx"
+import { OpenIt } from "./OpenIt.tsx"
 import { requested } from "./requests.ts"
 import { useDescribed, WelcomeQuestions } from "./WelcomeQuestions.tsx"
 import { EXTENSIONS_PAGES, GROUPS, type Showing, stepsIn } from "./welcome.ts"
@@ -16,7 +16,7 @@ const useExtensions = () => {
   return sections.find((section) => appKey(section) === app)
 }
 
-const useShowMe = (connection: Connection) => {
+const useOpeners = (connection: Connection) => {
   const inTerminal = useInTerminal()
   const askAgent = useAskAgent()
   const picking = useAtomSet(scratchAtom)
@@ -40,7 +40,7 @@ const useShowMe = (connection: Connection) => {
 }
 
 export function WelcomeApp({ connection }: { connection: Connection }) {
-  const shows = useShowMe(connection)
+  const shows = useOpeners(connection)
   const described = useDescribed(connection)
   const askAgent = useAskAgent()
   const canAsk = askAgent() !== undefined
@@ -66,11 +66,7 @@ export function WelcomeApp({ connection }: { connection: Connection }) {
                       />
                     )}
                   </span>
-                  {run && (
-                    <Button emphasis="quiet" size="small" aria-label={`Show me: ${title}`} onClick={run}>
-                      Show me
-                    </Button>
-                  )}
+                  {run && <OpenIt title={title} onClick={run} />}
                 </li>
               )
             })}

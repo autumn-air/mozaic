@@ -10,6 +10,8 @@ mod about;
 #[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]
 mod adds;
 #[cfg(feature = "reactor")]
+mod asking;
+#[cfg(feature = "reactor")]
 mod fetching;
 #[cfg(any(feature = "folds", feature = "reactor"))]
 #[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]
@@ -33,6 +35,11 @@ mod problems;
 mod reactor;
 #[cfg(feature = "reactor")]
 mod rust_shapes;
+#[cfg(feature = "reactor")]
+mod showagent;
+#[cfg(any(feature = "folds", feature = "reactor"))]
+#[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]
+mod showme;
 #[cfg(any(feature = "folds", feature = "reactor"))]
 #[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]
 mod store;

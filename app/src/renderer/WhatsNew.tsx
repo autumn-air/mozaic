@@ -13,6 +13,7 @@ import { byWhen, type Feature, isSeen, shownEarlier, unnoticed, unseen, withoutH
 import { useAskAgent } from "./inTerminal.ts"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
+import { OpenIt } from "./OpenIt.tsx"
 
 const WHENS = [
   { name: "today", label: "Today" },
@@ -45,29 +46,12 @@ function Tried({ feature }: { feature: Feature }) {
   )
 }
 
-function ShowMe({ feature }: { feature: Feature }) {
+function OpenFeature({ feature }: { feature: Feature }) {
   const want = useAtomSet(appWantedAtom)
   const openSettings = useAtomSet(settingsDialogAtom)
   const { app, settings } = feature
-  if (app) {
-    return (
-      <Button emphasis="quiet" size="small" aria-label={`Show me: ${feature.title}`} onClick={() => want(app)}>
-        Show me
-      </Button>
-    )
-  }
-  if (settings) {
-    return (
-      <Button
-        emphasis="quiet"
-        size="small"
-        aria-label={`Show me: ${feature.title}`}
-        onClick={() => openSettings({ query: settings })}
-      >
-        Show me
-      </Button>
-    )
-  }
+  if (app) return <OpenIt title={feature.title} onClick={() => want(app)} />
+  if (settings) return <OpenIt title={feature.title} onClick={() => openSettings({ query: settings })} />
   return null
 }
 
@@ -107,7 +91,7 @@ function Entry({ feature, fresh }: { feature: Feature; fresh: boolean }) {
       </span>
       <span className="whats-new-how">{feature.how}</span>
       <span className="whats-new-actions">
-        <ShowMe feature={feature} />
+        <OpenFeature feature={feature} />
         <AskAgent feature={feature} />
         {fresh && <Tried feature={feature} />}
       </span>

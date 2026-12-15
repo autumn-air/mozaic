@@ -1140,7 +1140,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-04",
     area: MOZAIC,
     title: "A first launch you can start from",
-    how: "A new Mozaic shows your terminal and Welcome side by side: use it, change it, and make your own, each with a Show me.",
+    how: "A new Mozaic shows your terminal and Welcome side by side: use it, change it, and make your own, each with an Open it.",
     app: "welcome",
   },
   {
@@ -1225,7 +1225,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-11-23",
     area: MOZAIC,
     title: "A Welcome guide",
-    how: "A new Mozaic opens a Welcome panel beside its first terminal: things to try, each with a Show me button. ⌘P → Show Welcome opens it again.",
+    how: "A new Mozaic opens a Welcome panel beside its first terminal: things to try, each with an Open it button. ⌘P → Show Welcome opens it again.",
     app: "welcome",
   },
   {
@@ -1337,7 +1337,7 @@ export const FEATURES: readonly Feature[] = [
     id: "extension-features",
     date: "2026-11-16",
     area: MOZAIC,
-    title: "What's new comes from each extension, with Show me",
+    title: "What's new comes from each extension, with Open it",
     how: "Each entry here names the extension that added it; an extension lists its own as [[feature]] tables in its mozaic.toml.",
     developer: true,
   },

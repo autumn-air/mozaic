@@ -397,6 +397,7 @@ export type WantedPanel = PanelWanted & {
   readonly answered?: boolean
   readonly reaches?: (panel: string) => boolean
   readonly clicked?: boolean
+  readonly nearby?: boolean
 }
 
 export type Batch = Spread & { readonly group: Promise<string | undefined>; readonly preview?: boolean }
@@ -504,7 +505,7 @@ export const placeWanted = async (
   )
   const kinds = new Map(workspace.panels.map(({ panel, kind }) => [panel, kind]))
   const owns = (panel: string) => kinds.get(panel) === TERMINAL
-  const terminal = ownerOf(beside, owns, links)
+  const terminal = wanted.nearby === true ? undefined : ownerOf(beside, owns, links)
   const sketch = beside !== null && (kinds.get(beside) === SKETCH || wanted.owned === true) ? beside : undefined
   const owner = sketch ?? (claude ? terminal : undefined)
   const args = sketch === undefined ? wanted.args : keptArgs(wanted.args)

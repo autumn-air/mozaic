@@ -167,7 +167,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 - **Settings in nine tabs**: Settings is now nine tabs, each with its presets row first and its settings under Customize.
 - **Make a sidebar wider**: Drag a sidebar's inner edge to make it wider or narrower; double-click it to put it back.
 - **Your agent can do what you can**: Ask your agent to dock a panel in a sidebar and put it back, or to open Welcome; its Mozaic tool calls now read in plain words.
-- **A first launch you can start from**: A new Mozaic shows your terminal and Welcome side by side: use it, change it, and make your own, each with a Show me.
+- **A first launch you can start from**: A new Mozaic shows your terminal and Welcome side by side: use it, change it, and make your own, each with an Open it.
 - **Daemon updates land by themselves**: A merge that changes the daemon restarts it once no Claude is mid-work, or when you click Deploy now; terminals keep running.
 - **The window restarts itself**: After a build that changes the window's main process, Mozaic restarts once you pause for ten seconds, and opens where you left it.
 - **The window reloads itself**: After a new build of the window, Mozaic refreshes once you pause for ten seconds, keeping your unsaved edits and what you were typing.
@@ -183,7 +183,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-11-23
 
-- **A Welcome guide**: A new Mozaic opens a Welcome panel beside its first terminal: things to try, each with a Show me button. ⌘P → Show Welcome opens it again.
+- **A Welcome guide**: A new Mozaic opens a Welcome panel beside its first terminal: things to try, each with an Open it button. ⌘P → Show Welcome opens it again.
 - **One way to ask before closing**: Closing a panel with something running, a workspace, or an edited file asks in one alert with buttons named for what they do.
 - **Shortcuts you choose**: Settings → Shortcuts lists every menu command with its keys: click one and press new keys; Reset goes back.
 - **Settings by what's in each tab**: Settings' tabs say what they hold, like Appearance and layout or Notifications, with the theme picked from a menu.
@@ -203,7 +203,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-11-16
 
-- **What's new comes from each extension, with Show me**: Each entry here names the extension that added it; an extension lists its own as [[feature]] tables in its mozaic.toml.
+- **What's new comes from each extension, with Open it**: Each entry here names the extension that added it; an extension lists its own as [[feature]] tables in its mozaic.toml.
 
 ## 2026-11-13
 

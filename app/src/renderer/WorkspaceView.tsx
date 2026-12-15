@@ -87,6 +87,7 @@ import {
 import { type BodyProps, Edited, panelTitle, panelType } from "./panelTypes.tsx"
 import { answered } from "./requests.ts"
 import { openPanelSheet } from "./sheets.ts"
+import { besideFocused } from "./showMePlace.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
 import { ThreadChip } from "./Threads.tsx"
@@ -288,7 +289,8 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     )
   }
 
-  const showWanted = async (wanted: WantedPanel): Promise<string | undefined> => {
+  const showWanted = async (asked: WantedPanel): Promise<string | undefined> => {
+    const wanted = besideFocused(asked, panels, registry.get(focusedPanelAtom))
     const { kind, args, beside } = wanted
     const offered = offeredPanels.get(kind)
     if (!offered) return void setProblem(`No installed extension draws ${kind} panels`)
@@ -302,7 +304,8 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
         wanted,
         workspace.panels.some((held) => held.panel === panel),
       )
-      if (beside != null && (kinds.get(beside) === SKETCH || wanted.owned === true)) show(panel, [beside])
+      if (wanted.nearby === true) show(panel, beside === null ? undefined : [beside])
+      else if (beside != null && (kinds.get(beside) === SKETCH || wanted.owned === true)) show(panel, [beside])
       else if (!(wanted.claude && beside != null && wanted.clicked !== true)) show(panel)
       return panel
     } catch (error) {

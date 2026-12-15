@@ -9,12 +9,13 @@ use crate::mozaic_catalog::{
     ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowMe, ShowMeReply,
     ShowReply, Shown, Source, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
-use crate::{about, adds, guide, inbox, parts, problems};
+use crate::{about, adds, asking, guide, inbox, parts, problems, showme};
 use crate::{fetching, store};
 use mozaic_reactor::{Restarted, Showing};
 use mozaic_ui::Printed;
 use mozaic_wit_json::{Answer, Event, WitResult};
 use serde_json::json;
+use std::time::Duration;
 
 const WIT: &str = "wit";
 const GUIDE: &str = "guide";
@@ -25,6 +26,8 @@ const CHANGE: &str = "change";
 const INSTALLED: &str = "installed";
 const STORE: &str = "store";
 
+const SHOW_WITHIN: Duration = Duration::from_secs(60);
+const ASK_WITHIN: Duration = Duration::from_secs(12 * 60);
 const WINDOW: &str = "mozaic:window";
 const KEPT_PANELS: usize = 20;
 
@@ -315,6 +318,41 @@ fn refresh(stream: String, cause: String) -> Result<(), String> {
     Ok(())
 }
 
+fn shown_me(event: Event<ShowMe>) -> Result<Answer<ShowMeReply>, String> {
+    let Event {
+        id,
+        stream,
+        payload,
+        ..
+    } = event;
+    let (extension, line) = asking::found(
+        &installed_by_name()?,
+        |extension| features_of(&extension.pkg, &extension.folder),
+        &payload.pkg,
+        &payload.feature,
+    )?;
+    let places = asking::Places::from_env()?;
+    let file = places.kept_at(&extension.pkg, &line.id);
+    if asking::plan(payload.again, std::path::Path::new(&file).is_file()) == asking::Plan::Open {
+        mozaic_reactor::spawn(asking::open_kept(id, stream, file));
+        return Ok(Answer::Later(SHOW_WITHIN));
+    }
+    if !asking::begin(&extension.pkg, &line.id) {
+        return Ok(Answer::Now(ShowMeReply::Ok { value: () }));
+    }
+    let asking = showme::asking(&extension.pkg, &line.id);
+    mozaic_reactor::emit(&stream, &asking, Some(&id))?;
+    mozaic_reactor::spawn(asking::ask(asking::Ask {
+        request: id,
+        stream,
+        places,
+        extension,
+        line,
+        model: asking::model(),
+    }));
+    Ok(Answer::Later(ASK_WITHIN))
+}
+
 fn shown(stream: &str, pkg: Option<String>, cause: &str) -> Result<(), String> {
     mozaic_reactor::emit(stream, &Shown { pkg }, Some(cause))
 }
@@ -447,8 +485,11 @@ impl Reactor for Pages {
         mozaic_reactor::record(&stream, &id, Ok(noted), ())
     }
 
-    fn show_me(&mut self, _event: Event<ShowMe>) -> Result<Answer<ShowMeReply>, String> {
-        Err("Show me isn't drawn yet.".to_owned())
+    fn show_me(&mut self, event: Event<ShowMe>) -> Result<Answer<ShowMeReply>, String> {
+        Ok(match shown_me(event) {
+            Ok(answer) => answer,
+            Err(value) => Answer::Now(ShowMeReply::Err { value }),
+        })
     }
 
     fn note_core_changes(

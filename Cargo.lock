@@ -402,18 +402,21 @@ name = "catalog-extension"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures",
  "mozaic-agent",
  "mozaic-attention",
  "mozaic-common",
  "mozaic-design",
  "mozaic-fold",
  "mozaic-reactor",
+ "mozaic-sketch",
  "mozaic-ui",
  "mozaic-ui-shapes",
  "mozaic-wit-json",
  "mozaic-witgen",
  "serde",
  "serde_json",
+ "tempfile",
  "toml",
  "toml_edit",
 ]

@@ -184,6 +184,18 @@ const placedRects = (asked: readonly Asked[]) =>
     .filter(({ typ }) => typ === "mozaic:canvas/place")
     .map(({ payload }) => payload as { x: number; y: number; w: number; h: number })
 
+describe("a Show me answer opened beside the focused terminal", () => {
+  it("is placed next to it, without linking to it, forming a group or telling its agent", async () => {
+    const { connection, asked } = daemon()
+    const answer: WantedPanel = { ...page, claude: false, nearby: true }
+    const panel = await placeWanted(placing(connection), into(forms, NO_TABS), WEB, answer)
+    const types = asked.map(({ typ }) => typ)
+    expect(placedRects(asked)).toEqual([{ panel, x: 740, y: 50, w: 400, h: 300 }])
+    expect(asked.find(({ typ }) => typ === ADD_PANEL)?.payload).toMatchObject({ panel })
+    for (const not of [LINK_PANEL, MAKE_GROUP, NOTE_OPENED]) expect(types).not.toContain(not)
+  })
+})
+
 describe("a panel Claude opens beside a terminal", () => {
   it("forms a group named after the terminal with it when it has none, and tells the terminal's agent", async () => {
     const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
