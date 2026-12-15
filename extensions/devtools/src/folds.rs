@@ -12,9 +12,9 @@ use crate::mozaic_devtools::{
     DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding, ExtensionBuilt,
     ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply, FeedbackOpened, FeedbackReply,
     FeedbackSent, Fold, FolderGone, LastBuildReply, Listed, MarksReply, OfferSuggested, Offered,
-    PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback, StoreChecked, StorePullRequestSeen,
-    StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0,
-    v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    PullRequestSeen, RepairFinished, RepairStarted, SendFeedback, ShippedSeen, StartFeedback,
+    StoreChecked, StorePullRequestSeen, StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply,
+    YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -52,6 +52,7 @@ impl Builds {
                     store_pull_request: None,
                     unpushed: None,
                     catch_up: None,
+                    repair: None,
                 });
                 self.yours.len() - 1
             }
@@ -195,6 +196,38 @@ impl Fold for Builds {
             state.kept = true;
             state.branch = None;
         }
+        Ok(())
+    }
+
+    fn repair_started(&mut self, event: Event<RepairStarted>) -> Result<(), String> {
+        let RepairStarted { folder, key } = event.payload;
+        self.yours_in(&folder).repair = Some(CatchUpState {
+            tip: key,
+            running: true,
+            outcome: None,
+            summary: None,
+            branch: None,
+            kept: false,
+        });
+        Ok(())
+    }
+
+    fn repair_finished(&mut self, event: Event<RepairFinished>) -> Result<(), String> {
+        let RepairFinished {
+            folder,
+            key,
+            outcome,
+            summary,
+            branch,
+        } = event.payload;
+        self.yours_in(&folder).repair = Some(CatchUpState {
+            tip: key,
+            running: false,
+            outcome: Some(outcome),
+            summary: Some(summary),
+            branch,
+            kept: false,
+        });
         Ok(())
     }
 
@@ -650,6 +683,26 @@ mod tests {
         folded.fold("catch-up-started", json!({"folder": folder, "tip": "def"}));
         assert_eq!(state(&mut folded)["tip"], "def");
         assert_eq!(state(&mut folded)["kept"], false);
+    }
+
+    #[test]
+    fn a_repair_is_remembered_for_the_failure_it_was_tried_for_apart_from_a_catch_up() {
+        let mut folded = folded();
+        let folder = "/yours/queue";
+        folded.fold("extension-made", json!({"name": "queue", "folder": folder}));
+        folded.fold("repair-started", json!({"folder": folder, "key": "k1"}));
+        let yours = folded.ask("yours", json!({}));
+        assert_eq!(yours[0]["repair"]["running"], true);
+        assert_eq!(yours[0]["catchUp"], Value::Null);
+        folded.fold(
+            "repair-finished",
+            json!({"folder": folder, "key": "k1", "outcome": "proposed", "summary": "Fixed 1 file. Tests pass.", "branch": "repair/k1"}),
+        );
+        let yours = folded.ask("yours", json!({}));
+        assert_eq!(yours[0]["repair"]["running"], false);
+        assert_eq!(yours[0]["repair"]["outcome"], "proposed");
+        assert_eq!(yours[0]["repair"]["branch"], "repair/k1");
+        assert_eq!(yours[0]["repair"]["tip"], "k1");
     }
 
     #[test]

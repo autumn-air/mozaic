@@ -9,6 +9,7 @@ use crate::git;
 
 const STATE_FILE: &str = ".git/mozaic-catch-up.json";
 const BRANCH_PREFIX: &str = "catch-up/";
+const REPAIR_PREFIX: &str = "repair/";
 const TIP_LENGTH: usize = 12;
 const SUMMARY_LINES: usize = 3;
 const MERGER: [&str; 4] = [
@@ -25,12 +26,15 @@ pub struct State {
     pub base: String,
     pub her_branch: String,
     pub worktree: PathBuf,
+    #[serde(default)]
+    pub repair: bool,
 }
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     match args {
         [name, flag] if flag == "--start" => start(&paths, name),
+        [name, flag, key] if flag == "--repair" => repair(&paths, name, key),
         [name, flag] if flag == "--test" => test(&paths, name),
         [name, flag] if flag == "--land" => land(&paths, name).map(printed),
         [name, flag] if flag == "--ready" => ready(&paths, name).map(printed),
@@ -48,7 +52,8 @@ fn printed(said: String) -> ExitCode {
 
 fn copy_of(paths: &Paths, name: &str) -> Result<PathBuf, String> {
     let copy = paths.your_extensions().join(name);
-    crate::offer::shipped(&copy, name)?;
+    git::run(&copy, &["rev-parse", "--git-dir"])
+        .map_err(|_| format!("{name} isn't one of your extensions kept in git"))?;
     Ok(copy)
 }
 
@@ -77,8 +82,35 @@ fn write_state(copy: &Path, state: &State) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn branch_for(tip: &str) -> String {
-    format!("{BRANCH_PREFIX}{}", &tip[..tip.len().min(TIP_LENGTH)])
+fn branch_for(prefix: &str, tip: &str) -> String {
+    format!("{prefix}{}", &tip[..tip.len().min(TIP_LENGTH)])
+}
+
+fn worktree_in(paths: &Paths, copy: &Path, state: &State) -> Result<(), String> {
+    let worktree = state.worktree.display().to_string();
+    git::run(copy, &["worktree", "prune"])?;
+    git::run(
+        copy,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            &state.branch,
+            &worktree,
+            &state.base,
+        ],
+    )?;
+    mozaicd::write_workspace_in(paths, &paths.cache.join("catch-up"))
+        .map_err(|error| format!("{error:#}"))
+}
+
+fn her_branch(copy: &Path, name: &str) -> Result<String, String> {
+    git::run(copy, &["symbolic-ref", "--short", "HEAD"]).map_err(|_| {
+        format!(
+            "your copy of {name} isn't on a branch, so Mozaic can't tell where to land a change"
+        )
+    })
 }
 
 fn is_ancestor(copy: &Path, older: &str, newer: &str) -> bool {
@@ -104,6 +136,7 @@ fn merge_in(worktree: &Path) -> Result<bool, String> {
 
 fn start(paths: &Paths, name: &str) -> Result<ExitCode, String> {
     let copy = copy_of(paths, name)?;
+    crate::offer::shipped(&copy, name)?;
     if read_state(&copy)?.is_some() {
         return Err(format!(
             "a catch-up of {name} is already under way: run mozaic ext catch-up {name} --drop first"
@@ -116,32 +149,15 @@ fn start(paths: &Paths, name: &str) -> Result<ExitCode, String> {
         println!("{}", json!({"state": "current", "tip": tip}));
         return Ok(ExitCode::SUCCESS);
     }
-    let her_branch = git::run(&copy, &["symbolic-ref", "--short", "HEAD"]).map_err(|_| {
-        format!(
-            "your copy of {name} isn't on a branch, so Mozaic can't tell where to land an update"
-        )
-    })?;
     let state = State {
-        branch: branch_for(&tip),
+        branch: branch_for(BRANCH_PREFIX, &tip),
         worktree: paths.cache.join("catch-up").join(name),
+        her_branch: her_branch(&copy, name)?,
         tip,
         base,
-        her_branch,
+        repair: false,
     };
-    let worktree = state.worktree.display().to_string();
-    git::run(&copy, &["worktree", "prune"])?;
-    git::run(
-        &copy,
-        &[
-            "worktree",
-            "add",
-            "--quiet",
-            "-b",
-            &state.branch,
-            &worktree,
-            &state.base,
-        ],
-    )?;
+    worktree_in(paths, &copy, &state)?;
     write_state(&copy, &state)?;
     let merged = merge_in(&state.worktree).inspect_err(|_| {
         drop(drop_it(paths, name));
@@ -152,7 +168,39 @@ fn start(paths: &Paths, name: &str) -> Result<ExitCode, String> {
             "state": if merged { "merged" } else { "conflict" },
             "tip": state.tip,
             "branch": state.branch,
-            "worktree": worktree,
+            "worktree": state.worktree.display().to_string(),
+        })
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn repair(paths: &Paths, name: &str, key: &str) -> Result<ExitCode, String> {
+    let copy = copy_of(paths, name)?;
+    if read_state(&copy)?.is_some() {
+        return Err(format!(
+            "a catch-up of {name} is already under way: run mozaic ext catch-up {name} --drop first"
+        ));
+    }
+    if !git::run(&copy, &["status", "--porcelain"])?.is_empty() {
+        return Err("your folder has changes that aren't committed".to_owned());
+    }
+    let state = State {
+        branch: branch_for(REPAIR_PREFIX, key),
+        worktree: paths.cache.join("catch-up").join(name),
+        her_branch: her_branch(&copy, name)?,
+        tip: key.to_owned(),
+        base: git::run(&copy, &["rev-parse", "HEAD"])?,
+        repair: true,
+    };
+    worktree_in(paths, &copy, &state)?;
+    write_state(&copy, &state)?;
+    println!(
+        "{}",
+        json!({
+            "state": "ready",
+            "tip": state.tip,
+            "branch": state.branch,
+            "worktree": state.worktree.display().to_string(),
         })
     );
     Ok(ExitCode::SUCCESS)
@@ -197,8 +245,15 @@ fn test(paths: &Paths, name: &str) -> Result<ExitCode, String> {
 fn holds_both(copy: &Path, state: &State) -> Result<(), String> {
     let fix = git::run(copy, &["rev-parse", "--verify", &state.branch])
         .map_err(|_| format!("the fix on {} is gone", state.branch))?;
-    if is_ancestor(copy, &state.base, &fix) && is_ancestor(copy, &state.tip, &fix) {
+    let holds = if state.repair {
+        fix != state.base && is_ancestor(copy, &state.base, &fix)
+    } else {
+        is_ancestor(copy, &state.base, &fix) && is_ancestor(copy, &state.tip, &fix)
+    };
+    if holds {
         Ok(())
+    } else if state.repair {
+        Err(format!("{} has no committed fix yet", state.branch))
     } else {
         Err(format!(
             "{} doesn't hold your branch and Mozaic's update together yet",
@@ -224,7 +279,7 @@ fn ready(paths: &Paths, name: &str) -> Result<String, String> {
 pub fn check_landable(copy: &Path, state: &State) -> Result<(), String> {
     let unsaved = git::run(copy, &["status", "--porcelain"])?;
     if !unsaved.is_empty() {
-        return Err("your copy has changes that aren't committed".to_owned());
+        return Err("your folder has changes that aren't committed".to_owned());
     }
     let now = git::run(copy, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_default();
     let head = git::run(copy, &["rev-parse", "HEAD"])?;
@@ -245,7 +300,8 @@ fn land(paths: &Paths, name: &str) -> Result<String, String> {
     git::run(&copy, &["merge", "--ff-only", "--quiet", &state.branch])?;
     drop_it(paths, name)?;
     Ok(format!(
-        "landed: your copy of {name} is up to date with Mozaic's update"
+        "landed: {name} has the change from {}",
+        state.branch
     ))
 }
 
@@ -281,11 +337,11 @@ fn drop_it(paths: &Paths, name: &str) -> Result<String, String> {
         return Ok(format!("no catch-up of {name} was waiting"));
     };
     remove_worktree(&copy, &state);
-    if state.branch.starts_with(BRANCH_PREFIX) {
+    if state.branch.starts_with(BRANCH_PREFIX) || state.branch.starts_with(REPAIR_PREFIX) {
         drop(git::run(&copy, &["branch", "-D", "--quiet", &state.branch]));
     }
     drop(std::fs::remove_file(state_path(&copy)));
-    Ok(format!("dropped the catch-up of {name}"))
+    Ok(format!("dropped the work on {name}"))
 }
 
 #[cfg(test)]
@@ -318,6 +374,7 @@ mod tests {
         let paths = Paths::under(&root, &root.join("repo"));
         let source = paths.sdk.join("extensions/git");
         std::fs::create_dir_all(&source).unwrap();
+        write(&paths.sdk, "Cargo.toml", "[workspace]\nmembers = []\n");
         write(&source, "mozaic.toml", "x = 1\n");
         write(&source, "lib.txt", "one\ntwo\nthree\nfour\nfive\n");
         let copy = paths.your_extensions().join("git");
@@ -349,8 +406,11 @@ mod tests {
 
     #[test]
     fn the_branch_is_named_for_the_start_of_the_shipped_tip() {
-        assert_eq!(branch_for("0123456789abcdef0123"), "catch-up/0123456789ab");
-        assert_eq!(branch_for("abc"), "catch-up/abc");
+        assert_eq!(
+            branch_for(BRANCH_PREFIX, "0123456789abcdef0123"),
+            "catch-up/0123456789ab"
+        );
+        assert_eq!(branch_for(BRANCH_PREFIX, "abc"), "catch-up/abc");
     }
 
     #[test]
@@ -514,5 +574,93 @@ mod tests {
         let diff = run_git(&fixture.copy, &["diff", &range]);
         assert!(diff.contains("+FIVE"));
         assert!(!diff.contains("+ONE"));
+    }
+
+    fn own_extension(fixture: &Fixture) -> PathBuf {
+        let own = fixture.paths.your_extensions().join("queue");
+        std::fs::create_dir_all(&own).unwrap();
+        run_git(&own, &["init", "--quiet", "-b", "main"]);
+        write(&own, "lib.txt", "one\n");
+        run_git(&own, &["add", "--all"]);
+        run_git(&own, &["commit", "--quiet", "-m", "Mine"]);
+        own
+    }
+
+    #[test]
+    fn a_worktree_gets_a_workspace_of_its_own_so_cargo_can_build_it() {
+        let fixture = fixture();
+        you_change(&fixture, "lib.txt", "ONE\ntwo\nthree\nfour\nfive\n");
+        mozaic_updates(&fixture, "lib.txt", "one\ntwo\nthree\nfour\nFIVE\n");
+        start(&fixture.paths, "git").unwrap();
+        let manifest = fixture.paths.cache.join("catch-up/Cargo.toml");
+        assert!(
+            std::fs::read_to_string(manifest)
+                .unwrap()
+                .contains("[workspace]")
+        );
+    }
+
+    #[test]
+    fn a_repair_of_an_extension_with_no_shipped_branch_lands_only_once_a_fix_is_committed() {
+        let fixture = fixture();
+        let own = own_extension(&fixture);
+        repair(&fixture.paths, "queue", "abcdef0123456789").unwrap();
+        let state = read_state(&own).unwrap().unwrap();
+        assert!(state.repair);
+        assert_eq!(state.branch, "repair/abcdef012345");
+        assert!(
+            ready(&fixture.paths, "queue")
+                .unwrap_err()
+                .contains("no committed fix")
+        );
+        assert!(land(&fixture.paths, "queue").is_err());
+        write(&state.worktree, "lib.txt", "fixed\n");
+        run_git(&state.worktree, &["add", "--all"]);
+        assert!(ready(&fixture.paths, "queue").is_err());
+        run_git(&state.worktree, &["commit", "--quiet", "-m", "Fix"]);
+        assert!(ready(&fixture.paths, "queue").is_ok());
+        land(&fixture.paths, "queue").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(own.join("lib.txt")).unwrap(),
+            "fixed\n"
+        );
+        assert!(read_state(&own).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_repair_leaves_a_folder_with_unsaved_edits_alone() {
+        let fixture = fixture();
+        let own = own_extension(&fixture);
+        write(&own, "lib.txt", "unsaved\n");
+        let refused = repair(&fixture.paths, "queue", "abc").unwrap_err();
+        assert!(refused.contains("aren't committed"));
+        assert!(read_state(&own).unwrap().is_none());
+        assert_eq!(
+            std::fs::read_to_string(own.join("lib.txt")).unwrap(),
+            "unsaved\n"
+        );
+    }
+
+    #[test]
+    fn a_repair_fix_is_refused_when_the_branch_moved_and_never_pushes_anything() {
+        let fixture = fixture();
+        let own = own_extension(&fixture);
+        repair(&fixture.paths, "queue", "abc").unwrap();
+        let state = read_state(&own).unwrap().unwrap();
+        write(&state.worktree, "lib.txt", "fixed\n");
+        run_git(&state.worktree, &["add", "--all"]);
+        run_git(&state.worktree, &["commit", "--quiet", "-m", "Fix"]);
+        write(&own, "other.txt", "x\n");
+        run_git(&own, &["add", "--all"]);
+        run_git(&own, &["commit", "--quiet", "-m", "Moved"]);
+        assert!(
+            land(&fixture.paths, "queue")
+                .unwrap_err()
+                .contains("moved since")
+        );
+        assert_eq!(
+            std::fs::read_to_string(own.join("lib.txt")).unwrap(),
+            "one\n"
+        );
     }
 }

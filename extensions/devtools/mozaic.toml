@@ -65,6 +65,7 @@ warm-builds = true
 days-before-a-nudge = 7
 catch-up = true
 catch-up-model = "sonnet"
+repair = true
 
 [[shell-command]]
 name = "deploy"
@@ -109,7 +110,15 @@ menu = "help"
 id = "copies-catch-up"
 date = "2026-12-14"
 title = "Your changed extensions keep up with Mozaic"
-how = "When Mozaic ships a newer version of an extension you changed, your agent merges it into your copy on a separate branch. A clean merge with passing tests lands by itself; a conflict waits in the Inbox with Use the fix, Show the changes, and Keep mine for now. Turn it off in Settings, Advanced, Updates to your copies."
+how = "When Mozaic ships a newer version of an extension you changed, your agent merges it into your copy on a separate branch. A clean merge with passing tests lands by itself; a conflict waits in the Inbox with Use the fix, Show the changes, and Keep mine for now. Turn it off in Settings, Advanced, Keeping extensions current."
+developer = true
+app = "mozaic:catalog/extensions"
+
+[[feature]]
+id = "repair-after-update"
+date = "2026-12-14"
+title = "Your agent fixes a build a Mozaic update broke"
+how = "When an update to Mozaic breaks the build of an extension you made, or a copy you changed, your agent fixes it on a separate branch and the Inbox offers Use the fix and Show the changes. Turn it off in Settings, Advanced, Keeping extensions current."
 developer = true
 app = "mozaic:catalog/extensions"
 
@@ -244,8 +253,8 @@ settings = ["upstream", "days-before-a-nudge"]
 order = 20
 
 [[setting-group]]
-title = "Updates to your copies"
-settings = ["catch-up", "catch-up-model"]
+title = "Keeping extensions current"
+settings = ["catch-up", "repair", "catch-up-model"]
 order = 30
 
 [[setting-row]]
@@ -254,6 +263,11 @@ label = "Catch up with Mozaic's updates"
 doc = "When Mozaic ships a newer version of an extension you changed, your agent merges it into your copy on a separate branch. A clean merge whose tests pass lands by itself; anything else waits for you in the Inbox. Nothing is pushed, and your branch only moves when it is safe."
 
 [[setting-row]]
+settings = ["repair"]
+label = "Fix builds a Mozaic update broke"
+doc = "When a Mozaic update breaks the build of an extension you made or a copy you changed, your agent fixes it on a separate branch and tells you in the Inbox. If the folder has changes you haven't committed, it leaves the folder alone and offers Fix it with your agent… instead."
+
+[[setting-row]]
 settings = ["catch-up-model"]
 label = "Catch-up model"
-doc = "The Claude model your agent uses to fix a conflict or a failing test while catching up. It uses your Claude usage."
+doc = "The Claude model your agent uses to fix a conflict, a failing test, or a broken build. It uses your Claude usage."

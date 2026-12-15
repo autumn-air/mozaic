@@ -4,7 +4,7 @@ use mozaic_reactor::Process;
 use crate::customizing::{self, Tools};
 use crate::mozaic_devtools::{
     CatchUpFinished, CatchUpKeep, CatchUpKept, CatchUpLand, CatchUpResult, CatchUpShow,
-    YourExtension,
+    CatchUpState, RepairFinished, YourExtension,
 };
 use crate::progress;
 
@@ -26,18 +26,43 @@ async fn cli(tools: &Tools, name: &str, flag: &str) -> Result<String, String> {
     }
 }
 
+pub fn pending(yours: &YourExtension) -> Option<(bool, &CatchUpState)> {
+    let waiting = |state: &&CatchUpState| state.outcome == Some(CatchUpResult::Proposed);
+    match (
+        yours.repair.as_ref().filter(waiting),
+        yours.catch_up.as_ref(),
+    ) {
+        (Some(repair), _) => Some((true, repair)),
+        (None, Some(catch_up)) => Some((false, catch_up)),
+        (None, None) => None,
+    }
+}
+
 async fn landed(tools: &Tools, name: &str) -> Result<String, String> {
     let yours = current(name, tools)?;
     let said = cli(tools, name, "--land").await?;
-    if let Some(state) = &yours.catch_up {
-        let finished = CatchUpFinished {
-            folder: yours.folder.clone(),
-            tip: state.tip.clone(),
-            outcome: CatchUpResult::Landed,
-            summary: format!("Caught up with Mozaic's update to {name}"),
-            branch: None,
-        };
-        mozaic_reactor::emit(STREAM, &finished, None)?;
+    match pending(&yours) {
+        Some((true, state)) => {
+            let finished = RepairFinished {
+                folder: yours.folder.clone(),
+                key: state.tip.clone(),
+                outcome: CatchUpResult::Landed,
+                summary: format!("Fixed {name}'s build after Mozaic's update"),
+                branch: None,
+            };
+            mozaic_reactor::emit(STREAM, &finished, None)?;
+        }
+        Some((false, state)) => {
+            let finished = CatchUpFinished {
+                folder: yours.folder.clone(),
+                tip: state.tip.clone(),
+                outcome: CatchUpResult::Landed,
+                summary: format!("Caught up with Mozaic's update to {name}"),
+                branch: None,
+            };
+            mozaic_reactor::emit(STREAM, &finished, None)?;
+        }
+        None => {}
     }
     progress::reported(&yours.folder).await;
     crate::catchinbox::clear(name).await;
@@ -73,10 +98,7 @@ pub fn changes_text(summary: Option<&str>, diff: &str) -> String {
 async fn shown(tools: &Tools, name: &str) -> Result<String, String> {
     let yours = current(name, tools)?;
     let diff = cli(tools, name, "--show").await?;
-    let summary = yours
-        .catch_up
-        .as_ref()
-        .and_then(|state| state.summary.as_deref());
+    let summary = pending(&yours).and_then(|(_, state)| state.summary.as_deref());
     let file = changes_file(tools.cache(), name);
     std::fs::write(&file, changes_text(summary, &diff))
         .map_err(|error| format!("couldn't write the changes: {error}"))?;

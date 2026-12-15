@@ -15,6 +15,12 @@ pub fn key(name: &str) -> String {
     format!("catch-up:{name}")
 }
 
+pub fn repair_key(name: &str) -> String {
+    format!("repair:{name}")
+}
+
+const FIX: &str = "mozaic:devtools/fix";
+
 fn button(label: &str, request: &str, name: &str) -> Action {
     Action {
         label: label.to_owned(),
@@ -79,6 +85,35 @@ pub fn raised(name: &str, ended: &Ended) -> Option<Raise> {
     }
 }
 
+pub fn repair_raised(name: &str, ended: &Ended) -> Option<Raise> {
+    let title = format!("Mozaic's update broke {name}'s build");
+    let actions = match ended.outcome {
+        CatchUpResult::Proposed => vec![
+            button("Use the fix", LAND, name),
+            button("Show the changes", SHOW, name),
+        ],
+        CatchUpResult::Landed => return None,
+        _ => vec![button("Fix it with your agent…", FIX, name)],
+    };
+    Some(Raise {
+        key: repair_key(name),
+        severity: Severity::Warn,
+        title,
+        panel: None,
+        workspace: None,
+        actions,
+    })
+}
+
+pub async fn tell_repair(name: &str, ended: &Ended) {
+    let Some(raise) = repair_raised(name, ended) else {
+        return;
+    };
+    if let Err(reason) = mozaic_reactor::request(ATTENTION, &raise).await {
+        eprintln!("telling you about the repair of {name}: {reason}");
+    }
+}
+
 pub async fn tell(name: &str, ended: &Ended) {
     let Some(raise) = raised(name, ended) else {
         return;
@@ -89,9 +124,10 @@ pub async fn tell(name: &str, ended: &Ended) {
 }
 
 pub async fn clear(name: &str) {
-    let clear = Clear { key: key(name) };
-    if let Err(reason) = mozaic_reactor::request(ATTENTION, &clear).await {
-        eprintln!("clearing the catch-up of {name} from the Inbox: {reason}");
+    for each in [key(name), repair_key(name)] {
+        if let Err(reason) = mozaic_reactor::request(ATTENTION, &Clear { key: each }).await {
+            eprintln!("clearing {name}'s catch-up from the Inbox: {reason}");
+        }
     }
 }
 
@@ -191,5 +227,26 @@ mod tests {
     #[test]
     fn a_copy_that_was_already_current_raises_nothing() {
         assert!(raised("git", &ended(CatchUpResult::Skipped, false)).is_none());
+    }
+
+    #[test]
+    fn a_broken_build_after_an_update_is_a_warning_with_the_fix_and_what_it_changes() {
+        let raise = repair_raised("queue", &ended(CatchUpResult::Proposed, false)).unwrap();
+        assert_eq!(raise.key, "repair:queue");
+        assert!(matches!(raise.severity, Severity::Warn));
+        assert_eq!(raise.title, "Mozaic's update broke queue's build");
+        assert_eq!(labels(&raise), ["Use the fix", "Show the changes"]);
+        assert_eq!(raise.actions[0].request, "mozaic:devtools/catch-up-land");
+        assert_eq!(raise.actions[0].payload, r#"{"name":"queue"}"#);
+    }
+
+    #[test]
+    fn a_repair_left_alone_or_failed_offers_only_the_existing_fix_it_with_your_agent() {
+        for outcome in [CatchUpResult::Skipped, CatchUpResult::Failed] {
+            let raise = repair_raised("queue", &ended(outcome, false)).unwrap();
+            assert_eq!(raise.title, "Mozaic's update broke queue's build");
+            assert_eq!(labels(&raise), ["Fix it with your agent…"]);
+            assert_eq!(raise.actions[0].request, "mozaic:devtools/fix");
+        }
     }
 }

@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.9.0;
+package mozaic:devtools@0.10.0;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -118,6 +118,8 @@ interface types {
     unpushed: option<u32>,
     /// How the last try to bring your copy up to date with Mozaic's shipped extension went; none before one. Only for a copy.
     catch-up: option<catch-up-state>,
+    /// How the last try to fix your extension's build after a Mozaic update broke it went; none before one. Its `tip` is the key of the failure it was for.
+    repair: option<catch-up-state>,
   }
 
   /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
@@ -267,6 +269,21 @@ interface facts {
   record catch-up-kept {
     folder: string,
     tip: string,
+  }
+
+  /// Mozaic started fixing the build of your extension in `folder` that a Mozaic update broke; `key` names that failure so one failure gets one try.
+  record repair-started {
+    folder: string,
+    key: string,
+  }
+
+  /// A try to fix the build of your extension in `folder` ended: `summary` says what it did and whether the tests pass, and `branch` holds the proposed fix when `outcome` is proposed.
+  record repair-finished {
+    folder: string,
+    key: string,
+    outcome: catch-up-result,
+    summary: string,
+    branch: option<string>,
   }
 
   /// Your agent wrote the review of your copy's changes it was asked for before making a pull request.
@@ -420,7 +437,7 @@ interface folds {
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
     copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
-    store-pull-request-seen, commits-counted, catch-up-started, catch-up-finished, catch-up-kept, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    store-pull-request-seen, commits-counted, catch-up-started, catch-up-finished, catch-up-kept, repair-started, repair-finished, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }
@@ -476,6 +493,8 @@ interface settings {
     catch-up: bool,
     /// The Claude model that does a catch-up's merge when your changes conflict with Mozaic's update.
     catch-up-model: string,
+    /// Whether Mozaic has your agent fix the build of your extension, or of a copy, on a branch when a Mozaic update breaks it.
+    repair: bool,
   }
 }
 

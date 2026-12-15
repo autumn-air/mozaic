@@ -488,10 +488,22 @@ async fn report(tools: Tools, watching: Watching, process: Process, folder: Stri
                         ms: U64(ms),
                     },
                 };
+                let built_before = yours_at(&folder)
+                    .ok()
+                    .flatten()
+                    .and_then(|yours| yours.last)
+                    .is_some_and(|last| last.succeeded);
                 let recorded = match mozaic_reactor::emit(STREAM, &built, None) {
                     Ok(()) => compared(&tools, &watching, &folder).await,
                     Err(reason) => Err(reason),
                 };
+                if !succeeded {
+                    mozaic_reactor::spawn(crate::catchingup::after_build(
+                        tools.clone(),
+                        folder.clone(),
+                        built_before,
+                    ));
+                }
                 progress::reported(&folder).await;
                 recorded
             }

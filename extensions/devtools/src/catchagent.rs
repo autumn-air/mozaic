@@ -14,6 +14,10 @@ pub const SYSTEM: &str = "You are bringing a person's copy of one of Mozaic's ex
 
 pub const CATCHING_UP: &str = "This folder is a copy of Mozaic's {name} extension that I changed. Mozaic now ships a newer {name}, on the `shipped` branch. {state}\n\nThe aim: my changes keep doing what they did, and Mozaic's update is in too. Resolve every conflict that way; when you can't tell what one of my changes meant, keep mine and say so. Then run `mozaic test` and fix what the merge broke, changing as little as you can. When it is done, commit everything on this branch with a message that says what changed (`git commit`, with no amend and no other branch). Don't push.\n\nYour whole final answer is at most three short lines, in plain words: what you changed to make my work and Mozaic's update fit, whether `mozaic test` passed, and anything I should check.";
 
+pub const REPAIRING: &str = "This folder is my extension {name}. Mozaic was just updated, and now its build fails:\n\n{problems}\n\nThe aim: it builds again and does what it did. Mozaic's shared code is what changed, so change this extension to fit it, as little as you can, and don't change what it does. Then run `mozaic build` and `mozaic test` and fix what they report. When it is done, commit everything on this branch with a message that says what changed (`git commit`, with no amend and no other branch). Don't push.\n\nYour whole final answer is at most three short lines, in plain words: what you changed, whether `mozaic test` passed, and anything I should check.";
+
+pub const PROBLEMS_SHOWN: usize = 5;
+
 pub const CONFLICTED: &str = "`git merge shipped` is already started here and stopped on conflicts: `git status` lists them.";
 pub const FAILING: &str =
     "`git merge shipped` is already done here and committed, but `mozaic test` fails after it.";
@@ -22,6 +26,17 @@ pub fn prompt(name: &str, conflicted: bool) -> String {
     CATCHING_UP
         .replace("{name}", name)
         .replace("{state}", if conflicted { CONFLICTED } else { FAILING })
+}
+
+pub fn repair_prompt(name: &str, problems: &[String]) -> String {
+    let listed: Vec<String> = problems
+        .iter()
+        .take(PROBLEMS_SHOWN)
+        .map(|problem| format!("- {problem}"))
+        .collect();
+    REPAIRING
+        .replace("{name}", name)
+        .replace("{problems}", &listed.join("\n"))
 }
 
 pub fn arguments(prompt_file: &str, model: &str, bin: &str) -> Vec<String> {
@@ -71,6 +86,17 @@ mod tests {
             assert!(each.contains("Don't push"));
             assert!(each.contains("three short lines"));
         }
+    }
+
+    #[test]
+    fn the_repair_prompt_lists_the_first_problems_and_keeps_the_same_rules() {
+        let problems: Vec<String> = (1..=7).map(|at| format!("error {at}")).collect();
+        let text = repair_prompt("queue", &problems);
+        assert!(text.contains("my extension queue"));
+        assert!(text.contains("- error 1\n- error 2"));
+        assert!(text.contains("- error 5") && !text.contains("error 6"));
+        assert!(!text.contains("{name}") && !text.contains("{problems}"));
+        assert!(text.contains("Don't push") && text.contains("three short lines"));
     }
 
     #[test]

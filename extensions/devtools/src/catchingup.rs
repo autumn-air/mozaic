@@ -5,20 +5,24 @@ use mozaic_reactor::{Command, Output, Process};
 use serde::Deserialize;
 
 use crate::catchagent;
-use crate::catching::{self, Check};
+use crate::catching::{self, Check, RepairCheck};
 use crate::customizing::{self, Tools};
 use crate::mozaic_devtools::{
-    CatchUpFinished, CatchUpResult, CatchUpStarted, Settings, YourExtension, Yours,
+    CatchUpFinished, CatchUpResult, CatchUpStarted, RepairFinished, RepairStarted, Settings,
+    YourExtension, Yours,
 };
 use crate::progress;
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const RECHECK_EVERY_MS: u32 = 10 * 60 * 1000;
 const AGENT_WITHIN_MS: u32 = 15 * 60 * 1000;
+const TESTS_WITHIN_MS: u32 = 20 * 60 * 1000;
+const REPAIR_WINDOW_MS: u64 = 30 * 60 * 1000;
 const PROMPT_FILE: &str = "prompt.txt";
 
 thread_local! {
     static CHECKING: Cell<bool> = const { Cell::new(false) };
+    static UPDATED_AT: Cell<u64> = const { Cell::new(0) };
 }
 
 #[derive(Deserialize)]
@@ -80,7 +84,10 @@ async fn catch_up_cli(tools: &Tools, name: &str, flag: &str) -> Result<String, S
 }
 
 async fn tested(tools: &Tools, name: &str) -> Tested {
-    let output = Process::run(&tools.cli(&["ext", "catch-up", name, "--test"])).await;
+    let command = tools.cli(&["ext", "catch-up", name, "--test"]);
+    let Ok(output) = within(&command, TESTS_WITHIN_MS).await else {
+        return Tested { passed: false };
+    };
     let last = output.lines.last().cloned().unwrap_or_default();
     serde_json::from_str::<Tested>(&last).unwrap_or(Tested { passed: false })
 }
@@ -109,11 +116,10 @@ async fn agent_fixed(
     name: &str,
     worktree: &str,
     model: &str,
-    conflicted: bool,
+    prompt: &str,
 ) -> Result<String, String> {
     let file = format!("{}/catch-up/{name}.{PROMPT_FILE}", tools.cache());
-    std::fs::write(&file, catchagent::prompt(name, conflicted))
-        .map_err(|error| format!("couldn't write the prompt: {error}"))?;
+    std::fs::write(&file, prompt).map_err(|error| format!("couldn't write the prompt: {error}"))?;
     let arguments = catchagent::arguments(&file, model, tools.bin());
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let command = tools.command_in("/bin/sh", &arguments, worktree);
@@ -125,17 +131,11 @@ async fn agent_fixed(
     catchagent::answer(&output.text())
 }
 
-async fn proposed(
-    tools: &Tools,
-    name: &str,
-    began: &Began,
-    model: &str,
-    conflicted: bool,
-) -> Ended {
+async fn proposed(tools: &Tools, name: &str, began: &Began, model: &str, prompt: &str) -> Ended {
     let (Some(worktree), Some(branch)) = (&began.worktree, &began.branch) else {
         return Ended::failed("Mozaic couldn't make a place to merge in");
     };
-    let said = match agent_fixed(tools, name, worktree, model, conflicted).await {
+    let said = match agent_fixed(tools, name, worktree, model, prompt).await {
         Ok(said) => said,
         Err(reason) => return Ended::failed(&reason),
     };
@@ -145,7 +145,7 @@ async fn proposed(
     }
     drop(catch_up_cli(tools, name, "--close").await);
     let summary = format!("{said} {}", tests_said(result.passed));
-    Ended::new(CatchUpResult::Proposed, &summary, Some(branch.clone())).conflicted()
+    Ended::new(CatchUpResult::Proposed, &summary, Some(branch.clone()))
 }
 
 async fn attempt(tools: &Tools, name: &str, model: &str) -> Ended {
@@ -159,7 +159,12 @@ async fn attempt(tools: &Tools, name: &str, model: &str) -> Ended {
     };
     match began.state.as_str() {
         "current" => Ended::new(CatchUpResult::Skipped, "Already up to date", None),
-        "conflict" => proposed(tools, name, &began, model, true).await,
+        "conflict" => {
+            let prompt = catchagent::prompt(name, true);
+            proposed(tools, name, &began, model, &prompt)
+                .await
+                .conflicted()
+        }
         _ => merged(tools, name, &began, model).await,
     }
 }
@@ -167,7 +172,10 @@ async fn attempt(tools: &Tools, name: &str, model: &str) -> Ended {
 async fn merged(tools: &Tools, name: &str, began: &Began, model: &str) -> Ended {
     let result = tested(tools, name).await;
     if !result.passed {
-        return proposed(tools, name, began, model, false).await;
+        let prompt = catchagent::prompt(name, false);
+        return proposed(tools, name, began, model, &prompt)
+            .await
+            .conflicted();
     }
     if catch_up_cli(tools, name, "--land").await.is_ok() {
         return Ended::new(CatchUpResult::Landed, "Merged cleanly. Tests pass.", None);
@@ -257,9 +265,131 @@ pub async fn follow(tools: Tools) {
     }
 }
 
+pub fn note_update() {
+    UPDATED_AT.with(|at| at.set(crate::suggesting::now()));
+}
+
+pub fn within_window(updated_at: u64, now: u64) -> bool {
+    updated_at > 0 && now.saturating_sub(updated_at) <= REPAIR_WINDOW_MS
+}
+
+async fn checkout_tip(tools: &Tools) -> String {
+    let script = "git -C \"$0\" rev-parse HEAD";
+    let output = Process::run(&tools.command("/bin/sh", &["-c", script, tools.sdk()])).await;
+    output.text().trim().to_owned()
+}
+
+async fn repair_attempt(
+    tools: &Tools,
+    name: &str,
+    key: &str,
+    problems: &[String],
+    model: &str,
+) -> Ended {
+    drop(catch_up_cli(tools, name, "--drop").await);
+    let began = match Process::run(&tools.cli(&["ext", "catch-up", name, "--repair", key])).await {
+        output if output.succeeded() => match serde_json::from_str::<Began>(output.text().trim()) {
+            Ok(began) => began,
+            Err(_) => return Ended::failed("Mozaic couldn't read what the repair said"),
+        },
+        output if output.text().contains("aren't committed") => {
+            return Ended::new(
+                CatchUpResult::Skipped,
+                "Your folder has changes you haven't committed",
+                None,
+            );
+        }
+        output => return Ended::failed(&output.tail(2)),
+    };
+    let prompt = catchagent::repair_prompt(name, problems);
+    proposed(tools, name, &began, model, &prompt).await
+}
+
+async fn repair_run(
+    tools: &Tools,
+    yours: &YourExtension,
+    key: &str,
+    problems: &[String],
+    model: &str,
+) -> Result<(), String> {
+    let started = RepairStarted {
+        folder: yours.folder.clone(),
+        key: key.to_owned(),
+    };
+    mozaic_reactor::emit(STREAM, &started, None)?;
+    progress::reported(&yours.folder).await;
+    let ended = repair_attempt(tools, &yours.name, key, problems, model).await;
+    let finished = RepairFinished {
+        folder: yours.folder.clone(),
+        key: key.to_owned(),
+        outcome: ended.outcome,
+        summary: ended.summary.clone(),
+        branch: ended.branch.clone(),
+    };
+    mozaic_reactor::emit(STREAM, &finished, None)?;
+    progress::reported(&yours.folder).await;
+    crate::catchinbox::tell_repair(&yours.name, &ended).await;
+    Ok(())
+}
+
+pub async fn after_build(tools: Tools, folder: String, built_before: bool) {
+    let settings: Result<Settings, String> = mozaic_reactor::settings();
+    let (Ok(settings), Ok(Some(yours))) = (settings, customizing::yours_at(&folder)) else {
+        return;
+    };
+    let Some(first) = catching::first_problem(&yours) else {
+        return;
+    };
+    let key = catching::failure_key(&checkout_tip(&tools).await, first);
+    let another_running = mozaic_reactor::query(STREAM, &Yours {})
+        .map(|all| {
+            all.iter().any(|each| {
+                each.folder != folder
+                    && [&each.catch_up, &each.repair]
+                        .iter()
+                        .any(|state| state.as_ref().is_some_and(|state| state.running))
+            })
+        })
+        .unwrap_or(true);
+    let check = RepairCheck {
+        on: settings.repair,
+        key: &key,
+        another_running,
+        in_window: within_window(UPDATED_AT.with(Cell::get), crate::suggesting::now()),
+        built_before,
+    };
+    if !catching::repair_due(&yours, &check) {
+        return;
+    }
+    if CHECKING.with(|checking| checking.replace(true)) {
+        return;
+    }
+    let problems: Vec<String> = yours
+        .last
+        .iter()
+        .flat_map(|build| &build.problems)
+        .map(|problem| match &problem.at {
+            Some(at) => format!("{}:{}: {}", at.file, at.line, problem.message),
+            None => problem.message.clone(),
+        })
+        .collect();
+    if let Err(reason) = repair_run(&tools, &yours, &key, &problems, &settings.catch_up_model).await
+    {
+        eprintln!("repairing {}: {reason}", yours.name);
+    }
+    CHECKING.with(|checking| checking.set(false));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_repair_waits_for_a_recent_update_and_not_for_one_that_never_came() {
+        assert!(!within_window(0, 5_000));
+        assert!(within_window(1_000, 1_000 + REPAIR_WINDOW_MS));
+        assert!(!within_window(1_000, 1_001 + REPAIR_WINDOW_MS));
+    }
 
     #[test]
     fn the_tests_are_said_in_plain_words() {
