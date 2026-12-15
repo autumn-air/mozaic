@@ -1,7 +1,7 @@
 use mozaic_wit_json::U64;
 use serde::{Deserialize, Serialize};
 
-use crate::mozaic_agent::{PauseStarted, PauseWhy};
+use crate::mozaic_agent::{LeftBehind, PauseNoted, PauseStarted, PauseWhy};
 
 #[cfg_attr(not(feature = "folds"), allow(dead_code))]
 pub const PAUSING: &str = "Pausing";
@@ -20,6 +20,8 @@ pub struct Now {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Pause {
     now: Option<Now>,
+    #[serde(default)]
+    left: Option<LeftBehind>,
 }
 
 #[cfg_attr(not(feature = "folds"), allow(dead_code))]
@@ -39,8 +41,17 @@ impl Pause {
         }
     }
 
+    pub fn noted(&mut self, noted: PauseNoted) {
+        self.left = Some(noted.left);
+    }
+
     pub fn ended(&mut self) {
         self.now = None;
+        self.left = None;
+    }
+
+    pub fn left(&self) -> Option<LeftBehind> {
+        self.left.clone()
     }
 
     pub fn now(&self) -> Option<&Now> {
@@ -258,6 +269,24 @@ mod tests {
         assert!(told.contains("“review” after 3 tool calls (last: `Read a.rs`)"));
         assert!(told.ends_with("Carry on where you left off."));
         assert!(!carry_on("10:42am", "x", "", &[]).contains("helpers"));
+    }
+
+    #[test]
+    fn what_a_pause_left_behind_is_kept_until_it_ends() {
+        let mut pause = Pause::default();
+        assert!(pause.left().is_none());
+        pause.started(started(PauseWhy::You, None));
+        pause.noted(PauseNoted {
+            left: LeftBehind {
+                reason: "you paused it".to_owned(),
+                asked: "Run the tests".to_owned(),
+                at: U64(7),
+                helpers: Vec::new(),
+            },
+        });
+        assert_eq!(pause.left().unwrap().asked, "Run the tests");
+        pause.ended();
+        assert!(pause.left().is_none());
     }
 
     #[test]

@@ -7,18 +7,19 @@ use mozaic_agent::{
     CancelCarryOn, CancelReply, CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer,
     ChangeAnswerReply, ClaudeState, Claudes, ClaudesReply, CommandFinished, CommandStarted,
     ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt,
-    Items, LastTurns, LatestSaid, LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow,
-    OptionsChanged, Pause, PauseAll, PauseAllReply, PauseEnded, PauseReply, PauseStarted, PauseWhy,
-    Paused, PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt,
-    PromptQueued, PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState,
-    ProviderStatus, ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QuestionOption, QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, Resume,
-    ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted, RunSteps, Running, Selection,
-    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
-    SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
-    SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
-    TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished,
-    TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus, WouldCutOff,
+    Items, LastTurns, LatestSaid, LeftBehind, LimitRead, LimitReset, LimitStatus, LimitWarning,
+    LimitWindow, OptionsChanged, Pause, PauseAll, PauseAllReply, PauseEnded, PauseLeft, PauseNoted,
+    PauseReply, PauseStarted, PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked,
+    Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued, PromptReply, Prompted, Provider,
+    ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderWanted, QuestionAnswer,
+    QuestionAnswered, QuestionAsked, QuestionOption, QuestionParked, QuestionReply, RecentPrompts,
+    RecentPromptsReply, Resume, ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted, RunSteps,
+    Running, Selection, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
+    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
+    SubagentCost, SubagentPart, SubagentProgressed, SubagentStarted, SubagentState, SubagentText,
+    SubagentTextReply, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
+    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits,
+    UsageStatus, WouldCutOff,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, SignalRaised, Signals};
 use mozaic_pty::InputSent;
@@ -3682,4 +3683,59 @@ fn a_failure_that_is_neither_pauses_nothing() {
     );
     rig.wait_for::<TurnInterrupted>(STREAM, |_| true);
     assert!(rig.facts::<PauseStarted>(STREAM).is_empty());
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn resuming_after_an_agent_reload_names_what_it_was_working_on_and_which_helpers_stopped() {
+    let rig = provided(Rig::new(&[
+        "extensions/agent",
+        "extensions/terminal",
+        "extensions/attention",
+    ]));
+    let rig = cut_off_in(rig, None);
+    rig.log(
+        STREAM,
+        &PauseStarted {
+            why: PauseWhy::You,
+            reason: "you paused it".into(),
+            resumes_at: None,
+        },
+    );
+    rig.log(
+        STREAM,
+        &PauseNoted {
+            left: LeftBehind {
+                reason: "you paused it".into(),
+                asked: "Run the window's tests".into(),
+                at: U64(1_000),
+                helpers: vec![PausedHelper {
+                    title: "review".into(),
+                    tools: 3,
+                    last: Some("Read a.rs".into()),
+                }],
+            },
+        },
+    );
+    rig.log(STREAM, &Paused { helpers: 1 });
+    restarted(&rig);
+    let mut player = play(&rig, carrying_on(resumed(setup()), "p1"));
+    rig.wait_for::<SessionRestarted>(STREAM, |_| true);
+    assert!(rig.query(STREAM, &PauseLeft {}).is_some());
+    assert_eq!(
+        rig.request(STREAM, &Resume {}),
+        ResumeReply::Ok { value: () }
+    );
+    rig.wait_for::<PauseEnded>(STREAM, |_| true);
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    player.finished().unwrap();
+    let told = &prompts_sent(&player)[0];
+    assert!(
+        told.contains("You were working on: “Run the window's tests”."),
+        "{told}"
+    );
+    assert!(
+        told.contains("“review” after 3 tool calls (last: `Read a.rs`)"),
+        "{told}"
+    );
 }

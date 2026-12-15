@@ -12,20 +12,20 @@ use crate::mozaic_agent::{
     CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached, FieldAttachment, Fold,
     ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset, MessageAnswered,
     MessageReceived, MessageSent, ModeChanged, OfferedCommand, OfferedCommandsReply, OpenedSeen,
-    OptionsChanged, OwedAnswer, PanelOpened, Part, PauseEnded, PauseStarted, Paused,
-    PermissionAnswered, PermissionAsked, PictureAttached, PicturesSent, PlanReply, PlanUpdated,
-    Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged, ProviderReady, ProviderState,
-    ProviderStatus, ProviderStatusesReply, ProviderWanted, ProvidersReply, QuestionAnswer,
-    QuestionAnswered, QuestionAsked, QuestionParked, QueuedPromptsReply, RunStepsReply,
-    RunningReply, Said, SaidAtReply, SendCardKeyReply, SendCardReply, SendDone, SendOpened,
-    SendPicked, Session, SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta,
-    SessionRestarted, SessionStarted, Steered, Subagent, SubagentBegan, SubagentChanged,
-    SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded,
-    ThoughtHeard, Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn,
-    TurnFilesReply, TurnFinished, TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted,
-    TurnStatus, Upcasters, Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable,
-    WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0,
-    v0_11_0,
+    OptionsChanged, OwedAnswer, PanelOpened, Part, PauseEnded, PauseLeftReply, PauseNoted,
+    PauseStarted, Paused, PermissionAnswered, PermissionAsked, PictureAttached, PicturesSent,
+    PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged,
+    ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply, ProviderWanted,
+    ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionParked,
+    QueuedPromptsReply, RunStepsReply, RunningReply, Said, SaidAtReply, SendCardKeyReply,
+    SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply, SessionEnded,
+    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, Steered, Subagent,
+    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
+    SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
+    ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
+    TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
+    UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
+    v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -461,6 +461,11 @@ impl Fold for Agent {
 
     fn paused(&mut self, _event: Event<Paused>) -> Result<(), String> {
         self.pause.settled();
+        Ok(())
+    }
+
+    fn pause_noted(&mut self, event: Event<PauseNoted>) -> Result<(), String> {
+        self.pause.noted(event.payload);
         Ok(())
     }
 
@@ -1164,6 +1169,10 @@ impl Fold for Agent {
 
     fn would_cut_off(&self) -> WouldCutOffReply {
         self.standing().mid_work()
+    }
+
+    fn pause_left(&self) -> PauseLeftReply {
+        self.pause.left()
     }
 
     fn plan(&self) -> PlanReply {

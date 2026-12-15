@@ -314,6 +314,21 @@ interface types {
     restart,
   }
 
+  /// A helper that was paused with its Claude.
+  record paused-helper {
+    title: string,
+    tools: u32,
+    last: option<string>,
+  }
+
+  /// What a pause left behind, so a Resume after agent reloads can still say it: why it paused, when in milliseconds since 1970, what Claude was working on, and the helpers that stopped.
+  record left-behind {
+    reason: string,
+    asked: string,
+    at: u64,
+    helpers: list<paused-helper>,
+  }
+
   /// A turn a restart cut off that still waits to be carried on.
   record carry-on {
     turn: u32,
@@ -502,7 +517,7 @@ interface types {
 }
 
 interface facts {
-  use types.{offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed, pause-why};
+  use types.{offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed, pause-why, left-behind};
 
   /// An agent provider was offered, such as Claude, with how to start it.
   record provider-ready {
@@ -607,6 +622,11 @@ interface facts {
   /// Everything of the pause that was asked for has stopped, `helpers` of them helpers.
   record paused {
     helpers: u32,
+  }
+
+  /// What the pause that has settled left behind, kept so Resume names it even after agent reloads.
+  record pause-noted {
+    left: left-behind,
   }
 
   /// The pause ended: you resumed it, or it carried on by itself.
@@ -1017,7 +1037,7 @@ interface folds {
   use facts.{
     provider-ready, provider-changed, session-started, session-ended, mode-changed, commands-offered, options-changed, usage-changed,
     session-failed, session-restarted, session-lost, carry-on-planned, carry-on-cancelled, carry-on-sent, carry-on-dismissed,
-    pause-started, paused, pause-ended,
+    pause-started, paused, pause-noted, pause-ended,
     turn-started, turn-opened, text-added, steered, prompt-queued, tool-called, tool-updated,
     permission-asked, permission-answered, question-asked, question-parked, question-answered, answer-changed, turn-finished, turn-interrupted,
     excerpt-attached, picture-attached, pictures-sent, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-sent, answer-heard, message-answered,
@@ -1027,7 +1047,7 @@ interface folds {
 }
 
 interface queries {
-  use types.{attached-excerpt, attached-picture, offered-command, carry-on, mid-work, provider, provider-status, said, session, subagent, touched, turn, turn-question, usage-limit, owed-answer};
+  use types.{attached-excerpt, attached-picture, offered-command, carry-on, left-behind, mid-work, provider, provider-status, said, session, subagent, touched, turn, turn-question, usage-limit, owed-answer};
   use mozaic:ui/streams@0.1.0.{stream-item};
   use mozaic:ui/section@0.1.0.{step};
   use mozaic:ui/input-mode@0.1.0.{field-attachment, bar-item};
@@ -1084,6 +1104,8 @@ interface queries {
   queued-prompts: func() -> list<string>;
   /// How Claude stands in this terminal, for the line above its field and the dot on its title bar and tab: working, waiting on you, idle, or stopped, with when its turn began, what it's doing, when it last said anything, and which step of its own plan it's on. Nothing before a session.
   claude-state: func() -> option<progress>;
+  /// What the current pause left behind: why, when, what Claude was working on, and the helpers that stopped. Nothing when no pause has settled.
+  pause-left: func() -> option<left-behind>;
   /// Claude's own to-do list, each step marked done, current, or still to do: what the step in the line opens.
   plan: func() -> list<block>;
   /// What Claude has running in this terminal, the running chip's list: the subagents and the commands it ran with `terminal_run`, each with how it stands, its Stop while it runs, and those that finished while the turn they started in still runs.

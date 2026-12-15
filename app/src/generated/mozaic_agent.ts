@@ -279,6 +279,21 @@ export type PlanEntry = typeof PlanEntry.Type
 export const PauseWhy = Schema.Literals(["you", "network", "usageLimit", "restart"])
 export type PauseWhy = typeof PauseWhy.Type
 
+export const PausedHelper = Schema.Struct({
+  title: WitString,
+  tools: U32,
+  last: OptionalField(WitString),
+})
+export type PausedHelper = typeof PausedHelper.Type
+
+export const LeftBehind = Schema.Struct({
+  reason: WitString,
+  asked: WitString,
+  at: U64,
+  helpers: Schema.Array(PausedHelper),
+})
+export type LeftBehind = typeof LeftBehind.Type
+
 export const CarryOn = Schema.Struct({
   turn: U32,
   prompt: WitString,
@@ -516,6 +531,11 @@ export const Paused = Schema.Struct({
   helpers: U32,
 })
 export type Paused = typeof Paused.Type
+
+export const PauseNoted = Schema.Struct({
+  left: LeftBehind,
+})
+export type PauseNoted = typeof PauseNoted.Type
 
 export const PauseEnded = Schema.Struct({
   byItself: WitBool,
@@ -1420,6 +1440,12 @@ export type ClaudeState = typeof ClaudeState.Type
 export const ClaudeStateReply = Schema.NullOr(Progress)
 export type ClaudeStateReply = typeof ClaudeStateReply.Type
 
+export const PauseLeft = Schema.Struct({})
+export type PauseLeft = typeof PauseLeft.Type
+
+export const PauseLeftReply = Schema.NullOr(LeftBehind)
+export type PauseLeftReply = typeof PauseLeftReply.Type
+
 export const Plan = Schema.Struct({})
 export type Plan = typeof Plan.Type
 
@@ -1497,6 +1523,7 @@ export const facts = {
   "mozaic:agent/carry-on-dismissed": CarryOnDismissed,
   "mozaic:agent/pause-started": PauseStarted,
   "mozaic:agent/paused": Paused,
+  "mozaic:agent/pause-noted": PauseNoted,
   "mozaic:agent/pause-ended": PauseEnded,
   "mozaic:agent/turn-started": TurnStarted,
   "mozaic:agent/turn-opened": TurnOpened,
@@ -1623,6 +1650,7 @@ export const queries = {
   "mozaic:agent/answer-due": { args: AnswerDue, reply: AnswerDueReply },
   "mozaic:agent/queued-prompts": { args: QueuedPrompts, reply: QueuedPromptsReply },
   "mozaic:agent/claude-state": { args: ClaudeState, reply: ClaudeStateReply },
+  "mozaic:agent/pause-left": { args: PauseLeft, reply: PauseLeftReply },
   "mozaic:agent/plan": { args: Plan, reply: PlanReply },
   "mozaic:agent/running": { args: Running, reply: RunningReply },
   "mozaic:agent/commands-running": { args: CommandsRunning, reply: CommandsRunningReply },

@@ -11,14 +11,15 @@ use crate::looking;
 use crate::mozaic_agent::{
     AnswerMoved, Ask, AskLater, AskLaterReply, AskOption, Attachment, CarryOnPlanned, CarryOnSent,
     CarryingOn, CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange,
-    LatestSaid, MessageReceived, ModeChanged, OptionsChanged, PauseEnded, PauseStarted, PauseWhy,
-    Paused, PermissionAnswered, PermissionAsked, Picture, PicturesSent, PlanEntry, PlanUpdated,
-    PromptQueued, Prompted, Provider, Question, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QuestionParked, QueuedPrompts, Session as Logged, SessionEnded, SessionFailed, SessionLost,
-    SessionMeta, SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered,
-    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
-    SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
-    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
+    LatestSaid, LeftBehind, MessageReceived, ModeChanged, OptionsChanged, PauseEnded, PauseLeft,
+    PauseNoted, PauseStarted, PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked,
+    Picture, PicturesSent, PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider, Question,
+    QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionParked, QueuedPrompts,
+    Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
+    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
+    SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, Subagents, TextAdded,
+    TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted,
+    TurnOpened, TurnStarted, TurnStatus, UsageChanged,
 };
 use crate::pause::told::{self as pause, Helper};
 use crate::places::{Place, gathered, opened_when_finished, places_in};
@@ -740,6 +741,22 @@ enum Stop {
     Limit(String, Option<u64>),
 }
 
+fn paused_helper(helper: &Helper) -> PausedHelper {
+    PausedHelper {
+        title: helper.title.clone(),
+        tools: helper.tools,
+        last: helper.last.clone(),
+    }
+}
+
+fn helper_of(helper: PausedHelper) -> Helper {
+    Helper {
+        title: helper.title,
+        tools: helper.tools,
+        last: helper.last,
+    }
+}
+
 struct Left {
     asked: String,
     helpers: Vec<Helper>,
@@ -1410,6 +1427,15 @@ impl Session {
             &halt.reason,
             helpers,
         );
+        let noted = PauseNoted {
+            left: LeftBehind {
+                reason: halt.reason.clone(),
+                asked: halt.asked.clone(),
+                at: U64(halt.at),
+                helpers: halt.helpers.iter().map(paused_helper).collect(),
+            },
+        };
+        log(&self.stream, &noted, None);
         log(&self.stream, &Paused { helpers }, None);
         mozaic_reactor::spawn(async move {
             drop(mozaic_reactor::request(ATTENTION, &raise).await);
@@ -1436,6 +1462,13 @@ impl Session {
             return Ok(());
         }
         let halt = self.halt.take();
+        let kept = if halt.is_none() {
+            mozaic_reactor::query(&self.stream, &PauseLeft {})
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
         self.end_pause(by_itself);
         let (when, reason, asked, helpers) = match halt {
             Some(halt) => (
@@ -1444,12 +1477,20 @@ impl Session {
                 halt.asked,
                 halt.helpers,
             ),
-            None => (
-                self.account.clock(now()).await,
-                pause::YOU.to_owned(),
-                String::new(),
-                Vec::new(),
-            ),
+            None => match kept {
+                Some(left) => (
+                    self.account.clock(left.at.0).await,
+                    left.reason,
+                    left.asked,
+                    left.helpers.into_iter().map(helper_of).collect(),
+                ),
+                None => (
+                    self.account.clock(now()).await,
+                    pause::YOU.to_owned(),
+                    String::new(),
+                    Vec::new(),
+                ),
+            },
         };
         let text = pause::carry_on(&when, &reason, &asked, &helpers);
         let queued = Queued {

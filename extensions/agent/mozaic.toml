@@ -18,6 +18,7 @@ not-tools = [
   "pause-all",
   "resume-all",
   "pause",
+  "pause-left",
   "resume",
   "carry-on-now",
   "carrying-on",
