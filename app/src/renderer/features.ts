@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "long-boards",
+    id: "long-boards",
+    date: "2026-12-14",
+    area: "Mozaic",
+    title: "A long board column opens with its first 100 cards",
+    how: "A board column with hundreds of cards shows the first 100 and adds 100 more as you scroll down it, with a Show more button at its end.",
+  },
+  {
     key: "long-listings",
     id: "long-listings",
     date: "2026-12-14",

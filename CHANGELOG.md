@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-14
 
+- **A long board column opens with its first 100 cards**: A board column with hundreds of cards shows the first 100 and adds 100 more as you scroll down it, with a Show more button at its end.
 - **A long list opens with its first 100 rows**: Open a listing with hundreds of rows, such as a long Inbox or a big list in an app: it shows the first 100 at once and adds the next 100 as you scroll toward the end, so the window stays quick.
 - **Reduce motion stops every animation in the window**: Turn on Reduce motion in System Settings → Accessibility → Display and panels, menus, and indicators change at once instead of moving, and searches jump to a match instead of scrolling to it.
 - **Stronger borders and muted text when macOS asks for more contrast**: Turn on Increase contrast in System Settings → Accessibility → Display and the window draws borders, separators, and muted text stronger. Settings → Appearance → Higher contrast can keep it on or off whatever macOS says.

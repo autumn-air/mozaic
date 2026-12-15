@@ -16,6 +16,7 @@ import { KitBlocks } from "./KitBlocks.tsx"
 import { badgesOf } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
+import { More, useRows } from "./More.tsx"
 import { NameField } from "./NameField.tsx"
 import { answered, failure, requested } from "./requests.ts"
 import { useSortable } from "./sortable.ts"
@@ -166,11 +167,13 @@ type CellProps = Shared & {
 }
 
 function Cell({ column, cards, sorting, ...shared }: CellProps) {
+  const paged = useRows(cards.length)
   return (
     <div className="board-cards" {...sorting?.zone(column.key)}>
-      {cards.map((card) => (
+      {cards.slice(0, paged.shown).map((card) => (
         <CardView key={card.key} {...shared} card={card} sort={sorting?.item(card.key)} />
       ))}
+      <More hidden={paged.hidden} onMore={paged.grow} />
       {cards.length === 0 && column.empty && <EmptyView empty={emptyOf(column.empty)} />}
     </div>
   )
