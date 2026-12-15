@@ -1,0 +1,5 @@
+.agent-input .getting-ready {
+  flex-basis: 100%;
+  color: var(--muted);
+  font: var(--role-detail);
+}

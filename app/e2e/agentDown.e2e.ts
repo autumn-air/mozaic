@@ -13,12 +13,8 @@ test("An agent that can't start: asking shows the banner and the setup list in p
       await input.click()
       await page.keyboard.type("@")
       const down = page.locator(".agent-down")
-      await expect(async () => {
-        if (await down.isVisible()) return
-        await page.getByRole("textbox", { name: "Claude" }).fill("hello")
-        await page.keyboard.press("Enter")
-        await expect(down).toBeVisible({ timeout: 10_000 })
-      }).toPass({ timeout: 120_000 })
+      await page.getByRole("textbox", { name: "Claude" }).fill("hello")
+      await page.keyboard.press("Enter")
       await expect(down.getByText("Your agent can't start yet")).toBeVisible({ timeout: 120_000 })
       await expect(down.getByText(/claude isn't on your login shell's PATH/)).toBeVisible()
       const list = down.getByRole("list", { name: "Your setup" })

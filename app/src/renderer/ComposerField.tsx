@@ -18,6 +18,7 @@ import {
 import { attachAll, dropped, dropWords, hasFiles, type Offered, pasted, picturesIn } from "./attachPictures.ts"
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
+import { GETTING_READY, holdDelay, isHeld } from "./holding.ts"
 import { keepsFocus } from "./keys.ts"
 import { Chip } from "./kit/Chip.tsx"
 import { PictureChip } from "./PictureChip.tsx"
@@ -70,6 +71,8 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
   const [unsent, setUnsent] = useAtom(unsentAtom(stream))
   const [at, setAt] = useState<number>()
   const [problem, setProblem] = useState<string>()
+  const [sentAt, setSentAt] = useState<number>()
+  const [now, setNow] = useState(() => Date.now())
   const [menu, setMenu] = useState(NO_MENU)
   const [active, setActive] = useState(0)
   const [folds, setFolds] = useState<Folds>(() => readFolds(localStorage))
@@ -134,6 +137,12 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
     return () => removeEventListener("keydown", onWindowKey)
   }, [])
 
+  useEffect(() => {
+    if (sentAt === undefined) return
+    const timer = setTimeout(() => setNow(Date.now()), holdDelay(sentAt, Date.now()))
+    return () => clearTimeout(timer)
+  }, [sentAt])
+
   const recall = (step: 1 | -1) => setAt(recalled(sent, at, step))
 
   const send = () => {
@@ -141,10 +150,12 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
     if (!cwd || sending.current || (!said && context.length === 0)) return
     sending.current = true
     setProblem(undefined)
+    setSentAt(Date.now())
     setUnsent(text)
     setAt(undefined)
     requested(answering, `${pkg}/${mode.request}`, toJson({ text: said, cwd, excerpts: [] })).then((problem) => {
       sending.current = false
+      setSentAt(undefined)
       setProblem(problem)
       if (problem === undefined) setUnsent((now) => unsentAfterSending(now, text))
     })
@@ -350,6 +361,11 @@ export function ComposerField({ connection, stream, pkg, mode, onSent, onShell }
           </span>
         )}
       </span>
+      {isHeld(sentAt, now) && (
+        <span className="getting-ready" role="status">
+          {GETTING_READY}
+        </span>
+      )}
       {problem && <Problem text={problem} inline />}
     </div>
   )

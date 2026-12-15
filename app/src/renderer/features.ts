@@ -101,6 +101,14 @@ export const FEATURES: readonly Feature[] = [
     how: "If Claude Code isn't installed or signed in, typing @ and pressing Return shows Your agent can't start yet with the setup list and a fix button for each missing thing, in place of the field.",
   },
   {
+    key: "first-ask",
+    id: "first-ask",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Your first @ message says when your agent can't start",
+    how: "When Claude Code is missing, the first message you send after Mozaic starts now shows Your agent can't start yet with the setup list, where before it was taken with no reply and only the second message showed it. If your agent is ready, the first message runs as usual. While the message waits, the field shows Getting your agent ready….",
+  },
+  {
     key: "empty-block",
     id: "empty-block",
     date: "2026-12-14",

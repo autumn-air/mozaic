@@ -19,16 +19,16 @@ use crate::mozaic_agent::{
     Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply,
     LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OfferedCommands,
     OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, PickSendTo, PickSendToReply, Picture,
-    PictureAttached, Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChoices,
-    ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question,
-    QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
-    ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened,
-    SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply, SessionEnded, SessionOptions,
-    SessionOptionsReply, SetOption, SetOptionReply, Settings, SkillMenu, SkillMenuReply,
-    StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart, SubagentText,
-    SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent, ThreadAnswered, ThreadQuestion,
-    ThreadTarget, ThreadTargetReply, ToolLines, ToolText, ToolTextReply, TurnFinished,
-    TurnInterrupted, WhenShellMoves, WouldCutOff,
+    PictureAttached, Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChanged,
+    ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted,
+    Providers, Question, QuestionAnswer, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath,
+    ResolvePathReply, ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard,
+    SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply,
+    SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply, Settings,
+    SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
+    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent,
+    ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply, ToolLines, ToolText,
+    ToolTextReply, TurnFinished, TurnInterrupted, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -72,6 +72,7 @@ const EXCERPT: &str = "excerpt";
 const NO_TERMINAL: &str = "There's no terminal in this workspace to ask";
 const CLOSED: &str = "the terminal closed";
 const SET_WITHIN: Duration = Duration::from_secs(10);
+const HOLD_WITHIN: Duration = Duration::from_secs(60);
 const ENDED: &str = "this terminal's agent session has ended";
 const PREFIX: &str = "@";
 const UNNAMED: &str = "your agent";
@@ -279,9 +280,17 @@ fn unseen(watched: &Watched, caused_by: &str) {
     ended(watched, None, U64(took), Some(caused_by));
 }
 
+struct Held {
+    stream: String,
+    request: String,
+    asked: Prompt,
+    since: Instant,
+}
+
 #[derive(Default)]
 pub struct Agent {
     provider: Option<Provider>,
+    held: Vec<Held>,
     streams: HashMap<String, Stream>,
     retiring: HashMap<String, oneshot::Receiver<()>>,
     last_asked: Option<String>,
@@ -534,6 +543,60 @@ impl Agent {
             eprintln!("couldn't ask for a provider again: {reason}");
         }
         Some(problem)
+    }
+
+    fn getting_ready(&mut self, stream: &str) -> bool {
+        self.provider().is_none() && self.unavailable(stream).is_none()
+    }
+
+    fn hold(&mut self, stream: String, request: String, asked: Prompt) {
+        self.ensure(&stream, &asked.cwd);
+        self.held.push(Held {
+            stream,
+            request,
+            asked,
+            since: Instant::now(),
+        });
+    }
+
+    fn held_now(&mut self) -> Vec<Held> {
+        std::mem::take(&mut self.held)
+            .into_iter()
+            .filter(|held| held.since.elapsed() < HOLD_WITHIN)
+            .collect()
+    }
+
+    fn release_held(&mut self) {
+        for Held {
+            stream,
+            request,
+            asked,
+            ..
+        } in self.held_now()
+        {
+            let decided = self
+                .prompting(
+                    &stream,
+                    request.clone(),
+                    asked.text,
+                    asked.cwd,
+                    asked.attachment,
+                    asked.excerpts,
+                )
+                .map(|(decision, _)| decision);
+            answer_held(&request, WitResult::from(decided));
+        }
+    }
+
+    fn refuse_held(&mut self, problem: &str) {
+        for held in self.held_now() {
+            answer_held(
+                &held.request,
+                WitResult::Err {
+                    value: problem.to_owned(),
+                },
+            );
+        }
     }
 
     fn prompting(
@@ -1293,7 +1356,28 @@ fn attached(
     })
 }
 
+fn answer_held(request: &str, reply: PromptReply) {
+    if let Err(reason) = mozaic_reactor::reply::<Prompt>(request, &reply) {
+        eprintln!("couldn't answer {request}: {reason}");
+    }
+}
+
 impl Reactor for Agent {
+    fn provider_changed(&mut self, event: Event<ProviderChanged>) -> Result<(), String> {
+        if self.held.is_empty() {
+            return Ok(());
+        }
+        let status = event.payload.status;
+        let mut statuses =
+            mozaic_reactor::query(PROVIDERS, &ProviderStatuses {}).unwrap_or_default();
+        statuses.retain(|each| each.provider != status.provider);
+        statuses.push(status);
+        if let Some(problem) = unavailable(&chosen_provider(), &statuses) {
+            self.refuse_held(&problem);
+        }
+        Ok(())
+    }
+
     fn provider_ready(&mut self, event: Event<ProviderReady>) -> Result<(), String> {
         let provider = event.payload.provider;
         let wanted = chosen_provider();
@@ -1333,6 +1417,7 @@ impl Reactor for Agent {
                 other => entry.shared.borrow_mut().phase = other,
             }
         }
+        self.release_held();
         Ok(())
     }
 
@@ -1617,6 +1702,10 @@ impl Reactor for Agent {
         if skills::is_send_to(&payload.text) {
             let opened = self.open_card(None, stream).map(|()| Prompted::Started);
             return Ok(Answer::Now(WitResult::from(opened)));
+        }
+        if self.getting_ready(&stream) {
+            self.hold(stream, id, payload);
+            return Ok(Answer::Later(HOLD_WITHIN));
         }
         let decided = self
             .prompting(

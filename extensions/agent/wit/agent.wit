@@ -1141,7 +1141,7 @@ interface settings {
 }
 
 interface reacts {
-  use facts.{provider-ready, turn-finished, turn-interrupted};
+  use facts.{provider-ready, provider-changed, turn-finished, turn-interrupted};
   use mozaic:terminal/facts@0.6.0.{
     session-started as terminal-session-started, session-ended as terminal-session-ended, block-started, block-finished
   };

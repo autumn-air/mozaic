@@ -9,14 +9,14 @@ use mozaic_agent::{
     CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt, Items, LastTurns, LatestSaid,
     LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow, OptionsChanged,
     PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued,
-    PromptReply, Prompted, Provider, ProviderReady, QuestionAnswer, QuestionAnswered,
-    QuestionAsked, QuestionReply, RecentPrompts, RecentPromptsReply, ResumeWanted, RunSteps,
-    Running, Selection, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
-    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
-    SubagentCost, SubagentPart, SubagentProgressed, SubagentStarted, SubagentState, SubagentText,
-    SubagentTextReply, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
-    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits,
-    UsageStatus,
+    PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
+    ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionReply, RecentPrompts,
+    RecentPromptsReply, ResumeWanted, RunSteps, Running, Selection, SessionEnded, SessionFailed,
+    SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered,
+    SubagentBegan, SubagentChanged, SubagentCost, SubagentPart, SubagentProgressed,
+    SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents, TextAdded,
+    TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted,
+    TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, Signals};
 use mozaic_terminal::{BlockFinished, BlockStarted, SessionReason};
@@ -46,31 +46,90 @@ fn started_with(settings: &str) -> Rig {
 }
 
 fn provided(rig: Rig) -> Rig {
-    rig.log(
+    rig.log(PROVIDERS, &ProviderReady { provider: claude() });
+    rig
+}
+
+fn claude() -> Provider {
+    Provider {
+        provider: "claude".into(),
+        name: "Claude".into(),
+        program: "claude-agent-acp".into(),
+        args: Vec::new(),
+        env: Vec::new(),
+        agent_version: "2.1.308".into(),
+        adapter_version: Some("0.94.0".into()),
+        adapter: None,
+        meta: Some(SessionMeta {
+            allowed_tools: ["claudeCode", "options", "allowedTools"]
+                .map(Into::into)
+                .to_vec(),
+            tool_response: ["claudeCode", "toolResponse"].map(Into::into).to_vec(),
+        }),
+        sign_in: None,
+        start_mode: None,
+        fallback: false,
+    }
+}
+
+fn claude_is(state: ProviderState, detail: Option<&str>) -> (&'static str, &'static str, Value) {
+    Rig::said(
         PROVIDERS,
-        &ProviderReady {
-            provider: Provider {
+        &ProviderChanged {
+            status: ProviderStatus {
                 provider: "claude".into(),
                 name: "Claude".into(),
-                program: "claude-agent-acp".into(),
-                args: Vec::new(),
-                env: Vec::new(),
-                agent_version: "2.1.308".into(),
-                adapter_version: Some("0.94.0".into()),
-                adapter: None,
-                meta: Some(SessionMeta {
-                    allowed_tools: ["claudeCode", "options", "allowedTools"]
-                        .map(Into::into)
-                        .to_vec(),
-                    tool_response: ["claudeCode", "toolResponse"].map(Into::into).to_vec(),
-                }),
-                sign_in: None,
-                start_mode: None,
-                fallback: false,
+                state,
+                detail: detail.map(Into::into),
             },
         },
+    )
+}
+
+fn first_ask_while_claude_gets_ready(then: Vec<(&str, &'static str, Value)>) -> PromptReply {
+    let rig = Rig::new(&["extensions/agent", "extensions/terminal"]);
+    rig.request_logging::<_, ProviderWanted>(
+        (
+            STREAM,
+            &Prompt {
+                text: "hello".into(),
+                cwd: "/work".into(),
+                attachment: None,
+                excerpts: Vec::new(),
+            },
+        ),
+        PROVIDERS,
+        then,
+    )
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn the_first_ask_is_refused_when_the_provider_then_says_it_cant_start() {
+    let reply = first_ask_while_claude_gets_ready(vec![
+        claude_is(ProviderState::Preparing, None),
+        claude_is(
+            ProviderState::Unavailable,
+            Some("claude isn't on your login shell's PATH"),
+        ),
+    ]);
+    assert_eq!(
+        reply,
+        PromptReply::Err {
+            value: "Your agent can't start yet: claude isn't on your login shell's PATH".into()
+        }
     );
-    rig
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn the_first_ask_runs_as_normal_when_the_provider_then_says_it_is_ready() {
+    let reply = first_ask_while_claude_gets_ready(vec![
+        claude_is(ProviderState::Preparing, None),
+        claude_is(ProviderState::Ready, None),
+        Rig::said(PROVIDERS, &ProviderReady { provider: claude() }),
+    ]);
+    assert!(matches!(reply, PromptReply::Ok { .. }), "{reply:?}");
 }
 
 fn prompt(rig: &Rig, text: &str) -> Prompted {

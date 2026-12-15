@@ -156,6 +156,40 @@ impl Rig {
         (decoded::<R>(first), decoded::<A>(second))
     }
 
+    pub fn request_logging<R: Request, W: Fact>(
+        &self,
+        (stream, request): (&str, &R),
+        waits: &str,
+        then: Vec<(&str, &'static str, Value)>,
+    ) -> R::Reply {
+        let before = self.facts::<W>(waits).len();
+        let reply = self.runtime.block_on(async {
+            let logged = async {
+                let deadline = Instant::now() + WAIT;
+                while self.facts::<W>(waits).len() == before {
+                    assert!(Instant::now() < deadline, "no `{}` on {waits}", W::TYPE);
+                    tokio::time::sleep(POLL).await;
+                }
+                for (on, type_name, payload) in &then {
+                    self.core
+                        .emit(on, type_name, payload)
+                        .await
+                        .unwrap_or_else(|error| panic!("logging a `{type_name}`: {error:#}"));
+                }
+            };
+            tokio::join!(self.core.request(asked(stream, request)), logged).0
+        });
+        decoded::<R>(reply)
+    }
+
+    pub fn said<'a, F: Fact>(on: &'a str, fact: &F) -> (&'a str, &'static str, Value) {
+        (
+            on,
+            F::TYPE,
+            serde_json::to_value(fact).expect("a fact encodes"),
+        )
+    }
+
     pub fn request_driving<R: Request>(
         &self,
         stream: &str,
