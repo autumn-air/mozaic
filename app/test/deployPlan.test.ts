@@ -5,7 +5,10 @@ import {
   describeChanges,
   HEAVY,
   mergedFrom,
+  needsBuilding,
   niced,
+  noticeNewCommits,
+  planYours,
   reactorRestarts,
   reactorSignature,
   readyToDeploy,
@@ -401,6 +404,130 @@ describe("how the watcher tells you about your own extensions", () => {
   it("says a failed build carried on", () => {
     expect(yoursLine(queue, false)).toBe(
       "couldn't rebuild your extension queue (shared types changed); the main deploy carries on, and devtools shows why",
+    )
+  })
+})
+
+describe("noticing new commits in your own extensions", () => {
+  const queue = { name: "queue", folder: "/x/queue/extension" }
+  const azure = { name: "azure-devops", folder: "/x/azure/extension" }
+  const folders = [queue, azure]
+  const never = () => false
+
+  it("only remembers an extension it has not seen, because devtools built it when it was linked", () => {
+    const planned = noticeNewCommits(
+      { folders, known: {}, heads: { [queue.folder]: "a1", [azure.folder]: "b1" } },
+      never,
+    )
+    expect(planned.builds).toEqual([])
+    expect(planned.known).toEqual({ [queue.folder]: "a1", [azure.folder]: "b1" })
+  })
+
+  it("builds one whose head moved, and only that one", () => {
+    const planned = noticeNewCommits(
+      {
+        folders,
+        known: { [queue.folder]: "a1", [azure.folder]: "b1" },
+        heads: { [queue.folder]: "a2", [azure.folder]: "b1" },
+      },
+      never,
+    )
+    expect(planned.builds).toEqual([{ ...queue, why: "new commits" }])
+    expect(planned.known).toEqual({ [queue.folder]: "a2", [azure.folder]: "b1" })
+  })
+
+  it("builds nothing when no head moved", () => {
+    const known = { [queue.folder]: "a1", [azure.folder]: "b1" }
+    expect(noticeNewCommits({ folders, known, heads: known }, never).builds).toEqual([])
+  })
+
+  it("leaves one alone that is already built after its newest file, such as a save devtools built", () => {
+    const planned = noticeNewCommits(
+      { folders: [queue], known: { [queue.folder]: "a1" }, heads: { [queue.folder]: "a2" } },
+      () => true,
+    )
+    expect(planned.builds).toEqual([])
+    expect(planned.known).toEqual({ [queue.folder]: "a2" })
+  })
+
+  it("keeps what it knew about a folder it cannot read, and forgets one that is no longer listed", () => {
+    const planned = noticeNewCommits(
+      {
+        folders,
+        known: { [queue.folder]: "a1", "/x/gone": "z" },
+        heads: { [queue.folder]: null, [azure.folder]: null },
+      },
+      never,
+    )
+    expect(planned.builds).toEqual([])
+    expect(planned.known).toEqual({ [queue.folder]: "a1" })
+  })
+
+  it("does not build the same extension again after a failed build, because the head is remembered", () => {
+    const first = noticeNewCommits(
+      { folders: [queue], known: { [queue.folder]: "a1" }, heads: { [queue.folder]: "a2" } },
+      never,
+    )
+    const second = noticeNewCommits({ folders: [queue], known: first.known, heads: { [queue.folder]: "a2" } }, never)
+    expect(second.builds).toEqual([])
+  })
+})
+
+describe("planning your own extensions' builds", () => {
+  const queue = { name: "queue", folder: "/x/queue/extension" }
+  const azure = { name: "azure-devops", folder: "/x/azure/extension" }
+  const folders = [queue, azure]
+  const heads = { [queue.folder]: "a2", [azure.folder]: "b1" }
+  const known = { [queue.folder]: "a1", [azure.folder]: "b1" }
+
+  it("rebuilds every one for shared types, and gives that as the one reason when a head moved too", () => {
+    const planned = planYours({ folders, sharedTypes: true, known, heads }, () => false)
+    expect(planned.builds).toEqual([
+      { ...queue, why: "shared types changed" },
+      { ...azure, why: "shared types changed" },
+    ])
+    expect(planned.known).toEqual(heads)
+  })
+
+  it("builds only what has new commits when shared types did not change", () => {
+    const planned = planYours({ folders, sharedTypes: false, known, heads }, () => false)
+    expect(planned.builds).toEqual([{ ...queue, why: "new commits" }])
+  })
+
+  it("builds nothing when there are no extensions of yours", () => {
+    expect(planYours({ folders: [], sharedTypes: true, known: {}, heads: {} }, () => false)).toEqual({
+      builds: [],
+      known: {},
+    })
+  })
+})
+
+describe("whether an extension still needs building after its files changed", () => {
+  it("needs it when its output is older than its newest file", () => {
+    expect(needsBuilding(100, 200)).toBe(true)
+  })
+
+  it("does not when its output is as new as its newest file or newer", () => {
+    expect(needsBuilding(200, 200)).toBe(false)
+    expect(needsBuilding(300, 200)).toBe(false)
+  })
+
+  it("needs it when nothing is built yet, and not when there are no files to compare", () => {
+    expect(needsBuilding(null, 200)).toBe(true)
+    expect(needsBuilding(100, null)).toBe(false)
+  })
+})
+
+describe("how the watcher tells you about your own extensions' new commits", () => {
+  const queue = { name: "azure-devops", folder: "/x/azure", why: "new commits" as const }
+
+  it("says it built it, with the reason", () => {
+    expect(yoursLine(queue, true)).toBe("built your extension azure-devops (new commits)")
+  })
+
+  it("says a failed build carried on", () => {
+    expect(yoursLine(queue, false)).toBe(
+      "couldn't build your extension azure-devops (new commits); the main deploy carries on, and devtools shows why",
     )
   })
 })

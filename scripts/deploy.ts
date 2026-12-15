@@ -31,6 +31,7 @@ import {
   needsAnyBuild,
   niced,
   POLL_MS,
+  planYours,
   type Reactor,
   reactorRestarts,
   readyToDeploy,
@@ -40,10 +41,12 @@ import {
   stillShipped,
   touchesSharedTypes,
   waitUntilQuiet,
+  YOURS_EVERY_MS,
   type YoursBuild,
+  type YoursHeads,
   yoursLine,
 } from "./deployPlan.ts"
-import { buildYours, listYours, yoursDirectory } from "./deployYours.ts"
+import { buildYours, headOf, listYours, stillBuilt, yoursDirectory } from "./deployYours.ts"
 import { ORIGIN_EVERY_MS, type OriginSay, type OriginWatch, readAhead, START, watchOrigin } from "./originAhead.ts"
 
 const USAGE = "usage: scripts/deploy [--watch] [--now]"
@@ -57,6 +60,7 @@ const deployDir = path.join(root, "target", "deploy")
 const lockDir = path.join(deployDir, "lock")
 const stateFile = path.join(deployDir, "state.json")
 const nowFile = path.join(deployDir, "now")
+const yoursFile = path.join(deployDir, "yours.json")
 const stagedExtensions = path.join(deployDir, "built", "extensions")
 const stagedWindow = path.join(deployDir, "dist")
 const liveExtensions = path.join(root, "target", "extensions")
@@ -409,11 +413,28 @@ const buildYourExtensions = (builds: readonly YoursBuild[]) => {
   }
 }
 
+const readYoursHeads = (): YoursHeads => {
+  try {
+    return JSON.parse(readFileSync(yoursFile, "utf8")) as YoursHeads
+  } catch {
+    return {}
+  }
+}
+
+const writeYoursHeads = (heads: YoursHeads) => {
+  mkdirSync(deployDir, { recursive: true })
+  const partial = `${yoursFile}.next`
+  writeFileSync(partial, `${JSON.stringify(heads, null, 2)}\n`)
+  renameSync(partial, yoursFile)
+}
+
 const lookAfterYourExtensions = (sharedTypes: boolean) => {
   try {
-    const why = "shared types changed" as const
-    const builds = sharedTypes ? listYours(yoursDirectory()).map((yours) => ({ ...yours, why })) : []
-    buildYourExtensions(builds)
+    const folders = listYours(yoursDirectory())
+    const heads = Object.fromEntries(folders.map(({ folder }) => [folder, headOf(folder)]))
+    const plan = planYours({ folders, sharedTypes, known: readYoursHeads(), heads }, stillBuilt)
+    writeYoursHeads(plan.known)
+    buildYourExtensions(plan.builds)
   } catch (error) {
     say(`couldn't look after your extensions: ${error instanceof Error ? error.message : String(error)}`)
   }
@@ -538,11 +559,16 @@ const watch = async (forced: () => boolean) => {
   let seenAt = 0
   let origin: OriginWatch = START
   let originCheckedAt = 0
+  let yoursCheckedAt = 0
   say(`watching ${branch}; Ctrl-C stops`)
   for (;;) {
     if (Date.now() - originCheckedAt >= ORIGIN_EVERY_MS) {
       originCheckedAt = Date.now()
       origin = watchOrigin(origin, readAhead(root, branch), branch, originSay)
+    }
+    if (Date.now() - yoursCheckedAt >= YOURS_EVERY_MS) {
+      yoursCheckedAt = Date.now()
+      lookAfterYourExtensions(false)
     }
     const head = headCommit()
     if (head !== seen) {

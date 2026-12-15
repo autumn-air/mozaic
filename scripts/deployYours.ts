@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, realpathSync } from "node:fs"
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { niced } from "./deployPlan.ts"
+import { needsBuilding, niced } from "./deployPlan.ts"
 
 export type Yours = {
   readonly name: string
@@ -34,3 +34,37 @@ export const buildYours = (mozaic: string, sdk: string, folder: string): YoursBu
   const output = `${ran.stdout ?? ""}${ran.stderr ?? ""}`.trim().split("\n")
   return { succeeded: ran.status === 0, said: output.slice(-3).join(" | ") }
 }
+
+const BUILDING = ".building"
+const OUTPUTS = ["folds.wasm", "reactor.wasm"]
+
+const gitIn = (folder: string, args: readonly string[]) => {
+  const ran = spawnSync("git", args, { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+  return ran.status === 0 ? ran.stdout : null
+}
+
+export const headOf = (folder: string) => gitIn(folder, ["rev-parse", "HEAD"])?.trim() || null
+
+const modifiedAt = (file: string) => {
+  try {
+    return statSync(file).mtimeMs
+  } catch {
+    return null
+  }
+}
+
+const builtAt = (folder: string) => {
+  const times = OUTPUTS.map((output) => modifiedAt(path.join(folder, output))).filter((time) => time !== null)
+  return times.length === 0 ? null : Math.min(...times)
+}
+
+const newestFileAt = (folder: string) => {
+  const tracked = (gitIn(folder, ["ls-files", "-z"])?.split("\0").filter(Boolean) ?? []).filter(
+    (file) => !OUTPUTS.includes(file),
+  )
+  const times = tracked.map((file) => modifiedAt(path.join(folder, file))).filter((time) => time !== null)
+  return times.length === 0 ? null : Math.max(...times)
+}
+
+export const stillBuilt = (folder: string) =>
+  existsSync(path.join(folder, BUILDING)) || !needsBuilding(builtAt(folder), newestFileAt(folder))

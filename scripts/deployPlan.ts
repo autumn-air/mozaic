@@ -2,6 +2,7 @@ export const AGENT = "agent"
 export const DEBOUNCE_MS = 30_000
 export const POLL_MS = 3_000
 export const ASK_MS = 10_000
+export const YOURS_EVERY_MS = 15_000
 
 export type Steps = {
   readonly install: boolean
@@ -209,15 +210,66 @@ const SHARED_TYPES_PATHS = [
 export const touchesSharedTypes = (changed: readonly string[] | null) =>
   changed === null || touches(changed, SHARED_TYPES_PATHS)
 
-export type YoursReason = "shared types changed"
+export type YoursReason = "shared types changed" | "new commits"
 
-export type YoursBuild = {
+export type YoursFolder = {
   readonly name: string
   readonly folder: string
+}
+
+export type YoursBuild = YoursFolder & {
   readonly why: YoursReason
 }
 
-export const yoursLine = (build: YoursBuild, succeeded: boolean) =>
-  succeeded
-    ? `rebuilt your extension ${build.name} (${build.why})`
-    : `couldn't rebuild your extension ${build.name} (${build.why}); the main deploy carries on, and devtools shows why`
+export type YoursHeads = Readonly<Record<string, string>>
+
+export type YoursLook = {
+  readonly folders: readonly YoursFolder[]
+  readonly known: YoursHeads
+  readonly heads: Readonly<Record<string, string | null>>
+}
+
+export type YoursPlan = {
+  readonly builds: readonly YoursBuild[]
+  readonly known: YoursHeads
+}
+
+const rememberedHeads = ({ folders, known, heads }: YoursLook): YoursHeads =>
+  Object.fromEntries(
+    folders.flatMap(({ folder }) => {
+      const head = heads[folder] ?? known[folder]
+      return head ? [[folder, head] as const] : []
+    }),
+  )
+
+export const noticeNewCommits = (look: YoursLook, stillBuilt: (folder: string) => boolean): YoursPlan => ({
+  builds: look.folders
+    .filter(({ folder }) => {
+      const head = look.heads[folder]
+      const before = look.known[folder]
+      return head && before && head !== before && !stillBuilt(folder)
+    })
+    .map((each) => ({ ...each, why: "new commits" as const })),
+  known: rememberedHeads(look),
+})
+
+export const planYours = (
+  look: YoursLook & { readonly sharedTypes: boolean },
+  stillBuilt: (folder: string) => boolean,
+): YoursPlan => {
+  if (!look.sharedTypes) return noticeNewCommits(look, stillBuilt)
+  return {
+    builds: look.folders.map((each) => ({ ...each, why: "shared types changed" as const })),
+    known: rememberedHeads(look),
+  }
+}
+
+export const needsBuilding = (builtAt: number | null, newestFileAt: number | null) =>
+  builtAt === null || (newestFileAt !== null && newestFileAt > builtAt)
+
+export const yoursLine = (build: YoursBuild, succeeded: boolean) => {
+  const verb = build.why === "shared types changed" ? "rebuild" : "build"
+  return succeeded
+    ? `${verb === "rebuild" ? "rebuilt" : "built"} your extension ${build.name} (${build.why})`
+    : `couldn't ${verb} your extension ${build.name} (${build.why}); the main deploy carries on, and devtools shows why`
+}
