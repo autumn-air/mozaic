@@ -315,7 +315,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const openBeside = (
     path: string,
     beside: string | null,
-    { line = null, second = false, preview: asked = false, owned = false }: Opening = {},
+    { line = null, second = false, preview: asked = false, owned = false, answered = false }: Opening = {},
   ) => {
     const preview = asked || (line !== null && !second && !owned)
     if (!opener) return setProblem("No installed extension opens files")
@@ -334,6 +334,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
       line,
       second,
       owned,
+      answered,
       reaches,
       claude: false,
     })

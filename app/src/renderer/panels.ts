@@ -394,6 +394,7 @@ export type WantedPanel = PanelWanted & {
   readonly second: boolean
   readonly claude: boolean
   readonly owned?: boolean
+  readonly answered?: boolean
   readonly reaches?: (panel: string) => boolean
   readonly clicked?: boolean
 }
@@ -507,7 +508,8 @@ export const placeWanted = async (
   const sketch = beside !== null && (kinds.get(beside) === SKETCH || wanted.owned === true) ? beside : undefined
   const owner = sketch ?? (claude ? terminal : undefined)
   const args = sketch === undefined ? wanted.args : keptArgs(wanted.args)
-  const source = claude && terminal !== undefined ? terminal : FILES
+  const hers = claude || wanted.answered === true
+  const source = hers && terminal !== undefined ? terminal : FILES
   const sharing = previewable(kept)
   const wantsPreview = sharing && asksPreview(args)
   const continuing =
@@ -552,7 +554,7 @@ export const placeWanted = async (
   if (owner === undefined) {
     const place = besideOf(near, [...rects.values()], size)
     await includeAt(laying, workspace.workspace, started, kept.kind, place)
-    if (terminal && (claude || !wantsPreview)) await linkPanel(laying.connection, started, terminal)
+    if (terminal && (hers || !wantsPreview)) await linkPanel(laying.connection, started, terminal)
     return started
   }
   const ownerRect = rects.get(owner)

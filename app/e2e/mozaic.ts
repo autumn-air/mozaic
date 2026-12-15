@@ -28,6 +28,7 @@ const fakeNpm = (bin: string, log: string) =>
 case "$1 $2" in
   "view @agentclientprotocol/"*) echo '[{"version":"0.94.0","dependencies.@anthropic-ai/claude-agent-sdk":"0.3.303"},{"version":"0.101.1","dependencies.@anthropic-ai/claude-agent-sdk":"0.3.319"}]' ;;
   "view @anthropic-ai/"*) echo '[{"version":"0.3.303","claudeCodeVersion":"2.1.303"},{"version":"0.3.319","claudeCodeVersion":"2.1.319"}]' ;;
+  ci*) cp -Rc '${ADAPTER}' "$PWD/node_modules" ;;
   install*)
     while [ "$#" -gt 0 ]; do [ "$1" = --prefix ] && prefix=$2; shift; done
     cp -Rc '${ADAPTER}' "$prefix/node_modules" ;;
@@ -54,7 +55,12 @@ export type Profile = {
   readonly gh: () => string
 }
 
-export type Options = { readonly api?: string; readonly sdk?: string; readonly upstream?: string }
+export type Options = {
+  readonly api?: string
+  readonly sdk?: string
+  readonly upstream?: string
+  readonly withoutClaude?: boolean
+}
 
 const inherited = () =>
   Object.fromEntries(
@@ -74,7 +80,13 @@ const fetched = () => {
 
 const SHORT_ROOT = "/tmp"
 
-export const profile = (name: string, { api, sdk, upstream }: Options = {}): Profile => {
+const withoutClaude = (searched: string) =>
+  searched
+    .split(path.delimiter)
+    .filter((dir) => !fs.existsSync(path.join(dir, "claude")))
+    .join(path.delimiter)
+
+export const profile = (name: string, { api, sdk, upstream, withoutClaude: absent }: Options = {}): Profile => {
   if (api) fetched()
   const root = fs.mkdtempSync(path.join(SHORT_ROOT, `mz-${name}-`))
   const [home, data, config, cache, bin] = ["home", "data", "home/.config/mozaic", "cache", "bin"].map((dir) => {
@@ -85,7 +97,7 @@ export const profile = (name: string, { api, sdk, upstream }: Options = {}): Pro
   const compiled = path.join(BUILT, "compiled")
   fs.mkdirSync(compiled, { recursive: true })
   fs.symlinkSync(compiled, path.join(cache, "folds"))
-  fs.symlinkSync(CLAUDE, path.join(bin, "claude"))
+  if (!absent) fs.symlinkSync(CLAUDE, path.join(bin, "claude"))
   fs.symlinkSync(which("node"), path.join(bin, "node"))
   fakeNpm(bin, path.join(root, "npm.log"))
   fakeGh(bin, path.join(root, "gh.log"))
@@ -109,10 +121,12 @@ export const profile = (name: string, { api, sdk, upstream }: Options = {}): Pro
     JSON.stringify({ permissions: { defaultMode: "default" } }),
   )
   const real = os.homedir()
+  const inheritedPath = process.env.PATH ?? "/usr/bin:/bin"
+  const searched = absent ? withoutClaude(inheritedPath) : inheritedPath
   const env: Record<string, string> = {
     ...inherited(),
     HOME: home,
-    PATH: `${bin}:${path.dirname(MOZAIC)}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+    PATH: `${bin}:${path.dirname(MOZAIC)}:${searched}`,
     RUSTUP_HOME: process.env.RUSTUP_HOME ?? path.join(real, ".rustup"),
     CARGO_HOME: process.env.CARGO_HOME ?? path.join(real, ".cargo"),
     MOZAIC_DATA_DIR: data,

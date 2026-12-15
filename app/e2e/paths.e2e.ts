@@ -87,7 +87,7 @@ test("Paths: a path in Claude's answer opens the copy Claude worked on, finds a 
         await expect(shown(page, TUNE_LINE)).toBeVisible()
         await expect(shown(page, MAIN_LINE)).toHaveCount(0)
         const chip = page.getByRole("region", { name: "lib.rs" }).getByRole("img", { name: /^On tune in .*app-tune/ })
-        await expect(chip).toHaveText("⎇ tune")
+        await expect(chip).toHaveText("⎇tune")
         await shot(page, "worktree-copy")
       })
 

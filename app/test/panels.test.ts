@@ -392,6 +392,23 @@ describe("a file opened as a preview", () => {
     expect(asked.map(({ typ }) => typ)).toContain(LINK_PANEL)
   })
 
+  it("is linked to the terminal when a path in its Claude's answer opens it", async () => {
+    const { connection, asked } = daemon()
+    await placeWanted(placing(connection), into(showing(), NO_TABS), FILE, { ...preview("/repo/a.rs"), answered: true })
+    expect(asked.map(({ typ }) => typ)).toContain(LINK_PANEL)
+  })
+
+  it("never replaces the preview of Files with the preview of a path in an answer", async () => {
+    const { connection, asked } = daemon()
+    const together = { ...placing(connection, ["file:1"]), links: [] }
+    const panel = await placeWanted(together, into(showing("file:1"), NO_TABS), FILE, {
+      ...preview("/repo/b.rs"),
+      answered: true,
+    })
+    expect(panel).not.toBe("file:1")
+    expect(asked.map(({ typ }) => typ)).toContain(LINK_PANEL)
+  })
+
   it("never replaces the preview of Files with the preview of a Claude", async () => {
     const { connection, asked } = daemon()
     const panel = await placeWanted(placing(connection, ["file:1"]), into(showing("file:1"), NO_TABS), FILE, {

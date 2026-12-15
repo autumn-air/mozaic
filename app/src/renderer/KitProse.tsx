@@ -127,7 +127,8 @@ export function ProseView({ connection, stream, pkg, prose, onProblem }: ProsePr
     [text, prose.language, codeColors, bracketsByDepth, markdownLinks, codePaths],
   )
 
-  const open = (path: string, line: number | null, second: boolean) => openBeside(path, stream, { line, second })
+  const open = (path: string, line: number | null, second: boolean) =>
+    openBeside(path, stream, { line, second, answered: true })
 
   const openFound = async (spot: Spot, at: Point, second: boolean) => {
     const { opens } = prose
