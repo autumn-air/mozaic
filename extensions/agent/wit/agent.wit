@@ -306,6 +306,14 @@ interface types {
     status: plan-status,
   }
 
+  /// Why a Claude is paused: you paused it, the network dropped, a usage limit was reached, or a restart cut its turn off. Only the first waits for you.
+  enum pause-why {
+    you,
+    network,
+    usage-limit,
+    restart,
+  }
+
   /// A turn a restart cut off that still waits to be carried on.
   record carry-on {
     turn: u32,
@@ -494,7 +502,7 @@ interface types {
 }
 
 interface facts {
-  use types.{offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed};
+  use types.{offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed, pause-why};
 
   /// An agent provider was offered, such as Claude, with how to start it.
   record provider-ready {
@@ -587,6 +595,23 @@ interface facts {
   /// Turn `turn` won't be carried on: you started fresh or went on to something else.
   record carry-on-dismissed {
     turn: u32,
+  }
+
+  /// Claude was asked to pause for `why`, said in words as `reason`, such as `usage limit reached, resets 2:30pm`. It finishes the tool call or command that is running, then stops before the next step, with its helpers. `resumes-at`, in milliseconds since 1970, is when it carries on by itself, and none for a pause that waits for you.
+  record pause-started {
+    why: pause-why,
+    reason: string,
+    resumes-at: option<u64>,
+  }
+
+  /// Everything of the pause that was asked for has stopped, `helpers` of them helpers.
+  record paused {
+    helpers: u32,
+  }
+
+  /// The pause ended: you resumed it, or it carried on by itself.
+  record pause-ended {
+    by-itself: bool,
   }
 
   /// A turn started: you sent a prompt, with the folder it ran in, any attachment, and the excerpts that went with it.
@@ -908,6 +933,10 @@ interface requests {
   clear-opened: func(panels: list<string>) -> result<_, string>;
   /// Cancels the running turn: a terminal's, with every subagent it started, or a subagent's, asked on that subagent's stream.
   cancel: func() -> result<_, string>;
+  /// Pauses this terminal's Claude and its helpers: the running tool call or command finishes, then they stop before the next step, and wait for you to resume. A Claude with nothing running is left as it is.
+  pause: func() -> result<_, string>;
+  /// Resumes this terminal's paused Claude, which carries on where it left off, and tells it which helpers were stopped.
+  resume: func() -> result<_, string>;
   /// Attaches what you selected to this terminal's Claude field, sent with your next prompt.
   attach: func(selection: selection) -> result<_, string>;
   /// Removes an attachment from this terminal's Claude field.
@@ -984,6 +1013,7 @@ interface folds {
   use facts.{
     provider-ready, provider-changed, session-started, session-ended, mode-changed, commands-offered, options-changed, usage-changed,
     session-failed, session-restarted, session-lost, carry-on-planned, carry-on-cancelled, carry-on-sent, carry-on-dismissed,
+    pause-started, paused, pause-ended,
     turn-started, turn-opened, text-added, steered, prompt-queued, tool-called, tool-updated,
     permission-asked, permission-answered, question-asked, question-parked, question-answered, answer-changed, turn-finished, turn-interrupted,
     excerpt-attached, picture-attached, pictures-sent, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-sent, answer-heard, message-answered,

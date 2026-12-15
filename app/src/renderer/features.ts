@@ -38,6 +38,14 @@ export const FEATURES: readonly Feature[] = [
     ask: "while a helper reads the README, ask me which of two options I prefer with agent_ask_later",
   },
   {
+    key: "pause-claude",
+    id: "pause-claude",
+    date: "2026-12-14",
+    area: "Agent",
+    title: "Pause a Claude and resume it where it left off",
+    how: "While a Claude works, press Pause beside Stop on its session bar. The tool call or command that is running finishes, then it and its helpers stop before the next step, the bar says Paused, then why after a comma, with Resume, and the Inbox gets one line with Resume too. Resume tells the same conversation to carry on where it left off.",
+  },
+  {
     key: "long-output",
     id: "long-output",
     date: "2026-12-14",

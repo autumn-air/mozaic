@@ -11,15 +11,16 @@ use crate::looking;
 use crate::mozaic_agent::{
     AnswerMoved, Ask, AskLater, AskLaterReply, AskOption, Attachment, CarryOnPlanned, CarryOnSent,
     CarryingOn, CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange,
-    LatestSaid, MessageReceived, ModeChanged, OptionsChanged, PermissionAnswered, PermissionAsked,
-    Picture, PicturesSent, PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider, Question,
-    QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionParked, QueuedPrompts,
-    Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
-    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
-    SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, Subagents, TextAdded,
-    TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted,
-    TurnOpened, TurnStarted, TurnStatus, UsageChanged,
+    LatestSaid, MessageReceived, ModeChanged, OptionsChanged, PauseEnded, PauseStarted, PauseWhy,
+    Paused, PermissionAnswered, PermissionAsked, Picture, PicturesSent, PlanEntry, PlanUpdated,
+    PromptQueued, Prompted, Provider, Question, QuestionAnswer, QuestionAnswered, QuestionAsked,
+    QuestionParked, QueuedPrompts, Session as Logged, SessionEnded, SessionFailed, SessionLost,
+    SessionMeta, SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered,
+    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
+    SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
+    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
 };
+use crate::pause::told::{self as pause, Helper};
 use crate::places::{Place, gathered, opened_when_finished, places_in};
 use crate::skills::offered;
 use agent_client_protocol::schema::ProtocolVersion;
@@ -354,6 +355,7 @@ async fn run(
         restart: restart.is_some(),
         carry_at: None,
         holding: false,
+        halt: None,
         pending: Pending::default(),
         murmur: Murmur::default(),
         planned: Vec::new(),
@@ -699,6 +701,17 @@ struct Opened {
     started: Instant,
 }
 
+struct Halt {
+    why: PauseWhy,
+    reason: String,
+    asked: String,
+    helpers: Vec<Helper>,
+    cancelled: bool,
+    settled: bool,
+    resume_when_settled: bool,
+    at: u64,
+}
+
 struct Held {
     turn: u32,
     started: Instant,
@@ -855,6 +868,7 @@ struct Session {
     restart: bool,
     carry_at: Option<Pin<Box<dyn Future<Output = ()>>>>,
     holding: bool,
+    halt: Option<Halt>,
     pending: Pending,
     murmur: Murmur,
     planned: Vec<PlanEntry>,
@@ -1144,7 +1158,194 @@ impl Session {
                 Next::Update(Err(error)) => return Err(error),
                 Next::Exited => return Err(agent_client_protocol::Error::internal_error()),
             }
+            self.pause_step(session).await?;
         }
+    }
+
+    fn cancel_everything(&mut self, session: &mut ActiveSession<'_, Agent>) -> Acp<bool> {
+        if self.current.is_none() && self.held.is_none() {
+            return Ok(false);
+        }
+        session
+            .connection()
+            .send_notification(CancelNotification::new(session.session_id().clone()))?;
+        let working: Vec<String> = self
+            .children
+            .iter()
+            .filter(|(_, child)| child.working())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in working {
+            session
+                .connection()
+                .send_notification(CancelNotification::new(SessionId::new(id)))?;
+        }
+        if let Some(held) = &mut self.held {
+            held.cancelled = true;
+        }
+        self.cancel_asks(None);
+        self.withdraw_all(None);
+        Ok(true)
+    }
+
+    fn mid_work(&self) -> bool {
+        self.current.is_some() || self.held.is_some() || self.children.values().any(Child::working)
+    }
+
+    fn at_boundary(&self) -> bool {
+        let calls_running = !self.calls.turns.is_empty() && self.asks.is_empty();
+        let helpers_running = self
+            .children
+            .values()
+            .any(|child| child.working() && !child.calls.turns.is_empty() && child.asks.is_empty());
+        !calls_running && !helpers_running
+    }
+
+    fn stopped_helpers(&self) -> Vec<Helper> {
+        self.children
+            .values()
+            .filter(|child| child.working())
+            .map(|child| Helper {
+                title: child.title.clone(),
+                tools: child.tools,
+                last: child.last_tool.clone(),
+            })
+            .collect()
+    }
+
+    async fn pause(&mut self, why: PauseWhy, reason: String, resumes_at: Option<u64>) {
+        if self.halt.is_some() {
+            return;
+        }
+        let working = self.mid_work();
+        if why == PauseWhy::You && !working {
+            return;
+        }
+        let asked = self
+            .current
+            .as_ref()
+            .map(|current| current.prompt.clone())
+            .unwrap_or_default();
+        let started = PauseStarted {
+            why,
+            reason: reason.clone(),
+            resumes_at: resumes_at.map(U64),
+        };
+        log(&self.stream, &started, None);
+        self.holding = true;
+        self.halt = Some(Halt {
+            why,
+            reason,
+            asked,
+            helpers: Vec::new(),
+            cancelled: false,
+            settled: false,
+            resume_when_settled: false,
+            at: now(),
+        });
+        if !working && let Some(halt) = &mut self.halt {
+            halt.cancelled = true;
+        }
+    }
+
+    async fn pause_step(&mut self, session: &mut ActiveSession<'_, Agent>) -> Acp<()> {
+        let Some(halt) = &self.halt else {
+            return Ok(());
+        };
+        if halt.settled {
+            return Ok(());
+        }
+        if !halt.cancelled {
+            if !self.mid_work() || self.at_boundary() {
+                let helpers = self.stopped_helpers();
+                self.cancel_everything(session)?;
+                if let Some(halt) = &mut self.halt {
+                    halt.cancelled = true;
+                    halt.helpers = helpers;
+                }
+            }
+            return Ok(());
+        }
+        if self.current.is_none() && self.held.is_none() {
+            self.settle().await;
+            if self
+                .halt
+                .as_ref()
+                .is_some_and(|halt| halt.resume_when_settled)
+            {
+                self.resume(session).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn settle(&mut self) {
+        let Some(halt) = &mut self.halt else {
+            return;
+        };
+        halt.settled = true;
+        let helpers = u32::try_from(halt.helpers.len()).unwrap_or(u32::MAX);
+        let raise = pause::signal(
+            &self.stream,
+            &self.provider.name,
+            halt.why,
+            &halt.reason,
+            helpers,
+        );
+        log(&self.stream, &Paused { helpers }, None);
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &raise).await);
+        });
+    }
+
+    fn end_pause(&mut self, by_itself: bool) {
+        self.holding = false;
+        log(&self.stream, &PauseEnded { by_itself }, None);
+        let clear = Clear {
+            key: pause::key(&self.stream),
+        };
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &clear).await);
+        });
+    }
+
+    async fn resume(&mut self, session: &mut ActiveSession<'_, Agent>) -> Acp<()> {
+        if let Some(halt) = &mut self.halt
+            && !halt.settled
+        {
+            halt.resume_when_settled = true;
+            return Ok(());
+        }
+        let halt = self.halt.take();
+        self.end_pause(false);
+        let (when, reason, asked, helpers) = match halt {
+            Some(halt) => (
+                self.account.clock(halt.at).await,
+                halt.reason,
+                halt.asked,
+                halt.helpers,
+            ),
+            None => (
+                self.account.clock(now()).await,
+                pause::YOU.to_owned(),
+                String::new(),
+                Vec::new(),
+            ),
+        };
+        let text = pause::carry_on(&when, &reason, &asked, &helpers);
+        let queued = Queued {
+            request: None,
+            text,
+            cwd: self.last_cwd.clone(),
+            attachment: None,
+            excerpts: Vec::new(),
+            pictures: Vec::new(),
+            from_agent: None,
+        };
+        if self.current.is_none() {
+            self.start_turn(session, queued)?;
+        }
+        Ok(())
     }
 
     async fn command(
@@ -1164,6 +1365,10 @@ impl Session {
                 waits,
                 settled,
             } => {
+                if self.halt.as_ref().is_some_and(|halt| halt.settled) {
+                    self.halt = None;
+                    self.end_pause(false);
+                }
                 let queued = Queued {
                     request: Some(request),
                     text,
@@ -1200,29 +1405,15 @@ impl Session {
             }
             Command::CarryOn(turn) => self.carry_on(session, Some(turn)),
             Command::Cancel => {
-                if self.current.is_some() || self.held.is_some() {
-                    session
-                        .connection()
-                        .send_notification(CancelNotification::new(session.session_id().clone()))?;
-                    let working: Vec<String> = self
-                        .children
-                        .iter()
-                        .filter(|(_, child)| child.working())
-                        .map(|(id, _)| id.clone())
-                        .collect();
-                    for id in working {
-                        session
-                            .connection()
-                            .send_notification(CancelNotification::new(SessionId::new(id)))?;
-                    }
-                    if let Some(held) = &mut self.held {
-                        held.cancelled = true;
-                    }
-                    self.cancel_asks(None);
-                    self.withdraw_all(None);
-                }
+                self.cancel_everything(session)?;
                 Ok(())
             }
+            Command::Pause => {
+                let said = pause::YOU.to_owned();
+                self.pause(PauseWhy::You, said, None).await;
+                Ok(())
+            }
+            Command::Resume => self.resume(session).await,
             Command::StopSubagent(id) => {
                 if self.children.get(&id).is_some_and(Child::working) {
                     session

@@ -12,19 +12,20 @@ use crate::mozaic_agent::{
     CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached, FieldAttachment, Fold,
     ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset, MessageAnswered,
     MessageReceived, MessageSent, ModeChanged, OfferedCommand, OfferedCommandsReply, OpenedSeen,
-    OptionsChanged, OwedAnswer, PanelOpened, Part, PermissionAnswered, PermissionAsked,
-    PictureAttached, PicturesSent, PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply,
-    Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply,
-    ProviderWanted, ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QuestionParked, QueuedPromptsReply, RunStepsReply, RunningReply, Said, SaidAtReply,
-    SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply,
-    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
-    Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed,
-    SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall,
-    ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished,
-    TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage,
-    UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0,
-    v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    OptionsChanged, OwedAnswer, PanelOpened, Part, PauseEnded, PauseStarted, Paused,
+    PermissionAnswered, PermissionAsked, PictureAttached, PicturesSent, PlanReply, PlanUpdated,
+    Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged, ProviderReady, ProviderState,
+    ProviderStatus, ProviderStatusesReply, ProviderWanted, ProvidersReply, QuestionAnswer,
+    QuestionAnswered, QuestionAsked, QuestionParked, QueuedPromptsReply, RunStepsReply,
+    RunningReply, Said, SaidAtReply, SendCardKeyReply, SendCardReply, SendDone, SendOpened,
+    SendPicked, Session, SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta,
+    SessionRestarted, SessionStarted, Steered, Subagent, SubagentBegan, SubagentChanged,
+    SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded,
+    ThoughtHeard, Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn,
+    TurnFilesReply, TurnFinished, TurnInterrupted, TurnOpened, TurnQuestion, TurnStarted,
+    TurnStatus, Upcasters, Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable,
+    WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0,
+    v0_11_0,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,7 @@ use crate::cost::Costs;
 use crate::marks::{Mark, Restarts, Told};
 use crate::opened::{Notes, Opened};
 use crate::paths::without_line;
+use crate::pause::Pause;
 use crate::progress::{Pulse, Standing};
 use crate::running::{Ran, Shown};
 use crate::runs::{Counted, Kept};
@@ -87,6 +89,8 @@ pub struct Agent {
     opened: Opened,
     #[serde(default)]
     restarts: Restarts,
+    #[serde(default)]
+    pause: Pause,
     #[serde(default)]
     commands: Vec<OfferedCommand>,
     #[serde(default)]
@@ -249,6 +253,7 @@ impl Agent {
             last: self.turns.last(),
             pulse: &self.pulse,
             countdown: self.restarts.countdown(),
+            pause: &self.pause,
         }
     }
 
@@ -350,6 +355,9 @@ impl Fold for Agent {
             .as_ref()
             .is_some_and(|session| session.session_id == started.session_id);
         self.costs.started(resumed);
+        if !resumed {
+            self.pause.ended();
+        }
         self.session = Some(Session {
             provider: started.provider,
             session_id: started.session_id,
@@ -443,6 +451,21 @@ impl Fold for Agent {
 
     fn carry_on_dismissed(&mut self, event: Event<CarryOnDismissed>) -> Result<(), String> {
         self.restarts.dismissed(event.payload.turn);
+        Ok(())
+    }
+
+    fn pause_started(&mut self, event: Event<PauseStarted>) -> Result<(), String> {
+        self.pause.started(event.payload);
+        Ok(())
+    }
+
+    fn paused(&mut self, _event: Event<Paused>) -> Result<(), String> {
+        self.pause.settled();
+        Ok(())
+    }
+
+    fn pause_ended(&mut self, _event: Event<PauseEnded>) -> Result<(), String> {
+        self.pause.ended();
         Ok(())
     }
 
@@ -1129,6 +1152,7 @@ impl Fold for Agent {
             self.turns
                 .last()
                 .is_some_and(|turn| turn.status == TurnStatus::Running),
+            &self.pause,
             self.costs.lines(),
             self.opened.floating(),
         )
@@ -3620,6 +3644,74 @@ mod tests {
         folded.start_turn(1);
         finish_turn(&mut folded, 1);
         assert_eq!(standing(&folded)["state"], "idle");
+    }
+
+    #[test]
+    fn a_pause_says_pausing_while_the_turn_runs_then_paused_with_its_reason_and_resume() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        folded.fold(
+            "pause-started",
+            json!({"why": "you", "reason": "you paused it", "resumesAt": null}),
+        );
+        let pausing = standing(&folded);
+        assert_eq!(
+            (&pausing["state"], &pausing["label"]),
+            (&json!("working"), &json!("Pausing"))
+        );
+        let bar = folded.ask("session-bar", json!({}));
+        assert!(
+            bar.as_array()
+                .unwrap()
+                .iter()
+                .all(|item| item["key"] != "pause")
+        );
+        finish_turn(&mut folded, 1);
+        folded.fold("paused", json!({"helpers": 0}));
+        let paused = standing(&folded);
+        assert_eq!(
+            (
+                &paused["state"],
+                &paused["label"],
+                &paused["reason"],
+                &paused["countsTo"]
+            ),
+            (
+                &json!("waiting"),
+                &json!("Paused"),
+                &json!("you paused it"),
+                &Value::Null
+            )
+        );
+        let bar = folded.ask("session-bar", json!({}));
+        let keys: Vec<&Value> = bar
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| &item["key"])
+            .collect();
+        assert!(keys.contains(&&json!("resume")), "{keys:?}");
+        folded.fold("pause-ended", json!({"byItself": false}));
+        assert_eq!(standing(&folded)["label"], "Idle");
+    }
+
+    #[test]
+    fn a_pause_that_resumes_by_itself_counts_down_and_does_not_wait_on_you() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        finish_turn(&mut folded, 1);
+        folded.fold(
+            "pause-started",
+            json!({"why": "usageLimit", "reason": "usage limit, resets 2:30pm", "resumesAt": "5000"}),
+        );
+        folded.fold("paused", json!({"helpers": 2}));
+        let paused = standing(&folded);
+        assert_eq!(
+            (&paused["state"], &paused["label"], &paused["countsTo"]),
+            (&json!("idle"), &json!("Paused"), &json!("5000"))
+        );
     }
 
     #[test]

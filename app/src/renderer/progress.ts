@@ -40,8 +40,12 @@ export type Line = {
   text: string
 }
 
+const COMMA_LABELS: readonly string[] = ["Paused"]
+
 const stated = (progress: Progress) =>
-  progress.reason === null ? progress.label : `${progress.label}: ${progress.reason}`
+  progress.reason === null
+    ? progress.label
+    : `${progress.label}${COMMA_LABELS.includes(progress.label) ? "," : ":"} ${progress.reason}`
 
 const carryingOn = (until: number, now: number) => {
   const left = secondsLeft(until, now)

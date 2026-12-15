@@ -126,6 +126,20 @@ describe("the line's text", () => {
     expect(lineOf(stopped, now, 180).text).toBe("Stopped: the agent crashed")
   })
 
+  it("says paused with a comma before why, where the other states use a colon", () => {
+    const paused: Progress = {
+      ...base,
+      state: "waiting",
+      label: "Paused",
+      reason: "you paused it",
+      since: null,
+      heard: null,
+    }
+    expect(lineOf(paused, now, 180).text).toBe("Paused, you paused it")
+    expect(lineOf({ ...paused, reason: null }, now, 180).text).toBe("Paused")
+    expect(lineOf({ ...paused, label: "Stopped" }, now, 180).text).toBe("Stopped: you paused it")
+  })
+
   it("says restarted with why and counts the seconds to carrying on, then just carrying on", () => {
     const counting: Progress = {
       ...base,

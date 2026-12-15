@@ -7,12 +7,16 @@ use mozaic_ui::{
 };
 use serde_json::json;
 
+use crate::pause::Pause;
+
 const SET_OPTION: &str = "set-option";
 const METER: &str = "context-meter";
 const CLAUDE: &str = "claude";
 const PROGRESS: &str = "progress";
 const OPENED: &str = "opened";
 const STOP: &str = "stop";
+const PAUSE: &str = "pause";
+const RESUME: &str = "resume";
 const MODE: &str = "mode";
 const MODEL: &str = "model";
 const CONTEXT: &str = "Context and cost";
@@ -189,6 +193,29 @@ fn stop() -> BarItem {
     }
 }
 
+fn pause_action(key: &str, label: &str, request: &str) -> BarItem {
+    BarItem {
+        key: key.to_owned(),
+        block: Block::Action(Action {
+            label: label.to_owned(),
+            request: format!("{PACKAGE}/{request}"),
+            payload: json!({}).to_string(),
+            strm: None,
+            confirm: None,
+            emphasis: None,
+            icon: None,
+            hint: None,
+        }),
+    }
+}
+
+fn pause_button(stopping: bool, pause: &Pause) -> Option<BarItem> {
+    if pause.paused() {
+        return Some(pause_action(RESUME, "Resume", "resume"));
+    }
+    (stopping && !pause.pausing()).then(|| pause_action(PAUSE, "Pause", "pause"))
+}
+
 fn context_gauge(whole: &Meter) -> BarItem {
     BarItem {
         key: METER.to_owned(),
@@ -201,6 +228,7 @@ pub fn items(
     progress: Option<Progress>,
     running: Option<BarItem>,
     stopping: bool,
+    pause: &Pause,
     lines: Vec<(String, Cost)>,
     opened: Option<Block>,
 ) -> Vec<BarItem> {
@@ -226,6 +254,7 @@ pub fn items(
     let context = whole.as_ref().map(context_gauge);
     line.into_iter()
         .chain(running)
+        .chain(pause_button(stopping, pause))
         .chain(stopping.then(stop))
         .chain(context)
         .chain(claude_menu(&session.options, whole))
@@ -234,7 +263,7 @@ pub fn items(
 
 #[cfg(test)]
 mod tests {
-    use crate::mozaic_agent::{ConfigChoice, ConfigSelect};
+    use crate::mozaic_agent::{ConfigChoice, ConfigSelect, PauseStarted, PauseWhy};
     use mozaic_wit_json::{F64, U64};
 
     use super::*;
@@ -335,7 +364,15 @@ mod tests {
     #[test]
     fn claudes_menu_reads_the_mode_and_the_model_and_lists_the_mode_inline_under_a_heading() {
         let open = session(vec![mode(), select("model", Some("model"), "opus")], None);
-        let items = items(Some(&open), None, None, false, Vec::new(), None);
+        let items = items(
+            Some(&open),
+            None,
+            None,
+            false,
+            &Pause::default(),
+            Vec::new(),
+            None,
+        );
         let menu = menu_of(&items);
         assert_eq!(
             (menu.text.as_str(), menu.detail.as_deref()),
@@ -355,7 +392,15 @@ mod tests {
     #[test]
     fn a_model_or_effort_is_a_submenu_marking_the_current_pick_and_showing_it_at_its_end() {
         let open = session(vec![select("effort", Some("thought_level"), "high")], None);
-        let items = items(Some(&open), None, None, false, Vec::new(), None);
+        let items = items(
+            Some(&open),
+            None,
+            None,
+            false,
+            &Pause::default(),
+            Vec::new(),
+            None,
+        );
         let menu = menu_of(&items);
         assert_eq!(menu.text, "High");
         let entry = &menu.menu[0];
@@ -377,7 +422,15 @@ mod tests {
     #[test]
     fn a_switch_is_a_checked_entry_that_flips_it() {
         let open = session(vec![mode(), fast(true)], None);
-        let items = items(Some(&open), None, None, false, Vec::new(), None);
+        let items = items(
+            Some(&open),
+            None,
+            None,
+            false,
+            &Pause::default(),
+            Vec::new(),
+            None,
+        );
         let entry = menu_of(&items).menu.last().unwrap();
         assert_eq!((entry.label.as_str(), entry.current), ("Fast mode", true));
         let Does::Request(sent) = &entry.does else {
@@ -399,7 +452,15 @@ mod tests {
                 currency: "USD".to_owned(),
             },
         )];
-        let items = items(Some(&open), None, None, false, lines, None);
+        let items = items(
+            Some(&open),
+            None,
+            None,
+            false,
+            &Pause::default(),
+            lines,
+            None,
+        );
         assert_eq!(keys(&items), ["context-meter", "claude"]);
         let Block::Meter(context) = &items[0].block else {
             panic!("a meter, got {:?}", items[0].block)
@@ -425,7 +486,15 @@ mod tests {
             ..spent()
         };
         let open = session(vec![mode()], Some(usage));
-        let items = items(Some(&open), None, None, false, Vec::new(), None);
+        let items = items(
+            Some(&open),
+            None,
+            None,
+            false,
+            &Pause::default(),
+            Vec::new(),
+            None,
+        );
         assert_eq!(keys(&items), ["context-meter", "claude"]);
     }
 
@@ -435,8 +504,19 @@ mod tests {
             ended: Some("the terminal was cleared".to_owned()),
             ..session(vec![fast(false)], None)
         };
-        assert!(items(Some(&ended), None, None, false, Vec::new(), None).is_empty());
-        assert!(items(None, None, None, false, Vec::new(), None).is_empty());
+        assert!(
+            items(
+                Some(&ended),
+                None,
+                None,
+                false,
+                &Pause::default(),
+                Vec::new(),
+                None
+            )
+            .is_empty()
+        );
+        assert!(items(None, None, None, false, &Pause::default(), Vec::new(), None).is_empty());
     }
 
     fn line() -> Progress {
@@ -468,12 +548,20 @@ mod tests {
             Some(line()),
             Some(chip),
             true,
+            &Pause::default(),
             Vec::new(),
             None,
         );
-        assert_eq!(keys(&working), ["progress", "running", "stop", "claude"]);
-        let Block::Action(stop) = &working[2].block else {
+        assert_eq!(
+            keys(&working),
+            ["progress", "running", "pause", "stop", "claude"]
+        );
+        let Block::Action(pause) = &working[2].block else {
             panic!("an action, got {:?}", working[2].block)
+        };
+        assert_eq!(pause.request, "mozaic:agent/pause");
+        let Block::Action(stop) = &working[3].block else {
+            panic!("an action, got {:?}", working[3].block)
         };
         assert_eq!(stop.request, "mozaic:agent/cancel");
         let idle = Progress {
@@ -481,7 +569,15 @@ mod tests {
             label: "Idle".to_owned(),
             ..line()
         };
-        let quiet = items(Some(&open), Some(idle), None, false, Vec::new(), None);
+        let quiet = items(
+            Some(&open),
+            Some(idle),
+            None,
+            false,
+            &Pause::default(),
+            Vec::new(),
+            None,
+        );
         assert_eq!(keys(&quiet), ["claude"]);
         let counting = Progress {
             state: mozaic_ui::RunState::Idle,
@@ -489,7 +585,15 @@ mod tests {
             counts_to: Some(U64(5_000)),
             ..line()
         };
-        let carrying = items(Some(&open), Some(counting), None, false, Vec::new(), None);
+        let carrying = items(
+            Some(&open),
+            Some(counting),
+            None,
+            false,
+            &Pause::default(),
+            Vec::new(),
+            None,
+        );
         assert_eq!(keys(&carrying), ["progress", "claude"]);
     }
 
@@ -499,8 +603,61 @@ mod tests {
             ended: Some("gone".to_owned()),
             ..session(vec![fast(false)], None)
         };
-        let kept = items(Some(&ended), Some(line()), None, true, Vec::new(), None);
+        let kept = items(
+            Some(&ended),
+            Some(line()),
+            None,
+            true,
+            &Pause::default(),
+            Vec::new(),
+            None,
+        );
         assert_eq!(kept.len(), 1);
         assert!(matches!(kept[0].block, Block::Progress(_)));
+    }
+
+    fn pause_in(settled: bool) -> Pause {
+        let mut pause = Pause::default();
+        pause.started(PauseStarted {
+            why: PauseWhy::You,
+            reason: "you paused it".to_owned(),
+            resumes_at: None,
+        });
+        if settled {
+            pause.settled();
+        }
+        pause
+    }
+
+    #[test]
+    fn pausing_leaves_only_stop_and_a_paused_claude_offers_resume() {
+        let open = session(vec![fast(false)], None);
+        let pausing = items(
+            Some(&open),
+            None,
+            None,
+            true,
+            &pause_in(false),
+            Vec::new(),
+            None,
+        );
+        assert_eq!(keys(&pausing), ["stop", "claude"]);
+        let paused = items(
+            Some(&open),
+            None,
+            None,
+            false,
+            &pause_in(true),
+            Vec::new(),
+            None,
+        );
+        assert_eq!(keys(&paused), ["resume", "claude"]);
+        let Block::Action(resume) = &paused[0].block else {
+            panic!("an action, got {:?}", paused[0].block)
+        };
+        assert_eq!(
+            (resume.label.as_str(), resume.request.as_str()),
+            ("Resume", "mozaic:agent/resume")
+        );
     }
 }

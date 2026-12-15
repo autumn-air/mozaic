@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::mozaic_agent::{
     MidWork, PlanEntry, PlanStatus, Session, Subagent, SubagentState, Turn, TurnStatus,
 };
+use crate::pause::{PAUSED, PAUSING, Pause, waits_for_you};
 use crate::stream::waits;
 
 const PLAN: &str = "plan";
@@ -186,6 +187,7 @@ pub struct Standing<'a> {
     pub last: Option<&'a Turn>,
     pub pulse: &'a Pulse,
     pub countdown: Option<(String, u64)>,
+    pub pause: &'a Pause,
 }
 
 fn progress(state: RunState, label: &str) -> Progress {
@@ -288,6 +290,18 @@ impl Standing<'_> {
                 ..progress(RunState::Stopped, "Stopped")
             });
         }
+        if let Some(now) = self.pause.now().filter(|now| now.settled) {
+            let state = if waits_for_you(now.why) {
+                RunState::Waiting
+            } else {
+                RunState::Idle
+            };
+            return Some(Progress {
+                reason: Some(now.reason.clone()),
+                counts_to: self.pause.counts_to(),
+                ..progress(state, PAUSED)
+            });
+        }
         let running = self
             .live
             .iter()
@@ -318,7 +332,9 @@ impl Standing<'_> {
                 .live
                 .iter()
                 .any(|turn| turn.status == TurnStatus::Running && waits(turn));
-        let (state, label) = if waiting {
+        let (state, label) = if self.pause.pausing() {
+            (RunState::Working, PAUSING)
+        } else if waiting {
             (RunState::Waiting, "Waiting on you")
         } else {
             (RunState::Working, "Working")

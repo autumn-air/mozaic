@@ -276,6 +276,9 @@ export const PlanEntry = Schema.Struct({
 })
 export type PlanEntry = typeof PlanEntry.Type
 
+export const PauseWhy = Schema.Literals(["you", "network", "usageLimit", "restart"])
+export type PauseWhy = typeof PauseWhy.Type
+
 export const CarryOn = Schema.Struct({
   turn: U32,
   prompt: WitString,
@@ -501,6 +504,23 @@ export const CarryOnDismissed = Schema.Struct({
   turn: U32,
 })
 export type CarryOnDismissed = typeof CarryOnDismissed.Type
+
+export const PauseStarted = Schema.Struct({
+  why: PauseWhy,
+  reason: WitString,
+  resumesAt: OptionalField(U64),
+})
+export type PauseStarted = typeof PauseStarted.Type
+
+export const Paused = Schema.Struct({
+  helpers: U32,
+})
+export type Paused = typeof Paused.Type
+
+export const PauseEnded = Schema.Struct({
+  byItself: WitBool,
+})
+export type PauseEnded = typeof PauseEnded.Type
 
 export const TurnStarted = Schema.Struct({
   turn: U32,
@@ -903,6 +923,30 @@ export type Cancel = typeof Cancel.Type
 
 export const CancelReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type CancelReply = typeof CancelReply.Type
+
+export const Pause = Schema.Struct({})
+export type Pause = typeof Pause.Type
+
+export const PauseReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type PauseReply = typeof PauseReply.Type
+
+export const Resume = Schema.Struct({})
+export type Resume = typeof Resume.Type
+
+export const ResumeReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type ResumeReply = typeof ResumeReply.Type
+
+export const PauseAll = Schema.Struct({})
+export type PauseAll = typeof PauseAll.Type
+
+export const PauseAllReply = Schema.Union([Schema.TaggedStruct("ok", { value: U32 }), Schema.TaggedStruct("err", { value: WitString })])
+export type PauseAllReply = typeof PauseAllReply.Type
+
+export const ResumeAll = Schema.Struct({})
+export type ResumeAll = typeof ResumeAll.Type
+
+export const ResumeAllReply = Schema.Union([Schema.TaggedStruct("ok", { value: U32 }), Schema.TaggedStruct("err", { value: WitString })])
+export type ResumeAllReply = typeof ResumeAllReply.Type
 
 export const Attach = Schema.Struct({
   selection: Selection,
@@ -1451,6 +1495,9 @@ export const facts = {
   "mozaic:agent/carry-on-cancelled": CarryOnCancelled,
   "mozaic:agent/carry-on-sent": CarryOnSent,
   "mozaic:agent/carry-on-dismissed": CarryOnDismissed,
+  "mozaic:agent/pause-started": PauseStarted,
+  "mozaic:agent/paused": Paused,
+  "mozaic:agent/pause-ended": PauseEnded,
   "mozaic:agent/turn-started": TurnStarted,
   "mozaic:agent/turn-opened": TurnOpened,
   "mozaic:agent/text-added": TextAdded,
@@ -1509,6 +1556,10 @@ export const requests = {
   "mozaic:agent/note-opened": { payload: NoteOpened, reply: NoteOpenedReply },
   "mozaic:agent/clear-opened": { payload: ClearOpened, reply: ClearOpenedReply },
   "mozaic:agent/cancel": { payload: Cancel, reply: CancelReply },
+  "mozaic:agent/pause": { payload: Pause, reply: PauseReply },
+  "mozaic:agent/resume": { payload: Resume, reply: ResumeReply },
+  "mozaic:agent/pause-all": { payload: PauseAll, reply: PauseAllReply },
+  "mozaic:agent/resume-all": { payload: ResumeAll, reply: ResumeAllReply },
   "mozaic:agent/attach": { payload: Attach, reply: AttachReply },
   "mozaic:agent/detach": { payload: Detach, reply: DetachReply },
   "mozaic:agent/attach-picture": { payload: AttachPicture, reply: AttachPictureReply },

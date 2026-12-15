@@ -8,18 +8,19 @@ use mozaic_agent::{
     ChangeAnswerReply, ClaudeState, Claudes, ClaudesReply, CommandFinished, CommandStarted,
     ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt,
     Items, LastTurns, LatestSaid, LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow,
-    OptionsChanged, PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt,
-    PromptQueued, PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState,
-    ProviderStatus, ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QuestionOption, QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, ResumeWanted,
-    RunSteps, Running, Selection, SessionEnded, SessionFailed, SessionLost, SessionMeta,
-    SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan,
-    SubagentChanged, SubagentCost, SubagentPart, SubagentProgressed, SubagentStarted,
-    SubagentState, SubagentText, SubagentTextReply, Subagents, TextAdded, TextStreamed,
-    ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened,
-    TurnStarted, UsageLimit, UsageLimits, UsageStatus, WouldCutOff,
+    OptionsChanged, Pause, PauseEnded, PauseReply, PauseStarted, Paused, PermissionAnswered,
+    PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued, PromptReply, Prompted,
+    Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderWanted,
+    QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption, QuestionParked, QuestionReply,
+    RecentPrompts, RecentPromptsReply, Resume, ResumeReply, ResumeWanted, RunSteps, Running,
+    Selection, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
+    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
+    SubagentCost, SubagentPart, SubagentProgressed, SubagentStarted, SubagentState, SubagentText,
+    SubagentTextReply, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
+    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits,
+    UsageStatus, WouldCutOff,
 };
-use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, Signals};
+use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, SignalRaised, Signals};
 use mozaic_terminal::{BlockFinished, BlockStarted, SessionReason};
 use mozaic_test::{Line, Player, Rig, Transcript, until_within};
 use mozaic_wit_json::U64;
@@ -3326,5 +3327,111 @@ fn skipping_a_parked_question_tells_claude_skipped_and_clears_it_from_the_inbox(
         rig.query(ATTENTION, &Signals {})
             .iter()
             .all(|signal| signal.key != key)
+    );
+}
+
+const PAUSE_WAIT: Duration = Duration::from_secs(5);
+
+fn tool_update_done(recorded: &Transcript) -> Value {
+    recorded
+        .lines
+        .iter()
+        .find_map(|line| match line {
+            Line::Agent(message)
+                if message["params"]["update"]["sessionUpdate"] == "tool_call_update"
+                    && message["params"]["update"]["status"] == "completed" =>
+            {
+                Some(message.clone())
+            }
+            _ => None,
+        })
+        .expect("the recording finishes its tool call")
+}
+
+fn written(player: &Player, wait: Duration) -> Option<Value> {
+    player
+        .process()
+        .line_within(wait)
+        .map(|line| serde_json::from_str(&line).expect("the agent writes JSON"))
+}
+
+fn pausing_rig() -> (Rig, Player, Transcript) {
+    let rig = provided(Rig::new(&[
+        "extensions/agent",
+        "extensions/terminal",
+        "extensions/attention",
+    ]));
+    prompt(&rig, "What does hello.txt say?");
+    let recorded = transcript("read-file");
+    let player = play(&rig, recorded.clone().through(11));
+    rig.wait_for::<ToolCalled>(STREAM, |_| true);
+    (rig, player, recorded)
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn pausing_waits_for_the_running_tool_call_then_cancels_and_resuming_carries_on() {
+    let (rig, player, recorded) = pausing_rig();
+    assert_eq!(rig.request(STREAM, &Pause {}), PauseReply::Ok { value: () });
+    rig.wait_for::<PauseStarted>(STREAM, |started| started.reason == "you paused it");
+    let line = rig
+        .query(STREAM, &ClaudeState {})
+        .expect("claude has a session");
+    assert_eq!(line.label, "Pausing");
+    assert_eq!(
+        written(&player, Duration::from_secs(1)),
+        None,
+        "the running tool call isn't cut off"
+    );
+    player
+        .process()
+        .send_line(&tool_update_done(&recorded).to_string());
+    let cancel = written(&player, PAUSE_WAIT).expect("the agent cancels at the boundary");
+    assert_eq!(cancel["method"], "session/cancel");
+    let prompted = player.sent("session/prompt")[0]["id"].clone();
+    player.process().send_line(
+        &json!({"jsonrpc": "2.0", "id": prompted, "result": {"stopReason": "cancelled"}})
+            .to_string(),
+    );
+    rig.wait_for::<Paused>(STREAM, |_| true);
+    let line = rig
+        .query(STREAM, &ClaudeState {})
+        .expect("claude has a session");
+    assert_eq!(
+        (line.label.as_str(), line.reason.as_deref()),
+        ("Paused", Some("you paused it"))
+    );
+    let key = format!("{STREAM}/paused");
+    let raised = rig.wait_for::<SignalRaised>(ATTENTION, |raised| raised.key == key);
+    assert_eq!(raised.title, "Claude is paused, you paused it");
+    assert_eq!(raised.actions[0].label, "Resume");
+    assert_eq!(
+        rig.request(STREAM, &Resume {}),
+        ResumeReply::Ok { value: () }
+    );
+    let carry = written(&player, PAUSE_WAIT).expect("resuming sends a prompt");
+    assert_eq!(carry["method"], "session/prompt");
+    let told = carry["params"]["prompt"][0]["text"].as_str().unwrap();
+    assert!(told.starts_with("Your work was paused at "), "{told}");
+    assert!(told.contains("What does hello.txt say?"));
+    assert!(told.ends_with("Carry on where you left off."));
+    rig.wait_for::<PauseEnded>(STREAM, |ended| !ended.by_itself);
+    rig.wait_for::<SignalCleared>(ATTENTION, |cleared| cleared.key == key);
+    player.process().send_line(
+        &json!({"jsonrpc": "2.0", "id": carry["id"], "result": {"stopReason": "end_turn"}})
+            .to_string(),
+    );
+    rig.wait_for::<TurnFinished>(STREAM, |finished| finished.stop_reason == "end_turn");
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn pausing_where_there_is_no_session_is_refused() {
+    let rig = started();
+    assert_eq!(
+        rig.request(STREAM, &Pause {}),
+        PauseReply::Err {
+            value: "there's no agent session in this terminal".into()
+        }
     );
 }

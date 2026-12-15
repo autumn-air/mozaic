@@ -9,6 +9,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 ## 2026-12-14
 
 - **Claude can ask without waiting for you**: Ask your agent to ask you a question while its helpers work: the card in the terminal and the Inbox row appear, Claude carries on, and your pick reaches it as a message. Skip on the card or the Inbox row tells it you skipped. Settings → Your agent → Questions chooses whether a pick waits for Claude's turn to end or steers it now. Needs Mozaic tools on.
+- **Pause a Claude and resume it where it left off**: While a Claude works, press Pause beside Stop on its session bar. The tool call or command that is running finishes, then it and its helpers stop before the next step, the bar says Paused, then why after a comma, with Resume, and the Inbox gets one line with Resume too. Resume tells the same conversation to carry on where it left off.
 - **A very long command output opens on its last 100 lines**: Click Show the output on a command that printed thousands of lines: it draws the last 100, with a Show more button above them that adds 100 earlier lines as you scroll up.
 - **An extension's activity and log open on the latest 100 rows**: Extensions → an extension's Activity or Log shows the newest 100 and a Show more button at the top that adds 100 earlier ones as you scroll up.
 - **A long board column opens with its first 100 cards**: A board column with hundreds of cards shows the first 100 and adds 100 more as you scroll down it, with a Show more button at its end.

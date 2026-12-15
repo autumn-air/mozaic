@@ -450,6 +450,10 @@ impl Spawned {
             .expect("the process was written nothing within 10 s")
     }
 
+    pub fn line_within(&self, wait: Duration) -> Option<String> {
+        locked(&self.written).next(wait)
+    }
+
     pub fn send_frame(&self, message: &Value) {
         let body = message.to_string();
         self.output

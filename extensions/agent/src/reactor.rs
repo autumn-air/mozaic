@@ -18,18 +18,18 @@ use crate::mozaic_agent::{
     CommandStarted, CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider,
     CurrentSession, Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid,
     LinkTerminal, LinkTerminalReply, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened,
-    NoteOpenedReply, OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened,
-    PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt, PromptReply, Prompted, Prompts,
-    Provider, ProviderChanged, ProviderChoices, ProviderChoicesReply, ProviderReady,
-    ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer, QuestionAnswered,
-    Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply, ResumeWanted,
-    ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked,
-    SendTo, SendToAbout, SendToAboutReply, SendToReply, SessionEnded, SessionOptions,
-    SessionOptionsReply, SetOption, SetOptionReply, Settings, SkillMenu, SkillMenuReply,
-    StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart, SubagentText,
-    SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent, ThreadAnswered, ThreadQuestion,
-    ThreadTarget, ThreadTargetReply, ToolLines, ToolText, ToolTextReply, TurnFinished,
-    TurnInterrupted, TurnQuestion, WhenShellMoves, WouldCutOff,
+    NoteOpenedReply, OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, Pause,
+    PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt, PromptReply,
+    Prompted, Prompts, Provider, ProviderChanged, ProviderChoices, ProviderChoicesReply,
+    ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer,
+    QuestionAnswered, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
+    Resume, ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard,
+    SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply,
+    SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply, Settings,
+    SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
+    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent,
+    ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply, ToolLines, ToolText,
+    ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -99,6 +99,8 @@ pub enum Command {
         settled: oneshot::Sender<Prompted>,
     },
     Cancel,
+    Pause,
+    Resume,
     CarryOn(u32),
     StopSubagent(String),
     Answer {
@@ -1804,6 +1806,20 @@ impl Reactor for Agent {
             Ok(()) => CancelReply::Ok { value: () },
             Err(value) => CancelReply::Err { value },
         }))
+    }
+
+    fn pause(&mut self, event: Event<Pause>) -> Result<Answer<PauseReply>, String> {
+        let sent = self
+            .existing(&event.stream)
+            .and_then(|entry| entry.send(Command::Pause));
+        Ok(Answer::Now(WitResult::from(sent)))
+    }
+
+    fn resume(&mut self, event: Event<Resume>) -> Result<Answer<ResumeReply>, String> {
+        let sent = self
+            .existing(&event.stream)
+            .and_then(|entry| entry.send(Command::Resume));
+        Ok(Answer::Now(WitResult::from(sent)))
     }
 
     fn carry_on_now(

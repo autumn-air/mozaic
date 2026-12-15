@@ -51,6 +51,12 @@ mod paths;
     feature = "folds",
     all(feature = "reactor", target_arch = "wasm32")
 ))]
+mod pause;
+#[cfg(any(
+    test,
+    feature = "folds",
+    all(feature = "reactor", target_arch = "wasm32")
+))]
 mod pictures;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod places;
