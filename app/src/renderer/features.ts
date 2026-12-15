@@ -38,6 +38,14 @@ export const FEATURES: readonly Feature[] = [
     ask: "while a helper reads the README, ask me which of two options I prefer with agent_ask_later",
   },
   {
+    key: "pause-by-itself",
+    id: "pause-by-itself",
+    date: "2026-12-14",
+    area: "Agent",
+    title: "A Claude that stopped by itself pauses, and carries on by itself",
+    how: "When the network drops or a usage limit is reached, the Claude's session bar says Paused with the reason and Resume, and the Inbox gets one line that clears itself. It carries on when the network is back or the limit resets; a pause you made waits for you. After agent restarts, the Inbox line says it is carrying on, with Resume to do it now.",
+  },
+  {
     key: "pause-all-agents",
     id: "pause-all-agents",
     date: "2026-12-14",

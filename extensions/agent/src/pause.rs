@@ -113,6 +113,23 @@ pub mod told {
         }
     }
 
+    pub fn restart_signal(stream: &str, name: &str, said: &str, turn: u32) -> Raise {
+        Raise {
+            key: key(stream),
+            severity: Severity::Info,
+            title: format!("{name} is paused, {said}, and it carries on by itself"),
+            panel: Some(stream.to_owned()),
+            workspace: None,
+            detail: None,
+            actions: vec![Action {
+                label: "Resume".to_owned(),
+                strm: stream.to_owned(),
+                request: format!("{PACKAGE}/carry-on-now"),
+                payload: json!({ "turn": turn }).to_string(),
+            }],
+        }
+    }
+
     fn cut(text: &str) -> String {
         let text = text.trim();
         match text.char_indices().nth(ASKED_CUT) {
@@ -209,6 +226,17 @@ mod tests {
             by_itself.title,
             "Claude is paused, the network dropped, and it carries on by itself"
         );
+    }
+
+    #[test]
+    fn a_restart_gets_one_line_whose_resume_sends_the_carry_on_now() {
+        let line = super::told::restart_signal("terminal:a", "Claude", "agent was reloaded", 3);
+        assert_eq!(
+            line.title,
+            "Claude is paused, agent was reloaded, and it carries on by itself"
+        );
+        assert_eq!(line.actions[0].request, "mozaic:agent/carry-on-now");
+        assert_eq!(line.actions[0].payload, "{\"turn\":3}");
     }
 
     #[test]

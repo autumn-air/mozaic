@@ -33,12 +33,17 @@ enum Heard {
     Refused {
         readings: Vec<Reading>,
         terminal: String,
-        reason: oneshot::Sender<Option<String>>,
+        reason: oneshot::Sender<Option<Refused>>,
     },
     Clock {
         at: u64,
         text: oneshot::Sender<String>,
     },
+}
+
+pub struct Refused {
+    pub reason: String,
+    pub resets_at: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -59,7 +64,7 @@ impl Account {
         drop(self.0.unbounded_send(heard));
     }
 
-    pub async fn refused(&self, readings: Vec<Reading>, terminal: &str) -> Option<String> {
+    pub async fn refused(&self, readings: Vec<Reading>, terminal: &str) -> Option<Refused> {
         let (reason, told) = oneshot::channel();
         let heard = Heard::Refused {
             readings,
@@ -195,14 +200,14 @@ impl Keeper {
         }
     }
 
-    async fn refused(&mut self, readings: &[Reading], terminal: &str) -> Option<String> {
+    async fn refused(&mut self, readings: &[Reading], terminal: &str) -> Option<Refused> {
         self.read(readings, terminal).await;
         let window = refused(readings)?;
-        Some(
-            self.limits
-                .kept(window)
-                .map_or_else(|| reached(window, None), reason),
-        )
+        let kept = self.limits.kept(window);
+        Some(Refused {
+            reason: kept.map_or_else(|| reached(window, None), reason),
+            resets_at: kept.and_then(|kept| kept.resets_at).map(|at| at.0),
+        })
     }
 
     async fn reset_due(&mut self) {

@@ -38,6 +38,8 @@ mod marks;
     all(feature = "reactor", target_arch = "wasm32")
 ))]
 mod names;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod network;
 #[cfg(feature = "folds")]
 mod opened;
 #[cfg(any(

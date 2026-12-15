@@ -55,6 +55,7 @@ use crate::account::{Account, now};
 use crate::answers;
 use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
+use crate::network;
 use crate::reactor::{
     Command, Phase, Sender, Shared, add_asks_to_queue, announce_after, answers_folder, carry_on,
     carry_on_after, home, inside_containers, long_answers_in_panels, mozaic_tools,
@@ -74,6 +75,7 @@ use crate::turn::{
 
 const START_MS: u32 = 30_000;
 const PARKED: &str = "Your question is with the person and you can carry on. Their answer arrives later as a message beginning \"My answer to\", or \"skipped\" if they dismiss it.";
+const AUTO_RETRY_MS: u32 = 1_000;
 const TERMINAL_RUN: &str = "terminal_run";
 const ATTENTION: &str = mozaic_attention::PACKAGE;
 const FLUSH_MS: u32 = 200;
@@ -356,6 +358,7 @@ async fn run(
         carry_at: None,
         holding: false,
         halt: None,
+        auto_at: None,
         pending: Pending::default(),
         murmur: Murmur::default(),
         planned: Vec::new(),
@@ -566,6 +569,37 @@ fn quieted(servers: &[McpServer], habits: Habits) -> Vec<String> {
     quiet_tools(quiet_reads(), habits)
 }
 
+fn restart_said(reason: Option<&str>) -> String {
+    reason.map_or_else(
+        || "agent restarted".to_owned(),
+        |reason| crate::restart::cause(reason).said,
+    )
+}
+
+async fn network_back() -> bool {
+    let args = [
+        "-s",
+        "-o",
+        "/dev/null",
+        "-m",
+        "4",
+        "-w",
+        "%{http_code}",
+        network::PROBE_URL,
+    ];
+    let process = Process::start(&mozaic_reactor::Command::new("curl", &args, "/"));
+    let lines = process.lines().collect::<Vec<String>>();
+    let timeout = mozaic_reactor::sleep(network::PROBE_WAIT_MS);
+    pin_mut!(lines, timeout);
+    match future::select(lines, timeout).await {
+        Either::Left((lines, _)) => lines.first().is_some_and(|code| network::reached(code)),
+        Either::Right(_) => {
+            process.kill();
+            false
+        }
+    }
+}
+
 async fn waiting(timer: &mut Option<Pin<Box<dyn Future<Output = ()>>>>) {
     match timer {
         Some(timer) => timer.await,
@@ -699,6 +733,16 @@ fn worth_logging(updated: &ToolUpdated) -> bool {
 struct Opened {
     turn: u32,
     started: Instant,
+}
+
+enum Stop {
+    Network,
+    Limit(String, Option<u64>),
+}
+
+struct Left {
+    asked: String,
+    helpers: Vec<Helper>,
 }
 
 struct Halt {
@@ -851,6 +895,7 @@ enum Next {
     Progress,
     Idle,
     CarryOn,
+    Auto,
     Exited,
 }
 
@@ -869,6 +914,7 @@ struct Session {
     carry_at: Option<Pin<Box<dyn Future<Output = ()>>>>,
     holding: bool,
     halt: Option<Halt>,
+    auto_at: Option<Pin<Box<dyn Future<Output = ()>>>>,
     pending: Pending,
     murmur: Murmur,
     planned: Vec<PlanEntry>,
@@ -1054,6 +1100,11 @@ impl Session {
         if !offer.by_itself || !carry_on() || !(self.restart || replanned) {
             return;
         }
+        let said = restart_said(self.shared.borrow().restart.as_deref());
+        let raise = pause::restart_signal(&self.stream, &self.provider.name, &said, offer.turn);
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &raise).await);
+        });
         let countdown = carry_on_after();
         let planned = CarryOnPlanned {
             turn: offer.turn,
@@ -1069,6 +1120,12 @@ impl Session {
     fn carry_on(&mut self, session: &mut ActiveSession<'_, Agent>, asked: Option<u32>) -> Acp<()> {
         self.carry_at = None;
         self.holding = false;
+        let clear = Clear {
+            key: pause::key(&self.stream),
+        };
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &clear).await);
+        });
         let offer = mozaic_reactor::query(&self.stream, &CarryingOn { now: U64(now()) })
             .ok()
             .flatten();
@@ -1116,9 +1173,10 @@ impl Session {
                 let progress = waiting(&mut self.progress_at).fuse();
                 let idle = waiting(&mut self.idle_at).fuse();
                 let carry = waiting(&mut self.carry_at).fuse();
+                let auto = waiting(&mut self.auto_at).fuse();
                 let exited = self.process.exited().fuse();
                 let mut withdrawn = self.withdrawn.next();
-                pin_mut!(update, timer, progress, idle, carry, exited);
+                pin_mut!(update, timer, progress, idle, carry, auto, exited);
                 select_biased! {
                     command = command => Next::Command(command),
                     message = message => Next::Message(message),
@@ -1128,6 +1186,7 @@ impl Session {
                     () = progress => Next::Progress,
                     () = idle => Next::Idle,
                     () = carry => Next::CarryOn,
+                    () = auto => Next::Auto,
                     _ = exited => Next::Exited,
                 }
             };
@@ -1136,6 +1195,7 @@ impl Session {
                 Next::Progress => self.report_progress(),
                 Next::Idle => self.go_idle(),
                 Next::CarryOn => self.carry_on(session, None)?,
+                Next::Auto => self.auto_resume(session).await?,
                 Next::Message(Some(message)) => self.dispatch(message).await?,
                 Next::Message(None) => return Err(agent_client_protocol::Error::internal_error()),
                 Next::Withdrawn(Some(ask)) => self.withdraw(&ask),
@@ -1145,11 +1205,18 @@ impl Session {
                 }
                 Next::Command(_) => return Ok(()),
                 Next::Update(Ok(SessionMessage::PromptResponse(response))) => {
-                    let ended = match response {
-                        Ok(response) => Ok(string(&wire(&response.stop_reason))),
-                        Err(error) => Err(self.failed(error).await),
+                    let left = self.left_behind();
+                    let (ended, stop) = match response {
+                        Ok(response) => (Ok(string(&wire(&response.stop_reason))), None),
+                        Err(error) => {
+                            let (reason, stop) = self.failed(error).await;
+                            (Err(reason), stop)
+                        }
                     };
                     self.finish(ended);
+                    if let Some(stop) = stop {
+                        self.stopped_by(stop, left);
+                    }
                 }
                 Next::Update(Ok(SessionMessage::Message(dispatch))) => {
                     self.dispatch(dispatch.into_raw()).await?;
@@ -1213,7 +1280,24 @@ impl Session {
             .collect()
     }
 
-    async fn pause(&mut self, why: PauseWhy, reason: String, resumes_at: Option<u64>) {
+    fn left_behind(&self) -> Left {
+        Left {
+            asked: self
+                .current
+                .as_ref()
+                .map(|current| current.prompt.clone())
+                .unwrap_or_default(),
+            helpers: self.stopped_helpers(),
+        }
+    }
+
+    fn pause(
+        &mut self,
+        why: PauseWhy,
+        reason: String,
+        resumes_at: Option<u64>,
+        left: Option<Left>,
+    ) {
         if self.halt.is_some() {
             return;
         }
@@ -1221,11 +1305,7 @@ impl Session {
         if why == PauseWhy::You && !working {
             return;
         }
-        let asked = self
-            .current
-            .as_ref()
-            .map(|current| current.prompt.clone())
-            .unwrap_or_default();
+        let left = left.unwrap_or_else(|| self.left_behind());
         let started = PauseStarted {
             why,
             reason: reason.clone(),
@@ -1236,15 +1316,53 @@ impl Session {
         self.halt = Some(Halt {
             why,
             reason,
-            asked,
-            helpers: Vec::new(),
-            cancelled: false,
+            asked: left.asked,
+            helpers: left.helpers,
+            cancelled: !working,
             settled: false,
             resume_when_settled: false,
             at: now(),
         });
-        if !working && let Some(halt) = &mut self.halt {
-            halt.cancelled = true;
+    }
+
+    fn stopped_by(&mut self, stop: Stop, left: Left) {
+        let (why, reason, wait) = match stop {
+            Stop::Network => (
+                PauseWhy::Network,
+                network::REASON.to_owned(),
+                network::PROBE_MS,
+            ),
+            Stop::Limit(said, at) => {
+                let wait = at.map_or(network::LIMIT_RECHECK_MS, |at| {
+                    u32::try_from(at.saturating_sub(now()) + network::RESET_MARGIN_MS)
+                        .unwrap_or(u32::MAX)
+                });
+                (PauseWhy::UsageLimit, said, wait)
+            }
+        };
+        let resumes_at = matches!(why, PauseWhy::UsageLimit).then(|| now() + u64::from(wait));
+        self.pause(why, reason, resumes_at, Some(left));
+        if self.halt.is_some() {
+            self.auto_at = Some(Box::pin(mozaic_reactor::sleep(wait)));
+        }
+    }
+
+    async fn auto_resume(&mut self, session: &mut ActiveSession<'_, Agent>) -> Acp<()> {
+        self.auto_at = None;
+        let Some(halt) = &self.halt else {
+            return Ok(());
+        };
+        if !halt.settled {
+            self.auto_at = Some(Box::pin(mozaic_reactor::sleep(AUTO_RETRY_MS)));
+            return Ok(());
+        }
+        match halt.why {
+            PauseWhy::Network if !network_back().await => {
+                self.auto_at = Some(Box::pin(mozaic_reactor::sleep(network::PROBE_MS)));
+                Ok(())
+            }
+            PauseWhy::Network | PauseWhy::UsageLimit => self.resume(session, true).await,
+            PauseWhy::You | PauseWhy::Restart => Ok(()),
         }
     }
 
@@ -1267,19 +1385,19 @@ impl Session {
             return Ok(());
         }
         if self.current.is_none() && self.held.is_none() {
-            self.settle().await;
+            self.settle();
             if self
                 .halt
                 .as_ref()
                 .is_some_and(|halt| halt.resume_when_settled)
             {
-                self.resume(session).await?;
+                self.resume(session, false).await?;
             }
         }
         Ok(())
     }
 
-    async fn settle(&mut self) {
+    fn settle(&mut self) {
         let Some(halt) = &mut self.halt else {
             return;
         };
@@ -1309,7 +1427,8 @@ impl Session {
         });
     }
 
-    async fn resume(&mut self, session: &mut ActiveSession<'_, Agent>) -> Acp<()> {
+    async fn resume(&mut self, session: &mut ActiveSession<'_, Agent>, by_itself: bool) -> Acp<()> {
+        self.auto_at = None;
         if let Some(halt) = &mut self.halt
             && !halt.settled
         {
@@ -1317,7 +1436,7 @@ impl Session {
             return Ok(());
         }
         let halt = self.halt.take();
-        self.end_pause(false);
+        self.end_pause(by_itself);
         let (when, reason, asked, helpers) = match halt {
             Some(halt) => (
                 self.account.clock(halt.at).await,
@@ -1410,10 +1529,10 @@ impl Session {
             }
             Command::Pause => {
                 let said = pause::YOU.to_owned();
-                self.pause(PauseWhy::You, said, None).await;
+                self.pause(PauseWhy::You, said, None, None);
                 Ok(())
             }
-            Command::Resume => self.resume(session).await,
+            Command::Resume => self.resume(session, false).await,
             Command::StopSubagent(id) => {
                 if self.children.get(&id).is_some_and(Child::working) {
                     session
@@ -1588,17 +1707,22 @@ impl Session {
         }
     }
 
-    async fn failed(&self, error: agent_client_protocol::Error) -> String {
+    async fn failed(&self, error: agent_client_protocol::Error) -> (String, Option<Stop>) {
         if let Some(found) = refusal(error.data.as_ref(), &error.message)
-            && let Some(reason) = self.account.refused(found, &self.stream).await
+            && let Some(refused) = self.account.refused(found, &self.stream).await
         {
-            return reason;
+            return (
+                refused.reason.clone(),
+                Some(Stop::Limit(refused.reason, refused.resets_at)),
+            );
         }
-        container::explained(
+        let stop = network::dropped(&error.message, error.data.as_ref()).then_some(Stop::Network);
+        let reason = container::explained(
             error.to_string(),
             self.inside,
             self.provider.sign_in.as_deref(),
-        )
+        );
+        (reason, stop)
     }
 
     fn finish(&mut self, ended: Result<String, String>) {

@@ -8,14 +8,14 @@ use mozaic_agent::{
     ChangeAnswerReply, ClaudeState, Claudes, ClaudesReply, CommandFinished, CommandStarted,
     ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt,
     Items, LastTurns, LatestSaid, LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow,
-    OptionsChanged, Pause, PauseAll, PauseAllReply, PauseEnded, PauseReply, PauseStarted, Paused,
-    PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued,
-    PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
-    ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption,
-    QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, Resume, ResumeAll,
-    ResumeAllReply, ResumeReply, ResumeWanted, RunSteps, Running, Selection, SessionEnded,
-    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption,
-    SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
+    OptionsChanged, Pause, PauseAll, PauseAllReply, PauseEnded, PauseReply, PauseStarted, PauseWhy,
+    Paused, PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt,
+    PromptQueued, PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState,
+    ProviderStatus, ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked,
+    QuestionOption, QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, Resume,
+    ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted, RunSteps, Running, Selection,
+    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
+    SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
     SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
     TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished,
     TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus, WouldCutOff,
@@ -3472,4 +3472,95 @@ fn pause_all_pauses_each_working_claude_and_resume_all_carries_each_on() {
         rig.request(STREAM, &ResumeAll {}),
         ResumeAllReply::Ok { value: 0 }
     );
+}
+
+fn fail_the_turn(player: &Player, error: Value) {
+    let prompted = player.sent("session/prompt")[0]["id"].clone();
+    player
+        .process()
+        .send_line(&json!({"jsonrpc": "2.0", "id": prompted, "error": error}).to_string());
+}
+
+fn carried_on_by_itself(rig: &Rig, player: &Player) {
+    let carry = written(player, Duration::from_secs(12)).expect("it carries on by itself");
+    assert_eq!(carry["method"], "session/prompt");
+    assert!(
+        carry["params"]["prompt"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Your work was paused at ")
+    );
+    rig.wait_for::<PauseEnded>(STREAM, |ended| ended.by_itself);
+    let key = format!("{STREAM}/paused");
+    rig.wait_for::<SignalCleared>(ATTENTION, |cleared| cleared.key == key);
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_network_drop_pauses_the_claude_and_it_carries_on_when_the_network_is_back() {
+    let (rig, player, _) = pausing_rig();
+    fail_the_turn(
+        &player,
+        json!({"code": -32603, "message": "Internal error",
+               "data": {"details": "API Error: Unable to connect to API (ENOTFOUND)"}}),
+    );
+    let started = rig.wait_for::<PauseStarted>(STREAM, |_| true);
+    assert_eq!(
+        (started.why, started.reason.as_str(), started.resumes_at),
+        (PauseWhy::Network, "the network dropped", None)
+    );
+    rig.wait_for::<Paused>(STREAM, |_| true);
+    let line = rig
+        .query(STREAM, &ClaudeState {})
+        .expect("claude has a session");
+    assert_eq!(
+        (line.label.as_str(), line.reason.as_deref()),
+        ("Paused", Some("the network dropped"))
+    );
+    let key = format!("{STREAM}/paused");
+    let raised = rig.wait_for::<SignalRaised>(ATTENTION, |raised| raised.key == key);
+    assert_eq!(
+        raised.title,
+        "Claude is paused, the network dropped, and it carries on by itself"
+    );
+    let offline = rig.spawned();
+    assert_eq!(offline.program, "curl");
+    offline.send_line("000");
+    offline.exit(Some(0));
+    let back = rig.spawned();
+    assert_eq!(back.program, "curl");
+    back.send_line("404");
+    back.exit(Some(0));
+    carried_on_by_itself(&rig, &player);
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_usage_limit_pauses_the_claude_until_its_reset_and_then_carries_on() {
+    let (rig, player, _) = pausing_rig();
+    let resets = now_seconds() + 1;
+    fail_the_turn(
+        &player,
+        json!({"code": -32603, "message": "Internal error",
+               "data": {"errorKind": "rate_limit", "rateLimit": {
+                   "status": "rejected", "rateLimitType": "five_hour", "resetsAt": resets}}}),
+    );
+    let started = rig.wait_for::<PauseStarted>(STREAM, |_| true);
+    assert_eq!(started.why, PauseWhy::UsageLimit);
+    assert!(started.reason.starts_with("5-hour limit reached"));
+    assert!(started.resumes_at.is_some());
+    rig.wait_for::<Paused>(STREAM, |_| true);
+    carried_on_by_itself(&rig, &player);
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_failure_that_is_neither_pauses_nothing() {
+    let (rig, player, _) = pausing_rig();
+    fail_the_turn(
+        &player,
+        json!({"code": -32603, "message": "Internal error", "data": {"details": "overloaded"}}),
+    );
+    rig.wait_for::<TurnInterrupted>(STREAM, |_| true);
+    assert!(rig.facts::<PauseStarted>(STREAM).is_empty());
 }
