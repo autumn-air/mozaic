@@ -21,6 +21,7 @@ import { NamedIcon } from "./icons.tsx"
 import { badgesOf } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
+import { More, useRows } from "./More.tsx"
 import { NameField } from "./NameField.tsx"
 import { PanelChip } from "./PanelChip.tsx"
 import { itemsIn, merged } from "./places.ts"
@@ -276,6 +277,10 @@ export function ListingView({ connection, stream, pkg, listing, keep, searching 
   const visible = keep ? listing.entries.filter(keep) : listing.entries
   const shown = visible.filter((entry) => !inFront(entry))
   const showing = visible.filter(inFront)
+  const paged = useRows(shown.length, String(searching))
+  const windowed = shown.slice(0, paged.shown)
+  const inWindow = new Set(windowed)
+  const windowedIn = (entries: readonly ListEntry[]) => entries.filter((entry) => inWindow.has(entry))
   const rows = (entries: readonly ListEntry[]) =>
     entries.map((entry) =>
       entry.open ? (
@@ -327,7 +332,7 @@ export function ListingView({ connection, stream, pkg, listing, keep, searching 
                       <span className="hint">{items.length}</span>
                     </span>
                   ))}
-                {(folding === null || groupShows(folds.closed(folding), searching)) && rows(items)}
+                {(folding === null || groupShows(folds.closed(folding), searching)) && rows(windowedIn(items))}
               </div>
             )
           })
@@ -344,10 +349,11 @@ export function ListingView({ connection, stream, pkg, listing, keep, searching 
                   )}
                   <span className="hint">{items.length}</span>
                 </span>
-                {rows(items)}
+                {rows(windowedIn(items))}
               </div>
             ))
-          : rows(shown)}
+          : rows(windowed)}
+      <More hidden={paged.hidden} onMore={paged.grow} />
       {showing.length > 0 && (
         <div className="listing-group in-front">
           <span className="listing-head">

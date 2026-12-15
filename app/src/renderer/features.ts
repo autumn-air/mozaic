@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "long-listings",
+    id: "long-listings",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "A long list opens with its first 100 rows",
+    how: "Open a listing with hundreds of rows, such as a long Inbox or a big list in an app: it shows the first 100 at once and adds the next 100 as you scroll toward the end, so the window stays quick.",
+  },
+  {
     key: "reduced-motion",
     id: "reduced-motion",
     date: "2026-12-14",
