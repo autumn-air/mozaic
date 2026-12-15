@@ -19,6 +19,8 @@
   --overlay-xl: 760px;
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 20%);
   --shadow-overlay: 0 8px 24px rgb(0 0 0 / 28%);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 1px;
   --motion-fast: 120ms;
   --motion: 180ms;
   --text-title: 18px;

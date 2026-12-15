@@ -22,10 +22,6 @@
   cursor: default;
 }
 
-.kit-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-}
-
 .kit-button.regular {
   min-height: var(--control);
   padding: var(--space-half) var(--space-3);

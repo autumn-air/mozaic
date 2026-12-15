@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "focus-ring",
+    id: "focus-ring",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Tabbing through the window shows where you are",
+    how: "Press Tab and a 2 px accent ring appears just outside the button, row, tab, or field that has the keyboard. Clicking with the mouse doesn't draw it.",
+  },
+  {
     key: "file-icons",
     id: "file-icons",
     date: "2026-12-14",

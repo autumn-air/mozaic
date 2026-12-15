@@ -10,7 +10,6 @@
 
 .kit-search:focus {
   border-color: var(--input-focus-border);
-  outline: none;
 }
 
 .kit-search::placeholder {

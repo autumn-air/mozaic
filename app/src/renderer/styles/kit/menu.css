@@ -39,7 +39,6 @@
 
 .kit-menu-item:is(:hover, :focus-visible, .active):not(:disabled) {
   background: var(--accent-soft);
-  outline: none;
 }
 
 .kit-menu-item:disabled {
@@ -177,7 +176,6 @@
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  outline: none;
   background: var(--input-bg);
   color: var(--fg);
   font: var(--role-body);

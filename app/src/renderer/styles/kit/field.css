@@ -81,7 +81,6 @@
   padding: var(--space-half) var(--space-2);
   border: 1px solid var(--input-border);
   border-radius: var(--radius-control);
-  outline: none;
   background: var(--input-bg);
   color: var(--fg);
   font: var(--role-body);

@@ -25,11 +25,6 @@
 }
 
 .kit-swatch:focus-visible,
-.kit-swatch-well:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .kit-swatch-well {
   width: var(--space-4);
   height: var(--space-4);

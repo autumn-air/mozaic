@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-14
 
+- **Tabbing through the window shows where you are**: Press Tab and a 2 px accent ring appears just outside the button, row, tab, or field that has the keyboard. Clicking with the mouse doesn't draw it.
 - **File icons show wherever a file does**: The icons you see in Files now also start a file panel's title, its tab, its row in the List, and the file links and paths in Claude's answers and other Markdown, with a plain page for types Mozaic has no icon for.
 - **@ shows what's missing when your agent can't start**: If Claude Code isn't installed or signed in, typing @ and pressing Return shows Your agent can't start yet with the setup list and a fix button for each missing thing, in place of the field.
 - **Nothing to show looks the same**: Type something no menu item matches, or open a diagram with nothing drawn: both show the same empty block as other panels. Welcome's example prompt now asks for your GitHub pull requests.

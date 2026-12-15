@@ -173,11 +173,6 @@
   content: "▾ " / "";
 }
 
-.kit-facts summary:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .kit-facts.rows dd.kit-fact-changing {
   font-weight: 400;
 }
@@ -202,11 +197,6 @@
 
 .kit-fact-change:hover {
   color: var(--accent);
-}
-
-.kit-fact-change:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 @container panel (max-width: 599px) {

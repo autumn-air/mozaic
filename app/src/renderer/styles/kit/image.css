@@ -43,17 +43,7 @@
   border-color: var(--muted);
 }
 
-.kit-image-corner:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .kit-image-open:focus-visible,
-.kit-image-zoom:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .kit-image img {
   display: block;
   max-width: 100%;

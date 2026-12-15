@@ -17,11 +17,6 @@
   color: var(--fg);
 }
 
-.kit-card-toggle:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 @container panel (max-width: 359px) {
   .kit-section[data-priority="drop"],
   .kit-card.drops,
