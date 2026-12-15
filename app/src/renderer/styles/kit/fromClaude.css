@@ -8,7 +8,7 @@
   cursor: pointer;
 }
 
-.from-claude:focus-visible {
+[data-nav="keys"] .from-claude:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
   border-radius: var(--radius-pill);

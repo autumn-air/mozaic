@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "focus-ring-tab-only",
+    id: "focus-ring-tab-only",
+    date: "2026-12-15",
+    area: "Mozaic",
+    title: "The focus ring shows only while you tab",
+    how: "Click in the prompt or on a button: no ring. Press Tab or Shift+Tab and the ring shows on each control you reach; click, or start typing in a field, and it goes away.",
+  },
+  {
     key: "long-output",
     id: "long-output",
     date: "2026-12-14",

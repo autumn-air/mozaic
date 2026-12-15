@@ -2,6 +2,10 @@
 
 What changed in Mozaic and how to try it, newest first. This file is generated from What's new (`app/src/renderer/features.ts`) by `bun scripts/changelog.ts`; edit that list, not this file.
 
+## 2026-12-15
+
+- **The focus ring shows only while you tab**: Click in the prompt or on a button: no ring. Press Tab or Shift+Tab and the ring shows on each control you reach; click, or start typing in a field, and it goes away.
+
 ## 2026-12-14
 
 - **A very long command output opens on its last 100 lines**: Click Show the output on a command that printed thousands of lines: it draws the last 100, with a Show more button above them that adds 100 earlier lines as you scroll up.

@@ -1,9 +1,13 @@
-:focus-visible {
+:where(:focus-visible) {
+  outline: none;
+}
+
+:where([data-nav="keys"]) :focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
 
-.agent-input:has(textarea:focus-visible) {
+:where([data-nav="keys"]) .agent-input:has(textarea:focus-visible) {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
