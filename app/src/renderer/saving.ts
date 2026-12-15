@@ -16,3 +16,9 @@ export const useSaver = (panel: string, save: Save) => {
 }
 
 export const savedPanel = (panel: string) => savers.get(panel)?.() ?? Promise.resolve(false)
+
+export const AUTO_SAVE_AFTER_MS = 1000
+
+export const autoSaveDue = (on: boolean, draft: string | undefined, held: boolean) => on && draft !== undefined && !held
+
+export const draftAfterSave = (now: string | undefined, saved: string) => (now === saved ? undefined : now)

@@ -1142,6 +1142,8 @@ fn source(extension: &Extension) -> [Block; 2] {
             wrap_lines: None,
             line_numbers: None,
             close_brackets: None,
+            auto_save: None,
+            tools: None,
         }),
     ]
 }
@@ -1167,6 +1169,8 @@ fn for_agents(extension: &Extension) -> [Block; 2] {
             wrap_lines: None,
             line_numbers: None,
             close_brackets: None,
+            auto_save: None,
+            tools: None,
         }),
     ]
 }

@@ -447,7 +447,7 @@ request = "print-http"
         let text = some(&["place"]);
         assert!(text.contains("\nIts types:\n\n"), "{text}");
         assert!(
-            text.contains("- `scope`: terminal | window | workspace."),
+            text.contains("- `scope`: terminal | window | workspace | panel."),
             "{text}"
         );
         assert!(text.contains("- `holds`: item | blocks."), "{text}");

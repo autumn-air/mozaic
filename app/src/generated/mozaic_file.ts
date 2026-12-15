@@ -78,6 +78,7 @@ export const Settings = Schema.Struct({
   showHidden: WitBool,
   leftOut: Schema.Array(WitString),
   preview: WitBool,
+  autoSave: WitBool,
 })
 export type Settings = typeof Settings.Type
 

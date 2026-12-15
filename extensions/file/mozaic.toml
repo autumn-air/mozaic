@@ -41,6 +41,7 @@ notes = ""
 show-hidden = false
 left-out = [".git", ".DS_Store"]
 preview = true
+auto-save = true
 
 [[panel]]
 title = "File"
@@ -105,6 +106,12 @@ id = "root"
 scope = "terminal"
 description = "After a folder's name at the top of Files, asked on a terminal working in that folder: something about it, such as its branch."
 
+[[place]]
+id = "tools"
+scope = "panel"
+holds = "blocks"
+description = "In a file panel's header, asked on the panel: buttons for the file it shows, such as staging and committing it."
+
 [[feature]]
 id = "files-remade"
 date = "2026-12-11"
@@ -134,6 +141,12 @@ id = "files-current"
 date = "2026-12-02"
 title = "Files stays current"
 how = "Files shows files you make, remove, or rename, or a branch switch, within half a second, keeping your open folders."
+
+[[feature]]
+id = "file-auto-save"
+date = "2026-12-14"
+title = "Files save by themselves"
+how = "A file you edit saves a second after you stop typing, without pressing ⌘S. Settings ▸ File ▸ Customize ▸ Auto save turns it off. Thanks to bo-french."
 
 [[feature]]
 id = "note-scratch"
@@ -173,7 +186,7 @@ order = 60
 
 [[setting-group]]
 title = "Customize"
-settings = ["wrap-lines", "line-numbers", "close-brackets"]
+settings = ["wrap-lines", "line-numbers", "close-brackets", "auto-save"]
 order = 10
 fold = true
 

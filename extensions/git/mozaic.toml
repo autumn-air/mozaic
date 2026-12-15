@@ -1,10 +1,11 @@
 icon = "branch"
 color = "orange"
 
-not-tools = ["branch-menu", "repo-of"]
+not-tools = ["branch-menu", "commit-file", "file-status", "repo-of", "stage-file"]
 
 [settings]
 sort-branches = "recent-commit"
+file-buttons = false
 
 [[setting-choices]]
 setting = "sort-branches"
@@ -35,6 +36,12 @@ place = "mozaic:file/root"
 query = "current-branch"
 order = 10
 
+[[item]]
+place = "mozaic:file/tools"
+query = "file-tools"
+order = 10
+shown-while = "file-buttons"
+
 [[feature]]
 id = "git-chip"
 date = "2026-11-12"
@@ -47,6 +54,12 @@ date = "2026-12-11"
 title = "Search and sort the branch menu"
 how = "Click the branch on the prompt line: New branch… is first, the branches follow under Switch to with a filter field above, and the one you were on last or committed to last comes first. Settings ▸ Git ▸ Sort branches changes the order."
 
+[[feature]]
+id = "git-file-buttons"
+date = "2026-12-14"
+title = "Add and Commit… in a file's header"
+how = "Turn on Settings ▸ Git ▸ Files ▸ Add and Commit… in a file's header. A file panel's header then shows Add while its file has changes not yet added, and Commit… once some are, which asks for a message and commits only that file. Thanks to bo-french."
+
 [[settings-tab]]
 title = "Git"
 order = 55
@@ -55,3 +68,13 @@ order = 55
 title = "Branches"
 settings = ["sort-branches"]
 order = 10
+
+[[setting-group]]
+title = "Files"
+settings = ["file-buttons"]
+order = 20
+
+[[setting-row]]
+settings = ["file-buttons"]
+label = "Add and Commit… in a file's header"
+doc = "Show Add and Commit… in the header of a file panel, for the file it shows."

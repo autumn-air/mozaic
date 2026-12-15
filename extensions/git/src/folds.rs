@@ -1,10 +1,11 @@
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
-use mozaic_ui::{Item, Placing, Quiet};
+use mozaic_ui::{Action, AskAction, Asked, Block, Item, Placing, Quiet};
 
 use crate::mozaic_git::{
-    CurrentBranchReply, CurrentRepoReply, DefaultBranchSeen, Fold, Repo, RepoSeen, Upcasters,
+    CurrentBranchReply, CurrentRepoReply, DefaultBranchSeen, FileSeen, FileState, FileStatusReply,
+    FileToolsReply, Fold, PACKAGE, Repo, RepoSeen, Upcasters,
 };
 
 const DEFAULTS: [&str; 2] = ["main", "master"];
@@ -14,6 +15,37 @@ pub struct Repos {
     repo: Option<Repo>,
     #[serde(default)]
     default_branch: Option<String>,
+    #[serde(default)]
+    file: Option<FileState>,
+}
+
+fn add() -> Block {
+    Block::Action(Action {
+        label: "Add".to_owned(),
+        request: format!("{PACKAGE}/stage-file"),
+        payload: "{}".to_owned(),
+        strm: None,
+        confirm: None,
+        emphasis: None,
+        icon: None,
+        hint: None,
+    })
+}
+
+fn commit() -> Block {
+    Block::Ask(AskAction {
+        label: "Commit…".to_owned(),
+        asked: Asked {
+            request: format!("{PACKAGE}/commit-file"),
+            payload: "{}".to_owned(),
+            field: "message".to_owned(),
+            placeholder: "Commit message".to_owned(),
+        },
+        strm: None,
+        emphasis: None,
+        open_lines: None,
+        open_text: None,
+    })
 }
 
 impl Repos {
@@ -57,6 +89,25 @@ impl Fold for Repos {
     fn default_branch_seen(&mut self, event: Event<DefaultBranchSeen>) -> Result<(), String> {
         self.default_branch = event.payload.name;
         Ok(())
+    }
+
+    fn file_seen(&mut self, event: Event<FileSeen>) -> Result<(), String> {
+        self.file = event.payload.state;
+        Ok(())
+    }
+
+    fn file_status(&self) -> FileStatusReply {
+        self.file.clone()
+    }
+
+    fn file_tools(&self) -> FileToolsReply {
+        let Some(state) = &self.file else {
+            return Vec::new();
+        };
+        [state.unstaged.then(add), state.staged.then(commit)]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     fn current_repo(&self) -> CurrentRepoReply {
@@ -110,6 +161,52 @@ mod tests {
         repos.current_branch().unwrap().placing.unwrap().quiet
     }
 
+    fn tools(unstaged: bool, staged: bool) -> Vec<String> {
+        let repos = Repos {
+            file: Some(FileState { unstaged, staged }),
+            ..Repos::default()
+        };
+        repos
+            .file_tools()
+            .into_iter()
+            .map(|block| match block {
+                Block::Action(action) => format!("{} {}", action.label, action.request),
+                Block::Ask(ask) => format!("{} {}", ask.label, ask.asked.request),
+                _ => "another block".to_owned(),
+            })
+            .collect()
+    }
+
+    fn manifest_table(header: &str) -> String {
+        let manifest = include_str!("../mozaic.toml");
+        let from = manifest.find(header).expect("the table is in the manifest");
+        let rest = &manifest[from + header.len()..];
+        rest.split("\n[").next().unwrap_or(rest).to_owned()
+    }
+
+    #[test]
+    fn the_file_buttons_are_off_until_the_setting_is_turned_on() {
+        assert!(!crate::mozaic_git::Settings::defaults().file_buttons);
+        let item = manifest_table("[[item]]\nplace = \"mozaic:file/tools\"");
+        assert!(item.contains("query = \"file-tools\""));
+        assert!(item.contains("shown-while = \"file-buttons\""));
+    }
+
+    #[test]
+    fn a_file_offers_add_while_it_has_changes_not_added_and_commit_once_some_are() {
+        assert!(Repos::default().file_tools().is_empty());
+        assert!(tools(false, false).is_empty());
+        assert_eq!(tools(true, false), ["Add mozaic:git/stage-file"]);
+        assert_eq!(tools(false, true), ["Commit… mozaic:git/commit-file"]);
+        assert_eq!(
+            tools(true, true),
+            [
+                "Add mozaic:git/stage-file",
+                "Commit… mozaic:git/commit-file"
+            ]
+        );
+    }
+
     #[test]
     fn pointing_at_the_branch_says_in_words_what_the_arrows_and_count_mean() {
         let mut ahead = repo("feature", 3);
@@ -117,7 +214,7 @@ mod tests {
         ahead.behind = 1;
         let repos = Repos {
             repo: Some(ahead),
-            default_branch: None,
+            ..Repos::default()
         };
         let item = repos.current_branch().unwrap();
         assert_eq!(item.detail.as_deref(), Some("↑2 · ↓1 · 3 changed"));
@@ -127,7 +224,7 @@ mod tests {
         );
         let clean = Repos {
             repo: Some(repo("feature", 0)),
-            default_branch: None,
+            ..Repos::default()
         };
         assert_eq!(
             clean
@@ -145,7 +242,7 @@ mod tests {
     fn the_branch_stays_out_of_the_row_only_on_the_default_branch_with_nothing_changed() {
         let mut repos = Repos {
             repo: Some(repo("main", 0)),
-            default_branch: None,
+            ..Repos::default()
         };
         assert_eq!(quiet(&repos), Some(Quiet::MenuOnly));
         repos.repo = Some(repo("main", 2));

@@ -719,6 +719,8 @@ export const Editor = Schema.Struct({
   wrapLines: OptionalField(WitString),
   lineNumbers: OptionalField(WitString),
   closeBrackets: OptionalField(WitString),
+  autoSave: OptionalField(WitString),
+  tools: OptionalField(WitString),
 })
 export type Editor = typeof Editor.Type
 
@@ -1647,7 +1649,7 @@ export const SettingRow = Schema.Struct({
 })
 export type SettingRow = typeof SettingRow.Type
 
-export const Scope = Schema.Literals(["terminal", "window", "workspace"])
+export const Scope = Schema.Literals(["terminal", "window", "workspace", "panel"])
 export type Scope = typeof Scope.Type
 
 export const Holds = Schema.Literals(["item", "blocks"])
