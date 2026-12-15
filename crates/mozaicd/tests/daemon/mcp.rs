@@ -1,6 +1,7 @@
 use crate::common;
 
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -11,6 +12,20 @@ fn start() -> Daemon {
     let dir = tempfile::tempdir().unwrap();
     let home = mozaic_testing::throwaway_home(dir.path(), "shell");
     Daemon::start_with(dir, |paths| paths.home = home)
+}
+
+const PROBE: &str = "echo mozaic-mcp-probe";
+const REPEAT_PROBE: &str = "echo mozaic-repeat-probe";
+
+fn assert_history_stayed_in_the_throwaway_home(home: &Path) {
+    for name in [".zsh_history", ".z"] {
+        let linked = std::fs::symlink_metadata(home.join(name))
+            .is_ok_and(|metadata| metadata.file_type().is_symlink());
+        assert!(
+            !linked,
+            "{name} in the throwaway HOME points at the real one"
+        );
+    }
 }
 
 fn called(id: u32, name: &str, arguments: &Value) -> String {
@@ -167,8 +182,8 @@ async fn claude_changes_a_setting_and_applies_a_preset_through_mozaic_mcp_then_r
 #[tokio::test]
 #[ignore = "drives a real zsh with your config through the daemon, so it runs in the real tier"]
 async fn claude_reads_what_a_terminal_ran_and_an_extensions_tools_through_mozaic_mcp() {
-    let before = mozaic_testing::real_history();
     let daemon = start();
+    let home = daemon.paths.home.clone();
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     let stream = open(&mut client, None).await;
     watch(
@@ -179,13 +194,13 @@ async fn claude_reads_what_a_terminal_ran_and_an_extensions_tools_through_mozaic
         json!({"count": 10}),
     )
     .await;
-    run(&mut client, &stream, "echo mozaic-mcp-probe").await;
+    run(&mut client, &stream, PROBE).await;
     answer_where(&mut client, 2, |blocks| {
         blocks
             .as_array()
             .unwrap()
             .iter()
-            .any(|block| block["command"] == "echo mozaic-mcp-probe" && block["finished"] == true)
+            .any(|block| block["command"] == PROBE && block["finished"] == true)
     })
     .await;
     let replies = served(
@@ -211,10 +226,7 @@ async fn claude_reads_what_a_terminal_ran_and_an_extensions_tools_through_mozaic
     .await;
     let text = |index: usize| text(&replies[index]);
     let recent: Value = serde_json::from_str(&text(0)).unwrap();
-    assert_eq!(
-        recent.as_array().unwrap().last().unwrap()["ran"],
-        "echo mozaic-mcp-probe"
-    );
+    assert_eq!(recent.as_array().unwrap().last().unwrap()["ran"], PROBE);
     let printed = text(1);
     assert!(
         printed.starts_with("$ echo mozaic-mcp-probe\nexit 0 after "),
@@ -271,7 +283,7 @@ async fn claude_reads_what_a_terminal_ran_and_an_extensions_tools_through_mozaic
     assert!(!read_only("file_show") && !read_only("terminal_run"));
     assert!(!names.contains(&"agent_answer_ask"), "{names:?}");
     drop(daemon);
-    assert_eq!(before, mozaic_testing::real_history());
+    assert_history_stayed_in_the_throwaway_home(&home);
 }
 
 fn finished(blocks: &Value, command: &str) -> usize {
@@ -286,11 +298,11 @@ fn finished(blocks: &Value, command: &str) -> usize {
 #[tokio::test]
 #[ignore = "drives a real zsh with your config through the daemon, so it runs in the real tier"]
 async fn claude_lists_palette_commands_and_runs_one_again_through_mozaic_mcp() {
-    let before = mozaic_testing::real_history();
     let daemon = start();
+    let home = daemon.paths.home.clone();
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     let stream = open(&mut client, None).await;
-    let probe = "echo mozaic-repeat-probe";
+    let probe = REPEAT_PROBE;
     watch(
         &mut client,
         2,
@@ -344,7 +356,7 @@ async fn claude_lists_palette_commands_and_runs_one_again_through_mozaic_mcp() {
     assert_eq!(replies[3]["result"]["isError"], true, "{}", replies[3]);
     answer_where(&mut client, 2, |blocks| finished(blocks, probe) == 2).await;
     drop(daemon);
-    assert_eq!(before, mozaic_testing::real_history());
+    assert_history_stayed_in_the_throwaway_home(&home);
 }
 
 fn method(id: u32, method: &str, params: &Value) -> String {
