@@ -15,6 +15,8 @@ not-tools = [
   "attached-pictures",
   "cancel",
   "cancel-carry-on",
+  "pause-all",
+  "resume-all",
   "pause",
   "resume",
   "carry-on-now",
@@ -231,6 +233,22 @@ group = "Prompts"
 choices = "recent-prompts"
 front = "mozaic:terminal"
 inline = true
+
+[[command]]
+id = "pause-all"
+label = "Pause all agents"
+group = "Agents"
+detail = "Every Claude and helper in every workspace finishes its running tool call, then stops"
+request = "pause-all"
+menu = "agent"
+
+[[command]]
+id = "resume-all"
+label = "Resume all agents"
+group = "Agents"
+detail = "Every paused Claude carries on where it left off"
+request = "resume-all"
+menu = "agent"
 
 [[setting-choices]]
 setting = "provider"

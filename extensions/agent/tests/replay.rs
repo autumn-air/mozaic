@@ -8,17 +8,17 @@ use mozaic_agent::{
     ChangeAnswerReply, ClaudeState, Claudes, ClaudesReply, CommandFinished, CommandStarted,
     ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt,
     Items, LastTurns, LatestSaid, LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow,
-    OptionsChanged, Pause, PauseEnded, PauseReply, PauseStarted, Paused, PermissionAnswered,
-    PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued, PromptReply, Prompted,
-    Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderWanted,
-    QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption, QuestionParked, QuestionReply,
-    RecentPrompts, RecentPromptsReply, Resume, ResumeReply, ResumeWanted, RunSteps, Running,
-    Selection, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
-    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
-    SubagentCost, SubagentPart, SubagentProgressed, SubagentStarted, SubagentState, SubagentText,
-    SubagentTextReply, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
-    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits,
-    UsageStatus, WouldCutOff,
+    OptionsChanged, Pause, PauseAll, PauseAllReply, PauseEnded, PauseReply, PauseStarted, Paused,
+    PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued,
+    PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
+    ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption,
+    QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, Resume, ResumeAll,
+    ResumeAllReply, ResumeReply, ResumeWanted, RunSteps, Running, Selection, SessionEnded,
+    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption,
+    SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
+    SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
+    TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished,
+    TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus, WouldCutOff,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, SignalRaised, Signals};
 use mozaic_terminal::{BlockFinished, BlockStarted, SessionReason};
@@ -3433,5 +3433,43 @@ fn pausing_where_there_is_no_session_is_refused() {
         PauseReply::Err {
             value: "there's no agent session in this terminal".into()
         }
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn pause_all_pauses_each_working_claude_and_resume_all_carries_each_on() {
+    let (rig, player, recorded) = pausing_rig();
+    assert_eq!(
+        rig.request(STREAM, &PauseAll {}),
+        PauseAllReply::Ok { value: 1 }
+    );
+    rig.wait_for::<PauseStarted>(STREAM, |started| started.reason == "you paused it");
+    player
+        .process()
+        .send_line(&tool_update_done(&recorded).to_string());
+    let cancel = written(&player, PAUSE_WAIT).expect("the agent cancels at the boundary");
+    assert_eq!(cancel["method"], "session/cancel");
+    let prompted = player.sent("session/prompt")[0]["id"].clone();
+    player.process().send_line(
+        &json!({"jsonrpc": "2.0", "id": prompted, "result": {"stopReason": "cancelled"}})
+            .to_string(),
+    );
+    rig.wait_for::<Paused>(STREAM, |_| true);
+    assert_eq!(
+        rig.request(STREAM, &PauseAll {}),
+        PauseAllReply::Ok { value: 0 },
+        "a paused Claude isn't paused twice"
+    );
+    assert_eq!(
+        rig.request(STREAM, &ResumeAll {}),
+        ResumeAllReply::Ok { value: 1 }
+    );
+    let carry = written(&player, PAUSE_WAIT).expect("resuming sends a prompt");
+    assert_eq!(carry["method"], "session/prompt");
+    rig.wait_for::<PauseEnded>(STREAM, |ended| !ended.by_itself);
+    assert_eq!(
+        rig.request(STREAM, &ResumeAll {}),
+        ResumeAllReply::Ok { value: 0 }
     );
 }

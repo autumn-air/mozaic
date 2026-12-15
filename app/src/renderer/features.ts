@@ -38,6 +38,14 @@ export const FEATURES: readonly Feature[] = [
     ask: "while a helper reads the README, ask me which of two options I prefer with agent_ask_later",
   },
   {
+    key: "pause-all-agents",
+    id: "pause-all-agents",
+    date: "2026-12-14",
+    area: "Agent",
+    title: "Pause all agents, then Resume all agents",
+    how: "Press ⌘P and type Pause all agents, or open the Agent menu: every Claude and helper in every workspace finishes its running tool call, then stops. Resume all agents carries each paused one on where it left off.",
+  },
+  {
     key: "pause-claude",
     id: "pause-claude",
     date: "2026-12-14",

@@ -937,6 +937,10 @@ interface requests {
   pause: func() -> result<_, string>;
   /// Resumes this terminal's paused Claude, which carries on where it left off, and tells it which helpers were stopped.
   resume: func() -> result<_, string>;
+  /// Pauses every Claude and helper in every workspace, as `pause` does, answering how many Claudes it paused. Those with nothing running are left as they are.
+  pause-all: func() -> result<u32, string>;
+  /// Resumes every paused Claude, answering how many it resumed.
+  resume-all: func() -> result<u32, string>;
   /// Attaches what you selected to this terminal's Claude field, sent with your next prompt.
   attach: func(selection: selection) -> result<_, string>;
   /// Removes an attachment from this terminal's Claude field.

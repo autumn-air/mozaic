@@ -19,17 +19,18 @@ use crate::mozaic_agent::{
     CurrentSession, Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid,
     LinkTerminal, LinkTerminalReply, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened,
     NoteOpenedReply, OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, Pause,
-    PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt, PromptReply,
-    Prompted, Prompts, Provider, ProviderChanged, ProviderChoices, ProviderChoicesReply,
-    ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer,
-    QuestionAnswered, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
-    Resume, ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard,
-    SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply,
-    SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply, Settings,
-    SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
-    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent,
-    ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply, ToolLines, ToolText,
-    ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, WhenShellMoves, WouldCutOff,
+    PauseAll, PauseAllReply, PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached,
+    Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChanged, ProviderChoices,
+    ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question,
+    QuestionAnswer, QuestionAnswered, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath,
+    ResolvePathReply, Resume, ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted,
+    ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked,
+    SendTo, SendToAbout, SendToAboutReply, SendToReply, SessionEnded, SessionOptions,
+    SessionOptionsReply, SetOption, SetOptionReply, Settings, SkillMenu, SkillMenuReply,
+    StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart, SubagentText,
+    SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent, ThreadAnswered, ThreadQuestion,
+    ThreadTarget, ThreadTargetReply, ToolLines, ToolText, ToolTextReply, TurnFinished,
+    TurnInterrupted, TurnQuestion, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -51,6 +52,7 @@ use crate::claudes::{Holding, Standing, printed};
 use crate::excerpt::excerpt_label;
 use crate::looking;
 use crate::names::{CARD_KEY, claude_in, is_thread};
+use crate::pause::PAUSED;
 use crate::problems::with_problems;
 use crate::questions::turn_of;
 use crate::restart::STARTED;
@@ -1385,6 +1387,16 @@ impl Agent {
         }
     }
 
+    fn each_alive(&self, mut act: impl FnMut(&str, &Stream) -> bool) -> u32 {
+        let done = self
+            .streams
+            .iter()
+            .filter(|(_, entry)| entry.alive())
+            .filter(|(stream, entry)| act(stream, entry))
+            .count();
+        u32::try_from(done).unwrap_or(u32::MAX)
+    }
+
     fn running_subagent(&self, strm: &str) -> Option<(&Stream, String)> {
         self.streams
             .values()
@@ -1394,6 +1406,13 @@ impl Agent {
                 Some((entry, session_id))
             })
     }
+}
+
+fn is_paused(stream: &str) -> bool {
+    mozaic_reactor::query(stream, &ClaudeState {})
+        .ok()
+        .flatten()
+        .is_some_and(|line| line.label == PAUSED)
 }
 
 fn quick_question() -> String {
@@ -1820,6 +1839,19 @@ impl Reactor for Agent {
             .existing(&event.stream)
             .and_then(|entry| entry.send(Command::Resume));
         Ok(Answer::Now(WitResult::from(sent)))
+    }
+
+    fn pause_all(&mut self, _event: Event<PauseAll>) -> Result<Answer<PauseAllReply>, String> {
+        let paused = self.each_alive(|_, entry| {
+            entry.shared.borrow().running && entry.send(Command::Pause).is_ok()
+        });
+        Ok(Answer::Now(PauseAllReply::Ok { value: paused }))
+    }
+
+    fn resume_all(&mut self, _event: Event<ResumeAll>) -> Result<Answer<ResumeAllReply>, String> {
+        let resumed = self
+            .each_alive(|stream, entry| is_paused(stream) && entry.send(Command::Resume).is_ok());
+        Ok(Answer::Now(ResumeAllReply::Ok { value: resumed }))
     }
 
     fn carry_on_now(
