@@ -87,8 +87,8 @@
   --syntax-escape: var(--pink);
   --syntax-meta: var(--syntax-type);
   --syntax-code: var(--syntax-string);
-  --syntax-inserted: var(--green);
-  --syntax-deleted: var(--red);
+  --syntax-inserted: var(--diff-added);
+  --syntax-deleted: var(--diff-removed);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.2), 0 8px 28px rgb(0 0 0 / 0.28);
   --titlebar: 34px;
   --composer-inset: 12px;
@@ -98,7 +98,6 @@
   --text: 13px;
   --text-small: 12px;
   --group: color-mix(in srgb, var(--fg) 4%, var(--surface));
-  --group-strong: var(--surface-sunken);
   --ok-text: color-mix(in srgb, var(--ok) 50%, var(--fg));
   --warn-text: color-mix(in srgb, var(--warn) 50%, var(--fg));
   --bad-text: color-mix(in srgb, var(--bad) 50%, var(--fg));
@@ -470,7 +469,7 @@ kbd {
   flex: none;
   padding: 0 8px;
   border-radius: 999px;
-  background: var(--group-strong);
+  background: var(--surface-sunken);
   color: var(--chip-fg);
   font: 600 11.5px var(--font-mono);
   white-space: nowrap;
@@ -1109,7 +1108,7 @@ button.segment[aria-expanded="true"] {
   padding: 1px 7px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--group-strong);
+  background: var(--surface-sunken);
   color: var(--muted);
   font: 11.5px var(--font-mono);
   text-overflow: ellipsis;
@@ -3831,7 +3830,7 @@ button.segment[aria-expanded="true"] {
   justify-self: start;
   padding: 0 8px;
   border-radius: 999px;
-  background: var(--group-strong);
+  background: var(--surface-sunken);
   color: var(--chip-fg);
   font-weight: 500;
   line-height: 20px;
@@ -4057,7 +4056,7 @@ button.progress-step {
   border: 1px solid var(--line);
   border-radius: 999px;
   border-color: transparent;
-  background: var(--group-strong);
+  background: var(--surface-sunken);
 }
 
 .segment.run-chip[aria-expanded="true"] {
@@ -5266,7 +5265,7 @@ button.progress-step {
   justify-content: flex-start;
   padding: 5px 10px;
   border-radius: 6px;
-  background: var(--group-strong);
+  background: var(--surface-sunken);
   text-align: left;
   border-color: transparent;
 }

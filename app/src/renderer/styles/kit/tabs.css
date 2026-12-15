@@ -7,7 +7,7 @@
   gap: var(--space-half);
   padding: var(--space-half);
   border-radius: var(--radius-group);
-  background: var(--group-strong);
+  background: var(--surface-sunken);
 }
 
 .kit-tabs button {

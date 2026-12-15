@@ -11,7 +11,7 @@
   padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--group-strong);
+  background: var(--surface-sunken);
   color: var(--fg);
   font: var(--role-detail);
   font-weight: 500;

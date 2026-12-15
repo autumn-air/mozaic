@@ -214,7 +214,7 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
 }
 
 .change-added {
-  --change: var(--green);
+  --change: var(--ok);
 }
 
 .change-changed {
@@ -222,7 +222,7 @@ button.graph-node.shaped:focus-visible .graph-shape-line {
 }
 
 .change-removed {
-  --change: var(--red);
+  --change: var(--bad);
 }
 
 .graph [class*="change-"] {

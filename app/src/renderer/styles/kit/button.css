@@ -6,7 +6,7 @@
   min-width: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--group-strong);
+  background: var(--surface-sunken);
   color: var(--button-fg);
   overflow-wrap: anywhere;
   text-align: left;
