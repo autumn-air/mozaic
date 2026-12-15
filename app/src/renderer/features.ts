@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "reduced-motion",
+    id: "reduced-motion",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "Reduce motion stops every animation in the window",
+    how: "Turn on Reduce motion in System Settings → Accessibility → Display and panels, menus, and indicators change at once instead of moving, and searches jump to a match instead of scrolling to it.",
+  },
+  {
     key: "higher-contrast",
     id: "higher-contrast",
     date: "2026-12-14",

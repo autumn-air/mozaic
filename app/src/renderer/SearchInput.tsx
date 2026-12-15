@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react"
 import { searchAtom, searchHitsAtom } from "./atoms.ts"
+import { scrollBehavior } from "./motion.ts"
 import { Focused } from "./panel.ts"
 
 type Props = { stream: string; onShell: () => void }
@@ -26,7 +27,7 @@ export function SearchInput({ stream, onShell }: Props) {
     const hits = [...document.querySelectorAll(`[data-hit-of="${CSS.escape(stream)}"]`)]
     if (hits.length === 0) return
     const next = at < 0 ? (step > 0 ? hits.length - 1 : 0) : (at + step + hits.length) % hits.length
-    hits[next]?.scrollIntoView({ block: "center", behavior: "smooth" })
+    hits[next]?.scrollIntoView({ block: "center", behavior: scrollBehavior() })
     setAt(next)
   }
 

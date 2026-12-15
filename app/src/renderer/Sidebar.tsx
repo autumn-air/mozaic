@@ -56,6 +56,7 @@ import { NamedIcon, PutBackIcon } from "./icons.tsx"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
 import { tip } from "./kit/tip.ts"
+import { scrollBehavior } from "./motion.ts"
 import { Problem } from "./Problem.tsx"
 import { arrangeSections, dockPanels, useLaying } from "./panels.ts"
 import { QueryProblem } from "./QueryProblem.tsx"
@@ -506,7 +507,7 @@ export function Sidebar({ connection, side, apps }: SidebarProps) {
     const app = [...(holder.current?.querySelectorAll<HTMLElement>("[data-app]") ?? [])].find(
       (each) => each.dataset.app === wanted,
     )
-    app?.scrollIntoView({ block: "start", behavior: "smooth" })
+    app?.scrollIntoView({ block: "start", behavior: scrollBehavior() })
     if (app) {
       app.tabIndex = -1
       app.focus({ preventScroll: true })

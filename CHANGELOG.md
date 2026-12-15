@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-14
 
+- **Reduce motion stops every animation in the window**: Turn on Reduce motion in System Settings → Accessibility → Display and panels, menus, and indicators change at once instead of moving, and searches jump to a match instead of scrolling to it.
 - **Stronger borders and muted text when macOS asks for more contrast**: Turn on Increase contrast in System Settings → Accessibility → Display and the window draws borders, separators, and muted text stronger. Settings → Appearance → Higher contrast can keep it on or off whatever macOS says.
 - **Tabbing through the window shows where you are**: Press Tab and a 2 px accent ring appears just outside the button, row, tab, or field that has the keyboard. Clicking with the mouse doesn't draw it.
 - **File icons show wherever a file does**: The icons you see in Files now also start a file panel's title, its tab, its row in the List, and the file links and paths in Claude's answers and other Markdown, with a plain page for types Mozaic has no icon for.
