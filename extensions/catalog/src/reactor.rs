@@ -1,13 +1,13 @@
 use crate::mozaic_catalog::{
-    About, ChangeOpened, CheckoutNoted, CoreChangesNoted, DropProgress, DropProgressReply,
-    Extension, ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, Guide, GuideReply,
-    GuideText, Image, ImageReply, Installed, NoteCheckout, NoteCheckoutReply, NoteCoreChanges,
-    NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress, NoteProgressReply,
-    OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView,
-    PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, Progress, ProgressDropped,
-    ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply, RefreshStore,
-    RefreshStoreReply, Settings, Show, ShowReply, Shown, Source, Template, TemplatesFound, WitDocs,
-    WitDocsReply, WitText,
+    About, ChangeOpened, CheckoutNoted, CommentsNoted, CoreChangesNoted, DropProgress,
+    DropProgressReply, Extension, ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, Guide,
+    GuideReply, GuideText, Image, ImageReply, Installed, NoteCheckout, NoteCheckoutReply,
+    NoteComments, NoteCommentsReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview,
+    NotePreviewReply, NoteProgress, NoteProgressReply, OpenChange, OpenChangeReply, OpenStoreEntry,
+    OpenStoreEntryReply, PACKAGE, PickView, PickViewReply, PreviewNoted, PrintGuide,
+    PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply,
+    ReadWit, ReadWitReply, RefreshStore, RefreshStoreReply, Settings, Show, ShowMe, ShowMeReply,
+    ShowReply, Shown, Source, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, guide, inbox, parts, problems};
 use crate::{fetching, store};
@@ -428,6 +428,27 @@ impl Reactor for Pages {
             checkout: payload.checkout,
         };
         mozaic_reactor::record(&stream, &id, Ok(noted), ())
+    }
+
+    fn note_comments(
+        &mut self,
+        event: Event<NoteComments>,
+    ) -> Result<Answer<NoteCommentsReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let noted = CommentsNoted {
+            folder: payload.folder,
+            comments: payload.comments,
+        };
+        mozaic_reactor::record(&stream, &id, Ok(noted), ())
+    }
+
+    fn show_me(&mut self, _event: Event<ShowMe>) -> Result<Answer<ShowMeReply>, String> {
+        Err("Show me isn't drawn yet.".to_owned())
     }
 
     fn note_core_changes(

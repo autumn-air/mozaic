@@ -8,6 +8,7 @@ not-tools = [
   "image",
   "load-problems",
   "note-checkout",
+  "note-comments",
   "note-core-changes",
   "note-preview",
   "note-progress",
@@ -19,6 +20,7 @@ not-tools = [
   "read-wit",
   "refresh-store",
   "show",
+  "show-me",
   "stopped-extensions",
 ]
 

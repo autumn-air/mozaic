@@ -1,11 +1,11 @@
 use crate::mozaic_catalog::{
     AboutRead, AboutReply, ChangeKeyReply, ChangeOpened, ChangePanelReply, ChangedFile, Checkout,
-    CheckoutNoted, CoreChangesNoted, Extension, ExtensionRestarted, ExtensionStopped,
-    ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, LoadProblemsReply, NoteProgress, Offered,
-    Outcome, Preview, PreviewNoted, Progress, ProgressDropped, ProgressNoted, SectionReply, Shown,
-    ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
-    Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
-    v0_6_0, v0_7_0,
+    CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension, ExtensionRestarted,
+    ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, LoadProblemsReply,
+    NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress, ProgressDropped,
+    ProgressNoted, SectionReply, Shown, ShownMe, ShowsRead, Source, Stop, StoppedExtensionsReply,
+    Store, StoreAboutRead, StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used,
+    v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0,
 };
 use mozaic_ui::Here;
 use mozaic_wit_json::Event;
@@ -50,6 +50,10 @@ pub struct Catalog {
     fetched: Option<String>,
     #[serde(default)]
     store_abouts: Vec<StoreAboutRead>,
+    #[serde(default)]
+    shown_me: Vec<ShownMe>,
+    #[serde(default)]
+    comments: Vec<CommentsNoted>,
 }
 
 impl Fold for Catalog {
@@ -139,6 +143,21 @@ impl Fold for Catalog {
 
     fn change_opened(&mut self, event: Event<ChangeOpened>) -> Result<(), String> {
         self.change = Some(event.payload.name);
+        Ok(())
+    }
+
+    fn shown_me(&mut self, event: Event<ShownMe>) -> Result<(), String> {
+        let kept = event.payload;
+        self.shown_me
+            .retain(|each| (&each.pkg, &each.feature) != (&kept.pkg, &kept.feature));
+        self.shown_me.push(kept);
+        Ok(())
+    }
+
+    fn comments_noted(&mut self, event: Event<CommentsNoted>) -> Result<(), String> {
+        let noted = event.payload;
+        self.comments.retain(|each| each.folder != noted.folder);
+        self.comments.push(noted);
         Ok(())
     }
 
@@ -744,6 +763,69 @@ mod tests {
         }
         assert_eq!(progress["reviewed"], false);
         assert_eq!(progress["inStore"], false);
+    }
+
+    #[test]
+    fn the_answer_to_show_me_is_kept_for_each_feature_and_replaced_when_asked_again() {
+        let mut folded = folded();
+        let shown = |pkg: &str, feature: &str, path: &str, at: &str| json!({"pkg": pkg, "feature": feature, "path": path, "at": at});
+        folded.fold(
+            "shown-me",
+            shown("mozaic:git", "graph", "/a.sketch.json", "17:05"),
+        );
+        folded.fold(
+            "shown-me",
+            shown("mozaic:git", "blame", "/b.sketch.json", "17:06"),
+        );
+        folded.fold(
+            "shown-me",
+            shown("mozaic:git", "graph", "/c.sketch.json", "18:00"),
+        );
+        let state = serde_json::to_value(&folded.state).unwrap();
+        let kept = state["shown_me"].as_array().unwrap();
+        assert_eq!(kept.len(), 2);
+        let graph = kept.iter().find(|each| each["feature"] == "graph").unwrap();
+        assert_eq!(graph["path"], "/c.sketch.json");
+        assert_eq!(graph["at"], "18:00");
+    }
+
+    #[test]
+    fn the_comments_on_a_pull_request_are_kept_for_each_folder_and_replaced_by_the_next_note() {
+        let mut folded = folded();
+        let comment = |id: &str| json!({"id": id, "author": "maintainer", "body": "Why?", "path": "mozaic.toml", "line": 72, "url": "https://github.com/a/b/pull/1#r1", "draft": null, "posted": false, "skipped": false});
+        folded.fold(
+            "comments-noted",
+            json!({"folder": "/x", "comments": [comment("1"), comment("2")]}),
+        );
+        folded.fold(
+            "comments-noted",
+            json!({"folder": "/y", "comments": [comment("9")]}),
+        );
+        folded.fold(
+            "comments-noted",
+            json!({"folder": "/x", "comments": [comment("3")]}),
+        );
+        let state = serde_json::to_value(&folded.state).unwrap();
+        let noted = state["comments"].as_array().unwrap();
+        assert_eq!(noted.len(), 2);
+        let x = noted.iter().find(|each| each["folder"] == "/x").unwrap();
+        assert_eq!(x["comments"].as_array().unwrap().len(), 1);
+        assert_eq!(x["comments"][0]["id"], "3");
+        assert_eq!(x["comments"][0]["line"], 72);
+    }
+
+    #[test]
+    fn a_comment_with_no_place_or_draft_reads_with_them_empty() {
+        let mut folded = folded();
+        folded.fold(
+            "comments-noted",
+            json!({"folder": "/x", "comments": [{"id": "1", "author": "a", "body": "Hi", "url": "u", "posted": false, "skipped": false}]}),
+        );
+        let state = serde_json::to_value(&folded.state).unwrap();
+        let comment = &state["comments"][0]["comments"][0];
+        assert_eq!(comment["path"], Value::Null);
+        assert_eq!(comment["line"], Value::Null);
+        assert_eq!(comment["draft"], Value::Null);
     }
 
     #[test]

@@ -107,6 +107,25 @@ interface types {
     unpushed: option<u32>,
   }
 
+  /// One comment a reviewer left on a pull request, for your copy's or for the store's, and what became of the reply to it.
+  record review-comment {
+    id: string,
+    author: string,
+    body: string,
+    /// The file it is on; none for a comment on the pull request as a whole.
+    path: option<string>,
+    /// The line it is on; none when it isn't on one.
+    line: option<u32>,
+    /// Where it is on GitHub.
+    url: string,
+    /// The reply your agent drafted for it; none before it did.
+    draft: option<string>,
+    /// Whether the reply was posted.
+    posted: bool,
+    /// Whether you chose to leave it without a reply.
+    skipped: bool,
+  }
+
   /// What adding an extension from a git URL would do, as `mozaic ext add` said before adding it.
   record preview {
     url: string,
@@ -206,7 +225,7 @@ interface types {
 }
 
 interface facts {
-  use types.{extension, progress, template, preview, checkout, picture, store, feature-line, stop};
+  use types.{extension, progress, template, preview, checkout, picture, store, feature-line, stop, review-comment};
 
   /// The extensions the daemon loaded, noted at start and after each reload.
   record extensions-loaded {
@@ -291,6 +310,22 @@ interface facts {
     name: string,
   }
 
+  /// The answer your agent kept for how to use one thing an extension adds: the sketch file it wrote, and when.
+  record shown-me {
+    pkg: string,
+    /// The `[[feature]]` id of the thing it answers for.
+    feature: string,
+    path: string,
+    /// When it was written, in the words it is shown in, such as 17:05.
+    at: string,
+  }
+
+  /// The comments on the pull request for the copy or extension in `folder`, as the extension that follows it last read them, with what became of the replies.
+  record comments-noted {
+    folder: string,
+    comments: list<review-comment>,
+  }
+
   /// What an extension's `mozaic.toml` adds to the window, counted when the extensions load: panels of its own, items on the prompt line, apps on the rail, and entries in the command palette.
   record shows-read {
     pkg: string,
@@ -305,7 +340,7 @@ interface folds {
   use facts.{
     extensions-loaded, extension-stopped, extension-restarted, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
     core-changes-noted, templates-found, about-read, shows-read, features-read, change-opened, stores-fetched,
-    store-about-read,
+    store-about-read, shown-me, comments-noted,
   };
 }
 
@@ -314,7 +349,7 @@ interface reacts {
 }
 
 interface requests {
-  use types.{wit-text, guide-text, content-ref, progress, preview, checkout};
+  use types.{wit-text, guide-text, content-ref, progress, preview, checkout, review-comment};
   use mozaic:ui/section@0.1.0.{block};
   use mozaic:ui/shell-command@0.1.0.{printed};
 
@@ -322,6 +357,10 @@ interface requests {
   show: func(pkg: option<string>) -> result<_, string>;
   /// Notes how one of your extensions is doing, for its row and its page, from the extension that builds it.
   note-progress: func(progress: progress) -> result<_, string>;
+  /// Asks your agent to show how to use one thing an extension adds, or opens the answer it kept; `again` asks anew.
+  show-me: func(pkg: string, feature: string, again: bool) -> result<_, string>;
+  /// Notes the comments on the pull request for the copy or extension in `folder`, from the extension that follows it.
+  note-comments: func(folder: string, comments: list<review-comment>) -> result<_, string>;
   /// Forgets how one of your extensions was doing, when the extension that builds it stops following it.
   drop-progress: func(folder: string) -> result<_, string>;
   /// Notes what adding an extension from a git URL would do, for the Add page.
