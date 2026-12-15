@@ -13,6 +13,7 @@ import { drawWhenLoaded } from "./languages.ts"
 import { codeFragment, markdown } from "./markdown.ts"
 import { tableCards } from "./narrow.ts"
 import { OpenBeside } from "./panel.ts"
+import { withPathIcons } from "./pathIcons.tsx"
 import { landing, missing, pathsFound, shownFolder } from "./pathLinks.ts"
 import { failure } from "./requests.ts"
 import { useStreamed } from "./streaming.ts"
@@ -115,12 +116,15 @@ export function ProseView({ connection, stream, pkg, prose, onProblem }: ProsePr
   const [picking, setPicking] = useState<Picking>()
   const folder = prose.folder ?? "/"
   const text = prose.text + useStreamed(connection, stream, pkg, prose.streaming)
+  const { markdownLinks, codePaths } = openFiles
   useLayoutEffect(
     () =>
-      drawWhenLoaded(() =>
-        holder.current?.replaceChildren(markdown(text, prose.language, codeColors, bracketsByDepth)),
-      ),
-    [text, prose.language, codeColors, bracketsByDepth],
+      drawWhenLoaded(() => {
+        const shown = markdown(text, prose.language, codeColors, bracketsByDepth)
+        withPathIcons(shown, { links: markdownLinks, codePaths })
+        holder.current?.replaceChildren(shown)
+      }),
+    [text, prose.language, codeColors, bracketsByDepth, markdownLinks, codePaths],
   )
 
   const open = (path: string, line: number | null, second: boolean) => openBeside(path, stream, { line, second })

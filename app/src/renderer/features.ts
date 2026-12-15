@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "file-icons",
+    id: "file-icons",
+    date: "2026-12-14",
+    area: MOZAIC,
+    title: "File icons show wherever a file does",
+    how: "The icons you see in Files now also start a file panel's title, its tab, its row in the List, and the file links and paths in Claude's answers and other Markdown, with a plain page for types Mozaic has no icon for.",
+  },
+  {
     key: "agent-down",
     id: "agent-down",
     date: "2026-12-14",

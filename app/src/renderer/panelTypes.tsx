@@ -15,11 +15,12 @@ import {
 import type { Connection } from "./connection.ts"
 import { EditorBlock, EditorSwitch } from "./EditorBlock.tsx"
 import { FileTreeView } from "./FileTree.tsx"
+import { PathIcon } from "./fileIcons.tsx"
 import { Guard } from "./Guard.tsx"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
-import { APP } from "./kinds.ts"
+import { APP, FILE } from "./kinds.ts"
 import { Badge } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { MenuItem } from "./kit/Menu.tsx"
@@ -216,9 +217,15 @@ export function KeepMenuItem({ panel, onChosen }: { panel: string; onChosen: () 
 }
 
 function OfferedName({ panel, kind }: Named) {
-  const name = useAtomValue(aboutAtom).get(panel)?.name ?? kind
+  const about = useAtomValue(aboutAtom).get(panel)
+  const name = about?.name ?? kind
   const previewing = useAtomValue(previewingAtom).has(panel)
-  return previewing ? <PreviewName panel={panel} name={name} /> : name
+  return (
+    <>
+      {kind === FILE && about?.key != null && <PathIcon path={about.key} />}
+      {previewing ? <PreviewName panel={panel} name={name} /> : name}
+    </>
+  )
 }
 
 const queryOf = ({ pkg, panel }: OfferedPanel) => `${pkg}/${panel.query}`

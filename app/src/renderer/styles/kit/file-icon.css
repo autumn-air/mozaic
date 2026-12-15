@@ -1,0 +1,7 @@
+.tab-name .ft,
+.list-name .ft,
+.agent-text .ft,
+.tp header .ft {
+  margin-right: var(--space-1);
+  vertical-align: middle;
+}

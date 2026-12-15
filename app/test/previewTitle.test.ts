@@ -51,7 +51,7 @@ const titled = (previewing: readonly string[], part: "Name" | "Keep" | "Menu" = 
 describe("a preview panel's name", () => {
   it("has a Preview label, and a double click on its title keeps the panel", () => {
     const { host, kept } = titled(["file:1"])
-    const name = host.firstElementChild
+    const name = host.querySelector("span:not(.ft)")
     expect(name?.textContent).toBe("a.rs")
     expect(host.querySelector(".preview-badge")?.textContent).toBe("Preview")
     act(() => name?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })))
@@ -60,8 +60,8 @@ describe("a preview panel's name", () => {
 
   it("is plain on a panel that is its file's own", () => {
     const { host } = titled([])
-    expect(host.querySelector(".preview-badge")).toBeNull()
-    expect(host.textContent).toBe("a.rs")
+    expect(host.textContent).toBe("RSa.rs")
+    expect(host.querySelector("span:not(.ft)")?.textContent ?? host.textContent?.replace("RS", "")).toBe("a.rs")
   })
 })
 

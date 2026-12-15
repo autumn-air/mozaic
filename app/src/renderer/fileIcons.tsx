@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react"
+import { fileName } from "./files.ts"
 import { tip } from "./kit/tip.ts"
 
 type Shape = "atom" | "file" | "git" | "image" | "lock" | "markdown" | "toml"
@@ -125,6 +126,10 @@ export function FolderIcon({ open }: { open: boolean }) {
       <Glyph d={open ? FOLDER_OPEN : FOLDER} />
     </span>
   )
+}
+
+export function PathIcon({ path }: { path: string }) {
+  return path.endsWith("/") ? <FolderIcon open={false} /> : <FileIcon name={fileName(path)} />
 }
 
 export function LinkMark() {
