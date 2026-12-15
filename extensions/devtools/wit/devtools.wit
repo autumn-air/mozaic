@@ -398,6 +398,8 @@ interface requests {
   list-in-store: func(name: string) -> result<string, string>;
   /// Pushes the commits of your extension `name` that aren't on GitHub yet, with the GitHub CLI's credentials, and counts them again. Answers with what it pushed.
   push-to-github: func(name: string) -> result<string, string>;
+  /// Lets your agent call the read tools of the extension `name`, which you added from a git URL, without asking when `on`, or has it ask before each of its tools again when not, as `mozaic ext reads` does. Only the person's own click sends it: it is not a tool and not a command. Answers with what the command line said.
+  allow-reads: func(name: string, on: bool) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
   reset: func(name: string) -> result<string, string>;
   /// Keeps your copy of the shipped extension `name` running after its pull request was closed without merging, clears the Inbox line that asked, and doesn't ask again for that pull request. Answers with what it did.

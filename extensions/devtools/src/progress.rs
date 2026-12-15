@@ -222,6 +222,7 @@ pub async fn reported(folder: &str) {
     if let Err(reason) = told {
         eprintln!("couldn't tell the catalog how {folder} is doing: {reason}");
     }
+    crate::reads::reported(folder).await;
 }
 
 fn checked(build: &BuildFinished) -> Outcome {

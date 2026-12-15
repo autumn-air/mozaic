@@ -3,6 +3,7 @@ color = "pink"
 
 not-tools = [
   "add-extension",
+  "allow-reads",
   "catch-up-keep",
   "catch-up-land",
   "catch-up-show",

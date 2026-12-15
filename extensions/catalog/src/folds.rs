@@ -3,8 +3,8 @@ use crate::mozaic_catalog::{
     CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension, ExtensionRestarted,
     ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, LoadProblemsReply,
     NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress, ProgressDropped,
-    ProgressNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted, Shown, ShownMe,
-    ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
+    ProgressNoted, ReadsNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted, Shown,
+    ShownMe, ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
     Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
     v0_6_0, v0_7_0,
 };
@@ -56,6 +56,8 @@ pub struct Catalog {
     show_me: Kept,
     #[serde(default)]
     comments: Vec<CommentsNoted>,
+    #[serde(default)]
+    reads: Vec<ReadsNoted>,
 }
 
 impl Fold for Catalog {
@@ -177,6 +179,13 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn reads_noted(&mut self, event: Event<ReadsNoted>) -> Result<(), String> {
+        let noted = event.payload;
+        self.reads.retain(|each| each.folder != noted.folder);
+        self.reads.push(noted);
+        Ok(())
+    }
+
     fn stores_fetched(&mut self, event: Event<StoresFetched>) -> Result<(), String> {
         let StoresFetched { stores, fetched } = event.payload;
         self.stores = crate::store::settled(&self.stores, stores);
@@ -242,6 +251,7 @@ impl Fold for Catalog {
             abouts: &self.abouts,
             features: &self.features,
             shown_me: &self.show_me,
+            reads: &self.reads,
             shows: &self.shows,
             unloaded: &unloaded,
             stops: &self.stops,
@@ -876,6 +886,28 @@ mod tests {
         assert_eq!(x["comments"].as_array().unwrap().len(), 1);
         assert_eq!(x["comments"][0]["id"], "3");
         assert_eq!(x["comments"][0]["line"], 72);
+    }
+
+    #[test]
+    fn the_read_tools_noted_for_a_folder_are_replaced_by_the_next_note() {
+        let mut folded = folded();
+        folded.fold(
+            "reads-noted",
+            json!({"folder": "/x", "tools": 3, "confirmed": false}),
+        );
+        folded.fold(
+            "reads-noted",
+            json!({"folder": "/y", "tools": 1, "confirmed": false}),
+        );
+        folded.fold(
+            "reads-noted",
+            json!({"folder": "/x", "tools": 3, "confirmed": true}),
+        );
+        let state = serde_json::to_value(&folded.state).unwrap();
+        let noted = state["reads"].as_array().unwrap();
+        assert_eq!(noted.len(), 2);
+        let x = noted.iter().find(|each| each["folder"] == "/x").unwrap();
+        assert_eq!(x["confirmed"], true);
     }
 
     #[test]

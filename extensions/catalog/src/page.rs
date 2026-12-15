@@ -4,7 +4,7 @@ use crate::adds::{self, Where};
 use crate::gallery;
 use crate::mozaic_catalog::{
     AboutRead, Checkout, Extension, FeatureLine, FeaturesRead, Offered, Picture, Preview, Progress,
-    ShowsRead, Source, Stop, Template,
+    ReadsNoted, ShowsRead, Source, Stop, Template,
 };
 use crate::problems::{self, Unloaded};
 use crate::showme::{self, Kept, Line, Status};
@@ -566,6 +566,7 @@ pub struct Known<'a> {
     pub abouts: &'a [AboutRead],
     pub features: &'a [FeaturesRead],
     pub shown_me: &'a Kept,
+    pub reads: &'a [ReadsNoted],
     pub shows: &'a [ShowsRead],
     pub unloaded: &'a [Unloaded],
     pub stops: &'a [Stop],
@@ -972,6 +973,9 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
                 known.shown_me,
                 known.core_changes,
             );
+            if let Some(reads) = crate::reads::banner(shown, known.reads) {
+                page.insert(STOPPED_AT, Block::Banner(reads));
+            }
             if let Some(stop) = known.stop_of(shown) {
                 page.insert(
                     STOPPED_AT,
@@ -2689,6 +2693,7 @@ mod tests {
         ];
         let known = Known {
             shown_me: &NO_ANSWERS,
+            reads: &[],
             shows: &seen,
             ..known(&all)
         };
@@ -2940,6 +2945,7 @@ mod tests {
             abouts: &[],
             features: &[],
             shown_me: &NO_ANSWERS,
+            reads: &[],
             shows: &[],
             unloaded: &[],
             stops: &[],
@@ -3003,6 +3009,7 @@ mod tests {
             abouts: &[],
             features: &[],
             shown_me: &NO_ANSWERS,
+            reads: &[],
             shows: &[],
             unloaded: &[],
             stops: &[],
@@ -3238,6 +3245,36 @@ mod tests {
         );
         assert!(!blocks.iter().any(|block| matches!(block, Block::Banner(_))));
         assert!(listing_rows(&blocks).iter().all(|row| row.1 != "Needs you"));
+    }
+
+    #[test]
+    fn an_added_extensions_page_has_the_reads_line_below_its_header_and_a_shipped_ones_has_none() {
+        let reads = [ReadsNoted {
+            folder: "/me/extensions/git".into(),
+            tools: 2,
+            confirmed: false,
+        }];
+        let all = [git()];
+        let known = Known {
+            reads: &reads,
+            customizable: true,
+            ..known(&all)
+        };
+        let blocks = section(&known, shown(Some("mozaic:git"), &all, &[], true), None);
+        let titles: Vec<&str> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Banner(banner) => Some(banner.title.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(titles, ["2 read tools · your agent asks first"]);
+        let none = Known {
+            customizable: true,
+            ..self::known(&all)
+        };
+        let blocks = section(&none, shown(Some("mozaic:git"), &all, &[], true), None);
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Banner(_))));
     }
 
     #[test]

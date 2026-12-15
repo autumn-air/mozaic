@@ -11,6 +11,7 @@ not-tools = [
   "note-comments",
   "note-core-changes",
   "note-preview",
+  "note-reads",
   "note-progress",
   "open-change",
   "open-store-entry",
@@ -92,6 +93,13 @@ id = "show-me-model"
 date = "2026-12-15"
 title = "Pick the model Show me uses"
 how = "Press ⌘, and pick catalog, then Show me's model: it is the Claude model your agent uses to answer Show me, sonnet unless you change it. A Show me that was cut off by a restart now says so on its line, and pressing it while your agent is still answering says Your agent is already answering this."
+app = "extensions"
+
+[[feature]]
+id = "allow-reads"
+date = "2026-12-15"
+title = "Let your agent run an added extension's read tools from its page"
+how = "Open an extension you added from a git URL in Extensions: when it marks tools as reads, a line says how many and whether your agent asks first. Press Let it run them and confirm to skip the question for those tools, or Ask first again to bring it back. mozaic ext reads still does the same."
 app = "extensions"
 
 [[feature]]

@@ -347,6 +347,13 @@ interface facts {
     comments: list<review-comment>,
   }
 
+  /// How many tools the extension in `folder`, added from a git URL, marks as reads, and whether you let your agent run them without asking. None noted, or none marked, draws no line on its page.
+  record reads-noted {
+    folder: string,
+    tools: u32,
+    confirmed: bool,
+  }
+
   /// What an extension's `mozaic.toml` adds to the window, counted when the extensions load: panels of its own, items on the prompt line, apps on the rail, and entries in the command palette.
   record shows-read {
     pkg: string,
@@ -362,6 +369,7 @@ interface folds {
     extensions-loaded, extension-stopped, extension-restarted, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
     core-changes-noted, templates-found, about-read, shows-read, features-read, change-opened, stores-fetched,
     store-about-read, shown-me, show-me-asked, show-me-failed, show-me-interrupted, comments-noted,
+    reads-noted,
   };
 }
 
@@ -382,6 +390,8 @@ interface requests {
   show-me: func(pkg: string, feature: string, again: bool) -> result<_, string>;
   /// Notes the comments on the pull request for the copy or extension in `folder`, from the extension that follows it.
   note-comments: func(folder: string, comments: list<review-comment>) -> result<_, string>;
+  /// Notes how many read tools the extension in `folder`, added from a git URL, has, and whether you let your agent run them without asking, from the extension that follows it.
+  note-reads: func(folder: string, tools: u32, confirmed: bool) -> result<_, string>;
   /// Forgets how one of your extensions was doing, when the extension that builds it stops following it.
   drop-progress: func(folder: string) -> result<_, string>;
   /// Notes what adding an extension from a git URL would do, for the Add page.
