@@ -8,6 +8,7 @@ pub fn signal(title: String) -> Raise {
         key: KEY.to_owned(),
         severity: Severity::Info,
         title,
+        detail: None,
         panel: None,
         workspace: None,
         actions: Vec::new(),

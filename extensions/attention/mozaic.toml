@@ -29,6 +29,13 @@ place = "mozaic:workspace/row"
 query = "waiting-in"
 
 [[feature]]
+id = "inbox-detail"
+date = "2026-12-14"
+title = "Inbox items can say more"
+how = "An Inbox item can have a line under its title. When your agent proposes a fix for an update to an extension you changed, the item now says what the fix does and whether the tests pass."
+app = "inbox"
+
+[[feature]]
 id = "inbox-in-front"
 date = "2026-11-12"
 title = "A quieter Inbox"

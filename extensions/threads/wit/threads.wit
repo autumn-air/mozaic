@@ -134,5 +134,5 @@ interface settings {
 world optional {
   import mozaic:agent/requests@0.13.0;
   import mozaic:agent/facts@0.13.0;
-  import mozaic:attention/requests@0.1.0;
+  import mozaic:attention/requests@0.2.0;
 }

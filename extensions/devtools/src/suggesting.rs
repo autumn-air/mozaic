@@ -64,6 +64,7 @@ pub fn store_signal(yours: &YourExtension, days: u32) -> Raise {
             yours.name,
             kept_for(days)
         ),
+        detail: None,
         panel: None,
         workspace: None,
         actions: vec![Action {
@@ -84,6 +85,7 @@ pub fn signal(yours: &YourExtension, days: u32) -> Raise {
             yours.name,
             in_days(days)
         ),
+        detail: None,
         panel: None,
         workspace: None,
         actions: vec![Action {

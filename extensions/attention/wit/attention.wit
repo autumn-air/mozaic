@@ -1,5 +1,5 @@
 /// Keeps the signals that need you, such as an approval Claude is waiting on or a long command that failed, until you see or dismiss them. A plain success needs nothing from you, so it is not kept.
-package mozaic:attention@0.1.0;
+package mozaic:attention@0.2.0;
 
 interface types {
   enum severity {
@@ -27,6 +27,8 @@ interface types {
     key: string,
     severity: severity,
     title: string,
+    /// A line under the title that says more, such as what a proposed fix does.
+    detail: option<string>,
     panel: option<string>,
     workspace: option<string>,
     actions: list<action>,
@@ -43,6 +45,7 @@ interface facts {
     key: string,
     severity: severity,
     title: string,
+    detail: option<string>,
     panel: option<string>,
     workspace: option<string>,
     actions: list<action>,
@@ -58,8 +61,8 @@ interface facts {
 interface requests {
   use types.{severity, action, outcome};
 
-  /// Raise a signal under `key`, with a severity, a title, and the panel or workspace it's about, replacing any signal that source already has under that key.
-  raise: func(key: string, severity: severity, title: string, panel: option<string>, workspace: option<string>, actions: list<action>) -> result<_, string>;
+  /// Raise a signal under `key`, with a severity, a title, an optional detail line under it, and the panel or workspace it's about, replacing any signal that source already has under that key.
+  raise: func(key: string, severity: severity, title: string, detail: option<string>, panel: option<string>, workspace: option<string>, actions: list<action>) -> result<_, string>;
   /// Something you started ended after long enough to tell you, like a command or a Claude turn: when it failed or was stopped, attention raises a signal saying how long it took; when it finished well, nothing is raised and a signal still showing under `key` is cleared.
   run-finished: func(key: string, what: string, outcome: outcome, took-ms: u64, panel: option<string>) -> result<_, string>;
   /// Clears the caller's own signal under `key`.

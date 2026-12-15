@@ -550,6 +550,7 @@ pub fn approval(stream: &str, name: &str, asked: &Ask) -> Raise {
         key: signal_key(stream, &asked.ask),
         severity: Severity::Warn,
         title: format!("{name} needs your approval: {}", asked.title),
+        detail: None,
         panel: Some(stream.to_owned()),
         workspace: None,
         actions: asked
@@ -582,6 +583,7 @@ pub fn question_signal(stream: &str, question: &Question) -> Raise {
         key: signal_key(stream, &question.question),
         severity: Severity::Warn,
         title: question.text.clone(),
+        detail: None,
         panel: Some(stream.to_owned()),
         workspace: None,
         actions,

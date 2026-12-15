@@ -42,6 +42,7 @@ pub struct Ended {
     pub summary: String,
     pub branch: Option<String>,
     pub conflicted: bool,
+    pub held: Option<String>,
 }
 
 impl Ended {
@@ -51,6 +52,7 @@ impl Ended {
             summary: summary.to_owned(),
             branch,
             conflicted: false,
+            held: None,
         }
     }
 
@@ -177,15 +179,19 @@ async fn merged(tools: &Tools, name: &str, began: &Began, model: &str) -> Ended 
             .await
             .conflicted();
     }
-    if catch_up_cli(tools, name, "--land").await.is_ok() {
-        return Ended::new(CatchUpResult::Landed, "Merged cleanly. Tests pass.", None);
-    }
+    let refusal = match catch_up_cli(tools, name, "--land").await {
+        Ok(_) => return Ended::new(CatchUpResult::Landed, "Merged cleanly. Tests pass.", None),
+        Err(refusal) => refusal,
+    };
     drop(catch_up_cli(tools, name, "--close").await);
-    Ended::new(
-        CatchUpResult::Proposed,
-        "Merged cleanly. Tests pass.",
-        began.branch.clone(),
-    )
+    Ended {
+        held: Some(refusal),
+        ..Ended::new(
+            CatchUpResult::Proposed,
+            "Merged cleanly. Tests pass.",
+            began.branch.clone(),
+        )
+    }
 }
 
 async fn run(tools: &Tools, yours: &YourExtension, tip: &str, model: &str) -> Result<(), String> {

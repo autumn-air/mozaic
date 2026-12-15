@@ -508,5 +508,5 @@ world optional {
   import mozaic:file/requests@0.5.0;
   import mozaic:catalog/queries@0.8.0;
   import mozaic:catalog/requests@0.8.0;
-  import mozaic:attention/requests@0.1.0;
+  import mozaic:attention/requests@0.2.0;
 }

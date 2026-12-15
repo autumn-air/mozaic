@@ -63,6 +63,7 @@ async fn ask_to_leave(stream: String) -> Result<(), String> {
         key: leaving(&stream),
         severity: Severity::Warn,
         title: format!("Your agent asks to leave {folder}'s container and run on this Mac"),
+        detail: None,
         panel: None,
         workspace: None,
         actions: vec![Action {

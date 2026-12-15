@@ -1,7 +1,7 @@
 use mozaic_attention::{Action, Clear, Raise, Severity};
 use serde_json::json;
 
-use crate::catchingup::Ended;
+use crate::catchingup::{Ended, tests_said};
 use crate::mozaic_devtools::CatchUpResult;
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -30,11 +30,82 @@ fn button(label: &str, request: &str, name: &str) -> Action {
     }
 }
 
-fn signal(name: &str, severity: Severity, title: String, actions: Vec<Action>) -> Raise {
+const DETAIL_LIMIT: usize = 200;
+
+fn cut_at_a_word(text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return text.to_owned();
+    }
+    let head: String = text.chars().take(limit).collect();
+    let whole = text
+        .chars()
+        .nth(limit)
+        .is_none_or(|next| next.is_whitespace());
+    let kept = if whole {
+        head.as_str()
+    } else {
+        head.rsplit_once(char::is_whitespace)
+            .map_or(head.as_str(), |(words, _)| words)
+    };
+    format!("{}…", kept.trim_end())
+}
+
+fn detail_of(summary: &str) -> Option<String> {
+    let words = summary.split_whitespace().collect::<Vec<_>>().join(" ");
+    let tests = [true, false]
+        .map(tests_said)
+        .into_iter()
+        .find(|said| words.ends_with(said));
+    let (said, tests) = match tests {
+        Some(tests) => (
+            words.trim_end_matches(tests).trim_end(),
+            format!(" {tests}"),
+        ),
+        None => (words.as_str(), String::new()),
+    };
+    if said.is_empty() {
+        return None;
+    }
+    let room = DETAIL_LIMIT.saturating_sub(tests.chars().count());
+    Some(format!("{}{tests}", cut_at_a_word(said, room)))
+}
+
+fn sentence(text: &str) -> Option<String> {
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = words.strip_prefix("error: ").unwrap_or(&words);
+    let mut letters = words.chars();
+    let first = letters.next()?;
+    let said = format!("{}{}", first.to_uppercase(), letters.as_str());
+    let said = cut_at_a_word(&said, DETAIL_LIMIT - 1);
+    Some(if said.ends_with(['.', '…']) {
+        said
+    } else {
+        format!("{said}.")
+    })
+}
+
+fn why_it_waits(name: &str, refusal: &str) -> Option<String> {
+    if refusal.contains("changes that aren't committed") {
+        Some(format!("You have unsaved edits in {name}."))
+    } else if refusal.contains("moved since the catch-up began") {
+        Some("Your branch moved since the catch-up began.".to_owned())
+    } else {
+        sentence(refusal)
+    }
+}
+
+fn signal(
+    name: &str,
+    severity: Severity,
+    title: String,
+    detail: Option<String>,
+    actions: Vec<Action>,
+) -> Raise {
     Raise {
         key: key(name),
         severity,
         title,
+        detail,
         panel: None,
         workspace: None,
         actions,
@@ -55,27 +126,31 @@ pub fn raised(name: &str, ended: &Ended) -> Option<Raise> {
             name,
             Severity::Info,
             format!("Caught up with Mozaic's update to {name}: tests pass."),
+            None,
             Vec::new(),
         )),
         CatchUpResult::Proposed if ended.conflicted => Some(signal(
             name,
             Severity::Warn,
             format!("Mozaic's update to {name} conflicts with your change"),
+            detail_of(&ended.summary),
             proposal(name),
         )),
         CatchUpResult::Proposed => Some(signal(
             name,
             Severity::Info,
             format!("Mozaic's update to {name} merges cleanly and waits for you"),
+            ended
+                .held
+                .as_deref()
+                .and_then(|refusal| why_it_waits(name, refusal)),
             proposal(name),
         )),
         CatchUpResult::Failed => Some(signal(
             name,
             Severity::Warn,
-            format!(
-                "Catching up with Mozaic's update to {name} didn't finish: {}",
-                ended.summary
-            ),
+            format!("Catching up with Mozaic's update to {name} didn't finish"),
+            sentence(&ended.summary),
             vec![
                 button("Fix it with your agent…", MERGE, name),
                 button("Keep mine for now", KEEP, name),
@@ -87,6 +162,10 @@ pub fn raised(name: &str, ended: &Ended) -> Option<Raise> {
 
 pub fn repair_raised(name: &str, ended: &Ended) -> Option<Raise> {
     let title = format!("Mozaic's update broke {name}'s build");
+    let detail = match ended.outcome {
+        CatchUpResult::Proposed => detail_of(&ended.summary),
+        _ => None,
+    };
     let actions = match ended.outcome {
         CatchUpResult::Proposed => vec![
             button("Use the fix", LAND, name),
@@ -99,6 +178,7 @@ pub fn repair_raised(name: &str, ended: &Ended) -> Option<Raise> {
         key: repair_key(name),
         severity: Severity::Warn,
         title,
+        detail,
         panel: None,
         workspace: None,
         actions,
@@ -141,6 +221,14 @@ mod tests {
             summary: "Fixed 2 files. Tests pass.".to_owned(),
             branch: Some("catch-up/abc".to_owned()),
             conflicted,
+            held: None,
+        }
+    }
+
+    fn proposed_saying(summary: &str, conflicted: bool) -> Ended {
+        Ended {
+            summary: summary.to_owned(),
+            ..ended(CatchUpResult::Proposed, conflicted)
         }
     }
 
@@ -205,8 +293,34 @@ mod tests {
         assert_eq!(labels(&raise).len(), 3);
     }
 
+    fn held_by(refusal: &str) -> Ended {
+        Ended {
+            held: Some(refusal.to_owned()),
+            ..ended(CatchUpResult::Proposed, false)
+        }
+    }
+
     #[test]
-    fn a_try_that_failed_says_why_and_offers_your_agent_or_keeping_yours() {
+    fn a_clean_merge_that_waits_says_why_as_its_detail() {
+        let detail = |refusal: &str| raised("git", &held_by(refusal)).unwrap().detail;
+        assert_eq!(
+            detail("error: your folder has changes that aren't committed").as_deref(),
+            Some("You have unsaved edits in git.")
+        );
+        assert_eq!(
+            detail("error: your branch main moved since the catch-up began").as_deref(),
+            Some("Your branch moved since the catch-up began.")
+        );
+        assert_eq!(
+            detail("error: catch-up/abc doesn't hold your branch and Mozaic's update together yet")
+                .as_deref(),
+            Some("Catch-up/abc doesn't hold your branch and Mozaic's update together yet.")
+        );
+        assert_eq!(detail("  ").as_deref(), None);
+    }
+
+    #[test]
+    fn a_try_that_failed_says_why_as_its_detail_and_offers_your_agent_or_keeping_yours() {
         let failed = Ended {
             summary: "Your agent took more than 15 minutes".to_owned(),
             ..ended(CatchUpResult::Failed, true)
@@ -215,7 +329,11 @@ mod tests {
         assert!(matches!(raise.severity, Severity::Warn));
         assert_eq!(
             raise.title,
-            "Catching up with Mozaic's update to git didn't finish: Your agent took more than 15 minutes"
+            "Catching up with Mozaic's update to git didn't finish"
+        );
+        assert_eq!(
+            raise.detail.as_deref(),
+            Some("Your agent took more than 15 minutes.")
         );
         assert_eq!(
             labels(&raise),
@@ -248,5 +366,62 @@ mod tests {
             assert_eq!(labels(&raise), ["Fix it with your agent…"]);
             assert_eq!(raise.actions[0].request, "mozaic:devtools/fix");
         }
+    }
+
+    #[test]
+    fn a_conflict_carries_the_agents_summary_and_how_the_tests_ended_as_its_detail() {
+        let raise = raised("git", &ended(CatchUpResult::Proposed, true)).unwrap();
+        assert_eq!(raise.detail.as_deref(), Some("Fixed 2 files. Tests pass."));
+        let failing = proposed_saying("Kept your labels. Tests don't pass yet.", true);
+        assert_eq!(
+            raised("git", &failing).unwrap().detail.as_deref(),
+            Some("Kept your labels. Tests don't pass yet.")
+        );
+    }
+
+    #[test]
+    fn a_repair_carries_the_agents_summary_as_its_detail() {
+        let raise = repair_raised("queue", &ended(CatchUpResult::Proposed, false)).unwrap();
+        assert_eq!(raise.detail.as_deref(), Some("Fixed 2 files. Tests pass."));
+    }
+
+    #[test]
+    fn a_long_summary_is_cut_at_a_word_with_an_ellipsis_and_keeps_how_the_tests_ended() {
+        let long = format!("{} Tests pass.", "keeps the labels ".repeat(40));
+        let raise = raised("git", &proposed_saying(&long, true)).unwrap();
+        let detail = raise.detail.unwrap();
+        assert!(detail.chars().count() <= 200, "{}", detail.chars().count());
+        assert!(detail.ends_with("labels… Tests pass."), "{detail}");
+    }
+
+    #[test]
+    fn an_empty_summary_leaves_the_detail_out() {
+        for summary in ["", "   ", "Tests pass."] {
+            let ended = proposed_saying(summary, true);
+            assert_eq!(raised("git", &ended).unwrap().detail, None);
+            assert_eq!(repair_raised("queue", &ended).unwrap().detail, None);
+        }
+    }
+
+    #[test]
+    fn the_landed_note_a_failed_repair_and_a_wait_with_no_reason_have_no_detail() {
+        let failed = Ended {
+            summary: "Your agent took more than 15 minutes".to_owned(),
+            ..ended(CatchUpResult::Failed, true)
+        };
+        assert_eq!(repair_raised("queue", &failed).unwrap().detail, None);
+        let held = ended(CatchUpResult::Proposed, false);
+        assert_eq!(raised("git", &held).unwrap().detail, None);
+        let failed_quietly = Ended {
+            summary: String::new(),
+            ..ended(CatchUpResult::Failed, true)
+        };
+        assert_eq!(raised("git", &failed_quietly).unwrap().detail, None);
+        assert_eq!(
+            raised("git", &ended(CatchUpResult::Landed, false))
+                .unwrap()
+                .detail,
+            None
+        );
     }
 }

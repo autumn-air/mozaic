@@ -29,6 +29,7 @@ pub fn raise(path: &str, maker: &str, title: String) -> Raise {
         key: path.to_owned(),
         severity: Severity::Warn,
         title,
+        detail: None,
         panel: Some(maker.to_owned()),
         workspace: None,
         actions: vec![Action {

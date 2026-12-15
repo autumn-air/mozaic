@@ -714,6 +714,7 @@ fn review_signal(review: u32, found: usize) -> Raise {
         key: review_key(review),
         severity: Severity::Info,
         title,
+        detail: None,
         panel: None,
         workspace: None,
         actions: vec![Action {

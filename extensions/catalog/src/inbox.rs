@@ -143,6 +143,7 @@ pub fn signal(issue: &Issue) -> Raise {
         key: issue.key.clone(),
         severity: Severity::Bad,
         title: issue.title.clone(),
+        detail: None,
         panel: None,
         workspace: None,
         actions: issue.actions.clone(),

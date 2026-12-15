@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::kept::collected;
 use crate::mozaic_attention::{
-    Action as Answered, Fold, InboxReply, PACKAGE, Severity, Signal, SignalCleared, SignalRaised,
-    SignalsReply, Upcasters, WaitingInReply, WaitingReply,
+    Action as Answered, Fold, InboxReply, PACKAGE, Raise, Severity, Signal, SignalCleared,
+    SignalRaised, SignalsReply, Upcasters, WaitingInReply, WaitingReply, v0_1_0,
 };
 
 const NOTHING_NEEDS_YOU: &str = "Nothing needs you";
@@ -143,7 +143,12 @@ fn entry(signal: &Signal) -> ListEntry {
     let row = Row {
         tone: Some(tone(&signal.severity)),
         label: signal.title.clone(),
-        detail: Some(source_name(&signal.source)),
+        detail: Some(
+            signal
+                .detail
+                .clone()
+                .unwrap_or_else(|| source_name(&signal.source)),
+        ),
         panel: signal.panel.clone(),
         at: Some(signal.raised_at),
     };
@@ -265,6 +270,7 @@ impl Fold for Signals {
             key: raised.key,
             severity: raised.severity,
             title: raised.title,
+            detail: raised.detail,
             panel: raised.panel,
             workspace: raised.workspace,
             actions: raised.actions,
@@ -362,7 +368,50 @@ impl Fold for Signals {
     }
 }
 
-impl Upcasters for Signals {}
+fn answered(old: v0_1_0::Action) -> Answered {
+    Answered {
+        label: old.label,
+        strm: old.strm,
+        request: old.request,
+        payload: old.payload,
+    }
+}
+
+fn severity_of(old: v0_1_0::Severity) -> Severity {
+    match old {
+        v0_1_0::Severity::Bad => Severity::Bad,
+        v0_1_0::Severity::Warn => Severity::Warn,
+        v0_1_0::Severity::Info => Severity::Info,
+        v0_1_0::Severity::Ok => Severity::Ok,
+    }
+}
+
+impl Upcasters for Signals {
+    fn raise_0_1_0(old: v0_1_0::Raise) -> Raise {
+        Raise {
+            key: old.key,
+            severity: severity_of(old.severity),
+            title: old.title,
+            detail: None,
+            panel: old.panel,
+            workspace: old.workspace,
+            actions: old.actions.into_iter().map(answered).collect(),
+        }
+    }
+
+    fn signal_raised_0_1_0(old: v0_1_0::SignalRaised) -> SignalRaised {
+        SignalRaised {
+            source: old.source,
+            key: old.key,
+            severity: severity_of(old.severity),
+            title: old.title,
+            detail: None,
+            panel: old.panel,
+            workspace: old.workspace,
+            actions: old.actions.into_iter().map(answered).collect(),
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -648,6 +697,66 @@ mod tests {
         );
         let blocks = folded.ask("inbox", json!({}));
         assert_eq!(blocks[0]["actions"], json!([]));
+    }
+
+    fn raised_detail(folded: &mut Folded<Signals>, detail: Value) {
+        folded.fold(
+            "signal-raised",
+            json!({
+                "source": "mozaic:devtools",
+                "key": "k",
+                "severity": "warn",
+                "title": "T",
+                "detail": detail,
+                "panel": null,
+                "workspace": null,
+                "actions": [],
+            }),
+        );
+    }
+
+    #[test]
+    fn a_detail_takes_the_place_of_who_raised_it_under_the_title() {
+        let mut folded = folded();
+        raised_detail(&mut folded, json!("Your agent fixed 2 files. Tests pass."));
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
+        assert_eq!(
+            entry["row"]["detail"],
+            "Your agent fixed 2 files. Tests pass."
+        );
+        assert_eq!(
+            folded.ask("signals", json!({}))[0]["detail"],
+            "Your agent fixed 2 files. Tests pass."
+        );
+    }
+
+    #[test]
+    fn without_a_detail_the_row_still_says_who_raised_it() {
+        let mut folded = folded();
+        raised_detail(&mut folded, Value::Null);
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
+        assert_eq!(entry["row"]["detail"], "Devtools");
+    }
+
+    #[test]
+    fn a_signal_raised_before_details_existed_still_reads_with_none() {
+        let mut folded = folded();
+        folded.fold_at(
+            "signal-raised",
+            "0.1.0",
+            json!({
+                "source": "mozaic:terminal",
+                "key": "old",
+                "severity": "bad",
+                "title": "An old failure",
+                "panel": "terminal:1",
+                "workspace": null,
+                "actions": [],
+            }),
+        );
+        let signal = &folded.ask("signals", json!({}))[0];
+        assert_eq!(signal["title"], "An old failure");
+        assert_eq!(signal["detail"], Value::Null);
     }
 
     #[test]

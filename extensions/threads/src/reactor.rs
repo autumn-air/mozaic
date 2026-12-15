@@ -86,6 +86,7 @@ fn answer_signal(thread: &str, strm: &str, name: &str, quote: &str) -> Raise {
         key: signal_key(thread),
         severity: Severity::Info,
         title: format!("{name} answered your thread on “{quote}”"),
+        detail: None,
         panel: None,
         workspace: None,
         actions: vec![Action {

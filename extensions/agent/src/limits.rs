@@ -218,6 +218,7 @@ pub fn warning(limit: &UsageLimit) -> Raise {
             Severity::Info
         },
         title: title(limit),
+        detail: None,
         panel: None,
         workspace: None,
         actions: vec![Action {
