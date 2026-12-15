@@ -5,18 +5,15 @@ import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { StopButton } from "./StopButton.tsx"
-
-const STOP = "stop"
-
-const STATUS: ReadonlySet<string> = new Set(["opened", "progress", "running", STOP])
+import { STOP, splitBar } from "./statusItems.ts"
 
 type Props = { connection: Connection; stream: string }
 
 type BarProps = Props & { pkg: string; mode: InputMode }
 
-const useBarItems = ({ pkg, mode, stream }: Pick<BarProps, "pkg" | "mode" | "stream">) => {
+const useBarRows = ({ pkg, mode, stream }: Pick<BarProps, "pkg" | "mode" | "stream">) => {
   const watched = useHeld(useAtomValue(barItemsAtom(`${pkg}/${mode.bar}`, stream, "{}")))
-  return watched && "value" in watched ? watched.value : []
+  return splitBar(watched && "value" in watched ? watched.value : [])
 }
 
 const useBarModes = () => useAtomValue(inputModesAtom).filter(({ value }) => value.bar !== null)
@@ -36,34 +33,46 @@ export function ClaudeEnds({ connection, stream }: Props) {
 const isStop = (item: BarItem) => item.key === STOP && item.block._tag === "action"
 
 function StatusRow({ connection, stream, pkg, mode }: BarProps) {
-  const items = useBarItems({ pkg, mode, stream }).filter((item) => STATUS.has(item.key))
-  if (items.length === 0) return null
-  const stop = items.find(isStop)?.block
+  const { status, actions } = useBarRows({ pkg, mode, stream })
+  if (status.length === 0 && actions.length === 0) return null
+  const stop = actions.find(isStop)?.block
+  const others = actions.filter((item) => !isStop(item))
   return (
     <div role="toolbar" aria-label={`${mode.title} status`} className="status-row">
       <KitBlocks
         connection={connection}
         stream={stream}
         pkg={pkg}
-        blocks={items.filter((item) => !isStop(item)).map((item) => item.block)}
+        blocks={status.map((item) => item.block)}
         className="status-blocks"
       />
-      {stop?._tag === "action" && (
-        <StopButton connection={connection} stream={stream} request={stop.request} payload={stop.payload} />
+      {(others.length > 0 || stop?._tag === "action") && (
+        <span className="status-actions">
+          <KitBlocks
+            connection={connection}
+            stream={stream}
+            pkg={pkg}
+            blocks={others.map((item) => item.block)}
+            className="status-pause"
+          />
+          {stop?._tag === "action" && (
+            <StopButton connection={connection} stream={stream} request={stop.request} payload={stop.payload} />
+          )}
+        </span>
       )}
     </div>
   )
 }
 
 function ClaudeEnd({ connection, stream, pkg, mode }: BarProps) {
-  const items = useBarItems({ pkg, mode, stream }).filter((item) => !STATUS.has(item.key))
-  if (items.length === 0) return null
+  const { end } = useBarRows({ pkg, mode, stream })
+  if (end.length === 0) return null
   return (
     <KitBlocks
       connection={connection}
       stream={stream}
       pkg={pkg}
-      blocks={items.map((item) => item.block)}
+      blocks={end.map((item) => item.block)}
       className="claude-end"
     />
   )

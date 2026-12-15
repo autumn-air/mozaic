@@ -54,8 +54,19 @@
   flex: none;
 }
 
-.status-row .stop {
+.status-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
   margin-left: auto;
+}
+
+.status-pause {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
 }
 
 .claude-end {
