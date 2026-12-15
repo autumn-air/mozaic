@@ -37,6 +37,7 @@ pub struct Ended {
     pub outcome: CatchUpResult,
     pub summary: String,
     pub branch: Option<String>,
+    pub conflicted: bool,
 }
 
 impl Ended {
@@ -45,6 +46,14 @@ impl Ended {
             outcome,
             summary: summary.to_owned(),
             branch,
+            conflicted: false,
+        }
+    }
+
+    fn conflicted(self) -> Self {
+        Ended {
+            conflicted: true,
+            ..self
         }
     }
 
@@ -136,7 +145,7 @@ async fn proposed(
     }
     drop(catch_up_cli(tools, name, "--close").await);
     let summary = format!("{said} {}", tests_said(result.passed));
-    Ended::new(CatchUpResult::Proposed, &summary, Some(branch.clone()))
+    Ended::new(CatchUpResult::Proposed, &summary, Some(branch.clone())).conflicted()
 }
 
 async fn attempt(tools: &Tools, name: &str, model: &str) -> Ended {
@@ -183,11 +192,12 @@ async fn run(tools: &Tools, yours: &YourExtension, tip: &str, model: &str) -> Re
         folder: yours.folder.clone(),
         tip: tip.to_owned(),
         outcome: ended.outcome,
-        summary: ended.summary,
-        branch: ended.branch,
+        summary: ended.summary.clone(),
+        branch: ended.branch.clone(),
     };
     mozaic_reactor::emit(STREAM, &finished, None)?;
     progress::reported(&yours.folder).await;
+    crate::catchinbox::tell(&yours.name, &ended).await;
     Ok(())
 }
 

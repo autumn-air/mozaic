@@ -24,7 +24,7 @@ fn clear_label(notices: usize) -> String {
     }
 }
 const OPEN: &str = "Open";
-const DECLINES: [&str; 2] = ["Reject", "Deny"];
+const DECLINES: [&str; 3] = ["Reject", "Deny", "Keep"];
 const SHOW_PANEL: &str = "mozaic:window/show-panel";
 const WINDOW: &str = "mozaic:window";
 const WINDOW_PREFIX: &str = "mozaic:window/";
@@ -549,6 +549,38 @@ mod tests {
             ]
         );
         assert_eq!(folded.ask("inbox", json!({}))[1]["stacked"], Value::Null);
+    }
+
+    #[test]
+    fn a_proposals_first_answer_is_filled_and_keeping_yours_is_quiet() {
+        let mut folded = folded();
+        let answer = |label: &str| json!({"label": label, "strm": "mozaic:devtools", "request": "mozaic:devtools/catch-up-land", "payload": "{}"});
+        raised_with(
+            &mut folded,
+            "mozaic:devtools",
+            json!(null),
+            json!([
+                answer("Use the fix"),
+                answer("Show the changes"),
+                answer("Keep mine for now")
+            ]),
+        );
+        let entry = &folded.ask("inbox", json!({}))[1]["entries"][0];
+        let looks: Vec<(&str, &Value)> = entry["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|action| (action["label"].as_str().unwrap(), &action["emphasis"]))
+            .collect();
+        assert_eq!(
+            looks,
+            [
+                ("Use the fix", &json!("primary")),
+                ("Show the changes", &Value::Null),
+                ("Keep mine for now", &json!("quiet")),
+                ("Dismiss", &json!("quiet")),
+            ]
+        );
     }
 
     #[test]

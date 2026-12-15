@@ -106,6 +106,14 @@ here = true
 menu = "help"
 
 [[feature]]
+id = "copies-catch-up"
+date = "2026-12-14"
+title = "Your changed extensions keep up with Mozaic"
+how = "When Mozaic ships a newer version of an extension you changed, your agent merges it into your copy on a separate branch. A clean merge with passing tests lands by itself; a conflict waits in the Inbox with Use the fix, Show the changes, and Keep mine for now. Turn it off in Settings, Advanced, Updates to your copies."
+developer = true
+app = "mozaic:catalog/extensions"
+
+[[feature]]
 id = "update-chip"
 date = "2026-12-04"
 title = "See what a merge is waiting to install"

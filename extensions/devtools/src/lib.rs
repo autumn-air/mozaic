@@ -7,6 +7,8 @@ mod agent_only;
 #[cfg(feature = "reactor")]
 mod catchagent;
 #[cfg(feature = "reactor")]
+mod catchinbox;
+#[cfg(feature = "reactor")]
 mod catching;
 #[cfg(feature = "reactor")]
 mod catchingup;
