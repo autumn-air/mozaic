@@ -3,9 +3,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::mozaic_agent::{PauseStarted, PauseWhy};
 
+#[cfg_attr(not(feature = "folds"), allow(dead_code))]
 pub const PAUSING: &str = "Pausing";
 pub const PAUSED: &str = "Paused";
 
+#[cfg_attr(not(feature = "folds"), allow(dead_code))]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Now {
     pub why: PauseWhy,
@@ -14,11 +16,13 @@ pub struct Now {
     pub settled: bool,
 }
 
+#[cfg_attr(not(feature = "folds"), allow(dead_code))]
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Pause {
     now: Option<Now>,
 }
 
+#[cfg_attr(not(feature = "folds"), allow(dead_code))]
 impl Pause {
     pub fn started(&mut self, started: PauseStarted) {
         self.now = Some(Now {
