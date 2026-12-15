@@ -2013,7 +2013,7 @@ mod tests {
             .collect();
         assert_eq!(shown, [("Runs", "9"), ("Days", "5"), ("Apart", "< 2 min")]);
         assert!(
-            matches!(&blocks[3], Block::Code(code) if code.language.as_deref() == Some("bash") && code.text == "acme restart\njis logs api")
+            matches!(&blocks[3], Block::Code(code) if code.language.as_deref() == Some("bash") && code.text == "acme restart\nacme logs api")
         );
         let rows: Vec<&str> = blocks
             .iter()
