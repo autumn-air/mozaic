@@ -13,9 +13,10 @@ use mozaic_ui::Printed;
 
 use crate::mozaic_devtools::{
     AddExtension, AddExtensionReply, Build, BuildExtension, BuildExtensionReply, BuildFinished,
-    BuildReply, BuildStarted, Building, ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply,
-    ChangeHere, ChangeHereReply, ChangeWithClaude, ChangeWithClaudeReply, Customize,
-    CustomizeReply, Deploy, DeployAsked, DeployForcing, DeployLandedSeen, DeployNow,
+    BuildReply, BuildStarted, Building, CatchUpKeep, CatchUpKeepReply, CatchUpLand,
+    CatchUpLandReply, CatchUpShow, CatchUpShowReply, ChangeCopy, ChangeCopyReply, ChangeCore,
+    ChangeCoreReply, ChangeHere, ChangeHereReply, ChangeWithClaude, ChangeWithClaudeReply,
+    Customize, CustomizeReply, Deploy, DeployAsked, DeployForcing, DeployLandedSeen, DeployNow,
     DeployNowReply, DeployReply, FeedbackAbout, FeedbackAboutReply, Fix, FixLoad, FixLoadReply,
     FixReply, FixStopped, FixStoppedReply, ListInStore, ListInStoreReply, MakeExtension,
     MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream,
@@ -331,6 +332,45 @@ impl Reactor for Builder {
             Err(value) => return Ok(Answer::Now(MergeReply::Err { value })),
         };
         mozaic_reactor::spawn(customizing::merge(tools, payload.name, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn catch_up_land(
+        &mut self,
+        event: Event<CatchUpLand>,
+    ) -> Result<Answer<CatchUpLandReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(CatchUpLandReply::Err { value })),
+        };
+        mozaic_reactor::spawn(crate::catchrun::land(tools, payload.name, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn catch_up_keep(
+        &mut self,
+        event: Event<CatchUpKeep>,
+    ) -> Result<Answer<CatchUpKeepReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(CatchUpKeepReply::Err { value })),
+        };
+        mozaic_reactor::spawn(crate::catchrun::keep(tools, payload.name, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn catch_up_show(
+        &mut self,
+        event: Event<CatchUpShow>,
+    ) -> Result<Answer<CatchUpShowReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(CatchUpShowReply::Err { value })),
+        };
+        mozaic_reactor::spawn(crate::catchrun::show(tools, payload.name, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 

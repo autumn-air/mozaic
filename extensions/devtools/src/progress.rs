@@ -337,6 +337,7 @@ mod tests {
             listed: None,
             store_pull_request: None,
             unpushed: None,
+            catch_up: None,
         }
     }
 

@@ -301,6 +301,7 @@ mod tests {
             listed: None,
             store_pull_request: None,
             unpushed: None,
+            catch_up: None,
         };
         assert!(own(&yours));
         assert!(!in_the_store(&yours) && !closed(&yours));

@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.8.0;
+package mozaic:devtools@0.9.0;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -59,6 +59,30 @@ interface types {
     review: review,
   }
 
+  /// How a catch-up of your copy to Mozaic's newer shipped extension ended: merged and landed on your branch, proposed on a `catch-up/` branch for you to use or keep, failed, or skipped.
+  enum catch-up-result {
+    landed,
+    proposed,
+    failed,
+    skipped,
+  }
+
+  /// The last time Mozaic tried to bring your copy up to date with its shipped extension.
+  record catch-up-state {
+    /// The shipped commit it was for, so one update gets one try.
+    tip: string,
+    /// Whether your agent or a test run is working on it now.
+    running: bool,
+    /// How it ended; none while it runs.
+    outcome: option<catch-up-result>,
+    /// What it did and whether the tests pass, in words; none while it runs.
+    summary: option<string>,
+    /// The branch of your copy holding the proposed fix, when there is one.
+    branch: option<string>,
+    /// Whether you chose to keep your copy as it is for this update.
+    kept: bool,
+  }
+
   /// One of your extensions devtools rebuilds as it changes.
   record your-extension {
     name: string,
@@ -92,6 +116,8 @@ interface types {
     store-pull-request: option<pull-request>,
     /// How many commits aren't on GitHub yet, as the last count said; none before one, and when it has no remote branch to count against. Only for an extension that isn't a copy.
     unpushed: option<u32>,
+    /// How the last try to bring your copy up to date with Mozaic's shipped extension went; none before one. Only for a copy.
+    catch-up: option<catch-up-state>,
   }
 
   /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
@@ -112,7 +138,7 @@ interface types {
 }
 
 interface facts {
-  use types.{finished-build, test-run, changed-file, pull-request, claude-terminal, merged-change};
+  use types.{finished-build, test-run, changed-file, pull-request, claude-terminal, merged-change, catch-up-result};
 
   /// A build of Mozaic started, running `command`.
   record build-started {
@@ -220,6 +246,27 @@ interface facts {
   record commits-counted {
     folder: string,
     unpushed: option<u32>,
+  }
+
+  /// Mozaic started bringing your copy up to date with the shipped commit `tip`.
+  record catch-up-started {
+    folder: string,
+    tip: string,
+  }
+
+  /// A catch-up of your copy to the shipped commit `tip` ended: `summary` says what it did and whether the tests pass, and `branch` holds the proposed fix when `outcome` is proposed.
+  record catch-up-finished {
+    folder: string,
+    tip: string,
+    outcome: catch-up-result,
+    summary: string,
+    branch: option<string>,
+  }
+
+  /// You chose to keep your copy as it is, without Mozaic's update at `tip`.
+  record catch-up-kept {
+    folder: string,
+    tip: string,
   }
 
   /// Your agent wrote the review of your copy's changes it was asked for before making a pull request.
@@ -330,6 +377,12 @@ interface requests {
   push-to-github: func(name: string) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
   reset: func(name: string) -> result<string, string>;
+  /// Moves your copy's branch to the fix a catch-up proposed for your copy `name`, only when its folder has nothing unsaved and its branch hasn't moved since the catch-up began. Answers with what it did.
+  catch-up-land: func(name: string) -> result<string, string>;
+  /// Keeps your copy `name` as it is for Mozaic's current update, and removes the proposed fix. Answers with what it did.
+  catch-up-keep: func(name: string) -> result<string, string>;
+  /// Shows what the fix a catch-up proposed for your copy `name` changes. Answers with where it went.
+  catch-up-show: func(name: string) -> result<string, string>;
   /// Asks your agent to merge Mozaic's newer `name` into your copy, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went.
   merge: func(name: string) -> result<string, string>;
   /// Opens the workspace of your copy `name`, or makes it when there is none, so your agent changes the copy in its terminal. Answers with where it went.
@@ -367,7 +420,7 @@ interface folds {
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
     copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
-    store-pull-request-seen, commits-counted, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    store-pull-request-seen, commits-counted, catch-up-started, catch-up-finished, catch-up-kept, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
   };
 }
@@ -419,6 +472,10 @@ interface settings {
     warm-builds: bool,
     /// How many days you keep a change to a copy, or an extension you made, before Mozaic suggests making a pull request or listing it in the store.
     days-before-a-nudge: u32,
+    /// Whether Mozaic brings each of your copies up to date by itself when it ships a newer version of that extension.
+    catch-up: bool,
+    /// The Claude model that does a catch-up's merge when your changes conflict with Mozaic's update.
+    catch-up-model: string,
   }
 }
 

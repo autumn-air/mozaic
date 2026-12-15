@@ -3,6 +3,9 @@ color = "pink"
 
 not-tools = [
   "add-extension",
+  "catch-up-keep",
+  "catch-up-land",
+  "catch-up-show",
   "build-extension",
   "change-copy",
   "change-core",
@@ -60,6 +63,8 @@ upstream = ""
 core-changes = "copy"
 warm-builds = true
 days-before-a-nudge = 7
+catch-up = true
+catch-up-model = "sonnet"
 
 [[shell-command]]
 name = "deploy"
@@ -229,3 +234,18 @@ doc = "Build a starter extension in the background when Mozaic starts, so your f
 title = "Sharing"
 settings = ["upstream", "days-before-a-nudge"]
 order = 20
+
+[[setting-group]]
+title = "Updates to your copies"
+settings = ["catch-up", "catch-up-model"]
+order = 30
+
+[[setting-row]]
+settings = ["catch-up"]
+label = "Catch up with Mozaic's updates"
+doc = "When Mozaic ships a newer version of an extension you changed, your agent merges it into your copy on a separate branch. A clean merge whose tests pass lands by itself; anything else waits for you in the Inbox. Nothing is pushed, and your branch only moves when it is safe."
+
+[[setting-row]]
+settings = ["catch-up-model"]
+label = "Catch-up model"
+doc = "The Claude model your agent uses to fix a conflict or a failing test while catching up. It uses your Claude usage."

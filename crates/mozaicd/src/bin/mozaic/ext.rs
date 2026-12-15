@@ -13,6 +13,10 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [command, name] if command == "customize" => customize(name),
         [command, name] if command == "diff" => diff(name),
         [command, name] if command == "shipped" => crate::shipped::newer(name),
+        [command, name, flag] if command == "shipped" && flag == "--tip" => {
+            crate::shipped::tip_of(name)
+        }
+        [command, rest @ ..] if command == "catch-up" => crate::catchup::run(rest),
         [command, name] if command == "reset" => reset(name),
         [command, name] if command == "retire" => retire(name),
         [command, rest @ ..] if command == "offered" => crate::offer::offered(rest),

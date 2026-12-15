@@ -138,6 +138,8 @@ mod tests {
             core_changes,
             warm_builds: true,
             days_before_a_nudge: 7,
+            catch_up: true,
+            catch_up_model: "sonnet".to_owned(),
         }
     }
 

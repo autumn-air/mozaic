@@ -28,7 +28,7 @@ First run `mozaic doctor` in a terminal. It checks what building extensions need
 | Make a new one | **New extension** under the list in Extensions | A name and a template to start from, the template renamed to your name and set up the same way as your copy of one of Mozaic's |
 | Fix a failed build or tests | **Fix it with your agent** on its page, where it's under **Needs you** | Your agent asked, in a terminal in its folder, to fix what the build or tests found |
 
-The command line does the same: `mozaic ext customize <name>`, `mozaic ext diff <name>`, `mozaic ext shipped <name>`, `mozaic ext reset <name>`, `mozaic ext offer <name>`, `mozaic ext offered <name>`, `mozaic ext retire <name>`, `mozaic ext new <name> [--template data-panel|palette-command|block-action|claude-tool|preset|theme]`, `mozaic build [--watch]`, and `mozaic ext link <folder>` for an extension you keep somewhere else.
+The command line does the same: `mozaic ext customize <name>`, `mozaic ext diff <name>`, `mozaic ext shipped <name>`, `mozaic ext catch-up <name>`, `mozaic ext reset <name>`, `mozaic ext offer <name>`, `mozaic ext offered <name>`, `mozaic ext retire <name>`, `mozaic ext new <name> [--template data-panel|palette-command|block-action|claude-tool|preset|theme]`, `mozaic build [--watch]`, and `mozaic ext link <folder>` for an extension you keep somewhere else.
 
 ## What an extension is made of
 

@@ -1,0 +1,436 @@
+/// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
+package mozaic:devtools@0.8.0;
+
+interface types {
+  use mozaic:common/types@0.1.0.{content-ref};
+
+  record location {
+    file: string,
+    line: u32,
+    column: u32,
+  }
+
+  /// Something a build found wrong, and where when it's known: a compiler error when the build failed, or a lint's warning when it built.
+  record problem {
+    message: string,
+    at: option<location>,
+  }
+
+  /// How a build of one of your extensions went: whether it worked, what the compiler or the lints found, and how long it took.
+  record finished-build {
+    succeeded: bool,
+    problems: list<problem>,
+    ms: u64,
+  }
+
+  /// How a run of one of your extensions' tests went, in cargo's words.
+  record test-run {
+    passed: bool,
+    summary: string,
+  }
+
+  /// A file your copy of a shipped extension changed, its patch kept in the content store.
+  record changed-file {
+    path: string,
+    patch: content-ref,
+    added: u32,
+    removed: u32,
+  }
+
+  enum pull-request-state {
+    open,
+    draft,
+    merged,
+    closed,
+  }
+
+  enum review {
+    approved,
+    changes-requested,
+    waiting,
+    none,
+  }
+
+  /// A pull request one of your copies was offered upstream in, as GitHub last said.
+  record pull-request {
+    url: string,
+    title: string,
+    state: pull-request-state,
+    review: review,
+  }
+
+  /// One of your extensions devtools rebuilds as it changes.
+  record your-extension {
+    name: string,
+    folder: string,
+    building: bool,
+    last: option<finished-build>,
+    tested: option<test-run>,
+    /// The pull request it was last offered upstream in.
+    offered: option<string>,
+    /// That pull request as GitHub last said; none before the first check.
+    pull-request: option<pull-request>,
+    /// How your copy differs from the shipped extension it came from, as of its last build; none for an extension that isn't a copy.
+    changes: option<list<changed-file>>,
+    /// What Mozaic's shipped version changed since your copy last took it in, as of its last build; none for an extension that isn't a copy.
+    newer: option<list<changed-file>>,
+    /// When its changes were first seen, in milliseconds since 1970; none until a build finds the copy differs from the shipped extension.
+    kept-since: option<u64>,
+    /// How many days it had been kept when Mozaic suggested offering it back; none until it did.
+    suggested: option<u32>,
+    /// When it was made or copied, in milliseconds since 1970, or when devtools first saw it for one that was linked in.
+    made: option<u64>,
+    /// When your agent wrote its review for the round of offering it's in, in milliseconds since 1970; none before it did, and again once the pull request is made.
+    reviewed: option<u64>,
+    /// How many days it had been kept when Mozaic suggested listing it in the store; none until it did.
+    store-suggested: option<u32>,
+    /// What listing it in the store still needs, in words, as the last check said; none before one, empty when it needs nothing more. Only for an extension that isn't a copy.
+    ready: option<list<string>>,
+    /// The pull request that proposed it for the store; none before it was.
+    listed: option<string>,
+    /// That pull request as GitHub last said; none before the first check.
+    store-pull-request: option<pull-request>,
+    /// How many commits aren't on GitHub yet, as the last count said; none before one, and when it has no remote branch to count against. Only for an extension that isn't a copy.
+    unpushed: option<u32>,
+  }
+
+  /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
+  record merged-change {
+    commit: string,
+    title: string,
+    decision: option<string>,
+  }
+
+  /// A terminal Claude is running in, which Change it with your agent can ask in place of a terminal in the copy's folder.
+  record claude-terminal {
+    terminal: string,
+    /// Its folder's name, or `~` for your home folder.
+    name: string,
+    /// The workspace it's in.
+    workspace: string,
+  }
+}
+
+interface facts {
+  use types.{finished-build, test-run, changed-file, pull-request, claude-terminal, merged-change};
+
+  /// A build of Mozaic started, running `command`.
+  record build-started {
+    command: string,
+  }
+
+  /// A build of Mozaic finished, with whether it succeeded, a summary, and how long it took.
+  record build-finished {
+    succeeded: bool,
+    summary: string,
+    ms: u64,
+  }
+
+  /// You made your own copy of a shipped extension to change. Mozaic runs it in place of the shipped one.
+  record customized {
+    name: string,
+    folder: string,
+  }
+
+  /// You made a new extension of your own from a template.
+  record extension-made {
+    name: string,
+    folder: string,
+  }
+
+  /// One of your extensions started building after a change to its source.
+  record extension-building {
+    folder: string,
+  }
+
+  /// One of your extensions finished building.
+  record extension-built {
+    folder: string,
+    build: finished-build,
+  }
+
+  /// You ran one of your extensions' tests.
+  record extension-tested {
+    folder: string,
+    run: test-run,
+  }
+
+  /// Your changes to a shipped extension went upstream as a pull request.
+  record offered {
+    name: string,
+    folder: string,
+    url: string,
+  }
+
+  /// How your copy of a shipped extension differs from the shipped one, worked out after each build.
+  record changes-seen {
+    folder: string,
+    files: list<changed-file>,
+  }
+
+  /// What Mozaic's shipped version of an extension you copied changed since your copy last took it in, worked out after each build.
+  record shipped-seen {
+    folder: string,
+    files: list<changed-file>,
+  }
+
+  /// What GitHub said about the pull request one of your copies was offered upstream in.
+  record pull-request-seen {
+    folder: string,
+    pull-request: pull-request,
+  }
+
+  /// Mozaic now ships everything your copy of an extension had, so the copy moved to the Trash.
+  record copy-retired {
+    name: string,
+    folder: string,
+  }
+
+  /// Mozaic suggested offering your copy of an extension back, since you had kept its changes for `days` days. Once, for each copy.
+  record offer-suggested {
+    folder: string,
+    days: u32,
+  }
+
+  /// Mozaic suggested listing your extension in the store, since you had kept it for `days` days. Once, for each extension.
+  record store-suggested {
+    folder: string,
+    days: u32,
+  }
+
+  /// Mozaic checked whether one of your extensions is ready to list in the store: `missing` says in words what it still needs, and is empty when it needs nothing more.
+  record store-checked {
+    folder: string,
+    missing: list<string>,
+  }
+
+  /// One of your extensions was proposed for the store, as the pull request at `url`.
+  record listed {
+    folder: string,
+    url: string,
+  }
+
+  /// What GitHub said about the pull request that proposed one of your extensions for the store.
+  record store-pull-request-seen {
+    folder: string,
+    pull-request: pull-request,
+  }
+
+  /// Mozaic counted the commits of one of your extensions that aren't on GitHub yet; `unpushed` is none when it has no remote branch to count against.
+  record commits-counted {
+    folder: string,
+    unpushed: option<u32>,
+  }
+
+  /// Your agent wrote the review of your copy's changes it was asked for before making a pull request.
+  record change-reviewed {
+    folder: string,
+  }
+
+  /// You put a shipped extension back, moving your copy of it to the Trash.
+  record copy-reset {
+    name: string,
+    folder: string,
+  }
+
+  /// The folder of one of your extensions, or of a copy of one of Mozaic's, is no longer there, so it is no longer listed in `yours`.
+  record folder-gone {
+    folder: string,
+  }
+
+  /// A Send feedback panel opened, about the extension in front of you or Mozaic's window, offering every installed extension to pick from and every terminal Claude is running in to make the change. Nothing records it now.
+  record feedback-opened {
+    /// An installed extension's name, or `window` for Mozaic's window.
+    about: string,
+    extensions: list<string>,
+    /// What you right-clicked to send it about, quoted, shown under your note and sent with it.
+    context: option<string>,
+    /// The terminals Claude was running in as it opened, across every workspace.
+    terminals: list<claude-terminal>,
+  }
+
+  /// What an issue used to add under your note besides what it's about: Mozaic's and macOS's versions and the names of your extensions, one to a line. Nothing records it now.
+  record feedback-added {
+    text: string,
+  }
+
+  /// What you wrote in a Send feedback panel went to your agent as a change to make. Nothing records it now.
+  record feedback-sent {
+    /// Its first line.
+    title: string,
+    /// The extension Claude is changing for it, in your copy of it.
+    changing: option<string>,
+    /// The terminal Claude is changing it in.
+    terminal: option<string>,
+    /// That terminal, when you picked one Claude was already running in rather than one in the copy's workspace.
+    picked: option<claude-terminal>,
+    /// The extension's folder in Mozaic's checkout, when Claude is changing it there on a branch, as `core-changes` says, rather than in your copy.
+    in-checkout: option<string>,
+  }
+
+  /// A deploy built what merges changed and is holding some of it back, since installing it restarts every Claude: `held` names what, and `why` says what it waits for, one terminal to a line.
+  record deploy-held {
+    held: list<string>,
+    why: string,
+  }
+
+  /// A deploy installed what merges changed: `landed` names what, and `merged` lists the merges it brought in.
+  record deploy-landed {
+    landed: list<string>,
+    merged: list<merged-change>,
+  }
+
+  /// A deploy stopped on a problem, and everything running stayed as it was.
+  record deploy-failed {
+    problem: string,
+  }
+
+  /// A deploy that was holding something stopped without installing it, such as when its watcher was stopped.
+  record deploy-dropped {
+    reason: string,
+  }
+
+  /// You clicked Deploy now, asking a deploy that is holding something to install it without waiting, or a deploy took that up, so it isn't asked for again.
+  record deploy-forcing {
+    asked: bool,
+  }
+
+  /// A minute passed since a deploy landed the merges `commits`, so its chip no longer says Updated.
+  record deploy-landed-seen {
+    commits: list<string>,
+  }
+}
+
+interface requests {
+  use mozaic:ui/section@0.1.0.{here};
+  use mozaic:ui/shell-command@0.1.0.{printed};
+  use mozaic:ui/selection-action@0.1.0.{selection};
+
+  /// Builds Mozaic in your checkout with the build command in Settings, unless a build is already running.
+  build: func() -> result<_, string>;
+  /// Makes your own copy of the shipped extension `name`, rebuilds it as it changes, and opens a workspace for it. Answers with the copy's folder.
+  customize: func(name: string) -> result<string, string>;
+  /// Makes a new extension of yours named `name` from the sidebar-app template, rebuilds it as it changes, and opens a workspace for it. Answers with its folder.
+  new-extension: func(name: string) -> result<string, string>;
+  /// Makes a new extension of yours named `name` from the SDK's template `template`, as `new-extension` does from sidebar-app. Answers with its folder.
+  make-extension: func(name: string, template: string) -> result<string, string>;
+  /// Clones the extension at the git URL `url` into the cache without building it, and notes where it is from, its commit, whether it has a build.rs or proc-macro crates, and how many dependencies it has on Extensions' Add page.
+  preview-extension: func(url: string) -> result<_, string>;
+  /// Builds the extension at the git URL `url` in the cache, without adding it, and notes what it would add and ask for on Extensions' Add page, after the person has agreed to the build.
+  build-extension: func(url: string) -> result<_, string>;
+  /// Adds the extension at the git URL `url` to your extensions, as `mozaic ext add` does. Answers with what it said.
+  add-extension: func(url: string) -> result<string, string>;
+  /// Builds your extension `name` and runs its tests with mozaic test. Answers with cargo's summary.
+  run-tests: func(name: string) -> result<string, string>;
+  /// Asks your agent to review your changes to your copy of Mozaic's extension `name` and offer them back as a pull request that carries the review, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went; the pull request is recorded when your agent has opened it.
+  offer-upstream: func(name: string) -> result<string, string>;
+  /// Asks your agent to check the store and your extensions for one that already does what your extension `name` does, and if none does, to get it ready and list it in the store with `mozaic ext list-in-store`, in a terminal in its folder, opening its workspace when none has one. Refuses a copy of one of Mozaic's extensions. Answers with where it went; the pull request is recorded when your agent has made it.
+  list-in-store: func(name: string) -> result<string, string>;
+  /// Pushes the commits of your extension `name` that aren't on GitHub yet, with the GitHub CLI's credentials, and counts them again. Answers with what it pushed.
+  push-to-github: func(name: string) -> result<string, string>;
+  /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
+  reset: func(name: string) -> result<string, string>;
+  /// Asks your agent to merge Mozaic's newer `name` into your copy, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went.
+  merge: func(name: string) -> result<string, string>;
+  /// Opens the workspace of your copy `name`, or makes it when there is none, so your agent changes the copy in its terminal. Answers with where it went.
+  change-copy: func(name: string) -> result<string, string>;
+  /// Asks your agent to change Mozaic's extension `name` in a new branch of Mozaic's checkout, as Core changes says, in a terminal in its folder there, opening a workspace for it when none has one, and makes no copy. Refuses when Core changes says your own copy. Answers with where it went.
+  change-core: func(name: string) -> result<string, string>;
+  /// Asks your agent to fix what your extension `name`'s last build or test run found, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
+  fix: func(name: string) -> result<string, string>;
+  /// Asks your agent to fix why your extension `name` didn't load, with `said`, what the daemon said about it, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
+  fix-load: func(name: string, said: string) -> result<string, string>;
+  /// Asks your agent to fix why your extension `name` stopped running, with `said`, what Mozaic said when it stopped, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
+  fix-stopped: func(name: string, said: string) -> result<string, string>;
+  /// Gone with the Send feedback panel: answers that Change it with your agent… is how a change is made.
+  open-feedback: func(here: option<here>) -> result<_, string>;
+  /// Asks your agent to make the change `text` says in your copy of the extension that drew what you right-clicked or selected, `selection`, quoting it as context, as `change-with-claude` does. Answers with where your agent is working.
+  feedback-about: func(selection: selection, text: string) -> result<string, string>;
+  /// Gone with the Send feedback panel: answers as `open-feedback` does.
+  start-feedback: func(about: option<string>, here: option<here>, context: option<string>) -> result<_, string>;
+  /// Gone: Mozaic no longer files feedback as an issue, so this only answers that Change it with your agent… is how a change is made. It stays so an extension that asks it gets an answer.
+  send-feedback: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
+  /// Gone with `send-feedback`: answers the same way, since there is no issue to preview.
+  preview-feedback: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
+  /// Asks Claude to make the change `text` says in your copy of the extension `about`, with `context`, customizing it first when you have none. Claude works in a new terminal in the copy's folder, opening the copy's workspace when none has one; `terminal` is no longer used. Answers with where Claude is working.
+  change-with-claude: func(text: string, about: string, context: option<string>, terminal: option<string>) -> result<string, string>;
+  /// Asks your agent to make the change `text` says in your copy of the extension of the panel in front of you in `here`, or in Mozaic's window when it is none, as `change-with-claude` does. Answers with where your agent is working.
+  change-here: func(here: option<here>, text: string) -> result<string, string>;
+  /// Asks a deploy that is holding something back to install it now, without waiting for Claude to be quiet. Restarts every Claude when it holds agent.
+  deploy-now: func() -> result<_, string>;
+  /// `mozaic deploy`, which `scripts/deploy` reports through: `held`, `landed`, `failed`, and `dropped` say how a deploy stands, and `asked` exits with 0 once, after you clicked Deploy now, and with 1 otherwise.
+  deploy: func(args: list<string>, cwd: string, colored: bool) -> result<printed, string>;
+}
+
+interface folds {
+  use facts.{
+    build-started, build-finished, customized, extension-made, extension-building, extension-built,
+    extension-tested, offered, changes-seen, shipped-seen, copy-reset, pull-request-seen,
+    copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
+    store-pull-request-seen, commits-counted, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
+    deploy-dropped, deploy-forcing, deploy-landed-seen,
+  };
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block, item, mark};
+  use types.{your-extension};
+  use facts.{build-finished};
+
+  /// Whether a build of Mozaic is running.
+  building: func() -> bool;
+  /// How the last build of Mozaic went, if one has finished.
+  last-build: func() -> option<build-finished>;
+  /// Your extensions devtools rebuilds, and how each one's last build went.
+  yours: func() -> list<your-extension>;
+  /// Where the last build of each of your extensions found a problem in the file at `path`, for its editor to mark.
+  marks: func(path: string) -> list<mark>;
+  /// Gone with the Send feedback panel: answers no blocks.
+  feedback: func() -> list<block>;
+  /// Gone with the Send feedback panel: answers nothing.
+  feedback-key: func() -> option<string>;
+  /// The update chip on the top rail: Update waiting while a deploy holds something back, Updated for a minute after one lands, or what stopped one.
+  update-status: func() -> option<item>;
+  /// What the update chip opens: what a deploy is holding and why, with Deploy now, and what the last one landed.
+  update: func() -> list<block>;
+  /// Whether you clicked Deploy now and no deploy has taken it up yet.
+  deploy-asked: func() -> bool;
+}
+
+interface settings {
+  type folder-path = string;
+
+  enum core-changes {
+    copy,
+    checkout,
+  }
+
+  /// Building extensions.
+  record settings {
+    /// The Mozaic checkout that Build them builds in.
+    checkout: folder-path,
+    /// The command Build extensions runs there.
+    build: string,
+    /// The repository Make a PR… sends your changes to, as a git URL. Empty means Mozaic's own, autumn-air/mozaic.
+    upstream: string,
+    /// Where your agent changes one of Mozaic's extensions: in your own copy of it, or in Mozaic's checkout itself, on a branch.
+    core-changes: core-changes,
+    /// Whether devtools builds a starter extension in the background when it starts, so your first New extension builds in seconds, not minutes.
+    warm-builds: bool,
+    /// How many days you keep a change to a copy, or an extension you made, before Mozaic suggests making a pull request or listing it in the store.
+    days-before-a-nudge: u32,
+  }
+}
+
+world optional {
+  import mozaic:workspace/requests@0.9.0;
+  import mozaic:workspace/queries@0.9.0;
+  import mozaic:agent/requests@0.13.0;
+  import mozaic:agent/queries@0.13.0;
+  import mozaic:terminal/requests@0.6.0;
+  import mozaic:terminal/queries@0.6.0;
+  import mozaic:file/requests@0.5.0;
+  import mozaic:catalog/queries@0.8.0;
+  import mozaic:catalog/requests@0.8.0;
+  import mozaic:attention/requests@0.1.0;
+}

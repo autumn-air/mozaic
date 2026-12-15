@@ -4,6 +4,11 @@ mod mozaic_devtools {
 }
 
 mod agent_only;
+#[allow(dead_code)]
+#[cfg(feature = "reactor")]
+mod catching;
+#[cfg(feature = "reactor")]
+mod catchrun;
 #[cfg(feature = "reactor")]
 mod changes;
 #[cfg(feature = "reactor")]

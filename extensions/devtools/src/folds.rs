@@ -6,15 +6,15 @@ use mozaic_ui::{Mark, Tone};
 use crate::agent_only::for_the_agent_only;
 use crate::deploys::Deploys;
 use crate::mozaic_devtools::{
-    BuildFinished, BuildStarted, BuildingReply, ChangeReviewed, ChangeWithClaude, ChangesSeen,
-    ClaudeTerminal, CommitsCounted, CopyReset, CopyRetired, Customized, DeployAskedReply,
-    DeployDropped, DeployFailed, DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen,
-    ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FeedbackAdded,
-    FeedbackKeyReply, FeedbackOpened, FeedbackReply, FeedbackSent, Fold, FolderGone,
-    LastBuildReply, Listed, MarksReply, OfferSuggested, Offered, PullRequestSeen, SendFeedback,
-    ShippedSeen, StartFeedback, StoreChecked, StorePullRequestSeen, StoreSuggested, Upcasters,
-    UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
-    v0_5_0,
+    BuildFinished, BuildStarted, BuildingReply, CatchUpFinished, CatchUpKept, CatchUpStarted,
+    CatchUpState, ChangeReviewed, ChangeWithClaude, ChangesSeen, ClaudeTerminal, CommitsCounted,
+    CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped, DeployFailed,
+    DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding, ExtensionBuilt,
+    ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply, FeedbackOpened, FeedbackReply,
+    FeedbackSent, Fold, FolderGone, LastBuildReply, Listed, MarksReply, OfferSuggested, Offered,
+    PullRequestSeen, SendFeedback, ShippedSeen, StartFeedback, StoreChecked, StorePullRequestSeen,
+    StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0,
+    v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -51,6 +51,7 @@ impl Builds {
                     listed: None,
                     store_pull_request: None,
                     unpushed: None,
+                    catch_up: None,
                 });
                 self.yours.len() - 1
             }
@@ -148,6 +149,52 @@ impl Fold for Builds {
     fn shipped_seen(&mut self, event: Event<ShippedSeen>) -> Result<(), String> {
         let ShippedSeen { folder, files } = event.payload;
         self.yours_in(&folder).newer = Some(files);
+        Ok(())
+    }
+
+    fn catch_up_started(&mut self, event: Event<CatchUpStarted>) -> Result<(), String> {
+        let CatchUpStarted { folder, tip } = event.payload;
+        self.yours_in(&folder).catch_up = Some(CatchUpState {
+            tip,
+            running: true,
+            outcome: None,
+            summary: None,
+            branch: None,
+            kept: false,
+        });
+        Ok(())
+    }
+
+    fn catch_up_finished(&mut self, event: Event<CatchUpFinished>) -> Result<(), String> {
+        let CatchUpFinished {
+            folder,
+            tip,
+            outcome,
+            summary,
+            branch,
+        } = event.payload;
+        self.yours_in(&folder).catch_up = Some(CatchUpState {
+            tip,
+            running: false,
+            outcome: Some(outcome),
+            summary: Some(summary),
+            branch,
+            kept: false,
+        });
+        Ok(())
+    }
+
+    fn catch_up_kept(&mut self, event: Event<CatchUpKept>) -> Result<(), String> {
+        let CatchUpKept { folder, tip } = event.payload;
+        if let Some(state) = self
+            .yours_in(&folder)
+            .catch_up
+            .as_mut()
+            .filter(|state| state.tip == tip)
+        {
+            state.kept = true;
+            state.branch = None;
+        }
         Ok(())
     }
 
@@ -572,6 +619,37 @@ mod tests {
             .map(|yours| yours.name)
             .collect();
         assert_eq!(names, ["notes"]);
+    }
+
+    #[test]
+    fn a_catch_up_is_remembered_for_the_shipped_tip_it_was_tried_for() {
+        let mut folded = folded();
+        let folder = "/yours/git";
+        folded.fold("customized", json!({"name": "git", "folder": folder}));
+        let state =
+            |folded: &mut Folded<Builds>| folded.ask("yours", json!({}))[0]["catchUp"].clone();
+        assert_eq!(state(&mut folded), Value::Null);
+        folded.fold("catch-up-started", json!({"folder": folder, "tip": "abc"}));
+        assert_eq!(state(&mut folded)["running"], true);
+        assert_eq!(state(&mut folded)["outcome"], Value::Null);
+        folded.fold(
+            "catch-up-finished",
+            json!({"folder": folder, "tip": "abc", "outcome": "proposed", "summary": "Fixed 2 files; tests pass", "branch": "catch-up/abc"}),
+        );
+        let finished = state(&mut folded);
+        assert_eq!(finished["running"], false);
+        assert_eq!(finished["outcome"], "proposed");
+        assert_eq!(finished["branch"], "catch-up/abc");
+        assert_eq!(finished["kept"], false);
+        folded.fold("catch-up-kept", json!({"folder": folder, "tip": "old"}));
+        assert_eq!(state(&mut folded)["kept"], false);
+        folded.fold("catch-up-kept", json!({"folder": folder, "tip": "abc"}));
+        let kept = state(&mut folded);
+        assert_eq!(kept["kept"], true);
+        assert_eq!(kept["branch"], Value::Null);
+        folded.fold("catch-up-started", json!({"folder": folder, "tip": "def"}));
+        assert_eq!(state(&mut folded)["tip"], "def");
+        assert_eq!(state(&mut folded)["kept"], false);
     }
 
     #[test]

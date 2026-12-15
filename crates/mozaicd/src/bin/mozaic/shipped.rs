@@ -21,6 +21,15 @@ pub fn newer(name: &str) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+pub fn tip_of(name: &str) -> Result<ExitCode, String> {
+    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let copy = paths.your_extensions().join(name);
+    crate::offer::shipped(&copy, name)?;
+    take_in(&paths, &copy, name)?;
+    println!("{}", git::run(&copy, &["rev-parse", BRANCH])?);
+    Ok(ExitCode::SUCCESS)
+}
+
 pub fn start(copy: &Path) -> Result<(), String> {
     git::run(copy, &["branch", BRANCH]).map(drop)
 }
