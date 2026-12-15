@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "long-logs",
+    id: "long-logs",
+    date: "2026-12-14",
+    area: "Mozaic",
+    title: "An extension's activity and log open on the latest 100 rows",
+    how: "Extensions → an extension's Activity or Log shows the newest 100 and a Show more button at the top that adds 100 earlier ones as you scroll up.",
+  },
+  {
     key: "long-boards",
     id: "long-boards",
     date: "2026-12-14",

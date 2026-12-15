@@ -18,7 +18,9 @@ import {
 } from "./activity.ts"
 import type { Connection } from "./connection.ts"
 import { Button } from "./kit/Button.tsx"
+import { More, useRows } from "./More.tsx"
 import { Problem } from "./Problem.tsx"
+import { lastRows } from "./windowing.ts"
 
 const PINNED_WITHIN = 4
 
@@ -39,6 +41,7 @@ export function ActivityView({ connection, activity: { pkg, shows } }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLOListElement>(null)
   const pinned = useRef(true)
+  const grew = useRef(false)
 
   useEffect(
     () =>
@@ -61,6 +64,10 @@ export function ActivityView({ connection, activity: { pkg, shows } }: Props) {
       if (pinned.current) setBehind(false)
     }
     const observer = new ResizeObserver(() => {
+      if (grew.current) {
+        grew.current = false
+        return
+      }
       if (pinned.current) view.scrollTop = view.scrollHeight
       else setBehind(true)
     })
@@ -90,7 +97,13 @@ export function ActivityView({ connection, activity: { pkg, shows } }: Props) {
     setFilter("")
   }
 
-  const shown = kept.filter(({ item }) => matches(item, filter))
+  const matching = kept.filter(({ item }) => matches(item, filter))
+  const paged = useRows(matching.length, filter)
+  const shown = lastRows(matching, paged.shown)
+  const growing = () => {
+    grew.current = true
+    paged.grow()
+  }
   const what = shows === "log" ? "log" : "activity"
   return (
     <div className="activity">
@@ -106,10 +119,11 @@ export function ActivityView({ connection, activity: { pkg, shows } }: Props) {
           onKeyDown={keyed}
         />
         <span className="activity-count" aria-live="polite">
-          {filter === "" ? kept.length : `${shown.length} of ${kept.length}`}
+          {filter === "" ? kept.length : `${matching.length} of ${kept.length}`}
         </span>
       </search>
       <div ref={scroller} className="activity-scroll">
+        <More hidden={paged.hidden} onMore={growing} />
         <ol ref={content} className={`activity-list ${shows}`} aria-label={`Its ${what}`}>
           {shown.map(({ key, item }) =>
             item._tag === "line" ? (
@@ -123,7 +137,7 @@ export function ActivityView({ connection, activity: { pkg, shows } }: Props) {
         </ol>
       </div>
       {loaded && kept.length === 0 && <p className="hint">{EMPTY[shows]}</p>}
-      {kept.length > 0 && shown.length === 0 && <p className="hint">Nothing matches “{filter}”.</p>}
+      {kept.length > 0 && matching.length === 0 && <p className="hint">Nothing matches “{filter}”.</p>}
       {behind && (
         <Button size="small" className="activity-latest" onClick={latest}>
           Show the latest
