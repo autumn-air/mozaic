@@ -6,7 +6,6 @@
   margin: 0;
 }
 
-.kit-image-open,
 .kit-image-zoom {
   display: block;
   padding: 0;
@@ -15,6 +14,14 @@
   background: var(--surface-sunken);
   cursor: zoom-in;
   overflow: hidden;
+}
+
+.kit-image-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
 }
 
 .kit-image-frame {
@@ -36,6 +43,7 @@
   background: var(--bg);
   color: var(--fg);
   font-size: var(--text-detail);
+  white-space: nowrap;
   cursor: zoom-in;
 }
 

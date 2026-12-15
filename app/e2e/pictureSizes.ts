@@ -33,4 +33,8 @@ export const picturesDrawAtTheSizeTheyAppeared = async (page: Page, you: Profile
   await expect.poll(async () => (await drawnSize(picture("tall"))).height, { timeout: LOADS }).toBeLessThanOrEqual(body)
   await picture("plain").click()
   await expect(page.getByRole("dialog")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toBeHidden()
+  await panel.getByRole("button", { name: "Show full size: tall" }).click()
+  await expect(page.getByRole("dialog")).toBeVisible()
 }

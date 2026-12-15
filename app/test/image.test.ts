@@ -93,6 +93,39 @@ describe("an image block", () => {
   })
 })
 
+describe("a plain picture's corner button", () => {
+  const drawn = () => draw(picture({ content: "plain", format: "png" }), bytes(new Uint8Array([1])))
+
+  it("sits beside the picture's own button, with the card's name", async () => {
+    const host = await drawn()
+    const corner = host.querySelector<HTMLButtonElement>(".kit-image-frame > button.kit-image-corner")
+    expect(corner?.textContent).toContain("Show full size")
+    expect(corner?.getAttribute("aria-label")).toBe("Show full size: The sketch bar over a drawing")
+    expect(host.querySelector(".kit-image-frame > button.kit-image-open img")).not.toBeNull()
+    expect(host.querySelector("button button")).toBeNull()
+  })
+
+  it("opens full size, and a click on the picture still does too", async () => {
+    const host = await drawn()
+    await act(async () => host.querySelector<HTMLButtonElement>("button.kit-image-corner")?.click())
+    expect(document.querySelector("[role=dialog]")).not.toBeNull()
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-done]")?.click())
+    expect(document.querySelector("[role=dialog]")).toBeNull()
+    await act(async () => host.querySelector<HTMLButtonElement>("button.kit-image-open")?.click())
+    expect(document.querySelector("[role=dialog]")).not.toBeNull()
+  })
+})
+
+describe("a narrow picture's corner button", () => {
+  it("shows only the icon, keeping its name and a tip", async () => {
+    const host = await draw(picture({ content: "thin", format: "png", width: 50 }), bytes(new Uint8Array([1])))
+    const corner = host.querySelector<HTMLButtonElement>("button.kit-image-corner")
+    expect(corner?.textContent).toBe("⤢")
+    expect(corner?.getAttribute("aria-label")).toBe("Show full size: The sketch bar over a drawing")
+    expect(corner?.getAttribute("data-tip")).toBe("Show full size")
+  })
+})
+
 describe("an image in a card that picks", () => {
   const drawn = () => draw(picture({ content: "card", format: "png" }), bytes(new Uint8Array([1])), true)
 
@@ -100,6 +133,15 @@ describe("an image in a card that picks", () => {
     const host = await drawn()
     expect(host.querySelector("button.kit-image-open")).toBeNull()
     expect(host.querySelector(".kit-image-frame img")).not.toBeNull()
+  })
+
+  it("lets a click on the picture reach the card, while the corner button opens it alone", async () => {
+    const host = await drawn()
+    const reached = vi.fn()
+    host.addEventListener("click", reached)
+    await act(async () => host.querySelector("img")?.click())
+    expect(reached).toHaveBeenCalledTimes(1)
+    expect(document.querySelector("[role=dialog]")).toBeNull()
   })
 
   it("opens full size from a corner button named Show full size", async () => {

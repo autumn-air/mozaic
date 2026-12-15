@@ -5,7 +5,7 @@ import { DialogFrame } from "./DialogFrame.tsx"
 import { Cleared, contentUrl, imageUrl, isRetinaUrl } from "./images.ts"
 import { tip } from "./kit/tip.ts"
 import { type Source, sourceOf, widthStyle } from "./picture.ts"
-import { type Drawn, drawnSize } from "./pictureSize.ts"
+import { cornerIsIcon, type Drawn, drawnSize } from "./pictureSize.ts"
 import { failure } from "./requests.ts"
 
 type Props = { connection: Connection; stream: string; pkg: string; image: Image; cornerOpen?: boolean }
@@ -89,6 +89,8 @@ export function ImageBlock({ connection, stream, pkg, image, cornerOpen = false 
     image.width === null && natural && natural.width > 0
       ? drawnSize(natural, retina, { width: Number.POSITIVE_INFINITY, height })
       : undefined
+  const compact = cornerIsIcon(image.width ?? size?.width)
+  const cornerName = `Show full size: ${image.alt}`
   const picture = loaded !== undefined && "url" in loaded && (
     <img
       src={loaded.url}
@@ -109,26 +111,28 @@ export function ImageBlock({ connection, stream, pkg, image, cornerOpen = false 
           {loaded.cleared ? CLEARED : `Couldn't show: ${image.alt}`}
         </span>
       )}
-      {loaded !== undefined && "url" in loaded && !cornerOpen && (
-        <button
-          type="button"
-          className="kit-image-open"
-          aria-label={`${label}. Show full size`}
-          onClick={() => setOpen(true)}
-        >
-          {picture}
-        </button>
-      )}
-      {loaded !== undefined && "url" in loaded && cornerOpen && (
+      {loaded !== undefined && "url" in loaded && (
         <span className="kit-image-frame">
-          {picture}
+          {cornerOpen ? (
+            picture
+          ) : (
+            <button
+              type="button"
+              className="kit-image-open"
+              aria-label={`${label}. Show full size`}
+              onClick={() => setOpen(true)}
+            >
+              {picture}
+            </button>
+          )}
           <button
             type="button"
             className="kit-image-corner"
-            aria-label={`Show full size: ${image.alt}`}
+            aria-label={cornerName}
             onClick={() => setOpen(true)}
+            {...(compact ? { "data-tip": "Show full size" } : {})}
           >
-            ⤢ Show full size
+            {compact ? "⤢" : "⤢ Show full size"}
           </button>
         </span>
       )}

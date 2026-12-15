@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-15
 
+- **Every picture has a Show full size button**: Each picture in a sketch or panel now has a Show full size button in its corner, not only the ones in options cards. It helps most with a tall picture cut to the panel's height. Clicking the picture still opens it whole.
 - **The focus ring shows only while you tab**: Click in the prompt or on a button: no ring. Press Tab or Shift+Tab and the ring shows on each control you reach; click, or start typing in a field, and it goes away.
 
 ## 2026-12-14

@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "picture-show-full-size",
+    id: "picture-show-full-size",
+    date: "2026-12-15",
+    area: MOZAIC,
+    title: "Every picture has a Show full size button",
+    how: "Each picture in a sketch or panel now has a Show full size button in its corner, not only the ones in options cards. It helps most with a tall picture cut to the panel's height. Clicking the picture still opens it whole.",
+  },
+  {
     key: "focus-ring-tab-only",
     id: "focus-ring-tab-only",
     date: "2026-12-15",

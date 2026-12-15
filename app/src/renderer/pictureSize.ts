@@ -53,3 +53,7 @@ export const drawnSize = (
   const shrink = Math.min(1, room.width / wanted.width, room.height / wanted.height)
   return { width: Math.round(wanted.width * shrink), height: Math.round(wanted.height * shrink) }
 }
+
+const LABELED_CORNER_WIDTH = 160
+
+export const cornerIsIcon = (width: number | undefined) => width !== undefined && width < LABELED_CORNER_WIDTH

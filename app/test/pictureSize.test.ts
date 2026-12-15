@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { drawnSize, isRetina } from "../src/renderer/pictureSize.ts"
+import { cornerIsIcon, drawnSize, isRetina } from "../src/renderer/pictureSize.ts"
 
 const chunk = (type: string, data: number[]) => [
   0,
@@ -56,5 +56,14 @@ describe("the size a picture draws at", () => {
   it("keeps its shape when the room is narrower or shorter", () => {
     expect(drawnSize({ width: 1600, height: 400 }, false, room)).toEqual({ width: 800, height: 200 })
     expect(drawnSize({ width: 400, height: 2000 }, false, room)).toEqual({ width: 80, height: 400 })
+  })
+})
+
+describe("the corner button's label", () => {
+  it("shrinks to the icon on a picture too narrow for the words, and waits for a size", () => {
+    expect(cornerIsIcon(50)).toBe(true)
+    expect(cornerIsIcon(159)).toBe(true)
+    expect(cornerIsIcon(160)).toBe(false)
+    expect(cornerIsIcon(undefined)).toBe(false)
   })
 })
