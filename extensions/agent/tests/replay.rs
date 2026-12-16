@@ -5,19 +5,20 @@ use mozaic_agent::{
     AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion,
     AnswerQuestionReply, Ask, AskLater, AskLaterReply, AskOption, Attachment, Cancel,
     CancelCarryOn, CancelReply, CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer,
-    ChangeAnswerReply, ClaudeState, Claudes, ClaudesReply, CommandFinished, CommandStarted,
-    ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt,
-    Items, LastTurns, LatestSaid, LeftBehind, LimitRead, LimitReset, LimitStatus, LimitWarning,
-    LimitWindow, OptionsChanged, Pause, PauseAll, PauseAllReply, PauseEnded, PauseLeft, PauseNoted,
-    PauseReply, PauseStarted, PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked,
-    Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued, PromptReply, Prompted, Provider,
-    ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderWanted, QuestionAnswer,
-    QuestionAnswered, QuestionAsked, QuestionOption, QuestionParked, QuestionReply, RecentPrompts,
-    RecentPromptsReply, Resume, ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted, RunSteps,
-    Running, Selection, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
-    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
-    SubagentCost, SubagentPart, SubagentProgressed, SubagentStarted, SubagentState, SubagentText,
-    SubagentTextReply, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
+    ChangeAnswerReply, ClaudeState, ClaudeWanted, Claudes, ClaudesReply, CommandFinished,
+    CommandStarted, ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply,
+    CurrentSession, Excerpt, Items, LastTurns, LatestSaid, LeftBehind, LimitRead, LimitReset,
+    LimitStatus, LimitWarning, LimitWindow, OptionsChanged, Pause, PauseAll, PauseAllReply,
+    PauseEnded, PauseLeft, PauseNoted, PauseReply, PauseStarted, PauseWhy, Paused, PausedHelper,
+    PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued,
+    PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
+    ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption,
+    QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, Resume, ResumeAll,
+    ResumeAllReply, ResumeReply, ResumeWanted, RunSteps, Running, Selection, SessionEnded,
+    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption,
+    SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
+    SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
+    TellClaude, TellClaudeReply, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
     ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits,
     UsageStatus, WouldCutOff,
 };
@@ -3738,4 +3739,44 @@ fn resuming_after_an_agent_reload_names_what_it_was_working_on_and_which_helpers
         told.contains("“review” after 3 tool calls (last: `Read a.rs`)"),
         "{told}"
     );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn asking_claude_about_a_selection_in_a_workspace_with_no_terminal_starts_one_beside_it() {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/workspace",
+        ],
+        "",
+    ));
+    let selection = Selection {
+        panel: "panel:file".into(),
+        path: None,
+        first_line: None,
+        last_line: None,
+        text: String::new(),
+        url: None,
+        title: Some("Inbox".into()),
+        entry: None,
+        about: Some("mozaic:attention".into()),
+        key: None,
+        picture: None,
+    };
+    let told = rig.request(
+        "panel:file",
+        &TellClaude {
+            selection,
+            text: "What is this?".into(),
+        },
+    );
+    assert_eq!(
+        told,
+        TellClaudeReply::Ok {
+            value: "Starting a Claude beside this panel".into()
+        }
+    );
+    assert_eq!(rig.live::<ClaudeWanted>("panel:file").len(), 1);
 }

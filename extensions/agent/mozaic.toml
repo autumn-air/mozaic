@@ -25,6 +25,7 @@ not-tools = [
   "change-answer",
   "claimed-commands",
   "claude-state",
+  "claude-opened",
   "clear-opened",
   "commands-running",
   "current-provider",
@@ -213,6 +214,8 @@ long-skill-answers = "in-a-panel"
 answer-mid-turn = "wait-for-the-turn"
 carry-on-a-cut-off-turn = true
 carry-on-after = 5
+new-claude-terminal = "beside"
+when-no-claude = "start-one"
 
 [settings.usage-warnings]
 warn-at = 75
@@ -495,6 +498,11 @@ order = 50
 title = "Questions"
 settings = ["answer-mid-turn"]
 order = 52
+
+[[setting-group]]
+title = "When there's no terminal for Claude"
+settings = ["when-no-claude", "new-claude-terminal"]
+order = 53
 
 [[setting-group]]
 title = "Usage warnings"

@@ -5,6 +5,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 ## 2026-12-15
 
 - **Every picture has a Show full size button**: Each picture in a sketch or panel now has a Show full size button in its corner, not only the ones in options cards. It helps most with a tall picture cut to the panel's height. Clicking the picture still opens it whole.
+- **Sending to Claude starts one when there is none**: Send to… and Ask about on a selection no longer stop when no other terminal is open: Mozaic opens a terminal beside the panel you sent from, starts Claude there, and gives it your text. Settings → Your agent → When there's no terminal for Claude chooses whether to start one or say so, and whether the terminal goes beside the panel, as a tab in its group, in an idle terminal, or under everything.
 - **The focus ring shows only while you tab**: Click in the prompt or on a button: no ring. Press Tab or Shift+Tab and the ring shows on each control you reach; click, or start typing in a field, and it goes away.
 - **A PR that was closed asks once what to do with your copy**: When the PR for a copy of one of Mozaic's extensions is closed without merging, the Inbox gets one line, such as Your web PR was closed, with Keep your copy and Go back to the built-in web. Keep your copy leaves it running and doesn't ask again for that PR.
 

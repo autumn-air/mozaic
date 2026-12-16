@@ -41,6 +41,7 @@ import {
   touched,
   toWorld,
   under,
+  underAll,
   viewCenter,
   wheelPan,
   wheelZoom,
@@ -406,5 +407,23 @@ describe("the canvas's dots", () => {
   it("sit where the view is panned to, so they move with it", () => {
     expect(gridOf({ x: 40, y: -12, zoom: 1 })).toBe("40px -12px")
     expect(gridOf({ x: 40, y: -12, zoom: 0.5 })).toBe("40px -12px")
+  })
+})
+
+describe("underAll", () => {
+  it("sits one gap under the lowest panel, as wide as everything above", () => {
+    const rects = [
+      { x: 0, y: 0, w: 400, h: 300 },
+      { x: 440, y: 0, w: 400, h: 500 },
+    ]
+    expect(underAll(rects, { w: 200, h: 250 })).toEqual({ x: 0, y: 540, w: 840, h: 250 })
+  })
+
+  it("is the panel's own width when everything above is narrower", () => {
+    expect(underAll([{ x: 10, y: 20, w: 100, h: 100 }], { w: 300, h: 200 })).toEqual({ x: 10, y: 160, w: 300, h: 200 })
+  })
+
+  it("starts at the origin with nothing in the workspace", () => {
+    expect(underAll([], { w: 300, h: 200 })).toEqual({ x: 0, y: 0, w: 300, h: 200 })
   })
 })

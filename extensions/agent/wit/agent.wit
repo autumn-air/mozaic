@@ -346,6 +346,18 @@ interface types {
     inputs: list<content-ref>,
   }
 
+  /// Where a terminal opened for Claude goes.
+  enum terminal-goes {
+    /// Right beside the panel that asked, in its workspace.
+    beside,
+    /// As a tab in the same group as the panel that asked.
+    tab,
+    /// In an idle terminal of the workspace when there is one, otherwise beside the panel that asked.
+    idle-else-beside,
+    /// Under everything in the workspace.
+    bottom,
+  }
+
   /// An agent you can hand something to: a terminal, its folder, the workspace it's in, and how its Claude stands.
   record agent-listed {
     terminal: string,
@@ -674,6 +686,8 @@ interface facts {
     origin: option<string>,
     agents: list<agent-listed>,
     picked: option<string>,
+    /// Whether sending with nobody to send to starts a Claude beside the card, as Settings says.
+    starts-one: option<bool>,
   }
 
   /// What a Send to card sent went to `text`, such as Claude in explorer, so the card says so instead of offering to send again.
@@ -921,6 +935,15 @@ interface facts {
 }
 
 interface live {
+  use types.{terminal-goes};
+
+  /// A terminal for Claude is wanted beside the panel `beside`, placed as `goes` says: the window opens it, then asks `claude-opened` with `ticket` on the new terminal.
+  record claude-wanted {
+    ticket: string,
+    beside: string,
+    goes: terminal-goes,
+  }
+
   /// Text Claude is writing in turn `key`, at `offset` in all it has written in the turn.
   record text-streamed {
     key: string,
@@ -941,6 +964,8 @@ interface requests {
   agent-wanted: func(cwd: string) -> result<_, string>;
   /// Resumes the terminal's logged session if it's still open, as agent does for every terminal when it starts.
   resume-wanted: func() -> result<_, string>;
+  /// The window opened the terminal for the ticket `ticket`: the Claude there is sent what was waiting.
+  claude-opened: func(ticket: string) -> result<_, string>;
   /// Sends a prompt to the terminal's agent, starting a turn, or steering the turn that's running, and answers which it did.
   prompt: func(text: string, cwd: string, attachment: option<attachment>, excerpts: list<excerpt>) -> result<prompted, string>;
   /// What a terminal command's ⋮ menu offers: asking Claude your quick question about it. `id` is the command's in the terminal it's asked on.
@@ -1128,6 +1153,7 @@ interface queries {
 
 interface settings {
   use mozaic:ui/units@0.1.0.{seconds, percent};
+  use types.{terminal-goes};
 
   enum when-shell-moves {
     note,
@@ -1163,6 +1189,11 @@ interface settings {
   enum answer-mid-turn {
     wait-for-the-turn,
     steer-it-in,
+  }
+
+  enum when-no-claude-is-open {
+    start-one,
+    say-so,
   }
 
   /// Claude in your terminals: which provider runs it, its session bar, how its turns show, and what it's asked about selected text.
@@ -1210,6 +1241,10 @@ interface settings {
     carry-on-a-cut-off-turn: bool,
     /// How long to wait, after a restart cuts a turn off, before asking Claude to carry on, so you can cancel first.
     carry-on-after: seconds,
+    /// Where a terminal opened for Claude goes, when you send something to Claude and there is nowhere to send it: right beside the panel you sent from, as a tab in its group, in an idle terminal of the workspace when there is one, or under everything in the workspace. Other terminals go where Settings → Terminal says.
+    new-claude-terminal: terminal-goes,
+    /// When you send something to Claude, from Send to…, Ask Claude, or a sketch's button, and there is no terminal for it: start a Claude and send it there, or say there is nowhere to send it.
+    when-no-claude: when-no-claude-is-open,
   }
 }
 

@@ -92,6 +92,8 @@ mod send;
 mod session;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod skills;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod starting;
 #[cfg(feature = "folds")]
 mod stream;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]

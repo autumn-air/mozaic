@@ -214,6 +214,12 @@ export const nextPlace = (rects: readonly Rect[], size: PanelSize = PANEL_SIZE):
   return { x: right + GAP, y: top, ...size }
 }
 
+export const underAll = (rects: readonly Rect[], size: PanelSize = PANEL_SIZE): Rect => {
+  if (rects.length === 0) return { x: 0, y: 0, ...size }
+  const { left, right, bottom } = bounds(rects)
+  return { x: left, y: bottom + GAP, w: Math.max(right - left, size.w), h: size.h }
+}
+
 export type Spread = {
   readonly origin: Rect
   readonly rects: readonly Rect[]

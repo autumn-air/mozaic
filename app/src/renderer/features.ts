@@ -28,6 +28,15 @@ export const FEATURES: readonly Feature[] = [
     how: "Each picture in a sketch or panel now has a Show full size button in its corner, not only the ones in options cards. It helps most with a tall picture cut to the panel's height. Clicking the picture still opens it whole.",
   },
   {
+    key: "claude-terminals",
+    id: "claude-terminals",
+    date: "2026-12-15",
+    area: "Agent",
+    title: "Sending to Claude starts one when there is none",
+    how: "Send to… and Ask about on a selection no longer stop when no other terminal is open: Mozaic opens a terminal beside the panel you sent from, starts Claude there, and gives it your text. Settings → Your agent → When there's no terminal for Claude chooses whether to start one or say so, and whether the terminal goes beside the panel, as a tab in its group, in an idle terminal, or under everything.",
+    settings: "when no claude",
+  },
+  {
     key: "focus-ring-tab-only",
     id: "focus-ring-tab-only",
     date: "2026-12-15",

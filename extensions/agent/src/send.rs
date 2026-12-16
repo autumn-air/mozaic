@@ -19,6 +19,9 @@ pub const NO_AGENTS: &str = "No other Claude to send to";
 const NO_AGENTS_DETAIL: &str =
     "Open a terminal and type @ to start Claude there; Send to… lists it.";
 const NEW_TERMINAL: &str = "New terminal";
+const NEW_CLAUDE: &str = "Send to a new Claude";
+const NEW_CLAUDE_DETAIL: &str =
+    "There is no other Claude open. Sending starts one beside this panel and gives it your note.";
 const TERMINAL_START: &str = "mozaic:terminal/start";
 const TO: &str = "To";
 const CONTEXT: &str = "Context";
@@ -47,6 +50,8 @@ pub struct Sending {
     pub picked: Option<String>,
     #[serde(default)]
     pub done: Option<String>,
+    #[serde(default)]
+    pub starts: bool,
 }
 
 impl Sending {
@@ -166,7 +171,13 @@ fn form(sending: &Sending) -> Block {
         segmented: None,
     });
     let label = sending.picked_agent().map_or_else(
-        || "Send".to_owned(),
+        || {
+            if sending.starts {
+                NEW_CLAUDE.to_owned()
+            } else {
+                "Send".to_owned()
+            }
+        },
         |agent| format!("Send to {}", agent.name),
     );
     Block::Form(Form {
@@ -204,6 +215,14 @@ pub fn card(sending: Option<&Sending>) -> Vec<Block> {
     let (here, elsewhere): (Vec<&AgentListed>, Vec<&AgentListed>) =
         sending.pickable().partition(|agent| agent.here);
     if here.is_empty() && elsewhere.is_empty() {
+        if sending.starts {
+            return vec![
+                Block::Text {
+                    value: NEW_CLAUDE_DETAIL.to_owned(),
+                },
+                form(sending),
+            ];
+        }
         return vec![nobody()];
     }
     let mut blocks = vec![to_heading(here.len() + elsewhere.len())];
@@ -247,6 +266,7 @@ mod tests {
             from: from.map(str::to_owned),
             picked: first_pickable(&agents, from),
             done: None,
+            starts: false,
             agents,
         }
     }
@@ -339,6 +359,7 @@ mod tests {
             from: Some("t:mozaic".to_owned()),
             picked: None,
             done: None,
+            starts: false,
         };
         let Block::Empty(empty) = &card(Some(&alone))[0] else {
             panic!("not an empty state")
@@ -349,6 +370,26 @@ mod tests {
             (button.label.as_str(), button.request.as_str()),
             ("New terminal", "mozaic:terminal/start")
         );
+    }
+
+    #[test]
+    fn with_nobody_to_send_to_a_card_that_starts_one_offers_to_send_to_a_new_claude() {
+        let alone = Sending {
+            excerpt: None,
+            agents: vec![agent("t:mozaic", "mozaic", "w:m", true, "Idle")],
+            from: Some("t:mozaic".to_owned()),
+            picked: None,
+            done: None,
+            starts: true,
+        };
+        let blocks = card(Some(&alone));
+        assert_eq!(blocks.len(), 2);
+        let Block::Form(form) = &blocks[1] else {
+            panic!("no form")
+        };
+        assert_eq!(form.buttons[0].label, "Send to a new Claude");
+        let payload: serde_json::Value = serde_json::from_str(&form.buttons[0].payload).unwrap();
+        assert_eq!(payload["to"], "");
     }
 
     #[test]

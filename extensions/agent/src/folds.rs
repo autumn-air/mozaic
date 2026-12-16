@@ -631,6 +631,7 @@ impl Fold for Agent {
             origin,
             agents,
             picked,
+            starts_one,
         } = event.payload;
         self.sending = Some(Sending {
             excerpt,
@@ -638,6 +639,7 @@ impl Fold for Agent {
             agents,
             picked,
             done: None,
+            starts: starts_one.unwrap_or(false),
         });
         Ok(())
     }

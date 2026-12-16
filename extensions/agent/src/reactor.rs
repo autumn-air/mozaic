@@ -13,24 +13,25 @@ use crate::mozaic_agent::{
     AttachedExcerpt, AttachedExcerpts, AttachedPicture, AttachedPictures, Attachment,
     AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply, CancelReply, CarryOnCancelled,
     CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply,
-    ClaudeState, ClaudeTarget, ClaudeTargetReply, Claudes, ClaudesReply, ClearOpened,
-    ClearOpenedReply, CommandClaimed, CommandFinished, CommandMenu, CommandMenuReply,
-    CommandStarted, CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider,
-    CurrentSession, Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid,
-    LinkTerminal, LinkTerminalReply, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened,
-    NoteOpenedReply, OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, Pause,
-    PauseAll, PauseAllReply, PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached,
-    Prompt, PromptReply, Prompted, Prompts, Provider, ProviderChanged, ProviderChoices,
-    ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question,
-    QuestionAnswer, QuestionAnswered, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath,
-    ResolvePathReply, Resume, ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted,
-    ResumeWantedReply, SaidAt, SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked,
-    SendTo, SendToAbout, SendToAboutReply, SendToReply, SessionEnded, SessionOptions,
-    SessionOptionsReply, SetOption, SetOptionReply, Settings, SkillMenu, SkillMenuReply,
-    StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart, SubagentText,
-    SubagentTextReply, TellClaude, TellClaudeReply, ThreadAgent, ThreadAnswered, ThreadQuestion,
-    ThreadTarget, ThreadTargetReply, ToolLines, ToolText, ToolTextReply, TurnFinished,
-    TurnInterrupted, TurnQuestion, WhenShellMoves, WouldCutOff,
+    ClaudeOpened, ClaudeOpenedReply, ClaudeState, ClaudeTarget, ClaudeTargetReply, ClaudeWanted,
+    Claudes, ClaudesReply, ClearOpened, ClearOpenedReply, CommandClaimed, CommandFinished,
+    CommandMenu, CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet, CopyAsContext,
+    CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply, Excerpt,
+    ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply,
+    LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OfferedCommands,
+    OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, Pause, PauseAll, PauseAllReply,
+    PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt, PromptReply,
+    Prompted, Prompts, Provider, ProviderChanged, ProviderChoices, ProviderChoicesReply,
+    ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer,
+    QuestionAnswered, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
+    Resume, ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt,
+    SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout,
+    SendToAboutReply, SendToReply, SessionEnded, SessionOptions, SessionOptionsReply, SetOption,
+    SetOptionReply, Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
+    StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
+    TerminalGoes, ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply,
+    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion,
+    WhenNoClaudeIsOpen, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -58,6 +59,7 @@ use crate::questions::turn_of;
 use crate::restart::STARTED;
 use crate::session;
 use crate::skills::{self, Places};
+use crate::starting::{self, Starting, Waiting};
 use crate::tools;
 use crate::turn::{
     Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note, chosen, claimed,
@@ -183,6 +185,18 @@ pub fn carry_on_after() -> Duration {
 
 fn tell_when_commands_finish() -> bool {
     settings().tell_when_commands_finish
+}
+
+fn starts_claude_when_none() -> bool {
+    settings().when_no_claude == WhenNoClaudeIsOpen::StartOne
+}
+
+fn new_claude_goes() -> TerminalGoes {
+    settings().new_claude_terminal
+}
+
+fn terminal_busy(terminal: &str) -> bool {
+    mozaic_reactor::query(terminal, &mozaic_terminal::Busy {}).unwrap_or(true)
 }
 
 fn parked_answers_wait() -> bool {
@@ -316,6 +330,7 @@ pub struct Agent {
     messages: HashMap<String, (u32, u32)>,
     watching: HashMap<String, Watched>,
     account: Option<Account>,
+    starting: Starting,
 }
 
 pub(crate) fn home() -> String {
@@ -1036,10 +1051,20 @@ impl Agent {
         selection: &Selection,
         text: String,
     ) -> Result<Answer<R::Reply>, String> {
-        let (terminal, cwd) = self.target(&selection.panel)?;
         let excerpts = match pointed_at(selection) {
             Pointed::Nothing => Vec::new(),
             _ => vec![self.stored(selection)?],
+        };
+        let (terminal, cwd) = match self.target(&selection.panel) {
+            Err(reason) if reason == NO_TERMINAL && starts_claude_when_none() => {
+                let value = self.start_claude(
+                    &selection.panel,
+                    &request,
+                    Waiting::new(&selection.panel, text, home(), None, excerpts),
+                )?;
+                return Ok(Answer::Now(WitResult::Ok { value }));
+            }
+            found => found?,
         };
         let running = self.running(&terminal);
         let taken = self.prompting(
@@ -1051,6 +1076,43 @@ impl Agent {
             excerpts,
         )?;
         Ok(self.told_when_taken::<R>(request, running, taken, terminal_name(&terminal)))
+    }
+
+    fn start_claude(
+        &mut self,
+        origin: &str,
+        request: &str,
+        wanted: Waiting,
+    ) -> Result<String, String> {
+        let goes = new_claude_goes();
+        if goes == TerminalGoes::IdleElseBeside {
+            let agents = agents_near(Some(origin)).unwrap_or_default();
+            if let Some(idle) = starting::idle_terminal(&agents, origin, terminal_busy) {
+                let Waiting {
+                    text,
+                    attachment,
+                    excerpts,
+                    ..
+                } = wanted;
+                let (decision, _) = self.prompting(
+                    &idle.terminal,
+                    request.to_owned(),
+                    text,
+                    idle.folder.clone(),
+                    attachment,
+                    excerpts,
+                )?;
+                return Ok(told(decision, &idle.name, &self.name("The agent")));
+            }
+        }
+        let ticket = self.starting.wait(wanted)?;
+        let asked = ClaudeWanted {
+            ticket,
+            beside: origin.to_owned(),
+            goes,
+        };
+        mozaic_reactor::live(origin, &asked)?;
+        Ok("Starting a Claude beside this panel".to_owned())
     }
 
     fn told_when_taken<R: Request<Reply = WitResult<String, String>>>(
@@ -1924,6 +1986,35 @@ impl Reactor for Agent {
         Ok(Answer::Now(WitResult::from(decided)))
     }
 
+    fn claude_opened(
+        &mut self,
+        event: Event<ClaudeOpened>,
+    ) -> Result<Answer<ClaudeOpenedReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let sent = self
+            .starting
+            .take(&payload.ticket)
+            .ok_or_else(|| "Nothing is waiting to be sent to this Claude".to_owned())
+            .and_then(|waiting| {
+                let cwd = terminal_cwd(&stream).unwrap_or(waiting.cwd);
+                self.prompting(
+                    &stream,
+                    id,
+                    waiting.text,
+                    cwd,
+                    waiting.attachment,
+                    waiting.excerpts,
+                )
+            })
+            .map(|_| ());
+        Ok(Answer::Now(WitResult::from(sent)))
+    }
+
     fn cancel(&mut self, event: Event<Cancel>) -> Result<Answer<CancelReply>, String> {
         let reply = match (
             self.existing(&event.stream),
@@ -2223,6 +2314,7 @@ impl Reactor for Agent {
                 origin: from,
                 agents,
                 picked,
+                starts_one: Some(starts_claude_when_none()),
             };
             mozaic_reactor::emit(&stream, &opened, Some(&id))
         });
@@ -2283,6 +2375,19 @@ impl Reactor for Agent {
             .into_iter()
             .filter(|_| !context.trim().is_empty())
             .collect();
+        if to.is_empty() && starts_claude_when_none() {
+            let done = SendDone {
+                text: "Started a Claude beside this card".to_owned(),
+            };
+            let wanted = Waiting::new(&event.stream, text.clone(), home(), None, excerpts.clone());
+            let started = agents::sendable(&text, &excerpts)
+                .and_then(|()| self.start_claude(&event.stream, &event.id, wanted))
+                .and_then(|value| {
+                    mozaic_reactor::emit(&event.stream, &done, Some(&event.id))?;
+                    Ok(Answer::Now(WitResult::Ok { value }))
+                });
+            return Ok(started.unwrap_or_else(|value| Answer::Now(WitResult::Err { value })));
+        }
         let sent = agents::sendable(&text, &excerpts)
             .and_then(|()| agents_near(None))
             .and_then(|agents| agents::resolve(&agents, &to).cloned())

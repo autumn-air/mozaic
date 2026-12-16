@@ -308,6 +308,9 @@ export const Touched = Schema.Struct({
 })
 export type Touched = typeof Touched.Type
 
+export const TerminalGoes = Schema.Literals(["beside", "tab", "idleElseBeside", "bottom"])
+export type TerminalGoes = typeof TerminalGoes.Type
+
 export const AgentListed = Schema.Struct({
   terminal: WitString,
   name: WitString,
@@ -580,6 +583,7 @@ export const SendOpened = Schema.Struct({
   origin: OptionalField(WitString),
   agents: Schema.Array(AgentListed),
   picked: OptionalField(WitString),
+  startsOne: OptionalField(WitBool),
 })
 export type SendOpened = typeof SendOpened.Type
 
@@ -826,6 +830,13 @@ export const SubagentCost = Schema.Struct({
 })
 export type SubagentCost = typeof SubagentCost.Type
 
+export const ClaudeWanted = Schema.Struct({
+  ticket: WitString,
+  beside: WitString,
+  goes: TerminalGoes,
+})
+export type ClaudeWanted = typeof ClaudeWanted.Type
+
 export const TextStreamed = Schema.Struct({
   key: WitString,
   offset: U32,
@@ -855,6 +866,9 @@ export type LongSkillAnswers = typeof LongSkillAnswers.Type
 export const AnswerMidTurn = Schema.Literals(["waitForTheTurn", "steerItIn"])
 export type AnswerMidTurn = typeof AnswerMidTurn.Type
 
+export const WhenNoClaudeIsOpen = Schema.Literals(["startOne", "saySo"])
+export type WhenNoClaudeIsOpen = typeof WhenNoClaudeIsOpen.Type
+
 export const Settings = Schema.Struct({
   provider: WitString,
   whenShellMoves: WhenShellMoves,
@@ -878,6 +892,8 @@ export const Settings = Schema.Struct({
   answerMidTurn: AnswerMidTurn,
   carryOnACutOffTurn: WitBool,
   carryOnAfter: Seconds,
+  newClaudeTerminal: TerminalGoes,
+  whenNoClaude: WhenNoClaudeIsOpen,
 })
 export type Settings = typeof Settings.Type
 
@@ -894,6 +910,14 @@ export type ResumeWanted = typeof ResumeWanted.Type
 
 export const ResumeWantedReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type ResumeWantedReply = typeof ResumeWantedReply.Type
+
+export const ClaudeOpened = Schema.Struct({
+  ticket: WitString,
+})
+export type ClaudeOpened = typeof ClaudeOpened.Type
+
+export const ClaudeOpenedReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type ClaudeOpenedReply = typeof ClaudeOpenedReply.Type
 
 export const Prompt = Schema.Struct({
   text: WitString,
@@ -1571,12 +1595,14 @@ export const facts = {
 } as const
 
 export const live = {
+  "mozaic:agent/claude-wanted": ClaudeWanted,
   "mozaic:agent/text-streamed": TextStreamed,
 } as const
 
 export const requests = {
   "mozaic:agent/agent-wanted": { payload: AgentWanted, reply: AgentWantedReply },
   "mozaic:agent/resume-wanted": { payload: ResumeWanted, reply: ResumeWantedReply },
+  "mozaic:agent/claude-opened": { payload: ClaudeOpened, reply: ClaudeOpenedReply },
   "mozaic:agent/prompt": { payload: Prompt, reply: PromptReply },
   "mozaic:agent/command-menu": { payload: CommandMenu, reply: CommandMenuReply },
   "mozaic:agent/ask-about-command": { payload: AskAboutCommand, reply: AskAboutCommandReply },

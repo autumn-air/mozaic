@@ -2,6 +2,7 @@ import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { type CSSProperties, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
+import type { ClaudeWanted } from "../generated/mozaic_agent.ts"
 import type { LayoutView as Shown } from "../generated/mozaic_ui.ts"
 import type { Workspace } from "../generated/mozaic_workspace.ts"
 import { appPanel, dockHoverOf, dockingSide, WELCOME, WORKSPACE_ZONE } from "./apps.ts"
@@ -44,6 +45,7 @@ import { BranchChip } from "./BranchChip.tsx"
 import { Canvas, type Focusing } from "./Canvas.tsx"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import { arranged, besideOf, nearestFree, type Point, restored, viewCenter } from "./canvas.ts"
+import { opened as claudeOpened, decodeClaudeWanted, isClaudeWanted, settled } from "./claudeTerminal.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
 import { droppedRect, groupAt, offeredForEntry, panelShowing, worldAt } from "./entryDrop.ts"
@@ -482,6 +484,44 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   useEffect(() => {
     if (revealAll) onRevealAll(revealAll.panels, revealAll.canvas)
   }, [revealAll])
+
+  const onClaudeWanted = useEffectEvent(async (wanted: ClaudeWanted) => {
+    const { beside, goes, ticket } = wanted
+    if (!panels.includes(beside)) return
+    const offered = offeredPanels.get(TERMINAL)
+    if (!offered) return setProblem(`No installed extension draws ${TERMINAL} panels`)
+    try {
+      const panel = await showWanted({
+        kind: TERMINAL,
+        args: openPayload(offered, null, hereFor(offered, where)),
+        key: null,
+        beside,
+        line: null,
+        second: true,
+        claude: false,
+        nearby: true,
+      })
+      if (panel === undefined) return
+      const laid = await arrangementOf(registry, id)
+      await settled(laying, id, goes, beside, panel, {
+        groups: workspace.groups,
+        panels: [...panels, panel],
+        placed: laid.panels,
+      })
+      await claudeOpened(connection, panel, ticket)
+    } catch (error) {
+      failed(error)
+    }
+  })
+
+  useEffect(
+    () =>
+      connection.listen((message) => {
+        if (message._tag !== "live" || !isClaudeWanted(message.typ)) return
+        onClaudeWanted(decodeClaudeWanted(message.payload))
+      }),
+    [connection],
+  )
 
   useEffect(
     () =>
