@@ -10,6 +10,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 - **Panels keep their scroll after a restart, and deep in long lists**: A panel you scrolled down comes back at the same place after you quit and open Mozaic again, not only after a new window is swapped in. A long list or a long terminal history loads as many pages as it needs to reach the place, instead of stopping short of it.
 - **A new terminal opens where you are looking**: ⌘T puts the new terminal right beside the panel you are on, if you can see that panel, and otherwise in the middle of the part of the canvas on screen, moved to the nearest clear spot. Zoom stays as it is. New Panel… places its panel the same way.
 - **A sketch's Inbox line goes when you focus the sketch**: When a sketch asks you questions, its questions-waiting line in the Inbox now goes by itself once you click the sketch or open it from the Inbox. It does not come back while you answer; Claude showing the sketch again with questions brings it back. A comment thread's Inbox line already clears when you open the thread.
+- **See when someone asks for changes on your PR, and have your agent answer**: When a reviewer asks for changes on the PR for a copy of one of Mozaic's extensions, its row in Extensions says Changes asked, the PR step in Your change turns amber with how many comments, and the Inbox gets one line with Open Your change. Ask your agent to answer them reads the comments, changes your copy, runs the tests, and adds the update to the same PR. It replies to nobody.
 
 ## 2026-12-15
 

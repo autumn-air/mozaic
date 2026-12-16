@@ -5,6 +5,8 @@ mod mozaic_devtools {
 
 mod agent_only;
 #[cfg(feature = "reactor")]
+mod asked;
+#[cfg(feature = "reactor")]
 mod catchagent;
 #[cfg(feature = "reactor")]
 mod catchinbox;

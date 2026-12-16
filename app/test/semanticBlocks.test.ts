@@ -131,6 +131,29 @@ describe("a numbered checklist", () => {
   })
 })
 
+describe("a check with a chip", () => {
+  const checklist = (chips: string[]): Block => ({
+    _tag: "checklist",
+    checks: [{ tone: "warn", label: "PR made", detail: "#7 on GitHub · 2 comments", chips }],
+    numbered: true,
+  })
+
+  it("keeps its detail out of the chip's column, under the title", () => {
+    const host = drawn([checklist(["Changes asked"])])
+    const check = host.querySelector(".kit-check")
+    const detail = host.querySelector(".kit-check-detail")
+    expect(detail?.parentElement).toBe(check)
+    expect(detail?.closest(".kit-check-chips")).toBeNull()
+    expect(check?.getAttribute("data-chips")).toBe("true")
+    expect(host.querySelector(".kit-check-chips")?.textContent).toBe("Changes asked")
+  })
+
+  it("marks no chips when there are none", () => {
+    const host = drawn([checklist([])])
+    expect(host.querySelector(".kit-check")?.hasAttribute("data-chips")).toBe(false)
+  })
+})
+
 describe("an options block", () => {
   const card = (value: string, label: string) => ({ value, label, says: null, pros: [], cons: [], picture: null })
   const options = (): Block => ({

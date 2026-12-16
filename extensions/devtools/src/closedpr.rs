@@ -7,7 +7,7 @@ const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const ATTENTION: &str = mozaic_attention::PACKAGE;
 const KEEP: &str = "mozaic:devtools/keep-copy";
 const RESET: &str = "mozaic:devtools/reset";
-const PR: &str = "PR";
+pub const PR: &str = "PR";
 
 pub fn key(name: &str) -> String {
     format!("pr-closed:{name}")

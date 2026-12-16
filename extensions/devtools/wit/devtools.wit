@@ -59,6 +59,16 @@ interface types {
     review: review,
   }
 
+  /// What Mozaic last knew of the comments on the pull request for your copy, so it asks about them once for each round.
+  record comments-asked {
+    /// How many comments the pull request had when GitHub last said changes were asked.
+    comments: u32,
+    /// The commit your last `mozaic ext offer --update` pushed when it last looked; none before one.
+    updated: option<string>,
+    /// Whether the Inbox line about them is up.
+    asking: bool,
+  }
+
   /// How a catch-up of your copy to Mozaic's newer shipped extension ended: merged and landed on your branch, proposed on a `catch-up/` branch for you to use or keep, failed, or skipped.
   enum catch-up-result {
     landed,
@@ -140,7 +150,7 @@ interface types {
 }
 
 interface facts {
-  use types.{finished-build, test-run, changed-file, pull-request, claude-terminal, merged-change, catch-up-result};
+  use types.{finished-build, test-run, changed-file, pull-request, comments-asked, claude-terminal, merged-change, catch-up-result};
 
   /// A build of Mozaic started, running `command`.
   record build-started {
@@ -206,6 +216,12 @@ interface facts {
   record pull-request-seen {
     folder: string,
     pull-request: pull-request,
+  }
+
+  /// Mozaic counted the comments on the pull request for one of your copies while its review asks for changes, and whether the Inbox line about them is up.
+  record comments-seen {
+    folder: string,
+    asked: comments-asked,
   }
 
   /// Mozaic now ships everything your copy of an extension had, so the copy moved to the Trash.
@@ -404,6 +420,8 @@ interface requests {
   reset: func(name: string) -> result<string, string>;
   /// Keeps your copy of the shipped extension `name` running after its pull request was closed without merging, clears the Inbox line that asked, and doesn't ask again for that pull request. Answers with what it did.
   keep-copy: func(name: string) -> result<string, string>;
+  /// Asks your agent to read the comments on the pull request for your copy `name`, change the copy to answer them, run `mozaic test`, review the change, and push it with `mozaic ext offer --update --review`, in a terminal in the copy's folder, opening its workspace when none has one. Posts no reply. Answers with where it went.
+  answer-comments: func(name: string) -> result<string, string>;
   /// Moves your copy's branch to the fix a catch-up proposed for your copy `name`, only when its folder has nothing unsaved and its branch hasn't moved since the catch-up began. Answers with what it did.
   catch-up-land: func(name: string) -> result<string, string>;
   /// Keeps your copy `name` as it is for Mozaic's current update, and removes the proposed fix. Answers with what it did.
@@ -445,7 +463,7 @@ interface requests {
 interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
-    extension-tested, offered, changes-seen, shipped-seen, copy-reset, copy-kept, pull-request-seen,
+    extension-tested, offered, changes-seen, shipped-seen, copy-reset, copy-kept, pull-request-seen, comments-seen,
     copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
     store-pull-request-seen, commits-counted, catch-up-started, catch-up-finished, catch-up-kept, repair-started, repair-finished, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
@@ -454,7 +472,7 @@ interface folds {
 
 interface queries {
   use mozaic:ui/section@0.1.0.{block, item, mark};
-  use types.{your-extension};
+  use types.{your-extension, comments-asked};
   use facts.{build-finished};
 
   /// Whether a build of Mozaic is running.
@@ -463,6 +481,8 @@ interface queries {
   last-build: func() -> option<build-finished>;
   /// Your extensions devtools rebuilds, and how each one's last build went.
   yours: func() -> list<your-extension>;
+  /// What Mozaic last counted of the comments on the pull request for your copy in `folder`, and whether the Inbox line about them is up; none before changes were asked.
+  asked-comments: func(folder: string) -> option<comments-asked>;
   /// Where the last build of each of your extensions found a problem in the file at `path`, for its editor to mark.
   marks: func(path: string) -> list<mark>;
   /// Gone with the Send feedback panel: answers no blocks.

@@ -6,15 +6,16 @@ use mozaic_ui::{Mark, Tone};
 use crate::agent_only::for_the_agent_only;
 use crate::deploys::Deploys;
 use crate::mozaic_devtools::{
-    BuildFinished, BuildStarted, BuildingReply, CatchUpFinished, CatchUpKept, CatchUpStarted,
-    CatchUpState, ChangeReviewed, ChangeWithClaude, ChangesSeen, ClaudeTerminal, CommitsCounted,
-    CopyKept, CopyReset, CopyRetired, Customized, DeployAskedReply, DeployDropped, DeployFailed,
-    DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen, ExtensionBuilding, ExtensionBuilt,
-    ExtensionMade, ExtensionTested, FeedbackAdded, FeedbackKeyReply, FeedbackOpened, FeedbackReply,
-    FeedbackSent, Fold, FolderGone, LastBuildReply, Listed, MarksReply, OfferSuggested, Offered,
-    PullRequestSeen, RepairFinished, RepairStarted, SendFeedback, ShippedSeen, StartFeedback,
-    StoreChecked, StorePullRequestSeen, StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply,
-    YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    AskedCommentsReply, BuildFinished, BuildStarted, BuildingReply, CatchUpFinished, CatchUpKept,
+    CatchUpStarted, CatchUpState, ChangeReviewed, ChangeWithClaude, ChangesSeen, ClaudeTerminal,
+    CommentsSeen, CommitsCounted, CopyKept, CopyReset, CopyRetired, Customized, DeployAskedReply,
+    DeployDropped, DeployFailed, DeployForcing, DeployHeld, DeployLanded, DeployLandedSeen,
+    ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FeedbackAdded,
+    FeedbackKeyReply, FeedbackOpened, FeedbackReply, FeedbackSent, Fold, FolderGone,
+    LastBuildReply, Listed, MarksReply, OfferSuggested, Offered, PullRequestSeen, RepairFinished,
+    RepairStarted, SendFeedback, ShippedSeen, StartFeedback, StoreChecked, StorePullRequestSeen,
+    StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0,
+    v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -25,6 +26,8 @@ pub struct Builds {
     yours: Vec<YourExtension>,
     #[serde(default)]
     deploys: Deploys,
+    #[serde(default)]
+    asked: Vec<CommentsSeen>,
 }
 
 impl Builds {
@@ -109,10 +112,18 @@ impl Fold for Builds {
 
     fn offered(&mut self, event: Event<Offered>) -> Result<(), String> {
         let Offered { folder, url, .. } = event.payload;
+        self.asked.retain(|seen| seen.folder != folder);
         let yours = self.yours_in(&folder);
         yours.offered = Some(url);
         yours.pull_request = None;
         yours.reviewed = None;
+        Ok(())
+    }
+
+    fn comments_seen(&mut self, event: Event<CommentsSeen>) -> Result<(), String> {
+        let seen = event.payload;
+        self.asked.retain(|each| each.folder != seen.folder);
+        self.asked.push(seen);
         Ok(())
     }
 
@@ -128,12 +139,14 @@ impl Fold for Builds {
     fn copy_retired(&mut self, event: Event<CopyRetired>) -> Result<(), String> {
         let folder = event.payload.folder;
         self.yours.retain(|yours| yours.folder != folder);
+        self.asked.retain(|seen| seen.folder != folder);
         Ok(())
     }
 
     fn folder_gone(&mut self, event: Event<FolderGone>) -> Result<(), String> {
         let folder = event.payload.folder;
         self.yours.retain(|yours| yours.folder != folder);
+        self.asked.retain(|seen| seen.folder != folder);
         Ok(())
     }
 
@@ -282,6 +295,7 @@ impl Fold for Builds {
     fn copy_reset(&mut self, event: Event<CopyReset>) -> Result<(), String> {
         let folder = event.payload.folder;
         self.yours.retain(|yours| yours.folder != folder);
+        self.asked.retain(|seen| seen.folder != folder);
         Ok(())
     }
 
@@ -366,6 +380,13 @@ impl Fold for Builds {
 
     fn yours(&self) -> YoursReply {
         self.yours.clone()
+    }
+
+    fn asked_comments(&self, folder: String) -> AskedCommentsReply {
+        self.asked
+            .iter()
+            .find(|seen| seen.folder == folder)
+            .map(|seen| seen.asked.clone())
     }
 
     fn marks(&self, path: String) -> MarksReply {
@@ -799,6 +820,30 @@ mod tests {
             json!({"name": "git", "folder": "/yours/git", "url": url}),
         );
         assert_eq!(folded.state.yours()[0].reviewed, None);
+    }
+
+    #[test]
+    fn what_was_asked_of_a_pull_request_is_kept_until_it_is_offered_again() {
+        let mut folded = folded();
+        folded.fold("customized", json!({"name": "git", "folder": "/yours/git"}));
+        let url = "https://github.com/autumn-air/mozaic/pull/7";
+        folded.fold(
+            "offered",
+            json!({"name": "git", "folder": "/yours/git", "url": url}),
+        );
+        folded.fold(
+            "comments-seen",
+            json!({"folder": "/yours/git", "asked": {"comments": 2, "updated": null, "asking": true}}),
+        );
+        let asked =
+            |folded: &Folded<Builds>| folded.ask("asked-comments", json!({"folder": "/yours/git"}));
+        assert_eq!(asked(&folded)["comments"], 2);
+        assert_eq!(asked(&folded)["asking"], true);
+        folded.fold(
+            "offered",
+            json!({"name": "git", "folder": "/yours/git", "url": url}),
+        );
+        assert_eq!(asked(&folded), json!(null));
     }
 
     #[test]

@@ -13,6 +13,7 @@ pub const MAIN_REF: &str = "refs/remotes/origin/main";
 const SHIPPED: &str = "Shipped ";
 const FROM: &str = " at ";
 const OFFERED: &str = "mozaic.offered";
+const UPDATED: &str = "mozaic.updated";
 const NEEDS_REVIEW: &str = "offering needs a review of your change: mozaic ext offer <name> --review <file> [--title <title>] [--update]. Make a PR… in Extensions asks your agent to write one";
 
 pub struct Shipped {
@@ -178,8 +179,13 @@ fn update_offer(
     )?;
     let body = comments::with_review(&head.body, &review_section(review, &commit));
     comments::edit_body("gh", &url, &body)?;
+    mark_updated(&copy, &commit)?;
     println!("{url}");
     Ok(ExitCode::SUCCESS)
+}
+
+fn mark_updated(copy: &Path, commit: &str) -> Result<(), String> {
+    git::run(copy, &["config", UPDATED, commit]).map(|_| ())
 }
 
 fn read_review(file: &str) -> Result<String, String> {
@@ -520,7 +526,16 @@ fn stamp() -> u64 {
 mod tests {
     use serde_json::json;
 
-    use super::{can_push, clean_review, review_section, status};
+    use super::{UPDATED, can_push, clean_review, mark_updated, review_section, status};
+
+    #[test]
+    fn an_update_leaves_the_commit_it_pushed_in_the_copys_git_config() {
+        let copy = tempfile::tempdir().unwrap();
+        crate::git::run(copy.path(), &["init", "--quiet"]).unwrap();
+        mark_updated(copy.path(), "abc123").unwrap();
+        let said = crate::git::run(copy.path(), &["config", "--get", UPDATED]).unwrap();
+        assert_eq!(said, "abc123");
+    }
 
     #[test]
     fn a_pull_requests_state_and_review_read_in_mozaics_words() {

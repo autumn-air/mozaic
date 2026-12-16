@@ -20,11 +20,11 @@ use serde::Deserialize;
 
 use crate::checkout;
 use crate::mozaic_devtools::{
-    ChangeCopy, ChangeCore, ChangeReviewed, ChangedFile, ChangesSeen, CopyKept, CopyReset,
-    CopyRetired, Customized, ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested,
-    FinishedBuild, Fix, FixLoad, FixStopped, FolderGone, KeepCopy, Merge, OfferUpstream, Offered,
-    Problem, PullRequest, PullRequestSeen, PullRequestState, Reset, RunTests, Settings,
-    ShippedSeen, TestRun, YourExtension, Yours,
+    AnswerComments, ChangeCopy, ChangeCore, ChangeReviewed, ChangedFile, ChangesSeen, CopyKept,
+    CopyReset, CopyRetired, Customized, ExtensionBuilding, ExtensionBuilt, ExtensionMade,
+    ExtensionTested, FinishedBuild, Fix, FixLoad, FixStopped, FolderGone, KeepCopy, Merge,
+    OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen, PullRequestState, Reset,
+    RunTests, Settings, ShippedSeen, TestRun, YourExtension, Yours,
 };
 use crate::names::{WINDOW, subject};
 use crate::progress;
@@ -50,6 +50,7 @@ const REVIEW_FILE: &str = ".git/mozaic-review.md";
 const REVIEW_WRITTEN_SINCE: &str = "test -f \"$0\" && [ \"$(stat -f %m \"$0\")\" -ge \"$1\" ]";
 const OFFER_EVERY_MS: u32 = 5000;
 const OFFER_TRIES: u32 = 720;
+const ANSWERING: &str = "The pull request for my change to Mozaic's {name} extension has comments asking for changes. Answer them in this copy:\n- Read them with `mozaic ext offered {name} --comments`: the reviews, the comments on the pull request, and the inline ones with their file and line.\n- Change the copy so each comment is answered, and commit with a message that says what changed. Where a comment is a question, or you disagree, leave the code alone and tell me why in the review.\n- Run `mozaic test` after the last change and report whether it passed.\n- Review the change as a careful stranger would, as when it was first offered, and write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it pushes:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\n- Then run `mozaic ext offer {name} --update --review {review}`, which adds your commit to the same pull request, and tell me its address, or what stopped it.\nDon't reply to any comment, on GitHub or anywhere else: I answer them myself. Ask me when you can't tell what a comment means.";
 const MERGING: &str = "Mozaic now ships a newer {name} than the one this copy last took in; it's on the `shipped` branch. Merge it into this copy: run `git merge shipped`, resolve any conflicts so my changes still do what they did (ask me when you can't tell), run `mozaic test`, and commit the merge.";
 
 #[derive(Clone)]
@@ -326,6 +327,12 @@ async fn seen_pull_request(
         if crate::closedpr::due(yours.pull_request.as_ref(), &seen) {
             crate::closedpr::ask(&yours.name).await;
         }
+    }
+    if let Err(reason) = crate::asked::follow(tools, yours, &seen).await {
+        eprintln!(
+            "reading the comments on {}'s pull request: {reason}",
+            yours.name
+        );
     }
     Ok(seen)
 }
@@ -680,6 +687,31 @@ async fn offered(tools: &Tools, name: &str) -> Result<String, String> {
     ))
 }
 
+pub async fn answer_comments(tools: Tools, name: String, id: String) {
+    answer::<AnswerComments>(&id, answered(&tools, &name).await);
+}
+
+fn answering(name: &str, review: &str) -> String {
+    ANSWERING
+        .replace("{name}", name)
+        .replace("{review}", review)
+}
+
+async fn answered(tools: &Tools, name: &str) -> Result<String, String> {
+    let folder = tools.folder(name);
+    let yours = yours_at(&folder)?.ok_or_else(|| format!("{name} isn't one of your extensions"))?;
+    if yours.offered.is_none() {
+        return Err(format!("your copy of {name} hasn't been offered upstream"));
+    }
+    let terminal = started_terminal(name, &folder).await?;
+    change_beside_agent(name, &folder);
+    let review = format!("{folder}/{REVIEW_FILE}");
+    prompted(&terminal, &folder, answering(name, &review)).await?;
+    Ok(format!(
+        "Asked your agent to answer the comments on {name}'s pull request, in the terminal in your copy's folder"
+    ))
+}
+
 async fn offer_recorded(tools: &Tools, name: &str, url: &str) -> Result<(), String> {
     let folder = tools.folder(name);
     let offered = Offered {
@@ -775,6 +807,7 @@ async fn put_back(
     mozaic_reactor::emit(STREAM, &reset, Some(id))?;
     progress::reported(&reset.folder).await;
     crate::closedpr::clear(name).await;
+    crate::asked::clear(name).await;
     if let Err(reason) = closed_workspace(name, &reset.folder).await {
         eprintln!("couldn't close the workspace of {name}'s copy: {reason}");
     }
@@ -1241,6 +1274,20 @@ mod tests {
         ] {
             assert!(asked.contains(checked), "{checked}");
         }
+        assert!(!asked.contains("{"));
+    }
+
+    #[test]
+    fn claude_answers_the_comments_and_pushes_an_update_without_replying() {
+        let asked = answering("git", "/yours/git/.git/mozaic-review.md");
+        assert!(asked.contains("`mozaic ext offered git --comments`"));
+        assert!(asked.contains("Run `mozaic test`"));
+        assert!(asked.contains("write the review to `/yours/git/.git/mozaic-review.md`"));
+        assert!(asked.contains(
+            "run `mozaic ext offer git --update --review /yours/git/.git/mozaic-review.md`"
+        ));
+        assert!(asked.contains("Don't reply to any comment"));
+        assert!(!asked.contains("mozaic ext reply"));
         assert!(!asked.contains("{"));
     }
 

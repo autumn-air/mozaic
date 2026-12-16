@@ -227,7 +227,7 @@ impl Fold for Catalog {
     fn change_panel(&self) -> ChangePanelReply {
         self.change
             .as_deref()
-            .and_then(|name| copy_panel(&self.extensions, &self.progress, name))
+            .and_then(|name| copy_panel(&self.extensions, &self.progress, &self.comments, name))
             .unwrap_or_default()
     }
 
@@ -252,6 +252,7 @@ impl Fold for Catalog {
             features: &self.features,
             shown_me: &self.show_me,
             reads: &self.reads,
+            comments: &self.comments,
             shows: &self.shows,
             unloaded: &unloaded,
             stops: &self.stops,
@@ -276,6 +277,7 @@ impl Fold for Catalog {
 fn copy_panel(
     extensions: &[Extension],
     progress: &[Progress],
+    comments: &[CommentsNoted],
     name: &str,
 ) -> Option<Vec<mozaic_ui::Block>> {
     let progress = progress
@@ -291,7 +293,11 @@ fn copy_panel(
         folder: progress.folder.clone(),
         ..shipped.clone()
     };
-    Some(crate::yours::panel(&shown, name, progress))
+    let noted = comments
+        .iter()
+        .find(|noted| noted.folder == progress.folder)
+        .map_or(&[][..], |noted| noted.comments.as_slice());
+    Some(crate::yours::panel(&shown, name, progress, noted))
 }
 
 impl Upcasters for Catalog {

@@ -137,6 +137,14 @@ export const FEATURES: readonly Feature[] = [
     how: "When the PR for a copy of one of Mozaic's extensions is closed without merging, the Inbox gets one line, such as Your web PR was closed, with Keep your copy and Go back to the built-in web. Keep your copy leaves it running and doesn't ask again for that PR.",
   },
   {
+    key: "changes-asked-on-a-pr",
+    id: "changes-asked-on-a-pr",
+    date: "2026-12-16",
+    area: "Mozaic",
+    title: "See when someone asks for changes on your PR, and have your agent answer",
+    how: "When a reviewer asks for changes on the PR for a copy of one of Mozaic's extensions, its row in Extensions says Changes asked, the PR step in Your change turns amber with how many comments, and the Inbox gets one line with Open Your change. Ask your agent to answer them reads the comments, changes your copy, runs the tests, and adds the update to the same PR. It replies to nobody.",
+  },
+  {
     key: "pause-claude",
     id: "pause-claude",
     date: "2026-12-14",

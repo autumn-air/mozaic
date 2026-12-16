@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use crate::adds::{self, Where};
 use crate::gallery;
 use crate::mozaic_catalog::{
-    AboutRead, Checkout, Extension, FeatureLine, FeaturesRead, Offered, Picture, Preview, Progress,
-    ReadsNoted, ShowsRead, Source, Stop, Template,
+    AboutRead, Checkout, CommentsNoted, Extension, FeatureLine, FeaturesRead, Offered, Picture,
+    Preview, Progress, ReadsNoted, ReviewComment, ShowsRead, Source, Stop, Template,
 };
 use crate::problems::{self, Unloaded};
 use crate::showme::{self, Kept, Line, Status};
@@ -347,7 +347,9 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
         icon: extension.icon.clone(),
         controls: Vec::new(),
         badges,
-        edge: needs.map(|(tone, _)| tone),
+        edge: needs
+            .map(|(tone, _)| tone)
+            .or_else(|| progress.and_then(yours::edge)),
         tags,
         group: Some(group(rank(extension, needs.is_some(), place)).to_owned()),
         mark: None,
@@ -570,6 +572,7 @@ pub struct Known<'a> {
     pub features: &'a [FeaturesRead],
     pub shown_me: &'a Kept,
     pub reads: &'a [ReadsNoted],
+    pub comments: &'a [CommentsNoted],
     pub shows: &'a [ShowsRead],
     pub unloaded: &'a [Unloaded],
     pub stops: &'a [Stop],
@@ -666,6 +669,16 @@ pub fn shown<'a>(
 impl Known<'_> {
     fn progress_of(&self, extension: &Extension) -> Option<&Progress> {
         yours::of(extension, self.progress)
+    }
+
+    fn comments_of(&self, progress: Option<&Progress>) -> &[ReviewComment] {
+        progress
+            .and_then(|progress| {
+                self.comments
+                    .iter()
+                    .find(|noted| noted.folder == progress.folder)
+            })
+            .map_or(&[][..], |noted| noted.comments.as_slice())
     }
 
     fn about_of(&self, extension: &Extension) -> Option<&AboutRead> {
@@ -970,7 +983,9 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
             let mut page = extension(
                 shown,
                 known.customizable,
-                known.progress_of(shown),
+                known
+                    .progress_of(shown)
+                    .map(|progress| (progress, known.comments_of(Some(progress)))),
                 known.about_of(shown),
                 known.features_of(shown),
                 known.shown_me,
@@ -1219,13 +1234,16 @@ fn back_to(extension: &Extension) -> Block {
 pub fn extension(
     extension: &Extension,
     customizable: bool,
-    progress: Option<&Progress>,
+    progress: Option<(&Progress, &[ReviewComment])>,
     about: Option<&AboutRead>,
     features: &[FeatureLine],
     answers: &Kept,
     checkout: Option<&str>,
 ) -> Vec<Block> {
     let title = name(&extension.pkg);
+    let (progress, comments) = progress.map_or((None, &[][..]), |(progress, comments)| {
+        (Some(progress), comments)
+    });
     let mut blocks = vec![
         Block::Back(showing("All extensions".to_owned(), None)),
         Block::Header(header(extension, customizable, progress, about, checkout)),
@@ -1241,7 +1259,7 @@ pub fn extension(
                 "Your agent works in the terminal of the Extension: {title} workspace. {title} rebuilds each time a file changes, so you can try it as you go."
             )));
         }
-        blocks.extend(yours::copy(extension, title, progress));
+        blocks.extend(yours::copy(extension, title, progress, comments));
     }
     let pictures = about.map_or(&[][..], |about| about.pictures.as_slice());
     let (first, rest) = pictures.split_at(pictures.len().min(1));
@@ -2111,7 +2129,7 @@ mod tests {
         let copied = labels(&extension(
             &git(),
             true,
-            Some(&unchanged()),
+            Some((&unchanged(), &[])),
             None,
             &[],
             &NO_ANSWERS,
@@ -2133,7 +2151,7 @@ mod tests {
         let changed = labels(&extension(
             &git(),
             true,
-            Some(&with_changes()),
+            Some((&with_changes(), &[])),
             None,
             &[],
             &NO_ANSWERS,
@@ -2165,7 +2183,7 @@ mod tests {
         let blocks = extension(
             &git(),
             true,
-            Some(&with_changes()),
+            Some((&with_changes(), &[])),
             None,
             &[],
             &Kept::default(),
@@ -2222,7 +2240,7 @@ mod tests {
             labels(&extension(
                 &git(),
                 true,
-                Some(&offered),
+                Some((&offered, &[])),
                 None,
                 &[],
                 &NO_ANSWERS,
@@ -2698,6 +2716,7 @@ mod tests {
         let known = Known {
             shown_me: &NO_ANSWERS,
             reads: &[],
+            comments: &[],
             shows: &seen,
             ..known(&all)
         };
@@ -2929,6 +2948,114 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_whose_pr_was_asked_for_changes_says_so_on_its_row_with_a_warn_edge() {
+        let copy = Extension {
+            source: Source::Yours,
+            replaces_shipped: true,
+            folder: "/me/extensions/git".into(),
+            ..git()
+        };
+        let progress = |state: crate::mozaic_catalog::PrState| Progress {
+            folder: "/me/extensions/git".into(),
+            building: false,
+            built: None,
+            tested: None,
+            changes: None,
+            newer: None,
+            upstream: Some(crate::mozaic_catalog::Upstream {
+                url: "https://github.com/autumn-air/mozaic/pull/142".into(),
+                said: None,
+                number: Some(142),
+                state: Some(state),
+            }),
+            kept: None,
+            made: None,
+            kept_for: None,
+            reviewed: true,
+            ready: None,
+            listed: None,
+            in_store: false,
+            unpushed: None,
+        };
+        let row = |progress: &Progress| {
+            let listed = entry(
+                &Known {
+                    progress: std::slice::from_ref(progress),
+                    ..known(std::slice::from_ref(&copy))
+                },
+                &copy,
+                false,
+            );
+            (
+                listed
+                    .badges
+                    .iter()
+                    .map(|badge| (badge.text.clone(), badge.tone))
+                    .collect::<Vec<_>>(),
+                listed.edge,
+            )
+        };
+        assert_eq!(
+            row(&progress(crate::mozaic_catalog::PrState::ChangesRequested)),
+            (
+                vec![("Changes asked".to_owned(), Some(Tone::Warn))],
+                Some(Tone::Warn)
+            )
+        );
+        assert_eq!(
+            row(&progress(crate::mozaic_catalog::PrState::Waiting)).1,
+            None
+        );
+    }
+
+    #[test]
+    fn the_count_of_comments_on_a_page_comes_from_what_devtools_noted_for_its_folder() {
+        let noted = |folder: &str, count: usize| CommentsNoted {
+            folder: folder.to_owned(),
+            comments: (0..count)
+                .map(|at| ReviewComment {
+                    id: at.to_string(),
+                    author: "maintainer".to_owned(),
+                    body: "Why?".to_owned(),
+                    path: None,
+                    line: None,
+                    url: String::new(),
+                    draft: None,
+                    posted: false,
+                    skipped: false,
+                })
+                .collect(),
+        };
+        let all = [
+            noted("/me/extensions/web", 1),
+            noted("/me/extensions/git", 2),
+        ];
+        let progress = Progress {
+            folder: "/me/extensions/git".into(),
+            building: false,
+            built: None,
+            tested: None,
+            changes: None,
+            newer: None,
+            upstream: None,
+            kept: None,
+            made: None,
+            kept_for: None,
+            reviewed: false,
+            ready: None,
+            listed: None,
+            in_store: false,
+            unpushed: None,
+        };
+        let known = Known {
+            comments: &all,
+            ..known(&[])
+        };
+        assert_eq!(known.comments_of(Some(&progress)).len(), 2);
+        assert!(known.comments_of(None).is_empty());
+    }
+
+    #[test]
     fn the_filter_offers_yours_problems_and_each_place_to_look() {
         let all = [shipped("mozaic:web")];
         let blocks = section(&known(&all), Shown::Overview, None);
@@ -2950,6 +3077,7 @@ mod tests {
             features: &[],
             shown_me: &NO_ANSWERS,
             reads: &[],
+            comments: &[],
             shows: &[],
             unloaded: &[],
             stops: &[],
@@ -3014,6 +3142,7 @@ mod tests {
             features: &[],
             shown_me: &NO_ANSWERS,
             reads: &[],
+            comments: &[],
             shows: &[],
             unloaded: &[],
             stops: &[],

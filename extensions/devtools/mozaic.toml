@@ -4,6 +4,9 @@ color = "pink"
 not-tools = [
   "add-extension",
   "allow-reads",
+  "answer-comments",
+  "asked-comments",
+  "asked-comments",
   "catch-up-keep",
   "catch-up-land",
   "catch-up-show",

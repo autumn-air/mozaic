@@ -9,13 +9,10 @@ export function ChecklistView({ checklist }: { checklist: Checklist }) {
   return (
     <List className="kit-checklist" data-numbered={numbered || undefined}>
       {checklist.checks.map(({ tone, label, detail, chips }, at) => (
-        <li key={label} className={`kit-check ${tone}`}>
+        <li key={label} className={`kit-check ${tone}`} data-chips={chips.length > 0 || undefined}>
           {numbered && <span className="kit-check-number">{at + 1}</span>}
           <RunMark state={CHECK_STATES[tone]} said />
-          <span className="kit-check-text">
-            <span>{label}</span>
-            {detail !== null && <span className="kit-check-detail">{detail}</span>}
-          </span>
+          <span className="kit-check-label">{label}</span>
           {chips.length > 0 && (
             <span className="kit-check-chips">
               {chips.map((chip) => (
@@ -23,6 +20,7 @@ export function ChecklistView({ checklist }: { checklist: Checklist }) {
               ))}
             </span>
           )}
+          {detail !== null && <span className="kit-check-detail">{detail}</span>}
         </li>
       ))}
     </List>
