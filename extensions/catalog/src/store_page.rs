@@ -2,11 +2,11 @@ use crate::mozaic_catalog::{Store, StoreAboutRead, StoreEntry};
 use crate::page::{badge, color_of, initials, markdown, sending, showing, text};
 use crate::store::{self, View};
 use mozaic_ui::{
-    Badge, Banner, Block, Does, Emphasis, EmptyState, Entry, Filter, FilterChip, Grouping, Header,
-    ListEntry, Listing, Row, SectionHeading, Tone,
+    Badge, Banner, Block, Choice, ChoiceOption, Does, Emphasis, EmptyState, Entry, Filter,
+    FilterChip, Grouping, Header, ListEntry, Listing, Row, SectionHeading, Sent, Tone,
 };
 
-const PICK_VIEW: &str = "mozaic:catalog/pick-view";
+const PICK_VIEW: &str = "pick-view";
 const OPEN_ENTRY: &str = "mozaic:catalog/open-store-entry";
 const REFRESH: &str = "mozaic:catalog/refresh-store";
 const INSTALLED: &str = "installed";
@@ -45,37 +45,33 @@ pub fn merged(stores: &[Store]) -> Vec<Listed<'_>> {
     listed
 }
 
-fn to_view(label: &str, chosen: &str) -> FilterChip {
-    FilterChip {
-        label: label.to_owned(),
-        tag: String::new(),
-        tone: None,
-        sends: Some(sending(
-            label,
-            PICK_VIEW,
-            serde_json::json!({ "chosen": chosen }),
-        )),
-    }
+pub fn tabs(view: &View, installed: usize) -> Block {
+    let in_store = !matches!(view, View::Installed);
+    Block::Tabs(Choice {
+        label: "Extensions".to_owned(),
+        options: vec![
+            ChoiceOption {
+                value: INSTALLED.to_owned(),
+                label: format!("{INSTALLED_LABEL} · {installed}"),
+            },
+            ChoiceOption {
+                value: STORE.to_owned(),
+                label: STORE_LABEL.to_owned(),
+            },
+        ],
+        chosen: if in_store { STORE } else { INSTALLED }.to_owned(),
+        sent: Some(Sent {
+            request: PICK_VIEW.to_owned(),
+            payload: serde_json::json!({}).to_string(),
+        }),
+    })
 }
 
-pub fn filter(
-    view: &View,
-    placeholder: &str,
-    mut chips: Vec<FilterChip>,
-    views: Vec<FilterChip>,
-) -> Block {
-    let in_store = !matches!(view, View::Installed);
-    if in_store {
-        chips = vec![to_view(INSTALLED_LABEL, INSTALLED)];
-    }
-    chips.push(to_view(STORE_LABEL, STORE));
-    if !in_store {
-        chips.extend(views);
-    }
+pub fn filter(placeholder: &str, chips: Vec<FilterChip>, views: Vec<FilterChip>) -> Block {
     Block::Filter(Filter {
         placeholder: placeholder.to_owned(),
-        chips,
-        current: in_store.then(|| STORE_LABEL.to_owned()),
+        chips: chips.into_iter().chain(views).collect(),
+        current: None,
     })
 }
 
@@ -148,7 +144,7 @@ fn heading(listed: usize, fetched: Option<&str>) -> Block {
     refresh.emphasis = Some(Emphasis::Quiet);
     refresh.icon = Some(REFRESH_ICON.to_owned());
     Block::Section(SectionHeading {
-        title: STORE_LABEL.to_owned(),
+        title: String::new(),
         count: Some(format!("{listed} · {read}")),
         folds: None,
         closed: None,
@@ -329,7 +325,7 @@ mod tests {
         )];
         let blocks = list(&known(&stores, &[]), None);
         let heading = heading_of(&blocks);
-        assert_eq!(heading.title, "Store");
+        assert_eq!(heading.title, "");
         assert_eq!(heading.count.as_deref(), Some("2 · read Dec 5, 14:03"));
         assert_eq!(heading.actions[0].label, "Refresh");
         assert_eq!(heading.actions[0].request, "mozaic:catalog/refresh-store");
@@ -339,6 +335,16 @@ mod tests {
                 .iter()
                 .any(|block| matches!(block, Block::Text { .. } | Block::Action(_)))
         );
+    }
+
+    #[test]
+    fn the_stores_heading_leaves_out_the_word_store_the_tab_already_says() {
+        let stores = [store("a", vec![entry("standup", "sam")])];
+        let blocks = list(&known(&stores, &[]), None);
+        let heading = heading_of(&blocks);
+        assert_eq!(heading.title, "");
+        assert_eq!(heading.count.as_deref(), Some("1 · read Dec 5, 14:03"));
+        assert_eq!(heading.actions.len(), 1);
     }
 
     fn listing(blocks: &[Block]) -> &Listing {
@@ -488,38 +494,51 @@ mod tests {
     }
 
     #[test]
-    fn the_filter_adds_the_store_after_the_installed_choices_and_the_way_back_from_it() {
+    fn the_tabs_name_installed_with_its_count_and_the_store_and_choose_the_view_you_are_in() {
+        let described = |view: View| match tabs(&view, 18) {
+            Block::Tabs(tabs) => (
+                tabs.options
+                    .into_iter()
+                    .map(|option| (option.value, option.label))
+                    .collect::<Vec<_>>(),
+                tabs.chosen,
+                tabs.sent.map(|sent| sent.request),
+            ),
+            _ => panic!("tabs"),
+        };
+        let both = vec![
+            ("installed".to_owned(), "Installed · 18".to_owned()),
+            ("store".to_owned(), "Store".to_owned()),
+        ];
+        let go = Some(PICK_VIEW.to_owned());
+        assert_eq!(
+            described(View::Installed),
+            (both.clone(), "installed".to_owned(), go.clone())
+        );
+        assert_eq!(
+            described(View::Store),
+            (both.clone(), "store".to_owned(), go.clone())
+        );
+        assert_eq!(described(View::Entry("x")), (both, "store".to_owned(), go));
+    }
+
+    #[test]
+    fn the_filter_keeps_its_own_choices_and_has_neither_store_nor_installed_among_them() {
         let own = FilterChip {
             label: "Yours".into(),
             tag: "yours".into(),
             tone: None,
             sends: None,
         };
-        let described =
-            |view: View, chips: Vec<FilterChip>| match filter(&view, "Search", chips, Vec::new()) {
-                Block::Filter(filter) => (
-                    filter.current,
-                    filter
-                        .chips
-                        .into_iter()
-                        .map(|chip| (chip.label, chip.sends.map(|sent| sent.request)))
-                        .collect::<Vec<_>>(),
-                ),
-                _ => panic!("a filter"),
-            };
-        let go = Some(PICK_VIEW.to_owned());
-        assert_eq!(
-            described(View::Installed, vec![own.clone()]),
-            (
-                None,
-                vec![("Yours".into(), None), ("Store".into(), go.clone())]
-            )
-        );
-        let in_store = (
-            Some("Store".to_owned()),
-            vec![("Installed".into(), go.clone()), ("Store".into(), go)],
-        );
-        assert_eq!(described(View::Store, vec![own.clone()]), in_store);
-        assert_eq!(described(View::Entry("x"), vec![own]), in_store);
+        let Block::Filter(filter) = filter("Search", vec![own], Vec::new()) else {
+            panic!("a filter")
+        };
+        assert_eq!(filter.current, None);
+        let labels: Vec<_> = filter
+            .chips
+            .iter()
+            .map(|chip| chip.label.as_str())
+            .collect();
+        assert_eq!(labels, ["Yours"]);
     }
 }

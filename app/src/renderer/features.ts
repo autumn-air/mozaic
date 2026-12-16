@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "installed-and-store-tabs",
+    id: "installed-and-store-tabs",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Installed and Store are two tabs at the top of Extensions",
+    how: "Extensions now opens with two tabs, Installed with its count and Store, like Tune-ups' Friction and Ideas. The Show menu stays under Installed for its own filters, and no longer lists Store or Installed.",
+    app: "extensions",
+  },
+  {
     key: "extension-prototype",
     id: "extension-prototype",
     date: "2026-12-16",

@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **Installed and Store are two tabs at the top of Extensions**: Extensions now opens with two tabs, Installed with its count and Store, like Tune-ups' Friction and Ideas. The Show menu stays under Installed for its own filters, and no longer lists Store or Installed.
 - **See a new extension before it is built**: Ask your agent for a new extension. After its questions it opens the extension in its real places on stand-in data: its panel on the canvas, its app in the rail, its lines in the Inbox, each marked Prototype. Comment with threads as on anything else, and press Build it in the Prototype bar when it feels right, or Drop it. Both close every place.
 - **A panel that asks nothing looks like a plain panel**: A sketch with no picks, choices, or options drops the tinted bar and the Live dot and sends no picks, so it looks like any other panel; one that asks you something keeps them.
 - **A button in a panel your agent drew asks before it runs something**: The first press of a button that runs a command, or calls another extension, in a panel your agent drew asks in a card right under it: This panel wants to run it, with Run once, Always allow this button, and Cancel. Always allow is remembered for that button. Panels you keep yourself never ask.

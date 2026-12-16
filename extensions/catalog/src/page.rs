@@ -692,6 +692,10 @@ impl Known<'_> {
             .map_or(&[], |read| read.features.as_slice())
     }
 
+    fn installed_count(&self) -> usize {
+        self.unloaded.len() + self.extensions.len() + usize::from(self.checkout.is_some())
+    }
+
     fn place_of(&self, extension: &Extension) -> Where {
         adds::place(self.shows.iter().find(|shows| shows.pkg == extension.pkg))
     }
@@ -715,10 +719,20 @@ impl Known<'_> {
     }
 }
 
-fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Block; 2] {
+fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Block; 3] {
+    let entries: Vec<ListEntry> = known
+        .unloaded
+        .iter()
+        .map(|problem| unloaded_entry(problem, current == Some(problem.pkg.as_str())))
+        .chain(extensions.iter().map(|extension| {
+            let current = current == Some(extension.pkg.as_str());
+            entry(known, extension, current)
+        }))
+        .chain(known.checkout.map(checkout_row))
+        .collect();
     [
+        store_page::tabs(&View::Installed, entries.len()),
         store_page::filter(
-            &View::Installed,
             "Search extensions",
             vec![
                 chip("Needs you", NEEDS_YOU, Some(Tone::Bad)),
@@ -735,16 +749,7 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
             ],
         ),
         Block::Listing(Listing {
-            entries: known
-                .unloaded
-                .iter()
-                .map(|problem| unloaded_entry(problem, current == Some(problem.pkg.as_str())))
-                .chain(extensions.iter().map(|extension| {
-                    let current = current == Some(extension.pkg.as_str());
-                    entry(known, extension, current)
-                }))
-                .chain(known.checkout.map(checkout_row))
-                .collect(),
+            entries,
             grouping: Grouping::ByGroup,
             fold_in_front: false,
             empty: Some("No extension matches.".to_owned()),
@@ -930,12 +935,10 @@ fn storefront(known: &Known, shown: &Shown) -> Vec<Block> {
         Shown::StoreEntry(link) => (View::Entry(link), Some(link.as_str())),
         _ => (View::Store, None),
     };
-    let mut blocks = vec![store_page::filter(
-        &view,
-        "Search the store",
-        Vec::new(),
-        Vec::new(),
-    )];
+    let mut blocks = vec![
+        store_page::tabs(&view, known.installed_count()),
+        store_page::filter("Search the store", Vec::new(), Vec::new()),
+    ];
     blocks.extend(store_page::list(&known.store, link));
     blocks.push(Block::Split(Split {
         chosen: link.is_some(),
@@ -2655,8 +2658,9 @@ mod tests {
         );
         assert_eq!(listing.entries[0].glyph.as_deref(), Some("fc"));
         assert_eq!(listing.entries[1].glyph.as_deref(), Some("gi"));
-        assert!(matches!(blocks[0], Block::Filter(_)));
-        assert!(matches!(blocks[2], Block::Split(Split { chosen: false })));
+        assert!(matches!(blocks[0], Block::Tabs(_)));
+        assert!(matches!(blocks[1], Block::Filter(_)));
+        assert!(matches!(blocks[3], Block::Split(Split { chosen: false })));
         assert!(listing.entries.iter().all(|entry| !entry.current));
     }
 
@@ -3060,8 +3064,11 @@ mod tests {
         let all = [shipped("mozaic:web")];
         let blocks = section(&known(&all), Shown::Overview, None);
         assert_eq!(
-            labels(&blocks)[0],
-            "[Search extensions: Needs you / Yours / Your copies / Panels / Rail apps / Prompt line / Behind the scenes / Store / How they fit together / Blocks and components]"
+            labels(&blocks)[..2],
+            [
+                "Extensions: Installed · 1 / Store (installed)",
+                "[Search extensions: Needs you / Yours / Your copies / Panels / Rail apps / Prompt line / Behind the scenes / How they fit together / Blocks and components]"
+            ]
         );
     }
 
@@ -3457,7 +3464,7 @@ mod tests {
         };
         let listed = labels(&section(&customizing, Shown::Overview, None));
         assert_eq!(
-            listed[2..4],
+            listed[3..5],
             [r#"[New extension!] {"pkg":":new"}"#, "[split false]"]
         );
         assert!(
@@ -3494,9 +3501,9 @@ mod tests {
     fn how_they_fit_together_opens_from_show_as_its_own_page() {
         let all = [git()];
         let listed = labels(&section(&known(&all), Shown::Overview, None));
-        assert_eq!(listed[2], "[split false]");
+        assert_eq!(listed[3], "[split false]");
         let blocks = section(&known(&all), Shown::Overview, None);
-        let Block::Filter(filter) = &blocks[0] else {
+        let Block::Filter(filter) = &blocks[1] else {
             panic!("a filter")
         };
         let views: Vec<(&str, &str)> = filter
@@ -3695,7 +3702,14 @@ mod tests {
             ..known(&all)
         };
         let installed = section(&with_store, Shown::Overview, None);
-        let filtering = |blocks: &[Block]| match &blocks[0] {
+        let tabbed = |blocks: &[Block]| match &blocks[0] {
+            Block::Tabs(tabs) => (
+                tabs.chosen.clone(),
+                tabs.sent.as_ref().map(|sent| sent.request.clone()),
+            ),
+            _ => panic!("tabs"),
+        };
+        let filtering = |blocks: &[Block]| match &blocks[1] {
             Block::Filter(filter) => (
                 filter.current.clone(),
                 filter
@@ -3711,22 +3725,20 @@ mod tests {
             (
                 None,
                 vec![
-                    r#"{"chosen":"store"}"#.to_owned(),
                     r#"{"pkg":":map"}"#.to_owned(),
                     r#"{"pkg":":kit"}"#.to_owned()
                 ]
             )
         );
-        let store = section(&with_store, Shown::Store, None);
         assert_eq!(
-            filtering(&store),
-            (
-                Some("Store".to_owned()),
-                vec![
-                    r#"{"chosen":"installed"}"#.to_owned(),
-                    r#"{"chosen":"store"}"#.to_owned()
-                ]
-            )
+            tabbed(&installed),
+            ("installed".to_owned(), Some("pick-view".to_owned()))
+        );
+        let store = section(&with_store, Shown::Store, None);
+        assert_eq!(filtering(&store), (None, Vec::<String>::new()));
+        assert_eq!(
+            tabbed(&store),
+            ("store".to_owned(), Some("pick-view".to_owned()))
         );
         assert!(store.iter().any(|block| matches!(
             block,
@@ -3744,6 +3756,30 @@ mod tests {
         );
         assert!(labels(&opened).contains(&"[split true]".to_owned()));
         assert!(opened.iter().any(|block| matches!(block, Block::Header(_))));
+    }
+
+    #[test]
+    fn the_store_a_saved_choice_names_opens_the_store_tab() {
+        let all = [git()];
+        let stored = store::store_pkg();
+        assert!(matches!(
+            shown(Some(&stored), &all, &[], false),
+            Shown::Store
+        ));
+        assert!(matches!(
+            shown(
+                Some(&store::entry_pkg("https://github.com/jlee/pr-board")),
+                &all,
+                &[],
+                false
+            ),
+            Shown::StoreEntry(_)
+        ));
+        let blocks = section(&known(&all), Shown::Store, None);
+        let Block::Tabs(tabs) = &blocks[0] else {
+            panic!("tabs")
+        };
+        assert_eq!(tabs.chosen, "store");
     }
 
     #[test]

@@ -60,18 +60,20 @@ export function FilterBar({ filter, chips, narrowing, onNarrow, onSend }: Props)
   return (
     <div className="kit-filter">
       {search}
-      <fieldset className="filter-chips" aria-label="Show">
-        {chips.map((chip) => (
-          <Chip
-            key={chip.label}
-            label={chip.label}
-            count={chip.sends === null ? chip.count : null}
-            tone={chip.count > 0 ? warning(chip.tone) : null}
-            pressed={chosen.label === chip.label}
-            onClick={() => choose(chip.label)}
-          />
-        ))}
-      </fieldset>
+      {offersChoice(chips) && (
+        <fieldset className="filter-chips" aria-label="Show">
+          {chips.map((chip) => (
+            <Chip
+              key={chip.label}
+              label={chip.label}
+              count={chip.sends === null ? chip.count : null}
+              tone={chip.count > 0 ? warning(chip.tone) : null}
+              pressed={chosen.label === chip.label}
+              onClick={() => choose(chip.label)}
+            />
+          ))}
+        </fieldset>
+      )}
     </div>
   )
 }
