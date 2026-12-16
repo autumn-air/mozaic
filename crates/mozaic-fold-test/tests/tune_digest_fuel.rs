@@ -1,0 +1,123 @@
+use mozaic_fold_test::extension_folds;
+use mozaic_host::{Budgets, Loaded, engine};
+use serde_json::{Value, json};
+use wasmtime::Engine;
+use wasmtime::component::Component;
+
+const STREAM: &str = "mozaic:tune";
+const DEFAULT_BUDGET: u64 = 100_000_000;
+const HEADROOM: u64 = 2;
+const MOMENTS: u64 = 600;
+const RULES: u64 = 60;
+const DAY: u64 = 86_400_000;
+
+fn words(prefix: &str, n: u64, count: u64) -> String {
+    (0..count)
+        .map(|i| format!("{prefix}{}", (n * 31 + i * 17) % 900))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn quote(words: String) -> Value {
+    json!({"moment": 1, "words": words, "verified": true, "terminal": "terminal:a", "folder": null, "at": "1"})
+}
+
+fn moment(n: u64) -> Value {
+    json!({"moment": {"kind": "prompt", "terminal": "terminal:a", "folder": format!("/work/p{}", n % 7),
+        "turn": n, "at": (10 * DAY + n * 1000).to_string(), "words": words("w", n, 28), "before": null, "marks": []}})
+}
+
+fn rule(n: u64) -> (Value, Value) {
+    let id = format!("r{}-1", n + 1);
+    let proposal = json!({"id": id, "review": n + 1, "title": "t", "why": "w", "kind": "memory", "scope": "s",
+        "quotes": [quote(words("q", n, 40)), quote(words("q", n + 1, 40))], "days": 0,
+        "change": {"_tag": "memory", "project": "/work", "file": format!("note{n}.md"), "description": "d", "body": "b"},
+        "targetHash": "", "size": null, "budget": null});
+    let content = json!({"hash": "h", "bytes": "1"});
+    let finished = json!({"review": n + 1, "read": 2, "proposals": [proposal], "note": "", "dropped": [],
+        "prompt": content, "answer": content});
+    let applied =
+        json!({"id": id, "applied": {"at": (n * DAY).to_string(), "files": [], "setting": null}});
+    (finished, applied)
+}
+
+fn counted(turn: u64) -> Value {
+    let by: Vec<Value> = (0..60)
+        .map(|n| json!({"kind": "tool", "name": format!("t{}", (turn * 7 + n) % 300), "unit": null, "you": 0, "claude": 1}))
+        .collect();
+    json!({"by": by})
+}
+
+fn offered(n: u64) -> Value {
+    let names: Vec<Value> = (0..40)
+        .map(|i| json!({"name": format!("skill{}", n * 40 + i), "unit": null}))
+        .collect();
+    json!({"kind": "skill", "names": names})
+}
+
+fn history() -> Vec<(&'static str, Value)> {
+    let mut facts = Vec::new();
+    for n in 0..RULES {
+        let (finished, applied) = rule(n);
+        facts.push(("review-finished", finished));
+        facts.push(("tune-up-applied", applied));
+    }
+    for n in 0..MOMENTS {
+        facts.push(("moment-noted", moment(n)));
+    }
+    for n in 0..30 {
+        facts.push(("availability-noted", offered(n)));
+    }
+    for turn in 0..330 {
+        facts.push(("usage-counted", counted(turn)));
+    }
+    for n in 0..345_u64 {
+        let kind = if n % 3 == 0 { "declined" } else { "failed" };
+        facts.push((
+            "tool-trouble",
+            json!({"tool": format!("Tool{}", n % 25), "extension": null, "kind": kind}),
+        ));
+    }
+    for n in 0..445_u64 {
+        facts.push((
+            "panels-opened",
+            json!({"workspace": format!("w{}", n % 12), "kind": format!("mozaic:ext{}", n % 30)}),
+        ));
+    }
+    facts
+}
+
+fn envelope(seq: u64, name: &str, payload: &Value) -> String {
+    json!({"id": format!("{seq:026}"), "seq": seq, "ts": 1_700_000_000_000_u64 + seq, "stream": STREAM,
+        "source": STREAM, "causedBy": null, "type": format!("{STREAM}/{name}"), "version": "0.1.0", "payload": payload})
+    .to_string()
+}
+
+fn loaded(engine: &Engine, component: &Component, call_fuel: u64) -> Loaded {
+    let budgets = Budgets {
+        call_fuel,
+        snapshot_fuel: 50 * DEFAULT_BUDGET,
+        ..Budgets::default()
+    };
+    Loaded::new(engine, component, budgets).unwrap()
+}
+
+#[test]
+#[ignore = "loads the built tune folds, which the real tier builds"]
+fn a_digest_of_a_large_history_fits_well_inside_the_default_fuel_budget() {
+    let engine = engine().unwrap();
+    let component = Component::new(&engine, extension_folds("tune")).unwrap();
+    let mut folding = loaded(&engine, &component, 50 * DEFAULT_BUDGET);
+    for (seq, (name, payload)) in (1..).zip(history()) {
+        folding
+            .apply(STREAM, &envelope(seq, name, &payload))
+            .unwrap();
+    }
+    let snapshot = folding.snapshot(STREAM).unwrap();
+    let mut asking = loaded(&engine, &component, DEFAULT_BUDGET / HEADROOM);
+    asking.restore(STREAM, &snapshot).unwrap();
+    let reading: Value =
+        serde_json::from_str(&asking.query(STREAM, "mozaic:tune/digest", "{}").unwrap()).unwrap();
+    assert_eq!(reading["rules"].as_array().unwrap().len(), 40);
+    assert!(reading["moments"].as_array().unwrap().len() > 100);
+}

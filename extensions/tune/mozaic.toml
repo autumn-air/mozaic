@@ -3,9 +3,6 @@ color = "teal"
 
 not-tools = ["review-now", "accept", "accept-in", "accept-with-comments", "request-changes", "not-yet", "deny", "undo", "note-command", "note-available", "keep-usage", "start-keeping", "cancel-keeping", "unkeep-usage", "sites-editor", "add-site", "remove-site", "app", "page", "open", "digest", "tune-up", "last-review"]
 
-[budgets]
-call-fuel = 500_000_000
-
 [settings]
 enabled = true
 model = "opus"

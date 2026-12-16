@@ -1,4 +1,7 @@
 #[cfg(feature = "folds")]
+use std::cell::OnceCell;
+
+#[cfg(feature = "folds")]
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "folds")]
@@ -480,26 +483,53 @@ impl Ledger {
 pub const KEPT_RULES: usize = 40;
 
 #[cfg(feature = "folds")]
-fn recurred(held: &Held, applied_at: u64, moments: &[Kept], counters: &[Counter]) -> bool {
+struct MomentWords<'a> {
+    moments: &'a [Kept],
+    sets: Vec<OnceCell<Vec<u64>>>,
+}
+
+#[cfg(feature = "folds")]
+impl<'a> MomentWords<'a> {
+    fn new(moments: &'a [Kept]) -> Self {
+        MomentWords {
+            moments,
+            sets: moments.iter().map(|_| OnceCell::new()).collect(),
+        }
+    }
+
+    fn yours_after(&self, applied_at: u64) -> impl Iterator<Item = &[u64]> {
+        self.moments
+            .iter()
+            .zip(&self.sets)
+            .filter(move |(kept, _)| {
+                kept.moment.at.0 > applied_at && crate::checks::yours(kept.moment.kind)
+            })
+            .map(|(kept, set)| {
+                set.get_or_init(|| crate::words::word_hashes(&kept.moment.words))
+                    .as_slice()
+            })
+    }
+}
+
+#[cfg(feature = "folds")]
+fn recurred(held: &Held, applied_at: u64, moments: &MomentWords, counters: &[Counter]) -> bool {
     if let Some(counter) = &held.proposal.evidence {
         return counters
             .iter()
             .find(|each| each.id == counter.id)
             .is_some_and(|each| each.last.iter().any(|at| at.0 > applied_at));
     }
-    let said: Vec<Vec<String>> = held
+    let said: Vec<Vec<u64>> = held
         .proposal
         .quotes
         .iter()
-        .map(|quote| crate::words::word_set(&quote.words))
+        .map(|quote| crate::words::word_hashes(&quote.words))
+        .filter(|words| crate::words::can_overlap(words))
         .collect();
-    moments
-        .iter()
-        .filter(|kept| kept.moment.at.0 > applied_at && crate::checks::yours(kept.moment.kind))
-        .any(|kept| {
-            let words = crate::words::word_set(&kept.moment.words);
+    !said.is_empty()
+        && moments.yours_after(applied_at).any(|words| {
             said.iter()
-                .any(|quote| crate::words::overlaps(&words, quote))
+                .any(|quote| crate::words::overlaps(words, quote))
         })
 }
 
@@ -511,7 +541,7 @@ pub fn for_rules(
     rows: &[UsageRow],
     now: u64,
 ) -> Vec<RuleUse> {
-    let mut found: Vec<RuleUse> = held
+    let mut applied: Vec<(&Held, u64)> = held
         .iter()
         .filter(|each| {
             matches!(
@@ -519,10 +549,17 @@ pub fn for_rules(
                 ProposalKind::Rule | ProposalKind::Memory
             )
         })
-        .filter_map(|each| {
-            let TuneUpState::Applied(applied) = &each.state else {
-                return None;
-            };
+        .filter_map(|each| match &each.state {
+            TuneUpState::Applied(applied) => Some((each, applied.at.0)),
+            _ => None,
+        })
+        .collect();
+    applied.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
+    applied.truncate(KEPT_RULES);
+    let words = MomentWords::new(moments);
+    applied
+        .into_iter()
+        .map(|(each, at)| {
             let reads = match &each.proposal.change {
                 Change::Memory(note) => {
                     let name = element_name(&note.file);
@@ -533,19 +570,16 @@ pub fn for_rules(
                 }
                 _ => None,
             };
-            Some(RuleUse {
+            RuleUse {
                 id: each.proposal.id.clone(),
                 title: each.proposal.title.clone(),
-                applied: mozaic_wit_json::U64(applied.at.0),
-                age_days: (now.saturating_sub(applied.at.0) / DAY_MS) as u32,
+                applied: mozaic_wit_json::U64(at),
+                age_days: (now.saturating_sub(at) / DAY_MS) as u32,
                 reads,
-                recurred: recurred(each, applied.at.0, moments, counters),
-            })
+                recurred: recurred(each, at, &words, counters),
+            }
         })
-        .collect();
-    found.sort_by_key(|each| std::cmp::Reverse(each.applied.0));
-    found.truncate(KEPT_RULES);
-    found
+        .collect()
 }
 
 #[cfg(all(test, feature = "folds"))]

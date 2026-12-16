@@ -1169,6 +1169,36 @@ mod tests {
     }
 
     #[test]
+    fn only_the_newest_forty_rules_are_listed_and_each_says_whether_its_friction_came_back() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        let day = 86_400_000u64;
+        for n in 0..50u64 {
+            applied_memory(
+                &mut folded,
+                &format!("r{n}-1"),
+                &format!("note{n}.md"),
+                &format!("alpha{n} bravo{n} charlie{n} delta{n} echo{n}"),
+                (n + 1) * day,
+            );
+        }
+        for n in [10u64, 11, 45] {
+            let at = (n + 2) * day;
+            let said = format!("again alpha{n} bravo{n} charlie{n} delta{n} foxtrot");
+            folded.fold("moment-noted", moment("prompt", &said, at));
+        }
+        let rules = digest(&folded)["rules"].as_array().unwrap().clone();
+        assert_eq!(rules.len(), usage::KEPT_RULES);
+        assert_eq!(rules[0]["id"], "r49-1");
+        assert_eq!(rules[usage::KEPT_RULES - 1]["id"], "r10-1");
+        let came_back: Vec<&str> = rules
+            .iter()
+            .filter(|rule| rule["recurred"] == true)
+            .map(|rule| rule["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(came_back, ["r45-1", "r11-1", "r10-1"]);
+    }
+
+    #[test]
     fn a_rule_has_no_read_count_and_a_tune_up_not_applied_is_not_listed() {
         let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
         folded.fold(

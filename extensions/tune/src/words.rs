@@ -207,19 +207,33 @@ fn contains_phrase(lowered: &str, phrase: &str) -> bool {
     })
 }
 
-pub fn word_set(text: &str) -> Vec<String> {
-    let mut words: Vec<String> = text
-        .to_lowercase()
+fn words_in(lowered: &str) -> impl Iterator<Item = &str> {
+    lowered
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| word.chars().count() >= 3)
-        .map(str::to_owned)
-        .collect();
+}
+
+pub fn word_set(text: &str) -> Vec<String> {
+    let mut words: Vec<String> = words_in(&text.to_lowercase()).map(str::to_owned).collect();
     words.sort();
     words.dedup();
     words
 }
 
-pub fn overlaps(a: &[String], b: &[String]) -> bool {
+pub fn word_hashes(text: &str) -> Vec<u64> {
+    let mut hashes: Vec<u64> = words_in(&text.to_lowercase())
+        .map(|word| fnv(word.as_bytes()))
+        .collect();
+    hashes.sort_unstable();
+    hashes.dedup();
+    hashes
+}
+
+pub fn can_overlap<T>(words: &[T]) -> bool {
+    words.len() >= OVERLAP_MIN_WORDS
+}
+
+pub fn overlaps<T: Ord>(a: &[T], b: &[T]) -> bool {
     let smaller = a.len().min(b.len());
     if smaller < OVERLAP_MIN_WORDS {
         return false;
@@ -310,13 +324,17 @@ pub fn is_older_reply(source: &str, latest_prompt: Option<&str>) -> bool {
     }
 }
 
-pub fn fingerprint(text: &str) -> String {
+fn fnv(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.bytes() {
-        hash ^= u64::from(byte);
+    for byte in bytes {
+        hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
-    format!("{hash:016x}")
+    hash
+}
+
+pub fn fingerprint(text: &str) -> String {
+    format!("{:016x}", fnv(text.as_bytes()))
 }
 
 #[cfg(test)]
@@ -406,6 +424,32 @@ mod tests {
         assert!(overlaps(&a, &b));
         assert!(!overlaps(&a, &c));
         assert!(!overlaps(&word_set("ok go"), &word_set("ok go")));
+    }
+
+    #[test]
+    fn hashed_words_overlap_exactly_when_the_words_themselves_do() {
+        let pairs = [
+            (
+                "rebase on main and rerun your tier please",
+                "please rebase on main then rerun your tier",
+            ),
+            (
+                "rebase on main and rerun your tier please",
+                "explain the borrow checker to me slowly",
+            ),
+            ("ok go", "ok go"),
+            (
+                "Always WORK in a worktree",
+                "always work in a worktree, thanks",
+            ),
+        ];
+        for (a, b) in pairs {
+            assert_eq!(
+                overlaps(&word_hashes(a), &word_hashes(b)),
+                overlaps(&word_set(a), &word_set(b)),
+                "{a} / {b}"
+            );
+        }
     }
 
     #[test]
