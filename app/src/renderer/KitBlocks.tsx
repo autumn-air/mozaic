@@ -65,6 +65,7 @@ import { foldedAfter, sectionRole } from "./section.ts"
 import type { Chose } from "./settled.ts"
 import { TabsView, tabId } from "./TabsView.tsx"
 import { TreeView } from "./TreeView.tsx"
+import { ALLOW, ASKING, asked, DISMISS, ofId, relayed } from "./trustRelay.ts"
 import { useWindowRequest } from "./useWindowRequest.ts"
 import { WebView } from "./WebView.tsx"
 
@@ -95,6 +96,23 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     const { label, request, payload, strm, confirm: question } = action
     const key = failureKey(action, form)
     const retrying = () => void act(action, form)
+    const relay = relayed(request, payload)
+    if (relay !== null) {
+      const sketch = { connection, stream }
+      const sent = (to: string, body: string) => requested(sketch, to, body)
+      const refused =
+        relay.how === null
+          ? await sent(ASKING, asked(relay))
+          : relay.how === "always"
+            ? await sent(ALLOW, ofId(relay))
+            : await sent(DISMISS, ofId(relay))
+      if (refused !== undefined) {
+        setProblem(refused)
+        return false
+      }
+      if (relay.how !== "once" && relay.how !== "always") return false
+      return act({ ...action, request: relay.request, payload: relay.payload, strm: relay.strm }, form)
+    }
     if (request === NEW_TERMINAL) {
       askMenuCommand(NEW_TERMINAL_COMMAND)
       return true

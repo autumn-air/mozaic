@@ -11,6 +11,14 @@ pub const IMAGE: &str = "_image";
 const OPTIONS: &str = "options";
 const PICTURE: &str = "picture";
 
+pub const PRESS: &str = "mozaic:sketch/press";
+pub const ALLOWED: &str = "_allowed#";
+const OWN_PREFIX: &str = "mozaic:sketch/";
+const LOOKS: [&str; 3] = ["mozaic:file/show", "mozaic:file/open-at", "mozaic:web/show"];
+const PROMPTS: &str = "mozaic:agent/prompt";
+const TERMINAL_RUN: &str = "mozaic:terminal/run";
+const TYPED_FIELD: &str = "_typed";
+
 pub const AGENT_PROMPT: &str = "mozaic:agent/prompt";
 pub const AGENT_PROMPT_NEW: &str = "mozaic:agent/prompt-in-new-claude";
 pub const NOTE: &str = "mozaic:sketch/note";
@@ -18,7 +26,24 @@ pub const DRAFT: &str = "mozaic:sketch/draft";
 const NOTE_LABEL: &str = "Note";
 const NOTE_PLACEHOLDER: &str = "What you'd change, or why";
 const NOTE_LINES: u32 = 3;
-const ASKING: [&str; 3] = ["action", "primary", "back"];
+const ACTING: [&str; 4] = ["action", "primary", "back", "ask"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trust {
+    Own,
+    Agent,
+    Project,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asking {
+    pub id: String,
+    pub request: String,
+    pub payload: String,
+    pub strm: Option<String>,
+    pub what: String,
+    pub detail: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Terminal {
@@ -38,7 +63,8 @@ pub struct Context<'c> {
     pub remembered: &'c BTreeMap<String, String>,
     pub terminals: &'c [Terminal],
     pub home: Option<&'c str>,
-    pub confirms: bool,
+    pub trust: Trust,
+    pub asking: Option<&'c Asking>,
     pub notes: bool,
 }
 
@@ -87,10 +113,17 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
     {
         return Vec::new();
     }
-    if let Some(terminal) = object.remove(TERMINAL)
-        && !directed(object, &terminal, context, problems)
-    {
-        return Vec::new();
+    let mut place = None;
+    if let Some(terminal) = object.remove(TERMINAL) {
+        if !directed(object, &terminal, context, problems) {
+            return Vec::new();
+        }
+        place = terminal["folder"].as_str().map(str::to_owned);
+    }
+    if let Some(id) = gated(object, place.as_deref(), context) {
+        let mut out = vec![block];
+        out.extend(asking_card(&id, context));
+        return out;
     }
     pictured_options(object, context, problems);
     let Some(Value::String(key)) = state else {
@@ -457,25 +490,142 @@ fn directed(
     if request_of(object) == AGENT_PROMPT {
         filled_prompt(object, &terminal.folder);
     }
+    true
+}
+
+pub fn press_id(request: &str, payload: &str, place: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in [request, "\0", payload, "\0", place].concat().bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+pub fn allowed_key(id: &str) -> String {
+    format!("{ALLOWED}{id}")
+}
+
+fn needs_asking(trust: Trust, request: &str, tag: &str) -> bool {
+    if trust == Trust::Own || request.starts_with(OWN_PREFIX) || LOOKS.contains(&request) {
+        return false;
+    }
+    if request.starts_with(PROMPTS) {
+        return trust == Trust::Project && tag != "ask";
+    }
+    !request.is_empty()
+}
+
+fn what_it_runs(request: &str, payload: &str, typed: bool) -> String {
+    if request == TERMINAL_RUN && !typed {
+        let command = serde_json::from_str::<Value>(payload)
+            .ok()
+            .and_then(|fields| fields["command"].as_str().map(str::to_owned));
+        if let Some(command) = command {
+            return format!("“{command}”");
+        }
+    }
+    request.to_owned()
+}
+
+fn gated(
+    object: &mut Map<String, Value>,
+    place: Option<&str>,
+    context: &Context,
+) -> Option<String> {
     let tag = object
         .get("_tag")
         .and_then(Value::as_str)
-        .unwrap_or_default();
-    if context.confirms && ASKING.contains(&tag) && object.get("confirm").is_none_or(Value::is_null)
-    {
-        let label = object
-            .get("label")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        object.insert(
-            "confirm".to_owned(),
-            json!(format!(
-                "Run “{label}” in the terminal in {}? This sketch came with the project, so Mozaic asks first.",
-                terminal.folder
-            )),
-        );
+        .unwrap_or_default()
+        .to_owned();
+    if !ACTING.contains(&tag.as_str()) {
+        return None;
     }
-    true
+    let request = request_of(object).to_owned();
+    if !needs_asking(context.trust, &request, &tag) {
+        return None;
+    }
+    let typed = tag == "ask";
+    let holder: Option<&Map<String, Value>> = if typed {
+        object.get("asked").and_then(Value::as_object)
+    } else {
+        Some(&*object)
+    };
+    let payload = holder
+        .and_then(|holder| holder.get("payload"))
+        .and_then(Value::as_str)
+        .unwrap_or("{}")
+        .to_owned();
+    let strm = object
+        .get("strm")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let id = press_id(
+        &request,
+        &payload,
+        place.or(strm.as_deref()).unwrap_or_default(),
+    );
+    if context.remembered.contains_key(&allowed_key(&id)) {
+        return None;
+    }
+    let detail = match context.trust {
+        Trust::Project => "This sketch came with the project, so Mozaic asks first.",
+        _ => "Your agent drew this panel, so Mozaic asks first.",
+    };
+    let mut pressed = json!({
+        "id": id,
+        "request": request,
+        "payload": payload,
+        "strm": strm,
+        "what": what_it_runs(&request, &payload, typed),
+        "detail": detail,
+    });
+    if typed {
+        if let Some(asked) = object.get_mut("asked").and_then(Value::as_object_mut) {
+            pressed["field"] = asked.get("field").cloned().unwrap_or(Value::Null);
+            asked.insert("request".to_owned(), json!(PRESS));
+            asked.insert("payload".to_owned(), json!(pressed.to_string()));
+            asked.insert("field".to_owned(), json!(TYPED_FIELD));
+        }
+    } else {
+        object.insert("request".to_owned(), json!(PRESS));
+        object.insert("payload".to_owned(), json!(pressed.to_string()));
+    }
+    object.insert("strm".to_owned(), Value::Null);
+    Some(id)
+}
+
+fn answer(asking: &Asking, how: &str, label: &str, emphasis: &str) -> Value {
+    let payload = json!({
+        "id": asking.id,
+        "request": asking.request,
+        "payload": asking.payload,
+        "strm": asking.strm,
+        "how": how,
+    });
+    json!({
+        "label": label, "request": PRESS, "payload": payload.to_string(), "strm": null,
+        "confirm": null, "emphasis": emphasis, "icon": null, "hint": null,
+    })
+}
+
+fn asking_card(id: &str, context: &Context) -> Vec<Value> {
+    let Some(asking) = context.asking.filter(|asking| asking.id == id) else {
+        return Vec::new();
+    };
+    vec![json!({
+        "_tag": "banner",
+        "tone": "warn",
+        "title": format!("This panel wants to run {}.", asking.what),
+        "detail": asking.detail,
+        "output": null,
+        "primary": answer(asking, "once", "Run once", "primary"),
+        "actions": [
+            answer(asking, "cancel", "Cancel", "quiet"),
+            answer(asking, "always", "Always allow this button", "secondary"),
+        ],
+        "details": null,
+    })]
 }
 
 fn starting_a_claude(object: &mut Map<String, Value>, folder: &str) {
@@ -530,7 +680,7 @@ mod tests {
         initial: &'c Map<String, Value>,
         remembered: &'c BTreeMap<String, String>,
         terminals: &'c [Terminal],
-        confirms: bool,
+        asks: bool,
     ) -> Context<'c> {
         Context {
             pictures: &|written| match written {
@@ -544,7 +694,8 @@ mod tests {
             remembered,
             terminals,
             home: Some("/Users/me"),
-            confirms,
+            trust: if asks { Trust::Project } else { Trust::Own },
+            asking: None,
             notes: false,
         }
     }
@@ -777,7 +928,7 @@ mod tests {
     }
 
     #[test]
-    fn a_project_sketchs_terminal_buttons_ask_first_but_yours_do_not() {
+    fn an_agent_or_project_sketchs_acting_buttons_ask_first_but_yours_do_not() {
         let initial = Map::new();
         let none = BTreeMap::new();
         let all = terminals();
@@ -785,10 +936,151 @@ mod tests {
             vec![button("mozaic:terminal/run")],
             &context(&initial, &none, &all, true),
         );
+        assert_eq!(blocks[0]["request"], PRESS);
+        assert_eq!(blocks[0]["strm"], Value::Null);
+        let pressed: Value =
+            serde_json::from_str(blocks[0]["payload"].as_str().expect("text")).expect("JSON");
+        assert_eq!(pressed["request"], "mozaic:terminal/run");
+        assert_eq!(pressed["strm"], "panel:three");
+        assert_eq!(pressed["what"], "“acme restart finance-ui”");
         assert_eq!(
-            blocks[0]["confirm"],
-            "Run “Restart finance-ui” in the terminal in /Users/me/source/acme/acme-stack? This sketch came with the project, so Mozaic asks first."
+            pressed["payload"],
+            "{\"command\":\"acme restart finance-ui\"}"
         );
+        let (own, _) = expand(
+            vec![button("mozaic:terminal/run")],
+            &context(&initial, &none, &all, false),
+        );
+        assert_eq!(own[0]["request"], "mozaic:terminal/run");
+    }
+
+    #[test]
+    fn a_button_that_was_always_allowed_runs_straight_away_and_a_changed_one_asks_again() {
+        let initial = Map::new();
+        let all = terminals();
+        let id = press_id(
+            "mozaic:terminal/run",
+            "{\"command\":\"acme restart finance-ui\"}",
+            "~/source/acme/acme-stack",
+        );
+        let allowed = BTreeMap::from([(allowed_key(&id), "true".to_owned())]);
+        let (blocks, _) = expand(
+            vec![button("mozaic:terminal/run")],
+            &context(&initial, &allowed, &all, true),
+        );
+        assert_eq!(blocks[0]["request"], "mozaic:terminal/run");
+        assert_eq!(blocks[0]["strm"], "panel:three");
+        let mut changed = button("mozaic:terminal/run");
+        changed["payload"] = json!("{\"command\":\"acme wipe\"}");
+        let (asked, _) = expand(vec![changed], &context(&initial, &allowed, &all, true));
+        assert_eq!(asked[0]["request"], PRESS);
+    }
+
+    #[test]
+    fn another_extensions_request_asks_and_names_the_request_but_looking_and_the_sketchs_own_do_not()
+     {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let plain = |request: &str| json!({ "_tag": "action", "label": "Go", "request": request, "payload": "{}", "strm": null, "confirm": null });
+        let (blocks, _) = expand(
+            vec![
+                plain("mozaic:git/switch-branch"),
+                plain("mozaic:file/show"),
+                plain("mozaic:sketch/refresh"),
+                plain("mozaic:agent/prompt"),
+            ],
+            &context(&initial, &none, &[], true),
+        );
+        assert_eq!(blocks[0]["request"], PRESS);
+        let pressed: Value =
+            serde_json::from_str(blocks[0]["payload"].as_str().expect("text")).expect("JSON");
+        assert_eq!(pressed["what"], "mozaic:git/switch-branch");
+        assert_eq!(blocks[1]["request"], "mozaic:file/show");
+        assert_eq!(blocks[2]["request"], "mozaic:sketch/refresh");
+        assert_eq!(blocks[3]["request"], PRESS);
+        let (agent, _) = expand(
+            vec![plain("mozaic:agent/prompt")],
+            &Context {
+                trust: Trust::Agent,
+                ..context(&initial, &none, &[], false)
+            },
+        );
+        assert_eq!(agent[0]["request"], "mozaic:agent/prompt");
+    }
+
+    #[test]
+    fn a_button_that_asks_for_text_keeps_the_request_and_the_field_in_what_it_presses() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let ask = json!({
+            "_tag": "ask", "label": "Run…", "strm": null,
+            "asked": { "request": "mozaic:terminal/run", "payload": "{}", "field": "command", "placeholder": "ls" },
+        });
+        let (blocks, _) = expand(
+            vec![ask],
+            &Context {
+                trust: Trust::Agent,
+                ..context(&initial, &none, &[], false)
+            },
+        );
+        assert_eq!(blocks[0]["asked"]["request"], PRESS);
+        assert_eq!(blocks[0]["asked"]["field"], "_typed");
+        let pressed: Value =
+            serde_json::from_str(blocks[0]["asked"]["payload"].as_str().expect("text"))
+                .expect("JSON");
+        assert_eq!(pressed["field"], "command");
+        assert_eq!(pressed["what"], "mozaic:terminal/run");
+    }
+
+    #[test]
+    fn the_button_that_was_pressed_shows_its_question_right_under_it_as_a_card_of_three_answers() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let all = terminals();
+        let id = press_id(
+            "mozaic:terminal/run",
+            "{\"command\":\"acme restart finance-ui\"}",
+            "~/source/acme/acme-stack",
+        );
+        let asking = Asking {
+            id,
+            request: "mozaic:terminal/run".to_owned(),
+            payload: "{\"command\":\"acme restart finance-ui\"}".to_owned(),
+            strm: Some("panel:three".to_owned()),
+            what: "“acme restart finance-ui”".to_owned(),
+            detail: "Your agent drew this panel, so Mozaic asks first.".to_owned(),
+        };
+        let (blocks, _) = expand(
+            vec![button("mozaic:terminal/run"), button("mozaic:terminal/run")],
+            &Context {
+                asking: Some(&asking),
+                ..context(&initial, &none, &all, true)
+            },
+        );
+        let tags: Vec<&str> = blocks
+            .iter()
+            .map(|block| block["_tag"].as_str().unwrap_or_default())
+            .collect();
+        assert_eq!(tags, ["action", "banner", "action", "banner"]);
+        let card = &blocks[1];
+        assert_eq!(
+            card["title"],
+            "This panel wants to run “acme restart finance-ui”."
+        );
+        assert_eq!(card["primary"]["label"], "Run once");
+        assert_eq!(card["actions"][0]["label"], "Cancel");
+        assert_eq!(card["actions"][1]["label"], "Always allow this button");
+        let always: Value =
+            serde_json::from_str(card["actions"][1]["payload"].as_str().expect("text"))
+                .expect("JSON");
+        assert_eq!(always["how"], "always");
+        assert_eq!(always["strm"], "panel:three");
+        assert_eq!(always["request"], "mozaic:terminal/run");
+        let (quiet, _) = expand(
+            vec![button("mozaic:terminal/run")],
+            &context(&initial, &none, &all, true),
+        );
+        assert_eq!(quiet.len(), 1);
     }
 
     #[test]

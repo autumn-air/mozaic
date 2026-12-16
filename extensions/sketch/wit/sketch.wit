@@ -245,6 +245,12 @@ interface requests {
   note: func(key: string, text: string) -> result<_, string>;
   /// Remembers the `text` you wrote in place of the draft shown under the option `chosen` of the pick `key` in the panel's sketch, one a draft drawn as text that becomes a box when you click it sends, and draws it there. Blank text takes your wording away and shows the draft again. Refused when the file has no such pick or option, or the text is over 5,000 characters. Send my picks sends your wording in place of the draft, marked (edited).
   draft: func(key: string, chosen: string, text: string) -> result<_, string>;
+  /// A button of an agent's sketch that runs something was pressed, so the panel draws the question under it: what it wants to run, with Run once, Always allow this button, and Cancel. The window sends it for the press `id` with the request, payload and stream the button would send, what to say it runs, and a sentence on why it asks. Refused when `id` isn't what a button of the sketch's own writes.
+  asking: func(id: string, request: string, payload: string, strm: option<string>, what: string, detail: string) -> result<_, string>;
+  /// Takes the question under the press `id` away without running anything, as Cancel, Run once and Always allow send before the window runs the button.
+  dismiss: func(id: string) -> result<_, string>;
+  /// Remembers that the panel's sketch may always run the button the press `id` names, one the window sends when you choose Always allow this button, so it runs at once after that, and takes its question away. What it was allowed is the button's request, payload and terminal, so a button an agent changes asks again. Refused when `id` isn't what a button of the sketch's own writes.
+  allow: func(id: string) -> result<_, string>;
   /// Remembers which step the panel's sketch shows when it asks one question at a time: the number of a question counted from 0, or `review`, as the row of questions over it and its Back and Next send. The sketch draws that step, and draws it again after a restart. Refused when the sketch has no such step.
   step: func(chosen: string) -> result<_, string>;
   /// What a question's Next sends in a prototype: remembers the option showing for the state `key` when nothing was picked there, as the pick it counts as answered, remembers that Next took it so the review can say so, and moves to the step `chosen` as `step` does. A question already answered is left as it is. Refused when the sketch has no such question or step.

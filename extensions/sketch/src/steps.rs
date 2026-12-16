@@ -361,6 +361,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::expand::Trust;
     use crate::expand::note_key;
 
     fn tabs(key: &str, label: Option<&str>, under: [&str; 2]) -> Value {
@@ -418,7 +419,8 @@ mod tests {
             remembered: &remembered,
             terminals: &[],
             home: None,
-            confirms: false,
+            trust: Trust::Own,
+            asking: None,
             notes: true,
         };
         expand_in_steps(blocks, &context, vec![text("closing")]).0
@@ -637,7 +639,8 @@ mod tests {
             remembered: &remembered,
             terminals: &[],
             home: None,
-            confirms: false,
+            trust: Trust::Own,
+            asking: None,
             notes: true,
         };
         taking(blocks, key, &context)

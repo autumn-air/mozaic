@@ -364,6 +364,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::expand::Trust;
     use crate::expand::note_key;
 
     fn tabs(key: &str, labels: [&str; 2], under: [&str; 2]) -> Value {
@@ -400,7 +401,8 @@ mod tests {
             remembered: &remembered,
             terminals: &[],
             home: None,
-            confirms: false,
+            trust: Trust::Own,
+            asking: None,
             notes: true,
         };
         walked(blocks, &context)
@@ -584,7 +586,8 @@ mod tests {
             remembered,
             terminals: &[],
             home: None,
-            confirms: false,
+            trust: Trust::Own,
+            asking: None,
             notes: true,
         }
     }

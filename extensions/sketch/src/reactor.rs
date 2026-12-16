@@ -19,11 +19,13 @@ use serde_json::{Value, json};
 use crate::banner::banner;
 use crate::design;
 use crate::expand::{
-    Context, ONLY_A_SAMPLE, Terminal, draft_key, expand, next_key, note_key, unreadable_pictures,
+    Asking, Context, ONLY_A_SAMPLE, Terminal, Trust, allowed_key, draft_key, expand, next_key,
+    note_key, unreadable_pictures,
 };
 use crate::mozaic_sketch::{
-    Blocks, BlocksReply, Check, CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef,
-    Decisions, Draft, DraftReply, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply,
+    Allow, AllowReply, Asking as AskingRequest, AskingReply, Blocks, BlocksReply, Check,
+    CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef, Decisions, Dismiss,
+    DismissReply, Draft, DraftReply, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply,
     Look, LookReply, Maker, Next, NextReply, Noop, NoopReply, Note, NoteReply, Open, OpenReply,
     PACKAGE, PanelPictured, PanelPicturedReply, Pick, PickReply, PicksSent, Pictured,
     PicturedReply, Problem, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered,
@@ -86,12 +88,14 @@ struct Watched {
 type Panels = Rc<RefCell<HashMap<String, Watched>>>;
 type Kept = Rc<RefCell<HashMap<String, BTreeMap<String, String>>>>;
 type Delivered = Rc<RefCell<HashMap<String, Option<SentPicks>>>>;
+type Pending = Rc<RefCell<HashMap<String, Asking>>>;
 
 #[derive(Clone, Default)]
 struct Sketches {
     panels: Panels,
     kept: Kept,
     delivered: Delivered,
+    asking: Pending,
 }
 
 #[derive(Default)]
@@ -126,6 +130,7 @@ struct Setting<'s> {
     maker_closed: bool,
     in_steps: bool,
     sent: Option<SentPicks>,
+    asking: Option<&'s Asking>,
 }
 
 struct Loaded {
@@ -257,6 +262,18 @@ fn titled(path: &str) -> String {
     letters.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(letters).collect()
     })
+}
+
+fn is_press_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn trust_of(home: Home) -> Trust {
+    match home {
+        Home::Yours => Trust::Own,
+        Home::Recent => Trust::Agent,
+        Home::Project => Trust::Project,
+    }
 }
 
 fn settings() -> Settings {
@@ -399,7 +416,8 @@ fn blocks_of(path: &str, read: Read) -> Vec<Block> {
             remembered: &nothing,
             terminals: &[],
             home: None,
-            confirms: false,
+            trust: Trust::Own,
+            asking: None,
             notes: false,
         },
     );
@@ -445,7 +463,8 @@ fn drawn(
                 remembered: setting.remembered,
                 terminals: setting.terminals,
                 home: home.as_deref(),
-                confirms: matches!(setting.home, Home::Project),
+                trust: trust_of(setting.home),
+                asking: setting.asking,
                 notes: true,
             };
             let title = title
@@ -687,7 +706,8 @@ impl Sketches {
             remembered: &remembered,
             terminals: &[],
             home: None,
-            confirms: false,
+            trust: Trust::Own,
+            asking: None,
             notes: true,
         };
         let title = read
@@ -839,6 +859,7 @@ impl Sketches {
         };
         let remembered = self.remembered(path);
         let made = maker.filter(|_| !loaded.read.bindings.is_empty());
+        let asking = self.asking.borrow().get(path).cloned();
         let maker = made.and_then(maker_terminal);
         let maker_gone = made.is_some() && maker.is_none();
         let maker_closed = made.is_some_and(gone_from_the_workspaces);
@@ -861,6 +882,7 @@ impl Sketches {
                 maker_closed,
                 in_steps: settings().decisions == Decisions::OneAtATime,
                 sent,
+                asking: asking.as_ref(),
             },
         )?;
         Ok(Seen {
@@ -971,6 +993,41 @@ impl Sketches {
                 )
             })?;
         self.keep_under(id, &path, under, &value)
+    }
+
+    fn redraw_showing(&self, path: &str, after: &str) {
+        for shown in self.showing(path) {
+            if let Err(reason) = self.redraw(&shown) {
+                eprintln!("drawing {shown}'s sketch after {after}: {reason}");
+            }
+        }
+    }
+
+    fn asked(&self, panel: &str, asking: Asking) -> Result<(), String> {
+        let path = self.path_of(panel)?;
+        self.asking.borrow_mut().insert(path.clone(), asking);
+        self.redraw_showing(&path, "a button asked");
+        Ok(())
+    }
+
+    fn dismissed(&self, panel: &str, id: &str) -> Result<(), String> {
+        let path = self.path_of(panel)?;
+        let was = self
+            .asking
+            .borrow()
+            .get(&path)
+            .map(|asking| asking.id.clone());
+        if was.as_deref() == Some(id) {
+            self.asking.borrow_mut().remove(&path);
+            self.redraw_showing(&path, "a question was answered");
+        }
+        Ok(())
+    }
+
+    fn allowed(&self, event: &str, panel: &str, id: &str) -> Result<(), String> {
+        let path = self.path_of(panel)?;
+        self.keep_under(event, &path, &allowed_key(id), &json!(true))?;
+        self.dismissed(panel, id)
     }
 
     fn keep_under(&self, id: &str, path: &str, under: &str, value: &Value) -> Result<(), String> {
@@ -1723,6 +1780,68 @@ impl Reactor for Sketcher {
         }))
     }
 
+    fn asking(&mut self, event: Event<AskingRequest>) -> Result<Answer<AskingReply>, String> {
+        let Event {
+            stream, payload, ..
+        } = event;
+        let AskingRequest {
+            id,
+            request,
+            payload: sent,
+            strm,
+            what,
+            detail,
+        } = payload;
+        let asked = if is_press_id(&id) {
+            self.sketches.asked(
+                &stream,
+                Asking {
+                    id,
+                    request,
+                    payload: sent,
+                    strm,
+                    what,
+                    detail,
+                },
+            )
+        } else {
+            Err("that isn't a button this sketch has".to_owned())
+        };
+        Ok(Answer::Now(match asked {
+            Ok(()) => AskingReply::Ok { value: () },
+            Err(value) => AskingReply::Err { value },
+        }))
+    }
+
+    fn dismiss(&mut self, event: Event<Dismiss>) -> Result<Answer<DismissReply>, String> {
+        let Event {
+            stream, payload, ..
+        } = event;
+        let dismissed = self.sketches.dismissed(&stream, &payload.id);
+        Ok(Answer::Now(match dismissed {
+            Ok(()) => DismissReply::Ok { value: () },
+            Err(value) => DismissReply::Err { value },
+        }))
+    }
+
+    fn allow(&mut self, event: Event<Allow>) -> Result<Answer<AllowReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let allowed = if is_press_id(&payload.id) {
+            self.sketches.allowed(&id, &stream, &payload.id)
+        } else {
+            Err("that isn't a button this sketch has".to_owned())
+        };
+        Ok(Answer::Now(match allowed {
+            Ok(()) => AllowReply::Ok { value: () },
+            Err(value) => AllowReply::Err { value },
+        }))
+    }
+
     fn send(&mut self, event: Event<SendPicks>) -> Result<Answer<SendReply>, String> {
         let Event {
             id,
@@ -1766,7 +1885,8 @@ impl Reactor for Sketcher {
                 remembered: &remembered,
                 terminals: &[],
                 home: None,
-                confirms: false,
+                trust: Trust::Own,
+                asking: None,
                 notes: true,
             };
             if let Some(taken) = steps::taking(&blocks, &key, &context) {

@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **A button in a panel your agent drew asks before it runs something**: The first press of a button that runs a command, or calls another extension, in a panel your agent drew asks in a card right under it: This panel wants to run it, with Run once, Always allow this button, and Cancel. Always allow is remembered for that button. Panels you keep yourself never ask.
 - **A new terminal opens at your terminal size**: Command T and New agent terminal now open the terminal at the width, height and fit you set for terminals in Settings, under Canvas, and at a size you kept for it, still where you are looking, instead of at the size for apps.
 - **Tune-ups' Applied section folds**: Open Tune-ups: the Applied heading has a caret that folds the tune-ups you accepted away, or opens them again. It starts open, and Mozaic remembers how you left it.
 - **Tune-ups puts the changes that would save the most time first**: Open Tune-ups: each friction tune-up now says how much time it would save, such as About 20 min a week, seen 9 times over 5 days, worked out by Tune-ups from the moments and counts behind it rather than guessed, and the lists put the biggest first. A review looks at up to 10 candidates and keeps the 6 that would save the most.

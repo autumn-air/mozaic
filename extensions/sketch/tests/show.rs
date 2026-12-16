@@ -3,12 +3,12 @@ use std::path::Path;
 use mozaic_agent::{Provider, ProviderReady, SessionMeta};
 use mozaic_attention::{Dismiss, DismissReply, Severity, Signal, Signals};
 use mozaic_sketch::{
-    Check, Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Maker, Name, Next, Noop, Note, Open,
-    Panel, PanelPictured, PanelWanted, PanelsWanted, Pick, PicksSent, Pictured, PicturesWanted,
-    Recent, RecentMenu, Remembered, See, SeePanel, SeeReply, Send as SendPicks, Show,
-    ShowUnanswered, Shown, SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade,
-    SketchMoved, SketchOpened, SketchPictures, Sketches, SketchesListed, StateChanged, StateValue,
-    Step, Sweep, Wanted,
+    Allow, Asking, Check, Choose, Dismiss as DismissCard, Drawing, Drawn, Home, Keep, Key, LetGo,
+    Maker, Name, Next, Noop, Note, Open, Panel, PanelPictured, PanelWanted, PanelsWanted, Pick,
+    PicksSent, Pictured, PicturesWanted, Recent, RecentMenu, Remembered, See, SeePanel, SeeReply,
+    Send as SendPicks, Show, ShowUnanswered, Shown, SketchChecked, SketchDrawn, SketchKept,
+    SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, Sketches, SketchesListed,
+    StateChanged, StateValue, Step, Sweep, Wanted,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::{Rig, until};
@@ -973,6 +973,101 @@ fn a_checklist_and_a_dropdown_remember_what_you_pick_and_draw_it_again_at_once()
     let again = drawn_blocks(&rig, &drawing(&rig, "panel:again"));
     assert_eq!(picks_of(&again), ["redirect", "health"]);
     assert_eq!(chosen_of(&again).0, "prod");
+}
+
+fn acting() -> String {
+    serde_json::to_string_pretty(&json!({
+        "title": "Acting",
+        "blocks": [
+            { "action": { "label": "Switch", "request": "mozaic:git/switch-branch", "payload": { "branch": "dev" } } },
+            { "action": { "label": "Show", "request": "mozaic:file/show", "payload": { "path": "/tmp/a" } } },
+        ],
+    }))
+    .expect("a sketch encodes")
+}
+
+fn requests_of(blocks: &[Block]) -> Vec<String> {
+    blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Action(action) => Some(action.request.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn card_of(blocks: &[Block]) -> Option<String> {
+    blocks.iter().find_map(|block| match block {
+        Block::Banner(banner) => Some(banner.title.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_button_in_a_sketch_an_agent_drew_asks_under_itself_until_you_always_allow_it() {
+    let rig = rig_all_at_once();
+    let shown = shown(&rig, None, Some(&acting()));
+    opened(&rig, PANEL, &shown.path);
+    let first = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert_eq!(
+        requests_of(&first),
+        ["mozaic:sketch/press", "mozaic:file/show"]
+    );
+    assert_eq!(card_of(&first), None);
+    let Some(Block::Action(pressed)) = first.first() else {
+        panic!("a button");
+    };
+    let relay: Value = serde_json::from_str(&pressed.payload).expect("JSON");
+    let id = relay["id"].as_str().expect("an id").to_owned();
+
+    let asking = Asking {
+        id: id.clone(),
+        request: "mozaic:git/switch-branch".to_owned(),
+        payload: "{\"branch\":\"dev\"}".to_owned(),
+        strm: None,
+        what: "mozaic:git/switch-branch".to_owned(),
+        detail: "Your agent drew this panel, so Mozaic asks first.".to_owned(),
+    };
+    assert_eq!(rig.request(PANEL, &asking), WitResult::Ok { value: () });
+    let asked = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert_eq!(
+        card_of(&asked).as_deref(),
+        Some("This panel wants to run mozaic:git/switch-branch.")
+    );
+    assert_eq!(
+        rig.request(PANEL, &DismissCard { id: id.clone() }),
+        WitResult::Ok { value: () }
+    );
+    assert_eq!(card_of(&drawn_blocks(&rig, &drawing(&rig, PANEL))), None);
+
+    let nonsense = Asking {
+        id: "nonsense".to_owned(),
+        ..asking
+    };
+    assert!(matches!(
+        rig.request(PANEL, &nonsense),
+        WitResult::Err { .. }
+    ));
+    let refused = rig.request(
+        PANEL,
+        &Allow {
+            id: "nonsense".to_owned(),
+        },
+    );
+    assert!(matches!(refused, WitResult::Err { .. }));
+    assert_eq!(
+        rig.request(PANEL, &Allow { id }),
+        WitResult::Ok { value: () }
+    );
+    let then = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert_eq!(
+        requests_of(&then),
+        ["mozaic:git/switch-branch", "mozaic:file/show"]
+    );
+
+    opened(&rig, "panel:again", &shown.path);
+    let again = drawn_blocks(&rig, &drawing(&rig, "panel:again"));
+    assert_eq!(requests_of(&again)[0], "mozaic:git/switch-branch");
 }
 
 fn prototype() -> String {

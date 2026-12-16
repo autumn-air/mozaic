@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sketch-buttons-ask",
+    id: "sketch-buttons-ask",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A button in a panel your agent drew asks before it runs something",
+    how: "The first press of a button that runs a command, or calls another extension, in a panel your agent drew asks in a card right under it: This panel wants to run it, with Run once, Always allow this button, and Cancel. Always allow is remembered for that button. Panels you keep yourself never ask.",
+    ask: "draw me a panel with a button that restarts my dev server",
+  },
+  {
     key: "new-terminal-at-terminal-size",
     id: "new-terminal-at-terminal-size",
     date: "2026-12-16",

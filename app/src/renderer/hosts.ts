@@ -93,6 +93,14 @@ export const FILE_LOAD = "mozaic:file/load"
 
 export const SKETCH_BLOCKS = "mozaic:sketch/blocks"
 
+export const SKETCH_PRESS = "mozaic:sketch/press"
+
+export const SKETCH_ASKING = "mozaic:sketch/asking"
+
+export const SKETCH_DISMISS = "mozaic:sketch/dismiss"
+
+export const SKETCH_ALLOW = "mozaic:sketch/allow"
+
 export const SKETCH_WANTED = "mozaic:sketch/wanted"
 
 export const SKETCH_PICTURED = "mozaic:sketch/pictured"
