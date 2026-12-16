@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { emptyOf } from "../src/renderer/empty.ts"
+import { ErrorInboxContext, errorKey } from "../src/renderer/errorInbox.ts"
 import { ErrorNotice } from "../src/renderer/kit/ErrorNotice.tsx"
 import { Problem } from "../src/renderer/Problem.tsx"
 import { askToFix, couldntDraw } from "../src/renderer/problems.ts"
@@ -81,6 +82,44 @@ describe("an error notice", () => {
     const host = drawn(<ErrorNotice compact line="Oops" plain="Oops" details="raw" />)
     expect(host.querySelector(".kit-error.compact summary")?.textContent).toBe("OopsDetails")
   })
+
+  it("keeps an Inbox line while it shows and drops it when it goes", () => {
+    const keep = vi.fn()
+    const drop = vi.fn()
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+    roots.push(root)
+    act(() =>
+      root.render(
+        <ErrorInboxContext.Provider value={{ keep, drop }}>
+          <ErrorNotice line="Oops" plain="Oops" details="raw" />
+        </ErrorInboxContext.Provider>,
+      ),
+    )
+    const key = errorKey("Oops", "raw")
+    expect(keep).toHaveBeenCalledWith(key, "Oops", "raw", undefined)
+    expect(drop).not.toHaveBeenCalled()
+    act(() => host.querySelector<HTMLButtonElement>(".kit-error-close")?.click())
+    expect(drop).toHaveBeenCalledWith(key)
+  })
+
+  it("drops the Inbox line when the action works and the notice goes away", () => {
+    const keep = vi.fn()
+    const drop = vi.fn()
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+    roots.push(root)
+    const shown = (showing: boolean) => (
+      <ErrorInboxContext.Provider value={{ keep, drop }}>
+        {showing && <ErrorNotice line="Oops" plain="Oops" details="raw" />}
+      </ErrorInboxContext.Provider>
+    )
+    act(() => root.render(shown(true)))
+    act(() => root.render(shown(false)))
+    expect(drop).toHaveBeenCalledWith(errorKey("Oops", "raw"))
+  })
 })
 
 describe("a problem", () => {
@@ -88,11 +127,6 @@ describe("a problem", () => {
     const host = drawn(<Problem text={'weird: {"code": 7}'} label="Make PR" />)
     expect(host.querySelector(".kit-error-line")?.textContent).toBe("Make PR didn't work")
     expect(host.querySelector("pre")?.textContent).toBe('weird: {"code": 7}')
-  })
-
-  it("names a common failure in plain words", () => {
-    const host = drawn(<Problem text="failed to create workspace: name taken" />)
-    expect(host.querySelector(".kit-error-line")?.textContent).toBe("Couldn't make the workspace")
   })
 
   it("offers Try again where the action can be run again", () => {

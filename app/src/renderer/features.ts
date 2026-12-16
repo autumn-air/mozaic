@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "errors-in-the-inbox",
+    id: "errors-in-the-inbox",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "An error also waits in the Inbox until you close it or the action works",
+    how: "When an error shows, the Inbox also gets a line for it, with the plain line as its title and the first line of the raw message under it. The line goes when you close the error or when the same action works, so an error you scrolled away from is still there to find.",
+  },
+  {
     key: "plain-error-lines",
     id: "plain-error-lines",
     date: "2026-12-16",

@@ -1,4 +1,5 @@
-import { type ReactNode, useContext, useState } from "react"
+import { type ReactNode, useContext, useEffect, useState } from "react"
+import { ErrorInboxContext, errorKey } from "../errorInbox.ts"
 import { Here } from "../panel.ts"
 import { copiedError } from "../problems.ts"
 import { Button } from "./Button.tsx"
@@ -17,6 +18,16 @@ type Props = {
 
 const classes = (compact: boolean, className: string | undefined) =>
   ["kit-error", compact ? "compact" : null, className].filter(Boolean).join(" ")
+
+function Kept({ plain, details, workspace }: { plain: string; details: string | null; workspace: string | undefined }) {
+  const inbox = useContext(ErrorInboxContext)
+  useEffect(() => {
+    const key = errorKey(plain, details ?? "")
+    inbox.keep(key, plain, details ?? "", workspace)
+    return () => inbox.drop(key)
+  }, [inbox, plain, details, workspace])
+  return null
+}
 
 export function ErrorNotice({
   line,
@@ -59,6 +70,7 @@ export function ErrorNotice({
   )
   return (
     <div className={classes(compact, className)} role="alert">
+      <Kept plain={plain} details={details} workspace={here?.workspace} />
       <span className="kit-error-mark" aria-hidden="true">
         ✕
       </span>

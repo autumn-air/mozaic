@@ -84,6 +84,7 @@ import { PANEL_SIZE, type Point } from "./canvas.ts"
 import { commandKey, helpItems, isCommandKey, offeredCommands } from "./commands.ts"
 import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
+import { ErrorInboxProvider } from "./ErrorInboxProvider.tsx"
 import { useHeld } from "./held.ts"
 import { NEW_WORKSPACE, TEMPLATE_ASKED, WORKSPACES } from "./hosts.ts"
 import { TERMINAL, WORKSPACE } from "./kinds.ts"
@@ -170,7 +171,11 @@ export function App() {
             </Status>
           </>
         ),
-        onSuccess: ({ value }) => <Workbench connection={value} />,
+        onSuccess: ({ value }) => (
+          <ErrorInboxProvider connection={value}>
+            <Workbench connection={value} />
+          </ErrorInboxProvider>
+        ),
       })}
     </>
   )

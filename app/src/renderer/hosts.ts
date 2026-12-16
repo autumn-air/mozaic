@@ -6,6 +6,10 @@ export const ATTENTION_SIGNALS = "mozaic:attention/signals"
 
 export const ATTENTION_DISMISS = "mozaic:attention/dismiss"
 
+export const ATTENTION_RAISE = "mozaic:attention/raise"
+
+export const ATTENTION_CLEAR = "mozaic:attention/clear"
+
 export const FINISHED_WHILE_AWAY = "mozaic:attention/updates"
 
 export const WORKSPACES_QUERY = "mozaic:workspace/workspaces"
