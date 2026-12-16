@@ -91,6 +91,16 @@ export const sketchInbox = async (page: Page, you: Profile, shots?: string) => {
     })
     await expect(listing.getByText("make failed somewhere else")).toBeVisible()
 
+    await page.keyboard.press("Escape")
+    await tool(you, "acts", "workspace_create_workspace", { name: "Elsewhere" })
+    await page
+      .getByRole("button", { name: /Elsewhere/ })
+      .first()
+      .click()
+    await expect(sketch).toBeHidden({ timeout: 30_000 })
+    listing = await openedInbox(page)
+    await shot("in-another-workspace")
+
     await listing.getByRole("button", { name: WAITING, exact: true }).click()
     await expect(sketch.getByText("One app shows")).toBeVisible()
     await focusedPanel(page, sketch)

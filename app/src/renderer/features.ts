@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "inbox-goes-to-the-panel",
+    id: "inbox-goes-to-the-panel",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Clicking an Inbox item goes to the panel it came from",
+    how: "When an Inbox item has a panel open in another workspace, such as a sketch waiting on your picks, clicking it now switches to that workspace and brings the panel to the front, instead of showing it where you are. An item whose panel is closed does what it did before.",
+  },
+  {
     key: "diagram-element-to-agent",
     id: "diagram-element-to-agent",
     date: "2026-12-16",

@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **Clicking an Inbox item goes to the panel it came from**: When an Inbox item has a panel open in another workspace, such as a sketch waiting on your picks, clicking it now switches to that workspace and brings the panel to the front, instead of showing it where you are. An item whose panel is closed does what it did before.
 - **Send to agent sends the diagram shape or arrow you right-clicked**: Right-click a shape or an arrow in a diagram on the canvas, then choose Send to…, Copy as context, or any other Agent action: what goes to your agent is that shape, with its label, its id, and what it connects to, or that arrow, with the two shapes it joins. Right-click the diagram's name or empty space and the whole diagram goes, as before.
 - **Listing rows can unfold**: An extension can give a listing row an unfold: a request that answers blocks. The row gets a caret that shows those blocks under it, such as a pull request's health or an agent's last summary, and asks again when the listing is redrawn. Open rows are remembered by the row's key.
 - **Folded blocks and sections stay as you left them**: A command block, a Claude turn, a chapter, or a sketch's section you opened or folded stays that way when you switch workspace or tab, when a new window is swapped in, and after you restart Mozaic. Each panel remembers its own.

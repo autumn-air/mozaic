@@ -1,8 +1,20 @@
 import { useAtomValue } from "@effect/atom-react"
 import { type CSSProperties, useState } from "react"
+import type { Signal } from "../generated/mozaic_attention.ts"
 import type { Action, Asked, ListEntry, Listing } from "../generated/mozaic_ui.ts"
 import { lookOf } from "./actionLook.tsx"
-import { frontAtom, listed, openedAtom, placedItemsAtom, workspaceColorsAtom, workspacesAtom } from "./atoms.ts"
+import {
+  answer as answered,
+  frontAtom,
+  keysAtom,
+  listed,
+  openedAtom,
+  panelKindsAtom,
+  placedItemsAtom,
+  signalsAtom,
+  workspaceColorsAtom,
+  workspacesAtom,
+} from "./atoms.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import { ClampedDetail } from "./ClampedDetail.tsx"
 import type { Point } from "./canvas.ts"
@@ -18,12 +30,13 @@ import { useHeld } from "./held.ts"
 import { ATTENTION, ROW } from "./hosts.ts"
 import { ItemSegment, ItemView } from "./ItemSegment.tsx"
 import { NamedIcon } from "./icons.tsx"
+import { panelToGoTo } from "./inboxTarget.ts"
 import { badgesOf } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
 import { More, useRows } from "./More.tsx"
 import { NameField } from "./NameField.tsx"
-import { PanelChip } from "./PanelChip.tsx"
+import { PanelChip, useShowPanel } from "./PanelChip.tsx"
 import { itemsIn, merged } from "./places.ts"
 import { Unfoldable } from "./RowUnfold.tsx"
 import { RunMark } from "./RunMark.tsx"
@@ -44,6 +57,8 @@ type Props = {
   onProblem: (problem: string) => void
 }
 
+const NO_SIGNALS: readonly Signal[] = []
+
 type Menu = { readonly at: Point; readonly label: string; readonly choices: readonly Choice[] }
 
 type Editing = { readonly asked: Asked; readonly initial: string; readonly renaming: boolean }
@@ -58,6 +73,15 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
   const here = useHere(workspaces.find((each) => each.workspace === entry.workspace))
   const colors = useAtomValue(workspaceColorsAtom)
   const color = entry.color ?? (entry.workspace ? colors.get(entry.workspace) : undefined)
+  const kinds = useAtomValue(panelKindsAtom)
+  const keys = useAtomValue(keysAtom)
+  const signals = answered(useAtomValue(signalsAtom)) ?? NO_SIGNALS
+  const showPanel = useShowPanel(connection, onProblem)
+  const open = (action: Action) => {
+    const panel = pkg === ATTENTION ? panelToGoTo(action, signals, { kinds, keys }) : null
+    if (panel === null) onAct(action)
+    else showPanel(panel)
+  }
   const { run, answer } = useEntries({
     connection,
     stream,
@@ -119,7 +143,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
               label: entry.row.label,
               choices: [{ label: dismissal.label, run: () => onAct(dismissal) }],
             })
-          } else if (entry.open) onAct(entry.open)
+          } else if (entry.open) open(entry.open)
         }}
         onContextMenu={(event) => {
           if (choices.length === 0) return
