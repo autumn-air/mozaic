@@ -43,6 +43,14 @@ const inline = JSON.stringify([
     body: "Why this name?",
     html_url: `${PULL_REQUEST}#discussion_r7`,
   },
+  {
+    id: 8,
+    user: { login: "maintainer" },
+    path: "README.md",
+    line: 3,
+    body: "Is this a typo?",
+    html_url: `${PULL_REQUEST}#discussion_r8`,
+  },
 ])
 
 const view = JSON.stringify({
@@ -55,7 +63,7 @@ const view = JSON.stringify({
 
 const DRAFTS: Record<string, string> = {
   "7": "Renamed it to match the other entries.",
-  IC_1: "Thanks for looking.",
+  "8": "No, it is meant that way.",
 }
 
 const askingGh = (log: string) => `#!/bin/sh
@@ -138,14 +146,14 @@ export const changesAsked = async (page: Page, you: Profile, shot?: (name: strin
   await expect(sidebar.getByRole("button", { name: "Make a PR…" })).toBeVisible({ timeout: 300_000 })
   await sidebar.getByRole("button", { name: "Make a PR…" }).click()
   await allow(page)
-  await expect(steps.getByText(/#7 on GitHub · 2 comments/)).toBeVisible({ timeout: 120_000 })
+  await expect(steps.getByText(/#7 on GitHub · 3 comments/)).toBeVisible({ timeout: 120_000 })
   await expect(sidebar.getByRole("button", { name: "Ask your agent to answer them" })).toBeVisible()
   await expect(sidebar.getByRole("button", { name: "Open on GitHub" })).toBeVisible()
   await shot?.("your-change")
   await page.getByRole("button", { name: /^Inbox/ }).click()
   const inbox = page.getByRole("dialog", { name: "Inbox", exact: true })
   await expect(inbox.getByText("Changes asked on your web PR")).toBeVisible({ timeout: 60_000 })
-  await expect(inbox.getByText("2 comments from maintainer")).toBeVisible()
+  await expect(inbox.getByText("3 comments from maintainer")).toBeVisible()
   await expect(inbox.getByRole("button", { name: "Open Your change" })).toBeVisible()
   await shot?.("inbox")
   await page.keyboard.press("Escape")
@@ -162,25 +170,34 @@ export const repliesDrafted = async (page: Page, you: Profile, shot?: (name: str
   await allow(page)
   await allow(page)
   const panel = page.locator("[data-panel]").filter({ hasText: "Your change to web" }).last()
+  const boxes = panel.getByRole("textbox", { name: "Your reply" })
   await expect(panel.getByText("Your agent's draft")).toHaveCount(2, { timeout: 40_000 })
-  await expect(panel.getByText("Renamed it to match the other entries.")).toBeVisible()
+  await expect(boxes).toHaveCount(2)
+  await expect(boxes.first()).toHaveValue("Renamed it to match the other entries.")
+  await expect(panel.getByText("No draft yet")).toBeVisible()
   await expect(panel.getByRole("button", { name: "Post", exact: true })).toHaveCount(2)
   await focusedPanel(page, panel)
   await shot?.("drafts")
   expect(said(you)).toBe("")
-  await panel.getByRole("button", { name: "Edit" }).first().click()
-  await expect(panel.getByRole("textbox", { name: "Your reply" })).toHaveCount(1)
-  const field = panel.getByRole("textbox", { name: "Your reply" }).first()
-  await field.fill("Renamed it, and the others to match.")
-  await field.press("Enter")
+  await boxes.first().fill("Renamed it, and the others to match.")
+  await boxes.first().press("Enter")
   expect(said(you)).toBe("")
   await shot?.("edit")
-  await panel.getByRole("button", { name: "Post this reply" }).first().click()
+  await panel.getByRole("button", { name: "Post", exact: true }).first().click()
   await expect(panel.getByText("Posted")).toBeVisible({ timeout: 60_000 })
   expect(said(you)).toContain("Renamed it, and the others to match.")
+  await panel.getByRole("button", { name: "Write a reply…" }).click()
+  await expect(boxes).toHaveCount(2)
+  await expect(boxes.first()).toHaveValue("")
+  await boxes.first().fill("Thanks for looking.")
+  await boxes.first().press("Enter")
+  expect(said(you)).not.toContain("Thanks for looking.")
+  await panel.getByRole("button", { name: "Post", exact: true }).first().click()
+  await expect(panel.getByText("Posted")).toHaveCount(2, { timeout: 60_000 })
+  expect(said(you)).toContain("Thanks for looking.")
   await panel.getByRole("button", { name: "Skip" }).click()
   await expect(panel.getByText("Skipped")).toBeVisible({ timeout: 60_000 })
   await expect(panel.getByRole("button", { name: "Post", exact: true })).toHaveCount(0)
-  expect(said(you)).not.toContain("Renamed it to match the other entries.")
+  expect(said(you)).not.toContain("No, it is meant that way.")
   await shot?.("answered")
 }

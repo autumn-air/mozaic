@@ -314,7 +314,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-16",
     area: "Mozaic",
     title: "Your agent drafts a reply to each comment, and you post it",
-    how: "In Your change, each comment on your PR shows as a card with the reviewer, the file and line, and what they said. When you ask your agent to answer the comments, it also drafts a reply to each, shown under the comment with Post, Skip, and an Edit that opens a form with the draft. Nothing is posted to GitHub until you press Post, and your agent can't post.",
+    how: "In Your change, each comment on your PR shows as a card with the reviewer, the file and line, and what they said. When you ask your agent to answer the comments, it also drafts a reply to each. The draft sits in a box under the comment that you can change, with Post and Skip under it; a comment with no draft says so and has Write a reply…. Nothing is posted to GitHub until you press Post, and your agent can't post.",
   },
   {
     key: "pause-claude",

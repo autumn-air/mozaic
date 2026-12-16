@@ -7,10 +7,10 @@ use crate::mozaic_catalog::ReviewComment;
 
 const POST: &str = "mozaic:devtools/post-reply";
 const SKIP: &str = "mozaic:devtools/skip-reply";
-const EDIT: &str = "Edit";
+const WRITE: &str = "Write a reply…";
+const NO_DRAFT: &str = "No draft yet";
 const POST_LABEL: &str = "Post";
 const SKIP_LABEL: &str = "Skip";
-const POST_EDITED_LABEL: &str = "Post this reply";
 const REPLY_FIELD: &str = "text";
 const YOUR_AGENTS_DRAFT: &str = "Your agent's draft";
 
@@ -66,18 +66,8 @@ fn badge(text: &str, tone: Tone) -> Badge {
     }
 }
 
-fn edit_form(name: &str, comment: &ReviewComment, draft: &str) -> Vec<Block> {
-    let heading = Block::Section(SectionHeading {
-        title: EDIT.to_owned(),
-        count: None,
-        folds: Some(1),
-        closed: Some(true),
-        sort: None,
-        actions: Vec::new(),
-        priority: None,
-        remember: None,
-    });
-    let form = Block::Form(Form {
+fn reply_form(name: &str, comment: &ReviewComment, draft: &str) -> Block {
+    Block::Form(Form {
         fields: vec![FormField {
             name: REPLY_FIELD.to_owned(),
             label: "Your reply".to_owned(),
@@ -88,7 +78,7 @@ fn edit_form(name: &str, comment: &ReviewComment, draft: &str) -> Vec<Block> {
             segmented: None,
         }],
         buttons: vec![button(
-            POST_EDITED_LABEL,
+            POST_LABEL,
             POST,
             name,
             &comment.id,
@@ -96,28 +86,47 @@ fn edit_form(name: &str, comment: &ReviewComment, draft: &str) -> Vec<Block> {
         )],
         off: None,
         preview: None,
-    });
-    vec![heading, form]
+    })
 }
 
-fn waiting(name: &str, comment: &ReviewComment, draft: &str) -> Vec<Block> {
-    let actions = vec![
-        button(POST_LABEL, POST, name, &comment.id, Emphasis::Primary),
-        button(SKIP_LABEL, SKIP, name, &comment.id, Emphasis::Quiet),
-    ];
-    let edit = edit_form(name, comment, draft);
-    let header = card(
-        None,
-        Some(YOUR_AGENTS_DRAFT),
-        None,
-        1 + edit.len(),
-        Vec::new(),
-        actions,
-    );
-    let said = Block::Markdown {
-        value: draft.to_owned(),
-    };
-    [header, said].into_iter().chain(edit).collect()
+fn skip_button(name: &str, comment: &ReviewComment) -> Block {
+    Block::Action(button(SKIP_LABEL, SKIP, name, &comment.id, Emphasis::Quiet))
+}
+
+fn drafted_box(name: &str, comment: &ReviewComment, draft: &str) -> Vec<Block> {
+    vec![
+        card(
+            None,
+            Some(YOUR_AGENTS_DRAFT),
+            None,
+            2,
+            Vec::new(),
+            Vec::new(),
+        ),
+        reply_form(name, comment, draft),
+        skip_button(name, comment),
+    ]
+}
+
+fn write_box(name: &str, comment: &ReviewComment) -> Vec<Block> {
+    let heading = Block::Section(SectionHeading {
+        title: WRITE.to_owned(),
+        count: None,
+        folds: Some(2),
+        closed: Some(true),
+        sort: None,
+        actions: Vec::new(),
+        priority: None,
+        remember: None,
+    });
+    vec![
+        Block::Text {
+            value: NO_DRAFT.to_owned(),
+        },
+        heading,
+        reply_form(name, comment, ""),
+        skip_button(name, comment),
+    ]
 }
 
 fn settled(comment: &ReviewComment, draft: Option<&str>) -> Vec<Block> {
@@ -143,9 +152,9 @@ fn settled(comment: &ReviewComment, draft: Option<&str>) -> Vec<Block> {
 fn reply(name: &str, comment: &ReviewComment) -> Vec<Block> {
     let draft = comment.draft.as_deref();
     match draft {
-        Some(draft) if !comment.posted && !comment.skipped => waiting(name, comment, draft),
         _ if comment.posted || comment.skipped => settled(comment, draft),
-        _ => Vec::new(),
+        Some(draft) => drafted_box(name, comment, draft),
+        None => write_box(name, comment),
     }
 }
 
@@ -208,19 +217,6 @@ mod tests {
         card
     }
 
-    fn actions_of(card: &Card) -> Vec<(&str, &str, serde_json::Value)> {
-        card.actions
-            .iter()
-            .map(|action| {
-                (
-                    action.label.as_str(),
-                    action.request.as_str(),
-                    serde_json::from_str(&action.payload).unwrap(),
-                )
-            })
-            .collect()
-    }
-
     #[test]
     fn no_comments_draw_nothing() {
         assert!(cards("web", &[]).is_empty());
@@ -233,10 +229,9 @@ mod tests {
         let card = card_of(&blocks[1]);
         assert_eq!(card.person.as_deref(), Some("maintainer"));
         assert_eq!(card.said.as_deref(), Some("on mozaic.toml, line 72"));
-        assert_eq!(card.holds, 1);
+        assert_eq!(card.holds as usize, blocks.len() - 2);
         assert!(card.actions.is_empty());
         assert!(matches!(&blocks[2], Block::Markdown { value } if value == "Why this?"));
-        assert_eq!(blocks.len(), 3);
     }
 
     #[test]
@@ -248,66 +243,70 @@ mod tests {
         assert_eq!(place(&comment("1", None, None)), "on the pull request");
     }
 
-    #[test]
-    fn a_draft_is_a_card_under_its_comment_with_post_and_skip_for_that_comment() {
-        let blocks = cards("web", &[drafted("7")]);
-        let comment_card = card_of(&blocks[1]);
-        assert_eq!(comment_card.holds as usize, blocks.len() - 2);
-        let draft = card_of(&blocks[3]);
-        assert_eq!(draft.title.as_deref(), Some("Your agent's draft"));
-        let payload = json!({"name": "web", "comment": "7"});
-        assert_eq!(
-            actions_of(draft),
-            [
-                ("Post", "mozaic:devtools/post-reply", payload.clone()),
-                ("Skip", "mozaic:devtools/skip-reply", payload)
-            ]
-        );
-        assert!(matches!(&blocks[4], Block::Markdown { value } if value == "Fixed in abc."));
+    fn form_of(block: &Block) -> &Form {
+        let Block::Form(form) = block else {
+            panic!("a form, got {block:?}")
+        };
+        form
     }
 
     #[test]
-    fn edit_opens_a_form_holding_the_draft_whose_only_way_to_post_is_its_button() {
+    fn a_draft_is_always_an_editable_box_holding_it_with_post_and_skip_under_it() {
         let blocks = cards("web", &[drafted("7")]);
-        let Block::Section(edit) = &blocks[5] else {
-            panic!("the Edit heading")
-        };
-        assert_eq!(edit.title, "Edit");
-        assert_eq!(edit.closed, Some(true));
-        assert_eq!(edit.folds, Some(1));
-        let Block::Form(form) = &blocks[6] else {
-            panic!("a form")
-        };
+        assert_eq!(card_of(&blocks[1]).holds as usize, blocks.len() - 2);
+        let draft = card_of(&blocks[3]);
+        assert_eq!(draft.title.as_deref(), Some("Your agent's draft"));
+        assert!(draft.actions.is_empty());
+        assert_eq!(draft.holds, 2);
+        let form = form_of(&blocks[4]);
         assert_eq!(form.fields.len(), 1);
         assert_eq!(form.fields[0].name, "text");
         assert_eq!(form.fields[0].value, "Fixed in abc.");
         assert!(matches!(form.fields[0].input, FormInput::Lines { .. }));
+        let payload = json!({"name": "web", "comment": "7"}).to_string();
         assert_eq!(form.buttons.len(), 1);
-        assert_eq!(form.buttons[0].label, "Post this reply");
+        assert_eq!(form.buttons[0].label, "Post");
         assert_eq!(form.buttons[0].request, "mozaic:devtools/post-reply");
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&form.buttons[0].payload).unwrap(),
-            json!({"name": "web", "comment": "7"})
+        assert_eq!(form.buttons[0].emphasis, Some(Emphasis::Primary));
+        assert_eq!(form.buttons[0].payload, payload);
+        let Block::Action(skip) = &blocks[5] else {
+            panic!("Skip under the box")
+        };
+        assert_eq!(skip.label, "Skip");
+        assert_eq!(skip.request, "mozaic:devtools/skip-reply");
+        assert_eq!(skip.emphasis, Some(Emphasis::Quiet));
+        assert_eq!(skip.payload, payload);
+        assert!(
+            blocks
+                .iter()
+                .all(|block| !matches!(block, Block::Section(_)))
         );
-        assert_eq!(card_of(&blocks[3]).holds, 3);
     }
 
     #[test]
-    fn a_comment_with_no_draft_has_no_buttons() {
+    fn a_comment_with_no_draft_says_so_quietly_and_offers_write_a_reply_that_opens_the_same_box_empty()
+     {
         let blocks = cards("web", &[comment("7", None, None)]);
-        assert!(
-            blocks
-                .iter()
-                .all(|block| !matches!(block, Block::Form(_) | Block::Action(_)))
-        );
-        assert!(
-            blocks
-                .iter()
-                .filter_map(|block| match block {
-                    Block::Card(card) => Some(card),
-                    _ => None,
-                })
-                .all(|card| card.actions.is_empty())
+        assert_eq!(card_of(&blocks[1]).holds as usize, blocks.len() - 2);
+        assert!(matches!(&blocks[3], Block::Text { value } if value == "No draft yet"));
+        let Block::Section(write) = &blocks[4] else {
+            panic!("the Write a reply… heading")
+        };
+        assert_eq!(write.title, "Write a reply…");
+        assert_eq!(write.closed, Some(true));
+        assert_eq!(write.folds, Some(2));
+        let form = form_of(&blocks[5]);
+        assert_eq!(form.fields[0].value, "");
+        let labels: Vec<_> = form
+            .buttons
+            .iter()
+            .map(|each| each.label.as_str())
+            .collect();
+        assert_eq!(labels, ["Post"]);
+        assert!(matches!(&blocks[6], Block::Action(skip) if skip.label == "Skip"));
+        assert_eq!(
+            form.buttons[0].payload,
+            json!({"name": "web", "comment": "7"}).to_string()
         );
     }
 
