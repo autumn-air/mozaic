@@ -16,7 +16,7 @@ import {
   RENAME_GROUP,
 } from "../src/renderer/hosts.ts"
 import { SIZE_KINDS, sizesOf } from "../src/renderer/panelSizing.ts"
-import { type Placing, placeBehind, placeWanted, type WantedPanel } from "../src/renderer/panels.ts"
+import { adoptPanel, type Placing, placeBehind, placeWanted, type WantedPanel } from "../src/renderer/panels.ts"
 
 type Asked = { readonly strm: string; readonly typ: string; readonly payload: unknown }
 
@@ -781,5 +781,25 @@ describe("a definition that replaces the panel it was asked from", () => {
     const { connection } = daemon()
     const panel = await placeWanted(hosted(connection), into(forms, NO_TABS), FILE, replacing({ beside: "terminal:2" }))
     expect(panel).not.toBe("terminal:2")
+  })
+})
+
+describe("a peeked panel kept as a panel", () => {
+  it("is placed to the right of the panel it was peeked over, without being opened again", async () => {
+    const { connection, asked } = daemon()
+    await adoptPanel(
+      placing(connection),
+      { workspace: forms, placed: laid(NO_TABS).panels },
+      FILE,
+      "panel:peeked",
+      "{}",
+      "/repo/a.rs",
+      "terminal:2",
+    )
+    expect(asked.some(({ typ }) => typ === "mozaic:file/open-path")).toBe(false)
+    expect(asked.map(({ typ }) => typ)).toEqual(["mozaic:canvas/place", "mozaic:workspace/add-panel"])
+    const [put] = placedRects(asked)
+    expect(put?.x).toBeGreaterThanOrEqual(700)
+    expect(put?.y).toBe(50)
   })
 })

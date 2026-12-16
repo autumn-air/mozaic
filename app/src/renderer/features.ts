@@ -80,7 +80,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-16",
     area: MOZAIC,
     title: "Choose how a panel opened from another one opens",
-    how: "In Settings, Opening panels has a row for files, go to definition, find references, sketches Claude shows, and web links: replace, beside, or peek. Hold ⌘ while you click to open it the other way: beside when the choice is not beside, replacing when it is. For go to definition, ⌘-click still goes to the definition and ⌘⌥-click opens it the other way. Peek is not built yet, so it opens beside for now.",
+    how: "In Settings, Opening panels has a row for files, go to definition, find references, sketches Claude shows, and web links: replace, beside, or peek. Hold ⌘ while you click to open it the other way: beside when the choice is not beside, replacing when it is. For go to definition, ⌘-click still goes to the definition and ⌘⌥-click opens it the other way. Peek floats a card over the panel you asked from: Esc closes it, and Open as panel turns it into a panel beside.",
     settings: "opening panels",
   },
   {

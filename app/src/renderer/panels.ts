@@ -592,6 +592,26 @@ export const placeWanted = async (
   return started
 }
 
+export const adoptPanel = async (
+  { laying, sizes, remembered }: Placing,
+  { workspace, placed }: Pick<Into, "workspace" | "placed">,
+  kept: OfferedPanel,
+  panel: string,
+  args: string,
+  key: string | null,
+  beside: string | null,
+) => {
+  const rects = arranged(
+    workspace.panels.map((held) => held.panel),
+    placed,
+  )
+  const size =
+    rememberedSize(remembered, kept.kind, key) ??
+    (await measuredSize(laying.connection, fittingFor(sizes, kept.kind), kept.kind, panel, args))
+  const near = beside === null ? undefined : rects.get(beside)
+  await includeAt(laying, workspace.workspace, panel, kept.kind, besideOf(near, [...rects.values()], size))
+}
+
 export const placeBehind = async (
   placing: Placing,
   workspace: Workspace,

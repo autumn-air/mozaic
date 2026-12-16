@@ -70,6 +70,7 @@ import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
 import { Here, KeepPreview, OpenBeside, type Opening, ShowReferences } from "./panel.ts"
 import {
+  adoptPanel,
   hereFor,
   includeAt,
   joinGroup,
@@ -89,8 +90,9 @@ import {
   type WantedPanel,
 } from "./panels.ts"
 import { type BodyProps, Edited, panelTitle, panelType } from "./panelTypes.tsx"
+import { peekTitle } from "./peek.ts"
 import { answered } from "./requests.ts"
-import { openPanelSheet } from "./sheets.ts"
+import { openPanelSheet, type Peek } from "./sheets.ts"
 import { besideFocused } from "./showMePlace.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
@@ -309,6 +311,34 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     )
   }
 
+  const alreadyShown = ({ key, reaches }: WantedPanel, kind: string) =>
+    key !== null &&
+    workspace.panels.some(
+      (held) => held.kind === kind && keys.get(held.panel) === key && (reaches?.(held.panel) ?? true),
+    )
+
+  const keepPeeked = async (
+    offered: OfferedPanel,
+    panel: string,
+    args: string,
+    key: string | null,
+    beside: string | null,
+  ) => {
+    const laid = await arrangementOf(registry, id)
+    await adoptPanel(placing, { workspace, placed: laid.panels }, offered, panel, args, key, beside)
+    show(panel)
+  }
+
+  const peekAt = (offered: OfferedPanel, wanted: WantedPanel) => {
+    const { args, key, beside, line } = wanted
+    const peek: Peek = {
+      title: peekTitle(key, line, offered.panel.title),
+      ready: (panel) => pointAt(panel, { ...wanted, owned: false }, false),
+      keep: (panel) => keepPeeked(offered, panel, args, key, beside),
+    }
+    return openPanelSheet(connection, registry, offered, args, beside, peek)
+  }
+
   const showWanted = async (asked: WantedPanel): Promise<string | undefined> => {
     const focused = besideFocused(asked, panels, registry.get(focusedPanelAtom))
     const wanted = { ...focused, how: focused.how ?? openingOfKind(opening, focused.kind) }
@@ -317,6 +347,8 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (!offered) return void setProblem(`No installed extension draws ${kind} panels`)
     if (offered.panel.sheet === true) return void openPanelSheet(connection, registry, offered, args, beside)
     const behind = heldElsewhere(workspaces, id, beside, beside)
+    if (wanted.how === "peek" && behind === undefined && !alreadyShown(wanted, offered.kind))
+      return void peekAt(offered, wanted)
     try {
       if (behind) return void (await placedBehind(behind, offered, wanted))
       const panel = await placeWanted(placing, { workspace, placed: arrangement?.panels ?? [], tabs }, offered, wanted)
@@ -351,7 +383,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   ) => {
     const how = openedHow(opening, definition ? "definitions" : "files", other)
     const second = more || (other && how === "beside")
-    const preview = how !== "beside" && (asked || (line !== null && !second && !owned))
+    const preview = how === "replace" && (asked || (line !== null && !second && !owned))
     if (!opener) return setProblem("No installed extension opens files")
     const settling = previewOpening.current
     if (settling?.path === path && !preview) {
@@ -385,6 +417,15 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     const offered = offeredPanels.get(kind)
     if (!offered) return setProblem(`No installed extension draws ${kind} panels`)
     const args = JSON.stringify({ references })
+    if (opening.references === "peek") {
+      const peek: Peek = {
+        title: `References · ${references.word}`,
+        ready: () => undefined,
+        keep: (panel) => keepPeeked(offered, panel, args, null, beside),
+      }
+      void openPanelSheet(connection, registry, offered, args, beside, peek)
+      return
+    }
     const open = opening.references === "beside" ? undefined : workspace.panels.find((held) => held.kind === kind)
     if (open === undefined) {
       void showWanted({ kind, args, key: null, beside, line: null, second: false, owned: true, claude: false })

@@ -2478,6 +2478,16 @@ button.segment[aria-expanded="true"] {
   transform: translateX(-50%);
 }
 
+.panel-card.peek {
+  width: auto;
+  max-height: none;
+  border-color: var(--accent);
+}
+
+.panel-card.peek .panel-card-body {
+  flex: 1;
+}
+
 .panel-card-head {
   display: flex;
   align-items: center;

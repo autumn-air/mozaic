@@ -21,6 +21,11 @@ export type Project = {
   readonly library: string
 }
 
+export const openingPanels = (you: Profile, picks: Record<string, string>) => {
+  for (const [kind, how] of Object.entries(picks))
+    mozaic(you, ["setting", "mozaic:canvas", `opening-panels.${kind}`, JSON.stringify(how)])
+}
+
 export const project = (you: Profile): Project => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mz-language-servers-"))
   const log = path.join(folder, "server.log")
@@ -36,6 +41,7 @@ export const project = (you: Profile): Project => {
     "servers",
     JSON.stringify([`.fake = ${wrapper}`, ".nope = zzz-no-such-language-server --stdio"]),
   ])
+  openingPanels(you, { definitions: "beside", references: "replace" })
   const missing = path.join(folder, "other.nope")
   fs.writeFileSync(missing, "nothing serves this file\n")
   return { folder, file, log, wrapper, missing, library }

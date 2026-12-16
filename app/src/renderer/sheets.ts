@@ -75,11 +75,18 @@ export const openSheet = async (
   }
 }
 
+export type Peek = {
+  readonly title: string
+  readonly ready: (panel: string) => void
+  readonly keep: (panel: string) => Promise<void>
+}
+
 export type PanelSheet = {
   readonly offered: OfferedPanel
   readonly panel: string | null
   readonly beside: string | null
   readonly problem?: string
+  readonly peek?: Peek
 }
 
 export const panelSheetAtom = Atom.make<PanelSheet | null>(null).pipe(Atom.keepAlive)
@@ -96,13 +103,21 @@ export const openPanelSheet = async (
   offered: OfferedPanel,
   payload: string,
   beside: string | null,
+  peek?: Peek,
 ) => {
   endPanelSheet(connection, registry)
-  registry.set(panelSheetAtom, { offered, panel: null, beside })
+  registry.set(panelSheetAtom, { offered, panel: null, beside, peek })
   try {
     const panel = await startedPanel(connection, offered, payload)
-    registry.set(panelSheetAtom, { offered, panel, beside })
+    peek?.ready(panel)
+    registry.set(panelSheetAtom, { offered, panel, beside, peek })
   } catch (error) {
-    registry.set(panelSheetAtom, { offered, panel: null, beside, problem: failure(error) })
+    registry.set(panelSheetAtom, { offered, panel: null, beside, peek, problem: failure(error) })
   }
+}
+
+export const keepPeek = async (registry: Registry, shown: PanelSheet) => {
+  if (!shown.peek || !shown.panel) return
+  await shown.peek.keep(shown.panel)
+  registry.set(panelSheetAtom, null)
 }

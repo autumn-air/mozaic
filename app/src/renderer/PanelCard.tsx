@@ -4,40 +4,60 @@ import { ranAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { CardForm } from "./FormView.tsx"
 import { useAnchored } from "./fitted.ts"
+import { Button } from "./kit/Button.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
 import { tip } from "./kit/tip.ts"
 import { Overlay } from "./Overlay.tsx"
 import { Problem } from "./Problem.tsx"
 import { panelType } from "./panelTypes.tsx"
+import { peekFrame } from "./peek.ts"
+import { failure } from "./requests.ts"
 import { headingOf, headingText } from "./selections.ts"
-import { endPanelSheet, type PanelSheet, panelSheetAtom } from "./sheets.ts"
+import { endPanelSheet, keepPeek, type PanelSheet, panelSheetAtom } from "./sheets.ts"
 
 type CardProps = { connection: Connection; shown: PanelSheet; onDismiss: () => void }
 
+const frameOver = (panel: string | null) => {
+  const origin = panel === null ? null : document.querySelector(`[data-panel="${CSS.escape(panel)}"]`)
+  const box = origin?.getBoundingClientRect()
+  const screen = { width: innerWidth, height: innerHeight }
+  return peekFrame(box ? { left: box.left, top: box.top, width: box.width, height: box.height } : null, screen)
+}
+
 function PanelCard({ connection, shown, onDismiss }: CardProps) {
   const held = useRef<HTMLElement>(null)
+  const registry = useContext(RegistryContext)
+  const [kept, setKept] = useState<string>()
+  const [frame] = useState(() => (shown.peek ? frameOver(shown.beside) : null))
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const ran = useAtomValue(ranAtom)
   const anchored = shown.beside !== null && ran?.selection.panel === shown.beside ? ran : null
   const style = useAnchored(held, anchored?.anchor ?? null)
   const heading = anchored === null ? null : headingOf(anchored.selection)
-  const { title } = shown.offered.panel
+  const title = shown.peek?.title ?? shown.offered.panel.title
   const type = panelType(shown.offered.kind)
+
+  const keep = () => keepPeek(registry, shown).catch((error: unknown) => setKept(failure(error)))
 
   return (
     <Overlay layer="popover" away="none" onDismiss={onDismiss}>
       <section
         ref={held}
-        className={anchored === null ? "panel-card docked" : "panel-card"}
+        className={shown.peek ? "panel-card peek" : anchored === null ? "panel-card docked" : "panel-card"}
         role="dialog"
         aria-label={title}
         data-panel={shown.panel ?? undefined}
-        style={style}
+        style={frame ? { ...frame } : style}
       >
         <header className="panel-card-head">
           <b>{title}</b>
           <span className="grow" />
           <span ref={setSlot} className="panel-card-slot" />
+          {shown.peek && shown.panel && (
+            <Button size="small" onClick={() => void keep()}>
+              Open as panel
+            </Button>
+          )}
           <button type="button" className="tp-close" aria-label="Dismiss" {...tip("Dismiss (Esc)")} onClick={onDismiss}>
             ×
           </button>
@@ -51,7 +71,7 @@ function PanelCard({ connection, shown, onDismiss }: CardProps) {
         ) : (
           !shown.problem && <Skeleton label="Starting…" rows={2} />
         )}
-        {shown.problem && <Problem text={shown.problem} className="panel-card-note" />}
+        {(shown.problem ?? kept) && <Problem text={shown.problem ?? kept ?? ""} className="panel-card-note" />}
       </section>
     </Overlay>
   )
