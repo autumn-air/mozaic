@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-applied-folds",
+    id: "tune-ups-applied-folds",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Tune-ups' Applied section folds",
+    how: "Open Tune-ups: the Applied heading has a caret that folds the tune-ups you accepted away, or opens them again. It starts open, and Mozaic remembers how you left it.",
+  },
+  {
     key: "tune-ups-most-impactful-first",
     id: "tune-ups-most-impactful-first",
     date: "2026-12-16",

@@ -141,7 +141,11 @@ fn code(text: String, language: &str) -> Block {
 }
 
 fn section(title: &str, count: usize) -> Block {
-    Block::Section(SectionHeading {
+    Block::Section(heading(title, count))
+}
+
+fn heading(title: &str, count: usize) -> SectionHeading {
+    SectionHeading {
         title: title.to_owned(),
         count: Some(count.to_string()),
         folds: None,
@@ -150,7 +154,7 @@ fn section(title: &str, count: usize) -> Block {
         actions: Vec::new(),
         priority: None,
         remember: None,
-    })
+    }
 }
 
 fn lines(prefix: char, text: &str) -> Vec<String> {
@@ -1600,16 +1604,25 @@ fn lists<'a>(view: &'a View, ideas: bool) -> Lists<'a> {
 fn decided(view: &View, found: &Lists) -> Vec<Block> {
     let mut blocks = Vec::new();
     if !found.applied.is_empty() {
-        blocks.push(section("Applied", found.applied.len()));
-        blocks.extend(found.applied.iter().flat_map(|(held, applied)| {
-            applied_card(
-                &held.proposal,
-                held.revision.as_ref(),
-                applied,
-                held.outcomes.as_deref().unwrap_or(&[]),
-                view.clock,
-            )
+        let cards: Vec<Block> = found
+            .applied
+            .iter()
+            .flat_map(|(held, applied)| {
+                applied_card(
+                    &held.proposal,
+                    held.revision.as_ref(),
+                    applied,
+                    held.outcomes.as_deref().unwrap_or(&[]),
+                    view.clock,
+                )
+            })
+            .collect();
+        blocks.push(Block::Section(SectionHeading {
+            folds: Some(cards.len() as u32),
+            remember: Some(true),
+            ..heading("Applied", found.applied.len())
         }));
+        blocks.extend(cards);
     }
     if !found.watching.is_empty() {
         blocks.push(section("Watching", found.watching.len()));
@@ -2352,6 +2365,44 @@ mod tests {
         plain.proposal.impact = None;
         let blocks = open_card(&plain.proposal, None, &[], &[]);
         assert!(!texts_of(&blocks).iter().any(|text| text.contains("a week")));
+    }
+
+    #[test]
+    fn the_applied_heading_folds_the_cards_under_it_starts_open_and_remembers_its_fold() {
+        let done = Applied {
+            at: U64(1),
+            files: Vec::new(),
+            setting: None,
+            archive: None,
+        };
+        let held = [
+            held(proposal(2, true), TuneUpState::Applied(done.clone())),
+            held(proposal(3, true), TuneUpState::Open),
+        ];
+        let blocks = app(&view(&held, false));
+        let at = blocks
+            .iter()
+            .position(|block| matches!(block, Block::Section(each) if each.title == "Applied"))
+            .unwrap();
+        let Block::Section(heading) = &blocks[at] else {
+            panic!()
+        };
+        assert_eq!(heading.closed, None);
+        assert_eq!(heading.remember, Some(true));
+        let hidden = heading.folds.unwrap() as usize;
+        let cards = applied_card(&held[0].proposal, None, &done, &[], 1);
+        assert_eq!(hidden, cards.len());
+        assert!(
+            matches!(&blocks[at + 1], Block::Card(card) if card.title.as_deref() == Some("t") || card.holds > 0)
+        );
+        let friction = blocks
+            .iter()
+            .find(|block| matches!(block, Block::Section(each) if each.title == "Friction"))
+            .unwrap();
+        let Block::Section(friction) = friction else {
+            panic!()
+        };
+        assert_eq!(friction.remember, None);
     }
 
     #[test]
