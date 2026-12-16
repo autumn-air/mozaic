@@ -30,13 +30,14 @@ import { useHeld } from "./held.ts"
 import { ATTENTION, ROW } from "./hosts.ts"
 import { ItemSegment, ItemView } from "./ItemSegment.tsx"
 import { NamedIcon } from "./icons.tsx"
-import { panelToGoTo } from "./inboxTarget.ts"
+import { panelToGoTo, workspaceToReopenIn } from "./inboxTarget.ts"
 import { badgesOf } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
 import { More, useRows } from "./More.tsx"
 import { NameField } from "./NameField.tsx"
-import { PanelChip, useShowPanel } from "./PanelChip.tsx"
+import { PanelChip, useCurrentWorkspace, useShowPanel } from "./PanelChip.tsx"
+import { openWorkspace } from "./panels.ts"
 import { itemsIn, merged } from "./places.ts"
 import { Unfoldable } from "./RowUnfold.tsx"
 import { RunMark } from "./RunMark.tsx"
@@ -77,10 +78,16 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
   const keys = useAtomValue(keysAtom)
   const signals = answered(useAtomValue(signalsAtom)) ?? NO_SIGNALS
   const showPanel = useShowPanel(connection, onProblem)
+  const current = useCurrentWorkspace()
   const open = (action: Action) => {
     const panel = pkg === ATTENTION ? panelToGoTo(action, signals, { kinds, keys }) : null
-    if (panel === null) onAct(action)
-    else showPanel(panel)
+    if (panel !== null) return showPanel(panel)
+    const home = pkg === ATTENTION ? workspaceToReopenIn(action, signals, workspaces, current) : null
+    if (home === null) return onAct(action)
+    openWorkspace(connection, home).then(
+      () => onAct(action),
+      (error: unknown) => onProblem(String(error)),
+    )
   }
   const { run, answer } = useEntries({
     connection,

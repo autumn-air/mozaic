@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **An Inbox item whose panel you closed reopens it in its own workspace**: Click an Inbox item, such as a sketch waiting on your picks, after you closed its panel: Mozaic switches to the workspace it came from, then opens the sketch there beside the terminal that made it. If that workspace is gone too, it opens where you are, as before.
 - **Clicking an Inbox item goes to the panel it came from**: When an Inbox item has a panel open in another workspace, such as a sketch waiting on your picks, clicking it now switches to that workspace and brings the panel to the front, instead of showing it where you are. An item whose panel is closed does what it did before.
 - **Send to agent sends the diagram shape or arrow you right-clicked**: Right-click a shape or an arrow in a diagram on the canvas, then choose Send to…, Copy as context, or any other Agent action: what goes to your agent is that shape, with its label, its id, and what it connects to, or that arrow, with the two shapes it joins. Right-click the diagram's name or empty space and the whole diagram goes, as before.
 - **A card you drag follows the pointer at any zoom**: Drag a card on a board, such as one on the queue board, while the canvas is zoomed out, say to 70%. The card now stays under the pointer, held where you grabbed it, and drops where it shows. Before, it trailed behind by the zoom.

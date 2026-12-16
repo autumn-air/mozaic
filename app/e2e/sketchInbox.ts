@@ -48,6 +48,8 @@ const firstPanel = async (page: Page) => {
   return panel
 }
 
+const terminalOf = (page: Page, terminal: string) => page.locator(`section[data-panel="${terminal}"]`)
+
 const terminalAt = async (page: Page, you: Profile, terminal: string, folder: string) => {
   await page.getByRole("textbox", { name: "Terminal input" }).click()
   await page.keyboard.type(`cd '${folder}'`)
@@ -92,17 +94,24 @@ export const sketchInbox = async (page: Page, you: Profile, shots?: string) => {
     await expect(listing.getByText("make failed somewhere else")).toBeVisible()
 
     await page.keyboard.press("Escape")
+    await sketch
+      .getByRole("button", { name: /^Close/ })
+      .first()
+      .click()
+    await expect(sketch).toBeHidden({ timeout: 30_000 })
     await tool(you, "acts", "workspace_create_workspace", { name: "Elsewhere" })
     await page
       .getByRole("button", { name: /Elsewhere/ })
       .first()
       .click()
-    await expect(sketch).toBeHidden({ timeout: 30_000 })
+    await expect(page.locator("section[data-panel]").filter({ hasText: "Sidebar design" })).toHaveCount(0)
     listing = await openedInbox(page)
-    await shot("in-another-workspace")
+    await expect(listing.getByText(WAITING)).toBeVisible()
+    await shot("closed-in-another-workspace")
 
     await listing.getByRole("button", { name: WAITING, exact: true }).click()
-    await expect(sketch.getByText("One app shows")).toBeVisible()
+    await expect(sketch.getByText("One app shows")).toBeVisible({ timeout: 30_000 })
+    await expect(terminalOf(page, terminal)).toBeVisible()
     await focusedPanel(page, sketch)
 
     listing = await openedInbox(page)

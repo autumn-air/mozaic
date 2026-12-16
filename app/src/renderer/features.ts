@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "inbox-reopens-closed-panel",
+    id: "inbox-reopens-closed-panel",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "An Inbox item whose panel you closed reopens it in its own workspace",
+    how: "Click an Inbox item, such as a sketch waiting on your picks, after you closed its panel: Mozaic switches to the workspace it came from, then opens the sketch there beside the terminal that made it. If that workspace is gone too, it opens where you are, as before.",
+  },
+  {
     key: "inbox-goes-to-the-panel",
     id: "inbox-goes-to-the-panel",
     date: "2026-12-16",

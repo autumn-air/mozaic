@@ -14,11 +14,15 @@ type Props = {
   onProblem: (problem: string) => void
 }
 
+export const useCurrentWorkspace = () => {
+  const opened = useHeld(useAtomValue(openedAtom))
+  return opened && "value" in opened ? opened.value : null
+}
+
 export const useShowPanel = (connection: Connection, onProblem: (problem: string) => void) => {
   const registry = useContext(RegistryContext)
   const workspaces = listed(useHeld(useAtomValue(workspacesAtom)))
-  const opened = useHeld(useAtomValue(openedAtom))
-  const current = opened && "value" in opened ? opened.value : null
+  const current = useCurrentWorkspace()
   return (panel: string, workspace: string | null = null) => {
     const reveal = () => registry.set(revealAtom, { panel, tab: false })
     const elsewhere = heldElsewhere(workspaces, current, panel, workspace)
