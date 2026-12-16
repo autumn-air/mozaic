@@ -12,9 +12,10 @@ use crate::mozaic_tune::{
     DigestReply, Fold, Held, KeepingNoted, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict,
     MomentKind, MomentNoted, Observation, OpenReply, PageReply, PanelsOpened, Proposal,
     ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted,
-    Revision, SentForYou, TerminalNamed, ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply,
-    TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted, UsageKept,
-    UsageKind, UsageUnkept, UsageVerdict, UseCount,
+    Revision, SentForYou, TerminalClosed, TerminalNamed, TerminalOpened, ToolTrouble,
+    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
+    TuneUpWatched, Upcasters, UsageCounted, UsageKept, UsageKind, UsageUnkept, UsageVerdict,
+    UseCount,
 };
 use crate::page::{self, View};
 use crate::trouble;
@@ -24,6 +25,7 @@ use crate::words::{element_name, short_unit};
 pub const KEPT_MOMENTS: usize = 400;
 pub const KEPT_CHARS: usize = 60_000;
 const KEPT_CLAUDES: usize = 6;
+const KEPT_CLOSED: usize = 400;
 const KEPT_TUNE_UPS: usize = 60;
 const RELABEL_WITHIN_MS: u64 = 120_000;
 
@@ -45,6 +47,8 @@ pub struct Tuning {
     panels: Vec<Counter>,
     #[serde(default)]
     named: Vec<(String, String)>,
+    #[serde(default)]
+    closed: Vec<String>,
     #[serde(default)]
     troubles: Vec<trouble::Tally>,
     #[serde(default)]
@@ -163,6 +167,7 @@ impl Tuning {
                 || found
                     .iter()
                     .any(|(terminal, _)| *terminal == moment.terminal)
+                || self.closed.contains(&moment.terminal)
             {
                 continue;
             }
@@ -356,6 +361,22 @@ impl Fold for Tuning {
         if let Some(name) = name {
             self.named.push((terminal, name));
         }
+        Ok(())
+    }
+
+    fn terminal_closed(&mut self, event: Event<TerminalClosed>) -> Result<(), String> {
+        let terminal = event.payload.terminal;
+        self.closed.retain(|closed| *closed != terminal);
+        self.closed.push(terminal);
+        if self.closed.len() > KEPT_CLOSED {
+            self.closed.remove(0);
+        }
+        Ok(())
+    }
+
+    fn terminal_opened(&mut self, event: Event<TerminalOpened>) -> Result<(), String> {
+        let terminal = event.payload.terminal;
+        self.closed.retain(|closed| *closed != terminal);
         Ok(())
     }
 
@@ -909,6 +930,36 @@ mod tests {
         assert_eq!(claudes[0].1, "Claude in mozaic");
         assert_eq!(claudes[1].1, "Claude in acme");
         assert_eq!(claudes[2].1, "Claude in acme (2)");
+    }
+
+    #[test]
+    fn a_closed_terminal_is_not_offered_until_its_shell_starts_again_and_a_moved_one_is() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        let moment = |terminal: &str| {
+            json!({"moment": {"kind": "prompt", "terminal": terminal, "folder": "/work/acme", "turn": 1,
+                "at": "1", "words": "w", "before": null, "marks": []}})
+        };
+        let open = |folded: &mozaic_fold::testing::Folded<Tuning>| -> Vec<String> {
+            folded
+                .state
+                .claudes()
+                .into_iter()
+                .map(|(terminal, _)| terminal)
+                .collect()
+        };
+        for terminal in ["terminal:a", "terminal:b", "terminal:c"] {
+            folded.fold("terminal-opened", json!({"terminal": terminal}));
+            folded.fold("moment-noted", moment(terminal));
+        }
+        assert_eq!(open(&folded), ["terminal:c", "terminal:b", "terminal:a"]);
+        folded.fold("terminal-closed", json!({"terminal": "terminal:b"}));
+        assert_eq!(open(&folded), ["terminal:c", "terminal:a"]);
+        folded.fold("terminal-closed", json!({"terminal": "terminal:c"}));
+        folded.fold("terminal-opened", json!({"terminal": "terminal:c"}));
+        assert_eq!(open(&folded), ["terminal:c", "terminal:a"]);
+        folded.fold("terminal-closed", json!({"terminal": "terminal:a"}));
+        folded.fold("terminal-closed", json!({"terminal": "terminal:c"}));
+        assert!(open(&folded).is_empty());
     }
 
     #[test]

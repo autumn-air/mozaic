@@ -531,6 +531,16 @@ interface facts {
     name: option<string>,
   }
 
+  /// A terminal's shell ended, as closing its panel does.
+  record terminal-closed {
+    terminal: string,
+  }
+
+  /// A terminal's shell started, or started again after a restart or a clear.
+  record terminal-opened {
+    terminal: string,
+  }
+
   /// A review started on `read` moments with `model`.
   record review-started {
     review: u32,
@@ -613,14 +623,14 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, terminal-named, sent-for-you, review-started, review-finished, review-failed, research-finished, research-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, terminal-named, terminal-closed, terminal-opened, sent-for-you, review-started, review-finished, review-failed, research-finished, research-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
   use mozaic:catalog/facts@0.8.0.{extensions-loaded};
   use mozaic:agent/facts@0.13.0.{session-started, commands-offered, options-changed, subagent-started, turn-started, text-added, steered, turn-interrupted, turn-finished, permission-asked, permission-answered, question-answered, answer-changed, tool-called, tool-updated, carry-on-sent};
   use mozaic:sketch/facts@0.1.0.{picks-sent};
-  use mozaic:terminal/facts@0.6.0.{block-started};
+  use mozaic:terminal/facts@0.6.0.{block-started, session-started as shell-started, session-ended as shell-ended};
   use mozaic:workspace/facts@0.9.0.{panel-added, panel-renamed};
 }
 

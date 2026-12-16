@@ -28,6 +28,15 @@ export const FEATURES: readonly Feature[] = [
     how: "Click a shape in a diagram on the canvas: a bar above it offers Outline, Label, and Delete, and a dot appears on each side. Drag from a dot onto another shape to draw an arrow, or onto empty space to add a new shape with an arrow to it. Double-click a shape or an arrow's words to type them, and press Delete to remove what is selected. Your agent sees every change the next time it reads the diagram.",
   },
   {
+    key: "tune-claude-in-open-only",
+    id: "tune-claude-in-open-only",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Tune-ups offers only the Claudes that are open",
+    how: "When you accept a task tune-up, the Claude in choice lists only terminals that are still open. A terminal you closed drops off the list, and comes back if a shell starts in it again. A terminal you move to another workspace stays on the list. With none open, the card shows a plain Accept.",
+    app: "tune-ups",
+  },
+  {
     key: "inbox-reopens-closed-panel",
     id: "inbox-reopens-closed-panel",
     date: "2026-12-16",

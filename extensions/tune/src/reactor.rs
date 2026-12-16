@@ -16,7 +16,7 @@ use mozaic_attention::{Action, Clear, Raise, Severity};
 use mozaic_catalog::ExtensionsLoaded;
 use mozaic_reactor::{Command, Output, Process, Restarted};
 use mozaic_sketch::PicksSent;
-use mozaic_terminal::BlockStarted;
+use mozaic_terminal::{BlockStarted, SessionEnded as ShellEnded, SessionStarted as ShellStarted};
 use mozaic_wit_json::{Answer, Event, U64};
 use mozaic_workspace::{PanelAdded, PanelRenamed};
 
@@ -445,6 +445,20 @@ impl Reactor for Tuner {
         let fact = crate::mozaic_tune::TerminalNamed {
             terminal: panel,
             name,
+        };
+        mozaic_reactor::emit(STREAM, &fact, Some(&event.id))
+    }
+
+    fn shell_ended(&mut self, event: Event<ShellEnded>) -> Result<(), String> {
+        let fact = crate::mozaic_tune::TerminalClosed {
+            terminal: event.stream,
+        };
+        mozaic_reactor::emit(STREAM, &fact, Some(&event.id))
+    }
+
+    fn shell_started(&mut self, event: Event<ShellStarted>) -> Result<(), String> {
+        let fact = crate::mozaic_tune::TerminalOpened {
+            terminal: event.stream,
         };
         mozaic_reactor::emit(STREAM, &fact, Some(&event.id))
     }
