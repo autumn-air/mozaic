@@ -6,6 +6,7 @@ import os from "node:os"
 import path from "node:path"
 import { type ElectronApplication, _electron as electron, expect, type Locator, type Page } from "@playwright/test"
 import { listProcesses, TEST_WINDOW } from "../src/main/testWindow.ts"
+import { bareUpstreamOf } from "./bareUpstream.ts"
 
 export const REPO = path.resolve(import.meta.dirname, "../..")
 const APP = path.join(REPO, "app")
@@ -350,24 +351,7 @@ export const sdkWithOwn = (name: string) => {
   return { sdk, own: path.join(extensions, name) }
 }
 
-const git = (args: readonly string[]) =>
-  execFileSync("git", ["-c", "user.name=Mozaic E2E", "-c", "user.email=e2e@localhost", ...args], { stdio: "ignore" })
-
-export const bareUpstream = () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mz-upstream-"))
-  const bare = path.join(root, "mozaic.git")
-  git(["clone", "--quiet", "--bare", "--depth", "1", `file://${REPO}`, bare])
-  const ship = (file: string, edit: (text: string) => string, message: string) => {
-    const work = path.join(root, "work")
-    git(["clone", "--quiet", `file://${bare}`, work])
-    const changed = path.join(work, file)
-    fs.writeFileSync(changed, edit(fs.readFileSync(changed, "utf8")))
-    git(["-C", work, "commit", "--quiet", "--all", "--message", message])
-    git(["-C", work, "push", "--quiet", "origin", "HEAD:main"])
-    fs.rmSync(work, { recursive: true, force: true })
-  }
-  return { root, url: `file://${bare}`, ship }
-}
+export const bareUpstream = () => bareUpstreamOf(REPO)
 
 export const openPalette = async (page: Page) => {
   await page.getByRole("button", { name: /^Command palette/ }).click()

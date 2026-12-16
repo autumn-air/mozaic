@@ -2,15 +2,15 @@
 set -e
 
 usage() {
-  echo "usage: scripts/worktree new <slug> [branch]" >&2
+  echo "usage: scripts/worktree new <slug> [branch] [--at <ref>]" >&2
   echo "       scripts/worktree done <slug>" >&2
   exit 2
 }
 
 common=$(git rev-parse --path-format=absolute --git-common-dir)
 main_repo=$(dirname "$common")
-base_target=/tmp/mozaic-base-target
-base_built=/tmp/mozaic-base-built
+base_target=${MOZAIC_BASE_TARGET:-/tmp/mozaic-base-target}
+base_built=${MOZAIC_BASE_BUILT:-/tmp/mozaic-base-built}
 lock=/tmp/mozaic-base.lock
 
 check_slug() {
@@ -55,16 +55,53 @@ clone_or_make() {
   fi
 }
 
+branch_exists() {
+  git -C "$main_repo" show-ref --verify --quiet "refs/heads/$1"
+}
+
+add_checkout() {
+  branch=$1
+  start=$2
+  if branch_exists "$branch"; then
+    [ -z "$start" ] || { echo "worktree: the branch $branch already exists, so --at $start can't start it" >&2; exit 1; }
+    echo "worktree: using the existing branch $branch"
+    git -C "$main_repo" worktree add "$checkout" "$branch"
+  else
+    git -C "$main_repo" worktree add -b "$branch" "$checkout" "${start:-main}"
+  fi
+}
+
+put_electron() {
+  [ -d "$checkout/node_modules/electron" ] || return 0
+  [ ! -e "$checkout/node_modules/electron/dist" ] || return 0
+  if [ -d "$main_repo/node_modules/electron/dist" ] && [ -f "$main_repo/node_modules/electron/path.txt" ]; then
+    cp -c -R "$main_repo/node_modules/electron/dist" "$checkout/node_modules/electron/dist"
+    cp -c "$main_repo/node_modules/electron/path.txt" "$checkout/node_modules/electron/path.txt"
+  elif [ -f "$checkout/node_modules/electron/install.js" ]; then
+    (cd "$checkout" && node node_modules/electron/install.js)
+  fi
+}
+
 new() {
   check_slug "$1"
   set_paths "$1"
-  branch=${2:-$1}
+  shift
+  branch=
+  start=
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --at) [ $# -ge 2 ] || usage; start=$2; shift 2 ;;
+      -*) usage ;;
+      *) [ -z "$branch" ] || usage; branch=$1; shift ;;
+    esac
+  done
+  branch=${branch:-$slug}
   validated "$target" /tmp/mozaic-wt-
   validated "$built" /tmp/mozaic-built-
   for path in "$checkout" "$target" "$built"; do
     [ ! -e "$path" ] || { echo "worktree: $path already exists" >&2; exit 1; }
   done
-  git -C "$main_repo" worktree add -b "$branch" "$checkout" main
+  add_checkout "$branch" "$start"
   if [ -d "$base_target" ] && [ -d "$base_built" ]; then
     echo "worktree: cloning the warm base"
     cp -c -R "$base_target" "$target"
@@ -80,7 +117,8 @@ new() {
     ln -sf "$target/debug/$bin" "$checkout/target/debug/$bin"
   done
   [ ! -d "$main_repo/target/agent" ] || cp -c -R "$main_repo/target/agent" "$checkout/target/agent"
-  (cd "$checkout" && bun install --frozen-lockfile --ignore-scripts)
+  [ ! -f "$checkout/bun.lock" ] || (cd "$checkout" && bun install --frozen-lockfile --ignore-scripts)
+  put_electron
   echo
   echo "export MOZAIC_BUILT=$built CARGO_TARGET_DIR=$target MOZAIC_SDK=$checkout MOZAIC_BUILD_PROFILE=quick"
   echo "cd $checkout"
@@ -135,7 +173,7 @@ finish() {
 }
 
 case $1 in
-  new) [ $# -ge 2 ] && [ $# -le 3 ] || usage; shift; new "$@" ;;
+  new) [ $# -ge 2 ] || usage; shift; new "$@" ;;
   done) [ $# -eq 2 ] || usage; finish "$2" ;;
   *) usage ;;
 esac

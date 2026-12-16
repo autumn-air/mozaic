@@ -1,0 +1,22 @@
+worktree_slug() {
+  case $1 in
+    /tmp/mozaic-wt-* | /private/tmp/mozaic-wt-*)
+      name=${1#*/tmp/mozaic-wt-}
+      name=${name%%/*}
+      case $name in "" | *-target) return 1 ;; esac
+      printf '%s\n' "$name"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+infer_worktree_env() {
+  slug=$(worktree_slug "$PWD") || slug=$(worktree_slug "$(pwd -P)") || return 0
+  [ -e "/tmp/mozaic-wt-$slug/.git" ] || return 0
+  export MOZAIC_BUILT="${MOZAIC_BUILT:-/tmp/mozaic-built-$slug}"
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/tmp/mozaic-wt-$slug-target}"
+  export MOZAIC_SDK="${MOZAIC_SDK:-/tmp/mozaic-wt-$slug}"
+  export MOZAIC_BUILD_PROFILE="${MOZAIC_BUILD_PROFILE:-quick}"
+}
+
+infer_worktree_env

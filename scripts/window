@@ -1,5 +1,6 @@
 #!/bin/sh
 set -e
 here="$(dirname "$0")"
+. "$here/worktree-env"
 "$here/heavy" bun "$here/../app/scripts/build.ts" > /dev/null
 exec "$here/clamp" bun "$here/../app/e2e/window.ts" "$@" < /dev/null

@@ -1,2 +1,3 @@
 #!/bin/sh
+. "$(dirname "$0")/worktree-env"
 exec bun "$(dirname "$0")/loop.ts" "$@" < /dev/null

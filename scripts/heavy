@@ -1,5 +1,6 @@
 #!/bin/sh
 set -u
+. "$(dirname "$0")/worktree-env"
 [ "$#" -gt 0 ] || { echo "usage: scripts/heavy <command…>" >&2; exit 2; }
 [ -n "${MOZAIC_HEAVY_HELD:-}" ] && exec "$@"
 clamp="$(dirname "$0")/clamp"

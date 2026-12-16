@@ -1,0 +1,3 @@
+#!/bin/sh
+. "$(dirname "$0")/worktree-env"
+exec bun "$(dirname "$0")/flowRun.ts" "$@" < /dev/null
