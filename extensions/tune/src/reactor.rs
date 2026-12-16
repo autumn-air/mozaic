@@ -44,8 +44,10 @@ use crate::mozaic_tune::{
     UnkeepUsage, UnkeepUsageReply, UsageKept, UsageKind, UsageUnkept,
 };
 use crate::noticing::{Noticer, Said};
+use crate::outcomes;
 use crate::research;
 use crate::review::{self, Material};
+use crate::tidy;
 use crate::usage;
 use crate::usagecheck;
 use crate::words::{element_name, fingerprint, redact, short_unit, skill_named};
@@ -385,10 +387,16 @@ impl Reactor for Tuner {
         self.noticer
             .agent_called(&event.stream, &tool.id, &tool.title);
         self.read_agent_call(&event.stream, &tool.id, tool.input.as_ref());
+        if crate::habits::is_run_tool(&tool.title) {
+            self.read_claude_run(&tool.id, tool.input.as_ref(), event.ts);
+        }
         Ok(())
     }
 
     fn tool_updated(&mut self, event: Event<ToolUpdated>) -> Result<(), String> {
+        if self.typing.awaits_run(&event.payload.id) && event.payload.input.is_some() {
+            self.read_claude_run(&event.payload.id, event.payload.input.as_ref(), event.ts);
+        }
         self.read_agent_call(
             &event.stream,
             &event.payload.id,
@@ -637,6 +645,22 @@ impl Reactor for Tuner {
 }
 
 impl Tuner {
+    fn read_claude_run(&mut self, call: &str, input: Option<&mozaic_common::ContentRef>, ts: u64) {
+        let Some(content) = input else {
+            self.typing.await_run(call);
+            return;
+        };
+        if content.bytes.0 > AGENT_INPUT_LIMIT {
+            return;
+        }
+        let command = mozaic_reactor::content::read(content)
+            .ok()
+            .and_then(|json| crate::habits::claude_command(&json));
+        if let Some(command) = command {
+            self.typing.claude_ran(call, ts, command);
+        }
+    }
+
     fn read_agent_call(
         &mut self,
         terminal: &str,
@@ -1071,17 +1095,42 @@ async fn run_review(
         Vec::new()
     };
     let research_section = review::research_section(&findings);
+    let rules_text = material.rules.clone().unwrap_or_default();
+    let month = tidy::due_month(now, reading.tidied.as_deref()).filter(|_| {
+        tidy::covered(
+            reading.tracking_since.map(|at| at.0),
+            reading.tracking_last.map(|at| at.0),
+            now,
+        )
+    });
+    let uncited = month
+        .as_ref()
+        .map(|_| tidy::uncited(&rules_text, &reading.rule_lines, now))
+        .unwrap_or_default();
+    let tidy_section = month
+        .as_ref()
+        .and_then(|month| tidy::section(&uncited, month, now));
+    let outcomes_section = outcomes::section(&reading.judging);
+    let more: Vec<String> = outcomes_section
+        .iter()
+        .chain(tidy_section.iter())
+        .cloned()
+        .collect();
     let prompt = review::prompt_with(
         reading,
         &material,
         section.as_deref(),
         usage_section.as_deref(),
         research_section.as_deref(),
+        &more,
     );
     let checks = review::Checks {
         models: checking,
         usage: counting,
         research: research_section.is_some(),
+        outcomes: outcomes_section.is_some(),
+        citing: !tidy::rules_of(&rules_text).is_empty(),
+        tidy: tidy_section.is_some(),
     };
     let arguments = |file: &str, model: &str, effort: &str| {
         review::checking_arguments(checks, file, model, effort)
@@ -1117,6 +1166,7 @@ async fn run_review(
         counters: &reading.counters,
         observations: &reading.observations,
         findings: &findings,
+        judging: &reading.judging,
     };
     let (mut proposals, mut dropped) = checks::checked(&answer, review, &context);
     let latest = reading
@@ -1149,6 +1199,34 @@ async fn run_review(
         ));
         verdicts
     });
+    let judged = (!reading.judging.is_empty()).then(|| {
+        let (made, unjudged) = outcomes::checked(
+            &answer.outcomes,
+            &reading.judging,
+            &reading.moments,
+            review,
+            now,
+        );
+        dropped.extend(unjudged);
+        made
+    });
+    let (cited, uncounted) = tidy::cited(&answer.citations, &rules_text, &reading.moments);
+    dropped.extend(uncounted);
+    if tidy_section.is_some()
+        && let Some(month) = &month
+    {
+        let planning = tidy::Planning {
+            home: &home,
+            text: &rules_text,
+            uncited: &uncited,
+            month,
+            review,
+            first_index: proposals.len(),
+        };
+        let (items, unplanned) = tidy::items(&answer.tidy, &planning);
+        proposals.extend(items);
+        dropped.extend(unplanned);
+    }
     Ok(ReviewFinished {
         review,
         read: reading.moments.len() as u32,
@@ -1161,6 +1239,8 @@ async fn run_review(
         model_verdicts,
         usage_verdicts,
         kind: None,
+        outcomes: judged,
+        rules: Some(tidy::read_of(&rules_text, cited, month)),
     })
 }
 
@@ -1208,6 +1288,7 @@ async fn run_ideas(
         counters: &[],
         observations: &[],
         findings: &[],
+        judging: &[],
     };
     let (proposals, dropped) = ideascheck::checked(&answer, &made, review, &context);
     let note = match (proposals.is_empty(), answer.note.trim()) {
@@ -1226,6 +1307,8 @@ async fn run_ideas(
         model_verdicts: None,
         usage_verdicts: None,
         kind: Some(crate::ideas::KIND.to_owned()),
+        outcomes: None,
+        rules: None,
     })
 }
 
@@ -1342,6 +1425,7 @@ async fn send_task(
             at: now(ts),
             files: Vec::new(),
             setting: None,
+            archive: None,
         }),
         PromptReply::Err { value } => Err(value),
     }
@@ -1357,15 +1441,55 @@ async fn write_change(
         Change::Task(task) => send_task(task, ts, terminal).await,
         _ => {
             let written = files::plan(&home()?, proposal)?;
+            let archive = archive_tidy(proposal, &written, ts)?;
             files::write_all(&written)?;
             let files = written.iter().map(kept).collect::<Result<Vec<_>, _>>()?;
             Ok(Applied {
                 at: now(ts),
                 files,
                 setting: None,
+                archive,
             })
         }
     }
+}
+
+fn archive_folder() -> Result<PathBuf, String> {
+    let folder = data_folder()?.join("tidy-ups");
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| format!("couldn't make {}: {error}", folder.display()))?;
+    Ok(folder)
+}
+
+fn read_archive(path: &Path) -> tidy::Archive {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn archive_tidy(
+    proposal: &Proposal,
+    written: &[Written],
+    ts: u64,
+) -> Result<Option<String>, String> {
+    let (Some(note), Change::Edit(edit), Some(first)) =
+        (&proposal.tidy, &proposal.change, written.first())
+    else {
+        return Ok(None);
+    };
+    let before = first.before.clone().unwrap_or_default();
+    let item = tidy::archive_item(&before, edit, &proposal.id, ts)
+        .ok_or("the lines to retire aren't in your rules any more")?;
+    let path = archive_folder()?.join(format!("{}.json", note.month));
+    let mut archive = read_archive(&path);
+    archive.month.clone_from(&note.month);
+    archive.items.retain(|each| each.id != item.id);
+    archive.items.push(item);
+    let text = serde_json::to_string_pretty(&archive).map_err(|error| error.to_string())?;
+    std::fs::write(&path, text)
+        .map_err(|error| format!("couldn't write {}: {error}", path.display()))?;
+    Ok(Some(path.display().to_string()))
 }
 
 fn record_applied(request: &str, proposal: &Proposal, applied: Applied) -> Result<String, String> {
@@ -1459,6 +1583,7 @@ async fn revise(proposal: &Proposal, comment: &str) -> Result<(Proposal, String)
         counters: &reading.counters,
         observations: &reading.observations,
         findings: &reading.findings,
+        judging: &[],
     };
     checks::revised(&answer, proposal, &context)
 }
@@ -1477,6 +1602,7 @@ async fn apply_setting(setting: &SettingEdit, ts: u64) -> Result<Applied, String
         at: now(ts),
         files: Vec::new(),
         setting: Some(setting.clone()),
+        archive: None,
     })
 }
 
@@ -1512,6 +1638,11 @@ async fn undo_run(request: &str, id: &str, ts: u64) -> Result<String, String> {
     if applied.files.is_empty() && applied.setting.is_none() {
         return Err("This was sent to your agent, so there's nothing here to undo".to_owned());
     }
+    if held.proposal.tidy.is_some() {
+        undo_tidy(&held.proposal, applied)?;
+        mozaic_reactor::emit(STREAM, &TuneUpUndone { id: id.to_owned() }, Some(request))?;
+        return Ok(tidy_undone(&held.proposal));
+    }
     if let Some(setting) = &applied.setting {
         let current = setting_value(&setting.extension, &setting.key).await?;
         if json_of(&current) != json_of(&setting.becomes) {
@@ -1538,6 +1669,41 @@ async fn undo_run(request: &str, id: &str, ts: u64) -> Result<String, String> {
     }
     mozaic_reactor::emit(STREAM, &TuneUpUndone { id: id.to_owned() }, Some(request))?;
     Ok(format!("Put {} back", held.proposal.scope))
+}
+
+fn tidy_undone(proposal: &Proposal) -> String {
+    match &proposal.tidy {
+        Some(note) if note.merge => "Put the lines back where they were".to_owned(),
+        _ => "Put the rule back where it was".to_owned(),
+    }
+}
+
+fn undo_tidy(proposal: &Proposal, applied: &Applied) -> Result<(), String> {
+    let path = applied
+        .archive
+        .as_deref()
+        .ok_or("this tidy-up kept no archive, so take the rule back by hand")?;
+    let archive = read_archive(Path::new(path));
+    let item = archive
+        .items
+        .iter()
+        .find(|each| each.id == proposal.id)
+        .ok_or("the archive no longer holds this item, so nothing was put back")?;
+    let home = home()?;
+    let rules = checks::rules_path(&home);
+    if Path::new(&item.path) != rules {
+        return Err("this item isn't from your rules".to_owned());
+    }
+    let text = read_text(&rules).unwrap_or_default();
+    let (restored, count) = tidy::put_back(&text, item);
+    if count > 0 {
+        files::write_all(&[Written {
+            path: rules,
+            before: Some(text),
+            after: restored,
+        }])?;
+    }
+    Ok(())
 }
 
 fn text_of(content: &mozaic_common::ContentRef) -> Result<String, String> {

@@ -41,6 +41,27 @@ fn rule(n: u64) -> (Value, Value) {
     (finished, applied)
 }
 
+fn judged(n: u64, review: u64) -> Value {
+    let content = json!({"hash": "h", "bytes": "1"});
+    let outcome = json!({"review": review, "at": (n * DAY).to_string(), "verdict": "noObservedEffect",
+        "reason": "Nothing in your words showed it either way.",
+        "quotes": [quote(words("v", n, 30))]});
+    json!({"review": review, "read": 2, "proposals": [], "note": "", "dropped": [],
+        "prompt": content, "answer": content,
+        "outcomes": [{"id": format!("r{}-1", n + 1), "outcome": outcome}]})
+}
+
+fn rules_read(review: u64) -> Value {
+    let content = json!({"hash": "h", "bytes": "1"});
+    let seen: Vec<Value> = (0..200)
+        .map(|i| json!({"key": format!("{:016x}", i * 7919), "excerpt": words("rule", i, 12)}))
+        .collect();
+    let cited: Vec<Value> = seen.iter().take(20).cloned().collect();
+    json!({"review": review, "read": 2, "proposals": [], "note": "", "dropped": [],
+        "prompt": content, "answer": content,
+        "rules": {"seen": seen, "cited": cited, "tidied": "2026-12"}})
+}
+
 fn counted(turn: u64) -> Value {
     let by: Vec<Value> = (0..60)
         .map(|n| json!({"kind": "tool", "name": format!("t{}", (turn * 7 + n) % 300), "unit": null, "you": 0, "claude": 1}))
@@ -61,6 +82,12 @@ fn history() -> Vec<(&'static str, Value)> {
         let (finished, applied) = rule(n);
         facts.push(("review-finished", finished));
         facts.push(("tune-up-applied", applied));
+    }
+    for n in 0..RULES {
+        facts.push(("review-finished", judged(n, 100 + n)));
+    }
+    for review in 0..30 {
+        facts.push(("review-finished", rules_read(200 + review)));
     }
     for n in 0..MOMENTS {
         facts.push(("moment-noted", moment(n)));
@@ -120,4 +147,6 @@ fn a_digest_of_a_large_history_fits_well_inside_the_default_fuel_budget() {
         serde_json::from_str(&asking.query(STREAM, "mozaic:tune/digest", "{}").unwrap()).unwrap();
     assert_eq!(reading["rules"].as_array().unwrap().len(), 40);
     assert!(reading["moments"].as_array().unwrap().len() > 100);
+    assert_eq!(reading["ruleLines"].as_array().unwrap().len(), 200);
+    assert!(!reading["judging"].as_array().unwrap().is_empty());
 }

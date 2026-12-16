@@ -483,14 +483,14 @@ impl Ledger {
 pub const KEPT_RULES: usize = 40;
 
 #[cfg(feature = "folds")]
-struct MomentWords<'a> {
+pub struct MomentWords<'a> {
     moments: &'a [Kept],
     sets: Vec<OnceCell<Vec<u64>>>,
 }
 
 #[cfg(feature = "folds")]
 impl<'a> MomentWords<'a> {
-    fn new(moments: &'a [Kept]) -> Self {
+    pub fn new(moments: &'a [Kept]) -> Self {
         MomentWords {
             moments,
             sets: moments.iter().map(|_| OnceCell::new()).collect(),
@@ -512,7 +512,7 @@ impl<'a> MomentWords<'a> {
 }
 
 #[cfg(feature = "folds")]
-fn recurred(held: &Held, applied_at: u64, moments: &MomentWords, counters: &[Counter]) -> bool {
+pub fn recurred(held: &Held, applied_at: u64, moments: &MomentWords, counters: &[Counter]) -> bool {
     if let Some(counter) = &held.proposal.evidence {
         return counters
             .iter()

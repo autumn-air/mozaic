@@ -114,6 +114,9 @@ fn skill(home: &Path, note: &SkillNote) -> Result<Vec<Written>, String> {
 
 pub fn already_in_place(home: &Path, proposal: &Proposal) -> Result<bool, String> {
     match &proposal.change {
+        Change::Edit(edit) if proposal.tidy.is_some() => {
+            Ok(!read(&rules_path(home))?.is_some_and(|text| text.contains(&edit.old)))
+        }
         Change::Edit(edit) => {
             let new = edit.new.trim();
             Ok(!new.is_empty() && read(&rules_path(home))?.is_some_and(|text| text.contains(new)))
@@ -132,8 +135,26 @@ pub fn already_in_place(home: &Path, proposal: &Proposal) -> Result<bool, String
     }
 }
 
+fn tidy_rule(home: &Path, edit: &crate::mozaic_tune::Edit) -> Result<Vec<Written>, String> {
+    let wanted = rules_path(home);
+    if Path::new(&edit.path) != wanted {
+        return Err("this edit isn't to your rules".to_owned());
+    }
+    safe_path(home, &wanted)?;
+    let text = read(&wanted)?;
+    let before = text.clone().unwrap_or_default();
+    let after = edited(&before, &edit.old, &edit.new)
+        .map_err(|error| format!("{error}, so it's out of date"))?;
+    Ok(vec![Written {
+        path: wanted,
+        before: text,
+        after,
+    }])
+}
+
 pub fn plan(home: &Path, proposal: &Proposal) -> Result<Vec<Written>, String> {
     match &proposal.change {
+        Change::Edit(edit) if proposal.tidy.is_some() => tidy_rule(home, edit),
         Change::Edit(edit) => rule(home, &edit.path, &edit.old, &edit.new),
         Change::Memory(note) => memory(home, &proposal.title, note),
         Change::Skill(note) => skill(home, note),
@@ -208,6 +229,9 @@ mod tests {
             usage: None,
             research: None,
             idea: None,
+            tidy: None,
+            revises: None,
+            impact: None,
         }
     }
 
@@ -331,6 +355,39 @@ mod tests {
         assert!(!already_in_place(home.path(), &memory).unwrap());
         std::fs::write(dir.join("kept.md"), "written by hand\n").unwrap();
         assert!(already_in_place(home.path(), &memory).unwrap());
+    }
+
+    fn tidy_proposal(home: &Path, old: &str, new: &str) -> Proposal {
+        Proposal {
+            kind: ProposalKind::Tidy,
+            tidy: Some(crate::mozaic_tune::TidyNote {
+                month: "2026-12".to_owned(),
+                merge: !new.is_empty(),
+                reason: "r".to_owned(),
+                last_cited: None,
+            }),
+            ..proposal(rules_edit(home, old, new), "")
+        }
+    }
+
+    #[test]
+    fn a_tidy_up_removes_or_merges_lines_even_when_what_it_keeps_is_already_in_the_file() {
+        let text = "# Rules\n- a\n- b\n- c\n";
+        let home = with_rules(text);
+        let merge = tidy_proposal(home.path(), "- a\n- b", "- a");
+        assert!(!already_in_place(home.path(), &merge).unwrap());
+        write_all(&plan(home.path(), &merge).unwrap()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(rules_path(home.path())).unwrap(),
+            "# Rules\n- a\n- c\n"
+        );
+        assert!(already_in_place(home.path(), &merge).unwrap());
+        let remove = tidy_proposal(home.path(), "- c\n", "");
+        write_all(&plan(home.path(), &remove).unwrap()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(rules_path(home.path())).unwrap(),
+            "# Rules\n- a\n"
+        );
     }
 
     #[test]

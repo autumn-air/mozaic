@@ -17,7 +17,9 @@ use crate::mozaic_tune::{
     TuneUpWatched, Upcasters, UsageCounted, UsageKept, UsageKind, UsageUnkept, UsageVerdict,
     UseCount,
 };
+use crate::outcomes;
 use crate::page::{self, View};
+use crate::tidy;
 use crate::trouble;
 use crate::usage;
 use crate::words::{element_name, short_unit};
@@ -72,6 +74,8 @@ pub struct Tuning {
     findings: findings::Ledger,
     #[serde(default)]
     research_checked: Option<u64>,
+    #[serde(default)]
+    rules: tidy::Ledger,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -117,6 +121,7 @@ impl Tuning {
                     proposal,
                     state: TuneUpState::Open,
                     revision: None,
+                    outcomes: None,
                 });
             }
         }
@@ -442,6 +447,18 @@ impl Fold for Tuning {
             self.usage_verdicts.truncate(usage::CHECKED_ROWS);
             self.usage_checked = Some(event.ts);
         }
+        for judged in finished.outcomes.into_iter().flatten() {
+            if let Some(held) = self
+                .held
+                .iter_mut()
+                .find(|held| held.proposal.id == judged.id)
+            {
+                outcomes::remember(held, judged.outcome);
+            }
+        }
+        if let Some(read) = finished.rules {
+            self.rules.note(read, event.ts);
+        }
         self.hold(finished.proposals);
         Ok(())
     }
@@ -575,6 +592,11 @@ impl Fold for Tuning {
                 &self.usage.rows(self.clock),
                 self.clock,
             ),
+            judging: outcomes::judging(&self.held, &self.moments, &counters, self.clock),
+            rule_lines: self.rules.lines(),
+            tracking_since: self.rules.since().map(mozaic_wit_json::U64),
+            tracking_last: self.rules.noted().map(mozaic_wit_json::U64),
+            tidied: self.rules.tidied(),
             findings: self.findings.shown(self.clock),
             research_checked: self.research_checked.map(mozaic_wit_json::U64),
             observations: self.observed.clone(),
@@ -1217,6 +1239,106 @@ mod tests {
         let quiet = rules.iter().find(|rule| rule["id"] == "r1-2").unwrap();
         assert_eq!(quiet["reads"], 0);
         assert_eq!(quiet["recurred"], false);
+    }
+
+    fn applied_rule(folded: &mut Folded<Tuning>, id: &str, at: u64) {
+        let made = finished(vec![proposal(id)]);
+        folded.fold("review-finished", made);
+        folded.fold(
+            "tune-up-applied",
+            json!({"id": id, "applied": {"at": at.to_string(), "files": [], "setting": null}}),
+        );
+    }
+
+    const NOW: u64 = 1_700_000_000_000;
+    const DAYS: u64 = 86_400_000;
+
+    fn judging(folded: &Folded<Tuning>) -> Vec<Value> {
+        digest(folded)["judging"].as_array().unwrap().clone()
+    }
+
+    fn judged(id: &str, verdict: &str, at: u64, review: u32) -> Value {
+        let mut made = finished(Vec::new());
+        made["review"] = json!(review);
+        made["outcomes"] = json!([{"id": id, "outcome": {"review": review, "at": at.to_string(),
+            "verdict": verdict, "reason": "it stopped", "quotes": []}}]);
+        made
+    }
+
+    #[test]
+    fn a_tune_up_is_due_a_verdict_thirty_days_after_it_was_accepted_and_not_before() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        applied_rule(&mut folded, "r1-1", NOW - 29 * DAYS);
+        assert!(judging(&folded).is_empty());
+        applied_rule(&mut folded, "r2-1", NOW - 31 * DAYS);
+        let due = judging(&folded);
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0]["id"], "r2-1");
+        assert_eq!(due[0]["before"], json!([]));
+        assert_eq!(due[0]["revisable"], false);
+    }
+
+    #[test]
+    fn a_verdict_is_kept_on_the_tune_up_and_two_quiet_ones_in_a_row_make_it_revisable() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        applied_rule(&mut folded, "r1-1", NOW - 70 * DAYS);
+        folded.fold(
+            "review-finished",
+            judged("r1-1", "noObservedEffect", NOW - 5 * DAYS, 2),
+        );
+        assert!(judging(&folded).is_empty());
+        let held = folded.ask("tune-up", json!({"id": "r1-1"}));
+        assert_eq!(held["outcomes"][0]["verdict"], "noObservedEffect");
+        folded.fold(
+            "review-finished",
+            judged("r1-1", "noObservedEffect", NOW - 35 * DAYS, 3),
+        );
+        let due = judging(&folded);
+        assert_eq!(
+            due[0]["before"],
+            json!(["noObservedEffect", "noObservedEffect"])
+        );
+        assert_eq!(due[0]["revisable"], true);
+    }
+
+    #[test]
+    fn a_hurt_verdict_makes_the_tune_up_revisable_at_once() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        applied_rule(&mut folded, "r1-1", NOW - 70 * DAYS);
+        folded.fold(
+            "review-finished",
+            judged("r1-1", "hurt", NOW - 40 * DAYS, 2),
+        );
+        let due = judging(&folded);
+        assert_eq!(due[0]["revisable"], true);
+    }
+
+    #[test]
+    fn what_a_review_read_of_your_rules_is_tracked_from_when_it_first_saw_each_line() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        let line = |key: &str| json!({"key": key, "excerpt": format!("- {key}")});
+        let mut first = finished(Vec::new());
+        first["rules"] = json!({"seen": [line("a"), line("b")], "cited": [], "tidied": null});
+        folded.fold("review-finished", first);
+        let mut second = finished(Vec::new());
+        second["rules"] = json!({"seen": [line("a")], "cited": [line("a")], "tidied": "2026-12"});
+        folded.fold("review-finished", second);
+        let reading = digest(&folded);
+        let lines = reading["ruleLines"].as_array().unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0]["key"], "a");
+        assert_eq!(lines[0]["cited"], 1);
+        assert_eq!(reading["tidied"], "2026-12");
+        assert!(reading["trackingSince"].is_string());
+    }
+
+    #[test]
+    fn older_reviews_without_verdicts_or_rules_read_as_none() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        folded.fold("review-finished", finished(vec![proposal("r1-1")]));
+        let reading = digest(&folded);
+        assert_eq!(reading["ruleLines"], json!([]));
+        assert_eq!(reading["tidied"], Value::Null);
     }
 
     #[test]

@@ -271,6 +271,7 @@ fn own_setting(title: &str, key: &str, value: &str, verdict: &ModelVerdict) -> R
         prompt: String::new(),
         observations: Vec::new(),
         research: String::new(),
+        revises: String::new(),
     }
 }
 
@@ -354,6 +355,9 @@ pub fn suggestions(
                 usage: None,
                 research: None,
                 idea: None,
+                tidy: None,
+                revises: None,
+                impact: None,
             })
         };
         match made {
@@ -410,6 +414,11 @@ mod tests {
             ideas_checked: None,
             findings: Vec::new(),
             research_checked: None,
+            judging: Vec::new(),
+            rule_lines: Vec::new(),
+            tracking_since: None,
+            tracking_last: None,
+            tidied: None,
             next_review: 1,
         }
     }
@@ -551,6 +560,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         }
     }
 

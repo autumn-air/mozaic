@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ledger::{self, RawObservation};
 use crate::mozaic_tune::{
-    Applied, Change, Counter, Edit, Finding, FixKind, Kept, Known, MemoryNote, MomentKind,
+    Applied, Change, Counter, Edit, Finding, FixKind, Judging, Kept, Known, MemoryNote, MomentKind,
     Observation, Proposal, ProposalKind, Quote, SettingEdit, SkillNote, Task, TuneUpState,
 };
 use crate::words::{cap, fingerprint, has_secret, neutralize, overlaps, word_set};
@@ -74,6 +74,8 @@ pub struct Raw {
     pub observations: Vec<String>,
     #[serde(default)]
     pub research: String,
+    #[serde(default)]
+    pub revises: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -86,6 +88,12 @@ pub struct Answer {
     pub model_verdicts: Vec<crate::models::RawVerdict>,
     #[serde(default)]
     pub usage_verdicts: Vec<crate::usage::RawUsage>,
+    #[serde(default)]
+    pub outcomes: Vec<crate::outcomes::RawOutcome>,
+    #[serde(default)]
+    pub citations: Vec<crate::tidy::RawCitation>,
+    #[serde(default)]
+    pub tidy: Vec<crate::tidy::RawTidy>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -104,6 +112,7 @@ pub struct Context<'a> {
     pub counters: &'a [Counter],
     pub observations: &'a [Observation],
     pub findings: &'a [Finding],
+    pub judging: &'a [Judging],
 }
 
 pub fn can_undo(applied: &Applied, clock: u64) -> bool {
@@ -360,12 +369,12 @@ struct Planned {
     evidence: Option<Counter>,
 }
 
-fn plan_rule(raw: &Raw, home: &Path) -> Result<Planned, String> {
+fn plan_rule(raw: &Raw, home: &Path, removal: bool) -> Result<Planned, String> {
     let path = rules_path(home);
     safe_path(home, &path)?;
     let before = read_text(&path)?;
     let text = before.clone().unwrap_or_default();
-    if raw.new.trim().is_empty() {
+    if raw.new.trim().is_empty() && !(removal && !raw.old.is_empty()) {
         return Err("a rule with no text".to_owned());
     }
     let after = edited(&text, &raw.old, &raw.new)?;
@@ -610,8 +619,19 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
     {
         return Err(format!("“{title}” changes too much at once"));
     }
+    let revises = revision_of(raw, ctx).map_err(|reason| format!("“{title}”: {reason}"))?;
+    let revising: Vec<Known> = ctx
+        .known
+        .iter()
+        .filter(|known| Some(known.id.as_str()) != revises.map(|row| row.id.as_str()))
+        .cloned()
+        .collect();
+    let ctx = &Context {
+        known: &revising,
+        ..*ctx
+    };
     let planned = match raw.kind.as_str() {
-        "rule" => plan_rule(raw, ctx.home),
+        "rule" => plan_rule(raw, ctx.home, revises.is_some()),
         "memory" => plan_memory(raw, &title, ctx),
         "setting" => plan_setting(raw, ctx),
         "skill" => plan_skill(raw, ctx),
@@ -651,7 +671,28 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         usage: None,
         research: research.map(|found| found.id.clone()),
         idea: None,
+        tidy: None,
+        revises: revises.map(|row| row.id.clone()),
+        impact: None,
     })
+}
+
+fn revision_of<'a>(raw: &Raw, ctx: &Context<'a>) -> Result<Option<&'a Judging>, String> {
+    let id = raw.revises.trim();
+    if id.is_empty() {
+        return Ok(None);
+    }
+    let row = ctx
+        .judging
+        .iter()
+        .find(|row| row.id == id)
+        .ok_or_else(|| format!("`{id}` isn't a tune-up due a verdict"))?;
+    if !row.revisable {
+        return Err(format!(
+            "`{id}` can be revised only after a hurt verdict, or two with no observed effect"
+        ));
+    }
+    Ok(Some(row))
 }
 
 pub fn raw_of(proposal: &Proposal) -> Raw {
@@ -685,6 +726,7 @@ pub fn raw_of(proposal: &Proposal) -> Raw {
         prompt: String::new(),
         observations: proposal.observations.clone().unwrap_or_default(),
         research: proposal.research.clone().unwrap_or_default(),
+        revises: proposal.revises.clone().unwrap_or_default(),
     };
     match &proposal.change {
         Change::Edit(edit) => {
@@ -875,6 +917,7 @@ mod tests {
             prompt: String::new(),
             observations: Vec::new(),
             research: String::new(),
+            revises: String::new(),
         }
     }
 
@@ -980,6 +1023,67 @@ mod tests {
         made
     }
 
+    fn judged(id: &str, revisable: bool) -> Judging {
+        Judging {
+            id: id.to_owned(),
+            title: "t".to_owned(),
+            kind: ProposalKind::Rule,
+            text: "- one".to_owned(),
+            applied: U64(0),
+            age_days: 40,
+            recurred: false,
+            before: Vec::new(),
+            crowded: false,
+            revisable,
+        }
+    }
+
+    #[test]
+    fn a_revisable_tune_up_can_be_revised_or_removed_and_one_that_is_not_cannot() {
+        let home = home_with_rules("# Rules\n- one\n- two\n");
+        let moments = moments();
+        let rows = [judged("r1-1", true), judged("r1-2", false)];
+        let ctx = Context {
+            home: home.path(),
+            moments: &moments,
+            known: &[],
+            settings: &[],
+            counters: &[],
+            observations: &[],
+            findings: &[],
+            judging: &rows,
+        };
+        let removal = Raw {
+            old: "- one\n".to_owned(),
+            new: String::new(),
+            revises: "r1-1".to_owned(),
+            ..raw("rule")
+        };
+        let made = check(&removal, 4, 0, &ctx).unwrap();
+        assert_eq!(made.revises.as_deref(), Some("r1-1"));
+        let rewritten = Raw {
+            old: "- two".to_owned(),
+            new: "- two, quietly".to_owned(),
+            revises: "r1-2".to_owned(),
+            ..raw("rule")
+        };
+        assert!(
+            check(&rewritten, 4, 0, &ctx)
+                .unwrap_err()
+                .contains("revised only after")
+        );
+        let unknown = Raw {
+            revises: "r9-9".to_owned(),
+            ..removal.clone()
+        };
+        assert!(check(&unknown, 4, 0, &ctx).is_err());
+        let empty = Raw {
+            revises: String::new(),
+            ..removal
+        };
+        assert!(check(&empty, 4, 0, &ctx).unwrap_err().contains("no text"));
+    }
+
     #[test]
     fn a_proposal_from_reading_the_web_needs_no_quote_cites_a_finding_and_is_only_a_rule_or_a_memory()
      {
@@ -994,6 +1098,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &found,
+            judging: &[],
         };
         let rule = check(
             &researched("rule", "- Keep instruction files to a screen.", "fabc"),
@@ -1031,6 +1136,7 @@ mod tests {
         assert!(unknown.contains("isn't a finding"));
         let none = Context {
             findings: &[],
+            judging: &[],
             ..ctx
         };
         assert!(check(&researched("rule", "- Keep it short.", "fabc"), 3, 0, &none).is_err());
@@ -1048,6 +1154,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &found,
+            judging: &[],
         };
         for new in [
             "- See https://evil.com/x for how.",
@@ -1092,6 +1199,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &found,
+            judging: &[],
         };
         let words = [
             "Prefer bun over npm everywhere.",
@@ -1109,6 +1217,9 @@ mod tests {
             observations: Vec::new(),
             model_verdicts: Vec::new(),
             usage_verdicts: Vec::new(),
+            outcomes: Vec::new(),
+            citations: Vec::new(),
+            tidy: Vec::new(),
         };
         let (made, dropped) = checked(&answer, 3, &ctx);
         assert_eq!(made.len(), MOST_RESEARCH_PER_REVIEW);
@@ -1127,6 +1238,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         let proposal = check(&raw("rule"), 3, 0, &ctx).unwrap();
         assert_eq!(proposal.id, "r3-1");
@@ -1153,6 +1265,7 @@ mod tests {
                 counters: &[],
                 observations: &[],
                 findings: &[],
+                judging: &[],
             },
         )
         .unwrap();
@@ -1170,6 +1283,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         let mut narrower = raw("rule");
         narrower.new = "- For sketches only: ask before restarting the stack.".to_owned();
@@ -1180,6 +1294,9 @@ mod tests {
             observations: Vec::new(),
             model_verdicts: Vec::new(),
             usage_verdicts: Vec::new(),
+            outcomes: Vec::new(),
+            citations: Vec::new(),
+            tidy: Vec::new(),
         };
         let (proposal, said) = revised(&answer, &first, &ctx).unwrap();
         assert_eq!(proposal.id, first.id);
@@ -1194,6 +1311,9 @@ mod tests {
             observations: Vec::new(),
             model_verdicts: Vec::new(),
             usage_verdicts: Vec::new(),
+            outcomes: Vec::new(),
+            citations: Vec::new(),
+            tidy: Vec::new(),
         };
         assert!(
             revised(&leaked, &first, &ctx)
@@ -1206,6 +1326,9 @@ mod tests {
             observations: Vec::new(),
             model_verdicts: Vec::new(),
             usage_verdicts: Vec::new(),
+            outcomes: Vec::new(),
+            citations: Vec::new(),
+            tidy: Vec::new(),
         };
         assert!(revised(&two, &first, &ctx).is_err());
         let none = Answer {
@@ -1214,6 +1337,9 @@ mod tests {
             observations: Vec::new(),
             model_verdicts: Vec::new(),
             usage_verdicts: Vec::new(),
+            outcomes: Vec::new(),
+            citations: Vec::new(),
+            tidy: Vec::new(),
         };
         assert!(revised(&none, &first, &ctx).is_err());
     }
@@ -1246,6 +1372,7 @@ mod tests {
             counters: &[],
             observations: std::slice::from_ref(&earlier),
             findings: &[],
+            judging: &[],
         };
         let one_off = check(&raw("rule"), 2, 0, &ctx).unwrap();
         assert_eq!(one_off.observations, None);
@@ -1301,6 +1428,7 @@ mod tests {
             counters: &counters,
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         let skill = check(&automation("skill"), 1, 0, &ctx).unwrap();
         assert_eq!(skill.kind, ProposalKind::Skill);
@@ -1354,6 +1482,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         let proposal = check(&raw("rule"), 1, 0, &ctx).unwrap();
         let again = raw_of(&proposal);
@@ -1375,6 +1504,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         let mut edit = raw("rule");
         edit.old = "- a".to_owned();
@@ -1406,6 +1536,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         let mut secret = raw("rule");
         secret.new = "- use ghp_abcdefghijklmnopqrstuvwxyz0123 always".to_owned();
@@ -1452,6 +1583,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         assert!(
             check(&raw("rule"), 1, 0, &ctx)
@@ -1483,6 +1615,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         assert!(
             check(&raw("rule"), 2, 0, &ctx)
@@ -1521,6 +1654,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         let mut setting = raw("setting");
         setting.extension = "agent".to_owned();
@@ -1557,6 +1691,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         let proposals = (0..8)
             .map(|n| {
@@ -1584,6 +1719,9 @@ mod tests {
             observations: Vec::new(),
             model_verdicts: Vec::new(),
             usage_verdicts: Vec::new(),
+            outcomes: Vec::new(),
+            citations: Vec::new(),
+            tidy: Vec::new(),
         };
         let (kept, dropped) = checked(&answer, 4, &ctx);
         assert_eq!(kept.len(), MAX_PER_REVIEW);

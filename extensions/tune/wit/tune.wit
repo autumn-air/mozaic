@@ -43,6 +43,8 @@ interface types {
     setting,
     skill,
     task,
+    /// Retiring or merging rules nobody needed for 60 days, from the monthly tidy-up.
+    tidy,
   }
 
   /// What a counter counts: a command you typed, two you typed within two minutes of each other, a panel you opened in a workspace, an excerpt of an earlier reply you sent to Claude, or a skill that printed a lot.
@@ -164,6 +166,46 @@ interface types {
     age-days: u32,
     reads: option<u32>,
     recurred: bool,
+  }
+
+  /// What 30 days showed about a tune-up you accepted: it helped (the situation came up and the friction did not), it hurt (it caused new friction), had no observed effect (the default when nothing shows either way), or is confounded (other changes landed within 7 days of it).
+  enum outcome-word {
+    helped,
+    hurt,
+    no-observed-effect,
+    confounded,
+  }
+
+  /// A verdict on an accepted tune-up from one review: which review, when, the verdict, the reason in a line, and your words that show it, checked when it was recorded.
+  record outcome {
+    review: u32,
+    at: u64,
+    verdict: outcome-word,
+    reason: string,
+    quotes: list<quote>,
+  }
+
+  /// A tune-up accepted 30 days ago or more that is due a verdict: what it changed, how old it is, whether its evidence happened again, the verdicts it already has (oldest first), and whether another change landed within 7 days of it. `revisable` is set when its latest verdict is hurt, or its last two were no observed effect, so a review may propose revising or removing it.
+  record judging {
+    id: string,
+    title: string,
+    kind: proposal-kind,
+    text: string,
+    applied: u64,
+    age-days: u32,
+    recurred: bool,
+    before: list<outcome-word>,
+    crowded: bool,
+    revisable: bool,
+  }
+
+  /// A line of your global rules the tidy-up has seen: a key for its text, its first 80 characters, when it was first seen, when it last came into play (none when it never did), and how many reviews saw it come into play.
+  record rule-line {
+    key: string,
+    excerpt: string,
+    first: u64,
+    last-cited: option<u64>,
+    cited: u32,
   }
 
   /// A recent subagent run: its session id, and the id of the model row it counted under.
@@ -355,6 +397,27 @@ interface types {
     research: option<string>,
     /// For an idea from the weekly ideas check: what it cites, how big it is, and its risk. A proposal with this shows in the Ideas tab.
     idea: option<idea-note>,
+    /// For an item of the monthly tidy-up: what it removes or merges and why.
+    tidy: option<tidy-note>,
+    /// The id of the tune-up this one revises or removes, when its verdict made it revisable.
+    revises: option<string>,
+    /// The time this change would save, worked out by Tune-ups from what it saw, never by the reviewer.
+    impact: option<impact>,
+  }
+
+  /// An estimate of time saved: about `seconds-a-week`, from `seen` moments or runs over `days` days.
+  record impact {
+    seconds-a-week: u32,
+    seen: u32,
+    days: u32,
+  }
+
+  /// One item of the monthly tidy-up: the month it belongs to (`YYYY-MM`), whether it merges lines (and keeps some of them) rather than removing them, the reviewer's reason, and when the lines last came into play, none when they never did while tracked.
+  record tidy-note {
+    month: string,
+    merge: bool,
+    reason: string,
+    last-cited: option<u64>,
   }
 
   /// A file Accept wrote: its path, what it held before (none when Accept made it), what it holds now, and a fingerprint of that.
@@ -370,6 +433,8 @@ interface types {
     at: u64,
     files: list<file-written>,
     setting: option<setting-edit>,
+    /// For a tidy-up item: the archive in Tune-ups' own folder that keeps what it removed, so Undo puts it back where it was.
+    archive: option<string>,
   }
 
   /// Where a tune-up stands: waiting for you, kept under watch because you said not yet, or decided.
@@ -393,6 +458,8 @@ interface types {
     proposal: proposal,
     state: tune-up-state,
     revision: option<revision>,
+    /// The verdicts reviews gave it after it was accepted, oldest first, at most 4.
+    outcomes: option<list<outcome>>,
   }
 
   /// A tune-up the next review must not repeat: its id, title, the text of its change, and where it stands.
@@ -424,6 +491,15 @@ interface types {
     usage-checked: option<u64>,
     /// The rules and memory notes Tune-ups wrote and how they have been used since, newest first, at most 40.
     rules: list<rule-use>,
+    /// The accepted tune-ups that are due a verdict, at most 20.
+    judging: list<judging>,
+    /// The lines of your global rules the tidy-up has seen, at most 200, and when it began tracking them (none before the first review that did).
+    rule-lines: list<rule-line>,
+    tracking-since: option<u64>,
+    /// When a review last read them.
+    tracking-last: option<u64>,
+    /// The month (`YYYY-MM`) of the last tidy-up pass.
+    tidied: option<string>,
     /// One row per extension with what it offers and how much it was used in the last 30 days, most used first, at most 60.
     setup: list<setup-row>,
     /// When the last ideas check was made.
@@ -449,7 +525,7 @@ interface types {
 }
 
 interface facts {
-  use types.{moment, proposal, applied, content-ref, finding, source-note, trouble-kind, observation, model-kind, model-source, model-verdict, usage-kind, use-count, available, usage-verdict, rule-use};
+  use types.{moment, proposal, applied, content-ref, finding, source-note, trouble-kind, observation, model-kind, model-source, model-verdict, usage-kind, use-count, available, usage-verdict, rule-use, outcome};
 
   /// A moment worth noting happened, from what an agent or another extension recorded.
   record moment-noted {
@@ -550,6 +626,25 @@ interface facts {
     kind: option<string>,
   }
 
+  /// The verdict a review gave an accepted tune-up.
+  record tune-up-outcome {
+    id: string,
+    outcome: outcome,
+  }
+
+  /// A rule of your global rules: a key for its text and its first 80 characters.
+  record rule-ref {
+    key: string,
+    excerpt: string,
+  }
+
+  /// What a review read of your global rules: every rule it saw (`seen`), the ones that came into play in the sessions it read (`cited`), and the month it ran the tidy-up for when it did.
+  record rules-read {
+    seen: list<rule-ref>,
+    cited: list<rule-ref>,
+    tidied: option<string>,
+  }
+
   /// A review finished with these `proposals`, what it said in `note`, why it dropped some in `dropped`, and the prompt and answer it kept in the content store.
   record review-finished {
     review: u32,
@@ -567,6 +662,10 @@ interface facts {
     usage-verdicts: option<list<usage-verdict>>,
     /// What kind of review it was, as `review-started` says.
     kind: option<string>,
+    /// The verdicts it gave accepted tune-ups that were due one.
+    outcomes: option<list<tune-up-outcome>>,
+    /// What it read of your global rules, for the monthly tidy-up.
+    rules: option<rules-read>,
   }
 
   /// Tune-ups read the pages it may read and kept these `findings`, after checking each against its page; `read` says how each address went, `dropped` why it left others out, and the prompt and answer are in the content store so you can read what was sent.

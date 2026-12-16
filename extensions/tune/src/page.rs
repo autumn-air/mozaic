@@ -11,9 +11,10 @@ use crate::checks::{DAY_MS, UNDO_MS, can_undo, fix_of, written_text, yours};
 use crate::models::label;
 use crate::mozaic_tune::{
     Applied, Change, Counter, CounterKind, Finding, FixKind, Held, IdeaNote, ModelRow, ModelSource,
-    ModelVerdict, MomentKind, Proposal, ProposalKind, Quote, ReviewNote, Revision, SettingEdit,
-    TuneUpState, UsageKind, UsageRow, UsageStatus, VerdictWord,
+    ModelVerdict, MomentKind, Outcome, OutcomeWord, Proposal, ProposalKind, Quote, ReviewNote,
+    Revision, SettingEdit, TuneUpState, UsageKind, UsageRow, UsageStatus, VerdictWord,
 };
+use crate::outcomes;
 
 pub struct View<'a> {
     pub held: &'a [Held],
@@ -297,6 +298,7 @@ fn kind_name(kind: ProposalKind) -> &'static str {
         ProposalKind::Memory => "Friction · memory · ",
         ProposalKind::Setting => "Friction · a setting · ",
         ProposalKind::Skill | ProposalKind::Task => "Automation · ",
+        ProposalKind::Tidy => "Monthly tidy-up · ",
     }
 }
 
@@ -306,6 +308,12 @@ fn said_of(proposal: &Proposal) -> String {
     }
     if proposal.row.is_some() {
         return "Model check".to_owned();
+    }
+    if let Some(note) = &proposal.tidy {
+        return format!("Monthly tidy-up · {}", note.month);
+    }
+    if proposal.revises.is_some() {
+        return "Revises an earlier tune-up".to_owned();
     }
     if proposal.usage.is_some() {
         return "Usage check".to_owned();
@@ -323,6 +331,16 @@ fn evidence(proposal: &Proposal) -> Badge {
     }
     if proposal.research.is_some() {
         return badge("Research-based".to_owned(), None, Some("teal"));
+    }
+    if let Some(note) = &proposal.tidy {
+        return badge(
+            note.last_cited
+                .map_or("Not needed in 60 days".to_owned(), |at| {
+                    format!("Last needed {}", day_name(at.0))
+                }),
+            Some(Tone::Idle),
+            None,
+        );
     }
     if let Some(row) = &proposal.row {
         return badge(
@@ -520,7 +538,13 @@ fn revised_block(revision: &Revision, proposal: &Proposal) -> Block {
 }
 
 fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
-    let label = if proposal.usage.is_some() {
+    let label = if let Some(note) = &proposal.tidy {
+        if note.merge {
+            "Merge them"
+        } else {
+            "Remove it"
+        }
+    } else if proposal.usage.is_some() {
         "Ask your agent to remove it"
     } else if proposal.idea.is_some() {
         match proposal.change {
@@ -564,6 +588,7 @@ fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
 fn choices(proposal: &Proposal, claudes: &[(String, String)]) -> Vec<Block> {
     let accept = accept_block(proposal, claudes);
     let plain = proposal.row.is_none()
+        && proposal.tidy.is_none()
         && proposal.usage.is_none()
         && proposal.idea.is_none()
         && proposal.research.is_none();
@@ -1250,10 +1275,13 @@ pub fn open_card(
 
 fn undo_line(proposal: &Proposal, applied: &Applied) -> Block {
     let undo = Action {
-        hint: Some(format!(
-            "Puts {} back as it was, for 30 days, if nothing has changed it since.",
-            proposal.scope
-        )),
+        hint: Some(match &proposal.tidy {
+            Some(_) => "Puts what it took out back where it was, for 30 days, even if the file has changed since.".to_owned(),
+            None => format!(
+                "Puts {} back as it was, for 30 days, if nothing has changed it since.",
+                proposal.scope
+            ),
+        }),
         ..action("Undo", "undo", &proposal.id)
     };
     Block::Listing(Listing {
@@ -1279,14 +1307,53 @@ fn undo_line(proposal: &Proposal, applied: &Applied) -> Block {
     })
 }
 
+fn outcome_tone(word: OutcomeWord) -> Option<Tone> {
+    match word {
+        OutcomeWord::Helped => Some(Tone::Ok),
+        OutcomeWord::Hurt => Some(Tone::Warn),
+        OutcomeWord::NoObservedEffect | OutcomeWord::Confounded => Some(Tone::Idle),
+    }
+}
+
+fn outcome_block(outcome: &Outcome, before: &[Outcome]) -> Block {
+    let earlier = before.last().map_or(String::new(), |last| {
+        format!(
+            " Before that: {}.",
+            outcomes::word_label(last.verdict).to_lowercase()
+        )
+    });
+    let mut shown = vec![format!(
+        "**{}.** {}{earlier}",
+        outcomes::word_label(outcome.verdict),
+        outcome.reason
+    )];
+    if matches!(outcome.verdict, OutcomeWord::Hurt)
+        || (matches!(outcome.verdict, OutcomeWord::NoObservedEffect) && !before.is_empty())
+    {
+        shown.push("A review may propose revising or removing it.".to_owned());
+    }
+    Block::Markdown {
+        value: format!(
+            "{} · {}\n\n{}",
+            "30-day check",
+            day_name(outcome.at.0),
+            shown.join(" ")
+        ),
+    }
+}
+
 pub fn applied_card(
     proposal: &Proposal,
     revision: Option<&Revision>,
     applied: &Applied,
+    outcomes: &[Outcome],
     clock: u64,
 ) -> Vec<Block> {
     let mut inside = Vec::new();
     inside.extend(revision.map(|revision| revised_block(revision, proposal)));
+    if let Some((latest, before)) = outcomes.split_last() {
+        inside.push(outcome_block(latest, before));
+    }
     if matches!(proposal.change, Change::Task(_)) {
         inside.push(Block::Markdown {
             value: "Sent to your agent as a prompt. What it makes is a change in your copy, which Undo your changes… in Extensions covers.".to_owned(),
@@ -1301,10 +1368,22 @@ pub fn applied_card(
             Change::Task(_) => "Sent to your agent".to_owned(),
             _ => format!("Applied · {}", proposal.scope),
         },
-        vec![badge("Applied".to_owned(), Some(Tone::Ok), None)],
+        applied_badges(outcomes),
     )];
     blocks.extend(inside);
     blocks
+}
+
+fn applied_badges(outcomes: &[Outcome]) -> Vec<Badge> {
+    let mut badges = vec![badge("Applied".to_owned(), Some(Tone::Ok), None)];
+    if let Some(latest) = outcomes.last() {
+        badges.push(badge(
+            outcomes::word_label(latest.verdict).to_owned(),
+            outcome_tone(latest.verdict),
+            None,
+        ));
+    }
+    badges
 }
 
 pub fn rank(proposal: &Proposal) -> (u8, std::cmp::Reverse<u32>) {
@@ -1508,7 +1587,13 @@ fn decided(view: &View, found: &Lists) -> Vec<Block> {
     if !found.applied.is_empty() {
         blocks.push(section("Applied", found.applied.len()));
         blocks.extend(found.applied.iter().flat_map(|(held, applied)| {
-            applied_card(&held.proposal, held.revision.as_ref(), applied, view.clock)
+            applied_card(
+                &held.proposal,
+                held.revision.as_ref(),
+                applied,
+                held.outcomes.as_deref().unwrap_or(&[]),
+                view.clock,
+            )
         }));
     }
     if !found.watching.is_empty() {
@@ -1674,6 +1759,9 @@ mod tests {
             usage: None,
             research: None,
             idea: None,
+            tidy: None,
+            revises: None,
+            impact: None,
         }
     }
 
@@ -1682,6 +1770,7 @@ mod tests {
             proposal,
             state,
             revision: None,
+            outcomes: None,
         }
     }
 
@@ -2096,12 +2185,99 @@ mod tests {
             at: U64(1),
             files: Vec::new(),
             setting: None,
+            archive: None,
         };
-        let done = applied_card(&made, None, &applied, 1);
+        let done = applied_card(&made, None, &applied, &[], 1);
         assert!(
             !done
                 .iter()
                 .any(|block| matches!(block, Block::Action(action) if action.label == "Undo"))
+        );
+    }
+
+    fn verdict(word: OutcomeWord, reason: &str) -> Outcome {
+        Outcome {
+            review: 2,
+            at: U64(40 * 86_400_000),
+            verdict: word,
+            reason: reason.to_owned(),
+            quotes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_accepted_card_shows_its_latest_verdict_as_a_badge_and_a_line_with_the_reason() {
+        let made = proposal(2, true);
+        let applied = Applied {
+            at: U64(1),
+            files: Vec::new(),
+            setting: None,
+            archive: None,
+        };
+        let plain = applied_card(&made, None, &applied, &[], 1);
+        let Block::Card(card) = &plain[0] else {
+            panic!()
+        };
+        assert_eq!(card.badges.len(), 1);
+        let judged = [verdict(OutcomeWord::Helped, "The restarts stopped.")];
+        let blocks = applied_card(&made, None, &applied, &judged, 1);
+        let Block::Card(card) = &blocks[0] else {
+            panic!()
+        };
+        assert_eq!(card.badges[1].text, "Helped");
+        assert!(
+            texts_of(&blocks)
+                .iter()
+                .any(|text| text.contains("**Helped.** The restarts stopped."))
+        );
+        let quiet = [
+            verdict(OutcomeWord::NoObservedEffect, "Nothing showed it."),
+            verdict(OutcomeWord::NoObservedEffect, "Nothing showed it."),
+        ];
+        let blocks = applied_card(&made, None, &applied, &quiet, 1);
+        let lines = texts_of(&blocks).join("\n");
+        assert!(
+            lines.contains("**No effect seen.**") && lines.contains("Before that: no effect seen.")
+        );
+        assert!(lines.contains("A review may propose revising or removing it."));
+    }
+
+    fn tidy_card(merge: bool) -> Proposal {
+        let mut made = proposal(2, false);
+        made.kind = ProposalKind::Tidy;
+        made.title = "Retire “- one”".to_owned();
+        made.tidy = Some(crate::mozaic_tune::TidyNote {
+            month: "2026-12".to_owned(),
+            merge,
+            reason: "Nobody needed it.".to_owned(),
+            last_cited: None,
+        });
+        made
+    }
+
+    #[test]
+    fn a_tidy_up_card_says_the_month_offers_remove_or_merge_and_has_no_comment_box() {
+        let blocks = open_card(&tidy_card(false), None, &[], &[]);
+        let Block::Card(card) = &blocks[0] else {
+            panic!()
+        };
+        assert_eq!(card.said.as_deref(), Some("Monthly tidy-up · 2026-12"));
+        assert_eq!(card.badges[0].text, "Not needed in 60 days");
+        let labels: Vec<String> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Action(action) => Some(action.label.clone()),
+                Block::Ask(ask) => Some(ask.label.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(labels.contains(&"Remove it".to_owned()));
+        assert!(!labels.contains(&"Comment…".to_owned()));
+        let merged = open_card(&tidy_card(true), None, &[], &[]);
+        assert!(
+            merged.iter().any(
+                |block| matches!(block, Block::Action(action) if action.label == "Merge them")
+            )
         );
     }
 
@@ -2144,8 +2320,9 @@ mod tests {
             at: U64(1_000),
             files: Vec::new(),
             setting: None,
+            archive: None,
         };
-        let blocks = applied_card(&revised, Some(&revision()), &applied, 1_000);
+        let blocks = applied_card(&revised, Some(&revision()), &applied, &[], 1_000);
         let Block::Facts(facts) = &blocks[1] else {
             panic!("{:?}", blocks[1])
         };
@@ -2177,7 +2354,7 @@ mod tests {
                 .iter()
                 .any(|block| matches!(block, Block::Caption { .. }))
         );
-        let plain = applied_card(&revised, None, &applied, 1_000);
+        let plain = applied_card(&revised, None, &applied, &[], 1_000);
         assert!(!plain.iter().any(|block| matches!(block, Block::Facts(_))));
     }
 
@@ -2219,6 +2396,7 @@ mod tests {
             at: U64(1_000),
             files: Vec::new(),
             setting: None,
+            archive: None,
         };
         let held = [held(
             proposal(1, true),

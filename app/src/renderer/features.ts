@@ -20,6 +20,22 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-monthly-tidy-up",
+    id: "tune-ups-monthly-tidy-up",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Tune-ups suggests rules you could retire, once a month",
+    how: "Open Tune-ups: on the first Friday of each month (or in the six days after, once you've been away), its review also looks at your global rules, the ones loaded into every session. A rule that no review saw come into play for 60 days gets a card to Remove it, or to Merge lines; it only ever removes or merges, never adds. Undo keeps the removed lines in Tune-ups' own folder and puts each back where it was for 30 days, even if the file has changed since.",
+  },
+  {
+    key: "tune-ups-verdicts",
+    id: "tune-ups-verdicts",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Tune-ups says whether a change you accepted helped",
+    how: "Open Tune-ups: 30 days after you accept a rule, memory or setting, the daily review gives it a verdict on its card, one of Helped, Hurt, No effect seen or Can't tell, with a line saying why. Helped, Hurt and No effect seen need your own words to back them, so with nothing to go on it says Can't tell. A verdict of Hurt, or two in a row with no effect seen, lets a later review propose revising or removing it. Commands Claude runs in your terminals no longer count toward automations, so they stay about your own habits.",
+  },
+  {
     key: "row-errors-under-the-row",
     id: "row-errors-under-the-row",
     date: "2026-12-16",

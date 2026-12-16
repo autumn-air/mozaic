@@ -30,6 +30,7 @@ mod modelcheck;
 mod models;
 #[cfg(feature = "reactor")]
 mod noticing;
+mod outcomes;
 #[cfg(feature = "folds")]
 mod page;
 #[cfg(feature = "reactor")]
@@ -42,6 +43,7 @@ mod review;
 mod sites;
 #[cfg(feature = "reactor")]
 mod sources;
+mod tidy;
 #[cfg(feature = "folds")]
 mod trouble;
 #[cfg(feature = "reactor")]

@@ -510,6 +510,7 @@ fn setting_idea(
         prompt: String::new(),
         observations: Vec::new(),
         research: String::new(),
+        revises: String::new(),
     };
     check(&as_raw, review, 0, context)
 }
@@ -558,6 +559,9 @@ fn task_idea(
         usage: None,
         research: None,
         idea: None,
+        tidy: None,
+        revises: None,
+        impact: None,
     })
 }
 
@@ -670,6 +674,11 @@ mod tests {
             ideas_checked: None,
             findings: Vec::new(),
             research_checked: None,
+            judging: Vec::new(),
+            rule_lines: Vec::new(),
+            tracking_since: None,
+            tracking_last: None,
+            tidied: None,
             next_review: 1,
         }
     }
@@ -892,6 +901,7 @@ mod tests {
             counters: &[],
             observations: &[],
             findings: &[],
+            judging: &[],
         };
         checked(&answer(ideas), &made, 5, &context)
     }
