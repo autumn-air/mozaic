@@ -70,8 +70,8 @@ use crate::turn::{
     locations, meta_at, own_tool_title, parked_signal, patched, plan_entries, previewed,
     question_signal, ran_in_terminal, remembered, reported, restored, resumed_mode, resumes,
     said_text, sending_title, session_meta, setting, signal_key, start_mode, steerable,
-    steered_text, steering, subagent_title, takes_pictures, text, turn_done, usage,
-    with_attachment, with_excerpts, with_note,
+    steered_text, steering, subagent_doing, subagent_kind, subagent_title, takes_pictures, text,
+    turn_done, usage, with_attachment, with_excerpts, with_note,
 };
 
 const START_MS: u32 = 30_000;
@@ -373,6 +373,7 @@ async fn run(
         calls: Calls::default(),
         session_id: String::new(),
         children: HashMap::new(),
+        unnamed: HashMap::new(),
         held: None,
         places: Vec::new(),
         progress_at: None,
@@ -945,6 +946,7 @@ struct Session {
     calls: Calls,
     session_id: String,
     children: HashMap<String, Child>,
+    unnamed: HashMap<String, (String, Value)>,
     held: Option<Held>,
     places: Vec<Place>,
     progress_at: Option<Pin<Box<dyn Future<Output = ()>>>>,
@@ -2016,6 +2018,13 @@ impl Session {
     }
 
     fn update(&mut self, on: &str, update: &Value) {
+        if update["sessionUpdate"] != "session_message" {
+            let id = match update["sessionUpdate"].as_str() {
+                Some("subagent_update") => string(&update["sessionId"]),
+                _ => on.to_owned(),
+            };
+            self.name_unnamed(&id, None);
+        }
         match update["sessionUpdate"].as_str() {
             Some("usage_update") => self.hear_usage(update),
             Some("subagent_update") => return self.subagent_update(on, update),
@@ -2196,24 +2205,41 @@ impl Session {
         if id.is_empty() || id == self.session_id {
             return;
         }
-        if !self.children.contains_key(&id) {
+        if !self.children.contains_key(&id) && subagent_doing(update).is_none() {
+            self.unnamed.insert(id, (on.to_owned(), update.clone()));
+            return;
+        }
+        self.begin(&id, on, update, None);
+    }
+
+    fn begin(&mut self, id: &str, on: &str, update: &Value, prompt: Option<&str>) {
+        if !self.children.contains_key(id) {
             let Some(placed) = self.place(on) else {
                 return;
             };
-            self.adopt(&id, placed, update);
+            self.adopt(id, placed, update, prompt);
         }
         if let Some(state) = given(&update["state"]) {
-            self.changed(&id, state);
+            self.changed(id, state);
         }
     }
 
-    fn adopt(&mut self, id: &str, (owner, turn): (String, u32), update: &Value) {
+    fn name_unnamed(&mut self, id: &str, prompt: Option<&str>) {
+        if let Some((on, update)) = self.unnamed.remove(id) {
+            self.begin(id, &on, &update, prompt);
+        }
+    }
+
+    fn adopt(
+        &mut self,
+        id: &str,
+        (owner, turn): (String, u32),
+        update: &Value,
+        prompt: Option<&str>,
+    ) {
         let strm = format!("{SUBAGENT}:{id}");
-        let role = update["description"]
-            .as_str()
-            .filter(|role| !role.trim().is_empty())
-            .map(ToOwned::to_owned);
-        let title = subagent_title(update["title"].as_str(), role.as_deref());
+        let role = subagent_kind(update);
+        let title = subagent_title(subagent_doing(update).as_deref(), prompt, role.as_deref());
         let next = interrupt_running(&strm, CUT_OFF);
         let began = SubagentBegan {
             parent: owner.clone(),
@@ -2306,6 +2332,7 @@ impl Session {
             return;
         }
         let text = said_text(&update["content"]);
+        self.name_unnamed(&recipient, Some(&text));
         let sender = string(&update["senderSessionId"]);
         let cwd = self.last_cwd.clone();
         if let Some(child) = self.children.get_mut(&recipient) {

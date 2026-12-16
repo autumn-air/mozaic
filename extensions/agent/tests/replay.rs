@@ -1867,6 +1867,46 @@ fn stopping_the_turn_cancels_the_subagents_it_started_too() {
 
 #[test]
 #[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_subagent_with_no_description_is_titled_by_the_first_line_of_its_prompt_and_never_by_its_type()
+{
+    let rig = started();
+    prompt(&rig, "Start two subagents, one in the background.");
+    let mut recorded = transcript("subagents");
+    for line in &mut recorded.lines {
+        if let Line::Agent(message) = line {
+            let update = &mut message["params"]["update"];
+            if update["sessionUpdate"] == "subagent_update"
+                && let Some(update) = update.as_object_mut()
+            {
+                update.remove("description");
+            }
+        }
+    }
+    let mut player = play(&rig, recorded);
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    player.finished().unwrap();
+    let titles: Vec<(String, Option<String>)> = rig
+        .facts::<SubagentStarted>(STREAM)
+        .into_iter()
+        .map(|started| (started.title, started.role))
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            (
+                "Use the Read tool to read the file /work/notes.txt. Reply wi…".to_owned(),
+                Some("general-purpose".to_owned())
+            ),
+            (
+                "Use the Glob tool to find files matching the pattern *.txt i…".to_owned(),
+                Some("general-purpose".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
 fn a_recorded_subagents_ask_waits_on_its_row_in_the_parents_turn_and_its_answer_reaches_the_subagent()
  {
     let rig = started();
@@ -1886,7 +1926,7 @@ fn a_recorded_subagents_ask_waits_on_its_row_in_the_parents_turn_and_its_answer_
         .expect("the ask names its subagent");
     assert_eq!(
         (marker.role.as_deref(), waiting.ask.title.as_str()),
-        (Some("Mark it counted"), "general-purpose: touch counted")
+        (Some("general-purpose"), "Mark it counted: touch counted")
     );
     let items = serde_json::to_value(rig.query(STREAM, &Items { count: 1 })).unwrap();
     assert_eq!(items[0]["chip"], "waiting");
@@ -2204,7 +2244,7 @@ fn subagents_turn(updates: usize) -> Transcript {
             agent_update(
                 "uuid-1",
                 json!({"sessionUpdate": "subagent_update", "sessionId": child,
-                       "title": format!("Run {child}'s cases"), "description": "general-purpose",
+                       "title": "general-purpose", "description": format!("Run {child}'s cases"),
                        "capabilities": {"cancel": {}}, "state": {"state": "running"}}),
             ),
             agent_update(

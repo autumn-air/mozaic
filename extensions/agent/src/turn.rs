@@ -140,12 +140,33 @@ pub fn said_text(content: &Value) -> String {
     texts.join("\n")
 }
 
-pub fn subagent_title(title: Option<&str>, role: Option<&str>) -> String {
-    match (title.map(str::trim).filter(|title| !title.is_empty()), role) {
-        (Some(title), _) => title.to_owned(),
-        (None, Some(role)) => format!("A {role} subagent"),
-        (None, None) => "A subagent".to_owned(),
-    }
+const SUBAGENT_TITLE: usize = 60;
+
+pub fn subagent_doing(update: &Value) -> Option<String> {
+    nonblank(update["description"].as_str())
+}
+
+pub fn subagent_kind(update: &Value) -> Option<String> {
+    nonblank(update["role"].as_str()).or_else(|| nonblank(update["title"].as_str()))
+}
+
+fn nonblank(text: Option<&str>) -> Option<String> {
+    text.map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+fn line_of(text: &str) -> Option<String> {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
+    Some(clipped(line, SUBAGENT_TITLE))
+}
+
+pub fn subagent_title(doing: Option<&str>, prompt: Option<&str>, kind: Option<&str>) -> String {
+    doing
+        .and_then(line_of)
+        .or_else(|| prompt.and_then(line_of))
+        .or_else(|| kind.map(|kind| format!("A {kind} subagent")))
+        .unwrap_or_else(|| "A subagent".to_owned())
 }
 
 pub fn subagent_said(said: Option<&Said>, tools: &[String], part: SubagentPart) -> String {
@@ -1552,14 +1573,42 @@ mod tests {
             "first\nsecond"
         );
         assert_eq!(
-            subagent_title(Some("Read notes.txt"), Some("general-purpose")),
+            subagent_title(
+                Some("Read notes.txt"),
+                Some("Look at it"),
+                Some("general-purpose")
+            ),
             "Read notes.txt"
         );
         assert_eq!(
-            subagent_title(Some(" "), Some("Explore")),
+            subagent_title(
+                Some(" "),
+                Some("\n  Count the notes\nthen stop"),
+                Some("Explore")
+            ),
+            "Count the notes"
+        );
+        assert_eq!(
+            subagent_title(None, None, Some("Explore")),
             "A Explore subagent"
         );
-        assert_eq!(subagent_title(None, None), "A subagent");
+        assert_eq!(subagent_title(None, Some(" "), None), "A subagent");
+        assert_eq!(
+            subagent_title(None, Some(&"x".repeat(100)), Some("Explore")),
+            format!("{}…", "x".repeat(60))
+        );
+        let update = json!({"title": "general-purpose", "description": "Integrate sticky notes"});
+        assert_eq!(
+            (subagent_doing(&update), subagent_kind(&update)),
+            (
+                Some("Integrate sticky notes".to_owned()),
+                Some("general-purpose".to_owned())
+            )
+        );
+        assert_eq!(
+            subagent_kind(&json!({"role": "Explore", "title": "scout (Explore)"})),
+            Some("Explore".to_owned())
+        );
         let said = Said {
             turn: 1,
             seq: U64(4),

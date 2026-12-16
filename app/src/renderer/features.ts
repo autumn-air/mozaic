@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "subagents-named-for-their-work",
+    id: "subagents-named-for-their-work",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A subagent is named for what it is doing, not for its type",
+    how: "When Claude starts a subagent, its row and panel now carry the short description Claude gave it, such as Integrate sticky notes pull request, instead of general-purpose. A subagent started with no description is named by the first line of what it was asked, cut short. Its type shows after the name only when it isn't general-purpose, as in Find the store code · Explore.",
+  },
+  {
     key: "thread-comments-say-where-they-went",
     id: "thread-comments-say-where-they-went",
     date: "2026-12-16",

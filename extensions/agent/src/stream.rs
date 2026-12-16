@@ -361,10 +361,12 @@ fn subagent_status(subagent: &Subagent, asking: bool, questioning: bool) -> (Ton
     (tone, chip.to_owned())
 }
 
+const GENERAL_PURPOSE: &str = "general-purpose";
+
 fn subagent_named(subagent: &Subagent) -> String {
-    match &subagent.role {
-        Some(role) => format!("{} · {role}", subagent.title),
-        None => subagent.title.clone(),
+    match subagent.role.as_deref() {
+        Some(role) if role != GENERAL_PURPOSE => format!("{} · {role}", subagent.title),
+        _ => subagent.title.clone(),
     }
 }
 
@@ -1215,6 +1217,27 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_subagents_type_follows_its_name_unless_it_is_general_purpose() {
+        let general = subagent("a1", SubagentState::Running);
+        let explorer = Subagent {
+            role: Some("Explore".to_owned()),
+            ..subagent("a2", SubagentState::Running)
+        };
+        let bare = Subagent {
+            role: None,
+            ..subagent("a3", SubagentState::Running)
+        };
+        assert_eq!(
+            [&general, &explorer, &bare].map(subagent_named),
+            [
+                "Count the notes",
+                "Count the notes · Explore",
+                "Count the notes"
+            ]
+        );
+    }
+
     fn with_subagent(subagent: Subagent) -> Turn {
         Turn {
             status: TurnStatus::Running,
@@ -1269,11 +1292,7 @@ mod tests {
                 running.title.as_str(),
                 running.explained.as_deref()
             ),
-            (
-                "a1",
-                "Count the notes",
-                Some("Count the notes · general-purpose")
-            )
+            ("a1", "Count the notes", Some("Count the notes"))
         );
         assert_eq!(
             running.note.as_deref(),
