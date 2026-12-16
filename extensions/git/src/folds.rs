@@ -45,6 +45,7 @@ fn commit() -> Block {
         emphasis: None,
         open_lines: None,
         open_text: None,
+        draft: None,
     })
 }
 

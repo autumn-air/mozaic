@@ -77,6 +77,8 @@ interface section {
     open-lines: option<u32>,
     /// What an open field holds when it draws, such as a note already kept.
     open-text: option<string>,
+    /// Draws an open field's text as text that becomes the field when you click it, such as a comment you could post, and goes back to text when it loses focus. Left out, an open field is always the field.
+    draft: option<bool>,
   }
 
   /// Sends one of the extension's requests with a JSON payload, its name relative to the extension.

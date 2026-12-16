@@ -72,6 +72,7 @@ fn deny(id: &str) -> AskAction {
         emphasis: Some(Emphasis::Quiet),
         open_lines: None,
         open_text: None,
+        draft: None,
     }
 }
 
@@ -127,6 +128,7 @@ fn accept_with_comments(id: &str) -> AskAction {
         emphasis: Some(Emphasis::Quiet),
         open_lines: None,
         open_text: None,
+        draft: None,
     }
 }
 

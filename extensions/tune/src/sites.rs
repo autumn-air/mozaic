@@ -69,6 +69,7 @@ fn add() -> AskAction {
         emphasis: Some(Emphasis::Primary),
         open_lines: None,
         open_text: None,
+        draft: None,
     }
 }
 

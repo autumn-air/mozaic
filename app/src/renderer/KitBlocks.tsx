@@ -376,6 +376,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
             placeholder={placeholder}
             lines={block.openLines}
             initial={block.openText ?? ""}
+            draft={block.draft === true}
             onKeep={(text) => keep(request, merged(payload, field, text), block.strm)}
           />
         )

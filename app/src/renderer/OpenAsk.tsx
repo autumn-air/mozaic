@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { MarkdownView } from "./KitProse.tsx"
 import { saver } from "./saver.ts"
 
 type Props = {
@@ -6,11 +7,16 @@ type Props = {
   placeholder: string
   lines: number
   initial: string
+  draft?: boolean
   onKeep: (text: string) => Promise<boolean>
 }
 
-export function OpenAsk({ label, placeholder, lines, initial, onKeep }: Props) {
+export const EDIT_HINT = "Click to edit"
+
+export function OpenAsk({ label, placeholder, lines, initial, draft = false, onKeep }: Props) {
   const [text, setText] = useState(initial)
+  const [editing, setEditing] = useState(!draft)
+  const before = useRef(initial)
   const keep = useRef(onKeep)
   keep.current = onKeep
   const keeper = useRef(saver(initial, (typed) => keep.current(typed)))
@@ -22,6 +28,40 @@ export function OpenAsk({ label, placeholder, lines, initial, onKeep }: Props) {
     setText(value)
     keeper.current.typed(value)
   }
+  const field = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (draft && editing) field.current?.focus()
+  }, [draft, editing])
+  const begin = () => {
+    before.current = text
+    setEditing(true)
+  }
+  const undo = () => {
+    setText(before.current)
+    keeper.current.revert(before.current)
+    setEditing(false)
+  }
+  const leave = () => {
+    keeper.current.flush()
+    if (draft) setEditing(false)
+  }
+  if (!editing)
+    return (
+      <div className="kit-open-ask">
+        <span className="kit-open-ask-label">{label}</span>
+        <button
+          type="button"
+          className="kit-draft"
+          data-draft
+          data-tip={EDIT_HINT}
+          aria-label={`${label}: ${text}. ${EDIT_HINT}`}
+          onClick={() => begin()}
+        >
+          <MarkdownView text={text} />
+          <span className="kit-draft-hint">{EDIT_HINT}</span>
+        </button>
+      </div>
+    )
   return (
     <label className="kit-open-ask">
       <span className="kit-open-ask-label">{label}</span>
@@ -30,8 +70,16 @@ export function OpenAsk({ label, placeholder, lines, initial, onKeep }: Props) {
         rows={lines}
         value={text}
         placeholder={placeholder}
+        ref={field}
         onChange={(event) => typed(event.currentTarget.value)}
-        onBlur={() => keeper.current.flush()}
+        onBlur={leave}
+        onKeyDown={(event) => {
+          if (draft && event.key === "Escape") {
+            event.preventDefault()
+            event.stopPropagation()
+            undo()
+          }
+        }}
         onPointerDown={(event) => event.stopPropagation()}
       />
     </label>

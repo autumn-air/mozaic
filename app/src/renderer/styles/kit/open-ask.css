@@ -28,3 +28,37 @@
 .kit-open-ask-field:focus-visible {
   border-color: var(--accent);
 }
+
+.kit-draft {
+  position: relative;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: text;
+}
+
+.kit-draft:hover,
+.kit-draft:focus-visible {
+  border-color: var(--input-border);
+}
+
+.kit-draft-hint {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-2);
+  color: var(--muted);
+  font: var(--role-label);
+  opacity: 0;
+}
+
+.kit-draft:hover .kit-draft-hint,
+.kit-draft:focus-visible .kit-draft-hint {
+  opacity: 1;
+}

@@ -55,6 +55,7 @@ export const AskAction = Schema.Struct({
   emphasis: OptionalField(Emphasis),
   openLines: OptionalField(U32),
   openText: OptionalField(WitString),
+  draft: OptionalField(WitBool),
 })
 export type AskAction = typeof AskAction.Type
 
