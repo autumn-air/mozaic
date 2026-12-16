@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sketch-plain-panel",
+    id: "sketch-plain-panel",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A panel that asks nothing looks like a plain panel",
+    how: "A sketch with no picks, choices, or options drops the tinted bar and the Live dot and sends no picks, so it looks like any other panel; one that asks you something keeps them.",
+  },
+  {
     key: "sketch-buttons-ask",
     id: "sketch-buttons-ask",
     date: "2026-12-16",

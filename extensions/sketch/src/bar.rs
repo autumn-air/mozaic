@@ -40,17 +40,17 @@ fn keeping(opened: &SketchOpened) -> Option<Action> {
     })
 }
 
-pub fn bar(opened: &SketchOpened, drawing: &Drawing) -> Block {
+pub fn bar(opened: &SketchOpened, drawing: &Drawing, asks: bool) -> Block {
     let file = &opened.file;
     let maker = opened
         .maker
         .clone()
         .filter(|_| !matches!(file.home, Home::Yours));
     Block::Made(MadeBar {
-        tinted: maker.is_some() || matches!(file.home, Home::Recent),
+        tinted: asks && (maker.is_some() || matches!(file.home, Home::Recent)),
         maker,
         label: Some(label(opened)),
-        live: true,
+        live: asks,
         revision: Some(drawing.revision.clone()),
         actions: keeping(opened).into_iter().collect(),
     })

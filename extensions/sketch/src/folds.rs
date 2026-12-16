@@ -12,8 +12,9 @@ use crate::mozaic_sketch::{
     Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
     PanelReply, PanelTaken, PanelWanted, PanelsWantedReply, PicksSent, PicturesTaken,
     PicturesWanted, Problem, RecentReply, RecentSketch, RememberedReply, SentPicks, SentReply,
-    SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened,
-    SketchesListed, SketchesReply, StateChanged, StateValue, TerminalNamed, Upcasters, WantedReply,
+    SketchAsks, SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved,
+    SketchOpened, SketchesListed, SketchesReply, StateChanged, StateValue, TerminalNamed,
+    Upcasters, WantedReply,
 };
 use crate::{MOST_KEPT, NO_BLOCKS};
 
@@ -29,6 +30,8 @@ pub struct Sketch {
     drawing: Option<Drawing>,
     #[serde(default)]
     checked: Vec<Problem>,
+    #[serde(default)]
+    asks_nothing: bool,
     #[serde(default)]
     wanted: Vec<String>,
     #[serde(default)]
@@ -97,6 +100,11 @@ impl Fold for Sketch {
 
     fn sketch_checked(&mut self, event: Event<SketchChecked>) -> Result<(), String> {
         self.checked = event.payload.notes;
+        Ok(())
+    }
+
+    fn sketch_asks(&mut self, event: Event<SketchAsks>) -> Result<(), String> {
+        self.asks_nothing = !event.payload.asks;
         Ok(())
     }
 
@@ -221,7 +229,7 @@ impl Fold for Sketch {
         };
         let mut blocks = Vec::with_capacity(3);
         if let Some(opened) = &self.opened {
-            blocks.push(bar(opened, drawing));
+            blocks.push(bar(opened, drawing, !self.asks_nothing));
         }
         if !drawing.problems.is_empty() {
             blocks.push(banner(&drawing.problems));
@@ -475,6 +483,26 @@ mod tests {
             keep["payload"],
             json!({ "path": "/data/recent/flow.sketch.json" }).to_string()
         );
+    }
+
+    #[test]
+    fn a_sketch_that_asks_nothing_has_a_plain_bar_with_no_tint_and_no_live_dot() {
+        let mut folded = folded();
+        folded.fold(
+            "sketch-opened",
+            json!({ "file": file("/data/recent/flow.sketch.json", "flow", "recent", Some("/Users/me/source/mozaic")), "maker": "panel:claude", "pinned": null }),
+        );
+        folded.fold("sketch-drawn", drawn("flow", "abc", "120", json!([])));
+        folded.fold("sketch-asks", json!({ "asks": false }));
+        let bar = folded.ask("panel", json!({}))[0].clone();
+        assert_eq!(bar["tinted"], false);
+        assert_eq!(bar["live"], false);
+        assert_eq!(bar["maker"], "panel:claude");
+        assert_eq!(bar["actions"][0]["label"], "Keep in mozaic");
+        folded.fold("sketch-asks", json!({ "asks": true }));
+        let bar = folded.ask("panel", json!({}))[0].clone();
+        assert_eq!(bar["tinted"], true);
+        assert_eq!(bar["live"], true);
     }
 
     #[test]

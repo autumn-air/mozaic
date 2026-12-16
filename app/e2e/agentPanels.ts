@@ -41,6 +41,9 @@ export const agentPanels = async (page: Page, you: Profile, shots?: string) => {
       }),
     )
     const sketch = await shown(page, you, file)
+    await expect(sketch.getByRole("button", { name: "Send my picks" })).toHaveCount(0)
+    await expect(sketch.getByText("Live", { exact: true })).toHaveCount(0)
+    await expect(sketch.locator(".sk-bar.plain")).toHaveCount(1)
     await shot("plain")
 
     const card = sketch.getByText(/^This panel wants to run “touch .*”\.$/)

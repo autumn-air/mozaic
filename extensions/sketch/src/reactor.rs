@@ -30,7 +30,7 @@ use crate::mozaic_sketch::{
     PACKAGE, PanelPictured, PanelPicturedReply, Pick, PickReply, PicksSent, Pictured,
     PicturedReply, Problem, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered,
     See, SeePanel, SeePanelReply, SeeReply, Send as SendPicks, SendReply, Sent as SentBefore,
-    SentPicks, Settings, Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown,
+    SentPicks, Settings, Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchAsks,
     SketchChecked, SketchDrawn, SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved,
     SketchOpened, SketchPictures, SketchesListed, StateChanged, StateValue, Step, StepReply, Sweep,
     SweepReply, Taken, TerminalNamed,
@@ -117,6 +117,7 @@ pub struct Sketcher {
 struct Seen {
     drawing: Drawing,
     notes: Vec<Problem>,
+    asks: bool,
     wants_terminals: bool,
     terminals: Vec<Terminal>,
 }
@@ -858,7 +859,8 @@ impl Sketches {
             Vec::new()
         };
         let remembered = self.remembered(path);
-        let made = maker.filter(|_| !loaded.read.bindings.is_empty());
+        let asks = !loaded.read.bindings.is_empty();
+        let made = maker.filter(|_| asks);
         let asking = self.asking.borrow().get(path).cloned();
         let maker = made.and_then(maker_terminal);
         let maker_gone = made.is_some() && maker.is_none();
@@ -888,6 +890,7 @@ impl Sketches {
         Ok(Seen {
             drawing,
             notes,
+            asks,
             wants_terminals,
             terminals,
         })
@@ -923,6 +926,7 @@ impl Sketches {
         let Seen {
             drawing,
             notes,
+            asks,
             wants_terminals,
             terminals,
         } = self.seen(panel, &path, previous.as_ref(), maker.as_deref())?;
@@ -938,6 +942,7 @@ impl Sketches {
             None,
         )?;
         mozaic_reactor::emit(panel, &SketchChecked { notes }, None)?;
+        mozaic_reactor::emit(panel, &SketchAsks { asks }, None)?;
         if let Some(watched) = self.panels.borrow_mut().get_mut(panel) {
             watched.drawn = Some(drawing);
         }
@@ -1109,6 +1114,7 @@ impl Sketches {
         let Seen {
             drawing,
             notes,
+            asks,
             wants_terminals,
             terminals,
         } = self.seen(stream, &path, None, sender.as_deref())?;
@@ -1134,6 +1140,7 @@ impl Sketches {
             Some(id),
         )?;
         mozaic_reactor::emit(stream, &SketchChecked { notes }, Some(id))?;
+        mozaic_reactor::emit(stream, &SketchAsks { asks }, Some(id))?;
         self.watch(stream, &path, Some(drawing), sender);
         self.settled(stream, wants_terminals, terminals);
         Ok(())

@@ -119,6 +119,11 @@ interface facts {
     notes: list<problem>,
   }
 
+  /// Whether the panel's sketch as last drawn asks you something: a `picks`, `choice`, `tabs`, or `options` that names a `state`. A sketch that asks nothing has a plain bar, with no tint and no Live dot. On the panel.
+  record sketch-asks {
+    asks: bool,
+  }
+
   /// Pictures of the sketch file at `path` were asked for, so a window showing it takes them. On `mozaic:sketch`.
   record pictures-wanted {
     path: string,
@@ -194,7 +199,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{sketch-opened, sketch-drawn, sketch-checked, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, terminal-named, pictures-wanted, pictures-taken, panel-wanted, panel-taken};
+  use facts.{sketch-opened, sketch-drawn, sketch-checked, sketch-asks, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, terminal-named, pictures-wanted, pictures-taken, panel-wanted, panel-taken};
 }
 
 interface reacts {

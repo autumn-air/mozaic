@@ -621,7 +621,7 @@ fn keeping_a_recent_sketch_moves_it_into_the_repo_of_the_terminal_that_made_it()
     let [Block::Made(bar), Block::Stored(_)] = panel.as_slice() else {
         panic!("expected the bar over the drawing, found {panel:?}");
     };
-    assert!(bar.tinted && bar.live);
+    assert!(!bar.tinted && !bar.live);
     assert_eq!(bar.maker.as_deref(), Some(CLAUDE));
     let [keep] = bar.actions.as_slice() else {
         panic!("expected Keep, found {:?}", bar.actions);

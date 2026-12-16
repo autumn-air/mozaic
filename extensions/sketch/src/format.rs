@@ -139,6 +139,8 @@ A button can't know a terminal's panel, so it names a folder. Give an `action`, 
 A button can also call any installed extension's request, named in full, such as `mozaic:git/switch-branch` with its `payload`; `mozaic guide` and `mozaic ext list` say what each one takes. It goes to that extension as if the person had pressed its own button, so a panel can do what an extension does without being one.
 
 In a sketch you drew, or one that came with a project, the first press of a button that runs something asks, in a card right under the button: "This panel wants to run <the command or request>." with Run once, Always allow this button, and Cancel. Always allow is remembered for that sketch file and that exact button: its request, its payload and its terminal, so a button you change asks again. Your own kept sketches (in the `sketches` folder of the settings folder) never ask. These never ask in any sketch: `mozaic:sketch/…` requests, showing a file or a web page (`mozaic:file/show`, `mozaic:file/open-at`, `mozaic:web/show`), and, in a sketch you drew, `mozaic:agent/prompt`. A sketch that came with a project asks before it prompts the agent too.
+
+A sketch that asks nothing, with no `picks`, `choice`, `tabs`, or `options` that names a `state`, looks like a plain panel: no tinted bar, no Live dot, no Send my picks.
 "#;
 
 const PICTURES: &str = r#"
