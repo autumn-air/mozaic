@@ -2948,6 +2948,28 @@ fn watched(settings: &str) -> Rig {
     rig
 }
 
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_prompt_for_a_terminal_that_is_in_no_workspace_is_refused_and_starts_no_session() {
+    let rig = watched("");
+    let gone = "terminal:gone";
+    let asked = Prompt {
+        text: "My picks".into(),
+        cwd: "/work".into(),
+        attachment: None,
+        excerpts: Vec::new(),
+    };
+    let PromptReply::Err { value } = rig.request(gone, &asked) else {
+        panic!("a prompt for a closed terminal was taken");
+    };
+    assert!(value.contains("isn't open"), "{value}");
+    assert!(rig.facts::<TurnStarted>(gone).is_empty());
+    assert!(matches!(
+        rig.request(STREAM, &asked),
+        PromptReply::Ok { .. }
+    ));
+}
+
 fn session_in(rig: &Rig) {
     rig.log(
         STREAM,

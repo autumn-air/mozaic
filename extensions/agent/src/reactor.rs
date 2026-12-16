@@ -78,6 +78,7 @@ const WORKSPACES: &str = mozaic_workspace::PACKAGE;
 const LANGUAGE_SERVERS: &str = mozaic_language_servers::PACKAGE;
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const EXCERPT: &str = "excerpt";
+const CLOSED_TERMINAL: &str = "That terminal isn't open any more";
 const NO_TERMINAL: &str = "There's no terminal in this workspace to ask";
 const CLOSED: &str = "the terminal closed";
 const SET_WITHIN: Duration = Duration::from_secs(10);
@@ -343,6 +344,11 @@ fn terminal_cwd(terminal: &str) -> Option<String> {
         .ok()
         .flatten()
         .map(|session| session.cwd)
+}
+
+fn gone_from_the_workspaces(panel: &str) -> bool {
+    mozaic_reactor::query(WORKSPACES, &Workspaces {})
+        .is_ok_and(|workspaces| !workspaces.is_empty() && holding(workspaces, panel).is_none())
 }
 
 fn panel_names() -> Vec<PanelName> {
@@ -1969,6 +1975,13 @@ impl Reactor for Agent {
         if skills::is_send_to(&payload.text) {
             let opened = self.open_card(None, stream).map(|()| Prompted::Started);
             return Ok(Answer::Now(WitResult::from(opened)));
+        }
+        if !self.streams.get(&stream).is_some_and(Stream::alive)
+            && gone_from_the_workspaces(&stream)
+        {
+            return Ok(Answer::Now(PromptReply::Err {
+                value: CLOSED_TERMINAL.to_owned(),
+            }));
         }
         if self.getting_ready(&stream) {
             self.hold(stream, id, payload, false);
