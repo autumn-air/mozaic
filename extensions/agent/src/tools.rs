@@ -1,10 +1,10 @@
 pub const READS: &str = "mozaic";
 pub const ACTS: &str = "mozaic-act";
 const INSTRUCTIONS: &str = "You are running inside Mozaic, a terminal app. These tools see its workspaces, panels, and terminals, and the extensions Mozaic is built from. When the person mentions something they ran, read it with terminal_command_output instead of asking them to paste it. When they ask what Mozaic or one of its extensions does, look it up with these tools rather than answering from memory: a name like git or terminal may mean Mozaic's extension rather than the program. Before you build or change an extension, read catalog_guide.";
-const ASKING: &str = "While helpers run, ask the person a question with agent_ask_later instead of AskUserQuestion: it returns at once, so you can carry on or end your turn, and their answer arrives later as a message beginning `My answer to`.";
+const ASKING: &str = "While helpers run, ask the person a question with agent_ask_later instead of AskUserQuestion: it returns at once, so you can carry on or end your turn, and their answer arrives later as a message beginning `My answer to`. When you have several related questions, ask them together with agent_ask_later_all, up to four in one call, rather than one agent_ask_later call each: they show as one card and the answers arrive as one message beginning `My answers to`.";
 const NAMING: &str = "When you open a panel with one of these tools, rename it with workspace_rename_panel to a short title that says what it shows for the task at hand. For a file, start with the file's name, as in `auth.ts · Token refresh`.";
 const QUEUEING: &str = "When the person asks you to build, fix, or change something, rather than another agent handing you a task, add it with queue_add, quoting their words in `said` and saying plainly what it is in `summary`, and end your answer with one line, `Added to the queue: <title> · <column>`, naming the column as the board does, such as Idea or Up next.";
-const ASK: &str = "agent_ask_later";
+const ASKS: [&str; 2] = ["agent_ask_later", "agent_ask_later_all"];
 const RENAME: &str = "workspace_rename_panel";
 const ADD: &str = "queue_add";
 pub const QUEUE: &str = "queue";
@@ -41,7 +41,8 @@ pub fn takes_asks(queue_tools: &[String]) -> bool {
 
 pub fn quiet_tools(reads: bool, habits: Habits) -> Vec<String> {
     let reads = reads.then(|| format!("mcp__{READS}"));
-    let acts = std::iter::once(ASK)
+    let acts = ASKS
+        .into_iter()
         .chain(habits.told().map(|(_, tool)| tool))
         .map(|tool| format!("mcp__{ACTS}__{tool}"));
     reads.into_iter().chain(acts).collect()
@@ -81,6 +82,8 @@ mod tests {
             "While helpers run, ask the person a question with agent_ask_later instead of AskUserQuestion",
             "it returns at once",
             "their answer arrives later as a message beginning `My answer to`",
+            "ask them together with agent_ask_later_all",
+            "the answers arrive as one message beginning `My answers to`",
         ] {
             assert!(told.contains(part), "{part:?} is missing from {told:?}");
         }
@@ -90,7 +93,10 @@ mod tests {
     fn asking_with_agent_ask_later_needs_no_approval_so_the_question_reaches_you_at_once() {
         assert_eq!(
             quiet_tools(false, Habits::default()),
-            ["mcp__mozaic-act__agent_ask_later"]
+            [
+                "mcp__mozaic-act__agent_ask_later",
+                "mcp__mozaic-act__agent_ask_later_all"
+            ]
         );
     }
 
@@ -117,12 +123,17 @@ mod tests {
     fn naming_opened_panels_lets_claude_rename_without_asking() {
         assert_eq!(
             quiet_tools(true, Habits::default()),
-            ["mcp__mozaic", "mcp__mozaic-act__agent_ask_later"]
+            [
+                "mcp__mozaic",
+                "mcp__mozaic-act__agent_ask_later",
+                "mcp__mozaic-act__agent_ask_later_all"
+            ]
         );
         assert_eq!(
             quiet_tools(false, NAMES),
             [
                 "mcp__mozaic-act__agent_ask_later",
+                "mcp__mozaic-act__agent_ask_later_all",
                 "mcp__mozaic-act__workspace_rename_panel"
             ]
         );
@@ -131,6 +142,7 @@ mod tests {
             [
                 "mcp__mozaic",
                 "mcp__mozaic-act__agent_ask_later",
+                "mcp__mozaic-act__agent_ask_later_all",
                 "mcp__mozaic-act__workspace_rename_panel"
             ]
         );
@@ -175,6 +187,7 @@ mod tests {
             quiet_tools(false, QUEUES),
             [
                 "mcp__mozaic-act__agent_ask_later",
+                "mcp__mozaic-act__agent_ask_later_all",
                 "mcp__mozaic-act__queue_add"
             ]
         );
@@ -183,6 +196,7 @@ mod tests {
             [
                 "mcp__mozaic",
                 "mcp__mozaic-act__agent_ask_later",
+                "mcp__mozaic-act__agent_ask_later_all",
                 "mcp__mozaic-act__workspace_rename_panel",
                 "mcp__mozaic-act__queue_add"
             ]

@@ -9,17 +9,17 @@ use std::time::Instant;
 use crate::attaching;
 use crate::looking;
 use crate::mozaic_agent::{
-    AnswerMoved, Ask, AskLater, AskLaterReply, AskOption, Attachment, CarryOnPlanned, CarryOnSent,
-    CarryingOn, CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange,
-    LatestSaid, LeftBehind, MessageReceived, ModeChanged, OptionsChanged, PauseEnded, PauseLeft,
-    PauseNoted, PauseStarted, PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked,
-    Picture, PicturesSent, PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider, Question,
-    QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionParked, QueuedPrompts,
-    Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted,
-    SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
-    SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, Subagents, TextAdded,
-    TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted,
-    TurnOpened, TurnStarted, TurnStatus, UsageChanged,
+    AnswerMoved, Ask, AskLater, AskLaterAll, AskLaterAllReply, AskLaterReply, AskOption,
+    Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, CommandsOffered, ConfigSet, ContentRef,
+    CurrentSession, Excerpt, FileChange, LatestSaid, LeftBehind, MessageReceived, ModeChanged,
+    OptionsChanged, PauseEnded, PauseLeft, PauseNoted, PauseStarted, PauseWhy, Paused,
+    PausedHelper, PermissionAnswered, PermissionAsked, Picture, PicturesSent, PlanEntry,
+    PlanUpdated, PromptQueued, Prompted, Provider, Question, QuestionAnswer, QuestionAnswered,
+    QuestionAsked, QuestionParked, QueuedPrompts, Session as Logged, SessionEnded, SessionFailed,
+    SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered,
+    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
+    SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
+    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
 };
 use crate::pause::told::{self as pause, Helper};
 use crate::places::{Place, gathered, opened_when_finished, places_in};
@@ -76,6 +76,7 @@ use crate::turn::{
 
 const START_MS: u32 = 30_000;
 const PARKED: &str = "Your question is with the person and you can carry on. Their answer arrives later as a message beginning \"My answer to\", or \"skipped\" if they dismiss it.";
+const PARKED_TOGETHER: &str = "Your questions are with the person and you can carry on. Their answers arrive later as one message beginning \"My answers to\", with \"skipped\" for any they leave out.";
 const AUTO_RETRY_MS: u32 = 1_000;
 const TERMINAL_RUN: &str = "terminal_run";
 const ATTENTION: &str = mozaic_attention::PACKAGE;
@@ -1599,8 +1600,12 @@ impl Session {
                 self.answer_question(&question, answer, &request);
                 Ok(())
             }
-            Command::Park { request, question } => {
-                self.park(&request, question);
+            Command::Park {
+                request,
+                questions,
+                together,
+            } => {
+                self.park(&request, questions, together);
                 Ok(())
             }
             Command::SetOption { request, id, value } => {
@@ -2615,45 +2620,58 @@ impl Session {
         Ok(())
     }
 
-    fn park(&mut self, request: &str, mut question: Question) {
+    fn park(&mut self, request: &str, questions: Vec<Question>, together: bool) {
         self.flush();
         let reply = match self.asking_turn("") {
-            None => AskLaterReply::Err {
-                value: "Claude isn't in a turn".to_owned(),
-            },
+            None => Err("Claude isn't in a turn".to_owned()),
             Some(turn) => {
                 self.asked += 1;
                 let ask = format!("{turn}-{}", self.asked);
-                question.question = format!("{ask}-0");
-                question.tool = format!("parked-{ask}");
-                let raise = parked_signal(&self.stream, &question);
-                log(
-                    &self.stream,
-                    &QuestionAsked {
-                        turn,
-                        question: question.clone(),
-                    },
-                    Some(request),
-                );
-                log(
-                    &self.stream,
-                    &QuestionParked {
-                        turn,
-                        question: question.question,
-                    },
-                    Some(request),
-                );
-                mozaic_reactor::spawn(async move {
-                    drop(mozaic_reactor::request(ATTENTION, &raise).await);
-                });
-                AskLaterReply::Ok {
-                    value: PARKED.to_owned(),
+                for (at, mut question) in questions.into_iter().enumerate() {
+                    question.question = format!("{ask}-{at}");
+                    question.tool = format!("parked-{ask}");
+                    self.park_one(turn, request, question);
                 }
+                Ok(if together { PARKED_TOGETHER } else { PARKED }.to_owned())
             }
         };
-        if let Err(reason) = mozaic_reactor::reply::<AskLater>(request, &reply) {
+        let replied = if together {
+            let reply = match reply {
+                Ok(value) => AskLaterAllReply::Ok { value },
+                Err(value) => AskLaterAllReply::Err { value },
+            };
+            mozaic_reactor::reply::<AskLaterAll>(request, &reply)
+        } else {
+            let reply = match reply {
+                Ok(value) => AskLaterReply::Ok { value },
+                Err(value) => AskLaterReply::Err { value },
+            };
+            mozaic_reactor::reply::<AskLater>(request, &reply)
+        };
+        if let Err(reason) = replied {
             eprintln!("couldn't answer `{request}`: {reason}");
         }
+    }
+
+    fn park_one(&self, turn: u32, request: &str, question: Question) {
+        let raise = parked_signal(&self.stream, &question);
+        let key = question.question.clone();
+        log(
+            &self.stream,
+            &QuestionAsked { turn, question },
+            Some(request),
+        );
+        log(
+            &self.stream,
+            &QuestionParked {
+                turn,
+                question: key,
+            },
+            Some(request),
+        );
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &raise).await);
+        });
     }
 
     fn settle_question(

@@ -82,6 +82,9 @@ fn asking<'a>(turn: &'a Turn, id: &str) -> Option<&'a Ask> {
 }
 
 const PARKED_LINE: &str = "Claude carried on; your answer goes to it as a message.";
+const PARKED_TOGETHER_LINE: &str = "Claude carried on; your answers go to it as one message once you have answered or skipped each question.";
+const SEND_ANSWERS: &str = "send-answers";
+const SEND_WHAT_I_HAVE: &str = "Send what I have";
 
 fn holds_parked(asked: &TurnQuestion) -> bool {
     asked.parked && asked.answer.is_none()
@@ -627,16 +630,29 @@ fn answered_card(together: &[&TurnQuestion], changed: &Changed) -> Block {
     })
 }
 
-fn parked_line(asked: &TurnQuestion) -> Option<Block> {
+fn parked_line(asked: &TurnQuestion, together: bool) -> Option<Block> {
     holds_parked(asked).then(|| Block::Text {
-        value: PARKED_LINE.to_owned(),
+        value: if together {
+            PARKED_TOGETHER_LINE
+        } else {
+            PARKED_LINE
+        }
+        .to_owned(),
     })
 }
 
-fn question_card(asked: &TurnQuestion) -> Block {
+fn question_card(asked: &TurnQuestion, sendable: bool) -> Block {
+    let send = sendable.then(|| Action {
+        emphasis: Some(Emphasis::Quiet),
+        ..question_button(
+            SEND_WHAT_I_HAVE,
+            SEND_ANSWERS,
+            &json!({ "question": asked.question.question }),
+        )
+    });
     Block::Form(Form {
         fields: answer_fields(&asked.question, asked.answer.as_ref()),
-        buttons: vec![
+        buttons: [
             Action {
                 emphasis: Some(Emphasis::Primary),
                 icon: Some("send".to_owned()),
@@ -646,7 +662,10 @@ fn question_card(asked: &TurnQuestion) -> Block {
                 emphasis: Some(Emphasis::Quiet),
                 ..answer_button("Skip", &asked.question, true)
             },
-        ],
+        ]
+        .into_iter()
+        .chain(send)
+        .collect(),
         off: None,
         preview: None,
     })
@@ -749,12 +768,15 @@ fn asked_together(together: &[&TurnQuestion], changed: &Changed) -> Vec<Block> {
             .collect(),
         start: u32::try_from(start).unwrap_or(0),
     });
+    let parked = together.len() > 1 && together.iter().all(|asked| asked.parked);
+    let partly = parked && together.iter().any(|asked| asked.answer.is_some());
     std::iter::once(pages)
-        .chain(
-            together
-                .iter()
-                .flat_map(|asked| parked_line(asked).into_iter().chain([question_card(asked)])),
-        )
+        .chain(together.iter().flat_map(|asked| {
+            let sendable = partly && asked.answer.is_none();
+            parked_line(asked, parked)
+                .into_iter()
+                .chain([question_card(asked, sendable)])
+        }))
         .collect()
 }
 
@@ -1956,7 +1978,7 @@ mod tests {
 
     #[test]
     fn answer_is_the_cards_one_main_button_with_the_arrow_and_skip_is_quiet() {
-        let Block::Form(form) = question_card(&question("1-1-0", "ask", false)) else {
+        let Block::Form(form) = question_card(&question("1-1-0", "ask", false), false) else {
             panic!("not a form")
         };
         let looks: Vec<_> = form
@@ -1970,6 +1992,51 @@ mod tests {
                 (Some(Emphasis::Primary), Some("send")),
                 (Some(Emphasis::Quiet), None)
             ]
+        );
+    }
+
+    #[test]
+    fn parked_questions_asked_together_offer_sending_what_you_have_once_one_is_answered() {
+        let parked = |key: &str, answer: Option<QuestionAnswer>| TurnQuestion {
+            answer,
+            parked: true,
+            ..question(key, "parked-1-1", false)
+        };
+        let drawn = |questions: Vec<TurnQuestion>| {
+            let asking = Turn {
+                parts: Vec::new(),
+                tools: Vec::new(),
+                questions,
+                ..turn()
+            };
+            entry_of(&asking).body
+        };
+        let none = drawn(vec![parked("1-1-0", None), parked("1-1-1", None)]);
+        let labels = |body: &[Block]| -> Vec<String> {
+            body.iter()
+                .filter_map(|block| match block {
+                    Block::Form(form) => Some(form),
+                    _ => None,
+                })
+                .flat_map(|form| form.buttons.iter().map(|button| button.label.clone()))
+                .collect()
+        };
+        assert!(!labels(&none).contains(&"Send what I have".to_owned()));
+        let some = drawn(vec![
+            parked("1-1-0", Some(QuestionAnswer::Skipped)),
+            parked("1-1-1", None),
+        ]);
+        assert_eq!(
+            labels(&some)
+                .iter()
+                .filter(|label| *label == "Send what I have")
+                .count(),
+            1
+        );
+        assert!(
+            some.iter().any(
+                |block| matches!(block, Block::Text { value } if value.contains("one message"))
+            )
         );
     }
 

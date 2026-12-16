@@ -3,9 +3,10 @@ use std::time::{Duration, Instant};
 use crate::excerpt::excerpt_label;
 use crate::mozaic_agent::{
     AnswerAsk, AnswerQuestion, Ask, Attachment, ConfigChoice, ConfigOption, ConfigSelect,
-    ConfigSet, ConfigValue, ContentRef, Cost, Excerpt, Picture, PlanEntry, PlanStatus, Prompted,
-    Provider, ProviderState, ProviderStatus, Question, QuestionAnswer, QuestionOption,
-    QuestionReply, Said, SubagentPart, SubagentState, ToolPart, Usage, WhenShellMoves,
+    ConfigSet, ConfigValue, ContentRef, Cost, Excerpt, LaterQuestion, Picture, PlanEntry,
+    PlanStatus, Prompted, Provider, ProviderState, ProviderStatus, Question, QuestionAnswer,
+    QuestionOption, QuestionReply, Said, SubagentPart, SubagentState, ToolPart, Usage,
+    WhenShellMoves,
 };
 use crate::pictures::phrases;
 use crate::questions;
@@ -322,6 +323,7 @@ const QUESTION_FIELD: &str = "question_";
 const OTHER_FIELD: &str = "_custom";
 const SKIP: &str = "Skip";
 const SKIPPED: &str = "skipped";
+pub const MOST_TOGETHER: usize = 4;
 
 pub const TERMINAL: &str = mozaic_terminal::PACKAGE;
 
@@ -701,12 +703,38 @@ pub fn parked_question(
     })
 }
 
-pub fn parked_note(question: &Question, answer: &QuestionAnswer) -> String {
-    let said = match answer {
+fn said_of(answer: &QuestionAnswer) -> String {
+    match answer {
         QuestionAnswer::Answered(reply) => questions::said(reply),
         QuestionAnswer::Skipped | QuestionAnswer::Cancelled => SKIPPED.to_owned(),
-    };
-    format!("My answer to “{}”: {said}", question.text)
+    }
+}
+
+pub fn parked_note(question: &Question, answer: &QuestionAnswer) -> String {
+    format!("My answer to “{}”: {}", question.text, said_of(answer))
+}
+
+pub fn parked_questions(asked: Vec<LaterQuestion>) -> Result<Vec<Question>, String> {
+    if asked.is_empty() {
+        return Err("Ask at least one question".to_owned());
+    }
+    if asked.len() > MOST_TOGETHER {
+        return Err(format!("Ask at most {MOST_TOGETHER} questions together"));
+    }
+    asked
+        .into_iter()
+        .map(|each| parked_question(each.header, each.question, each.multi_select, each.options))
+        .collect()
+}
+
+pub fn parked_notes(group: &[(&Question, &QuestionAnswer)]) -> String {
+    let lines = group
+        .iter()
+        .map(|(question, answer)| format!("“{}”: {}", question.text, said_of(answer)));
+    std::iter::once("My answers to your questions:".to_owned())
+        .chain(lines)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub struct Field {
@@ -3240,6 +3268,47 @@ mod tests {
         assert_eq!(
             parked_note(&asked, &QuestionAnswer::Skipped),
             "My answer to “Which database should the new service use?”: skipped"
+        );
+    }
+
+    #[test]
+    fn answers_asked_together_reach_claude_as_one_message_listing_each() {
+        let first = held_question(false);
+        let second = Question {
+            text: "Add a cache?".to_owned(),
+            ..held_question(false)
+        };
+        let yes = QuestionAnswer::Answered(QuestionReply {
+            picked: vec!["Postgres".to_owned()],
+            other: None,
+        });
+        assert_eq!(
+            parked_notes(&[(&first, &yes), (&second, &QuestionAnswer::Skipped)]),
+            "My answers to your questions:\n“Which database should the new service use?”: Postgres\n“Add a cache?”: skipped"
+        );
+    }
+
+    #[test]
+    fn questions_asked_together_are_one_to_four() {
+        let one = || LaterQuestion {
+            header: "Database".to_owned(),
+            question: "Which database?".to_owned(),
+            options: ["Postgres", "SQLite"]
+                .map(|label| QuestionOption {
+                    label: label.to_owned(),
+                    description: None,
+                })
+                .to_vec(),
+            multi_select: false,
+        };
+        assert!(parked_questions(Vec::new()).is_err());
+        assert_eq!(
+            parked_questions(vec![one(); 4]).map(|each| each.len()),
+            Ok(4)
+        );
+        assert_eq!(
+            parked_questions(vec![one(); 5]),
+            Err("Ask at most 4 questions together".to_owned())
         );
     }
 

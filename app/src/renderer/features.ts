@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "ask-later-together",
+    id: "ask-later-together",
+    date: "2026-12-16",
+    area: "Agent",
+    title: "Claude asks related questions together again",
+    how: "When Claude has several questions that go together, it asks them in one card with a page for each, as it did before, and your answers reach it as one message once you have answered or skipped each one. Send what I have on a card skips the rest and sends now. Needs Mozaic tools on.",
+    ask: "while a helper reads the README, ask me three related questions about the project together with agent_ask_later_all",
+  },
+  {
     key: "subagents-named-for-their-work",
     id: "subagents-named-for-their-work",
     date: "2026-12-16",

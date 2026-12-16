@@ -3,19 +3,20 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mozaic_agent::{
     AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion,
-    AnswerQuestionReply, Ask, AskInThread, AskInThreadReply, AskLater, AskLaterReply, AskOption,
-    Attachment, Cancel, CancelCarryOn, CancelReply, CarryOnNow, CarryOnPlanned, CarryOnSent,
-    ChangeAnswer, ChangeAnswerReply, ClaudeOpened, ClaudeOpenedReply, ClaudeState, ClaudeWanted,
-    Claudes, ClaudesReply, CommandFinished, CommandStarted, ConfigSet, ConfigValue, ContentRef,
-    CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt, Items, LastTurns, LatestSaid,
-    LeftBehind, LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow, MessageReceived,
-    OptionsChanged, Pause, PauseAll, PauseAllReply, PauseEnded, PauseLeft, PauseNoted, PauseReply,
-    PauseStarted, PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked, Plan,
-    PlanStatus, PlanUpdated, Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptQueued,
-    PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
-    ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption,
-    QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, Resume, ResumeAll,
-    ResumeAllReply, ResumeReply, ResumeWanted, RunSteps, Running, Selection, SessionEnded,
+    AnswerQuestionReply, Ask, AskInThread, AskInThreadReply, AskLater, AskLaterAll,
+    AskLaterAllReply, AskLaterReply, AskOption, Attachment, Cancel, CancelCarryOn, CancelReply,
+    CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer, ChangeAnswerReply, ClaudeOpened,
+    ClaudeOpenedReply, ClaudeState, ClaudeWanted, Claudes, ClaudesReply, CommandFinished,
+    CommandStarted, ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply,
+    CurrentSession, Excerpt, Items, LastTurns, LaterQuestion, LatestSaid, LeftBehind, LimitRead,
+    LimitReset, LimitStatus, LimitWarning, LimitWindow, MessageReceived, OptionsChanged, Pause,
+    PauseAll, PauseAllReply, PauseEnded, PauseLeft, PauseNoted, PauseReply, PauseStarted, PauseWhy,
+    Paused, PausedHelper, PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated,
+    Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptQueued, PromptReply, Prompted,
+    Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderWanted,
+    QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption, QuestionParked, QuestionReply,
+    RecentPrompts, RecentPromptsReply, Resume, ResumeAll, ResumeAllReply, ResumeReply,
+    ResumeWanted, RunSteps, Running, Selection, SendAnswers, SendAnswersReply, SessionEnded,
     SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption,
     SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
     SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
@@ -3244,6 +3245,33 @@ fn parking(rig: &Rig) -> AskLaterReply {
     )
 }
 
+fn parking_together(rig: &Rig, asked: &[(&str, &str)]) -> AskLaterAllReply {
+    let option = |label: &str| QuestionOption {
+        label: label.into(),
+        description: None,
+    };
+    rig.request(
+        STREAM,
+        &AskLaterAll {
+            questions: asked
+                .iter()
+                .map(|(header, question)| LaterQuestion {
+                    header: (*header).into(),
+                    question: (*question).into(),
+                    options: vec![option("Yes"), option("No")],
+                    multi_select: false,
+                })
+                .collect(),
+        },
+    )
+}
+
+const THREE: [(&str, &str); 3] = [
+    ("Database", "Which database?"),
+    ("Cache", "Add a cache?"),
+    ("Auth", "Add auth?"),
+];
+
 fn answer_mid_turn(choice: &str) -> String {
     format!("[extensions.\"mozaic:agent\"]\nanswer-mid-turn = \"{choice}\"\n")
 }
@@ -4056,4 +4084,132 @@ fn a_thread_comment_waits_for_the_turn_when_set_to_wait() {
     rig.wait_for::<TurnFinished>(STREAM, |finished| finished.turn == 2);
     drop(player.finished());
     assert!(rig.facts::<Steered>(STREAM).is_empty());
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn three_questions_asked_together_are_answered_and_reach_claude_as_one_message() {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &answer_mid_turn("steer-it-in"),
+    ));
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    let AskLaterAllReply::Ok { value } = parking_together(&rig, &THREE) else {
+        panic!("the questions were refused");
+    };
+    assert!(value.contains("My answers to"), "{value}");
+    rig.wait_for::<QuestionParked>(STREAM, |parked| parked.question == "1-1-2");
+    let asked = rig.facts::<QuestionAsked>(STREAM);
+    assert_eq!(
+        asked
+            .iter()
+            .map(|each| each.question.question.as_str())
+            .collect::<Vec<_>>(),
+        ["1-1-0", "1-1-1", "1-1-2"]
+    );
+    assert!(asked.iter().all(|each| each.question.tool == "parked-1-1"));
+    for (question, picked) in [("1-1-0", "Yes"), ("1-1-1", "No")] {
+        assert_eq!(
+            answer_question(&rig, question, &[picked], false),
+            AnswerQuestionReply::Ok { value: () }
+        );
+    }
+    assert!(
+        rig.facts::<Steered>(STREAM).is_empty(),
+        "nothing is sent while one waits"
+    );
+    assert_eq!(
+        answer_question(&rig, "1-1-2", &[], true),
+        AnswerQuestionReply::Ok { value: () }
+    );
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    drop(player.finished());
+    let sent = rig.facts::<Steered>(STREAM);
+    assert_eq!(sent.len(), 1, "one message for all three");
+    assert_eq!(
+        sent[0].text,
+        "My answers to your questions:\n“Which database?”: Yes\n“Add a cache?”: No\n“Add auth?”: skipped"
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn sending_what_i_have_skips_the_questions_left_and_tells_claude_once() {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &answer_mid_turn("steer-it-in"),
+    ));
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    parking_together(&rig, &THREE);
+    rig.wait_for::<QuestionParked>(STREAM, |parked| parked.question == "1-1-2");
+    assert_eq!(
+        rig.request(
+            STREAM,
+            &SendAnswers {
+                question: "1-1-1".into()
+            }
+        ),
+        SendAnswersReply::Err {
+            value: "Answer at least one question first".into()
+        }
+    );
+    answer_question(&rig, "1-1-1", &["Yes"], false);
+    assert_eq!(
+        rig.request(
+            STREAM,
+            &SendAnswers {
+                question: "1-1-1".into()
+            }
+        ),
+        SendAnswersReply::Ok { value: () }
+    );
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    drop(player.finished());
+    assert_eq!(
+        rig.facts::<Steered>(STREAM)[0].text,
+        "My answers to your questions:\n“Which database?”: skipped\n“Add a cache?”: Yes\n“Add auth?”: skipped"
+    );
+    assert_eq!(rig.facts::<QuestionAnswered>(STREAM).len(), 3);
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn questions_asked_together_need_one_to_four_and_each_needs_two_options() {
+    let rig = started();
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    assert_eq!(
+        parking_together(&rig, &[]),
+        AskLaterAllReply::Err {
+            value: "Ask at least one question".into()
+        }
+    );
+    let five = [
+        ("A", "a?"),
+        ("B", "b?"),
+        ("C", "c?"),
+        ("D", "d?"),
+        ("E", "e?"),
+    ];
+    assert_eq!(
+        parking_together(&rig, &five),
+        AskLaterAllReply::Err {
+            value: "Ask at most 4 questions together".into()
+        }
+    );
+    assert!(rig.facts::<QuestionAsked>(STREAM).is_empty());
+    drop(player.finished());
 }

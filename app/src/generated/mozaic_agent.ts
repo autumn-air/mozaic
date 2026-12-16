@@ -200,6 +200,14 @@ export const QuestionOption = Schema.Struct({
 })
 export type QuestionOption = typeof QuestionOption.Type
 
+export const LaterQuestion = Schema.Struct({
+  header: WitString,
+  question: WitString,
+  options: Schema.Array(QuestionOption),
+  multiSelect: WitBool,
+})
+export type LaterQuestion = typeof LaterQuestion.Type
+
 export const Question = Schema.Struct({
   question: WitString,
   tool: WitString,
@@ -1245,6 +1253,22 @@ export type AskLater = typeof AskLater.Type
 export const AskLaterReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
 export type AskLaterReply = typeof AskLaterReply.Type
 
+export const AskLaterAll = Schema.Struct({
+  questions: Schema.Array(LaterQuestion),
+})
+export type AskLaterAll = typeof AskLaterAll.Type
+
+export const AskLaterAllReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type AskLaterAllReply = typeof AskLaterAllReply.Type
+
+export const SendAnswers = Schema.Struct({
+  question: WitString,
+})
+export type SendAnswers = typeof SendAnswers.Type
+
+export const SendAnswersReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type SendAnswersReply = typeof SendAnswersReply.Type
+
 export const ChangeAnswer = Schema.Struct({
   question: WitString,
   picked: Schema.Array(WitString),
@@ -1661,6 +1685,8 @@ export const requests = {
   "mozaic:agent/answer-ask": { payload: AnswerAsk, reply: AnswerAskReply },
   "mozaic:agent/answer-question": { payload: AnswerQuestion, reply: AnswerQuestionReply },
   "mozaic:agent/ask-later": { payload: AskLater, reply: AskLaterReply },
+  "mozaic:agent/ask-later-all": { payload: AskLaterAll, reply: AskLaterAllReply },
+  "mozaic:agent/send-answers": { payload: SendAnswers, reply: SendAnswersReply },
   "mozaic:agent/change-answer": { payload: ChangeAnswer, reply: ChangeAnswerReply },
   "mozaic:agent/set-option": { payload: SetOption, reply: SetOptionReply },
   "mozaic:agent/recent-prompts": { payload: RecentPrompts, reply: RecentPromptsReply },

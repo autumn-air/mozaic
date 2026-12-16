@@ -196,6 +196,14 @@ interface types {
     description: option<string>,
   }
 
+  /// One of the questions Claude asks together with `ask-later-all`.
+  record later-question {
+    header: string,
+    question: string,
+    options: list<question-option>,
+    multi-select: bool,
+  }
+
   /// A question Claude asked you, one of the few it can ask at once, such as which library to use.
   record question {
     /// Its key, the ask's and then its place among the questions asked with it, such as `3-1-0`.
@@ -955,7 +963,7 @@ interface live {
 }
 
 interface requests {
-  use types.{attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option};
+  use types.{attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option, later-question};
   use mozaic:ui/section@0.1.0.{entry, choice-option, item};
   use mozaic:ui/selection-action@0.1.0.{selection};
   use mozaic:ui/section@0.1.0.{here};
@@ -1044,6 +1052,10 @@ interface requests {
   answer-question: func(question: string, picked: list<string>, other: string, skip: bool) -> result<_, string>;
   /// Asks you one question and returns at once, so you can carry on or end your turn: your answer arrives later as a message beginning `My answer to`, or `skipped` when you dismiss it. Use it instead of AskUserQuestion while helpers run, since that holds your turn until you answer. `header` is a short label such as Auth method, `question` is the question, `options` are the answers you offer, each with a label and what picking it means, and `multi-select` says you can pick more than one.
   ask-later: func(header: string, question: string, options: list<question-option>, multi-select: bool) -> result<string, string>;
+  /// Asks you several related questions at once, up to four, and returns at once like `ask-later`: they show as one card with a page for each question, and your answers arrive together as one message beginning `My answers to`, once you've answered or skipped every question or sent what you have. Use it instead of several `ask-later` calls whenever the questions go together. Each question has a `header`, a `question`, `options` and `multi-select`, as in `ask-later`.
+  ask-later-all: func(questions: list<later-question>) -> result<string, string>;
+  /// Sends Claude the answers you've given to the questions asked together with question `question`, skipping the ones you haven't answered.
+  send-answers: func(question: string) -> result<_, string>;
   /// Changes your answer to question `question` to the options `picked`, by label, and `other`, what you wrote under Other. Once Claude has heard how it was settled, Claude is told what changed, in its running turn or as your next prompt.
   change-answer: func(question: string, picked: list<string>, other: string) -> result<_, string>;
   /// Sets a session option, such as a model or mode, to a value.

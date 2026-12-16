@@ -63,6 +63,7 @@ not-tools = [
   "turn-files",
   "usage-limits",
   "would-cut-off",
+  "send-answers",
 ]
 
 [[tool]]
@@ -86,6 +87,9 @@ function = "send-to"
 
 [[tool]]
 function = "ask-later"
+
+[[tool]]
+function = "ask-later-all"
 
 [[shell-command]]
 name = "claudes"
