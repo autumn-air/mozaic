@@ -7,7 +7,7 @@ For findings on a change, one at a time, each to post, leave, or ask about. A re
    - a `heading` naming it in a few words, which also names its step;
    - a sentence on why it matters;
    - an `excerpt` of the lines it's about: the file's `path`, its `first-line`, and the `code`;
-   - `tabs` with a `state` and the choices for it, such as Post as a comment (recommended), Leave it, and Ask about it, each option's `blocks` showing what it would do, such as the comment as `markdown`.
+   - `tabs` with a `state` and the choices for it, such as Post as a comment (recommended), Leave it, and Ask about it, each option's `blocks` showing what it would do. For Post, show the comment as an editable draft, an `ask` with `draft` true as `mozaic guide blocks` says, so the person can click it and change the words before they pick; your prompt then has their wording marked (edited), and you post exactly that.
 3. Nothing after the last finding: Mozaic ends the review with Send my picks.
 
 ```json
@@ -17,7 +17,7 @@ For findings on a change, one at a time, each to post, leave, or ask about. A re
   { "markdown": "The retry doesn't ask whether the server already has the file, so a drop after the last byte sends it again." },
   { "excerpt": { "path": "/repo/src/upload.ts", "first-line": 41, "code": "if (error.dropped) {\n  return upload(file, { retried: true })\n}" } },
   { "tabs": { "state": "first", "label": "Twice", "options": [
-    { "value": "post", "label": "Post as a comment (recommended)", "blocks": [{ "markdown": "Should this ask the server whether the file arrived before sending it again?" }] },
+    { "value": "post", "label": "Post as a comment (recommended)", "blocks": [{ "ask": { "label": "Comment", "draft": true, "open-text": "Should this ask the server whether the file arrived before sending it again?", "asked": { "request": "mozaic:sketch/draft", "payload": {}, "field": "text", "placeholder": "Your wording" } } }] },
     { "value": "leave", "label": "Leave it" },
     { "value": "ask", "label": "Ask about it" }
   ] } }

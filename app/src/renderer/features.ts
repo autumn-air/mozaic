@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "edit-review-draft",
+    id: "edit-review-draft",
+    date: "2026-12-15",
+    area: MOZAIC,
+    title: "Edit a review's comment before you post it",
+    how: "In a review sketch, pick Post as a comment and click the comment: it becomes a box with the words in it, ready to change. Click away to keep your words, or press Escape to put back what was there. Send my picks gives your agent your wording marked (edited), so it posts exactly that.",
+    ask: "review this branch as a sketch with a Post as a comment choice for each finding",
+  },
+  {
     key: "picture-show-full-size",
     id: "picture-show-full-size",
     date: "2026-12-15",

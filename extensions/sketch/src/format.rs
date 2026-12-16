@@ -100,6 +100,14 @@ My picks in “Seven design calls”:
 
 Once sent, the button is replaced by a line saying what was sent, what the agent did with it (started on it, added it to the turn it was in, or will read it after its current turn), and when (the window shows the time in the Mac's time zone), with a chip for the terminal, which stays where it is. The send buttons and this line show on the review, the last step, only. When the person changes a pick or a note after that, the button comes back as Send N changes and sends only what changed, each with the pick it replaces, such as `changed from A to B`. A Send and close button beside it sends the same and then closes the panel; the sketch stays in Recent sketches and shows the same line when it is opened again.
 
+### Drafts the person can edit
+
+When an option's blocks show text that would go out as it is, such as a comment to post, write it as an `ask` with `draft` true instead of `markdown`. It shows as text right under the option, outside the sample frame that holds the option's other blocks, and a click turns it into a box with the text in it; clicking away keeps the words and Escape puts back the words from before the edit. What the person writes is sent with the pick: the picks message gives their wording in place of the draft, marked (edited), so post exactly that. A draft left as written isn't marked. Write it in the option's blocks, with `open-text` the draft and the `asked` below, which Mozaic fills in:
+
+```json
+{ "ask": { "label": "Comment", "draft": true, "open-text": "Should this ask the server first?", "asked": { "request": "mozaic:sketch/draft", "payload": {}, "field": "text", "placeholder": "Your wording" } } }
+```
+
 So give every choice you want an answer to a `state`, put a `heading` above it that says the question (a leading number such as `2. ` is dropped), write each option's `label` so it reads alone, and expect the picks to arrive as a prompt. You add neither button: don't write your own Send or note buttons.
 
 ### Prototypes and panels
