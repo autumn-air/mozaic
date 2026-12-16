@@ -241,6 +241,50 @@ test("Threads: the agent answers in the thread, the exchange is signed in its te
   }
 })
 
+test("Threads: a comment made while Claude works says it was added to the turn", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
+  const file = path.join(folder, "paths.rs")
+  fs.writeFileSync(file, "fn a() {}\nfn resolve_path() {}\nlet x = resolve_path();\n")
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const claude = await fakeClaude(async ({ prompt }) => {
+    if (prompt.includes("Why this order?")) await held
+    return { text: "Because the turn's files come first." }
+  })
+  const you = profile("threads-steered", { api: claude.url })
+  try {
+    await inWindow(you, async (page) => {
+      const editor = await opened(page, file, (on) =>
+        on.locator("section[data-panel]").filter({ has: on.locator(".cm-editor") }),
+      )
+      await startedOn(
+        page,
+        editor.locator(".cm-line", { hasText: "fn resolve_path" }).getByText("resolve_path"),
+        "Why this order?",
+      )
+      const mark = editor.locator(".gutter-thread")
+      await expect(mark).toHaveText("💬1")
+      await mark.click()
+      const thread = editor.getByRole("region", { name: "Thread" })
+      await expect(page.getByText(/started a thread on .*paths\.rs:2/).first()).toBeVisible({ timeout: 120_000 })
+      await expect(thread).not.toContainText("Claude reads it")
+      await expect(thread).not.toContainText("Added to Claude's turn")
+      await thread.getByRole("textbox").fill("And the second one?")
+      await thread.getByRole("button", { name: "Reply" }).click()
+      await expect(thread).toContainText("Added to Claude's turn", { timeout: 60_000 })
+      await shot(page, "steered-comment")
+      release()
+    })
+  } finally {
+    release()
+    await claude.close()
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
+
 test("Threads: the Inbox line for an agent's answer opens that thread", async () => {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
   const file = path.join(folder, "paths.rs")

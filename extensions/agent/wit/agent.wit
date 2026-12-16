@@ -397,6 +397,8 @@ interface types {
     name: string,
     /// The folder it works in.
     folder: string,
+    /// Whether the comment began a turn, went into the turn it was in, or waits for that turn to end.
+    went: prompted,
   }
 
   /// Who a turn's message came from, when its answer is wanted back when the turn ends.

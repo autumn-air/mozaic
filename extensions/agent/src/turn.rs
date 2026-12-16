@@ -280,6 +280,13 @@ pub fn steerable(
     steering && !waits && !has_attachment && sender_may_steer.unwrap_or(true)
 }
 
+pub fn thread_went(decision: Prompted, running: bool) -> Prompted {
+    match (decision, running) {
+        (Prompted::Queued, false) => Prompted::Started,
+        (decision, _) => decision,
+    }
+}
+
 pub fn prompted(ready: bool, running: bool, steering: bool) -> Prompted {
     match (ready, running, steering) {
         (true, false, _) => Prompted::Started,
@@ -2502,6 +2509,14 @@ mod tests {
         assert_eq!(prompted(true, true, true), Prompted::Steered);
         assert_eq!(prompted(true, true, false), Prompted::Queued);
         assert_eq!(prompted(false, false, true), Prompted::Queued);
+    }
+
+    #[test]
+    fn a_comment_waiting_for_a_session_to_start_is_not_waiting_for_a_turn_to_end() {
+        assert_eq!(thread_went(Prompted::Queued, false), Prompted::Started);
+        assert_eq!(thread_went(Prompted::Queued, true), Prompted::Queued);
+        assert_eq!(thread_went(Prompted::Steered, true), Prompted::Steered);
+        assert_eq!(thread_went(Prompted::Started, false), Prompted::Started);
     }
 
     #[test]

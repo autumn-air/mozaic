@@ -287,12 +287,12 @@ const streamed = (model: string, answer: Answer, id: number) => {
 
 export type FakeClaude = { readonly url: string; readonly close: () => Promise<void> }
 
-export const fakeClaude = async (answer: (asked: Asked) => Answer): Promise<FakeClaude> => {
+export const fakeClaude = async (answer: (asked: Asked) => Answer | Promise<Answer>): Promise<FakeClaude> => {
   let made = 0
   const server = http.createServer((request, response) => {
     const chunks: Buffer[] = []
     request.on("data", (chunk: Buffer) => chunks.push(chunk))
-    request.on("end", () => {
+    request.on("end", async () => {
       const url = new URL(request.url ?? "/", "http://localhost")
       if (url.pathname === "/v1/messages/count_tokens") {
         response.setHeader("content-type", "application/json")
@@ -304,7 +304,7 @@ export const fakeClaude = async (answer: (asked: Asked) => Answer): Promise<Fake
       }
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"))
       const said = asked(body)
-      const reply: Answer = said.offersTools ? answer(said) : { text: "ok" }
+      const reply: Answer = said.offersTools ? await answer(said) : { text: "ok" }
       made += 1
       if (body.stream === true) {
         response.setHeader("content-type", "text/event-stream")

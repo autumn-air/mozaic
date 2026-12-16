@@ -333,13 +333,6 @@ export const ThreadQuestion = Schema.Struct({
 })
 export type ThreadQuestion = typeof ThreadQuestion.Type
 
-export const ThreadAgent = Schema.Struct({
-  terminal: WitString,
-  name: WitString,
-  folder: WitString,
-})
-export type ThreadAgent = typeof ThreadAgent.Type
-
 export const OwedAnswer = Schema.Struct({
   terminal: WitString,
   name: WitString,
@@ -401,6 +394,14 @@ export type AttachedPicture = typeof AttachedPicture.Type
 
 export const Prompted = Schema.Literals(["started", "steered", "queued"])
 export type Prompted = typeof Prompted.Type
+
+export const ThreadAgent = Schema.Struct({
+  terminal: WitString,
+  name: WitString,
+  folder: WitString,
+  went: Prompted,
+})
+export type ThreadAgent = typeof ThreadAgent.Type
 
 export const ToolPart = Schema.Literals(["input", "output"])
 export type ToolPart = typeof ToolPart.Type

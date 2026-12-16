@@ -66,7 +66,7 @@ use crate::turn::{
     Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note, chosen, claimed,
     copied, folder_name, holding, looking_at, offered_options, parked_note, parked_question,
     pointed_at, prompted, provider_choices, renews, replied, reply_source, reply_text, selected,
-    selected_from, signal_key, steerable, subagent_said, told, tool_text, typed_key,
+    selected_from, signal_key, steerable, subagent_said, thread_went, told, tool_text, typed_key,
     typed_not_sent, unavailable,
 };
 use mozaic_attention::{Clear, SignalCleared};
@@ -1402,8 +1402,9 @@ impl Agent {
             }),
             waits: parked_answers_wait(),
         };
-        let _ = self.dispatch(&terminal, question.thread, handed)?;
+        let (decision, _) = self.dispatch(&terminal, question.thread, handed)?;
         Ok(ThreadAgent {
+            went: thread_went(decision, self.running(&terminal)),
             name: claude_in(&terminal_name(&terminal)),
             folder: cwd,
             terminal,

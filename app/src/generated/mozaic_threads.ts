@@ -4,6 +4,9 @@ import { Block, Item, Selection } from "./mozaic_ui.ts"
 
 export { Block, Item, Selection }
 
+export const Delivery = Schema.Literals(["started", "steered", "queued"])
+export type Delivery = typeof Delivery.Type
+
 export const Comment = Schema.Struct({
   author: WitString,
   agent: WitBool,
@@ -46,6 +49,12 @@ export const ThreadAsked = Schema.Struct({
   place: WitString,
 })
 export type ThreadAsked = typeof ThreadAsked.Type
+
+export const ThreadDelivered = Schema.Struct({
+  thread: WitString,
+  delivery: Delivery,
+})
+export type ThreadDelivered = typeof ThreadDelivered.Type
 
 export const ThreadSeen = Schema.Struct({
   thread: WitString,
@@ -149,6 +158,7 @@ export const facts = {
   "mozaic:threads/thread-started": ThreadStarted,
   "mozaic:threads/thread-replied": ThreadReplied,
   "mozaic:threads/thread-asked": ThreadAsked,
+  "mozaic:threads/thread-delivered": ThreadDelivered,
   "mozaic:threads/thread-seen": ThreadSeen,
   "mozaic:threads/thread-resolved": ThreadResolved,
   "mozaic:threads/thread-reopened": ThreadReopened,

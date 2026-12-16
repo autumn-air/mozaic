@@ -3929,6 +3929,25 @@ fn thread_comment(rig: &Rig, thread: &str) -> AskInThreadReply {
     )
 }
 
+fn went(reply: AskInThreadReply) -> Prompted {
+    match reply {
+        AskInThreadReply::Ok { value } => value.went,
+        AskInThreadReply::Err { value } => panic!("the comment was refused: {value}"),
+    }
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_thread_comment_to_an_idle_claude_starts_a_turn() {
+    let rig = thread_rig("");
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("read-file"));
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    player.finished().unwrap();
+    let request = rig.id_of::<TurnStarted>(STREAM);
+    assert_eq!(went(thread_comment(&rig, &request)), Prompted::Started);
+}
+
 #[test]
 #[ignore = "loads the built agent extension, which the real tier builds"]
 fn a_thread_comment_to_a_working_claude_steers_in_with_its_preface_and_the_answer_goes_back() {
@@ -3937,10 +3956,7 @@ fn a_thread_comment_to_a_working_claude_steers_in_with_its_preface_and_the_answe
     let mut player = play(&rig, transcript("steered"));
     rig.wait_for::<TurnStarted>(STREAM, |_| true);
     let request = rig.id_of::<TurnStarted>(STREAM);
-    assert!(matches!(
-        thread_comment(&rig, &request),
-        AskInThreadReply::Ok { .. }
-    ));
+    assert_eq!(went(thread_comment(&rig, &request)), Prompted::Steered);
     rig.wait_for::<ThreadAnswered>(STREAM, |answered| answered.thread == request);
     rig.wait_for::<TurnFinished>(STREAM, |_| true);
     player.finished().unwrap();
@@ -3989,10 +4005,10 @@ fn a_thread_comment_waits_for_the_turn_when_set_to_wait() {
     );
     let mut player = play(&rig, recorded);
     rig.wait_for::<TurnStarted>(STREAM, |_| true);
-    assert!(matches!(
-        thread_comment(&rig, &rig.id_of::<TurnStarted>(STREAM)),
-        AskInThreadReply::Ok { .. }
-    ));
+    assert_eq!(
+        went(thread_comment(&rig, &rig.id_of::<TurnStarted>(STREAM))),
+        Prompted::Queued
+    );
     let queued = rig.wait_for::<PromptQueued>(STREAM, |_| true);
     assert!(queued.text.contains("Why this order?"), "{queued:?}");
     assert!(rig.facts::<Steered>(STREAM).is_empty());

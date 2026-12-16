@@ -1,11 +1,14 @@
+use std::collections::HashMap;
+
 use mozaic_ui::{Action, Block, Card, Emphasis, Form, FormField, FormInput, Progress, RunState};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::mozaic_threads::{
-    Comment, Fold, PACKAGE, Thread, ThreadAsked, ThreadCardReply, ThreadReopened, ThreadReplied,
-    ThreadResolved, ThreadSeen, ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
+    Comment, Delivery, Fold, PACKAGE, Thread, ThreadAsked, ThreadCardReply, ThreadDelivered,
+    ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted, ThreadsReply,
+    Upcasters, v0_1_0,
 };
 
 const REPLY: &str = "Reply";
@@ -14,6 +17,8 @@ const RESOLVE: &str = "Resolve";
 const SEND_ICON: &str = "send";
 const REOPEN: &str = "Reopen";
 const AGENT_COLOR: &str = "purple";
+const ADDED: &str = "Added to Claude's turn";
+const WAITING: &str = "Claude reads it when its turn ends";
 const GONE: &str = "This thread is gone";
 
 fn styled_button(
@@ -76,6 +81,17 @@ fn comment_blocks(thread: &Thread, index: usize, comment: &Comment) -> [Block; 2
     ]
 }
 
+fn delivery_line(delivery: Delivery) -> Option<Block> {
+    let value = match delivery {
+        Delivery::Started => return None,
+        Delivery::Steered => ADDED,
+        Delivery::Queued => WAITING,
+    };
+    Some(Block::Text {
+        value: value.to_owned(),
+    })
+}
+
 fn reply_form(thread: &Thread) -> Block {
     Block::Form(Form {
         fields: vec![FormField {
@@ -108,13 +124,13 @@ fn reply_form(thread: &Thread) -> Block {
     })
 }
 
-fn card(thread: &Thread) -> Vec<Block> {
-    let mut blocks: Vec<Block> = thread
-        .comments
-        .iter()
-        .enumerate()
-        .flat_map(|(index, comment)| comment_blocks(thread, index, comment))
-        .collect();
+fn card(thread: &Thread, delivered: &[(usize, Delivery)]) -> Vec<Block> {
+    let mut blocks: Vec<Block> = Vec::new();
+    for (index, comment) in thread.comments.iter().enumerate() {
+        blocks.extend(comment_blocks(thread, index, comment));
+        let went = delivered.iter().find(|(at, _)| *at == index);
+        blocks.extend(went.and_then(|(_, delivery)| delivery_line(*delivery)));
+    }
     if let (true, Some(name)) = (thread.answering, &thread.agent_name) {
         blocks.push(answering_line(name));
     }
@@ -129,6 +145,8 @@ fn card(thread: &Thread) -> Vec<Block> {
 #[derive(Default, Serialize, Deserialize)]
 pub struct Threads {
     threads: Vec<Thread>,
+    #[serde(default)]
+    delivered: HashMap<String, Vec<(usize, Delivery)>>,
 }
 
 impl Threads {
@@ -193,6 +211,20 @@ impl Fold for Threads {
         Ok(())
     }
 
+    fn thread_delivered(&mut self, event: Event<ThreadDelivered>) -> Result<(), String> {
+        let ThreadDelivered { thread, delivery } = event.payload;
+        let at = self
+            .thread(&thread)?
+            .comments
+            .iter()
+            .rposition(|comment| !comment.agent)
+            .ok_or_else(|| format!("no comment of yours on {thread}"))?;
+        let went = self.delivered.entry(thread).or_default();
+        went.retain(|(each, _)| *each != at);
+        went.push((at, delivery));
+        Ok(())
+    }
+
     fn thread_seen(&mut self, event: Event<ThreadSeen>) -> Result<(), String> {
         self.thread(&event.payload.thread)?.unread = false;
         Ok(())
@@ -214,7 +246,10 @@ impl Fold for Threads {
 
     fn thread_card(&self, thread: String) -> ThreadCardReply {
         match self.threads.iter().find(|each| each.id == thread) {
-            Some(thread) => card(thread),
+            Some(thread) => card(
+                thread,
+                self.delivered.get(&thread.id).map_or(&[], Vec::as_slice),
+            ),
             None => vec![Block::Text {
                 value: GONE.to_owned(),
             }],
@@ -374,6 +409,73 @@ mod tests {
         assert_eq!(thread["unread"], true);
         folded.fold("thread-seen", json!({"thread": id}));
         assert_eq!(folded.ask("threads", json!({}))[0]["unread"], false);
+    }
+
+    #[test]
+    fn a_comment_says_where_it_went_unless_it_started_a_turn() {
+        for (delivery, line) in [
+            ("steered", Some("Added to Claude's turn")),
+            ("queued", Some("Claude reads it when its turn ends")),
+            ("started", None),
+        ] {
+            let mut folded = folded();
+            let id = started(&mut folded, "a");
+            folded.fold(
+                "thread-delivered",
+                json!({"thread": id, "delivery": delivery}),
+            );
+            let blocks = folded.ask("thread-card", json!({"thread": id}));
+            let tags: Vec<&str> = blocks
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|block| block["_tag"].as_str().unwrap())
+                .collect();
+            match line {
+                Some(line) => {
+                    assert_eq!(tags, ["card", "markdown", "text", "form"]);
+                    assert_eq!(blocks[2]["value"], line);
+                }
+                None => assert_eq!(tags, ["card", "markdown", "form"]),
+            }
+        }
+    }
+
+    #[test]
+    fn each_comment_keeps_its_own_line_and_an_answer_leaves_them() {
+        let mut folded = folded();
+        let id = started(&mut folded, "a");
+        folded.fold(
+            "thread-delivered",
+            json!({"thread": id, "delivery": "steered"}),
+        );
+        folded.fold(
+            "thread-replied",
+            json!({"thread": id, "comment": {"author": "Claude in mozaic", "agent": true, "text": "Because."}}),
+        );
+        folded.fold(
+            "thread-replied",
+            json!({"thread": id, "comment": {"author": "Autumn", "agent": false, "text": "And?"}}),
+        );
+        folded.fold(
+            "thread-delivered",
+            json!({"thread": id, "delivery": "queued"}),
+        );
+        let blocks = folded.ask("thread-card", json!({"thread": id}));
+        let said: Vec<&str> = blocks
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|block| block["_tag"] == "text")
+            .map(|block| block["value"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "Added to Claude's turn",
+                "Claude reads it when its turn ends"
+            ]
+        );
     }
 
     #[test]

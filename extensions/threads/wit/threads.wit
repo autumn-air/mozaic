@@ -2,6 +2,16 @@
 package mozaic:threads@0.2.0;
 
 interface types {
+  /// Where a comment went when it was put to an agent.
+  enum delivery {
+    /// It began a turn.
+    started,
+    /// It went into the turn the agent was in.
+    steered,
+    /// It waits for the agent's turn to end.
+    queued,
+  }
+
   /// One thing said in a thread.
   record comment {
     /// Who said it: your name, or an agent's.
@@ -34,7 +44,7 @@ interface types {
 }
 
 interface facts {
-  use types.{comment};
+  use types.{comment, delivery};
 
   /// A thread started on `quote`, with its first comment.
   record thread-started {
@@ -58,6 +68,12 @@ interface facts {
     place: string,
   }
 
+  /// Your latest comment on the thread `thread` was put to its agent, and `delivery` says where it went.
+  record thread-delivered {
+    thread: string,
+    delivery: delivery,
+  }
+
   /// You opened the thread `thread` after an agent answered it.
   record thread-seen {
     thread: string,
@@ -75,7 +91,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{thread-started, thread-replied, thread-asked, thread-seen, thread-resolved, thread-reopened};
+  use facts.{thread-started, thread-replied, thread-asked, thread-delivered, thread-seen, thread-resolved, thread-reopened};
 }
 
 interface reacts {

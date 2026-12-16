@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use mozaic_agent::{
-    AskInThread, LinkTerminal as AgentLinkTerminal, ThreadAnswered, ThreadQuestion,
+    AskInThread, LinkTerminal as AgentLinkTerminal, Prompted, ThreadAnswered, ThreadQuestion,
     ThreadTarget as AgentThreadTarget,
 };
 use mozaic_attention::{Action, Clear, Raise, Severity};
@@ -10,11 +10,11 @@ use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event, WitResult};
 
 use crate::mozaic_threads::{
-    AgentsOffered, ClaudeTarget, ClaudeTargetReply, Comment, LinkTerminal, LinkTerminalReply,
-    Reactor, ReopenThread, ReopenThreadReply, ReplyThread, ReplyThreadReply, ResolveThread,
-    ResolveThreadReply, SeeThread, SeeThreadReply, Settings, StartThread, StartThreadReply, Thread,
-    ThreadAsked, ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted,
-    Threads as AllThreads,
+    AgentsOffered, ClaudeTarget, ClaudeTargetReply, Comment, Delivery, LinkTerminal,
+    LinkTerminalReply, Reactor, ReopenThread, ReopenThreadReply, ReplyThread, ReplyThreadReply,
+    ResolveThread, ResolveThreadReply, SeeThread, SeeThreadReply, Settings, StartThread,
+    StartThreadReply, Thread, ThreadAsked, ThreadDelivered, ThreadReopened, ThreadReplied,
+    ThreadResolved, ThreadSeen, ThreadStarted, Threads as AllThreads,
 };
 use crate::subjects::{STREAM, place_of, quote_of, stream_of, subject_of};
 
@@ -51,6 +51,14 @@ fn signal_key(thread: &str) -> String {
     format!("thread-{thread}")
 }
 
+fn delivery_of(went: Prompted) -> Delivery {
+    match went {
+        Prompted::Started => Delivery::Started,
+        Prompted::Steered => Delivery::Steered,
+        Prompted::Queued => Delivery::Queued,
+    }
+}
+
 fn thread_on(stream: &str, id: &str) -> Option<Thread> {
     mozaic_reactor::query(stream, &AllThreads {})
         .ok()?
@@ -71,13 +79,20 @@ async fn put(question: ThreadQuestion, near: Option<String>, to: Option<String>)
         }
     };
     let asked = ThreadAsked {
-        thread,
+        thread: thread.clone(),
         terminal: agent.terminal,
         name: agent.name,
         place,
     };
     if let Err(reason) = mozaic_reactor::emit(&strm, &asked, None) {
         eprintln!("couldn't note who answers: {reason}");
+    }
+    let delivered = ThreadDelivered {
+        thread,
+        delivery: delivery_of(agent.went),
+    };
+    if let Err(reason) = mozaic_reactor::emit(&strm, &delivered, None) {
+        eprintln!("couldn't note where the comment went: {reason}");
     }
 }
 
@@ -321,6 +336,13 @@ impl Reactor for Threads {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn where_a_comment_went_is_what_the_agent_did_with_it() {
+        assert_eq!(delivery_of(Prompted::Started), Delivery::Started);
+        assert_eq!(delivery_of(Prompted::Steered), Delivery::Steered);
+        assert_eq!(delivery_of(Prompted::Queued), Delivery::Queued);
+    }
 
     #[test]
     fn an_answered_threads_inbox_line_opens_that_thread() {

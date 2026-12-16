@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "thread-comments-say-where-they-went",
+    id: "thread-comments-say-where-they-went",
+    date: "2026-12-16",
+    area: "Agent",
+    title: "A thread comment says where it went",
+    how: "Under a comment you made in a thread, a quiet line now says Added to Claude's turn when Claude was working and took it at once, or Claude reads it when its turn ends when it waits. A comment that started a turn says nothing extra.",
+    settings: "answer mid turn",
+  },
+  {
     key: "thread-comments-steer",
     id: "thread-comments-steer",
     date: "2026-12-16",
