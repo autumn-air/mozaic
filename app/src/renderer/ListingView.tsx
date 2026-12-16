@@ -1,8 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type CSSProperties, useState } from "react"
+import { type CSSProperties, Fragment, useContext, useState } from "react"
 import type { Signal } from "../generated/mozaic_attention.ts"
 import type { Action, Asked, ListEntry, Listing } from "../generated/mozaic_ui.ts"
 import { lookOf } from "./actionLook.tsx"
+import { ActionNotes } from "./actionNotes.ts"
 import {
   answer as answered,
   frontAtom,
@@ -335,38 +336,41 @@ export function ListingView({ connection, stream, pkg, listing, keep, searching 
   const windowed = shown.slice(0, paged.shown)
   const inWindow = new Set(windowed)
   const windowedIn = (entries: readonly ListEntry[]) => entries.filter((entry) => inWindow.has(entry))
+  const notes = useContext(ActionNotes)
   const rows = (entries: readonly ListEntry[]) =>
     entries.map((entry) => (
-      <Unfoldable
-        key={entry.key ?? entryKey(entry)}
-        connection={connection}
-        stream={stream}
-        pkg={pkg}
-        label={entry.row.label}
-        rowKey={entry.key}
-        unfold={entry.unfold}
-      >
-        {entry.open ? (
-          <NavRow
-            connection={connection}
-            stream={stream}
-            pkg={pkg}
-            entry={entry}
-            sort={sorting.item(entry.key ?? "")}
-            onAct={onAct}
-            onProblem={onProblem}
-          />
-        ) : (
-          <EntryRow
-            connection={connection}
-            stream={stream}
-            pkg={pkg}
-            entry={entry}
-            onAct={onAct}
-            onProblem={onProblem}
-          />
-        )}
-      </Unfoldable>
+      <Fragment key={entry.key ?? entryKey(entry)}>
+        <Unfoldable
+          connection={connection}
+          stream={stream}
+          pkg={pkg}
+          label={entry.row.label}
+          rowKey={entry.key}
+          unfold={entry.unfold}
+        >
+          {entry.open ? (
+            <NavRow
+              connection={connection}
+              stream={stream}
+              pkg={pkg}
+              entry={entry}
+              sort={sorting.item(entry.key ?? "")}
+              onAct={onAct}
+              onProblem={onProblem}
+            />
+          ) : (
+            <EntryRow
+              connection={connection}
+              stream={stream}
+              pkg={pkg}
+              entry={entry}
+              onAct={onAct}
+              onProblem={onProblem}
+            />
+          )}
+        </Unfoldable>
+        {notes(entry.actions)}
+      </Fragment>
     ))
   return (
     <div

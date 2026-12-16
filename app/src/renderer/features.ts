@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "row-errors-under-the-row",
+    id: "row-errors-under-the-row",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A failed row action or form button shows its error right under it",
+    how: "When a button on a listing row, such as one in the Inbox, or a form's button fails, the error now sits right under that row or form instead of at the bottom of the panel, with Try again, and stays until you close it or the same action works.",
+  },
+  {
     key: "failed-rows-and-terminal-notices",
     id: "failed-rows-and-terminal-notices",
     date: "2026-12-16",

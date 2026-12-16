@@ -3,8 +3,9 @@ import { Fragment, isValidElement, type ReactNode, useMemo, useState } from "rea
 import type { Action, Block, Card, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
 import { AskButton, BUSY } from "./AskButton.tsx"
-import { type ActionFailure, buttonLabels, failureAfter } from "./actionFailure.ts"
+import { type ActionFailure, failedIn, failureAfter, failureKey, placedBeside } from "./actionFailure.ts"
 import { lookOf } from "./actionLook.tsx"
+import { ActionNotes } from "./actionNotes.ts"
 import { actionName, confirmed, questionParts } from "./alerts.ts"
 import { sectionContentAtom, shownWhileAtom } from "./atoms.ts"
 import { BarView } from "./BarView.tsx"
@@ -90,9 +91,10 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     return []
   })
   const windowRequest = useWindowRequest(connection, setProblem)
-  const act = async (action: Action): Promise<boolean> => {
+  const act = async (action: Action, form = false): Promise<boolean> => {
     const { label, request, payload, strm, confirm: question } = action
-    const retrying = () => void act(action)
+    const key = failureKey(action, form)
+    const retrying = () => void act(action, form)
     if (request === NEW_TERMINAL) {
       askMenuCommand(NEW_TERMINAL_COMMAND)
       return true
@@ -106,7 +108,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     setPending(label)
     return requested({ connection, stream: strm ?? stream }, request, payload).then((failed) => {
       setPending(undefined)
-      setFailure((before) => failureAfter(before, label, failed, retrying))
+      setFailure((before) => failureAfter(before, key, form, failed, retrying))
       return failed === undefined
     })
   }
@@ -130,9 +132,9 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   const chooser = ({ sent }: { readonly sent: Sent | null }): Chose =>
     sent === null ? onChoose : (chosen) => sentWith(sent, { chosen })
   const storedBefore = (at: number) => blocks.slice(0, at).filter((earlier) => earlier._tag === "stored").length
-  const noted = (label: string) =>
-    failure?.label === label ? (
-      <Problem text={failure.text} label={label} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
+  const noted = (actions: readonly Action[]) =>
+    failure !== undefined && failedIn(failure, actions) ? (
+      <Problem text={failure.text} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
     ) : null
   const drawBlock = (block: Block, at: number) => {
     const key = `${block._tag}:${at}`
@@ -253,14 +255,16 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "choice") return <ChoiceView key={key} choice={block} onChoose={chooser(block)} />
     if (block._tag === "form")
       return (
-        <FormView
-          key={key}
-          draft={draftKey(stream, key, block)}
-          form={block}
-          pending={pending}
-          onAct={act}
-          answering={{ connection, stream }}
-        />
+        <Fragment key={key}>
+          <FormView
+            draft={draftKey(stream, key, block)}
+            form={block}
+            pending={pending}
+            onAct={(action) => act(action, true)}
+            answering={{ connection, stream }}
+          />
+          {noted(block.buttons)}
+        </Fragment>
       )
     if (block._tag === "menu")
       return (
@@ -356,7 +360,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           >
             {busy ? BUSY : block.label}
           </Button>
-          {noted(block.label)}
+          {noted([block])}
         </Fragment>
       )
     }
@@ -367,7 +371,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           <Button emphasis="quiet" size="small" data-back disabled={busy} aria-busy={busy} onClick={() => act(block)}>
             ‹ {block.label}
           </Button>
-          {noted(block.label)}
+          {noted([block])}
         </Fragment>
       )
     }
@@ -426,7 +430,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
         >
           {busy ? BUSY : block.label}
         </Button>
-        {noted(block.label)}
+        {noted([block])}
       </Fragment>
     )
   }
@@ -579,25 +583,22 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   const splitAt = blocks.findIndex((block) => block._tag === "split")
   const divider = blocks[splitAt]
   return (
-    <div className={divider ? `${className} split` : className}>
-      {divider?._tag === "split" ? (
-        <div className="kit-split" data-chosen={divider.chosen}>
-          <div className="split-list">{column(0, splitAt)}</div>
-          <div className="split-detail">{column(splitAt + 1, blocks.length)}</div>
-        </div>
-      ) : (
-        column(0, blocks.length)
-      )}
-      {problem && <Problem text={problem} />}
-      {failure && !buttonLabels(blocks).has(failure.label) && (
-        <Problem
-          text={failure.text}
-          label={failure.label}
-          onRetry={failure.retry}
-          onClose={() => setFailure(undefined)}
-        />
-      )}
-    </div>
+    <ActionNotes.Provider value={noted}>
+      <div className={divider ? `${className} split` : className}>
+        {divider?._tag === "split" ? (
+          <div className="kit-split" data-chosen={divider.chosen}>
+            <div className="split-list">{column(0, splitAt)}</div>
+            <div className="split-detail">{column(splitAt + 1, blocks.length)}</div>
+          </div>
+        ) : (
+          column(0, blocks.length)
+        )}
+        {problem && <Problem text={problem} />}
+        {failure && !placedBeside(failure, blocks) && (
+          <Problem text={failure.text} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
+        )}
+      </div>
+    </ActionNotes.Provider>
   )
 }
 

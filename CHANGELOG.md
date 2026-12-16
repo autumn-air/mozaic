@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **A failed row action or form button shows its error right under it**: When a button on a listing row, such as one in the Inbox, or a form's button fails, the error now sits right under that row or form instead of at the bottom of the panel, with Try again, and stays until you close it or the same action works.
 - **A row that can't unfold and a terminal that can't start show the same error**: A listing row that can't open its details shows the compact error under it, with Try again, instead of a grey line. A terminal that fails to start, or an extension that stops, shows the same error in the terminal where the log line used to be, with a close button in place of Dismiss.
 - **An error also waits in the Inbox until you close it or the action works**: When an error shows, the Inbox also gets a line for it, with the plain line as its title and the first line of the raw message under it. The line goes when you close the error or when the same action works, so an error you scrolled away from is still there to find.
 - **An error says what went wrong in plain words first**: The bold line of an error now says it in plain words, such as Couldn't make the workspace or The terminal extension stopped, and the raw message waits under Details. When Mozaic has no better words, it names the button you pressed, as Make PR didn't work.

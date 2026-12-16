@@ -121,3 +121,50 @@ export const failedUnfold = async (page: Page, you: Profile, shots?: string) => 
   fs.mkdirSync(shots, { recursive: true })
   await page.screenshot({ path: path.join(shots, "notice-in-row.png"), scale: "css" })
 }
+
+const TITLE = "Row that fails"
+
+export const failedRowAction = async (page: Page, you: Profile, shots?: string) => {
+  const { folder, laterSketch, later } = rowSketch()
+  try {
+    await tool(you, "acts", "attention_raise", {
+      key: "failing-row",
+      severity: "bad",
+      title: TITLE,
+      actions: [
+        {
+          label: "Show later",
+          strm: "mozaic:sketch",
+          request: "mozaic:sketch/show",
+          payload: JSON.stringify({ path: later }),
+        },
+      ],
+    })
+    const listing = await openedInbox(page)
+    const button = listing.getByRole("button", { name: `Show later: ${TITLE}`, exact: true })
+    await expect(button).toBeVisible({ timeout: 30_000 })
+    await button.click()
+    const notice = listing.getByRole("alert").filter({ hasText: "Couldn't find that file or folder" })
+    await expect(notice).toBeVisible()
+    const above = notice.locator("xpath=preceding-sibling::*[1]")
+    await expect(above).toContainText(TITLE)
+    await expect(notice.getByRole("button", { name: "Try again" })).toBeVisible()
+    if (shots) {
+      fs.mkdirSync(shots, { recursive: true })
+      await page.screenshot({ path: path.join(shots, "notice-under-row.png"), scale: "css" })
+    }
+    laterSketch()
+    await notice.getByRole("button", { name: "Try again" }).click()
+    await expect(listing.getByRole("alert")).toHaveCount(0)
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+const rowSketch = () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mz-error-row-"))
+  const later = path.join(folder, "later.sketch.json")
+  const laterSketch = () =>
+    fs.writeFileSync(later, JSON.stringify({ sketch: 1, title: LATER, terminal: REPO, blocks: [{ heading: "Hello" }] }))
+  return { folder, later, laterSketch }
+}
