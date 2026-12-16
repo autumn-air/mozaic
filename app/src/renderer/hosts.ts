@@ -103,6 +103,8 @@ export const SKETCH_ALLOW = "mozaic:sketch/allow"
 
 export const SKETCH_WANTED = "mozaic:sketch/wanted"
 
+export const SKETCH_REMEMBERED = "mozaic:sketch/remembered"
+
 export const SKETCH_PICTURED = "mozaic:sketch/pictured"
 
 export const SKETCH_PANELS_WANTED = "mozaic:sketch/panels-wanted"

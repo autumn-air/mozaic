@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { useEffect, useRef, useState } from "react"
 import { dockKey } from "./apps.ts"
-import { aboutAtom, dockedPanelsAtom, offeredPanelsAtom, pathWantedAtom } from "./atoms.ts"
+import { aboutAtom, dockedPanelsAtom, dockedSketchIconsAtom, offeredPanelsAtom, pathWantedAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { OpenBeside } from "./panel.ts"
 import { panelTitle, panelType } from "./panelTypes.tsx"
@@ -41,13 +41,14 @@ export const useDockedItems = (): readonly (readonly [string, RailItem])[] => {
   const docked = useAtomValue(dockedPanelsAtom)
   const abouts = useAtomValue(aboutAtom)
   const offered = useAtomValue(offeredPanelsAtom)
+  const icons = useAtomValue(dockedSketchIconsAtom)
   return docked.map(({ panel, kind }) => [
     dockKey(panel),
     {
       kind: "app",
       title: panelTitle(kind, abouts.get(panel)),
       about: offered.get(kind)?.pkg,
-      icon: offered.get(kind)?.panel.icon ?? "",
+      icon: icons.get(panel) ?? offered.get(kind)?.panel.icon ?? "",
       draw: (connection) => <DockedBody connection={connection} panel={panel} kind={kind} />,
       opens: "sidebar",
       docked: panel,

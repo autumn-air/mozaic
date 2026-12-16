@@ -68,6 +68,13 @@ describe("a sketch's bar", () => {
     expect(host.querySelector(".sk-source svg[data-icon='folder']")).not.toBeNull()
   })
 
+  it("draws a prototype's bar with no mark for Claude or a folder", () => {
+    const { host } = draw(bar({ label: "Prototype · stand-in data" }))
+    expect(host.querySelector(".sk-source")?.textContent).toBe("Prototype · stand-in data")
+    expect(host.querySelector(".sk-source svg")).toBeNull()
+    expect(host.querySelector("div.sk-bar")?.className).toBe("sk-bar")
+  })
+
   it("leaves Live out when the sketch isn't followed and a source out when nothing says one", () => {
     const { host } = draw(bar({ live: false, label: null }))
     expect(host.querySelector(".sk-live")).toBeNull()

@@ -77,6 +77,7 @@ import {
   PANEL_NAMES,
   REMEMBERED_SIZES,
   SKETCH_PANELS_WANTED,
+  SKETCH_REMEMBERED,
   SKETCH_WANTED,
   TEXT_SCALES,
   THREADS,
@@ -100,6 +101,7 @@ import { type ActionRan, type AskBox, type Copied, type PanelNote, type Picked, 
 import { at, decodeValues } from "./settingRows.ts"
 import { DEFAULT_LAYOUT, FRESH_STATE, type SidebarLayout, type SidebarState } from "./sidebarLayout.ts"
 import type { SidebarWidths } from "./sidebarWidth.ts"
+import { rememberedIcon } from "./sketchIcon.ts"
 import { assigned, SWATCHES } from "./swatches.ts"
 import { inFront, NO_TABS } from "./tabs.ts"
 import type { MenuChoice, TextMenu } from "./textMenu.ts"
@@ -696,6 +698,26 @@ export const keysAtom = Atom.make(
   (get): ReadonlyMap<string, string> =>
     new Map([...get(aboutAtom)].flatMap(([panel, { key }]) => (key === null ? [] : [[panel, key] as const]))),
 )
+
+const sketchRemembered = watchingAny(
+  Schema.decodeUnknownSync(
+    Schema.fromJsonString(Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.String }))),
+  ),
+)
+
+export const dockedSketchIconsAtom = Atom.make((get): ReadonlyMap<string, string> => {
+  const keys = get(keysAtom)
+  return new Map(
+    get(dockedPanelsAtom).flatMap(({ panel, kind }) => {
+      const key = keys.get(panel)
+      if (kind !== SKETCH || key === undefined) return []
+      const icon = rememberedIcon(
+        answer(get(sketchRemembered(SKETCH_REMEMBERED, SKETCH, JSON.stringify({ path: key })))) ?? [],
+      )
+      return icon === undefined ? [] : [[panel, icon] as const]
+    }),
+  )
+})
 
 const settingsOf = <A>(pkg: string, decode: (answer: string) => A) =>
   Atom.make((get) =>

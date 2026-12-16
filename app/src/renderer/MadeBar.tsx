@@ -18,6 +18,8 @@ type Props = {
   onProblem: (problem: string) => void
 }
 
+export const PROTOTYPE_LABEL = "Prototype"
+
 export const makerSaid = (title: string) => `Claude in ${title}`
 
 function Source({ connection, made, onProblem }: Pick<Props, "connection" | "made" | "onProblem">) {
@@ -41,9 +43,10 @@ function Source({ connection, made, onProblem }: Pick<Props, "connection" | "mad
     )
   }
   if (made.label === null) return null
+  const marked = made.label.startsWith(PROTOTYPE_LABEL)
   return (
     <span className="sk-source">
-      <NamedIcon name={made.tinted ? "claude" : "folder"} title={made.label} />
+      {!marked && <NamedIcon name={made.tinted ? "claude" : "folder"} title={made.label} />}
       {made.label}
     </span>
   )
