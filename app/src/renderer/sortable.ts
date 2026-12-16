@@ -27,6 +27,12 @@ type Held = { readonly key: string; readonly element: HTMLElement; readonly x: n
 
 const STILL = 4
 
+export const scaleOf = (shown: number, laidOut: number) => (laidOut > 0 && shown > 0 ? shown / laidOut : 1)
+
+export const liftedBy = (dx: number, dy: number, scale: number) => ({ x: dx / scale, y: dy / scale })
+
+const liveScale = (element: HTMLElement) => scaleOf(element.getBoundingClientRect().width, element.offsetWidth)
+
 export const overAt = (x: number, y: number, key: string): Over | null => {
   const zone = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-zone]")
   const id = zone?.dataset.zone
@@ -66,7 +72,8 @@ export const useSortable = (onDrop: (key: string, zone: string, before: string |
       if (!lifted.current && Math.hypot(dx, dy) < STILL) return
       lifted.current = true
       holding.element.dataset.lifted = ""
-      holding.element.style.transform = `translate(${dx}px, ${dy}px)`
+      const by = liftedBy(dx, dy, liveScale(holding.element))
+      holding.element.style.transform = `translate(${by.x}px, ${by.y}px)`
       const next = overAt(event.clientX, event.clientY, key)
       setOver((now) => (now?.zone === next?.zone && now?.before === next?.before ? now : next))
     },

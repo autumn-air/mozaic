@@ -36,6 +36,14 @@ export const FEATURES: readonly Feature[] = [
     how: "Right-click a shape or an arrow in a diagram on the canvas, then choose Send to…, Copy as context, or any other Agent action: what goes to your agent is that shape, with its label, its id, and what it connects to, or that arrow, with the two shapes it joins. Right-click the diagram's name or empty space and the whole diagram goes, as before.",
   },
   {
+    key: "board-drag-follows-pointer",
+    id: "board-drag-follows-pointer",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A card you drag follows the pointer at any zoom",
+    how: "Drag a card on a board, such as one on the queue board, while the canvas is zoomed out, say to 70%. The card now stays under the pointer, held where you grabbed it, and drops where it shows. Before, it trailed behind by the zoom.",
+  },
+  {
     key: "listing-rows-unfold",
     id: "listing-rows-unfold",
     date: "2026-12-16",
