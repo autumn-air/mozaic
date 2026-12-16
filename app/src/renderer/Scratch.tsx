@@ -176,7 +176,7 @@ function SheetFrame({ connection, title, kind, panel, problem, shell, onDismiss,
         ) : (
           !problem && <Skeleton label="Starting…" rows={2} />
         )}
-        {problem && <Problem text={problem} className="scratch-keys" />}
+        {problem && <Problem text={problem} className="scratch-keys" inline />}
       </section>
     </Overlay>
   )

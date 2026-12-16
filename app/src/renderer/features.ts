@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "error-notices",
+    id: "error-notices",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Errors show as a box you can close, with a way to fix them",
+    how: "When something fails, such as a button that did not work, you now see a tinted box with a ✕ and a bold line, and the raw message folded under Details. It stays until you close it or the same action works. A failed button's box sits right under that button. Copy takes the message and where it happened, Ask your agent to fix it sends it to your agent, and Try again runs the action again.",
+  },
+  {
     key: "diagram-editor",
     id: "diagram-editor",
     date: "2026-12-16",

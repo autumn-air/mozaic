@@ -71,7 +71,7 @@ function PanelCard({ connection, shown, onDismiss }: CardProps) {
         ) : (
           !shown.problem && <Skeleton label="Starting…" rows={2} />
         )}
-        {(shown.problem ?? kept) && <Problem text={shown.problem ?? kept ?? ""} className="panel-card-note" />}
+        {(shown.problem ?? kept) && <Problem text={shown.problem ?? kept ?? ""} className="panel-card-note" inline />}
       </section>
     </Overlay>
   )

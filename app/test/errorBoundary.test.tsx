@@ -45,7 +45,7 @@ describe("a panel or block that throws while drawing", () => {
     )
     expect(host.querySelector('[role="alert"] b')?.textContent).toBe("Git's panel stopped")
     expect(host.querySelector("pre")?.textContent).toContain("TypeError: Cannot read properties of undefined")
-    expect(buttons(host)).toEqual(["Try again", "Copy details"])
+    expect(buttons(host)).toEqual(["Try again", "Copy", "×"])
     expect(host.textContent).toContain("beside")
   })
 

@@ -45,12 +45,12 @@
 
 .diagram-problem {
   position: absolute;
+  max-width: 320px;
   padding-top: var(--space-1);
-  white-space: nowrap;
   pointer-events: auto;
 }
 
-.diagram-problem > .status {
+.diagram-problem > .kit-error {
   margin: 0;
 }
 

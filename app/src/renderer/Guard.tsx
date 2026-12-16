@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
 import { useAskAgent } from "./inTerminal.ts"
-import { ProblemCard } from "./kit/ProblemCard.tsx"
+import { ErrorNotice } from "./kit/ErrorNotice.tsx"
 import { askToFix, crashDetails } from "./problems.ts"
 
 type Props = { title: string; children: ReactNode }
@@ -11,7 +11,15 @@ const WORKING: State = { error: null, stack: null, failed: false }
 
 function Stopped({ title, details, onRetry }: { title: string; details: string; onRetry: () => void }) {
   const askAgent = useAskAgent()
-  return <ProblemCard title={title} details={details} onRetry={onRetry} onAsk={askAgent(askToFix(title, details))} />
+  return (
+    <ErrorNotice
+      line={title}
+      plain={title}
+      details={details}
+      onRetry={onRetry}
+      onAsk={askAgent(askToFix(title, details))}
+    />
+  )
 }
 
 export class Guard extends Component<Props, State> {

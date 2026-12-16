@@ -1,5 +1,5 @@
 import { useAskAgent } from "./inTerminal.ts"
-import { ProblemCard } from "./kit/ProblemCard.tsx"
+import { ErrorNotice } from "./kit/ErrorNotice.tsx"
 import { askToFix, couldntDraw } from "./problems.ts"
 
 type Props = { name: string | null | undefined; details: string; onRetry: () => void }
@@ -7,5 +7,13 @@ type Props = { name: string | null | undefined; details: string; onRetry: () => 
 export function QueryProblem({ name, details, onRetry }: Props) {
   const askAgent = useAskAgent()
   const title = couldntDraw(name)
-  return <ProblemCard title={title} details={details} onRetry={onRetry} onAsk={askAgent(askToFix(title, details))} />
+  return (
+    <ErrorNotice
+      line={title}
+      plain={title}
+      details={details}
+      onRetry={onRetry}
+      onAsk={askAgent(askToFix(title, details))}
+    />
+  )
 }

@@ -10,6 +10,7 @@ import { inputClass } from "./kit/Field.tsx"
 import { useShown } from "./lingering.ts"
 import { ClaudeEnds } from "./ModeBars.tsx"
 import { NameField } from "./NameField.tsx"
+import { Problem } from "./Problem.tsx"
 import { itemsIn } from "./places.ts"
 import { TerminalMenu } from "./TerminalMenu.tsx"
 import { TerminalTuned } from "./terminalTuning.ts"
@@ -96,11 +97,7 @@ export function PromptLine({ connection, stream }: { connection: Connection; str
         />
       ))}
       <ClaudeEnds connection={connection} stream={stream} />
-      {problem && (
-        <button type="button" className="prompt-problem status bad" onClick={() => setProblem(undefined)}>
-          {problem}
-        </button>
-      )}
+      {problem && <Problem text={problem} inline className="prompt-problem" onClose={() => setProblem(undefined)} />}
     </div>
   )
 }

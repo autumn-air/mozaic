@@ -35,7 +35,10 @@ export const couldntDraw = (name: string | null | undefined) =>
 export const askToFix = (title: string, details: string) =>
   `${title}. Find out why and fix it. What Mozaic said:\n\n${details}`
 
-export const copiedDetails = (title: string, details: string) => `${title}\n\n${details}`
+export const copiedError = (plain: string, where: string | undefined, details: string | null) =>
+  [plain, where ? `Where: ${where}` : null, details === null ? null : `\n${details}`]
+    .filter((part) => part !== null)
+    .join("\n")
 
 export const stoppedTitle = (name: string | null | undefined) =>
   name ? `${name}'s panel stopped` : "This panel stopped"

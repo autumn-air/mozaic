@@ -640,12 +640,6 @@ button.segment[aria-expanded="true"] {
 
 .prompt-problem {
   flex-basis: 100%;
-  padding: 2px 5px;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 
 .composer {
@@ -713,7 +707,8 @@ button.segment[aria-expanded="true"] {
   color: var(--placeholder);
 }
 
-.agent-input .status {
+.agent-input .status,
+.agent-input .kit-error {
   flex-basis: 100%;
 }
 
@@ -1250,7 +1245,8 @@ button.segment[aria-expanded="true"] {
   gap: 6px;
 }
 
-.tool-ask .status {
+.tool-ask .status,
+.tool-ask .kit-error {
   margin: 0;
 }
 
@@ -2075,6 +2071,7 @@ button.segment[aria-expanded="true"] {
   position: absolute;
   top: 52px;
   left: 12px;
+  max-width: 360px;
   margin: 0;
 }
 
@@ -2506,8 +2503,7 @@ button.segment[aria-expanded="true"] {
 }
 
 .panel-card-note {
-  margin: 0;
-  padding: 8px 12px 12px;
+  margin: var(--space-2) var(--space-3) var(--space-3);
 }
 
 .card-form {
@@ -2962,7 +2958,8 @@ button.segment[aria-expanded="true"] {
 }
 
 .offered .hint,
-.offered .status {
+.offered .status,
+.offered .kit-error {
   margin: 0;
 }
 
@@ -3087,7 +3084,8 @@ button.segment[aria-expanded="true"] {
   gap: 12px;
 }
 
-.settings-dialog .status {
+.settings-dialog .status,
+.settings-dialog .kit-error {
   margin: 6px 16px 0;
 }
 
@@ -3303,7 +3301,8 @@ button.segment[aria-expanded="true"] {
 }
 
 .template-body .hint,
-.template-body .status {
+.template-body .status,
+.template-body .kit-error {
   margin: 0;
 }
 
@@ -3546,13 +3545,9 @@ button.segment[aria-expanded="true"] {
   right: 52px;
   bottom: 12px;
   z-index: var(--layer-raised);
-  max-width: 280px;
+  max-width: 320px;
   margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 12px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--bg) 60%, transparent);
 }
 
 [data-sort][data-before] {
@@ -3689,8 +3684,7 @@ button.segment[aria-expanded="true"] {
 
 .palette-keys,
 .scratch-keys {
-  margin: 0;
-  padding: 6px 14px 10px;
+  margin: var(--space-1) var(--space-3) var(--space-2);
 }
 
 .scratch-sheet {

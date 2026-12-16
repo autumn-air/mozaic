@@ -1,8 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
-import { isValidElement, type ReactNode, useMemo, useState } from "react"
+import { Fragment, isValidElement, type ReactNode, useMemo, useState } from "react"
 import type { Action, Block, Card, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
 import { AskButton, BUSY } from "./AskButton.tsx"
+import { type ActionFailure, buttonLabels, failureAfter } from "./actionFailure.ts"
 import { lookOf } from "./actionLook.tsx"
 import { actionName, confirmed, questionParts } from "./alerts.ts"
 import { sectionContentAtom, shownWhileAtom } from "./atoms.ts"
@@ -77,6 +78,7 @@ type Props = {
 
 export function KitBlocks({ connection, stream, pkg, blocks, className = "offered", onChoose = () => {} }: Props) {
   const [problem, setProblem] = useState<string>()
+  const [failure, setFailure] = useState<ActionFailure>()
   const [pending, setPending] = useState<string>()
   const [narrowing, setNarrowing] = useState<Narrowing>(EVERYTHING)
   const language = useMemo(() => pageLanguage(blocks), [blocks])
@@ -88,7 +90,9 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     return []
   })
   const windowRequest = useWindowRequest(connection, setProblem)
-  const act = async ({ label, request, payload, strm, confirm: question }: Action) => {
+  const act = async (action: Action): Promise<boolean> => {
+    const { label, request, payload, strm, confirm: question } = action
+    const retrying = () => void act(action)
     if (request === NEW_TERMINAL) {
       askMenuCommand(NEW_TERMINAL_COMMAND)
       return true
@@ -102,7 +106,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     setPending(label)
     return requested({ connection, stream: strm ?? stream }, request, payload).then((failed) => {
       setPending(undefined)
-      setProblem(failed)
+      setFailure((before) => failureAfter(before, label, failed, retrying))
       return failed === undefined
     })
   }
@@ -126,6 +130,10 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   const chooser = ({ sent }: { readonly sent: Sent | null }): Chose =>
     sent === null ? onChoose : (chosen) => sentWith(sent, { chosen })
   const storedBefore = (at: number) => blocks.slice(0, at).filter((earlier) => earlier._tag === "stored").length
+  const noted = (label: string) =>
+    failure?.label === label ? (
+      <Problem text={failure.text} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
+    ) : null
   const drawBlock = (block: Block, at: number) => {
     const key = `${block._tag}:${at}`
     if (block._tag === "stored")
@@ -338,32 +346,29 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
     if (block._tag === "primary") {
       const busy = pending === block.label
       return (
-        <Button
-          key={key}
-          {...lookOf(block, "primary")}
-          size="small"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => act(block)}
-        >
-          {busy ? BUSY : block.label}
-        </Button>
+        <Fragment key={key}>
+          <Button
+            {...lookOf(block, "primary")}
+            size="small"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => act(block)}
+          >
+            {busy ? BUSY : block.label}
+          </Button>
+          {noted(block.label)}
+        </Fragment>
       )
     }
     if (block._tag === "back") {
       const busy = pending === block.label
       return (
-        <Button
-          key={key}
-          emphasis="quiet"
-          size="small"
-          data-back
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => act(block)}
-        >
-          ‹ {block.label}
-        </Button>
+        <Fragment key={key}>
+          <Button emphasis="quiet" size="small" data-back disabled={busy} aria-busy={busy} onClick={() => act(block)}>
+            ‹ {block.label}
+          </Button>
+          {noted(block.label)}
+        </Fragment>
       )
     }
     if (block._tag === "ask") {
@@ -411,16 +416,18 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       )
     const busy = pending === block.label
     return (
-      <Button
-        key={key}
-        {...lookOf(block, "secondary")}
-        size="small"
-        disabled={busy}
-        aria-busy={busy}
-        onClick={() => act(block)}
-      >
-        {busy ? BUSY : block.label}
-      </Button>
+      <Fragment key={key}>
+        <Button
+          {...lookOf(block, "secondary")}
+          size="small"
+          disabled={busy}
+          aria-busy={busy}
+          onClick={() => act(block)}
+        >
+          {busy ? BUSY : block.label}
+        </Button>
+        {noted(block.label)}
+      </Fragment>
     )
   }
   const draw = (block: Block, at: number) => {
@@ -582,6 +589,9 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
         column(0, blocks.length)
       )}
       {problem && <Problem text={problem} />}
+      {failure && !buttonLabels(blocks).has(failure.label) && (
+        <Problem text={failure.text} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
+      )}
     </div>
   )
 }

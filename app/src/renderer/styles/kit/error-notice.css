@@ -1,0 +1,100 @@
+.kit-error {
+  display: flex;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-group);
+  background: color-mix(in srgb, var(--bad) 12%, var(--surface));
+  font-family: var(--font-ui);
+  white-space: normal;
+}
+
+.kit-error-mark {
+  flex: none;
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.kit-error-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.kit-error-line {
+  color: var(--bad-text);
+  font: var(--role-subsection);
+  overflow-wrap: anywhere;
+}
+
+.kit-error-fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.kit-error-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.kit-error-more {
+  color: var(--muted);
+  font-size: var(--text-small);
+  text-decoration: underline;
+}
+
+.kit-error-details {
+  max-height: 160px;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  overflow: auto;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--muted);
+  font: var(--role-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kit-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.kit-error.compact {
+  align-items: baseline;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+}
+
+.kit-error.compact .kit-error-body {
+  gap: 0;
+}
+
+.kit-error.compact .kit-error-line {
+  font: var(--role-body);
+  font-weight: 600;
+}
+
+.kit-error.compact .kit-error-fold[open] > summary {
+  margin-bottom: var(--space-1);
+}
+
+.kit-error-close {
+  flex: none;
+  align-self: flex-start;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text);
+  line-height: 1;
+  cursor: pointer;
+}

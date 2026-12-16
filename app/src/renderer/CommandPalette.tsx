@@ -490,7 +490,7 @@ export function CommandPalette({ connection, onShowApp, folder, start, query: ty
             )}
           </div>
         )}
-        {problem && <Problem text={problem} className="palette-keys" />}
+        {problem && <Problem text={problem} className="palette-keys" inline />}
         <p className="hint palette-keys">
           {step ? (
             <>
