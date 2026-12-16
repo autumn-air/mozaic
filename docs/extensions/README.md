@@ -17,11 +17,11 @@ Your agent finds the extension that already does the job, or starts a new one fr
 
 ## Build on what's there
 
-Before your agent makes or changes an extension, it checks in this order:
+Before your agent makes or changes an extension, or adds a setting, it checks in this order:
 
 1. A setting, a preset, or a command: `mozaic setting` lists every setting with what it takes.
 2. An extension that already does the job: it changes that one in your copy, which you can send back with Make a PR…. To make it work differently, add a setting for your way and keep today's behavior as the default. Two people who want different things get one extension with a setting, not two.
-3. One in the store.
+3. One in a store: your agent tells you and offers to add it with `mozaic ext add <repo>`, instead of building. `mozaic guide` lists every store's extensions.
 4. Only then, a new extension, for a job nothing does yet.
 
 Each time it tells you what it found, such as the setting and the value it would set or the extension it would add the feature to, recommends that route, and asks before it changes anything.

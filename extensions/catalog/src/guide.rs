@@ -872,6 +872,7 @@ fn index_line(line: &Line) -> String {
 pub struct Where<'a> {
     pub templates: &'a [String],
     pub docs: &'a str,
+    pub stores: Option<&'a [crate::mozaic_catalog::Store]>,
 }
 
 pub fn index(lines: &[Line], at: &Where) -> String {
@@ -889,11 +890,11 @@ This is `mozaic guide`, made just now from the {count} extensions this Mozaic ha
 
 ## Rule one: build on what's there
 
-Before you make or change an extension, check in this order, and stop at the first that does the job:
+Before you make or change an extension, or add a setting, check in this order, and stop at the first that does the job:
 
 1. A setting, a preset, or a command. `mozaic setting` lists every setting with what it takes, and your agent has `mozaic_settings` and `mozaic_change_setting`.
 2. An extension below that already does the job. Change that one in your own copy (`mozaic ext customize <name>`), which can then become Make a PR…. A different way of doing its job is a setting on it, with today's behavior as the default.
-3. One in the store: Store in Extensions' Show dropdown, added with Add… or `mozaic ext add <git url>`.
+3. One in a store, listed under the installed ones below. Tell the person and offer to add it with `mozaic ext add <repo>` instead of building.
 4. Only then, a new extension.
 
 Each time, tell the person what you found (the setting and the value you would set, or the extension you would add the feature to), recommend that route, and ask before you change anything. Don't change code or settings, or make a new extension, until they say yes.
@@ -915,6 +916,9 @@ More: the guide is {docs}/README.md, with walkthrough.md (one built step by step
         text.push_str(&index_line(line));
         text.push('\n');
     }
+    let installed: Vec<&str> = lines.iter().map(|line| line.name).collect();
+    text.push('\n');
+    text.push_str(&crate::store::guide_section(at.stores, &installed));
     text
 }
 
@@ -1173,6 +1177,7 @@ label = "Switch branch"
         let at = Where {
             templates: &["sidebar-app".to_owned(), "theme".to_owned()],
             docs: "/sdk/docs/extensions",
+            stores: None,
         };
         let text = index(&lines, &at);
         assert!(text.starts_with("# Building Mozaic extensions"));
@@ -1192,21 +1197,50 @@ label = "Switch branch"
     }
 
     #[test]
+    fn the_index_lists_store_entries_after_the_installed_ones_and_says_when_none_was_read() {
+        let stores = [crate::mozaic_catalog::Store {
+            url: "https://s/a.md".to_owned(),
+            entries: vec![crate::mozaic_catalog::StoreEntry {
+                name: "pr-watch".to_owned(),
+                link: "https://github.com/me/pr-watch".to_owned(),
+                summary: "Watches pull requests.".to_owned(),
+            }],
+            failed: None,
+        }];
+        let read = Where {
+            templates: &[],
+            docs: "/d",
+            stores: Some(&stores),
+        };
+        let text = index(&[], &read);
+        assert!(text.find("## Installed now").unwrap() < text.find("**pr-watch**").unwrap());
+        assert!(text.contains("(in the store, not installed): Watches pull requests."));
+        let unread = Where {
+            stores: None,
+            ..read
+        };
+        assert!(index(&[], &unread).contains("No store has been read yet"));
+    }
+
+    #[test]
     fn rule_one_checks_a_setting_then_an_extension_then_the_store_and_asks_first() {
         let at = Where {
             templates: &[],
             docs: "/sdk/docs/extensions",
+            stores: None,
         };
         let text = index(&[], &at);
         let order = [
             "1. A setting, a preset, or a command.",
             "2. An extension below that already does the job.",
-            "3. One in the store",
+            "3. One in a store",
             "4. Only then, a new extension.",
         ];
         let places: Vec<usize> = order.iter().map(|step| text.find(step).unwrap()).collect();
         assert!(places.windows(2).all(|pair| pair[0] < pair[1]));
         assert!(text.contains("`mozaic setting` lists every setting"));
+        assert!(text.contains("or add a setting, check in this order"));
+        assert!(text.contains("offer to add it with `mozaic ext add <repo>`"));
         assert!(text.contains("recommend that route, and ask before you change anything"));
     }
 

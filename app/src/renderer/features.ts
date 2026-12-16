@@ -60,6 +60,15 @@ export const FEATURES: readonly Feature[] = [
     how: "When something fails, such as a button that did not work, you now see a tinted box with a ✕ and a bold line, and the raw message folded under Details. It stays until you close it or the same action works. A failed button's box sits right under that button. Copy takes the message and where it happened, Ask your agent to fix it sends it to your agent, and Try again runs the action again.",
   },
   {
+    key: "store-check-before-building",
+    id: "store-check-before-building",
+    date: "2026-12-16",
+    area: MOZAIC,
+    developer: true,
+    title: "Your agent checks the stores before it builds an extension or a setting",
+    how: "Ask your agent for a new extension or setting. It now looks through the installed extensions and every store for one that already does the job, using the list at the end of `mozaic guide`. If an installed one does, it changes that one. If one in a store does, it tells you and offers to add it with `mozaic ext add`, instead of building another.",
+  },
+  {
     key: "diagram-editor",
     id: "diagram-editor",
     date: "2026-12-16",

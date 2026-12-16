@@ -4,7 +4,7 @@ This folder is a new Mozaic extension of yours, made from the block-action templ
 
 ## Rule one: build on what's there
 
-Before you build, check whether an installed extension already does this job. `mozaic guide` lists them, made fresh each time, and Mozaic's Extensions app shows what each one adds and offers. If one does, change that one instead with Change it with your agent…: a different way of doing the same job becomes a setting there, so everyone who uses it gets your way too.
+Before you build an extension or add a setting, check whether an installed extension or one in a store already does this job. `mozaic guide` lists both, made fresh each time, and Mozaic's Extensions app shows what each one adds and offers. For a setting, look first at the extension that owns the job and its settings (`mozaic setting`). If an installed one does, change that one instead with Change it with your agent…: a different way of doing the same job becomes a setting there, so everyone who uses it gets your way too. If one in a store does, tell the person and offer to add it with `mozaic ext add <repo>` instead of building.
 
 ## How it fits together
 

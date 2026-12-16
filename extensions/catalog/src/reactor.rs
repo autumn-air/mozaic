@@ -7,8 +7,8 @@ use crate::mozaic_catalog::{
     OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView, PickViewReply,
     PreviewNoted, PrintGuide, PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor,
     ReadGuide, ReadGuideReply, ReadWit, ReadWitReply, ReadsNoted, RefreshStore, RefreshStoreReply,
-    Settings, Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Template,
-    TemplatesFound, WitDocs, WitDocsReply, WitText,
+    Settings, Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Store,
+    Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, asking, guide, inbox, parts, problems, showme};
 use crate::{fetching, store};
@@ -16,6 +16,7 @@ use mozaic_reactor::{Restarted, Showing};
 use mozaic_ui::Printed;
 use mozaic_wit_json::{Answer, Event, WitResult};
 use serde_json::json;
+use std::cell::RefCell;
 use std::time::Duration;
 
 const WIT: &str = "wit";
@@ -31,6 +32,29 @@ const SHOW_WITHIN: Duration = Duration::from_secs(60);
 const ASK_WITHIN: Duration = Duration::from_secs(12 * 60);
 const WINDOW: &str = "mozaic:window";
 const KEPT_PANELS: usize = 20;
+
+thread_local! {
+    static READ_STORES: RefCell<Option<Vec<Store>>> = const { RefCell::new(None) };
+}
+
+fn remember_stores(read: &[Store]) {
+    READ_STORES.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        let settled = store::settled(kept.as_deref().unwrap_or_default(), read.to_vec());
+        *kept = Some(settled);
+    });
+}
+
+fn stores_read() -> Result<Option<Vec<Store>>, String> {
+    let kept = READ_STORES.with(|kept| kept.borrow().clone());
+    if kept.is_none() {
+        let Settings { store_links, .. } = mozaic_reactor::settings()?;
+        mozaic_reactor::spawn(async move {
+            remember_stores(&fetching::stores(&store_links).await.stores);
+        });
+    }
+    Ok(kept)
+}
 
 #[derive(Default)]
 pub struct Pages {
@@ -219,11 +243,13 @@ fn guide_index() -> Result<String, String> {
         .map(|template| template.name)
         .collect();
     let docs = docs_folder(sdk.as_deref());
+    let stores = stores_read()?;
     Ok(guide::index(
         &lines,
         &guide::Where {
             templates: &templates,
             docs: &docs,
+            stores: stores.as_deref(),
         },
     ))
 }
@@ -312,6 +338,7 @@ fn refresh(stream: String, cause: String) -> Result<(), String> {
     let Settings { store_links, .. } = mozaic_reactor::settings()?;
     mozaic_reactor::spawn(async move {
         let fetched = fetching::stores(&store_links).await;
+        remember_stores(&fetched.stores);
         if let Err(reason) = mozaic_reactor::emit(&stream, &fetched, Some(&cause)) {
             eprintln!("catalog: couldn't note the store: {reason}");
         }

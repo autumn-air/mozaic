@@ -10,7 +10,7 @@ pub const GUIDE: &str = "AGENTS.md";
 const LEFT_BEHIND: [&str; 5] = ["target", ".git", BUILDING, "folds.wasm", "reactor.wasm"];
 const TEMPLATE: &str = "sidebar-app";
 const EXAMPLE: &str = "me:";
-const BEFORE_YOU_BUILD: &str = "\n## Before you build\n\nRun `mozaic guide` first. It lists every extension installed now, made fresh each time, and `mozaic guide <name>` says what one records, does when asked, answers, and adds. If one already does this job, change that one instead.\n";
+const BEFORE_YOU_BUILD: &str = "\n## Before you build\n\nRun `mozaic guide` first. It lists every extension installed now, made fresh each time, and `mozaic guide <name>` says what one records, does when asked, answers, and adds. It ends with the extensions in the stores. If an installed one already does this job, change that one instead; if one in a store does, offer to add it with `mozaic ext add <repo>`.\n";
 
 pub fn new(args: &[String]) -> Result<ExitCode, String> {
     let (name, template) = match args {

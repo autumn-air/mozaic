@@ -1,4 +1,6 @@
 use crate::mozaic_catalog::{Store, StoreEntry};
+use std::collections::BTreeSet;
+use std::fmt::Write;
 
 const SECTION: &str = "## Extensions";
 const GITHUB: &str = "https://github.com/";
@@ -120,9 +122,139 @@ pub fn label_of(url: &str) -> String {
     }
 }
 
+const GUIDE_LIMIT: usize = 60;
+
+fn store_line(entry: &StoreEntry) -> String {
+    let said = if entry.summary.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", entry.summary)
+    };
+    format!(
+        "- **{}** (in the store, not installed):{said} Repo: {}\n",
+        entry.name, entry.link
+    )
+}
+
+fn is_installed(entry: &StoreEntry, installed: &[&str]) -> bool {
+    let repo = repo_of(&entry.link).map(|(_, repo)| repo);
+    installed.iter().any(|name| {
+        name.eq_ignore_ascii_case(&entry.name)
+            || repo.is_some_and(|repo| name.eq_ignore_ascii_case(repo))
+    })
+}
+
+pub fn guide_section(read: Option<&[Store]>, installed: &[&str]) -> String {
+    let Some(stores) = read else {
+        return "## In the stores\n\nNo store has been read yet. A read has just started: run `mozaic guide` again in a few seconds, or open Extensions, then Store.\n".to_owned();
+    };
+    let mut seen = BTreeSet::new();
+    let entries: Vec<&StoreEntry> = stores
+        .iter()
+        .flat_map(|store| &store.entries)
+        .filter(|entry| !is_installed(entry, installed) && seen.insert(entry.link.as_str()))
+        .collect();
+    let mut text = format!("## In the stores, not installed ({})\n\n", entries.len());
+    if stores.is_empty() {
+        text.push_str("The `store-links` setting names no store page.\n");
+    }
+    for store in stores {
+        if let Some(why) = &store.failed {
+            let _ = writeln!(text, "Couldn't read {}: {why}\n", store.url);
+        }
+    }
+    for entry in entries.iter().take(GUIDE_LIMIT) {
+        text.push_str(&store_line(entry));
+    }
+    if entries.len() > GUIDE_LIMIT {
+        let _ = writeln!(
+            text,
+            "- And {} more: open Extensions, then Store.",
+            entries.len() - GUIDE_LIMIT
+        );
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn listed(url: &str, entries: &[(&str, &str, &str)]) -> Store {
+        Store {
+            url: url.to_owned(),
+            entries: entries
+                .iter()
+                .map(|(name, link, summary)| StoreEntry {
+                    name: (*name).to_owned(),
+                    link: (*link).to_owned(),
+                    summary: (*summary).to_owned(),
+                })
+                .collect(),
+            failed: None,
+        }
+    }
+
+    #[test]
+    fn the_guide_lists_a_store_entry_with_its_repo_and_sentence_as_not_installed() {
+        let stores = [listed(
+            "https://s/a.md",
+            &[(
+                "pr-watch",
+                "https://github.com/me/pr-watch",
+                "Watches pull requests.",
+            )],
+        )];
+        let text = guide_section(Some(&stores), &["git"]);
+        assert!(text.contains("## In the stores, not installed (1)"));
+        assert!(text.contains(
+            "- **pr-watch** (in the store, not installed): Watches pull requests. Repo: https://github.com/me/pr-watch\n"
+        ));
+    }
+
+    #[test]
+    fn the_guide_leaves_out_what_is_installed_and_what_two_stores_both_list() {
+        let both = [
+            ("git", "https://github.com/me/git", "Git."),
+            ("x", "https://github.com/me/x", "X."),
+        ];
+        let stores = [listed("a", &both), listed("b", &both[1..])];
+        let text = guide_section(Some(&stores), &["git"]);
+        assert!(text.contains("(1)"));
+        assert!(!text.contains("**git**"));
+        assert_eq!(text.matches("**x**").count(), 1);
+    }
+
+    #[test]
+    fn the_guide_says_when_no_store_has_been_read_and_how_to_fill_it() {
+        let text = guide_section(None, &[]);
+        assert!(text.contains("No store has been read yet"));
+        assert!(text.contains("run `mozaic guide` again"));
+        assert!(text.contains("Extensions, then Store"));
+    }
+
+    #[test]
+    fn the_guide_says_which_page_could_not_be_read_and_stops_at_a_limit() {
+        let many: Vec<(String, String)> = (0..GUIDE_LIMIT + 3)
+            .map(|n| (format!("e{n}"), format!("https://github.com/me/e{n}")))
+            .collect();
+        let borrowed: Vec<(&str, &str, &str)> = many
+            .iter()
+            .map(|(n, l)| (n.as_str(), l.as_str(), ""))
+            .collect();
+        let mut stores = vec![listed("a", &borrowed)];
+        stores.push(Store {
+            failed: Some("offline".to_owned()),
+            ..listed("b", &[])
+        });
+        let text = guide_section(Some(&stores), &[]);
+        assert!(text.contains("Couldn't read b: offline"));
+        assert!(text.contains("- And 3 more"));
+        assert_eq!(
+            text.matches("(in the store, not installed)").count(),
+            GUIDE_LIMIT
+        );
+    }
 
     const PAGE: &str = "# Extension store\n\n- [not-listed](https://example.com/x): above the list.\n\n## Extensions\n\n- [pr-board](https://github.com/jlee/pr-board): your open pull requests as a board in a sidebar.\n* [port-names](https://github.com/mira-k/port-names.git) : names each port.\n- [no-link]: nothing to open\n- [local](file:///tmp/x): not a web link\n\n## Get yours listed\n\n- [pr-board](https://github.com/you/pr-board): an example.\n";
 
