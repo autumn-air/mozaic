@@ -21,6 +21,7 @@ import { useDensity } from "./density.ts"
 import { useDescribes } from "./described.ts"
 import { useEntries } from "./entries.ts"
 import { FromClaude } from "./FromClaude.tsx"
+import { useFoldChoices } from "./foldChoices.ts"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { TERMINAL } from "./kinds.ts"
@@ -28,6 +29,7 @@ import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
 import { duration, placed, runStyle, stamped, tilde } from "./output.ts"
 import { Problem } from "./Problem.tsx"
+import { kept } from "./panelsKept.ts"
 import { answered } from "./requests.ts"
 import { useSelectionMenu } from "./Selections.tsx"
 import { StopButton } from "./StopButton.tsx"
@@ -78,6 +80,8 @@ function SourceWatch({ stream, query, count, onItems }: WatchProps) {
   return null
 }
 
+const chapterKey = (key: string) => `chapter:${key}`
+
 type EntriesProps = { stream: string; pkg: string; connection: Connection }
 
 export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
@@ -89,8 +93,7 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
   const density = useDensity(stream)
   const sources = useAtomValue(streamSourcesAtom)
   const here = useAtomValue(aboutAtom).get(stream)?.cwd ?? null
-  const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(new Map())
-  const [chosenChapters, setChosenChapters] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const folds = useFoldChoices(kept, stream)
   const top = useRef<HTMLDivElement>(null)
 
   const watching = sources.map(({ pkg, value }) => ({ pkg, value, key: `${pkg}/${value.query}` }))
@@ -158,8 +161,9 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
       </div>
     )
     const { opens } = shown.entry
-    const open = density === "raw" || opens === "held" || (chosen.get(key) ?? (opens === "atFirst" || opened.has(key)))
-    const onToggle = () => setChosen(new Map(chosen).set(key, !open))
+    const open =
+      density === "raw" || opens === "held" || (folds.chosen(key) ?? (opens === "atFirst" || opened.has(key)))
+    const onToggle = () => folds.choose(key, !open)
     return marked(
       <EntryView
         connection={connection}
@@ -193,13 +197,13 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
           if (groupHits.every((hit) => hit === false)) return null
           const open =
             groupHits.some((hit) => hit === true) ||
-            (chosenChapters.get(group.key) ?? (chapters.open === "all" || group.key === latest))
+            (folds.chosen(chapterKey(group.key)) ?? (chapters.open === "all" || group.key === latest))
           return (
             <ChapterView
               key={`chapter-${group.key}`}
               chapter={group}
               open={open}
-              onToggle={() => setChosenChapters(new Map(chosenChapters).set(group.key, !open))}
+              onToggle={() => folds.choose(chapterKey(group.key), !open)}
             >
               {group.items.map((item) => viewOf(item.key, item.shown))}
             </ChapterView>

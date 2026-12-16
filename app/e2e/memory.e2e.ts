@@ -1,8 +1,9 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { expect, type Locator, type Page, test } from "@playwright/test"
-import { focusedPanel, inWindow, profile, removed } from "./mozaic.ts"
+import { _electron as electron, expect, type Locator, type Page, test } from "@playwright/test"
+import { ELECTRON, focusedPanel, inWindow, mozaic, profile, removed } from "./mozaic.ts"
+import { tool } from "./tools.ts"
 
 const SHOTS = process.env.MEMORY_SHOTS
 
@@ -165,5 +166,122 @@ test("Memory: panels keep their scroll and a file its cursor, and ⌘+ sizes onl
   } finally {
     removed(you)
     fs.rmSync(path.join(folder, "long.txt"), { force: true })
+  }
+})
+
+const FILLER = 40
+
+const sketchBlocks = () => [
+  { heading: "Memory sketch" },
+  { section: { title: "Open at first", folds: 2 } },
+  { text: "First body" },
+  { text: "Second body" },
+  { section: { title: "Closed at first", folds: 1, closed: true } },
+  { text: "Hidden body" },
+  ...Array.from({ length: FILLER }, (_, at) => ({ text: `Filler paragraph ${at + 1} to make the sketch scroll.` })),
+]
+
+const soft = expect.configure({ soft: true, timeout: 5_000 })
+
+const sketchOn = (page: Page) => page.locator("section[data-panel]").filter({ hasText: "Memory sketch" }).first()
+
+const terminalOn = (page: Page) =>
+  page.locator("section[data-panel]").filter({ has: page.getByRole("textbox", { name: "Terminal input" }) })
+
+const blockOn = (page: Page, word: string) =>
+  terminalOn(page).locator(".block-toggle", { hasText: `echo ${word}-block` })
+
+const sectionOn = (page: Page, title: RegExp) => sketchOn(page).getByRole("button", { name: title }).first()
+
+const sectionsOn = async (page: Page) => [
+  await sectionOn(page, /^Open at first/).getAttribute("aria-expanded"),
+  await sectionOn(page, /^Closed at first/).getAttribute("aria-expanded"),
+]
+
+test("Memory: folded blocks and sections, and the scroll of a sketch, are still as you left them after a tab, a reload and a restart", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-memory-folds-")))
+  const file = path.join(folder, "memory.sketch.json")
+  fs.writeFileSync(file, JSON.stringify({ sketch: 1, title: "Memory sketch", terminal: "x", blocks: sketchBlocks() }))
+  const you = profile("memory-folds")
+  const root = path.resolve(import.meta.dirname, "..")
+  const launch = () => electron.launch({ executablePath: ELECTRON, args: [root], env: you.env, cwd: root })
+  try {
+    let app = await launch()
+    let page = await app.firstWindow({ timeout: 120_000 })
+    await expect(page.getByRole("button", { name: "Extensions", exact: true })).toBeVisible({ timeout: 60_000 })
+    await page
+      .locator('[data-panel="app:welcome"]')
+      .getByRole("button", { name: /^Close/ })
+      .click()
+    const terminal = terminalOn(page)
+    await expect(terminal).toBeVisible()
+    const terminalId = (await terminal.getAttribute("data-panel")) ?? ""
+    const terminalName = (await terminal.getAttribute("aria-label")) ?? ""
+    await terminal.getByRole("textbox", { name: "Terminal input" }).click()
+    for (const word of ["first", "second", "third"]) {
+      await page.keyboard.type(`echo ${word}-block`)
+      await page.keyboard.press("Enter")
+      await expect(terminal.getByText(`${word}-block`).last()).toBeVisible({ timeout: 30_000 })
+    }
+    await tool(you, "acts", "sketch_show", { path: file, terminal: terminalId })
+    await expect(sketchOn(page)).toBeVisible()
+    await page.getByRole("button", { name: "Fit all panels" }).click()
+
+    await expect(blockOn(page, "third")).toHaveAttribute("aria-expanded", "true")
+    await blockOn(page, "third").click()
+    await blockOn(page, "first").click()
+    const before = {
+      first: await blockOn(page, "first").getAttribute("aria-expanded"),
+      third: await blockOn(page, "third").getAttribute("aria-expanded"),
+    }
+    expect(before.third).toBe("false")
+
+    await focusedPanel(page, sketchOn(page))
+    await sectionOn(page, /^Open at first/).click()
+    await sectionOn(page, /^Closed at first/).click()
+    expect(await sectionsOn(page)).toEqual(["false", "true"])
+    await sketchOn(page).hover()
+    await page.mouse.wheel(0, 900)
+    const scroller = () => sketchOn(page).locator(".app-panel")
+    await expect.poll(() => scrollOf(scroller())).toBeGreaterThan(300)
+    await page.waitForTimeout(500)
+    const sketchAt = await scrollOf(scroller())
+
+    const keeps = async (when: string) => {
+      await soft
+        .poll(() => blockOn(page, "third").getAttribute("aria-expanded"), { message: `third block ${when}` })
+        .toBe(before.third)
+      await soft
+        .poll(() => blockOn(page, "first").getAttribute("aria-expanded"), { message: `first block ${when}` })
+        .toBe(before.first)
+      await soft.poll(() => sectionsOn(page), { message: `sections ${when}` }).toEqual(["false", "true"])
+      await soft.poll(() => scrollOf(scroller()), { message: `sketch scroll ${when}` }).toBeCloseTo(sketchAt, -1)
+    }
+
+    await terminalOn(page)
+      .getByRole("button", { name: `Open ${terminalName} as a tab` })
+      .click()
+    await expect(page.getByRole("tab", { name: terminalName, exact: true })).toBeVisible()
+    await page.getByRole("tab", { name: "Overview" }).click()
+    await page.getByRole("button", { name: "Fit all panels" }).click()
+    await keeps("after a tab and back")
+
+    await page.waitForTimeout(1_000)
+    await page.reload()
+    await page.getByRole("button", { name: "Fit all panels" }).click()
+    await keeps("after the window reloaded")
+
+    await page.waitForTimeout(1_000)
+    await app.close()
+    mozaic(you, ["stop"])
+    app = await launch()
+    page = await app.firstWindow({ timeout: 120_000 })
+    await expect(page.getByRole("button", { name: "Extensions", exact: true })).toBeVisible({ timeout: 60_000 })
+    await page.getByRole("button", { name: "Fit all panels" }).click()
+    await keeps("after Mozaic restarted")
+    await app.close()
+  } finally {
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
   }
 })

@@ -9,6 +9,7 @@ export type Memory = {
   readonly cursor?: Cursor
   readonly scale?: number
   readonly folds?: Readonly<Record<string, boolean>>
+  readonly choices?: Readonly<Record<string, boolean>>
 }
 
 export type Memories = Kept<Memory>
@@ -37,7 +38,11 @@ const memoryFrom = (value: unknown): Memory | undefined => {
   const folds = isRecord(value.folds)
     ? Object.fromEntries(Object.entries(value.folds).filter(([, each]) => each === true))
     : {}
+  const choices = isRecord(value.choices)
+    ? Object.fromEntries(Object.entries(value.choices).filter(([, each]) => typeof each === "boolean"))
+    : {}
   const memory: Memory = {
+    ...(Object.keys(choices).length > 0 ? { choices: choices as Record<string, boolean> } : {}),
     ...(Object.keys(folds).length > 0 ? { folds: folds as Record<string, boolean> } : {}),
     ...(Object.keys(scrolls).length > 0 ? { scrolls: scrolls as Record<string, Scroll> } : {}),
     ...(isCursor(value.cursor) ? { cursor: value.cursor } : {}),
@@ -70,6 +75,7 @@ export const remembered = (memories: Memories, panel: string, patch: Memory): Me
     ...patch,
     scrolls: { ...had.scrolls, ...patch.scrolls },
     folds: { ...had.folds, ...patch.folds },
+    choices: { ...had.choices, ...patch.choices },
   })
   return withKept(memories, panel, next)
 }

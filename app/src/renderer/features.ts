@@ -29,6 +29,14 @@ export const FEATURES: readonly Feature[] = [
     how: "An extension can give a listing row an unfold: a request that answers blocks. The row gets a caret that shows those blocks under it, such as a pull request's health or an agent's last summary, and asks again when the listing is redrawn. Open rows are remembered by the row's key.",
   },
   {
+    key: "panels-keep-folds",
+    id: "panels-keep-folds",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Folded blocks and sections stay as you left them",
+    how: "A command block, a Claude turn, a chapter, or a sketch's section you opened or folded stays that way when you switch workspace or tab, when a new window is swapped in, and after you restart Mozaic. Each panel remembers its own.",
+  },
+  {
     key: "panels-keep-scroll",
     id: "panels-keep-scroll",
     date: "2026-12-16",

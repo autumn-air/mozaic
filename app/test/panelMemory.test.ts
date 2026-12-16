@@ -28,6 +28,23 @@ describe("what a panel remembers", () => {
     })
   })
 
+  it("keeps each fold choice by its key, open or closed, beside the scroll and the group folds", () => {
+    const first = remembered({}, "term", { choices: { "terminal/7": false } })
+    const second = remembered(first, "term", {
+      choices: { "terminal/9": true },
+      scrolls: { stream: { top: -90, left: 0 } },
+    })
+    expect(second.term?.choices).toEqual({ "terminal/7": false, "terminal/9": true })
+    expect(remembered(second, "term", { choices: { "terminal/7": true } }).term?.choices).toEqual({
+      "terminal/7": true,
+      "terminal/9": true,
+    })
+    expect(decoded(encoded(second))).toEqual(second)
+    expect(decoded(JSON.stringify({ term: { choices: { a: "open", b: false } } }))).toEqual({
+      term: { choices: { b: false } },
+    })
+  })
+
   it("forgets a panel when nothing is left to remember, and a text size of 100%", () => {
     const sized = remembered({}, "one", { scale: 1.2 })
     expect(sized).toEqual({ one: { scale: 1.2 } })

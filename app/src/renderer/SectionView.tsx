@@ -1,10 +1,12 @@
-import { type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useRef } from "react"
 import type { SectionHeading } from "../generated/mozaic_ui.ts"
 import { Dropdown } from "./Dropdown.tsx"
+import { useFoldChoices } from "./foldChoices.ts"
 import { useGroupFolds } from "./GroupHead.tsx"
 import { groupFolds } from "./groupFolds.ts"
 import { type Acting, FittedActions, type Placed } from "./KitPage.tsx"
 import { leftOut, startsClosed, yields } from "./narrow.ts"
+import { kept } from "./panelsKept.ts"
 import { type Chose, useChosen } from "./settled.ts"
 import { usePanelNarrow } from "./usePanelNarrow.ts"
 
@@ -37,17 +39,18 @@ export function SectionView({ section, role, folded, onChoose, children, ...fitt
   const { title, count, sort, actions, priority } = section
   const held = useRef<HTMLDivElement>(null)
   const narrow = usePanelNarrow(held, yields(priority))
-  const [opened, setOpened] = useState<boolean | null>(null)
+  const chosen = useFoldChoices(kept, fitted.stream)
+  const choice = chosen.chosen(`section:${title}`)
   const remembering = section.remember === true
   const folds = useGroupFolds(groupFolds, fitted.pkg)
   const closed =
-    opened !== null
-      ? !opened
+    choice !== undefined
+      ? !choice
       : remembering && folds.closed(title)
         ? true
         : startsClosed(section.closed, priority, narrow)
   const fold = () => {
-    setOpened(closed)
+    chosen.choose(`section:${title}`, closed)
     if (remembering) groupFolds.remember(fitted.pkg, { folds: { [title]: !closed } })
   }
   const named = (

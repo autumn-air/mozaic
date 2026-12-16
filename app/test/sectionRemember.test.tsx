@@ -17,7 +17,7 @@ const heading = (title: string, remember: boolean | null): SectionHeading => ({
   remember,
 })
 
-const drawn = (pkg: string, section: SectionHeading) => {
+const drawn = (pkg: string, section: SectionHeading, stream = "s") => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
   const host = document.createElement("div")
   document.body.append(host)
@@ -26,7 +26,7 @@ const drawn = (pkg: string, section: SectionHeading) => {
     root.render(
       <SectionView
         connection={null as never}
-        stream="s"
+        stream={stream}
         pkg={pkg}
         onProblem={() => {}}
         pending={undefined}
@@ -52,19 +52,22 @@ describe("a section heading that remembers its fold", () => {
     act(() => toggle(first.host).click())
     expect(first.host.textContent).not.toContain("body")
     first.unmount()
-    const second = drawn("mozaic:remembering", heading("Your extensions", true))
+    const second = drawn("mozaic:remembering", heading("Your extensions", true), "elsewhere")
     expect(toggle(second.host).getAttribute("aria-expanded")).toBe("false")
     expect(second.host.textContent).not.toContain("body")
   })
 
-  it("starts open again when remember is left out", () => {
-    const first = drawn("mozaic:forgetting", heading("Your extensions", null))
+  it("is kept for the same panel when remember is left out, and starts open in another panel", () => {
+    const first = drawn("mozaic:forgetting", heading("Your extensions", null), "panel-one")
     act(() => toggle(first.host).click())
     expect(first.host.textContent).not.toContain("body")
     first.unmount()
-    const second = drawn("mozaic:forgetting", heading("Your extensions", null))
-    expect(toggle(second.host).getAttribute("aria-expanded")).toBe("true")
-    expect(second.host.textContent).toContain("body")
+    const again = drawn("mozaic:forgetting", heading("Your extensions", null), "panel-one")
+    expect(toggle(again.host).getAttribute("aria-expanded")).toBe("false")
+    again.unmount()
+    const other = drawn("mozaic:forgetting", heading("Your extensions", null), "panel-two")
+    expect(toggle(other.host).getAttribute("aria-expanded")).toBe("true")
+    expect(other.host.textContent).toContain("body")
   })
 
   it("keeps each title apart", () => {
