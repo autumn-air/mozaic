@@ -1,3 +1,5 @@
+not-tools = ["detail"]
+
 [[section]]
 id = "today"
 title = "Today list"
