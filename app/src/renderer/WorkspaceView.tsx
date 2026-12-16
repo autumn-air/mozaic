@@ -44,7 +44,7 @@ import {
 import { BranchChip } from "./BranchChip.tsx"
 import { Canvas, type Focusing } from "./Canvas.tsx"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
-import { arranged, besideOf, nearestFree, type Point, restored, viewCenter } from "./canvas.ts"
+import { arranged, besideOf, nearestFree, nearView, type Point, restored, viewCenter } from "./canvas.ts"
 import { opened as claudeOpened, decodeClaudeWanted, isClaudeWanted, settled } from "./claudeTerminal.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
@@ -157,10 +157,25 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
 
   const nextPlace = () => besideOf(undefined, [...arranged(panels, arrangement?.panels ?? []).values()], panelSize)
 
+  const placeNearView = () => {
+    const box = body.current?.getBoundingClientRect()
+    if (view !== "canvas" || !box || box.width === 0) return nextPlace()
+    const rects = arranged(panels, arrangement?.panels ?? [])
+    const focused = registry.get(focusedPanelAtom)
+    const near = focused === null ? undefined : rects.get(focused)
+    return nearView(
+      restored(arrangement?.camera ?? null),
+      { w: box.width, h: box.height },
+      near,
+      [...rects.values()],
+      panelSize,
+    )
+  }
+
   const newTerminal = (withAgent = false, typing?: string) => {
     const offered = offeredPanels.get(TERMINAL)
     if (!offered) return setProblem(`No installed extension draws ${TERMINAL} panels`)
-    newOfferedPanel(laying, id, offered, openPayload(offered, null, hereFor(offered, where)), nextPlace())
+    newOfferedPanel(laying, id, offered, openPayload(offered, null, hereFor(offered, where)), placeNearView())
       .then((panel) => {
         if (withAgent) registry.set(composerAtom(panel), { mode: "field", prefix: AGENT_PREFIX })
         if (typing !== undefined) connection.send({ _tag: "text", strm: panel, text: typing, paste: false })
@@ -581,7 +596,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
                     <ViewSwitch view={view} onView={shownAsChanged} />
                     <NewPanelButton
                       open={choosing}
-                      entries={(at) => newPanel.entries(at, nextPlace())}
+                      entries={(at) => newPanel.entries(at, placeNearView())}
                       onOpen={() => setChoosing(true)}
                       onClose={() => setChoosing(false)}
                     />

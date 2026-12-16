@@ -19,12 +19,14 @@ import {
   mostTouched,
   moved,
   nearestFree,
+  nearView,
   nextPlace,
   nudged,
   overlap,
   ownerOf,
   PANEL_SIZE,
   pulled,
+  type Rect,
   readingOrder,
   resized,
   restored,
@@ -425,5 +427,52 @@ describe("underAll", () => {
 
   it("starts at the origin with nothing in the workspace", () => {
     expect(underAll([], { w: 300, h: 200 })).toEqual({ x: 0, y: 0, w: 300, h: 200 })
+  })
+})
+
+describe("nearView", () => {
+  const size = { w: 200, h: 100 }
+  const viewport = { w: 1000, h: 800 }
+  const camera = { x: -2000, y: -1000, zoom: 1 }
+  const seen = { x: 2000, y: 1000, w: 1000, h: 800 }
+  const inside = (rect: Rect) =>
+    rect.x >= seen.x && rect.y >= seen.y && rect.x + rect.w <= seen.x + seen.w && rect.y + rect.h <= seen.y + seen.h
+
+  it("goes right beside the focused panel when it is on screen", () => {
+    const focused = { x: 2100, y: 1100, w: 300, h: 200 }
+    const place = nearView(camera, viewport, focused, [focused], size)
+    expect(place).toMatchObject({ ...size, x: focused.x + focused.w + 40, y: focused.y })
+  })
+
+  it("takes the side with room when the right is out of view", () => {
+    const focused = { x: 2700, y: 1100, w: 280, h: 200 }
+    const place = nearView(camera, viewport, focused, [focused], size)
+    expect(inside(place)).toBe(true)
+    expect(overlap(place, focused)).toBe(0)
+    expect(place.x).not.toBeGreaterThan(focused.x + focused.w)
+  })
+
+  it("centres in the view when the focused panel is out of view", () => {
+    const far = { x: 0, y: 0, w: 300, h: 200 }
+    const place = nearView(camera, viewport, far, [far], size)
+    expect({ x: place.x + place.w / 2, y: place.y + place.h / 2 }).toEqual({ x: 2500, y: 1400 })
+  })
+
+  it("centres in the view when nothing is focused", () => {
+    const place = nearView(camera, viewport, undefined, [], size)
+    expect(inside(place)).toBe(true)
+  })
+
+  it("nudges to the nearest free spot in view when the middle is covered", () => {
+    const covering = { x: 2400, y: 1200, w: 200, h: 400 }
+    const place = nearView(camera, viewport, undefined, [covering], size)
+    expect(overlap(place, covering)).toBe(0)
+    expect(inside(place)).toBe(true)
+  })
+
+  it("follows the zoom: a zoomed-out view shows a wider part of the canvas", () => {
+    const out = { x: 0, y: 0, zoom: 0.25 }
+    const place = nearView(out, viewport, undefined, [], size)
+    expect({ x: place.x + place.w / 2, y: place.y + place.h / 2 }).toEqual({ x: 2000, y: 1600 })
   })
 })

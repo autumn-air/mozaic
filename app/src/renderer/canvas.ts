@@ -208,6 +208,38 @@ export const nearestFree = (middle: Point, size: PanelSize, rects: readonly Rect
   return closest ?? nextPlace(rects, size)
 }
 
+const seenRect = (camera: Camera, viewport: PanelSize): Rect => ({
+  x: -camera.x / camera.zoom,
+  y: -camera.y / camera.zoom,
+  w: viewport.w / camera.zoom,
+  h: viewport.h / camera.zoom,
+})
+
+const within = (rect: Rect, seen: Rect) =>
+  rect.x >= seen.x && rect.y >= seen.y && rect.x + rect.w <= seen.x + seen.w && rect.y + rect.h <= seen.y + seen.h
+
+export const nearView = (
+  camera: Camera,
+  viewport: PanelSize,
+  focused: Rect | undefined,
+  rects: readonly Rect[],
+  size: PanelSize,
+): Rect => {
+  const seen = seenRect(camera, viewport)
+  const fits = size.w <= seen.w && size.h <= seen.h
+  const wanted = (spot: Rect) => clear(spot, rects) && (!fits || within(spot, seen))
+  const middle = viewCenter(camera, viewport)
+  const beside = focused && overlap(focused, seen) > 0 ? sidesOf(focused, size, 0).find(wanted) : undefined
+  if (beside) return beside
+  const centred = centeredOn(middle, size)
+  if (wanted(centred)) return centred
+  const [closest] = rects
+    .flatMap((rect) => aroundRect(rect, size, middle))
+    .filter(wanted)
+    .sort((a, b) => apart(a, middle) - apart(b, middle))
+  return closest ?? nearestFree(middle, size, rects)
+}
+
 export const nextPlace = (rects: readonly Rect[], size: PanelSize = PANEL_SIZE): Rect => {
   if (rects.length === 0) return { x: 0, y: 0, ...size }
   const { top, right } = bounds(rects)

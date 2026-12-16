@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "new-terminal-near-view",
+    id: "new-terminal-near-view",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A new terminal opens where you are looking",
+    how: "⌘T puts the new terminal right beside the panel you are on, if you can see that panel, and otherwise in the middle of the part of the canvas on screen, moved to the nearest clear spot. Zoom stays as it is. New Panel… places its panel the same way.",
+  },
+  {
     key: "sketch-line-clears-on-focus",
     id: "sketch-line-clears-on-focus",
     date: "2026-12-16",
