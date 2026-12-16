@@ -306,7 +306,7 @@ impl Fold for Pool {
         let new = Block::Ask(AskAction {
             label: "New workspace".to_owned(),
             asked: Asked {
-                request: "new-workspace".to_owned(),
+                request: format!("{PACKAGE}/new-workspace"),
                 payload: json!({ "here": here }).to_string(),
                 field: "name".to_owned(),
                 placeholder: "Name".to_owned(),
@@ -811,7 +811,7 @@ mod tests {
         assert_eq!(app[1]["label"], "New workspace");
         assert_eq!(app[1]["emphasis"], "primary");
         let asked = &app[1]["asked"];
-        assert_eq!(asked["request"], "new-workspace");
+        assert_eq!(asked["request"], "mozaic:workspace/new-workspace");
         assert_eq!(asked["field"], "name");
         let payload: Value = serde_json::from_str(asked["payload"].as_str().unwrap()).unwrap();
         assert_eq!(payload["here"]["panels"][1]["folder"], "/Users/me/api");
