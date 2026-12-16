@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sketch-notes-stay-with-their-question",
+    id: "sketch-notes-stay-with-their-question",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A note stays with the question you wrote it on",
+    how: "In a sketch, press Next or Review after writing a note and the next question's Note field starts empty, where it used to show the same words, and saving a change there kept them under both. Each question's note is its own.",
+  },
+  {
     key: "thread-resolve",
     id: "thread-resolve",
     date: "2026-12-18",

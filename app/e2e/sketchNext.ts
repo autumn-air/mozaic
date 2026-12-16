@@ -39,6 +39,14 @@ const prototype = () => ({
         options: [{ value: "keys", label: "Keys", description: "A key per app" }],
       },
     },
+    { heading: "3. More" },
+    {
+      picks: {
+        state: "more",
+        many: true,
+        options: [{ value: "icons", label: "Icons", description: "An icon per app" }],
+      },
+    },
   ],
 })
 
@@ -66,6 +74,12 @@ export const sketchNext = async (page: Page, you: Profile) => {
     await sketch.getByRole("button", { name: "Next", exact: true }).click()
     await expect(sketch.getByRole("tab", { name: "✓ Layout" })).toBeVisible({ timeout: 30_000 })
     await expect(sketch.getByRole("checkbox", { name: /Keys/ })).toBeVisible()
+    await expect(sketch.getByRole("textbox", { name: "Note" })).toHaveValue("")
+    await sketch.getByRole("textbox", { name: "Note" }).fill("a key per app, please")
+
+    await sketch.getByRole("button", { name: "Next", exact: true }).click()
+    await expect(sketch.getByRole("checkbox", { name: /Icons/ })).toBeVisible({ timeout: 30_000 })
+    await expect(sketch.getByRole("textbox", { name: "Note" })).toHaveValue("")
 
     await sketch.getByRole("button", { name: "Review", exact: true }).last().click()
     await expect(sketch.getByRole("tab", { name: "✓ Extras" })).toBeVisible({ timeout: 30_000 })

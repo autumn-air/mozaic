@@ -7,6 +7,7 @@ import { type ActionFailure, failedIn, failureAfter, failureKey, placedBeside } 
 import { lookOf } from "./actionLook.tsx"
 import { ActionNotes } from "./actionNotes.ts"
 import { actionName, confirmed, questionParts } from "./alerts.ts"
+import { openAskKey } from "./askKey.ts"
 import { sectionContentAtom, shownWhileAtom } from "./atoms.ts"
 import { BarView } from "./BarView.tsx"
 import { BoardView } from "./BoardView.tsx"
@@ -398,7 +399,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       if (block.openLines !== null)
         return (
           <OpenAsk
-            key={key}
+            key={openAskKey(request, payload)}
             label={block.label}
             placeholder={placeholder}
             lines={block.openLines}

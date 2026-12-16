@@ -38,6 +38,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **A note stays with the question you wrote it on**: In a sketch, press Next or Review after writing a note and the next question's Note field starts empty, where it used to show the same words, and saving a change there kept them under both. Each question's note is its own.
 - **Panel extensions list under Your panels in Extensions**: Open Extensions: the panel extensions you made are listed under Your panels, each with Keep and Let go. A panel you don't keep is let go, moved to the Trash, 14 days after its files last changed.
 - **A panel can be an extension of three small files**: Run mozaic ext new <name> --template panel: a panel is its facts, a view that draws them, and nothing else to write. A button in it records a fact and the panel draws again from what happened. The first build opens it beside your terminal, and its requests and queries aren't tools for your agent.
 - **A prototype's ⌘P commands**: When your agent shows you a prototype of an extension that adds ⌘P commands, they list in ⌘P under Prototype, so you can see how they read. Pressing one only says it is a sample, and Build it or Drop it takes them away.
