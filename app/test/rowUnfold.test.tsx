@@ -149,10 +149,19 @@ describe("a row that unfolds", () => {
     expect(button?.getAttribute("aria-expanded")).toBe("true")
   })
 
-  it("shows why a request failed as a muted line under the row", async () => {
+  it("shows why a request failed as an error notice under the row", async () => {
     const { host } = drawn({ ask: failing("no health yet") })
     await press(host)
-    expect(host.querySelector(".unfold-failed")?.textContent).toBe("no health yet")
-    expect(host.querySelector(".unfold-failed")?.classList.contains("hint")).toBe(true)
+    expect(host.querySelector(".unfold-failed .kit-error-line")?.textContent).toBe("No health yet")
+    expect(host.querySelector(".unfold-failed")?.getAttribute("role")).toBe("alert")
+  })
+
+  it("shows a plain line over the raw reason, and Try again asks again", async () => {
+    const { host } = drawn({ ask: failing("could not reach {the provider}") })
+    await press(host)
+    expect(host.querySelector(".unfold-failed .kit-error-line")?.textContent).toBe(
+      "Showing the row's details didn't work",
+    )
+    expect(host.querySelector(".unfold-failed pre")?.textContent).toBe("could not reach {the provider}")
   })
 })

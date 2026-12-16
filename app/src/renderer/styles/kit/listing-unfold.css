@@ -36,5 +36,5 @@
 }
 
 .unfold-failed {
-  color: var(--muted);
+  margin: var(--space-1) 0;
 }

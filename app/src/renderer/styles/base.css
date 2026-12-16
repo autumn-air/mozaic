@@ -281,23 +281,11 @@ kbd {
   border-top: 1px solid var(--line);
 }
 
-.divider.lost,
-.problem .divider {
+.divider.lost {
   color: var(--warn-text);
 }
 
-.problem pre {
-  margin: 6px 0 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--surface-sunken);
-  color: var(--muted);
-  font: 12px / 1.4 var(--font-mono);
-  white-space: pre-wrap;
-}
-
-.lost button,
-.problem button {
+.lost button {
   padding: 2px 10px;
   border: 1px solid var(--line);
   border-radius: 6px;

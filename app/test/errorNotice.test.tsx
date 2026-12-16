@@ -78,9 +78,20 @@ describe("an error notice", () => {
     expect(host.querySelector(".kit-error")).toBeNull()
   })
 
-  it("draws as one line with Details when compact", () => {
+  it("draws as one line with More when compact", () => {
     const host = drawn(<ErrorNotice compact line="Oops" plain="Oops" details="raw" />)
-    expect(host.querySelector(".kit-error.compact summary")?.textContent).toBe("OopsDetails")
+    expect(host.querySelector(".kit-error.compact summary")?.textContent).toBe("OopsMore")
+  })
+
+  it("shows Try again on the compact line and keeps Ask and Copy behind More", () => {
+    const retry = vi.fn()
+    const host = drawn(<ErrorNotice compact line="Oops" plain="Oops" details={null} onRetry={retry} onAsk={() => {}} />)
+    const inline = host.querySelector<HTMLButtonElement>(".kit-error-body > button")
+    expect(inline?.textContent).toBe("Try again")
+    act(() => inline?.click())
+    expect(retry).toHaveBeenCalledOnce()
+    expect(host.querySelector("details")?.textContent).toContain("Ask your agent to fix it")
+    expect(host.querySelector("details")?.textContent).not.toContain("Try again")
   })
 
   it("keeps an Inbox line while it shows and drops it when it goes", () => {

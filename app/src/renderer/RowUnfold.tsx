@@ -1,13 +1,16 @@
 import { Schema } from "effect"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { type Block, Content, type Sent } from "../generated/mozaic_ui.ts"
 import type { Connection } from "./connection.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
+import { Problem } from "./Problem.tsx"
 import type { PanelMemory } from "./panelMemory.ts"
 import { answered, failure } from "./requests.ts"
 import { rowUnfolds } from "./rowUnfolds.ts"
 
 const decodeBlocks = Schema.decodeUnknownSync(Content)
+
+const UNFOLD_LABEL = "Showing the row's details"
 
 type Answer = { readonly blocks: readonly Block[] } | { readonly reason: string }
 
@@ -34,10 +37,13 @@ export function Unfoldable({
   const remembered = rowKey !== null && memory.recall(pkg).folds?.[rowKey] === true
   const [open, setOpen] = useState(remembered)
   const [answer, setAnswer] = useState<Answer>()
+  const [attempt, setAttempt] = useState(0)
+  const wanted = useMemo(() => ({ unfold, attempt }), [unfold, attempt])
   const showing = open && unfold !== null
 
   useEffect(() => {
-    if (!showing || unfold === null) return
+    if (!showing || wanted.unfold === null) return
+    const { unfold } = wanted
     let current = true
     answered({ connection, stream }, `${pkg}/${unfold.request}`, unfold.payload).then(
       (reply) => {
@@ -50,7 +56,7 @@ export function Unfoldable({
     return () => {
       current = false
     }
-  }, [showing, unfold, connection, stream, pkg])
+  }, [showing, wanted, connection, stream, pkg])
 
   if (unfold === null) return children
 
@@ -70,7 +76,16 @@ export function Unfoldable({
       {showing && answer !== undefined && (
         <div className="unfold-body">
           {"reason" in answer ? (
-            <span className="hint unfold-failed">{answer.reason}</span>
+            <Problem
+              text={answer.reason}
+              label={UNFOLD_LABEL}
+              inline
+              className="unfold-failed"
+              onRetry={() => {
+                setAnswer(undefined)
+                setAttempt(attempt + 1)
+              }}
+            />
           ) : (
             <KitBlocks connection={connection} stream={stream} pkg={pkg} blocks={answer.blocks} />
           )}

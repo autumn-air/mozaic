@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "failed-rows-and-terminal-notices",
+    id: "failed-rows-and-terminal-notices",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A row that can't unfold and a terminal that can't start show the same error",
+    how: "A listing row that can't open its details shows the compact error under it, with Try again, instead of a grey line. A terminal that fails to start, or an extension that stops, shows the same error in the terminal where the log line used to be, with a close button in place of Dismiss.",
+  },
+  {
     key: "errors-in-the-inbox",
     id: "errors-in-the-inbox",
     date: "2026-12-16",

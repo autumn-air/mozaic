@@ -51,9 +51,9 @@ export function ErrorNotice({
     setClosed(identity)
     onClose?.()
   }
-  const actions = (
+  const actions = (inline: boolean) => (
     <div className="kit-error-actions">
-      {onRetry && (
+      {onRetry && !inline && (
         <Button emphasis="primary" size="small" onClick={onRetry}>
           Try again
         </Button>
@@ -76,14 +76,21 @@ export function ErrorNotice({
       </span>
       <div className="kit-error-body">
         {compact ? (
-          <details className="kit-error-fold">
-            <summary>
-              <b className="kit-error-line">{line}</b>
-              <span className="kit-error-more">Details</span>
-            </summary>
-            {details !== null && <pre className="kit-error-details">{details}</pre>}
-            {actions}
-          </details>
+          <>
+            <details className="kit-error-fold">
+              <summary>
+                <b className="kit-error-line">{line}</b>
+                <span className="kit-error-more">More</span>
+              </summary>
+              {details !== null && <pre className="kit-error-details">{details}</pre>}
+              {actions(true)}
+            </details>
+            {onRetry && (
+              <Button emphasis="primary" size="small" onClick={onRetry}>
+                Try again
+              </Button>
+            )}
+          </>
         ) : (
           <>
             <b className="kit-error-line">{line}</b>
@@ -95,7 +102,7 @@ export function ErrorNotice({
                 <pre className="kit-error-details">{details}</pre>
               </details>
             )}
-            {actions}
+            {actions(false)}
           </>
         )}
       </div>

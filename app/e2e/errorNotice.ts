@@ -41,7 +41,7 @@ export const errorNotice = async (page: Page, you: Profile, shots?: string) => {
   const shot = async (name: string) => {
     if (!shots) return
     fs.mkdirSync(shots, { recursive: true })
-    await page.screenshot({ path: path.join(shots, `${name}.png`) })
+    await page.screenshot({ path: path.join(shots, `${name}.png`), scale: "css" })
   }
   try {
     const terminal = await page.locator("section[data-panel]").first().getAttribute("data-panel")
@@ -96,4 +96,28 @@ export const errorNotice = async (page: Page, you: Profile, shots?: string) => {
   } finally {
     fs.rmSync(folder, { recursive: true, force: true })
   }
+}
+
+const BUILT = path.resolve(import.meta.dirname, "../..", process.env.MOZAIC_BUILT ?? "target/e2e")
+
+export const failedUnfold = async (page: Page, you: Profile, shots?: string) => {
+  fs.cpSync(path.join(BUILT, "fixtures/extensions/unfold"), path.join(you.config, "extensions/unfold"), {
+    recursive: true,
+  })
+  await page
+    .getByRole("navigation", { name: "Left rail" })
+    .getByRole("button", { name: "Today list", exact: true })
+    .click()
+  const left = page.getByRole("complementary", { name: "Left sidebar" })
+  await left.getByRole("button", { name: "Review the notes", exact: true }).click()
+  const notice = left.getByRole("alert")
+  await expect(notice.locator(".kit-error-line")).toHaveText("No detail for this row yet")
+  await expect(notice).toHaveClass(/compact/)
+  await expect(notice.getByRole("button", { name: "Try again" })).toBeVisible()
+  await expect(notice.getByRole("button", { name: "Copy" })).toBeHidden()
+  await notice.getByText("More", { exact: true }).click()
+  await expect(notice.getByRole("button", { name: "Copy" })).toBeVisible()
+  if (!shots) return
+  fs.mkdirSync(shots, { recursive: true })
+  await page.screenshot({ path: path.join(shots, "notice-in-row.png"), scale: "css" })
 }

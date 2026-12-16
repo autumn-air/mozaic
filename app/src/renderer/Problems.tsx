@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { Connection } from "./connection.ts"
-import { firstLine, homeless, problemOf } from "./problems.ts"
+import { Problem } from "./Problem.tsx"
+import { homeless, problemOf } from "./problems.ts"
 
 type Shown = { readonly id: number; readonly text: string }
 
@@ -21,18 +22,11 @@ export function Problems({ connection, stream }: { connection: Connection; strea
     [connection, stream],
   )
 
-  return shown.map(({ id, text }) => {
-    const { first, rest } = firstLine(homeless(text, home))
-    return (
-      <div key={id} className="problem">
-        <p className="divider">
-          {first} ·
-          <button type="button" onClick={() => setShown((current) => current.filter((problem) => problem.id !== id))}>
-            Dismiss
-          </button>
-        </p>
-        {rest && <pre>{rest}</pre>}
-      </div>
-    )
-  })
+  return shown.map(({ id, text }) => (
+    <Problem
+      key={id}
+      text={homeless(text, home)}
+      onClose={() => setShown((current) => current.filter((problem) => problem.id !== id))}
+    />
+  ))
 }
