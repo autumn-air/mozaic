@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use crate::expand::{
-    BLOCKS, Context, STATE, chosen_at, expand, is_options, is_picks, next_key, option_title,
-    option_values, picks_chosen, sampled, wanted,
+    BLOCKS, Context, STATE, apart, chosen_at, drafted, expand, is_options, is_picks, next_key,
+    option_title, option_values, picks_chosen, sampled, wanted,
 };
 use crate::mozaic_sketch::Problem;
 use crate::picks;
@@ -291,9 +291,16 @@ fn options_of(question: &Question, context: &Context) -> Vec<Value> {
     let mut shown = expand(vec![radios(object, &question.key)], context).0;
     let notes = shown.split_off(1);
     shown[0]["chosen"] = json!(values.get(at).into_iter().collect::<Vec<_>>());
+    let (drafts, rest) = apart(drafted(
+        preview_of(object, at),
+        &question.key,
+        values.get(at).map(String::as_str),
+        context,
+    ));
+    shown.extend(expand(drafts, context).0);
     shown.extend(sampled(
         option_title(&object["options"], at),
-        expand(preview_of(object, at), context).0,
+        expand(rest, context).0,
     ));
     shown.extend(notes);
     shown
@@ -550,6 +557,52 @@ mod tests {
         assert!(is_step("review", &sketch()));
         assert!(!is_step("3", &sketch()));
         assert!(!is_step("later", &sketch()));
+    }
+
+    #[test]
+    fn a_draft_in_a_questions_picked_option_draws_as_its_open_field_with_what_was_kept() {
+        let mut post = tabs("post", None, ["x", "y"]);
+        post[BLOCKS] = json!([[{
+            "_tag": "ask", "label": "Comment", "draft": true, "openText": "Written",
+            "asked": { "request": crate::expand::DRAFT, "payload": "{}", "field": "text", "placeholder": "" },
+        }], []]);
+        let draft = |shown: &[Value]| {
+            shown
+                .iter()
+                .find(|block| block["draft"] == true)
+                .cloned()
+                .expect("the draft")
+        };
+        let plain = drawn(vec![post.clone()], json!({}), &[]);
+        assert_eq!(draft(&plain)["openText"], "Written");
+        assert_eq!(
+            draft(&plain)["asked"]["payload"],
+            r#"{"chosen":"a","key":"post"}"#
+        );
+        let kept = crate::expand::draft_key("post", "a");
+        let edited = drawn(vec![post], json!({}), &[(&kept, r#""Mine""#)]);
+        assert_eq!(draft(&edited)["openText"], "Mine");
+    }
+
+    #[test]
+    fn a_draft_sits_right_under_its_option_outside_the_sample_frame() {
+        let mut post = tabs("post", None, ["x", "y"]);
+        post[BLOCKS] = json!([[
+            { "_tag": "text", "value": "the picture" },
+            {
+                "_tag": "ask", "label": "Comment", "draft": true, "openText": "Written",
+                "asked": { "request": crate::expand::DRAFT, "payload": "{}", "field": "text", "placeholder": "" },
+            },
+        ], []]);
+        let shown = drawn(vec![post], json!({}), &[]);
+        let at = |what: &dyn Fn(&Value) -> bool| shown.iter().position(what).expect("block");
+        let radios = at(&|block| block["_tag"] == "picks");
+        let draft = at(&|block| block["draft"] == true);
+        let frame = at(&|block| block["label"] == "Sample");
+        let picture = at(&|block| block["value"] == "the picture");
+        assert_eq!(draft, radios + 1);
+        assert!(draft < frame && frame < picture);
+        assert_eq!(shown[frame]["holds"], 1);
     }
 
     #[test]

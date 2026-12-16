@@ -1,7 +1,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::expand::{
-    BLOCKS, Context, STATE, Terminal, chosen_at, is_picks, note_of, option_values, picks_chosen,
+    BLOCKS, Context, STATE, Terminal, chosen_at, draft_of, is_draft, is_picks, note_of,
+    option_values, picks_chosen, written_draft,
 };
 use crate::mozaic_sketch::{SentPick, SentPicks, Taken};
 
@@ -271,7 +272,7 @@ fn walk(blocks: &[Value], context: &Context, heading: &mut Option<String>, picks
             continue;
         }
         let at = chosen_at(object, key, context);
-        let answer = answered(object, at);
+        let answer = answered(object, at, key, context);
         picks.push(Pick {
             key: key.to_owned(),
             question,
@@ -286,16 +287,37 @@ fn walk(blocks: &[Value], context: &Context, heading: &mut Option<String>, picks
     }
 }
 
-fn answered(object: &Map<String, Value>, at: usize) -> String {
+fn answered(object: &Map<String, Value>, at: usize, key: &str, context: &Context) -> String {
     let label = option_label(&object["options"], at).unwrap_or_default();
     let value = option_values(&object["options"]).into_iter().nth(at);
     let recommended = object.get(RECOMMENDED).and_then(Value::as_str);
-    match (value, recommended) {
+    let answer = match (&value, recommended) {
         (Some(value), Some(recommended)) if value == recommended => {
             format!("{label} (recommended)")
         }
         _ => label,
+    };
+    match value.and_then(|value| edited(object, at, key, &value, context)) {
+        Some(text) => format!("{answer} (edited): “{text}”"),
+        None => answer,
     }
+}
+
+fn edited(
+    object: &Map<String, Value>,
+    at: usize,
+    key: &str,
+    option: &str,
+    context: &Context,
+) -> Option<String> {
+    let Some(Value::Array(shown)) = object.get(BLOCKS) else {
+        return None;
+    };
+    let under = shown.get(at)?.as_array()?;
+    let written = written_draft(under.iter().find(|block| is_draft(block))?);
+    draft_of(key, option, context)
+        .map(|text| text.trim().to_owned())
+        .filter(|text| text != written.trim())
 }
 
 fn tag_of(object: &Map<String, Value>) -> &str {
@@ -442,6 +464,76 @@ mod tests {
             message("Seven calls", &picks),
             "My picks in “Seven calls”:\n1. Long output: A · Last lines\n2. Rows: B · Second line. Note: only for terminals"
         );
+    }
+
+    fn posting(draft: &str) -> Vec<Value> {
+        let mut post = tabs(
+            "twice",
+            ["Post as a comment (recommended)", "Leave it"],
+            ["h", "h"],
+        );
+        post[BLOCKS] = json!([[{
+            "_tag": "ask", "label": "Comment", "draft": true, "openText": draft,
+            "asked": { "request": crate::expand::DRAFT, "payload": "{}", "field": "text", "placeholder": "" },
+        }], []]);
+        vec![
+            json!({ "_tag": "heading", "value": "1. A retry sends twice" }),
+            post,
+        ]
+    }
+
+    #[test]
+    fn an_edited_draft_goes_out_in_place_of_the_draft_marked_edited() {
+        let key = crate::expand::draft_key("twice", "a");
+        let picks = walked_with(
+            &posting("Should this ask the server first?"),
+            json!({}),
+            &[(&key, r#""Ask the server first.""#)],
+        );
+        assert_eq!(
+            message("Review", &picks),
+            "My picks in “Review”:\n1. A retry sends twice: Post as a comment (recommended) (edited): “Ask the server first.”"
+        );
+    }
+
+    #[test]
+    fn a_draft_left_as_written_or_blank_goes_out_as_the_plain_pick() {
+        let key = crate::expand::draft_key("twice", "a");
+        for kept in [r#""Should this ask the server first? ""#, r#""  ""#] {
+            let picks = walked_with(
+                &posting("Should this ask the server first?"),
+                json!({}),
+                &[(&key, kept)],
+            );
+            assert_eq!(picks[0].answer, "Post as a comment (recommended)");
+        }
+        let picks = walked_with(&posting("Should this ask?"), json!({}), &[]);
+        assert_eq!(picks[0].answer, "Post as a comment (recommended)");
+    }
+
+    #[test]
+    fn editing_a_draft_again_after_sending_is_a_change_to_send() {
+        let key = crate::expand::draft_key("twice", "a");
+        let sent = |text: &str| {
+            let picks = walked_with(
+                &posting("Draft"),
+                json!({}),
+                &[(&key, &format!("{text:?}"))],
+            );
+            standing(&picks)
+        };
+        let before = SentPicks {
+            terminal: "panel:t".to_owned(),
+            at: mozaic_wit_json::U64(1),
+            took: Taken::Started,
+            picks: 1,
+            notes: 0,
+            standing: sent("First words"),
+        };
+        let picks = walked_with(&posting("Draft"), json!({}), &[(&key, r#""Second words""#)]);
+        let sending = sending("Review", &picks, Some(&before)).expect("a change");
+        assert!(sending.text.contains("changed from"));
+        assert!(sending.text.contains("(edited): “Second words”"));
     }
 
     #[test]

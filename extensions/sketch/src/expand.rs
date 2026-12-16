@@ -14,6 +14,7 @@ const PICTURE: &str = "picture";
 pub const AGENT_PROMPT: &str = "mozaic:agent/prompt";
 pub const AGENT_PROMPT_NEW: &str = "mozaic:agent/prompt-in-new-claude";
 pub const NOTE: &str = "mozaic:sketch/note";
+pub const DRAFT: &str = "mozaic:sketch/draft";
 const NOTE_LABEL: &str = "Note";
 const NOTE_PLACEHOLDER: &str = "What you'd change, or why";
 const NOTE_LINES: u32 = 3;
@@ -111,7 +112,11 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
             })
             .unwrap_or_default();
         let title = option_title(&object["options"], at);
-        sampled(title, expanded(following, context, problems))
+        let value = option_values(&object["options"]).into_iter().nth(at);
+        let (drafts, rest) = apart(drafted(following, &key, value.as_deref(), context));
+        let mut under = expanded(drafts, context, problems);
+        under.extend(sampled(title, expanded(rest, context, problems)));
+        under
     };
     let mut out = vec![block];
     out.extend(following);
@@ -166,6 +171,60 @@ pub fn note_of(key: &str, context: &Context) -> Option<String> {
     wanted(&note_key(key), context)
         .and_then(|note| note.as_str().map(str::trim).map(str::to_owned))
         .filter(|note| !note.is_empty())
+}
+
+pub fn draft_key(key: &str, option: &str) -> String {
+    format!("{key}#draft#{option}")
+}
+
+pub fn draft_of(key: &str, option: &str, context: &Context) -> Option<String> {
+    wanted(&draft_key(key, option), context)
+        .and_then(|draft| draft.as_str().map(str::to_owned))
+        .filter(|draft| !draft.trim().is_empty())
+}
+
+pub fn is_draft(block: &Value) -> bool {
+    block.get("_tag").and_then(Value::as_str) == Some("ask")
+        && block.get("draft").and_then(Value::as_bool) == Some(true)
+        && block["asked"]["request"].as_str() == Some(DRAFT)
+}
+
+pub fn written_draft(block: &Value) -> &str {
+    block
+        .get("openText")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
+
+pub fn apart(blocks: Vec<Value>) -> (Vec<Value>, Vec<Value>) {
+    blocks.into_iter().partition(is_draft)
+}
+
+pub fn drafted(
+    blocks: Vec<Value>,
+    key: &str,
+    option: Option<&str>,
+    context: &Context,
+) -> Vec<Value> {
+    let Some(option) = option else {
+        return blocks;
+    };
+    blocks
+        .into_iter()
+        .map(|mut block| {
+            if is_draft(&block) {
+                let text = draft_of(key, option, context)
+                    .unwrap_or_else(|| written_draft(&block).to_owned());
+                block["openText"] = json!(text);
+                block["asked"]["payload"] =
+                    json!(json!({ "key": key, "chosen": option }).to_string());
+                if block["openLines"].is_null() {
+                    block["openLines"] = json!(NOTE_LINES);
+                }
+            }
+            block
+        })
+        .collect()
 }
 
 fn noted(key: &str, context: &Context) -> Vec<Value> {
@@ -642,6 +701,47 @@ mod tests {
         let (blocks, _) = expand(vec![choice("tabs")], &noting(&initial, &remembered));
         assert_eq!(blocks.len(), 4);
         assert_eq!(blocks[3]["openText"], "only terminals");
+    }
+
+    fn drafting() -> Value {
+        let mut tabs = choice("tabs");
+        tabs[BLOCKS] = json!([[{
+            "_tag": "ask", "label": "Comment", "draft": true, "openText": "Written draft",
+            "asked": { "request": DRAFT, "payload": "{}", "field": "text", "placeholder": "" },
+        }], []]);
+        tabs
+    }
+
+    #[test]
+    fn a_draft_in_the_picked_option_is_an_open_field_that_sends_its_pick_and_shows_what_was_kept() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let (blocks, _) = expand(vec![drafting()], &context(&initial, &none, &[], false));
+        let draft = &blocks[1];
+        assert_eq!(draft["draft"], true);
+        assert_eq!(draft["openText"], "Written draft");
+        assert_eq!(draft["openLines"], 3);
+        assert_eq!(draft["asked"]["payload"], r#"{"chosen":"a","key":"view"}"#);
+
+        let kept = BTreeMap::from([(draft_key("view", "a"), r#""My words""#.to_owned())]);
+        let (blocks, _) = expand(vec![drafting()], &context(&initial, &kept, &[], false));
+        assert_eq!(blocks[1]["openText"], "My words");
+    }
+
+    #[test]
+    fn a_draft_comes_before_the_sample_frame_that_holds_the_options_other_blocks() {
+        let mut tabs = drafting();
+        tabs[BLOCKS][0]
+            .as_array_mut()
+            .expect("blocks")
+            .push(json!({ "_tag": "text", "value": "other" }));
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let (blocks, _) = expand(vec![tabs], &context(&initial, &none, &[], false));
+        assert_eq!(blocks[1]["draft"], true);
+        assert_eq!(blocks[2]["label"], "Sample");
+        assert_eq!(blocks[2]["holds"], 1);
+        assert_eq!(blocks[3]["value"], "other");
     }
 
     #[test]

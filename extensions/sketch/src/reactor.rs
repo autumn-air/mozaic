@@ -19,19 +19,19 @@ use serde_json::{Value, json};
 use crate::banner::banner;
 use crate::design;
 use crate::expand::{
-    Context, ONLY_A_SAMPLE, Terminal, expand, next_key, note_key, unreadable_pictures,
+    Context, ONLY_A_SAMPLE, Terminal, draft_key, expand, next_key, note_key, unreadable_pictures,
 };
 use crate::mozaic_sketch::{
     Blocks, BlocksReply, Check, CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef,
-    Decisions, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply,
-    Maker, Next, NextReply, Noop, NoopReply, Note, NoteReply, Open, OpenReply, PACKAGE,
-    PanelPictured, PanelPicturedReply, Pick, PickReply, PicksSent, Pictured, PicturedReply,
-    Problem, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, See, SeePanel,
-    SeePanelReply, SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings,
-    Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchChecked, SketchDrawn,
-    SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures,
-    SketchesListed, StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken,
-    TerminalNamed,
+    Decisions, Draft, DraftReply, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply,
+    Look, LookReply, Maker, Next, NextReply, Noop, NoopReply, Note, NoteReply, Open, OpenReply,
+    PACKAGE, PanelPictured, PanelPicturedReply, Pick, PickReply, PicksSent, Pictured,
+    PicturedReply, Problem, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered,
+    See, SeePanel, SeePanelReply, SeeReply, Send as SendPicks, SendReply, Sent as SentBefore,
+    SentPicks, Settings, Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown,
+    SketchChecked, SketchDrawn, SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved,
+    SketchOpened, SketchPictures, SketchesListed, StateChanged, StateValue, Step, StepReply, Sweep,
+    SweepReply, Taken, TerminalNamed,
 };
 use crate::names::{last_name, maker_said};
 use crate::paths::cleaned;
@@ -63,6 +63,7 @@ const HOUR_MS: u64 = 3_600_000;
 const TERMINALS_EVERY_MS: u32 = 2_000;
 const MOST_TERMINALS: usize = 32;
 const LONGEST_NOTE: usize = 2_000;
+const LONGEST_DRAFT: usize = 5_000;
 const SEND_WITHIN: Duration = Duration::from_secs(120);
 const PATH_OR_SKETCH: &str = "give a sketch file's `path`, or a sketch's JSON as `sketch`";
 const NOT_BOTH: &str = "give a sketch file's `path` or a sketch's JSON as `sketch`, not both";
@@ -1697,6 +1698,28 @@ impl Reactor for Sketcher {
         Ok(Answer::Now(match remembered {
             Ok(()) => NoteReply::Ok { value: () },
             Err(value) => NoteReply::Err { value },
+        }))
+    }
+
+    fn draft(&mut self, event: Event<Draft>) -> Result<Answer<DraftReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let Draft { key, chosen, text } = payload;
+        let remembered = if text.chars().count() > LONGEST_DRAFT {
+            Err(format!("a draft can be at most {LONGEST_DRAFT} characters"))
+        } else {
+            self.sketches
+                .remember(&id, &stream, &key, &draft_key(&key, &chosen), |binding| {
+                    binding.accepts_choice(&chosen).then(|| json!(text.trim()))
+                })
+        };
+        Ok(Answer::Now(match remembered {
+            Ok(()) => DraftReply::Ok { value: () },
+            Err(value) => DraftReply::Err { value },
         }))
     }
 

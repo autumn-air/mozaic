@@ -243,6 +243,8 @@ interface requests {
   choose: func(key: string, chosen: string) -> result<_, string>;
   /// Remembers the `text` you wrote as the note under the pick `key` names in the panel's sketch, one a note button drawn under every dropdown, tabs, and checklist sends, and draws it under the pick. Blank text takes the note away. Refused when the file has no such pick, or the note is over 2,000 characters.
   note: func(key: string, text: string) -> result<_, string>;
+  /// Remembers the `text` you wrote in place of the draft shown under the option `chosen` of the pick `key` in the panel's sketch, one a draft drawn as text that becomes a box when you click it sends, and draws it there. Blank text takes your wording away and shows the draft again. Refused when the file has no such pick or option, or the text is over 5,000 characters. Send my picks sends your wording in place of the draft, marked (edited).
+  draft: func(key: string, chosen: string, text: string) -> result<_, string>;
   /// Remembers which step the panel's sketch shows when it asks one question at a time: the number of a question counted from 0, or `review`, as the row of questions over it and its Back and Next send. The sketch draws that step, and draws it again after a restart. Refused when the sketch has no such step.
   step: func(chosen: string) -> result<_, string>;
   /// What a question's Next sends in a prototype: remembers the option showing for the state `key` when nothing was picked there, as the pick it counts as answered, remembers that Next took it so the review can say so, and moves to the step `chosen` as `step` does. A question already answered is left as it is. Refused when the sketch has no such question or step.
