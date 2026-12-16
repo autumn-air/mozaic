@@ -309,6 +309,14 @@ export const FEATURES: readonly Feature[] = [
     how: "When a reviewer asks for changes on the PR for a copy of one of Mozaic's extensions, its row in Extensions says Changes asked, the PR step in Your change turns amber with how many comments, and the Inbox gets one line with Open Your change. Ask your agent to answer them reads the comments, changes your copy, runs the tests, and adds the update to the same PR. It replies to nobody.",
   },
   {
+    key: "drafted-replies-to-pr-comments",
+    id: "drafted-replies-to-pr-comments",
+    date: "2026-12-16",
+    area: "Mozaic",
+    title: "Your agent drafts a reply to each comment, and you post it",
+    how: "In Your change, each comment on your PR shows as a card with the reviewer, the file and line, and what they said. When you ask your agent to answer the comments, it also drafts a reply to each, shown under the comment with Post, Skip, and an Edit that opens a form with the draft. Nothing is posted to GitHub until you press Post, and your agent can't post.",
+  },
+  {
     key: "pause-claude",
     id: "pause-claude",
     date: "2026-12-14",

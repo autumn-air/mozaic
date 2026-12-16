@@ -989,6 +989,30 @@ mod tests {
     }
 
     #[test]
+    fn the_your_change_panel_draws_each_comment_noted_for_the_copy_with_its_draft() {
+        let mut folded = folded();
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git")]}),
+        );
+        folded.fold("change-opened", json!({"name": "git"}));
+        let folder = "/me/.config/mozaic/extensions/git";
+        let upstream = json!({"url": "https://github.com/a/b/pull/7", "number": 7, "state": "changesRequested"});
+        let noted = json!({"progress": {"folder": folder, "building": false, "built": null, "tested": null, "changes": null, "newer": null, "upstream": upstream, "kept": null, "reviewed": false, "inStore": false}});
+        folded.fold("progress-noted", noted);
+        let comment = json!({"id": "7", "author": "maintainer", "body": "Why?", "path": "mozaic.toml", "line": 72, "url": "u", "draft": "Fixed.", "posted": false, "skipped": false});
+        folded.fold(
+            "comments-noted",
+            json!({"folder": folder, "comments": [comment]}),
+        );
+        let blocks = folded.ask("change-panel", json!({}));
+        let text = blocks.to_string();
+        assert!(text.contains("on mozaic.toml, line 72"), "{text}");
+        assert!(text.contains("Your agent's draft"));
+        assert!(text.contains("1 comment"));
+    }
+
+    #[test]
     fn the_panel_for_an_extension_you_made_draws_its_steps_to_the_store() {
         let mut folded = folded();
         let mut made = loaded("me:queue");

@@ -44,6 +44,8 @@ mod reactor;
 #[cfg(feature = "reactor")]
 mod reads;
 #[cfg(feature = "reactor")]
+mod replies;
+#[cfg(feature = "reactor")]
 mod reports;
 #[cfg(feature = "reactor")]
 mod sharing;

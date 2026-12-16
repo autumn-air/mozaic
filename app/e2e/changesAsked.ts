@@ -53,9 +53,22 @@ const view = JSON.stringify({
   reviewDecision: "CHANGES_REQUESTED",
 })
 
+const DRAFTS: Record<string, string> = {
+  "7": "Renamed it to match the other entries.",
+  IC_1: "Thanks for looking.",
+}
+
 const askingGh = (log: string) => `#!/bin/sh
 printf '%s\\n' "$*" >> '${log}'
+previous=
+for each in "$@"; do
+  case "$previous" in --body-file) cat "$each" >> '${log}.said' ;; esac
+  case "$each" in body=@*) cat "\${each#body=@}" >> '${log}.said' ;; esac
+  previous="$each"
+done
 case "$1 $2" in
+  "pr comment") echo '${PULL_REQUEST}#c9' ;;
+  "api --method") echo '${PULL_REQUEST}#discussion_r9' ;;
   "pr create") echo '${PULL_REQUEST}' ;;
   "pr view") case "$*" in *reviews*) echo '${reviews}' ;; *) echo '${view}' ;; esac ;;
   "api --paginate") echo '${inline}' ;;
@@ -64,8 +77,18 @@ case "$1 $2" in
 esac
 `
 
+const drafting = (toolResults: number) => {
+  const [comment, text] = Object.entries(DRAFTS)[toolResults] ?? []
+  if (comment === undefined || text === undefined) return { text: "Drafted." }
+  return {
+    tool: "mcp__mozaic-act__devtools_draft_reply",
+    input: { name: "web", comment, text },
+  }
+}
+
 export const changesAskedFixture = async () => {
   const claude = await fakeClaude(({ prompt, toolResults }) => {
+    if (prompt.includes("`draft-reply` tool")) return drafting(toolResults)
     if (toolResults > 0) return { text: "Done." }
     if (prompt.includes(OFFER))
       return {
@@ -126,4 +149,37 @@ export const changesAsked = async (page: Page, you: Profile, shot?: (name: strin
   await expect(inbox.getByRole("button", { name: "Open Your change" })).toBeVisible()
   await shot?.("inbox")
   await page.keyboard.press("Escape")
+}
+
+const said = (you: Profile) => {
+  const file = path.join(you.root, "gh.log.said")
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""
+}
+
+export const repliesDrafted = async (page: Page, you: Profile, shot?: (name: string) => Promise<void>) => {
+  const sidebar = extensionsSidebar(page)
+  await sidebar.getByRole("button", { name: "Ask your agent to answer them" }).click()
+  await allow(page)
+  await allow(page)
+  const panel = page.locator("[data-panel]").filter({ hasText: "Your change to web" }).last()
+  await expect(panel.getByText("Your agent's draft")).toHaveCount(2, { timeout: 40_000 })
+  await expect(panel.getByText("Renamed it to match the other entries.")).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Post", exact: true })).toHaveCount(2)
+  await focusedPanel(page, panel)
+  await shot?.("drafts")
+  expect(said(you)).toBe("")
+  await panel.getByRole("button", { name: "Edit" }).first().click()
+  const field = panel.getByRole("textbox", { name: "Your reply" }).first()
+  await field.fill("Renamed it, and the others to match.")
+  await field.press("Enter")
+  expect(said(you)).toBe("")
+  await shot?.("edit")
+  await panel.getByRole("button", { name: "Post this reply" }).first().click()
+  await expect(panel.getByText("Posted")).toBeVisible({ timeout: 60_000 })
+  expect(said(you)).toContain("Renamed it, and the others to match.")
+  await panel.getByRole("button", { name: "Skip" }).click()
+  await expect(panel.getByText("Skipped")).toBeVisible({ timeout: 60_000 })
+  await expect(panel.getByRole("button", { name: "Post", exact: true })).toHaveCount(0)
+  expect(said(you)).not.toContain("Renamed it to match the other entries.")
+  await shot?.("answered")
 }

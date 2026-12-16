@@ -21,13 +21,15 @@ use serde::Deserialize;
 use crate::checkout;
 use crate::mozaic_devtools::{
     AnswerComments, ChangeCopy, ChangeCore, ChangeReviewed, ChangedFile, ChangesSeen, CopyKept,
-    CopyReset, CopyRetired, Customized, ExtensionBuilding, ExtensionBuilt, ExtensionMade,
-    ExtensionTested, FinishedBuild, Fix, FixLoad, FixStopped, FolderGone, KeepCopy, Merge,
-    OfferUpstream, Offered, Problem, PullRequest, PullRequestSeen, PullRequestState, Reset,
-    RunTests, Settings, ShippedSeen, TestRun, YourExtension, Yours,
+    CopyReset, CopyRetired, Customized, DraftReply, ExtensionBuilding, ExtensionBuilt,
+    ExtensionMade, ExtensionTested, FinishedBuild, Fix, FixLoad, FixStopped, FolderGone, KeepCopy,
+    Merge, OfferUpstream, Offered, PostReply, Problem, PullRequest, PullRequestSeen,
+    PullRequestState, Reset, RunTests, Settings, ShippedSeen, SkipReply, TestRun, YourExtension,
+    Yours,
 };
 use crate::names::{WINDOW, subject};
 use crate::progress;
+use crate::replies;
 use crate::watched;
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -50,7 +52,7 @@ const REVIEW_FILE: &str = ".git/mozaic-review.md";
 const REVIEW_WRITTEN_SINCE: &str = "test -f \"$0\" && [ \"$(stat -f %m \"$0\")\" -ge \"$1\" ]";
 const OFFER_EVERY_MS: u32 = 5000;
 const OFFER_TRIES: u32 = 720;
-const ANSWERING: &str = "The pull request for my change to Mozaic's {name} extension has comments asking for changes. Answer them in this copy:\n- Read them with `mozaic ext offered {name} --comments`: the reviews, the comments on the pull request, and the inline ones with their file and line.\n- Change the copy so each comment is answered, and commit with a message that says what changed. Where a comment is a question, or you disagree, leave the code alone and tell me why in the review.\n- Run `mozaic test` after the last change and report whether it passed.\n- Review the change as a careful stranger would, as when it was first offered, and write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it pushes:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\n- Then run `mozaic ext offer {name} --update --review {review}`, which adds your commit to the same pull request, and tell me its address, or what stopped it.\nDon't reply to any comment, on GitHub or anywhere else: I answer them myself. Ask me when you can't tell what a comment means.";
+const ANSWERING: &str = "The pull request for my change to Mozaic's {name} extension has comments asking for changes. Answer them in this copy:\n- Read them with `mozaic ext offered {name} --comments`: the reviews, the comments on the pull request, and the inline ones with their file and line.\n- Change the copy so each comment is answered, and commit with a message that says what changed. Where a comment is a question, or you disagree, leave the code alone and tell me why in the review.\n- Run `mozaic test` after the last change and report whether it passed.\n- Review the change as a careful stranger would, as when it was first offered, and write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it pushes:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\n- Then run `mozaic ext offer {name} --update --review {review}`, which adds your commit to the same pull request, and tell me its address, or what stopped it.\nFor each comment, draft a reply with the `draft-reply` tool: pass `{name}`, the comment's id as `--comments` shows it, and the words you'd say, in the first person, short and plain, saying what you changed or why you didn't. Drafting only keeps the words for me; I read each one and post it myself. Never post a reply yourself, with `mozaic ext reply`, `gh`, or anything else, and don't reply on GitHub or anywhere else. Ask me when you can't tell what a comment means.";
 const MERGING: &str = "Mozaic now ships a newer {name} than the one this copy last took in; it's on the `shipped` branch. Merge it into this copy: run `git merge shipped`, resolve any conflicts so my changes still do what they did (ask me when you can't tell), run `mozaic test`, and commit the merge.";
 
 #[derive(Clone)]
@@ -687,6 +689,35 @@ async fn offered(tools: &Tools, name: &str) -> Result<String, String> {
     ))
 }
 
+pub async fn draft_reply(tools: Tools, asked: DraftReply, id: String) {
+    let DraftReply {
+        name,
+        comment,
+        text,
+    } = asked;
+    answer::<DraftReply>(
+        &id,
+        replies::drafted(&tools, &name, &comment, &text, &id).await,
+    );
+}
+
+pub async fn post_reply(tools: Tools, asked: PostReply, id: String) {
+    let PostReply {
+        name,
+        comment,
+        text,
+    } = asked;
+    answer::<PostReply>(
+        &id,
+        replies::posted(&tools, &name, &comment, text, &id).await,
+    );
+}
+
+pub async fn skip_reply(tools: Tools, asked: SkipReply, id: String) {
+    let SkipReply { name, comment } = asked;
+    answer::<SkipReply>(&id, replies::skipped(&tools, &name, &comment, &id).await);
+}
+
 pub async fn answer_comments(tools: Tools, name: String, id: String) {
     answer::<AnswerComments>(&id, answered(&tools, &name).await);
 }
@@ -1278,7 +1309,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_answers_the_comments_and_pushes_an_update_without_replying() {
+    fn claude_answers_the_comments_drafts_each_reply_and_pushes_an_update_without_posting() {
         let asked = answering("git", "/yours/git/.git/mozaic-review.md");
         assert!(asked.contains("`mozaic ext offered git --comments`"));
         assert!(asked.contains("Run `mozaic test`"));
@@ -1286,8 +1317,9 @@ mod tests {
         assert!(asked.contains(
             "run `mozaic ext offer git --update --review /yours/git/.git/mozaic-review.md`"
         ));
-        assert!(asked.contains("Don't reply to any comment"));
-        assert!(!asked.contains("mozaic ext reply"));
+        assert!(asked.contains("draft a reply with the `draft-reply` tool: pass `git`"));
+        assert!(asked.contains("I read each one and post it myself"));
+        assert!(asked.contains("Never post a reply yourself"));
         assert!(!asked.contains("{"));
     }
 

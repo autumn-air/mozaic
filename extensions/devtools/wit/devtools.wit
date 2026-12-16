@@ -69,6 +69,18 @@ interface types {
     asking: bool,
   }
 
+  /// What became of the reply to one comment on the pull request for your copy.
+  record reply {
+    /// The comment's id, as `mozaic ext offered --comments` says it.
+    comment: string,
+    /// The reply your agent drafted, or you edited and posted; none before one was.
+    draft: option<string>,
+    /// Whether the reply was posted.
+    posted: bool,
+    /// Whether you chose to leave the comment without a reply.
+    skipped: bool,
+  }
+
   /// How a catch-up of your copy to Mozaic's newer shipped extension ended: merged and landed on your branch, proposed on a `catch-up/` branch for you to use or keep, failed, or skipped.
   enum catch-up-result {
     landed,
@@ -222,6 +234,26 @@ interface facts {
   record comments-seen {
     folder: string,
     asked: comments-asked,
+  }
+
+  /// Your agent drafted a reply to a comment on the pull request for one of your copies, nothing posted.
+  record reply-drafted {
+    folder: string,
+    comment: string,
+    text: string,
+  }
+
+  /// A reply to a comment was posted on the pull request for one of your copies, with this text.
+  record reply-posted {
+    folder: string,
+    comment: string,
+    text: string,
+  }
+
+  /// You chose to leave a comment on the pull request for one of your copies without a reply.
+  record reply-skipped {
+    folder: string,
+    comment: string,
   }
 
   /// Mozaic now ships everything your copy of an extension had, so the copy moved to the Trash.
@@ -420,7 +452,13 @@ interface requests {
   reset: func(name: string) -> result<string, string>;
   /// Keeps your copy of the shipped extension `name` running after its pull request was closed without merging, clears the Inbox line that asked, and doesn't ask again for that pull request. Answers with what it did.
   keep-copy: func(name: string) -> result<string, string>;
-  /// Asks your agent to read the comments on the pull request for your copy `name`, change the copy to answer them, run `mozaic test`, review the change, and push it with `mozaic ext offer --update --review`, in a terminal in the copy's folder, opening its workspace when none has one. Posts no reply. Answers with where it went.
+  /// Keeps `text` as the reply to the comment `comment` (its id, as `mozaic ext offered --comments` says it) on the pull request for your copy `name`, for you to read and post or skip in Your change. Posts nothing, and answers with what it did. Your agent calls it once for each comment.
+  draft-reply: func(name: string, comment: string, text: string) -> result<string, string>;
+  /// Posts the drafted reply to the comment `comment` on the pull request for your copy `name`, with `text` in its place when you edited it, using `mozaic ext reply`. Answers with what it did.
+  post-reply: func(name: string, comment: string, text: option<string>) -> result<string, string>;
+  /// Leaves the comment `comment` on the pull request for your copy `name` without a reply. Answers with what it did.
+  skip-reply: func(name: string, comment: string) -> result<string, string>;
+  /// Asks your agent to read the comments on the pull request for your copy `name`, change the copy to answer them, run `mozaic test`, review the change, push it with `mozaic ext offer --update --review`, and draft a reply to each comment with `draft-reply`, in a terminal in the copy's folder, opening its workspace when none has one. Posts no reply. Answers with where it went.
   answer-comments: func(name: string) -> result<string, string>;
   /// Moves your copy's branch to the fix a catch-up proposed for your copy `name`, only when its folder has nothing unsaved and its branch hasn't moved since the catch-up began. Answers with what it did.
   catch-up-land: func(name: string) -> result<string, string>;
@@ -463,7 +501,7 @@ interface requests {
 interface folds {
   use facts.{
     build-started, build-finished, customized, extension-made, extension-building, extension-built,
-    extension-tested, offered, changes-seen, shipped-seen, copy-reset, copy-kept, pull-request-seen, comments-seen,
+    extension-tested, offered, changes-seen, shipped-seen, copy-reset, copy-kept, pull-request-seen, comments-seen, reply-drafted, reply-posted, reply-skipped,
     copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
     store-pull-request-seen, commits-counted, catch-up-started, catch-up-finished, catch-up-kept, repair-started, repair-finished, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
     deploy-dropped, deploy-forcing, deploy-landed-seen,
@@ -472,7 +510,7 @@ interface folds {
 
 interface queries {
   use mozaic:ui/section@0.1.0.{block, item, mark};
-  use types.{your-extension, comments-asked};
+  use types.{your-extension, comments-asked, reply};
   use facts.{build-finished};
 
   /// Whether a build of Mozaic is running.
@@ -483,6 +521,8 @@ interface queries {
   yours: func() -> list<your-extension>;
   /// What Mozaic last counted of the comments on the pull request for your copy in `folder`, and whether the Inbox line about them is up; none before changes were asked.
   asked-comments: func(folder: string) -> option<comments-asked>;
+  /// What became of the reply to each comment on the pull request for your copy in `folder`: drafted, posted, or skipped.
+  replies: func(folder: string) -> list<reply>;
   /// Where the last build of each of your extensions found a problem in the file at `path`, for its editor to mark.
   marks: func(path: string) -> list<mark>;
   /// Gone with the Send feedback panel: answers no blocks.

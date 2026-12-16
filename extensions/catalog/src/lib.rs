@@ -35,6 +35,8 @@ mod problems;
 mod reactor;
 #[cfg(feature = "folds")]
 mod reads;
+#[cfg(feature = "folds")]
+mod replies;
 #[cfg(feature = "reactor")]
 mod rust_shapes;
 #[cfg(feature = "reactor")]

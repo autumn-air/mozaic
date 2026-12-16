@@ -1,5 +1,5 @@
 use mozaic_attention::{Action, Clear, Emphasis, Raise, Severity};
-use mozaic_catalog::{NoteComments, ReviewComment};
+use mozaic_catalog::ReviewComment;
 use mozaic_reactor::Process;
 use serde_json::{Value, json};
 
@@ -9,6 +9,7 @@ use crate::mozaic_devtools::{
     AskedComments, CommentsAsked, CommentsSeen, PullRequest, PullRequestState, Review,
     YourExtension,
 };
+use crate::replies::sent_to_catalog;
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const ATTENTION: &str = mozaic_attention::PACKAGE;
@@ -173,16 +174,6 @@ fn recorded(yours: &YourExtension, asked: CommentsAsked) -> Result<(), String> {
     mozaic_reactor::emit(STREAM, &seen, None)
 }
 
-async fn sent_to_catalog(folder: &str, comments: Vec<ReviewComment>) {
-    let note = NoteComments {
-        folder: folder.to_owned(),
-        comments,
-    };
-    if let Err(reason) = mozaic_reactor::request(CATALOG, &note).await {
-        eprintln!("telling Extensions about the comments on {folder}'s pull request: {reason}");
-    }
-}
-
 async fn raised(name: &str, comments: u32, reviewers: &[String]) {
     let line = signal(name, comments, reviewers);
     if let Err(reason) = mozaic_reactor::request(ATTENTION, &line).await {
@@ -197,7 +188,7 @@ pub async fn clear(name: &str) {
     }
 }
 
-async fn comments_of(tools: &Tools, name: &str) -> Result<Read, String> {
+pub async fn comments_of(tools: &Tools, name: &str) -> Result<Read, String> {
     let output = Process::run(&tools.cli(&["ext", "offered", name, "--comments"])).await;
     if !output.succeeded() {
         return Err(output.tail(1));

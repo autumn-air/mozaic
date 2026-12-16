@@ -18,13 +18,14 @@ use crate::mozaic_devtools::{
     CatchUpShow, CatchUpShowReply, ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply,
     ChangeHere, ChangeHereReply, ChangeWithClaude, ChangeWithClaudeReply, Customize,
     CustomizeReply, Deploy, DeployAsked, DeployForcing, DeployLandedSeen, DeployNow,
-    DeployNowReply, DeployReply, FeedbackAbout, FeedbackAboutReply, Fix, FixLoad, FixLoadReply,
-    FixReply, FixStopped, FixStoppedReply, KeepCopy, KeepCopyReply, ListInStore, ListInStoreReply,
-    MakeExtension, MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply,
-    OfferUpstream, OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PreviewExtension,
-    PreviewExtensionReply, PreviewFeedback, PreviewFeedbackReply, PushToGithub, PushToGithubReply,
-    Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings,
-    StartFeedback, StartFeedbackReply, Yours,
+    DeployNowReply, DeployReply, DraftReply, DraftReplyReply, FeedbackAbout, FeedbackAboutReply,
+    Fix, FixLoad, FixLoadReply, FixReply, FixStopped, FixStoppedReply, KeepCopy, KeepCopyReply,
+    ListInStore, ListInStoreReply, MakeExtension, MakeExtensionReply, Merge, MergeReply,
+    NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply, OpenFeedback,
+    OpenFeedbackReply, PostReply, PostReplyReply, PreviewExtension, PreviewExtensionReply,
+    PreviewFeedback, PreviewFeedbackReply, PushToGithub, PushToGithubReply, Reactor, Reset,
+    ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings, SkipReply,
+    SkipReplyReply, StartFeedback, StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -337,6 +338,36 @@ impl Reactor for Builder {
         };
         let watching = self.watching.clone();
         mozaic_reactor::spawn(customizing::reset(tools, payload.name, id, watching));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn draft_reply(&mut self, event: Event<DraftReply>) -> Result<Answer<DraftReplyReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(DraftReplyReply::Err { value })),
+        };
+        mozaic_reactor::spawn(customizing::draft_reply(tools, payload, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn post_reply(&mut self, event: Event<PostReply>) -> Result<Answer<PostReplyReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(PostReplyReply::Err { value })),
+        };
+        mozaic_reactor::spawn(customizing::post_reply(tools, payload, id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn skip_reply(&mut self, event: Event<SkipReply>) -> Result<Answer<SkipReplyReply>, String> {
+        let Event { id, payload, .. } = event;
+        let tools = match tools_for(&payload.name) {
+            Ok(tools) => tools,
+            Err(value) => return Ok(Answer::Now(SkipReplyReply::Err { value })),
+        };
+        mozaic_reactor::spawn(customizing::skip_reply(tools, payload, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 

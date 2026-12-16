@@ -59,6 +59,7 @@ fn stores_read() -> Result<Option<Vec<Store>>, String> {
 #[derive(Default)]
 pub struct Pages {
     progress: Vec<Progress>,
+    comments: Vec<CommentsNoted>,
     panels: Vec<(String, String)>,
 }
 
@@ -70,6 +71,13 @@ fn mirrored(stream: &str, name: &str, progress: &Progress) -> Result<(), String>
         progress: progress.clone(),
     };
     mozaic_reactor::emit(stream, &noted, None)
+}
+
+fn comments_mirrored(stream: &str, name: &str, noted: &CommentsNoted) -> Result<(), String> {
+    if crate::folder::name(&noted.folder) != name {
+        return Ok(());
+    }
+    mozaic_reactor::emit(stream, noted, None)
 }
 
 fn change_panel_opened(
@@ -99,6 +107,9 @@ fn change_panel_opened(
     }
     for progress in &pages.progress {
         mirrored(stream, name, progress)?;
+    }
+    for noted in &pages.comments {
+        comments_mirrored(stream, name, noted)?;
     }
     pages.panels.retain(|(each, _)| each != stream);
     pages.panels.push((stream.to_owned(), name.to_owned()));
@@ -512,6 +523,13 @@ impl Reactor for Pages {
             folder: payload.folder,
             comments: payload.comments,
         };
+        self.comments.retain(|each| each.folder != noted.folder);
+        self.comments.push(noted.clone());
+        for (panel, name) in &self.panels {
+            if let Err(reason) = comments_mirrored(panel, name, &noted) {
+                eprintln!("catalog: couldn't update Your change for {name}: {reason}");
+            }
+        }
         mozaic_reactor::record(&stream, &id, Ok(noted), ())
     }
 

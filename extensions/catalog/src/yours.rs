@@ -725,6 +725,10 @@ pub fn panel(
         comments,
     )
     .into_iter()
+    .chain(crate::replies::cards(
+        folder_name(&extension.folder),
+        comments,
+    ))
     .chain(see_changes(extension, progress))
     .collect()
 }
@@ -1407,6 +1411,32 @@ mod tests {
         assert_eq!(answer.payload, r#"{"name":"git"}"#);
         let panel = super::panel(&copy(), "git", &asked_for_changes(), &[comment("1")]);
         assert_eq!(buttons_of(&panel)[0].0, "Ask your agent to answer them");
+    }
+
+    #[test]
+    fn the_panel_draws_each_comment_and_its_draft_but_the_extension_page_only_counts_them() {
+        let drafted = ReviewComment {
+            draft: Some("Fixed.".to_owned()),
+            ..comment("1")
+        };
+        let has_card = |blocks: &[Block]| {
+            blocks
+                .iter()
+                .any(|block| matches!(block, Block::Card(card) if card.title.as_deref() == Some("Your agent's draft")))
+        };
+        let progress = asked_for_changes();
+        assert!(has_card(&super::panel(
+            &copy(),
+            "git",
+            &progress,
+            std::slice::from_ref(&drafted)
+        )));
+        assert!(!has_card(&super::copy(
+            &copy(),
+            "git",
+            &progress,
+            &[drafted]
+        )));
     }
 
     #[test]

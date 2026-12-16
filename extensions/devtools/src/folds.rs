@@ -13,9 +13,10 @@ use crate::mozaic_devtools::{
     ExtensionBuilding, ExtensionBuilt, ExtensionMade, ExtensionTested, FeedbackAdded,
     FeedbackKeyReply, FeedbackOpened, FeedbackReply, FeedbackSent, Fold, FolderGone,
     LastBuildReply, Listed, MarksReply, OfferSuggested, Offered, PullRequestSeen, RepairFinished,
-    RepairStarted, SendFeedback, ShippedSeen, StartFeedback, StoreChecked, StorePullRequestSeen,
-    StoreSuggested, Upcasters, UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0,
-    v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    RepairStarted, RepliesReply, Reply, ReplyDrafted, ReplyPosted, ReplySkipped, SendFeedback,
+    ShippedSeen, StartFeedback, StoreChecked, StorePullRequestSeen, StoreSuggested, Upcasters,
+    UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
+    v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -28,9 +29,35 @@ pub struct Builds {
     deploys: Deploys,
     #[serde(default)]
     asked: Vec<CommentsSeen>,
+    #[serde(default)]
+    replies: Vec<(String, Reply)>,
 }
 
 impl Builds {
+    fn reply_in(&mut self, folder: &str, comment: &str) -> &mut Reply {
+        let at = self
+            .replies
+            .iter()
+            .position(|(each, reply)| each == folder && reply.comment == comment);
+        let at = at.unwrap_or_else(|| {
+            let blank = Reply {
+                comment: comment.to_owned(),
+                draft: None,
+                posted: false,
+                skipped: false,
+            };
+            self.replies.push((folder.to_owned(), blank));
+            self.replies.len() - 1
+        });
+        &mut self.replies[at].1
+    }
+
+    fn forget(&mut self, folder: &str) {
+        self.yours.retain(|yours| yours.folder != folder);
+        self.asked.retain(|seen| seen.folder != folder);
+        self.replies.retain(|(each, _)| each != folder);
+    }
+
     fn yours_in(&mut self, folder: &str) -> &mut YourExtension {
         let at = match self.yours.iter().position(|yours| yours.folder == folder) {
             Some(at) => at,
@@ -113,6 +140,7 @@ impl Fold for Builds {
     fn offered(&mut self, event: Event<Offered>) -> Result<(), String> {
         let Offered { folder, url, .. } = event.payload;
         self.asked.retain(|seen| seen.folder != folder);
+        self.replies.retain(|(each, _)| *each != folder);
         let yours = self.yours_in(&folder);
         yours.offered = Some(url);
         yours.pull_request = None;
@@ -127,6 +155,37 @@ impl Fold for Builds {
         Ok(())
     }
 
+    fn reply_drafted(&mut self, event: Event<ReplyDrafted>) -> Result<(), String> {
+        let ReplyDrafted {
+            folder,
+            comment,
+            text,
+        } = event.payload;
+        let reply = self.reply_in(&folder, &comment);
+        reply.draft = Some(text);
+        reply.skipped = false;
+        Ok(())
+    }
+
+    fn reply_posted(&mut self, event: Event<ReplyPosted>) -> Result<(), String> {
+        let ReplyPosted {
+            folder,
+            comment,
+            text,
+        } = event.payload;
+        let reply = self.reply_in(&folder, &comment);
+        reply.draft = Some(text);
+        reply.posted = true;
+        reply.skipped = false;
+        Ok(())
+    }
+
+    fn reply_skipped(&mut self, event: Event<ReplySkipped>) -> Result<(), String> {
+        let ReplySkipped { folder, comment } = event.payload;
+        self.reply_in(&folder, &comment).skipped = true;
+        Ok(())
+    }
+
     fn pull_request_seen(&mut self, event: Event<PullRequestSeen>) -> Result<(), String> {
         let PullRequestSeen {
             folder,
@@ -138,15 +197,13 @@ impl Fold for Builds {
 
     fn copy_retired(&mut self, event: Event<CopyRetired>) -> Result<(), String> {
         let folder = event.payload.folder;
-        self.yours.retain(|yours| yours.folder != folder);
-        self.asked.retain(|seen| seen.folder != folder);
+        self.forget(&folder);
         Ok(())
     }
 
     fn folder_gone(&mut self, event: Event<FolderGone>) -> Result<(), String> {
         let folder = event.payload.folder;
-        self.yours.retain(|yours| yours.folder != folder);
-        self.asked.retain(|seen| seen.folder != folder);
+        self.forget(&folder);
         Ok(())
     }
 
@@ -294,8 +351,7 @@ impl Fold for Builds {
 
     fn copy_reset(&mut self, event: Event<CopyReset>) -> Result<(), String> {
         let folder = event.payload.folder;
-        self.yours.retain(|yours| yours.folder != folder);
-        self.asked.retain(|seen| seen.folder != folder);
+        self.forget(&folder);
         Ok(())
     }
 
@@ -387,6 +443,14 @@ impl Fold for Builds {
             .iter()
             .find(|seen| seen.folder == folder)
             .map(|seen| seen.asked.clone())
+    }
+
+    fn replies(&self, folder: String) -> RepliesReply {
+        self.replies
+            .iter()
+            .filter(|(each, _)| *each == folder)
+            .map(|(_, reply)| reply.clone())
+            .collect()
     }
 
     fn marks(&self, path: String) -> MarksReply {
@@ -844,6 +908,48 @@ mod tests {
             json!({"name": "git", "folder": "/yours/git", "url": url}),
         );
         assert_eq!(asked(&folded), json!(null));
+    }
+
+    #[test]
+    fn a_drafted_reply_is_kept_by_comment_until_posted_or_skipped_and_forgotten_with_the_copy() {
+        let mut folded = folded();
+        folded.fold("customized", json!({"name": "git", "folder": "/yours/git"}));
+        let said = |folded: &Folded<Builds>| folded.ask("replies", json!({"folder": "/yours/git"}));
+        folded.fold(
+            "reply-drafted",
+            json!({"folder": "/yours/git", "comment": "7", "text": "Fixed."}),
+        );
+        folded.fold(
+            "reply-drafted",
+            json!({"folder": "/yours/git", "comment": "8", "text": "Because."}),
+        );
+        folded.fold(
+            "reply-drafted",
+            json!({"folder": "/yours/other", "comment": "7", "text": "Not yours."}),
+        );
+        let replies = said(&folded);
+        assert_eq!(replies.as_array().unwrap().len(), 2);
+        assert_eq!(replies[0]["draft"], "Fixed.");
+        assert_eq!(replies[0]["posted"], false);
+        folded.fold(
+            "reply-posted",
+            json!({"folder": "/yours/git", "comment": "7", "text": "Fixed, thanks."}),
+        );
+        folded.fold(
+            "reply-skipped",
+            json!({"folder": "/yours/git", "comment": "8"}),
+        );
+        let replies = said(&folded);
+        assert_eq!(replies[0]["draft"], "Fixed, thanks.");
+        assert_eq!(replies[0]["posted"], true);
+        assert_eq!(replies[1]["skipped"], true);
+        folded.fold(
+            "reply-drafted",
+            json!({"folder": "/yours/git", "comment": "8", "text": "On second thought."}),
+        );
+        assert_eq!(said(&folded)[1]["skipped"], false);
+        folded.fold("copy-reset", json!({"name": "git", "folder": "/yours/git"}));
+        assert_eq!(said(&folded), json!([]));
     }
 
     #[test]
