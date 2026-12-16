@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mozaic_agent::{Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptReply, Prompted};
+use mozaic_canvas::{DockPanel, DockSide, Docked, UndockPanel};
 use mozaic_reactor::{FolderWatch, Restarted, Showing, Watch};
 use mozaic_terminal::Cwd;
 use mozaic_ui::{Block, Does, Entry, Sent};
@@ -23,23 +24,25 @@ use crate::expand::{
     note_key, unreadable_pictures,
 };
 use crate::mozaic_sketch::{
-    Allow, AllowReply, Asking as AskingRequest, AskingReply, Blocks, BlocksReply, Check,
-    CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef, Decisions, Dismiss,
-    DismissReply, Draft, DraftReply, Drawing, Drawn, Home, Keep, KeepReply, Key, LetGo, LetGoReply,
-    Look, LookReply, Maker, Next, NextReply, Noop, NoopReply, Note, NoteReply, Open, OpenReply,
-    PACKAGE, PanelPictured, PanelPicturedReply, Pick, PickReply, PicksSent, Pictured,
-    PicturedReply, Problem, Reactor, Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered,
-    See, SeePanel, SeePanelReply, SeeReply, Send as SendPicks, SendReply, Sent as SentBefore,
-    SentPicks, Settings, Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchAsks,
-    SketchChecked, SketchDrawn, SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved,
-    SketchOpened, SketchPictures, SketchesListed, StateChanged, StateValue, Step, StepReply, Sweep,
-    SweepReply, Taken, TerminalNamed,
+    Allow, AllowReply, Asking as AskingRequest, AskingReply, Blocks, BlocksReply, BuildPrototype,
+    BuildPrototypeReply, Check, CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef,
+    Decisions, Dismiss, DismissReply, Draft, DraftReply, Drawing, Drawn, DropPrototype,
+    DropPrototypeReply, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Maker,
+    Next, NextReply, Noop, NoopReply, Note, NoteReply, Open, OpenReply, PACKAGE, PanelPictured,
+    PanelPicturedReply, Pick, PickReply, PicksSent, Pictured, PicturedReply, Problem, Reactor,
+    Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, See, SeePanel, SeePanelReply,
+    SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show,
+    ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchAsks, SketchChecked, SketchDrawn,
+    SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures,
+    SketchesListed, StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken,
+    TerminalNamed,
 };
-use crate::names::{last_name, maker_said};
+use crate::names::{file_of, last_name, maker_said, place_address, place_in};
 use crate::paths::cleaned;
 use crate::picks;
 use crate::pictures::Pictures;
-use crate::reader::{self, Binding, Read};
+use crate::prototype;
+use crate::reader::{self, Binding, Read, Where};
 use crate::seeing::{self, Seeing, SeeingPanels};
 use crate::steps;
 use crate::waiting;
@@ -63,6 +66,10 @@ const DAY_MS: u64 = 86_400_000;
 const MINUTE_MS: u64 = 60_000;
 const HOUR_MS: u64 = 3_600_000;
 const TERMINALS_EVERY_MS: u32 = 2_000;
+const DOCK_TRIES: u32 = 120;
+const DOCK_EVERY_MS: u32 = 250;
+const KIND: &str = "mozaic:sketch";
+const ICON_KEY: &str = "#icon";
 const MOST_TERMINALS: usize = 32;
 const LONGEST_NOTE: usize = 2_000;
 const LONGEST_DRAFT: usize = 5_000;
@@ -227,7 +234,7 @@ fn recent_entry(path: &str) -> Option<RecentSketch> {
     mozaic_reactor::query(PACKAGE, &Recent {})
         .ok()?
         .into_iter()
-        .find(|recent| recent.file.path == path)
+        .find(|recent| recent.file.path == file_of(path))
 }
 
 fn home_at(path: &str) -> Home {
@@ -372,7 +379,8 @@ fn loaded_bytes(bytes: &[u8]) -> Loaded {
     }
 }
 
-fn loaded(path: &str) -> Result<Loaded, String> {
+fn loaded(address: &str) -> Result<Loaded, String> {
+    let path = file_of(address);
     let metadata =
         std::fs::metadata(path).map_err(|error| format!("couldn't read {path}: {error}"))?;
     if !metadata.is_file() {
@@ -386,7 +394,11 @@ fn loaded(path: &str) -> Result<Loaded, String> {
         });
     }
     let bytes = std::fs::read(path).map_err(|error| format!("couldn't read {path}: {error}"))?;
-    Ok(loaded_bytes(&bytes))
+    let Loaded { read, revision } = loaded_bytes(&bytes);
+    Ok(Loaded {
+        read: prototype::viewed(address, read),
+        revision,
+    })
 }
 
 fn project_of(path: &str) -> Option<String> {
@@ -583,11 +595,15 @@ fn shown(
             None,
         )?;
     }
+    let beside = asked_by
+        .map(|asked| beside.clone().unwrap_or(asked))
+        .or(beside);
+    if read.extension_prototype {
+        return show_prototype(path, &read, maker.as_deref(), beside);
+    }
     let showing = Showing {
         key: Some(path.clone()),
-        beside: asked_by
-            .map(|asked| beside.clone().unwrap_or(asked))
-            .or(beside),
+        beside,
         line: None,
     };
     mozaic_reactor::show_panel(
@@ -596,6 +612,29 @@ fn shown(
         showing,
     )?;
     let problems = answered(&path, &read);
+    Ok(Shown { path, problems })
+}
+
+fn show_prototype(
+    path: String,
+    read: &Read,
+    maker: Option<&str>,
+    beside: Option<String>,
+) -> Result<Shown, String> {
+    for index in prototype::opening(read) {
+        let address = place_address(&path, index);
+        let showing = Showing {
+            key: Some(address.clone()),
+            beside: beside.clone(),
+            line: None,
+        };
+        let args = json!({ "path": address, "maker": maker, "pinned": null });
+        mozaic_reactor::show_panel(None, &args, showing)?;
+    }
+    for raise in prototype::raises(&path, read, maker) {
+        waiting::send(raise);
+    }
+    let problems = answered(&path, read);
     Ok(Shown { path, problems })
 }
 
@@ -951,7 +990,7 @@ impl Sketches {
     }
 
     fn watch(&self, panel: &str, path: &str, drawn: Option<Drawing>, maker: Option<String>) {
-        let watch = Watch::start(path);
+        let watch = Watch::start(file_of(path));
         let generation = GENERATION.replace(GENERATION.get() + 1);
         let watched = Watched {
             path: path.to_owned(),
@@ -1143,7 +1182,162 @@ impl Sketches {
         mozaic_reactor::emit(stream, &SketchAsks { asks }, Some(id))?;
         self.watch(stream, &path, Some(drawing), sender);
         self.settled(stream, wants_terminals, terminals);
+        self.prototype_opened(id, stream, &path);
         Ok(())
+    }
+
+    fn prototype_opened(&self, id: &str, stream: &str, path: &str) {
+        let Some(index) = place_in(path) else {
+            return;
+        };
+        let Ok(Loaded { read, .. }) = loaded(path) else {
+            return;
+        };
+        if let Some(icon) = &read.icon {
+            let remembered = StateChanged {
+                path: path.to_owned(),
+                state: StateValue {
+                    key: ICON_KEY.to_owned(),
+                    value: json!(icon).to_string(),
+                },
+            };
+            if let Err(reason) = mozaic_reactor::emit(PACKAGE, &remembered, Some(id)) {
+                eprintln!("remembering {path}'s icon: {reason}");
+            }
+        }
+        if let Some(place) = read
+            .prototype_places
+            .get(index)
+            .filter(|place| place.at == Where::Rail)
+        {
+            let side = match prototype::side_of(place) {
+                "left" => DockSide::Left,
+                _ => DockSide::Right,
+            };
+            mozaic_reactor::spawn(docked(stream.to_owned(), side));
+        }
+    }
+
+    fn panels_of(&self, file: &str) -> Vec<(String, Option<String>)> {
+        self.panels
+            .borrow()
+            .iter()
+            .filter(|(_, watched)| file_of(&watched.path) == file)
+            .map(|(panel, watched)| (panel.clone(), watched.maker.clone()))
+            .collect()
+    }
+
+    fn close_unlisted(&self, file: &str) {
+        let Ok(Loaded { read, .. }) = loaded(file) else {
+            return;
+        };
+        if !read.extension_prototype {
+            return;
+        }
+        let listed: HashSet<usize> = prototype::opening(&read).into_iter().collect();
+        let stale: Vec<String> = self
+            .panels
+            .borrow()
+            .iter()
+            .filter(|(_, watched)| {
+                file_of(&watched.path) == file
+                    && place_in(&watched.path).is_some_and(|index| !listed.contains(&index))
+            })
+            .map(|(panel, _)| panel.clone())
+            .collect();
+        let keep = prototype::inbox_keys(file, Some(&read));
+        let file = file.to_owned();
+        mozaic_reactor::spawn(async move {
+            for panel in stale {
+                drop(
+                    mozaic_reactor::request(
+                        mozaic_workspace::PACKAGE,
+                        &UndockPanel {
+                            panel: panel.clone(),
+                        },
+                    )
+                    .await,
+                );
+                if let Err(reason) = closed(&panel).await {
+                    eprintln!("closing {panel}: {reason}");
+                }
+            }
+            waiting::clear_unlisted(&prototype::inbox_prefix(&file), &keep).await;
+        });
+    }
+
+    async fn finish(&self, file: &str, building: bool) -> Result<(), String> {
+        let panels = self.panels_of(file);
+        let maker = panels
+            .iter()
+            .find_map(|(_, maker)| maker.clone())
+            .or_else(|| recent_entry(file).and_then(|recent| recent.maker));
+        let told = match maker.as_deref().and_then(maker_terminal) {
+            Some(terminal) => {
+                let text = if building {
+                    prototype::built_message(file)
+                } else {
+                    prototype::dropped_message(file)
+                };
+                prompted(&terminal, text).await.map(drop)
+            }
+            None if building => Err(
+                "this prototype wasn't made in a terminal to tell that it's approved".to_owned(),
+            ),
+            None => Ok(()),
+        };
+        told?;
+        for (panel, _) in &panels {
+            drop(
+                mozaic_reactor::request(
+                    mozaic_workspace::PACKAGE,
+                    &UndockPanel {
+                        panel: panel.clone(),
+                    },
+                )
+                .await,
+            );
+            if let Err(reason) = closed(panel).await {
+                eprintln!("closing {panel}: {reason}");
+            }
+        }
+        let read = loaded(file).ok().map(|loaded| loaded.read);
+        for key in prototype::inbox_keys(file, read.as_ref()) {
+            waiting::clear(&key).await;
+        }
+        Ok(())
+    }
+}
+
+fn in_a_workspace(panel: &str) -> bool {
+    mozaic_reactor::query(mozaic_workspace::PACKAGE, &Workspaces {}).is_ok_and(|workspaces| {
+        workspaces
+            .iter()
+            .any(|workspace| workspace.panels.iter().any(|each| each.panel == panel))
+    })
+}
+
+async fn docked(panel: String, side: DockSide) {
+    for _ in 0..DOCK_TRIES {
+        mozaic_reactor::sleep(DOCK_EVERY_MS).await;
+        if !in_a_workspace(&panel) {
+            continue;
+        }
+        let already = mozaic_reactor::query(mozaic_workspace::PACKAGE, &Docked {})
+            .is_ok_and(|docking| docking.panels.iter().any(|each| each.panel == panel));
+        if already {
+            return;
+        }
+        let dock = DockPanel {
+            panel: panel.clone(),
+            kind: KIND.to_owned(),
+            side,
+        };
+        if let Ok(mozaic_canvas::DockPanelReply::Ok { .. }) =
+            mozaic_reactor::request(mozaic_workspace::PACKAGE, &dock).await
+        {
+            return;
+        }
     }
 }
 
@@ -1548,6 +1742,7 @@ impl Reactor for Sketcher {
                     eprintln!("pointing {} at {stream}: {reason}", value.path);
                 }
                 self.sketches.announce(&value.path, maker.as_deref(), true);
+                self.sketches.close_unlisted(&value.path);
                 ShowReply::Ok { value }
             }
             Err(value) => ShowReply::Err { value },
@@ -1860,6 +2055,36 @@ impl Reactor for Sketcher {
         mozaic_reactor::spawn(async move {
             let reply = WitResult::from(sketches.deliver(&id, &stream, payload.close).await);
             if let Err(reason) = mozaic_reactor::reply::<SendPicks>(&id, &reply) {
+                eprintln!("couldn't answer {id}: {reason}");
+            }
+        });
+        Ok(Answer::Later(SEND_WITHIN))
+    }
+
+    fn build_prototype(
+        &mut self,
+        event: Event<BuildPrototype>,
+    ) -> Result<Answer<BuildPrototypeReply>, String> {
+        let Event { id, payload, .. } = event;
+        let sketches = self.sketches.clone();
+        mozaic_reactor::spawn(async move {
+            let reply = WitResult::from(sketches.finish(&payload.path, true).await);
+            if let Err(reason) = mozaic_reactor::reply::<BuildPrototype>(&id, &reply) {
+                eprintln!("couldn't answer {id}: {reason}");
+            }
+        });
+        Ok(Answer::Later(SEND_WITHIN))
+    }
+
+    fn drop_prototype(
+        &mut self,
+        event: Event<DropPrototype>,
+    ) -> Result<Answer<DropPrototypeReply>, String> {
+        let Event { id, payload, .. } = event;
+        let sketches = self.sketches.clone();
+        mozaic_reactor::spawn(async move {
+            let reply = WitResult::from(sketches.finish(&payload.path, false).await);
+            if let Err(reason) = mozaic_reactor::reply::<DropPrototype>(&id, &reply) {
                 eprintln!("couldn't answer {id}: {reason}");
             }
         });

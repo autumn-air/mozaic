@@ -2,7 +2,7 @@ icon = "sketch"
 color = "purple"
 
 not-tools = [
-  "open", "close", "blocks", "pick", "choose", "note", "draft", "asking", "dismiss", "allow", "step", "next", "noop", "send", "panel", "name", "key", "maker", "folder", "drawn",
+  "open", "close", "blocks", "pick", "choose", "note", "draft", "asking", "dismiss", "allow", "step", "next", "noop", "build-prototype", "drop-prototype", "send", "panel", "name", "key", "maker", "folder", "drawn",
   "show-unanswered", "let-go", "sweep", "look", "recent-menu", "sketches", "remembered", "sent", "pictured", "wanted",
   "panel-pictured", "panels-wanted",
 ]

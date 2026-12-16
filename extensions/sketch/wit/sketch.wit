@@ -262,6 +262,10 @@ interface requests {
   next: func(key: string, chosen: string) -> result<_, string>;
   /// What a button in a sketch's sample sends when it only pretends, such as the Accept in a picture of a tune-up: always answers that it's only a sample, so the window says so where an error would show.
   noop: func() -> result<_, string>;
+  /// The Build it of an extension prototype's Inbox line, asked on `mozaic:sketch`: tells the agent that made the prototype in the file at `path`, `Build it: the prototype in <path> is approved.`, with where its comment threads are, then closes every place the prototype opened and clears its Inbox lines. When telling the agent fails, the places stay and the problem is the answer.
+  build-prototype: func(path: string) -> result<_, string>;
+  /// The Drop it of an extension prototype's Inbox line, asked on `mozaic:sketch`: tells the agent that made the prototype in the file at `path` it was dropped, closes every place it opened, and clears its Inbox lines.
+  drop-prototype: func(path: string) -> result<_, string>;
   /// Sends the panel's picks and notes to the terminal that made its sketch, as agent's `prompt` does, once its Send my picks or Send and close is pressed: all of them the first time, and afterwards only what changed since, each with its earlier pick. Remembers what was sent and what the agent did with it, and draws that where the button was. With `close`, closes the panel once it's sent; when sending fails, the panel stays open and the problem is the answer.
   send: func(close: bool) -> result<_, string>;
 }
@@ -299,11 +303,13 @@ interface queries {
   format: func() -> string;
 }
 
-/// Sketch asks a terminal for its folder, to find the project Keep moves a sketch into, and raises a signal in the Inbox while a prototype's questions wait.
+/// Sketch asks a terminal for its folder, to find the project Keep moves a sketch into, raises a signal in the Inbox while a prototype's questions wait, and docks the rail app of an extension prototype.
 world optional {
   import mozaic:agent/requests@0.13.0;
   import mozaic:attention/requests@0.3.0;
   import mozaic:workspace/requests@0.9.0;
+  import mozaic:canvas/requests@0.6.0;
+  import mozaic:canvas/queries@0.6.0;
   import mozaic:terminal/queries@0.6.0;
   import mozaic:workspace/queries@0.9.0;
   import mozaic:workspace/facts@0.9.0;

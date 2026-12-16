@@ -79,13 +79,23 @@ pub fn notes(read: &Read) -> Vec<Problem> {
     let Some(blocks) = &read.blocks else {
         return Vec::new();
     };
+    let mut notes = notes_of(blocks, &read.places, "blocks", read.problems.is_empty());
+    for (at, place) in read.prototype_places.iter().enumerate() {
+        notes.extend(notes_of(
+            &place.blocks,
+            &place.block_places,
+            &format!("places[{at}].blocks"),
+            false,
+        ));
+    }
+    notes
+}
+
+fn notes_of(blocks: &[Value], places: &[usize], at: &str, options: bool) -> Vec<Problem> {
     let mut notes = checked(blocks, |index| {
-        format!(
-            "blocks[{}]",
-            read.places.get(index).copied().unwrap_or(index)
-        )
+        format!("{at}[{}]", places.get(index).copied().unwrap_or(index))
     });
-    if read.problems.is_empty() {
+    if options {
         notes.extend(
             blocks
                 .iter()

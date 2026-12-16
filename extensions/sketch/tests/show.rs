@@ -2023,3 +2023,208 @@ fn keeping_a_sketch_that_waits_moves_its_signal_to_where_it_went() {
         (all.len() == 1).then_some(())
     });
 }
+
+fn prototype_of_places() -> String {
+    json!({
+        "kind": "extension-prototype",
+        "title": "Port chips",
+        "icon": "server",
+        "places": [
+            { "in": "panel", "blocks": [{ "text": "web on 4201" }] },
+            { "in": "rail", "title": "Ports", "side": "left", "blocks": [{ "text": "web" }] },
+            { "in": "inbox", "title": "web stopped listening", "severity": "warn" },
+        ],
+    })
+    .to_string()
+}
+
+#[test]
+fn showing_a_prototype_opens_its_panel_and_rail_app_and_raises_its_stand_in_line() {
+    let rig = rig_asking();
+    let shown = drawn_by_agent(&rig, &prototype_of_places());
+    assert!(shown.problems.is_empty(), "{:?}", shown.problems);
+    let wanted = rig.shown_panels();
+    let keys: Vec<Option<String>> = wanted.iter().map(|panel| panel.key.clone()).collect();
+    assert_eq!(
+        keys,
+        [
+            Some(format!("{}#place-0", shown.path)),
+            Some(format!("{}#place-1", shown.path)),
+        ]
+    );
+    let args: Value = serde_json::from_str(&wanted[0].args).expect("args are JSON");
+    assert_eq!(args["maker"], AGENT);
+    until("the prototype's stand-in Inbox line", || {
+        let ours: Vec<Signal> = rig
+            .query(ATTENTION, &Signals {})
+            .into_iter()
+            .filter(|signal| signal.source == PACKAGE)
+            .collect();
+        (ours.len() == 1).then_some(ours)
+    });
+}
+
+#[test]
+fn a_prototype_place_draws_only_its_blocks_under_a_prototype_name_and_bar() {
+    let rig = rig_asking();
+    let path = drawn_by_agent(&rig, &prototype_of_places()).path;
+    let address = format!("{path}#place-1");
+    let open = Open {
+        path: address,
+        maker: Some(AGENT.to_owned()),
+        pinned: None,
+    };
+    assert_eq!(rig.request(PANEL, &open), WitResult::Ok { value: () });
+    assert_eq!(
+        rig.query(PANEL, &mozaic_sketch::Name {}),
+        "Ports · Prototype"
+    );
+    let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    assert_eq!(texts_of(&blocks), ["web"]);
+}
+
+#[test]
+fn drop_it_tells_the_agent_and_clears_the_stand_in_line() {
+    let rig = rig_asking();
+    let path = drawn_by_agent(&rig, &prototype_of_places()).path;
+    until("the line", || {
+        (rig.query(ATTENTION, &Signals {}).len() == 1).then_some(())
+    });
+    let drop = mozaic_sketch::DropPrototype { path };
+    assert_eq!(rig.request(PACKAGE, &drop), WitResult::Ok { value: () });
+    until("the lines to clear", || {
+        rig.query(ATTENTION, &Signals {}).is_empty().then_some(())
+    });
+}
+
+#[test]
+fn a_rail_place_is_docked_in_its_sidebar_once_its_panel_is_open() {
+    let rig = Rig::with_settings(
+        &[
+            "extensions/sketch",
+            "extensions/terminal",
+            "extensions/workspace",
+            "extensions/canvas",
+        ],
+        all_at_once(),
+    );
+    rig.log(
+        "mozaic:workspace",
+        &WorkspaceCreated {
+            workspace: "w".into(),
+            name: "w".into(),
+            glyph: "W".into(),
+            color: "blue".into(),
+        },
+    );
+    let path = {
+        let show = Show {
+            path: None,
+            sketch: Some(prototype_of_places()),
+            beside: None,
+        };
+        match rig.request(CLAUDE, &show) {
+            WitResult::Ok { value } => value.path,
+            WitResult::Err { value } => panic!("show failed: {value}"),
+        }
+    };
+    let open = Open {
+        path: format!("{path}#place-1"),
+        maker: Some(CLAUDE.to_owned()),
+        pinned: None,
+    };
+    assert_eq!(rig.request(PANEL, &open), WitResult::Ok { value: () });
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert!(
+        rig.query("mozaic:workspace", &mozaic_canvas::Docked {})
+            .panels
+            .is_empty(),
+        "docked before its panel was in a workspace"
+    );
+    rig.log(
+        "mozaic:workspace",
+        &PanelAdded {
+            workspace: "w".into(),
+            panel: WorkspacePanel {
+                panel: PANEL.into(),
+                kind: "mozaic:sketch".into(),
+            },
+        },
+    );
+    let docked = until("the rail app to be docked", || {
+        let docking = rig.query("mozaic:workspace", &mozaic_canvas::Docked {});
+        (!docking.panels.is_empty()).then_some(docking)
+    });
+    assert_eq!(docked.panels[0].panel, PANEL);
+    assert_eq!(docked.panels[0].kind, "mozaic:sketch");
+}
+
+#[test]
+fn showing_a_prototype_again_closes_a_place_the_file_no_longer_lists_and_its_stand_in_line() {
+    let rig = Rig::with_settings(
+        &[
+            "extensions/sketch",
+            "extensions/terminal",
+            "extensions/workspace",
+            "extensions/attention",
+            "extensions/agent",
+        ],
+        all_at_once(),
+    );
+    rig.log(
+        "mozaic:workspace",
+        &WorkspaceCreated {
+            workspace: "w".into(),
+            name: "w".into(),
+            glyph: "W".into(),
+            color: "blue".into(),
+        },
+    );
+    let file = rig.dir().join("ports.sketch.json");
+    std::fs::write(&file, prototype_of_places()).expect("a file");
+    let path = file.display().to_string();
+    let show = || Show {
+        path: Some(path.clone()),
+        sketch: None,
+        beside: None,
+    };
+    assert!(matches!(rig.request(CLAUDE, &show()), WitResult::Ok { .. }));
+    let open = Open {
+        path: format!("{path}#place-1"),
+        maker: Some(CLAUDE.to_owned()),
+        pinned: None,
+    };
+    assert_eq!(rig.request(PANEL, &open), WitResult::Ok { value: () });
+    rig.log(
+        "mozaic:workspace",
+        &PanelAdded {
+            workspace: "w".into(),
+            panel: WorkspacePanel {
+                panel: PANEL.into(),
+                kind: "mozaic:sketch".into(),
+            },
+        },
+    );
+    until("the stand-in line", || {
+        (rig.query(ATTENTION, &Signals {}).len() == 1).then_some(())
+    });
+    let without = json!({
+        "kind": "extension-prototype",
+        "title": "Port chips",
+        "places": [{ "in": "panel", "blocks": [{ "text": "web on 4201" }] }],
+    });
+    std::fs::write(&file, without.to_string()).expect("a file");
+    assert!(matches!(rig.request(CLAUDE, &show()), WitResult::Ok { .. }));
+    until("the rail app's panel to be closed", || {
+        let held: Vec<String> = rig
+            .query("mozaic:workspace", &mozaic_workspace::Workspaces {})
+            .into_iter()
+            .flat_map(|workspace| workspace.panels)
+            .map(|panel| panel.panel)
+            .collect();
+        (!held.contains(&PANEL.to_owned())).then_some(())
+    });
+    until("the stand-in line to clear", || {
+        rig.query(ATTENTION, &Signals {}).is_empty().then_some(())
+    });
+}

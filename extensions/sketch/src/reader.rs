@@ -7,7 +7,25 @@ use crate::{LARGEST, MOST_BLOCKS};
 
 pub const MOST_PROBLEMS: usize = 50;
 const VERSION: u64 = 1;
-const KEYS: [&str; 5] = ["sketch", "title", "state", "terminal", "blocks"];
+const PROTOTYPE_KEY: &str = "kind";
+const EXTENSION_PROTOTYPE: &str = "extension-prototype";
+const ICON_KEY: &str = "icon";
+const PLACES_KEY: &str = "places";
+const KEYS: [&str; 8] = [
+    "sketch",
+    "title",
+    "state",
+    "terminal",
+    PROTOTYPE_KEY,
+    ICON_KEY,
+    PLACES_KEY,
+    "blocks",
+];
+const PLACE_KEYS: [&str; 6] = ["in", "title", "detail", "severity", "side", "blocks"];
+const PLACE_IN: [&str; 3] = ["panel", "rail", "inbox"];
+const SEVERITIES: [&str; 3] = ["info", "warn", "bad"];
+const SIDES: [&str; 2] = ["left", "right"];
+const MOST_PLACES: usize = 12;
 const ID: &str = "id";
 const PAYLOAD: &str = "payload";
 const TAG: &str = "_tag";
@@ -67,6 +85,24 @@ impl Binding {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Where {
+    Panel,
+    Rail,
+    Inbox,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub at: Where,
+    pub title: Option<String>,
+    pub detail: Option<String>,
+    pub severity: Option<String>,
+    pub side: Option<String>,
+    pub blocks: Vec<Value>,
+    pub block_places: Vec<usize>,
+}
+
 #[derive(Default)]
 pub struct Read {
     pub title: Option<String>,
@@ -76,6 +112,9 @@ pub struct Read {
     pub state: Map<String, Value>,
     pub bindings: Vec<Binding>,
     pub wants_terminals: bool,
+    pub extension_prototype: bool,
+    pub icon: Option<String>,
+    pub prototype_places: Vec<Place>,
 }
 
 enum Step<'s> {
@@ -95,6 +134,9 @@ struct Reader<'s> {
 
 struct Sketch {
     title: Option<String>,
+    extension_prototype: bool,
+    icon: Option<String>,
+    prototype_places: Vec<Place>,
     state: Map<String, Value>,
     blocks: Vec<Value>,
     places: Vec<usize>,
@@ -234,6 +276,9 @@ impl<'s> Reader<'s> {
                 ));
                 return Sketch {
                     title: None,
+                    extension_prototype: false,
+                    icon: None,
+                    prototype_places: Vec::new(),
                     state: Map::new(),
                     blocks: Vec::new(),
                     places: Vec::new(),
@@ -269,6 +314,9 @@ impl<'s> Reader<'s> {
             }
         };
         self.terminal = self.text_at(&mut object, TERMINAL_KEY);
+        let extension_prototype = self.extension_prototype_at(&mut object);
+        let icon = self.text_at(&mut object, ICON_KEY);
+        let prototype_places = self.places_at(&mut object, extension_prototype);
         let state = self.state_of(object.remove(STATE_KEY));
         let (places, blocks) = self.within(Step::Key("blocks"), |reader| {
             match object.remove("blocks") {
@@ -277,6 +325,7 @@ impl<'s> Reader<'s> {
                     reader.wrong(format!("expected a list of blocks, found {}", kind(&other)));
                     (Vec::new(), Vec::new())
                 }
+                None if extension_prototype => (Vec::new(), Vec::new()),
                 None => {
                     reader.wrong("missing: a sketch draws its blocks");
                     (Vec::new(), Vec::new())
@@ -286,9 +335,142 @@ impl<'s> Reader<'s> {
         let state = self.checked_state(state);
         Sketch {
             title,
+            extension_prototype,
+            icon,
+            prototype_places,
             state,
             blocks,
             places,
+        }
+    }
+
+    fn places_at(&mut self, object: &mut Map<String, Value>, prototype: bool) -> Vec<Place> {
+        let Some(value) = object.remove(PLACES_KEY) else {
+            if prototype {
+                self.wrong_at(
+                    PLACES_KEY,
+                    "missing: an extension prototype lists the places it opens, such as a panel, a rail app, and an Inbox line",
+                );
+            }
+            return Vec::new();
+        };
+        if !prototype {
+            self.wrong_at(
+                PLACES_KEY,
+                format!(
+                    "only an extension prototype has places; set `kind` to `{EXTENSION_PROTOTYPE}`"
+                ),
+            );
+            return Vec::new();
+        }
+        let Value::Array(items) = value else {
+            self.wrong_at(
+                PLACES_KEY,
+                format!("expected a list of places, found {}", kind(&value)),
+            );
+            return Vec::new();
+        };
+        self.within(Step::Key(PLACES_KEY), |reader| {
+            items
+                .into_iter()
+                .take(MOST_PLACES)
+                .enumerate()
+                .filter_map(|(index, item)| {
+                    reader.within(Step::Index(index), |reader| reader.prototype_place(item))
+                })
+                .collect()
+        })
+    }
+
+    fn prototype_place(&mut self, value: Value) -> Option<Place> {
+        let Value::Object(mut object) = value else {
+            self.wrong(format!(
+                "expected a place, an object such as {{ \"in\": \"panel\", \"blocks\": [ … ] }}, found {}",
+                kind(&value)
+            ));
+            return None;
+        };
+        self.unknown_keys(&object, &PLACE_KEYS, "a place");
+        let at = match self.text_at(&mut object, "in").as_deref() {
+            Some("panel") => Where::Panel,
+            Some("rail") => Where::Rail,
+            Some("inbox") => Where::Inbox,
+            Some(other) => {
+                self.wrong_at(
+                    "in",
+                    format!(
+                        "`{other}` isn't a place; it's one of {}",
+                        quoted(PLACE_IN.iter().copied())
+                    ),
+                );
+                return None;
+            }
+            None => {
+                self.wrong_at(
+                    "in",
+                    format!("missing: one of {}", quoted(PLACE_IN.iter().copied())),
+                );
+                return None;
+            }
+        };
+        let title = self.text_at(&mut object, "title");
+        let detail = self.text_at(&mut object, "detail");
+        let severity = self.text_in(&mut object, "severity", &SEVERITIES);
+        let side = self.text_in(&mut object, "side", &SIDES);
+        let (block_places, blocks) = self.within(Step::Key("blocks"), |reader| {
+            match object.remove("blocks") {
+                Some(Value::Array(blocks)) => reader.placed_blocks(blocks),
+                Some(other) => {
+                    reader.wrong(format!("expected a list of blocks, found {}", kind(&other)));
+                    (Vec::new(), Vec::new())
+                }
+                None => (Vec::new(), Vec::new()),
+            }
+        });
+        Some(Place {
+            at,
+            title,
+            detail,
+            severity,
+            side,
+            blocks,
+            block_places,
+        })
+    }
+
+    fn text_in(
+        &mut self,
+        object: &mut Map<String, Value>,
+        key: &str,
+        allowed: &[&str],
+    ) -> Option<String> {
+        let text = self.text_at(object, key)?;
+        if allowed.contains(&text.as_str()) {
+            return Some(text);
+        }
+        self.wrong_at(
+            key,
+            format!(
+                "`{text}` isn't allowed; it's one of {}",
+                quoted(allowed.iter().copied())
+            ),
+        );
+        None
+    }
+
+    fn extension_prototype_at(&mut self, object: &mut Map<String, Value>) -> bool {
+        match self.text_at(object, PROTOTYPE_KEY) {
+            None => false,
+            Some(kind) if kind == EXTENSION_PROTOTYPE => true,
+            Some(_) => {
+                self.wrong_at(
+                    PROTOTYPE_KEY,
+                    format!(
+                        "`kind` can be `{EXTENSION_PROTOTYPE}`, a walk-through of an extension"
+                    ),
+                );
+                false
+            }
         }
     }
 
@@ -928,6 +1110,9 @@ pub fn read(shapes: &Shapes, bytes: &[u8]) -> Read {
     let mut reader = Reader::new(shapes);
     let Sketch {
         title,
+        extension_prototype,
+        icon,
+        prototype_places,
         state,
         blocks,
         places,
@@ -942,6 +1127,9 @@ pub fn read(shapes: &Shapes, bytes: &[u8]) -> Read {
         state,
         bindings,
         wants_terminals,
+        extension_prototype,
+        icon,
+        prototype_places,
     }
 }
 
@@ -1115,7 +1303,7 @@ mod tests {
         assert_eq!(
             places(&read),
             [
-                ("variants".to_owned(), "isn't something a sketch has; it has sketch, title, state, terminal, and blocks".to_owned()),
+                ("variants".to_owned(), "isn't something a sketch has; it has sketch, title, state, terminal, kind, icon, places, and blocks".to_owned()),
                 ("blocks[1].sparkline".to_owned(), "`sparkline` isn't a block Mozaic draws".to_owned()),
                 ("blocks[2].facts.facts[0].colour".to_owned(), "isn't part of a fact, which has `label`, `value`, `tone`, `quoted`, `detail`, `was`, `change`, and `aside`".to_owned()),
                 ("blocks[3]".to_owned(), "names more than one block: `heading` and `markdown`".to_owned()),
@@ -1169,6 +1357,26 @@ mod tests {
         let read = read_json(&json!({ "blocks": wrong }));
         assert_eq!(read.problems.len(), MOST_PROBLEMS + 1);
         assert_eq!(read.problems[MOST_PROBLEMS].message, "and 30 more problems");
+    }
+
+    #[test]
+    fn a_sketch_marks_itself_as_an_extension_prototype_with_its_kind() {
+        let marked =
+            read_json(&json!({ "kind": "extension-prototype", "places": [{ "in": "panel" }] }));
+        assert!(marked.extension_prototype);
+        assert!(marked.problems.is_empty());
+        assert!(!read_json(&json!({ "blocks": [] })).extension_prototype);
+        let other = read_json(&json!({ "kind": "poster", "blocks": [] }));
+        assert!(!other.extension_prototype);
+        assert_eq!(
+            places(&other),
+            [(
+                "kind".to_owned(),
+                "`kind` can be `extension-prototype`, a walk-through of an extension".to_owned()
+            )]
+        );
+        let number = read_json(&json!({ "kind": 3, "blocks": [] }));
+        assert_eq!(places(&number)[0].0, "kind");
     }
 
     fn read_blocks(blocks: &Value) -> Read {

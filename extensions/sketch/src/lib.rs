@@ -24,6 +24,8 @@ mod picks;
 #[cfg(feature = "reactor")]
 mod pictures;
 #[cfg(feature = "reactor")]
+mod prototype;
+#[cfg(feature = "reactor")]
 mod reactor;
 #[cfg(feature = "reactor")]
 mod reader;

@@ -30,6 +30,7 @@ Name a sketch file `<name>.sketch.json`. A project keeps its sketches in `.mozai
 
 - `sketch`: 1, the format's version. It can be left out.
 - `title`: the panel's name. Left out, it's the file's name.
+- `kind`: `"extension-prototype"` for the extension you propose, shown in the places it would live; `icon` and `places` go with it. Left out, it's an ordinary sketch.
 - `blocks`: what the panel draws, top to bottom.
 "#;
 
@@ -54,7 +55,7 @@ Mozaic also checks how a sketch reads. `sketch_show` and `sketch_check` answer a
 - a section title over 56 letters, a table cell over 90, a badge over 24, Markdown over 600 letters in one block, and a picture whose `alt` repeats its `caption`;
 - a question, a `tabs` or `choice` with a `state`, with fewer than 2 options, and tabs with more than 4 or with no option whose label says (recommended); and an `options` block with fewer than 2 or more than 4 options, or no `recommended`.
 
-Recipes lay out the pages you'll make most, block by block: a pull request tour, a review, a prototype, a status panel, and a list and detail app. Read one with `catalog_guide` named `recipes`, or `mozaic guide recipes`, before you draw a page of that kind.
+Recipes lay out the pages you'll make most, block by block: a pull request tour, a review, a prototype, an extension prototype, a status panel, and a list and detail app. Read one with `catalog_guide` named `recipes`, or `mozaic guide recipes`, before you draw a page of that kind.
 
 To see what you drew, call `sketch_see` with the sketch's path once it's shown: it answers two pictures of its panel, at the panel's width and at a sidebar's 280 points, each a PNG you can read, so you see what the person sees, narrow panels included.
 "#;
@@ -119,6 +120,25 @@ There are two kinds of sketch. A **panel** has no `state`, and is drawn as a pag
 - The review lists each question with what was picked and its note, then any blocks after the last question, then Send my picks.
 
 So write each decision as a `heading` and a sentence saying what is being decided, followed by its `options`, or its `picks`, `choice`, or `tabs`. An `options` question is drawn as its cards, not listed. An option's `blocks` are its preview, shown while it is picked, so put the picture or the explanation of that option there, not above the question. Blocks before the first question show on its step, and blocks after the last show on the review. Give a question a short `label`, since it names its chip, or it takes its heading. Settings → Files and sketches → Prototypes can switch a person to every question at once.
+
+## Extension prototypes
+
+A prototype of an extension you propose is the extension's real places on stand-in data, shown after your questions and before you write any code. Set `"kind": "extension-prototype"` and list `places`; leave out the top-level `blocks`:
+
+```json
+{ "kind": "extension-prototype", "title": "Port chips", "icon": "server", "places": [
+  { "in": "panel", "blocks": [{ "text": "web on 4201" }] },
+  { "in": "rail", "title": "Ports", "side": "right", "blocks": [{ "text": "web" }] },
+  { "in": "inbox", "title": "web stopped listening", "detail": "4201", "severity": "warn" }
+] }
+```
+
+- `title` names the extension; every place is named with Prototype after it. `icon` is a named icon, such as `server` or `sketch`, that the rail app wears.
+- `in` is `panel` (on the canvas), `rail` (docked on `side` `left` or `right`, `right` when left out), or `inbox` (a line, with its `title`, `detail`, and `severity` of `info`, `warn`, or `bad`). A panel and a rail app each have `blocks`, and may have a `title` of their own.
+- `sketch_show` opens every place together. The panel and the rail app have a Prototype bar in place of the Claude bar, and the bar holds Build it and Drop it. The person comments with threads on the places, which reach you as they are written.
+- Build it tells you `Build it: the prototype in <path> is approved.` and closes every place; Drop it tells you it was dropped and closes every place. Build only when Build it arrives. Show the prototype again after you change the file: a place it no longer lists closes.
+
+`mozaic guide recipes extension-prototype` has the shape.
 
 ## Buttons that run in a terminal
 
@@ -197,6 +217,15 @@ mod tests {
         assert!(text.contains("A **prototype** has at least one"));
         assert!(text.contains("A **panel** has no `state`"));
         assert!(text.contains("An option's `blocks` are its preview"));
+    }
+
+    #[test]
+    fn the_format_names_an_extension_prototype_its_places_and_build_it() {
+        let text = format(shapes());
+        assert!(text.contains("## Extension prototypes\n"));
+        assert!(text.contains("\"kind\": \"extension-prototype\""));
+        assert!(text.contains("`panel` (on the canvas), `rail`"));
+        assert!(text.contains("Build only when Build it arrives"));
     }
 
     #[test]

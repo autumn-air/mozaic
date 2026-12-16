@@ -62,6 +62,18 @@ pub async fn clear(path: &str) {
     drop(mozaic_reactor::request(ATTENTION, &clear).await);
 }
 
+pub async fn clear_unlisted(prefix: &str, keep: &[String]) {
+    let Ok(signals) = mozaic_reactor::query(ATTENTION, &Signals {}) else {
+        return;
+    };
+    for signal in signals {
+        if signal.source == SOURCE && signal.key.starts_with(prefix) && !keep.contains(&signal.key)
+        {
+            clear(&signal.key).await;
+        }
+    }
+}
+
 pub fn clear_later(path: &str) {
     let path = path.to_owned();
     mozaic_reactor::spawn(async move { clear(&path).await });
