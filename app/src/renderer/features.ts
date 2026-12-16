@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "answers-steer-by-default",
+    id: "answers-steer-by-default",
+    date: "2026-12-16",
+    area: "Agent",
+    title: "Your answers reach a working Claude right away",
+    how: "When you answer a question Claude parked while it keeps working, the answer now goes into its turn at once instead of waiting for the turn to end. If you'd rather it wait, set Settings → Your agent → Questions to wait for the turn.",
+    settings: "answer mid turn",
+  },
+  {
     key: "sticky-notes",
     id: "sticky-notes",
     date: "2026-12-16",
