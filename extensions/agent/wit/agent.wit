@@ -1127,6 +1127,8 @@ interface queries {
   send-card-key: func() -> option<string>;
   /// Who sent the message that started turn `turn`, when they want its answer back and it hasn't gone yet. Nothing otherwise.
   answer-due: func(turn: u32) -> option<owed-answer>;
+  /// Everyone whose message turn `turn` took and who wants its answer back when it ends: the one that started it and any thread comment steered in after. Empty when none.
+  answers-due: func(turn: u32) -> list<owed-answer>;
   /// The prompts that waited behind the turn a restart cut off, which go after it once the session is back. Nothing otherwise.
   queued-prompts: func() -> list<string>;
   /// How Claude stands in this terminal, for the line above its field and the dot on its title bar and tab: working, waiting on you, idle, or stopped, with when its turn began, what it's doing, when it last said anything, and which step of its own plan it's on. Nothing before a session.
@@ -1237,7 +1239,7 @@ interface settings {
     opened-notice: opened-notice,
     /// Where a skill's answer longer than 40 lines shows: written to a file and opened in a panel beside the terminal, with the turn keeping its first line, or in the turn as any answer is.
     long-skill-answers: long-skill-answers,
-    /// When you answer a question Claude asked without holding its turn, and Claude is working: send the answer when its turn ends, or steer it into the turn now. Idle, it starts a turn either way.
+    /// When Claude is working and you answer a question it asked without holding its turn, reply to something it said, or comment in a thread: send it when its turn ends, or steer it into the turn now. Idle, it starts a turn either way.
     answer-mid-turn: answer-mid-turn,
     /// When a restart cuts a turn off, ask Claude to carry on after a few seconds, unless you cancel. Off, the turn offers Continue instead.
     carry-on-a-cut-off-turn: bool,

@@ -3,25 +3,25 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mozaic_agent::{
     AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion,
-    AnswerQuestionReply, Ask, AskLater, AskLaterReply, AskOption, Attachment, Cancel,
-    CancelCarryOn, CancelReply, CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer,
-    ChangeAnswerReply, ClaudeOpened, ClaudeOpenedReply, ClaudeState, ClaudeWanted, Claudes,
-    ClaudesReply, CommandFinished, CommandStarted, ConfigSet, ConfigValue, ContentRef,
+    AnswerQuestionReply, Ask, AskInThread, AskInThreadReply, AskLater, AskLaterReply, AskOption,
+    Attachment, Cancel, CancelCarryOn, CancelReply, CarryOnNow, CarryOnPlanned, CarryOnSent,
+    ChangeAnswer, ChangeAnswerReply, ClaudeOpened, ClaudeOpenedReply, ClaudeState, ClaudeWanted,
+    Claudes, ClaudesReply, CommandFinished, CommandStarted, ConfigSet, ConfigValue, ContentRef,
     CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt, Items, LastTurns, LatestSaid,
-    LeftBehind, LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow, OptionsChanged,
-    Pause, PauseAll, PauseAllReply, PauseEnded, PauseLeft, PauseNoted, PauseReply, PauseStarted,
-    PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked, Plan, PlanStatus,
-    PlanUpdated, Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptQueued, PromptReply,
-    Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
+    LeftBehind, LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow, MessageReceived,
+    OptionsChanged, Pause, PauseAll, PauseAllReply, PauseEnded, PauseLeft, PauseNoted, PauseReply,
+    PauseStarted, PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked, Plan,
+    PlanStatus, PlanUpdated, Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptQueued,
+    PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
     ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption,
     QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, Resume, ResumeAll,
     ResumeAllReply, ResumeReply, ResumeWanted, RunSteps, Running, Selection, SessionEnded,
     SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption,
     SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
     SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
-    TellClaude, TellClaudeReply, TerminalGoes, TextAdded, TextStreamed, ThoughtHeard, ToolCall,
-    ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit,
-    UsageLimits, UsageStatus, WouldCutOff,
+    TellClaude, TellClaudeReply, TerminalGoes, TextAdded, TextStreamed, ThoughtHeard,
+    ThreadAnswered, ThreadQuestion, ToolCall, ToolCalled, ToolUpdated, TurnFinished,
+    TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus, WouldCutOff,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, SignalRaised, Signals};
 use mozaic_pty::InputSent;
@@ -3893,4 +3893,111 @@ fn asking_claude_about_a_selection_in_a_workspace_with_no_terminal_starts_one_be
         }
     );
     assert_eq!(rig.live::<ClaudeWanted>("panel:file").len(), 1);
+}
+
+const THREAD: &str = "thread:mozaic:file|/a.rs";
+
+fn thread_rig(settings: &str) -> Rig {
+    let rig = watched(settings);
+    rig.log(
+        STREAM,
+        &mozaic_terminal::SessionStarted {
+            shell: "/bin/zsh".into(),
+            cwd: "/work".into(),
+            reason: SessionReason::Started,
+        },
+    );
+    rig
+}
+
+fn thread_comment(rig: &Rig, thread: &str) -> AskInThreadReply {
+    rig.request(
+        STREAM,
+        &AskInThread {
+            question: ThreadQuestion {
+                thread: thread.into(),
+                strm: THREAD.into(),
+                author: "Sam".into(),
+                place: "src/a.rs:4".into(),
+                quote: "resolve_path".into(),
+                text: "Why this order?".into(),
+                reply: true,
+            },
+            near: None,
+            to: Some(STREAM.into()),
+        },
+    )
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_thread_comment_to_a_working_claude_steers_in_with_its_preface_and_the_answer_goes_back() {
+    let rig = thread_rig("");
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    let request = rig.id_of::<TurnStarted>(STREAM);
+    assert!(matches!(
+        thread_comment(&rig, &request),
+        AskInThreadReply::Ok { .. }
+    ));
+    rig.wait_for::<ThreadAnswered>(STREAM, |answered| answered.thread == request);
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    player.finished().unwrap();
+    let steered = rig.facts::<Steered>(STREAM);
+    assert!(steered[0].text.contains("Why this order?"), "{steered:?}");
+    assert!(rig.facts::<PromptQueued>(STREAM).is_empty());
+    let sent = &player.sent("_session/steering")[0]["params"]["prompt"][0]["text"];
+    let sent = sent.as_str().unwrap();
+    assert!(sent.contains("Sam replied in a thread"), "{sent}");
+    assert!(
+        sent.len() > steered[0].text.len(),
+        "the preface leads: {sent}"
+    );
+    assert_eq!(
+        rig.facts::<MessageReceived>(STREAM),
+        [MessageReceived {
+            turn: 1,
+            request,
+            terminal: THREAD.into(),
+            name: "Sam".into(),
+            reply: true,
+        }]
+    );
+    let answered = rig.facts::<ThreadAnswered>(STREAM);
+    assert_eq!(answered.len(), 1);
+    assert_eq!(answered[0].strm, THREAD);
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_thread_comment_waits_for_the_turn_when_set_to_wait() {
+    let rig = thread_rig(&answer_mid_turn("wait-for-the-turn"));
+    prompt(&rig, "Run the tests.");
+    let recorded = held_open(
+        transcript("steered"),
+        [
+            Line::Client(json!({"jsonrpc": "2.0", "method": "session/cancel"})),
+            Line::Agent(
+                json!({"jsonrpc": "2.0", "id": "uuid-4", "result": {"stopReason": "cancelled"}}),
+            ),
+            Line::Client(json!({"jsonrpc": "2.0", "id": "told", "method": "session/prompt"})),
+            Line::Agent(
+                json!({"jsonrpc": "2.0", "id": "told", "result": {"stopReason": "end_turn"}}),
+            ),
+        ],
+    );
+    let mut player = play(&rig, recorded);
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    assert!(matches!(
+        thread_comment(&rig, &rig.id_of::<TurnStarted>(STREAM)),
+        AskInThreadReply::Ok { .. }
+    ));
+    let queued = rig.wait_for::<PromptQueued>(STREAM, |_| true);
+    assert!(queued.text.contains("Why this order?"), "{queued:?}");
+    assert!(rig.facts::<Steered>(STREAM).is_empty());
+    rig.request(STREAM, &Cancel {});
+    rig.wait_for::<TurnFinished>(STREAM, |finished| finished.turn == 2);
+    drop(player.finished());
+    assert!(rig.facts::<Steered>(STREAM).is_empty());
 }

@@ -69,9 +69,9 @@ use crate::turn::{
     asked_questions, changes, config_options, context_note, explain, finished, given, last_tool,
     locations, meta_at, own_tool_title, parked_signal, patched, plan_entries, previewed,
     question_signal, ran_in_terminal, remembered, reported, restored, resumed_mode, resumes,
-    said_text, sending_title, session_meta, setting, signal_key, start_mode, steered_text,
-    steering, subagent_title, takes_pictures, text, turn_done, usage, with_attachment,
-    with_excerpts, with_note,
+    said_text, sending_title, session_meta, setting, signal_key, start_mode, steerable,
+    steered_text, steering, subagent_title, takes_pictures, text, turn_done, usage,
+    with_attachment, with_excerpts, with_note,
 };
 
 const START_MS: u32 = 30_000;
@@ -1544,13 +1544,12 @@ impl Session {
                         Prompted::Started
                     }
                     Some(current)
-                        if self.steering
-                            && !waits
-                            && queued.attachment.is_none()
-                            && queued
-                                .from_agent
-                                .as_ref()
-                                .is_none_or(|sender| sender.answer) =>
+                        if steerable(
+                            self.steering,
+                            waits,
+                            queued.attachment.is_some(),
+                            queued.from_agent.as_ref().map(|sender| sender.may_steer),
+                        ) =>
                     {
                         let turn = current.turn;
                         self.steer(session, turn, queued).await
@@ -1713,7 +1712,13 @@ impl Session {
         let params = json!({
             "sessionId": session.session_id(),
             "prompt": steering_blocks(
-                with_excerpts(&queued.text, &queued.excerpts, read),
+                with_note(
+                    queued
+                        .from_agent
+                        .as_ref()
+                        .and_then(|sender| sender.preface.as_deref()),
+                    &with_excerpts(&queued.text, &queued.excerpts, read),
+                ),
                 &queued.pictures,
             ),
             "_meta": {"steering": {"idleBehavior": "promptRequired"}},
@@ -1734,6 +1739,16 @@ impl Session {
                 &Steered { turn, text },
                 queued.request.as_deref(),
             );
+            if let Some(sender) = queued.from_agent {
+                let received = MessageReceived {
+                    turn,
+                    request: queued.request.clone().unwrap_or_default(),
+                    terminal: sender.terminal,
+                    name: sender.name,
+                    reply: sender.reply,
+                };
+                log(&self.stream, &received, queued.request.as_deref());
+            }
             if !queued.pictures.is_empty() {
                 let shown = PicturesSent {
                     turn,

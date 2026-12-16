@@ -249,6 +249,22 @@ impl Rig {
             .collect()
     }
 
+    pub fn id_of<F: Fact>(&self, stream: &str) -> String {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test reads the id of a fact its extension just logged"
+        )]
+        let rows = self
+            .reader
+            .after(stream, 0, 100_000)
+            .expect("the log reads");
+        rows.into_iter()
+            .find(|row| row.type_name == F::TYPE)
+            .unwrap_or_else(|| panic!("no `{}` on {stream}", F::TYPE))
+            .id
+            .to_string()
+    }
+
     pub fn wait_for<F: Fact>(&self, stream: &str, found: impl Fn(&F) -> bool) -> F {
         until(&format!("a `{}` on {stream}", F::TYPE), || {
             self.facts::<F>(stream).into_iter().find(&found)

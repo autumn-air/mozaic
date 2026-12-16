@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "thread-comments-steer",
+    id: "thread-comments-steer",
+    date: "2026-12-16",
+    area: "Agent",
+    title: "A thread comment reaches a working Claude right away",
+    how: "Comment in a thread while the Claude you asked is working: the comment goes into its turn at once, and its answer comes back to the thread when the turn ends, instead of the comment waiting for the turn to finish. Settings → Your agent → Questions can make comments wait for the turn instead. Messages between Claudes still wait.",
+    settings: "answer mid turn",
+  },
+  {
     key: "answers-steer-by-default",
     id: "answers-steer-by-default",
     date: "2026-12-16",

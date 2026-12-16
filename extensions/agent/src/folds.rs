@@ -3,8 +3,8 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use crate::mozaic_agent::{
-    Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, AnswerMoved, Ask, AskOption,
-    AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedPicture,
+    Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, AnswerMoved, AnswersDueReply, Ask,
+    AskOption, AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedPicture,
     AttachedPicturesReply, AttachedReply, Attachment, AttachmentsSent, BusyReply, CarryOnCancelled,
     CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ClaimedCommandsReply,
     ClaudeStateReply, ClaudeUsageReply, CommandClaimed, CommandFinished, CommandStarted,
@@ -99,7 +99,7 @@ pub struct Agent {
     #[serde(default)]
     sending: Option<Sending>,
     #[serde(default)]
-    due: HashMap<u32, OwedAnswer>,
+    due: HashMap<u32, Vec<OwedAnswer>>,
     #[serde(default)]
     sent: Vec<Earlier>,
 }
@@ -558,19 +558,18 @@ impl Fold for Agent {
         let Some(started) = self.turn(turn) else {
             return Ok(());
         };
-        started.sent_by = Some(names::sender_signed(&terminal, &name));
+        if started.parts.is_empty() {
+            started.sent_by = Some(names::sender_signed(&terminal, &name));
+        }
         let (seq, started_at) = (started.seq, started.started_at);
         if reply {
-            self.due.insert(
-                turn,
-                OwedAnswer {
-                    terminal,
-                    name,
-                    seq,
-                    request,
-                    started_at,
-                },
-            );
+            self.due.entry(turn).or_default().push(OwedAnswer {
+                terminal,
+                name,
+                seq,
+                request,
+                started_at,
+            });
         }
         Ok(())
     }
@@ -667,7 +666,11 @@ impl Fold for Agent {
     }
 
     fn answer_due(&self, turn: u32) -> AnswerDueReply {
-        self.due.get(&turn).cloned()
+        self.due.get(&turn).and_then(|owed| owed.first()).cloned()
+    }
+
+    fn answers_due(&self, turn: u32) -> AnswersDueReply {
+        self.due.get(&turn).cloned().unwrap_or_default()
     }
 
     fn turn_opened(&mut self, event: Event<TurnOpened>) -> Result<(), String> {
@@ -4678,6 +4681,34 @@ mod tests {
         let owed = folded.ask("answer-due", json!({"turn": 1}));
         assert_eq!(owed["terminal"], "thread:mozaic:file|/a.rs");
         assert_eq!(owed["request"], "thread1");
+    }
+
+    #[test]
+    fn thread_comments_steered_into_a_turn_each_owe_their_answer_and_leave_its_signature() {
+        let mut folded = folded();
+        folded.start_turn(1);
+        folded.fold("steered", json!({"turn": 1, "text": "Why this order?"}));
+        for (request, thread) in [
+            ("t1", "thread:mozaic:file|/a.rs"),
+            ("t2", "thread:mozaic:file|/b.rs"),
+        ] {
+            folded.fold(
+                "message-received",
+                json!({"turn": 1, "request": request, "terminal": thread,
+                       "name": "Sam", "reply": true}),
+            );
+        }
+        assert_eq!(folded.last_turn()["sentBy"], Value::Null);
+        let owing = folded.ask("answers-due", json!({"turn": 1}));
+        assert_eq!(owing[0]["request"], "t1");
+        assert_eq!(owing[1]["request"], "t2");
+        assert_eq!(owing.as_array().unwrap().len(), 2);
+        assert_eq!(
+            folded.ask("answer-due", json!({"turn": 1}))["request"],
+            "t1"
+        );
+        folded.fold("message-answered", json!({"turn": 1}));
+        assert_eq!(folded.ask("answers-due", json!({"turn": 1})), json!([]));
     }
 
     #[test]

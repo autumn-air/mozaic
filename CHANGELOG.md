@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **A thread comment reaches a working Claude right away**: Comment in a thread while the Claude you asked is working: the comment goes into its turn at once, and its answer comes back to the thread when the turn ends, instead of the comment waiting for the turn to finish. Settings → Your agent → Questions can make comments wait for the turn instead. Messages between Claudes still wait.
 - **Your answers reach a working Claude right away**: When you answer a question Claude parked while it keeps working, the answer now goes into its turn at once instead of waiting for the turn to end. If you'd rather it wait, set Settings → Your agent → Questions to wait for the turn.
 - **Sticky notes you can put anywhere on the canvas**: Right-click the canvas and pick New panel, then Sticky note, for a small yellow note where you clicked. Its ⋮ menu has a Color row of circles to turn it green, blue, and more. Each note is a Markdown file in ~/Notes/Stickies that saves as you type, and Return starts the next bullet, number, or checkbox. Notepad in the same menu opens one panel for your notes file.
 - **What comes with Mozaic is called Built in**: In Extensions, an extension that comes with Mozaic says Built in under its name and in its list group, your changed one says Your copy of the built-in web, and when Mozaic moves on its page says The built-in web has an update. A copy's row says where its PR is: PR open, Changes asked, PR approved, PR merged or PR closed.

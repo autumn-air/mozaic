@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use crate::mozaic_agent::{
     AddToPrompt, AddToPromptReply, AgentListed, AgentWanted, AgentWantedReply, Agents, AgentsReply,
-    AnswerAsk, AnswerAskReply, AnswerChanged, AnswerDue, AnswerHeard, AnswerMidTurn,
-    AnswerQuestion, AnswerQuestionReply, AskAbout, AskAboutCommand, AskAboutCommandReply,
+    AnswerAsk, AnswerAskReply, AnswerChanged, AnswerHeard, AnswerMidTurn, AnswerQuestion,
+    AnswerQuestionReply, AnswersDue, AskAbout, AskAboutCommand, AskAboutCommandReply,
     AskAboutReply, AskInThread, AskInThreadReply, AskLater, AskLaterReply, AskedQuestion, Attach,
     AttachCapture, AttachCaptureReply, AttachPicture, AttachPictureReply, AttachReply,
     AttachedExcerpt, AttachedExcerpts, AttachedPicture, AttachedPictures, Attachment,
@@ -19,11 +19,11 @@ use crate::mozaic_agent::{
     CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply, Excerpt,
     ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply,
     LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OfferedCommands,
-    OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, Pause, PauseAll, PauseAllReply,
-    PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt, PromptInNewClaude,
-    PromptInNewClaudeReply, PromptReply, Prompted, Prompts, Provider, ProviderChanged,
-    ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted,
-    Providers, Question, QuestionAnswer, QuestionAnswered, Reactor, RecentPrompts,
+    OpenSendTo, OpenSendToReply, OpenedSeen, OwedAnswer, PanelOpened, Pause, PauseAll,
+    PauseAllReply, PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt,
+    PromptInNewClaude, PromptInNewClaudeReply, PromptReply, Prompted, Prompts, Provider,
+    ProviderChanged, ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses,
+    ProviderWanted, Providers, Question, QuestionAnswer, QuestionAnswered, Reactor, RecentPrompts,
     RecentPromptsReply, ResolvePath, ResolvePathReply, Resume, ResumeAll, ResumeAllReply,
     ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard,
     SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply,
@@ -66,8 +66,8 @@ use crate::turn::{
     Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note, chosen, claimed,
     copied, folder_name, holding, looking_at, offered_options, parked_note, parked_question,
     pointed_at, prompted, provider_choices, renews, replied, reply_source, reply_text, selected,
-    selected_from, signal_key, subagent_said, told, tool_text, typed_key, typed_not_sent,
-    unavailable,
+    selected_from, signal_key, steerable, subagent_said, told, tool_text, typed_key,
+    typed_not_sent, unavailable,
 };
 use mozaic_attention::{Clear, SignalCleared};
 
@@ -254,7 +254,7 @@ pub struct Sender {
     pub terminal: String,
     pub name: String,
     pub reply: bool,
-    pub answer: bool,
+    pub may_steer: bool,
 }
 
 #[derive(Default)]
@@ -823,7 +823,12 @@ impl Agent {
                 Phase::Ready { steering } => prompted(
                     true,
                     shared.running,
-                    steering && !waits && attachment.is_none() && from_agent.is_none(),
+                    steerable(
+                        steering,
+                        waits,
+                        attachment.is_some(),
+                        from_agent.as_ref().map(|sender| sender.may_steer),
+                    ),
                 ),
                 _ => Prompted::Queued,
             };
@@ -1203,7 +1208,7 @@ impl Agent {
                 terminal: stream.to_owned(),
                 name: me.name.clone(),
                 reply: wants,
-                answer: false,
+                may_steer: false,
             }),
             waits: false,
         };
@@ -1229,9 +1234,24 @@ impl Agent {
         caused_by: &str,
         stopped: bool,
     ) -> Result<(), String> {
-        let Some(owed) = mozaic_reactor::query(stream, &AnswerDue { turn })? else {
+        let owing = mozaic_reactor::query(stream, &AnswersDue { turn })?;
+        if owing.is_empty() {
             return Ok(());
-        };
+        }
+        for owed in owing {
+            self.answering_one(stream, owed, at, caused_by, stopped)?;
+        }
+        mozaic_reactor::emit(stream, &MessageAnswered { turn }, Some(caused_by))
+    }
+
+    fn answering_one(
+        &mut self,
+        stream: &str,
+        owed: OwedAnswer,
+        at: u64,
+        caused_by: &str,
+        stopped: bool,
+    ) -> Result<(), String> {
         let said = mozaic_reactor::query(stream, &SaidAt { seq: owed.seq })?;
         let texts = said.map(|said| said.texts).unwrap_or_default();
         let name = terminal_name(stream);
@@ -1242,8 +1262,7 @@ impl Agent {
                 name: claude_in(&name),
                 text: agents::answer_body(&texts, stopped),
             };
-            mozaic_reactor::emit(stream, &answered, Some(caused_by))?;
-            return mozaic_reactor::emit(stream, &MessageAnswered { turn }, Some(caused_by));
+            return mozaic_reactor::emit(stream, &answered, Some(caused_by));
         }
         let took = at.saturating_sub(owed.started_at.0);
         let cwd = terminal_cwd(&owed.terminal).ok_or_else(|| NO_TERMINAL.to_owned())?;
@@ -1262,12 +1281,11 @@ impl Agent {
                 terminal: stream.to_owned(),
                 name: name.clone(),
                 reply: false,
-                answer: true,
+                may_steer: true,
             }),
             waits: false,
         };
         let _ = self.dispatch(&owed.terminal, caused_by.to_owned(), handed)?;
-        mozaic_reactor::emit(stream, &MessageAnswered { turn }, Some(caused_by))?;
         let heard = AnswerHeard {
             request: owed.request,
             name,
@@ -1380,9 +1398,9 @@ impl Agent {
                 terminal: question.strm,
                 name: question.author,
                 reply: true,
-                answer: false,
+                may_steer: true,
             }),
-            waits: false,
+            waits: parked_answers_wait(),
         };
         let _ = self.dispatch(&terminal, question.thread, handed)?;
         Ok(ThreadAgent {

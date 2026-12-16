@@ -4,6 +4,7 @@ color = "purple"
 not-tools = [
   "answer-ask",
   "answer-due",
+  "answers-due",
   "answer-question",
   "ask-about",
   "ask-about-command",

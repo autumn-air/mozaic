@@ -271,6 +271,15 @@ pub fn steered_text(text: &str, excerpts: &[Excerpt], pictures: &[Picture]) -> S
     format!("{text} · showed the agent: {}", shown.join(", "))
 }
 
+pub fn steerable(
+    steering: bool,
+    waits: bool,
+    has_attachment: bool,
+    sender_may_steer: Option<bool>,
+) -> bool {
+    steering && !waits && !has_attachment && sender_may_steer.unwrap_or(true)
+}
+
 pub fn prompted(ready: bool, running: bool, steering: bool) -> Prompted {
     match (ready, running, steering) {
         (true, false, _) => Prompted::Started,
@@ -2493,6 +2502,16 @@ mod tests {
         assert_eq!(prompted(true, true, true), Prompted::Steered);
         assert_eq!(prompted(true, true, false), Prompted::Queued);
         assert_eq!(prompted(false, false, true), Prompted::Queued);
+    }
+
+    #[test]
+    fn a_message_steers_unless_it_waits_has_an_attachment_or_comes_from_another_claude() {
+        assert!(steerable(true, false, false, None));
+        assert!(steerable(true, false, false, Some(true)));
+        assert!(!steerable(true, false, false, Some(false)));
+        assert!(!steerable(true, true, false, Some(true)));
+        assert!(!steerable(true, false, true, None));
+        assert!(!steerable(false, false, false, Some(true)));
     }
 
     fn attachment(exit_code: Option<i32>, cut: u32) -> Attachment {

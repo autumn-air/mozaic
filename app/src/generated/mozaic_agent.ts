@@ -1463,6 +1463,14 @@ export type AnswerDue = typeof AnswerDue.Type
 export const AnswerDueReply = Schema.NullOr(OwedAnswer)
 export type AnswerDueReply = typeof AnswerDueReply.Type
 
+export const AnswersDue = Schema.Struct({
+  turn: U32,
+})
+export type AnswersDue = typeof AnswersDue.Type
+
+export const AnswersDueReply = Schema.Array(OwedAnswer)
+export type AnswersDueReply = typeof AnswersDueReply.Type
+
 export const QueuedPrompts = Schema.Struct({})
 export type QueuedPrompts = typeof QueuedPrompts.Type
 
@@ -1686,6 +1694,7 @@ export const queries = {
   "mozaic:agent/send-card": { args: SendCard, reply: SendCardReply },
   "mozaic:agent/send-card-key": { args: SendCardKey, reply: SendCardKeyReply },
   "mozaic:agent/answer-due": { args: AnswerDue, reply: AnswerDueReply },
+  "mozaic:agent/answers-due": { args: AnswersDue, reply: AnswersDueReply },
   "mozaic:agent/queued-prompts": { args: QueuedPrompts, reply: QueuedPromptsReply },
   "mozaic:agent/claude-state": { args: ClaudeState, reply: ClaudeStateReply },
   "mozaic:agent/pause-left": { args: PauseLeft, reply: PauseLeftReply },
