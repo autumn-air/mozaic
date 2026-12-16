@@ -17,3 +17,5 @@ export const colorChoices = (choices: readonly MenuAction[]): readonly ColorChoi
   const colors = choices.map(colorChoice)
   return colors.length > 0 && colors.every((color) => color !== null) ? (colors as readonly ColorChoice[]) : null
 }
+
+export const colorName = (color: string): string => color.charAt(0).toUpperCase() + color.slice(1)

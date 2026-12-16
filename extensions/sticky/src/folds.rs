@@ -40,6 +40,7 @@ fn editor(path: &str) -> Editor {
         line_numbers: named("line-numbers"),
         close_brackets: named("close-brackets"),
         continue_lists: named("continue-lists"),
+        tools: None,
         auto_save: named("autosave"),
     }
 }
@@ -96,6 +97,7 @@ impl Fold for Notes {
                 value: COLORS.iter().map(|color| swatch(color, chosen)).collect(),
             },
             fold: None,
+            shortcut: None,
         }]
     }
 

@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sticky-notes",
+    id: "sticky-notes",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Sticky notes you can put anywhere on the canvas",
+    how: "Right-click the canvas and pick New panel, then Sticky note, for a small yellow note where you clicked. Its ⋮ menu has a Color row of circles to turn it green, blue, and more. Each note is a Markdown file in ~/Notes/Stickies that saves as you type, and Return starts the next bullet, number, or checkbox. Notepad in the same menu opens one panel for your notes file.",
+    settings: "sticky notes",
+    ask: "make me a sticky note on the canvas with my to-do list as bullets",
+  },
+  {
     key: "built-in-name",
     id: "built-in-name",
     date: "2026-12-16",

@@ -18,6 +18,7 @@ const entries: readonly Entry[] = [
     current: false,
     does: { _tag: "submenu", value: [color("Yellow", true), color("Green", false)] },
     fold: null,
+    shortcut: null,
   },
   {
     label: "Clear",
@@ -25,8 +26,9 @@ const entries: readonly Entry[] = [
     current: false,
     does: { _tag: "request", request: "clear", payload: "{}" },
     fold: null,
+    shortcut: null,
   },
-  { label: "Notes", description: null, current: false, does: { _tag: "heading" }, fold: null },
+  { label: "Notes", description: null, current: false, does: { _tag: "heading" }, fold: null, shortcut: null },
 ]
 
 describe("a panel kind's own menu entries", () => {

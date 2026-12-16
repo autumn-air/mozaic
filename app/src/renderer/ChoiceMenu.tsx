@@ -145,7 +145,9 @@ export function MenuChoices({ choices, onChosen }: { choices: readonly MenuEntry
     if (isRule(choice)) return <MenuSeparator key={`rule:${rules++}`} />
     if (isSection(choice)) return <MenuGroupLabel key={`section:${choice.section}`} label={choice.section} />
     if ("choices" in choice) {
-      const colors = colorChoices(choice.choices.filter((each): each is MenuAction => !isRule(each) && !isSection(each)))
+      const colors = colorChoices(
+        choice.choices.filter((each): each is MenuAction => !isRule(each) && !isSection(each)),
+      )
       if (colors !== null)
         return (
           <ColorRow

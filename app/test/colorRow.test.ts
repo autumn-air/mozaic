@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { colorChoices } from "../src/renderer/colorRow.ts"
+import { colorChoices, colorName } from "../src/renderer/colorRow.ts"
 import type { MenuAction } from "../src/renderer/textMenu.ts"
 
 const run = () => {}
@@ -17,5 +17,12 @@ describe("a menu group drawn as a row of colors", () => {
     expect(colorChoices([pick("Yellow", "yellow"), pick("Plain")])).toBeNull()
     expect(colorChoices([pick("Yellow", "yellow"), pick("Peach", "peach")])).toBeNull()
     expect(colorChoices([])).toBeNull()
+  })
+})
+
+describe("a color named for a menu", () => {
+  it("starts with a capital, as the note menu's do", () => {
+    expect(colorName("yellow")).toBe("Yellow")
+    expect(colorName("")).toBe("")
   })
 })

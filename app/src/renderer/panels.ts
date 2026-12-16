@@ -379,7 +379,7 @@ const sizeOf = (connection: Connection, fitting: Fitting, offered: OfferedPanel,
     ? bareSize(connection, offered, started)
     : measuredSize(connection, fitting, offered.kind, started, payload)
 
-export const sizedFor = ({ width, height }: Panel, rect: Rect): Rect => ({
+export const declaredSize = ({ width, height }: Panel, rect: Rect): Rect => ({
   ...rect,
   w: width ?? rect.w,
   h: height ?? rect.h,
@@ -398,7 +398,7 @@ export const newOfferedPanel = async (
   const panel = await startedPanel(connection, offered, payload)
   if (rect) {
     const declared = offered.panel.width !== null || offered.panel.height !== null
-    const sized = sizedFor(offered.panel, rect)
+    const sized = declaredSize(offered.panel, rect)
     const size =
       remembered ??
       (fitting && !declared ? await measuredSize(connection, fitting, offered.kind, panel, payload) : sized)

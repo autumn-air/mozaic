@@ -77,15 +77,6 @@ fn editor(file: &OpenedFile) -> Editor {
     }
 }
 
-fn short(path: &str, home: &str) -> String {
-    match path.strip_prefix(home) {
-        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
-            format!("~{rest}")
-        }
-        _ => path.to_owned(),
-    }
-}
-
 fn front<'a>(terminals: &[&'a NearbyPanel]) -> Option<&'a NearbyPanel> {
     terminals
         .iter()

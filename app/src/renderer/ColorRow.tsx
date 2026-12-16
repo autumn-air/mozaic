@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react"
-import { tip } from "./kit/tip.ts"
 import type { ColorChoice } from "./colorRow.ts"
+import { tip } from "./kit/tip.ts"
 
 export function ColorRow({ label, choices }: { label: string; choices: readonly ColorChoice[] }) {
   return (

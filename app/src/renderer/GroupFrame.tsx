@@ -3,6 +3,7 @@ import type { Group } from "../generated/mozaic_workspace.ts"
 import { RightClickBox } from "./ChoiceMenu.tsx"
 import { ColorRow } from "./ColorRow.tsx"
 import type { Rect } from "./canvas.ts"
+import { colorName } from "./colorRow.ts"
 import { MenuItem } from "./kit/Menu.tsx"
 import { tip } from "./kit/tip.ts"
 import { NameField } from "./NameField.tsx"
@@ -127,7 +128,7 @@ export function GroupMenu({
         label="Color"
         choices={swatches
           .filter((color) => color !== avoiding)
-          .map((color) => ({ color, label: color, current: color === current, run: () => onColor(color) }))}
+          .map((color) => ({ color, label: colorName(color), current: color === current, run: () => onColor(color) }))}
       />
       <MenuItem label="Unlink panels" onClick={onUnlink} />
       {onMove && <MenuItem label="Move to New Workspace" onClick={onMove} />}

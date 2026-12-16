@@ -47,7 +47,7 @@ export const writesStickyNotes = async (page: Page, you: Profile, shots?: string
   const home = you.env.HOME ?? ""
   const stickies = path.join(home, "Notes/Stickies")
   await expect(page.locator(".canvas")).toBeVisible()
-  await newPanel(page, "New Sticky note")
+  await newPanel(page, "Sticky note")
   const sticky = page.locator("section.tp.tinted").first()
   await expect(sticky).toBeVisible()
   expect(await sticky.evaluate((panel) => [panel.style.width, panel.style.height])).toEqual(["280px", "240px"])
@@ -58,14 +58,14 @@ export const writesStickyNotes = async (page: Page, you: Profile, shots?: string
   await colored(page, sticky, "Green")
   await expect.poll(() => tintOf(sticky)).toBe("var(--green)")
 
-  await newPanel(page, "New Sticky note")
+  await newPanel(page, "Sticky note")
   await expect(page.locator("section.tp.tinted")).toHaveCount(2)
   await expect.poll(() => savedIn(stickies).length).toBe(2)
   await expect.poll(() => tintOf(page.locator("section.tp.tinted").nth(1))).toBe("var(--yellow)")
   await expect.poll(() => tintOf(sticky)).toBe("var(--green)")
   if (shots) await page.screenshot({ path: path.join(shots, "colors.png") })
 
-  await newPanel(page, "New Notepad")
+  await newPanel(page, "Notepad")
   const notepad = page.getByRole("region", { name: "Notepad" })
   await expect(notepad).toBeVisible()
   await typed(page, notepad, ["1. plan", "Enter", "build"])

@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **Sticky notes you can put anywhere on the canvas**: Right-click the canvas and pick New panel, then Sticky note, for a small yellow note where you clicked. Its ⋮ menu has a Color row of circles to turn it green, blue, and more. Each note is a Markdown file in ~/Notes/Stickies that saves as you type, and Return starts the next bullet, number, or checkbox. Notepad in the same menu opens one panel for your notes file.
 - **What comes with Mozaic is called Built in**: In Extensions, an extension that comes with Mozaic says Built in under its name and in its list group, your changed one says Your copy of the built-in web, and when Mozaic moves on its page says The built-in web has an update. A copy's row says where its PR is: PR open, Changes asked, PR approved, PR merged or PR closed.
 - **Installed and Store are two tabs at the top of Extensions**: Extensions now opens with two tabs, Installed with its count and Store, like Tune-ups' Friction and Ideas. The Show menu stays under Installed for its own filters, and no longer lists Store or Installed.
 - **See a new extension before it is built**: Ask your agent for a new extension. After its questions it opens the extension in its real places on stand-in data: its panel on the canvas, its app in the rail, its lines in the Inbox, each marked Prototype. Comment with threads as on anything else, and press Build it in the Prototype bar when it feels right, or Drop it. Both close every place.
