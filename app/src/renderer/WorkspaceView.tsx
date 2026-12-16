@@ -9,6 +9,7 @@ import { appPanel, dockHoverOf, dockingSide, WELCOME, WORKSPACE_ZONE } from "./a
 import {
   aboutAtom,
   appPanelAtom,
+  appsPanelSizeAtom,
   arrangementOf,
   composerAtom,
   dockHoverAtom,
@@ -29,7 +30,6 @@ import {
   offeredPanelsAtom,
   openingPanelsAtom,
   type PathWanted,
-  panelSizeAtom,
   panelSizesAtom,
   pathWantedAtom,
   previewingAtom,
@@ -70,6 +70,7 @@ import { openedHow, openingOfKind } from "./opening.ts"
 import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
 import { Here, KeepPreview, OpenBeside, type Opening, ShowReferences, Travelling } from "./panel.ts"
+import { fittingFor, newPanelSize, rememberedSize } from "./panelSizing.ts"
 import {
   adoptPanel,
   hereFor,
@@ -136,7 +137,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const kinds = new Map(workspace.panels.map((panel) => [panel.panel, panel.kind]))
   const tabs = members(chosen ?? stored, panels)
   const view = shownAs ?? arrangement?.view ?? startingView
-  const panelSize = useAtomValue(panelSizeAtom)
+  const appsSize = useAtomValue(appsPanelSizeAtom)
   const sizes = useAtomValue(panelSizesAtom)
   const remembered = useAtomValue(rememberedSizesAtom)
 
@@ -162,11 +163,12 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
 
   const where = useHere(workspace)
 
-  const nextPlace = () => besideOf(undefined, [...arranged(panels, arrangement?.panels ?? []).values()], panelSize)
+  const nextPlace = (size = appsSize) =>
+    besideOf(undefined, [...arranged(panels, arrangement?.panels ?? []).values()], size)
 
-  const placeNearView = () => {
+  const placeNearView = (size = appsSize) => {
     const box = body.current?.getBoundingClientRect()
-    if (view !== "canvas" || !box || box.width === 0) return nextPlace()
+    if (view !== "canvas" || !box || box.width === 0) return nextPlace(size)
     const rects = arranged(panels, arrangement?.panels ?? [])
     const focused = registry.get(focusedPanelAtom)
     const near = focused === null ? undefined : rects.get(focused)
@@ -175,14 +177,23 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
       { w: box.width, h: box.height },
       near,
       [...rects.values()],
-      panelSize,
+      size,
     )
   }
 
   const newTerminal = (withAgent = false, typing?: string) => {
     const offered = offeredPanels.get(TERMINAL)
     if (!offered) return setProblem(`No installed extension draws ${TERMINAL} panels`)
-    newOfferedPanel(laying, id, offered, openPayload(offered, null, hereFor(offered, where)), placeNearView())
+    const size = newPanelSize(sizes, remembered, TERMINAL, null)
+    newOfferedPanel(
+      laying,
+      id,
+      offered,
+      openPayload(offered, null, hereFor(offered, where)),
+      placeNearView(size),
+      fittingFor(sizes, TERMINAL),
+      rememberedSize(remembered, TERMINAL, null),
+    )
       .then((panel) => {
         if (withAgent) registry.set(composerAtom(panel), { mode: "field", prefix: AGENT_PREFIX })
         if (typing !== undefined) connection.send({ _tag: "text", strm: panel, text: typing, paste: false })
@@ -215,7 +226,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
       const box = body.current?.getBoundingClientRect()
       const onCanvas = box !== undefined && !onTabs && tabs.active === null && view === "canvas"
       const world = box && worldAt(restored(laid.camera), box, at)
-      const spot = onCanvas && world ? droppedRect(world, panelSize, [...rects.values()]) : nextPlace()
+      const spot = onCanvas && world ? droppedRect(world, appsSize, [...rects.values()]) : nextPlace()
       const panel = await newOfferedPanel(laying, id, offered, openPayload(offered, entry.path), spot)
       const group = onCanvas && world ? groupAt(world, workspace.groups, rects) : undefined
       if (group !== undefined) await joinGroup(connection, id, group, [panel])
@@ -232,7 +243,9 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     const laid = await arrangementOf(registry, id)
     const box = (body.current ?? shell.current)?.getBoundingClientRect()
     const middle = viewCenter(restored(laid.camera), { w: box?.width ?? 0, h: box?.height ?? 0 })
-    const place = nearestFree(middle, panelSize, [...arranged(panels, laid.panels).values()])
+    const place = nearestFree(middle, newPanelSize(sizes, remembered, kind, null), [
+      ...arranged(panels, laid.panels).values(),
+    ])
     await standAlone(laying.connection, id, panel)
     await includeAt(laying, id, panel, kind, place)
     if (view === "lst") shownAsChanged("canvas")

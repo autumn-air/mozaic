@@ -3,6 +3,7 @@ import {
   fileContent,
   fittingFor,
   kindTextsOf,
+  newPanelSize,
   rememberedSize,
   type SizeSettings,
   SMALLEST_NEW,
@@ -124,6 +125,26 @@ describe("a remembered size", () => {
   it("is none for a panel that shows nothing in particular", () => {
     expect(rememberedSize(sizes, "mozaic:file", null)).toBeUndefined()
     expect(rememberedSize(sizes, "mozaic:terminal", undefined)).toBeUndefined()
+  })
+})
+
+describe("where a new panel is sized from", () => {
+  const sizes = sizesOf(
+    settings({
+      terminal: { opens: "fixed", width: 900, height: 500, text: 100 },
+      apps: { opens: "fixed", width: 400, height: 300, text: 100 },
+    }),
+  )
+
+  it("is its own kind's size, not the apps size", () => {
+    expect(newPanelSize(sizes, [], "mozaic:terminal", null)).toEqual({ w: 900, h: 500 })
+    expect(newPanelSize(sizes, [], "mozaic:git", null)).toEqual({ w: 400, h: 300 })
+  })
+
+  it("is the remembered size when there is one", () => {
+    const remembered = [{ kind: "mozaic:terminal", key: "zsh", width: 1000, height: 640 }]
+    expect(newPanelSize(sizes, remembered, "mozaic:terminal", "zsh")).toEqual({ w: 1000, h: 640 })
+    expect(newPanelSize(sizes, remembered, "mozaic:terminal", null)).toEqual({ w: 900, h: 500 })
   })
 })
 

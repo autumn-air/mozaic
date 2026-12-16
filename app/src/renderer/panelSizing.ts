@@ -82,6 +82,13 @@ export const textScope = (panel: string, kind: string | undefined, key: string |
 
 export const fittingFor = (sizes: Sizes, kind: string): Fitting => sizes[sizeKindOf(kind)]
 
+export const newPanelSize = (
+  sizes: Sizes,
+  remembered: readonly Remembered[],
+  kind: string,
+  key: string | null | undefined,
+): PanelSize => rememberedSize(remembered, kind, key) ?? fittingFor(sizes, kind).most
+
 export const SMALLEST_NEW: PanelSize = { w: 360, h: 220 }
 
 const LINE_H = 20

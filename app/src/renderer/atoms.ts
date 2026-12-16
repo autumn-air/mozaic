@@ -814,7 +814,7 @@ export const kindTextsAtom = Atom.make((get) => kindTextsOf(answer(get(canvasSet
 
 export const windowTextAtom = Atom.make((get): number => answer(get(canvasSettingsAtom))?.textSize ?? 100)
 
-export const panelSizeAtom = Atom.make((get) => get(panelSizesAtom).apps.most)
+export const appsPanelSizeAtom = Atom.make((get) => get(panelSizesAtom).apps.most)
 
 export const themesAtom = Atom.make<readonly Theme[]>([]).pipe(Atom.keepAlive)
 

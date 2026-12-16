@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **A new terminal opens at your terminal size**: Command T and New agent terminal now open the terminal at the width, height and fit you set for terminals in Settings, under Canvas, and at a size you kept for it, still where you are looking, instead of at the size for apps.
 - **Tune-ups' Applied section folds**: Open Tune-ups: the Applied heading has a caret that folds the tune-ups you accepted away, or opens them again. It starts open, and Mozaic remembers how you left it.
 - **Tune-ups puts the changes that would save the most time first**: Open Tune-ups: each friction tune-up now says how much time it would save, such as About 20 min a week, seen 9 times over 5 days, worked out by Tune-ups from the moments and counts behind it rather than guessed, and the lists put the biggest first. A review looks at up to 10 candidates and keeps the 6 that would save the most.
 - **Tune-ups suggests rules you could retire, once a month**: Open Tune-ups: on the first Friday of each month (or in the six days after, once you've been away), its review also looks at your global rules, the ones loaded into every session. A rule that no review saw come into play for 60 days gets a card to Remove it, or to Merge lines; it only ever removes or merges, never adds. Undo keeps the removed lines in Tune-ups' own folder and puts each back where it was for 30 days, even if the file has changed since.

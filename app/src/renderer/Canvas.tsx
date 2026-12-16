@@ -15,6 +15,7 @@ import { confirmed, savesFirst } from "./alerts.ts"
 import { dockKey, type Release, releasedOver } from "./apps.ts"
 import {
   aboutAtom,
+  appsPanelSizeAtom,
   dockHoverAtom,
   dockingAtom,
   focusedPanelAtom,
@@ -24,7 +25,6 @@ import {
   kindTextsAtom,
   layoutAtom,
   offeredPanelsAtom,
-  panelSizeAtom,
   placedItemsAtom,
   swatchesAtom,
   textScalesAtom,
@@ -615,7 +615,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     if (rect !== undefined) await keepSizeForNew(connection, id, kinds.get(panel) ?? "", rect)
   }
 
-  const panelSize = useAtomValue(panelSizeAtom)
+  const panelSize = useAtomValue(appsPanelSizeAtom)
   const placeAt = (world: Point) => ({ ...world, ...panelSize })
 
   const besideButton = (at: Point) => {

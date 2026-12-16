@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "new-terminal-at-terminal-size",
+    id: "new-terminal-at-terminal-size",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A new terminal opens at your terminal size",
+    how: "Command T and New agent terminal now open the terminal at the width, height and fit you set for terminals in Settings, under Canvas, and at a size you kept for it, still where you are looking, instead of at the size for apps.",
+  },
+  {
     key: "tune-ups-applied-folds",
     id: "tune-ups-applied-folds",
     date: "2026-12-16",
