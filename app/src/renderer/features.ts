@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-most-impactful-first",
+    id: "tune-ups-most-impactful-first",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Tune-ups puts the changes that would save the most time first",
+    how: "Open Tune-ups: each friction tune-up now says how much time it would save, such as About 20 min a week, seen 9 times over 5 days, worked out by Tune-ups from the moments and counts behind it rather than guessed, and the lists put the biggest first. A review looks at up to 10 candidates and keeps the 6 that would save the most.",
+  },
+  {
     key: "tune-ups-monthly-tidy-up",
     id: "tune-ups-monthly-tidy-up",
     date: "2026-12-16",

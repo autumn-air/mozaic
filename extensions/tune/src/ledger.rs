@@ -178,7 +178,12 @@ pub fn carry(own: Vec<Quote>, from: &[Observation]) -> Vec<Quote> {
 }
 
 pub fn ranked(proposals: &mut [Proposal]) {
-    proposals.sort_by_key(|proposal| std::cmp::Reverse(sessions_of(&proposal.quotes)));
+    proposals.sort_by_key(|proposal| {
+        (
+            crate::impact::order(proposal),
+            std::cmp::Reverse(sessions_of(&proposal.quotes)),
+        )
+    });
 }
 
 #[cfg(test)]

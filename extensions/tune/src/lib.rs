@@ -22,6 +22,7 @@ mod habits;
 mod ideas;
 #[cfg(feature = "reactor")]
 mod ideascheck;
+mod impact;
 #[cfg(feature = "reactor")]
 mod inventory;
 mod ledger;

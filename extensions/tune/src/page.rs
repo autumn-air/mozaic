@@ -1229,9 +1229,16 @@ pub fn open_card(
     claudes: &[(String, String)],
     findings: &[Finding],
 ) -> Vec<Block> {
-    let mut inside = vec![Block::Markdown {
+    let mut inside: Vec<Block> = proposal
+        .impact
+        .iter()
+        .map(|impact| Block::Markdown {
+            value: format!("_{}_", crate::impact::said(impact)),
+        })
+        .collect();
+    inside.push(Block::Markdown {
         value: proposal.why.clone(),
-    }];
+    });
     inside.extend(revision.map(|revision| revised_block(revision, proposal)));
     inside.extend(proposal.evidence.iter().flat_map(evidence_blocks));
     inside.extend(proposal.row.iter().flat_map(model_evidence));
@@ -1386,12 +1393,18 @@ fn applied_badges(outcomes: &[Outcome]) -> Vec<Badge> {
     badges
 }
 
-pub fn rank(proposal: &Proposal) -> (u8, std::cmp::Reverse<u32>) {
+pub fn rank(proposal: &Proposal) -> (bool, std::cmp::Reverse<u32>, u8, std::cmp::Reverse<u32>) {
     let verified = proposal.evidence.is_some()
         || proposal.row.is_some()
         || proposal.usage.is_some()
         || proposal.quotes.iter().any(|quote| quote.verified);
-    (u8::from(!verified), std::cmp::Reverse(proposal.days))
+    let (unestimated, time) = crate::impact::order(proposal);
+    (
+        unestimated,
+        time,
+        u8::from(!verified),
+        std::cmp::Reverse(proposal.days),
+    )
 }
 
 fn noticed(view: &View) -> Vec<Block> {
@@ -1558,7 +1571,9 @@ fn lists<'a>(view: &'a View, ideas: bool) -> Lists<'a> {
         .filter(|held| matches!(held.state, TuneUpState::Open))
         .filter(own)
         .collect();
-    if !ideas {
+    if ideas {
+        open.sort_by_key(|held| crate::impact::order(&held.proposal));
+    } else {
         open.sort_by_key(|held| rank(&held.proposal));
     }
     Lists {
@@ -2014,7 +2029,7 @@ mod tests {
                 .iter()
                 .any(|block| matches!(block, Block::Row(row) if row.label == "build"))
         );
-        assert_eq!(rank(&made).0, 0);
+        assert_eq!(rank(&made).2, 0);
     }
 
     #[test]
@@ -2279,6 +2294,64 @@ mod tests {
                 |block| matches!(block, Block::Action(action) if action.label == "Merge them")
             )
         );
+    }
+
+    fn with_impact(title: &str, seconds: u32, seen: u32, days: u32) -> Held {
+        let mut made = proposal(days, true);
+        made.id = title.to_owned();
+        made.title = title.to_owned();
+        made.impact = Some(crate::mozaic_tune::Impact {
+            seconds_a_week: seconds,
+            seen,
+            days,
+        });
+        held(made, TuneUpState::Open)
+    }
+
+    fn card_titles(blocks: &[Block]) -> Vec<String> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Card(card) => card.title.clone(),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn open_tune_ups_are_listed_by_the_time_they_would_save_most_first_and_unestimated_last() {
+        let mut none = with_impact("none", 0, 1, 9);
+        none.proposal.impact = None;
+        let held = [
+            with_impact("small", 30, 2, 2),
+            none,
+            with_impact("big", 3_600, 9, 5),
+            with_impact("middle", 600, 4, 3),
+        ];
+        let blocks = app(&view(&held, false));
+        assert_eq!(card_titles(&blocks), ["big", "middle", "small", "none"]);
+    }
+
+    #[test]
+    fn the_card_says_about_how_much_time_a_week_and_how_often_it_was_seen() {
+        let held = with_impact("big", 1_200, 9, 5);
+        let blocks = open_card(&held.proposal, None, &[], &[]);
+        assert!(
+            texts_of(&blocks)
+                .iter()
+                .any(|text| text.contains("About 20 min a week · seen 9 times over 5 days"))
+        );
+        let small = with_impact("small", 20, 2, 1);
+        let blocks = open_card(&small.proposal, None, &[], &[]);
+        assert!(
+            texts_of(&blocks)
+                .iter()
+                .any(|text| text.contains("Under a minute a week"))
+        );
+        let mut plain = with_impact("plain", 1, 1, 1);
+        plain.proposal.impact = None;
+        let blocks = open_card(&plain.proposal, None, &[], &[]);
+        assert!(!texts_of(&blocks).iter().any(|text| text.contains("a week")));
     }
 
     #[test]
@@ -2770,7 +2843,7 @@ mod tests {
                 .iter()
                 .any(|block| matches!(block, Block::Row(row) if row.label == "pr-tour"))
         );
-        assert_eq!(rank(&usage_drop()).0, 0);
+        assert_eq!(rank(&usage_drop()).2, 0);
     }
 
     fn idea_task() -> Proposal {

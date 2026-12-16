@@ -10,6 +10,7 @@ use crate::mozaic_tune::{
 use crate::words::{cap, fingerprint, has_secret, neutralize, overlaps, word_set};
 
 pub const MAX_PER_REVIEW: usize = 6;
+pub const MAX_CANDIDATES: usize = 10;
 
 const BUILD_ON_WHAT_IS_THERE: &str = "Before you build this, check whether a setting, preset, or command already does it (`mozaic setting` lists every setting with what it takes), or whether an installed extension could take it as a feature (`mozaic guide` lists them). Tell me what you found, recommend that route, and ask me before you change anything. If it belongs in an installed extension, make the change in a copy (`mozaic ext customize <name>`), which I can then send back with Make a PR…. A new extension comes last, after you've looked in the store.";
 
@@ -649,6 +650,7 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
     let quotes = ledger::carry(quotes_of(&raw.quotes, ctx.moments), &cited);
     let observations =
         (!cited.is_empty()).then(|| cited.iter().map(|held| held.id.clone()).collect());
+    let impact = crate::impact::estimate(&quotes, planned.evidence.as_ref(), ctx.moments);
     Ok(Proposal {
         id: format!("r{review}-{}", index + 1),
         review,
@@ -673,7 +675,7 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         idea: None,
         tidy: None,
         revises: revises.map(|row| row.id.clone()),
-        impact: None,
+        impact,
     })
 }
 
@@ -829,9 +831,9 @@ pub fn checked(answer: &Answer, review: u32, ctx: &Context) -> (Vec<Proposal>, V
     let mut proposals: Vec<Proposal> = Vec::new();
     let mut dropped = Vec::new();
     for raw in &answer.proposals {
-        if proposals.len() == MAX_PER_REVIEW {
+        if proposals.len() == MAX_CANDIDATES {
             dropped.push(format!(
-                "“{}”: more than {MAX_PER_REVIEW} in one review",
+                "“{}”: more than {MAX_CANDIDATES} candidates in one review",
                 raw.title
             ));
             continue;
@@ -868,6 +870,12 @@ pub fn checked(answer: &Answer, review: u32, ctx: &Context) -> (Vec<Proposal>, V
         }
     }
     ledger::ranked(&mut proposals);
+    for left_out in proposals.split_off(MAX_PER_REVIEW.min(proposals.len())) {
+        dropped.push(format!(
+            "“{}”: not among the {MAX_PER_REVIEW} that would save the most time",
+            left_out.title
+        ));
+    }
     (proposals, dropped)
 }
 
