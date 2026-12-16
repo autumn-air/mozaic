@@ -927,7 +927,7 @@ fn a_checklist_and_a_dropdown_remember_what_you_pick_and_draw_it_again_at_once()
         chosen_of(&first),
         ("dev".to_owned(), Some("Local stack".to_owned()))
     );
-    assert!(first.iter().all(|block| !matches!(block, Block::Action(_))));
+    assert!(matches!(first.last(), Some(Block::Action(_))));
 
     let both = Pick {
         key: "ready".to_owned(),
@@ -1289,7 +1289,7 @@ fn sending_when_the_agent_cannot_take_the_picks_answers_the_problem_and_keeps_th
 }
 
 #[test]
-fn a_sketch_with_no_maker_or_no_picks_has_no_send_button() {
+fn a_sketch_whose_terminal_is_gone_keeps_its_send_button_and_one_with_no_picks_has_none() {
     let rig = rig_all_at_once();
     let made = shown(&rig, None, Some(&remembering()));
     let open = Open {
@@ -1302,7 +1302,7 @@ fn a_sketch_with_no_maker_or_no_picks_has_no_send_button() {
     assert!(
         blocks
             .iter()
-            .all(|block| !matches!(block, Block::Primary(_)))
+            .any(|block| matches!(block, Block::Primary(_)))
     );
 
     let rig = rig_with_terminal_all_at_once();

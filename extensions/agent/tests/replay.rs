@@ -5,22 +5,23 @@ use mozaic_agent::{
     AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion,
     AnswerQuestionReply, Ask, AskLater, AskLaterReply, AskOption, Attachment, Cancel,
     CancelCarryOn, CancelReply, CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer,
-    ChangeAnswerReply, ClaudeState, ClaudeWanted, Claudes, ClaudesReply, CommandFinished,
-    CommandStarted, ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply,
-    CurrentSession, Excerpt, Items, LastTurns, LatestSaid, LeftBehind, LimitRead, LimitReset,
-    LimitStatus, LimitWarning, LimitWindow, OptionsChanged, Pause, PauseAll, PauseAllReply,
-    PauseEnded, PauseLeft, PauseNoted, PauseReply, PauseStarted, PauseWhy, Paused, PausedHelper,
-    PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt, PromptQueued,
-    PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
+    ChangeAnswerReply, ClaudeOpened, ClaudeOpenedReply, ClaudeState, ClaudeWanted, Claudes,
+    ClaudesReply, CommandFinished, CommandStarted, ConfigSet, ConfigValue, ContentRef,
+    CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt, Items, LastTurns, LatestSaid,
+    LeftBehind, LimitRead, LimitReset, LimitStatus, LimitWarning, LimitWindow, OptionsChanged,
+    Pause, PauseAll, PauseAllReply, PauseEnded, PauseLeft, PauseNoted, PauseReply, PauseStarted,
+    PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked, Plan, PlanStatus,
+    PlanUpdated, Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptQueued, PromptReply,
+    Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
     ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption,
     QuestionParked, QuestionReply, RecentPrompts, RecentPromptsReply, Resume, ResumeAll,
     ResumeAllReply, ResumeReply, ResumeWanted, RunSteps, Running, Selection, SessionEnded,
     SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption,
     SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
     SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
-    TellClaude, TellClaudeReply, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
-    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits,
-    UsageStatus, WouldCutOff,
+    TellClaude, TellClaudeReply, TerminalGoes, TextAdded, TextStreamed, ThoughtHeard, ToolCall,
+    ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit,
+    UsageLimits, UsageStatus, WouldCutOff,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, SignalRaised, Signals};
 use mozaic_pty::InputSent;
@@ -3684,6 +3685,97 @@ fn a_failure_that_is_neither_pauses_nothing() {
     );
     rig.wait_for::<TurnInterrupted>(STREAM, |_| true);
     assert!(rig.facts::<PauseStarted>(STREAM).is_empty());
+}
+
+const NEW_CLAUDE: &str = "terminal:new";
+
+fn new_claude_settings(choices: &str) -> String {
+    format!("[extensions.\"mozaic:agent\"]\n{choices}\n")
+}
+
+fn ask_in_new_claude(rig: &Rig, text: &str) -> PromptInNewClaudeReply {
+    rig.request(
+        "panel:file",
+        &PromptInNewClaude {
+            text: text.into(),
+            cwd: "/work".into(),
+            attachment: None,
+            excerpts: Vec::new(),
+        },
+    )
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn sending_with_no_terminal_asks_the_window_for_one_beside_the_panel_and_sends_when_it_opens() {
+    let rig = started();
+    assert!(matches!(
+        ask_in_new_claude(&rig, "Look at this"),
+        PromptInNewClaudeReply::Ok { .. }
+    ));
+    let wanted = rig.live::<ClaudeWanted>("panel:file");
+    assert_eq!(wanted.len(), 1);
+    assert_eq!(wanted[0].beside, "panel:file");
+    assert_eq!(wanted[0].goes, TerminalGoes::Beside);
+    let opened = rig.request(
+        NEW_CLAUDE,
+        &ClaudeOpened {
+            ticket: wanted[0].ticket.clone(),
+        },
+    );
+    assert_eq!(opened, ClaudeOpenedReply::Ok { value: () });
+    let mut player = play(&rig, transcript("read-file"));
+    rig.wait_for::<TurnFinished>(NEW_CLAUDE, |_| true);
+    player.finished().unwrap();
+    assert_eq!(first_prompt_text(&player), "Look at this");
+    assert!(matches!(
+        rig.request(
+            NEW_CLAUDE,
+            &ClaudeOpened {
+                ticket: wanted[0].ticket.clone()
+            }
+        ),
+        ClaudeOpenedReply::Err { .. }
+    ));
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn the_window_is_told_where_settings_say_the_new_terminal_goes() {
+    let rig = started_with(&new_claude_settings("new-claude-terminal = \"tab\""));
+    ask_in_new_claude(&rig, "Look at this");
+    assert_eq!(
+        rig.live::<ClaudeWanted>("panel:file")[0].goes,
+        TerminalGoes::Tab
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_second_send_beside_the_same_panel_waits_for_the_first_terminal() {
+    let rig = started();
+    ask_in_new_claude(&rig, "One");
+    let again = ask_in_new_claude(&rig, "Two");
+    assert_eq!(
+        again,
+        PromptInNewClaudeReply::Err {
+            value: "A Claude is already starting beside this panel".into()
+        }
+    );
+    assert_eq!(rig.live::<ClaudeWanted>("panel:file").len(), 1);
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn saying_so_instead_of_starting_a_claude_keeps_today_s_refusal_and_asks_the_window_for_nothing() {
+    let rig = started_with(&new_claude_settings("when-no-claude = \"say-so\""));
+    assert_eq!(
+        ask_in_new_claude(&rig, "Look at this"),
+        PromptInNewClaudeReply::Err {
+            value: "There's no terminal in this workspace to ask".into()
+        }
+    );
+    assert!(rig.live::<ClaudeWanted>("panel:file").is_empty());
 }
 
 #[test]

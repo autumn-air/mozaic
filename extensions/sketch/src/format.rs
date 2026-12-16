@@ -114,7 +114,7 @@ So write each decision as a `heading` and a sentence saying what is being decide
 
 ## Buttons that run in a terminal
 
-A button can't know a terminal's panel, so it names a folder. Give an `action`, `primary`, `back`, or `ask` a `terminal`, such as `"~/source/acme/acme-stack"`: its request goes to the terminal open in that folder, or in a folder inside it, in the sketch's own workspace first. Without a terminal there, the button isn't drawn and the banner says so, and it's drawn once one opens.
+A button can't know a terminal's panel, so it names a folder. Give an `action`, `primary`, `back`, or `ask` a `terminal`, such as `"~/source/acme/acme-stack"`: its request goes to the terminal open in that folder, or in a folder inside it, in the sketch's own workspace first. Without a terminal there, a button of `mozaic:agent/prompt` is still drawn: pressing it starts a Claude beside the sketch and sends it the text, as Settings → Your agent says. Any other button isn't drawn and the banner says so, and it's drawn once one opens.
 
 ```json
 { "terminal": "~/source/acme/acme-stack", "blocks": [

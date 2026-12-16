@@ -33,7 +33,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-15",
     area: "Agent",
     title: "Sending to Claude starts one when there is none",
-    how: "Send to… and Ask about on a selection no longer stop when no other terminal is open: Mozaic opens a terminal beside the panel you sent from, starts Claude there, and gives it your text. Settings → Your agent → When there's no terminal for Claude chooses whether to start one or say so, and whether the terminal goes beside the panel, as a tab in its group, in an idle terminal, or under everything.",
+    how: "Send to…, Ask about on a selection, and a sketch's Ask Claude or Send my picks no longer stop when no terminal is open: Mozaic opens a terminal beside the panel you sent from, starts Claude there, and gives it your text. Settings → Your agent → When there's no terminal for Claude chooses whether to start one or say so, and whether the terminal goes beside the panel, as a tab in its group, in an idle terminal, or under everything.",
     settings: "when no claude",
   },
   {

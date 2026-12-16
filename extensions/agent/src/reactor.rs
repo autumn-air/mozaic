@@ -20,18 +20,19 @@ use crate::mozaic_agent::{
     ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply,
     LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, OfferedCommands,
     OpenSendTo, OpenSendToReply, OpenedSeen, PanelOpened, Pause, PauseAll, PauseAllReply,
-    PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt, PromptReply,
-    Prompted, Prompts, Provider, ProviderChanged, ProviderChoices, ProviderChoicesReply,
-    ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question, QuestionAnswer,
-    QuestionAnswered, Reactor, RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply,
-    Resume, ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt,
-    SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout,
-    SendToAboutReply, SendToReply, SessionEnded, SessionOptions, SessionOptionsReply, SetOption,
-    SetOptionReply, Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
-    StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
-    TerminalGoes, ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply,
-    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion,
-    WhenNoClaudeIsOpen, WhenShellMoves, WouldCutOff,
+    PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt, PromptInNewClaude,
+    PromptInNewClaudeReply, PromptReply, Prompted, Prompts, Provider, ProviderChanged,
+    ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted,
+    Providers, Question, QuestionAnswer, QuestionAnswered, Reactor, RecentPrompts,
+    RecentPromptsReply, ResolvePath, ResolvePathReply, Resume, ResumeAll, ResumeAllReply,
+    ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SendDone, SendFromCard,
+    SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply, SendToReply,
+    SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply, Settings,
+    SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
+    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, TerminalGoes,
+    ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply, ToolLines,
+    ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, WhenNoClaudeIsOpen,
+    WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -1984,6 +1985,31 @@ impl Reactor for Agent {
             )
             .map(|(decision, _)| decision);
         Ok(Answer::Now(WitResult::from(decided)))
+    }
+
+    fn prompt_in_new_claude(
+        &mut self,
+        event: Event<PromptInNewClaude>,
+    ) -> Result<Answer<PromptInNewClaudeReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let started = if starts_claude_when_none() {
+            let wanted = Waiting::new(
+                &stream,
+                payload.text,
+                payload.cwd,
+                payload.attachment,
+                payload.excerpts,
+            );
+            self.start_claude(&stream, &id, wanted)
+        } else {
+            Err(NO_TERMINAL.to_owned())
+        };
+        Ok(Answer::Now(WitResult::from(started)))
     }
 
     fn claude_opened(

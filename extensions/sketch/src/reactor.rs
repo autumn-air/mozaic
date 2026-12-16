@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use mozaic_agent::{Prompt, PromptReply, Prompted};
+use mozaic_agent::{Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptReply, Prompted};
 use mozaic_reactor::{FolderWatch, Restarted, Showing, Watch};
 use mozaic_terminal::Cwd;
 use mozaic_ui::{Block, Does, Entry, Sent};
@@ -120,6 +120,7 @@ struct Setting<'s> {
     terminals: &'s [Terminal],
     home: Home,
     maker: Option<Terminal>,
+    maker_gone: bool,
     in_steps: bool,
     sent: Option<SentPicks>,
 }
@@ -435,11 +436,16 @@ fn drawn(
             let title = title
                 .filter(|title| !title.trim().is_empty())
                 .unwrap_or_else(|| named_after(path));
-            let sending = setting
-                .maker
-                .as_ref()
-                .map(|maker| picks::send(&blocks, &context, maker, setting.sent.as_ref()))
-                .unwrap_or_default();
+            let sending = if setting.maker.is_some() || setting.maker_gone {
+                picks::send(
+                    &blocks,
+                    &context,
+                    setting.maker.as_ref(),
+                    setting.sent.as_ref(),
+                )
+            } else {
+                Vec::new()
+            };
             let (blocks, unresolved) = if setting.in_steps {
                 steps::expand_in_steps(blocks, &context, sending)
             } else {
@@ -678,22 +684,28 @@ impl Sketches {
 
     async fn deliver(&self, id: &str, panel: &str, close: bool) -> Result<(), String> {
         let path = self.path_of(panel)?;
-        let maker = self
+        let made = self
             .panels
             .borrow()
             .get(panel)
             .and_then(|watched| watched.maker.clone())
-            .and_then(|maker| maker_terminal(&maker))
             .ok_or_else(|| {
                 "this sketch wasn't made in a terminal to send its picks to".to_owned()
             })?;
+        let maker = maker_terminal(&made);
         let (title, picks) = self.picks_of(&path)?;
         let before = self.sent_of(&path);
         let sending = picks::sending(&title, &picks, before.as_ref())
             .ok_or_else(|| "there's nothing new to send".to_owned())?;
-        let took = prompted(&maker, sending.text).await?;
+        let (took, terminal) = match maker {
+            Some(maker) => {
+                let took = prompted(&maker, sending.text).await?;
+                (took, maker.panel)
+            }
+            None => (started(panel, sending.text).await?, made),
+        };
         let sent = SentPicks {
-            terminal: maker.panel,
+            terminal,
             at: U64(now_ms()),
             took,
             picks: sending.picks,
@@ -781,10 +793,10 @@ impl Sketches {
             Vec::new()
         };
         let remembered = self.remembered(path);
-        let maker = maker
-            .filter(|_| !loaded.read.bindings.is_empty())
-            .and_then(maker_terminal);
-        let sent = maker.as_ref().and_then(|_| self.sent_of(path));
+        let made = maker.filter(|_| !loaded.read.bindings.is_empty());
+        let maker = made.and_then(maker_terminal);
+        let maker_gone = made.is_some() && maker.is_none();
+        let sent = (made.is_some()).then(|| self.sent_of(path)).flatten();
         let home = home_of(
             Path::new(path),
             recent_folder().ok().as_deref(),
@@ -799,6 +811,7 @@ impl Sketches {
                 terminals: &terminals,
                 home,
                 maker,
+                maker_gone,
                 in_steps: settings().decisions == Decisions::OneAtATime,
                 sent,
             },
@@ -1037,6 +1050,19 @@ async fn prompted(maker: &Terminal, text: String) -> Result<Taken, String> {
             Prompted::Queued => Taken::Queued,
         }),
         PromptReply::Err { value } => Err(value),
+    }
+}
+
+async fn started(panel: &str, text: String) -> Result<Taken, String> {
+    let prompt = PromptInNewClaude {
+        text,
+        cwd: std::env::var("HOME").unwrap_or_default(),
+        attachment: None,
+        excerpts: Vec::new(),
+    };
+    match mozaic_reactor::request(panel, &prompt).await? {
+        PromptInNewClaudeReply::Ok { .. } => Ok(Taken::Started),
+        PromptInNewClaudeReply::Err { value } => Err(value),
     }
 }
 

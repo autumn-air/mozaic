@@ -26,6 +26,7 @@ not-tools = [
   "claimed-commands",
   "claude-state",
   "claude-opened",
+  "prompt-in-new-claude",
   "clear-opened",
   "commands-running",
   "current-provider",

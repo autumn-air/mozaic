@@ -12,6 +12,7 @@ const OPTIONS: &str = "options";
 const PICTURE: &str = "picture";
 
 pub const AGENT_PROMPT: &str = "mozaic:agent/prompt";
+pub const AGENT_PROMPT_NEW: &str = "mozaic:agent/prompt-in-new-claude";
 pub const NOTE: &str = "mozaic:sketch/note";
 const NOTE_LABEL: &str = "Note";
 const NOTE_PLACEHOLDER: &str = "What you'd change, or why";
@@ -380,6 +381,10 @@ fn directed(
     );
     let at = terminal["at"].as_str().unwrap_or_default();
     let Some(terminal) = terminal_for(&folder, context.terminals) else {
+        if request_of(object) == AGENT_PROMPT {
+            starting_a_claude(object, &folder);
+            return true;
+        }
         problems.push(Problem {
             at: at.to_owned(),
             message: format!(
@@ -412,6 +417,16 @@ fn directed(
         );
     }
     true
+}
+
+fn starting_a_claude(object: &mut Map<String, Value>, folder: &str) {
+    match object.get_mut("asked") {
+        Some(asked) => asked
+            .as_object_mut()
+            .and_then(|asked| asked.insert("request".to_owned(), json!(AGENT_PROMPT_NEW))),
+        None => object.insert("request".to_owned(), json!(AGENT_PROMPT_NEW)),
+    };
+    filled_prompt(object, folder);
 }
 
 fn filled_prompt(object: &mut Map<String, Value>, cwd: &str) {
@@ -696,6 +711,29 @@ mod tests {
             json!({ "cwd": "/Users/me/source/acme/acme-stack", "excerpts": [] })
         );
         assert!(blocks[0].get("confirm").is_none());
+    }
+
+    #[test]
+    fn asking_claude_with_no_terminal_open_is_drawn_and_starts_a_claude_in_the_folder() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let ask = json!({
+            "_tag": "ask", "label": "Ask Claude to…", "strm": null,
+            "asked": { "request": "mozaic:agent/prompt", "payload": "{}", "field": "text", "placeholder": "fix it" },
+            "_terminal": { "folder": "~/source/acme/acme-stack", "at": "terminal" },
+        });
+        let (blocks, problems) = expand(vec![ask], &context(&initial, &none, &[], true));
+        assert!(problems.is_empty());
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0]["strm"], Value::Null);
+        assert_eq!(blocks[0]["asked"]["request"], AGENT_PROMPT_NEW);
+        let payload: Value =
+            serde_json::from_str(blocks[0]["asked"]["payload"].as_str().expect("text"))
+                .expect("JSON");
+        assert_eq!(
+            payload,
+            json!({ "cwd": "/Users/me/source/acme/acme-stack", "excerpts": [] })
+        );
     }
 
     #[test]

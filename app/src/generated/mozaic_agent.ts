@@ -911,6 +911,17 @@ export type ResumeWanted = typeof ResumeWanted.Type
 export const ResumeWantedReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type ResumeWantedReply = typeof ResumeWantedReply.Type
 
+export const PromptInNewClaude = Schema.Struct({
+  text: WitString,
+  cwd: WitString,
+  attachment: OptionalField(Attachment),
+  excerpts: Schema.Array(Excerpt),
+})
+export type PromptInNewClaude = typeof PromptInNewClaude.Type
+
+export const PromptInNewClaudeReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type PromptInNewClaudeReply = typeof PromptInNewClaudeReply.Type
+
 export const ClaudeOpened = Schema.Struct({
   ticket: WitString,
 })
@@ -1602,6 +1613,7 @@ export const live = {
 export const requests = {
   "mozaic:agent/agent-wanted": { payload: AgentWanted, reply: AgentWantedReply },
   "mozaic:agent/resume-wanted": { payload: ResumeWanted, reply: ResumeWantedReply },
+  "mozaic:agent/prompt-in-new-claude": { payload: PromptInNewClaude, reply: PromptInNewClaudeReply },
   "mozaic:agent/claude-opened": { payload: ClaudeOpened, reply: ClaudeOpenedReply },
   "mozaic:agent/prompt": { payload: Prompt, reply: PromptReply },
   "mozaic:agent/command-menu": { payload: CommandMenu, reply: CommandMenuReply },

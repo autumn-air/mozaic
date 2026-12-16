@@ -964,6 +964,8 @@ interface requests {
   agent-wanted: func(cwd: string) -> result<_, string>;
   /// Resumes the terminal's logged session if it's still open, as agent does for every terminal when it starts.
   resume-wanted: func() -> result<_, string>;
+  /// Opens a terminal for Claude beside the panel it's asked on, as Settings says, and sends `text` to the Claude there. When an idle terminal is wanted and one is open, it goes there instead.
+  prompt-in-new-claude: func(text: string, cwd: string, attachment: option<attachment>, excerpts: list<excerpt>) -> result<string, string>;
   /// The window opened the terminal for the ticket `ticket`: the Claude there is sent what was waiting.
   claude-opened: func(ticket: string) -> result<_, string>;
   /// Sends a prompt to the terminal's agent, starting a turn, or steering the turn that's running, and answers which it did.

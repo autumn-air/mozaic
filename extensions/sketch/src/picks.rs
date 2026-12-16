@@ -31,7 +31,7 @@ pub struct Sending {
 pub fn send(
     blocks: &[Value],
     context: &Context,
-    maker: &Terminal,
+    maker: Option<&Terminal>,
     before: Option<&SentPicks>,
 ) -> Vec<Value> {
     let picks = walked(blocks, context);
@@ -40,7 +40,8 @@ pub fn send(
     }
     let mut shown = Vec::new();
     if let Some(before) = before {
-        shown.push(sent_line(before, &maker.panel));
+        let panel = maker.map_or(before.terminal.as_str(), |maker| maker.panel.as_str());
+        shown.push(sent_line(before, panel));
     }
     let changes = changes(&picks, before);
     if changes.is_empty() {
@@ -496,7 +497,7 @@ mod tests {
         let initial = Map::new();
         let none = BTreeMap::new();
         let context = context_of(&initial, &none);
-        let shown = send(&[checklist()], &context, &maker(), None);
+        let shown = send(&[checklist()], &context, Some(&maker()), None);
         assert_eq!(shown.len(), 2);
         assert_eq!(shown[0]["_tag"], "primary");
         assert_eq!(shown[0]["label"], "Send my picks");
@@ -506,7 +507,19 @@ mod tests {
         assert_eq!(shown[1]["_tag"], "action");
         assert_eq!(shown[1]["label"], "Send and close");
         assert_eq!(shown[1]["payload"], r#"{"close":true}"#);
-        assert!(send(&[], &context, &maker(), None).is_empty());
+        assert!(send(&[], &context, Some(&maker()), None).is_empty());
+    }
+
+    #[test]
+    fn with_no_terminal_to_send_to_send_my_picks_is_still_drawn() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let context = context_of(&initial, &none);
+        let shown = send(&[checklist()], &context, None, None);
+        assert_eq!(shown[0]["label"], "Send my picks");
+        let before = sent_picks(Taken::Started, Vec::new(), 1, 0);
+        let again = send(&[checklist()], &context, None, Some(&before));
+        assert_eq!(again[0]["panel"], before.terminal);
     }
 
     #[test]
@@ -558,7 +571,7 @@ mod tests {
         let context = context_of(&initial, &none);
         let nothing_ticked = standing(&walked(&[checklist()], &context));
         let before = sent_picks(Taken::Steered, nothing_ticked, 4, 1);
-        let shown = send(&[checklist()], &context, &maker(), Some(&before));
+        let shown = send(&[checklist()], &context, Some(&maker()), Some(&before));
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0]["_tag"], "row");
         assert_eq!(shown[0]["panel"], "panel:claude");
@@ -570,7 +583,7 @@ mod tests {
 
         let ticked = BTreeMap::from([("ready".to_owned(), r#"["x"]"#.to_owned())]);
         let context = context_of(&initial, &ticked);
-        let shown = send(&[checklist()], &context, &maker(), Some(&before));
+        let shown = send(&[checklist()], &context, Some(&maker()), Some(&before));
         assert_eq!(shown.len(), 3);
         assert_eq!(shown[1]["label"], "Send 1 change");
         assert_eq!(shown[2]["label"], "Send and close");
