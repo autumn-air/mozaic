@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "sketch-line-clears-on-focus",
+    id: "sketch-line-clears-on-focus",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A sketch's Inbox line goes when you focus the sketch",
+    how: "When a sketch asks you questions, its questions-waiting line in the Inbox now goes by itself once you click the sketch or open it from the Inbox. It does not come back while you answer; Claude showing the sketch again with questions brings it back. A comment thread's Inbox line already clears when you open the thread.",
+  },
+  {
     key: "edit-review-draft",
     id: "edit-review-draft",
     date: "2026-12-15",

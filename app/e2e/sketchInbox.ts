@@ -83,26 +83,30 @@ export const sketchInbox = async (page: Page, you: Profile, shots?: string) => {
     await expect(listing.getByText(WAITING)).toBeVisible({ timeout: 30_000 })
     await shot("waiting-in-the-inbox")
 
+    await tool(you, "acts", "attention_raise", {
+      key: "other",
+      severity: "bad",
+      title: "make failed somewhere else",
+      actions: [],
+    })
+    await expect(listing.getByText("make failed somewhere else")).toBeVisible()
+
     await listing.getByRole("button", { name: WAITING, exact: true }).click()
     await expect(sketch.getByText("One app shows")).toBeVisible()
+    await focusedPanel(page, sketch)
 
+    listing = await openedInbox(page)
+    await expect(listing.getByText(TITLE)).toHaveCount(0)
+    await expect(listing.getByText("make failed somewhere else")).toBeVisible()
+    await shot("gone-once-focused")
+
+    await page.keyboard.press("Escape")
     await focusedPanel(page, sketch)
     await sketch.getByRole("radio", { name: "Tiled" }).click()
     listing = await openedInbox(page)
-    await expect(listing.getByText(`${WAITING} · 1 of 2 answered`)).toBeVisible()
-    await shot("one-answered")
-
-    await listing.getByRole("button", { name: new RegExp(`^${TITLE}`) }).click()
-    await expect(sketch.getByRole("checkbox", { name: /Keys/ })).toBeVisible()
-    await focusedPanel(page, sketch)
-    await sketch.getByRole("checkbox", { name: /Keys/ }).click()
-    await sketch.getByRole("button", { name: "Review", exact: true }).last().click()
-    await sketch.getByRole("button", { name: "Send my picks" }).click()
-    await expect(sketch.getByText(/sent/i).first()).toBeVisible({ timeout: 30_000 })
-
-    listing = await openedInbox(page)
-    await expect(listing.getByText("Nothing needs you")).toBeVisible()
-    await shot("gone-once-sent")
+    await expect(listing.getByText(TITLE)).toHaveCount(0)
+    await expect(listing.getByText("make failed somewhere else")).toBeVisible()
+    await shot("still-gone-once-answered")
   } catch (error) {
     await shot("failed")
     throw error

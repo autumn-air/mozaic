@@ -138,6 +138,7 @@ import { useTextSizeCommands, useWindowTextSize } from "./textSizing.ts"
 import { useTheme } from "./theme.ts"
 import { offeredThemes } from "./themes.ts"
 import { useAvailableNotes } from "./usageNotes.ts"
+import { useSeenSignals } from "./useSeenSignals.ts"
 import { useSketchPictures } from "./useSketchPictures.ts"
 import { WorkspaceView } from "./WorkspaceView.tsx"
 import { letGoOfPagesOutside } from "./webPark.ts"
@@ -530,6 +531,7 @@ function Workbench({ connection }: { connection: Connection }) {
   ])
 
   useSketchPictures(connection)
+  useSeenSignals(connection)
 
   const offeredPanels = useAtomValue(offeredPanelsAtom)
   const onTemplate = useEffectEvent((template: TemplateAsked) =>

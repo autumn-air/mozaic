@@ -1,6 +1,7 @@
 import { fieldKey, toJson, U32 } from "@mozaic/wit-json"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
+import { SignalsReply } from "../generated/mozaic_attention.ts"
 import {
   Settings as CanvasSettings,
   type FilterStyle,
@@ -66,6 +67,8 @@ import { type Folding, NOTHING_FOLDED } from "./fileTree.ts"
 import type { Anchor } from "./fitted.ts"
 import { nameOf } from "./home.ts"
 import {
+  ATTENTION,
+  ATTENTION_SIGNALS,
   FILES_PANEL,
   GIT_CURRENT_REPO,
   LINKS,
@@ -190,6 +193,12 @@ export const itemAtom = watchingAny(
 const panelNameAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.String)))
 
 const panelKeyAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.NullOr(Schema.String))))
+
+export const signalsAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(SignalsReply)))(
+  ATTENTION_SIGNALS,
+  ATTENTION,
+  "{}",
+)
 
 export const sketchPicturesWantedAtom = watchingAny(
   Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String))),

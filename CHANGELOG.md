@@ -2,6 +2,10 @@
 
 What changed in Mozaic and how to try it, newest first. This file is generated from What's new (`app/src/renderer/features.ts`) by `bun scripts/changelog.ts`; edit that list, not this file.
 
+## 2026-12-16
+
+- **A sketch's Inbox line goes when you focus the sketch**: When a sketch asks you questions, its questions-waiting line in the Inbox now goes by itself once you click the sketch or open it from the Inbox. It does not come back while you answer; Claude showing the sketch again with questions brings it back. A comment thread's Inbox line already clears when you open the thread.
+
 ## 2026-12-15
 
 - **Edit a review's comment before you post it**: In a review sketch, pick Post as a comment and click the comment: it becomes a box with the words in it, ready to change. Click away to keep your words, or press Escape to put back what was there. Send my picks gives your agent your wording marked (edited), so it posts exactly that.

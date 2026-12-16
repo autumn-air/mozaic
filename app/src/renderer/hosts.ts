@@ -2,6 +2,10 @@ export const WORKSPACES = "mozaic:workspace/workspaces"
 
 export const ATTENTION = "mozaic:attention"
 
+export const ATTENTION_SIGNALS = "mozaic:attention/signals"
+
+export const ATTENTION_DISMISS = "mozaic:attention/dismiss"
+
 export const FINISHED_WHILE_AWAY = "mozaic:attention/updates"
 
 export const WORKSPACES_QUERY = "mozaic:workspace/workspaces"
