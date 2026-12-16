@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "diagram-editor",
+    id: "diagram-editor",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Edit a diagram by hand",
+    how: "Click a shape in a diagram on the canvas: a bar above it offers Outline, Label, and Delete, and a dot appears on each side. Drag from a dot onto another shape to draw an arrow, or onto empty space to add a new shape with an arrow to it. Double-click a shape or an arrow's words to type them, and press Delete to remove what is selected. Your agent sees every change the next time it reads the diagram.",
+  },
+  {
     key: "inbox-reopens-closed-panel",
     id: "inbox-reopens-closed-panel",
     date: "2026-12-16",

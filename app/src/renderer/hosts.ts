@@ -125,3 +125,15 @@ export const CLAUDE_WANTED = "mozaic:agent/claude-wanted"
 export const CLAUDE_OPENED = "mozaic:agent/claude-opened"
 
 export const CLAIMED_COMMANDS = "mozaic:agent/claimed-commands"
+
+export const DIAGRAM_ADD_SHAPE = "mozaic:diagram/add-shape"
+
+export const DIAGRAM_CONNECT = "mozaic:diagram/connect"
+
+export const DIAGRAM_RESHAPE = "mozaic:diagram/reshape"
+
+export const DIAGRAM_RELABEL = "mozaic:diagram/relabel"
+
+export const DIAGRAM_RELABEL_EDGE = "mozaic:diagram/relabel-edge"
+
+export const DIAGRAM_DELETE = "mozaic:diagram/delete"

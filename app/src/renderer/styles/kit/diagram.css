@@ -100,3 +100,141 @@
   stroke-width: 14;
   pointer-events: stroke;
 }
+
+.graph.on-canvas .graph-edge.selected {
+  stroke: var(--panel-focus-border);
+  stroke-width: 2.5;
+}
+
+.diagram-bar {
+  position: absolute;
+  z-index: var(--stack-1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+}
+
+.diagram-bar.beside {
+  transform: translate(0, -50%);
+}
+
+.diagram-bar-buttons {
+  display: flex;
+  gap: var(--space-half);
+  padding: var(--space-half);
+  border: 1px solid var(--menu-border);
+  border-radius: var(--radius-overlay);
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-overlay);
+}
+
+.diagram-bar button {
+  padding: var(--space-half) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--menu-fg);
+  font: var(--role-detail);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.diagram-bar button:hover {
+  background: var(--accent-soft);
+}
+
+.diagram-bar button.danger {
+  color: var(--bad-text);
+}
+
+.diagram-outlines {
+  min-inline-size: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(7, auto);
+  gap: var(--space-half);
+  padding: var(--space-1);
+  border: 1px solid var(--menu-border);
+  border-radius: var(--radius-overlay);
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-overlay);
+}
+
+.diagram-outlines button {
+  padding: var(--space-half);
+}
+
+.diagram-outlines button[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+
+.diagram-outlines .graph-shape-fill {
+  fill: var(--panel-bg);
+}
+
+.diagram-outlines .graph-shape-fill,
+.diagram-outlines .graph-shape-line {
+  stroke: var(--muted);
+}
+
+.diagram-dot {
+  position: absolute;
+  z-index: var(--stack-1);
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--panel-focus-border);
+  border-radius: 50%;
+  background: var(--panel-bg);
+  cursor: crosshair;
+  pointer-events: auto;
+}
+
+.diagram-link {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.diagram-link line {
+  stroke: var(--panel-focus-border);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.5;
+}
+
+.diagram-ghost {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px dashed var(--panel-focus-border);
+  border-radius: var(--radius-control);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.diagram-relabel {
+  position: absolute;
+  z-index: var(--stack-2);
+  pointer-events: auto;
+}
+
+.diagram-relabel-field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--panel-focus-border);
+  border-radius: var(--radius-control);
+  background: var(--panel-bg);
+  color: var(--fg);
+  font: var(--role-body);
+  text-align: center;
+}
+
+.diagram-relabel-field {
+  height: 100%;
+}

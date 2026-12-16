@@ -1,12 +1,14 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react"
+import { type PointerEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import type { Graph } from "../generated/mozaic_ui.ts"
 import { aboutAtom, type OfferedPanel, sectionContentAtom } from "./atoms.ts"
 import { moved, type Point, type Rect } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { useDescribesElements } from "./described.ts"
 import { FRAME_PAD, framePart, graphIn, NAME_H, namePart } from "./diagram.ts"
+import type { Link, Renaming } from "./diagramEdit.ts"
 import { elementSelection } from "./diagramElement.ts"
+import { editsOn } from "./diagramRequests.ts"
 import { drag, still } from "./dragging.ts"
 import { EmptyView } from "./EmptyView.tsx"
 import { emptyOf } from "./empty.ts"
@@ -68,7 +70,11 @@ export function BarePanel({
   const [box, setBox] = useState(NOTHING)
   const [selected, setSelected] = useState<string | null>(null)
   const [problem, setProblem] = useState<string>()
+  const [arrow, setArrow] = useState<Link | null>(null)
+  const [relabeling, setRelabeling] = useState<Renaming | null>(null)
+  const edits = useMemo(() => editsOn(connection, stream), [connection, stream])
   const shown = focused ? selected : null
+  const shownArrow = focused ? arrow : null
   const request = offered.panel.shapeMoved
   const handle = useRef<HTMLElement>(null)
   const openTab = useEffectEvent(onOpenTab)
@@ -91,14 +97,36 @@ export function BarePanel({
     return focused
   })
 
+  const failed = (error: unknown) => setProblem(error instanceof Error ? error.message : String(error))
+
+  const removeShown = () => {
+    const [nodes, arrows] = [shown === null ? [] : [shown], shownArrow === null ? [] : [shownArrow]]
+    if (nodes.length + arrows.length === 0) return
+    setSelected(null)
+    setArrow(null)
+    setRelabeling(null)
+    edits.remove(nodes, arrows).then(() => setProblem(undefined), failed)
+  }
+
+  const held = shown !== null || shownArrow !== null
   useEffect(() => {
-    if (shown === null) return
-    const letGo = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) setSelected(null)
+    if (!held) return
+    const keys = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      if (event.key === "Escape") {
+        setSelected(null)
+        setArrow(null)
+        return
+      }
+      const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]")
+      if ((event.key === "Delete" || event.key === "Backspace") && !typing && relabeling === null) {
+        event.preventDefault()
+        removeShown()
+      }
     }
-    window.addEventListener("keydown", letGo)
-    return () => window.removeEventListener("keydown", letGo)
-  }, [shown])
+    window.addEventListener("keydown", keys)
+    return () => window.removeEventListener("keydown", keys)
+  })
 
   const boxed = (next: Rect) => {
     setBox(next)
@@ -107,7 +135,20 @@ export function BarePanel({
 
   const select = (node: string) => {
     onFocus()
+    setArrow(null)
     setSelected(node)
+  }
+
+  const pickArrow = (link: Link) => {
+    onFocus()
+    setSelected(null)
+    setArrow(link)
+  }
+
+  const added = (id: string) => {
+    setArrow(null)
+    setSelected(id)
+    setRelabeling({ node: id })
   }
 
   const moveShape = (node: string, at: Point) =>
@@ -125,6 +166,7 @@ export function BarePanel({
     if (event.button !== 0 || renaming) return
     onFocus()
     setSelected(null)
+    setArrow(null)
     const from = rect
     let latest = { x: 0, y: 0 }
     drag(
@@ -186,6 +228,16 @@ export function BarePanel({
               onSelect: select,
               onMoved: request === null ? undefined : moveShape,
               onBox: boxed,
+              edit: {
+                edits,
+                arrow: shownArrow,
+                renaming: relabeling,
+                onArrow: pickArrow,
+                onRenaming: setRelabeling,
+                onAdded: added,
+                onRemove: removeShown,
+                onProblem: failed,
+              },
             }}
           />
         ) : (

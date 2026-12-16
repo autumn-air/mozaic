@@ -7,6 +7,7 @@ type Props = {
   className?: string
   asking?: boolean
   lines?: boolean
+  blank?: boolean
   onDone: (text: string) => void
   onCancel: () => void
 }
@@ -17,6 +18,7 @@ export function NameField({
   className = "name-field",
   asking = false,
   lines = false,
+  blank = false,
   onDone,
   onCancel,
 }: Props) {
@@ -36,6 +38,7 @@ export function NameField({
   const done = () => {
     const typed = name.trim()
     if (typed === "" && asking) return
+    if (blank && typed === "" && initial !== "") return finish(() => onDone(""))
     if (typed === "" || (!asking && name === initial)) return finish(onCancel)
     finish(() => onDone(typed))
   }

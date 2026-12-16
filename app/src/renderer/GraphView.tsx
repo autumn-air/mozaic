@@ -14,7 +14,21 @@ import {
 } from "react"
 import type { Action, Change, Graph, GraphEdge, GraphNode, NodeShape } from "../generated/mozaic_ui.ts"
 import { lookAtom } from "./atoms.ts"
+import { Dots, EditBar, LinkPreview, Relabel } from "./DiagramEditing.tsx"
 import { placedDiagram, shiftedBy } from "./diagram.ts"
+import {
+  arrowBarAnchor,
+  barAnchor,
+  type Link,
+  type Linking,
+  midOf,
+  newShapeAt,
+  type Renaming,
+  sameLink,
+  shapeAt,
+} from "./diagramEdit.ts"
+import { elementAt } from "./diagramElement.ts"
+import type { Edits } from "./diagramRequests.ts"
 import { drag, still } from "./dragging.ts"
 import {
   arrowKey,
@@ -32,12 +46,24 @@ import { outlines } from "./graphShapes.ts"
 import { tip } from "./kit/tip.ts"
 import { nodeTextWidth } from "./textWidth.ts"
 
+export type CanvasEditing = {
+  readonly edits: Edits
+  readonly arrow: Link | null
+  readonly renaming: Renaming | null
+  readonly onArrow: (link: Link) => void
+  readonly onRenaming: (target: Renaming | null) => void
+  readonly onAdded: (id: string) => void
+  readonly onRemove: () => void
+  readonly onProblem: (error: unknown) => void
+}
+
 export type OnCanvas = {
   readonly zoom: () => number
   readonly selected: string | null
   readonly onSelect: (node: string) => void
   readonly onMoved?: (node: string, at: Point) => Promise<void>
   readonly onBox: (box: Rect) => void
+  readonly edit?: CanvasEditing
 }
 
 type Props = { graph: Graph; onAct: (action: Action) => void; canvas?: OnCanvas }
@@ -61,6 +87,12 @@ const changeClass = (change: Change | null | undefined) => (change ? ` change-${
 const arrowId = (arrow: string, change: Change | null | undefined) => (change ? `${arrow}-${change}` : arrow)
 
 const ends = (edge: GraphEdge) => edge.ends ?? "forward"
+
+const pick = (arrows: ArrowHandlers, link: Link) => (event: PointerEvent<Element>) => {
+  if (event.button !== 0) return
+  event.stopPropagation()
+  arrows.onPick({ from: link.from, to: link.to })
+}
 
 const lit = (edge: GraphEdge, hovered: string | null) => {
   if (hovered === null) return ""
@@ -110,9 +142,15 @@ type WorldProps = {
   style: CSSProperties
   children: ReactNode
   hits?: boolean
+  arrows?: ArrowHandlers
 }
 
-function GraphWorld({ laid, chipped, hovered, style, children, hits = false }: WorldProps) {
+type ArrowHandlers = {
+  readonly picked: Link | null
+  readonly onPick: (link: Link) => void
+}
+
+function GraphWorld({ laid, chipped, hovered, style, children, hits = false, arrows }: WorldProps) {
   const arrow = useId().replace(/:/g, "")
   return (
     <div className="graph-world" style={style}>
@@ -140,11 +178,19 @@ function GraphWorld({ laid, chipped, hovered, style, children, hits = false }: W
             <Fragment key={arrowKey(edge)}>
               <path
                 d={d}
-                className={`graph-edge ${edge.style}${edge.faint ? " faint" : ""}${changeClass(edge.change)}${lit(edge, hovered)}`}
+                className={`graph-edge ${edge.style}${edge.faint ? " faint" : ""}${sameLink(arrows?.picked ?? null, edge) ? " selected" : ""}${changeClass(edge.change)}${lit(edge, hovered)}`}
                 markerEnd={ends(edge) === "none" ? undefined : `url(#${arrowId(arrow, edge.change)})`}
                 markerStart={ends(edge) === "both" ? `url(#${arrowId(arrow, edge.change)})` : undefined}
               />
-              {hits && <path d={d} className="graph-edge-hit" data-from={edge.from} data-to={edge.to} />}
+              {hits && (
+                <path
+                  d={d}
+                  className="graph-edge-hit"
+                  data-from={edge.from}
+                  data-to={edge.to}
+                  onPointerDown={arrows && pick(arrows, edge)}
+                />
+              )}
             </Fragment>
           )
         })}
@@ -159,6 +205,7 @@ function GraphWorld({ laid, chipped, hovered, style, children, hits = false }: W
             className={`graph-edge-label${changeClass(edge.change)}${lit(edge, hovered)}`}
             style={{ left: spot.x, top: spot.y, height: spot.h }}
             {...(hits ? { "data-from": edge.from, "data-to": edge.to } : {})}
+            onPointerDown={arrows && pick(arrows, edge)}
             {...tip(edge.label)}
           >
             {shownEdgeLabel(edge.label)}
@@ -267,7 +314,9 @@ const sameAt = (shown: Point | null | undefined, at: Point) => shown != null && 
 const without = (moves: ReadonlyMap<string, Point>, id: string) => new Map([...moves].filter(([each]) => each !== id))
 
 function CanvasGraph({ graph, canvas }: { graph: Graph; canvas: OnCanvas }) {
-  const { zoom, selected, onSelect, onMoved, onBox } = canvas
+  const { zoom, selected, onSelect, onMoved, onBox, edit } = canvas
+  const figure = useRef<HTMLElement>(null)
+  const [linking, setLinking] = useState<Linking | null>(null)
   const { graphChanges, widths, chipped } = useDrawn(graph)
   const [moving, setMoving] = useState<Moving | null>(null)
   const [pending, setPending] = useState<ReadonlyMap<string, Point>>(new Map())
@@ -315,6 +364,63 @@ function CanvasGraph({ graph, canvas }: { graph: Graph; canvas: OnCanvas }) {
     )
   }
 
+  const renameOnDouble = useEffectEvent((event: MouseEvent) => {
+    const found = event.target instanceof Element ? elementAt(event.target) : null
+    if (edit && found) edit.onRenaming("node" in found ? { node: found.node } : { arrow: found })
+  })
+
+  useEffect(() => {
+    const held = figure.current
+    if (!held) return
+    const doubled = (event: MouseEvent) => renameOnDouble(event)
+    held.addEventListener("dblclick", doubled)
+    return () => held.removeEventListener("dblclick", doubled)
+  }, [])
+
+  const rects = useMemo(
+    () =>
+      new Map(
+        graph.nodes.flatMap((shown) => {
+          const at = laid.at.get(shown.id)
+          return at ? [[shown.id, { ...at, w: widths.get(shown.id) ?? NODE.w, h: NODE.h }] as const] : []
+        }),
+      ),
+    [graph, laid, widths],
+  )
+
+  const inGraph = (at: Point): Point => {
+    const box = figure.current?.getBoundingClientRect()
+    return box ? { x: (at.x - box.left) / zoom(), y: (at.y - box.top) / zoom() } : at
+  }
+
+  const dropped = (from: string, at: Point) => {
+    if (!edit) return
+    const target = shapeAt(rects, at, from)
+    const made =
+      target !== null
+        ? edit.edits.connect({ from, to: target })
+        : edit.edits.addShape("New shape", newShapeAt(at)).then((id) => {
+            edit.onAdded(id)
+            return edit.edits.connect({ from, to: id })
+          })
+    made.catch(edit.onProblem)
+  }
+
+  const pull = (from: string) => (start: Point) => (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || !edit) return
+    event.stopPropagation()
+    drag(
+      event.currentTarget,
+      event,
+      (_by, at) => setLinking({ from, start, to: inGraph(at) }),
+      (by, at) => {
+        setLinking(null)
+        if (!still(by)) dropped(from, inGraph(at))
+      },
+      () => setLinking(null),
+    )
+  }
+
   const node = (shown: GraphNode) => {
     const at = laid.at.get(shown.id)
     if (!at) return null
@@ -335,14 +441,102 @@ function CanvasGraph({ graph, canvas }: { graph: Graph; canvas: OnCanvas }) {
     )
   }
 
+  const arrows: ArrowHandlers | undefined = edit && {
+    picked: edit.arrow,
+    onPick: edit.onArrow,
+  }
+  const picked = selected === null ? undefined : graph.nodes.find((shown) => shown.id === selected)
+  const pickedRect = picked ? rects.get(picked.id) : undefined
+  const pickedArrow = edit?.arrow ? chipped.find((edge) => sameLink(edge, edit.arrow)) : undefined
+  const arrowAt = pickedArrow ? midOf(laid.paths.get(arrowKey(pickedArrow)) ?? "") : null
+  const over = linking !== null && shapeAt(rects, linking.to, linking.from) !== null
+
   return (
-    <figure className={`graph on-canvas ${graphChanges}`} aria-label={graph.label}>
-      <GraphWorld laid={laid} chipped={chipped} hovered={null} hits style={{ width: laid.width, height: laid.height }}>
+    <figure ref={figure} className={`graph on-canvas ${graphChanges}`} aria-label={graph.label}>
+      <GraphWorld
+        laid={laid}
+        chipped={chipped}
+        hovered={null}
+        hits
+        arrows={arrows}
+        style={{ width: laid.width, height: laid.height }}
+      >
         {graph.nodes.map(node)}
+        {edit && picked && pickedRect && !edit.renaming && (
+          <>
+            <Dots rect={pickedRect} onPress={pull(picked.id)} />
+            <EditBar
+              at={barAnchor(pickedRect)}
+              label={`Edit ${picked.label}`}
+              outline={{
+                current: picked.shape ?? "rectangle",
+                onPick: (shape) => edit.edits.reshape(picked.id, shape).catch(edit.onProblem),
+              }}
+              onLabel={() => edit.onRenaming({ node: picked.id })}
+              onDelete={edit.onRemove}
+            />
+          </>
+        )}
+        {edit && pickedArrow && arrowAt && !edit.renaming && (
+          <EditBar
+            at={arrowBarAnchor(laid.labels.get(arrowKey(pickedArrow)), arrowAt)}
+            beside
+            label={`Edit the arrow from ${pickedArrow.from} to ${pickedArrow.to}`}
+            onLabel={() => edit.onRenaming({ arrow: { from: pickedArrow.from, to: pickedArrow.to } })}
+            onDelete={edit.onRemove}
+          />
+        )}
+        {edit && linking && <LinkPreview linking={linking} over={over} />}
+        {edit?.renaming && renamer(edit, edit.renaming)}
       </GraphWorld>
     </figure>
   )
+
+  function renamer(editing: CanvasEditing, renaming: Renaming) {
+    if ("node" in renaming) {
+      const shown = graph.nodes.find((each) => each.id === renaming.node)
+      const rect = rects.get(renaming.node)
+      if (!shown || !rect) return null
+      return (
+        <Relabel
+          initial={shown.label}
+          placeholder="Shape label"
+          at={rect}
+          width={rect.w}
+          height={rect.h}
+          blank={false}
+          onDone={(label) => {
+            editing.onRenaming(null)
+            editing.edits.relabel(renaming.node, label).catch(editing.onProblem)
+          }}
+          onCancel={() => editing.onRenaming(null)}
+        />
+      )
+    }
+    const found = chipped.find((edge) => sameLink(edge, renaming.arrow))
+    const mid = midOf(laid.paths.get(arrowKey(renaming.arrow)) ?? "")
+    if (!found || !mid) return null
+    return (
+      <Relabel
+        initial={graph.edges.find((edge) => sameLink(edge, renaming.arrow))?.label ?? ""}
+        placeholder="Arrow words"
+        at={{ x: mid.x - ARROW_FIELD / 2, y: mid.y - ARROW_FIELD_H / 2 }}
+        width={ARROW_FIELD}
+        height={ARROW_FIELD_H}
+        blank
+        onDone={(label) => {
+          editing.onRenaming(null)
+          editing.edits.relabelArrow(renaming.arrow, label).catch(editing.onProblem)
+        }}
+        onCancel={() => editing.onRenaming(null)}
+      />
+    )
+  }
 }
+
+const ARROW_FIELD = 140
+
+const ARROW_FIELD_H = 30
 
 export function GraphView({ graph, onAct, canvas }: Props) {
   return canvas ? <CanvasGraph graph={graph} canvas={canvas} /> : <PanelGraph graph={graph} onAct={onAct} />
