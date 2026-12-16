@@ -609,15 +609,17 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
 
   const reveal = useAtomValue(revealAtom)
   const onReveal = useEffectEvent((panel: string, tab: boolean) => {
-    registry.set(revealAtom, null)
     if (!panels.includes(panel)) return
+    registry.set(revealAtom, null)
     if (tab) change(opened(tabs, panel))
     else show(panel)
   })
 
+  const revealHere = reveal !== null && panels.includes(reveal.panel)
+
   useEffect(() => {
-    if (reveal) onReveal(reveal.panel, reveal.tab)
-  }, [reveal])
+    if (reveal && revealHere) onReveal(reveal.panel, reveal.tab)
+  }, [reveal, revealHere])
 
   const revealAll = useAtomValue(revealAllAtom)
   const onRevealAll = useEffectEvent((wanted: readonly string[], canvas: boolean) => {

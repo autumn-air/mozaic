@@ -4,6 +4,8 @@ import {
   arranged,
   besideOf,
   between,
+  broughtIn,
+  broughtInWith,
   chipOf,
   clearOf,
   clearSpot,
@@ -33,7 +35,6 @@ import {
   SMALLEST,
   STARTING_CAMERA,
   shown,
-  shownWith,
   snapped,
   spreadSpot,
   stored,
@@ -117,20 +118,56 @@ describe("the canvas", () => {
     expect(shown(camera, big, viewport)).toEqual({ x: 40, y: 400 - 2150, zoom: 1 })
   })
 
+  it("brings a panel into view by the least pan, keeping the zoom, and leaves one already in view alone", () => {
+    const camera = { x: 0, y: 0, zoom: 1 }
+    const viewport = { w: 1000, h: 800 }
+    const inside = { x: 100, y: 100, w: 400, h: 300 }
+    expect(broughtIn(camera, inside, viewport)).toBe(camera)
+
+    const partly = { x: 800, y: 100, w: 400, h: 300 }
+    expect(broughtIn(camera, partly, viewport)).toEqual({ x: 1000 - 24 - 1200, y: 0, zoom: 1 })
+    const above = { x: 100, y: -50, w: 400, h: 300 }
+    expect(broughtIn(camera, above, viewport)).toEqual({ x: 0, y: 24 + 50, zoom: 1 })
+
+    const away = { x: 3000, y: 2000, w: 400, h: 300 }
+    expect(broughtIn(camera, away, viewport)).toEqual({ x: 1000 - 24 - 3400, y: 800 - 24 - 2300, zoom: 1 })
+    const before = { x: -3000, y: -2000, w: 400, h: 300 }
+    expect(broughtIn(camera, before, viewport)).toEqual({ x: 24 + 3000, y: 24 + 2000, zoom: 1 })
+  })
+
+  it("brings a panel bigger than the view in by its top-left corner, and keeps the zoom when it is tiny", () => {
+    const camera = { x: 0, y: 0, zoom: 1 }
+    const viewport = { w: 1000, h: 800 }
+    const big = { x: 2000, y: 2000, w: 2000, h: 1500 }
+    expect(broughtIn(camera, big, viewport)).toEqual({ x: 24 - 2000, y: 24 - 2000, zoom: 1 })
+    const wide = { x: 100, y: 2000, w: 1500, h: 200 }
+    expect(broughtIn(camera, wide, viewport)).toEqual({ x: 24 - 100, y: 800 - 24 - 2200, zoom: 1 })
+    const small = { x: 12000, y: 0, w: 400, h: 300 }
+    expect(broughtIn({ x: 0, y: 0, zoom: 0.1 }, small, viewport)).toEqual({ x: 1000 - 24 - 40 - 1200, y: 0, zoom: 0.1 })
+  })
+
+  it("keeps clear of the tools along the top when it brings a panel in", () => {
+    const camera = { x: 0, y: 0, zoom: 1 }
+    const viewport = { w: 1000, h: 800 }
+    const under = { x: 100, y: 20, w: 400, h: 300 }
+    expect(broughtIn(camera, under, viewport, 80)).toEqual({ x: 0, y: 80 + 24 - 20, zoom: 1 })
+    expect(broughtIn(camera, { ...under, y: 100 }, viewport, 80)).toBe(camera)
+  })
+
   it("brings a panel into view with the one it came from when both fit, and alone when they don't, never changing the zoom", () => {
     const camera = { x: 0, y: 0, zoom: 1 }
     const viewport = { w: 1000, h: 800 }
     const sketch = { x: 100, y: 100, w: 400, h: 300 }
     const near = { x: 600, y: 400, w: 300, h: 300 }
-    const both = shownWith({ ...camera, x: -450 }, near, [sketch], viewport)
+    const both = broughtInWith({ ...camera, x: -450 }, near, [sketch], viewport)
     expect(both.zoom).toBe(1)
     for (const rect of [sketch, near]) {
       expect(both.x + rect.x).toBeGreaterThanOrEqual(0)
       expect(both.x + rect.x + rect.w).toBeLessThanOrEqual(viewport.w)
     }
     const far = { x: 3000, y: 100, w: 400, h: 300 }
-    expect(shownWith(camera, far, [sketch], viewport)).toEqual(shown(camera, far, viewport))
-    expect(shownWith({ ...camera, zoom: 0.4 }, far, [sketch], viewport).zoom).toBe(0.4)
+    expect(broughtInWith(camera, far, [sketch], viewport)).toEqual(broughtIn(camera, far, viewport))
+    expect(broughtInWith({ ...camera, zoom: 0.4 }, far, [sketch], viewport).zoom).toBe(0.4)
   })
 
   it("zooms around the cursor, keeping what's under it in place, within its limits", () => {

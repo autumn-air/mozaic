@@ -464,6 +464,14 @@ export const FEATURES: readonly Feature[] = [
     how: "Open the same 3 or more panels in one workspace on 3 different days: Tune-ups' review can propose a workspace template for it. The card lists the panels and its Save it as a template button saves that workspace as a template named for it (with 2, 3 and so on when the name is taken) that you can open under From a template, with Undo for 30 days. Cards show panel titles, workspace names and setting labels instead of ids.",
   },
   {
+    key: "panels-you-go-to-come-into-view",
+    id: "panels-you-go-to-come-into-view",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Going to a panel pans the canvas the least it takes to see it",
+    how: "Open an Inbox item, or any link, chip or command that goes to a panel, while the canvas is panned away from it: the canvas moves just far enough to bring the whole panel into view, with a small margin and clear of the buttons along the top. A panel already in view stays where it is, a panel bigger than the view shows its top-left corner, and the zoom never changes.",
+  },
+  {
     key: "installed-and-store-tabs",
     id: "installed-and-store-tabs",
     date: "2026-12-16",

@@ -37,6 +37,7 @@ import { RightClickBox, Submenu } from "./ChoiceMenu.tsx"
 import {
   arranged,
   between,
+  broughtInWith,
   type Camera,
   cycled,
   fitAll,
@@ -60,7 +61,6 @@ import {
   STARTING_CAMERA,
   sameRect,
   shown,
-  shownWith,
   snapped,
   stored,
   stretched,
@@ -349,7 +349,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     const rect = drawn.get(panel)
     const from = current()
     const companions = alongside.flatMap((each) => rects.get(each) ?? [])
-    const to = rect && shownWith(from, rect, companions, viewport())
+    const to = rect && broughtInWith(from, rect, companions, viewport(), toolsClearance())
     if (to && to !== from) look(to)
   }
 
@@ -365,6 +365,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   const [revealing, setRevealing] = useState<Props["focusing"]>()
   const revealable =
     revealing !== undefined &&
+    settled !== undefined &&
     [revealing.panel, ...(revealing.fit ?? []), ...(revealing.alongside ?? [])].every((panel) => rects.has(panel))
 
   useEffect(() => {

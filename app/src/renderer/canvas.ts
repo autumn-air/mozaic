@@ -91,17 +91,40 @@ export const shown = (camera: Camera, rect: Rect, viewport: { readonly w: number
   }
 }
 
-export const shownWith = (
+const BRING_GAP = 24
+
+const alongBy = (start: number, size: number, camera: number, zoom: number, low: number, high: number) => {
+  const at = camera + start * zoom
+  const length = size * zoom
+  if (at >= low && at + length <= high) return camera
+  const goal = length + 2 * BRING_GAP > high - low || at < low ? low + BRING_GAP : high - BRING_GAP - length
+  return goal - start * zoom
+}
+
+export const broughtIn = (
+  camera: Camera,
+  rect: Rect,
+  viewport: { readonly w: number; readonly h: number },
+  clearance = 0,
+): Camera => {
+  const x = alongBy(rect.x, rect.w, camera.x, camera.zoom, 0, viewport.w)
+  const y = alongBy(rect.y, rect.h, camera.y, camera.zoom, clearance, viewport.h)
+  return x === camera.x && y === camera.y ? camera : { ...camera, x, y }
+}
+
+export const broughtInWith = (
   camera: Camera,
   rect: Rect,
   companions: readonly Rect[],
   viewport: { readonly w: number; readonly h: number },
+  clearance = 0,
 ): Camera => {
   const { left, top, right, bottom } = bounds([rect, ...companions])
   const together = { x: left, y: top, w: right - left, h: bottom - top }
   const fits =
-    together.w * camera.zoom <= viewport.w - 2 * MARGIN && together.h * camera.zoom <= viewport.h - 2 * MARGIN
-  return shown(camera, fits ? together : rect, viewport)
+    together.w * camera.zoom <= viewport.w - 2 * BRING_GAP &&
+    together.h * camera.zoom <= viewport.h - clearance - 2 * BRING_GAP
+  return broughtIn(camera, fits ? together : rect, viewport, clearance)
 }
 
 const FRAME = { side: 14, top: 40, bottom: 14 }
