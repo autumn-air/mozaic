@@ -27,6 +27,7 @@ import {
   textMenuAtom,
   threadBlocksAtom,
   threadsOfAtom,
+  trailAtom,
   viewAtom,
   viewerAtom,
 } from "./atoms.ts"
@@ -43,11 +44,12 @@ import { KitBlocks, PlacedBlocks } from "./KitBlocks.tsx"
 import { keepScroll } from "./keptScroll.ts"
 import { Button } from "./kit/Button.tsx"
 import { Skeleton } from "./kit/Skeleton.tsx"
+import { tip } from "./kit/tip.ts"
 import { type LanguageHelp, languageHelp, type Spot } from "./languageHelp.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { markdown } from "./markdown.ts"
 import { Problem } from "./Problem.tsx"
-import { Focused, KeepPreview, OpenBeside, ShowReferences } from "./panel.ts"
+import { Focused, KeepPreview, OpenBeside, ShowReferences, Travelling } from "./panel.ts"
 import type { Cursor } from "./panelMemory.ts"
 import { kept, useTextScale } from "./panelsKept.ts"
 import { itemsIn } from "./places.ts"
@@ -106,6 +108,36 @@ const useExcerpt = (stream: string, path: string) => {
   return { excerpt: here, setWhole: (whole: boolean) => here && setExcerpt({ ...here, whole }) }
 }
 
+function TrailButtons({ panel }: { panel: string }) {
+  const trail = useAtomValue(trailAtom(panel))
+  const travel = useContext(Travelling)
+  if (trail.back.length === 0 && trail.forward.length === 0) return null
+  return (
+    <span className="trail-buttons">
+      <button
+        type="button"
+        className="ask-button trail-button"
+        aria-label="Back"
+        {...tip("Back (⌘[)")}
+        disabled={trail.back.length === 0}
+        onClick={() => travel(panel, "back")}
+      >
+        ‹
+      </button>
+      <button
+        type="button"
+        className="ask-button trail-button"
+        aria-label="Forward"
+        {...tip("Forward (⌘])")}
+        disabled={trail.forward.length === 0}
+        onClick={() => travel(panel, "forward")}
+      >
+        ›
+      </button>
+    </span>
+  )
+}
+
 export function EditorSwitch(props: Props) {
   const { connection, stream, editor } = props
   const { offered, view } = useView(stream, editor)
@@ -114,6 +146,7 @@ export function EditorSwitch(props: Props) {
   const tools = itemsIn(useAtomValue(placedItemsAtom), editor.tools)
   return (
     <>
+      <TrailButtons panel={stream} />
       {excerpt && view === "edit" && (
         <button type="button" className="ask-button excerpt-whole" onClick={() => setWhole(!excerpt.whole)}>
           {excerpt.whole ? "Excerpt" : "Whole file"}

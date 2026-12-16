@@ -18,6 +18,8 @@ export type Opening = {
   readonly definition?: boolean
 }
 
+export const Travelling = createContext<(panel: string, way: "back" | "forward") => void>(() => {})
+
 export const KeepPreview = createContext<(panel: string) => void>(() => {})
 
 export const OpenBeside = createContext<(path: string, beside: string | null, opening?: Opening) => void>(() => {})

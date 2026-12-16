@@ -39,6 +39,7 @@ import {
   settingsDialogAtom,
   shownAtom,
   tilingAtom,
+  trailAtom,
   undockedAtom,
   workspaceViewAtom,
 } from "./atoms.ts"
@@ -68,7 +69,7 @@ import { useNewPanel } from "./newPanel.tsx"
 import { openedHow, openingOfKind } from "./opening.ts"
 import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
-import { Here, KeepPreview, OpenBeside, type Opening, ShowReferences } from "./panel.ts"
+import { Here, KeepPreview, OpenBeside, type Opening, ShowReferences, Travelling } from "./panel.ts"
 import {
   adoptPanel,
   hereFor,
@@ -98,6 +99,7 @@ import { placedBefore, useSortable } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
 import { ThreadChip } from "./Threads.tsx"
 import { closed, members, NO_TABS, only, opened, stepped, type TabState, TILINGS, tiled } from "./tabs.ts"
+import { goneBack, goneForward, replaced, type Stop, travelKey } from "./trail.ts"
 import { type Dropped, useEntryDrop } from "./useEntryDrop.tsx"
 import { useHere } from "./useHere.ts"
 import { firstPlaces } from "./welcome.ts"
@@ -339,6 +341,49 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     return openPanelSheet(connection, registry, offered, args, beside, peek)
   }
 
+  const stopOf = (panel: string): Stop | null => {
+    const key = keys.get(panel)
+    return key === undefined ? null : { key, line: registry.get(lineAtom(panel)) }
+  }
+
+  const noteReplaced = (panel: string, { key }: WantedPanel) => {
+    const was = stopOf(panel)
+    if (was === null || key === null || was.key === key) return
+    registry.set(trailAtom(panel), replaced(registry.get(trailAtom(panel)), was))
+  }
+
+  const travel = (panel: string, way: "back" | "forward") => {
+    const offered = offeredPanels.get(kinds.get(panel) ?? "")
+    const now = stopOf(panel)
+    if (!offered || now === null) return
+    const trail = registry.get(trailAtom(panel))
+    const gone = (way === "back" ? goneBack : goneForward)(trail, now)
+    if (gone === null) return
+    const { to } = gone
+    reopenPanel(connection, offered, panel, openPayload(offered, to.key))
+      .then(() => {
+        registry.set(trailAtom(panel), gone.trail)
+        registry.set(lineAtom(panel), to.line)
+        registry.set(excerptAtom(panel), to.line === null ? null : { path: to.key, line: to.line, whole: false })
+      })
+      .catch(failed)
+  }
+
+  const travelled = useEffectEvent((event: KeyboardEvent) => {
+    const way = travelKey(event)
+    const focused = registry.get(focusedPanelAtom)
+    if (way === null || focused === null || !panels.includes(focused)) return
+    const trail = registry.get(trailAtom(focused))
+    if ((way === "back" ? trail.back : trail.forward).length === 0) return
+    event.preventDefault()
+    travel(focused, way)
+  })
+
+  useEffect(() => {
+    addEventListener("keydown", travelled)
+    return () => removeEventListener("keydown", travelled)
+  }, [])
+
   const showWanted = async (asked: WantedPanel): Promise<string | undefined> => {
     const focused = besideFocused(asked, panels, registry.get(focusedPanelAtom))
     const wanted = { ...focused, how: focused.how ?? openingOfKind(opening, focused.kind) }
@@ -352,6 +397,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     try {
       if (behind) return void (await placedBehind(behind, offered, wanted))
       const panel = await placeWanted(placing, { workspace, placed: arrangement?.panels ?? [], tabs }, offered, wanted)
+      noteReplaced(panel, wanted)
       pointAt(
         panel,
         wanted,
@@ -614,60 +660,62 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
 
   return (
     <Here value={workspace}>
-      <OpenBeside value={openBeside}>
-        <ShowReferences value={showReferences}>
-          <KeepPreview value={keepPanel}>
-            <div ref={shell} className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x" {...dropping.target}>
-              {dropping.hint}
-              <TabStrip
-                connection={connection}
-                tabs={tabs}
-                kinds={kinds}
-                stripes={stripes}
-                sorting={sorting}
-                onChange={change}
-              />
-              {problem && <Problem text={problem} />}
-              {tabs.active === null ? (
-                <div ref={body} className="workspace-body">
-                  {view === "lst" ? (
-                    <ListView
-                      connection={connection}
-                      workspace={workspace}
-                      rects={arranged(panels, arrangement?.panels ?? [])}
-                      collapsed={new Set(arrangement?.collapsed ?? [])}
-                      onOpenTabs={openTabs}
-                    />
-                  ) : (
-                    <Canvas
-                      connection={connection}
-                      workspace={workspace}
-                      workspaces={workspaces}
-                      tools={tools}
-                      focusing={focusing}
-                      newPanel={newPanel}
-                      onOpenTab={(panel) => change(opened(tabs, panel))}
-                    />
-                  )}
-                  <div className="view-tools">
-                    <ViewSwitch view={view} onView={shownAsChanged} />
-                    <NewPanelButton
-                      open={choosing}
-                      entries={(at) => newPanel.entries(at, placeNearView())}
-                      onOpen={() => setChoosing(true)}
-                      onClose={() => setChoosing(false)}
-                    />
+      <Travelling value={travel}>
+        <OpenBeside value={openBeside}>
+          <ShowReferences value={showReferences}>
+            <KeepPreview value={keepPanel}>
+              <div ref={shell} className="workspace" data-zone={WORKSPACE_ZONE} data-axis="x" {...dropping.target}>
+                {dropping.hint}
+                <TabStrip
+                  connection={connection}
+                  tabs={tabs}
+                  kinds={kinds}
+                  stripes={stripes}
+                  sorting={sorting}
+                  onChange={change}
+                />
+                {problem && <Problem text={problem} />}
+                {tabs.active === null ? (
+                  <div ref={body} className="workspace-body">
+                    {view === "lst" ? (
+                      <ListView
+                        connection={connection}
+                        workspace={workspace}
+                        rects={arranged(panels, arrangement?.panels ?? [])}
+                        collapsed={new Set(arrangement?.collapsed ?? [])}
+                        onOpenTabs={openTabs}
+                      />
+                    ) : (
+                      <Canvas
+                        connection={connection}
+                        workspace={workspace}
+                        workspaces={workspaces}
+                        tools={tools}
+                        focusing={focusing}
+                        newPanel={newPanel}
+                        onOpenTab={(panel) => change(opened(tabs, panel))}
+                      />
+                    )}
+                    <div className="view-tools">
+                      <ViewSwitch view={view} onView={shownAsChanged} />
+                      <NewPanelButton
+                        open={choosing}
+                        entries={(at) => newPanel.entries(at, placeNearView())}
+                        onOpen={() => setChoosing(true)}
+                        onClose={() => setChoosing(false)}
+                      />
+                    </div>
+                    {newPanel.overlay}
+                    {view === "canvas" && <div ref={setTools} className="view-tools zoom-corner" />}
                   </div>
-                  {newPanel.overlay}
-                  {view === "canvas" && <div ref={setTools} className="view-tools zoom-corner" />}
-                </div>
-              ) : (
-                <Tiles connection={connection} tabs={tabs} kinds={kinds} onChange={change} />
-              )}
-            </div>
-          </KeepPreview>
-        </ShowReferences>
-      </OpenBeside>
+                ) : (
+                  <Tiles connection={connection} tabs={tabs} kinds={kinds} onChange={change} />
+                )}
+              </div>
+            </KeepPreview>
+          </ShowReferences>
+        </OpenBeside>
+      </Travelling>
     </Here>
   )
 }

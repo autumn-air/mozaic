@@ -1543,7 +1543,7 @@ button.segment[aria-expanded="true"] {
 
 .flow-row.answering {
   flex-wrap: wrap;
-  row-gap: var(--space-1);
+  row-gap: var(--space-half);
 }
 
 .flow-row.answering .flow .name {
@@ -2587,6 +2587,16 @@ button.segment[aria-expanded="true"] {
 .ask-button:hover {
   background: var(--bg);
   color: var(--accent);
+}
+
+.trail-buttons {
+  display: inline-flex;
+  gap: var(--space-half);
+}
+
+.ask-button.trail-button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 .ask-button.excerpt-whole {

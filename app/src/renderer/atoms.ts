@@ -105,6 +105,7 @@ import { inFront, NO_TABS } from "./tabs.ts"
 import type { MenuChoice, TextMenu } from "./textMenu.ts"
 import type { ThemeChoice } from "./themes.ts"
 import { panelSubject, subjectStream } from "./threads.ts"
+import { NO_TRAIL, type Trail } from "./trail.ts"
 
 const STREAM_KEY = "mozaic-stream"
 const SEEN_FEATURES_KEY = "mozaic-seen-features"
@@ -567,6 +568,8 @@ export const viewAtom = Atom.family((_panel: string) => Atom.make<TextView | und
 export const editorTextAtom = Atom.family((_panel: string) =>
   Atom.make<EditorText | undefined>(undefined).pipe(Atom.keepAlive),
 )
+
+export const trailAtom = Atom.family((_panel: string) => Atom.make<Trail>(NO_TRAIL).pipe(Atom.keepAlive))
 
 export const lineAtom = Atom.family((_panel: string) => Atom.make<number | null>(null).pipe(Atom.keepAlive))
 
