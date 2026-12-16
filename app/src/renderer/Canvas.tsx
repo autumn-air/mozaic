@@ -86,6 +86,7 @@ import { Button } from "./kit/Button.tsx"
 import { MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { tip } from "./kit/tip.ts"
 import { panelArranged, panelSnapped, useCloses, useMenuCommands } from "./menu.ts"
+import { moveGroupToNewWorkspace } from "./moveGroup.ts"
 import { NameField } from "./NameField.tsx"
 import type { NewPanelFlow } from "./newPanel.tsx"
 import { PanelDot } from "./PanelDot.tsx"
@@ -581,6 +582,22 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   const textScales = useAtomValue(textScalesAtom)
   const kindTexts = useAtomValue(kindTextsAtom)
 
+  const movedToNew = (group: Group) =>
+    moveGroupToNewWorkspace(laying, {
+      from: id,
+      name: group.name,
+      color: groupColors.get(group.group) ?? "",
+      panels: group.panels.map((panel) => ({ panel, kind: kinds.get(panel) ?? "" })),
+      rects,
+      camera: stored(
+        fitAll(
+          group.panels.flatMap((panel) => drawn.get(panel) ?? []),
+          viewport(),
+          toolsClearance(),
+        ),
+      ),
+    }).catch(failed)
+
   const resizeTo = async (panel: string, quick: QuickSize) => {
     const rect = rects.get(panel)
     if (rect === undefined) return
@@ -764,6 +781,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
           onToggle={chose(() => toggle(menu.group))}
           onColor={(color) => chose(() => colorGroup(connection, id, menu.group.group, color).catch(failed))()}
           onUnlink={chose(() => unlinkGroup(connection, id, menu.group.group).catch(failed))}
+          onMove={chose(() => movedToNew(menu.group))}
           onClose={() => setMenu(undefined)}
         />
       )}

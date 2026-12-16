@@ -101,6 +101,7 @@ type MenuProps = {
   onToggle: () => void
   onColor: (color: string) => void
   onUnlink: () => void
+  onMove?: (() => void) | undefined
   onClose: () => void
 }
 
@@ -114,6 +115,7 @@ export function GroupMenu({
   onToggle,
   onColor,
   onUnlink,
+  onMove,
   onClose,
 }: MenuProps) {
   return (
@@ -138,6 +140,7 @@ export function GroupMenu({
           ))}
       </fieldset>
       <MenuItem label="Unlink panels" onClick={onUnlink} />
+      {onMove && <MenuItem label="Move to New Workspace" onClick={onMove} />}
     </RightClickBox>
   )
 }

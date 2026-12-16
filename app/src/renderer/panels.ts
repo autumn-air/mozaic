@@ -187,13 +187,14 @@ export const closeWorkspace = async (
   for (const { panel, kind } of own) end(panel, kind)
 }
 
-export const makeGroup = async (connection: Connection, workspace: string, panels: readonly string[]) =>
+export const makeGroup = async (
+  connection: Connection,
+  workspace: string,
+  panels: readonly string[],
+  name: string | null = null,
+) =>
   String(
-    await answered(
-      pool(connection),
-      MAKE_GROUP,
-      toJson(Schema.encodeSync(MakeGroup)({ workspace, panels, name: null })),
-    ),
+    await answered(pool(connection), MAKE_GROUP, toJson(Schema.encodeSync(MakeGroup)({ workspace, panels, name }))),
   )
 
 export const joinGroup = (connection: Connection, workspace: string, group: string, panels: readonly string[]) =>
@@ -229,14 +230,20 @@ export const openWorkspace = (connection: Connection, workspace: string) =>
 
 type Look = { readonly glyph: string | null; readonly color: string | null }
 
+export const startWorkspace = async (connection: Connection, name: string, look: Look = { glyph: null, color: null }) =>
+  String(
+    await answered(pool(connection), CREATE_WORKSPACE, toJson(Schema.encodeSync(CreateWorkspace)({ name, ...look }))),
+  )
+
+export const dropWorkspace = (connection: Connection, workspace: string) =>
+  answered(pool(connection), CLOSE_WORKSPACE, toJson({ workspace }))
+
 export const createWorkspace = async (
   connection: Connection,
   name: string,
   look: Look = { glyph: null, color: null },
 ) => {
-  const workspace = String(
-    await answered(pool(connection), CREATE_WORKSPACE, toJson(Schema.encodeSync(CreateWorkspace)({ name, ...look }))),
-  )
+  const workspace = await startWorkspace(connection, name, look)
   await openWorkspace(connection, workspace)
   return workspace
 }

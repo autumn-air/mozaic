@@ -37,6 +37,14 @@ export const FEATURES: readonly Feature[] = [
     app: "tune-ups",
   },
   {
+    key: "move-group-to-workspace",
+    id: "move-group-to-workspace",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Move a group to its own workspace",
+    how: "Right-click a group on the canvas and choose Move to New Workspace. Its panels move to a new workspace named after the group, in the group's color and laid out the same, and Mozaic switches to it. Terminals and Claudes keep running. If a step fails, nothing moves and Mozaic says why.",
+  },
+  {
     key: "inbox-reopens-closed-panel",
     id: "inbox-reopens-closed-panel",
     date: "2026-12-16",
