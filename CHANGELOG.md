@@ -5,6 +5,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 ## 2026-12-16
 
 - **Listing rows can unfold**: An extension can give a listing row an unfold: a request that answers blocks. The row gets a caret that shows those blocks under it, such as a pull request's health or an agent's last summary, and asks again when the listing is redrawn. Open rows are remembered by the row's key.
+- **Panels keep their scroll after a restart, and deep in long lists**: A panel you scrolled down comes back at the same place after you quit and open Mozaic again, not only after a new window is swapped in. A long list or a long terminal history loads as many pages as it needs to reach the place, instead of stopping short of it.
 - **A new terminal opens where you are looking**: ⌘T puts the new terminal right beside the panel you are on, if you can see that panel, and otherwise in the middle of the part of the canvas on screen, moved to the nearest clear spot. Zoom stays as it is. New Panel… places its panel the same way.
 - **A sketch's Inbox line goes when you focus the sketch**: When a sketch asks you questions, its questions-waiting line in the Inbox now goes by itself once you click the sketch or open it from the Inbox. It does not come back while you answer; Claude showing the sketch again with questions brings it back. A comment thread's Inbox line already clears when you open the thread.
 

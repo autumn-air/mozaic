@@ -3,7 +3,7 @@ import { keysAtom, kindTextsAtom, panelKindsAtom, textScalesAtom } from "./atoms
 import { panelMemory } from "./panelMemory.ts"
 import { sizeKindOf, textScope } from "./panelSizing.ts"
 
-export const kept = panelMemory(sessionStorage)
+export const kept = panelMemory(localStorage)
 
 addEventListener("pagehide", kept.flush)
 

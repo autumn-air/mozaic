@@ -6,6 +6,7 @@ const SAVE_AFTER_MS = 120
 const RESTORE_FOR_MS = 10_000
 const SETTLE_AFTER_MS = 600
 const ECHO_MS = 100
+const CLOSE_ENOUGH = 2
 const USER_INPUT = ["wheel", "pointerdown", "keydown", "touchstart"] as const
 
 const restoringNow = new WeakSet<HTMLElement>()
@@ -70,8 +71,13 @@ export const keepScroll = (panel: string, name: string, el: HTMLElement): (() =>
     el.scrollTop = target.top
     el.scrollLeft = target.left
     clearTimeout(settling)
-    settling = setTimeout(() => stopRestoring(false), SETTLE_AFTER_MS)
+    settling = setTimeout(() => {
+      if (arrived(target)) stopRestoring(false)
+    }, SETTLE_AFTER_MS)
   }
+
+  const arrived = ({ top, left }: Scroll) =>
+    Math.abs(el.scrollTop - top) <= CLOSE_ENOUGH && Math.abs(el.scrollLeft - left) <= CLOSE_ENOUGH
 
   const attemptSoon = () => {
     if (queued) return
