@@ -6,6 +6,8 @@ use crate::expand::{
 use crate::mozaic_sketch::{SentPick, SentPicks, Taken};
 
 pub const SEND: &str = "mozaic:sketch/send";
+pub const CLOSED_LINE: &str =
+    "The terminal this sketch was made in is closed. Ask your agent to show it again.";
 const RECOMMENDED: &str = "recommended";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -54,6 +56,46 @@ pub fn send(
     shown.push(button("primary", &label, false));
     shown.push(button("action", "Send and close", true));
     shown
+}
+
+pub fn send_to_closed(
+    blocks: &[Value],
+    context: &Context,
+    before: Option<&SentPicks>,
+) -> Vec<Value> {
+    let picks = walked(blocks, context);
+    if picks.is_empty() {
+        return Vec::new();
+    }
+    let mut shown = Vec::new();
+    if let Some(before) = before {
+        shown.push(sent_line(before, &before.terminal));
+    }
+    let changes = changes(&picks, before);
+    if changes.is_empty() {
+        return shown;
+    }
+    let label = match before {
+        Some(_) => changes_label(changes.len()),
+        None => "Send my picks".to_owned(),
+    };
+    shown.push(json!({ "_tag": "text", "value": CLOSED_LINE }));
+    shown.push(waiting_button(&label));
+    shown
+}
+
+fn waiting_button(label: &str) -> Value {
+    json!({
+        "_tag": "primary",
+        "label": label,
+        "request": SEND,
+        "payload": json!({ "close": false }).to_string(),
+        "strm": null,
+        "confirm": null,
+        "emphasis": "quiet",
+        "icon": null,
+        "hint": CLOSED_LINE,
+    })
 }
 
 fn button(tag: &str, label: &str, close: bool) -> Value {
@@ -508,6 +550,19 @@ mod tests {
         assert_eq!(shown[1]["label"], "Send and close");
         assert_eq!(shown[1]["payload"], r#"{"close":true}"#);
         assert!(send(&[], &context, Some(&maker()), None).is_empty());
+    }
+
+    #[test]
+    fn for_a_closed_terminal_send_my_picks_is_drawn_quiet_under_the_reason() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let context = context_of(&initial, &none);
+        let shown = send_to_closed(&[checklist()], &context, None);
+        assert_eq!(shown.len(), 2);
+        assert_eq!(shown[0]["value"], CLOSED_LINE);
+        assert_eq!(shown[1]["label"], "Send my picks");
+        assert_eq!(shown[1]["emphasis"], "quiet");
+        assert!(send_to_closed(&[], &context, None).is_empty());
     }
 
     #[test]

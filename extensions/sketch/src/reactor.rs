@@ -43,6 +43,7 @@ use crate::steps;
 use crate::waiting;
 use crate::{LARGEST, MOST_BLOCKS, MOST_KEPT, NO_BLOCKS};
 
+const CLOSED_MAKER: &str = picks::CLOSED_LINE;
 const DRAWING: &str = "sketch-drawing";
 const RECENT: &str = "recent";
 const YOURS: &str = "sketches";
@@ -121,6 +122,7 @@ struct Setting<'s> {
     home: Home,
     maker: Option<Terminal>,
     maker_gone: bool,
+    maker_closed: bool,
     in_steps: bool,
     sent: Option<SentPicks>,
 }
@@ -194,7 +196,19 @@ fn maker_asked(stream: &str, path: &str) -> Option<String> {
         .or_else(|| recent_entry(path).and_then(|recent| recent.maker))
 }
 
+fn gone_from_the_workspaces(panel: &str) -> bool {
+    mozaic_reactor::query(mozaic_workspace::PACKAGE, &Workspaces {}).is_ok_and(|workspaces| {
+        !workspaces.is_empty()
+            && !workspaces
+                .iter()
+                .any(|workspace| workspace.panels.iter().any(|each| each.panel == panel))
+    })
+}
+
 fn maker_terminal(maker: &str) -> Option<Terminal> {
+    if gone_from_the_workspaces(maker) {
+        return None;
+    }
     let folder = made_in(maker).or_else(|| mozaic_reactor::query(maker, &Cwd {}).ok().flatten())?;
     Some(Terminal {
         panel: maker.to_owned(),
@@ -436,7 +450,9 @@ fn drawn(
             let title = title
                 .filter(|title| !title.trim().is_empty())
                 .unwrap_or_else(|| named_after(path));
-            let sending = if setting.maker.is_some() || setting.maker_gone {
+            let sending = if setting.maker_closed {
+                picks::send_to_closed(&blocks, &context, setting.sent.as_ref())
+            } else if setting.maker.is_some() || setting.maker_gone {
                 picks::send(
                     &blocks,
                     &context,
@@ -692,6 +708,9 @@ impl Sketches {
             .ok_or_else(|| {
                 "this sketch wasn't made in a terminal to send its picks to".to_owned()
             })?;
+        if gone_from_the_workspaces(&made) {
+            return Err(CLOSED_MAKER.to_owned());
+        }
         let maker = maker_terminal(&made);
         let (title, picks) = self.picks_of(&path)?;
         let before = self.sent_of(&path);
@@ -765,6 +784,31 @@ impl Sketches {
         waiting::send(waiting::raise(path, maker, title));
     }
 
+    fn repoint(&self, id: &str, path: &str, maker: &str) -> Result<(), String> {
+        let stale: Vec<String> = self
+            .panels
+            .borrow()
+            .iter()
+            .filter(|(_, watched)| watched.path == path)
+            .filter(|(_, watched)| {
+                watched
+                    .maker
+                    .as_deref()
+                    .is_some_and(|before| before != maker && gone_from_the_workspaces(before))
+            })
+            .map(|(panel, _)| panel.clone())
+            .collect();
+        for panel in stale {
+            let open = Open {
+                path: path.to_owned(),
+                maker: Some(maker.to_owned()),
+                pinned: None,
+            };
+            self.opened(id, &panel, open)?;
+        }
+        Ok(())
+    }
+
     fn showing(&self, path: &str) -> Vec<String> {
         let mut shown: Vec<String> = self
             .panels
@@ -796,6 +840,7 @@ impl Sketches {
         let made = maker.filter(|_| !loaded.read.bindings.is_empty());
         let maker = made.and_then(maker_terminal);
         let maker_gone = made.is_some() && maker.is_none();
+        let maker_closed = made.is_some_and(gone_from_the_workspaces);
         let sent = (made.is_some()).then(|| self.sent_of(path)).flatten();
         let home = home_of(
             Path::new(path),
@@ -812,6 +857,7 @@ impl Sketches {
                 home,
                 maker,
                 maker_gone,
+                maker_closed,
                 in_steps: settings().decisions == Decisions::OneAtATime,
                 sent,
             },
@@ -1417,7 +1463,10 @@ impl Reactor for Sketcher {
 
     fn show(&mut self, event: Event<Show>) -> Result<Answer<ShowReply>, String> {
         let Event {
-            stream, payload, ..
+            id,
+            stream,
+            payload,
+            ..
         } = event;
         let Show {
             path,
@@ -1427,6 +1476,12 @@ impl Reactor for Sketcher {
         Ok(Answer::Now(match shown(&stream, path, sketch, beside) {
             Ok(value) => {
                 let maker = maker_asked(&stream, &value.path);
+                if stream != PACKAGE
+                    && !gone_from_the_workspaces(&stream)
+                    && let Err(reason) = self.sketches.repoint(&id, &value.path, &stream)
+                {
+                    eprintln!("pointing {} at {stream}: {reason}", value.path);
+                }
                 self.sketches.announce(&value.path, maker.as_deref(), true);
                 ShowReply::Ok { value }
             }

@@ -3,17 +3,18 @@ use std::path::Path;
 use mozaic_agent::{Provider, ProviderReady, SessionMeta};
 use mozaic_attention::{Dismiss, DismissReply, Severity, Signal, Signals};
 use mozaic_sketch::{
-    Check, Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Name, Next, Noop, Note, Open, Panel,
-    PanelPictured, PanelWanted, PanelsWanted, Pick, PicksSent, Pictured, PicturesWanted, Recent,
-    RecentMenu, Remembered, See, SeePanel, SeeReply, Send as SendPicks, Show, ShowUnanswered,
-    Shown, SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved,
-    SketchOpened, SketchPictures, Sketches, SketchesListed, StateChanged, StateValue, Step, Sweep,
-    Wanted,
+    Check, Choose, Drawing, Drawn, Home, Keep, Key, LetGo, Maker, Name, Next, Noop, Note, Open,
+    Panel, PanelPictured, PanelWanted, PanelsWanted, Pick, PicksSent, Pictured, PicturesWanted,
+    Recent, RecentMenu, Remembered, See, SeePanel, SeeReply, Send as SendPicks, Show,
+    ShowUnanswered, Shown, SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade,
+    SketchMoved, SketchOpened, SketchPictures, Sketches, SketchesListed, StateChanged, StateValue,
+    Step, Sweep, Wanted,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::{Rig, until};
 use mozaic_ui::{Block, Does, Here};
 use mozaic_wit_json::WitResult;
+use mozaic_workspace::{Panel as WorkspacePanel, PanelAdded, WorkspaceCreated};
 use serde_json::{Value, json};
 
 const PACKAGE: &str = "mozaic:sketch";
@@ -1266,6 +1267,100 @@ fn a_sketch_made_in_a_terminal_ends_with_a_button_that_sends_its_picks_to_that_a
     assert_eq!(close.label, "Send and close");
     assert_eq!(close.payload, r#"{"close":true}"#);
     let _ = repo;
+}
+
+const LIVE: &str = "panel:live";
+
+fn rig_with_a_workspace_holding(terminal: &str) -> Rig {
+    let rig = Rig::with_settings(
+        &[
+            "extensions/sketch",
+            "extensions/terminal",
+            "extensions/workspace",
+        ],
+        all_at_once(),
+    );
+    rig.log(
+        "mozaic:workspace",
+        &WorkspaceCreated {
+            workspace: "w".into(),
+            name: "w".into(),
+            glyph: "W".into(),
+            color: "blue".into(),
+        },
+    );
+    rig.log(
+        "mozaic:workspace",
+        &PanelAdded {
+            workspace: "w".into(),
+            panel: WorkspacePanel {
+                panel: terminal.into(),
+                kind: "mozaic:terminal".into(),
+            },
+        },
+    );
+    let repo = repo_in(&rig);
+    for terminal in [CLAUDE, terminal] {
+        rig.log(
+            terminal,
+            &SessionStarted {
+                shell: "zsh".to_owned(),
+                cwd: repo.display().to_string(),
+                reason: SessionReason::Started,
+            },
+        );
+    }
+    rig
+}
+
+fn send_button(rig: &Rig) -> Option<mozaic_ui::Action> {
+    drawn_blocks(rig, &drawing(rig, PANEL))
+        .into_iter()
+        .find_map(|block| match block {
+            Block::Primary(send) if send.label == "Send my picks" => Some(send),
+            _ => None,
+        })
+}
+
+const CLOSED_LINE: &str =
+    "The terminal this sketch was made in is closed. Ask your agent to show it again.";
+
+#[test]
+fn send_is_drawn_quiet_with_why_for_a_terminal_that_is_no_longer_in_any_workspace_and_does_nothing()
+{
+    let rig = rig_with_a_workspace_holding(LIVE);
+    let shown = shown(&rig, None, Some(&remembering()));
+    opened(&rig, PANEL, &shown.path);
+    let button = send_button(&rig).expect("Send my picks is still drawn");
+    assert_eq!(button.emphasis, Some(mozaic_ui::Emphasis::Quiet));
+    assert_eq!(button.hint.as_deref(), Some(CLOSED_LINE));
+    assert!(
+        drawn_blocks(&rig, &drawing(&rig, PANEL))
+            .iter()
+            .any(|block| matches!(block, Block::Text { value } if value == CLOSED_LINE))
+    );
+    let send = SendPicks { close: false };
+    let WitResult::Err { value } = rig.request(PANEL, &send) else {
+        panic!("the picks went to a closed terminal");
+    };
+    assert_eq!(value, CLOSED_LINE);
+    assert!(rig.facts::<PicksSent>(PACKAGE).is_empty());
+}
+
+#[test]
+fn showing_a_sketch_from_a_terminal_that_is_there_points_a_closed_maker_at_it() {
+    let rig = rig_with_a_workspace_holding(LIVE);
+    let shown = shown(&rig, None, Some(&remembering()));
+    opened(&rig, PANEL, &shown.path);
+    let show = Show {
+        path: Some(shown.path.clone()),
+        sketch: None,
+        beside: None,
+    };
+    assert!(matches!(rig.request(LIVE, &show), WitResult::Ok { .. }));
+    assert_eq!(rig.query(PANEL, &Maker {}), Some(LIVE.to_owned()));
+    let button = send_button(&rig).expect("Send my picks is drawn");
+    assert_eq!(button.emphasis, None);
 }
 
 #[test]
