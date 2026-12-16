@@ -7,6 +7,7 @@ For showing a person the extension you propose in the places it would live, on s
    - `"in": "panel"`: a panel on the canvas, drawn as the extension's panel query would draw it.
    - `"in": "rail"`: an app in the rail, drawn as its section's query would, on the `side` `left` or `right` (`right` when left out). Give it a `title` when the app is named differently from the extension.
    - `"in": "inbox"`: a line the extension would raise, with its `title`, a `detail`, and a `severity` of `info`, `warn`, or `bad`.
+   - `"in": "palette"`: the ⌘P commands the extension would add, as `entries`, each with a `label` and a `detail`; they list under Prototype and only say they are a sample when pressed.
 3. Use stand-in data: real-looking rows, names, and counts. A button draws but does nothing, so write what it would do in its label.
 4. Show it with `sketch_show`. Every place opens together, each named with Prototype, and the panel and the rail app each under a Prototype bar that holds Build it and Drop it.
 5. The person comments with threads on the places, as on anything else, and each comment reaches you as they write it. Change the file to revise the prototype and show it again: a place the file no longer lists closes.
@@ -27,8 +28,9 @@ For showing a person the extension you propose in the places it would live, on s
       { "row": { "tone": "ok", "label": "api", "detail": "4300" } }
     ] } }
   ] },
-  { "in": "inbox", "title": "web stopped listening", "detail": "4201 · terminal 1", "severity": "warn" }
+  { "in": "inbox", "title": "web stopped listening", "detail": "4201 · terminal 1", "severity": "warn" },
+  { "in": "palette", "entries": [{ "label": "Show ports", "detail": "opens the Ports panel" }] }
 ] }
 ```
 
-A ⌘P command, a setting, and a right-click action can't open as places yet. Draw them as blocks inside a panel for now and say so in the prototype.
+A setting and a right-click action can't open as places yet. Draw them as blocks inside a panel for now and say so in the prototype.

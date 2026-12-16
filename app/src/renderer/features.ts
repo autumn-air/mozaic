@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "prototype-palette",
+    id: "prototype-palette",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A prototype's ⌘P commands",
+    how: "When your agent shows you a prototype of an extension that adds ⌘P commands, they list in ⌘P under Prototype, so you can see how they read. Pressing one only says it is a sample, and Build it or Drop it takes them away.",
+  },
+  {
     key: "zellige-tile-icon",
     id: "zellige-tile-icon",
     date: "2026-12-18",

@@ -30,6 +30,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-16
 
+- **A prototype's ⌘P commands**: When your agent shows you a prototype of an extension that adds ⌘P commands, they list in ⌘P under Prototype, so you can see how they read. Pressing one only says it is a sample, and Build it or Drop it takes them away.
 - **Claude asks related questions together again**: When Claude has several questions that go together, it asks them in one card with a page for each, as it did before, and your answers reach it as one message once you have answered or skipped each one. Send what I have on a card skips the rest and sends now. Needs Mozaic tools on.
 - **A subagent is named for what it is doing, not for its type**: When Claude starts a subagent, its row and panel now carry the short description Claude gave it, such as Integrate sticky notes pull request, instead of general-purpose. A subagent started with no description is named by the first line of what it was asked, cut short. Its type shows after the name only when it isn't general-purpose, as in Find the store code · Explore.
 - **A thread comment says where it went**: Under a comment you made in a thread, a quiet line now says Added to Claude's turn when Claude was working and took it at once, or Claude reads it when its turn ends when it waits. A comment that started a turn says nothing extra.

@@ -29,7 +29,8 @@ use crate::mozaic_sketch::{
     Decisions, Dismiss, DismissReply, Draft, DraftReply, Drawing, Drawn, DropPrototype,
     DropPrototypeReply, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Maker,
     Next, NextReply, Noop, NoopReply, Note, NoteReply, Open, OpenReply, PACKAGE, PanelPictured,
-    PanelPicturedReply, Pick, PickReply, PicksSent, Pictured, PicturedReply, Problem, Reactor,
+    PanelPicturedReply, Pick, PickReply, PicksSent, Pictured, PicturedReply, Problem,
+    PrototypeEnded, PrototypeMenu, PrototypeMenuReply, PrototypeShown, PrototypeStandIns, Reactor,
     Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, See, SeePanel, SeePanelReply,
     SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show,
     ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchAsks, SketchChecked, SketchDrawn,
@@ -650,6 +651,12 @@ fn show_prototype(
         };
         let args = json!({ "path": address, "maker": maker, "pinned": null });
         mozaic_reactor::show_panel(None, &args, showing)?;
+    }
+    let stand_ins = prototype::stand_ins(&path, read);
+    if prototype::has_stand_ins(&stand_ins) {
+        mozaic_reactor::emit(PACKAGE, &PrototypeShown { shown: stand_ins }, None)?;
+    } else {
+        mozaic_reactor::emit(PACKAGE, &PrototypeEnded { path: path.clone() }, None)?;
     }
     for raise in prototype::raises(&path, read, maker) {
         waiting::send(raise);
@@ -1319,6 +1326,13 @@ impl Sketches {
         for key in prototype::inbox_keys(file, read.as_ref()) {
             waiting::clear(&key).await;
         }
+        mozaic_reactor::emit(
+            PACKAGE,
+            &PrototypeEnded {
+                path: file.to_owned(),
+            },
+            None,
+        )?;
         Ok(())
     }
 }
@@ -1903,6 +1917,20 @@ impl Reactor for Sketcher {
             match scan(&self.listings, event.payload.cwd.as_deref()) {
                 Ok(()) => LookReply::Ok { value: () },
                 Err(value) => LookReply::Err { value },
+            },
+        ))
+    }
+
+    fn prototype_menu(
+        &mut self,
+        _event: Event<PrototypeMenu>,
+    ) -> Result<Answer<PrototypeMenuReply>, String> {
+        Ok(Answer::Now(
+            match mozaic_reactor::query(PACKAGE, &PrototypeStandIns {}) {
+                Ok(listed) => PrototypeMenuReply::Ok {
+                    value: prototype::menu(&listed),
+                },
+                Err(value) => PrototypeMenuReply::Err { value },
             },
         ))
     }

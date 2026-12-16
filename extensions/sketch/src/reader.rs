@@ -21,11 +21,15 @@ const KEYS: [&str; 8] = [
     PLACES_KEY,
     "blocks",
 ];
-const PLACE_KEYS: [&str; 6] = ["in", "title", "detail", "severity", "side", "blocks"];
-const PLACE_IN: [&str; 3] = ["panel", "rail", "inbox"];
+const PLACE_KEYS: [&str; 7] = [
+    "in", "title", "detail", "severity", "side", "blocks", "entries",
+];
+const ENTRY_KEYS: [&str; 3] = ["label", "detail", "value"];
+const PLACE_IN: [&str; 6] = ["panel", "rail", "inbox", "palette", "selection", "settings"];
 const SEVERITIES: [&str; 3] = ["info", "warn", "bad"];
 const SIDES: [&str; 2] = ["left", "right"];
 const MOST_PLACES: usize = 12;
+const MOST_ENTRIES: usize = 12;
 const ID: &str = "id";
 const PAYLOAD: &str = "payload";
 const TAG: &str = "_tag";
@@ -90,6 +94,9 @@ pub enum Where {
     Panel,
     Rail,
     Inbox,
+    Palette,
+    Selection,
+    Settings,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -101,6 +108,14 @@ pub struct Place {
     pub side: Option<String>,
     pub blocks: Vec<Value>,
     pub block_places: Vec<usize>,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub label: String,
+    pub detail: Option<String>,
+    pub value: Option<String>,
 }
 
 #[derive(Default)]
@@ -317,6 +332,16 @@ impl<'s> Reader<'s> {
         let extension_prototype = self.extension_prototype_at(&mut object);
         let icon = self.text_at(&mut object, ICON_KEY);
         let prototype_places = self.places_at(&mut object, extension_prototype);
+        if !prototype_places.is_empty()
+            && !prototype_places
+                .iter()
+                .any(|place| matches!(place.at, Where::Panel | Where::Rail))
+        {
+            self.wrong_at(
+                PLACES_KEY,
+                "a prototype needs a panel or a rail app, whose bar holds Build it and Drop it",
+            );
+        }
         let state = self.state_of(object.remove(STATE_KEY));
         let (places, blocks) = self.within(Step::Key("blocks"), |reader| {
             match object.remove("blocks") {
@@ -395,6 +420,9 @@ impl<'s> Reader<'s> {
             Some("panel") => Where::Panel,
             Some("rail") => Where::Rail,
             Some("inbox") => Where::Inbox,
+            Some("palette") => Where::Palette,
+            Some("selection") => Where::Selection,
+            Some("settings") => Where::Settings,
             Some(other) => {
                 self.wrong_at(
                     "in",
@@ -427,6 +455,7 @@ impl<'s> Reader<'s> {
                 None => (Vec::new(), Vec::new()),
             }
         });
+        let entries = self.entries_at(&mut object, at);
         Some(Place {
             at,
             title,
@@ -435,7 +464,65 @@ impl<'s> Reader<'s> {
             side,
             blocks,
             block_places,
+            entries,
         })
+    }
+
+    fn entries_at(&mut self, object: &mut Map<String, Value>, at: Where) -> Vec<Entry> {
+        let Some(value) = object.remove("entries") else {
+            return Vec::new();
+        };
+        if !matches!(at, Where::Palette | Where::Selection | Where::Settings) {
+            self.wrong_at(
+                "entries",
+                "only a palette, selection, or settings place has entries",
+            );
+            return Vec::new();
+        }
+        let Value::Array(items) = value else {
+            self.wrong_at(
+                "entries",
+                format!("expected a list of entries, found {}", kind(&value)),
+            );
+            return Vec::new();
+        };
+        self.within(Step::Key("entries"), |reader| {
+            items
+                .into_iter()
+                .take(MOST_ENTRIES)
+                .enumerate()
+                .filter_map(|(index, item)| {
+                    reader.within(Step::Index(index), |reader| reader.entry(item))
+                })
+                .collect()
+        })
+    }
+
+    fn entry(&mut self, value: Value) -> Option<Entry> {
+        let Value::Object(mut object) = value else {
+            self.wrong(format!(
+                "expected an entry, an object such as {{ \"label\": \"Show ports\" }}, found {}",
+                kind(&value)
+            ));
+            return None;
+        };
+        self.unknown_keys(&object, &ENTRY_KEYS, "an entry");
+        let detail = self.text_at(&mut object, "detail");
+        let value = self.text_at(&mut object, "value");
+        match self
+            .text_at(&mut object, "label")
+            .filter(|label| !label.trim().is_empty())
+        {
+            Some(label) => Some(Entry {
+                label,
+                detail,
+                value,
+            }),
+            None => {
+                self.wrong_at("label", "missing: what the entry is called");
+                None
+            }
+        }
     }
 
     fn text_in(

@@ -1,6 +1,8 @@
 use mozaic_attention::{Raise, Severity};
+use mozaic_ui::{Does, Entry, Sent};
 use serde_json::json;
 
+use crate::mozaic_sketch::{StandIn, StandIns};
 use crate::names::place_in;
 use crate::reader::{Place, Read, Where};
 
@@ -35,7 +37,7 @@ pub fn viewed(address: &str, mut read: Read) -> Read {
     }
     let shown = place_in(address)
         .and_then(|index| read.prototype_places.get(index).cloned())
-        .filter(|place| place.at != Where::Inbox);
+        .filter(|place| matches!(place.at, Where::Panel | Where::Rail));
     match shown {
         Some(place) => {
             read.title = Some(named(&read, Some(&place)));
@@ -55,7 +57,7 @@ pub fn opening(read: &Read) -> Vec<usize> {
     read.prototype_places
         .iter()
         .enumerate()
-        .filter(|(_, place)| place.at != Where::Inbox)
+        .filter(|(_, place)| matches!(place.at, Where::Panel | Where::Rail))
         .map(|(index, _)| index)
         .collect()
 }
@@ -106,6 +108,56 @@ pub fn inbox_keys(file: &str, read: Option<&Read>) -> Vec<String> {
         );
     }
     keys
+}
+
+pub fn stand_ins(file: &str, read: &Read) -> StandIns {
+    let of = |at: Where| -> Vec<StandIn> {
+        read.prototype_places
+            .iter()
+            .filter(|place| place.at == at)
+            .flat_map(|place| place.entries.iter())
+            .map(|entry| StandIn {
+                label: entry.label.clone(),
+                detail: entry.detail.clone(),
+                value: entry.value.clone(),
+            })
+            .collect()
+    };
+    StandIns {
+        path: file.to_owned(),
+        title: named(read, None),
+        palette: of(Where::Palette),
+        selection: of(Where::Selection),
+        settings: of(Where::Settings),
+    }
+}
+
+pub fn has_stand_ins(stand_ins: &StandIns) -> bool {
+    !(stand_ins.palette.is_empty()
+        && stand_ins.selection.is_empty()
+        && stand_ins.settings.is_empty())
+}
+
+pub fn menu(listed: &[StandIns]) -> Vec<Entry> {
+    listed
+        .iter()
+        .flat_map(|one| {
+            one.palette.iter().map(|stand_in| Entry {
+                label: stand_in.label.clone(),
+                description: Some(match &stand_in.detail {
+                    Some(detail) => format!("{MARKED} · {detail}"),
+                    None => format!("{MARKED} · {}", one.title),
+                }),
+                current: false,
+                does: Does::Request(Sent {
+                    request: "noop".to_owned(),
+                    payload: "{}".to_owned(),
+                }),
+                fold: None,
+                shortcut: None,
+            })
+        })
+        .collect()
 }
 
 pub fn side_of(place: &Place) -> &str {
@@ -178,7 +230,7 @@ mod tests {
         );
         assert_eq!(
             said(
-                json!({ "kind": "extension-prototype", "places": [{ "in": "inbox", "severity": "loud" }] })
+                json!({ "kind": "extension-prototype", "places": [{ "in": "inbox", "severity": "loud" }, { "in": "panel" }] })
             ),
             ["places[0].severity"]
         );
@@ -235,6 +287,74 @@ mod tests {
     fn a_name_already_marked_prototype_is_not_marked_twice() {
         let read = viewed("/s/p.sketch.json", read_of(&ports()));
         assert_eq!(named(&read, None), "Port chips · Prototype");
+    }
+
+    fn with_stand_ins() -> Value {
+        json!({
+            "kind": "extension-prototype",
+            "title": "Port chips",
+            "places": [
+                { "in": "panel", "blocks": [{ "text": "web" }] },
+                { "in": "palette", "entries": [
+                    { "label": "Show ports", "detail": "opens the panel" },
+                    { "label": "Stop port" }
+                ] },
+                { "in": "selection", "entries": [{ "label": "Explain port" }] },
+                { "in": "settings", "entries": [{ "label": "Poll every", "detail": "seconds", "value": "5" }] }
+            ]
+        })
+    }
+
+    #[test]
+    fn a_prototype_lists_what_it_stands_in_for_in_the_palette_the_right_click_menu_and_settings() {
+        let read = read_of(&with_stand_ins());
+        assert!(read.problems.is_empty(), "{:?}", read.problems);
+        let one = stand_ins("/s/p.sketch.json", &read);
+        assert_eq!(one.title, "Port chips · Prototype");
+        let labels = |list: &[StandIn]| -> Vec<String> {
+            list.iter().map(|each| each.label.clone()).collect()
+        };
+        assert_eq!(labels(&one.palette), ["Show ports", "Stop port"]);
+        assert_eq!(labels(&one.selection), ["Explain port"]);
+        assert_eq!(one.settings[0].value.as_deref(), Some("5"));
+        assert!(has_stand_ins(&one));
+        assert!(!has_stand_ins(&stand_ins(
+            "/s/p.sketch.json",
+            &read_of(&ports())
+        )));
+    }
+
+    #[test]
+    fn the_palette_lists_each_stand_in_marked_prototype_and_pressing_one_only_says_it_is_a_sample()
+    {
+        let read = read_of(&with_stand_ins());
+        let listed = [stand_ins("/s/p.sketch.json", &read)];
+        let entries = menu(&listed);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].label, "Show ports");
+        assert_eq!(
+            entries[0].description.as_deref(),
+            Some("Prototype · opens the panel")
+        );
+        assert_eq!(
+            entries[1].description.as_deref(),
+            Some("Prototype · Port chips · Prototype")
+        );
+        assert!(matches!(&entries[0].does, Does::Request(sent) if sent.request == "noop"));
+    }
+
+    #[test]
+    fn stand_ins_need_a_panel_or_rail_app_for_build_it_and_drop_it_and_entries_only_fit_their_places()
+     {
+        let only = json!({ "kind": "extension-prototype", "places": [{ "in": "palette", "entries": [{ "label": "A" }] }] });
+        let at: Vec<String> = read_of(&only).problems.into_iter().map(|p| p.at).collect();
+        assert_eq!(at, ["places"]);
+        let stray = json!({ "kind": "extension-prototype", "places": [{ "in": "panel", "entries": [{ "label": "A" }] }] });
+        let at: Vec<String> = read_of(&stray).problems.into_iter().map(|p| p.at).collect();
+        assert_eq!(at, ["places[0].entries"]);
+        let bare = json!({ "kind": "extension-prototype", "places": [{ "in": "panel" }, { "in": "palette", "entries": [{ "detail": "x" }] }] });
+        let at: Vec<String> = read_of(&bare).problems.into_iter().map(|p| p.at).collect();
+        assert_eq!(at, ["places[1].entries[0].label"]);
     }
 
     #[test]

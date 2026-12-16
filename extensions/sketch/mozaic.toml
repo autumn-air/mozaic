@@ -3,7 +3,7 @@ color = "purple"
 
 not-tools = [
   "open", "close", "blocks", "pick", "choose", "note", "draft", "asking", "dismiss", "allow", "step", "next", "noop", "build-prototype", "drop-prototype", "send", "panel", "name", "key", "maker", "folder", "drawn",
-  "show-unanswered", "let-go", "sweep", "look", "recent-menu", "sketches", "remembered", "sent", "pictured", "wanted",
+  "show-unanswered", "let-go", "sweep", "look", "recent-menu", "prototype-menu", "sketches", "remembered", "sent", "pictured", "wanted",
   "panel-pictured", "panels-wanted",
 ]
 
@@ -62,6 +62,13 @@ id = "recent"
 label = "Recent sketches"
 group = "Recent sketches"
 choices = "recent-menu"
+inline = true
+
+[[command]]
+id = "prototype"
+label = "Prototype stand-ins"
+group = "Prototype"
+choices = "prototype-menu"
 inline = true
 
 [[window-hook]]

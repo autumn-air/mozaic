@@ -14,6 +14,24 @@ interface types {
     yours,
   }
 
+  /// One thing an extension prototype stands in for, such as a ⌘P entry, a right-click action, or a row in Settings: its label, a line saying more, and for a setting what it holds.
+  record stand-in {
+    label: string,
+    detail: option<string>,
+    value: option<string>,
+  }
+
+  /// What a shown extension prototype stands in for beyond its panels, Inbox lines and rail apps: the entries it lists for ⌘P, for the right-click menu, and for Settings, under its title.
+  record stand-ins {
+    /// The prototype's file.
+    path: string,
+    /// Its name, marked Prototype.
+    title: string,
+    palette: list<stand-in>,
+    selection: list<stand-in>,
+    settings: list<stand-in>,
+  }
+
   /// A sketch file and where it lives.
   record sketch-file {
     path: string,
@@ -100,7 +118,7 @@ interface types {
 }
 
 interface facts {
-  use types.{sketch-file, drawing, home, state-value, sent-picks, problem, sketch-pictures};
+  use types.{sketch-file, drawing, home, state-value, sent-picks, problem, sketch-pictures, stand-ins};
 
   /// A panel opened on a sketch, made by Claude in the terminal `maker` when it was, and showing only the variant `pinned` when spread out.
   record sketch-opened {
@@ -191,6 +209,16 @@ interface facts {
     sent: sent-picks,
   }
 
+  /// An extension prototype was shown, or shown again, with what it stands in for. On `mozaic:sketch`, so ⌘P, the right-click menu and Settings list them until it is ended.
+  record prototype-shown {
+    shown: stand-ins,
+  }
+
+  /// An extension prototype was built or dropped, so what it stood in for goes. On `mozaic:sketch`.
+  record prototype-ended {
+    path: string,
+  }
+
   /// A value a sketch remembers changed: the file's `path` and the value's `key` in its `state` with the new value as JSON. On `mozaic:sketch`, since every panel showing that file shares it.
   record state-changed {
     path: string,
@@ -199,7 +227,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{sketch-opened, sketch-drawn, sketch-checked, sketch-asks, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, terminal-named, pictures-wanted, pictures-taken, panel-wanted, panel-taken};
+  use facts.{sketch-opened, sketch-drawn, sketch-checked, sketch-asks, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, prototype-shown, prototype-ended, terminal-named, pictures-wanted, pictures-taken, panel-wanted, panel-taken};
 }
 
 interface reacts {
@@ -242,6 +270,8 @@ interface requests {
   look: func(cwd: option<string>) -> result<_, string>;
   /// The Recent sketches in the palette: each opens its sketch, newest first, saying who made it and how long ago.
   recent-menu: func() -> result<list<entry>, string>;
+  /// The ⌘P entries the extension prototypes that are shown stand in for, listed under Prototype. Pressing one only says it's a sample.
+  prototype-menu: func() -> result<list<entry>, string>;
   /// Remembers the options picked in the panel's sketch for the state `key`, one a checklist drawn from it sends each time you tick an option; the sketch draws them ticked again after a restart. Refused when the file has no such checklist or an option it doesn't have.
   pick: func(key: string, values: list<string>) -> result<_, string>;
   /// Remembers the option `chosen` in the panel's sketch for the state `key`, one a dropdown or tabs drawn from it send when you switch, and draws what the file shows under that option.
@@ -271,7 +301,7 @@ interface requests {
 }
 
 interface queries {
-  use types.{drawing, recent-sketch, state-value, sent-picks};
+  use types.{drawing, recent-sketch, state-value, sent-picks, stand-ins};
   use facts.{panel-wanted};
   use mozaic:ui/section@0.1.0.{block, here};
 
@@ -299,6 +329,8 @@ interface queries {
   wanted: func() -> list<string>;
   /// The pictures of panels that are waited for, which the window takes in a window you don't see, asked on `mozaic:sketch`.
   panels-wanted: func() -> list<panel-wanted>;
+  /// What the extension prototypes that are shown stand in for, each with its path and title: the entries for ⌘P, the right-click menu and Settings. Asked on `mozaic:sketch`.
+  prototype-stand-ins: func() -> list<stand-ins>;
   /// How to write a sketch file: its keys, every block and what each field holds, the fields that can be left out, and an example.
   format: func() -> string;
 }

@@ -2228,3 +2228,39 @@ fn showing_a_prototype_again_closes_a_place_the_file_no_longer_lists_and_its_sta
         rig.query(ATTENTION, &Signals {}).is_empty().then_some(())
     });
 }
+
+#[test]
+fn a_shown_prototype_stands_in_for_its_palette_entries_until_it_is_dropped() {
+    let rig = rig_asking();
+    let sketch = json!({
+        "kind": "extension-prototype",
+        "title": "Port chips",
+        "places": [
+            { "in": "panel", "blocks": [{ "text": "web" }] },
+            { "in": "palette", "entries": [{ "label": "Show ports", "detail": "opens the panel" }] },
+        ],
+    });
+    let path = drawn_by_agent(&rig, &sketch.to_string()).path;
+    let stood = rig.query(PACKAGE, &mozaic_sketch::PrototypeStandIns {});
+    assert_eq!(stood.len(), 1);
+    assert_eq!(stood[0].path, path);
+    assert_eq!(stood[0].palette[0].label, "Show ports");
+    let WitResult::Ok { value: entries } = rig.request(PACKAGE, &mozaic_sketch::PrototypeMenu {})
+    else {
+        panic!("the menu was refused");
+    };
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].label, "Show ports");
+    let drop = mozaic_sketch::DropPrototype { path };
+    assert_eq!(rig.request(PACKAGE, &drop), WitResult::Ok { value: () });
+    until("the stand-ins to go", || {
+        rig.query(PACKAGE, &mozaic_sketch::PrototypeStandIns {})
+            .is_empty()
+            .then_some(())
+    });
+    let WitResult::Ok { value: entries } = rig.request(PACKAGE, &mozaic_sketch::PrototypeMenu {})
+    else {
+        panic!("the menu was refused");
+    };
+    assert!(entries.is_empty());
+}

@@ -11,10 +11,10 @@ use crate::bar::bar;
 use crate::mozaic_sketch::{
     Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
     PanelReply, PanelTaken, PanelWanted, PanelsWantedReply, PicksSent, PicturesTaken,
-    PicturesWanted, Problem, RecentReply, RecentSketch, RememberedReply, SentPicks, SentReply,
-    SketchAsks, SketchChecked, SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved,
-    SketchOpened, SketchesListed, SketchesReply, StateChanged, StateValue, TerminalNamed,
-    Upcasters, WantedReply,
+    PicturesWanted, Problem, PrototypeEnded, PrototypeShown, PrototypeStandInsReply, RecentReply,
+    RecentSketch, RememberedReply, SentPicks, SentReply, SketchAsks, SketchChecked, SketchDrawn,
+    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed, SketchesReply,
+    StandIns, StateChanged, StateValue, TerminalNamed, Upcasters, WantedReply,
 };
 use crate::{MOST_KEPT, NO_BLOCKS};
 
@@ -23,6 +23,7 @@ const MOST_RECENT: usize = 200;
 const MOST_LISTED: usize = 40;
 const MOST_FILES: usize = 100;
 const MOST_SENT: usize = 200;
+const MOST_PROTOTYPES: usize = 20;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Sketch {
@@ -45,6 +46,8 @@ pub struct Sketch {
     remembered: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     sent: BTreeMap<String, SentPicks>,
+    #[serde(default)]
+    stand_ins: BTreeMap<String, StandIns>,
 }
 
 fn folder_of(path: &str) -> Option<String> {
@@ -194,6 +197,24 @@ impl Fold for Sketch {
             kept.insert(key, value);
         }
         Ok(())
+    }
+
+    fn prototype_shown(&mut self, event: Event<PrototypeShown>) -> Result<(), String> {
+        let shown = event.payload.shown;
+        self.stand_ins.insert(shown.path.clone(), shown);
+        while self.stand_ins.len() > MOST_PROTOTYPES {
+            self.stand_ins.pop_first();
+        }
+        Ok(())
+    }
+
+    fn prototype_ended(&mut self, event: Event<PrototypeEnded>) -> Result<(), String> {
+        self.stand_ins.remove(&event.payload.path);
+        Ok(())
+    }
+
+    fn prototype_stand_ins(&self) -> PrototypeStandInsReply {
+        self.stand_ins.values().cloned().collect()
     }
 
     fn picks_sent(&mut self, event: Event<PicksSent>) -> Result<(), String> {
