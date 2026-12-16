@@ -105,7 +105,7 @@ describe("a sketch's remembered picks", () => {
     act(() => box(host, "Health is green")?.click())
     await settled()
     expect(box(host, "Health is green")?.checked).toBe(false)
-    expect(host.textContent).toContain("the sketch doesn't remember that")
+    expect(host.textContent).toContain("The sketch doesn't remember that")
   })
 
   it("follow what the sketch draws next", async () => {

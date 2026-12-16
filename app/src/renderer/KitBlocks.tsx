@@ -132,7 +132,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
   const storedBefore = (at: number) => blocks.slice(0, at).filter((earlier) => earlier._tag === "stored").length
   const noted = (label: string) =>
     failure?.label === label ? (
-      <Problem text={failure.text} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
+      <Problem text={failure.text} label={label} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
     ) : null
   const drawBlock = (block: Block, at: number) => {
     const key = `${block._tag}:${at}`
@@ -590,7 +590,12 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       )}
       {problem && <Problem text={problem} />}
       {failure && !buttonLabels(blocks).has(failure.label) && (
-        <Problem text={failure.text} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
+        <Problem
+          text={failure.text}
+          label={failure.label}
+          onRetry={failure.retry}
+          onClose={() => setFailure(undefined)}
+        />
       )}
     </div>
   )

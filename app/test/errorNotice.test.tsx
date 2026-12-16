@@ -84,15 +84,20 @@ describe("an error notice", () => {
 })
 
 describe("a problem", () => {
-  it("shows its first line in bold and the whole message under Details when there is more", () => {
-    const host = drawn(<Problem text={"boom\nat line 3"} />)
-    expect(host.querySelector(".kit-error-line")?.textContent).toBe("boom")
-    expect(host.querySelector("pre")?.textContent).toBe("boom\nat line 3")
+  it("shows a plain first line over the raw message, named for the action", () => {
+    const host = drawn(<Problem text={'weird: {"code": 7}'} label="Make PR" />)
+    expect(host.querySelector(".kit-error-line")?.textContent).toBe("Make PR didn't work")
+    expect(host.querySelector("pre")?.textContent).toBe('weird: {"code": 7}')
+  })
+
+  it("names a common failure in plain words", () => {
+    const host = drawn(<Problem text="failed to create workspace: name taken" />)
+    expect(host.querySelector(".kit-error-line")?.textContent).toBe("Couldn't make the workspace")
   })
 
   it("offers Try again where the action can be run again", () => {
     const retry = vi.fn()
-    const host = drawn(<Problem text="boom" onRetry={retry} />)
+    const host = drawn(<Problem text="boom: 1" onRetry={retry} />)
     act(() => host.querySelector<HTMLButtonElement>(".kit-error-actions button")?.click())
     expect(retry).toHaveBeenCalledOnce()
   })

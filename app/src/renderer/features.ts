@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "plain-error-lines",
+    id: "plain-error-lines",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "An error says what went wrong in plain words first",
+    how: "The bold line of an error now says it in plain words, such as Couldn't make the workspace or The terminal extension stopped, and the raw message waits under Details. When Mozaic has no better words, it names the button you pressed, as Make PR didn't work.",
+  },
+  {
     key: "error-notices",
     id: "error-notices",
     date: "2026-12-16",
