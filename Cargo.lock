@@ -2159,6 +2159,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mozaic-panel-reactor"
+version = "0.1.0"
+dependencies = [
+ "mozaic-reactor",
+ "mozaic-wit-json",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mozaic-pty"
 version = "0.1.0"
 dependencies = [

@@ -9,7 +9,7 @@ use serde_json::Value;
 const CARGO: &str = "Cargo.toml";
 const BUILT: [&str; 2] = ["folds.wasm", "reactor.wasm"];
 const FOLDS_BUILD: &str = "folds/build";
-const REACTOR_BUILD: &str = "reactor/build";
+pub(crate) const REACTOR_BUILD: &str = "reactor/build";
 const FOLDS_TARGET: &str = "wasm32-unknown-unknown";
 const REACTOR_TARGET: &str = "wasm32-wasip2";
 const FOLDS_STACK: &str = "-C link-arg=-zstack-size=65536";
@@ -24,7 +24,7 @@ pub enum Profile {
 }
 
 impl Profile {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Profile::Quick => "fold-quick",
             Profile::Release => "fold",
@@ -240,6 +240,9 @@ pub fn build_reporting(
 }
 
 pub fn built(folder: &Path, into: &Path, report: Report, profile: Profile) -> Result<(), Problems> {
+    if crate::panel::is_panel(folder) {
+        return crate::panel::built_panel(folder, into, report, profile);
+    }
     if !folder.join(CARGO).is_file() {
         return data_only(folder, into);
     }
@@ -518,7 +521,7 @@ fn metadata(folder: &Path) -> Result<(PathBuf, PathBuf), String> {
     Ok((named("target_directory")?, named("workspace_root")?))
 }
 
-struct Cargo<'a> {
+pub(crate) struct Cargo<'a> {
     folder: &'a Path,
     root: &'a Path,
     target_dir: PathBuf,
@@ -526,7 +529,23 @@ struct Cargo<'a> {
     profile: Profile,
 }
 
-impl Cargo<'_> {
+impl<'a> Cargo<'a> {
+    pub(crate) fn new(
+        folder: &'a Path,
+        root: &'a Path,
+        target_dir: PathBuf,
+        report: Report,
+        profile: Profile,
+    ) -> Self {
+        Cargo {
+            folder,
+            root,
+            target_dir,
+            report,
+            profile,
+        }
+    }
+
     fn build_folds(&self, krate: &Crate) -> Result<(), Problems> {
         let features: &[&str] = if krate.reactor { &FOLDS_FEATURES } else { &[] };
         self.build(FOLDS_TARGET, features, Some(FOLDS_STACK))
@@ -539,7 +558,7 @@ impl Cargo<'_> {
         self.build(REACTOR_TARGET, &REACTOR_FEATURES, None)
     }
 
-    fn build(
+    pub(crate) fn build(
         &self,
         target: &str,
         features: &[&str],
@@ -671,7 +690,7 @@ fn files_in(dir: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn copy_description(folder: &Path, into: &Path) -> Result<(), String> {
+pub(crate) fn copy_description(folder: &Path, into: &Path) -> Result<(), String> {
     let about = folder.join(ABOUT);
     let kept = into.join(ABOUT);
     if about.is_file() {

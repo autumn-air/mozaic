@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panel-extensions",
+    id: "panel-extensions",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "A panel can be an extension of three small files",
+    how: "Run mozaic ext new <name> --template panel: a panel is its facts, a view that draws them, and nothing else to write. A button in it records a fact and the panel draws again from what happened. The first build opens it beside your terminal, and its requests and queries aren't tools for your agent.",
+    developer: true,
+    ask: "make me a panel extension that keeps a list of links I paste",
+  },
+  {
     key: "prototype-rail-apps",
     id: "prototype-rail-apps",
     date: "2026-12-18",

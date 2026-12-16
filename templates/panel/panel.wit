@@ -1,0 +1,16 @@
+/// A list you add lines to, drawn in a panel. An example panel extension.
+package me:tally@0.1.0;
+
+interface facts {
+  /// A line was added to the tally.
+  record line-added {
+    text: string,
+  }
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// The panel: the lines so far, and a button that adds one.
+  view: func() -> list<block>;
+}

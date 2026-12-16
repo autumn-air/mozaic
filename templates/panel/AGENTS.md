@@ -1,0 +1,25 @@
+# Your new panel: Tally
+
+This folder is a new panel extension of yours, made from the panel template. Right now it is the template's example: a panel with a button that adds a line to a list. Change it into the panel you want.
+
+## Rule one: build on what's there
+
+Before you build an extension or add a setting, check whether an installed extension or one in a store already does this job. `mozaic guide` lists both, made fresh each time, and Mozaic's Extensions app shows what each one adds and offers. If an installed one does, change that one instead with Change it with your agent…. If one in a store does, tell the person and offer to add it with `mozaic ext add <repo>` instead of building.
+
+## How it fits together
+
+A panel extension is three files and nothing else to write.
+
+- `mozaic.toml`: the panel's title and the query that draws it.
+- `panel.wit`: its `facts`, each one something that happened in the panel (its events), and the `view` query. Give each a doc comment. Mozaic makes the rest of the package from this file when it builds: `wit/<name>.wit` is made, so never edit it.
+- `src/panel.rs`: `Panel` is the state, one `Fold` method for each fact that updates it, and `view`, which draws the state as `mozaic:ui` blocks.
+
+A button records a fact by sending the request `record-<fact>` with the fact's fields as its payload, as `me:tally/record-line-added` does. A shared reactor Mozaic supplies records it, checking the fields against the fact, so a panel has no reactor of its own, and `view` draws again from the state the new fact changes. The panel's requests and queries are not tools for your agent.
+
+Facts are kept, so once one is recorded its shape is a promise. Add a new fact rather than changing one.
+
+## The loop
+
+- `mozaic build` in this folder builds it, and Mozaic loads the new build within a few seconds. The first build opens the panel beside your terminal.
+- `mozaic test` runs the tests in `src/panel.rs`.
+- `ABOUT.md` is what Extensions shows on its page: two to four plain sentences on what the panel does for someone deciding whether to use it.

@@ -85,9 +85,13 @@ pub fn named(name: &str) -> bool {
 
 fn example_of(template: &Path) -> Option<String> {
     let wit = std::fs::read_dir(template.join("wit"))
-        .ok()?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .find(|path| path.extension().is_some_and(|extension| extension == "wit"))?;
+        .ok()
+        .and_then(|entries| {
+            entries
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .find(|path| path.extension().is_some_and(|extension| extension == "wit"))
+        })
+        .or_else(|| Some(template.join(crate::panel::SOURCE)).filter(|path| path.is_file()))?;
     let text = read(&wit)?;
     let line = text
         .lines()
@@ -170,6 +174,7 @@ fn wit_file(folder: &Path) -> Option<PathBuf> {
         .flatten()
         .filter_map(|entry| Some(entry.ok()?.path()))
         .find(|path| path.extension().is_some_and(|extension| extension == "wit"))
+        .or_else(|| Some(folder.join(crate::panel::SOURCE)).filter(|path| path.is_file()))
 }
 
 fn package_doc(folder: &Path) -> String {
@@ -225,9 +230,14 @@ pub fn copy_tree(from: &Path, to: &Path, renamed: &dyn Fn(&str) -> String) -> Re
 }
 
 pub fn ignore(folder: &Path) -> Result<(), String> {
+    let made = if crate::panel::is_panel(folder) {
+        "/wit/\n"
+    } else {
+        ""
+    };
     write(
         &folder.join(".gitignore"),
-        &format!("/{BUILDING}\n/folds.wasm\n/reactor.wasm\n"),
+        &format!("/{BUILDING}\n/folds.wasm\n/reactor.wasm\n{made}"),
     )
 }
 

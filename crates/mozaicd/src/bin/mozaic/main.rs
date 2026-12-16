@@ -10,6 +10,7 @@ mod git;
 mod lint;
 mod mcp;
 mod offer;
+mod panel;
 mod prompt;
 mod reads;
 mod review;
@@ -184,6 +185,13 @@ fn test(args: &[String]) -> Result<ExitCode, String> {
     };
     if !built {
         return Ok(ExitCode::from(1));
+    }
+    if panel::is_panel(&folder) {
+        return Ok(if panel::tested(&folder)? {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        });
     }
     if !folder.join("Cargo.toml").is_file() {
         println!(

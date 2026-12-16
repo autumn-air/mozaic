@@ -7,6 +7,7 @@ mod cli;
 mod daemon;
 mod files;
 mod mcp;
+mod panels;
 mod reactors;
 mod scratches;
 mod sections;

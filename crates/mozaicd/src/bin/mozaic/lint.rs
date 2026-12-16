@@ -73,12 +73,22 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
 }
 
 pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
-    let wit = package_wit(folder)?;
-    let text = read(&wit)?;
+    let panel = crate::panel::is_panel(folder);
+    let wit = if panel {
+        folder.join(crate::panel::SOURCE)
+    } else {
+        package_wit(folder)?
+    };
+    let text = if panel {
+        crate::panel::installed(&read(&wit)?)?.text
+    } else {
+        read(&wit)?
+    };
     let dirs = wit_dirs(paths)?;
     let own = wit.parent().map(Path::to_path_buf);
     let beside: Vec<&Path> = dirs.iter().chain(&own).map(PathBuf::as_path).collect();
-    let current = WitPackage::load_beside(&wit, &beside).map_err(|error| format!("{error:#}"))?;
+    let current =
+        WitPackage::load_text_beside(&wit, &text, &beside).map_err(|error| format!("{error:#}"))?;
     let source = Source {
         path: &wit,
         text: &text,
@@ -323,8 +333,16 @@ fn unbumped(
     current: &WitPackage,
     beside: &[&Path],
 ) -> Result<Option<Finding>, String> {
-    let (Some(head), Some(package)) = (committed(folder, source.path), package_of(source.text))
-    else {
+    let Some(head) = committed(folder, source.path).map(|head| {
+        if crate::panel::is_panel(folder) {
+            crate::panel::installed(&head).map_or(head, |made| made.text)
+        } else {
+            head
+        }
+    }) else {
+        return Ok(None);
+    };
+    let Some(package) = package_of(source.text) else {
         return Ok(None);
     };
     let published = package_of(&head).is_some_and(|head| head.version == package.version);
@@ -357,7 +375,7 @@ fn unoffered(
     current: &WitPackage,
     paths: &Paths,
 ) -> Result<Vec<Finding>, String> {
-    if !folder.join(MANIFEST).is_file() {
+    if !folder.join(MANIFEST).is_file() || crate::panel::is_panel(folder) {
         return Ok(Vec::new());
     }
     let package = package_of(source.text)
@@ -767,6 +785,25 @@ mod tests {
             "{}",
             found[0].message
         );
+    }
+
+    #[test]
+    fn a_panel_extension_is_accepted_with_its_query_left_out_of_the_agents_tools() {
+        let repo = repo();
+        let paths = Paths::under(&repo.join("target/lint"), &repo);
+        let found = lint(&repo.join("templates/panel"), &paths).unwrap();
+        assert!(found.is_empty(), "{found:?}");
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("jar");
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        std::fs::write(
+            folder.join("wit/jar.wit"),
+            "/// Keeps snippets.\npackage me:jar@0.1.0;\n\ninterface facts {\n  /// A snippet was kept.\n  record kept {\n    text: string,\n  }\n}\n\ninterface folds {\n  use facts.{kept};\n}\n\ninterface queries {\n  use mozaic:ui/section@0.1.0.{block};\n  /// The panel.\n  view: func() -> list<block>;\n}\n",
+        )
+        .unwrap();
+        std::fs::write(folder.join(MANIFEST), "").unwrap();
+        let found = lint(&folder, &paths).unwrap();
+        assert_eq!(lines(&found), [(TOOLS, 18)]);
     }
 
     #[test]

@@ -92,6 +92,7 @@ Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain se
 |---|---|
 | `sidebar-app` (default) | An app in a sidebar |
 | `data-panel` | A panel of its own |
+| `panel` | A panel that is only its facts and what it draws, with no reactor of its own |
 | `palette-command` | ⌘P commands |
 | `block-action` | An item in a command's ⋮ menu |
 | `claude-tool` | Tools your agent can call |
