@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panels-in-extensions",
+    id: "panels-in-extensions",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Panel extensions list under Your panels in Extensions",
+    how: "Open Extensions: the panel extensions you made are listed under Your panels, each with Keep and Let go. A panel you don't keep is let go, moved to the Trash, 14 days after its files last changed.",
+    app: "extensions",
+    developer: true,
+  },
+  {
     key: "panel-extensions",
     id: "panel-extensions",
     date: "2026-12-16",

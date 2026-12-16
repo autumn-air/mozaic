@@ -27,6 +27,8 @@ mod inbox;
 #[cfg(feature = "folds")]
 mod page;
 #[cfg(feature = "reactor")]
+mod panels;
+#[cfg(feature = "reactor")]
 mod parts;
 #[cfg(any(feature = "folds", feature = "reactor"))]
 #[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]

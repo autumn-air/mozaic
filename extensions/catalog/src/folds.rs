@@ -1,12 +1,12 @@
 use crate::mozaic_catalog::{
     AboutRead, AboutReply, ChangeKeyReply, ChangeOpened, ChangePanelReply, ChangedFile, Checkout,
     CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension, ExtensionRestarted,
-    ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, LoadProblemsReply,
-    NoteProgress, Offered, Outcome, Preview, PreviewNoted, Progress, ProgressDropped,
-    ProgressNoted, ReadsNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted, Shown,
-    ShownMe, ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
-    Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
-    v0_6_0, v0_7_0,
+    ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, KeptPanelsReply,
+    LoadProblemsReply, NoteProgress, Offered, Outcome, PanelFound, PanelKept, PanelLetGo, Preview,
+    PreviewNoted, Progress, ProgressDropped, ProgressNoted, ReadsNoted, SectionReply, ShowMeAsked,
+    ShowMeFailed, ShowMeInterrupted, Shown, ShownMe, ShowsRead, Source, Stop,
+    StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched, Template, TemplatesFound,
+    Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0,
 };
 use crate::showme::Kept;
 use mozaic_ui::Here;
@@ -58,6 +58,10 @@ pub struct Catalog {
     comments: Vec<CommentsNoted>,
     #[serde(default)]
     reads: Vec<ReadsNoted>,
+    #[serde(default)]
+    panels: Vec<PanelFound>,
+    #[serde(default)]
+    kept_panels: Vec<String>,
 }
 
 impl Fold for Catalog {
@@ -202,6 +206,32 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn panel_found(&mut self, event: Event<PanelFound>) -> Result<(), String> {
+        let found = event.payload;
+        self.panels.retain(|each| each.pkg != found.pkg);
+        self.panels.push(found);
+        Ok(())
+    }
+
+    fn panel_kept(&mut self, event: Event<PanelKept>) -> Result<(), String> {
+        let PanelKept { pkg } = event.payload;
+        if !self.kept_panels.contains(&pkg) {
+            self.kept_panels.push(pkg);
+        }
+        Ok(())
+    }
+
+    fn panel_let_go(&mut self, event: Event<PanelLetGo>) -> Result<(), String> {
+        let PanelLetGo { pkg } = event.payload;
+        self.panels.retain(|each| each.pkg != pkg);
+        self.kept_panels.retain(|each| *each != pkg);
+        Ok(())
+    }
+
+    fn kept_panels(&self) -> KeptPanelsReply {
+        self.kept_panels.clone()
+    }
+
     fn installed(&self) -> InstalledReply {
         self.extensions.clone()
     }
@@ -256,6 +286,8 @@ impl Fold for Catalog {
             shows: &self.shows,
             unloaded: &unloaded,
             stops: &self.stops,
+            panels: &self.panels,
+            kept_panels: &self.kept_panels,
             store: store_page::Known {
                 stores: &self.stores,
                 fetched: self.fetched.as_deref(),

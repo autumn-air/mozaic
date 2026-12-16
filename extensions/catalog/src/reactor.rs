@@ -1,16 +1,17 @@
 use crate::mozaic_catalog::{
     About, ChangeOpened, CheckoutNoted, CommentsNoted, CoreChangesNoted, DropProgress,
     DropProgressReply, Extension, ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, Guide,
-    GuideReply, GuideText, Image, ImageReply, Installed, NoteCheckout, NoteCheckoutReply,
-    NoteComments, NoteCommentsReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview,
-    NotePreviewReply, NoteProgress, NoteProgressReply, NoteReads, NoteReadsReply, OpenChange,
-    OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PickView, PickViewReply,
-    PreviewNoted, PrintGuide, PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor,
-    ReadGuide, ReadGuideReply, ReadWit, ReadWitReply, ReadsNoted, RefreshStore, RefreshStoreReply,
-    Settings, Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Store,
-    Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
+    GuideReply, GuideText, Image, ImageReply, Installed, KeepPanel, KeepPanelReply, KeptPanels,
+    LetGoPanel, LetGoPanelReply, NoteCheckout, NoteCheckoutReply, NoteComments, NoteCommentsReply,
+    NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress,
+    NoteProgressReply, NoteReads, NoteReadsReply, OpenChange, OpenChangeReply, OpenStoreEntry,
+    OpenStoreEntryReply, PACKAGE, PanelKept, PanelLetGo, PickView, PickViewReply, PreviewNoted,
+    PrintGuide, PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide,
+    ReadGuideReply, ReadWit, ReadWitReply, ReadsNoted, RefreshStore, RefreshStoreReply, Settings,
+    Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Store, Template,
+    TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
-use crate::{about, adds, asking, guide, inbox, parts, problems, showme};
+use crate::{about, adds, asking, guide, inbox, panels, parts, problems, showme};
 use crate::{fetching, store};
 use mozaic_reactor::{Restarted, Showing};
 use mozaic_ui::Printed;
@@ -394,6 +395,58 @@ fn shown_me(event: Event<ShowMe>) -> Result<Answer<ShowMeReply>, String> {
     Ok(Answer::Later(ASK_WITHIN))
 }
 
+fn sweep_panels(stream: &str, cause: &str, extensions: &[Extension]) -> Result<(), String> {
+    let found: Vec<_> = extensions.iter().filter_map(panels::found).collect();
+    if found.is_empty() {
+        return Ok(());
+    }
+    for panel in &found {
+        mozaic_reactor::emit(stream, panel, Some(cause))?;
+    }
+    let kept = mozaic_reactor::query(PACKAGE, &KeptPanels {})?;
+    let now = panels::now_ms();
+    for panel in found {
+        if panels::expired(now, panel.changed.0, kept.contains(&panel.pkg)) {
+            letting_go(stream, cause, &panel.pkg)?;
+        }
+    }
+    Ok(())
+}
+
+fn mozaic_command(args: &[&str]) -> Result<mozaic_reactor::Command, String> {
+    let var = |name: &str| std::env::var(name).map_err(|_| format!("{name} isn't set"));
+    let mozaic = format!("{}/mozaic", var("MOZAIC_BIN")?);
+    let script = ["-c", "\"$0\" \"$@\" 2>&1", &mozaic];
+    let mut command = mozaic_reactor::Command::new("/bin/sh", &[&script[..], args].concat(), "/");
+    command.env = ["MOZAIC_CONFIG_DIR", "MOZAIC_CACHE_DIR", "MOZAIC_SDK"]
+        .iter()
+        .map(|name| Ok(((*name).to_owned(), var(name)?)))
+        .collect::<Result<_, String>>()?;
+    Ok(command)
+}
+
+fn letting_go(stream: &str, cause: &str, pkg: &str) -> Result<(), String> {
+    let installed = installed_by_name()?;
+    let extension = installed
+        .iter()
+        .find(|extension| extension.pkg == pkg && panels::found(extension).is_some())
+        .ok_or_else(|| format!("{pkg} isn't a panel extension of yours"))?;
+    let name = panels::folder_name(&extension.folder).to_owned();
+    let command = mozaic_command(&["ext", "remove", &name])?;
+    let (stream, cause, pkg) = (stream.to_owned(), cause.to_owned(), pkg.to_owned());
+    mozaic_reactor::spawn(async move {
+        let output = mozaic_reactor::Process::run(&command).await;
+        if !output.succeeded() {
+            eprintln!("catalog: couldn't let go of {pkg}: {}", output.tail(3));
+            return;
+        }
+        if let Err(reason) = mozaic_reactor::emit(&stream, &PanelLetGo { pkg }, Some(&cause)) {
+            eprintln!("catalog: couldn't note the panel let go: {reason}");
+        }
+    });
+    Ok(())
+}
+
 fn shown(stream: &str, pkg: Option<String>, cause: &str) -> Result<(), String> {
     mozaic_reactor::emit(stream, &Shown { pkg }, Some(cause))
 }
@@ -431,7 +484,7 @@ impl Reactor for Pages {
                 mozaic_reactor::emit(&event.stream, &read, Some(&event.id))?;
             }
         }
-        Ok(())
+        sweep_panels(&event.stream, &event.id, &event.payload.extensions)
     }
 
     fn extension_stopped(&mut self, event: Event<ExtensionStopped>) -> Result<(), String> {
@@ -446,6 +499,40 @@ impl Reactor for Pages {
     fn extension_restarted(&mut self, event: Event<ExtensionRestarted>) -> Result<(), String> {
         inbox::running(&event.payload.pkg);
         Ok(())
+    }
+
+    fn keep_panel(&mut self, event: Event<KeepPanel>) -> Result<Answer<KeepPanelReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let known = installed_by_name()?
+            .iter()
+            .any(|extension| extension.pkg == payload.pkg && panels::found(extension).is_some());
+        let kept = if known {
+            Ok(PanelKept { pkg: payload.pkg })
+        } else {
+            Err(format!("{} isn't a panel extension of yours", payload.pkg))
+        };
+        mozaic_reactor::record(&stream, &id, kept, ())
+    }
+
+    fn let_go_panel(
+        &mut self,
+        event: Event<LetGoPanel>,
+    ) -> Result<Answer<LetGoPanelReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        Ok(Answer::Now(match letting_go(&stream, &id, &payload.pkg) {
+            Ok(()) => WitResult::Ok { value: () },
+            Err(value) => WitResult::Err { value },
+        }))
     }
 
     fn image(&mut self, event: Event<Image>) -> Result<Answer<ImageReply>, String> {

@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use crate::adds::{self, Where};
 use crate::gallery;
 use crate::mozaic_catalog::{
-    AboutRead, Checkout, CommentsNoted, Extension, FeatureLine, FeaturesRead, Offered, Picture,
-    Preview, Progress, ReadsNoted, ReviewComment, ShowsRead, Source, Stop, Template,
+    AboutRead, Checkout, CommentsNoted, Extension, FeatureLine, FeaturesRead, Offered, PanelFound,
+    Picture, Preview, Progress, ReadsNoted, ReviewComment, ShowsRead, Source, Stop, Template,
 };
 use crate::problems::{self, Unloaded};
 use crate::showme::{self, Kept, Line, Status};
@@ -32,6 +32,11 @@ const AGENTS: &str = "agents";
 const YOURS: &str = "yours";
 const CUSTOMIZED: &str = "customized";
 const CORE: &str = "core";
+const PANELS: &str = "your-panels";
+const KEEP_PANEL: &str = "mozaic:catalog/keep-panel";
+const LET_GO_PANEL: &str = "mozaic:catalog/let-go-panel";
+const KEPT_WORD: &str = "Kept";
+const UNKEPT_WORD: &str = "Not kept";
 const NEEDS_YOU: &str = "needs-you";
 const NEW: &str = ":new";
 const ADD: &str = ":add";
@@ -278,7 +283,7 @@ fn row_badge(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
         .collect()
 }
 
-fn tags(extension: &Extension, place: Where) -> Vec<String> {
+fn tags(extension: &Extension, place: Where, panel: bool) -> Vec<String> {
     let whose: &[&str] = match (extension.source, extension.replaces_shipped) {
         (Source::Shipped, _) => &[CORE],
         (_, true) => &[YOURS, CUSTOMIZED, CORE],
@@ -287,16 +292,19 @@ fn tags(extension: &Extension, place: Where) -> Vec<String> {
     whose
         .iter()
         .copied()
+        .chain(panel.then_some(PANELS))
         .chain([place.tag()])
         .map(str::to_owned)
         .collect()
 }
 
-const FIRST_PLACE_RANK: usize = 2;
+const PANELS_RANK: usize = 2;
+const FIRST_PLACE_RANK: usize = 3;
 
-fn rank(extension: &Extension, needs_you: bool, place: Where) -> usize {
+fn rank(extension: &Extension, needs_you: bool, place: Where, panel: bool) -> usize {
     match (needs_you, extension.source) {
         (true, _) => 0,
+        (false, Source::Yours | Source::Linked) if panel => PANELS_RANK,
         (false, Source::Yours | Source::Linked) => 1,
         (false, Source::Shipped) => FIRST_PLACE_RANK + place.order(),
     }
@@ -306,6 +314,7 @@ fn group(rank: usize) -> &'static str {
     match rank {
         0 => "Needs you",
         1 => "Yours",
+        PANELS_RANK => "Your panels",
         placed => adds::ALL
             .get(placed - FIRST_PLACE_RANK)
             .map_or("Built in", |place| place.label()),
@@ -325,8 +334,10 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
         }],
         _ => row_badge(extension, progress),
     };
-    let mut tags = tags(extension, place);
+    let panel = known.is_panel(extension);
+    let mut tags = tags(extension, place, panel);
     tags.extend(needs.map(|_| NEEDS_YOU.to_owned()));
+    let (badges, actions, menu) = panel_parts(known, extension, badges);
     ListEntry {
         row: Row {
             tone: None,
@@ -335,14 +346,14 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
             panel: None,
             at: None,
         },
-        actions: Vec::new(),
+        actions,
         key: Some(extension.pkg.clone()),
         glyph: Some(initials(title)),
         color: Some(tint(extension)),
         current,
         open: Some(showing(format!("More about {title}"), Some(&extension.pkg))),
         rename: None,
-        menu: Vec::new(),
+        menu,
         workspace: None,
         icon: extension.icon.clone(),
         controls: Vec::new(),
@@ -351,12 +362,61 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
             .map(|(tone, _)| tone)
             .or_else(|| progress.and_then(yours::edge)),
         tags,
-        group: Some(group(rank(extension, needs.is_some(), place)).to_owned()),
+        group: Some(group(rank(extension, needs.is_some(), place, panel)).to_owned()),
         mark: None,
         hint: sentence(extension, known.about_of(extension)),
         detail_lines: None,
         unfold: None,
     }
+}
+
+fn panel_parts(
+    known: &Known,
+    extension: &Extension,
+    badges: Vec<Badge>,
+) -> (Vec<Badge>, Vec<Action>, Vec<mozaic_ui::Entry>) {
+    if !known.is_panel(extension) {
+        return (badges, Vec::new(), Vec::new());
+    }
+    let sent = |label: &str, request: &str, emphasis| Action {
+        label: label.to_owned(),
+        request: request.to_owned(),
+        payload: serde_json::json!({ "pkg": extension.pkg }).to_string(),
+        strm: None,
+        confirm: None,
+        emphasis,
+        icon: None,
+        hint: None,
+    };
+    let let_go = mozaic_ui::Entry {
+        label: "Let go".to_owned(),
+        description: Some("Moves it to the Trash".to_owned()),
+        current: false,
+        does: mozaic_ui::Does::Request(mozaic_ui::Sent {
+            request: LET_GO_PANEL.to_owned(),
+            payload: serde_json::json!({ "pkg": extension.pkg }).to_string(),
+        }),
+        fold: None,
+        shortcut: None,
+    };
+    let kept = known.is_kept(extension);
+    let word = if kept { KEPT_WORD } else { UNKEPT_WORD };
+    let plain = badges.iter().all(|badge| badge.text == "Yours");
+    let badges = if plain {
+        vec![Badge {
+            text: word.to_owned(),
+            tone: None,
+            color: None,
+        }]
+    } else {
+        badges
+    };
+    let actions = if kept {
+        Vec::new()
+    } else {
+        vec![sent("Keep", KEEP_PANEL, Some(Emphasis::Quiet))]
+    };
+    (badges, actions, vec![let_go])
 }
 
 fn sentence(extension: &Extension, about: Option<&AboutRead>) -> Option<String> {
@@ -576,6 +636,8 @@ pub struct Known<'a> {
     pub shows: &'a [ShowsRead],
     pub unloaded: &'a [Unloaded],
     pub stops: &'a [Stop],
+    pub panels: &'a [PanelFound],
+    pub kept_panels: &'a [String],
     pub store: store_page::Known<'a>,
     pub customizable: bool,
 }
@@ -715,7 +777,16 @@ impl Known<'_> {
             extension,
             self.needs_of(extension).is_some(),
             self.place_of(extension),
+            self.is_panel(extension),
         )
+    }
+
+    fn is_panel(&self, extension: &Extension) -> bool {
+        self.panels.iter().any(|panel| panel.pkg == extension.pkg)
+    }
+
+    fn is_kept(&self, extension: &Extension) -> bool {
+        self.kept_panels.contains(&extension.pkg)
     }
 }
 
@@ -738,6 +809,7 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
                 chip("Needs you", NEEDS_YOU, Some(Tone::Bad)),
                 chip("Yours", YOURS, None),
                 chip("Your copies", CUSTOMIZED, None),
+                chip("Your panels", PANELS, None),
                 chip("Panels", Where::Panels.tag(), None),
                 chip("Rail apps", Where::Rail.tag(), None),
                 chip("Prompt line", Where::PromptLine.tag(), None),
@@ -2699,6 +2771,81 @@ mod tests {
             .expect("a listing")
     }
 
+    fn panel_found(pkg: &str) -> PanelFound {
+        PanelFound {
+            pkg: pkg.into(),
+            changed: mozaic_wit_json::U64(0),
+        }
+    }
+
+    #[test]
+    fn a_panel_extension_of_yours_lists_under_your_panels_with_keep_and_let_go_until_you_keep_it() {
+        let panel = Extension {
+            pkg: "me:tally".into(),
+            replaces_shipped: false,
+            folder: "/me/extensions/tally".into(),
+            ..git()
+        };
+        let other = Extension {
+            pkg: "me:pr-watch".into(),
+            replaces_shipped: false,
+            folder: "/me/extensions/pr-watch".into(),
+            ..git()
+        };
+        let all = [shipped("mozaic:web"), other, panel];
+        let found = [panel_found("me:tally")];
+        let row_of = |blocks: &[Block], label: &str| {
+            the_listing(blocks)
+                .entries
+                .iter()
+                .find(|entry| entry.row.label == label)
+                .cloned()
+                .unwrap()
+        };
+        let unkept = Known {
+            panels: &found,
+            ..known(&all)
+        };
+        let blocks = section(&unkept, Shown::Overview, None);
+        let groups: Vec<(String, String)> = the_listing(&blocks)
+            .entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry.row.label.clone(),
+                    entry.group.clone().unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                ("pr-watch".to_owned(), "Yours".to_owned()),
+                ("tally".to_owned(), "Your panels".to_owned()),
+                ("web".to_owned(), "Behind the scenes".to_owned()),
+            ]
+        );
+        let tally = row_of(&blocks, "tally");
+        assert_eq!(tally.badges[0].text, "Not kept");
+        assert_eq!(tally.actions.len(), 1);
+        assert_eq!(tally.actions[0].label, "Keep");
+        assert_eq!(tally.actions[0].request, "mozaic:catalog/keep-panel");
+        assert_eq!(tally.actions[0].payload, r#"{"pkg":"me:tally"}"#);
+        assert_eq!(tally.menu[0].label, "Let go");
+        assert!(tally.tags.contains(&"your-panels".to_owned()));
+        assert!(row_of(&blocks, "pr-watch").actions.is_empty());
+        let kept_names = ["me:tally".to_owned()];
+        let kept = Known {
+            panels: &found,
+            kept_panels: &kept_names,
+            ..known(&all)
+        };
+        let tally = row_of(&section(&kept, Shown::Overview, None), "tally");
+        assert_eq!(tally.badges[0].text, "Kept");
+        assert!(tally.actions.is_empty());
+        assert_eq!(tally.menu[0].label, "Let go");
+    }
+
     #[test]
     fn core_extensions_are_grouped_by_where_you_see_them_after_yours_and_those_needing_you() {
         let own = Extension {
@@ -3072,7 +3219,7 @@ mod tests {
             labels(&blocks)[..2],
             [
                 "Extensions: Installed · 1 / Store (installed)",
-                "[Search extensions: Needs you / Yours / Your copies / Panels / Rail apps / Prompt line / Behind the scenes / How they fit together / Blocks and components]"
+                "[Search extensions: Needs you / Yours / Your copies / Your panels / Panels / Rail apps / Prompt line / Behind the scenes / How they fit together / Blocks and components]"
             ]
         );
     }
@@ -3093,6 +3240,8 @@ mod tests {
             shows: &[],
             unloaded: &[],
             stops: &[],
+            panels: &[],
+            kept_panels: &[],
             store: no_store(),
             customizable: false,
         }
@@ -3158,6 +3307,8 @@ mod tests {
             shows: &[],
             unloaded: &[],
             stops: &[],
+            panels: &[],
+            kept_panels: &[],
             store: no_store(),
             customizable: true,
         };
