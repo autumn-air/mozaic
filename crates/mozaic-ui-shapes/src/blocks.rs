@@ -362,6 +362,7 @@ mod tests {
     fn a_part_can_be_asked_for_by_name_and_an_unknown_name_is_refused() {
         let text = named_blocks(shapes(), &["list-entry"]).unwrap();
         assert!(text.starts_with("### `list-entry`\n"), "{text}");
+        assert!(text.contains("`unfold`"), "{text}");
         let error = named_blocks(shapes(), &["nonsense"]).unwrap_err();
         assert!(error.contains("nonsense"), "{error}");
     }

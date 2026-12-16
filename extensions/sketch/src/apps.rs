@@ -77,6 +77,7 @@ fn row(file: &SketchFile, detail: String, group: &str) -> ListEntry {
         mark: None,
         hint: None,
         detail_lines: None,
+        unfold: None,
     }
 }
 

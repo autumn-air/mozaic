@@ -53,6 +53,7 @@ fn entry(host: &str) -> ListEntry {
         mark: None,
         hint: None,
         detail_lines: None,
+        unfold: None,
     }
 }
 

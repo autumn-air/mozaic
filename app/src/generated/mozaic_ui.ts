@@ -765,6 +765,7 @@ export const ListEntry = Schema.Struct({
   mark: OptionalField(RunState),
   hint: OptionalField(WitString),
   detailLines: OptionalField(U32),
+  unfold: OptionalField(Sent),
 })
 export type ListEntry = typeof ListEntry.Type
 

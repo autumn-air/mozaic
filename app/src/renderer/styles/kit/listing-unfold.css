@@ -1,0 +1,40 @@
+.unfold-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-half);
+}
+
+.unfold-line > :not(.unfold-caret) {
+  flex: 1;
+  min-width: 0;
+}
+
+.unfold-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.unfold-caret:hover {
+  color: var(--fg);
+}
+
+.unfold-body {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-half) 0 var(--space-1) var(--space-6);
+}
+
+.unfold-failed {
+  color: var(--muted);
+}

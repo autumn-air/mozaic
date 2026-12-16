@@ -1,0 +1,6 @@
+[[section]]
+id = "today"
+title = "Today list"
+icon = "puzzle"
+query = "today"
+rail = "left"

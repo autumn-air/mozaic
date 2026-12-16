@@ -166,6 +166,7 @@ fn entry(label: &str, tags: &[&str]) -> ListEntry {
         mark: None,
         hint: None,
         detail_lines: None,
+        unfold: None,
     }
 }
 

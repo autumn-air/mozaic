@@ -25,6 +25,7 @@ import { More, useRows } from "./More.tsx"
 import { NameField } from "./NameField.tsx"
 import { PanelChip } from "./PanelChip.tsx"
 import { itemsIn, merged } from "./places.ts"
+import { Unfoldable } from "./RowUnfold.tsx"
 import { RunMark } from "./RunMark.tsx"
 import { requested } from "./requests.ts"
 import { hintOf } from "./rowHint.ts"
@@ -304,30 +305,38 @@ export function ListingView({ connection, stream, pkg, listing, keep, searching 
   const inWindow = new Set(windowed)
   const windowedIn = (entries: readonly ListEntry[]) => entries.filter((entry) => inWindow.has(entry))
   const rows = (entries: readonly ListEntry[]) =>
-    entries.map((entry) =>
-      entry.open ? (
-        <NavRow
-          key={entry.key ?? entryKey(entry)}
-          connection={connection}
-          stream={stream}
-          pkg={pkg}
-          entry={entry}
-          sort={sorting.item(entry.key ?? "")}
-          onAct={onAct}
-          onProblem={onProblem}
-        />
-      ) : (
-        <EntryRow
-          key={entryKey(entry)}
-          connection={connection}
-          stream={stream}
-          pkg={pkg}
-          entry={entry}
-          onAct={onAct}
-          onProblem={onProblem}
-        />
-      ),
-    )
+    entries.map((entry) => (
+      <Unfoldable
+        key={entry.key ?? entryKey(entry)}
+        connection={connection}
+        stream={stream}
+        pkg={pkg}
+        label={entry.row.label}
+        rowKey={entry.key}
+        unfold={entry.unfold}
+      >
+        {entry.open ? (
+          <NavRow
+            connection={connection}
+            stream={stream}
+            pkg={pkg}
+            entry={entry}
+            sort={sorting.item(entry.key ?? "")}
+            onAct={onAct}
+            onProblem={onProblem}
+          />
+        ) : (
+          <EntryRow
+            connection={connection}
+            stream={stream}
+            pkg={pkg}
+            entry={entry}
+            onAct={onAct}
+            onProblem={onProblem}
+          />
+        )}
+      </Unfoldable>
+    ))
   return (
     <div
       className={listing.stacked === true ? "listing stacked" : "listing"}

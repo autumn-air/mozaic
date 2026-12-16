@@ -33,6 +33,7 @@ const entry = (label: string, detail: string, tags: readonly string[]): ListEntr
   mark: null,
   hint: null,
   detailLines: null,
+  unfold: null,
 })
 
 const entries = [

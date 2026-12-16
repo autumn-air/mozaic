@@ -353,6 +353,7 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
         mark: None,
         hint: sentence(extension, known.about_of(extension)),
         detail_lines: None,
+        unfold: None,
     }
 }
 
@@ -366,6 +367,7 @@ fn unloaded_entry(problem: &Unloaded, current: bool) -> ListEntry {
     ListEntry {
         hint: None,
         detail_lines: None,
+        unfold: None,
         row: Row {
             tone: None,
             label: problem.name.clone(),
@@ -535,6 +537,7 @@ fn checkout_row(checkout: &Checkout) -> ListEntry {
         mark: None,
         hint: None,
         detail_lines: None,
+        unfold: None,
     }
 }
 
@@ -1400,6 +1403,7 @@ fn added_entry(extension: &Extension, line: Line, answers: &Kept) -> ListEntry {
         mark: None,
         hint,
         detail_lines: Some(ADDED_DETAIL_LINES),
+        unfold: None,
     }
 }
 

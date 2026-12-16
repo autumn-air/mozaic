@@ -300,6 +300,7 @@ fn row(rails: &Rails, side: Side, button: &RailButton) -> ListEntry {
         mark: None,
         hint: None,
         detail_lines: None,
+        unfold: None,
     }
 }
 

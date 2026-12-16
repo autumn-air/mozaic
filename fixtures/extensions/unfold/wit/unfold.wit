@@ -1,0 +1,27 @@
+/// A test extension with a rail app whose listing rows unfold, so the window's tests can open one, close it, and see a failed request's reason.
+package fixture:unfold@0.1.0;
+
+interface facts {
+  /// Nothing emits this; the fold needs a fact to be a fold.
+  record noted {
+    text: string,
+  }
+}
+
+interface requests {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// Answers the detail under the row `id`, or its reason when `id` is `missing`.
+  detail: func(id: string) -> result<list<block>, string>;
+}
+
+interface folds {
+  use facts.{noted};
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// The app's page: two rows that unfold, one whose detail can't be answered.
+  today: func() -> list<block>;
+}

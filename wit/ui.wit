@@ -282,6 +282,8 @@ interface section {
     hint: option<string>,
     /// Limits the row's detail to this many lines, ending in an ellipsis, with a More button that shows the rest.
     detail-lines: option<u32>,
+    /// One of the extension's requests answering `list<block>`, drawn under the row when its caret opens it.
+    unfold: option<sent>,
   }
 
   enum grouping {

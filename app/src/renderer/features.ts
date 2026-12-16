@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "listing-rows-unfold",
+    id: "listing-rows-unfold",
+    date: "2026-12-16",
+    area: MOZAIC,
+    developer: true,
+    title: "Listing rows can unfold",
+    how: "An extension can give a listing row an unfold: a request that answers blocks. The row gets a caret that shows those blocks under it, such as a pull request's health or an agent's last summary, and asks again when the listing is redrawn. Open rows are remembered by the row's key.",
+  },
+  {
     key: "new-terminal-near-view",
     id: "new-terminal-near-view",
     date: "2026-12-16",

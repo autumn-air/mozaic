@@ -116,6 +116,7 @@ fn row(listed: &Listed, many: bool, current: bool) -> ListEntry {
         mark: None,
         hint: None,
         detail_lines: None,
+        unfold: None,
     }
 }
 

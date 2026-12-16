@@ -203,6 +203,7 @@ fn entry(signal: &Signal) -> ListEntry {
         mark: None,
         hint: None,
         detail_lines: None,
+        unfold: None,
     }
 }
 

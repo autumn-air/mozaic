@@ -233,6 +233,7 @@ fn entry(row: Row, state: RunState, stop: Option<Action>, group: &str) -> ListEn
         mark: Some(state),
         hint: None,
         detail_lines: None,
+        unfold: None,
     }
 }
 
