@@ -26,7 +26,7 @@ Before your agent makes or changes an extension, or adds a setting, it checks in
 
 Each time it tells you what it found, such as the setting and the value it would set or the extension it would add the feature to, recommends that route, and asks before it changes anything.
 
-Extensions in the window, or `mozaic ext list`, shows what each installed extension does. `mozaic guide` prints what your agent reads first: how to build one and a line for each extension, and `mozaic guide <name>` prints one in full, such as its facts, requests, queries, and settings. `mozaic guide tables` prints the tables a `mozaic.toml` can hold, and `mozaic guide blocks` the blocks an app can draw, both made from Mozaic's `wit/ui.wit`. `mozaic guide recipes` lays out, block by block, the pages you'll make most: a pull request tour, a review, a prototype, a status panel, and a list and detail app.
+Extensions in the window, or `mozaic ext list`, shows what each installed extension does. `mozaic guide` prints what your agent reads first: how to build one and a line for each extension, and `mozaic guide <name>` prints one in full, such as its facts, requests, queries, and settings. `mozaic guide tables` prints the tables a `mozaic.toml` can hold, and `mozaic guide blocks` the blocks an app can draw, both made from Mozaic's `wit/ui.wit`. `mozaic guide recipes` lays out, block by block, the pages you'll make most: a pull request tour, a review, a prototype, an extension prototype (the extension in its real places, which your agent shows you before it builds a new extension), a status panel, and a list and detail app.
 
 ## In the window
 

@@ -1,0 +1,34 @@
+## Recipe: an extension prototype
+
+For showing a person the extension you propose in the places it would live, on stand-in data, before you write any code.
+
+1. Set `"kind": "extension-prototype"`, a `title` that names the extension, and an `icon`, a named icon such as `server`, for its rail app. Leave out the top-level `blocks`: each place holds its own.
+2. List `places`, one for each place the extension would show up, with the blocks it will really use:
+   - `"in": "panel"`: a panel on the canvas, drawn as the extension's panel query would draw it.
+   - `"in": "rail"`: an app in the rail, drawn as its section's query would, on the `side` `left` or `right` (`right` when left out). Give it a `title` when the app is named differently from the extension.
+   - `"in": "inbox"`: a line the extension would raise, with its `title`, a `detail`, and a `severity` of `info`, `warn`, or `bad`.
+3. Use stand-in data: real-looking rows, names, and counts. A button draws but does nothing, so write what it would do in its label.
+4. Show it with `sketch_show`. Every place opens together, each named with Prototype, and the panel and the rail app each under a Prototype bar that holds Build it and Drop it.
+5. The person comments with threads on the places, as on anything else, and each comment reaches you as they write it. Change the file to revise the prototype and show it again: a place the file no longer lists closes.
+6. Build the extension only when Build it arrives. Build it and Drop it each close every place.
+
+```json
+{ "kind": "extension-prototype", "title": "Port chips", "icon": "server", "places": [
+  { "in": "panel", "blocks": [
+    { "section": { "title": "Ports", "count": "2 listening", "folds": 0 } },
+    { "listing": { "entries": [
+      { "row": { "tone": "ok", "label": "web", "detail": "4201 · terminal 1" } },
+      { "row": { "tone": "ok", "label": "api", "detail": "4300 · terminal 2" } }
+    ] } }
+  ] },
+  { "in": "rail", "title": "Ports", "blocks": [
+    { "listing": { "entries": [
+      { "row": { "tone": "ok", "label": "web", "detail": "4201" } },
+      { "row": { "tone": "ok", "label": "api", "detail": "4300" } }
+    ] } }
+  ] },
+  { "in": "inbox", "title": "web stopped listening", "detail": "4201 · terminal 1", "severity": "warn" }
+] }
+```
+
+A ⌘P command, a setting, and a right-click action can't open as places yet. Draw them as blocks inside a panel for now and say so in the prototype.

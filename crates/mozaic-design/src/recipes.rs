@@ -24,7 +24,7 @@ impl Recipe {
     }
 }
 
-const RECIPES: [Recipe; 5] = [
+const RECIPES: [Recipe; 6] = [
     Recipe {
         name: "pr-tour",
         text: include_str!("../recipes/pr-tour.md"),
@@ -36,6 +36,10 @@ const RECIPES: [Recipe; 5] = [
     Recipe {
         name: "prototype",
         text: include_str!("../recipes/prototype.md"),
+    },
+    Recipe {
+        name: "extension-prototype",
+        text: include_str!("../recipes/extension-prototype.md"),
     },
     Recipe {
         name: "status",
