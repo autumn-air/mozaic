@@ -61,7 +61,7 @@ import { SectionView } from "./SectionView.tsx"
 import { StatsView } from "./StatsView.tsx"
 import { StepsView } from "./StepsView.tsx"
 import { StoredBlocks } from "./StoredBlocks.tsx"
-import { foldedAfter, sectionRole } from "./section.ts"
+import { foldedAfter, sectionOccurrence, sectionRole } from "./section.ts"
 import type { Chose } from "./settled.ts"
 import { TabsView, tabId } from "./TabsView.tsx"
 import { TreeView } from "./TreeView.tsx"
@@ -474,6 +474,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       pkg={pkg}
       onProblem={setProblem}
       section={section}
+      occurrence={sectionOccurrence(blocks, at)}
       role={sectionRole(depth)}
       folded={section.folds !== null}
       pending={pending}

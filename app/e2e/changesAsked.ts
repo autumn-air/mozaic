@@ -169,6 +169,7 @@ export const repliesDrafted = async (page: Page, you: Profile, shot?: (name: str
   await shot?.("drafts")
   expect(said(you)).toBe("")
   await panel.getByRole("button", { name: "Edit" }).first().click()
+  await expect(panel.getByRole("textbox", { name: "Your reply" })).toHaveCount(1)
   const field = panel.getByRole("textbox", { name: "Your reply" }).first()
   await field.fill("Renamed it, and the others to match.")
   await field.press("Enter")

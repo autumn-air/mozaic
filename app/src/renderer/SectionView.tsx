@@ -7,6 +7,7 @@ import { groupFolds } from "./groupFolds.ts"
 import { type Acting, FittedActions, type Placed } from "./KitPage.tsx"
 import { leftOut, startsClosed, yields } from "./narrow.ts"
 import { kept } from "./panelsKept.ts"
+import { sectionKey } from "./section.ts"
 import { type Chose, useChosen } from "./settled.ts"
 import { usePanelNarrow } from "./usePanelNarrow.ts"
 
@@ -29,18 +30,20 @@ function SortView({ sort, onChoose }: { sort: NonNullable<SectionHeading["sort"]
 type Props = Acting &
   Placed & {
     section: SectionHeading
+    occurrence?: number
     role: string
     folded: boolean
     onChoose: Chose
     children: readonly ReactNode[]
   }
 
-export function SectionView({ section, role, folded, onChoose, children, ...fitted }: Props) {
+export function SectionView({ section, occurrence = 0, role, folded, onChoose, children, ...fitted }: Props) {
   const { title, count, sort, actions, priority } = section
   const held = useRef<HTMLDivElement>(null)
   const narrow = usePanelNarrow(held, yields(priority))
   const chosen = useFoldChoices(kept, fitted.stream)
-  const choice = chosen.chosen(`section:${title}`)
+  const key = sectionKey(title, occurrence)
+  const choice = chosen.chosen(key)
   const remembering = section.remember === true
   const folds = useGroupFolds(groupFolds, fitted.pkg)
   const closed =
@@ -50,7 +53,7 @@ export function SectionView({ section, role, folded, onChoose, children, ...fitt
         ? true
         : startsClosed(section.closed, priority, narrow)
   const fold = () => {
-    chosen.choose(`section:${title}`, closed)
+    chosen.choose(key, closed)
     if (remembering) groupFolds.remember(fitted.pkg, { folds: { [title]: !closed } })
   }
   const named = (
