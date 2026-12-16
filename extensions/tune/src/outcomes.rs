@@ -80,13 +80,7 @@ pub fn is_due(held: &Held, now: u64) -> bool {
 }
 
 #[cfg(feature = "folds")]
-pub fn judging(
-    held: &[Held],
-    moments: &[Kept],
-    counters: &[crate::mozaic_tune::Counter],
-    now: u64,
-) -> Vec<Judging> {
-    let words = crate::usage::MomentWords::new(moments);
+pub fn judging(held: &[Held], now: u64) -> Vec<Judging> {
     let mut due: Vec<(&Held, u64)> = held
         .iter()
         .filter(|each| is_due(each, now))
@@ -110,7 +104,6 @@ pub fn judging(
                 ),
                 applied: mozaic_wit_json::U64(at),
                 age_days: (now.saturating_sub(at) / DAY_MS) as u32,
-                recurred: crate::usage::recurred(each, at, &words, counters),
                 crowded: crowded(held, each, at),
                 revisable: revisable(&before),
                 before,
@@ -157,15 +150,10 @@ pub fn section(due: &[Judging]) -> Option<String> {
                     .join(", ")
             };
             format!(
-                "{} | {} | accepted {} days ago | {}{}| earlier verdicts: {earlier} | {}",
+                "{} | {} | accepted {} days ago | {}| earlier verdicts: {earlier} | {}",
                 row.id,
                 neutralize(&row.title),
                 row.age_days,
-                if row.recurred {
-                    "its situation came up again | "
-                } else {
-                    "its situation did not come up again | "
-                },
                 if row.crowded {
                     "other changes landed within 7 days | "
                 } else {
@@ -176,7 +164,7 @@ pub fn section(due: &[Judging]) -> Option<String> {
         })
         .collect();
     Some(format!(
-        "<outcomes>\nAccepted tune-ups due a verdict (id | title | age | whether its situation came up again | earlier verdicts | the change):\n{}\n</outcomes>",
+        "<outcomes>\nAccepted tune-ups due a verdict (id | title | age | earlier verdicts | the change):\n{}\n</outcomes>",
         rows.join("\n")
     ))
 }
@@ -370,7 +358,6 @@ mod tests {
             text: "t".to_owned(),
             applied: U64(0),
             age_days: 30,
-            recurred: true,
             before: Vec::new(),
             crowded,
             revisable: false,
@@ -436,7 +423,7 @@ mod tests {
             held("r1-2", 16 * DAY, Vec::new()),
             held("r1-3", 60 * DAY, Vec::new()),
         ];
-        let rows = judging(&held, &[], &[], 100 * DAY);
+        let rows = judging(&held, 100 * DAY);
         let crowded = |id: &str| rows.iter().find(|row| row.id == id).unwrap().crowded;
         assert!(crowded("r1-1") && crowded("r1-2"));
         assert!(!crowded("r1-3"));
@@ -452,7 +439,7 @@ mod tests {
             0,
             vec![outcome(OutcomeWord::NoObservedEffect, 31 * DAY)],
         ));
-        let rows = judging(&all, &[], &[], 1000 * DAY);
+        let rows = judging(&all, 1000 * DAY);
         assert_eq!(rows.len(), MOST_JUDGED);
         let old = rows.iter().find(|row| row.id == "old").unwrap();
         assert_eq!(old.before, vec![OutcomeWord::NoObservedEffect]);

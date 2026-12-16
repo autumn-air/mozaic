@@ -1039,7 +1039,6 @@ mod tests {
             text: "- one".to_owned(),
             applied: U64(0),
             age_days: 40,
-            recurred: false,
             before: Vec::new(),
             crowded: false,
             revisable,

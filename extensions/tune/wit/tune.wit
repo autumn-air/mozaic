@@ -185,7 +185,7 @@ interface types {
     quotes: list<quote>,
   }
 
-  /// A tune-up accepted 30 days ago or more that is due a verdict: what it changed, how old it is, whether its evidence happened again, the verdicts it already has (oldest first), and whether another change landed within 7 days of it. `revisable` is set when its latest verdict is hurt, or its last two were no observed effect, so a review may propose revising or removing it.
+  /// A tune-up accepted 30 days ago or more that is due a verdict: what it changed, how old it is, the verdicts it already has (oldest first), and whether another change landed within 7 days of it. `revisable` is set when its latest verdict is hurt, or its last two were no observed effect, so a review may propose revising or removing it.
   record judging {
     id: string,
     title: string,
@@ -193,7 +193,6 @@ interface types {
     text: string,
     applied: u64,
     age-days: u32,
-    recurred: bool,
     before: list<outcome-word>,
     crowded: bool,
     revisable: bool,

@@ -564,6 +564,7 @@ impl Fold for Tuning {
 
     fn digest(&self) -> DigestReply {
         let counters = counting::shown(&self.commands, &self.pairs, &self.panels, &self.moments);
+        let words = usage::MomentWords::new(&self.moments);
         crate::mozaic_tune::Reading {
             moments: self.moments.clone(),
             known: self
@@ -587,12 +588,12 @@ impl Fold for Tuning {
             usage_checked: self.usage_checked.map(mozaic_wit_json::U64),
             rules: usage::for_rules(
                 &self.held,
-                &self.moments,
+                &words,
                 &counters,
                 &self.usage.rows(self.clock),
                 self.clock,
             ),
-            judging: outcomes::judging(&self.held, &self.moments, &counters, self.clock),
+            judging: outcomes::judging(&self.held, self.clock),
             rule_lines: self.rules.lines(),
             tracking_since: self.rules.since().map(mozaic_wit_json::U64),
             tracking_last: self.rules.noted().map(mozaic_wit_json::U64),

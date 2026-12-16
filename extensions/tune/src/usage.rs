@@ -536,7 +536,7 @@ pub fn recurred(held: &Held, applied_at: u64, moments: &MomentWords, counters: &
 #[cfg(feature = "folds")]
 pub fn for_rules(
     held: &[Held],
-    moments: &[Kept],
+    words: &MomentWords,
     counters: &[Counter],
     rows: &[UsageRow],
     now: u64,
@@ -556,7 +556,6 @@ pub fn for_rules(
         .collect();
     applied.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
     applied.truncate(KEPT_RULES);
-    let words = MomentWords::new(moments);
     applied
         .into_iter()
         .map(|(each, at)| {
@@ -576,7 +575,7 @@ pub fn for_rules(
                 applied: mozaic_wit_json::U64(at),
                 age_days: (now.saturating_sub(at) / DAY_MS) as u32,
                 reads,
-                recurred: recurred(each, at, &words, counters),
+                recurred: recurred(each, at, words, counters),
             }
         })
         .collect()

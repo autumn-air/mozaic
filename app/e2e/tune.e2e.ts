@@ -927,3 +927,133 @@ test("Tune-ups: until something was read, what's new says how to switch it on", 
     removed(you)
   }
 })
+
+const tuneFour = (home: string): ReadonlyArray<readonly [string, string, unknown]> => {
+  const rules = path.join(home, ".claude", "CLAUDE.md")
+  const edit = (old: string, now: string) => ({ _tag: "edit", path: rules, old, new: now })
+  const noted = (id: string, title: string, why: string, extra: object) =>
+    proposal(id, title, why, { kind: "rule", change: edit("", `- ${title}.`), ...extra })
+  return [
+    [
+      "mozaic:tune",
+      "moment-noted",
+      {
+        moment: {
+          kind: "prompt",
+          terminal: "terminal:a",
+          folder: "/work/acme",
+          turn: 1,
+          at: String(NOW - DAY),
+          words: "no, stop, don't restart the stack without asking me first",
+          before: null,
+          marks: [],
+        },
+      },
+    ],
+    [
+      "mozaic:tune",
+      "review-finished",
+      {
+        review: 1,
+        read: 1,
+        note: "",
+        dropped: [],
+        prompt: CONTENT,
+        answer: CONTENT,
+        proposals: [
+          noted("r1-1", "Ask before restarting", "You stopped it on 2 days.", {
+            impact: { secondsAWeek: 20, seen: 2, days: 2 },
+          }),
+          noted("r1-2", "Use bun, not npm", "You corrected the package manager.", {
+            impact: { secondsAWeek: 1200, seen: 9, days: 5 },
+          }),
+          noted("r1-3", "Keep commits small", "Seen once.", { impact: null }),
+          noted("r1-4", "Always run the linter", "Applied a while ago.", { impact: null }),
+          {
+            ...proposal("r1-5", "Retire “- Prefer tabs.”", "Nobody needed it.", {
+              kind: "tidy",
+              quotes: [],
+              days: 0,
+              change: edit("- Prefer tabs.", ""),
+            }),
+            tidy: { month: "2026-12", merge: false, reason: "Nobody needed it.", lastCited: null },
+          },
+        ],
+      },
+    ],
+    [
+      "mozaic:tune",
+      "tune-up-applied",
+      { id: "r1-4", applied: { at: String(NOW - 40 * DAY), files: [], setting: null, archive: null } },
+    ],
+    [
+      "mozaic:tune",
+      "review-finished",
+      {
+        review: 2,
+        read: 1,
+        note: "",
+        dropped: [],
+        prompt: CONTENT,
+        answer: CONTENT,
+        proposals: [],
+        outcomes: [
+          {
+            id: "r1-4",
+            outcome: {
+              review: 2,
+              at: String(NOW - 5_000),
+              verdict: "helped",
+              reason: "The linter ran before each commit.",
+              quotes: [],
+            },
+          },
+        ],
+      },
+    ],
+  ]
+}
+
+test("Tune-ups: most time saved first with its line, a verdict on an accepted card, a tidy-up card, and the Applied section folds and remembers", async () => {
+  const you = profile("tune-four")
+  seedLog(
+    you,
+    tuneFour(you.env.HOME as string).map(([stream, type, payload], at) =>
+      eventRow(String(at + 1).padStart(26, "0"), NOW - 60_000 + at, stream, type, payload),
+    ),
+  )
+  try {
+    await inWindow(you, async (page) => {
+      await page
+        .getByRole("button", { name: /Tune-ups/ })
+        .first()
+        .click()
+      await expect(page.getByText("Use bun, not npm").first()).toBeVisible({ timeout: 60_000 })
+      const titles = await page
+        .getByText(/^(Use bun, not npm|Ask before restarting|Keep commits small|Retire “- Prefer tabs.”)$/)
+        .allTextContents()
+      expect(titles).toEqual([
+        "Use bun, not npm",
+        "Ask before restarting",
+        "Keep commits small",
+        "Retire “- Prefer tabs.”",
+      ])
+      await expect(page.getByText("About 20 min a week · seen 9 times over 5 days")).toBeVisible()
+      await expect(page.getByText("Under a minute a week · seen 2 times over 2 days")).toBeVisible()
+      await expect(page.getByText("Monthly tidy-up · 2026-12")).toBeVisible()
+      await expect(page.getByRole("button", { name: "Remove it" })).toBeVisible()
+      await shot(page, "9-impact-order-and-tidy")
+      await expect(page.getByText("The linter ran before each commit.")).toBeVisible()
+      await expect(page.getByText("Helped", { exact: true }).first()).toBeVisible()
+      await shot(page, "10-verdict-on-applied")
+      const heading = page.getByRole("button", { name: /Applied/ }).first()
+      await heading.click()
+      await expect(page.getByText("The linter ran before each commit.")).toBeHidden()
+      await shot(page, "11-applied-folded")
+      await heading.click()
+      await expect(page.getByText("The linter ran before each commit.")).toBeVisible()
+    })
+  } finally {
+    removed(you)
+  }
+})
