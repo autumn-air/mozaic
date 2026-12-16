@@ -6,6 +6,7 @@ import {
   Settings as CanvasSettings,
   type FilterStyle,
   type LinkOpening,
+  type OpeningPanels,
   type RememberedSize,
   Remembering,
   TextScaling,
@@ -84,6 +85,7 @@ import {
 import { type Kept, keptOf, withKept } from "./kept.ts"
 import { SKETCH } from "./kinds.ts"
 import { numbered } from "./naming.ts"
+import { DEFAULT_OPENING } from "./opening.ts"
 import { readPage } from "./output.ts"
 import { fallbackPalette } from "./palette.ts"
 import type { Opening } from "./panel.ts"
@@ -779,6 +781,10 @@ export const lookAtom = Atom.make((get) => {
     openFiles: tuned?.openFiles ?? { markdownLinks: true, codePaths: true, several: "menu" },
   } as const
 })
+
+export const openingPanelsAtom = Atom.make(
+  (get): OpeningPanels => ({ ...DEFAULT_OPENING, ...answer(get(canvasSettingsAtom))?.openingPanels }),
+)
 
 export const linkOpeningAtom = Atom.make((get): LinkOpening => answer(get(canvasSettingsAtom))?.linksYouClick ?? "ask")
 

@@ -14,6 +14,8 @@ export type Opening = {
   readonly preview?: boolean
   readonly owned?: boolean
   readonly answered?: boolean
+  readonly other?: boolean
+  readonly definition?: boolean
 }
 
 export const KeepPreview = createContext<(panel: string) => void>(() => {})

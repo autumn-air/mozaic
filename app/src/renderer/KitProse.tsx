@@ -127,8 +127,8 @@ export function ProseView({ connection, stream, pkg, prose, onProblem }: ProsePr
     [text, prose.language, codeColors, bracketsByDepth, markdownLinks, codePaths],
   )
 
-  const open = (path: string, line: number | null, second: boolean) =>
-    openBeside(path, stream, { line, second, answered: true })
+  const open = (path: string, line: number | null, other: boolean, second = false) =>
+    openBeside(path, stream, { line, other, second, answered: true })
 
   const openFound = async (spot: Spot, at: Point, second: boolean) => {
     const { opens } = prose
@@ -139,7 +139,7 @@ export function ProseView({ connection, stream, pkg, prose, onProblem }: ProsePr
       const landed = landing(found, openFiles.several)
       if (landed.kind === "missing") return onProblem?.(missing(spot.path, nameOf(folder)))
       if (landed.kind === "pick") return setPicking({ at, paths: landed.paths, line: spot.line })
-      for (const [index, path] of landed.paths.entries()) open(path, spot.line, second || index > 0)
+      for (const [index, path] of landed.paths.entries()) open(path, spot.line, second, index > 0)
     } catch (error) {
       onProblem?.(failure(error))
     }

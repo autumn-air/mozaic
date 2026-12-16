@@ -200,6 +200,18 @@ export const OpenFiles = Schema.Struct({
 })
 export type OpenFiles = typeof OpenFiles.Type
 
+export const PanelOpening = Schema.Literals(["replace", "beside", "peek"])
+export type PanelOpening = typeof PanelOpening.Type
+
+export const OpeningPanels = Schema.Struct({
+  files: PanelOpening,
+  definitions: PanelOpening,
+  references: PanelOpening,
+  sketches: PanelOpening,
+  webPages: PanelOpening,
+})
+export type OpeningPanels = typeof OpeningPanels.Type
+
 export const AskBox = Schema.Literals(["floating", "footer"])
 export type AskBox = typeof AskBox.Type
 
@@ -219,6 +231,7 @@ export const Settings = Schema.Struct({
   diffView: DiffView,
   openFiles: OpenFiles,
   linksYouClick: LinkOpening,
+  openingPanels: OpeningPanels,
   selection: Selection,
   workspaceView: WorkspaceView,
   sidebarLayout: SidebarLayout,

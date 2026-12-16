@@ -733,3 +733,53 @@ describe("a definition opened from a file panel", () => {
     expect(["file:1", "file:2"]).not.toContain(panel)
   })
 })
+
+describe("a definition that replaces the panel it was asked from", () => {
+  const files: Workspace = {
+    ...forms,
+    panels: [...forms.panels, { panel: "file:1", kind: "mozaic:file" }],
+  }
+  const hosted = (connection: Connection): Placing => {
+    const base = placing(connection)
+    return {
+      ...base,
+      offered: new Map([...base.offered, ["mozaic:file", FILE]]),
+      keys: new Map([["file:1", "/repo/a.rs"]]),
+    }
+  }
+  const replacing = (more: Partial<WantedPanel> = {}): WantedPanel => ({
+    kind: "mozaic:file",
+    args: JSON.stringify({ path: "/repo/b.rs" }),
+    key: "/repo/b.rs",
+    beside: "file:1",
+    line: 4,
+    second: false,
+    claude: false,
+    owned: true,
+    how: "replace",
+    inPlace: true,
+    ...more,
+  })
+
+  it("opens the new file in that panel and starts no other", async () => {
+    const { connection, asked } = daemon()
+    const panel = await placeWanted(hosted(connection), into(files, NO_TABS), FILE, replacing())
+    expect(panel).toBe("file:1")
+    expect(asked.map(({ strm, typ, payload }) => [strm, typ, payload])).toEqual([
+      ["file:1", "mozaic:file/open-path", { path: "/repo/b.rs" }],
+    ])
+  })
+
+  it("opens beside instead when it was asked to open beside", async () => {
+    const { connection, asked } = daemon()
+    const panel = await placeWanted(hosted(connection), into(files, NO_TABS), FILE, replacing({ how: "beside" }))
+    expect(panel).not.toBe("file:1")
+    expect(asked.some(({ typ }) => typ === "mozaic:canvas/place")).toBe(true)
+  })
+
+  it("opens beside when the panel it was asked from is not a file", async () => {
+    const { connection } = daemon()
+    const panel = await placeWanted(hosted(connection), into(forms, NO_TABS), FILE, replacing({ beside: "terminal:2" }))
+    expect(panel).not.toBe("terminal:2")
+  })
+})

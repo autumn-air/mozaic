@@ -41,7 +41,9 @@ export function CodePlacesView({ places, stream }: { places: readonly CodePlace[
                   type="button"
                   className="code-place"
                   aria-label={`${group.name} line ${place.line}: ${place.text.trim()}`}
-                  onClick={() => openBeside(place.path, stream, { line: place.line, owned: true })}
+                  onClick={(event) =>
+                    openBeside(place.path, stream, { line: place.line, owned: true, other: event.metaKey })
+                  }
                 >
                   <span className="code-place-line">{place.line}</span>
                   <PlaceCode place={place} />

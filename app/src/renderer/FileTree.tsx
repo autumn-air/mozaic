@@ -217,11 +217,11 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
     setProblem(undefined)
     openBeside(path, tree.panel, opening)
   }
-  const onClick = (node: TreeNode, clicks: number) => {
+  const onClick = (node: TreeNode, clicks: number, other: boolean) => {
     setSelected(node.path)
     if (node.branch !== null && node.path !== null) fold(node.path, false)
     else if (node.opens !== null) {
-      if (clicks === 1) open(node.opens, { preview: true })
+      if (clicks === 1) open(node.opens, { preview: true, other })
     } else if (node.action) act(node.action)
   }
   const onOpen = (node: TreeNode) => {

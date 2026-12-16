@@ -197,13 +197,13 @@ export function EditorBlock(props: Props) {
     () => languageHelp(connection, editor.path, hovers, definitions, finders),
     [connection, editor.path, hovers, definitions, finders],
   )
-  const define = (spot: Spot) => {
+  const define = (spot: Spot, other = false) => {
     setProblem(undefined)
     help
       ?.definition(spot)
       .then((found) =>
         found
-          ? openBeside(found.path, stream, { line: found.line, owned: true })
+          ? openBeside(found.path, stream, { line: found.line, owned: true, definition: true, other })
           : setProblem("No definition found there"),
       )
       .catch(failed)
@@ -550,7 +550,7 @@ function Reading({ connection, text, path, stream, image, focused, onFindable, o
     const target = link && linkedPath(link.getAttribute("href") ?? "", folderOf(path))
     if (!target) return
     event.preventDefault()
-    openBeside(target, stream, { second: event.metaKey })
+    openBeside(target, stream, { other: event.metaKey })
   })
 
   const chosen = (): Picked | null => {
@@ -597,7 +597,7 @@ type EditingProps = {
   onEdit: (text: string) => void
   onSave: () => void
   help: LanguageHelp | null
-  onDefine: (spot: Spot) => void
+  onDefine: (spot: Spot, other?: boolean) => void
   onReferences: (spot: Spot) => void
   onMenu: (menu: EditMenu) => void
 } & Picking

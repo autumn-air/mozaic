@@ -22,7 +22,7 @@ export type Rows = {
   readonly revealed: string | null
   readonly focusing: string | null
   readonly onFocused: () => void
-  readonly onClick: (node: TreeNode, clicks: number) => void
+  readonly onClick: (node: TreeNode, clicks: number, other: boolean) => void
   readonly onOpen: (node: TreeNode) => void
   readonly onMenu: (node: TreeNode, at: Point) => void
   readonly onGone: (paths: readonly string[]) => void
@@ -68,7 +68,7 @@ export function FileRow({ node, depth, open, rows }: RowProps) {
       className={classes.filter(Boolean).join(" ")}
       style={indented(depth)}
       {...tip(node.path)}
-      onClick={(event) => rows.onClick(node, event.detail)}
+      onClick={(event) => rows.onClick(node, event.detail, event.metaKey)}
       draggable={draggedFrom(node) !== null}
       onDragStart={(event) => {
         const entry = draggedFrom(node)

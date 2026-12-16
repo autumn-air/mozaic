@@ -102,6 +102,13 @@ markdown-links = true
 code-paths = true
 several = "menu"
 
+[settings.opening-panels]
+files = "replace"
+definitions = "peek"
+references = "peek"
+sketches = "beside"
+web-pages = "beside"
+
 [settings.selection]
 bar = false
 ask-box = "floating"
@@ -559,6 +566,12 @@ title = "Opening files"
 settings = ["open-files"]
 order = 21
 on = "mozaic:file"
+
+[[setting-group]]
+title = "Opening panels"
+settings = ["opening-panels"]
+order = 23
+on = "mozaic:workspace"
 
 [[setting-group]]
 title = "Opening links"

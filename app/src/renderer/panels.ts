@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
 import { Effect, Option, Schema, Stream } from "effect"
 import { useMemo } from "react"
-import { UseSizeForNew } from "../generated/mozaic_canvas.ts"
+import { type PanelOpening, UseSizeForNew } from "../generated/mozaic_canvas.ts"
 import { ContentRef } from "../generated/mozaic_common.ts"
 import {
   type Arrangement,
@@ -398,6 +398,8 @@ export type WantedPanel = PanelWanted & {
   readonly reaches?: (panel: string) => boolean
   readonly clicked?: boolean
   readonly nearby?: boolean
+  readonly how?: PanelOpening
+  readonly inPlace?: boolean
 }
 
 export type Batch = Spread & { readonly group: Promise<string | undefined>; readonly preview?: boolean }
@@ -522,6 +524,10 @@ export const placeWanted = async (
       await keepPreview(laying.connection, kept, existing.panel)
     if (claude && terminal && sketch === undefined) await noteOpened(laying.connection, terminal, existing.panel)
     return existing.panel
+  }
+  if (wanted.how === "replace" && wanted.inPlace === true && beside !== null && kinds.get(beside) === kept.kind) {
+    await reopenPanel(laying.connection, kept, beside, args)
+    return beside
   }
   const rects = arranged([...kinds.keys()], placed)
   const [replaced, ...extras] =

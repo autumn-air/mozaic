@@ -321,7 +321,7 @@ type Handlers = {
   readonly thread: ThreadClicked
   readonly blocks: ThreadBlockHome
   readonly help: () => LanguageHelp | null
-  readonly define: (spot: Spot) => void
+  readonly define: (spot: Spot, other?: boolean) => void
   readonly references: (spot: Spot) => void
   readonly shown: (lines: Lines | null) => void
 }
@@ -335,7 +335,7 @@ const definitionKeys = (handlers: Handlers) => [
       const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
       if (at === null) return false
       event.preventDefault()
-      handlers.define(spotAt(view.state.doc, at))
+      handlers.define(spotAt(view.state.doc, at), event.altKey)
       return true
     },
   }),

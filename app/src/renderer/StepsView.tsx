@@ -186,7 +186,7 @@ function StepFiles({ files, folder, beside }: { files: readonly string[]; folder
       className="tool-file"
       {...tip(spot.path)}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => openBeside(spot.path, beside, { line: spot.line, second: event.metaKey })}
+      onClick={(event) => openBeside(spot.path, beside, { line: spot.line, other: event.metaKey })}
     >
       {fileName(spot.path)}
     </button>

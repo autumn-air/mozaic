@@ -25,7 +25,7 @@ export function ExcerptView({ excerpt, stream }: { excerpt: Excerpt; stream: str
         className="kit-excerpt-head"
         aria-label={`Open ${name} at line ${firstLine}`}
         {...tip(path)}
-        onClick={() => openBeside(path, stream, { line: firstLine, owned: true })}
+        onClick={(event) => openBeside(path, stream, { line: firstLine, owned: true, other: event.metaKey })}
       >
         <span className="kit-excerpt-name">{name}</span>
         <span className="kit-excerpt-folder">{folder}</span>

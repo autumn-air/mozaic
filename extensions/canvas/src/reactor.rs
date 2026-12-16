@@ -517,7 +517,7 @@ impl Restarted for Canvas {
 #[cfg(test)]
 mod tests {
     use super::renamed;
-    use crate::mozaic_canvas::{BracketColors, CodeColors, LinkOpening, Settings};
+    use crate::mozaic_canvas::{BracketColors, CodeColors, LinkOpening, PanelOpening, Settings};
 
     #[test]
     fn code_is_in_full_color_brackets_by_depth_and_a_link_asks_where_it_opens() {
@@ -525,6 +525,16 @@ mod tests {
         assert_eq!(settings.code_colors, CodeColors::Full);
         assert_eq!(settings.bracket_colors, BracketColors::ByDepth);
         assert_eq!(settings.links_you_click, LinkOpening::Ask);
+    }
+
+    #[test]
+    fn panels_open_the_way_each_kind_always_did_but_definitions_and_references_peek() {
+        let opening = Settings::defaults().opening_panels;
+        assert_eq!(opening.files, PanelOpening::Replace);
+        assert_eq!(opening.definitions, PanelOpening::Peek);
+        assert_eq!(opening.references, PanelOpening::Peek);
+        assert_eq!(opening.sketches, PanelOpening::Beside);
+        assert_eq!(opening.web_pages, PanelOpening::Beside);
     }
 
     #[test]

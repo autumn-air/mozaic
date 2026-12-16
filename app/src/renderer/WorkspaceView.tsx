@@ -27,6 +27,7 @@ import {
   listed,
   type OfferedPanel,
   offeredPanelsAtom,
+  openingPanelsAtom,
   type PathWanted,
   panelSizeAtom,
   panelSizesAtom,
@@ -64,6 +65,7 @@ import type { ReferencesAnswer } from "./languageHelp.ts"
 import { NEW_TERMINAL_COMMAND, useCloses, useMenuCommands } from "./menu.ts"
 import { NewPanelButton } from "./NewPanelButton.tsx"
 import { useNewPanel } from "./newPanel.tsx"
+import { openedHow, openingOfKind } from "./opening.ts"
 import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
 import { Here, KeepPreview, OpenBeside, type Opening, ShowReferences } from "./panel.ts"
@@ -122,6 +124,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const keys = useAtomValue(keysAtom)
   const abouts = useAtomValue(aboutAtom)
   const previewing = useAtomValue(previewingAtom)
+  const opening = useAtomValue(openingPanelsAtom)
   const groupColors = useAtomValue(groupColorsAtom(id))
   const offeredPanels = useAtomValue(offeredPanelsAtom)
   const links = listed(Option.getOrUndefined(AsyncResult.value(useAtomValue(linksAtom))))
@@ -307,7 +310,8 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   }
 
   const showWanted = async (asked: WantedPanel): Promise<string | undefined> => {
-    const wanted = besideFocused(asked, panels, registry.get(focusedPanelAtom))
+    const focused = besideFocused(asked, panels, registry.get(focusedPanelAtom))
+    const wanted = { ...focused, how: focused.how ?? openingOfKind(opening, focused.kind) }
     const { kind, args, beside } = wanted
     const offered = offeredPanels.get(kind)
     if (!offered) return void setProblem(`No installed extension draws ${kind} panels`)
@@ -335,9 +339,19 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const openBeside = (
     path: string,
     beside: string | null,
-    { line = null, second = false, preview: asked = false, owned = false, answered = false }: Opening = {},
+    {
+      line = null,
+      second: more = false,
+      preview: asked = false,
+      owned = false,
+      answered = false,
+      other = false,
+      definition = false,
+    }: Opening = {},
   ) => {
-    const preview = asked || (line !== null && !second && !owned)
+    const how = openedHow(opening, definition ? "definitions" : "files", other)
+    const second = more || (other && how === "beside")
+    const preview = how !== "beside" && (asked || (line !== null && !second && !owned))
     if (!opener) return setProblem("No installed extension opens files")
     const settling = previewOpening.current
     if (settling?.path === path && !preview) {
@@ -357,6 +371,8 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
       answered,
       reaches,
       claude: false,
+      how,
+      inPlace: definition,
     })
     if (!preview) return
     previewOpening.current = { path, panel }
@@ -369,7 +385,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     const offered = offeredPanels.get(kind)
     if (!offered) return setProblem(`No installed extension draws ${kind} panels`)
     const args = JSON.stringify({ references })
-    const open = workspace.panels.find((held) => held.kind === kind)
+    const open = opening.references === "beside" ? undefined : workspace.panels.find((held) => held.kind === kind)
     if (open === undefined) {
       void showWanted({ kind, args, key: null, beside, line: null, second: false, owned: true, claude: false })
       return

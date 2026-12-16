@@ -341,6 +341,30 @@ interface settings {
     several: several-matches,
   }
 
+  /// How a panel opened from another one opens.
+  enum panel-opening {
+    /// In the panel you opened it from, with Back to return.
+    replace,
+    /// As a new panel beside it.
+    beside,
+    /// As a floating card over it that Esc closes, with Open as panel to keep it.
+    peek,
+  }
+
+  /// How a panel opened from another one opens, for each kind of panel. Hold ⌘ while you click to open it the other way: beside when the choice is not beside, replacing when it is.
+  record opening-panels {
+    /// A file from a link or Files. Replace shows it in the preview, as it always has.
+    files: panel-opening,
+    /// The file a go to definition finds.
+    definitions: panel-opening,
+    /// The places find references finds.
+    references: panel-opening,
+    /// A sketch Claude shows.
+    sketches: panel-opening,
+    /// A web link you open in Mozaic.
+    web-pages: panel-opening,
+  }
+
   /// Where an action that asks for text opens its box.
   enum ask-box {
     floating,
@@ -374,6 +398,7 @@ interface settings {
     open-files: open-files,
     /// Where a web link you click opens: in your browser, in a web panel beside the one you clicked it in, or ask each time. Links inside a web panel follow Web pages' settings instead.
     links-you-click: link-opening,
+    opening-panels: opening-panels,
     selection: selection,
     /// How a workspace shows its panels until you switch it: on a canvas, or as a list.
     workspace-view: workspace-view,
