@@ -6,6 +6,8 @@ This folder is a new Mozaic extension of yours, made from the preset template. R
 
 Before you build an extension or add a setting, check whether an installed extension or one in a store already does this job. `mozaic guide` lists both, made fresh each time, and Mozaic's Extensions app shows what each one adds and offers. For a setting, look first at the extension that owns the job and its settings (`mozaic setting`). If an installed one does, change that one instead with Change it with your agent…: a different way of doing the same job becomes a setting there, so everyone who uses it gets your way too. If one in a store does, tell the person and offer to add it with `mozaic ext add <repo>` instead of building.
 
+When it is a new extension, ask your questions, then show a prototype before you write any code: a sketch whose `"kind"` is `"extension-prototype"`, which opens the extension's real places (its panel, its rail app, its Inbox lines) on stand-in data (`mozaic guide recipes extension-prototype` has its shape). The person comments on the places with threads; revise it from their comments, and build only when they press Build it.
+
 ## How it fits together
 
 - `mozaic.toml`: what it adds to Mozaic. `[settings]` holds the defaults for its settings, and each `[[preset]]` is a named set of values for them, offered in Settings and ⌘P: `id`, `name`, `description`, and `[preset.settings]`, the values it sets. Settings it leaves out stay as they are. Ship a preset for each way of working someone would switch between. `[[section]]` is the app.

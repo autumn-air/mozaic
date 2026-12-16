@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "extension-prototype",
+    id: "extension-prototype",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "See a new extension before it is built",
+    how: "Ask your agent for a new extension. After its questions it opens the extension in its real places on stand-in data: its panel on the canvas, its app in the rail, its lines in the Inbox, each marked Prototype. Comment with threads as on anything else, and press Build it in the Prototype bar when it feels right, or Drop it. Both close every place.",
+    ask: "make an extension that lists the ports my terminals listen on, and show me a prototype first",
+  },
+  {
     key: "sketch-plain-panel",
     id: "sketch-plain-panel",
     date: "2026-12-16",

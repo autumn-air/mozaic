@@ -899,6 +899,10 @@ Before you make or change an extension, or add a setting, check in this order, a
 
 Each time, tell the person what you found (the setting and the value you would set, or the extension you would add the feature to), recommend that route, and ask before you change anything. Don't change code or settings, or make a new extension, until they say yes.
 
+## Show a prototype before you build
+
+When the person says yes to a new extension, ask your questions, then show a prototype before you write any code: a sketch whose `kind` is `extension-prototype`, which opens the extension's real places (its panel on the canvas, its app in the rail, its Inbox lines) on stand-in data, each marked Prototype. `mozaic guide recipes extension-prototype` has its shape. The person comments on the places with threads and each comment reaches you; change the file to revise it, and build only when Build it arrives. Build it and Drop it are in each place's Prototype bar and each closes every place; Drop it does not build.
+
 ## Making one
 
 1. `mozaic ext new <name> --template <template>` makes it in ~/.config/mozaic/extensions/<name>/ and builds it.{templates}
@@ -1242,6 +1246,23 @@ label = "Switch branch"
         assert!(text.contains("or add a setting, check in this order"));
         assert!(text.contains("offer to add it with `mozaic ext add <repo>`"));
         assert!(text.contains("recommend that route, and ask before you change anything"));
+    }
+
+    #[test]
+    fn after_the_questions_the_guide_says_to_show_a_prototype_and_build_only_on_build_it() {
+        let at = Where {
+            templates: &[],
+            docs: "/sdk/docs/extensions",
+            stores: None,
+        };
+        let text = index(&[], &at);
+        assert!(text.contains("## Show a prototype before you build"));
+        assert!(
+            text.contains("ask your questions, then show a prototype before you write any code")
+        );
+        assert!(text.contains("Drop it does not build"));
+        assert!(text.contains("build only when Build it arrives"));
+        assert!(text.contains("`mozaic guide recipes extension-prototype`"));
     }
 
     fn shipped() -> Vec<(String, String, String)> {
