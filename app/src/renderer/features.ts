@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "diagram-element-to-agent",
+    id: "diagram-element-to-agent",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "Send to agent sends the diagram shape or arrow you right-clicked",
+    how: "Right-click a shape or an arrow in a diagram on the canvas, then choose Send to…, Copy as context, or any other Agent action: what goes to your agent is that shape, with its label, its id, and what it connects to, or that arrow, with the two shapes it joins. Right-click the diagram's name or empty space and the whole diagram goes, as before.",
+  },
+  {
     key: "listing-rows-unfold",
     id: "listing-rows-unfold",
     date: "2026-12-16",

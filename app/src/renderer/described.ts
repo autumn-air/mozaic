@@ -5,12 +5,34 @@ import { appOfPanel } from "./apps.ts"
 import { aboutAtom, offeredPanelsAtom } from "./atoms.ts"
 import type { Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
+import type { DiagramElement } from "./diagramElement.ts"
 import { useSelectionMenu } from "./Selections.tsx"
 import { bareSelection, labelled } from "./selections.ts"
 
 type Describe = () => Selection | Promise<Selection>
 
 const described = new Map<string, () => Promise<Selection>>()
+
+type DescribeElement = (element: DiagramElement) => Selection | null
+
+const describedElements = new Map<string, DescribeElement>()
+
+export const useDescribesElements = (panel: string, describe: DescribeElement) => {
+  const latest = useRef(describe)
+  useLayoutEffect(() => {
+    latest.current = describe
+  })
+  useEffect(() => {
+    const entry: DescribeElement = (element) => latest.current(element)
+    describedElements.set(panel, entry)
+    return () => {
+      if (describedElements.get(panel) === entry) describedElements.delete(panel)
+    }
+  }, [panel])
+}
+
+const describedElement = (panel: string, element: DiagramElement | undefined) =>
+  element === undefined ? null : (describedElements.get(panel)?.(element) ?? null)
 
 export const useDescribes = (panel: string, describe: Describe) => {
   const latest = useRef(describe)
@@ -43,7 +65,7 @@ const frameAt = (panel: string): Point => {
   return frame ? { x: frame.left + 12, y: frame.top + ASKED_BELOW } : { x: 12, y: ASKED_BELOW }
 }
 
-export const usePanelChoices = (connection: Connection, panel: string, kind: string) => {
+export const usePanelChoices = (connection: Connection, panel: string, kind: string, element?: DiagramElement) => {
   const about = usePanelAbout(panel, kind)
   const name = useAtomValue(aboutAtom).get(panel)?.name ?? null
   const actionsFor = useSelectionMenu(connection)
@@ -59,5 +81,7 @@ export const usePanelChoices = (connection: Connection, panel: string, kind: str
       current = false
     }
   }, [panel, about])
+  const picked = describedElement(panel, element)
+  if (picked !== null) return actionsFor(picked, frameAt(panel))
   return actionsFor(labelled(selection ?? bareSelection(panel, about), name), frameAt(panel))
 }

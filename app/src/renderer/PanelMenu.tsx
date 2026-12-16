@@ -4,6 +4,7 @@ import { MenuChoices, RightClickBox } from "./ChoiceMenu.tsx"
 import type { Point, Rect } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
+import type { DiagramElement } from "./diagramElement.ts"
 import { dockChoice } from "./dockMenu.ts"
 import { MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { KeepMenuItem } from "./panelTypes.tsx"
@@ -13,6 +14,7 @@ type Props = {
   connection: Connection
   panel: string
   kind: string
+  element?: DiagramElement | undefined
   rect: Rect | undefined
   at: Point
   group: Group | undefined
@@ -37,6 +39,7 @@ export function PanelMenu({
   connection,
   panel,
   kind,
+  element,
   rect,
   at,
   group,
@@ -56,7 +59,7 @@ export function PanelMenu({
   onRemove,
   onClose,
 }: Props) {
-  const choices = usePanelChoices(connection, panel, kind)
+  const choices = usePanelChoices(connection, panel, kind, element)
   return (
     <RightClickBox label="Panel actions" placed={{ at }} offered={choices} onClose={onClose}>
       <KeepMenuItem panel={panel} onChosen={onClose} />

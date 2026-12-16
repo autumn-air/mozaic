@@ -4,7 +4,9 @@ import type { Graph } from "../generated/mozaic_ui.ts"
 import { aboutAtom, type OfferedPanel, sectionContentAtom } from "./atoms.ts"
 import { moved, type Point, type Rect } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
+import { useDescribesElements } from "./described.ts"
 import { FRAME_PAD, framePart, graphIn, NAME_H, namePart } from "./diagram.ts"
+import { elementSelection } from "./diagramElement.ts"
 import { drag, still } from "./dragging.ts"
 import { EmptyView } from "./EmptyView.tsx"
 import { emptyOf } from "./empty.ts"
@@ -70,6 +72,9 @@ export function BarePanel({
   const request = offered.panel.shapeMoved
   const handle = useRef<HTMLElement>(null)
   const openTab = useEffectEvent(onOpenTab)
+  useDescribesElements(stream, (element) =>
+    graph ? elementSelection(stream, offered.pkg, graph, title, element) : null,
+  )
 
   useEffect(() => {
     const held = handle.current

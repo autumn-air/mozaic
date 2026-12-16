@@ -75,6 +75,7 @@ import {
 } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { onCanvas } from "./diagram.ts"
+import { type DiagramElement, elementAt } from "./diagramElement.ts"
 import { drag, type Pressed, still } from "./dragging.ts"
 import { GroupFrame, GroupMenu } from "./GroupFrame.tsx"
 import { useHeld } from "./held.ts"
@@ -131,7 +132,13 @@ const PANEL_MENU_W = 180
 type Menu =
   | { readonly kind: "canvas"; readonly at: Point; readonly world: Point }
   | { readonly kind: "group"; readonly at: Point; readonly group: Group }
-  | { readonly kind: "panel"; readonly at: Point; readonly panel: string; readonly group: Group | undefined }
+  | {
+      readonly kind: "panel"
+      readonly at: Point
+      readonly panel: string
+      readonly group: Group | undefined
+      readonly element?: DiagramElement | undefined
+    }
 const boxedIn = (boxes: ReadonlyMap<string, Rect>, panel: string, box: Rect) => {
   const was = boxes.get(panel)
   return was && sameRect(was, box) ? boxes : new Map(boxes).set(panel, box)
@@ -552,12 +559,13 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     const target = event.target instanceof Element ? event.target : null
     const framed = target?.closest<HTMLElement>(".gframe")?.dataset.group
     const group = workspace.groups.find((each) => each.group === framed)
-    const titled = target?.closest(".tp > header, .diagram-name, .diagram .graph-node")
+    const titled = target?.closest(".tp > header, .diagram-name, .diagram .graph-node, .diagram [data-from]")
       ? target.closest<HTMLElement>(".tp, .diagram")?.dataset.panel
       : undefined
     const holder = titled === undefined ? undefined : workspace.groups.find((each) => each.panels.includes(titled))
     if (group) setMenu({ kind: "group", at, group })
-    else if (titled) setMenu({ kind: "panel", at, panel: titled, group: holder })
+    else if (titled)
+      setMenu({ kind: "panel", at, panel: titled, group: holder, element: elementAt(target) ?? undefined })
     else if (onBackground(event)) setMenu({ kind: "canvas", at, world: toWorld(current(), at) })
     else return
     event.preventDefault()
@@ -764,6 +772,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
           connection={connection}
           panel={menu.panel}
           kind={kinds.get(menu.panel) ?? ""}
+          element={menu.element}
           rect={rects.get(menu.panel)}
           at={onScreen(menu.at)}
           group={menu.group}

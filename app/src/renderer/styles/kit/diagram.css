@@ -93,3 +93,10 @@
 .graph.on-canvas.tint .graph-node.shaped[class*="change-"] .graph-shape-fill {
   fill: color-mix(in srgb, var(--change) 18%, var(--panel-bg));
 }
+
+.graph.on-canvas .graph-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+}

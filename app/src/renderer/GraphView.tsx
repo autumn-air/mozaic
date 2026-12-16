@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
   type CSSProperties,
+  Fragment,
   type PointerEvent,
   type ReactNode,
   useEffect,
@@ -108,9 +109,10 @@ type WorldProps = {
   hovered: string | null
   style: CSSProperties
   children: ReactNode
+  hits?: boolean
 }
 
-function GraphWorld({ laid, chipped, hovered, style, children }: WorldProps) {
+function GraphWorld({ laid, chipped, hovered, style, children, hits = false }: WorldProps) {
   const arrow = useId().replace(/:/g, "")
   return (
     <div className="graph-world" style={style}>
@@ -135,13 +137,15 @@ function GraphWorld({ laid, chipped, hovered, style, children }: WorldProps) {
           const d = laid.paths.get(arrowKey(edge))
           if (!d) return null
           return (
-            <path
-              key={arrowKey(edge)}
-              d={d}
-              className={`graph-edge ${edge.style}${edge.faint ? " faint" : ""}${changeClass(edge.change)}${lit(edge, hovered)}`}
-              markerEnd={ends(edge) === "none" ? undefined : `url(#${arrowId(arrow, edge.change)})`}
-              markerStart={ends(edge) === "both" ? `url(#${arrowId(arrow, edge.change)})` : undefined}
-            />
+            <Fragment key={arrowKey(edge)}>
+              <path
+                d={d}
+                className={`graph-edge ${edge.style}${edge.faint ? " faint" : ""}${changeClass(edge.change)}${lit(edge, hovered)}`}
+                markerEnd={ends(edge) === "none" ? undefined : `url(#${arrowId(arrow, edge.change)})`}
+                markerStart={ends(edge) === "both" ? `url(#${arrowId(arrow, edge.change)})` : undefined}
+              />
+              {hits && <path d={d} className="graph-edge-hit" data-from={edge.from} data-to={edge.to} />}
+            </Fragment>
           )
         })}
       </svg>
@@ -154,6 +158,7 @@ function GraphWorld({ laid, chipped, hovered, style, children }: WorldProps) {
             key={`label-${arrowKey(edge)}`}
             className={`graph-edge-label${changeClass(edge.change)}${lit(edge, hovered)}`}
             style={{ left: spot.x, top: spot.y, height: spot.h }}
+            {...(hits ? { "data-from": edge.from, "data-to": edge.to } : {})}
             {...tip(edge.label)}
           >
             {shownEdgeLabel(edge.label)}
@@ -332,7 +337,7 @@ function CanvasGraph({ graph, canvas }: { graph: Graph; canvas: OnCanvas }) {
 
   return (
     <figure className={`graph on-canvas ${graphChanges}`} aria-label={graph.label}>
-      <GraphWorld laid={laid} chipped={chipped} hovered={null} style={{ width: laid.width, height: laid.height }}>
+      <GraphWorld laid={laid} chipped={chipped} hovered={null} hits style={{ width: laid.width, height: laid.height }}>
         {graph.nodes.map(node)}
       </GraphWorld>
     </figure>
