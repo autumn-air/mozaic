@@ -970,7 +970,7 @@ const tuneFour = (home: string): ReadonlyArray<readonly [string, string, unknown
           noted("r1-3", "Keep commits small", "Seen once.", { impact: null }),
           noted("r1-4", "Always run the linter", "Applied a while ago.", { impact: null }),
           {
-            ...proposal("r1-5", "Retire “- Prefer tabs.”", "Nobody needed it.", {
+            ...proposal("r1-5", "Retire “Prefer tabs.”", "Nobody needed it.", {
               kind: "tidy",
               quotes: [],
               days: 0,
@@ -1030,19 +1030,20 @@ test("Tune-ups: most time saved first with its line, a verdict on an accepted ca
         .click()
       await expect(page.getByText("Use bun, not npm").first()).toBeVisible({ timeout: 60_000 })
       const titles = await page
-        .getByText(/^(Use bun, not npm|Ask before restarting|Keep commits small|Retire “- Prefer tabs.”)$/)
+        .getByText(/^(Use bun, not npm|Ask before restarting|Keep commits small|Retire “Prefer tabs.”)$/)
         .allTextContents()
       expect(titles).toEqual([
         "Use bun, not npm",
         "Ask before restarting",
         "Keep commits small",
-        "Retire “- Prefer tabs.”",
+        "Retire “Prefer tabs.”",
       ])
       await expect(page.getByText("About 20 min a week · seen 9 times over 5 days")).toBeVisible()
       await expect(page.getByText("Under a minute a week · seen 2 times over 2 days")).toBeVisible()
-      await expect(page.getByText("Monthly tidy-up · 2026-12")).toBeVisible()
+      await expect(page.getByText("December's tidy-up")).toBeVisible()
       await expect(page.getByRole("button", { name: "Remove it" })).toBeVisible()
       await shot(page, "9-impact-order-and-tidy")
+      await page.getByText("The linter ran before each commit.").scrollIntoViewIfNeeded()
       await expect(page.getByText("The linter ran before each commit.")).toBeVisible()
       await expect(page.getByText("Helped", { exact: true }).first()).toBeVisible()
       await shot(page, "10-verdict-on-applied")

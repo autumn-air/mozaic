@@ -11,7 +11,7 @@ pub const KEPT_OUTCOMES: usize = 4;
 pub const CROWDED_WITHIN_MS: u64 = 7 * DAY_MS;
 const REASON_LIMIT: usize = 240;
 const TEXT_LIMIT: usize = 300;
-const QUIET: &str = "Nothing in your words showed it either way.";
+const QUIET: &str = "Nothing in your words showed it either way, so it can't be told.";
 const CROWDED: &str =
     "Other changes landed within 7 days of it, so its effect can't be told apart.";
 
@@ -212,7 +212,7 @@ fn decided(
         return (OutcomeWord::Confounded, CROWDED.to_owned(), Vec::new());
     }
     let Some(asked) = asked else {
-        return (OutcomeWord::NoObservedEffect, QUIET.to_owned(), Vec::new());
+        return (OutcomeWord::Confounded, QUIET.to_owned(), Vec::new());
     };
     let reason = cap(asked.reason.trim(), REASON_LIMIT);
     if has_secret(&reason) {
@@ -220,7 +220,7 @@ fn decided(
             "verdict for {}: its reason has text shaped like a credential",
             row.title
         ));
-        return (OutcomeWord::NoObservedEffect, QUIET.to_owned(), Vec::new());
+        return (OutcomeWord::Confounded, QUIET.to_owned(), Vec::new());
     }
     let quotes: Vec<Quote> = quotes_of(&asked.quotes, moments)
         .into_iter()
@@ -238,22 +238,29 @@ fn decided(
         }
         Some(OutcomeWord::Helped | OutcomeWord::Hurt) => {
             dropped.push(format!(
-                "verdict for {}: none of its quotes is in your words, so it counts as no observed effect",
+                "verdict for {}: none of its quotes is in your words, so it counts as can't tell",
                 row.title
             ));
-            (OutcomeWord::NoObservedEffect, QUIET.to_owned(), Vec::new())
+            (OutcomeWord::Confounded, QUIET.to_owned(), Vec::new())
         }
-        Some(OutcomeWord::NoObservedEffect) => (
+        Some(OutcomeWord::NoObservedEffect) if !quotes.is_empty() => (
             OutcomeWord::NoObservedEffect,
             non_empty(reason, QUIET),
             quotes,
         ),
+        Some(OutcomeWord::NoObservedEffect) => {
+            dropped.push(format!(
+                "verdict for {}: none of its quotes is in your words, so it counts as can't tell",
+                row.title
+            ));
+            (OutcomeWord::Confounded, QUIET.to_owned(), Vec::new())
+        }
         None => {
             dropped.push(format!(
                 "verdict for {}: `{}` isn't a verdict",
                 row.title, asked.verdict
             ));
-            (OutcomeWord::NoObservedEffect, QUIET.to_owned(), Vec::new())
+            (OutcomeWord::Confounded, QUIET.to_owned(), Vec::new())
         }
     }
 }
@@ -446,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn a_verdict_you_can_back_with_your_words_stands_and_one_you_cannot_is_no_observed_effect() {
+    fn a_verdict_you_can_back_with_your_words_stands_and_one_you_cannot_is_cant_tell() {
         let moments = [moment(1, "that rule stopped the restarts, thanks", 5)];
         let due = [row("a", false), row("b", false), row("c", false)];
         let asked = [
@@ -458,18 +465,25 @@ mod tests {
         let word = |id: &str| made.iter().find(|each| each.id == id).unwrap();
         assert_eq!(word("a").outcome.verdict, OutcomeWord::Helped);
         assert_eq!(word("a").outcome.quotes.len(), 1);
-        assert_eq!(word("b").outcome.verdict, OutcomeWord::NoObservedEffect);
+        assert_eq!(word("b").outcome.verdict, OutcomeWord::Confounded);
         assert_eq!(word("c").outcome.verdict, OutcomeWord::NoObservedEffect);
         assert_eq!(word("a").outcome.review, 4);
         assert_eq!(dropped.len(), 1);
     }
 
     #[test]
-    fn a_tune_up_the_reviewer_said_nothing_about_still_gets_no_observed_effect() {
+    fn a_tune_up_the_reviewer_said_nothing_about_is_cant_tell() {
         let (made, _) = checked(&[], &[row("a", false)], &[], 1, 1);
         assert_eq!(made.len(), 1);
-        assert_eq!(made[0].outcome.verdict, OutcomeWord::NoObservedEffect);
+        assert_eq!(made[0].outcome.verdict, OutcomeWord::Confounded);
         assert!(made[0].outcome.quotes.is_empty());
+    }
+
+    #[test]
+    fn a_no_effect_verdict_without_your_words_is_cant_tell() {
+        let asked = [raw("a", "no-observed-effect", "words I never said")];
+        let (made, _) = checked(&asked, &[row("a", false)], &[], 1, 1);
+        assert_eq!(made[0].outcome.verdict, OutcomeWord::Confounded);
     }
 
     #[test]
@@ -485,7 +499,7 @@ mod tests {
         let asked = [raw("zzz", "helped", "x"), raw("a", "great", "x")];
         let (made, dropped) = checked(&asked, &[row("a", false)], &[], 1, 1);
         assert_eq!(made.len(), 1);
-        assert_eq!(made[0].outcome.verdict, OutcomeWord::NoObservedEffect);
+        assert_eq!(made[0].outcome.verdict, OutcomeWord::Confounded);
         assert_eq!(dropped.len(), 2);
     }
 

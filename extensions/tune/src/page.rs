@@ -302,7 +302,32 @@ fn kind_name(kind: ProposalKind) -> &'static str {
         ProposalKind::Memory => "Friction · memory · ",
         ProposalKind::Setting => "Friction · a setting · ",
         ProposalKind::Skill | ProposalKind::Task => "Automation · ",
-        ProposalKind::Tidy => "Monthly tidy-up · ",
+        ProposalKind::Tidy => "Tidy-up · ",
+    }
+}
+
+fn tidy_said(month: &str) -> String {
+    const NAMES: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let named = month
+        .split_once('-')
+        .and_then(|(_, number)| number.parse::<usize>().ok())
+        .and_then(|number| NAMES.get(number.wrapping_sub(1)));
+    match named {
+        Some(name) => format!("{name}'s tidy-up"),
+        None => "Monthly tidy-up".to_owned(),
     }
 }
 
@@ -314,7 +339,7 @@ fn said_of(proposal: &Proposal) -> String {
         return "Model check".to_owned();
     }
     if let Some(note) = &proposal.tidy {
-        return format!("Monthly tidy-up · {}", note.month);
+        return tidy_said(&note.month);
     }
     if proposal.revises.is_some() {
         return "Revises an earlier tune-up".to_owned();
@@ -2289,7 +2314,7 @@ mod tests {
         let Block::Card(card) = &blocks[0] else {
             panic!()
         };
-        assert_eq!(card.said.as_deref(), Some("Monthly tidy-up · 2026-12"));
+        assert_eq!(card.said.as_deref(), Some("December's tidy-up"));
         assert_eq!(card.badges[0].text, "Not needed in 60 days");
         let labels: Vec<String> = blocks
             .iter()

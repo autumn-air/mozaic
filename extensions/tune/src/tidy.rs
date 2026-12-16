@@ -124,6 +124,15 @@ pub fn covered(since: Option<u64>, noted: Option<u64>, now: u64) -> bool {
         && noted.is_some_and(|noted| now.saturating_sub(noted) <= COVERAGE_GAP_MS)
 }
 
+fn plain(line: &str) -> String {
+    let text = normal(line);
+    let marked = text
+        .strip_prefix(['-', '*', '+'])
+        .map(str::trim_start)
+        .filter(|rest| !rest.is_empty() && text.chars().nth(1) == Some(' '));
+    marked.map_or(text.clone(), str::to_owned)
+}
+
 fn normal(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -422,7 +431,7 @@ fn item(
     let title = if merge {
         format!("Trim {} lines from a group of rules", gone.len())
     } else if gone.len() == 1 {
-        format!("Retire “{}”", cap(&normal(gone[0]), 50))
+        format!("Retire “{}”", cap(&plain(gone[0]), 50))
     } else {
         format!("Retire {} rules", gone.len())
     };
@@ -521,6 +530,13 @@ pub fn archive_item(before: &str, edit: &Edit, id: &str, at: u64) -> Option<Arch
         path: edit.path.clone(),
         removed,
     })
+}
+
+pub fn put_back_said(lines: usize, file: &str) -> String {
+    match lines {
+        0 | 1 => format!("Put it back in {file}"),
+        lines => format!("Put {lines} lines back in {file}"),
+    }
 }
 
 pub fn put_back(text: &str, archived: &Archived) -> (String, usize) {
@@ -795,7 +811,7 @@ mod tests {
         let tidy = &made[0];
         assert_eq!(tidy.id, "r7-3");
         assert_eq!(tidy.kind, ProposalKind::Tidy);
-        assert!(tidy.title.starts_with("Retire “- Prefer small"));
+        assert!(tidy.title.starts_with("Retire “Prefer small"));
         let note = tidy.tidy.as_ref().unwrap();
         assert_eq!((note.month.as_str(), note.merge), ("2026-12", false));
         assert!(tidy.size.unwrap() < RULES.chars().count() as u32);
@@ -892,6 +908,23 @@ mod tests {
         );
         let (again, restored) = put_back(&back, &archived);
         assert_eq!((again.as_str(), restored), (back.as_str(), 0));
+    }
+
+    #[test]
+    fn undo_names_the_file_and_counts_the_lines_when_there_are_several() {
+        assert_eq!(put_back_said(1, "CLAUDE.md"), "Put it back in CLAUDE.md");
+        assert_eq!(
+            put_back_said(3, "CLAUDE.md"),
+            "Put 3 lines back in CLAUDE.md"
+        );
+    }
+
+    #[test]
+    fn a_retired_rule_title_drops_its_list_marker() {
+        assert_eq!(plain("- Prefer tabs."), "Prefer tabs.");
+        assert_eq!(plain("* Prefer tabs."), "Prefer tabs.");
+        assert_eq!(plain("-flag stays"), "-flag stays");
+        assert_eq!(plain("Prefer tabs."), "Prefer tabs.");
     }
 
     #[test]

@@ -1639,9 +1639,9 @@ async fn undo_run(request: &str, id: &str, ts: u64) -> Result<String, String> {
         return Err("This was sent to your agent, so there's nothing here to undo".to_owned());
     }
     if held.proposal.tidy.is_some() {
-        undo_tidy(&held.proposal, applied)?;
+        let said = undo_tidy(&held.proposal, applied)?;
         mozaic_reactor::emit(STREAM, &TuneUpUndone { id: id.to_owned() }, Some(request))?;
-        return Ok(tidy_undone(&held.proposal));
+        return Ok(said);
     }
     if let Some(setting) = &applied.setting {
         let current = setting_value(&setting.extension, &setting.key).await?;
@@ -1671,14 +1671,7 @@ async fn undo_run(request: &str, id: &str, ts: u64) -> Result<String, String> {
     Ok(format!("Put {} back", held.proposal.scope))
 }
 
-fn tidy_undone(proposal: &Proposal) -> String {
-    match &proposal.tidy {
-        Some(note) if note.merge => "Put the lines back where they were".to_owned(),
-        _ => "Put the rule back where it was".to_owned(),
-    }
-}
-
-fn undo_tidy(proposal: &Proposal, applied: &Applied) -> Result<(), String> {
+fn undo_tidy(proposal: &Proposal, applied: &Applied) -> Result<String, String> {
     let path = applied
         .archive
         .as_deref()
@@ -1696,6 +1689,9 @@ fn undo_tidy(proposal: &Proposal, applied: &Applied) -> Result<(), String> {
     }
     let text = read_text(&rules).unwrap_or_default();
     let (restored, count) = tidy::put_back(&text, item);
+    let file = rules.file_name().map_or("your rules".to_owned(), |name| {
+        name.to_string_lossy().into_owned()
+    });
     if count > 0 {
         files::write_all(&[Written {
             path: rules,
@@ -1703,7 +1699,7 @@ fn undo_tidy(proposal: &Proposal, applied: &Applied) -> Result<(), String> {
             after: restored,
         }])?;
     }
-    Ok(())
+    Ok(tidy::put_back_said(item.removed.len(), &file))
 }
 
 fn text_of(content: &mozaic_common::ContentRef) -> Result<String, String> {
