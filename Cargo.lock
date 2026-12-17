@@ -2394,6 +2394,7 @@ dependencies = [
  "mozaic-witgen",
  "notify",
  "portable-pty",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",

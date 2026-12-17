@@ -28,7 +28,7 @@ max-age = "7d"
 max-size = "500MB"
 ```
 
-The log has no such limit today. To clear everything, follow the steps for removing your data below.
+`mozaic storage` shows what is kept, by kind, with sizes and what the next sweep will clear, and `mozaic storage clear-caches` moves compiled extensions that are out of date to the Trash. The log has no such limit today. To clear everything, follow the steps for removing your data below.
 
 ## Removing an extension
 

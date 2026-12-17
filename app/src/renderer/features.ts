@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "mozaic-storage",
+    id: "mozaic-storage",
+    date: "2026-12-17",
+    area: MOZAIC,
+    developer: true,
+    title: "See what Mozaic keeps, and clear stale caches",
+    how: "Run `mozaic storage` in a terminal. It shows what Mozaic keeps on your Mac: your content by kind with sizes and ages, the log's biggest facts, the window's profile, the caches, and what the next hourly sweep will clear. `mozaic storage clear-caches` moves compiled extensions that are out of date to the Trash after you say yes, and `--build` also clears the build cache. It never touches your data.",
+    ask: "run mozaic storage and tell me what takes the most room",
+  },
+  {
     key: "ask-later-together",
     id: "ask-later-together",
     date: "2026-12-16",

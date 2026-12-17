@@ -151,7 +151,7 @@ fn shipped_package(paths: &Paths, name: &str) -> Result<bool, String> {
     Ok(installed.iter().any(|package| package == name))
 }
 
-fn agreed(yes: bool, question: &str, otherwise: &str) -> bool {
+pub fn agreed(yes: bool, question: &str, otherwise: &str) -> bool {
     if yes {
         return true;
     }
