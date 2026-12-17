@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "diagram-right-click-shape",
+    id: "diagram-right-click-shape",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "Right-click to add a shape to a diagram",
+    how: "Right-click empty canvas and choose New shape: it lands where you clicked in the diagram nearest that spot, named New shape and ready to type, or starts a diagram called Diagram there when the workspace has none. Right-click a shape and choose New shape to add one below it, joined by an arrow, or right-click a diagram's name or an arrow to add one where you clicked.",
+    ask: "draw how a request reaches an extension as a diagram on the canvas",
+  },
+  {
     key: "code-opens-whole",
     id: "code-opens-whole",
     date: "2026-12-17",

@@ -34,6 +34,8 @@ type Props = {
   zoom: () => number
   focused: boolean
   renaming: boolean
+  typing?: string | undefined
+  onTyped?: (() => void) | undefined
   onRenamed: (name: string | undefined) => void
   onFocus: () => void
   onPlacing: (rect: Rect) => void
@@ -57,6 +59,8 @@ export function BarePanel({
   zoom,
   focused,
   renaming,
+  typing,
+  onTyped,
   onRenamed,
   onFocus,
   onPlacing,
@@ -150,6 +154,16 @@ export function BarePanel({
     setSelected(id)
     setRelabeling({ node: id })
   }
+
+  const typeInto = useEffectEvent((id: string) => {
+    onFocus()
+    added(id)
+    onTyped?.()
+  })
+
+  useEffect(() => {
+    if (typing !== undefined) typeInto(typing)
+  }, [typing])
 
   const moveShape = (node: string, at: Point) =>
     request === null

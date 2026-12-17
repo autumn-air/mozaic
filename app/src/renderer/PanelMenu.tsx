@@ -5,6 +5,7 @@ import type { Point, Rect } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
 import type { DiagramElement } from "./diagramElement.ts"
+import { NEW_SHAPE } from "./diagramNew.ts"
 import { dockChoice } from "./dockMenu.ts"
 import { MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { KeepMenuItem } from "./panelTypes.tsx"
@@ -32,6 +33,7 @@ type Props = {
   kindText: number
   onUseText: (percent: number) => void
   onRemove?: (() => void) | undefined
+  onNewShape?: (() => void) | undefined
   onClose: () => void
 }
 
@@ -57,11 +59,13 @@ export function PanelMenu({
   kindText,
   onUseText,
   onRemove,
+  onNewShape,
   onClose,
 }: Props) {
   const choices = usePanelChoices(connection, panel, kind, element)
   return (
     <RightClickBox label="Panel actions" placed={{ at }} offered={choices} onClose={onClose}>
+      {onNewShape && <MenuItem label={NEW_SHAPE} onClick={onNewShape} />}
       <KeepMenuItem panel={panel} onChosen={onClose} />
       <MenuItem label="Open as a tab" onClick={onOpenTab} />
       <MenuItem label="Rename…" onClick={onRename} />

@@ -77,12 +77,15 @@ import {
 import type { Connection } from "./connection.ts"
 import { onCanvas } from "./diagram.ts"
 import { type DiagramElement, elementAt } from "./diagramElement.ts"
+import { canvasShape, NEW_SHAPE, type NewShapeAt, panelShape, shapeRectsIn } from "./diagramNew.ts"
+import { addedShape } from "./diagramShapeAdd.ts"
 import { drag, type Pressed, still } from "./dragging.ts"
 import { GroupFrame, GroupMenu } from "./GroupFrame.tsx"
 import { useHeld } from "./held.ts"
 import { SUGGESTIONS } from "./hosts.ts"
 import { FitIcon, MinusIcon, PlusIcon } from "./icons.tsx"
 import { PlacedBlocks } from "./KitBlocks.tsx"
+import { DIAGRAM } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
 import { MenuItem, MenuSeparator } from "./kit/Menu.tsx"
 import { tip } from "./kit/tip.ts"
@@ -212,6 +215,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   const [box, setBox] = useState<Rect>()
   const [renaming, setRenaming] = useState<string>()
   const [renamingPanel, setRenamingPanel] = useState<string>()
+  const [typing, setTyping] = useState<{ readonly panel: string; readonly node: string }>()
   const givenNames = useAtomValue(givenNamesAtom)
   const [problem, setProblem] = useState<string>()
   const placedItems = useAtomValue(placedItemsAtom)
@@ -629,6 +633,35 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   const panelSize = useAtomValue(appsPanelSizeAtom)
   const placeAt = (world: Point) => ({ ...world, ...panelSize })
 
+  const newShape = (target: NewShapeAt) =>
+    addedShape(
+      {
+        connection,
+        laying,
+        workspace: id,
+        offered: offeredPanels.get(DIAGRAM),
+        originOf: (panel) => rects.get(panel),
+        shapesIn: (panel) =>
+          shapeRectsIn(
+            surface.current?.querySelector(`.diagram[data-panel="${CSS.escape(panel)}"]`) ?? null,
+            current().zoom,
+          ),
+        place: placeAt,
+      },
+      target,
+    ).then(({ panel, node }) => {
+      setFocused(panel)
+      setTyping({ panel, node })
+    }, failed)
+
+  const diagramFrames = () => new Map([...drawn].filter(([panel]) => kinds.get(panel) === DIAGRAM))
+
+  const worldView = (): Rect => {
+    const { w, h } = viewport()
+    const from = toWorld(current(), { x: 0, y: 0 })
+    return { ...from, w: w / current().zoom, h: h / current().zoom }
+  }
+
   const besideButton = (at: Point) => {
     const { w } = viewport()
     return { x: Math.max(8, Math.min(at.x - PANEL_MENU_W, w - PANEL_MENU_W - 8)), y: at.y }
@@ -695,6 +728,8 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
                   zoom={() => current().zoom}
                   focused={panel === focused}
                   renaming={panel === renamingPanel}
+                  typing={typing?.panel === panel ? typing.node : undefined}
+                  onTyped={() => setTyping(undefined)}
                   onRenamed={(name) => renamedPanel(panel, name)}
                   onFocus={() => setFocused(panel)}
                   onPlacing={(next) => setOverrides((current) => new Map(current).set(panel, next))}
@@ -810,6 +845,11 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
           onToggle={chose(() => collapsePanel(laying, id, menu.panel, !shut.has(menu.panel)).catch(failed))}
           named={givenNames.has(menu.panel)}
           onRemove={bareOf(menu.panel) ? chose(() => removed(menu.panel)) : undefined}
+          onNewShape={
+            kinds.get(menu.panel) === DIAGRAM
+              ? chose(() => void newShape(panelShape(menu.panel, menu.element, toWorld(current(), menu.at))))
+              : undefined
+          }
           onRename={chose(() => setRenamingPanel(menu.panel))}
           onForget={chose(() => renamePanel(connection, menu.panel, null).catch(failed))}
           onUnlink={chose(() => leaveGroup(connection, id, menu.panel).catch(failed))}
@@ -828,6 +868,10 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
       )}
       {menu?.kind === "canvas" && (
         <RightClickBox label="Canvas" placed={{ at: onScreen(menu.at) }} onClose={() => setMenu(undefined)}>
+          <MenuItem
+            label={NEW_SHAPE}
+            onClick={chose(() => void newShape(canvasShape(diagramFrames(), worldView(), menu.world)))}
+          />
           <Submenu
             label="New panel"
             choices={newPanel.entries(menu.at, placeAt(menu.world))}
