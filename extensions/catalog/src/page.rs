@@ -181,10 +181,10 @@ fn kind(extension: &Extension) -> String {
         format!(" · {}", extension.pkg)
     };
     match (extension.source, extension.replaces_shipped) {
-        (Source::Shipped, _) => format!("Comes with Mozaic{whose}"),
+        (Source::Shipped, _) => format!("Built in{whose}"),
         (Source::Linked, _) => format!("Linked{whose}"),
         (Source::Yours, true) => {
-            format!("Your copy of Mozaic's {}", name(&extension.pkg))
+            format!("Your copy of the built-in {}", name(&extension.pkg))
         }
         (Source::Yours, false) => format!("Yours{whose}"),
     }
@@ -308,7 +308,7 @@ fn group(rank: usize) -> &'static str {
         1 => "Yours",
         placed => adds::ALL
             .get(placed - FIRST_PLACE_RANK)
-            .map_or("Mozaic's", |place| place.label()),
+            .map_or("Built in", |place| place.label()),
     }
 }
 
@@ -2085,7 +2085,7 @@ mod tests {
             )),
             [
                 "[‹ All extensions] {\"pkg\":null}",
-                "[header git: Your copy of Mozaic's git | Your copy]",
+                "[header git: Your copy of the built-in git | Your copy]",
                 "[section What it adds: 1]",
                 "current repo",
                 "[For extension authors ›] {\"pkg\":\":authors:mozaic:git\"}",
@@ -2127,7 +2127,7 @@ mod tests {
                 &Kept::default(),
                 None
             ))[1],
-            "[header git: Comes with Mozaic |  | Change it with your agent…!]"
+            "[header git: Built in |  | Change it with your agent…!]"
         );
         let copied = labels(&extension(
             &git(),
@@ -2140,7 +2140,7 @@ mod tests {
         ));
         assert_eq!(
             copied[1],
-            "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…!]"
+            "[header git: Your copy of the built-in git | Your copy | Change it with your agent…!]"
         );
         assert_eq!(
             copied[2],
@@ -2162,7 +2162,7 @@ mod tests {
         ));
         assert_eq!(
             changed[1],
-            "[header git: Your copy of Mozaic's git | Your copy | Change it with your agent…!]"
+            "[header git: Your copy of the built-in git | Your copy | Change it with your agent…!]"
         );
         assert_eq!(
             changed[2..],
@@ -2249,7 +2249,7 @@ mod tests {
                 &NO_ANSWERS,
                 None
             ))[1],
-            "[header git: Your copy of Mozaic's git | Your copy, PR open | Change it with your agent…!]"
+            "[header git: Your copy of the built-in git | Your copy, PR open | Change it with your agent…!]"
         );
     }
 
@@ -2417,7 +2417,7 @@ mod tests {
             [
                 "[‹ git] {\"pkg\":\"mozaic:git\"}",
                 "Undo your changes to git",
-                "Your copy of git, with the changes you made, moves to the Trash, and Mozaic's git runs again. You can take it back out of the Trash.",
+                "Your copy of git, with the changes you made, moves to the Trash, and the built-in git runs again. You can take it back out of the Trash.",
                 "[Move my copy to the Trash] {\"name\":\"git\"}",
             ]
         );

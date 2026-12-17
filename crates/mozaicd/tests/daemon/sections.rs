@@ -117,7 +117,7 @@ async fn a_window_hears_the_sections_extensions_offer_and_reads_them() {
         .find(|block| block["_tag"] == "header")
         .unwrap();
     assert_eq!(header["title"], "devtools");
-    assert_eq!(header["subtitle"], "Comes with Mozaic");
+    assert_eq!(header["subtitle"], "Built in");
     let page = labels(&page);
     for expected in ["New extension", "What it adds"] {
         assert!(

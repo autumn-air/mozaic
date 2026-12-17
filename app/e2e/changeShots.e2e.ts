@@ -143,7 +143,7 @@ test("Change shots: a picture of each step of a change becoming a pull request",
         upstream.ship("extensions/web/mozaic.toml", newer, "Name web's Settings tab Web browsing")
         const now = new Date()
         fs.utimesSync(path.join(copy, "mozaic.toml"), now, now)
-        const changed = page$(page).getByText("Mozaic's web changed since you copied it")
+        const changed = page$(page).getByText("The built-in web has an update")
         await expect(changed).toBeVisible({ timeout: 60_000 })
         await shot(page, "06-mozaics-update-to-merge")
         await page$(page).getByRole("button", { name: "Merge with your agent" }).click()

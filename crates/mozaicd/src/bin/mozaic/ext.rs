@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn a_copys_guide_sends_its_agent_to_mozaic_guide_for_what_it_offers_now() {
         let guide = customized_guide("git", "\n## More\n");
-        assert!(guide.starts_with("# Your copy of Mozaic's git extension"));
+        assert!(guide.starts_with("# Your copy of the built-in git extension"));
         assert!(
             guide.contains(
                 "\n## What git offers now\n\nRun `mozaic guide git` for what git records"

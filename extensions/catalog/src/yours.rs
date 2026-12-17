@@ -272,7 +272,7 @@ pub fn banners(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
         .map(|newer| Banner {
             details: None,
             tone: Tone::Warn,
-            title: format!("Mozaic's {title} changed since you copied it"),
+            title: format!("The built-in {title} has an update"),
             detail: Some(format!(
                 "{}. Your agent can merge it into your copy, keeping your changes.",
                 summary(newer)
@@ -769,12 +769,12 @@ pub fn changes(extension: &Extension, title: &str, progress: &Progress) -> Vec<B
                 .collect()
         }
         _ => vec![Block::Text {
-            value: format!("Your copy is the same as Mozaic's {title} so far."),
+            value: format!("Your copy is the same as the built-in {title} so far."),
         }],
     };
     if let Some(newer) = progress.newer.as_deref().filter(|newer| !newer.is_empty()) {
         blocks.push(section(
-            format!("What Mozaic's {title} changed since you copied it"),
+            format!("What the built-in {title} changed since you copied it"),
             newer,
         ));
         blocks.extend(newer.iter().map(|file| diff(file, &extension.folder)));
@@ -788,7 +788,7 @@ pub fn undo(extension: &Extension, title: &str) -> Vec<Block> {
         heading(format!("Undo your changes to {title}")),
         Block::Text {
             value: format!(
-                "Your copy of {title}, with the changes you made, moves to the Trash, and Mozaic's {title} runs again. You can take it back out of the Trash."
+                "Your copy of {title}, with the changes you made, moves to the Trash, and the built-in {title} runs again. You can take it back out of the Trash."
             ),
         },
         Block::Action(asking("Move my copy to the Trash", RESET, name, None)),
@@ -1055,7 +1055,7 @@ mod tests {
                 ),
                 (
                     Tone::Warn,
-                    "Mozaic's git changed since you copied it".into(),
+                    "The built-in git has an update".into(),
                     Some("Merge with your agent".into())
                 ),
             ]
@@ -1136,7 +1136,7 @@ mod tests {
             [
                 "[section Your changes: 1 file, +9 −3 folding Some(1)]",
                 "[diff src/prompt.rs]",
-                "[section What Mozaic's git changed since you copied it: 1 file, +30 −8 folding Some(1)]",
+                "[section What the built-in git changed since you copied it: 1 file, +30 −8 folding Some(1)]",
                 "[diff src/lib.rs]",
             ]
         );

@@ -285,7 +285,7 @@ fn shipped_notice(name: &str) -> (String, String) {
     (
         format!("Your change to {name} shipped"),
         format!(
-            "Mozaic's {name} now has everything yours had, so your copy went to the Trash and Mozaic's runs again."
+            "The built-in {name} now has everything yours had, so your copy went to the Trash and the built-in one runs again."
         ),
     )
 }
@@ -1052,7 +1052,7 @@ async fn merged(tools: &Tools, name: &str) -> Result<String, String> {
     let terminal = started_terminal(name, &folder).await?;
     prompted(&terminal, &folder, MERGING.replace("{name}", name)).await?;
     Ok(format!(
-        "Asked your agent to merge Mozaic's {name}, in the terminal in your copy's folder"
+        "Asked your agent to merge the built-in {name}, in the terminal in your copy's folder"
     ))
 }
 
@@ -1262,7 +1262,7 @@ mod tests {
             shipped_notice("git"),
             (
                 "Your change to git shipped".to_owned(),
-                "Mozaic's git now has everything yours had, so your copy went to the Trash and Mozaic's runs again.".to_owned()
+                "The built-in git now has everything yours had, so your copy went to the Trash and the built-in one runs again.".to_owned()
             )
         );
     }

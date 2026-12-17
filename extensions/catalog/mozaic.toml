@@ -162,14 +162,14 @@ app = "extensions"
 id = "offer-beside-change"
 date = "2026-12-07"
 title = "Make a PR… beside Change it with your agent…"
-how = "Once your copy of one of Mozaic's extensions has a change that passes, its page shows Make a PR… under the Your change steps, and the steps count where the change is, from Copy made to Merged into Mozaic."
+how = "Once your copy of a built-in extension has a change that passes, its page shows Make a PR… under the Your change steps, and the steps count where the change is, from Copy made to Merged into Mozaic."
 app = "extensions"
 
 [[feature]]
 id = "extension-words"
 date = "2026-12-07"
 title = "Fewer names for changing an extension"
-how = "In Extensions, Change it with your agent… starts a change from the first click, your changed one is Your copy and Mozaic's own is Mozaic's, and an offered change says Offered."
+how = "In Extensions, Change it with your agent… starts a change from the first click, your changed one is Your copy and the one that comes with Mozaic is Built in, and an offered change says PR open."
 app = "extensions"
 
 [[feature]]
@@ -240,7 +240,7 @@ app = "extensions"
 id = "extensions-search"
 date = "2026-11-24"
 title = "Search Extensions"
-how = "Extensions lists yours first, then Mozaic's own; type to search, or click Yours or Your copies to filter."
+how = "Extensions lists yours first, then the built-in ones; type to search, or click Yours or Your copies to filter."
 app = "extensions"
 
 [[feature]]
@@ -288,14 +288,14 @@ app = "extensions"
 id = "copy-steps"
 date = "2026-12-13"
 title = "See where your copy's change stands"
-how = "Open Extensions, then a copy of one of Mozaic's extensions you changed: Your change lists seven steps from Copy made to Merged into Mozaic, with the next button under them, such as Make a PR…. In the list, its row says where it is, such as Kept 3 days or PR open."
+how = "Open Extensions, then a copy of a built-in extension you changed: Your change lists seven steps from Copy made to Merged into Mozaic, with the next button under them, such as Make a PR…. In the list, its row says where it is, such as Kept 3 days or PR open."
 app = "extensions"
 
 [[feature]]
 id = "change-beside"
 date = "2026-12-14"
 title = "Keep your change's steps beside your agent"
-how = "Open Extensions, then a copy of one of Mozaic's extensions, and click Open beside your agent › under Your change: your copy's workspace opens with Your change beside its terminal, with the same steps and next button. Change it with your agent… and Make a PR… put the card there too."
+how = "Open Extensions, then a copy of a built-in extension, and click Open beside your agent › under Your change: your copy's workspace opens with Your change beside its terminal, with the same steps and next button. Change it with your agent… and Make a PR… put the card there too."
 app = "extensions"
 
 [[feature]]

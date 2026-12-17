@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "built-in-name",
+    id: "built-in-name",
+    date: "2026-12-16",
+    area: MOZAIC,
+    title: "What comes with Mozaic is called Built in",
+    how: "In Extensions, an extension that comes with Mozaic says Built in under its name and in its list group, your changed one says Your copy of the built-in web, and when Mozaic moves on its page says The built-in web has an update. A copy's row says where its PR is: PR open, Changes asked, PR approved, PR merged or PR closed.",
+    app: "extensions",
+  },
+  {
     key: "installed-and-store-tabs",
     id: "installed-and-store-tabs",
     date: "2026-12-16",
@@ -316,7 +325,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-15",
     area: "Mozaic",
     title: "A PR that was closed asks once what to do with your copy",
-    how: "When the PR for a copy of one of Mozaic's extensions is closed without merging, the Inbox gets one line, such as Your web PR was closed, with Keep your copy and Go back to the built-in web. Keep your copy leaves it running and doesn't ask again for that PR.",
+    how: "When the PR for a copy of a built-in extension is closed without merging, the Inbox gets one line, such as Your web PR was closed, with Keep your copy and Go back to the built-in web. Keep your copy leaves it running and doesn't ask again for that PR.",
   },
   {
     key: "changes-asked-on-a-pr",
@@ -324,7 +333,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-16",
     area: "Mozaic",
     title: "See when someone asks for changes on your PR, and have your agent answer",
-    how: "When a reviewer asks for changes on the PR for a copy of one of Mozaic's extensions, its row in Extensions says Changes asked, the PR step in Your change turns amber with how many comments, and the Inbox gets one line with Open Your change. Ask your agent to answer them reads the comments, changes your copy, runs the tests, and adds the update to the same PR. It replies to nobody.",
+    how: "When a reviewer asks for changes on the PR for a copy of a built-in extension, its row in Extensions says Changes asked, the PR step in Your change turns amber with how many comments, and the Inbox gets one line with Open Your change. Ask your agent to answer them reads the comments, changes your copy, runs the tests, and adds the update to the same PR. It replies to nobody.",
   },
   {
     key: "drafted-replies-to-pr-comments",

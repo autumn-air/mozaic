@@ -172,8 +172,8 @@ app = "mozaic:catalog/extensions"
 [[feature]]
 id = "customize"
 date = "2026-11-16"
-title = "Change one of Mozaic's extensions"
-how = "In Extensions, pick one of Mozaic's extensions and click Change it with your agent…: your own copy opens in a workspace and rebuilds on each save."
+title = "Change a built-in extension"
+how = "In Extensions, pick a built-in extension and click Change it with your agent…: your own copy opens in a workspace and rebuilds on each save."
 app = "mozaic:catalog/extensions"
 
 [[feature]]
@@ -210,7 +210,7 @@ developer = true
 [[feature]]
 id = "core-changes-on-the-page"
 date = "2026-12-07"
-title = "Change one of Mozaic's extensions in your checkout from its page"
+title = "Change a built-in extension in your checkout from its page"
 how = "Settings → Advanced → Building extensions has Core changes beside Checkout: set it to checkout and Change it with your agent… on an extension's page changes it on a branch of your checkout, with no copy."
 developer = true
 app = "mozaic:catalog/extensions"

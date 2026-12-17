@@ -139,4 +139,4 @@ A `u64` is written as a string in JSON, so it survives JavaScript. Click **Test*
 
 Save. Within a few seconds the Branch log app has a Clear button. Switch a branch, click Clear, and the log empties; restart Mozaic and it stays empty, because the fact is in the log.
 
-Commit in the extension's folder as you go. It's your extension, so it stays in `~/.config/mozaic/extensions/branch-log/`. Had you changed one of Mozaic's extensions instead, **Make a PR…** on its page in Extensions would turn your commits into a pull request.
+Commit in the extension's folder as you go. It's your extension, so it stays in `~/.config/mozaic/extensions/branch-log/`. Had you changed a built-in extension instead, **Make a PR…** on its page in Extensions would turn your commits into a pull request.

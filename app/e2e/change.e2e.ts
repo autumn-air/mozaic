@@ -120,14 +120,14 @@ test("Change: customize a built-in, change it with Claude, see it live, merge a 
         await relabeled.close()
       })
 
-      await test.step("Merge a newer Mozaic's web with your agent", async () => {
+      await test.step("Merge a newer built-in web with your agent", async () => {
         const newer = (text: string) => text.replace(SHIPPED_TAB, NEWER_TAB)
         const manifest = path.join(own, "mozaic.toml")
         fs.writeFileSync(manifest, newer(fs.readFileSync(manifest, "utf8")))
         upstream.ship("extensions/web/mozaic.toml", newer, "Name web's Settings tab Web browsing")
         const now = new Date()
         fs.utimesSync(path.join(copy, "mozaic.toml"), now, now)
-        const changed = page$(page).getByText("Mozaic's web changed since you copied it")
+        const changed = page$(page).getByText("The built-in web has an update")
         await expect(changed).toBeVisible({ timeout: 60_000 })
         await page$(page).getByRole("button", { name: "Merge with your agent" }).click()
         await allow(page)
