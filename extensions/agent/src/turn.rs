@@ -1441,6 +1441,26 @@ impl Output {
     pub fn to_json(&self) -> Value {
         serde_json::json!({"content": self.content, "rawOutput": self.raw, "meta": self.meta})
     }
+
+    pub fn holds_image(&self) -> bool {
+        has_image(&self.content) || has_image(&self.raw) || self.meta.iter().any(has_image)
+    }
+}
+
+fn has_image(value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => {
+            (fields.get("type").and_then(Value::as_str) == Some("image")
+                && fields
+                    .get("data")
+                    .or_else(|| fields.get("source").and_then(|source| source.get("data")))
+                    .and_then(Value::as_str)
+                    .is_some_and(|data| !data.is_empty()))
+                || fields.values().any(has_image)
+        }
+        Value::Array(items) => items.iter().any(has_image),
+        _ => false,
+    }
 }
 
 pub fn offered_options(options: impl IntoIterator<Item = ConfigOption>) -> Vec<ChoiceOption> {
@@ -2113,6 +2133,41 @@ mod tests {
             input(json!({"file_path": "/a"})),
             "{\n  \"file_path\": \"/a\"\n}"
         );
+    }
+
+    #[test]
+    fn a_tool_output_holds_an_image_when_any_part_of_it_carries_picture_data() {
+        let holding = |content: Value, raw: Value, meta: Value| {
+            let mut output = Output::default();
+            output.update(&json!({"content": content, "rawOutput": raw, "_meta": meta}));
+            output.holds_image()
+        };
+        let picture = json!({"type": "image", "data": "iVBORw0KGgo", "mimeType": "image/png"});
+        assert!(holding(
+            json!([{"type": "content", "content": picture}]),
+            Value::Null,
+            Value::Null
+        ));
+        assert!(holding(
+            json!([]),
+            json!([{"type": "image", "source": {"type": "base64", "data": "iVBOR"}}]),
+            Value::Null
+        ));
+        assert!(holding(
+            json!([]),
+            Value::Null,
+            json!({"claudeCode": {"toolResponse": [picture]}})
+        ));
+        assert!(!holding(
+            json!([{"type": "content", "content": {"type": "text", "text": "an image of a cat"}}]),
+            json!("ok"),
+            Value::Null
+        ));
+        assert!(!holding(
+            json!([{"type": "content", "content": {"type": "image", "data": ""}}]),
+            Value::Null,
+            Value::Null
+        ));
     }
 
     #[test]

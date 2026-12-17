@@ -91,6 +91,7 @@ const FLUSH_MS: u32 = 200;
 const IDLE_MS: u32 = 3000;
 const TOOL_INPUT: &str = "tool-input";
 const TOOL_OUTPUT: &str = "tool-output";
+const TOOL_IMAGE: &str = "tool-image";
 const TOOL_DIFF: &str = "tool-diff";
 const SUBAGENT: &str = "subagent";
 const PROGRESS_MS: u32 = 1_000;
@@ -699,8 +700,13 @@ impl Calls {
         output.update(update);
         let status = update["status"].as_str();
         let done = status.is_some_and(finished);
+        let kind = if output.holds_image() {
+            TOOL_IMAGE
+        } else {
+            TOOL_OUTPUT
+        };
         let output = (done && !output.is_empty())
-            .then(|| put(TOOL_OUTPUT, &output.to_json()))
+            .then(|| put(kind, &output.to_json()))
             .flatten();
         let title = update["title"].as_str().map(ToOwned::to_owned);
         let (kind, called) = self.calls.get(&id).cloned().unwrap_or_default();

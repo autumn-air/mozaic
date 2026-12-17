@@ -192,6 +192,11 @@ kind = "prompt-image"
 kind = "tool-output"
 
 [[swept-content]]
+kind = "tool-image"
+max-age = "7d"
+max-size = "500MB"
+
+[[swept-content]]
 kind = "tool-input"
 
 [[swept-content]]
