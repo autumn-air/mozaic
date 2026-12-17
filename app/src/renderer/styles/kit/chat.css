@@ -164,3 +164,43 @@
 .chat-body .kit-rail-item.event .kit-event-who {
   display: none;
 }
+
+.stream-frame:has(.chat-turn) .status-row {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+}
+
+.stream-frame:has(.chat-turn) .status-row:has(.progress-line.working) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.stream-frame:has(.chat-turn) .status-row:has(.progress-line.waiting) {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+}
+
+.stream-frame:has(.chat-turn) .status-row:has(.progress-line.stopped, .progress-line.failed) {
+  background: color-mix(in srgb, var(--bad) 16%, transparent);
+}
+
+.stream-frame:has(.chat-turn) .status-row:has(.progress-line.done) {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+.stream-frame:has(.chat-turn) .status-row .progress-line {
+  margin: 0;
+  padding: 0;
+}
+
+.stream-frame:has(.chat-turn) .status-row .progress-line.waiting .progress-state {
+  color: var(--warn);
+}
+
+.stream-frame:has(.chat-turn) .status-row .progress-line.working .progress-state {
+  color: var(--accent);
+}
+
+.chat-body .kit-facts {
+  padding: 0;
+  background: none;
+}

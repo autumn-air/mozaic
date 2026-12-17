@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "turn-chat-strip",
+    id: "turn-chat-strip",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "In a chat, one coloured line above the prompt says what's happening",
+    how: "The line above Claude's field is tinted: blue while it works, amber when it waits on you, red when it stopped. Answered questions sit flat in the turn, with no box around them.",
+    settings: "turn layout",
+  },
+  {
     key: "turn-chat-threads",
     id: "turn-chat-threads",
     date: "2026-12-17",
