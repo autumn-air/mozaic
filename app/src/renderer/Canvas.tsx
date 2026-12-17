@@ -282,6 +282,15 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
   }, [arrangement])
 
   useEffect(() => () => clearTimeout(settle.current), [])
+  useEffect(() => {
+    const clear = () => setGuides((shown) => (shown.length === 0 ? shown : []))
+    addEventListener("pointerup", clear)
+    addEventListener("pointercancel", clear)
+    return () => {
+      removeEventListener("pointerup", clear)
+      removeEventListener("pointercancel", clear)
+    }
+  }, [])
 
   useEffect(() => {
     if (only !== undefined && !released.current) setFocused(only)

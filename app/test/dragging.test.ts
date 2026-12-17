@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import { drag } from "../src/renderer/dragging.ts"
 
 const moveEvent = (type: string, clientX: number, clientY: number, buttons: number) =>
-  Object.assign(new MouseEvent(type, { clientX, clientY, buttons }), { pointerId: 1 })
+  Object.assign(new MouseEvent(type, { clientX, clientY, buttons, bubbles: true }), { pointerId: 1 })
 
 const held = () => {
   const target = document.createElement("div")
@@ -37,5 +37,37 @@ describe("a drag", () => {
     const { target, cancelled } = held()
     target.dispatchEvent(new Event("lostpointercapture"))
     expect(cancelled).toHaveBeenCalledTimes(1)
+  })
+
+  it("ends on release even when its element was removed mid-drag", () => {
+    const { target, done } = held()
+    document.body.append(target)
+    target.remove()
+    document.dispatchEvent(moveEvent("pointerup", 20, 12, 0))
+    expect(done).toHaveBeenCalledTimes(1)
+  })
+
+  it("is cancelled by the document's lostpointercapture when its element was removed", () => {
+    const { target, cancelled } = held()
+    document.body.append(target)
+    target.remove()
+    document.dispatchEvent(new Event("lostpointercapture"))
+    expect(cancelled).toHaveBeenCalledTimes(1)
+  })
+
+  it("is cancelled by a pointercancel that reaches the window", () => {
+    const { cancelled } = held()
+    window.dispatchEvent(new Event("pointercancel"))
+    expect(cancelled).toHaveBeenCalledTimes(1)
+  })
+
+  it("ends once however many routes report the end", () => {
+    const { target, done, cancelled } = held()
+    document.body.append(target)
+    target.dispatchEvent(moveEvent("pointerup", 20, 12, 0))
+    document.dispatchEvent(moveEvent("pointerup", 20, 12, 0))
+    window.dispatchEvent(new Event("pointercancel"))
+    expect(done).toHaveBeenCalledTimes(1)
+    expect(cancelled).not.toHaveBeenCalled()
   })
 })

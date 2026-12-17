@@ -38,6 +38,14 @@ export const FEATURES: readonly Feature[] = [
     how: "When Find references is set to peek, choosing a reference in the card now opens its file at that line beside the panel the card was over, and closes the card, as it does when the references are a panel. Before, it did not open unless you first pressed Open as panel.",
   },
   {
+    key: "snap-guides-clear",
+    id: "snap-guides-clear",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "Snap lines always go away when you let go of a panel",
+    how: "The alignment lines that show while you drag a panel to snap it now disappear every time the drag ends, even when the panel moved into a group, docked, or was redrawn while you held it.",
+  },
+  {
     key: "peek-stays-in-its-workspace",
     id: "peek-stays-in-its-workspace",
     date: "2026-12-17",

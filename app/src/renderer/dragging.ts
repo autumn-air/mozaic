@@ -18,13 +18,21 @@ export const drag = (
     if (moving.buttons === 0) onUp(moving)
     else move(by(moving), at(moving), moving)
   }
+  const ours = (event: Event) => {
+    const { pointerId } = event as Partial<globalThis.PointerEvent>
+    return pointerId === undefined || pointerId === pressed.pointerId
+  }
   const stop = () => {
+    window.removeEventListener("pointerup", onUp)
+    window.removeEventListener("pointercancel", onCancelled)
+    document.removeEventListener("lostpointercapture", onCancelled)
     target.removeEventListener("pointermove", onMove)
     target.removeEventListener("lostpointercapture", onCancel)
     target.removeEventListener("pointerup", onUp)
     target.removeEventListener("pointercancel", onCancel)
   }
   const onUp = (released: globalThis.PointerEvent) => {
+    if (!ours(released)) return
     stop()
     done(by(released), at(released), released)
   }
@@ -32,9 +40,15 @@ export const drag = (
     stop()
     cancelled()
   }
+  const onCancelled = (event: Event) => {
+    if (ours(event)) onCancel()
+  }
   target.setPointerCapture(pressed.pointerId)
   target.addEventListener("pointermove", onMove)
   target.addEventListener("pointerup", onUp)
   target.addEventListener("pointercancel", onCancel)
   target.addEventListener("lostpointercapture", onCancel)
+  window.addEventListener("pointerup", onUp)
+  window.addEventListener("pointercancel", onCancelled)
+  document.addEventListener("lostpointercapture", onCancelled)
 }
