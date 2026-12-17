@@ -714,6 +714,10 @@ pub fn parked_note(question: &Question, answer: &QuestionAnswer) -> String {
     format!("My answer to “{}”: {}", question.text, said_of(answer))
 }
 
+pub fn gathers(pages: usize, adding: usize, answered: bool) -> bool {
+    !answered && pages + adding <= MOST_TOGETHER
+}
+
 pub fn parked_questions(asked: Vec<LaterQuestion>) -> Result<Vec<Question>, String> {
     if asked.is_empty() {
         return Err("Ask at least one question".to_owned());
@@ -3310,6 +3314,14 @@ mod tests {
             parked_questions(vec![one(); 5]),
             Err("Ask at most 4 questions together".to_owned())
         );
+    }
+
+    #[test]
+    fn an_ask_joins_a_card_with_nothing_answered_and_room_for_it() {
+        assert!(gathers(1, 1, false));
+        assert!(gathers(3, 1, false));
+        assert!(!gathers(4, 1, false));
+        assert!(!gathers(1, 1, true));
     }
 
     #[test]

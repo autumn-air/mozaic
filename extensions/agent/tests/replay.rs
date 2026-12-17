@@ -3267,6 +3267,33 @@ fn parking_together(rig: &Rig, asked: &[(&str, &str)]) -> AskLaterAllReply {
     )
 }
 
+fn parking_one(rig: &Rig, question: &str) -> AskLaterReply {
+    let option = |label: &str| QuestionOption {
+        label: label.into(),
+        description: None,
+    };
+    rig.request(
+        STREAM,
+        &AskLater {
+            header: "Ask".into(),
+            question: question.into(),
+            options: vec![option("Yes"), option("No")],
+            multi_select: false,
+        },
+    )
+}
+
+fn gathering_rig() -> Rig {
+    provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &answer_mid_turn("steer-it-in"),
+    ))
+}
+
 const THREE: [(&str, &str); 3] = [
     ("Database", "Which database?"),
     ("Cache", "Add a cache?"),
@@ -4137,6 +4164,120 @@ fn three_questions_asked_together_are_answered_and_reach_claude_as_one_message()
         sent[0].text,
         "My answers to your questions:\n“Which database?”: Yes\n“Add a cache?”: No\n“Add auth?”: skipped"
     );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn separate_asks_while_the_card_is_unanswered_gather_into_one_card_and_one_message() {
+    let rig = gathering_rig();
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    for text in ["Which database?", "Add a cache?", "Add auth?"] {
+        assert!(matches!(parking_one(&rig, text), AskLaterReply::Ok { .. }));
+    }
+    rig.wait_for::<QuestionParked>(STREAM, |parked| parked.question == "1-1-2");
+    let asked = rig.facts::<QuestionAsked>(STREAM);
+    assert_eq!(
+        asked
+            .iter()
+            .map(|each| each.question.question.as_str())
+            .collect::<Vec<_>>(),
+        ["1-1-0", "1-1-1", "1-1-2"]
+    );
+    assert!(asked.iter().all(|each| each.question.tool == "parked-1-1"));
+    for (question, picked) in [("1-1-0", "Yes"), ("1-1-1", "No")] {
+        answer_question(&rig, question, &[picked], false);
+    }
+    assert!(rig.facts::<Steered>(STREAM).is_empty());
+    answer_question(&rig, "1-1-2", &[], true);
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    drop(player.finished());
+    let sent = rig.facts::<Steered>(STREAM);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].text,
+        "My answers to your questions:\n“Which database?”: Yes\n“Add a cache?”: No\n“Add auth?”: skipped"
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn an_ask_after_the_card_was_answered_opens_a_new_card() {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        &answer_mid_turn("wait-for-the-turn"),
+    ));
+    prompt(&rig, "Run the tests.");
+    let recorded = held_open(
+        transcript("steered"),
+        [
+            Line::Client(json!({"jsonrpc": "2.0", "method": "session/cancel"})),
+            Line::Agent(
+                json!({"jsonrpc": "2.0", "id": "uuid-4", "result": {"stopReason": "cancelled"}}),
+            ),
+        ],
+    );
+    let mut player = play(&rig, recorded);
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    parking_one(&rig, "Which database?");
+    rig.wait_for::<QuestionParked>(STREAM, |parked| parked.question == "1-1-0");
+    answer_question(&rig, "1-1-0", &["Yes"], false);
+    rig.wait_for::<QuestionAnswered>(STREAM, |answered| answered.question == "1-1-0");
+    parking_one(&rig, "Add a cache?");
+    rig.wait_for::<QuestionParked>(STREAM, |parked| parked.question == "1-2-0");
+    let asked = rig.facts::<QuestionAsked>(STREAM);
+    assert_eq!(asked[1].question.tool, "parked-1-2");
+    rig.request(STREAM, &Cancel {});
+    drop(player.finished());
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_fifth_ask_opens_a_new_card() {
+    let rig = gathering_rig();
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    for text in ["One?", "Two?", "Three?", "Four?", "Five?"] {
+        parking_one(&rig, text);
+    }
+    rig.wait_for::<QuestionParked>(STREAM, |parked| parked.question == "1-2-0");
+    let asked = rig.facts::<QuestionAsked>(STREAM);
+    assert_eq!(asked.len(), 5);
+    assert!(
+        asked[..4]
+            .iter()
+            .all(|each| each.question.tool == "parked-1-1")
+    );
+    assert_eq!(asked[4].question.tool, "parked-1-2");
+    rig.request(STREAM, &Cancel {});
+    drop(player.finished());
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn asks_stay_one_card_each_when_gathering_is_off() {
+    let rig = provided(Rig::with_settings(
+        &[
+            "extensions/agent",
+            "extensions/terminal",
+            "extensions/attention",
+        ],
+        "[extensions.\"mozaic:agent\"]\ngather-questions = false\n",
+    ));
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    parking_one(&rig, "One?");
+    parking_one(&rig, "Two?");
+    rig.wait_for::<QuestionParked>(STREAM, |parked| parked.question == "1-2-0");
+    rig.request(STREAM, &Cancel {});
+    drop(player.finished());
 }
 
 #[test]

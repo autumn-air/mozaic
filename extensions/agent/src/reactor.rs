@@ -129,6 +129,7 @@ pub enum Command {
         request: String,
         questions: Vec<Question>,
         together: bool,
+        gather: bool,
     },
 }
 
@@ -200,6 +201,10 @@ fn new_claude_goes() -> TerminalGoes {
 
 fn terminal_busy(terminal: &str) -> bool {
     mozaic_reactor::query(terminal, &mozaic_terminal::Busy {}).unwrap_or(true)
+}
+
+fn gathers_questions() -> bool {
+    settings().gather_questions
 }
 
 fn parked_answers_wait() -> bool {
@@ -808,6 +813,7 @@ impl Agent {
             request,
             questions,
             together,
+            gather: gathers_questions(),
         })
     }
 

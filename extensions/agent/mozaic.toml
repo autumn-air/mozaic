@@ -225,6 +225,7 @@ carry-on-a-cut-off-turn = true
 carry-on-after = 5
 new-claude-terminal = "beside"
 when-no-claude = "start-one"
+gather-questions = true
 
 [settings.usage-warnings]
 warn-at = 75
@@ -505,7 +506,7 @@ order = 50
 
 [[setting-group]]
 title = "Questions"
-settings = ["answer-mid-turn"]
+settings = ["answer-mid-turn", "gather-questions"]
 order = 52
 
 [[setting-group]]

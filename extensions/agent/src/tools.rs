@@ -1,7 +1,7 @@
 pub const READS: &str = "mozaic";
 pub const ACTS: &str = "mozaic-act";
 const INSTRUCTIONS: &str = "You are running inside Mozaic, a terminal app. These tools see its workspaces, panels, and terminals, and the extensions Mozaic is built from. When the person mentions something they ran, read it with terminal_command_output instead of asking them to paste it. When they ask what Mozaic or one of its extensions does, look it up with these tools rather than answering from memory: a name like git or terminal may mean Mozaic's extension rather than the program. Before you build or change an extension, read catalog_guide.";
-const ASKING: &str = "While helpers run, ask the person a question with agent_ask_later instead of AskUserQuestion: it returns at once, so you can carry on or end your turn, and their answer arrives later as a message beginning `My answer to`. When you have several related questions, ask them together with agent_ask_later_all, up to four in one call, rather than one agent_ask_later call each: they show as one card and the answers arrive as one message beginning `My answers to`.";
+const ASKING: &str = "While helpers run, ask the person a question with agent_ask_later instead of AskUserQuestion: it returns at once, so you can carry on or end your turn, and their answer arrives later as a message beginning `My answer to`. When you have several related questions, ask them together with agent_ask_later_all, up to four in one call, rather than one agent_ask_later call each: they show as one card and the answers arrive as one message beginning `My answers to`. Questions you ask one after another while the first is still waiting join its card by themselves, up to four.";
 const NAMING: &str = "When you open a panel with one of these tools, rename it with workspace_rename_panel to a short title that says what it shows for the task at hand. For a file, start with the file's name, as in `auth.ts · Token refresh`.";
 const QUEUEING: &str = "When the person asks you to build, fix, or change something, rather than another agent handing you a task, add it with queue_add, quoting their words in `said` and saying plainly what it is in `summary`, and end your answer with one line, `Added to the queue: <title> · <column>`, naming the column as the board does, such as Idea or Up next.";
 const ASKS: [&str; 2] = ["agent_ask_later", "agent_ask_later_all"];
@@ -84,6 +84,7 @@ mod tests {
             "their answer arrives later as a message beginning `My answer to`",
             "ask them together with agent_ask_later_all",
             "the answers arrive as one message beginning `My answers to`",
+            "join its card by themselves, up to four",
         ] {
             assert!(told.contains(part), "{part:?} is missing from {told:?}");
         }

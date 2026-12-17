@@ -1050,7 +1050,7 @@ interface requests {
   answer-ask: func(ask: string, chosen: option<string>) -> result<_, string>;
   /// Answers question `question` with the options `picked`, by label, and `other`, what you wrote under Other, or skips it when `skip` says so.
   answer-question: func(question: string, picked: list<string>, other: string, skip: bool) -> result<_, string>;
-  /// Asks you one question and returns at once, so you can carry on or end your turn: your answer arrives later as a message beginning `My answer to`, or `skipped` when you dismiss it. Use it instead of AskUserQuestion while helpers run, since that holds your turn until you answer. `header` is a short label such as Auth method, `question` is the question, `options` are the answers you offer, each with a label and what picking it means, and `multi-select` says you can pick more than one.
+  /// Asks you one question and returns at once, so you can carry on or end your turn: your answer arrives later as a message beginning `My answer to`, or `skipped` when you dismiss it. Use it instead of AskUserQuestion while helpers run, since that holds your turn until you answer. `header` is a short label such as Auth method, `question` is the question, `options` are the answers you offer, each with a label and what picking it means, and `multi-select` says you can pick more than one. While one of your questions is still waiting with nothing answered, another `ask-later` joins its card as a page, up to four, and the answers arrive together as one message beginning `My answers to`, so asking one after another is fine.
   ask-later: func(header: string, question: string, options: list<question-option>, multi-select: bool) -> result<string, string>;
   /// Asks you several related questions at once, up to four, and returns at once like `ask-later`: they show as one card with a page for each question, and your answers arrive together as one message beginning `My answers to`, once you've answered or skipped every question or sent what you have. Use it instead of several `ask-later` calls whenever the questions go together. Each question has a `header`, a `question`, `options` and `multi-select`, as in `ask-later`.
   ask-later-all: func(questions: list<later-question>) -> result<string, string>;
@@ -1273,6 +1273,8 @@ interface settings {
     new-claude-terminal: terminal-goes,
     /// When you send something to Claude, from Send to…, Ask Claude, or a sketch's button, and there is no terminal for it: start a Claude and send it there, or say there is nowhere to send it.
     when-no-claude: when-no-claude-is-open,
+    /// When Claude asks you a question while one of its questions is still waiting with nothing answered, add it to that card as another page, up to four, so you answer them together and Claude hears once. Off, each question is a card of its own.
+    gather-questions: bool,
   }
 }
 

@@ -10,9 +10,9 @@ use crate::attaching;
 use crate::looking;
 use crate::mozaic_agent::{
     AnswerMoved, Ask, AskLater, AskLaterAll, AskLaterAllReply, AskLaterReply, AskOption,
-    Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, CommandsOffered, ConfigSet, ContentRef,
-    CurrentSession, Excerpt, FileChange, LatestSaid, LeftBehind, MessageReceived, ModeChanged,
-    OptionsChanged, PauseEnded, PauseLeft, PauseNoted, PauseStarted, PauseWhy, Paused,
+    AskedQuestion, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, CommandsOffered, ConfigSet,
+    ContentRef, CurrentSession, Excerpt, FileChange, LatestSaid, LeftBehind, MessageReceived,
+    ModeChanged, OptionsChanged, PauseEnded, PauseLeft, PauseNoted, PauseStarted, PauseWhy, Paused,
     PausedHelper, PermissionAnswered, PermissionAsked, Picture, PicturesSent, PlanEntry,
     PlanUpdated, PromptQueued, Prompted, Provider, Question, QuestionAnswer, QuestionAnswered,
     QuestionAsked, QuestionParked, QueuedPrompts, Session as Logged, SessionEnded, SessionFailed,
@@ -66,17 +66,24 @@ use crate::restart::cut_off_reason;
 use crate::tools::{ACTS, Habits, READS, instructions, quiet_tools};
 use crate::turn::{
     Change, Ended, Field, Murmur, Output, Pending, Run, accepted, allowing, approval,
-    asked_questions, changes, config_options, context_note, explain, finished, given, last_tool,
-    locations, meta_at, own_tool_title, parked_signal, patched, plan_entries, previewed,
+    asked_questions, changes, config_options, context_note, explain, finished, gathers, given,
+    last_tool, locations, meta_at, own_tool_title, parked_signal, patched, plan_entries, previewed,
     question_signal, ran_in_terminal, remembered, reported, restored, resumed_mode, resumes,
     said_text, sending_title, session_meta, setting, signal_key, start_mode, steerable,
     steered_text, steering, subagent_doing, subagent_kind, subagent_title, takes_pictures, text,
     turn_done, usage, with_attachment, with_excerpts, with_note,
 };
 
+struct OpenCard {
+    ask: String,
+    turn: u32,
+    pages: usize,
+}
+
 const START_MS: u32 = 30_000;
 const PARKED: &str = "Your question is with the person and you can carry on. Their answer arrives later as a message beginning \"My answer to\", or \"skipped\" if they dismiss it.";
 const PARKED_TOGETHER: &str = "Your questions are with the person and you can carry on. Their answers arrive later as one message beginning \"My answers to\", with \"skipped\" for any they leave out.";
+const PARKED_JOINED: &str = "Your question joined the one already with the person and you can carry on. Their answers arrive later as one message beginning \"My answers to\", with \"skipped\" for any they leave out.";
 const AUTO_RETRY_MS: u32 = 1_000;
 const TERMINAL_RUN: &str = "terminal_run";
 const ATTENTION: &str = mozaic_attention::PACKAGE;
@@ -368,6 +375,7 @@ async fn run(
         idle_at: None,
         asks: HashMap::new(),
         asked: 0,
+        card: None,
         elicited: HashMap::new(),
         withdrawing,
         withdrawn,
@@ -941,6 +949,7 @@ struct Session {
     idle_at: Option<Pin<Box<dyn Future<Output = ()>>>>,
     asks: HashMap<String, Responder<RequestPermissionResponse>>,
     asked: u32,
+    card: Option<OpenCard>,
     elicited: HashMap<String, Elicited>,
     withdrawing: UnboundedSender<String>,
     withdrawn: UnboundedReceiver<String>,
@@ -1604,8 +1613,9 @@ impl Session {
                 request,
                 questions,
                 together,
+                gather,
             } => {
-                self.park(&request, questions, together);
+                self.park(&request, questions, together, gather);
                 Ok(())
             }
             Command::SetOption { request, id, value } => {
@@ -2620,18 +2630,28 @@ impl Session {
         Ok(())
     }
 
-    fn park(&mut self, request: &str, questions: Vec<Question>, together: bool) {
+    fn park(&mut self, request: &str, questions: Vec<Question>, together: bool, gather: bool) {
         self.flush();
-        let reply = match self.asking_turn("") {
-            None => Err("Claude isn't in a turn".to_owned()),
-            Some(turn) => {
+        let joining = (!together && gather)
+            .then(|| self.joinable(questions.len()))
+            .flatten();
+        let reply = match (joining, self.asking_turn("")) {
+            (_, None) => Err("Claude isn't in a turn".to_owned()),
+            (Some(card), Some(_)) => {
+                let adding = questions.len();
+                self.park_all(request, questions, card.turn, &card.ask, card.pages);
+                self.card = Some(OpenCard {
+                    pages: card.pages + adding,
+                    ..card
+                });
+                Ok(PARKED_JOINED.to_owned())
+            }
+            (None, Some(turn)) => {
                 self.asked += 1;
                 let ask = format!("{turn}-{}", self.asked);
-                for (at, mut question) in questions.into_iter().enumerate() {
-                    question.question = format!("{ask}-{at}");
-                    question.tool = format!("parked-{ask}");
-                    self.park_one(turn, request, question);
-                }
+                let pages = questions.len();
+                self.park_all(request, questions, turn, &ask, 0);
+                self.card = Some(OpenCard { ask, turn, pages });
                 Ok(if together { PARKED_TOGETHER } else { PARKED }.to_owned())
             }
         };
@@ -2650,6 +2670,39 @@ impl Session {
         };
         if let Err(reason) = replied {
             eprintln!("couldn't answer `{request}`: {reason}");
+        }
+    }
+
+    fn joinable(&self, adding: usize) -> Option<OpenCard> {
+        let card = self.card.as_ref()?;
+        let answered = (0..card.pages).any(|at| {
+            let asked = mozaic_reactor::query(
+                &self.stream,
+                &AskedQuestion {
+                    question: format!("{}-{at}", card.ask),
+                },
+            );
+            matches!(asked, Ok(Some(found)) if found.answer.is_some())
+        });
+        gathers(card.pages, adding, answered).then(|| OpenCard {
+            ask: card.ask.clone(),
+            turn: card.turn,
+            pages: card.pages,
+        })
+    }
+
+    fn park_all(
+        &self,
+        request: &str,
+        questions: Vec<Question>,
+        turn: u32,
+        ask: &str,
+        first: usize,
+    ) {
+        for (at, mut question) in questions.into_iter().enumerate() {
+            question.question = format!("{ask}-{}", first + at);
+            question.tool = format!("parked-{ask}");
+            self.park_one(turn, request, question);
         }
     }
 

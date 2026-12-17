@@ -119,6 +119,15 @@ export const FEATURES: readonly Feature[] = [
     ask: "run mozaic storage and tell me what takes the most room",
   },
   {
+    key: "questions-gather",
+    id: "questions-gather",
+    date: "2026-12-17",
+    area: "Agent",
+    title: "Claude's questions gather into one card",
+    how: "When Claude asks you a question while an earlier one is still waiting and nothing on that card is answered, the new question joins it as another page, up to four, and your answers reach Claude as one message. Answering any question starts a fresh card for the next one. Settings → Your agent → Questions can turn gathering off. Needs Mozaic tools on.",
+    ask: "while a helper reads the README, ask me three questions about the project, one after another with agent_ask_later",
+  },
+  {
     key: "ask-later-together",
     id: "ask-later-together",
     date: "2026-12-16",
