@@ -743,13 +743,13 @@ async fn subagents_run_in_sessions_of_their_own_and_one_waits_on_its_row_for_you
     assert_eq!(
         (&marker["title"], &marker["role"], &marker["state"]),
         (
-            &json!("general-purpose"),
             &json!("Mark it counted"),
+            &json!("general-purpose"),
             &json!("waiting")
         ),
-        "adapter 0.94.0 titles a subagent by its type and describes it by its task"
+        "a subagent is named by its task, with its type as the role"
     );
-    assert_eq!(ask["title"], "general-purpose: touch counted");
+    assert_eq!(ask["title"], "Mark it counted: touch counted");
     let reject = ask["options"]
         .as_array()
         .unwrap()
@@ -770,7 +770,7 @@ async fn subagents_run_in_sessions_of_their_own_and_one_waits_on_its_row_for_you
         .as_array()
         .unwrap()
         .iter()
-        .map(|subagent| (subagent["role"].clone(), subagent["state"].clone()))
+        .map(|subagent| (subagent["title"].clone(), subagent["state"].clone()))
         .collect();
     assert_eq!(
         subagents,
