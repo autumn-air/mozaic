@@ -1,6 +1,6 @@
-import { useAtomValue } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { BarItem, InputMode } from "../generated/mozaic_ui.ts"
-import { barItemsAtom, inputModesAtom } from "./atoms.ts"
+import { barItemsAtom, inputModesAtom, stripSlotAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
@@ -34,6 +34,7 @@ const isStop = (item: BarItem) => item.key === STOP && item.block._tag === "acti
 
 function StatusRow({ connection, stream, pkg, mode }: BarProps) {
   const { status, actions } = useBarRows({ pkg, mode, stream })
+  const holdSlot = useAtomSet(stripSlotAtom(stream))
   if (status.length === 0 && actions.length === 0) return null
   const stop = actions.find(isStop)?.block
   const others = actions.filter((item) => !isStop(item))
@@ -46,6 +47,7 @@ function StatusRow({ connection, stream, pkg, mode }: BarProps) {
         blocks={status.map((item) => item.block)}
         className="status-blocks"
       />
+      <span className="strip-asks" ref={holdSlot} />
       {(others.length > 0 || stop?._tag === "action") && (
         <span className="status-actions">
           <KitBlocks

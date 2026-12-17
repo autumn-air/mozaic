@@ -298,6 +298,8 @@ export const claimedCommandsAtom = watchingAny(
 
 export const runStepsAtom = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Step))))
 
+export const stripSlotAtom = Atom.family((_stream: string) => Atom.make<HTMLElement | null>(null).pipe(Atom.keepAlive))
+
 export const searchHitsAtom = Atom.family((_stream: string) => Atom.make({ found: 0, of: 0 }).pipe(Atom.keepAlive))
 
 export const formDraftAtom = Atom.family((_form: string) =>

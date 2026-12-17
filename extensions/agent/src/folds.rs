@@ -3676,7 +3676,13 @@ mod tests {
         );
         folded.start_turn(1);
         finish_turn(&mut folded, 1);
-        assert_eq!(standing(&folded)["state"], "idle");
+        let done = standing(&folded);
+        assert_eq!(
+            (&done["state"], &done["label"]),
+            (&json!("done"), &json!("Done"))
+        );
+        folded.start_turn(2);
+        assert_eq!(standing(&folded)["state"], "working");
     }
 
     #[test]
@@ -3726,7 +3732,7 @@ mod tests {
             .collect();
         assert!(keys.contains(&&json!("resume")), "{keys:?}");
         folded.fold("pause-ended", json!({"byItself": false}));
-        assert_eq!(standing(&folded)["label"], "Idle");
+        assert_eq!(standing(&folded)["label"], "Done");
     }
 
     #[test]
@@ -3783,7 +3789,7 @@ mod tests {
         let now = standing(&folded);
         assert_eq!(
             (&now["state"], &now["since"], &now["doing"], &now["heard"]),
-            (&json!("idle"), &Value::Null, &Value::Null, &Value::Null)
+            (&json!("done"), &Value::Null, &Value::Null, &Value::Null)
         );
     }
 
@@ -4083,7 +4089,7 @@ mod tests {
             "subagent-changed",
             json!({"sessionId": "a1", "state": "done", "reason": null}),
         );
-        assert_eq!(standing(&folded)["state"], "idle");
+        assert_eq!(standing(&folded)["state"], "done");
     }
 
     fn plan(folded: &mut Folded<Agent>, steps: &[(&str, &str)]) {

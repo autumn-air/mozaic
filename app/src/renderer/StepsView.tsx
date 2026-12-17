@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Schema } from "effect"
 import { useContext, useEffect, useState } from "react"
+import { createPortal } from "react-dom"
 import {
   type FoldedRun,
   ShownSteps,
@@ -11,9 +12,10 @@ import {
   type StepTuning,
   type Tone,
 } from "../generated/mozaic_ui.ts"
-import { runStepsAtom, settingValuesAtom } from "./atoms.ts"
+import { runStepsAtom, settingValuesAtom, stripSlotAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { Counts, DiffView } from "./Diff.tsx"
+import { InChat } from "./EntryParts.tsx"
 import { codePath, fileName } from "./files.ts"
 import { useHeld } from "./held.ts"
 import { Button } from "./kit/Button.tsx"
@@ -231,6 +233,8 @@ function StepAnswers({ buttons, answering }: { buttons: readonly StepButton[]; a
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
   const { connection, stream, pkg } = answering
+  const inChat = useContext(InChat)
+  const strip = useAtomValue(stripSlotAtom(stream))
   const answer = ({ sent }: StepButton) => {
     setSending(true)
     setProblem(undefined)
@@ -240,22 +244,26 @@ function StepAnswers({ buttons, answering }: { buttons: readonly StepButton[]; a
       setSending(false)
     })
   }
+  const options = (
+    <div className="tool-ask-options">
+      {buttons.map((button) => (
+        <Button
+          key={button.label}
+          emphasis={answerEmphasis(button.tone)}
+          size="small"
+          disabled={sending}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => answer(button)}
+        >
+          {button.label}
+        </Button>
+      ))}
+    </div>
+  )
+  if (inChat && strip) return createPortal(options, strip)
   return (
     <div className="tool-ask attached">
-      <div className="tool-ask-options">
-        {buttons.map((button) => (
-          <Button
-            key={button.label}
-            emphasis={answerEmphasis(button.tone)}
-            size="small"
-            disabled={sending}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => answer(button)}
-          >
-            {button.label}
-          </Button>
-        ))}
-      </div>
+      {options}
       {problem && <Problem text={problem} />}
     </div>
   )

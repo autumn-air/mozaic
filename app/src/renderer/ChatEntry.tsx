@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import type { StreamEntry } from "../generated/mozaic_ui.ts"
 import type { Connection } from "./connection.ts"
-import { CopyTitle, EntryMenu, type Point, selectedWithin, ToneChip, useNow } from "./EntryParts.tsx"
+import { CopyTitle, EntryMenu, InChat, type Point, selectedWithin, ToneChip, useNow } from "./EntryParts.tsx"
 import { useEntries } from "./entries.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { Button } from "./kit/Button.tsx"
@@ -82,7 +82,9 @@ export function ChatEntry({ connection, stream, pkg, entry }: Props) {
         )}
         {problem && <Problem text={problem} />}
         {entry.body.length > 0 && (
-          <KitBlocks connection={connection} stream={stream} pkg={pkg} blocks={entry.body} className="chat-body" />
+          <InChat.Provider value>
+            <KitBlocks connection={connection} stream={stream} pkg={pkg} blocks={entry.body} className="chat-body" />
+          </InChat.Provider>
         )}
         {ending && (
           <p className="chat-ending">

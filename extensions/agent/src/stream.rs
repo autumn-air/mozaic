@@ -752,7 +752,8 @@ fn tool_run(
         TurnLayout::Cards => 0,
     };
     let calls = found.calls.saturating_sub(aside);
-    let visible = |tool: &&Tool| !apart(tool);
+    let visible =
+        |tool: &&Tool| !apart(tool) && !(layout == TurnLayout::Chat && questioning(turn, &tool.id));
     match calls {
         0 => return Vec::new(),
         1 => {

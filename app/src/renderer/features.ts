@@ -20,13 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
-    key: "turn-chat-strip",
-    id: "turn-chat-strip",
+    key: "turn-chat-layout",
+    id: "turn-chat-layout",
     date: "2026-12-17",
     area: MOZAIC,
-    title: "In a chat, one coloured line above the prompt says what's happening",
-    how: "The line above Claude's field is tinted: blue while it works, amber when it waits on you, red when it stopped. Answered questions sit flat in the turn, with no box around them.",
+    title: "Claude's turns look like a chat",
+    how: "What you said sits in a bubble on the right and Claude's text is plain under it, with no cards, header or chapters. Each run of its tool calls is one quiet line, a helper shows once, and what waits on you sits under the line, not inside it. Settings → Your agent → Turn layout brings back the cards.",
     settings: "turn layout",
+    ask: "read the README and tell me what this project is",
   },
   {
     key: "turn-chat-threads",
@@ -38,14 +39,22 @@ export const FEATURES: readonly Feature[] = [
     settings: "turn layout",
   },
   {
-    key: "turn-chat-layout",
-    id: "turn-chat-layout",
+    key: "turn-chat-strip",
+    id: "turn-chat-strip",
     date: "2026-12-17",
     area: MOZAIC,
-    title: "Claude's turns look like a chat",
-    how: "What you said sits in a bubble on the right and Claude's text is plain under it, with no cards, header or chapters. Each run of its tool calls is one quiet line, a helper shows once, and what waits on you sits under the line, not inside it. Settings → Your agent → Turn layout brings back the cards.",
+    title: "In a chat, one coloured line above the prompt says what's happening",
+    how: "The line above Claude's field is tinted: blue while it works, amber when it waits on you, red when it stopped. Answered questions sit flat in the turn, with no box around them.",
     settings: "turn layout",
-    ask: "read the README and tell me what this project is",
+  },
+  {
+    key: "turn-chat-ask-and-done",
+    id: "turn-chat-ask-and-done",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "In a chat, what Claude waits on sits in the line above the prompt, and a finished turn says Done",
+    how: "When Claude asks you to approve something, Yes and No are in the coloured line above the prompt, with what it asks. A finished turn turns that line green and says Done instead of Idle.",
+    settings: "turn layout",
   },
   {
     key: "diagram-right-click-shape",

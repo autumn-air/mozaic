@@ -320,6 +320,9 @@ impl Standing<'_> {
                     reason: last.stop_reason.clone(),
                     ..progress(RunState::Stopped, "Stopped")
                 },
+                Some(last) if last.stop_reason.as_deref() == Some("end_turn") => {
+                    progress(RunState::Done, "Done")
+                }
                 _ => progress(RunState::Idle, "Idle"),
             });
         }

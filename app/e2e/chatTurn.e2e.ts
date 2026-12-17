@@ -1,4 +1,5 @@
 import { test } from "@playwright/test"
+import { busyAnswers, busyTurn } from "./chatBusy.ts"
 import { asCards, asChat, claudeAnswers, withLayout } from "./chatTurn.ts"
 import { fakeClaude, inWindow, profile, removed } from "./mozaic.ts"
 
@@ -21,6 +22,29 @@ test("Turn layout cards brings back the card, its header and its chapter", async
   withLayout(you, "cards")
   try {
     await inWindow(you, (page) => asCards(page, SHOTS))
+  } finally {
+    await claude.close()
+    removed(you)
+  }
+})
+
+test("A busy turn: a helper once, the question and approval, a message you add, and the strip going to Done", async () => {
+  const claude = await fakeClaude(busyAnswers)
+  const you = profile("chat-busy", { api: claude.url })
+  try {
+    await inWindow(you, (page) => busyTurn(page, SHOTS, true))
+  } finally {
+    await claude.close()
+    removed(you)
+  }
+})
+
+test("The same busy turn as cards", async () => {
+  const claude = await fakeClaude(busyAnswers)
+  const you = profile("chat-busy-cards", { api: claude.url })
+  withLayout(you, "cards")
+  try {
+    await inWindow(you, (page) => busyTurn(page, SHOTS, false))
   } finally {
     await claude.close()
     removed(you)

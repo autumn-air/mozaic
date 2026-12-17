@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
 import { Schema } from "effect"
-import { useEffect, useEffectEvent, useState } from "react"
+import { createContext, useEffect, useEffectEvent, useState } from "react"
 import { Entry, type StreamEntry, type Tone } from "../generated/mozaic_ui.ts"
 import { streamMenusAtom } from "./atoms.ts"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
@@ -14,6 +14,8 @@ import { entrySelection } from "./selections.ts"
 import { spokenChip } from "./stream.ts"
 
 const COPIED_FOR = 1500
+
+export const InChat = createContext(false)
 const decodeEntries = Schema.decodeUnknownSync(Schema.Array(Entry))
 
 export const toneClass = (tone: Tone) => (tone === "idle" || tone === "info" ? "muted" : tone)

@@ -204,3 +204,18 @@
   padding: 0;
   background: none;
 }
+
+.strip-asks {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+}
+
+.strip-asks:empty {
+  display: none;
+}
+
+.strip-asks .tool-ask-options {
+  flex-wrap: nowrap;
+}
