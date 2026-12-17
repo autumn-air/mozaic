@@ -548,12 +548,26 @@ fn saved(folder: &Path, title: Option<&str>, sketch: &str) -> Result<String, Str
     ))
 }
 
+struct Showed {
+    shown: Shown,
+    prototype: Option<Read>,
+}
+
 fn shown(
     stream: &str,
     path: Option<String>,
     sketch: Option<String>,
     beside: Option<String>,
 ) -> Result<Shown, String> {
+    showing(stream, path, sketch, beside).map(|showed| showed.shown)
+}
+
+fn showing(
+    stream: &str,
+    path: Option<String>,
+    sketch: Option<String>,
+    beside: Option<String>,
+) -> Result<Showed, String> {
     let (path, read) = match (path, sketch) {
         (Some(path), None) => {
             let path = located_here(&path)?;
@@ -598,7 +612,11 @@ fn shown(
         .map(|asked| beside.clone().unwrap_or(asked))
         .or(beside);
     if read.extension_prototype {
-        return show_prototype(path, &read, maker.as_deref(), beside);
+        let shown = show_prototype(path, &read, maker.as_deref(), beside)?;
+        return Ok(Showed {
+            shown,
+            prototype: Some(read),
+        });
     }
     let showing = Showing {
         key: Some(path.clone()),
@@ -611,7 +629,10 @@ fn shown(
         showing,
     )?;
     let problems = answered(&path, &read);
-    Ok(Shown { path, problems })
+    Ok(Showed {
+        shown: Shown { path, problems },
+        prototype: None,
+    })
 }
 
 fn show_prototype(
@@ -1226,14 +1247,8 @@ impl Sketches {
             .collect()
     }
 
-    fn close_unlisted(&self, file: &str) {
-        let Ok(Loaded { read, .. }) = loaded(file) else {
-            return;
-        };
-        if !read.extension_prototype {
-            return;
-        }
-        let listed: HashSet<usize> = prototype::opening(&read).into_iter().collect();
+    fn close_unlisted(&self, file: &str, read: &Read) {
+        let listed: HashSet<usize> = prototype::opening(read).into_iter().collect();
         let stale: Vec<String> = self
             .panels
             .borrow()
@@ -1244,7 +1259,7 @@ impl Sketches {
             })
             .map(|(panel, _)| panel.clone())
             .collect();
-        let keep = prototype::inbox_keys(file, Some(&read));
+        let keep = prototype::inbox_keys(file, Some(read));
         let file = file.to_owned();
         mozaic_reactor::spawn(async move {
             for panel in stale {
@@ -1731,8 +1746,11 @@ impl Reactor for Sketcher {
             sketch,
             beside,
         } = payload;
-        Ok(Answer::Now(match shown(&stream, path, sketch, beside) {
-            Ok(value) => {
+        Ok(Answer::Now(match showing(&stream, path, sketch, beside) {
+            Ok(Showed {
+                shown: value,
+                prototype,
+            }) => {
                 let maker = maker_asked(&stream, &value.path);
                 if stream != PACKAGE
                     && !gone_from_the_workspaces(&stream)
@@ -1741,7 +1759,9 @@ impl Reactor for Sketcher {
                     eprintln!("pointing {} at {stream}: {reason}", value.path);
                 }
                 self.sketches.announce(&value.path, maker.as_deref(), true);
-                self.sketches.close_unlisted(&value.path);
+                if let Some(read) = &prototype {
+                    self.sketches.close_unlisted(&value.path, read);
+                }
                 ShowReply::Ok { value }
             }
             Err(value) => ShowReply::Err { value },
