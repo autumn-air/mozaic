@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use mozaic_ui::{Action, Block, Card, Emphasis, Form, FormField, FormInput, Progress, RunState};
+use mozaic_ui::{
+    Action, Badge, Block, Card, Emphasis, Form, FormField, FormInput, Group, GroupArrangement,
+    Progress, RunState,
+};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -12,11 +15,13 @@ use crate::mozaic_threads::{
 };
 
 const REPLY: &str = "Reply";
-const REPLY_HINT: &str = "Say more";
+const REPLY_HINT: &str = "Reply…";
 const RESOLVE: &str = "Resolve";
+const RESOLVE_ICON: &str = "check";
 const SEND_ICON: &str = "send";
 const REOPEN: &str = "Reopen";
 const AGENT_COLOR: &str = "purple";
+const SENT_MARK: &str = "↳";
 const ADDED: &str = "Added to Claude's turn";
 const WAITING: &str = "Claude reads it when its turn ends";
 const GONE: &str = "This thread is gone";
@@ -59,16 +64,15 @@ fn answering_line(name: &str) -> Block {
     })
 }
 
-fn comment_blocks(thread: &Thread, index: usize, comment: &Comment) -> [Block; 2] {
-    let said = (index == 0).then(|| format!("on “{}”", thread.quote));
+fn comment_blocks(comment: &Comment, delivery: Option<Delivery>) -> [Block; 2] {
     [
         Block::Card(Card {
             holds: 1,
             person: Some(comment.author.clone()),
             title: None,
             path: None,
-            said: said.or_else(|| Some("replied".to_owned())),
-            badges: Vec::new(),
+            said: None,
+            badges: delivery.and_then(sent_mark).into_iter().collect(),
             label: None,
             color: comment.agent.then(|| AGENT_COLOR.to_owned()),
             actions: Vec::new(),
@@ -81,60 +85,61 @@ fn comment_blocks(thread: &Thread, index: usize, comment: &Comment) -> [Block; 2
     ]
 }
 
-fn delivery_line(delivery: Delivery) -> Option<Block> {
-    let value = match delivery {
+fn sent_mark(delivery: Delivery) -> Option<Badge> {
+    let words = match delivery {
         Delivery::Started => return None,
         Delivery::Steered => ADDED,
         Delivery::Queued => WAITING,
     };
-    Some(Block::Text {
-        value: value.to_owned(),
+    Some(Badge {
+        text: format!("{SENT_MARK} {words}"),
+        tone: None,
+        color: None,
     })
 }
 
-fn reply_blocks(thread: &Thread) -> [Block; 2] {
+fn reply_form(thread: &Thread) -> [Block; 3] {
     [
-        reply_form(thread),
+        Block::Group(Group {
+            holds: 2,
+            arrangement: GroupArrangement::Row,
+        }),
+        Block::Form(Form {
+            fields: vec![FormField {
+                name: "text".to_owned(),
+                label: REPLY.to_owned(),
+                input: FormInput::Lines {
+                    value: REPLY_HINT.to_owned(),
+                },
+                value: String::new(),
+                segmented: None,
+            }],
+            buttons: vec![styled_button(
+                REPLY,
+                "reply-thread",
+                &thread.id,
+                Some(Emphasis::Primary),
+                Some(SEND_ICON),
+            )],
+            off: None,
+            preview: None,
+            anchor: None,
+        }),
         Block::Action(styled_button(
             RESOLVE,
             "resolve-thread",
             &thread.id,
             Some(Emphasis::Quiet),
-            None,
+            Some(RESOLVE_ICON),
         )),
     ]
-}
-
-fn reply_form(thread: &Thread) -> Block {
-    Block::Form(Form {
-        fields: vec![FormField {
-            name: "text".to_owned(),
-            label: REPLY.to_owned(),
-            input: FormInput::Lines {
-                value: REPLY_HINT.to_owned(),
-            },
-            value: String::new(),
-            segmented: None,
-        }],
-        buttons: vec![styled_button(
-            REPLY,
-            "reply-thread",
-            &thread.id,
-            Some(Emphasis::Primary),
-            Some(SEND_ICON),
-        )],
-        off: None,
-        preview: None,
-        anchor: None,
-    })
 }
 
 fn card(thread: &Thread, delivered: &[(usize, Delivery)]) -> Vec<Block> {
     let mut blocks: Vec<Block> = Vec::new();
     for (index, comment) in thread.comments.iter().enumerate() {
-        blocks.extend(comment_blocks(thread, index, comment));
         let went = delivered.iter().find(|(at, _)| *at == index);
-        blocks.extend(went.and_then(|(_, delivery)| delivery_line(*delivery)));
+        blocks.extend(comment_blocks(comment, went.map(|(_, delivery)| *delivery)));
     }
     if let (true, Some(name)) = (thread.answering, &thread.agent_name) {
         blocks.push(answering_line(name));
@@ -142,7 +147,7 @@ fn card(thread: &Thread, delivered: &[(usize, Delivery)]) -> Vec<Block> {
     if thread.resolved {
         blocks.push(Block::Action(button(REOPEN, "reopen-thread", &thread.id)));
     } else {
-        blocks.extend(reply_blocks(thread));
+        blocks.extend(reply_form(thread));
     }
     blocks
 }
@@ -357,17 +362,26 @@ mod tests {
             .collect();
         assert_eq!(
             tags,
-            ["card", "markdown", "card", "markdown", "form", "action"]
+            [
+                "card", "markdown", "card", "markdown", "group", "form", "action"
+            ]
         );
-        assert_eq!(blocks[0]["said"], "on “resolve_path”");
+        assert_eq!(blocks[0]["said"], json!(null));
+        assert_eq!(blocks[0]["color"], json!(null));
+        assert_eq!(blocks[2]["said"], json!(null));
         assert_eq!(blocks[2]["color"], "purple");
-        let buttons = &blocks[4]["buttons"];
+        assert_eq!(blocks[4]["holds"], 2);
+        assert_eq!(blocks[4]["arrangement"], "row");
+        assert_eq!(blocks[5]["fields"][0]["input"]["value"], "Reply…");
+        let buttons = &blocks[5]["buttons"];
+        assert_eq!(buttons.as_array().unwrap().len(), 1);
         assert_eq!(buttons[0]["label"], "Reply");
         assert_eq!(buttons[0]["emphasis"], "primary");
         assert_eq!(buttons[0]["icon"], "send");
-        assert_eq!(buttons.as_array().unwrap().len(), 1);
-        assert_eq!(blocks[5]["label"], "Resolve");
-        assert_eq!(blocks[5]["emphasis"], "quiet");
+        assert_eq!(blocks[6]["label"], "Resolve");
+        assert_eq!(blocks[6]["emphasis"], "quiet");
+        assert_eq!(blocks[6]["icon"], "check");
+        assert_eq!(blocks[6]["payload"], json!({ "thread": id }).to_string());
         folded.fold("thread-resolved", json!({"thread": id}));
         let blocks = folded.ask("thread-card", json!({"thread": id}));
         assert_eq!(blocks[4]["label"], "Reopen");
@@ -421,10 +435,10 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_says_where_it_went_unless_it_started_a_turn() {
+    fn a_comment_carries_a_mark_of_where_it_went_unless_it_started_a_turn() {
         for (delivery, line) in [
-            ("steered", Some("Added to Claude's turn")),
-            ("queued", Some("Claude reads it when its turn ends")),
+            ("steered", Some("↳ Added to Claude's turn")),
+            ("queued", Some("↳ Claude reads it when its turn ends")),
             ("started", None),
         ] {
             let mut folded = folded();
@@ -440,12 +454,10 @@ mod tests {
                 .iter()
                 .map(|block| block["_tag"].as_str().unwrap())
                 .collect();
+            assert_eq!(tags, ["card", "markdown", "group", "form", "action"]);
             match line {
-                Some(line) => {
-                    assert_eq!(tags, ["card", "markdown", "text", "form", "action"]);
-                    assert_eq!(blocks[2]["value"], line);
-                }
-                None => assert_eq!(tags, ["card", "markdown", "form", "action"]),
+                Some(line) => assert_eq!(blocks[0]["badges"][0]["text"], line),
+                None => assert_eq!(blocks[0]["badges"], json!([])),
             }
         }
     }
@@ -471,18 +483,19 @@ mod tests {
             json!({"thread": id, "delivery": "queued"}),
         );
         let blocks = folded.ask("thread-card", json!({"thread": id}));
-        let said: Vec<&str> = blocks
+        let marks: Vec<Option<&str>> = blocks
             .as_array()
             .unwrap()
             .iter()
-            .filter(|block| block["_tag"] == "text")
-            .map(|block| block["value"].as_str().unwrap())
+            .filter(|block| block["_tag"] == "card")
+            .map(|block| block["badges"][0]["text"].as_str())
             .collect();
         assert_eq!(
-            said,
+            marks,
             [
-                "Added to Claude's turn",
-                "Claude reads it when its turn ends"
+                Some("↳ Added to Claude's turn"),
+                None,
+                Some("↳ Claude reads it when its turn ends")
             ]
         );
     }

@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "threads-flat",
+    id: "threads-flat",
+    date: "2026-12-17",
+    area: "Threads",
+    title: "Threads look flat and quiet",
+    how: "A thread is now one thin line with each comment as a bold name and its words, not a card with a picture, a name and replied for each. Claude's replies are marked by the colour of their name. The reply field says Reply and a quiet tick resolves. A comment that was put to Claude's turn carries a small arrow, and its words, such as Added to Claude's turn, show when you point at it.",
+    ask: "start a thread on a line in a file",
+  },
+  {
     key: "land-together",
     id: "land-together",
     date: "2026-12-18",
