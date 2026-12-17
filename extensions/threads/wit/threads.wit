@@ -21,6 +21,15 @@ interface types {
     text: string,
   }
 
+  /// One thread in the list of every thread, with where it is.
+  record listing {
+    /// What it is on, as the stream of its threads is named.
+    subject: string,
+    thread: string,
+    quote: string,
+    place: string,
+  }
+
   /// A conversation pinned to words.
   record thread {
     id: string,
@@ -45,6 +54,14 @@ interface types {
 
 interface facts {
   use types.{comment, delivery};
+
+  /// A thread was started on `subject`, what it is on, so every thread can be listed without asking each place; `place` says where the words are, such as a file and line.
+  record thread-listed {
+    subject: string,
+    thread: string,
+    quote: string,
+    place: string,
+  }
 
   /// A thread started on `quote`, with its first comment.
   record thread-started {
@@ -91,7 +108,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{thread-started, thread-replied, thread-asked, thread-delivered, thread-seen, thread-resolved, thread-reopened};
+  use facts.{thread-listed, thread-started, thread-replied, thread-asked, thread-delivered, thread-seen, thread-resolved, thread-reopened};
 }
 
 interface reacts {
@@ -120,11 +137,13 @@ interface requests {
 }
 
 interface queries {
-  use types.{thread};
+  use types.{thread, listing};
   use mozaic:ui/section@0.1.0.{block};
 
   /// The threads on what this stream is, in the order they started.
   threads: func() -> list<thread>;
+  /// Every thread there has been, oldest first, asked of the package's own stream.
+  listings: func() -> list<listing>;
   /// One thread as the window draws it open: each comment as a card on a rail, then a field to reply in and Resolve, or Reopen when it is resolved.
   thread-card: func(thread: string) -> list<block>;
 }

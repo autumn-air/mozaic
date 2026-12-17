@@ -13,10 +13,10 @@ use crate::mozaic_threads::{
     AgentsOffered, ClaudeTarget, ClaudeTargetReply, Comment, Delivery, LinkTerminal,
     LinkTerminalReply, Reactor, ReopenThread, ReopenThreadReply, ReplyThread, ReplyThreadReply,
     ResolveThread, ResolveThreadReply, SeeThread, SeeThreadReply, Settings, StartThread,
-    StartThreadReply, Thread, ThreadAsked, ThreadDelivered, ThreadReopened, ThreadReplied,
-    ThreadResolved, ThreadSeen, ThreadStarted, Threads as AllThreads,
+    StartThreadReply, Thread, ThreadAsked, ThreadDelivered, ThreadListed, ThreadReopened,
+    ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted, Threads as AllThreads,
 };
-use crate::subjects::{STREAM, place_of, quote_of, stream_of, subject_of};
+use crate::subjects::{STREAM, place_of, quote_of, stream_of, subject_of, subject_of_stream};
 
 const NOTHING_TO_QUOTE: &str = "Select some words, or right-click a line, to start a thread on";
 const EMPTY: &str = "A comment needs some words";
@@ -96,6 +96,18 @@ async fn put(question: ThreadQuestion, near: Option<String>, to: Option<String>)
     }
 }
 
+fn listed(thread: &str, stream: &str, quote: &str, place: &str) {
+    let fact = ThreadListed {
+        subject: subject_of_stream(stream).to_owned(),
+        thread: thread.to_owned(),
+        quote: quote.to_owned(),
+        place: place.to_owned(),
+    };
+    if let Err(reason) = mozaic_reactor::emit(crate::mozaic_threads::PACKAGE, &fact, Some(thread)) {
+        eprintln!("couldn't list thread {thread}: {reason}");
+    }
+}
+
 fn answer_signal(thread: &str, strm: &str, name: &str, quote: &str) -> Raise {
     Raise {
         key: signal_key(thread),
@@ -158,11 +170,13 @@ impl Reactor for Threads {
     }
 
     fn thread_started(&mut self, event: Event<ThreadStarted>) -> Result<(), String> {
-        let Some(asking) = event
+        let asking = event
             .caused_by
             .as_deref()
-            .and_then(|request| self.asking.remove(request))
-        else {
+            .and_then(|request| self.asking.remove(request));
+        let place = asking.as_ref().map_or("", |asking| asking.place.as_str());
+        listed(&event.id, &event.stream, &event.payload.quote, place);
+        let Some(asking) = asking else {
             return Ok(());
         };
         let ThreadStarted {

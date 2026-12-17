@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "threads-find",
+    id: "threads-find",
+    date: "2026-12-17",
+    area: "Threads",
+    title: "Find your threads from the panel or the rail",
+    how: "A panel with threads now shows a speech-bubble count in its title bar, such as 2 open. Click it to list that panel's threads, with the ones Claude answered and the ones that lost their place marked, and choose one to scroll to it and open it; Show resolved is at the end of the list. The old strip of threads inside the panel is gone. Threads on the rail lists every thread in the workspace, newest first, with where each is, and choosing one goes to its panel and opens it. The Inbox line for an answer still opens its thread.",
+    app: "threads",
+    ask: "start a thread on a line in a file",
+  },
+  {
     key: "threads-inline",
     id: "threads-inline",
     date: "2026-12-17",

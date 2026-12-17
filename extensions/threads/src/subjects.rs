@@ -6,6 +6,10 @@ pub fn stream_of(subject: &str) -> String {
     format!("{STREAM}{subject}")
 }
 
+pub fn subject_of_stream(stream: &str) -> &str {
+    stream.strip_prefix(STREAM).unwrap_or(stream)
+}
+
 pub fn subject_of(selection: &Selection) -> String {
     if let Some(entry) = &selection.entry {
         let about = selection.about.as_deref().unwrap_or("window");
@@ -67,6 +71,15 @@ mod tests {
         other.panel = "file:2".to_owned();
         assert_eq!(subject_of(&selection()), subject_of(&other));
         assert_eq!(subject_of(&selection()), "mozaic:file|/a.rs");
+    }
+
+    #[test]
+    fn a_threads_stream_names_its_subject() {
+        assert_eq!(
+            subject_of_stream("thread:mozaic:file|/a.rs"),
+            "mozaic:file|/a.rs"
+        );
+        assert_eq!(subject_of_stream("elsewhere"), "elsewhere");
     }
 
     #[test]

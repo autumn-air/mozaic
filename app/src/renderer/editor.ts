@@ -311,6 +311,7 @@ export type Editor = {
   readonly scroller: HTMLElement
   readonly picked: (panel: string, path: string) => Picked | null
   readonly goTo: (line: number) => void
+  readonly reveal: (at: number) => void
   readonly spotAt: (x: number, y: number) => Spot | null
   readonly cursorSpot: () => Spot
   readonly aim: (aim: Aim | null) => void
@@ -529,6 +530,7 @@ export const editor = (
       return at === null ? null : spotAt(view.state.doc, at)
     },
     cursorSpot: () => cursorSpot(view),
+    reveal: (at) => view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "nearest" }) }),
     goTo: (line) => {
       const at = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines)).from
       view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) })

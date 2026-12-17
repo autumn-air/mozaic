@@ -1,4 +1,4 @@
-import type { Thread } from "../generated/mozaic_threads.ts"
+import type { Listing, Thread } from "../generated/mozaic_threads.ts"
 
 export type Anchored = { readonly thread: Thread; readonly from: number; readonly to: number }
 
@@ -201,4 +201,62 @@ export const slotAfter = (block: Element | null, root: Element): HTMLElement => 
 
 export const dropSlots = (root: Element, keep: ReadonlySet<Element>) => {
   for (const slot of root.querySelectorAll(`.${SLOT}`)) if (!keep.has(slot)) slot.remove()
+}
+
+export const panelOfSubject = (subject: string) => {
+  const [, panel, entry, ...rest] = subject.split("|")
+  return panel !== undefined && entry !== undefined && rest.length === 0 ? panel : null
+}
+
+export type Found = {
+  readonly subject: string
+  readonly panel: string
+  readonly thread: Thread
+  readonly place: string | null
+  readonly order: number
+}
+
+export const threadsOnPanels = (
+  panels: readonly string[],
+  own: ReadonlyMap<string, string>,
+  listings: readonly Listing[],
+  threadsOf: (subject: string) => readonly Thread[],
+): readonly Found[] => {
+  const seen = new Set<string>()
+  return panels
+    .flatMap((panel) => {
+      const subjects = [
+        own.get(panel),
+        ...listings.filter(({ subject }) => panelOfSubject(subject) === panel).map(({ subject }) => subject),
+      ]
+      return [...new Set(subjects)].flatMap((subject) =>
+        subject === undefined
+          ? []
+          : threadsOf(subject).map((thread): Found => {
+              const at = listings.findIndex((each) => each.thread === thread.id)
+              return {
+                subject,
+                panel,
+                thread,
+                place: at === -1 ? null : (listings[at]?.place ?? null) || null,
+                order: at,
+              }
+            }),
+      )
+    })
+    .filter(({ thread }) => !seen.has(thread.id) && seen.add(thread.id))
+    .sort((one, other) => other.order - one.order)
+}
+
+export const openCount = (found: readonly Found[]) => found.filter(({ thread }) => !thread.resolved).length
+
+export const shortPlace = (place: string) => {
+  if (/^[a-z]+:\/\//i.test(place)) return place.replace(/^[a-z]+:\/\/(www\.)?/i, "")
+  return place.slice(place.lastIndexOf("/") + 1)
+}
+
+export const whereIs = (title: string, place: string | null) => {
+  if (place === null) return title
+  const short = shortPlace(place)
+  return short.startsWith(title) ? short : `${title} · ${short}`
 }

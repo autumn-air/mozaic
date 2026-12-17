@@ -14,6 +14,14 @@ export const Comment = Schema.Struct({
 })
 export type Comment = typeof Comment.Type
 
+export const Listing = Schema.Struct({
+  subject: WitString,
+  thread: WitString,
+  quote: WitString,
+  place: WitString,
+})
+export type Listing = typeof Listing.Type
+
 export const Thread = Schema.Struct({
   id: WitString,
   quote: WitString,
@@ -27,6 +35,14 @@ export const Thread = Schema.Struct({
   unread: WitBool,
 })
 export type Thread = typeof Thread.Type
+
+export const ThreadListed = Schema.Struct({
+  subject: WitString,
+  thread: WitString,
+  quote: WitString,
+  place: WitString,
+})
+export type ThreadListed = typeof ThreadListed.Type
 
 export const ThreadStarted = Schema.Struct({
   quote: WitString,
@@ -146,6 +162,12 @@ export type Threads = typeof Threads.Type
 export const ThreadsReply = Schema.Array(Thread)
 export type ThreadsReply = typeof ThreadsReply.Type
 
+export const Listings = Schema.Struct({})
+export type Listings = typeof Listings.Type
+
+export const ListingsReply = Schema.Array(Listing)
+export type ListingsReply = typeof ListingsReply.Type
+
 export const ThreadCard = Schema.Struct({
   thread: WitString,
 })
@@ -155,6 +177,7 @@ export const ThreadCardReply = Schema.Array(Block)
 export type ThreadCardReply = typeof ThreadCardReply.Type
 
 export const facts = {
+  "mozaic:threads/thread-listed": ThreadListed,
   "mozaic:threads/thread-started": ThreadStarted,
   "mozaic:threads/thread-replied": ThreadReplied,
   "mozaic:threads/thread-asked": ThreadAsked,
@@ -176,5 +199,6 @@ export const requests = {
 
 export const queries = {
   "mozaic:threads/threads": { args: Threads, reply: ThreadsReply },
+  "mozaic:threads/listings": { args: Listings, reply: ListingsReply },
   "mozaic:threads/thread-card": { args: ThreadCard, reply: ThreadCardReply },
 } as const

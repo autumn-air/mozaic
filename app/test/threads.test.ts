@@ -11,12 +11,17 @@ import {
   entrySubject,
   type HostBox,
   inHost,
+  openCount,
+  panelOfSubject,
   placeThreads,
   scaleOf,
+  shortPlace,
   slotAfter,
   subjectOf,
   subjectStream,
   textMap,
+  threadsOnPanels,
+  whereIs,
 } from "../src/renderer/threads.ts"
 
 const thread = (id: string, quote: string, line: number | null = null, resolved = false): Thread => ({
@@ -254,5 +259,59 @@ describe("a thread's slot under its words", () => {
     const root = page()
     const words = root.querySelector("#two")?.firstChild as Node
     expect(blockOf(words)?.id).toBe("two")
+  })
+})
+
+describe("finding threads", () => {
+  const listing = (subject: string, id: string, place = "/work/a.rs:4") => ({ subject, thread: id, quote: id, place })
+  const held: Record<string, Thread[]> = {
+    "mozaic:file|/work/a.rs": [thread("old", "one")],
+    "mozaic:agent|terminal:1|turn:3": [thread("mid", "two")],
+    "mozaic:web|https://x.test": [thread("new", "three", null, true)],
+  }
+  const listings = [
+    listing("mozaic:agent|terminal:1|turn:3", "mid"),
+    listing("mozaic:web|https://x.test", "new", "https://x.test/docs"),
+  ]
+  const own = new Map([
+    ["file:1", "mozaic:file|/work/a.rs"],
+    ["web:1", "mozaic:web|https://x.test"],
+  ])
+  const found = (panels: readonly string[]) => threadsOnPanels(panels, own, listings, (subject) => held[subject] ?? [])
+
+  it("names the panel an entry's subject belongs to, and none for a panel's own", () => {
+    expect(panelOfSubject("mozaic:agent|terminal:1|turn:3")).toBe("terminal:1")
+    expect(panelOfSubject("mozaic:file|/work/a.rs")).toBeNull()
+  })
+
+  it("gathers a panel's own threads and its entries' threads", () => {
+    expect(found(["terminal:1"]).map(({ thread }) => thread.id)).toEqual(["mid"])
+    expect(found(["file:1"]).map(({ thread }) => thread.id)).toEqual(["old"])
+  })
+
+  it("lists a workspace's threads newest first, those never listed last", () => {
+    expect(found(["file:1", "terminal:1", "web:1"]).map(({ thread }) => thread.id)).toEqual(["new", "mid", "old"])
+  })
+
+  it("lists each thread once when two panels show the same words", () => {
+    const twice = threadsOnPanels(
+      ["file:1", "file:2"],
+      new Map([...own, ["file:2", "mozaic:file|/work/a.rs"]]),
+      [],
+      () => [thread("old", "one")],
+    )
+    expect(twice).toHaveLength(1)
+  })
+
+  it("counts the open threads", () => {
+    expect(openCount(found(["file:1", "web:1"]))).toBe(1)
+  })
+
+  it("says where a thread is in a few words", () => {
+    expect(shortPlace("/Users/me/work/a.rs:4")).toBe("a.rs:4")
+    expect(shortPlace("https://www.x.test/docs")).toBe("x.test/docs")
+    expect(whereIs("a.rs", "/work/a.rs:4")).toBe("a.rs:4")
+    expect(whereIs("Docs", "https://x.test/docs")).toBe("Docs · x.test/docs")
+    expect(whereIs("home", null)).toBe("home")
   })
 })

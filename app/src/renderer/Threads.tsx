@@ -5,6 +5,7 @@ import type { Thread } from "../generated/mozaic_threads.ts"
 import type { ThreadBlockSlot } from "./atoms.ts"
 import {
   editorTextAtom,
+  lostThreadsAtom,
   type OpenThreads,
   openThreadsAtom,
   panelSubjectsAtom,
@@ -19,13 +20,10 @@ import { useTakesFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { SEE_THREAD, THREAD_CARD } from "./hosts.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
-import { Badge } from "./kit/Badge.tsx"
-import { tip } from "./kit/tip.ts"
 import { requested } from "./requests.ts"
+import { ThreadsButton } from "./ThreadList.tsx"
 import {
   blockOf,
-  type Chip,
-  chipOf,
   countOf,
   dropSlots,
   groupedByWords,
@@ -284,9 +282,14 @@ function ThreadInside({
   threads: readonly string[]
 }) {
   const setOpen = useAtomSet(openThreadsAtom)
+  const revealed = useAtomValue(openThreadsAtom)?.reveal === true
   const section = useRef<HTMLElement>(null)
+  const scrolled = useEffectEvent(() => section.current?.scrollIntoView({ block: "nearest" }))
   useSeen(connection, subject, threads)
   useTakesFocus(section)
+  useEffect(() => {
+    if (revealed) scrolled()
+  }, [revealed])
   return (
     <section
       ref={section}
@@ -309,73 +312,43 @@ function ThreadInside({
   )
 }
 
-export function LostThreads({
+function OpenUnplaced({
   connection,
   panel,
   subject,
-  lost,
-  listed = [],
-  resolvedCount,
+  ids,
   overlay,
   strip,
 }: {
   connection: Connection
   panel: string
   subject: string
-  lost: readonly Thread[]
-  listed?: readonly Thread[]
-  resolvedCount: number
+  ids: readonly string[]
   overlay: HTMLElement | null
   strip: Strip | null
 }) {
-  const shown = useAtomValue(resolvedShownAtom(panel))
-  const setShown = useAtomSet(resolvedShownAtom(panel))
-  const setOpen = useAtomSet(openThreadsAtom)
-  const open = useAtomValue(openThreadsAtom)
-  if (overlay === null || strip === null || (lost.length === 0 && listed.length === 0 && resolvedCount === 0))
-    return null
-  const here = open?.panel === panel ? open.threads : []
-  const rows = [
-    ...listed.map((thread) => ({ thread, what: label(countOf([thread])) })),
-    ...lost.map((thread) => ({ thread, what: "lost its place" })),
-  ]
-  const wide = rows.some(({ thread }) => here.includes(thread.id))
+  if (overlay === null || strip === null || ids.length === 0) return null
   return createPortal(
-    <section
-      className={wide ? "thread-lost wide" : "thread-lost"}
-      aria-label="Threads"
-      style={
-        wide
-          ? { right: strip.right, top: strip.top, width: strip.width, maxHeight: strip.maxHeight }
-          : { right: strip.right, top: strip.top, maxWidth: strip.maxWidth }
-      }
+    <div
+      className="thread-lost wide"
+      style={{ right: strip.right, top: strip.top, width: strip.width, maxHeight: strip.maxHeight }}
     >
-      {rows.map(({ thread, what }) => (
-        <div key={thread.id} className="thread-lost-item">
-          <button
-            type="button"
-            className="thread-lost-row"
-            aria-expanded={here.includes(thread.id)}
-            onClick={(event) => opened(setOpen, panel, subject, [thread], event.currentTarget)}
-          >
-            <span className="thread-lost-what">
-              <span aria-hidden="true">💬</span> {what}
-            </span>
-            <q>{thread.quote}</q>
-          </button>
-          {here.includes(thread.id) && (
-            <ThreadInside connection={connection} panel={panel} subject={subject} threads={[thread.id]} />
-          )}
-        </div>
-      ))}
-      {resolvedCount > 0 && (
-        <button type="button" className="thread-resolved-toggle" aria-pressed={shown} onClick={() => setShown(!shown)}>
-          {shown ? "Hide resolved" : `Show resolved (${resolvedCount})`}
-        </button>
-      )}
-    </section>,
+      <ThreadInside connection={connection} panel={panel} subject={subject} threads={ids} />
+    </div>,
     overlay,
   )
+}
+
+const useLostMarks = (panel: string, mine: readonly Thread[], lost: readonly string[]) => {
+  const setLost = useAtomSet(lostThreadsAtom(panel))
+  const ids = mine.map(({ id }) => id).join()
+  const marked = lost.join()
+  useEffect(() => {
+    const own = ids === "" ? [] : ids.split(",")
+    const now = marked === "" ? [] : marked.split(",")
+    setLost((held) => [...held.filter((id) => !own.includes(id)), ...now])
+    return () => setLost((held) => held.filter((id) => !own.includes(id)))
+  }, [setLost, ids, marked])
 }
 
 function WebThreads({
@@ -425,17 +398,19 @@ function WebThreads({
       clearInterval(timer)
     }
   }, [view, asked, lit])
-  const placed = visible.filter((_, index) => found[index] === true)
   const lost = visible.filter((thread, index) => found[index] !== true && !thread.resolved)
-  const resolvedCount = threads.filter((thread) => thread.resolved).length
+  useLostMarks(
+    panel,
+    threads,
+    (found.length === 0 ? [] : lost).map(({ id }) => id),
+  )
+  const here = open?.panel === panel ? open.threads : []
   return (
-    <LostThreads
+    <OpenUnplaced
       connection={connection}
       panel={panel}
       subject={subject}
-      lost={found.length === 0 ? [] : lost}
-      listed={placed}
-      resolvedCount={resolvedCount}
+      ids={visible.filter(({ id }) => here.includes(id)).map(({ id }) => id)}
       overlay={overlay}
       strip={strip}
     />
@@ -470,9 +445,9 @@ function PanelThreads({ connection, panel, subject }: { connection: Connection; 
   const opened = open?.panel === panel ? open.threads : []
   const rooted = useCallback(() => frameOf(panel), [panel])
   const measured = useMeasured(panel, rooted, threads, resolved, opened)
-  const resolvedCount = threads.filter((thread) => thread.resolved).length
   const { inEditor } = measured
   const lost = inEditor ? placeThreads(editing?.text ?? "", threads, false).lost : measured.lost
+  useLostMarks(panel, threads, measured.view === null ? lost.map(({ id }) => id) : [])
   if (threads.length === 0) return null
   if (measured.view !== null)
     return (
@@ -495,12 +470,11 @@ function PanelThreads({ connection, panel, subject }: { connection: Connection; 
           measured.overlay,
         )}
       <InlineSlots connection={connection} panel={panel} subject={subject} slots={measured.inline} />
-      <LostThreads
+      <OpenUnplaced
         connection={connection}
         panel={panel}
         subject={subject}
-        lost={lost}
-        resolvedCount={resolvedCount}
+        ids={lost.filter(({ id }) => opened.includes(id)).map(({ id }) => id)}
         overlay={measured.overlay}
         strip={measured.strip}
       />
@@ -525,7 +499,11 @@ export function EntryThreads({
   const opened = open?.panel === panel ? open.threads : []
   const rooted = useCallback(() => holder.current ?? undefined, [holder])
   const measured = useMeasured(subject, rooted, threads, resolved, opened)
-  const resolvedCount = threads.filter((thread) => thread.resolved).length
+  useLostMarks(
+    panel,
+    threads,
+    measured.lost.map(({ id }) => id),
+  )
   if (threads.length === 0 || measured.overlay === null) return null
   return (
     <>
@@ -535,12 +513,11 @@ export function EntryThreads({
           {measured.spots.map((spot) => (
             <Count key={spot.key} spot={spot} panel={panel} subject={subject} />
           ))}
-          <LostThreads
+          <OpenUnplaced
             connection={connection}
             panel={panel}
             subject={subject}
-            lost={measured.lost}
-            resolvedCount={resolvedCount}
+            ids={measured.lost.filter(({ id }) => opened.includes(id)).map(({ id }) => id)}
             overlay={measured.overlay}
             strip={measured.strip}
           />
@@ -572,26 +549,8 @@ const closedByEscape = (close: () => void) => (event: KeyboardEvent) => {
   close()
 }
 
-const CHIP_WORDS: Record<Chip, string> = { answering: "answering…", answered: "answered" }
-
-function PanelThreadChip({ subject }: { subject: string }) {
-  const chip = chipOf(useAtomValue(threadsOfAtom(subject)))
-  if (chip === null) return null
-  return (
-    <Badge
-      text={chip === "answered" ? `${CHIP_WORDS[chip]} ●` : CHIP_WORDS[chip]}
-      tone={chip === "answered" ? "info" : "idle"}
-      icon="💬"
-      className={`thread-chip ${chip}`}
-      role="status"
-      {...tip(CHIP_WORDS[chip])}
-    />
-  )
-}
-
 export function ThreadChip({ panel }: { panel: string }) {
-  const subject = useAtomValue(panelSubjectsAtom).get(panel)
-  return subject === undefined ? null : <PanelThreadChip subject={subject} />
+  return <ThreadsButton panel={panel} />
 }
 
 const useSeen = (connection: Connection, subject: string, ids: readonly string[]) => {

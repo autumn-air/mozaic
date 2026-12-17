@@ -781,6 +781,15 @@ function Editing({
 
   useEffect(() => open.current?.threads(spots), [spots])
 
+  const wanted = openThreads?.panel === stream && openThreads.reveal === true ? openThreads : null
+  const revealed = useEffectEvent(() => {
+    const spot = spots.find(({ open }) => open)
+    if (spot !== undefined) open.current?.reveal(spot.from)
+  })
+  useEffect(() => {
+    if (wanted !== null) revealed()
+  }, [wanted])
+
   const { wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth, continueLists } = tuning
   useEffect(
     () => open.current?.tune({ wrapLines, lineNumbers, closeBrackets, fontSize, bracketsByDepth, continueLists }),

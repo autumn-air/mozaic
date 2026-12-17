@@ -1,0 +1,127 @@
+.thread-list-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: var(--role-detail);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.thread-list-button:hover,
+.thread-list-button:focus-visible,
+.thread-list-button[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+.thread-list-button .thread-chip {
+  margin-left: 0;
+}
+
+.thread-list {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  box-sizing: border-box;
+  width: var(--overlay-md);
+  max-width: calc(100vw - 2 * var(--space-2));
+  max-height: min(60vh, 420px);
+  overflow: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--menu-border);
+  border-radius: var(--radius-overlay);
+  background: var(--menu-bg);
+  color: var(--menu-fg);
+  box-shadow: var(--shadow-overlay);
+}
+
+.thread-list-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-half);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg);
+  font: var(--role-detail);
+  text-align: left;
+  cursor: pointer;
+}
+
+.thread-list-row:hover,
+.thread-list-row:focus-visible {
+  background: var(--accent-soft);
+}
+
+.thread-list-row.done {
+  opacity: 0.6;
+}
+
+.thread-list-row q {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  quotes: none;
+}
+
+.thread-list-state {
+  color: var(--muted);
+}
+
+.thread-list-row.lost .thread-list-state {
+  color: var(--warn);
+}
+
+.thread-list-row.answered .thread-list-state {
+  color: var(--accent);
+}
+
+.thread-list-where {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-list-toggle {
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: var(--role-detail);
+  cursor: pointer;
+}
+
+.thread-list-toggle:hover,
+.thread-list-toggle:focus-visible {
+  color: var(--fg);
+}
+
+.thread-app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  padding: var(--space-2);
+}
+
+.thread-app .thread-list-row {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.thread-app-empty {
+  padding: var(--space-3);
+}

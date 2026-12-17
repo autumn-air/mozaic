@@ -10,12 +10,17 @@ export const WHATS_NEW_TITLE = "What's new"
 
 export const CLOSES_ON_ESCAPE: ReadonlySet<string> = new Set([WHATS_NEW])
 
+export const THREADS_APP = "threads"
+
+export const THREADS_APP_TITLE = "Threads"
+
 export const WELCOME = "welcome"
 
 export const WELCOME_TITLE = "Welcome"
 
 const OWN_TITLES = new Map([
   [WHATS_NEW, WHATS_NEW_TITLE],
+  [THREADS_APP, THREADS_APP_TITLE],
   [WELCOME, WELCOME_TITLE],
 ])
 

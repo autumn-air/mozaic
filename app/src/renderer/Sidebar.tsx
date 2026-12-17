@@ -21,6 +21,8 @@ import {
   PALETTE,
   type Side,
   storedApps,
+  THREADS_APP,
+  THREADS_APP_TITLE,
   WELCOME,
   WELCOME_TITLE,
   WHATS_NEW,
@@ -47,6 +49,7 @@ import {
   statusesAtom,
   undockedAtom,
   workspacesAtom,
+  workspaceThreadsAtom,
 } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useDockedItems } from "./docked.tsx"
@@ -75,6 +78,8 @@ import {
   titleClicked,
 } from "./sidebarLayout.ts"
 import { clampedWidth, draggedWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP, withWidth } from "./sidebarWidth.ts"
+import { ThreadsApp } from "./ThreadList.tsx"
+import { openCount } from "./threads.ts"
 import { useHere } from "./useHere.ts"
 import { WelcomeApp } from "./Welcome.tsx"
 import { MarkAllSeen, useNewFeatures, WhatsNewApp } from "./WhatsNew.tsx"
@@ -133,6 +138,7 @@ export const useCatalog = () => {
   const statuses = useAtomValue(statusesAtom)
   const fresh = useNewFeatures()
   const docked = useDockedItems()
+  const threads = openCount(useAtomValue(workspaceThreadsAtom))
   return new Map<string, RailItem>([
     [
       WHATS_NEW,
@@ -143,6 +149,16 @@ export const useCatalog = () => {
         badge: fresh,
         draw: () => <WhatsNewApp />,
         actions: <MarkAllSeen />,
+      },
+    ],
+    [
+      THREADS_APP,
+      {
+        kind: "app",
+        title: THREADS_APP_TITLE,
+        icon: "explain",
+        badge: threads,
+        draw: (connection) => <ThreadsApp connection={connection} />,
       },
     ],
     [

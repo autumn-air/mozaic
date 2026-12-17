@@ -13,7 +13,7 @@ import {
 } from "../generated/mozaic_canvas.ts"
 import { Repo } from "../generated/mozaic_git.ts"
 import type { Density, OutputLine } from "../generated/mozaic_terminal.ts"
-import { Thread } from "../generated/mozaic_threads.ts"
+import { Listing, Thread } from "../generated/mozaic_threads.ts"
 import {
   Arrangement,
   BarItem,
@@ -82,7 +82,9 @@ import {
   SKETCH_STAND_INS,
   SKETCH_WANTED,
   TEXT_SCALES,
+  THREAD_LISTINGS,
   THREADS,
+  THREADS_STREAM,
   WORKSPACES_QUERY,
 } from "./hosts.ts"
 import { type Kept, keptOf, withKept } from "./kept.ts"
@@ -109,7 +111,7 @@ import { assigned, SWATCHES } from "./swatches.ts"
 import { inFront, NO_TABS } from "./tabs.ts"
 import type { MenuChoice, TextMenu } from "./textMenu.ts"
 import type { ThemeChoice } from "./themes.ts"
-import { panelSubject, subjectStream } from "./threads.ts"
+import { type Found, panelSubject, subjectStream, threadsOnPanels } from "./threads.ts"
 import { NO_TRAIL, type Trail } from "./trail.ts"
 
 const STREAM_KEY = "mozaic-stream"
@@ -694,6 +696,33 @@ export const threadsOfAtom = Atom.family((subject: string) =>
   Atom.make((get): readonly Thread[] => answer(get(threadsAtom(subject))) ?? NO_THREADS),
 )
 
+const listingsOn = watching(THREAD_LISTINGS, Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Listing))))
+
+const NO_LISTINGS: readonly Listing[] = []
+
+export const threadListingsAtom = Atom.make(
+  (get): readonly Listing[] => answer(get(listingsOn(THREADS_STREAM, "{}"))) ?? NO_LISTINGS,
+)
+
+export const panelThreadsAtom = Atom.family((panel: string) =>
+  Atom.make((get): readonly Found[] =>
+    threadsOnPanels([panel], get(panelSubjectsAtom), get(threadListingsAtom), (subject) => get(threadsOfAtom(subject))),
+  ),
+)
+
+export const lostThreadsAtom = Atom.family((_panel: string) => Atom.make<readonly string[]>([]).pipe(Atom.keepAlive))
+
+export const workspaceThreadsAtom = Atom.make((get): readonly Found[] => {
+  const current = answer(get(openedAtom))
+  const spaces = answer(get(workspacesAtom)) ?? []
+  return threadsOnPanels(
+    spaces.find(({ workspace }) => workspace === current)?.panels.map(({ panel }) => panel) ?? [],
+    get(panelSubjectsAtom),
+    get(threadListingsAtom),
+    (subject) => get(threadsOfAtom(subject)),
+  )
+})
+
 export type OpenThreads = {
   readonly panel: string
   readonly subject: string
@@ -701,6 +730,7 @@ export type OpenThreads = {
   readonly anchor: Anchor
   readonly anchorOf?: () => Anchor | undefined
   readonly inline?: boolean
+  readonly reveal?: boolean
 }
 
 export type ThreadBlockSlot = { readonly element: HTMLElement; readonly threads: readonly string[] }

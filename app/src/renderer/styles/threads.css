@@ -46,13 +46,6 @@
   box-sizing: border-box;
 }
 
-.thread-lost-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
 .thread-slot {
   box-sizing: border-box;
   max-width: 100%;
@@ -63,54 +56,6 @@
 
 .thread-slot:empty {
   display: none;
-}
-
-.thread-lost-row {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: 6px;
-  font: inherit;
-  color: var(--fg);
-  text-align: left;
-  background: transparent;
-  cursor: pointer;
-}
-
-.thread-lost-row:hover,
-.thread-lost-row:focus-visible {
-  background: var(--accent-soft);
-}
-
-.thread-lost-what {
-  flex: none;
-  color: var(--warn);
-}
-
-.thread-lost-row q {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.thread-resolved-toggle {
-  align-self: flex-start;
-  padding: 0 4px;
-  border: 0;
-  font: inherit;
-  font-size: 11px;
-  color: var(--muted);
-  background: transparent;
-  cursor: pointer;
-}
-
-.thread-resolved-toggle:hover,
-.thread-resolved-toggle:focus-visible {
-  color: var(--fg);
 }
 
 .cm-thread {

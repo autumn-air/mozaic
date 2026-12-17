@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::mozaic_threads::{
-    Comment, Delivery, Fold, PACKAGE, Thread, ThreadAsked, ThreadCardReply, ThreadDelivered,
-    ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted, ThreadsReply,
-    Upcasters, v0_1_0,
+    Comment, Delivery, Fold, Listing, ListingsReply, PACKAGE, Thread, ThreadAsked, ThreadCardReply,
+    ThreadDelivered, ThreadListed, ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen,
+    ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
 };
 
 const REPLY: &str = "Reply";
@@ -157,6 +157,8 @@ pub struct Threads {
     threads: Vec<Thread>,
     #[serde(default)]
     delivered: HashMap<String, Vec<(usize, Delivery)>>,
+    #[serde(default)]
+    listed: Vec<Listing>,
 }
 
 impl Threads {
@@ -169,6 +171,24 @@ impl Threads {
 }
 
 impl Fold for Threads {
+    fn thread_listed(&mut self, event: Event<ThreadListed>) -> Result<(), String> {
+        let ThreadListed {
+            subject,
+            thread,
+            quote,
+            place,
+        } = event.payload;
+        if !self.listed.iter().any(|each| each.thread == thread) {
+            self.listed.push(Listing {
+                subject,
+                thread,
+                quote,
+                place,
+            });
+        }
+        Ok(())
+    }
+
     fn thread_started(&mut self, event: Event<ThreadStarted>) -> Result<(), String> {
         let ThreadStarted {
             quote,
@@ -248,6 +268,10 @@ impl Fold for Threads {
     fn thread_reopened(&mut self, event: Event<ThreadReopened>) -> Result<(), String> {
         self.thread(&event.payload.thread)?.resolved = false;
         Ok(())
+    }
+
+    fn listings(&self) -> ListingsReply {
+        self.listed.clone()
     }
 
     fn threads(&self) -> ThreadsReply {
@@ -509,6 +533,27 @@ mod tests {
             json!({"thread": id, "comment": {"author": "Autumn", "agent": false, "text": "Thanks"}}),
         );
         assert_eq!(folded.ask("threads", json!({}))[0]["unread"], false);
+    }
+
+    #[test]
+    fn every_thread_is_listed_once_in_the_order_it_started() {
+        let mut folded = mozaic_fold::folded!(Threads, crate::mozaic_threads).on(PACKAGE);
+        for (subject, thread) in [
+            ("mozaic:file|/a.rs", "t1"),
+            ("a|file:1|e1", "t2"),
+            ("mozaic:file|/a.rs", "t1"),
+        ] {
+            folded.fold(
+                "thread-listed",
+                json!({"subject": subject, "thread": thread, "quote": "words", "place": "/a.rs:4"}),
+            );
+        }
+        let listed = folded.ask("listings", json!({}));
+        assert_eq!(listed.as_array().unwrap().len(), 2);
+        assert_eq!(listed[0]["subject"], "mozaic:file|/a.rs");
+        assert_eq!(listed[0]["thread"], "t1");
+        assert_eq!(listed[1]["subject"], "a|file:1|e1");
+        assert_eq!(listed[1]["place"], "/a.rs:4");
     }
 
     #[test]

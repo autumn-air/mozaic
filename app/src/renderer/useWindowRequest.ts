@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { appWantedAtom, openThreadsAtom, panelSubjectsAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useShowPanel } from "./PanelChip.tsx"
+import { panelOfSubject } from "./threads.ts"
 import { isWindowRequest, windowRequestOf } from "./windowRequests.ts"
 
 const NO_THREAD = "That thread isn't open in any panel"
@@ -18,12 +19,12 @@ export const useWindowRequest = (connection: Connection, onProblem: (problem: st
   const setOpen = useAtomSet(openThreadsAtom)
   const subjects = useAtomValue(panelSubjectsAtom)
   const showThread = (thread: string, subject: string) => {
-    const panel = [...subjects].find(([, held]) => held === subject)?.[0]
+    const panel = [...subjects].find(([, held]) => held === subject)?.[0] ?? panelOfSubject(subject) ?? undefined
     if (panel === undefined) return onProblem(NO_THREAD)
     showPanel(panel)
     requestAnimationFrame(() => {
       const anchor = anchorIn(panel)
-      setOpen({ panel, subject, threads: [thread], anchor, anchorOf: () => anchorIn(panel) })
+      setOpen({ panel, subject, threads: [thread], anchor, anchorOf: () => anchorIn(panel), reveal: true })
     })
   }
   return (request: string, payload: string): boolean => {

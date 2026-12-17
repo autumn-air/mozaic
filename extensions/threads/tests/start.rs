@@ -1,5 +1,8 @@
 use mozaic_test::Rig;
-use mozaic_threads::{ReplyThread, ResolveThread, StartThread, ThreadStarted, Threads};
+use mozaic_threads::{
+    Listings, PACKAGE, ReplyThread, ResolveThread, StartThread, ThreadListed, ThreadStarted,
+    Threads,
+};
 use mozaic_ui::Selection;
 use mozaic_wit_json::WitResult;
 
@@ -39,6 +42,12 @@ fn a_thread_starts_on_what_the_panel_shows_and_collects_replies() {
     let threads = rig.query(STREAM, &Threads {});
     assert_eq!(threads.len(), 1);
     let id = threads[0].id.clone();
+    let listed: ThreadListed = rig.wait_for(PACKAGE, |_| true);
+    assert_eq!(listed.thread, id);
+    assert_eq!(listed.subject, "mozaic:file|/a.rs");
+    assert_eq!(listed.quote, "resolve_path");
+    assert_eq!(listed.place, "/a.rs:4");
+    assert_eq!(rig.query(PACKAGE, &Listings {}).len(), 1);
     let replied = rig.request(
         STREAM,
         &ReplyThread {

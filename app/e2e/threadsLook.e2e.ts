@@ -222,3 +222,54 @@ test("Threads look: a thread on a sketch's words opens under them, inside the sk
     fs.rmSync(folder, { recursive: true, force: true })
   }
 })
+
+test("Threads look: the title bar counts a panel's threads and lists them, and the rail's Threads lists the workspace's", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
+  const file = path.join(folder, "paths.rs")
+  fs.writeFileSync(file, "fn a() {}\nfn resolve_path() {}\nlet x = resolve_path();\nfn other_name() {}\n")
+  const claude = await fakeClaude(({ prompt }) => ({
+    text: prompt.includes("Why this order?") ? "Because the turn's files come first." : "ok",
+  }))
+  const you = profile("threads-look-find", { api: claude.url })
+  try {
+    await inWindow(you, async (page) => {
+      const editor = await opened(page, file, (on) =>
+        on.locator("section[data-panel]").filter({ has: on.locator(".cm-editor") }),
+      )
+      await startedOn(
+        page,
+        editor.locator(".cm-line", { hasText: "fn other_name" }).getByText("other_name"),
+        "Is this name right?",
+      )
+      await expect(page.locator(".thread-chip")).toContainText("answered", { timeout: 120_000 })
+      await startedOn(
+        page,
+        editor.locator(".cm-line", { hasText: "fn resolve_path" }).getByText("resolve_path"),
+        "Why this order?",
+      )
+      await expect(page.getByRole("button", { name: /^Threads · 2 open/ })).toBeVisible({ timeout: 120_000 })
+      fs.writeFileSync(file, "fn a() {}\nfn resolve_path() {}\nlet x = resolve_path();\nfn renamed() {}\n")
+      await expect(editor.locator(".cm-content")).toContainText("renamed", { timeout: 30_000 })
+      await editor.getByRole("button", { name: /^Threads · / }).click()
+      const list = page.getByRole("dialog", { name: "Threads in this panel" })
+      await expect(list).toContainText("lost its place")
+      await expect(list).toContainText("other_name")
+      await shot(list, "new-panel-threads-list")
+      await list.getByRole("button", { name: /other_name/ }).click()
+      const thread = editor.getByRole("region", { name: "Thread", exact: true })
+      await expect(thread).toContainText("Is this name right?")
+      await expect(list).toHaveCount(0)
+
+      await page.getByRole("button", { name: /^Threads(, \d+)?$/ }).click()
+      const app = page.locator(".thread-app")
+      await expect(app.getByRole("button")).toHaveCount(2)
+      await shot(app, "new-workspace-threads")
+      await app.getByRole("button", { name: /resolve_path/ }).click()
+      await expect(editor.getByRole("region", { name: "Thread", exact: true })).toContainText("Why this order?")
+    })
+  } finally {
+    await claude.close()
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
