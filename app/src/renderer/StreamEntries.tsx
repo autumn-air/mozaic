@@ -143,12 +143,12 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
       ? bareSelection(stream, pkg)
       : entrySelection(stream, lastRan.pkg, lastRan.entry.id, lastRan.entry.title),
   )
-  const opened = new Set(
+  const keptOpen = (chat: boolean) =>
     items
-      .filter((item) => item.shown.layout !== "chat" && item.shown.entry.body.length > 0)
+      .filter((item) => (item.shown.layout === "chat") === chat && item.shown.entry.body.length > 0)
       .slice(keepOpen === 0 ? items.length : -keepOpen)
-      .map((item) => item.key),
-  )
+      .map((item) => item.key)
+  const opened = new Set([...keptOpen(false), ...keptOpen(true)])
   const hitOf = ({ entry }: FromSource) => searched(query, [entry.title, entry.folder ?? ""])
   const hits = items.filter((item) => hitOf(item.shown) === true).length
 
@@ -167,7 +167,17 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
     const open =
       density === "raw" || opens === "held" || (folds.chosen(key) ?? (opens === "atFirst" || opened.has(key)))
     const onToggle = () => folds.choose(key, !open)
-    if (chat) return marked(<ChatEntry connection={connection} stream={stream} pkg={shown.pkg} entry={shown.entry} />)
+    if (chat)
+      return marked(
+        <ChatEntry
+          connection={connection}
+          stream={stream}
+          pkg={shown.pkg}
+          entry={shown.entry}
+          open={open}
+          onToggle={onToggle}
+        />,
+      )
     return marked(
       <EntryView
         connection={connection}

@@ -81,3 +81,23 @@ export const busyTurn = async (page: Page, shots: string, chat: boolean) => {
   }
   await page.screenshot({ path: path.join(shots, `busy-${look}-done.png`), scale: "css" })
 }
+
+export const manyTurns = async (page: Page, shots: string) => {
+  fs.mkdirSync(shots, { recursive: true })
+  const turns = page.locator(".chat-turn")
+  for (const [at, said] of ["one", "two", "three", "four", "five", "six"].entries()) {
+    await askClaude(page, said)
+    await expect(turns).toHaveCount(at + 1, { timeout: 240_000 })
+    await expect(strip(page).locator(".progress-line.done")).toBeVisible({ timeout: 240_000 })
+  }
+  const first = turns.first()
+  await expect(first.locator(".chat-fold")).toHaveText("Show reply")
+  await expect(first.locator(".chat-body")).toHaveCount(0)
+  await expect(turns.last().locator(".chat-body")).toBeVisible()
+  await expect(turns.last().locator(".chat-ending")).toHaveText(/^\d+(\.\d)? ?(ms|s)$|^\d+m \d+s$/)
+  await page.screenshot({ path: path.join(shots, "chat-folded.png"), scale: "css" })
+  await first.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: path.join(shots, "chat-folded-old.png"), scale: "css" })
+  await first.locator(".chat-fold").click()
+  await expect(first.locator(".chat-body")).toBeVisible()
+}

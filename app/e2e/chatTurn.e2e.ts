@@ -1,5 +1,5 @@
 import { test } from "@playwright/test"
-import { busyAnswers, busyTurn } from "./chatBusy.ts"
+import { busyAnswers, busyTurn, manyTurns } from "./chatBusy.ts"
 import { asCards, asChat, claudeAnswers, withLayout } from "./chatTurn.ts"
 import { fakeClaude, inWindow, profile, removed } from "./mozaic.ts"
 
@@ -45,6 +45,17 @@ test("The same busy turn as cards", async () => {
   withLayout(you, "cards")
   try {
     await inWindow(you, (page) => busyTurn(page, SHOTS, false))
+  } finally {
+    await claude.close()
+    removed(you)
+  }
+})
+
+test("Older turns fold to your bubble and Show reply, and a finished turn ends with how long it took", async () => {
+  const claude = await fakeClaude(({ prompt }) => ({ text: `Answering ${prompt}` }))
+  const you = profile("chat-folds", { api: claude.url })
+  try {
+    await inWindow(you, (page) => manyTurns(page, SHOTS))
   } finally {
     await claude.close()
     removed(you)

@@ -5,6 +5,7 @@ import { CopyTitle, EntryMenu, InChat, type Point, selectedWithin, ToneChip, use
 import { useEntries } from "./entries.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { Button } from "./kit/Button.tsx"
+import { duration } from "./output.ts"
 import { Problem } from "./Problem.tsx"
 import { StopButton } from "./StopButton.tsx"
 import { countdownChip } from "./stream.ts"
@@ -14,9 +15,16 @@ import { entrySubject } from "./threads.ts"
 
 const SAID_BY_YOU = "@"
 
-type Props = { connection: Connection; stream: string; pkg: string; entry: StreamEntry }
+type Props = {
+  connection: Connection
+  stream: string
+  pkg: string
+  entry: StreamEntry
+  open: boolean
+  onToggle: () => void
+}
 
-export function ChatEntry({ connection, stream, pkg, entry }: Props) {
+export function ChatEntry({ connection, stream, pkg, entry, open, onToggle }: Props) {
   const [problem, setProblem] = useState<string>()
   const [menuAt, setMenuAt] = useState<Point>()
   const { run } = useEntries({ connection, stream, pkg, onProblem: setProblem, onAsk: () => {} })
@@ -28,6 +36,7 @@ export function ChatEntry({ connection, stream, pkg, entry }: Props) {
   const byOthers = signed && entry.sign !== SAID_BY_YOU
   const flagged = entry.tone === "warn" || entry.tone === "bad"
   const ending = countsTo !== null || flagged
+  const tookFor = entry.durationMs === null ? null : duration(Number(entry.durationMs))
   return (
     <>
       <article
@@ -81,11 +90,23 @@ export function ChatEntry({ connection, stream, pkg, entry }: Props) {
           </div>
         )}
         {problem && <Problem text={problem} />}
-        {entry.body.length > 0 && (
+        {entry.body.length > 0 && entry.opens === "asLeft" && (
+          <button
+            type="button"
+            className="chat-fold"
+            aria-expanded={open}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onToggle}
+          >
+            {open ? "Hide reply" : "Show reply"}
+          </button>
+        )}
+        {open && entry.body.length > 0 && (
           <InChat.Provider value>
             <KitBlocks connection={connection} stream={stream} pkg={pkg} blocks={entry.body} className="chat-body" />
           </InChat.Provider>
         )}
+        {open && tookFor !== null && !ending && <p className="chat-ending">{tookFor}</p>}
         {ending && (
           <p className="chat-ending">
             <ToneChip
@@ -97,7 +118,7 @@ export function ChatEntry({ connection, stream, pkg, entry }: Props) {
           </p>
         )}
       </article>
-      {entry.body.length > 0 && <EntryThreads panel={stream} subject={threadKey} holder={holder} />}
+      {open && entry.body.length > 0 && <EntryThreads panel={stream} subject={threadKey} holder={holder} />}
     </>
   )
 }

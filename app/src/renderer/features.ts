@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "turn-chat-fold-and-time",
+    id: "turn-chat-fold-and-time",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "In a chat, older turns fold to your bubble, and a finished turn says how long it took",
+    how: "Only the latest few turns stay open, as many as Settings → Terminal → Keep open says; older ones show your bubble and a Show reply line to open them. A turn that finished ends with a quiet line such as 1.2 s.",
+    settings: "turn layout",
+  },
+  {
     key: "turn-chat-layout",
     id: "turn-chat-layout",
     date: "2026-12-17",

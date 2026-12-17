@@ -339,7 +339,7 @@ fn a_resumed_session_asks_the_adapter_not_to_write_prompt_suggestions() {
 
 #[test]
 #[ignore = "loads the built agent extension, which the real tier builds"]
-fn thinking_and_a_to_do_list_reach_the_line_and_it_goes_idle_when_the_turn_ends() {
+fn thinking_and_a_to_do_list_reach_the_line_and_it_says_done_when_the_turn_ends() {
     let rig = started();
     assert_eq!(prompt(&rig, "What does hello.txt say?"), Prompted::Queued);
     let mut player = play(&rig, transcript("plan"));
@@ -366,7 +366,7 @@ fn thinking_and_a_to_do_list_reach_the_line_and_it_goes_idle_when_the_turn_ends(
     let line = rig
         .query(STREAM, &ClaudeState {})
         .expect("claude has a session");
-    assert_eq!(line.label, "Idle");
+    assert_eq!(line.label, "Done");
     assert_eq!(line.step, None);
     assert_eq!(rig.query(STREAM, &Plan {}).len(), 1);
 }

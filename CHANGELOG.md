@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-17
 
+- **In a chat, older turns fold to your bubble, and a finished turn says how long it took**: Only the latest few turns stay open, as many as Settings → Terminal → Keep open says; older ones show your bubble and a Show reply line to open them. A turn that finished ends with a quiet line such as 1.2 s.
 - **Claude's turns look like a chat**: What you said sits in a bubble on the right and Claude's text is plain under it, with no cards, header or chapters. Each run of its tool calls is one quiet line, a helper shows once, and what waits on you sits under the line, not inside it. Settings → Your agent → Turn layout brings back the cards.
 - **In a chat, a thread comment is one quiet line**: A thread comment that reaches Claude while it works shows as one line, like 💬 Sam's thread on “resolve_path” · Claude answered there, not a long @ line, and a message you send while Claude works is your own small bubble on the right.
 - **In a chat, one coloured line above the prompt says what's happening**: The line above Claude's field is tinted: blue while it works, amber when it waits on you, red when it stopped. Answered questions sit flat in the turn, with no box around them.

@@ -18,11 +18,14 @@ export const withLayout = (you: Profile, layout: "chat" | "cards") =>
   fs.writeFileSync(path.join(you.config, "settings.toml"), `[extensions."mozaic:agent"]\nturn-layout = "${layout}"\n`)
 
 export const askClaude = async (page: Page, said: string) => {
-  const input = page.getByRole("textbox", { name: "Terminal input" })
-  await focusedPanel(page, page.locator("[data-panel]").filter({ has: input }))
-  await input.click()
-  await page.keyboard.type("@")
-  await page.getByRole("textbox", { name: "Claude" }).fill(said)
+  const field = page.getByRole("textbox", { name: "Claude" })
+  if (!(await field.isVisible())) {
+    const input = page.getByRole("textbox", { name: "Terminal input" })
+    await focusedPanel(page, page.locator("[data-panel]").filter({ has: input }))
+    await input.click()
+    await page.keyboard.type("@")
+  }
+  await field.fill(said)
   await page.keyboard.press("Enter")
 }
 
