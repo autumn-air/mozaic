@@ -37,6 +37,7 @@ import {
   revealAllAtom,
   revealAtom,
   settingsDialogAtom,
+  settingValuesAtom,
   shownAtom,
   tilingAtom,
   trailAtom,
@@ -52,10 +53,11 @@ import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
 import { droppedRect, groupAt, offeredForEntry, panelShowing, worldAt } from "./entryDrop.ts"
 import { inView } from "./excerpt.ts"
+import { excerptOpening } from "./excerptOpens.ts"
 import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
-import { WEB_SHOW } from "./hosts.ts"
+import { FILE_PACKAGE, WEB_SHOW } from "./hosts.ts"
 import { AGENT_PREFIX } from "./inTerminal.ts"
 import { APP, SKETCH, TERMINAL, WORKSPACE } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
@@ -128,6 +130,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const startingView = useAtomValue(workspaceViewAtom)
   const registry = useContext(RegistryContext)
   const keys = useAtomValue(keysAtom)
+  useAtomValue(settingValuesAtom(FILE_PACKAGE))
   const abouts = useAtomValue(aboutAtom)
   const previewing = useAtomValue(previewingAtom)
   const opening = useAtomValue(openingPanelsAtom)
@@ -314,7 +317,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (wasThere && owned) return
     const excerpt = registry.get(excerptAtom(panel))
     if (!wasThere || previewing.has(panel) || excerpt?.path === key)
-      registry.set(excerptAtom(panel), { path: key, line, whole: false })
+      registry.set(excerptAtom(panel), excerptOpening(registry.get(settingValuesAtom(FILE_PACKAGE)), key, line))
   }
 
   const placedBehind = async (behind: Workspace, offered: OfferedPanel, wanted: WantedPanel) => {
@@ -378,7 +381,10 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
       .then(() => {
         registry.set(trailAtom(panel), gone.trail)
         registry.set(lineAtom(panel), to.line)
-        registry.set(excerptAtom(panel), to.line === null ? null : { path: to.key, line: to.line, whole: false })
+        registry.set(
+          excerptAtom(panel),
+          to.line === null ? null : excerptOpening(registry.get(settingValuesAtom(FILE_PACKAGE)), to.key, to.line),
+        )
       })
       .catch(failed)
   }

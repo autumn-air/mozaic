@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "code-opens-whole",
+    id: "code-opens-whole",
+    date: "2026-12-17",
+    area: "Files",
+    title: "Code from Claude opens as the whole file",
+    how: "When Claude points at code, by a path and line in its answer or an excerpt that opens by itself, the file panel now shows the whole file, scrolled to the line and tinted quietly. A button in the panel's header, Excerpt, switches that panel to just the lines around it, and Whole file switches it back. To have Claude's code open as just the excerpt, as it did before, set Code from Claude to Just the excerpt in Settings under Files and sketches. A panel you have already switched keeps what it shows.",
+    settings: "code from claude",
+    ask: "open src/main.rs at line 40 for me",
+  },
+  {
     key: "references-peek-opens-files",
     id: "references-peek-opens-files",
     date: "2026-12-17",

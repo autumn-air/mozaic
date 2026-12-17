@@ -155,3 +155,5 @@ export const DIAGRAM_RELABEL = "mozaic:diagram/relabel"
 export const DIAGRAM_RELABEL_EDGE = "mozaic:diagram/relabel-edge"
 
 export const DIAGRAM_DELETE = "mozaic:diagram/delete"
+
+export const FILE_PACKAGE = "mozaic:file"

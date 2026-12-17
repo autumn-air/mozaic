@@ -34,6 +34,7 @@ function = "show"
 [settings]
 new-panel = "new-or-existing"
 opens-as = "read"
+code-from-claude = "the-whole-file"
 wrap-lines = false
 line-numbers = true
 close-brackets = true
@@ -192,7 +193,7 @@ fold = true
 
 [[setting-group]]
 title = "Opening files"
-settings = ["opens-as"]
+settings = ["opens-as", "code-from-claude"]
 order = 20
 
 [[setting-group]]

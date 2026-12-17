@@ -65,12 +65,16 @@ export type FoldersChanged = typeof FoldersChanged.Type
 export const OpensAs = Schema.Literals(["read", "edit"])
 export type OpensAs = typeof OpensAs.Type
 
+export const CodeOpening = Schema.Literals(["theWholeFile", "justTheExcerpt"])
+export type CodeOpening = typeof CodeOpening.Type
+
 export const FilePath = WitString.pipe(Schema.brand("FilePath"))
 export type FilePath = typeof FilePath.Type
 
 export const Settings = Schema.Struct({
   newPanel: NewPanel,
   opensAs: OpensAs,
+  codeFromClaude: CodeOpening,
   wrapLines: WitBool,
   lineNumbers: WitBool,
   closeBrackets: WitBool,

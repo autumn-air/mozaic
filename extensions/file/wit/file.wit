@@ -144,6 +144,12 @@ interface settings {
     edit,
   }
 
+  /// What a file panel shows when Claude points at code in it.
+  enum code-opening {
+    the-whole-file,
+    just-the-excerpt,
+  }
+
   type file-path = string;
 
   /// File panels and their editor.
@@ -152,6 +158,8 @@ interface settings {
     new-panel: new-panel,
     /// How Markdown and other files with a reading view open: rendered to read, or as source to edit.
     opens-as: opens-as,
+    /// What a file panel shows when Claude points at a line in it: the whole file, scrolled to the line and tinted, or just the excerpt around it. A panel you switch by hand keeps what you chose.
+    code-from-claude: code-opening,
     /// Wrap long lines in the editor instead of scrolling sideways.
     wrap-lines: bool,
     /// Show line numbers in the editor.

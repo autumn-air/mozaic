@@ -129,3 +129,34 @@ describe("an excerpt when the file's text changes", () => {
     made.destroy()
   })
 })
+
+describe("a whole-file excerpt", () => {
+  it("shows every line with no bars", () => {
+    const parent = document.createElement("div")
+    document.body.append(parent)
+    const shown: { lines: Lines | null } = { lines: null }
+    const made = editor(
+      parent,
+      notes(100).join("\n"),
+      "long.txt",
+      {
+        changed: () => undefined,
+        moved: () => undefined,
+        save: () => undefined,
+        thread: () => undefined,
+        blocks: { attach: () => undefined, detach: () => undefined },
+        help: () => null,
+        define: () => undefined,
+        references: () => undefined,
+        shown: (lines: Lines | null) => {
+          shown.lines = lines
+        },
+      },
+      tuning,
+    )
+    made.aim({ line: 62, whole: true })
+    expect(shown.lines).toEqual({ first: 1, last: 100 })
+    expect(parent.querySelector(".cm-excerpt-bar")).toBeNull()
+    made.destroy()
+  })
+})
