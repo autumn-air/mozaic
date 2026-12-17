@@ -137,3 +137,30 @@
   border: 0;
   background: transparent;
 }
+
+.chat-body .kit-rail-item.event {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.chat-body .kit-rail-item.event .kit-rail-gutter {
+  display: none;
+}
+
+.chat-body .kit-rail-item.event:has(.kit-event-who) {
+  justify-content: flex-end;
+}
+
+.chat-body .kit-rail-item.event:has(.kit-event-who) .kit-event-text {
+  max-width: min(80%, 44rem);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-overlay);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  color: var(--fg);
+  font-size: var(--text-detail);
+}
+
+.chat-body .kit-rail-item.event .kit-avatar,
+.chat-body .kit-rail-item.event .kit-event-who {
+  display: none;
+}

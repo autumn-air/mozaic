@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "turn-chat-threads",
+    id: "turn-chat-threads",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "In a chat, a thread comment is one quiet line",
+    how: "A thread comment that reaches Claude while it works shows as one line, like 💬 Sam's thread on “resolve_path” · Claude answered there, not a long @ line, and a message you send while Claude works is your own small bubble on the right.",
+    settings: "turn layout",
+  },
+  {
     key: "turn-chat-layout",
     id: "turn-chat-layout",
     date: "2026-12-17",

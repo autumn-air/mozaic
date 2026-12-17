@@ -18,12 +18,16 @@ use crate::runs::{Counts, Kept, Run};
 use mozaic_ui::{
     Action, Banner, Block, Diff, Does, Emphasis, Entry, Fact, Facts, FoldedRun, FoldedText, Form,
     FormField, FormInput, Image, Opening, Pages, PickOption, Picks, Prose, Sent, Step, StepButton,
-    StepText, StepTuning, Steps, StreamDivider, StreamEntry, StreamItem, Streaming, Tone,
+    StepText, StepTuning, Steps, StreamDivider, StreamEntry, StreamItem, Streaming, TimelineEvent,
+    Tone,
 };
 use mozaic_wit_json::U64;
 use serde_json::{Value, json};
 
 const SIGN: &str = "@";
+const YOU: &str = "You";
+const ANSWERED_THERE: &str = "Claude answered there";
+const WAITS: &str = "waits for this turn to end";
 const ON_ITS_OWN: &str = "On its own";
 const TEXT_STREAMED: &str = "text-streamed";
 const ANSWER_QUESTION: &str = "answer-question";
@@ -881,8 +885,15 @@ fn body(
             .into_iter()
             .flat_map(|section| match section {
                 Section::Text(text) => vec![Block::Prose(prose(turn, text, language.as_ref()))],
-                Section::Steered(text) => vec![Block::Text {
-                    value: format!("{SIGN} {text}"),
+                Section::Steered(text) => vec![match layout {
+                    TurnLayout::Cards => Block::Text {
+                        value: format!("{SIGN} {text}"),
+                    },
+                    TurnLayout::Chat => chat_said(
+                        text,
+                        (turn.status == TurnStatus::Finished && thread_of(text).is_some())
+                            .then_some(ANSWERED_THERE),
+                    ),
                 }],
                 Section::Run(index, found) => {
                     let tools = found.tools(turn);
@@ -939,10 +950,67 @@ fn body(
     blocks
 }
 
-fn waiting(queued: &[&str]) -> impl Iterator<Item = Block> {
-    queued.iter().map(|text| Block::Text {
-        value: format!("{SIGN} {text} · queued until this turn ends"),
+struct Thread<'a> {
+    author: &'a str,
+    quote: &'a str,
+}
+
+fn thread_of(text: &str) -> Option<Thread<'_>> {
+    let (head, _) = text.split_once("\n\n")?;
+    let (author, after) = head
+        .split_once(" started a thread on ")
+        .or_else(|| head.split_once(" replied in a thread on "))?;
+    let (_, quoted) = after.split_once(": “")?;
+    Some(Thread {
+        author,
+        quote: quoted.strip_suffix('”')?,
     })
+}
+
+fn thread_line(thread: &Thread) -> String {
+    format!("💬 {}'s thread on “{}”", thread.author, thread.quote)
+}
+
+fn quiet_line(person: Option<&str>, text: String) -> Block {
+    Block::Event(TimelineEvent {
+        tone: None,
+        person: person.map(ToOwned::to_owned),
+        text,
+        when: None,
+    })
+}
+
+fn chat_said(text: &str, then: Option<&str>) -> Block {
+    match (thread_of(text), then) {
+        (Some(thread), then) => quiet_line(
+            None,
+            [thread_line(&thread)]
+                .into_iter()
+                .chain(then.map(ToOwned::to_owned))
+                .collect::<Vec<_>>()
+                .join(" · "),
+        ),
+        (None, then) => quiet_line(
+            Some(YOU),
+            [text.to_owned()]
+                .into_iter()
+                .chain(then.map(ToOwned::to_owned))
+                .collect::<Vec<_>>()
+                .join(" · "),
+        ),
+    }
+}
+
+fn waiting(queued: &[&str], layout: TurnLayout) -> Vec<Block> {
+    queued
+        .iter()
+        .map(|text| match layout {
+            TurnLayout::Cards => Block::Text {
+                value: format!("{SIGN} {text} · queued until this turn ends"),
+            },
+            TurnLayout::Chat => chat_said(text, Some(WAITS)),
+        })
+        .collect()
 }
 
 fn ask_again(turn: &Turn) -> Entry {
@@ -1022,7 +1090,7 @@ fn carry_on_card(mark: &Mark, until: u64, queued: &[&str]) -> StreamItem {
     let mut body = vec![Block::Text {
         value: mark.prompt(),
     }];
-    body.extend(waiting(queued));
+    body.extend(waiting(queued, TurnLayout::Cards));
     StreamItem::Entry(StreamEntry {
         id: format!("carry-on-{}", mark.turn),
         started_at: U64(mark.at + 1),
@@ -1084,7 +1152,7 @@ fn entry(
     let running = turn.status == TurnStatus::Running;
     let mut body = body(turn, kept, changed, notes, layout);
     if running {
-        body.extend(waiting(queued));
+        body.extend(waiting(queued, layout));
     }
     let (mut tone, mut chip) = status(turn);
     let mut note = note(turn);
@@ -1110,6 +1178,13 @@ fn entry(
             vec![ask_again(turn)]
         },
     );
+    if layout == TurnLayout::Chat
+        && !own
+        && let Some(thread) = thread_of(&turn.prompt)
+    {
+        title = thread_line(&thread);
+        sign = None;
+    }
     if restarts.carried_from(turn.turn).is_some() {
         body.insert(
             0,
@@ -1911,6 +1986,107 @@ mod tests {
         assert_eq!(folded_in(&body[1]).summary, "Ran 2 commands");
         assert!(matches!(&body[2], Block::Text { value } if value == "@ use pnpm"));
         assert_eq!(steps_in(&body[3]).items.len(), 1);
+    }
+
+    const THREAD: &str = "Sam started a thread on src/a.rs:4: “resolve_path”\n\nWhy this order?";
+
+    fn event_in(block: &Block) -> (Option<&str>, &str) {
+        let Block::Event(event) = block else {
+            panic!("expected an event, got {block:?}")
+        };
+        (event.person.as_deref(), event.text.as_str())
+    }
+
+    fn steered(text: &str) -> Turn {
+        Turn {
+            parts: vec![Part::Steered {
+                value: text.to_owned(),
+            }],
+            ..turn()
+        }
+    }
+
+    #[test]
+    fn in_a_chat_a_thread_comment_steered_in_is_one_quiet_line_and_not_a_raw_at_line() {
+        let body = chat_entry_of(&steered(THREAD)).body;
+        assert_eq!(
+            event_in(&body[0]),
+            (
+                None,
+                "💬 Sam's thread on “resolve_path” · Claude answered there"
+            )
+        );
+        let cards = entry_of(&steered(THREAD)).body;
+        assert!(matches!(&cards[0], Block::Text { value } if value.starts_with("@ Sam started")));
+    }
+
+    #[test]
+    fn in_a_chat_a_message_you_steered_in_is_your_own_small_bubble() {
+        let body = chat_entry_of(&steered("use pnpm")).body;
+        assert_eq!(event_in(&body[0]), (Some("You"), "use pnpm"));
+    }
+
+    #[test]
+    fn in_a_chat_a_thread_comment_that_started_a_turn_is_a_quiet_line_and_not_a_bubble() {
+        let said = Turn {
+            prompt: THREAD.to_owned(),
+            ..turn()
+        };
+        let entry = chat_entry_of(&said);
+        assert_eq!(
+            (entry.sign, entry.title.as_str()),
+            (None, "💬 Sam's thread on “resolve_path”")
+        );
+        let cards = entry_of(&said);
+        assert_eq!(cards.title, THREAD);
+    }
+
+    #[test]
+    fn in_a_chat_what_waits_for_the_turn_to_end_says_so_quietly() {
+        let running = Turn {
+            status: TurnStatus::Running,
+            duration_ms: None,
+            ..turn()
+        };
+        let waiting = |queued: &[&str]| -> Vec<(Option<String>, String)> {
+            match items(
+                std::slice::from_ref(&running),
+                worked_out,
+                |_| false,
+                queued,
+                |_| Notes::default(),
+                &Look {
+                    changed: &Changed::new(),
+                    restarts: &Restarts::default(),
+                    layout: TurnLayout::Chat,
+                },
+            )
+            .pop()
+            {
+                Some(StreamItem::Entry(entry)) => entry
+                    .body
+                    .iter()
+                    .filter_map(|block| match block {
+                        Block::Event(event) => Some((event.person.clone(), event.text.clone())),
+                        _ => None,
+                    })
+                    .collect(),
+                other => panic!("a turn is an entry, got {other:?}"),
+            }
+        };
+        assert_eq!(
+            waiting(&["check the README too", THREAD]),
+            [
+                (
+                    Some("You".to_owned()),
+                    "check the README too · waits for this turn to end".to_owned()
+                ),
+                (
+                    None,
+                    "💬 Sam's thread on “resolve_path” · waits for this turn to end".to_owned()
+                ),
+            ]
+        );
     }
 
     #[test]
