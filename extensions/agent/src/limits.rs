@@ -183,7 +183,7 @@ pub fn level(limit: &UsageLimit) -> Option<Level> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signal {
-    Raise { notify: bool },
+    Raise,
     Clear,
     Keep,
 }
@@ -193,10 +193,8 @@ pub fn signal(before: Option<Level>, after: Option<Level>, fresh: bool) -> Signa
     match after {
         None if before.is_some() => Signal::Clear,
         None => Signal::Keep,
-        Some(after) if compared.is_none_or(|before| after > before) => {
-            Signal::Raise { notify: true }
-        }
-        Some(_) => Signal::Raise { notify: false },
+        Some(after) if compared.is_none_or(|before| after > before) => Signal::Raise,
+        Some(_) => Signal::Keep,
     }
 }
 
@@ -568,27 +566,46 @@ mod tests {
     #[test]
     fn each_crossing_notifies_once_until_the_limit_resets() {
         assert_eq!(signal(None, None, false), Signal::Keep);
-        assert_eq!(
-            signal(None, Some(Level::First), false),
-            Signal::Raise { notify: true }
-        );
+        assert_eq!(signal(None, Some(Level::First), false), Signal::Raise);
         assert_eq!(
             signal(Some(Level::First), Some(Level::First), false),
-            Signal::Raise { notify: false }
+            Signal::Keep
         );
         assert_eq!(
             signal(Some(Level::First), Some(Level::Again), false),
-            Signal::Raise { notify: true }
+            Signal::Raise
         );
         assert_eq!(
             signal(Some(Level::Again), Some(Level::Reached), false),
-            Signal::Raise { notify: true }
+            Signal::Raise
         );
         assert_eq!(
             signal(Some(Level::Reached), Some(Level::First), true),
-            Signal::Raise { notify: true }
+            Signal::Raise
         );
         assert_eq!(signal(Some(Level::Reached), None, true), Signal::Clear);
+    }
+
+    #[test]
+    fn readings_that_rise_within_a_level_raise_nothing_new() {
+        let mut limits = Limits::default();
+        let mut announced = Vec::new();
+        for used in [76, 77, 78, 90, 91] {
+            if let Some(merged) = kept(&mut limits, &five_hour(used, FIVE_HOUR)) {
+                let after = level(limits.kept(LimitWindow::FiveHour).unwrap());
+                announced.push(signal(merged.before, after, merged.fresh));
+            }
+        }
+        assert_eq!(
+            announced,
+            [
+                Signal::Raise,
+                Signal::Keep,
+                Signal::Keep,
+                Signal::Raise,
+                Signal::Keep
+            ]
+        );
     }
 
     #[test]
@@ -615,11 +632,11 @@ mod tests {
             announced,
             [
                 Signal::Keep,
-                Signal::Raise { notify: true },
-                Signal::Raise { notify: false },
-                Signal::Raise { notify: true },
-                Signal::Raise { notify: false },
-                Signal::Raise { notify: true },
+                Signal::Raise,
+                Signal::Keep,
+                Signal::Raise,
+                Signal::Keep,
+                Signal::Raise,
             ]
         );
     }

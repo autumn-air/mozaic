@@ -244,14 +244,12 @@ async fn announce(limit: &UsageLimit, said: Signal, inbox: bool) {
     match said {
         Signal::Keep => {}
         Signal::Clear => drop(mozaic_reactor::request(ATTENTION, &clear).await),
-        Signal::Raise { notify } if inbox => {
-            if notify {
-                drop(mozaic_reactor::request(ATTENTION, &clear).await);
-            }
+        Signal::Raise if inbox => {
+            drop(mozaic_reactor::request(ATTENTION, &clear).await);
             let raise = warning(limit);
             drop(mozaic_reactor::request(ATTENTION, &raise).await);
         }
-        Signal::Raise { .. } => {}
+        Signal::Raise => {}
     }
 }
 

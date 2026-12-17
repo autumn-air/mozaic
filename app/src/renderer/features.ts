@@ -109,6 +109,15 @@ export const FEATURES: readonly Feature[] = [
     how: "A definition or references peek now floats inside the canvas, between the sidebars and under the top bar, instead of over them, and it belongs to the workspace you opened it from: it hides when you switch to another workspace and comes back when you return. If the panel you peeked from is out of view, the card is centered on the canvas. Esc and Open as panel work as before.",
   },
   {
+    key: "usage-notices-at-thresholds",
+    id: "usage-notices-at-thresholds",
+    date: "2026-12-17",
+    area: "Agent",
+    title: "Claude's usage warns at the thresholds, not at every percent",
+    how: "Claude's usage puts a line in the Inbox when a limit passes your first warning, your second warning, and when it is reached, and then leaves it alone. The line keeps the percent it was raised at; the Usage panel keeps showing the live number. Settings → Your agent → Usage warnings set the two thresholds.",
+    ask: "show me how much of my Claude usage I've used",
+  },
+  {
     key: "mozaic-storage",
     id: "mozaic-storage",
     date: "2026-12-17",
