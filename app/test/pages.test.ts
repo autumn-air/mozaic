@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Block, Pages } from "../src/generated/mozaic_ui.ts"
-import { opened, pageSpans, placed, turned } from "../src/renderer/pages.ts"
+import { opened, pageSpans, pagesKey, placed, shownAfter, turned } from "../src/renderer/pages.ts"
 
 const pages = (titles: readonly string[], start = 0): Pages => ({ titles: [...titles], start })
 const text = (value: string): Block => ({ _tag: "text", value })
@@ -56,6 +56,26 @@ describe("pages", () => {
     expect(turned(0, 1, 3)).toBe(1)
     expect(turned(2, 1, 3)).toBe(2)
     expect(turned(0, -1, 3)).toBe(0)
+  })
+
+  it("keep their key while text streams in before them and while questions are answered", () => {
+    const block = { _tag: "pages", ...pages(["a", "b"]) } as Block
+    const answered = { _tag: "pages", ...pages(["a", "b"], 1) } as Block
+    const alone = [block, text("1"), text("2")]
+    const after = [text("more"), text("streamed"), answered, text("1"), text("2")]
+    expect(pagesKey(after, 2)).toBe(pagesKey(alone, 0))
+  })
+
+  it("key the pages blocks of one turn apart", () => {
+    const block = { _tag: "pages", ...pages(["a"]) } as Block
+    const blocks = [block, text("1"), block, text("2")]
+    expect(pagesKey(blocks, 0)).not.toBe(pagesKey(blocks, 2))
+  })
+
+  it("stay on the page you turned to, until the first unanswered page moves", () => {
+    expect(shownAfter(2, 0, pages(["a", "b", "c"], 0), 3)).toBe(2)
+    expect(shownAfter(2, 0, pages(["a", "b", "c"], 1), 3)).toBe(1)
+    expect(shownAfter(2, 0, pages(["a", "b"], 0), 2)).toBe(1)
   })
 
   it("say where you are among them", () => {

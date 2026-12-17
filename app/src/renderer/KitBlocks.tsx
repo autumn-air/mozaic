@@ -51,7 +51,7 @@ import { PickListView } from "./PicksView.tsx"
 import { PopoverBlock } from "./PopoverBlock.tsx"
 import { Problem } from "./Problem.tsx"
 import { ProgressView } from "./ProgressView.tsx"
-import { pageSpans } from "./pages.ts"
+import { pageSpans, pagesKey } from "./pages.ts"
 import { merged, type Placed } from "./places.ts"
 import { BLOCK_STOPPED } from "./problems.ts"
 import { isProseField } from "./prose.ts"
@@ -568,7 +568,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
         const last = spans.at(-1)
         if (last !== undefined)
           out.push(
-            <PagesView key={`pages:${at}:${block.start}`} pages={block} count={spans.length}>
+            <PagesView key={pagesKey(blocks, at)} pages={block} count={spans.length}>
               {(shown) => {
                 const [first, end] = spans[shown] ?? last
                 return drawn(part.slice(first, end), from + first, depth)

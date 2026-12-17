@@ -109,6 +109,15 @@ export const FEATURES: readonly Feature[] = [
     how: "A definition or references peek now floats inside the canvas, between the sidebars and under the top bar, instead of over them, and it belongs to the workspace you opened it from: it hides when you switch to another workspace and comes back when you return. If the panel you peeked from is out of view, the card is centered on the canvas. Esc and Open as panel work as before.",
   },
   {
+    key: "questions-one-card-with-pages",
+    id: "questions-one-card-with-pages",
+    date: "2026-12-17",
+    area: "Agent",
+    title: "Claude's questions asked together stay one card you can page through",
+    how: "Questions Claude asks together now show as one card with a page for each, 1 of 2 and so on, with Next and Previous, and every page looks the same. Before, only the first showed as a page and the rest fell out below it as separate cards. The page you turn to stays while Claude keeps working, and answering one moves you to the next unanswered.",
+    ask: "while a helper reads the README, ask me two related questions together with agent_ask_later_all",
+  },
+  {
     key: "usage-notices-at-thresholds",
     id: "usage-notices-at-thresholds",
     date: "2026-12-17",

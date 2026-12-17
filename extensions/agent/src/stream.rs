@@ -843,12 +843,12 @@ fn asked_together(together: &[&TurnQuestion], changed: &Changed) -> Vec<Block> {
     });
     let parked = together.len() > 1 && together.iter().all(|asked| asked.parked);
     let partly = parked && together.iter().any(|asked| asked.answer.is_some());
-    std::iter::once(pages)
-        .chain(together.iter().flat_map(|asked| {
+    let line = together.iter().find_map(|asked| parked_line(asked, parked));
+    line.into_iter()
+        .chain([pages])
+        .chain(together.iter().map(|asked| {
             let sendable = partly && asked.answer.is_none();
-            parked_line(asked, parked)
-                .into_iter()
-                .chain([question_card(asked, sendable)])
+            question_card(asked, sendable)
         }))
         .collect()
 }
@@ -2444,6 +2444,37 @@ mod tests {
             some.iter().any(
                 |block| matches!(block, Block::Text { value } if value.contains("one message"))
             )
+        );
+    }
+
+    #[test]
+    fn each_page_of_parked_questions_is_one_form_after_a_single_line_and_the_pages() {
+        let parked = |key: &str, answer: Option<QuestionAnswer>| TurnQuestion {
+            answer,
+            parked: true,
+            ..question(key, "parked-1-1", false)
+        };
+        let asking = Turn {
+            parts: Vec::new(),
+            tools: Vec::new(),
+            questions: vec![
+                parked("1-1-0", None),
+                parked("1-1-1", Some(QuestionAnswer::Skipped)),
+            ],
+            ..turn()
+        };
+        let body = entry_of(&asking).body;
+        let at = body
+            .iter()
+            .position(|block| matches!(block, Block::Pages(_)))
+            .expect("the questions page");
+        assert!(matches!(&body[at - 1], Block::Text { value } if value.contains("one message")));
+        assert!(matches!(&body[at + 1], Block::Form(_)));
+        assert!(matches!(&body[at + 2], Block::Form(_)));
+        assert!(
+            !body[at + 1..]
+                .iter()
+                .any(|block| matches!(block, Block::Text { .. }))
         );
     }
 

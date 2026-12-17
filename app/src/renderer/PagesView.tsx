@@ -3,12 +3,18 @@ import type { Pages } from "../generated/mozaic_ui.ts"
 import { PagedForm } from "./FormView.tsx"
 import { ChevronLeftIcon, ChevronRightIcon } from "./icons.tsx"
 import { Button } from "./kit/Button.tsx"
-import { opened, placed, turned } from "./pages.ts"
+import { opened, placed, shownAfter, turned } from "./pages.ts"
 
 type Props = { pages: Pages; count: number; children: (shown: number) => ReactNode }
 
 export function PagesView({ pages, count, children }: Props) {
-  const [shown, setShown] = useState(() => opened(pages, count))
+  const [seen, setSeen] = useState(pages.start)
+  const [asked, setShown] = useState(() => opened(pages, count))
+  const shown = shownAfter(asked, seen, pages, count)
+  if (seen !== pages.start) {
+    setSeen(pages.start)
+    setShown(shown)
+  }
   const title = pages.titles[shown] ?? ""
   const several = count > 1
   const named = [title, several ? placed(shown, count) : ""].filter((part) => part !== "").join(", ")
