@@ -38,6 +38,8 @@ max-size = "2GB"
 
 An extension gives a kind its first limits with `max-age` and `max-size` in its `[[swept-content]]` table; what you set in `settings.toml` wins. Screenshots stored before this change stay in the agent's tool output and age out with it.
 
+Compiled extensions in the cache are named for the engine that compiled them. When Mozaic starts, it removes the ones for an older engine, since nothing can use them, and says how many and how much in its log. Mozaic compiles the extension again the next time it loads.
+
 `mozaic storage` shows what is kept, by kind, with sizes and what the next sweep will clear, and `mozaic storage clear-caches` moves compiled extensions that are out of date to the Trash. The log has no such limit today. To clear everything, follow the steps for removing your data below.
 
 ## Removing an extension
