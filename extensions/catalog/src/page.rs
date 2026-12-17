@@ -1284,6 +1284,7 @@ pub fn extension(
             actions: Vec::new(),
             priority: None,
             remember: None,
+            check: None,
         }));
     }
     blocks.extend(about_it);
@@ -1452,6 +1453,7 @@ fn added_section(title: &str, count: Option<String>, folds: Option<u32>) -> Bloc
         actions: Vec::new(),
         priority: None,
         remember: None,
+        check: None,
     })
 }
 
@@ -1539,6 +1541,7 @@ fn offers(extension: &Extension) -> Vec<Block> {
                     actions: Vec::new(),
                     priority: None,
                     remember: None,
+                    check: None,
                 }),
                 markdown(lines.join("\n")),
             ]

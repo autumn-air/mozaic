@@ -329,6 +329,7 @@ impl Fold for Signals {
             actions: clearing.into_iter().collect(),
             priority: None,
             remember: None,
+            check: None,
         });
         vec![
             heading,

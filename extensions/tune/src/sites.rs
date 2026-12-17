@@ -85,6 +85,7 @@ pub fn editor(sites: &[String]) -> Vec<Block> {
             actions: Vec::new(),
             priority: None,
             remember: None,
+            check: None,
         }),
         Block::Markdown {
             value: ABOUT.to_owned(),

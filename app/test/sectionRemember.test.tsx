@@ -15,6 +15,7 @@ const heading = (title: string, remember: boolean | null): SectionHeading => ({
   actions: [],
   priority: null,
   remember,
+  check: null,
 })
 
 const drawn = (pkg: string, section: SectionHeading, stream = "s", occurrence = 0) => {

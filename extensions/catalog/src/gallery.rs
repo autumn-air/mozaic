@@ -360,6 +360,7 @@ fn section(title: &str) -> Block {
         actions: Vec::new(),
         priority: None,
         remember: None,
+        check: None,
     })
 }
 

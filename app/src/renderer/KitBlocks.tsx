@@ -479,6 +479,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       folded={section.folds !== null}
       pending={pending}
       onAct={act}
+      onCheck={submit}
       onChoose={section.sort === null ? onChoose : chooser(section.sort)}
     >
       {drawn(held, at + 1, depth + 1)}

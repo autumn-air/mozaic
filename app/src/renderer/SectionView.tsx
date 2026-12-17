@@ -1,5 +1,5 @@
 import { type ReactNode, useRef } from "react"
-import type { SectionHeading } from "../generated/mozaic_ui.ts"
+import type { HeadingCheck, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
 import { Dropdown } from "./Dropdown.tsx"
 import { useFoldChoices } from "./foldChoices.ts"
 import { useGroupFolds } from "./GroupHead.tsx"
@@ -8,7 +8,7 @@ import { type Acting, FittedActions, type Placed } from "./KitPage.tsx"
 import { leftOut, startsClosed, yields } from "./narrow.ts"
 import { kept } from "./panelsKept.ts"
 import { sectionKey } from "./section.ts"
-import { type Chose, useChosen } from "./settled.ts"
+import { type Chose, useChosen, useSettled } from "./settled.ts"
 import { usePanelNarrow } from "./usePanelNarrow.ts"
 
 function SortView({ sort, onChoose }: { sort: NonNullable<SectionHeading["sort"]>; onChoose: Chose }) {
@@ -27,6 +27,35 @@ function SortView({ sort, onChoose }: { sort: NonNullable<SectionHeading["sort"]
   )
 }
 
+function CheckView({
+  check,
+  title,
+  onCheck,
+}: {
+  check: HeadingCheck
+  title: string
+  onCheck: (sent: Sent) => unknown
+}) {
+  const [checked, setChecked] = useSettled(check.checked)
+  const flip = () => {
+    const sent = onCheck(check.sent)
+    if (!(sent instanceof Promise)) return
+    setChecked(!checked)
+    sent.then((worked) => {
+      if (worked === false) setChecked(check.checked)
+    })
+  }
+  return (
+    <input
+      type="checkbox"
+      className="kit-heading-check"
+      checked={checked}
+      aria-label={check.label ?? title}
+      onChange={flip}
+    />
+  )
+}
+
 type Props = Acting &
   Placed & {
     section: SectionHeading
@@ -34,10 +63,11 @@ type Props = Acting &
     role: string
     folded: boolean
     onChoose: Chose
+    onCheck?: (sent: Sent) => unknown
     children: readonly ReactNode[]
   }
 
-export function SectionView({ section, occurrence = 0, role, folded, onChoose, children, ...fitted }: Props) {
+export function SectionView({ section, occurrence = 0, role, folded, onChoose, onCheck, children, ...fitted }: Props) {
   const { title, count, sort, actions, priority } = section
   const held = useRef<HTMLDivElement>(null)
   const narrow = usePanelNarrow(held, yields(priority))
@@ -65,6 +95,9 @@ export function SectionView({ section, occurrence = 0, role, folded, onChoose, c
   return (
     <>
       <div ref={held} className="kit-section" data-priority={priority ?? undefined}>
+        {section.check !== null && onCheck !== undefined && (
+          <CheckView check={section.check} title={title} onCheck={onCheck} />
+        )}
         <h3 className={`kit-section-head ${role}`}>
           {folded ? (
             <button type="button" className="kit-section-toggle" aria-expanded={!closed} onClick={fold}>

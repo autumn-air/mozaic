@@ -1341,6 +1341,17 @@ interface section {
     priority: option<priority>,
     /// The window remembers this heading's fold for the app, by its title, as it does a listing's `fold-groups`.
     remember: option<bool>,
+    /// A checkbox drawn at the start of the line, before the fold's caret and the title. Clicking it, or pressing Space on it, sends its request and doesn't fold the section; it shows the new state at once and then follows what you draw next.
+    check: option<heading-check>,
+  }
+
+  /// The checkbox at the start of a `section-heading`, for something you tick, such as a draft you mean to post.
+  record heading-check {
+    checked: bool,
+    /// What a screen reader says for it, such as Post this draft. Left out, it says the heading's title.
+    label: option<string>,
+    /// One of the extension's requests, sent when it's clicked to switch it.
+    sent: sent,
   }
 
   /// What shows where there is nothing yet, such as an empty inbox: an icon, a title, a sentence saying what to do, and a button. It's a block of its own, so an app draws it in place of the list it has nothing to put in.

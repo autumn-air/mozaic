@@ -895,6 +895,13 @@ export const Card = Schema.Struct({
 })
 export type Card = typeof Card.Type
 
+export const HeadingCheck = Schema.Struct({
+  checked: WitBool,
+  label: OptionalField(WitString),
+  sent: Sent,
+})
+export type HeadingCheck = typeof HeadingCheck.Type
+
 export const SectionHeading = Schema.Struct({
   title: WitString,
   count: OptionalField(WitString),
@@ -904,6 +911,7 @@ export const SectionHeading = Schema.Struct({
   actions: Schema.Array(Action),
   priority: OptionalField(Priority),
   remember: OptionalField(WitBool),
+  check: OptionalField(HeadingCheck),
 })
 export type SectionHeading = typeof SectionHeading.Type
 

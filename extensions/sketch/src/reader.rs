@@ -1245,6 +1245,25 @@ mod tests {
     }
 
     #[test]
+    fn a_section_with_a_check_reads() {
+        let read = read_json(&json!({ "title": "Kit", "blocks": [
+            { "section": { "title": "Draft", "folds": 1, "actions": [],
+                "check": { "checked": true, "label": "Post this draft", "sent": { "request": "tick", "payload": "{}" } } } },
+        ] }));
+        assert_eq!(places(&read), []);
+        let blocks = read.blocks.expect("the sketch read");
+        assert_eq!(blocks[0]["check"]["checked"], true);
+        assert_eq!(blocks[0]["check"]["label"], "Post this draft");
+        assert_eq!(blocks[0]["check"]["sent"]["request"], "tick");
+        let Block::Section(section) =
+            serde_json::from_value::<Block>(blocks[0].clone()).expect("a block")
+        else {
+            panic!("a section")
+        };
+        assert!(section.check.is_some_and(|check| check.checked));
+    }
+
+    #[test]
     fn a_bar_a_checklist_a_section_and_an_empty_state_read() {
         let read = read_json(&json!({ "title": "Kit", "blocks": [
             { "bar": { "label": "5-hour limit", "percent": 82, "detail": "resets 2:30pm", "warn-at": 75 } },

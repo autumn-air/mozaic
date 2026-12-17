@@ -154,6 +154,7 @@ fn heading(title: &str, count: usize) -> SectionHeading {
         actions: Vec::new(),
         priority: None,
         remember: None,
+        check: None,
     }
 }
 
@@ -768,6 +769,7 @@ fn models(view: &View) -> Vec<Block> {
             actions: Vec::new(),
             priority: None,
             remember: None,
+            check: None,
         }),
         Block::Listing(Listing {
             entries,
@@ -1015,6 +1017,7 @@ fn usage_section(
         actions,
         priority: None,
         remember: None,
+        check: None,
     })];
     found.extend(blocks);
     found
@@ -1086,6 +1089,7 @@ fn usage(view: &View) -> Vec<Block> {
         actions: Vec::new(),
         priority: None,
         remember: None,
+        check: None,
     })];
     blocks.extend(inside);
     blocks
@@ -1260,6 +1264,7 @@ fn whats_new(view: &View) -> Vec<Block> {
         actions: Vec::new(),
         priority: None,
         remember: None,
+        check: None,
     })];
     blocks.extend(inside);
     blocks
@@ -1509,6 +1514,7 @@ fn noticed(view: &View) -> Vec<Block> {
             actions: Vec::new(),
             priority: None,
             remember: None,
+            check: None,
         }),
         Block::Stats { value: stats },
     ]
@@ -1698,6 +1704,7 @@ fn decided(view: &View, found: &Lists) -> Vec<Block> {
         blocks.push(Block::Section(SectionHeading {
             folds: Some(cards.len() as u32),
             remember: Some(true),
+            check: None,
             ..heading("Applied", found.applied.len())
         }));
         blocks.extend(cards);

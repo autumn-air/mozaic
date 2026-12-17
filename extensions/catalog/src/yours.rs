@@ -562,6 +562,7 @@ fn steps_section(
         actions: Vec::new(),
         priority: None,
         remember: Some(true),
+        check: None,
     });
     let list = Block::Checklist(Checklist {
         checks,
@@ -758,6 +759,7 @@ fn section(title: String, files: &[ChangedFile]) -> Block {
         actions: Vec::new(),
         priority: None,
         remember: None,
+        check: None,
     })
 }
 

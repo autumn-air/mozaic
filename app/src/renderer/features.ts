@@ -85,6 +85,15 @@ export const FEATURES: readonly Feature[] = [
     ask: "draw how a request reaches an extension as a diagram on the canvas",
   },
   {
+    key: "heading-check",
+    id: "heading-check",
+    date: "2026-12-17",
+    area: "Extensions",
+    title: "A heading can have a checkbox",
+    how: "A section heading can now carry a real checkbox at the start of the line, before its fold's caret and title, for something you tick, such as a draft you mean to post. Click it, or Tab to it and press Space, to tick or untick it without folding the section; it changes at once and then follows what the extension draws next. Extensions and agents add it with a check on the section.",
+    developer: true,
+  },
+  {
     key: "code-opens-whole",
     id: "code-opens-whole",
     date: "2026-12-17",

@@ -1,0 +1,39 @@
+.kit-heading-check {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--space-1);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.kit-heading-check:hover {
+  border-color: var(--muted);
+}
+
+.kit-heading-check:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.kit-heading-check:checked::after {
+  content: "";
+  display: block;
+  box-sizing: border-box;
+  width: 4px;
+  height: 8px;
+  border: solid var(--surface);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+[data-nav="keys"] .kit-heading-check:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}

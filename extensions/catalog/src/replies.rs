@@ -118,6 +118,7 @@ fn write_box(name: &str, comment: &ReviewComment) -> Vec<Block> {
         actions: Vec::new(),
         priority: None,
         remember: None,
+        check: None,
     });
     vec![
         Block::Text {
