@@ -8,7 +8,7 @@ export type Chapter<T> = {
   readonly gap: number | null
 }
 
-export type Grouped<T> = Chapter<T> | Extract<Row<T>, { _tag: "divider" }>
+export type Grouped<T> = Chapter<T> | Row<T>
 
 type Open<T> = { key: string; folder: string | null; items: Placed<T>[]; gap: number | null; ended: number }
 
@@ -33,6 +33,11 @@ export const chaptered = <T>(rows: readonly Row<T>[], breakAfter: number, home: 
       continue
     }
     const { item } = row
+    if (item.flat) {
+      current = null
+      out.push(row)
+      continue
+    }
     const gap: number | null = current === null ? null : item.at - current.ended
     const stepped: boolean = breakAfter > 0 && gap !== null && gap >= breakAfter
     if (current === null || stepped || strays(current.folder, item.folder, home)) {

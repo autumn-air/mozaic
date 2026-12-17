@@ -1,4 +1,4 @@
-import type { StreamDivider, StreamEntry, StreamItem, Tone } from "../generated/mozaic_ui.ts"
+import type { StreamDivider, StreamEntry, StreamItem, StreamLayout, Tone } from "../generated/mozaic_ui.ts"
 
 const TONE_WORDS: Readonly<Record<Tone, string>> = {
   ok: "succeeded",
@@ -19,6 +19,7 @@ export type Placed<T> = {
   readonly folder: string | null
   readonly failed: boolean
   readonly stopped: boolean
+  readonly flat: boolean
   readonly noun: Noun
   readonly shown: T
 }
@@ -32,9 +33,19 @@ export type Source<T> = {
   readonly full: boolean
 }
 
-export type FromSource = { readonly _tag: "entry"; readonly pkg: string; readonly entry: StreamEntry }
+export type FromSource = {
+  readonly _tag: "entry"
+  readonly pkg: string
+  readonly entry: StreamEntry
+  readonly layout: StreamLayout
+}
 
-export const fromSource = (pkg: string, noun: Noun, items: readonly StreamItem[]): Row<FromSource>[] =>
+export const fromSource = (
+  pkg: string,
+  noun: Noun,
+  items: readonly StreamItem[],
+  layout: StreamLayout = "cards",
+): Row<FromSource>[] =>
   items.map((item) => {
     if (item._tag === "divider") {
       const at = Number(item.startedAt)
@@ -51,8 +62,9 @@ export const fromSource = (pkg: string, noun: Noun, items: readonly StreamItem[]
         folder: item.folder,
         failed: item.tone === "bad",
         stopped: item.tone === "warn",
+        flat: layout === "chat",
         noun,
-        shown: { _tag: "entry", pkg, entry },
+        shown: { _tag: "entry", pkg, entry, layout },
       },
     }
   })

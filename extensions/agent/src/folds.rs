@@ -6,9 +6,9 @@ use crate::mozaic_agent::{
     Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, AnswerMoved, AnswersDueReply, Ask,
     AskOption, AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedPicture,
     AttachedPicturesReply, AttachedReply, Attachment, AttachmentsSent, BusyReply, CarryOnCancelled,
-    CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ClaimedCommandsReply,
-    ClaudeStateReply, ClaudeUsageReply, CommandClaimed, CommandFinished, CommandStarted,
-    CommandsOffered, CommandsRunningReply, ContentRef, Cost, CurrentProviderReply,
+    CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ChatItemsReply,
+    ClaimedCommandsReply, ClaudeStateReply, ClaudeUsageReply, CommandClaimed, CommandFinished,
+    CommandStarted, CommandsOffered, CommandsRunningReply, ContentRef, Cost, CurrentProviderReply,
     CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached, FieldAttachment, Fold,
     ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset, MessageAnswered,
     MessageReceived, MessageSent, ModeChanged, OfferedCommand, OfferedCommandsReply, OpenedSeen,
@@ -23,10 +23,11 @@ use crate::mozaic_agent::{
     SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
     SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
     ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
-    TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
+    TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
     UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
     v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
+use mozaic_ui::StreamItem;
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
 
@@ -151,6 +152,23 @@ fn turn_in(turns: &mut [Turn], turn: u32) -> Option<&mut Turn> {
 }
 
 impl Agent {
+    fn drawn(&self, count: u32, layout: TurnLayout) -> Vec<StreamItem> {
+        let skip = self.turns.len().saturating_sub(count as usize);
+        let queued: Vec<&str> = self.queued.iter().map(String::as_str).collect();
+        stream::items(
+            &self.turns[skip..],
+            |turn| self.kept_of(turn),
+            |turn| self.own.contains(&turn.seq.0),
+            &queued,
+            |turn| self.notes(turn.turn),
+            &stream::Look {
+                changed: &self.changed,
+                restarts: &self.restarts,
+                layout,
+            },
+        )
+    }
+
     fn turn(&mut self, turn: u32) -> Option<&mut Turn> {
         turn_in(&mut self.turns, turn)
     }
@@ -1130,27 +1148,28 @@ impl Fold for Agent {
     }
 
     fn items(&self, count: u32) -> ItemsReply {
-        let skip = self.turns.len().saturating_sub(count as usize);
-        let queued: Vec<&str> = self.queued.iter().map(String::as_str).collect();
-        stream::items(
-            &self.turns[skip..],
-            |turn| self.kept_of(turn),
-            |turn| self.own.contains(&turn.seq.0),
-            &queued,
-            &self.changed,
-            |turn| self.notes(turn.turn),
-            &self.restarts,
-        )
+        self.drawn(count, TurnLayout::Cards)
     }
 
-    fn run_steps(&self, seq: U64, run: u32) -> RunStepsReply {
+    fn chat_items(&self, count: u32) -> ChatItemsReply {
+        self.drawn(count, TurnLayout::Chat)
+    }
+
+    fn run_steps(&self, seq: U64, run: u32, layout: Option<TurnLayout>) -> RunStepsReply {
         let Some(turn) = self.turns.iter().rev().find(|turn| turn.seq == seq) else {
             return Vec::new();
         };
         let kept = self.kept_of(turn);
         kept.runs
             .get(run as usize)
-            .map(|found| stream::run_steps(turn, found, &self.notes(turn.turn)))
+            .map(|found| {
+                stream::run_steps(
+                    turn,
+                    found,
+                    &self.notes(turn.turn),
+                    layout.unwrap_or(TurnLayout::Cards),
+                )
+            })
             .unwrap_or_default()
     }
 
@@ -3906,6 +3925,15 @@ mod tests {
             .as_array()
             .cloned()
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn chat_items_answer_for_the_same_turns_as_items() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        let titled = |query: &str| folded.ask(query, json!({"count": 5}))[0]["title"].clone();
+        assert_eq!(titled("chat-items"), titled("items"));
     }
 
     #[test]

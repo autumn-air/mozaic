@@ -1094,6 +1094,7 @@ interface queries {
   use mozaic:ui/input-mode@0.1.0.{field-attachment, bar-item};
   use mozaic:ui/section@0.1.0.{block, item, progress};
   use facts.{command-started, command-claimed};
+  use settings.{turn-layout};
 
   /// The provider the agent is using now. Nothing when none has been offered.
   current-provider: func() -> option<provider>;
@@ -1109,10 +1110,12 @@ interface queries {
   last-turns: func(count: u32) -> list<turn>;
   /// The files turn `turn` read, edited, or wrote, in the order it first touched them, at most 200: the full paths its tool calls and changes name, and the inputs of the calls that name none, since a call's path often arrives with its input.
   turn-files: func(turn: u32) -> touched;
-  /// The latest `count` turns as entries in the terminal's stream, oldest first. A run of tool calls is one line saying what it did, with only the calls waiting on you or still running, so a turn costs the same to draw however many tool calls it holds.
+  /// The latest `count` turns as entries in the terminal's stream, oldest first. A run of tool calls is one line saying what it did, with only the calls waiting on you or still running, so a turn costs the same to draw however many tool calls it holds. 
   items: func(count: u32) -> list<stream-item>;
-  /// Every tool call in the `run`th run of the turn that started at `seq` in the log, counted from 0, drawn as steps, at most its latest 100: what a run shows once you open it.
-  run-steps: func(seq: u64, run: u32) -> list<step>;
+  /// The same turns as `items`, drawn as a chat: what waits on you sits beside its run, and the call that started a helper is left out.
+  chat-items: func(count: u32) -> list<stream-item>;
+  /// Every tool call in the `run`th run of the turn that started at `seq` in the log, counted from 0, drawn as steps, at most its latest 100: what a run shows once you open it. In the chat layout the calls that started a helper are left out, as the turn's line leaves them out.
+  run-steps: func(seq: u64, run: u32, layout: option<turn-layout>) -> list<step>;
   /// The session bar over Claude's field while the terminal has a session: its options, by id, then the running chip while anything runs, then the context meter.
   session-bar: func() -> list<bar-item>;
   /// What's attached to this terminal's Claude field.
@@ -1194,6 +1197,11 @@ interface settings {
     all,
   }
 
+  enum turn-layout {
+    chat,
+    cards,
+  }
+
   enum opened-notice {
     line,
     chip,
@@ -1224,6 +1232,8 @@ interface settings {
     tool-files: bool,
     /// How each run of tool calls between Claude's messages shows: last, as one line saying what it read, ran, and edited, which opens to its calls, with what waits on you and the call running now under it; or all, every run open.
     tool-calls: tool-calls,
+    /// How Claude's turns look in the terminal: a chat, with your words in a bubble on the right, Claude's text plain, and its work as quiet lines under it, with no chapters; or cards, each turn a card with a header and its state, in chapters.
+    turn-layout: turn-layout,
     /// Open the diff of every edit Claude makes, not only ones waiting for you.
     expand-edits: bool,
     /// Title each tool call with what it does in plain words, like "Run the tests", instead of the call itself.

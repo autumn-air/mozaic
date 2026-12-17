@@ -1619,6 +1619,7 @@ fn three_runs_of_thousands_of_tool_updates_draw_as_a_line_each_within_a_tenth_of
         &RunSteps {
             seq: said.seq,
             run: 2,
+            layout: None,
         },
     );
     assert_eq!(opened.len(), 100);

@@ -171,6 +171,8 @@ query = "items"
 one = "Claude turn"
 many = "Claude turns"
 busy = "busy"
+layout = "turn-layout"
+chat-query = "chat-items"
 
 [[panel-state]]
 query = "claude-state"
@@ -201,6 +203,7 @@ call-fuel = 500_000_000
 [settings]
 provider = ""
 when-shell-moves = "note"
+turn-layout = "chat"
 tool-calls = "last"
 expand-edits = false
 explain-tools = true
@@ -467,7 +470,7 @@ order = 40
 
 [[setting-group]]
 title = "Customize"
-settings = ["tool-calls", "expand-edits", "explain-tools", "tool-files"]
+settings = ["turn-layout", "tool-calls", "expand-edits", "explain-tools", "tool-files"]
 order = 10
 fold = true
 

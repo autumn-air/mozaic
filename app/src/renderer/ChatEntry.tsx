@@ -1,0 +1,101 @@
+import { useRef, useState } from "react"
+import type { StreamEntry } from "../generated/mozaic_ui.ts"
+import type { Connection } from "./connection.ts"
+import { CopyTitle, EntryMenu, type Point, selectedWithin, ToneChip, useNow } from "./EntryParts.tsx"
+import { useEntries } from "./entries.ts"
+import { KitBlocks } from "./KitBlocks.tsx"
+import { Button } from "./kit/Button.tsx"
+import { Problem } from "./Problem.tsx"
+import { StopButton } from "./StopButton.tsx"
+import { countdownChip } from "./stream.ts"
+import { EntryThreads } from "./Threads.tsx"
+import { inEditable } from "./textMenu.ts"
+import { entrySubject } from "./threads.ts"
+
+const SAID_BY_YOU = "@"
+
+type Props = { connection: Connection; stream: string; pkg: string; entry: StreamEntry }
+
+export function ChatEntry({ connection, stream, pkg, entry }: Props) {
+  const [problem, setProblem] = useState<string>()
+  const [menuAt, setMenuAt] = useState<Point>()
+  const { run } = useEntries({ connection, stream, pkg, onProblem: setProblem, onAsk: () => {} })
+  const holder = useRef<HTMLElement>(null)
+  const countsTo = entry.countsTo === null ? null : Number(entry.countsTo)
+  const now = useNow(countsTo !== null)
+  const threadKey = entrySubject(pkg, stream, entry.id)
+  const signed = entry.sign !== null
+  const byOthers = signed && entry.sign !== SAID_BY_YOU
+  const flagged = entry.tone === "warn" || entry.tone === "bad"
+  const ending = countsTo !== null || flagged
+  return (
+    <>
+      <article
+        className={`chat-turn ${entry.tone}`}
+        data-about={pkg}
+        data-thread={threadKey}
+        data-entry={entry.id}
+        data-entry-title={entry.title}
+        ref={holder}
+        onContextMenu={(event) => {
+          if (event.defaultPrevented || inEditable(event.target) || selectedWithin(event.currentTarget)) return
+          event.preventDefault()
+          setMenuAt({ x: event.clientX, y: event.clientY })
+        }}
+      >
+        <div className={signed ? "chat-said" : "chat-said own"}>
+          <div className="chat-bubble">
+            {byOthers && <span className="chat-sign">{entry.sign}</span>}
+            <span className="prompt">{entry.title}</span>
+          </div>
+          {entry.about.length > 0 && <span className="chat-about">{entry.about.join(" · ")}</span>}
+          <div className="chat-tools">
+            <CopyTitle title={entry.title} />
+            <EntryMenu
+              connection={connection}
+              stream={stream}
+              pkg={pkg}
+              entry={entry}
+              at={menuAt}
+              onOpen={setMenuAt}
+              onClose={() => setMenuAt(undefined)}
+              onProblem={setProblem}
+            />
+          </div>
+        </div>
+        {(entry.stop || entry.buttons.length > 0) && (
+          <div className="chat-buttons">
+            {entry.stop && (
+              <StopButton
+                connection={connection}
+                stream={stream}
+                request={`${pkg}/${entry.stop.request}`}
+                payload={entry.stop.payload}
+              />
+            )}
+            {entry.buttons.map((button) => (
+              <Button key={button.label} size="small" onClick={() => run(button)}>
+                {button.label}
+              </Button>
+            ))}
+          </div>
+        )}
+        {problem && <Problem text={problem} />}
+        {entry.body.length > 0 && (
+          <KitBlocks connection={connection} stream={stream} pkg={pkg} blocks={entry.body} className="chat-body" />
+        )}
+        {ending && (
+          <p className="chat-ending">
+            <ToneChip
+              chip={countsTo === null ? entry.chip : countdownChip(countsTo, now)}
+              tone={entry.tone}
+              counting={countsTo !== null}
+            />
+            {entry.note !== null && <span>{entry.note}</span>}
+          </p>
+        )}
+      </article>
+      {entry.body.length > 0 && <EntryThreads panel={stream} subject={threadKey} holder={holder} />}
+    </>
+  )
+}

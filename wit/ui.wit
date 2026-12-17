@@ -1993,6 +1993,15 @@ interface streams {
     held,
   }
 
+  /// How a source's entries draw in a terminal's stream.
+  enum stream-layout {
+    /// Each entry a card with a header: its title, state chip, and a body indented under it, in chapters.
+    /// @default
+    cards,
+    /// A chat: what you said in a bubble on the right, the rest flat under it, and no chapters.
+    chat,
+  }
+
   /// Something that happened in the stream, such as a command that ran.
   record stream-entry {
     /// Its id within its source, the same as it changes.
@@ -2056,6 +2065,10 @@ interface streams {
     many: string,
     /// A query answering `bool` on the panel's stream, whether one of its entries is still running, such as a Claude turn, so closing the panel asks first as its own `busy` does.
     busy: option<query-name>,
+    /// One of the extension's own settings holding a `stream-layout`, how its entries draw. Chat leaves them out of chapters.
+    layout: option<string>,
+    /// A query like `query`, asked in its place while `layout` is chat, so the source can answer in the shape a chat wants.
+    chat-query: option<query-name>,
   }
 
   /// Items an extension adds to the ⋮ menu of another extension's stream entries, as `[[stream-menu]]`, asked for when the menu opens.

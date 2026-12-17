@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "turn-chat-layout",
+    id: "turn-chat-layout",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "Claude's turns look like a chat",
+    how: "What you said sits in a bubble on the right and Claude's text is plain under it, with no cards, header or chapters. Each run of its tool calls is one quiet line, a helper shows once, and what waits on you sits under the line, not inside it. Settings → Your agent → Turn layout brings back the cards.",
+    settings: "turn layout",
+    ask: "read the README and tell me what this project is",
+  },
+  {
     key: "diagram-right-click-shape",
     id: "diagram-right-click-shape",
     date: "2026-12-17",

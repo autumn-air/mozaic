@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::mozaic_agent::{
     Answer, Ask, Attachment, ContentRef, PACKAGE, Part, Question, QuestionAnswer, Subagent,
-    SubagentState, Tool, Turn, TurnQuestion, TurnStatus,
+    SubagentState, Tool, Turn, TurnLayout, TurnQuestion, TurnStatus,
 };
 
 use crate::excerpt::excerpt_label;
@@ -238,7 +238,11 @@ fn capitalized(text: &str) -> String {
         .unwrap_or_default()
 }
 
-fn summary(counts: Counts) -> String {
+fn summary(counts: Counts, layout: TurnLayout) -> String {
+    let others = match layout {
+        TurnLayout::Cards => counts.other.saturating_add(counts.delegated),
+        TurnLayout::Chat => counts.other,
+    };
     let mut said: Vec<String> = [
         ("read", counts.read, "file", "files"),
         ("ran", counts.ran, "command", "commands"),
@@ -250,11 +254,11 @@ fn summary(counts: Counts) -> String {
     .filter(|(_, count, ..)| *count > 0)
     .map(|(did, count, one, many)| format!("{did} {}", counted(count, one, many)))
     .collect();
-    if counts.other > 0 {
+    if others > 0 {
         said.push(if said.is_empty() {
-            counted(counts.other, "tool call", "tool calls")
+            counted(others, "tool call", "tool calls")
         } else {
-            counted(counts.other, "other tool call", "other tool calls")
+            counted(others, "other tool call", "other tool calls")
         });
     }
     if counts.failed > 0 {
@@ -714,35 +718,99 @@ fn held(turn: &Turn, found: &Run, tools: &[Tool]) -> Vec<usize> {
     held
 }
 
-fn tool_run(turn: &Turn, index: usize, found: &Run, notes: &Notes) -> Block {
-    let tools = found.tools(turn);
-    if let [only] = tools {
-        let mut shown = vec![step(turn, only, asking(turn, &only.id))];
-        notes.mark(&mut shown);
-        return steps(shown, &turn.cwd);
-    }
-    let mut shown: Vec<Step> = held(turn, found, tools)
-        .into_iter()
-        .filter_map(|at| tools.get(at))
-        .map(|tool| step(turn, tool, asking(turn, &tool.id)))
-        .collect();
-    notes.mark(&mut shown);
-    let folded = FoldedRun {
-        summary: summary(found.counts()),
-        count: u32::try_from(found.calls).unwrap_or(u32::MAX),
-        query: RUN_STEPS.to_owned(),
-        args: json!({ "seq": turn.seq, "run": index }).to_string(),
-    };
-    run(shown, &turn.cwd, "tool call", "tool calls", Some(folded))
+const DELEGATING: &str = "think";
+
+fn delegating(tool: &Tool) -> bool {
+    tool.kind == DELEGATING
 }
 
-pub fn run_steps(turn: &Turn, found: &Run, notes: &Notes) -> Vec<Step> {
+fn left_out(layout: TurnLayout) -> impl Fn(&Tool) -> bool {
+    move |tool| layout == TurnLayout::Chat && delegating(tool)
+}
+
+fn seen_as_one(turn: &Turn, tool: &Tool, notes: &Notes) -> Block {
+    let mut shown = vec![step(turn, tool, asking(turn, &tool.id))];
+    notes.mark(&mut shown);
+    steps(shown, &turn.cwd)
+}
+
+fn tool_run(
+    turn: &Turn,
+    index: usize,
+    found: &Run,
+    notes: &Notes,
+    layout: TurnLayout,
+) -> Vec<Block> {
     let tools = found.tools(turn);
-    let skip = tools.len().saturating_sub(SHOWN_STEPS);
-    let mut shown: Vec<Step> = tools[skip..]
+    let apart = left_out(layout);
+    let aside = match layout {
+        TurnLayout::Chat => found.counts().delegated as usize,
+        TurnLayout::Cards => 0,
+    };
+    let calls = found.calls.saturating_sub(aside);
+    let visible = |tool: &&Tool| !apart(tool);
+    match calls {
+        0 => return Vec::new(),
+        1 => {
+            return tools
+                .iter()
+                .find(visible)
+                .map(|only| vec![seen_as_one(turn, only, notes)])
+                .unwrap_or_default();
+        }
+        _ => {}
+    }
+    let held: Vec<&Tool> = held(turn, found, tools)
+        .into_iter()
+        .filter_map(|at| tools.get(at))
+        .filter(visible)
+        .collect();
+    let (waiting, working): (Vec<&Tool>, Vec<&Tool>) = held.into_iter().partition(|tool| {
+        layout == TurnLayout::Chat
+            && (asking(turn, &tool.id).is_some() || questioning(turn, &tool.id))
+    });
+    let shown_of = |tools: &[&Tool]| {
+        let mut shown: Vec<Step> = tools
+            .iter()
+            .map(|tool| step(turn, tool, asking(turn, &tool.id)))
+            .collect();
+        notes.mark(&mut shown);
+        shown
+    };
+    let mut args = json!({ "seq": turn.seq, "run": index });
+    if layout == TurnLayout::Chat {
+        args["layout"] = json!(layout);
+    }
+    let folded = FoldedRun {
+        summary: summary(found.counts(), layout),
+        count: u32::try_from(calls).unwrap_or(u32::MAX),
+        query: RUN_STEPS.to_owned(),
+        args: args.to_string(),
+    };
+    let mut blocks = vec![run(
+        shown_of(&working),
+        &turn.cwd,
+        "tool call",
+        "tool calls",
+        Some(folded),
+    )];
+    if !waiting.is_empty() {
+        blocks.push(steps(shown_of(&waiting), &turn.cwd));
+    }
+    blocks
+}
+
+pub fn run_steps(turn: &Turn, found: &Run, notes: &Notes, layout: TurnLayout) -> Vec<Step> {
+    let apart = left_out(layout);
+    let mut shown: Vec<Step> = found
+        .tools(turn)
         .iter()
+        .rev()
+        .filter(|tool| !apart(tool))
+        .take(SHOWN_STEPS)
         .map(|tool| step(turn, tool, asking(turn, &tool.id)))
         .collect();
+    shown.reverse();
     notes.mark(&mut shown);
     shown
 }
@@ -792,7 +860,13 @@ fn cards(turn: &Turn, changed: &Changed, asked_by: impl Fn(&str) -> bool) -> Vec
         .collect()
 }
 
-fn body(turn: &Turn, kept: &Kept, changed: &Changed, notes: &Notes) -> Vec<Block> {
+fn body(
+    turn: &Turn,
+    kept: &Kept,
+    changed: &Changed,
+    notes: &Notes,
+    layout: TurnLayout,
+) -> Vec<Block> {
     let running = turn.status == TurnStatus::Running;
     let language = language(turn, kept);
     let called = |id: &str| turn.tools.iter().any(|tool| tool.id == id);
@@ -813,7 +887,8 @@ fn body(turn: &Turn, kept: &Kept, changed: &Changed, notes: &Notes) -> Vec<Block
                 Section::Run(index, found) => {
                     let tools = found.tools(turn);
                     let holds = |id: &str| tools.iter().any(|tool| tool.id == id);
-                    std::iter::once(tool_run(turn, index, found, notes))
+                    tool_run(turn, index, found, notes, layout)
+                        .into_iter()
                         .chain(cards(turn, changed, holds))
                         .chain(notes.anchored(holds))
                         .collect()
@@ -987,17 +1062,27 @@ fn cut_off_note(mark: &Mark) -> String {
     )
 }
 
+pub struct Look<'a> {
+    pub changed: &'a Changed,
+    pub restarts: &'a Restarts,
+    pub layout: TurnLayout,
+}
+
 fn entry(
     turn: &Turn,
     kept: &Kept,
     own: bool,
     queued: &[&str],
-    changed: &Changed,
     notes: &Notes,
-    restarts: &Restarts,
+    look: &Look,
 ) -> StreamEntry {
+    let Look {
+        changed,
+        restarts,
+        layout,
+    } = *look;
     let running = turn.status == TurnStatus::Running;
-    let mut body = body(turn, kept, changed, notes);
+    let mut body = body(turn, kept, changed, notes, layout);
     if running {
         body.extend(waiting(queued));
     }
@@ -1087,10 +1172,10 @@ pub fn items<'a>(
     kept: impl Fn(&'a Turn) -> Cow<'a, Kept>,
     own: impl Fn(&Turn) -> bool,
     queued: &[&str],
-    changed: &Changed,
     notes: impl Fn(&Turn) -> Notes,
-    restarts: &Restarts,
+    look: &Look,
 ) -> Vec<StreamItem> {
+    let restarts = look.restarts;
     let last = turns.len().saturating_sub(1);
     turns
         .iter()
@@ -1102,9 +1187,8 @@ pub fn items<'a>(
                 &kept(turn),
                 own(turn),
                 queued,
-                changed,
                 &notes(turn),
-                restarts,
+                look,
             ));
             let after = restarts
                 .of(turn.turn)
@@ -1200,14 +1284,25 @@ mod tests {
     }
 
     fn entry_changed(turn: &Turn, changed: &Changed) -> StreamEntry {
+        entry_in(turn, changed, TurnLayout::Cards)
+    }
+
+    fn chat_entry_of(turn: &Turn) -> StreamEntry {
+        entry_in(turn, &Changed::new(), TurnLayout::Chat)
+    }
+
+    fn entry_in(turn: &Turn, changed: &Changed, layout: TurnLayout) -> StreamEntry {
         match items(
             std::slice::from_ref(turn),
             worked_out,
             |_| false,
             &[],
-            changed,
             |_| Notes::default(),
-            &Restarts::default(),
+            &Look {
+                changed,
+                restarts: &Restarts::default(),
+                layout,
+            },
         )
         .pop()
         {
@@ -1448,7 +1543,7 @@ mod tests {
             json!({"seq": "7", "run": 0})
         );
         let kept = Kept::of(&many);
-        let opened = run_steps(&many, &kept.runs[0], &Notes::default());
+        let opened = run_steps(&many, &kept.runs[0], &Notes::default(), TurnLayout::Cards);
         assert_eq!(opened.len(), 100);
         assert_eq!(
             (opened[0].title.as_str(), opened[99].title.as_str()),
@@ -1491,6 +1586,124 @@ mod tests {
         assert!(steps_in(&entry_of(&finished).body[0]).items.is_empty());
     }
 
+    fn asking_run() -> Turn {
+        Turn {
+            status: TurnStatus::Running,
+            duration_ms: None,
+            parts: vec![called("a"), called("b"), called("c"), called("d")],
+            tools: vec![
+                with("a", "read", "completed"),
+                with("b", "execute", "pending"),
+                with("c", "edit", "completed"),
+                with("d", "execute", "in_progress"),
+            ],
+            asking: vec![ask("b")],
+            ..turn()
+        }
+    }
+
+    #[test]
+    fn in_a_chat_what_waits_on_you_sits_beside_its_run_and_not_in_it() {
+        let body = chat_entry_of(&asking_run()).body;
+        let rows: Vec<Vec<&str>> = body
+            .iter()
+            .filter(|block| matches!(block, Block::Steps(_)))
+            .map(|block| {
+                steps_in(block)
+                    .items
+                    .iter()
+                    .map(|step| step.id.as_str())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(rows, [vec!["d"], vec!["b"]]);
+        assert_eq!(
+            folded_in(&body[0]).summary,
+            "Read 1 file · ran 2 commands · edited 1 file"
+        );
+        assert!(steps_in(&body[1]).folded.is_none());
+        assert_eq!(steps_in(&body[1]).items[0].answers.len(), 3);
+        assert_eq!(entry_of(&asking_run()).body.len(), 2);
+    }
+
+    #[test]
+    fn in_a_chat_a_run_gives_its_args_the_layout_to_open_by() {
+        let many = Turn {
+            parts: vec![called("a"), called("b")],
+            tools: vec![
+                with("a", "read", "completed"),
+                with("b", "read", "completed"),
+            ],
+            ..turn()
+        };
+        let body = chat_entry_of(&many).body;
+        assert_eq!(
+            serde_json::from_str::<Value>(&folded_in(&body[0]).args).unwrap(),
+            json!({"seq": "7", "run": 0, "layout": "chat"})
+        );
+    }
+
+    fn delegating() -> Turn {
+        Turn {
+            parts: vec![
+                called("a"),
+                called("task"),
+                Part::Subagent {
+                    value: "a1".to_owned(),
+                },
+            ],
+            tools: vec![
+                with("a", "read", "completed"),
+                with("task", "think", "completed"),
+            ],
+            subagents: vec![subagent("a1", SubagentState::Done)],
+            ..turn()
+        }
+    }
+
+    #[test]
+    fn in_a_chat_a_helper_shows_once_as_its_row_and_not_also_as_the_call_that_started_it() {
+        let titles = |body: &[Block]| -> Vec<(String, String)> {
+            body.iter()
+                .flat_map(|block| {
+                    let run = steps_in(block);
+                    let line = run.folded.as_ref().map(|run| run.summary.clone());
+                    line.into_iter()
+                        .chain(run.items.iter().map(|step| step.title.clone()))
+                        .map(|said| (run.one.clone(), said))
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        };
+        let one = |said: &str| ("tool call".to_owned(), said.to_owned());
+        let helper = ("subagent".to_owned(), "Count the notes".to_owned());
+        assert_eq!(
+            titles(&entry_of(&delegating()).body),
+            [one("Read 1 file · 1 other tool call"), helper.clone()]
+        );
+        assert_eq!(
+            titles(&chat_entry_of(&delegating()).body),
+            [("tool call".to_owned(), "read a".to_owned()), helper]
+        );
+    }
+
+    #[test]
+    fn in_a_chat_a_run_of_only_helper_calls_is_left_out() {
+        let only = Turn {
+            parts: vec![
+                called("task"),
+                Part::Subagent {
+                    value: "a1".to_owned(),
+                },
+            ],
+            tools: vec![with("task", "think", "completed")],
+            subagents: vec![subagent("a1", SubagentState::Done)],
+            ..turn()
+        };
+        assert_eq!(chat_entry_of(&only).body.len(), 1);
+        assert_eq!(entry_of(&only).body.len(), 2);
+    }
+
     #[test]
     fn a_run_of_one_tool_call_shows_the_call_itself() {
         let one = Turn {
@@ -1511,27 +1724,44 @@ mod tests {
             edited: 3,
             searched: 2,
             fetched: 1,
+            delegated: 0,
             other: 2,
             failed: 1,
         };
         assert_eq!(
-            summary(counts),
+            summary(counts, TurnLayout::Cards),
             "Read 12 files · ran 5 commands · edited 3 files · searched 2 times · fetched 1 page · 2 other tool calls · 1 failed"
         );
         assert_eq!(
-            summary(Counts {
-                ran: 2_000,
-                ..Counts::default()
-            }),
+            summary(
+                Counts {
+                    ran: 2_000,
+                    ..Counts::default()
+                },
+                TurnLayout::Cards
+            ),
             "Ran 2,000 commands"
         );
         assert_eq!(
-            summary(Counts {
-                other: 3,
-                ..Counts::default()
-            }),
+            summary(
+                Counts {
+                    other: 3,
+                    ..Counts::default()
+                },
+                TurnLayout::Cards
+            ),
             "3 tool calls"
         );
+        let delegating = Counts {
+            read: 1,
+            delegated: 2,
+            ..Counts::default()
+        };
+        assert_eq!(
+            summary(delegating, TurnLayout::Cards),
+            "Read 1 file · 2 other tool calls"
+        );
+        assert_eq!(summary(delegating, TurnLayout::Chat), "Read 1 file");
     }
 
     #[test]
@@ -2129,9 +2359,12 @@ mod tests {
                 worked_out,
                 |_| false,
                 &["check the README too"],
-                &Changed::new(),
                 |_| Notes::default(),
-                &Restarts::default(),
+                &Look {
+                    changed: &Changed::new(),
+                    restarts: &Restarts::default(),
+                    layout: TurnLayout::Cards,
+                },
             )
             .into_iter()
             .map(|item| match item {

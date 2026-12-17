@@ -7,9 +7,17 @@ const HOME = "/Users/a"
 const COMMAND: Noun = { one: "command", many: "commands" }
 const TURN: Noun = { one: "Claude turn", many: "Claude turns" }
 
-const item = (key: number, folder: string, at: number, noun: Noun, failed = false, stopped = false): Row<null> => ({
+const item = (
+  key: number,
+  folder: string,
+  at: number,
+  noun: Noun,
+  failed = false,
+  stopped = false,
+  flat = false,
+): Row<null> => ({
   _tag: "item",
-  item: { key: String(key), at, ended: at + 1000, folder, failed, stopped, noun, shown: null },
+  item: { key: String(key), at, ended: at + 1000, folder, failed, stopped, flat, noun, shown: null },
 })
 
 const block = (key: number, folder: string, at: number, failed = false, stopped = false) =>
@@ -21,10 +29,22 @@ const shape = (groups: ReturnType<typeof chaptered<null>>) =>
   groups.map((group) =>
     group._tag === "divider"
       ? "divider"
-      : [titleOf(group), group.items.map((each) => Number(each.key)), group.gap === null ? null : away(group.gap)],
+      : group._tag === "item"
+        ? `flat ${group.item.key}`
+        : [titleOf(group), group.items.map((each) => Number(each.key)), group.gap === null ? null : away(group.gap)],
   )
 
 describe("chapters", () => {
+  it("leave out what is drawn flat, and break around it", () => {
+    const rows = [
+      block(1, "/repo", 0),
+      item(2, "/repo", MINUTE, TURN, false, false, true),
+      block(3, "/repo", 2 * MINUTE),
+      block(4, "/repo", 3 * MINUTE),
+    ]
+    expect(shape(chaptered(rows, 15 * MINUTE, HOME))).toEqual([["repo", [1], null], "flat 2", ["repo", [3, 4], null]])
+  })
+
   it("stay together through subfolders and home, and break on another project", () => {
     const rows = [
       block(1, HOME, 0),

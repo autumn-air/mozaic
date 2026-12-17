@@ -52,6 +52,7 @@ const other = (key: string, at: number): Row<string> => ({
     folder: "/repo",
     failed: false,
     stopped: false,
+    flat: false,
     noun: { one: "turn", many: "turns" },
     shown: key,
   },
@@ -66,6 +67,14 @@ describe("a stream", () => {
     const last = rows[2]
     expect(last?._tag === "item" && last.item.failed).toBe(true)
     expect(last?._tag === "item" && last.item.ended).toBe(130)
+  })
+
+  it("marks a source's entries flat when it draws as a chat, and not as cards", () => {
+    const flat = (layout?: "chat" | "cards") => {
+      const [row] = fromSource("t", COMMAND, [entry("1", 10)], layout)
+      return row?._tag === "item" && row.item.flat
+    }
+    expect([flat(), flat("cards"), flat("chat")]).toEqual([false, false, true])
   })
 
   it("merges sources by when things started, a divider first at the same moment", () => {

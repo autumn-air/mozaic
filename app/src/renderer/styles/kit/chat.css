@@ -1,0 +1,139 @@
+.chat-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-block: var(--space-2);
+}
+
+.chat-said {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: flex-end;
+  gap: var(--space-1);
+  max-width: min(80%, 44rem);
+  min-width: 0;
+}
+
+.chat-said.own {
+  align-items: flex-start;
+  align-self: flex-start;
+}
+
+.chat-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-overlay);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.chat-said.own .chat-bubble {
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.chat-sign {
+  color: var(--muted);
+  font: var(--role-label);
+}
+
+.chat-about {
+  color: var(--muted);
+  font: var(--role-detail);
+}
+
+.chat-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chat-tools .copy,
+.chat-tools .block-menu {
+  opacity: 0;
+}
+
+.chat-turn:hover .chat-tools .copy,
+.chat-turn:hover .chat-tools .block-menu,
+.chat-turn:focus-within .chat-tools .copy,
+.chat-turn:focus-within .chat-tools .block-menu,
+.chat-tools .copy[data-copied],
+.chat-tools .block-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.chat-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-end;
+  gap: var(--space-2);
+}
+
+.chat-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.chat-ending {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted);
+  font: var(--role-detail);
+}
+
+.chat-body .tool-run {
+  gap: var(--space-half);
+}
+
+.chat-body .run-summary {
+  align-self: flex-start;
+  padding: var(--space-half) 0;
+  border-radius: var(--radius-control);
+  font: var(--role-detail);
+}
+
+.chat-body .run-steps {
+  gap: var(--space-half);
+  padding-left: var(--space-4);
+}
+
+.chat-body .tool {
+  border-radius: 0;
+}
+
+.chat-body .tool-head,
+.chat-body .tool-summary,
+.chat-body .tool:not(.open, .asking) .tool-summary,
+.chat-body .tool.running > .tool-head > .tool-summary {
+  padding-inline: 0;
+  background: transparent;
+}
+
+.chat-body .tool-head {
+  padding-right: 0;
+}
+
+.chat-body .tool.asking {
+  border: 0;
+}
+
+.chat-body .tool-item > .tool.asking {
+  border-radius: 0;
+}
+
+.chat-body .tool-ask.attached {
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+}

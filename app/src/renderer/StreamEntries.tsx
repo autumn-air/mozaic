@@ -1,24 +1,30 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { toJson } from "@mozaic/wit-json"
-import { Schema } from "effect"
 import { type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import type { Density } from "../generated/mozaic_terminal.ts"
-import { Entry, type StreamDivider, type StreamEntry, type StreamItem, type Tone } from "../generated/mozaic_ui.ts"
+import {
+  type StreamDivider,
+  type StreamEntry,
+  type StreamItem,
+  StreamLayout,
+  type StreamSource,
+} from "../generated/mozaic_ui.ts"
 import {
   aboutAtom,
   PAGE_OF_ENTRIES,
   paletteAtom,
   searchAtom,
   searchHitsAtom,
+  settingValuesAtom,
   streamItemsAtom,
-  streamMenusAtom,
   streamSourcesAtom,
 } from "./atoms.ts"
-import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
+import { ChatEntry } from "./ChatEntry.tsx"
 import { away, type Chapter, chaptered, clockOf, summaryOf, titleOf } from "./chapters.ts"
 import type { Connection } from "./connection.ts"
 import { useDensity } from "./density.ts"
 import { useDescribes } from "./described.ts"
+import { CopyTitle, EntryMenu, type Point, selectedWithin, ToneChip, toneClass, useNow } from "./EntryParts.tsx"
 import { useEntries } from "./entries.ts"
 import { FromClaude } from "./FromClaude.tsx"
 import { useFoldChoices } from "./foldChoices.ts"
@@ -30,53 +36,49 @@ import { tip } from "./kit/tip.ts"
 import { duration, placed, runStyle, stamped, tilde } from "./output.ts"
 import { Problem } from "./Problem.tsx"
 import { kept } from "./panelsKept.ts"
-import { answered } from "./requests.ts"
-import { useSelectionMenu } from "./Selections.tsx"
 import { StopButton } from "./StopButton.tsx"
 import { searched } from "./search.ts"
 import { bareSelection, entrySelection } from "./selections.ts"
-import { countdownChip, type FromSource, fromSource, merged, type Source, signClass, spokenChip } from "./stream.ts"
+import { named } from "./settingRows.ts"
+import { countdownChip, type FromSource, fromSource, merged, type Source, signClass } from "./stream.ts"
 import { EntryThreads } from "./Threads.tsx"
 import { TerminalTuned } from "./terminalTuning.ts"
 import { inEditable } from "./textMenu.ts"
 import { entrySubject } from "./threads.ts"
 
-const COPIED_FOR = 1500
 const AT_BOTTOM = 4
 const NEAR_TOP = "400px"
 const home = new URLSearchParams(location.search).get("home") ?? ""
-const decodeEntries = Schema.decodeUnknownSync(Schema.Array(Entry))
 
-type Watched = { readonly items: readonly StreamItem[]; readonly unanswered: string | null }
-
-const toneClass = (tone: Tone) => (tone === "idle" || tone === "info" ? "muted" : tone)
-
-function ToneChip({ chip, tone, counting }: { chip: string; tone: Tone; counting?: boolean }) {
-  const spoken = spokenChip(chip, tone)
-  return (
-    <span className={`chip ${toneClass(tone)}`} data-counting={counting || undefined}>
-      <span aria-hidden={spoken !== null || undefined}>{chip}</span>
-      {spoken !== null && <span className="sr-only">{spoken}</span>}
-    </span>
-  )
+type Watched = {
+  readonly items: readonly StreamItem[]
+  readonly unanswered: string | null
+  readonly layout: StreamLayout
 }
 
 type WatchProps = {
   stream: string
+  pkg: string
+  source: StreamSource
   query: string
   count: number
   onItems: (watched: Watched) => void
 }
 
-function SourceWatch({ stream, query, count, onItems }: WatchProps) {
-  const watched = useHeld(useAtomValue(streamItemsAtom(query, stream, toJson({ count }))))
+function SourceWatch({ stream, pkg, source, query, count, onItems }: WatchProps) {
+  const values = useAtomValue(settingValuesAtom(pkg))
+  const layout = named(StreamLayout, values, source.layout, "cards")
+  const asked = layout === "chat" && source.chatQuery !== null ? `${pkg}/${source.chatQuery}` : query
+  const watched = useHeld(useAtomValue(streamItemsAtom(asked, stream, toJson({ count }))))
   const reported = useEffectEvent(onItems)
   useEffect(() => {
     if (watched === undefined) return
     reported(
-      "value" in watched ? { items: watched.value, unanswered: null } : { items: [], unanswered: watched.unanswered },
+      "value" in watched
+        ? { items: watched.value, unanswered: null, layout }
+        : { items: [], unanswered: watched.unanswered, layout },
     )
-  }, [watched])
+  }, [watched, layout])
   return null
 }
 
@@ -100,7 +102,7 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
   const fromSources: Source<FromSource>[] = watching.map(({ pkg, value, key }) => {
     const items = watched.get(key)?.items ?? []
     return {
-      items: fromSource(pkg, value, items),
+      items: fromSource(pkg, value, items, watched.get(key)?.layout),
       full: items.filter((item) => item._tag === "entry").length >= count,
     }
   })
@@ -143,7 +145,7 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
   )
   const opened = new Set(
     items
-      .filter((item) => item.shown.entry.body.length > 0)
+      .filter((item) => item.shown.layout !== "chat" && item.shown.entry.body.length > 0)
       .slice(keepOpen === 0 ? items.length : -keepOpen)
       .map((item) => item.key),
   )
@@ -155,6 +157,7 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
 
   const viewOf = (key: string, shown: FromSource) => {
     const hit = hitOf(shown)
+    const chat = shown.layout === "chat" && density !== "raw"
     const marked = (view: ReactNode) => (
       <div key={key} className={hit === false ? "search-dim" : undefined} data-hit-of={hit ? stream : undefined}>
         {view}
@@ -164,6 +167,7 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
     const open =
       density === "raw" || opens === "held" || (folds.chosen(key) ?? (opens === "atFirst" || opened.has(key)))
     const onToggle = () => folds.choose(key, !open)
+    if (chat) return marked(<ChatEntry connection={connection} stream={stream} pkg={shown.pkg} entry={shown.entry} />)
     return marked(
       <EntryView
         connection={connection}
@@ -193,6 +197,7 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
         )
       : grouped.map((group) => {
           if (group._tag === "divider") return dividerOf(group.key, group.divider, group.at)
+          if (group._tag === "item") return viewOf(group.item.key, group.item.shown)
           const groupHits = group.items.map((item) => hitOf(item.shown))
           if (groupHits.every((hit) => hit === false)) return null
           const open =
@@ -212,10 +217,12 @@ export function StreamEntries({ stream, pkg, connection }: EntriesProps) {
 
   return (
     <section className={`blocks dens-${density}`} aria-label="What happened in this terminal">
-      {watching.map(({ key }) => (
+      {watching.map(({ key, pkg, value }) => (
         <SourceWatch
           key={key}
           stream={stream}
+          pkg={pkg}
+          source={value}
           query={key}
           count={count}
           onItems={(next) => setWatched((now) => new Map(now).set(key, next))}
@@ -267,8 +274,6 @@ type EntryProps = {
 }
 
 const TICK_MS = 1000
-const COUNTDOWN_TICK_MS = 250
-
 const useElapsed = (startedAt: number, running: boolean) => {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -277,22 +282,6 @@ const useElapsed = (startedAt: number, running: boolean) => {
     return () => clearInterval(ticking)
   }, [running])
   return Math.max(0, now - startedAt)
-}
-
-const useNow = (ticking: boolean) => {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!ticking) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), COUNTDOWN_TICK_MS)
-    return () => clearInterval(timer)
-  }, [ticking])
-  return now
-}
-
-const selectedWithin = (holder: Element) => {
-  const selected = getSelection()
-  return selected !== null && !selected.isCollapsed && holder.contains(selected.anchorNode)
 }
 
 function EntryView({ connection, stream, pkg, entry, open, density, here, onToggle }: EntryProps) {
@@ -408,106 +397,5 @@ function EntryView({ connection, stream, pkg, entry, open, density, here, onTogg
       </article>
       {open && !empty && <EntryThreads panel={stream} subject={threadKey} holder={holder} />}
     </>
-  )
-}
-
-type Point = { readonly x: number; readonly y: number }
-
-type MenuProps = {
-  connection: Connection
-  stream: string
-  pkg: string
-  entry: StreamEntry
-  at: Point | undefined
-  onOpen: (at: Point) => void
-  onClose: () => void
-  onProblem: (problem: string) => void
-}
-
-type Added = { readonly pkg: string; readonly entries: readonly Entry[] }
-
-function EntryMenu({ connection, stream, pkg, entry, at, onOpen, onClose, onProblem }: MenuProps) {
-  const [added, setAdded] = useState<readonly Added[]>([])
-  const menus = useAtomValue(streamMenusAtom).filter(({ value }) => value.source === pkg)
-  const { run, runAs } = useEntries({ connection, stream, pkg, onProblem, onAsk: () => {} })
-  const actionsFor = useSelectionMenu(connection)
-
-  const fetched = useEffectEvent(() => {
-    setAdded([])
-    Promise.all(
-      menus.map(({ pkg: from, value }) =>
-        answered({ connection, stream }, `${from}/${value.request}`, toJson({ id: entry.id })).then(
-          (entries): Added => ({ pkg: from, entries: decodeEntries(entries) }),
-        ),
-      ),
-    ).then(setAdded, (error: unknown) => onProblem(error instanceof Error ? error.message : String(error)))
-  })
-
-  const opening = at !== undefined
-  useEffect(() => {
-    if (opening) fetched()
-  }, [opening])
-
-  const choices: readonly Choice[] = [
-    ...entry.menu.map((choice) => ({ label: choice.label, run: () => run(choice) })),
-    ...added.flatMap(({ pkg: from, entries }) =>
-      entries.map((choice) => ({ label: choice.label, run: () => runAs(from, choice) })),
-    ),
-    ...(at === undefined ? [] : actionsFor(entrySelection(stream, pkg, entry.id, entry.title), at)),
-  ]
-
-  return (
-    <>
-      <Button
-        emphasis="quiet"
-        size="small"
-        className="block-menu"
-        aria-label={`Actions for ${entry.title}`}
-        aria-haspopup="menu"
-        aria-expanded={opening}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={(event) => {
-          const box = event.currentTarget.getBoundingClientRect()
-          onOpen({ x: box.left, y: box.bottom + 4 })
-        }}
-      >
-        ⋮
-      </Button>
-      {at && choices.length > 0 && (
-        <ChoiceMenu at={at} label={`Actions for ${entry.title}`} choices={choices} onClose={onClose} />
-      )}
-    </>
-  )
-}
-
-function CopyTitle({ title }: { title: string }) {
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), COPIED_FOR)
-    return () => clearTimeout(timer)
-  }, [copied])
-
-  return (
-    <button
-      type="button"
-      className="copy"
-      aria-label={copied ? "Copied" : "Copy"}
-      data-copied={copied || undefined}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => navigator.clipboard.writeText(title).then(() => setCopied(true))}
-    >
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        {copied ? (
-          <path d="M3 8.5l3 3 7-7" />
-        ) : (
-          <>
-            <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
-            <path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
-          </>
-        )}
-      </svg>
-    </button>
   )
 }

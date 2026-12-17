@@ -14,6 +14,7 @@ enum Does {
     Edited,
     Searched,
     Fetched,
+    Delegated,
     Other,
 }
 
@@ -24,6 +25,7 @@ fn does(kind: &str) -> Does {
         "edit" | "delete" | "move" => Does::Edited,
         "search" => Does::Searched,
         "fetch" => Does::Fetched,
+        "think" => Does::Delegated,
         _ => Does::Other,
     }
 }
@@ -123,6 +125,7 @@ pub struct Counts {
     pub edited: u32,
     pub searched: u32,
     pub fetched: u32,
+    pub delegated: u32,
     pub other: u32,
     pub failed: u32,
 }
@@ -134,6 +137,8 @@ struct Tally {
     ran: u32,
     searched: u32,
     fetched: u32,
+    #[serde(default)]
+    delegated: u32,
     other: u32,
     failed: u32,
 }
@@ -146,6 +151,7 @@ impl Tally {
             Does::Ran => moved(&mut self.ran, adding),
             Does::Searched => moved(&mut self.searched, adding),
             Does::Fetched => moved(&mut self.fetched, adding),
+            Does::Delegated => moved(&mut self.delegated, adding),
             Does::Other => moved(&mut self.other, adding),
         }
         if counted.failed {
@@ -177,6 +183,7 @@ impl Run {
             edited: tally.edited.total(),
             searched: tally.searched,
             fetched: tally.fetched,
+            delegated: tally.delegated,
             other: tally.other,
             failed: tally.failed,
         }
@@ -432,7 +439,8 @@ mod tests {
                 edited: 2,
                 searched: 1,
                 fetched: 1,
-                other: 2,
+                delegated: 1,
+                other: 1,
                 failed: 1,
             }
         );

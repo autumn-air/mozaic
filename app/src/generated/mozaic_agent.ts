@@ -866,6 +866,9 @@ export type UsageWarnings = typeof UsageWarnings.Type
 export const ToolCalls = Schema.Literals(["last", "all"])
 export type ToolCalls = typeof ToolCalls.Type
 
+export const TurnLayout = Schema.Literals(["chat", "cards"])
+export type TurnLayout = typeof TurnLayout.Type
+
 export const OpenedNotice = Schema.Literals(["line", "chip"])
 export type OpenedNotice = typeof OpenedNotice.Type
 
@@ -883,6 +886,7 @@ export const Settings = Schema.Struct({
   whenShellMoves: WhenShellMoves,
   toolFiles: WitBool,
   toolCalls: ToolCalls,
+  turnLayout: TurnLayout,
   expandEdits: WitBool,
   explainTools: WitBool,
   quickQuestion: WitString,
@@ -1389,9 +1393,18 @@ export type Items = typeof Items.Type
 export const ItemsReply = Schema.Array(StreamItem)
 export type ItemsReply = typeof ItemsReply.Type
 
+export const ChatItems = Schema.Struct({
+  count: U32,
+})
+export type ChatItems = typeof ChatItems.Type
+
+export const ChatItemsReply = Schema.Array(StreamItem)
+export type ChatItemsReply = typeof ChatItemsReply.Type
+
 export const RunSteps = Schema.Struct({
   seq: U64,
   run: U32,
+  layout: OptionalField(TurnLayout),
 })
 export type RunSteps = typeof RunSteps.Type
 
@@ -1706,6 +1719,7 @@ export const queries = {
   "mozaic:agent/last-turns": { args: LastTurns, reply: LastTurnsReply },
   "mozaic:agent/turn-files": { args: TurnFiles, reply: TurnFilesReply },
   "mozaic:agent/items": { args: Items, reply: ItemsReply },
+  "mozaic:agent/chat-items": { args: ChatItems, reply: ChatItemsReply },
   "mozaic:agent/run-steps": { args: RunSteps, reply: RunStepsReply },
   "mozaic:agent/session-bar": { args: SessionBar, reply: SessionBarReply },
   "mozaic:agent/attached": { args: Attached, reply: AttachedReply },

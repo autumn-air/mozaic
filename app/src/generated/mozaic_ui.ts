@@ -1378,6 +1378,9 @@ export type StyledRun = typeof StyledRun.Type
 export const Opening = Schema.Literals(["asLeft", "atFirst", "held"])
 export type Opening = typeof Opening.Type
 
+export const StreamLayout = Schema.Literals(["cards", "chat"])
+export type StreamLayout = typeof StreamLayout.Type
+
 export const StreamEntry = Schema.Struct({
   id: WitString,
   startedAt: U64,
@@ -1419,6 +1422,8 @@ export const StreamSource = Schema.Struct({
   one: WitString,
   many: WitString,
   busy: OptionalField(QueryName),
+  layout: OptionalField(WitString),
+  chatQuery: OptionalField(QueryName),
 })
 export type StreamSource = typeof StreamSource.Type
 
