@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test"
+import { changesAsked, changesAskedFixture, repliesDrafted } from "./changesAsked.ts"
 import {
   allow,
   bareUpstream,
@@ -41,10 +42,23 @@ const newPanelEntry = async (page: Page, label: string) => {
   return { entry, close: () => page.keyboard.press("Escape") }
 }
 
+const shotsDir = (testInfo: TestInfo) => process.env.SHOTS ?? testInfo.outputPath("change-shots")
+
 const shotsOf = (dir: string) => async (page: Page, name: string) => {
   fs.mkdirSync(dir, { recursive: true })
   await page.screenshot({ path: path.join(dir, `${name}.png`) })
 }
+
+const sidebarShotsOf = (dir: string) => async (page: Page, name: string) => {
+  fs.mkdirSync(dir, { recursive: true })
+  const box = await extensionsSidebar(page).boundingBox()
+  await page.screenshot({ path: path.join(dir, `${name}.png`), clip: box ?? undefined })
+}
+
+const atTheSteps = (page: Page) =>
+  extensionsSidebar(page)
+    .getByRole("button", { name: /^Your change/ })
+    .evaluate((heading) => heading.scrollIntoView({ block: "start" }))
 
 const openSettings = async (page: Page) => {
   const typing = await openPalette(page)
@@ -60,7 +74,8 @@ const openSettings = async (page: Page) => {
 
 test("Change shots: a picture of each step of a change becoming a pull request", async () => {
   const testInfo = test.info()
-  const shot = shotsOf(testInfo.outputPath("change-shots"))
+  const shot = shotsOf(shotsDir(testInfo))
+  const sideShot = sidebarShotsOf(shotsDir(testInfo))
   const claude = await fakeClaude(({ prompt, toolResults }) => {
     if (toolResults > 0) return { text: "Done." }
     if (prompt.includes(MERGE))
@@ -90,7 +105,7 @@ test("Change shots: a picture of each step of a change becoming a pull request",
         const extensions = extensionsSidebar(page)
         await extensionRow(extensions, "web").click()
         await expect(extensions.getByRole("button", { name: "Change it with your agent…" })).toBeVisible()
-        await shot(page, "01-extension-page")
+        await sideShot(page, "01-extension-page")
       })
 
       await test.step("02 the Core changes setting", async () => {
@@ -155,6 +170,8 @@ test("Change shots: a picture of each step of a change becoming a pull request",
         await page$(page).getByRole("button", { name: "Test", exact: true }).click()
         await expect(page$(page).getByRole("button", { name: "Make a PR…" })).toBeVisible({ timeout: 300_000 })
         const offer = page$(page).getByRole("button", { name: "Make a PR…" })
+        await atTheSteps(page)
+        await sideShot(page, "07-kept-and-ready")
         await page$(page).getByRole("button", { name: "More actions" }).click()
         const inMenu = page.getByRole("menuitem", { name: "Make a PR…" })
         await expect(offer.or(inMenu).first()).toBeVisible({ timeout: 60_000 })
@@ -180,8 +197,8 @@ test("Change shots: a picture of each step of a change becoming a pull request",
       })
 
       await test.step("10 your copy says offered", async () => {
-        await steps(page).scrollIntoViewIfNeeded()
-        await shot(page, "10-your-copy-says-offered")
+        await atTheSteps(page)
+        await sideShot(page, "10-your-copy-says-offered")
       })
 
       await test.step("11 the copy goes to the Trash", async () => {
@@ -200,6 +217,29 @@ test("Change shots: a picture of each step of a change becoming a pull request",
     removed(you)
     fs.rmSync(path.dirname(path.dirname(own)), { recursive: true, force: true })
     fs.rmSync(upstream.root, { recursive: true, force: true })
-    console.log(`change shots: ${testInfo.outputPath("change-shots")}`)
+    console.log(`change shots: ${shotsDir(testInfo)}`)
+  }
+})
+
+test("Change shots: a picture of changes asked and the drafted replies", async () => {
+  const testInfo = test.info()
+  const shot = shotsOf(shotsDir(testInfo))
+  const sideShot = sidebarShotsOf(shotsDir(testInfo))
+  const fixture = await changesAskedFixture()
+  const you = profile("shots-asked", fixture.options)
+  try {
+    await inWindow(you, async (page) => {
+      const picture = async (name: string, within?: Locator) => {
+        if (within) return
+        if (name === "inbox") return shot(page, "asked-inbox")
+        await atTheSteps(page)
+        await sideShot(page, `asked-${name}`)
+      }
+      await changesAsked(page, you, picture)
+      await repliesDrafted(page, you, picture)
+    })
+  } finally {
+    await fixture.cleanup(you)
+    console.log(`change shots: ${shotsDir(testInfo)}`)
   }
 })

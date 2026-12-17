@@ -89,6 +89,25 @@ When a sketch is worth keeping, or you already know the tool you want, ask for a
 
 Every extension it makes is a new tool your agent can use next time.
 
+### Make, change, and share an extension
+
+Every extension follows the same path, and its page in Extensions shows the step you are on. Pick a built-in extension, then **Change it with your agent…**, and Mozaic makes your copy and has your agent change it there. Once your change builds and passes its tests, **Make a PR…** has your agent review it and open the pull request. An extension you make yourself has its own steps, ending at **List it in the store…**.
+
+<table>
+  <tr>
+    <td><img src="docs/images/extensions/change-page.png" alt="An extension's page in Extensions: what it adds, and the Change it with your agent… button" width="260"></td>
+    <td><img src="docs/images/extensions/change-steps.png" alt="Your change: seven steps from Copy made to Merged into Mozaic, with Make a PR… under them" width="260"></td>
+    <td><img src="docs/images/extensions/store-on-its-way.png" alt="A new extension's steps, ending at List it in the store…" width="260"></td>
+  </tr>
+  <tr>
+    <td align="center">Change it with your agent…</td>
+    <td align="center">Your change, on its way to a PR</td>
+    <td align="center">Your own, on its way to the store</td>
+  </tr>
+</table>
+
+[Building Mozaic extensions](docs/extensions/README.md#from-an-idea-to-a-pull-request-or-the-store) walks through both paths, with every step.
+
 ### Share and update
 
 **Your own extension.** An extension is a git repository. Push it to GitHub, and anyone can add it with `mozaic ext add <link>`, which shows the commit and whether it has build scripts before it builds anything, then a list of the abilities its code was built to use before it asks. `--rev` pins a commit, which a plain update keeps. Extensions aren't sandboxed, so add only ones you trust. List it in the [extension store](docs/extensions/store.md) with a one-line pull request so people can find it.

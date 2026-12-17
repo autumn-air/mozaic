@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
-import { expect, type Page } from "@playwright/test"
+import { expect, type Locator, type Page } from "@playwright/test"
 import {
   allow,
   bareUpstream,
@@ -164,7 +164,11 @@ const said = (you: Profile) => {
   return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""
 }
 
-export const repliesDrafted = async (page: Page, you: Profile, shot?: (name: string) => Promise<void>) => {
+export const repliesDrafted = async (
+  page: Page,
+  you: Profile,
+  shot?: (name: string, within?: Locator) => Promise<void>,
+) => {
   const sidebar = extensionsSidebar(page)
   await sidebar.getByRole("button", { name: "Ask your agent to answer them" }).click()
   await allow(page)
@@ -177,12 +181,12 @@ export const repliesDrafted = async (page: Page, you: Profile, shot?: (name: str
   await expect(panel.getByText("No draft yet")).toBeVisible()
   await expect(panel.getByRole("button", { name: "Post", exact: true })).toHaveCount(2)
   await focusedPanel(page, panel)
-  await shot?.("drafts")
+  await shot?.("drafts", panel)
   expect(said(you)).toBe("")
   await boxes.first().fill("Renamed it, and the others to match.")
   await boxes.first().press("Enter")
   expect(said(you)).toBe("")
-  await shot?.("edit")
+  await shot?.("edit", panel)
   await panel.getByRole("button", { name: "Post", exact: true }).first().click()
   await expect(panel.getByText("Posted")).toBeVisible({ timeout: 60_000 })
   expect(said(you)).toContain("Renamed it, and the others to match.")
@@ -199,5 +203,5 @@ export const repliesDrafted = async (page: Page, you: Profile, shot?: (name: str
   await expect(panel.getByText("Skipped")).toBeVisible({ timeout: 60_000 })
   await expect(panel.getByRole("button", { name: "Post", exact: true })).toHaveCount(0)
   expect(said(you)).not.toContain("No, it is meant that way.")
-  await shot?.("answered")
+  await shot?.("answered", panel)
 }

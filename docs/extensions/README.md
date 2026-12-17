@@ -28,6 +28,31 @@ Each time it tells you what it found, such as the setting and the value it would
 
 Extensions in the window, or `mozaic ext list`, shows what each installed extension does. `mozaic guide` prints what your agent reads first: how to build one and a line for each extension, and `mozaic guide <name>` prints one in full, such as its facts, requests, queries, and settings. `mozaic guide tables` prints the tables a `mozaic.toml` can hold, and `mozaic guide blocks` the blocks an app can draw, both made from Mozaic's `wit/ui.wit`. `mozaic guide recipes` lays out, block by block, the pages you'll make most: a pull request tour, a review, a prototype, an extension prototype (the extension in its real places, which your agent shows you before it builds a new extension), a status panel, and a list and detail app.
 
+## From an idea to a pull request, or the store
+
+Every extension's page in Extensions lists the steps it has been through, so you can see what comes next.
+
+**Changing one of Mozaic's.** Pick a built-in extension and choose **Change it with your agent…**. Mozaic copies it, says **Your copy**, and opens a workspace where your agent makes the change and Mozaic rebuilds on every save.
+
+![An extension's page: what it adds, and Change it with your agent…](../images/extensions/change-page.png)
+
+When it builds and its tests pass, the page shows **Your change**: seven steps from **Copy made** to **Merged into Mozaic**. **Make a PR…** has your agent review the change and open the pull request, from your fork when you can't push to Mozaic's repository. The step then reads **PR open**, and **Open on GitHub** goes to it.
+
+![Your change: the steps, and Make a PR… under them](../images/extensions/change-steps.png)
+![The same steps once the pull request is open: PR open, and Open on GitHub](../images/extensions/change-pr-open.png)
+
+When a maintainer asks for changes, the step says **Changes asked** and the Inbox says so too. **Ask your agent to answer them** drafts a reply to each comment. Nothing is posted until you choose **Post** on it; you can edit a draft first, or **Skip** it.
+
+![The step reading Changes asked, with Ask your agent to answer them under the steps](../images/extensions/change-asked.png)
+
+Once it's merged and Mozaic ships it, your copy goes to the Trash on its own and Mozaic's runs again. If Mozaic ships a newer version while you still have a copy, its page says so and **Merge with your agent** takes it in. To drop your change instead, **Undo your changes…** under ⋯ moves your copy to the Trash.
+
+![Undo your changes: your copy moves to the Trash and the built-in extension runs again](../images/extensions/change-undo.png)
+
+**Making a new one.** **New extension** under the list starts one from a template. Your page has its own steps, ending at **List it in the store…**, which has your agent make it ready and open the pull request that lists it. [Get yours listed](store.md#get-yours-listed) says what it checks.
+
+![A new extension's page: its steps, and List it in the store…](../images/extensions/store-on-its-way.png)
+
 ## In the window
 
 | To | Do this |
@@ -35,7 +60,7 @@ Extensions in the window, or `mozaic ext list`, shows what each installed extens
 | See what an extension does | Open **Extensions** in the right sidebar and pick it; **For extension authors ›** has what others can build on |
 | Change a built-in | **Change it with your agent…** on its page |
 | Make a new one | **New extension** under the list |
-| Use someone else's | **Store** in the Show dropdown at the top of Extensions lists shared ones, each with **Add…**; **Add from a git URL…** under the list takes any link; the [store](store.md) says how to get yours listed |
+| Use someone else's | the **Store** tab at the top of Extensions lists shared ones, each with **Add…**; **Add from a git URL…** under the list takes any link; the [store](store.md) says how to get yours listed |
 | Undo your change | **Undo your changes…** under ⋯ on its page |
 | Send your change back | **Make a PR…** on its page; after you've kept a change for a week, Mozaic quietly suggests it in the Inbox |
 

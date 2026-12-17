@@ -10,7 +10,7 @@ Pick an extension below, then ask your agent to add it, or run:
 mozaic ext add <its GitHub link>
 ```
 
-Mozaic shows you the repository and commit, whether it has build scripts or proc macros, and how many dependencies it has, and asks before it builds it. Add `--rev <commit or tag>` to pin a commit. Then it shows you the abilities its code was built to use (run programs, read and write files, notify, open panels) what it adds, and the tools your agent can call without asking when Quiet reads is on, and asks before it goes into your extensions. Extensions aren't sandboxed: an extension runs with your rights, and that list isn't enforced. Read the [threat model](../threat-model.md), and add only extensions you trust. **Store** in the Show dropdown at the top of Extensions lists this page's extensions, and **Add…** on one does the same; so does **Add from a git URL…** under the list.
+Mozaic shows you the repository and commit, whether it has build scripts or proc macros, and how many dependencies it has, and asks before it builds it. Add `--rev <commit or tag>` to pin a commit. Then it shows you the abilities its code was built to use (run programs, read and write files, notify, open panels) what it adds, and the tools your agent can call without asking when Quiet reads is on, and asks before it goes into your extensions. Extensions aren't sandboxed: an extension runs with your rights, and that list isn't enforced. Read the [threat model](../threat-model.md), and add only extensions you trust. The **Store** tab at the top of Extensions lists this page's extensions, and **Add…** on one does the same; so does **Add from a git URL…** under the list.
 
 ## Your own store page
 
@@ -29,6 +29,10 @@ No extensions are listed yet. Yours could be the first.
    - [pr-board](https://github.com/you/pr-board): your open pull requests as a board in a sidebar.
    ```
 
-`mozaic ext list-in-store <name> --check` says what yours still needs, and `mozaic ext list-in-store <name>` opens that pull request for you.
+Your extension's page in Extensions does both for you. Once it builds and passes its tests, **List it in the store…** has your agent check whether an extension that already does the job exists, then get yours ready: a public GitHub repository with a description, a picture in `ABOUT.md`, and every commit pushed. It then opens the pull request, and the page says **Store PR made** until it's merged.
+
+![A new extension's page: its steps, and List it in the store…](../images/extensions/store-on-its-way.png)
+
+On the command line, `mozaic ext list-in-store <name> --check` says what yours still needs, and `mozaic ext list-in-store <name>` opens that pull request for you.
 
 The review is a person reading the pull request. It checks that the extension builds, says what it does, and asks only for what it needs; it isn't a security audit, and a listing isn't a promise the extension is safe.
