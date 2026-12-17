@@ -47,16 +47,18 @@ interface types {
     tidy,
   }
 
-  /// What a counter counts: a command you typed, two you typed within two minutes of each other, a panel you opened in a workspace, an excerpt of an earlier reply you sent to Claude, or a skill that printed a lot.
+  /// What a counter counts: a command you typed, two you typed within two minutes of each other, a panel you opened in a workspace, an excerpt of an earlier reply you sent to Claude, a skill that printed a lot, a setting you keep switching back, or the same panels opened in one workspace on day after day.
   enum counter-kind {
     command,
     pair,
     panel,
     older-reply,
     long-skill,
+    setting-flip,
+    panel-set,
   }
 
-  /// A count Tune-ups kept, never the reviewer's: what was counted (`what` is the command or the two commands, the panel's kind, or the skills' names), where, how many times (`runs`) on how many days, and when the latest were, newest first.
+  /// A count Tune-ups kept, never the reviewer's: what was counted (`what` is the command or the two commands, the panel's kind, the skills' names, a setting's extension and key, or the panel kinds of a workspace's daily set, with `folder` the workspace), where, how many times (`runs`) on how many days, and when the latest were, newest first.
   record counter {
     id: string,
     kind: counter-kind,
@@ -306,13 +308,14 @@ interface types {
     status: string,
   }
 
-  /// How big a fix an automation is, from the smallest: a panel or sketch page, a skill, a setting, a ⌘P command, or an extension.
+  /// How big a fix an automation is, from the smallest: a panel or sketch page, a skill, a setting, a ⌘P command, or an extension, with a workspace template last in the list.
   enum fix-kind {
     panel,
     skill,
     setting,
     command,
     extension,
+    template,
   }
 
   /// A quote of your words from a moment, with `…` for gaps, whether Tune-ups found it in the moment, and where and when you said it.
@@ -361,6 +364,13 @@ interface types {
     prompt: string,
   }
 
+  /// A workspace Accept saves as a template, `~/.config/mozaic/workspaces/<file>.toml`, through the workspaces extension: `workspace` is the workspace's id, `file` the template's file name without `.toml`, and `panels` the panel kinds Tune-ups saw opened in it day after day.
+  record template-note {
+    workspace: string,
+    file: string,
+    panels: list<string>,
+  }
+
   /// What accepting a tune-up changes.
   variant change {
     edit(edit),
@@ -368,6 +378,7 @@ interface types {
     setting(setting-edit),
     skill(skill-note),
     task(task),
+    template(template-note),
   }
 
   /// A change a review proposed, with why, your words, and the exact change. `target-hash` fingerprints the file as it was when proposed, `size` is the always-on file's size after the change, and `budget` its soft limit.
@@ -600,6 +611,13 @@ interface facts {
     kind: string,
   }
 
+  /// You changed the setting `key` of the extension `pkg` to `value`, as JSON: only a plain value that holds no secret, so a flip can be counted and the value itself is never read.
+  record setting-noted {
+    pkg: string,
+    key: list<string>,
+    value: string,
+  }
+
   /// A terminal's panel was named `name`, or lost its name when none.
   record terminal-named {
     terminal: string,
@@ -721,7 +739,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, terminal-named, terminal-closed, terminal-opened, sent-for-you, review-started, review-finished, review-failed, research-finished, research-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, setting-noted, terminal-named, terminal-closed, terminal-opened, sent-for-you, review-started, review-finished, review-failed, research-finished, research-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
@@ -754,6 +772,8 @@ interface requests {
   undo: func(id: string) -> result<string, string>;
   /// The window tells Tune-ups you ran the ⌘P command `id` of the extension `pkg`: the ids only, never what you typed.
   note-command: func(pkg: string, id: string) -> result<_, string>;
+  /// The window tells Tune-ups you changed the setting `key` of the extension `pkg` to `value`, as JSON, so it can count a setting you keep switching back. Only a plain value that holds no secret is kept.
+  note-setting: func(pkg: string, key: list<string>, value: string) -> result<_, string>;
   /// The window tells Tune-ups which ⌘P commands and panels are on offer, as ids with their extension, at most 400 of each, when they change.
   note-available: func(commands: list<command-used>, panels: list<command-used>) -> result<_, string>;
   /// Keeps the thing in usage row `row`, because `reason` (such as "for releases only"), so a usage check never suggests dropping it.

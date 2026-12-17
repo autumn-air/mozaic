@@ -196,6 +196,11 @@ pub fn diff_of(change: &Change) -> String {
             shown.join("\n")
         }
         Change::Task(task) => task.prompt.clone(),
+        Change::Template(note) => {
+            let mut shown = vec![format!("+ ~/.config/mozaic/workspaces/{}.toml", note.file)];
+            shown.extend(note.panels.iter().map(|panel| format!("+ {panel}")));
+            shown.join("\n")
+        }
     }
 }
 
@@ -213,6 +218,7 @@ fn fix_label(fix: FixKind) -> &'static str {
         FixKind::Setting => "A setting",
         FixKind::Command => "A ⌘P command",
         FixKind::Extension => "An extension",
+        FixKind::Template => "A workspace template",
     }
 }
 
@@ -238,6 +244,7 @@ fn day_name(ms: u64) -> String {
 fn accept_label(change: &Change) -> &'static str {
     match change {
         Change::Task(_) => "Ask your agent to make it",
+        Change::Template(_) => "Save it as a template",
         _ => "Accept",
     }
 }
@@ -260,10 +267,15 @@ fn evidence_blocks(counter: &Counter) -> Vec<Block> {
         stat(
             match counter.kind {
                 CounterKind::Panel => "Opened",
+                CounterKind::SettingFlip => "Switched back",
+                CounterKind::PanelSet => "Panels",
                 CounterKind::OlderReply | CounterKind::LongSkill => "Times",
                 _ => "Runs",
             },
-            counter.runs.to_string(),
+            match counter.kind {
+                CounterKind::PanelSet => counter.what.len().to_string(),
+                _ => counter.runs.to_string(),
+            },
         ),
         stat("Days", counter.days.to_string()),
     ];
@@ -275,8 +287,11 @@ fn evidence_blocks(counter: &Counter) -> Vec<Block> {
         CounterKind::Command | CounterKind::Pair => {
             blocks.push(code(counter.what.join("\n"), "bash"));
         }
-        CounterKind::Panel | CounterKind::LongSkill => {
+        CounterKind::Panel | CounterKind::LongSkill | CounterKind::PanelSet => {
             blocks.push(code(counter.what.join("\n"), "text"));
+        }
+        CounterKind::SettingFlip => {
+            blocks.push(code(counter.what.join(" "), "text"));
         }
         CounterKind::OlderReply => {}
     }
@@ -2174,6 +2189,122 @@ mod tests {
                 .iter()
                 .any(|block| matches!(block, Block::Action(action) if action.label == "Accept"))
         );
+    }
+
+    #[test]
+    fn a_setting_flip_card_shows_the_switches_and_the_setting_and_changes_it_on_accept() {
+        let mut made = automation();
+        made.kind = ProposalKind::Setting;
+        made.scope = "mozaic:agent · quiet-reads".to_owned();
+        made.change = Change::Setting(SettingEdit {
+            extension: "mozaic:agent".to_owned(),
+            key: vec!["quiet-reads".to_owned()],
+            was: "false".to_owned(),
+            becomes: "true".to_owned(),
+        });
+        made.evidence = Some(Counter {
+            id: "c1".to_owned(),
+            kind: CounterKind::SettingFlip,
+            what: vec!["agent".to_owned(), "quiet-reads".to_owned()],
+            folder: None,
+            runs: 5,
+            days: 4,
+            last: vec![U64(1_000)],
+        });
+        let blocks = open_card(&made, None, &[], &[]);
+        let Block::Card(card) = &blocks[0] else {
+            panic!("{:?}", blocks[0])
+        };
+        assert_eq!(card.badges[0].text, "Recurring · 4 days");
+        let Some(Block::Stats { value: stats }) =
+            blocks.iter().find(|b| matches!(b, Block::Stats { .. }))
+        else {
+            panic!()
+        };
+        assert_eq!(
+            stats
+                .iter()
+                .map(|s| (s.label.as_str(), s.value.as_str()))
+                .collect::<Vec<_>>(),
+            [("Switched back", "5"), ("Days", "4")]
+        );
+        assert!(
+            blocks.iter().any(
+                |block| matches!(block, Block::Code(code) if code.text == "agent quiet-reads")
+            )
+        );
+        assert!(
+            blocks
+                .iter()
+                .any(|block| matches!(block, Block::Action(action) if action.label == "Accept"))
+        );
+    }
+
+    fn template_card() -> Proposal {
+        use crate::mozaic_tune::TemplateNote;
+        let mut made = automation();
+        made.kind = ProposalKind::Task;
+        made.scope = "Workspaces · daily".to_owned();
+        made.change = Change::Template(TemplateNote {
+            workspace: "workspace:w1".to_owned(),
+            file: "daily".to_owned(),
+            panels: vec![
+                "mozaic:file/file".to_owned(),
+                "mozaic:git/changes".to_owned(),
+            ],
+        });
+        made.evidence = Some(Counter {
+            id: "c2".to_owned(),
+            kind: CounterKind::PanelSet,
+            what: vec![
+                "mozaic:file/file".to_owned(),
+                "mozaic:git/changes".to_owned(),
+            ],
+            folder: Some("workspace:w1".to_owned()),
+            runs: 4,
+            days: 4,
+            last: vec![U64(1_000)],
+        });
+        made
+    }
+
+    #[test]
+    fn a_template_card_lists_the_panels_and_saves_it_on_accept_with_undo_afterwards() {
+        let made = template_card();
+        let blocks = open_card(
+            &made,
+            None,
+            &[("terminal:a".to_owned(), "Claude in acme".to_owned())],
+            &[],
+        );
+        let Block::Card(card) = &blocks[0] else {
+            panic!("{:?}", blocks[0])
+        };
+        assert_eq!(card.said.as_deref(), Some("Automation"));
+        assert_eq!(card.badges[1].text, "A workspace template");
+        let Some(Block::Stats { value: stats }) =
+            blocks.iter().find(|b| matches!(b, Block::Stats { .. }))
+        else {
+            panic!()
+        };
+        assert_eq!(
+            stats
+                .iter()
+                .map(|s| (s.label.as_str(), s.value.as_str()))
+                .collect::<Vec<_>>(),
+            [("Panels", "2"), ("Days", "4")]
+        );
+        assert!(blocks.iter().any(|block| matches!(block, Block::Code(code) if code.text.starts_with("+ ~/.config/mozaic/workspaces/daily.toml\n+ mozaic:file/file"))));
+        assert!(blocks.iter().any(|block| matches!(block, Block::Action(action) if action.label == "Save it as a template" && action.request == "mozaic:tune/accept")));
+        assert!(!blocks.iter().any(|block| matches!(block, Block::Form(_))));
+        let applied = Applied {
+            at: U64(1),
+            files: Vec::new(),
+            setting: None,
+            archive: None,
+        };
+        let done = applied_card(&made, None, &applied, &[], 1);
+        assert!(done.iter().any(|block| matches!(block, Block::Listing(_))));
     }
 
     #[test]

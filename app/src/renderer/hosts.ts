@@ -66,6 +66,8 @@ export const NOTE_OPENED = "mozaic:agent/note-opened"
 
 export const NOTE_COMMAND = "mozaic:tune/note-command"
 
+export const NOTE_SETTING = "mozaic:tune/note-setting"
+
 export const NOTE_AVAILABLE = "mozaic:tune/note-available"
 
 export const PROVIDER_WANTED = "mozaic:agent/provider-wanted"

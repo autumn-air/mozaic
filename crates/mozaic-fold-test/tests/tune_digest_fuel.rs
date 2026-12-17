@@ -76,46 +76,80 @@ fn offered(n: u64) -> Value {
     json!({"kind": "skill", "names": names})
 }
 
-fn history() -> Vec<(&'static str, Value)> {
+fn history() -> Vec<(&'static str, Value, u64)> {
     let mut facts = Vec::new();
     for n in 0..RULES {
         let (finished, applied) = rule(n);
-        facts.push(("review-finished", finished));
-        facts.push(("tune-up-applied", applied));
+        facts.push(("review-finished", finished, 0));
+        facts.push(("tune-up-applied", applied, 0));
     }
     for n in 0..RULES {
-        facts.push(("review-finished", judged(n, 100 + n)));
+        facts.push(("review-finished", judged(n, 100 + n), 0));
     }
     for review in 0..30 {
-        facts.push(("review-finished", rules_read(200 + review)));
+        facts.push(("review-finished", rules_read(200 + review), 0));
     }
     for n in 0..MOMENTS {
-        facts.push(("moment-noted", moment(n)));
+        facts.push(("moment-noted", moment(n), 0));
     }
     for n in 0..30 {
-        facts.push(("availability-noted", offered(n)));
+        facts.push(("availability-noted", offered(n), 0));
     }
     for turn in 0..330 {
-        facts.push(("usage-counted", counted(turn)));
+        facts.push(("usage-counted", counted(turn), 0));
     }
     for n in 0..345_u64 {
         let kind = if n % 3 == 0 { "declined" } else { "failed" };
         facts.push((
             "tool-trouble",
             json!({"tool": format!("Tool{}", n % 25), "extension": null, "kind": kind}),
+            0,
         ));
     }
     for n in 0..445_u64 {
         facts.push((
             "panels-opened",
             json!({"workspace": format!("w{}", n % 12), "kind": format!("mozaic:ext{}", n % 30)}),
+            0,
+        ));
+    }
+    for day in 0..10_u64 {
+        for room in 0..20_u64 {
+            for kind in 0..4_u64 {
+                facts.push((
+                    "panels-opened",
+                    json!({"workspace": format!("room{room}"), "kind": format!("mozaic:set{kind}")}),
+                    1_700_000_000_000 + day * DAY + room,
+                ));
+            }
+        }
+    }
+    for step in 0..120_u64 {
+        for setting in 0..5_u64 {
+            facts.push((
+                "setting-noted",
+                json!({"pkg": format!("ext{setting}"), "key": ["flag"], "value": if step % 2 == 0 { "true" } else { "false" }}),
+                1_700_000_000_000 + (step % 12) * DAY + step,
+            ));
+        }
+    }
+    for n in 0..300_u64 {
+        facts.push((
+            "setting-noted",
+            json!({"pkg": format!("noise{n}"), "key": ["flag"], "value": "true"}),
+            0,
         ));
     }
     facts
 }
 
-fn envelope(seq: u64, name: &str, payload: &Value) -> String {
-    json!({"id": format!("{seq:026}"), "seq": seq, "ts": 1_700_000_000_000_u64 + seq, "stream": STREAM,
+fn envelope(seq: u64, name: &str, payload: &Value, ts: u64) -> String {
+    let ts = if ts == 0 {
+        1_700_000_000_000_u64 + seq
+    } else {
+        ts
+    };
+    json!({"id": format!("{seq:026}"), "seq": seq, "ts": ts, "stream": STREAM,
         "source": STREAM, "causedBy": null, "type": format!("{STREAM}/{name}"), "version": "0.1.0", "payload": payload})
     .to_string()
 }
@@ -135,9 +169,9 @@ fn a_digest_of_a_large_history_fits_well_inside_the_default_fuel_budget() {
     let engine = engine().unwrap();
     let component = Component::new(&engine, extension_folds("tune")).unwrap();
     let mut folding = loaded(&engine, &component, 50 * DEFAULT_BUDGET);
-    for (seq, (name, payload)) in (1..).zip(history()) {
+    for (seq, (name, payload, ts)) in (1..).zip(history()) {
         folding
-            .apply(STREAM, &envelope(seq, name, &payload))
+            .apply(STREAM, &envelope(seq, name, &payload, ts))
             .unwrap();
     }
     let snapshot = folding.snapshot(STREAM).unwrap();
@@ -149,4 +183,14 @@ fn a_digest_of_a_large_history_fits_well_inside_the_default_fuel_budget() {
     assert!(reading["moments"].as_array().unwrap().len() > 100);
     assert_eq!(reading["ruleLines"].as_array().unwrap().len(), 200);
     assert!(!reading["judging"].as_array().unwrap().is_empty());
+    let kinds = |kind: &str| {
+        reading["counters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|counter| counter["kind"] == kind)
+            .count()
+    };
+    assert_eq!(kinds("settingFlip"), 5);
+    assert_eq!(kinds("panelSet"), 5);
 }

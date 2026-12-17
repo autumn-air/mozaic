@@ -83,6 +83,22 @@ export const FEATURES: readonly Feature[] = [
     app: "extensions",
   },
   {
+    key: "tune-ups-setting-flips",
+    id: "tune-ups-setting-flips",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "Tune-ups notices a setting you keep switching back",
+    how: "Change a setting in Settings and back again a few times: once you have switched the same one back at least 4 times over 3 days, Tune-ups' review can propose a different value for it, or a ⌘P command that toggles it, as a card with the count and the days. Only the setting's name and a plain value are noted, never a long text or one named like a password or token.",
+  },
+  {
+    key: "tune-ups-workspace-templates",
+    id: "tune-ups-workspace-templates",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "Tune-ups offers to save the panels you open every day as a workspace template",
+    how: "Open the same 3 or more panels in one workspace on 3 different days: Tune-ups' review can propose a workspace template for it. The card lists the panels and its Save it as a template button saves that workspace as a template you can open under From a template, with Undo for 30 days.",
+  },
+  {
     key: "installed-and-store-tabs",
     id: "installed-and-store-tabs",
     date: "2026-12-16",

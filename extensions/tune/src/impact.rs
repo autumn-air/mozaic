@@ -28,12 +28,14 @@ pub const MARK_SECONDS: [(&str, u32); 7] = [
     ("redirects", 30),
 ];
 
-pub const COUNTER_SECONDS: [(CounterKind, u32); 5] = [
+pub const COUNTER_SECONDS: [(CounterKind, u32); 7] = [
     (CounterKind::Command, 20),
     (CounterKind::Pair, 45),
     (CounterKind::Panel, 15),
     (CounterKind::OlderReply, 90),
     (CounterKind::LongSkill, 120),
+    (CounterKind::SettingFlip, 30),
+    (CounterKind::PanelSet, 60),
 ];
 
 fn moment_seconds(kind: MomentKind) -> u32 {
@@ -253,6 +255,15 @@ mod tests {
             assert_eq!(made.seconds_a_week, 30 * per_run * 7 / 30, "{kind:?}");
             assert_eq!((made.seen, made.days), (30, 6));
         }
+    }
+
+    #[test]
+    fn a_switch_back_costs_half_a_minute_and_a_day_of_opening_the_panels_by_hand_a_minute() {
+        let flip = estimate(&[], Some(&counter(CounterKind::SettingFlip, 6, 4)), &[]).unwrap();
+        assert_eq!(flip.seconds_a_week, 6 * 30 * 7 / 30);
+        let set = estimate(&[], Some(&counter(CounterKind::PanelSet, 10, 10)), &[]).unwrap();
+        assert_eq!(set.seconds_a_week, 10 * 60 * 7 / 30);
+        assert_eq!((set.seen, set.days), (10, 10));
     }
 
     #[test]

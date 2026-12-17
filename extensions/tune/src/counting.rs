@@ -108,6 +108,7 @@ pub fn shown(
     pairs: &[Counter],
     panels: &[Counter],
     moments: &[Kept],
+    more: &[Counter],
 ) -> Vec<Counter> {
     let mut found: Vec<Counter> = commands
         .iter()
@@ -128,6 +129,7 @@ pub fn shown(
         MomentKind::SkillOutput,
         CounterKind::LongSkill,
     ));
+    found.extend(more.iter().cloned());
     for (at, counter) in found.iter_mut().enumerate() {
         counter.id = format!("c{}", at + 1);
     }
@@ -215,7 +217,7 @@ mod tests {
             None,
             5,
         );
-        let two_days = shown(&commands, &[], &panels, &[]);
+        let two_days = shown(&commands, &[], &panels, &[], &[]);
         assert_eq!(two_days.len(), 1);
         assert_eq!(two_days[0].id, "c1");
         bump(
@@ -226,7 +228,7 @@ mod tests {
             None,
             2 * DAY,
         );
-        let three_days = shown(&commands, &[], &panels, &[]);
+        let three_days = shown(&commands, &[], &panels, &[], &[]);
         assert_eq!(three_days.len(), 2);
         assert_eq!(three_days[1].id, "c2");
     }
@@ -264,7 +266,7 @@ mod tests {
             ),
             moment(MomentKind::OlderReply, "sent an excerpt", 1),
         ];
-        let shown = shown(&[], &[], &[], &moments);
+        let shown = shown(&[], &[], &[], &moments, &[]);
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].kind, CounterKind::LongSkill);
         assert_eq!(shown[0].what, ["pr-tour", "pr-score"]);

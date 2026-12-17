@@ -131,7 +131,7 @@ pub fn already_in_place(home: &Path, proposal: &Proposal) -> Result<bool, String
             plain_name(&note.name)?;
             Ok(skill_path(home, &note.name).exists())
         }
-        Change::Setting(_) | Change::Task(_) => Ok(false),
+        Change::Setting(_) | Change::Task(_) | Change::Template(_) => Ok(false),
     }
 }
 
@@ -160,6 +160,7 @@ pub fn plan(home: &Path, proposal: &Proposal) -> Result<Vec<Written>, String> {
         Change::Skill(note) => skill(home, note),
         Change::Setting(_) => Err("a setting isn't a file".to_owned()),
         Change::Task(_) => Err("a task for your agent isn't a file".to_owned()),
+        Change::Template(_) => Err("a template is saved by the workspaces extension".to_owned()),
     }
 }
 

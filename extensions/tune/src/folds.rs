@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::checks::{change_text, yours};
 use crate::counting::{self, KEPT_COMMANDS, KEPT_PAIRS, KEPT_PANELS};
 use crate::findings;
+use crate::flips::Flips;
 use crate::ledger;
 use crate::models;
 use crate::mozaic_tune::{
@@ -12,13 +13,14 @@ use crate::mozaic_tune::{
     DigestReply, Fold, Held, KeepingNoted, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict,
     MomentKind, MomentNoted, Observation, OpenReply, PageReply, PanelsOpened, Proposal,
     ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted,
-    Revision, SentForYou, TerminalClosed, TerminalNamed, TerminalOpened, ToolTrouble,
+    Revision, SentForYou, SettingNoted, TerminalClosed, TerminalNamed, TerminalOpened, ToolTrouble,
     TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
     TuneUpWatched, Upcasters, UsageCounted, UsageKept, UsageKind, UsageUnkept, UsageVerdict,
     UseCount,
 };
 use crate::outcomes;
 use crate::page::{self, View};
+use crate::rooms::Rooms;
 use crate::tidy;
 use crate::trouble;
 use crate::usage;
@@ -76,6 +78,10 @@ pub struct Tuning {
     research_checked: Option<u64>,
     #[serde(default)]
     rules: tidy::Ledger,
+    #[serde(default)]
+    flips: Flips,
+    #[serde(default)]
+    rooms: Rooms,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -336,9 +342,17 @@ impl Fold for Tuning {
         Ok(())
     }
 
+    fn setting_noted(&mut self, event: Event<SettingNoted>) -> Result<(), String> {
+        self.tick(event.ts);
+        let SettingNoted { pkg, key, value } = event.payload;
+        self.flips.note(&pkg, &key, &value, event.ts);
+        Ok(())
+    }
+
     fn panels_opened(&mut self, event: Event<PanelsOpened>) -> Result<(), String> {
         self.tick(event.ts);
         let PanelsOpened { workspace, kind } = event.payload;
+        self.rooms.opened(&workspace, &kind, event.ts);
         if let Some(name) = element_name(&kind) {
             let count = UseCount {
                 kind: UsageKind::Panel,
@@ -563,7 +577,15 @@ impl Fold for Tuning {
     }
 
     fn digest(&self) -> DigestReply {
-        let counters = counting::shown(&self.commands, &self.pairs, &self.panels, &self.moments);
+        let mut more = self.flips.shown();
+        more.extend(self.rooms.shown(self.clock));
+        let counters = counting::shown(
+            &self.commands,
+            &self.pairs,
+            &self.panels,
+            &self.moments,
+            &more,
+        );
         let words = usage::MomentWords::new(&self.moments);
         crate::mozaic_tune::Reading {
             moments: self.moments.clone(),
@@ -673,6 +695,59 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_setting_you_keep_switching_and_panels_you_open_together_become_counters_in_the_digest() {
+        use crate::checks::DAY_MS;
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        for value in ["true", "false", "true"] {
+            folded.fold(
+                "setting-noted",
+                json!({"pkg": "agent", "key": ["quiet-reads"], "value": value}),
+            );
+        }
+        for kind in [
+            "mozaic:file/file",
+            "mozaic:git/changes",
+            "mozaic:terminal/terminal",
+        ] {
+            folded.fold(
+                "panels-opened",
+                json!({"workspace": "workspace:w1", "kind": kind}),
+            );
+        }
+        assert!(digest(&folded)["counters"].as_array().unwrap().is_empty());
+        let day = folded.state.clock / DAY_MS;
+        for back in 1..=4 {
+            let at = (day - back) * DAY_MS;
+            let on = back % 2 == 0;
+            folded
+                .state
+                .flips
+                .note("agent", &["quiet-reads".to_owned()], &on.to_string(), at);
+            for kind in [
+                "mozaic:file/file",
+                "mozaic:git/changes",
+                "mozaic:terminal/terminal",
+            ] {
+                folded.state.rooms.opened("workspace:w1", kind, at);
+            }
+        }
+        let counters = digest(&folded)["counters"].as_array().unwrap().clone();
+        let kinds: Vec<(&str, &str)> = counters
+            .iter()
+            .map(|c| (c["id"].as_str().unwrap(), c["kind"].as_str().unwrap()))
+            .collect();
+        assert_eq!(kinds, [("c1", "settingFlip"), ("c2", "panelSet")]);
+        let flip = counters
+            .iter()
+            .find(|c| c["kind"] == "settingFlip")
+            .unwrap();
+        assert_eq!(flip["what"], json!(["agent", "quiet-reads"]));
+        let set = counters.iter().find(|c| c["kind"] == "panelSet").unwrap();
+        assert_eq!(set["folder"], "workspace:w1");
+        assert_eq!(set["days"], 5);
     }
 
     #[test]

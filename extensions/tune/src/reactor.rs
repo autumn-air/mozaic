@@ -18,7 +18,9 @@ use mozaic_reactor::{Command, Output, Process, Restarted};
 use mozaic_sketch::PicksSent;
 use mozaic_terminal::{BlockStarted, SessionEnded as ShellEnded, SessionStarted as ShellStarted};
 use mozaic_wit_json::{Answer, Event, U64};
-use mozaic_workspace::{PanelAdded, PanelRenamed};
+use mozaic_workspace::{
+    PanelAdded, PanelRenamed, SaveWorkspaceTemplate, SaveWorkspaceTemplateReply,
+};
 
 use crate::checks::{self, Leaf, can_undo, yours};
 use crate::cli;
@@ -36,12 +38,13 @@ use crate::mozaic_tune::{
     CancelKeepingReply, Change, CommandTyped, CommandUsed, Deny, DenyReply, Digest, FileWritten,
     Finding, Held, KeepUsage, KeepUsageReply, KeepingNoted, LastReview, ModelSeen, Moment,
     MomentNoted, NotYet, NotYetReply, NoteAvailable, NoteAvailableReply, NoteCommand,
-    NoteCommandReply, Proposal, Reactor, RemoveSite, RemoveSiteReply, RequestChanges,
-    RequestChangesReply, ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNow,
-    ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, Settings, SitesEditor,
-    SitesEditorReply, StartKeeping, StartKeepingReply, ToolTrouble, TuneUp, TuneUpApplied,
-    TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
-    UnkeepUsage, UnkeepUsageReply, UsageKept, UsageKind, UsageUnkept,
+    NoteCommandReply, NoteSetting, NoteSettingReply, Proposal, Reactor, RemoveSite,
+    RemoveSiteReply, RequestChanges, RequestChangesReply, ResearchFailed, ResearchFinished,
+    ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted, SentForYou,
+    SettingEdit, SettingNoted, Settings, SitesEditor, SitesEditorReply, StartKeeping,
+    StartKeepingReply, ToolTrouble, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised,
+    TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply, UnkeepUsage, UnkeepUsageReply,
+    UsageKept, UsageKind, UsageUnkept,
 };
 use crate::noticing::{Noticer, Said};
 use crate::outcomes;
@@ -622,6 +625,22 @@ impl Reactor for Tuner {
             mozaic_reactor::emit(STREAM, &CommandUsed { pkg, id }, Some(&event.id))?;
         }
         Ok(Answer::Now(NoteCommandReply::Ok { value: () }))
+    }
+
+    fn note_setting(
+        &mut self,
+        event: Event<NoteSetting>,
+    ) -> Result<Answer<NoteSettingReply>, String> {
+        if enabled() {
+            let NoteSetting { pkg, key, value } = event.payload;
+            if !crate::words::secret_key(&key)
+                && let Some(value) = crate::words::plain_value(&value)
+            {
+                let fact = SettingNoted { pkg, key, value };
+                mozaic_reactor::emit(STREAM, &fact, Some(&event.id))?;
+            }
+        }
+        Ok(Answer::Now(NoteSettingReply::Ok { value: () }))
     }
 
     fn note_available(
@@ -1431,6 +1450,51 @@ async fn send_task(
     }
 }
 
+fn template_path(file: &str) -> Result<PathBuf, String> {
+    std::env::var_os("MOZAIC_CONFIG_DIR")
+        .map(|config| {
+            PathBuf::from(config)
+                .join("workspaces")
+                .join(format!("{file}.toml"))
+        })
+        .ok_or_else(|| "Mozaic didn't say where your settings are (MOZAIC_CONFIG_DIR)".to_owned())
+}
+
+async fn save_template(
+    note: &crate::mozaic_tune::TemplateNote,
+    ts: u64,
+) -> Result<Applied, String> {
+    let path = template_path(&note.file)?;
+    if path.exists() {
+        return Err(format!("{}.toml already exists", note.file));
+    }
+    let saving = SaveWorkspaceTemplate {
+        workspace: note.workspace.clone(),
+        file: note.file.clone(),
+    };
+    match mozaic_reactor::request(mozaic_workspace::PACKAGE, &saving).await? {
+        SaveWorkspaceTemplateReply::Ok { .. } => {}
+        SaveWorkspaceTemplateReply::Err { value } => return Err(value),
+    }
+    let after = read_text(&path).ok_or_else(|| {
+        format!(
+            "saved it, but couldn't read {} to keep for Undo",
+            path.display()
+        )
+    })?;
+    let written = Written {
+        path,
+        before: None,
+        after,
+    };
+    Ok(Applied {
+        at: now(ts),
+        files: vec![kept(&written)?],
+        setting: None,
+        archive: None,
+    })
+}
+
 async fn write_change(
     proposal: &Proposal,
     ts: u64,
@@ -1439,6 +1503,7 @@ async fn write_change(
     match &proposal.change {
         Change::Setting(setting) => apply_setting(setting, ts).await,
         Change::Task(task) => send_task(task, ts, terminal).await,
+        Change::Template(note) => save_template(note, ts).await,
         _ => {
             let written = files::plan(&home()?, proposal)?;
             let archive = archive_tidy(proposal, &written, ts)?;
@@ -1496,6 +1561,7 @@ fn record_applied(request: &str, proposal: &Proposal, applied: Applied) -> Resul
     let said = match &proposal.change {
         Change::Setting(_) => format!("Changed {}", proposal.scope),
         Change::Task(_) => "Asked your agent to make it".to_owned(),
+        Change::Template(note) => format!("Saved the template {}", note.file),
         _ => format!("Wrote {}", proposal.scope),
     };
     mozaic_reactor::emit(

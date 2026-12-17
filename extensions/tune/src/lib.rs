@@ -16,6 +16,8 @@ mod fetch;
 mod files;
 mod findings;
 #[cfg(feature = "folds")]
+mod flips;
+#[cfg(feature = "folds")]
 mod folds;
 #[cfg(feature = "reactor")]
 mod habits;
@@ -40,6 +42,8 @@ mod reactor;
 mod research;
 #[cfg(feature = "reactor")]
 mod review;
+#[cfg(feature = "folds")]
+mod rooms;
 #[cfg(feature = "reactor")]
 mod sites;
 #[cfg(feature = "reactor")]

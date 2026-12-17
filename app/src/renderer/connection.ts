@@ -2,6 +2,9 @@ import { toJson } from "@mozaic/wit-json"
 import { Data, Effect, Queue, Schema, Stream } from "effect"
 import { type ActivityItem, ToDaemon, ToWindow, type WatchActivity } from "../generated/mozaic_window.ts"
 import { splitAttached } from "./frame.ts"
+import { NOTE_SETTING } from "./hosts.ts"
+import { TUNE } from "./kinds.ts"
+import { settingNoted } from "./settingNotes.ts"
 
 export type Watched = Extract<ToWindow, { _tag: "answer" | "unanswered" }>
 
@@ -91,7 +94,12 @@ export class Connection {
     return this.request(
       (id) => ({ _tag: "saveSetting", id, pkg, key, value: JSON.stringify(value) }),
       (received, id) => (received._tag === "saved" && received.value === id ? true : undefined),
-    )
+    ).pipe(Effect.tap(() => Effect.sync(() => this.noteSetting(pkg, key, value))))
+  }
+
+  private noteSetting(pkg: string, key: readonly string[], value: unknown) {
+    const payload = settingNoted(pkg, key, value)
+    if (payload !== null) Effect.runPromise(this.ask(TUNE, NOTE_SETTING, payload)).catch(() => undefined)
   }
 
   applyPreset(pkg: string, preset: string) {

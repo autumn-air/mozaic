@@ -252,6 +252,121 @@ test("Tune-ups: a card accepted with a comment shows what changed, not yet keeps
   }
 })
 
+const flipCounter = {
+  id: "c1",
+  kind: "settingFlip",
+  what: ["mozaic:agent", "quiet-reads"],
+  folder: null,
+  runs: 6,
+  days: 4,
+  last: [String(NOW - 3_600_000), String(NOW - DAY)],
+}
+
+const setCounter = {
+  id: "c2",
+  kind: "panelSet",
+  what: ["mozaic:file/file", "mozaic:git/changes", "mozaic:terminal/terminal"],
+  folder: "workspace:acme",
+  runs: 5,
+  days: 5,
+  last: [String(NOW - 3_600_000), String(NOW - DAY)],
+}
+
+const leftovers = (): ReadonlyArray<readonly [string, string, unknown]> => [
+  [
+    "mozaic:tune",
+    "review-finished",
+    {
+      review: 3,
+      read: 1,
+      note: "",
+      dropped: [],
+      prompt: CONTENT,
+      answer: CONTENT,
+      proposals: [
+        proposal(
+          "r3-1",
+          "Stop switching Quiet reads back and forth",
+          "You changed Quiet reads 6 times over 4 days, always back to where it was.",
+          {
+            review: 3,
+            kind: "setting",
+            scope: "mozaic:agent · quiet-reads",
+            quotes: [],
+            days: 4,
+            size: null,
+            budget: null,
+            evidence: flipCounter,
+            change: {
+              _tag: "setting",
+              extension: "mozaic:agent",
+              key: ["quiet-reads"],
+              was: "false",
+              becomes: "true",
+            },
+          },
+        ),
+        proposal(
+          "r3-2",
+          "Save your daily panels as a template",
+          "You opened a terminal, your changes, and a file in acme on 5 days.",
+          {
+            review: 3,
+            kind: "task",
+            scope: "Workspaces · acme-daily",
+            quotes: [],
+            days: 5,
+            size: null,
+            budget: null,
+            evidence: setCounter,
+            change: {
+              _tag: "template",
+              workspace: "workspace:acme",
+              file: "acme-daily",
+              panels: setCounter.what,
+            },
+          },
+        ),
+      ],
+    },
+  ],
+]
+
+test("Tune-ups: a setting you keep switching and the panels you open every day are cards with their counts", async () => {
+  const you = profile("tleft")
+  seedLog(
+    you,
+    leftovers().map(([stream, type, payload], at) =>
+      eventRow(String(at + 1).padStart(26, "0"), NOW - 60_000 + at, stream, type, payload),
+    ),
+  )
+  try {
+    await inWindow(you, async (page) => {
+      await page
+        .getByRole("button", { name: /Tune-ups/ })
+        .first()
+        .click()
+      const template = page.getByText("Save your daily panels as a template").first()
+      await expect(template).toBeVisible({ timeout: 60_000 })
+      await expect(page.getByText("A workspace template").first()).toBeVisible()
+      await expect(page.getByText("mozaic:git/changes").first()).toBeVisible()
+      const save = page.getByRole("button", { name: "Save it as a template" })
+      await save.scrollIntoViewIfNeeded()
+      await expect(save).toBeVisible()
+      await template.scrollIntoViewIfNeeded()
+      await shot(page, "10-workspace-template")
+      const flip = page.getByText("Stop switching Quiet reads back and forth").first()
+      await flip.scrollIntoViewIfNeeded({ timeout: 30_000 })
+      await expect(page.getByText("Switched back").first()).toBeVisible()
+      await expect(page.getByText("mozaic:agent quiet-reads").first()).toBeVisible()
+      await expect(page.getByText("Recurring · 4 days").first()).toBeVisible()
+      await shot(page, "9-setting-flip")
+    })
+  } finally {
+    removed(you)
+  }
+})
+
 const hash = (text: string) => {
   let value = 0xcbf29ce484222325n
   for (const byte of new TextEncoder().encode(text)) {

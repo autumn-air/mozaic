@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::ledger::{self, RawObservation};
 use crate::mozaic_tune::{
-    Applied, Change, Counter, Edit, Finding, FixKind, Judging, Kept, Known, MemoryNote, MomentKind,
-    Observation, Proposal, ProposalKind, Quote, SettingEdit, SkillNote, Task, TuneUpState,
+    Applied, Change, Counter, CounterKind, Edit, Finding, FixKind, Judging, Kept, Known,
+    MemoryNote, MomentKind, Observation, Proposal, ProposalKind, Quote, SettingEdit, SkillNote,
+    Task, TemplateNote, TuneUpState,
 };
 use crate::words::{cap, fingerprint, has_secret, neutralize, overlaps, word_set};
 
@@ -19,7 +20,7 @@ pub fn sent(task: &Task) -> String {
         FixKind::Panel | FixKind::Command | FixKind::Extension => {
             format!("{}\n\n{BUILD_ON_WHAT_IS_THERE}", task.prompt)
         }
-        FixKind::Skill | FixKind::Setting => task.prompt.clone(),
+        FixKind::Skill | FixKind::Setting | FixKind::Template => task.prompt.clone(),
     }
 }
 pub const RULES_BUDGET: u32 = 6000;
@@ -338,7 +339,12 @@ pub fn change_text(change: &Change) -> String {
         ),
         Change::Skill(note) => format!("{}\n{}\n{}", note.name, note.description, note.body),
         Change::Task(task) => task.prompt.clone(),
+        Change::Template(note) => template_text(note),
     }
+}
+
+pub fn template_text(note: &TemplateNote) -> String {
+    format!("{} {}", note.file, note.panels.join(" "))
 }
 
 pub fn similar_to_a_denial(change: &Change, known: &[Known]) -> bool {
@@ -470,6 +476,7 @@ fn plan_setting(raw: &Raw, ctx: &Context) -> Result<Planned, String> {
     {
         return Err("the setting already has that value".to_owned());
     }
+    let evidence = flipped(raw, leaf, ctx)?;
     Ok(Planned {
         kind: ProposalKind::Setting,
         scope: format!("{} · {}", leaf.extension, leaf.key.join(".")),
@@ -482,7 +489,46 @@ fn plan_setting(raw: &Raw, ctx: &Context) -> Result<Planned, String> {
         target_hash: String::new(),
         size: None,
         budget: None,
-        evidence: None,
+        evidence,
+    })
+}
+
+fn flipped(raw: &Raw, leaf: &Leaf, ctx: &Context) -> Result<Option<Counter>, String> {
+    if raw.counter.trim().is_empty() {
+        return Ok(None);
+    }
+    let counter = counted(raw, ctx)?;
+    let is_this_setting = counter.what.len() == 2
+        && counter.what[1] == leaf.key.join(".")
+        && (counter.what[0] == leaf.extension
+            || leaf.extension.rsplit(':').next() == Some(counter.what[0].as_str()));
+    if counter.kind == CounterKind::SettingFlip && is_this_setting {
+        Ok(Some(counter))
+    } else {
+        Err("a setting can rest only on the count of switching that same setting".to_owned())
+    }
+}
+
+fn plan_template(raw: &Raw, ctx: &Context) -> Result<Planned, String> {
+    let counter = counted(raw, ctx)?;
+    let workspace = counter
+        .folder
+        .clone()
+        .filter(|_| counter.kind == CounterKind::PanelSet)
+        .ok_or_else(|| "a template can rest only on panels opened day after day".to_owned())?;
+    plain_name(&raw.name)?;
+    Ok(Planned {
+        kind: ProposalKind::Task,
+        scope: format!("Workspaces · {}", raw.name),
+        change: Change::Template(TemplateNote {
+            workspace,
+            file: raw.name.clone(),
+            panels: counter.what.clone(),
+        }),
+        target_hash: String::new(),
+        size: None,
+        budget: None,
+        evidence: Some(counter),
     })
 }
 
@@ -637,6 +683,7 @@ pub fn check(raw: &Raw, review: u32, index: usize, ctx: &Context) -> Result<Prop
         "setting" => plan_setting(raw, ctx),
         "skill" => plan_skill(raw, ctx),
         "task" => plan_task(raw, ctx),
+        "template" => plan_template(raw, ctx),
         other => Err(format!("`{other}` isn't a kind of tune-up")),
     }
     .map_err(|reason| format!("“{title}”: {reason}"))?;
@@ -760,6 +807,10 @@ pub fn raw_of(proposal: &Proposal) -> Raw {
             raw.fix = fix_name(task.fix).to_owned();
             raw.prompt = task.prompt.clone();
         }
+        Change::Template(note) => {
+            raw.kind = "template".to_owned();
+            raw.name = note.file.clone();
+        }
     }
     raw
 }
@@ -771,6 +822,7 @@ pub fn fix_name(fix: FixKind) -> &'static str {
         FixKind::Setting => "setting",
         FixKind::Command => "command",
         FixKind::Extension => "extension",
+        FixKind::Template => "template",
     }
 }
 
@@ -780,6 +832,7 @@ pub fn fix_of(change: &Change) -> Option<FixKind> {
         Change::Setting(_) => Some(FixKind::Setting),
         Change::Skill(_) => Some(FixKind::Skill),
         Change::Task(task) => Some(task.fix),
+        Change::Template(_) => Some(FixKind::Template),
     }
 }
 
@@ -824,6 +877,7 @@ pub fn written_text(change: &Change) -> String {
         }
         Change::Skill(note) => note.body.clone(),
         Change::Task(task) => task.prompt.clone(),
+        Change::Template(note) => format!("{} = {}", note.file, note.panels.join(", ")),
     }
 }
 
@@ -1684,6 +1738,155 @@ mod tests {
                 .unwrap_err()
                 .contains("no setting")
         );
+    }
+
+    fn flip_counter() -> Counter {
+        Counter {
+            id: "c1".to_owned(),
+            kind: crate::mozaic_tune::CounterKind::SettingFlip,
+            what: vec!["agent".to_owned(), "quiet-reads".to_owned()],
+            folder: None,
+            runs: 5,
+            days: 4,
+            last: vec![U64(9)],
+        }
+    }
+
+    fn set_counter() -> Counter {
+        Counter {
+            id: "c2".to_owned(),
+            kind: crate::mozaic_tune::CounterKind::PanelSet,
+            what: vec![
+                "mozaic:file/file".to_owned(),
+                "mozaic:git/changes".to_owned(),
+            ],
+            folder: Some("workspace:w1".to_owned()),
+            runs: 4,
+            days: 4,
+            last: vec![U64(9)],
+        }
+    }
+
+    #[test]
+    fn a_setting_switched_back_and_forth_rests_on_its_own_count_and_needs_no_quote() {
+        let home = home_with_rules("");
+        let leaves = [Leaf {
+            extension: "mozaic:agent".to_owned(),
+            key: vec!["quiet-reads".to_owned()],
+            value: "false".to_owned(),
+        }];
+        let counters = [flip_counter(), set_counter()];
+        let ctx = Context {
+            home: home.path(),
+            moments: &[],
+            known: &[],
+            settings: &leaves,
+            counters: &counters,
+            observations: &[],
+            findings: &[],
+            judging: &[],
+        };
+        let mut setting = raw("setting");
+        setting.quotes.clear();
+        setting.extension = "agent".to_owned();
+        setting.key = vec!["quiet-reads".to_owned()];
+        setting.value = "true".to_owned();
+        setting.counter = "c1".to_owned();
+        let proposal = check(&setting, 1, 0, &ctx).unwrap();
+        assert_eq!(proposal.kind, ProposalKind::Setting);
+        assert_eq!(proposal.days, 4);
+        assert_eq!(proposal.evidence.as_ref().unwrap().runs, 5);
+        let impact = proposal.impact.unwrap();
+        assert_eq!((impact.seen, impact.days), (5, 4));
+        assert_eq!(impact.seconds_a_week, 5 * 30 * 7 / 30);
+        let mut other_setting = setting.clone();
+        other_setting.counter = "c2".to_owned();
+        assert!(
+            check(&other_setting, 1, 0, &ctx)
+                .unwrap_err()
+                .contains("same setting")
+        );
+        let mut other_key = setting;
+        other_key.extension = "agent".to_owned();
+        let mut elsewhere = flip_counter();
+        elsewhere.what = vec!["agent".to_owned(), "other".to_owned()];
+        let counters = [elsewhere];
+        let ctx = Context {
+            counters: &counters,
+            ..ctx
+        };
+        assert!(
+            check(&other_key, 1, 0, &ctx)
+                .unwrap_err()
+                .contains("same setting")
+        );
+    }
+
+    #[test]
+    fn a_template_rests_on_panels_opened_day_after_day_and_names_the_workspace_and_its_panels() {
+        let home = home_with_rules("");
+        let counters = [flip_counter(), set_counter()];
+        let ctx = Context {
+            home: home.path(),
+            moments: &[],
+            known: &[],
+            settings: &[],
+            counters: &counters,
+            observations: &[],
+            findings: &[],
+            judging: &[],
+        };
+        let mut template = raw("template");
+        template.quotes.clear();
+        template.title = "Save your daily panels as a template".to_owned();
+        template.counter = "c2".to_owned();
+        template.name = "daily".to_owned();
+        let proposal = check(&template, 1, 0, &ctx).unwrap();
+        assert_eq!(proposal.kind, ProposalKind::Task);
+        assert_eq!(fix_of(&proposal.change), Some(FixKind::Template));
+        assert_eq!(proposal.scope, "Workspaces · daily");
+        assert_eq!(proposal.days, 4);
+        assert_eq!(
+            proposal.impact.as_ref().unwrap().seconds_a_week,
+            4 * 60 * 7 / 30
+        );
+        match &proposal.change {
+            Change::Template(note) => assert_eq!(
+                (
+                    note.workspace.as_str(),
+                    note.file.as_str(),
+                    note.panels.len()
+                ),
+                ("workspace:w1", "daily", 2)
+            ),
+            other => panic!("{other:?}"),
+        }
+        let back = raw_of(&proposal);
+        assert_eq!(
+            (
+                back.kind.as_str(),
+                back.name.as_str(),
+                back.counter.as_str()
+            ),
+            ("template", "daily", "c2")
+        );
+        let mut wrong = template.clone();
+        wrong.counter = "c1".to_owned();
+        assert!(
+            check(&wrong, 1, 0, &ctx)
+                .unwrap_err()
+                .contains("day after day")
+        );
+        let mut unnamed = template.clone();
+        unnamed.name = "Daily Panels".to_owned();
+        assert!(
+            check(&unnamed, 1, 0, &ctx)
+                .unwrap_err()
+                .contains("plain name")
+        );
+        let mut missing = template;
+        missing.counter = "c9".to_owned();
+        assert!(check(&missing, 1, 0, &ctx).unwrap_err().contains("c9"));
     }
 
     #[test]

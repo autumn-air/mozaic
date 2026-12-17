@@ -337,6 +337,37 @@ pub fn fingerprint(text: &str) -> String {
     format!("{:016x}", fnv(text.as_bytes()))
 }
 
+pub const SETTING_VALUE_LIMIT: usize = 40;
+const SECRET_SETTINGS: [&str; 6] = [
+    "token",
+    "secret",
+    "password",
+    "credential",
+    "apikey",
+    "api-key",
+];
+
+pub fn plain_value(value: &str) -> Option<String> {
+    let parsed: serde_json::Value = serde_json::from_str(value).ok()?;
+    let plain = match &parsed {
+        serde_json::Value::Bool(_) | serde_json::Value::Number(_) => true,
+        serde_json::Value::String(text) => {
+            text.chars().count() <= SETTING_VALUE_LIMIT && !has_secret(text)
+        }
+        _ => false,
+    };
+    plain.then(|| parsed.to_string())
+}
+
+pub fn secret_key(key: &[String]) -> bool {
+    key.iter().any(|part| {
+        let lowered = part.to_lowercase();
+        SECRET_SETTINGS
+            .iter()
+            .any(|secret| lowered.contains(secret))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

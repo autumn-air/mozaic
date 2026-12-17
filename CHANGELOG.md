@@ -2,6 +2,11 @@
 
 What changed in Mozaic and how to try it, newest first. This file is generated from What's new (`app/src/renderer/features.ts`) by `bun scripts/changelog.ts`; edit that list, not this file.
 
+## 2026-12-17
+
+- **Tune-ups notices a setting you keep switching back**: Change a setting in Settings and back again a few times: once you have switched the same one back at least 4 times over 3 days, Tune-ups' review can propose a different value for it, or a ⌘P command that toggles it, as a card with the count and the days. Only the setting's name and a plain value are noted, never a long text or one named like a password or token.
+- **Tune-ups offers to save the panels you open every day as a workspace template**: Open the same 3 or more panels in one workspace on 3 different days: Tune-ups' review can propose a workspace template for it. The card lists the panels and its Save it as a template button saves that workspace as a template you can open under From a template, with Undo for 30 days.
+
 ## 2026-12-16
 
 - **Claude asks related questions together again**: When Claude has several questions that go together, it asks them in one card with a page for each, as it did before, and your answers reach it as one message once you have answered or skipped each one. Send what I have on a card skips the rest and sends now. Needs Mozaic tools on.
