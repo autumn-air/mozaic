@@ -32,6 +32,15 @@ export function Badge({ text, tone = null, color = null, icon, solid = false, cl
 }
 
 export const badgesOf = (badges: readonly BadgeRecord[]) =>
-  badges.map((badge) => (
-    <Badge key={`${badge.text}/${badge.tone}/${badge.color}`} text={badge.text} tone={badge.tone} color={badge.color} />
-  ))
+  badges.map((badge) => {
+    const [shown = "", ...more] = badge.text.split("\n")
+    return (
+      <Badge
+        key={`${badge.text}/${badge.tone}/${badge.color}`}
+        text={shown}
+        tone={badge.tone}
+        color={badge.color}
+        {...(more.length > 0 ? tip(more.join(" ")) : {})}
+      />
+    )
+  })

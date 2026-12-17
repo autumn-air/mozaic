@@ -89,7 +89,7 @@ test("Threads look: a file thread is flat, with Claude's replies in colour and a
       await expect(page.getByText(/thread on “resolve_path”/).first()).toBeVisible({ timeout: 120_000 })
       await thread.getByRole("textbox").fill("And the second one?")
       await thread.getByRole("button", { name: "Reply" }).click()
-      await expect(thread.getByText("Added to Claude's turn")).toHaveCount(1, { timeout: 60_000 })
+      await expect(thread.getByText("↳ in Claude's turn")).toHaveCount(1, { timeout: 60_000 })
       await zoomedOver(page, editor, 1)
       await shot(editor, "new-thread-block")
       release()

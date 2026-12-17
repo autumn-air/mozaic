@@ -21,9 +21,8 @@ const RESOLVE_ICON: &str = "check";
 const SEND_ICON: &str = "send";
 const REOPEN: &str = "Reopen";
 const AGENT_COLOR: &str = "purple";
-const SENT_MARK: &str = "↳";
-const ADDED: &str = "Added to Claude's turn";
-const WAITING: &str = "Claude reads it when its turn ends";
+const ADDED: (&str, &str) = ("↳ in Claude's turn", "Added to Claude's turn");
+const WAITING: (&str, &str) = ("↳ waits for its turn", "Claude reads it when its turn ends");
 const GONE: &str = "This thread is gone";
 
 fn styled_button(
@@ -86,13 +85,13 @@ fn comment_blocks(comment: &Comment, delivery: Option<Delivery>) -> [Block; 2] {
 }
 
 fn sent_mark(delivery: Delivery) -> Option<Badge> {
-    let words = match delivery {
+    let (mark, words) = match delivery {
         Delivery::Started => return None,
         Delivery::Steered => ADDED,
         Delivery::Queued => WAITING,
     };
     Some(Badge {
-        text: format!("{SENT_MARK} {words}"),
+        text: format!("{mark}\n{words}"),
         tone: None,
         color: None,
     })
@@ -470,8 +469,14 @@ mod tests {
     #[test]
     fn a_comment_carries_a_mark_of_where_it_went_unless_it_started_a_turn() {
         for (delivery, line) in [
-            ("steered", Some("↳ Added to Claude's turn")),
-            ("queued", Some("↳ Claude reads it when its turn ends")),
+            (
+                "steered",
+                Some("↳ in Claude's turn\nAdded to Claude's turn"),
+            ),
+            (
+                "queued",
+                Some("↳ waits for its turn\nClaude reads it when its turn ends"),
+            ),
             ("started", None),
         ] {
             let mut folded = folded();
@@ -526,9 +531,9 @@ mod tests {
         assert_eq!(
             marks,
             [
-                Some("↳ Added to Claude's turn"),
+                Some("↳ in Claude's turn\nAdded to Claude's turn"),
                 None,
-                Some("↳ Claude reads it when its turn ends")
+                Some("↳ waits for its turn\nClaude reads it when its turn ends")
             ]
         );
     }
