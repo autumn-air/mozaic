@@ -4,6 +4,7 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { Data, type Duration, Effect, Schedule } from "effect"
+import { binaryFor, type DaemonBuild, readDaemonBuild, settingsFile } from "./daemonBuild.ts"
 
 export class NotAnswering extends Data.TaggedError("NotAnswering")<{ readonly socket: string }> {}
 
@@ -21,6 +22,12 @@ export type Place = {
   readonly binary: string
   readonly log: string
   readonly profile: string
+  readonly faster: Faster | null
+}
+
+export type Faster = {
+  readonly release: string
+  readonly build: () => DaemonBuild
 }
 
 export const place = (appPath: string, env: NodeJS.ProcessEnv = process.env, packaged: string | null = null): Place => {
@@ -35,6 +42,13 @@ export const place = (appPath: string, env: NodeJS.ProcessEnv = process.env, pac
         : path.join(packaged, "sdk/target/release/mozaicd")),
     log: path.join(home, "Library/Logs/Mozaic/mozaicd.log"),
     profile: path.join(data, "window"),
+    faster:
+      env.MOZAIC_DAEMON !== undefined || packaged !== null
+        ? null
+        : {
+            release: path.join(appPath, "../target/release/mozaicd"),
+            build: () => readDaemonBuild(settingsFile(env)),
+          },
   }
 }
 
@@ -112,15 +126,28 @@ export class DidntStop extends Data.TaggedError("DidntStop")<{ readonly pid: num
   }
 }
 
-type Daemon = Pick<Place, "socket" | "binary" | "log">
+type Daemon = Pick<Place, "socket" | "binary" | "log"> & Partial<Pick<Place, "faster">>
+
+const chosen = ({ binary, faster }: Daemon, restarting: boolean) =>
+  faster
+    ? binaryFor({
+        build: faster.build(),
+        debug: binary,
+        release: faster.release,
+        releaseBuilt: fs.existsSync(faster.release),
+        restarting,
+      })
+    : binary
 
 const every = (attempts: number, spacing: Duration.Input = "50 millis") => ({
   schedule: Schedule.spaced(spacing),
   times: attempts,
 })
 
-const start = ({ socket, binary, log }: Daemon, attempts: number) =>
-  startDetached(binary, log).pipe(
+const start = (daemon: Daemon, attempts: number) => {
+  const { socket, log } = daemon
+  const binary = chosen(daemon, true)
+  return startDetached(binary, log).pipe(
     Effect.andThen(
       answers(socket).pipe(
         Effect.retry(every(attempts)),
@@ -128,11 +155,12 @@ const start = ({ socket, binary, log }: Daemon, attempts: number) =>
       ),
     ),
   )
+}
 
-const rebuilt = ({ socket, binary }: Daemon) =>
+const rebuilt = (daemon: Daemon) =>
   Effect.sync(() => {
     try {
-      return fs.statSync(binary).mtimeMs > fs.statSync(socket).mtimeMs
+      return fs.statSync(chosen(daemon, false)).mtimeMs > fs.statSync(daemon.socket).mtimeMs
     } catch {
       return false
     }

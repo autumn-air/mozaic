@@ -545,6 +545,12 @@ interface settings {
     checkout,
   }
 
+  enum daemon-build {
+    debug,
+    release,
+    debug-then-release,
+  }
+
   /// Building extensions.
   record settings {
     /// The Mozaic checkout that Build them builds in.
@@ -565,6 +571,8 @@ interface settings {
     catch-up-model: string,
     /// Whether Mozaic has your agent fix the build of your extension, or of a copy, on a branch when a Mozaic update breaks it.
     repair: bool,
+    /// Which daemon the window runs: the debug build, the faster release build, or debug until the release build finishes and then release the next time the daemon restarts.
+    daemon-build: daemon-build,
   }
 }
 

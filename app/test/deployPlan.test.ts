@@ -18,6 +18,7 @@ import {
   touchesSharedTypes,
   type Waiting,
   waitUntilQuiet,
+  wantsReleaseDaemon,
   yoursLine,
 } from "../../scripts/deployPlan.ts"
 
@@ -529,5 +530,18 @@ describe("how the watcher tells you about your own extensions' new commits", () 
     expect(yoursLine(queue, false)).toBe(
       "couldn't build your extension azure-devops (new commits); the main deploy carries on, and devtools shows why",
     )
+  })
+})
+
+describe("building the faster daemon", () => {
+  const rust = stepsFor(["crates/mozaicd/src/main.rs"])
+  const window = stepsFor(["app/src/main/main.ts"])
+
+  it("builds release only when the setting asks for it and Rust changed", () => {
+    expect(wantsReleaseDaemon("debug", rust)).toBe(false)
+    expect(wantsReleaseDaemon("release", rust)).toBe(true)
+    expect(wantsReleaseDaemon("debug-then-release", rust)).toBe(true)
+    expect(wantsReleaseDaemon("release", window)).toBe(false)
+    expect(wantsReleaseDaemon("debug-then-release", stepsFor(null))).toBe(true)
   })
 })

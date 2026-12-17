@@ -18,6 +18,7 @@ import {
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
+import { binaryFor, type DaemonBuild, readDaemonBuild, settingsFile } from "../app/src/main/daemonBuild.ts"
 import { type Restart, restartDaemon } from "./deployDaemon.ts"
 import {
   type Asked,
@@ -41,6 +42,7 @@ import {
   stillShipped,
   touchesSharedTypes,
   waitUntilQuiet,
+  wantsReleaseDaemon,
   YOURS_EVERY_MS,
   type YoursBuild,
   type YoursHeads,
@@ -67,6 +69,7 @@ const liveExtensions = path.join(root, "target", "extensions")
 const liveWindow = path.join(root, "app", "dist")
 const mozaic = path.join(targetDir, "debug", "mozaic")
 const mozaicd = process.env.MOZAIC_DAEMON ?? path.join(targetDir, "debug", "mozaicd")
+const mozaicdRelease = path.join(targetDir, "release", "mozaicd")
 const dataDir = process.env.MOZAIC_DATA_DIR ?? path.join(os.homedir(), "Library/Application Support/Mozaic")
 const daemonSocket = path.join(dataDir, "mozaicd.sock")
 const daemonLog = path.join(os.homedir(), "Library/Logs/Mozaic/mozaicd.log")
@@ -260,11 +263,22 @@ const hashOf = (file: string) => (existsSync(file) ? createHash("sha256").update
 
 const modifiedAt = (file: string) => (existsSync(file) ? statSync(file).mtimeMs : null)
 
+const daemonBuild = (): DaemonBuild => (process.env.MOZAIC_DAEMON ? "debug" : readDaemonBuild(settingsFile()))
+
+const daemonBinary = (restarting: boolean) =>
+  binaryFor({
+    build: daemonBuild(),
+    debug: mozaicd,
+    release: mozaicdRelease,
+    releaseBuilt: existsSync(mozaicdRelease),
+    restarting,
+  })
+
 const daemonIsStale = (state: State) =>
   daemonNeedsRestart({
     recorded: state.daemon ?? null,
-    built: hashOf(mozaicd),
-    binaryAt: modifiedAt(mozaicd),
+    built: hashOf(daemonBinary(false)),
+    binaryAt: modifiedAt(daemonBinary(false)),
     startedAt: modifiedAt(daemonSocket),
   })
 
@@ -291,7 +305,7 @@ const startDaemon = () =>
   new Promise<boolean>((resolve) => {
     mkdirSync(path.dirname(daemonLog), { recursive: true })
     const output = openSync(daemonLog, "a")
-    const child = spawn(mozaicd, [], { detached: true, stdio: ["ignore", output, output] })
+    const child = spawn(daemonBinary(true), [], { detached: true, stdio: ["ignore", output, output] })
     closeSync(output)
     child.once("spawn", () => {
       child.unref()
@@ -331,6 +345,23 @@ const build = (steps: Steps) => {
     rmSync(stagedWindow, { recursive: true, force: true })
     run("window build", "bun", ["app/scripts/build.ts", "--into", stagedWindow])
   }
+}
+
+let releaseBuilding = false
+
+const buildReleaseDaemon = () => {
+  if (releaseBuilding) return
+  releaseBuilding = true
+  say("building the release daemon in the background; it runs when the daemon next restarts")
+  const [command, args] = niced("cargo", ["build", "--quiet", "--release", "-p", "mozaicd"])
+  const child = spawn(command, args, { cwd: root, stdio: ["ignore", "inherit", "inherit"] })
+  child.once("close", (exit) => {
+    releaseBuilding = false
+    say(exit === 0 ? "built the release daemon" : "couldn't build the release daemon; the debug one keeps serving")
+  })
+  child.once("error", () => {
+    releaseBuilding = false
+  })
 }
 
 const askClaudes = (): Promise<Asked> =>
@@ -474,6 +505,7 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
     return
   }
   build(steps)
+  if (wantsReleaseDaemon(daemonBuild(), steps)) buildReleaseDaemon()
   const daemonStale = steps.rust && daemonIsStale(state)
   const found: Changes = {
     extensions: steps.rust ? changedExtensions() : [],
@@ -482,7 +514,7 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
   }
   const { now, held } = splitByRestart(found, found.extensions.filter(reactorWouldRestart))
   const landed = describeChanges(now)
-  const running = steps.rust ? { ...state, daemon: hashOf(mozaicd) } : state
+  const running = steps.rust ? { ...state, daemon: hashOf(daemonBinary(false)) } : state
   installExtensions(now.extensions)
   if (now.window) swapInWindow()
   if (isEmpty(held)) {

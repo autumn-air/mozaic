@@ -129,6 +129,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::mozaic_devtools::DaemonBuild;
 
     #[test]
     fn the_check_first_paragraph_offers_a_store_extension_before_building() {
@@ -147,6 +148,7 @@ mod tests {
             catch_up: true,
             catch_up_model: "sonnet".to_owned(),
             repair: true,
+            daemon_build: DaemonBuild::Debug,
         }
     }
 

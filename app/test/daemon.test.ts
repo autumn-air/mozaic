@@ -113,6 +113,42 @@ describe("starting the daemon", () => {
     expect(error.message).toBe(`mozaicd (process ${old.pid}) didn't stop, so the rebuilt one wasn't started.`)
   })
 
+  it("starts the release daemon when the setting is debug then release and the daemon isn't running", async () => {
+    const { dir, socket, log } = scratch()
+    const debug = script(dir, 'echo "debug started"\nexit 1')
+    const release = path.join(dir, "release-mozaicd")
+    writeFileSync(release, `#!/bin/sh\necho "release started"\nexec "${process.execPath}" -e '${answerOnce(socket)}'\n`)
+    chmodSync(release, 0o755)
+    await Effect.runPromise(
+      ensureDaemon({ socket, log, binary: debug, faster: { release, build: () => "debug-then-release" } }),
+    )
+    expect(readFileSync(log, "utf8")).toBe("release started\n")
+  }, 15_000)
+
+  it("keeps a running daemon when release finishes building under debug then release, and asks under release", async () => {
+    const { dir, socket, log } = scratch()
+    const debug = script(dir, "exit 1")
+    builtAt(debug, -60)
+    const release = path.join(dir, "release-mozaicd")
+    writeFileSync(release, "#!/bin/sh\nexit 1\n")
+    builtAt(release, 60)
+    const server = net.createServer((client) => client.destroy()).listen(socket)
+    const waiting = asking(false)
+    await Effect.runPromise(
+      ensureDaemon(
+        { socket, log, binary: debug, faster: { release, build: () => "debug-then-release" } },
+        waiting.restart,
+      ),
+    )
+    const wanted = asking(false)
+    await Effect.runPromise(
+      ensureDaemon({ socket, log, binary: debug, faster: { release, build: () => "release" } }, wanted.restart),
+    )
+    server.close()
+    expect(waiting.asked.times).toBe(0)
+    expect(wanted.asked.times).toBe(1)
+  })
+
   it("names the binary it couldn't start", async () => {
     const { socket, log } = scratch()
     const missing = { socket, log, binary: "/nonexistent/mozaicd" }

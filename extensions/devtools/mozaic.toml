@@ -78,6 +78,7 @@ days-before-a-nudge = 7
 catch-up = true
 catch-up-model = "sonnet"
 repair = true
+daemon-build = "debug"
 
 [[shell-command]]
 name = "deploy"
@@ -117,6 +118,13 @@ request = "change-here"
 ask = { field = "text", placeholder = "What should change{ in extension}?" }
 here = true
 menu = "help"
+
+[[feature]]
+id = "daemon-build"
+date = "2026-12-17"
+title = "Run the faster daemon"
+how = "Settings, Advanced, Building extensions, Daemon build: Release makes the window ready in about a second instead of four and answers in a fraction of the time. Debug, then release when built keeps the debug daemon running while the release one builds in the background, and switches the next time the daemon restarts. Debug stays the default."
+developer = true
 
 [[feature]]
 id = "copies-catch-up"
@@ -251,13 +259,18 @@ order = 100
 
 [[setting-group]]
 title = "Building extensions"
-settings = ["checkout", "core-changes", "build", "warm-builds"]
+settings = ["checkout", "core-changes", "build", "warm-builds", "daemon-build"]
 order = 10
 
 [[setting-row]]
 settings = ["warm-builds"]
 label = "Warm builds"
 doc = "Build a starter extension in the background when Mozaic starts, so your first New extension builds in seconds, not minutes. It uses about 900 MB of disk and a few minutes of low-priority work, once for each update."
+
+[[setting-row]]
+settings = ["daemon-build"]
+label = "Daemon build"
+doc = "Release answers about four times faster than debug, the default, but its first build takes about 7 minutes of low-priority work, and debug serves until it exists. Debug then release keeps debug running while release builds, and switches the next time the daemon restarts anyway. It never restarts the daemon for you."
 
 [[setting-group]]
 title = "Sharing"

@@ -273,3 +273,6 @@ export const yoursLine = (build: YoursBuild, succeeded: boolean) => {
     ? `${verb === "rebuild" ? "rebuilt" : "built"} your extension ${build.name} (${build.why})`
     : `couldn't ${verb} your extension ${build.name} (${build.why}); the main deploy carries on, and devtools shows why`
 }
+
+export const wantsReleaseDaemon = (build: "debug" | "release" | "debug-then-release", steps: Steps) =>
+  build !== "debug" && steps.rust
