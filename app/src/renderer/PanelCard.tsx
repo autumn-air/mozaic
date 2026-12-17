@@ -10,18 +10,24 @@ import { tip } from "./kit/tip.ts"
 import { Overlay } from "./Overlay.tsx"
 import { Problem } from "./Problem.tsx"
 import { panelType } from "./panelTypes.tsx"
-import { peekFrame } from "./peek.ts"
+import { peekFrame, peekShownIn } from "./peek.ts"
 import { failure } from "./requests.ts"
 import { headingOf, headingText } from "./selections.ts"
 import { endPanelSheet, keepPeek, type PanelSheet, panelSheetAtom } from "./sheets.ts"
 
 type CardProps = { connection: Connection; shown: PanelSheet; onDismiss: () => void }
 
+const frameOf = ({ left, top, width, height }: DOMRect) => ({ left, top, width, height })
+
+const peekArea = () => {
+  const area = document.querySelector(".workspace-body") ?? document.querySelector(".workspace")
+  return area ? frameOf(area.getBoundingClientRect()) : { left: 0, top: 0, width: innerWidth, height: innerHeight }
+}
+
 const frameOver = (panel: string | null) => {
   const origin = panel === null ? null : document.querySelector(`[data-panel="${CSS.escape(panel)}"]`)
   const box = origin?.getBoundingClientRect()
-  const screen = { width: innerWidth, height: innerHeight }
-  return peekFrame(box ? { left: box.left, top: box.top, width: box.width, height: box.height } : null, screen)
+  return peekFrame(box ? frameOf(box) : null, peekArea())
 }
 
 function PanelCard({ connection, shown, onDismiss }: CardProps) {
@@ -77,10 +83,10 @@ function PanelCard({ connection, shown, onDismiss }: CardProps) {
   )
 }
 
-export function PanelSheetHost({ connection }: { connection: Connection }) {
+export function PanelSheetHost({ connection, workspace }: { connection: Connection; workspace: string | null }) {
   const shown = useAtomValue(panelSheetAtom)
   const registry = useContext(RegistryContext)
-  if (shown === null) return null
+  if (shown === null || !peekShownIn(shown.peek, workspace)) return null
   return (
     <PanelCard
       key={shown.panel ?? "starting"}

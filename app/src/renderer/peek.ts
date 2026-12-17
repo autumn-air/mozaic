@@ -8,14 +8,18 @@ const FALLBACK = { width: 640, height: 420 }
 
 const clamped = (value: number, low: number, high: number) => Math.max(low, Math.min(value, high))
 
-export const peekFrame = (origin: Frame | null, screen: { readonly width: number; readonly height: number }): Frame => {
-  const width = clamped(origin ? origin.width - 2 * INSET : FALLBACK.width, LEAST.width, screen.width - 2 * INSET)
-  const height = clamped(origin ? origin.height - 2 * INSET : FALLBACK.height, LEAST.height, screen.height - 2 * INSET)
-  const left = origin ? origin.left + INSET : (screen.width - width) / 2
-  const top = origin ? origin.top + INSET : (screen.height - height) / 2
+const overlaps = (a: Frame, b: Frame) =>
+  a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height
+
+export const peekFrame = (origin: Frame | null, area: Frame): Frame => {
+  const under = origin !== null && overlaps(origin, area) ? origin : null
+  const width = clamped(under ? under.width - 2 * INSET : FALLBACK.width, LEAST.width, area.width - 2 * INSET)
+  const height = clamped(under ? under.height - 2 * INSET : FALLBACK.height, LEAST.height, area.height - 2 * INSET)
+  const left = under ? under.left + INSET : area.left + (area.width - width) / 2
+  const top = under ? under.top + INSET : area.top + (area.height - height) / 2
   return {
-    left: clamped(left, INSET / 2, screen.width - width - INSET / 2),
-    top: clamped(top, INSET / 2, screen.height - height - INSET / 2),
+    left: clamped(left, area.left + INSET / 2, area.left + area.width - width - INSET / 2),
+    top: clamped(top, area.top + INSET / 2, area.top + area.height - height - INSET / 2),
     width,
     height,
   }
@@ -31,3 +35,6 @@ export const overPeek = (
   wanted: WantedPanel,
   sheet: { readonly panel: string | null; readonly beside: string | null } | null,
 ): WantedPanel => (sheet?.panel != null && sheet.panel === wanted.beside ? { ...wanted, beside: sheet.beside } : wanted)
+
+export const peekShownIn = (peek: { readonly workspace: string } | undefined, workspace: string | null) =>
+  peek === undefined || peek.workspace === workspace

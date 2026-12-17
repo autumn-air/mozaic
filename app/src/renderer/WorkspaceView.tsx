@@ -351,6 +351,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   const peekAt = (offered: OfferedPanel, wanted: WantedPanel) => {
     const { args, key, beside, line } = wanted
     const peek: Peek = {
+      workspace: id,
       title: peekTitle(key, line, offered.panel.title),
       ready: (panel) => pointAt(panel, { ...wanted, owned: false }, false),
       keep: (panel) => keepPeeked(offered, panel, args, key, beside),
@@ -488,6 +489,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     const args = JSON.stringify({ references })
     if (opening.references === "peek") {
       const peek: Peek = {
+        workspace: id,
         title: `References · ${references.word}`,
         ready: () => undefined,
         keep: (panel) => keepPeeked(offered, panel, args, null, beside),
@@ -735,7 +737,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
                   <Tiles connection={connection} tabs={tabs} kinds={kinds} onChange={change} />
                 )}
               </div>
-              <PanelSheetHost connection={connection} />
+              <PanelSheetHost connection={connection} workspace={id} />
             </KeepPreview>
           </ShowReferences>
         </OpenBeside>

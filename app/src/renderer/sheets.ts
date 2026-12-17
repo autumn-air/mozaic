@@ -76,6 +76,7 @@ export const openSheet = async (
 }
 
 export type Peek = {
+  readonly workspace: string
   readonly title: string
   readonly ready: (panel: string) => void
   readonly keep: (panel: string) => Promise<void>

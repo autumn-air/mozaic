@@ -38,6 +38,14 @@ export const FEATURES: readonly Feature[] = [
     how: "When Find references is set to peek, choosing a reference in the card now opens its file at that line beside the panel the card was over, and closes the card, as it does when the references are a panel. Before, it did not open unless you first pressed Open as panel.",
   },
   {
+    key: "peek-stays-in-its-workspace",
+    id: "peek-stays-in-its-workspace",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "A peek stays on the canvas and goes with its workspace",
+    how: "A definition or references peek now floats inside the canvas, between the sidebars and under the top bar, instead of over them, and it belongs to the workspace you opened it from: it hides when you switch to another workspace and comes back when you return. If the panel you peeked from is out of view, the card is centered on the canvas. Esc and Open as panel work as before.",
+  },
+  {
     key: "mozaic-storage",
     id: "mozaic-storage",
     date: "2026-12-17",
