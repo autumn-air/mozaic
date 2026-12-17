@@ -1,5 +1,5 @@
 /// Conversations pinned to words in what Mozaic shows, such as a line in a file, words in a sketch, or part of an answer. A thread belongs to what it is on, not to a panel, so every panel showing the same thing shows it, and it stays across restarts.
-package mozaic:threads@0.2.0;
+package mozaic:threads@0.3.0;
 
 interface types {
   /// Where a comment went when it was put to an agent.
@@ -49,18 +49,23 @@ interface types {
     answering: bool,
     /// An agent answered and you haven't opened the thread since.
     unread: bool,
+    /// The block of what it is on that it is tied to, as the window wrote it when the thread started, so it stays on that block when the words change.
+    anchor: option<string>,
   }
 }
 
 interface facts {
-  use types.{comment, delivery};
+  use types.{comment, delivery, listing};
 
   /// A thread was started on `subject`, what it is on, so every thread can be listed without asking each place; `place` says where the words are, such as a file and line.
   record thread-listed {
-    subject: string,
+    listing: listing,
+  }
+
+  /// The thread `thread` is tied to a block of what it is on, such as a block of a sketch, by `anchor`, which the window reads: where the block is and what it said.
+  record thread-anchored {
     thread: string,
-    quote: string,
-    place: string,
+    anchor: string,
   }
 
   /// A thread started on `quote`, with its first comment.
@@ -108,7 +113,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{thread-listed, thread-started, thread-replied, thread-asked, thread-delivered, thread-seen, thread-resolved, thread-reopened};
+  use facts.{thread-anchored, thread-listed, thread-started, thread-replied, thread-asked, thread-delivered, thread-seen, thread-resolved, thread-reopened};
 }
 
 interface reacts {
@@ -122,6 +127,8 @@ interface requests {
 
   /// Starts a thread on the words you selected, or on the line or block you right-clicked when nothing was selected, with `text` as your first comment. It lives with what the panel shows.
   start-thread: func(selection: selection, text: string) -> result<string, string>;
+  /// Says, just before a thread starts on `quote` in `panel`, which block of what the panel shows the words are in, as the window writes it, so the thread stays on that block when its words change.
+  anchor-thread: func(panel: string, quote: string, anchor: string) -> result<_, string>;
   /// Adds your comment to a thread, on the stream of what it is on.
   reply-thread: func(thread: string, text: string) -> result<_, string>;
   /// Notes that you opened a thread, so an agent's answer to it is no longer new.

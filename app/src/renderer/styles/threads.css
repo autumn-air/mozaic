@@ -95,6 +95,12 @@
   padding-right: 22px;
 }
 
+.thread-moved {
+  margin: 0 0 var(--space-1);
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .thread-inline-close {
   position: absolute;
   z-index: var(--stack-1);

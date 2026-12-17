@@ -95,6 +95,8 @@ export const FILES_PANEL = "mozaic:file/explorer"
 export const SEE_THREAD = "mozaic:threads/see-thread"
 export const START_THREAD = "mozaic:threads/start-thread"
 
+export const ANCHOR_THREAD = "mozaic:threads/anchor-thread"
+
 export const FIND_FILES = "mozaic:file/find-files"
 
 export const FILE_LOAD = "mozaic:file/load"

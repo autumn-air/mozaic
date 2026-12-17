@@ -1,6 +1,7 @@
 import type { Selection } from "../generated/mozaic_ui.ts"
 import type { Edit } from "../main/edits.ts"
 import { bareSelection } from "./selections.ts"
+import { noteBlockAnchor } from "./threads.ts"
 
 type Point = { readonly x: number; readonly y: number }
 
@@ -196,14 +197,15 @@ const threadKeyOf = (target: Element) => target.closest<HTMLElement>("[data-thre
 
 export const clickedSelection = (target: Element, workspace: string | null): Selection | null => {
   const panel = panelOf(target) ?? tabOf(target) ?? workspace
-  return panel === null
-    ? null
-    : {
-        ...bareSelection(panel, aboutOf(target)),
-        path: pathOf(target),
-        title: labelOf(target),
-        key: threadKeyOf(target),
-      }
+  if (panel === null) return null
+  const title = labelOf(target)
+  noteBlockAnchor(panel, title ?? "", target.closest("[data-panel]"), target)
+  return {
+    ...bareSelection(panel, aboutOf(target)),
+    path: pathOf(target),
+    title,
+    key: threadKeyOf(target),
+  }
 }
 
 export const notOffered = (clicked: readonly MenuChoice[], offered: readonly MenuChoice[]) =>
@@ -229,11 +231,19 @@ const sourceOf = (target: Element) => {
   return { entry: entry?.id ?? null, title: entry?.title ?? headingAbove(target) }
 }
 
+const noteBlock = (selection: Selection, target: Element) => {
+  noteBlockAnchor(selection.panel, selection.text, target.closest("[data-panel]"), getSelection()?.anchorNode ?? null)
+  return selection
+}
+
 export const selectedInPanel = (target: Element): Selection | null => {
   const panel = panelOf(target)
   const text = getSelection()?.toString() ?? ""
   if (panel === null || target.closest(EDITABLE) || text.trim() === "") return null
-  return { ...bareSelection(panel, aboutOf(target)), text, key: threadKeyOf(target), ...sourceOf(target) }
+  return noteBlock(
+    { ...bareSelection(panel, aboutOf(target)), text, key: threadKeyOf(target), ...sourceOf(target) },
+    target,
+  )
 }
 
 type ActionsFor = (selection: Selection) => readonly MenuChoice[]
@@ -247,7 +257,7 @@ const bareMenu = (clicked: Selection | null, at: Point, actionsFor: ActionsFor):
 const withSelected = (clicked: Selection, target: Element, editable: boolean): Selection => {
   const text = editable ? "" : (getSelection()?.toString() ?? "")
   if (text.trim() === "") return clicked
-  return clicked.path === null ? { ...clicked, text, ...sourceOf(target) } : { ...clicked, text }
+  return noteBlock(clicked.path === null ? { ...clicked, text, ...sourceOf(target) } : { ...clicked, text }, target)
 }
 
 export const plainMenu = (event: MouseEvent, workspace: string | null, actionsFor: ActionsFor): TextMenu | null => {

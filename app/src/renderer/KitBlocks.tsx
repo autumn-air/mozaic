@@ -76,10 +76,19 @@ type Props = {
   pkg: string
   blocks: readonly Block[]
   className?: string
+  marks?: string
   onChoose?: Chose
 }
 
-export function KitBlocks({ connection, stream, pkg, blocks, className = "offered", onChoose = () => {} }: Props) {
+export function KitBlocks({
+  connection,
+  stream,
+  pkg,
+  blocks,
+  className = "offered",
+  marks,
+  onChoose = () => {},
+}: Props) {
   const [problem, setProblem] = useState<string>()
   const [failure, setFailure] = useState<ActionFailure>()
   const [pending, setPending] = useState<string>()
@@ -165,6 +174,7 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
           stream={stream}
           pkg={pkg}
           stored={block}
+          marks={marks === undefined ? undefined : `${marks}${at}/`}
         />
       )
     if (block._tag === "heading")
@@ -453,39 +463,57 @@ export function KitBlocks({ connection, stream, pkg, blocks, className = "offere
       </Fragment>
     )
   }
+  const marked = (at: number, key: string, node: ReactNode) =>
+    marks === undefined ? (
+      node
+    ) : (
+      <Fragment key={key}>
+        <span className="kit-block-mark" data-block={`${marks}${at}`} hidden />
+        {node}
+      </Fragment>
+    )
   const draw = (block: Block, at: number) => {
     const drawnBlock = drawBlock(block, at)
     if (drawnBlock === null) return null
-    return (
-      <Guard key={isValidElement(drawnBlock) ? drawnBlock.key : `${block._tag}:${at}`} title={BLOCK_STOPPED}>
+    const key = isValidElement(drawnBlock) ? drawnBlock.key : `${block._tag}:${at}`
+    return marked(
+      at,
+      `mark:${key}`,
+      <Guard key={key} title={BLOCK_STOPPED}>
         {drawnBlock}
-      </Guard>
+      </Guard>,
     )
   }
-  const carded = (card: Card, at: number, held: readonly Block[], depth: number) => (
-    <CardView key={`card:${at}`} card={card} pending={pending} onAct={act}>
-      {drawn(held, at + 1, depth)}
-    </CardView>
-  )
-  const sectioned = (section: SectionHeading, at: number, held: readonly Block[], depth: number) => (
-    <SectionView
-      key={`section:${at}`}
-      connection={connection}
-      stream={stream}
-      pkg={pkg}
-      onProblem={setProblem}
-      section={section}
-      occurrence={sectionOccurrence(blocks, at)}
-      role={sectionRole(depth)}
-      folded={section.folds !== null}
-      pending={pending}
-      onAct={act}
-      onCheck={submit}
-      onChoose={section.sort === null ? onChoose : chooser(section.sort)}
-    >
-      {drawn(held, at + 1, depth + 1)}
-    </SectionView>
-  )
+  const carded = (card: Card, at: number, held: readonly Block[], depth: number) =>
+    marked(
+      at,
+      `mark:card:${at}`,
+      <CardView key={`card:${at}`} card={card} pending={pending} onAct={act}>
+        {drawn(held, at + 1, depth)}
+      </CardView>,
+    )
+  const sectioned = (section: SectionHeading, at: number, held: readonly Block[], depth: number) =>
+    marked(
+      at,
+      `mark:section:${at}`,
+      <SectionView
+        key={`section:${at}`}
+        connection={connection}
+        stream={stream}
+        pkg={pkg}
+        onProblem={setProblem}
+        section={section}
+        occurrence={sectionOccurrence(blocks, at)}
+        role={sectionRole(depth)}
+        folded={section.folds !== null}
+        pending={pending}
+        onAct={act}
+        onCheck={submit}
+        onChoose={section.sort === null ? onChoose : chooser(section.sort)}
+      >
+        {drawn(held, at + 1, depth + 1)}
+      </SectionView>,
+    )
   const drawn = (part: readonly Block[], from: number, depth = 0): ReactNode[] => {
     const out: ReactNode[] = []
     let cards: ReactNode[] = []

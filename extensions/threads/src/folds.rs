@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::mozaic_threads::{
-    Comment, Delivery, Fold, Listing, ListingsReply, PACKAGE, Thread, ThreadAsked, ThreadCardReply,
-    ThreadDelivered, ThreadListed, ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen,
-    ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
+    Comment, Delivery, Fold, Listing, ListingsReply, PACKAGE, Thread, ThreadAnchored, ThreadAsked,
+    ThreadCardReply, ThreadDelivered, ThreadListed, ThreadReopened, ThreadReplied, ThreadResolved,
+    ThreadSeen, ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
 };
 
 const REPLY: &str = "Reply";
@@ -172,19 +172,9 @@ impl Threads {
 
 impl Fold for Threads {
     fn thread_listed(&mut self, event: Event<ThreadListed>) -> Result<(), String> {
-        let ThreadListed {
-            subject,
-            thread,
-            quote,
-            place,
-        } = event.payload;
-        if !self.listed.iter().any(|each| each.thread == thread) {
-            self.listed.push(Listing {
-                subject,
-                thread,
-                quote,
-                place,
-            });
+        let ThreadListed { listing } = event.payload;
+        if !self.listed.iter().any(|each| each.thread == listing.thread) {
+            self.listed.push(listing);
         }
         Ok(())
     }
@@ -211,7 +201,14 @@ impl Fold for Threads {
             place: None,
             answering: false,
             unread: false,
+            anchor: None,
         });
+        Ok(())
+    }
+
+    fn thread_anchored(&mut self, event: Event<ThreadAnchored>) -> Result<(), String> {
+        let ThreadAnchored { thread, anchor } = event.payload;
+        self.thread(&thread)?.anchor = Some(anchor);
         Ok(())
     }
 
@@ -345,8 +342,20 @@ mod tests {
                 "place": null,
                 "answering": false,
                 "unread": false,
+                "anchor": null,
             }])
         );
+    }
+
+    #[test]
+    fn a_thread_keeps_the_block_it_was_tied_to() {
+        let mut folded = folded();
+        let id = started(&mut folded, "a");
+        folded.fold(
+            "thread-anchored",
+            json!({"thread": id, "anchor": "{\"at\":3}"}),
+        );
+        assert_eq!(folded.ask("threads", json!({}))[0]["anchor"], "{\"at\":3}");
     }
 
     #[test]
@@ -545,7 +554,7 @@ mod tests {
         ] {
             folded.fold(
                 "thread-listed",
-                json!({"subject": subject, "thread": thread, "quote": "words", "place": "/a.rs:4"}),
+                json!({"listing": {"subject": subject, "thread": thread, "quote": "words", "place": "/a.rs:4"}}),
             );
         }
         let listed = folded.ask("listings", json!({}));

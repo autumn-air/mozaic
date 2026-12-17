@@ -24,6 +24,7 @@ import { requested } from "./requests.ts"
 import { ThreadsButton } from "./ThreadList.tsx"
 import {
   blockOf,
+  blockSpans,
   countOf,
   dropSlots,
   groupedByWords,
@@ -157,7 +158,14 @@ const measure = (
   const map = textMap(frame)
   const body = frame.querySelector(".entry-body")
   const after = (body && map.startOf(body)) || 0
-  const { placed, lost } = placeThreads(inEditor ? "" : map.text, threads, resolved, after)
+  const spans = inEditor ? [] : blockSpans(frame, map)
+  const { placed, lost } = placeThreads(
+    inEditor ? "" : map.text,
+    threads,
+    resolved,
+    after,
+    spans.length === 0 ? undefined : spans,
+  )
   const tint: Range[] = []
   const tintOpen: Range[] = []
   const inline: ThreadBlockSlot[] = []
@@ -169,7 +177,11 @@ const measure = (
     const isOpen = own.some((thread) => open.includes(thread.id))
     ;(isOpen ? tintOpen : tint).push(range)
     if (isOpen && !inEditor)
-      inline.push({ element: slotAfter(blockOf(range.endContainer), frame), threads: own.map(({ id }) => id) })
+      inline.push({
+        element: slotAfter(blockOf(range.endContainer), frame),
+        threads: own.map(({ id }) => id),
+        changed: found.some((each) => each.changed === true),
+      })
     const rects = [...range.getClientRects()]
     const end = rects[rects.length - 1]
     if (end === undefined || end.bottom < top || end.top > bounds.bottom) return []
@@ -275,11 +287,13 @@ function ThreadInside({
   panel,
   subject,
   threads,
+  changed = false,
 }: {
   connection: Connection
   panel: string
   subject: string
   threads: readonly string[]
+  changed?: boolean
 }) {
   const setOpen = useAtomSet(openThreadsAtom)
   const revealed = useAtomValue(openThreadsAtom)?.reveal === true
@@ -305,6 +319,7 @@ function ThreadInside({
       >
         ×
       </button>
+      {changed && <p className="thread-moved">The words this thread was on have changed.</p>}
       {threads.map((thread) => (
         <ThreadCardBlocks key={thread} connection={connection} subject={subject} thread={thread} />
       ))}
@@ -430,7 +445,13 @@ function InlineSlots({
 }) {
   return slots.map((slot) =>
     createPortal(
-      <ThreadInside connection={connection} panel={panel} subject={subject} threads={slot.threads} />,
+      <ThreadInside
+        connection={connection}
+        panel={panel}
+        subject={subject}
+        threads={slot.threads}
+        changed={slot.changed}
+      />,
       slot.element,
       slot.threads.join(),
     ),

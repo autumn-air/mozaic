@@ -10,11 +10,12 @@ use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event, WitResult};
 
 use crate::mozaic_threads::{
-    AgentsOffered, ClaudeTarget, ClaudeTargetReply, Comment, Delivery, LinkTerminal,
-    LinkTerminalReply, Reactor, ReopenThread, ReopenThreadReply, ReplyThread, ReplyThreadReply,
-    ResolveThread, ResolveThreadReply, SeeThread, SeeThreadReply, Settings, StartThread,
-    StartThreadReply, Thread, ThreadAsked, ThreadDelivered, ThreadListed, ThreadReopened,
-    ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted, Threads as AllThreads,
+    AgentsOffered, AnchorThread, AnchorThreadReply, ClaudeTarget, ClaudeTargetReply, Comment,
+    Delivery, LinkTerminal, LinkTerminalReply, Listing, Reactor, ReopenThread, ReopenThreadReply,
+    ReplyThread, ReplyThreadReply, ResolveThread, ResolveThreadReply, SeeThread, SeeThreadReply,
+    Settings, StartThread, StartThreadReply, Thread, ThreadAnchored, ThreadAsked, ThreadDelivered,
+    ThreadListed, ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted,
+    Threads as AllThreads,
 };
 use crate::subjects::{STREAM, place_of, quote_of, stream_of, subject_of, subject_of_stream};
 
@@ -29,11 +30,13 @@ const SHOW_THREAD: &str = "mozaic:window/show-thread";
 struct Asking {
     panel: String,
     place: String,
+    anchor: Option<String>,
 }
 
 #[derive(Default)]
 pub struct Threads {
     asking: HashMap<String, Asking>,
+    anchors: HashMap<String, String>,
 }
 
 fn settings() -> Settings {
@@ -45,6 +48,10 @@ fn said(text: &str) -> Result<&str, String> {
         "" => Err(EMPTY.to_owned()),
         said => Ok(said),
     }
+}
+
+fn anchor_key(panel: &str, quote: &str) -> String {
+    format!("{panel}\n{quote}")
 }
 
 fn signal_key(thread: &str) -> String {
@@ -98,10 +105,12 @@ async fn put(question: ThreadQuestion, near: Option<String>, to: Option<String>)
 
 fn listed(thread: &str, stream: &str, quote: &str, place: &str) {
     let fact = ThreadListed {
-        subject: subject_of_stream(stream).to_owned(),
-        thread: thread.to_owned(),
-        quote: quote.to_owned(),
-        place: place.to_owned(),
+        listing: Listing {
+            subject: subject_of_stream(stream).to_owned(),
+            thread: thread.to_owned(),
+            quote: quote.to_owned(),
+            place: place.to_owned(),
+        },
     };
     if let Err(reason) = mozaic_reactor::emit(crate::mozaic_threads::PACKAGE, &fact, Some(thread)) {
         eprintln!("couldn't list thread {thread}: {reason}");
@@ -150,6 +159,9 @@ impl Reactor for Threads {
             .ok_or_else(|| NOTHING_TO_QUOTE.to_owned())
             .and_then(|quote| {
                 let text = said(text)?.to_owned();
+                let anchor = self
+                    .anchors
+                    .remove(&anchor_key(&selection.panel, quote.trim()));
                 let fact = ThreadStarted {
                     quote,
                     line: selection.first_line,
@@ -161,12 +173,27 @@ impl Reactor for Threads {
                     Asking {
                         panel: selection.panel.clone(),
                         place: place_of(selection),
+                        anchor,
                     },
                 );
                 mozaic_reactor::emit(&stream_of(&subject_of(selection)), &fact, Some(&event.id))
             })
             .map(|()| STARTED.to_owned());
         Ok(Answer::Now(WitResult::from(started)))
+    }
+
+    fn anchor_thread(
+        &mut self,
+        event: Event<AnchorThread>,
+    ) -> Result<Answer<AnchorThreadReply>, String> {
+        let AnchorThread {
+            panel,
+            quote,
+            anchor,
+        } = event.payload;
+        self.anchors
+            .insert(anchor_key(&panel, quote.trim()), anchor);
+        Ok(Answer::Now(WitResult::Ok { value: () }))
     }
 
     fn thread_started(&mut self, event: Event<ThreadStarted>) -> Result<(), String> {
@@ -179,6 +206,15 @@ impl Reactor for Threads {
         let Some(asking) = asking else {
             return Ok(());
         };
+        if let Some(anchor) = asking.anchor.clone() {
+            let fact = ThreadAnchored {
+                thread: event.id.clone(),
+                anchor,
+            };
+            if let Err(reason) = mozaic_reactor::emit(&event.stream, &fact, Some(&event.id)) {
+                eprintln!("couldn't tie thread {} to its block: {reason}", event.id);
+            }
+        }
         let ThreadStarted {
             quote,
             author,

@@ -21,6 +21,7 @@ import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Connection } from "./connection.ts"
 import { useEntries } from "./entries.ts"
 import { type Anchor, useAnchored } from "./fitted.ts"
+import { ANCHOR_THREAD, START_THREAD } from "./hosts.ts"
 import { Button } from "./kit/Button.tsx"
 import { Chip } from "./kit/Chip.tsx"
 import { tip } from "./kit/tip.ts"
@@ -45,7 +46,7 @@ import {
   withPanelName,
 } from "./selections.ts"
 import { grouped, type MenuChoice, selectedInPanel, type TargetText } from "./textMenu.ts"
-import { subjectOf } from "./threads.ts"
+import { notedBlockAnchor, subjectOf } from "./threads.ts"
 import { useRevealInFiles } from "./useRevealInFiles.ts"
 
 const NOTE_MS = 3000
@@ -56,9 +57,23 @@ const decodeItem = Schema.decodeUnknownOption(Item)
 
 type Point = Picked["at"]
 
+const quotedOf = ({ text, title }: Selection) => (text.trim() === "" ? (title ?? "") : text).trim()
+
+const noteAnchor = async (connection: Connection, selection: Selection) => {
+  const quote = quotedOf(selection)
+  const anchor = notedBlockAnchor(selection.panel, quote)
+  if (anchor === null) return
+  await answered(
+    { connection, stream: selection.panel },
+    ANCHOR_THREAD,
+    toJson({ panel: selection.panel, quote, anchor }),
+  ).catch(() => undefined)
+}
+
 const sentTo = async (connection: Connection, offered: OfferedAction, selection: Selection, text: string) => {
   const { pkg, value } = offered
   const picture = value.captures === true ? await takePicture(selection.panel) : null
+  if (`${pkg}/${value.request}` === START_THREAD) await noteAnchor(connection, selection)
   try {
     return await answered(
       { connection, stream: selection.panel },

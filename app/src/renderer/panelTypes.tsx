@@ -119,7 +119,7 @@ function PanelBlocks({ connection, panel, pkg, query, args, focused }: Drawn & B
         <FileTreeView connection={connection} stream={panel} pkg={pkg} tree={only} />
       ) : (
         <div ref={keepScroll} className="app-panel" style={scaledStyle(scale)}>
-          <KitBlocks connection={connection} stream={panel} pkg={pkg} blocks={watched.value} />
+          <KitBlocks connection={connection} stream={panel} pkg={pkg} blocks={watched.value} marks="" />
         </div>
       )}
     </Focused>

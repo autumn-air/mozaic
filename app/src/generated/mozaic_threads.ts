@@ -33,16 +33,20 @@ export const Thread = Schema.Struct({
   place: OptionalField(WitString),
   answering: WitBool,
   unread: WitBool,
+  anchor: OptionalField(WitString),
 })
 export type Thread = typeof Thread.Type
 
 export const ThreadListed = Schema.Struct({
-  subject: WitString,
-  thread: WitString,
-  quote: WitString,
-  place: WitString,
+  listing: Listing,
 })
 export type ThreadListed = typeof ThreadListed.Type
+
+export const ThreadAnchored = Schema.Struct({
+  thread: WitString,
+  anchor: WitString,
+})
+export type ThreadAnchored = typeof ThreadAnchored.Type
 
 export const ThreadStarted = Schema.Struct({
   quote: WitString,
@@ -105,6 +109,16 @@ export type StartThread = typeof StartThread.Type
 
 export const StartThreadReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
 export type StartThreadReply = typeof StartThreadReply.Type
+
+export const AnchorThread = Schema.Struct({
+  panel: WitString,
+  quote: WitString,
+  anchor: WitString,
+})
+export type AnchorThread = typeof AnchorThread.Type
+
+export const AnchorThreadReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type AnchorThreadReply = typeof AnchorThreadReply.Type
 
 export const ReplyThread = Schema.Struct({
   thread: WitString,
@@ -178,6 +192,7 @@ export type ThreadCardReply = typeof ThreadCardReply.Type
 
 export const facts = {
   "mozaic:threads/thread-listed": ThreadListed,
+  "mozaic:threads/thread-anchored": ThreadAnchored,
   "mozaic:threads/thread-started": ThreadStarted,
   "mozaic:threads/thread-replied": ThreadReplied,
   "mozaic:threads/thread-asked": ThreadAsked,
@@ -189,6 +204,7 @@ export const facts = {
 
 export const requests = {
   "mozaic:threads/start-thread": { payload: StartThread, reply: StartThreadReply },
+  "mozaic:threads/anchor-thread": { payload: AnchorThread, reply: AnchorThreadReply },
   "mozaic:threads/reply-thread": { payload: ReplyThread, reply: ReplyThreadReply },
   "mozaic:threads/see-thread": { payload: SeeThread, reply: SeeThreadReply },
   "mozaic:threads/claude-target": { payload: ClaudeTarget, reply: ClaudeTargetReply },

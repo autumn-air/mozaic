@@ -273,3 +273,62 @@ test("Threads look: the title bar counts a panel's threads and lists them, and t
     fs.rmSync(folder, { recursive: true, force: true })
   }
 })
+
+test("Threads look: a thread on a sketch stays on its block when the words change, and is lost only when the block goes", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
+  const file = path.join(folder, "plan.sketch.json")
+  const sketch = (blocks: readonly object[]) =>
+    fs.writeFileSync(file, JSON.stringify({ sketch: 1, title: "Two ways", blocks }))
+  const heading = { heading: "Two ways" }
+  const optionA = { markdown: "**Option A** reads the folder first, then the turn's files." }
+  const optionB = { markdown: "**Option B** reads the turn's files first, then the folder." }
+  const pick = { text: "Pick one." }
+  sketch([heading, optionA, optionB, pick])
+  const you = profile("threads-look-anchor")
+  try {
+    await inWindow(you, async (page) => {
+      await showSketch(page, you, file)
+      const sketchPanel = page.locator("section[data-panel]").filter({ hasText: "Two ways" }).first()
+      await expect(sketchPanel).toBeVisible({ timeout: 30_000 })
+      await page.getByRole("button", { name: "Fit all panels" }).click()
+      const panel = await focusedPanel(page, sketchPanel)
+      await startedOn(page, panel.getByText("files first, then the folder"), "Is B the better order?")
+      const count = panel.getByRole("button", { name: /Open thread/ })
+      await expect(count).toBeVisible()
+      const thread = panel.getByRole("region", { name: "Thread", exact: true })
+      const sits = async () => {
+        const [at, block] = [await count.boundingBox(), await panel.getByText("Option B").boundingBox()]
+        return !!at && !!block && Math.abs(at.y - block.y) < 30
+      }
+      await expect.poll(sits).toBe(true)
+
+      sketch([heading, optionA, { markdown: "**Option B** starts from the files, and reads the folder last." }, pick])
+      await expect(panel.getByText("starts from the files")).toBeVisible({ timeout: 30_000 })
+      await expect(count).toBeVisible()
+      await count.click()
+      await expect(thread).toContainText("The words this thread was on have changed")
+      await expect(thread).toContainText("Is B the better order?")
+      await zoomedOver(page, panel, 1)
+      await shot(panel, "new-sketch-anchor-4-block-reworded")
+      await count.click()
+
+      sketch([
+        { markdown: "A new note above." },
+        heading,
+        optionA,
+        { markdown: "**Option B** starts from the files, and reads the folder last." },
+        pick,
+      ])
+      await expect(panel.getByText("A new note above.")).toBeVisible({ timeout: 30_000 })
+      await expect.poll(sits).toBe(true)
+
+      sketch([heading, optionA, pick])
+      await expect(panel.getByText("starts from the files")).toHaveCount(0, { timeout: 30_000 })
+      await panel.getByRole("button", { name: /^Threads · / }).click()
+      await expect(page.getByRole("dialog", { name: "Threads in this panel" })).toContainText("lost its place")
+    })
+  } finally {
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})

@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "threads-sketch-block",
+    id: "threads-sketch-block",
+    date: "2026-12-17",
+    area: "Threads",
+    title: "A thread on a sketch stays on its block",
+    how: "A thread started on words in a sketch, or on a block you right-click, now remembers which block it is on. If the block is reworded, the thread stays there and says, quietly, that the words it was on have changed; it stays with its block when blocks are added above it or moved, and is lost only when its block is gone. Threads started before this still find their words as they did.",
+    ask: "draw me a sketch of two options, then start a thread on one",
+  },
+  {
     key: "threads-find",
     id: "threads-find",
     date: "2026-12-17",

@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest"
 import type { Thread } from "../src/generated/mozaic_threads.ts"
 import { type ThreadSpot, threadBlocksFor } from "../src/renderer/editor.ts"
 import {
+  type BlockSpan,
+  blockAnchorAt,
   blockOf,
+  blockSpans,
   chipOf,
   countOf,
   dropSlots,
@@ -35,6 +38,7 @@ const thread = (id: string, quote: string, line: number | null = null, resolved 
   place: null,
   answering: false,
   unread: false,
+  anchor: null,
 })
 
 describe("placing threads", () => {
@@ -313,5 +317,87 @@ describe("finding threads", () => {
     expect(whereIs("a.rs", "/work/a.rs:4")).toBe("a.rs:4")
     expect(whereIs("Docs", "https://x.test/docs")).toBe("Docs · x.test/docs")
     expect(whereIs("home", null)).toBe("home")
+  })
+})
+
+describe("a thread tied to a block", () => {
+  const sketch = (...blocks: readonly string[]) => {
+    const root = document.createElement("div")
+    root.innerHTML = blocks.map((text, at) => `<span data-block="${at}" hidden></span><p>${text}</p>`).join("")
+    return root
+  }
+  const anchored = (quote: string, at: string, text: string): Thread => ({
+    ...thread("t", quote),
+    anchor: JSON.stringify({ at, text }),
+  })
+  const placed = (root: Element, ...threads: Thread[]) => {
+    const map = textMap(root)
+    return { map, ...placeThreads(map.text, threads, false, 0, blockSpans(root, map)) }
+  }
+
+  it("reads each block's words, with the marks left out", () => {
+    const root = sketch("Two ways", "Option A reads the folder.", "Option B reads the files.")
+    const spans: readonly BlockSpan[] = blockSpans(root, textMap(root))
+    expect(spans.map(({ at, text }) => [at, text])).toEqual([
+      ["0", "Two ways"],
+      ["1", "Option A reads the folder."],
+      ["2", "Option B reads the files."],
+    ])
+  })
+
+  it("is written from the block holding the selected words", () => {
+    const root = sketch("Two ways", "Option A reads the folder.", "Option B reads the files.")
+    const words = root.querySelectorAll("p")[2]?.firstChild as Node
+    expect(JSON.parse(blockAnchorAt(root, words) ?? "null")).toEqual({ at: "2", text: "Option B reads the files." })
+  })
+
+  it("stays on its words while they are there", () => {
+    const root = sketch("Option A reads the files.", "Option B reads the files.")
+    const { map, placed: found } = placed(root, anchored("reads the files", "1", "Option B reads the files."))
+    expect(map.text.slice(found[0]?.from, found[0]?.to)).toBe("reads the files")
+    expect(found[0]?.from).toBeGreaterThan(map.text.indexOf("Option B"))
+    expect(found[0]?.changed).toBe(false)
+  })
+
+  it("stays on its block when the words change, and says so", () => {
+    const root = sketch("Two ways", "Option B starts from the files.")
+    const { map, placed: found, lost } = placed(root, anchored("reads the files", "1", "Option B reads the files."))
+    expect(lost).toEqual([])
+    expect(map.text.slice(found[0]?.from, found[0]?.to)).toBe("Option B starts from the files.")
+    expect(found[0]?.changed).toBe(true)
+  })
+
+  it("follows its block when blocks are added above it", () => {
+    const root = sketch("New", "Two ways", "Option B reads the files.")
+    const { map, placed: found } = placed(root, anchored("reads the files", "1", "Option B reads the files."))
+    expect(map.text.slice(found[0]?.from, found[0]?.to)).toBe("reads the files")
+    expect(found[0]?.changed).toBe(false)
+  })
+
+  it("follows its block when blocks are reordered, and tells identical blocks apart by place", () => {
+    const root = sketch("Pick", "Same words.", "Same words.")
+    const { found } = { found: placed(root, anchored("Same", "2", "Same words.")).placed }
+    const second = textMap(root).text.lastIndexOf("Same")
+    expect(found[0]?.from).toBe(second)
+  })
+
+  it("is lost only when its block is gone", () => {
+    const root = sketch("Two ways")
+    const { placed: found, lost } = placed(root, anchored("reads the files", "1", "Option B reads the files."))
+    expect(found).toEqual([])
+    expect(lost.map(({ id }) => id)).toEqual(["t"])
+  })
+
+  it("is lost when another block has taken its place", () => {
+    const root = sketch("Two ways", "Pick one.")
+    const { placed: found, lost } = placed(root, anchored("reads the files", "1", "Option B reads the files."))
+    expect(found).toEqual([])
+    expect(lost).toHaveLength(1)
+  })
+
+  it("is found as before when it was not tied to a block", () => {
+    const root = sketch("Option B reads the files.")
+    const { placed: found } = placed(root, thread("t", "reads the files"))
+    expect(found).toHaveLength(1)
   })
 })

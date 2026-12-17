@@ -10,9 +10,9 @@ import { KitBlocks } from "./KitBlocks.tsx"
 import { Problem } from "./Problem.tsx"
 import { storedDrawing } from "./stored.ts"
 
-type Props = { connection: Connection; stream: string; pkg: string; stored: Stored }
+type Props = { connection: Connection; stream: string; pkg: string; stored: Stored; marks?: string | undefined }
 
-export function StoredBlocks({ connection, stream, pkg, stored }: Props) {
+export function StoredBlocks({ connection, stream, pkg, stored, marks }: Props) {
   const result = useAtomValue(textAtom(stored.content))
   const text = useHeld(result)
   const drawing = useMemo(() => (text === undefined ? undefined : storedDrawing(text)), [text])
@@ -25,6 +25,7 @@ export function StoredBlocks({ connection, stream, pkg, stored }: Props) {
       pkg={pkg}
       blocks={drawing.blocks}
       className="offered kit-stored"
+      marks={marks}
     />
   )
 }

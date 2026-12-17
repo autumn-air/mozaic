@@ -1,7 +1,7 @@
 icon = "explain"
 color = "purple"
 
-not-tools = ["claude-target", "link-terminal", "reopen-thread", "reply-thread", "resolve-thread", "see-thread", "start-thread", "thread-card", "threads"]
+not-tools = ["anchor-thread", "claude-target", "link-terminal", "listings", "reopen-thread", "reply-thread", "resolve-thread", "see-thread", "start-thread", "thread-card", "threads"]
 
 [[selection-action]]
 label = "Start a thread…"
