@@ -95,7 +95,7 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
 
   const save: Save = (row, value) => {
     setProblem(undefined)
-    Effect.runPromise(connection.saveSetting(row.pkg, row.key, value)).catch((error: unknown) =>
+    Effect.runPromise(connection.saveSetting(row.pkg, row.key, value, row.label)).catch((error: unknown) =>
       setProblem(failure(error)),
     )
   }

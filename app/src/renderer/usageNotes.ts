@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react"
 import { commandTablesAtom, type OfferedPanel, offeredPanelsAtom } from "./atoms.ts"
 import { isCommandKey, type Offered, offeredCommands } from "./commands.ts"
 import type { Connection } from "./connection.ts"
-import { NOTE_AVAILABLE, NOTE_COMMAND } from "./hosts.ts"
+import { NOTE_AVAILABLE, NOTE_COMMAND, NOTE_PANEL_TITLES } from "./hosts.ts"
 import { TUNE } from "./kinds.ts"
 import { answered } from "./requests.ts"
 
@@ -32,6 +32,13 @@ export const availablePayload = (commands: readonly Offered[], panels: readonly 
     panels: unique(panels.map(({ pkg, kind }) => ({ pkg, id: kind }))),
   })
 
+export const panelTitlesPayload = (panels: readonly OfferedPanel[]): string =>
+  JSON.stringify({
+    titles: unique(panels.map(({ pkg, kind }) => ({ pkg, id: kind })))
+      .map(({ id }) => ({ kind: id, title: panels.find((offered) => offered.kind === id)?.panel.title ?? "" }))
+      .filter(({ title }) => title !== ""),
+  })
+
 export const commandRun = (key: string): Id | null => {
   if (!isCommandKey(key)) return null
   const rest = key.slice(COMMAND_PREFIX.length)
@@ -55,4 +62,11 @@ export const useAvailableNotes = (connection: Connection) => {
     sent.current = payload
     answered({ connection, stream: TUNE }, NOTE_AVAILABLE, payload).catch(() => undefined)
   }, [connection, payload])
+  const titles = panelTitlesPayload(panels)
+  const titled = useRef("")
+  useEffect(() => {
+    if (titled.current === titles) return
+    titled.current = titles
+    answered({ connection, stream: TUNE }, NOTE_PANEL_TITLES, titles).catch(() => undefined)
+  }, [connection, titles])
 }

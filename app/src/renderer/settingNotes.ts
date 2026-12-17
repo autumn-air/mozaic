@@ -10,5 +10,9 @@ const plain = (value: unknown): boolean =>
   typeof value === "number" ||
   (typeof value === "string" && value.length <= MOST_SETTING_TEXT)
 
-export const settingNoted = (pkg: string, key: readonly string[], value: unknown): string | null =>
-  secretKey(key) || !plain(value) ? null : JSON.stringify({ pkg, key, value: JSON.stringify(value) })
+export const MOST_LABEL = 60
+
+export const settingNoted = (pkg: string, key: readonly string[], value: unknown, label = ""): string | null =>
+  secretKey(key) || !plain(value)
+    ? null
+    : JSON.stringify({ pkg, key, value: JSON.stringify(value), label: label.slice(0, MOST_LABEL) })

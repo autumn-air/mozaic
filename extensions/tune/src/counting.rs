@@ -48,6 +48,8 @@ pub fn bump(
             runs: 1,
             days: 1,
             last: vec![U64(ts)],
+            names: None,
+            place: None,
         }),
     }
     while counters.len() > kept {
@@ -99,6 +101,8 @@ fn from_moments(moments: &[Kept], kind: MomentKind, counter: CounterKind) -> Opt
         runs: at.len() as u32,
         days: days.len() as u32,
         last: at.into_iter().take(KEPT_LAST).map(U64).collect(),
+        names: None,
+        place: None,
     };
     worth_showing(&found).then_some(found)
 }

@@ -31,6 +31,8 @@ mod ledger;
 #[cfg(feature = "reactor")]
 mod modelcheck;
 mod models;
+#[cfg(feature = "folds")]
+mod names;
 #[cfg(feature = "reactor")]
 mod noticing;
 mod outcomes;

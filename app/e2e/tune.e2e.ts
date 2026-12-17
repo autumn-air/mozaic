@@ -260,6 +260,8 @@ const flipCounter = {
   runs: 6,
   days: 4,
   last: [String(NOW - 3_600_000), String(NOW - DAY)],
+  names: ["mozaic:agent", "Quiet reads"],
+  place: null,
 }
 
 const setCounter = {
@@ -270,6 +272,8 @@ const setCounter = {
   runs: 5,
   days: 5,
   last: [String(NOW - 3_600_000), String(NOW - DAY)],
+  names: ["File", "Changes", "Terminal"],
+  place: "acme",
 }
 
 const leftovers = (): ReadonlyArray<readonly [string, string, unknown]> => [
@@ -313,7 +317,7 @@ const leftovers = (): ReadonlyArray<readonly [string, string, unknown]> => [
           {
             review: 3,
             kind: "task",
-            scope: "Workspaces · acme-daily",
+            scope: "Workspaces · acme",
             quotes: [],
             days: 5,
             size: null,
@@ -322,7 +326,7 @@ const leftovers = (): ReadonlyArray<readonly [string, string, unknown]> => [
             change: {
               _tag: "template",
               workspace: "workspace:acme",
-              file: "acme-daily",
+              file: "acme",
               panels: setCounter.what,
             },
           },
@@ -349,7 +353,10 @@ test("Tune-ups: a setting you keep switching and the panels you open every day a
       const template = page.getByText("Save your daily panels as a template").first()
       await expect(template).toBeVisible({ timeout: 60_000 })
       await expect(page.getByText("A workspace template").first()).toBeVisible()
-      await expect(page.getByText("mozaic:git/changes").first()).toBeVisible()
+      await expect(page.getByText(/File\s+Changes\s+Terminal/).first()).toBeVisible()
+      await expect(page.getByText("workspace:acme")).toHaveCount(0)
+      await expect(page.getByText("mozaic:git/changes")).toHaveCount(0)
+      await expect(page.getByText("About 1 min a week · seen 5 times over 5 days").first()).toBeVisible()
       const save = page.getByRole("button", { name: "Save it as a template" })
       await save.scrollIntoViewIfNeeded()
       await expect(save).toBeVisible()
@@ -358,7 +365,8 @@ test("Tune-ups: a setting you keep switching and the panels you open every day a
       const flip = page.getByText("Stop switching Quiet reads back and forth").first()
       await flip.scrollIntoViewIfNeeded({ timeout: 30_000 })
       await expect(page.getByText("Switched back").first()).toBeVisible()
-      await expect(page.getByText("mozaic:agent quiet-reads").first()).toBeVisible()
+      await expect(page.getByText("Quiet reads · agent").first()).toBeVisible()
+      await expect(page.getByText("Under a minute a week · seen 6 times over 4 days").first()).toBeVisible()
       await expect(page.getByText("Recurring · 4 days").first()).toBeVisible()
       await shot(page, "9-setting-flip")
     })

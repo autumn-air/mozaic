@@ -639,6 +639,8 @@ mod tests {
                 runs: 9,
                 days: 5,
                 last: vec![U64(1)],
+                names: None,
+                place: None,
             }],
             troubles: vec![Trouble {
                 tool: "sketch_show".to_owned(),
@@ -724,6 +726,8 @@ mod tests {
             runs: 5,
             days: 4,
             last: vec![U64(1)],
+            names: None,
+            place: None,
         };
         assert_eq!(
             counter_line(&flip),
@@ -740,6 +744,8 @@ mod tests {
             runs: 3,
             days: 3,
             last: vec![U64(1)],
+            names: None,
+            place: None,
         };
         assert!(
             counter_line(&set).contains("panels opened together in a workspace | 3 runs on 3 days")

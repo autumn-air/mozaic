@@ -196,6 +196,8 @@ mod tests {
             runs,
             days,
             last: Vec::new(),
+            names: None,
+            place: None,
         }
     }
 

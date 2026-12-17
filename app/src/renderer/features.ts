@@ -96,7 +96,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-17",
     area: MOZAIC,
     title: "Tune-ups offers to save the panels you open every day as a workspace template",
-    how: "Open the same 3 or more panels in one workspace on 3 different days: Tune-ups' review can propose a workspace template for it. The card lists the panels and its Save it as a template button saves that workspace as a template you can open under From a template, with Undo for 30 days.",
+    how: "Open the same 3 or more panels in one workspace on 3 different days: Tune-ups' review can propose a workspace template for it. The card lists the panels and its Save it as a template button saves that workspace as a template named for it (with 2, 3 and so on when the name is taken) that you can open under From a template, with Undo for 30 days. Cards show panel titles, workspace names and setting labels instead of ids.",
   },
   {
     key: "installed-and-store-tabs",

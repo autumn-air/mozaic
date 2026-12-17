@@ -11,13 +11,14 @@ use crate::models;
 use crate::mozaic_tune::{
     AppReply, AvailabilityNoted, Change, CommandTyped, CommandUsed, Counter, CounterKind,
     DigestReply, Fold, Held, KeepingNoted, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict,
-    MomentKind, MomentNoted, Observation, OpenReply, PageReply, PanelsOpened, Proposal,
-    ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNote, ReviewStarted,
-    Revision, SentForYou, SettingNoted, TerminalClosed, TerminalNamed, TerminalOpened, ToolTrouble,
-    TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised, TuneUpState, TuneUpUndone,
-    TuneUpWatched, Upcasters, UsageCounted, UsageKept, UsageKind, UsageUnkept, UsageVerdict,
-    UseCount,
+    MomentKind, MomentNoted, Observation, OpenReply, PageReply, PanelTitlesNoted, PanelsOpened,
+    Proposal, ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNote,
+    ReviewStarted, Revision, SentForYou, SettingNoted, TerminalClosed, TerminalNamed,
+    TerminalOpened, ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised,
+    TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted, UsageKept, UsageKind,
+    UsageUnkept, UsageVerdict, UseCount, WorkspaceNamed,
 };
+use crate::names::Names;
 use crate::outcomes;
 use crate::page::{self, View};
 use crate::rooms::Rooms;
@@ -82,6 +83,8 @@ pub struct Tuning {
     flips: Flips,
     #[serde(default)]
     rooms: Rooms,
+    #[serde(default)]
+    names: Names,
 }
 
 fn weight(kept: &Kept) -> usize {
@@ -344,8 +347,34 @@ impl Fold for Tuning {
 
     fn setting_noted(&mut self, event: Event<SettingNoted>) -> Result<(), String> {
         self.tick(event.ts);
-        let SettingNoted { pkg, key, value } = event.payload;
+        let SettingNoted {
+            pkg,
+            key,
+            value,
+            label,
+        } = event.payload;
+        self.names.label(&pkg, &key, &label);
         self.flips.note(&pkg, &key, &value, event.ts);
+        Ok(())
+    }
+
+    fn panel_titles_noted(&mut self, event: Event<PanelTitlesNoted>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.names.titled(
+            event
+                .payload
+                .titles
+                .into_iter()
+                .map(|each| (each.kind, each.title))
+                .collect(),
+        );
+        Ok(())
+    }
+
+    fn workspace_named(&mut self, event: Event<WorkspaceNamed>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.names
+            .workspace(&event.payload.workspace, &event.payload.name);
         Ok(())
     }
 
@@ -579,6 +608,7 @@ impl Fold for Tuning {
     fn digest(&self) -> DigestReply {
         let mut more = self.flips.shown();
         more.extend(self.rooms.shown(self.clock));
+        self.names.enrich(&mut more);
         let counters = counting::shown(
             &self.commands,
             &self.pairs,
@@ -704,7 +734,7 @@ mod tests {
         for value in ["true", "false", "true"] {
             folded.fold(
                 "setting-noted",
-                json!({"pkg": "agent", "key": ["quiet-reads"], "value": value}),
+                json!({"pkg": "agent", "key": ["quiet-reads"], "value": value, "label": "Quiet reads"}),
             );
         }
         for kind in [
@@ -718,6 +748,14 @@ mod tests {
             );
         }
         assert!(digest(&folded)["counters"].as_array().unwrap().is_empty());
+        folded.fold(
+            "panel-titles-noted",
+            json!({"titles": [{"kind": "mozaic:git/changes", "title": "Changes"}]}),
+        );
+        folded.fold(
+            "workspace-named",
+            json!({"workspace": "workspace:w1", "name": "acme"}),
+        );
         let day = folded.state.clock / DAY_MS;
         for back in 1..=4 {
             let at = (day - back) * DAY_MS;
@@ -748,6 +786,12 @@ mod tests {
         let set = counters.iter().find(|c| c["kind"] == "panelSet").unwrap();
         assert_eq!(set["folder"], "workspace:w1");
         assert_eq!(set["days"], 5);
+        assert_eq!(set["place"], "acme");
+        assert_eq!(
+            set["names"],
+            json!(["mozaic:file/file", "Changes", "mozaic:terminal/terminal"])
+        );
+        assert_eq!(flip["names"], json!(["agent", "Quiet reads"]));
     }
 
     #[test]

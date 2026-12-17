@@ -368,6 +368,28 @@ pub fn secret_key(key: &[String]) -> bool {
     })
 }
 
+pub const SHOWN_NAME_LIMIT: usize = 60;
+pub const MOST_PANEL_TITLES: usize = 400;
+
+pub fn shown_name(text: &str) -> String {
+    let plain: String = text.chars().filter(|c| !c.is_control()).collect();
+    cap(plain.trim(), SHOWN_NAME_LIMIT)
+}
+
+pub fn kept_titles(
+    titles: Vec<crate::mozaic_tune::PanelTitle>,
+) -> Vec<crate::mozaic_tune::PanelTitle> {
+    titles
+        .into_iter()
+        .filter_map(|each| {
+            let title = shown_name(&each.title);
+            let kind = element_name(&each.kind)?;
+            (!title.is_empty()).then_some(crate::mozaic_tune::PanelTitle { kind, title })
+        })
+        .take(MOST_PANEL_TITLES)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

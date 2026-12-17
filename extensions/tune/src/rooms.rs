@@ -124,6 +124,8 @@ impl Room {
                 .take(KEPT_LAST)
                 .map(|day| U64(day * DAY_MS))
                 .collect(),
+            names: None,
+            place: None,
         })
     }
 }

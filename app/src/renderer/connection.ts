@@ -90,15 +90,15 @@ export class Connection {
     )
   }
 
-  saveSetting(pkg: string, key: readonly string[], value: unknown) {
+  saveSetting(pkg: string, key: readonly string[], value: unknown, label?: string) {
     return this.request(
       (id) => ({ _tag: "saveSetting", id, pkg, key, value: JSON.stringify(value) }),
       (received, id) => (received._tag === "saved" && received.value === id ? true : undefined),
-    ).pipe(Effect.tap(() => Effect.sync(() => this.noteSetting(pkg, key, value))))
+    ).pipe(Effect.tap(() => Effect.sync(() => this.noteSetting(pkg, key, value, label))))
   }
 
-  private noteSetting(pkg: string, key: readonly string[], value: unknown) {
-    const payload = settingNoted(pkg, key, value)
+  private noteSetting(pkg: string, key: readonly string[], value: unknown, label?: string) {
+    const payload = settingNoted(pkg, key, value, label)
     if (payload !== null) Effect.runPromise(this.ask(TUNE, NOTE_SETTING, payload)).catch(() => undefined)
   }
 

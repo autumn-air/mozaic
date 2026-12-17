@@ -19,7 +19,8 @@ use mozaic_sketch::PicksSent;
 use mozaic_terminal::{BlockStarted, SessionEnded as ShellEnded, SessionStarted as ShellStarted};
 use mozaic_wit_json::{Answer, Event, U64};
 use mozaic_workspace::{
-    PanelAdded, PanelRenamed, SaveWorkspaceTemplate, SaveWorkspaceTemplateReply,
+    PanelAdded, PanelRenamed, SaveWorkspaceTemplate, SaveWorkspaceTemplateReply, WorkspaceCreated,
+    WorkspaceRenamed, Workspaces,
 };
 
 use crate::checks::{self, Leaf, can_undo, yours};
@@ -38,13 +39,13 @@ use crate::mozaic_tune::{
     CancelKeepingReply, Change, CommandTyped, CommandUsed, Deny, DenyReply, Digest, FileWritten,
     Finding, Held, KeepUsage, KeepUsageReply, KeepingNoted, LastReview, ModelSeen, Moment,
     MomentNoted, NotYet, NotYetReply, NoteAvailable, NoteAvailableReply, NoteCommand,
-    NoteCommandReply, NoteSetting, NoteSettingReply, Proposal, Reactor, RemoveSite,
-    RemoveSiteReply, RequestChanges, RequestChangesReply, ResearchFailed, ResearchFinished,
-    ReviewFailed, ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted, SentForYou,
-    SettingEdit, SettingNoted, Settings, SitesEditor, SitesEditorReply, StartKeeping,
-    StartKeepingReply, ToolTrouble, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised,
-    TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply, UnkeepUsage, UnkeepUsageReply,
-    UsageKept, UsageKind, UsageUnkept,
+    NoteCommandReply, NotePanelTitles, NotePanelTitlesReply, NoteSetting, NoteSettingReply,
+    PanelTitlesNoted, Proposal, Reactor, RemoveSite, RemoveSiteReply, RequestChanges,
+    RequestChangesReply, ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNow,
+    ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, SettingNoted, Settings, SitesEditor,
+    SitesEditorReply, StartKeeping, StartKeepingReply, ToolTrouble, TuneUp, TuneUpApplied,
+    TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
+    UnkeepUsage, UnkeepUsageReply, UsageKept, UsageKind, UsageUnkept, WorkspaceNamed,
 };
 use crate::noticing::{Noticer, Said};
 use crate::outcomes;
@@ -56,6 +57,7 @@ use crate::usagecheck;
 use crate::words::{element_name, fingerprint, redact, short_unit, skill_named};
 
 const STREAM: &str = crate::mozaic_tune::PACKAGE;
+const MOST_WORKSPACES: usize = 64;
 const WITHIN: Duration = Duration::from_secs(1500);
 const REVIEW_TIMEOUT_MS: u32 = 1_200_000;
 const REVISION_TIMEOUT_MS: u32 = 300_000;
@@ -79,6 +81,7 @@ pub struct Tuner {
     active: Rc<Cell<u64>>,
     offered: HashSet<String>,
     announced: HashMap<&'static str, String>,
+    workspace_names: HashMap<String, String>,
 }
 
 impl Restarted for Tuner {
@@ -439,11 +442,24 @@ impl Reactor for Tuner {
         mozaic_reactor::emit(STREAM, &fact, Some(&event.id))
     }
 
+    fn workspace_created(&mut self, event: Event<WorkspaceCreated>) -> Result<(), String> {
+        let WorkspaceCreated {
+            workspace, name, ..
+        } = event.payload;
+        self.name_workspace(workspace, name, &event.id)
+    }
+
+    fn workspace_renamed(&mut self, event: Event<WorkspaceRenamed>) -> Result<(), String> {
+        let WorkspaceRenamed { workspace, name } = event.payload;
+        self.name_workspace(workspace, name, &event.id)
+    }
+
     fn panel_added(&mut self, event: Event<PanelAdded>) -> Result<(), String> {
         self.active.set(event.ts);
         if !enabled() {
             return Ok(());
         }
+        self.know_workspaces(&event.payload.workspace, &event.id)?;
         let fact = crate::mozaic_tune::PanelsOpened {
             workspace: event.payload.workspace,
             kind: event.payload.panel.kind,
@@ -632,15 +648,37 @@ impl Reactor for Tuner {
         event: Event<NoteSetting>,
     ) -> Result<Answer<NoteSettingReply>, String> {
         if enabled() {
-            let NoteSetting { pkg, key, value } = event.payload;
+            let NoteSetting {
+                pkg,
+                key,
+                value,
+                label,
+            } = event.payload;
             if !crate::words::secret_key(&key)
                 && let Some(value) = crate::words::plain_value(&value)
             {
-                let fact = SettingNoted { pkg, key, value };
+                let label = crate::words::shown_name(&label);
+                let fact = SettingNoted {
+                    pkg,
+                    key,
+                    value,
+                    label,
+                };
                 mozaic_reactor::emit(STREAM, &fact, Some(&event.id))?;
             }
         }
         Ok(Answer::Now(NoteSettingReply::Ok { value: () }))
+    }
+
+    fn note_panel_titles(
+        &mut self,
+        event: Event<NotePanelTitles>,
+    ) -> Result<Answer<NotePanelTitlesReply>, String> {
+        if enabled() {
+            let titles = crate::words::kept_titles(event.payload.titles);
+            mozaic_reactor::emit(STREAM, &PanelTitlesNoted { titles }, Some(&event.id))?;
+        }
+        Ok(Answer::Now(NotePanelTitlesReply::Ok { value: () }))
     }
 
     fn note_available(
@@ -664,6 +702,35 @@ impl Reactor for Tuner {
 }
 
 impl Tuner {
+    fn name_workspace(
+        &mut self,
+        workspace: String,
+        name: String,
+        cause: &str,
+    ) -> Result<(), String> {
+        let name = crate::words::shown_name(&name);
+        if !enabled() || name.is_empty() || self.workspace_names.get(&workspace) == Some(&name) {
+            return Ok(());
+        }
+        if self.workspace_names.len() >= MOST_WORKSPACES {
+            self.workspace_names.clear();
+        }
+        self.workspace_names.insert(workspace.clone(), name.clone());
+        mozaic_reactor::emit(STREAM, &WorkspaceNamed { workspace, name }, Some(cause))
+    }
+
+    fn know_workspaces(&mut self, workspace: &str, cause: &str) -> Result<(), String> {
+        if self.workspace_names.contains_key(workspace) {
+            return Ok(());
+        }
+        let listed =
+            mozaic_reactor::query(mozaic_workspace::PACKAGE, &Workspaces {}).unwrap_or_default();
+        for each in listed.into_iter().take(MOST_WORKSPACES) {
+            self.name_workspace(each.workspace, each.name, cause)?;
+        }
+        Ok(())
+    }
+
     fn read_claude_run(&mut self, call: &str, input: Option<&mozaic_common::ContentRef>, ts: u64) {
         let Some(content) = input else {
             self.typing.await_run(call);
@@ -1464,13 +1531,13 @@ async fn save_template(
     note: &crate::mozaic_tune::TemplateNote,
     ts: u64,
 ) -> Result<Applied, String> {
-    let path = template_path(&note.file)?;
-    if path.exists() {
-        return Err(format!("{}.toml already exists", note.file));
-    }
+    let file = checks::unique_file(&note.file, |each| {
+        template_path(each).is_ok_and(|path| path.exists())
+    });
+    let path = template_path(&file)?;
     let saving = SaveWorkspaceTemplate {
         workspace: note.workspace.clone(),
-        file: note.file.clone(),
+        file,
     };
     match mozaic_reactor::request(mozaic_workspace::PACKAGE, &saving).await? {
         SaveWorkspaceTemplateReply::Ok { .. } => {}
@@ -1561,7 +1628,17 @@ fn record_applied(request: &str, proposal: &Proposal, applied: Applied) -> Resul
     let said = match &proposal.change {
         Change::Setting(_) => format!("Changed {}", proposal.scope),
         Change::Task(_) => "Asked your agent to make it".to_owned(),
-        Change::Template(note) => format!("Saved the template {}", note.file),
+        Change::Template(note) => {
+            let saved = applied
+                .files
+                .first()
+                .and_then(|file| Path::new(&file.path).file_stem())
+                .map_or_else(
+                    || note.file.clone(),
+                    |stem| stem.to_string_lossy().into_owned(),
+                );
+            format!("Saved the template {saved}")
+        }
         _ => format!("Wrote {}", proposal.scope),
     };
     mozaic_reactor::emit(

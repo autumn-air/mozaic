@@ -262,6 +262,37 @@ fn stat(label: &str, value: String) -> Stat {
     }
 }
 
+fn shown_panels(counter: &Counter) -> Vec<String> {
+    match &counter.names {
+        Some(names) if names.len() == counter.what.len() => names.clone(),
+        _ => counter.what.clone(),
+    }
+}
+
+fn shown_setting(counter: &Counter) -> String {
+    match (counter.what.as_slice(), counter.names.as_deref()) {
+        ([pkg, _], Some([_, label])) => {
+            format!("{label} · {}", crate::words::short_unit(pkg))
+        }
+        _ => counter.what.join(" "),
+    }
+}
+
+fn diff_shown(proposal: &Proposal) -> String {
+    match (&proposal.change, &proposal.evidence) {
+        (Change::Template(note), Some(counter)) => {
+            let mut shown = vec![format!("+ ~/.config/mozaic/workspaces/{}.toml", note.file)];
+            shown.extend(
+                shown_panels(counter)
+                    .iter()
+                    .map(|panel| format!("+ {panel}")),
+            );
+            shown.join("\n")
+        }
+        _ => diff_of(&proposal.change),
+    }
+}
+
 fn evidence_blocks(counter: &Counter) -> Vec<Block> {
     let mut stats = vec![
         stat(
@@ -287,18 +318,23 @@ fn evidence_blocks(counter: &Counter) -> Vec<Block> {
         CounterKind::Command | CounterKind::Pair => {
             blocks.push(code(counter.what.join("\n"), "bash"));
         }
-        CounterKind::Panel | CounterKind::LongSkill | CounterKind::PanelSet => {
+        CounterKind::Panel | CounterKind::LongSkill => {
             blocks.push(code(counter.what.join("\n"), "text"));
         }
+        CounterKind::PanelSet => {
+            blocks.push(code(shown_panels(counter).join("\n"), "text"));
+        }
         CounterKind::SettingFlip => {
-            blocks.push(code(counter.what.join(" "), "text"));
+            blocks.push(code(shown_setting(counter), "text"));
         }
         CounterKind::OlderReply => {}
     }
-    let place = counter
-        .folder
-        .as_deref()
-        .map(|folder| place_name(folder).to_owned());
+    let place = counter.place.clone().or_else(|| {
+        counter
+            .folder
+            .as_deref()
+            .map(|folder| place_name(folder).to_owned())
+    });
     for (at, label) in counter.last.iter().zip(["Last run", "Run before that"]) {
         blocks.push(Block::Row(Row {
             tone: None,
@@ -1275,6 +1311,8 @@ pub fn open_card(
 ) -> Vec<Block> {
     let mut inside: Vec<Block> = proposal
         .impact
+        .clone()
+        .or_else(|| crate::impact::estimate(&[], proposal.evidence.as_ref(), &[]))
         .iter()
         .map(|impact| Block::Markdown {
             value: format!("_{}_", crate::impact::said(impact)),
@@ -1301,7 +1339,7 @@ pub fn open_card(
         && proposal.research.is_none()
     {
         inside.push(code(
-            diff_of(&proposal.change),
+            diff_shown(proposal),
             preview_language(&proposal.change),
         ));
     }
@@ -2145,6 +2183,8 @@ mod tests {
             runs: 9,
             days: 5,
             last: vec![U64(1_000), U64(500)],
+            names: None,
+            place: None,
         });
         let _ = Task {
             fix: FixKind::Command,
@@ -2163,9 +2203,12 @@ mod tests {
         assert_eq!(card.badges[0].text, "Recurring · 5 days");
         assert_eq!(card.badges[1].text, "A skill");
         assert_eq!(card.holds as usize, blocks.len() - 1);
-        assert!(matches!(&blocks[1], Block::Markdown { .. }));
-        let Block::Stats { value: stats } = &blocks[2] else {
-            panic!("{:?}", blocks[2])
+        assert!(
+            matches!(&blocks[1], Block::Markdown { value } if value == "_About 2 min a week · seen 9 times over 5 days_")
+        );
+        assert!(matches!(&blocks[2], Block::Markdown { .. }));
+        let Block::Stats { value: stats } = &blocks[3] else {
+            panic!("{:?}", blocks[3])
         };
         let shown: Vec<(&str, &str)> = stats
             .iter()
@@ -2173,7 +2216,7 @@ mod tests {
             .collect();
         assert_eq!(shown, [("Runs", "9"), ("Days", "5"), ("Apart", "< 2 min")]);
         assert!(
-            matches!(&blocks[3], Block::Code(code) if code.language.as_deref() == Some("bash") && code.text == "acme restart\nacme logs api")
+            matches!(&blocks[4], Block::Code(code) if code.language.as_deref() == Some("bash") && code.text == "acme restart\nacme logs api")
         );
         let rows: Vec<&str> = blocks
             .iter()
@@ -2210,6 +2253,8 @@ mod tests {
             runs: 5,
             days: 4,
             last: vec![U64(1_000)],
+            names: None,
+            place: None,
         });
         let blocks = open_card(&made, None, &[], &[]);
         let Block::Card(card) = &blocks[0] else {
@@ -2264,6 +2309,8 @@ mod tests {
             runs: 4,
             days: 4,
             last: vec![U64(1_000)],
+            names: None,
+            place: None,
         });
         made
     }
@@ -2305,6 +2352,73 @@ mod tests {
         };
         let done = applied_card(&made, None, &applied, &[], 1);
         assert!(done.iter().any(|block| matches!(block, Block::Listing(_))));
+    }
+
+    #[test]
+    fn the_new_cards_say_how_much_time_they_save_and_under_a_minute_when_it_is_small() {
+        let mut made = template_card();
+        {
+            let counter = made.evidence.as_mut().unwrap();
+            counter.runs = 6;
+            counter.days = 6;
+        }
+        let blocks = open_card(&made, None, &[], &[]);
+        assert!(blocks.iter().any(|block| matches!(block, Block::Markdown { value } if value == "_About 1 min a week · seen 6 times over 6 days_")));
+        made.evidence.as_mut().unwrap().runs = 1;
+        made.evidence.as_mut().unwrap().days = 1;
+        let small = open_card(&made, None, &[], &[]);
+        assert!(small.iter().any(|block| matches!(block, Block::Markdown { value } if value.starts_with("_Under a minute a week"))));
+    }
+
+    #[test]
+    fn the_cards_show_panel_titles_the_workspace_name_and_the_setting_label_and_fall_back_to_ids() {
+        let mut made = template_card();
+        {
+            let counter = made.evidence.as_mut().unwrap();
+            counter.names = Some(vec!["File".to_owned(), "Changes".to_owned()]);
+            counter.place = Some("acme".to_owned());
+        }
+        let blocks = open_card(&made, None, &[], &[]);
+        assert!(
+            blocks
+                .iter()
+                .any(|block| matches!(block, Block::Code(code) if code.text == "File\nChanges"))
+        );
+        assert!(blocks.iter().any(|block| matches!(block, Block::Code(code) if code.text == "+ ~/.config/mozaic/workspaces/daily.toml\n+ File\n+ Changes")));
+        let rows: Vec<Option<&str>> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Row(row) => Some(row.detail.as_deref()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows, [Some("acme")]);
+        let plain = open_card(&template_card(), None, &[], &[]);
+        assert!(plain.iter().any(|block| matches!(block, Block::Code(code) if code.text == "mozaic:file/file\nmozaic:git/changes")));
+        let mut flip = automation();
+        flip.change = Change::Setting(SettingEdit {
+            extension: "mozaic:agent".to_owned(),
+            key: vec!["quiet-reads".to_owned()],
+            was: "false".to_owned(),
+            becomes: "true".to_owned(),
+        });
+        flip.evidence = Some(Counter {
+            id: "c1".to_owned(),
+            kind: CounterKind::SettingFlip,
+            what: vec!["mozaic:agent".to_owned(), "quiet-reads".to_owned()],
+            folder: None,
+            runs: 5,
+            days: 4,
+            last: vec![U64(1_000)],
+            names: Some(vec!["mozaic:agent".to_owned(), "Quiet reads".to_owned()]),
+            place: None,
+        });
+        let shown = open_card(&flip, None, &[], &[]);
+        assert!(
+            shown.iter().any(
+                |block| matches!(block, Block::Code(code) if code.text == "Quiet reads · agent")
+            )
+        );
     }
 
     #[test]

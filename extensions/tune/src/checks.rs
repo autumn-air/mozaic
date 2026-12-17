@@ -516,13 +516,13 @@ fn plan_template(raw: &Raw, ctx: &Context) -> Result<Planned, String> {
         .clone()
         .filter(|_| counter.kind == CounterKind::PanelSet)
         .ok_or_else(|| "a template can rest only on panels opened day after day".to_owned())?;
-    plain_name(&raw.name)?;
+    let file = template_file(counter.place.as_deref(), &workspace);
     Ok(Planned {
         kind: ProposalKind::Task,
-        scope: format!("Workspaces · {}", raw.name),
+        scope: format!("Workspaces · {file}"),
         change: Change::Template(TemplateNote {
             workspace,
-            file: raw.name.clone(),
+            file,
             panels: counter.what.clone(),
         }),
         target_hash: String::new(),
@@ -530,6 +530,38 @@ fn plan_template(raw: &Raw, ctx: &Context) -> Result<Planned, String> {
         budget: None,
         evidence: Some(counter),
     })
+}
+
+pub fn template_file(place: Option<&str>, workspace: &str) -> String {
+    let base = place
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or(workspace);
+    let clean: String = base
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let clean = cap(clean.trim(), 60);
+    if clean.is_empty() {
+        "workspace".to_owned()
+    } else {
+        clean
+    }
+}
+
+pub fn unique_file(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(base) {
+        return base.to_owned();
+    }
+    (2..)
+        .map(|n| format!("{base} {n}"))
+        .find(|each| !taken(each))
+        .unwrap_or_else(|| base.to_owned())
 }
 
 fn counted(raw: &Raw, ctx: &Context) -> Result<Counter, String> {
@@ -1459,6 +1491,8 @@ mod tests {
             runs: 9,
             days: 5,
             last: vec![U64(9)],
+            names: None,
+            place: None,
         }
     }
 
@@ -1749,6 +1783,8 @@ mod tests {
             runs: 5,
             days: 4,
             last: vec![U64(9)],
+            names: None,
+            place: None,
         }
     }
 
@@ -1764,6 +1800,8 @@ mod tests {
             runs: 4,
             days: 4,
             last: vec![U64(9)],
+            names: None,
+            place: Some("acme".to_owned()),
         }
     }
 
@@ -1840,11 +1878,10 @@ mod tests {
         template.quotes.clear();
         template.title = "Save your daily panels as a template".to_owned();
         template.counter = "c2".to_owned();
-        template.name = "daily".to_owned();
         let proposal = check(&template, 1, 0, &ctx).unwrap();
         assert_eq!(proposal.kind, ProposalKind::Task);
         assert_eq!(fix_of(&proposal.change), Some(FixKind::Template));
-        assert_eq!(proposal.scope, "Workspaces · daily");
+        assert_eq!(proposal.scope, "Workspaces · acme");
         assert_eq!(proposal.days, 4);
         assert_eq!(
             proposal.impact.as_ref().unwrap().seconds_a_week,
@@ -1857,7 +1894,7 @@ mod tests {
                     note.file.as_str(),
                     note.panels.len()
                 ),
-                ("workspace:w1", "daily", 2)
+                ("workspace:w1", "acme", 2)
             ),
             other => panic!("{other:?}"),
         }
@@ -1868,7 +1905,7 @@ mod tests {
                 back.name.as_str(),
                 back.counter.as_str()
             ),
-            ("template", "daily", "c2")
+            ("template", "acme", "c2")
         );
         let mut wrong = template.clone();
         wrong.counter = "c1".to_owned();
@@ -1877,16 +1914,26 @@ mod tests {
                 .unwrap_err()
                 .contains("day after day")
         );
-        let mut unnamed = template.clone();
-        unnamed.name = "Daily Panels".to_owned();
-        assert!(
-            check(&unnamed, 1, 0, &ctx)
-                .unwrap_err()
-                .contains("plain name")
-        );
         let mut missing = template;
         missing.counter = "c9".to_owned();
         assert!(check(&missing, 1, 0, &ctx).unwrap_err().contains("c9"));
+    }
+
+    #[test]
+    fn a_template_is_named_for_its_workspace_and_numbered_when_the_name_is_taken() {
+        assert_eq!(template_file(Some("acme"), "workspace:w1"), "acme");
+        assert_eq!(
+            template_file(Some("Acme / Web"), "workspace:w1"),
+            "Acme - Web"
+        );
+        assert_eq!(template_file(None, "workspace:w1"), "workspace-w1");
+        assert_eq!(template_file(Some("  "), "w1"), "w1");
+        assert_eq!(unique_file("acme", |_| false), "acme");
+        assert_eq!(unique_file("acme", |name| name == "acme"), "acme 2");
+        assert_eq!(
+            unique_file("acme", |name| ["acme", "acme 2", "acme 3"].contains(&name)),
+            "acme 4"
+        );
     }
 
     #[test]

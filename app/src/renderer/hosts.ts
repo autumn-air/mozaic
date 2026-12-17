@@ -68,6 +68,8 @@ export const NOTE_COMMAND = "mozaic:tune/note-command"
 
 export const NOTE_SETTING = "mozaic:tune/note-setting"
 
+export const NOTE_PANEL_TITLES = "mozaic:tune/note-panel-titles"
+
 export const NOTE_AVAILABLE = "mozaic:tune/note-available"
 
 export const PROVIDER_WANTED = "mozaic:agent/provider-wanted"

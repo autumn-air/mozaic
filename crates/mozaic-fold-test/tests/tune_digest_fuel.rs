@@ -128,15 +128,26 @@ fn history() -> Vec<(&'static str, Value, u64)> {
         for setting in 0..5_u64 {
             facts.push((
                 "setting-noted",
-                json!({"pkg": format!("ext{setting}"), "key": ["flag"], "value": if step % 2 == 0 { "true" } else { "false" }}),
+                json!({"pkg": format!("ext{setting}"), "key": ["flag"], "value": if step % 2 == 0 { "true" } else { "false" }, "label": "A flag"}),
                 1_700_000_000_000 + (step % 12) * DAY + step,
             ));
         }
     }
+    let titles: Vec<Value> = (0..500)
+        .map(|n| json!({"kind": format!("mozaic:set{n}"), "title": format!("Panel {n}")}))
+        .collect();
+    facts.push(("panel-titles-noted", json!({"titles": titles}), 0));
+    for n in 0..60_u64 {
+        facts.push((
+            "workspace-named",
+            json!({"workspace": format!("room{n}"), "name": format!("Room {n}")}),
+            0,
+        ));
+    }
     for n in 0..300_u64 {
         facts.push((
             "setting-noted",
-            json!({"pkg": format!("noise{n}"), "key": ["flag"], "value": "true"}),
+            json!({"pkg": format!("noise{n}"), "key": ["flag"], "value": "true", "label": "A flag"}),
             0,
         ));
     }
@@ -193,4 +204,15 @@ fn a_digest_of_a_large_history_fits_well_inside_the_default_fuel_budget() {
     };
     assert_eq!(kinds("settingFlip"), 5);
     assert_eq!(kinds("panelSet"), 5);
+    let named = reading["counters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|counter| counter["kind"] == "panelSet")
+        .all(|counter| {
+            counter["place"]
+                .as_str()
+                .is_some_and(|place| place.starts_with("Room "))
+        });
+    assert!(named);
 }

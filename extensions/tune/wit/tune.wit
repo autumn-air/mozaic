@@ -67,6 +67,10 @@ interface types {
     runs: u32,
     days: u32,
     last: list<u64>,
+    /// The names to show for `what`, one each and in the same order: a setting's label as Settings shows it, or each panel's title as New panel… shows it. None when Tune-ups never heard them.
+    names: option<list<string>>,
+    /// For a panel set, the workspace's name as it shows.
+    place: option<string>,
   }
 
   /// How a tool let you down: its call failed, or you declined the approval it asked for.
@@ -611,11 +615,29 @@ interface facts {
     kind: string,
   }
 
-  /// You changed the setting `key` of the extension `pkg` to `value`, as JSON: only a plain value that holds no secret, so a flip can be counted and the value itself is never read.
+  /// You changed the setting `key` of the extension `pkg` to `value`, as JSON: only a plain value that holds no secret, so a flip can be counted and the value itself is never read. `label` is the setting's name as Settings shows it, empty when not known.
   record setting-noted {
     pkg: string,
     key: list<string>,
     value: string,
+    label: string,
+  }
+
+  /// A panel kind and the title New panel… shows for it.
+  record panel-title {
+    kind: string,
+    title: string,
+  }
+
+  /// The titles of the panels on offer, at most 400, replacing the ones before.
+  record panel-titles-noted {
+    titles: list<panel-title>,
+  }
+
+  /// A workspace is called `name`, as it was made or renamed.
+  record workspace-named {
+    workspace: string,
+    name: string,
   }
 
   /// A terminal's panel was named `name`, or lost its name when none.
@@ -739,7 +761,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, setting-noted, terminal-named, terminal-closed, terminal-opened, sent-for-you, review-started, review-finished, review-failed, research-finished, research-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, setting-noted, panel-titles-noted, workspace-named, terminal-named, terminal-closed, terminal-opened, sent-for-you, review-started, review-finished, review-failed, research-finished, research-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
 }
 
 interface reacts {
@@ -747,11 +769,11 @@ interface reacts {
   use mozaic:agent/facts@0.13.0.{session-started, commands-offered, options-changed, subagent-started, turn-started, text-added, steered, turn-interrupted, turn-finished, permission-asked, permission-answered, question-answered, answer-changed, tool-called, tool-updated, carry-on-sent};
   use mozaic:sketch/facts@0.1.0.{picks-sent};
   use mozaic:terminal/facts@0.6.0.{block-started, session-started as shell-started, session-ended as shell-ended};
-  use mozaic:workspace/facts@0.9.0.{panel-added, panel-renamed};
+  use mozaic:workspace/facts@0.9.0.{panel-added, panel-renamed, workspace-created, workspace-renamed};
 }
 
 interface requests {
-  use facts.{command-used};
+  use facts.{command-used, panel-title};
   use mozaic:ui/section@0.1.0.{block};
 
   /// Asks Claude for tune-ups from the moments noted so far, as the review settings say, and answers how many it found.
@@ -772,8 +794,10 @@ interface requests {
   undo: func(id: string) -> result<string, string>;
   /// The window tells Tune-ups you ran the ⌘P command `id` of the extension `pkg`: the ids only, never what you typed.
   note-command: func(pkg: string, id: string) -> result<_, string>;
-  /// The window tells Tune-ups you changed the setting `key` of the extension `pkg` to `value`, as JSON, so it can count a setting you keep switching back. Only a plain value that holds no secret is kept.
-  note-setting: func(pkg: string, key: list<string>, value: string) -> result<_, string>;
+  /// The window tells Tune-ups you changed the setting `key` of the extension `pkg` to `value`, as JSON, so it can count a setting you keep switching back; `label` is its name as Settings shows it. Only a plain value that holds no secret is kept.
+  note-setting: func(pkg: string, key: list<string>, value: string, label: string) -> result<_, string>;
+  /// The window tells Tune-ups the titles New panel… shows for the panels on offer, as a kind and a title each, at most 400, when they change.
+  note-panel-titles: func(titles: list<panel-title>) -> result<_, string>;
   /// The window tells Tune-ups which ⌘P commands and panels are on offer, as ids with their extension, at most 400 of each, when they change.
   note-available: func(commands: list<command-used>, panels: list<command-used>) -> result<_, string>;
   /// Keeps the thing in usage row `row`, because `reason` (such as "for releases only"), so a usage check never suggests dropping it.

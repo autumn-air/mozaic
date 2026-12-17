@@ -22,11 +22,13 @@ afterEach(() => {
 
 describe("what the window tells Tune-ups about a setting you changed", () => {
   it("is the extension, the key, and a plain value", () => {
-    expect(JSON.parse(settingNoted("mozaic:agent", ["quiet-reads"], true) ?? "")).toEqual({
+    expect(JSON.parse(settingNoted("mozaic:agent", ["quiet-reads"], true, "Quiet reads") ?? "")).toEqual({
       pkg: "mozaic:agent",
       key: ["quiet-reads"],
       value: "true",
+      label: "Quiet reads",
     })
+    expect(JSON.parse(settingNoted("mozaic:agent", ["quiet-reads"], true) ?? "").label).toBe("")
     expect(JSON.parse(settingNoted("mozaic:canvas", ["theme"], "dark") ?? "").value).toBe('"dark"')
     expect(JSON.parse(settingNoted("mozaic:canvas", ["size"], 14) ?? "").value).toBe("14")
   })
@@ -42,13 +44,18 @@ describe("what the window tells Tune-ups about a setting you changed", () => {
 
   it("is sent to Tune-ups once the setting is saved, and not before", async () => {
     const { connection, daemon, sent } = connect()
-    const saved = Effect.runPromise(connection.saveSetting("mozaic:agent", ["quiet-reads"], true))
+    const saved = Effect.runPromise(connection.saveSetting("mozaic:agent", ["quiet-reads"], true, "Quiet reads"))
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]?._tag).toBe("saveSetting")
     daemon.postMessage(JSON.stringify({ _tag: "saved", value: sent[0]?.id }))
     await saved
     await vi.waitFor(() => expect(sent).toHaveLength(2))
     expect(sent[1]).toMatchObject({ _tag: "request", strm: "mozaic:tune", typ: "mozaic:tune/note-setting" })
-    expect(JSON.parse(sent[1]?.payload ?? "")).toEqual({ pkg: "mozaic:agent", key: ["quiet-reads"], value: "true" })
+    expect(JSON.parse(sent[1]?.payload ?? "")).toEqual({
+      pkg: "mozaic:agent",
+      key: ["quiet-reads"],
+      value: "true",
+      label: "Quiet reads",
+    })
   })
 })
