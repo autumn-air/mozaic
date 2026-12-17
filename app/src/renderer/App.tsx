@@ -93,7 +93,6 @@ import { LinkHost } from "./LinkHost.tsx"
 import { MenuHost } from "./MenuHost.tsx"
 import { useMenuCommands, workspaceNumbered } from "./menu.ts"
 import { steppedBy } from "./mouse.ts"
-import { PanelSheetHost } from "./PanelCard.tsx"
 import { Problem } from "./Problem.tsx"
 import { Here } from "./panel.ts"
 import {
@@ -804,7 +803,6 @@ function Workbench({ connection }: { connection: Connection }) {
         )}
         <Here value={workspace ?? null}>
           <ScratchHost connection={connection} onShowApp={showApp} />
-          <PanelSheetHost connection={connection} />
         </Here>
         <SelectionHost connection={connection} />
         <ThreadsHost connection={connection} />

@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "references-peek-opens-files",
+    id: "references-peek-opens-files",
+    date: "2026-12-17",
+    area: MOZAIC,
+    title: "A reference chosen in a peek opens its file",
+    how: "When Find references is set to peek, choosing a reference in the card now opens its file at that line beside the panel the card was over, and closes the card, as it does when the references are a panel. Before, it did not open unless you first pressed Open as panel.",
+  },
+  {
     key: "mozaic-storage",
     id: "mozaic-storage",
     date: "2026-12-17",

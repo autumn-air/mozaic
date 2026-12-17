@@ -1,3 +1,5 @@
+import type { WantedPanel } from "./panels.ts"
+
 export type Frame = { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
 
 const INSET = 28
@@ -24,3 +26,8 @@ export const peekTitle = (key: string | null, line: number | null, fallback: str
   if (!name) return fallback
   return line === null ? name : `${name} · line ${line}`
 }
+
+export const overPeek = (
+  wanted: WantedPanel,
+  sheet: { readonly panel: string | null; readonly beside: string | null } | null,
+): WantedPanel => (sheet?.panel != null && sheet.panel === wanted.beside ? { ...wanted, beside: sheet.beside } : wanted)

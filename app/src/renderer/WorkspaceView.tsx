@@ -67,6 +67,7 @@ import { NEW_TERMINAL_COMMAND, useCloses, useMenuCommands } from "./menu.ts"
 import { NewPanelButton } from "./NewPanelButton.tsx"
 import { useNewPanel } from "./newPanel.tsx"
 import { openedHow, openingOfKind } from "./opening.ts"
+import { PanelSheetHost } from "./PanelCard.tsx"
 import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
 import { Here, KeepPreview, OpenBeside, type Opening, ShowReferences, Travelling } from "./panel.ts"
@@ -92,9 +93,9 @@ import {
   type WantedPanel,
 } from "./panels.ts"
 import { type BodyProps, Edited, panelTitle, panelType } from "./panelTypes.tsx"
-import { peekTitle } from "./peek.ts"
+import { overPeek, peekTitle } from "./peek.ts"
 import { answered } from "./requests.ts"
-import { openPanelSheet, type Peek } from "./sheets.ts"
+import { endPanelSheet, openPanelSheet, type Peek, panelSheetAtom } from "./sheets.ts"
 import { besideFocused } from "./showMePlace.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { TextSizeChip } from "./TextSizeChip.tsx"
@@ -397,7 +398,10 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     return () => removeEventListener("keydown", travelled)
   }, [])
 
-  const showWanted = async (asked: WantedPanel): Promise<string | undefined> => {
+  const showWanted = async (given: WantedPanel): Promise<string | undefined> => {
+    const sheet = registry.get(panelSheetAtom)
+    const asked = overPeek(given, sheet)
+    if (asked !== given) endPanelSheet(connection, registry)
     const focused = besideFocused(asked, panels, registry.get(focusedPanelAtom))
     const wanted = { ...focused, how: focused.how ?? openingOfKind(opening, focused.kind) }
     const { kind, args, beside } = wanted
@@ -725,6 +729,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
                   <Tiles connection={connection} tabs={tabs} kinds={kinds} onChange={change} />
                 )}
               </div>
+              <PanelSheetHost connection={connection} />
             </KeepPreview>
           </ShowReferences>
         </OpenBeside>

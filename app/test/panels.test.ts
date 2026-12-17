@@ -17,6 +17,7 @@ import {
 } from "../src/renderer/hosts.ts"
 import { SIZE_KINDS, sizesOf } from "../src/renderer/panelSizing.ts"
 import { adoptPanel, type Placing, placeBehind, placeWanted, type WantedPanel } from "../src/renderer/panels.ts"
+import { overPeek } from "../src/renderer/peek.ts"
 
 type Asked = { readonly strm: string; readonly typ: string; readonly payload: unknown }
 
@@ -801,5 +802,62 @@ describe("a peeked panel kept as a panel", () => {
     const [put] = placedRects(asked)
     expect(put?.x).toBeGreaterThanOrEqual(700)
     expect(put?.y).toBe(50)
+  })
+})
+
+describe("a file chosen from a references list", () => {
+  const hosted = (connection: Connection): Placing => {
+    const base = placing(connection, [])
+    return { ...base, offered: new Map([...base.offered, ["mozaic:file", FILE]]), keys: new Map() }
+  }
+  const workspace: Workspace = {
+    ...forms,
+    panels: [...forms.panels, { panel: "file:9", kind: "mozaic:file" }],
+  }
+  const arrangement: Arrangement = {
+    ...laid(NO_TABS),
+    panels: [
+      { panel: "terminal:2", x: 100, y: 50, w: 600, h: 400 },
+      { panel: "file:9", x: 100, y: 500, w: 600, h: 400 },
+    ],
+  }
+  const here = { workspace, placed: arrangement.panels, tabs: NO_TABS }
+  const chosen = (beside: string): WantedPanel =>
+    overPeek(
+      {
+        kind: "mozaic:file",
+        args: JSON.stringify({ path: "/repo/a.rs", preview: true }),
+        key: "/repo/a.rs",
+        beside,
+        line: 12,
+        second: false,
+        claude: false,
+        owned: true,
+      },
+      { panel: "refs:peek", beside: "file:9" },
+    )
+
+  it("opens beside the panel the peeked list covers, as it does beside a list that is a panel", async () => {
+    const peeked = daemon({ [MAKE_GROUP]: "g1" })
+    await placeWanted(hosted(peeked.connection), here, FILE, chosen("refs:peek"))
+    const full = daemon({ [MAKE_GROUP]: "g1" })
+    await placeWanted(hosted(full.connection), here, FILE, chosen("file:9"))
+    expect(placedRects(peeked.asked).map(({ x, y }) => [x, y])).toEqual([[740, 500]])
+    expect(placedRects(full.asked).map(({ x, y }) => [x, y])).toEqual([[740, 500]])
+  })
+
+  it("is left as it was when it was not asked from the peek", () => {
+    const from = {
+      kind: "mozaic:file",
+      args: "{}",
+      key: null,
+      beside: "file:9",
+      line: null,
+      second: false,
+      claude: false,
+    }
+    expect(overPeek(from, { panel: "refs:peek", beside: "terminal:2" })).toBe(from)
+    expect(overPeek(from, null)).toBe(from)
+    expect(overPeek({ ...from, beside: "refs:peek" }, { panel: null, beside: "file:9" }).beside).toBe("refs:peek")
   })
 })

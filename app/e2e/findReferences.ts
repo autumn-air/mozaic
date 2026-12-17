@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { expect, type Locator, type Page } from "@playwright/test"
-import { openFile, problemsShown, project, wordCenter } from "./languageServers.ts"
+import { openFile, openingPanels, problemsShown, project, wordCenter } from "./languageServers.ts"
 import { focusedPanel, menuCommand, type Profile } from "./mozaic.ts"
 import { tool } from "./tools.ts"
 
@@ -33,6 +33,19 @@ export const findReferences = async (page: Page, you: Profile, shots?: string) =
     const panel = await openFile(page, you, made.file)
     await problemsShown(panel)
 
+    openingPanels(you, { references: "peek" })
+    await placeAt(page, panel, "use lib.fake shout", "shout")
+    await page.keyboard.press("Shift+F12")
+    const peek = page.getByRole("dialog", { name: /References · shout/ })
+    await expect(peek).toBeVisible()
+    const library = page.locator('section[data-panel]:not([role="dialog"])[aria-label*="lib.fake"]')
+    await expect(library).toHaveCount(0)
+    await peek.getByRole("button", { name: /^lib\.fake line 3/ }).click()
+    await expect(library).toHaveCount(1)
+    await expect(library.locator(".cm-activeLine")).toContainText("define shout")
+    await expect(peek).toHaveCount(0)
+    openingPanels(you, { references: "replace" })
+
     const at = await placeAt(page, panel, "use greet", "greet")
     await page.mouse.click(at.x, at.y, { button: "right" })
     await page.getByRole("menuitem", { name: "Find references" }).click()
@@ -55,7 +68,6 @@ export const findReferences = async (page: Page, you: Profile, shots?: string) =
     await expect(found.getByRole("region", { name: "lib.fake" })).toBeVisible()
     await focusedPanel(page, found)
     await found.getByRole("button", { name: /^lib\.fake line 3/ }).click()
-    const library = page.locator('section[data-panel][aria-label*="lib.fake"]')
     await expect(library).toHaveCount(1)
     await expect(library.locator(".cm-activeLine")).toContainText("define shout")
 
