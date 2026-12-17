@@ -258,6 +258,9 @@ export type ThreadBlockHome = {
 
 const BLOCK_HEIGHT = 140
 
+const viewWidth = (view: EditorView) =>
+  view.scrollDOM.style.setProperty("--view-width", `${view.scrollDOM.clientWidth - view.contentDOM.offsetLeft}px`)
+
 class ThreadBlock extends WidgetType {
   constructor(
     private readonly threads: readonly string[],
@@ -436,6 +439,7 @@ export const editor = (
           ...historyKeymap,
         ]),
         EditorView.updateListener.of((update) => {
+          if (update.geometryChanged || update.viewportChanged) viewWidth(update.view)
           if (update.docChanged) handlers.changed(update.state.doc.toString())
           if (update.startState.field(excerpted) !== update.state.field(excerpted))
             handlers.shown(shownLines(update.state))

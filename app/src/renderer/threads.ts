@@ -109,7 +109,7 @@ const BLOCKS = new Set([
 
 const SKIPPED = "script, style, textarea, input, [data-threads-skip]"
 
-const blockOf = (node: Node) => {
+export const blockOf = (node: Node) => {
   for (let up = node.parentElement; up !== null; up = up.parentElement) if (BLOCKS.has(up.tagName)) return up
   return null
 }
@@ -183,4 +183,22 @@ export const inHost = (at: Corner, host: HostBox, below = 0): Corner => {
     left: (at.left - host.rect.left) / scale - host.border.left,
     top: (at.top - host.rect.top) / scale - host.border.top - below,
   }
+}
+
+export const SLOT = "thread-slot"
+
+export const slotAfter = (block: Element | null, root: Element): HTMLElement => {
+  const beside = block !== null && block !== root && root.contains(block)
+  const found = beside ? block.nextElementSibling : root.lastElementChild
+  if (found instanceof HTMLElement && found.classList.contains(SLOT)) return found
+  const slot = document.createElement("div")
+  slot.className = SLOT
+  slot.setAttribute("data-threads-skip", "")
+  if (beside) block.after(slot)
+  else root.append(slot)
+  return slot
+}
+
+export const dropSlots = (root: Element, keep: ReadonlySet<Element>) => {
+  for (const slot of root.querySelectorAll(`.${SLOT}`)) if (!keep.has(slot)) slot.remove()
 }

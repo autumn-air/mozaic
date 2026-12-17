@@ -15,24 +15,25 @@ import {
 } from "./atoms.ts"
 import { pageThreads } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
-import { type Anchor, useAnchored } from "./fitted.ts"
 import { useTakesFocus } from "./focus.ts"
 import { useHeld } from "./held.ts"
 import { SEE_THREAD, THREAD_CARD } from "./hosts.ts"
 import { KitBlocks } from "./KitBlocks.tsx"
 import { Badge } from "./kit/Badge.tsx"
 import { tip } from "./kit/tip.ts"
-import { Overlay } from "./Overlay.tsx"
 import { requested } from "./requests.ts"
 import {
+  blockOf,
   type Chip,
   chipOf,
   countOf,
+  dropSlots,
   groupedByWords,
   type HostBox,
   inHost,
   placeThreads,
   scaleOf,
+  slotAfter,
   subjectStream,
   textMap,
 } from "./threads.ts"
@@ -41,7 +42,6 @@ import { viewInside } from "./webPark.ts"
 const PKG = "mozaic:threads"
 const TINT = "thread-tint"
 const OPEN_TINT = "thread-open"
-const BOX_WIDTH = 380
 const STRIP_GAP = 6
 const MIN_STRIP = 160
 
@@ -71,9 +71,20 @@ const retinted = (panel: string, tint: Range[], open: Range[]) => {
   )
 }
 
-type Strip = { readonly right: number; readonly top: number; readonly maxWidth: number }
+type Strip = {
+  readonly right: number
+  readonly top: number
+  readonly maxWidth: number
+  readonly width: number
+  readonly maxHeight: number
+}
 
-type Spot = { readonly key: string; readonly threads: readonly Thread[]; readonly left: number; readonly top: number }
+type Spot = {
+  readonly key: string
+  readonly threads: readonly Thread[]
+  readonly left: number
+  readonly top: number
+}
 
 type Measured = {
   readonly spots: readonly Spot[]
@@ -82,11 +93,12 @@ type Measured = {
   readonly strip: Strip | null
   readonly inEditor: boolean
   readonly view: HTMLElement | null
+  readonly inline: readonly ThreadBlockSlot[]
 }
 
 type Rooted = () => Element | undefined
 
-const NOTHING: Measured = { spots: [], lost: [], overlay: null, strip: null, inEditor: false, view: null }
+const NOTHING: Measured = { spots: [], lost: [], overlay: null, strip: null, inEditor: false, view: null, inline: [] }
 
 const overlayOf = (host: HTMLElement, below: number) => {
   const found = host.querySelector<HTMLElement>(":scope > .thread-overlay")
@@ -135,9 +147,12 @@ const measure = (
     right: host.clientWidth - corner.left - bounds.width / scale + STRIP_GAP,
     top: corner.top + STRIP_GAP,
     maxWidth: Math.max(MIN_STRIP, bounds.width / scale / 2),
+    width: Math.max(MIN_STRIP, bounds.width / scale - 2 * STRIP_GAP),
+    maxHeight: Math.max(MIN_STRIP, bounds.height / scale - 2 * STRIP_GAP),
   }
   const view = (frame.querySelector(".web-frame") === null ? undefined : viewInside(frame)) ?? null
   if (view !== null) {
+    dropSlots(frame, new Set())
     retinted(tintKey, [], [])
     return { ...NOTHING, overlay, strip, view }
   }
@@ -147,19 +162,24 @@ const measure = (
   const { placed, lost } = placeThreads(inEditor ? "" : map.text, threads, resolved, after)
   const tint: Range[] = []
   const tintOpen: Range[] = []
+  const inline: ThreadBlockSlot[] = []
   const spots = groupedByWords(placed).flatMap(({ key, found }) => {
     const [first] = found
     const range = first === undefined ? null : map.range(first.from, first.to)
     if (first === undefined || range === null) return []
     const own = found.map((each) => each.thread)
-    ;(own.some((thread) => open.includes(thread.id)) ? tintOpen : tint).push(range)
+    const isOpen = own.some((thread) => open.includes(thread.id))
+    ;(isOpen ? tintOpen : tint).push(range)
+    if (isOpen && !inEditor)
+      inline.push({ element: slotAfter(blockOf(range.endContainer), frame), threads: own.map(({ id }) => id) })
     const rects = [...range.getClientRects()]
     const end = rects[rects.length - 1]
     if (end === undefined || end.bottom < top || end.top > bounds.bottom) return []
     return [{ key, threads: own, ...inHost({ left: end.right, top: end.top }, box, below) }]
   })
+  dropSlots(frame, new Set(inline.map(({ element }) => element)))
   retinted(tintKey, tint, tintOpen)
-  return { spots, lost, overlay, strip, inEditor, view: null }
+  return { spots, lost, overlay, strip, inEditor, view: null, inline }
 }
 
 const useMeasured = (
@@ -184,7 +204,8 @@ const useMeasured = (
       frame = requestAnimationFrame(redo)
     }
     const changes = new MutationObserver((records) => {
-      if (records.some(({ target }) => !(target as Node).parentElement?.closest(".thread-overlay"))) schedule()
+      if (records.some(({ target }) => !(target as Node).parentElement?.closest(".thread-overlay, .thread-slot")))
+        schedule()
     })
     const resizes = new ResizeObserver(schedule)
     const watched = root()?.closest("[data-panel]") ?? root()
@@ -216,25 +237,21 @@ const useMeasured = (
 
 const label = (count: number) => `${count} comment${count === 1 ? "" : "s"}`
 
-const anchorOf = (element: HTMLElement): Anchor => {
-  const { left, top, bottom } = element.getBoundingClientRect()
-  return { left, top, bottom }
-}
-
 const opened = (
-  setOpen: (open: OpenThreads) => void,
+  setOpen: (open: OpenThreads | null | ((held: OpenThreads | null) => OpenThreads | null)) => void,
   panel: string,
   subject: string,
   threads: readonly Thread[],
   element: HTMLElement,
-) =>
-  setOpen({
-    panel,
-    subject,
-    threads: threads.map(({ id }) => id),
-    anchor: anchorOf(element),
-    anchorOf: () => anchorOf(element),
-  })
+) => {
+  const ids = threads.map(({ id }) => id)
+  const { left, top, bottom } = element.getBoundingClientRect()
+  setOpen((held) =>
+    held?.panel === panel && held.threads.join() === ids.join()
+      ? null
+      : { panel, subject, threads: ids, anchor: { left, top, bottom } },
+  )
+}
 
 function Count({ spot, panel, subject }: { spot: Spot; panel: string; subject: string }) {
   const setOpen = useAtomSet(openThreadsAtom)
@@ -253,7 +270,47 @@ function Count({ spot, panel, subject }: { spot: Spot; panel: string; subject: s
   )
 }
 
+const closedHere = (panel: string) => (held: OpenThreads | null) => (held?.panel === panel ? null : held)
+
+function ThreadInside({
+  connection,
+  panel,
+  subject,
+  threads,
+}: {
+  connection: Connection
+  panel: string
+  subject: string
+  threads: readonly string[]
+}) {
+  const setOpen = useAtomSet(openThreadsAtom)
+  const section = useRef<HTMLElement>(null)
+  useSeen(connection, subject, threads)
+  useTakesFocus(section)
+  return (
+    <section
+      ref={section}
+      className="thread-inline"
+      aria-label="Thread"
+      onKeyDown={closedByEscape(() => setOpen(closedHere(panel)))}
+    >
+      <button
+        type="button"
+        className="thread-inline-close"
+        aria-label="Close thread"
+        onClick={() => setOpen(closedHere(panel))}
+      >
+        ×
+      </button>
+      {threads.map((thread) => (
+        <ThreadCardBlocks key={thread} connection={connection} subject={subject} thread={thread} />
+      ))}
+    </section>
+  )
+}
+
 export function LostThreads({
+  connection,
   panel,
   subject,
   lost,
@@ -262,6 +319,7 @@ export function LostThreads({
   overlay,
   strip,
 }: {
+  connection: Connection
   panel: string
   subject: string
   lost: readonly Thread[]
@@ -273,35 +331,42 @@ export function LostThreads({
   const shown = useAtomValue(resolvedShownAtom(panel))
   const setShown = useAtomSet(resolvedShownAtom(panel))
   const setOpen = useAtomSet(openThreadsAtom)
+  const open = useAtomValue(openThreadsAtom)
   if (overlay === null || strip === null || (lost.length === 0 && listed.length === 0 && resolvedCount === 0))
     return null
+  const here = open?.panel === panel ? open.threads : []
+  const rows = [
+    ...listed.map((thread) => ({ thread, what: label(countOf([thread])) })),
+    ...lost.map((thread) => ({ thread, what: "lost its place" })),
+  ]
+  const wide = rows.some(({ thread }) => here.includes(thread.id))
   return createPortal(
-    <section className="thread-lost" aria-label="Threads" style={strip}>
-      {listed.map((thread) => (
-        <button
-          key={thread.id}
-          type="button"
-          className="thread-lost-row"
-          onClick={(event) => opened(setOpen, panel, subject, [thread], event.currentTarget)}
-        >
-          <span className="thread-lost-what">
-            <span aria-hidden="true">💬</span> {label(countOf([thread]))}
-          </span>
-          <q>{thread.quote}</q>
-        </button>
-      ))}
-      {lost.map((thread) => (
-        <button
-          key={thread.id}
-          type="button"
-          className="thread-lost-row"
-          onClick={(event) => opened(setOpen, panel, subject, [thread], event.currentTarget)}
-        >
-          <span className="thread-lost-what">
-            <span aria-hidden="true">💬</span> lost its place
-          </span>
-          <q>{thread.quote}</q>
-        </button>
+    <section
+      className={wide ? "thread-lost wide" : "thread-lost"}
+      aria-label="Threads"
+      style={
+        wide
+          ? { right: strip.right, top: strip.top, width: strip.width, maxHeight: strip.maxHeight }
+          : { right: strip.right, top: strip.top, maxWidth: strip.maxWidth }
+      }
+    >
+      {rows.map(({ thread, what }) => (
+        <div key={thread.id} className="thread-lost-item">
+          <button
+            type="button"
+            className="thread-lost-row"
+            aria-expanded={here.includes(thread.id)}
+            onClick={(event) => opened(setOpen, panel, subject, [thread], event.currentTarget)}
+          >
+            <span className="thread-lost-what">
+              <span aria-hidden="true">💬</span> {what}
+            </span>
+            <q>{thread.quote}</q>
+          </button>
+          {here.includes(thread.id) && (
+            <ThreadInside connection={connection} panel={panel} subject={subject} threads={[thread.id]} />
+          )}
+        </div>
       ))}
       {resolvedCount > 0 && (
         <button type="button" className="thread-resolved-toggle" aria-pressed={shown} onClick={() => setShown(!shown)}>
@@ -314,6 +379,7 @@ export function LostThreads({
 }
 
 function WebThreads({
+  connection,
   panel,
   subject,
   view,
@@ -321,6 +387,7 @@ function WebThreads({
   overlay,
   strip,
 }: {
+  connection: Connection
   panel: string
   subject: string
   view: HTMLElement
@@ -363,6 +430,7 @@ function WebThreads({
   const resolvedCount = threads.filter((thread) => thread.resolved).length
   return (
     <LostThreads
+      connection={connection}
       panel={panel}
       subject={subject}
       lost={found.length === 0 ? [] : lost}
@@ -374,7 +442,27 @@ function WebThreads({
   )
 }
 
-function PanelThreads({ panel, subject }: { panel: string; subject: string }) {
+function InlineSlots({
+  connection,
+  panel,
+  subject,
+  slots,
+}: {
+  connection: Connection
+  panel: string
+  subject: string
+  slots: readonly ThreadBlockSlot[]
+}) {
+  return slots.map((slot) =>
+    createPortal(
+      <ThreadInside connection={connection} panel={panel} subject={subject} threads={slot.threads} />,
+      slot.element,
+      slot.threads.join(),
+    ),
+  )
+}
+
+function PanelThreads({ connection, panel, subject }: { connection: Connection; panel: string; subject: string }) {
   const threads = useAtomValue(threadsOfAtom(subject))
   const resolved = useAtomValue(resolvedShownAtom(panel))
   const open = useAtomValue(openThreadsAtom)
@@ -389,6 +477,7 @@ function PanelThreads({ panel, subject }: { panel: string; subject: string }) {
   if (measured.view !== null)
     return (
       <WebThreads
+        connection={connection}
         panel={panel}
         subject={subject}
         view={measured.view}
@@ -405,7 +494,9 @@ function PanelThreads({ panel, subject }: { panel: string; subject: string }) {
           measured.spots.map((spot) => <Count key={spot.key} spot={spot} panel={panel} subject={subject} />),
           measured.overlay,
         )}
+      <InlineSlots connection={connection} panel={panel} subject={subject} slots={measured.inline} />
       <LostThreads
+        connection={connection}
         panel={panel}
         subject={subject}
         lost={lost}
@@ -418,10 +509,12 @@ function PanelThreads({ panel, subject }: { panel: string; subject: string }) {
 }
 
 export function EntryThreads({
+  connection,
   panel,
   subject,
   holder,
 }: {
+  connection: Connection
   panel: string
   subject: string
   holder: RefObject<HTMLElement | null>
@@ -434,21 +527,27 @@ export function EntryThreads({
   const measured = useMeasured(subject, rooted, threads, resolved, opened)
   const resolvedCount = threads.filter((thread) => thread.resolved).length
   if (threads.length === 0 || measured.overlay === null) return null
-  return createPortal(
+  return (
     <>
-      {measured.spots.map((spot) => (
-        <Count key={spot.key} spot={spot} panel={panel} subject={subject} />
-      ))}
-      <LostThreads
-        panel={panel}
-        subject={subject}
-        lost={measured.lost}
-        resolvedCount={resolvedCount}
-        overlay={measured.overlay}
-        strip={measured.strip}
-      />
-    </>,
-    measured.overlay,
+      <InlineSlots connection={connection} panel={panel} subject={subject} slots={measured.inline} />
+      {createPortal(
+        <>
+          {measured.spots.map((spot) => (
+            <Count key={spot.key} spot={spot} panel={panel} subject={subject} />
+          ))}
+          <LostThreads
+            connection={connection}
+            panel={panel}
+            subject={subject}
+            lost={measured.lost}
+            resolvedCount={resolvedCount}
+            overlay={measured.overlay}
+            strip={measured.strip}
+          />
+        </>,
+        measured.overlay,
+      )}
+    </>
   )
 }
 
@@ -508,50 +607,7 @@ const useSeen = (connection: Connection, subject: string, ids: readonly string[]
   }, [connection, subject, unseen])
 }
 
-const sameAnchor = (one: Anchor, other: Anchor) =>
-  Math.abs(one.left - other.left) < 0.5 &&
-  Math.abs(one.top - other.top) < 0.5 &&
-  Math.abs(one.bottom - other.bottom) < 0.5
-
-const useFollowing = (open: OpenThreads | null): Anchor | null => {
-  const [anchor, setAnchor] = useState(open?.anchor ?? null)
-  const follow = open?.anchorOf
-  useEffect(() => setAnchor(open?.anchor ?? null), [open])
-  useEffect(() => {
-    if (follow === undefined) return
-    let frame = 0
-    const tick = () => {
-      const now = follow()
-      if (now !== undefined) setAnchor((held) => (held !== null && sameAnchor(held, now) ? held : now))
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [follow])
-  return anchor
-}
-
-function ThreadBox({ connection }: { connection: Connection }) {
-  const open = useAtomValue(openThreadsAtom)
-  const setOpen = useAtomSet(openThreadsAtom)
-  useSeen(connection, open?.subject ?? "", open?.threads ?? [])
-  const box = useRef<HTMLDivElement>(null)
-  const placed = useAnchored(box, useFollowing(open))
-  const close = () => setOpen((held) => (held?.inline === true ? held : null))
-  useTakesFocus(box)
-  if (open === null || open.inline === true) return null
-  return (
-    <Overlay layer="popover" onDismiss={close} keeps=".thread-count, .thread-lost-row, .gutter-thread">
-      <div ref={box} className="thread-box" role="dialog" aria-label="Thread" style={{ ...placed, width: BOX_WIDTH }}>
-        {open.threads.map((thread) => (
-          <ThreadCardBlocks key={thread} connection={connection} subject={open.subject} thread={thread} />
-        ))}
-      </div>
-    </Overlay>
-  )
-}
-
-function InlineThread({
+function EditorThread({
   connection,
   panel,
   subject,
@@ -562,37 +618,16 @@ function InlineThread({
   subject: string
   slot: ThreadBlockSlot
 }) {
-  const setOpen = useAtomSet(openThreadsAtom)
-  const section = useRef<HTMLElement>(null)
-  useSeen(connection, subject, slot.threads)
-  useTakesFocus(section)
   return createPortal(
-    <section
-      ref={section}
-      className="thread-inline"
-      aria-label="Thread"
-      onKeyDown={closedByEscape(() => setOpen((held) => (held?.panel === panel ? null : held)))}
-    >
-      <button
-        type="button"
-        className="thread-inline-close"
-        aria-label="Close thread"
-        onClick={() => setOpen((held) => (held?.panel === panel ? null : held))}
-      >
-        ×
-      </button>
-      {slot.threads.map((thread) => (
-        <ThreadCardBlocks key={thread} connection={connection} subject={subject} thread={thread} />
-      ))}
-    </section>,
+    <ThreadInside connection={connection} panel={panel} subject={subject} threads={slot.threads} />,
     slot.element,
   )
 }
 
-function InlineThreads({ connection, panel, subject }: { connection: Connection; panel: string; subject: string }) {
+function EditorThreads({ connection, panel, subject }: { connection: Connection; panel: string; subject: string }) {
   const slots = useAtomValue(threadBlocksAtom(panel))
   return slots.map((slot) => (
-    <InlineThread key={slot.threads.join()} connection={connection} panel={panel} subject={subject} slot={slot} />
+    <EditorThread key={slot.threads.join()} connection={connection} panel={panel} subject={subject} slot={slot} />
   ))
 }
 
@@ -601,12 +636,11 @@ export function ThreadsHost({ connection }: { connection: Connection }) {
   return (
     <>
       {[...subjects].map(([panel, subject]) => (
-        <PanelThreads key={panel} panel={panel} subject={subject} />
+        <PanelThreads key={panel} connection={connection} panel={panel} subject={subject} />
       ))}
       {[...subjects].map(([panel, subject]) => (
-        <InlineThreads key={panel} connection={connection} panel={panel} subject={subject} />
+        <EditorThreads key={panel} connection={connection} panel={panel} subject={subject} />
       ))}
-      <ThreadBox connection={connection} />
     </>
   )
 }

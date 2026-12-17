@@ -405,7 +405,7 @@ function EntryView({ connection, stream, pkg, entry, open, density, here, onTogg
           <KitBlocks connection={connection} stream={stream} pkg={pkg} blocks={entry.body} className="entry-body" />
         )}
       </article>
-      {open && !empty && <EntryThreads panel={stream} subject={threadKey} holder={holder} />}
+      {open && !empty && <EntryThreads connection={connection} panel={stream} subject={threadKey} holder={holder} />}
     </>
   )
 }

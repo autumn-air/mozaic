@@ -4,13 +4,16 @@ import { describe, expect, it } from "vitest"
 import type { Thread } from "../src/generated/mozaic_threads.ts"
 import { type ThreadSpot, threadBlocksFor } from "../src/renderer/editor.ts"
 import {
+  blockOf,
   chipOf,
   countOf,
+  dropSlots,
   entrySubject,
   type HostBox,
   inHost,
   placeThreads,
   scaleOf,
+  slotAfter,
   subjectOf,
   subjectStream,
   textMap,
@@ -208,5 +211,48 @@ describe("placing a count in its panel's own coordinates", () => {
 
   it("leaves room for a title bar above the words", () => {
     expect(inHost({ left: 10, top: 100 }, panel(0, 0, 400, 400), 30)).toEqual({ left: 9, top: 69 })
+  })
+})
+
+describe("a thread's slot under its words", () => {
+  const page = () => {
+    const root = document.createElement("div")
+    root.innerHTML = "<p id=one>One words.</p><p id=two>Two words.</p>"
+    return root
+  }
+
+  it("is a block after the paragraph holding the words, skipped when reading the text", () => {
+    const root = page()
+    const slot = slotAfter(root.querySelector("#one"), root)
+    expect(root.querySelector("#one")?.nextElementSibling).toBe(slot)
+    slot.textContent = "a thread said this"
+    expect(textMap(root).text).toBe("One words.\nTwo words.")
+  })
+
+  it("is found again, not made twice", () => {
+    const root = page()
+    expect(slotAfter(root.querySelector("#one"), root)).toBe(slotAfter(root.querySelector("#one"), root))
+    expect(root.querySelectorAll(".thread-slot")).toHaveLength(1)
+  })
+
+  it("goes at the end of the frame when no block holds the words", () => {
+    const root = page()
+    const slot = slotAfter(null, root)
+    expect(root.lastElementChild).toBe(slot)
+    expect(slotAfter(null, root)).toBe(slot)
+  })
+
+  it("is dropped once nothing is open there", () => {
+    const root = page()
+    const kept = slotAfter(root.querySelector("#one"), root)
+    slotAfter(root.querySelector("#two"), root)
+    dropSlots(root, new Set([kept]))
+    expect([...root.querySelectorAll(".thread-slot")]).toEqual([kept])
+  })
+
+  it("is placed by the block around the end of the words", () => {
+    const root = page()
+    const words = root.querySelector("#two")?.firstChild as Node
+    expect(blockOf(words)?.id).toBe("two")
   })
 })

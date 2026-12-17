@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "threads-inline",
+    id: "threads-inline",
+    date: "2026-12-17",
+    area: "Threads",
+    title: "A thread always opens under its words, inside the panel",
+    how: "The floating thread box is gone. Clicking a thread's count in a reading view, a sketch, a command's output, Claude's answer or a web page's list now opens the thread under those words, the width of the panel, and it zooms and moves with the panel, so it fits in a small panel and is never cut off. The text below moves down while it is open, and clicking the count again or Esc closes it.",
+    ask: "start a thread on a line in a README",
+  },
+  {
     key: "threads-flat",
     id: "threads-flat",
     date: "2026-12-17",

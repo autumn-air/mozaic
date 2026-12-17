@@ -55,10 +55,9 @@ test("Threads: a thread on a file line is marked in the gutter, answered in plac
       await expect(mark).toHaveText("💬1")
       await expect(editor.locator(".cm-thread")).toHaveText("resolve_path")
       await mark.click()
-      const thread = editor.getByRole("region", { name: "Thread" })
+      const thread = editor.getByRole("region", { name: "Thread", exact: true })
       await expect(thread).toContainText("Why this order?")
       await expect(editor.locator(".cm-thread-block")).toHaveCount(1)
-      await expect(page.getByRole("dialog", { name: "Thread" })).toHaveCount(0)
       await shot(page, "file-thread-open")
       await thread.getByRole("textbox").fill("Because the turn's files come first")
       await thread.getByRole("button", { name: "Reply" }).click()
@@ -70,7 +69,7 @@ test("Threads: a thread on a file line is marked in the gutter, answered in plac
       await page.getByRole("button", { name: /Show resolved/ }).click()
       await expect(mark).toHaveText("💬2")
       await mark.click()
-      await editor.getByRole("region", { name: "Thread" }).getByRole("button", { name: "Reopen" }).click()
+      await editor.getByRole("region", { name: "Thread", exact: true }).getByRole("button", { name: "Reopen" }).click()
       await editor.getByRole("button", { name: "Close thread" }).click()
       await expect(editor.locator(".cm-thread-block")).toHaveCount(0)
       await expect(page.getByRole("button", { name: /resolved/ })).toHaveCount(0)
@@ -102,7 +101,7 @@ test("Threads: a thread in the reading view tints its words, counts at the end, 
       const count = page.getByRole("button", { name: /Open thread/ })
       await expect(count).toContainText("1")
       await count.click()
-      await expect(page.getByRole("dialog", { name: "Thread" })).toContainText("Is that right?")
+      await expect(page.getByRole("region", { name: "Thread", exact: true })).toContainText("Is that right?")
       await expect.poll(() => page.evaluate(() => CSS.highlights.get("thread-open")?.size ?? 0)).toBe(1)
       await shot(page, "reading-thread-open")
     })
@@ -177,18 +176,22 @@ test("Threads: a count stays beside its words as the canvas pans and zooms and t
       await staysBeside(page, count)
 
       await count.click()
-      const box = page.getByRole("dialog", { name: "Thread" })
+      const box = page.getByRole("region", { name: "Thread", exact: true })
       await expect(box).toBeVisible()
-      const before = await count.boundingBox()
+      const within = async () => {
+        const [inner, outer] = [await box.boundingBox(), await reading.boundingBox()]
+        if (!inner || !outer) return false
+        return (
+          inner.x >= outer.x - 1 &&
+          inner.x + inner.width <= outer.x + outer.width + 1 &&
+          inner.y >= outer.y - 1 &&
+          inner.y + inner.height <= outer.y + outer.height + 1
+        )
+      }
+      await expect.poll(within).toBe(true)
       await page.evaluate(() => window.postMessage({ menu: "move-down" }, "*"))
-      await expect.poll(async () => (await count.boundingBox())?.y).not.toBe(before?.y)
       await shot(page, "move-5-box-follows")
-      await expect
-        .poll(async () => {
-          const [at, under] = [await box.boundingBox(), await count.boundingBox()]
-          return at && under ? Math.abs(at.y - (under.y + under.height)) : Number.POSITIVE_INFINITY
-        })
-        .toBeLessThan(16)
+      await expect.poll(within).toBe(true)
     })
   } finally {
     removed(you)
@@ -228,7 +231,7 @@ test("Threads: the agent answers in the thread, the exchange is signed in its te
       await expect(page.getByText(/thread on “resolve_path”/).first()).toBeVisible()
       await shot(page, "terminal-exchange")
       await mark.click()
-      const thread = editor.getByRole("region", { name: "Thread" })
+      const thread = editor.getByRole("region", { name: "Thread", exact: true })
       await expect(thread).toContainText("Because the turn's files come first.")
       await expect(thread).toContainText("Claude in ")
       await shot(page, "answered-thread")
@@ -267,7 +270,7 @@ test("Threads: a comment made while Claude works says it was added to the turn",
       const mark = editor.locator(".gutter-thread")
       await expect(mark).toHaveText("💬1")
       await mark.click()
-      const thread = editor.getByRole("region", { name: "Thread" })
+      const thread = editor.getByRole("region", { name: "Thread", exact: true })
       await expect(page.getByText(/thread on “resolve_path”/).first()).toBeVisible({ timeout: 120_000 })
       await expect(thread).not.toContainText("Claude reads it")
       await expect(thread).not.toContainText("Added to Claude's turn")
@@ -308,7 +311,9 @@ test("Threads: the Inbox line for an agent's answer opens that thread", async ()
       await page.getByRole("button", { name: /^Inbox/ }).click()
       const listing = page.getByRole("dialog", { name: "Inbox" })
       await listing.getByRole("button", { name: /^(?!Dismiss).*answered your thread on/ }).click()
-      await expect(page.getByRole("dialog", { name: "Thread" })).toContainText("Because the turn's files come first.")
+      await expect(page.getByRole("region", { name: "Thread", exact: true })).toContainText(
+        "Because the turn's files come first.",
+      )
     })
   } finally {
     await claude.close()
@@ -339,7 +344,7 @@ test("Threads: the Agent menu's shortcut starts a thread on the selected words, 
       const mark = editor.locator(".gutter-thread")
       await expect(mark).toHaveText("💬2", { timeout: 120_000 })
       await mark.click()
-      const block = editor.getByRole("region", { name: "Thread" })
+      const block = editor.getByRole("region", { name: "Thread", exact: true })
       await expect(block).toContainText("The one on line two.")
       const lines = editor.locator(".cm-content > *")
       const at = await lines.evaluateAll((all) => all.findIndex((each) => each.classList.contains("cm-thread-block")))
@@ -425,7 +430,7 @@ test("Threads: a thread on a web page's words tints them inside the page and is 
       await expect.poll(() => guest(page, "CSS.highlights.get('mozaic-thread')?.size ?? 0")).toBe(1)
       await shot(page, "web-thread")
       await row.click()
-      await expect(page.getByRole("dialog", { name: "Thread" })).toContainText("Is that right?")
+      await expect(page.getByRole("region", { name: "Thread", exact: true })).toContainText("Is that right?")
       await expect.poll(() => guest(page, "CSS.highlights.get('mozaic-thread-open')?.size ?? 0")).toBe(1)
     })
   } finally {

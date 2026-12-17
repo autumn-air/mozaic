@@ -41,6 +41,30 @@
   background: var(--menu-bg);
 }
 
+.thread-lost.wide {
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.thread-lost-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.thread-slot {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: var(--space-1) 0 var(--space-2);
+  font: 12.5px var(--font-ui);
+  white-space: normal;
+}
+
+.thread-slot:empty {
+  display: none;
+}
+
 .thread-lost-row {
   display: flex;
   gap: 8px;
@@ -89,19 +113,6 @@
   color: var(--fg);
 }
 
-.thread-box {
-  position: fixed;
-  color: var(--menu-fg);
-  font: 12.5px var(--font-ui);
-  max-height: min(70vh, 520px);
-  overflow: auto;
-  padding: 8px;
-  border: 1px solid var(--menu-border);
-  border-radius: 10px;
-  background: var(--menu-bg);
-  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
-}
-
 .cm-thread {
   background-color: color-mix(in srgb, var(--accent) 18%, transparent);
 }
@@ -122,6 +133,8 @@
 
 .cm-thread-block {
   position: relative;
+  box-sizing: border-box;
+  max-width: calc(var(--view-width, 100%) - 56px);
   margin: var(--space-half) var(--space-2) var(--space-1) 48px;
   padding: var(--space-1) 0;
   color: var(--fg);

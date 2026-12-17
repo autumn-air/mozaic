@@ -118,7 +118,9 @@ export function ChatEntry({ connection, stream, pkg, entry, open, onToggle }: Pr
           </p>
         )}
       </article>
-      {open && entry.body.length > 0 && <EntryThreads panel={stream} subject={threadKey} holder={holder} />}
+      {open && entry.body.length > 0 && (
+        <EntryThreads connection={connection} panel={stream} subject={threadKey} holder={holder} />
+      )}
     </>
   )
 }
