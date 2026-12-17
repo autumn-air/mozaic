@@ -1965,6 +1965,10 @@ interface swept-content {
   record swept-content {
     /// The kind it stores the content as, such as `image`.
     kind: string,
+    /// How long to keep it, like `7d`, `12h` or `90m`, counted from when it was last opened; kinds that leave it out follow `[retention.block-output]`, and a person's `settings.toml` wins.
+    max-age: option<string>,
+    /// How much of it to keep in all, like `500MB` or `2GB`; kinds that leave it out follow `[retention.block-output]`, and a person's `settings.toml` wins.
+    max-size: option<string>,
   }
 }
 

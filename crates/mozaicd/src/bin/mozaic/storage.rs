@@ -1,10 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use mozaicd::{Paths, Settings, trashed};
+use mozaicd::{Limits, Paths, Settings, trashed};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
@@ -52,6 +52,8 @@ pub struct Kind {
     pub oldest_read_ms: u64,
     pub newest_read_ms: u64,
     pub swept: bool,
+    pub max_age_ms: u64,
+    pub max_size: u64,
     pub due_items: u64,
     pub due_bytes: u64,
     pub oldest_kept_read_ms: Option<u64>,
@@ -196,15 +198,15 @@ pub fn gather(paths: &Paths, key: &str, now: u64) -> Report {
         Settings::default()
     });
     let kept = settings.retention.block_output;
-    let max_age_ms = u64::try_from(kept.max_age.0.as_millis()).unwrap_or(u64::MAX);
+    let max_age_ms = age_ms(kept.max_age.0);
     let max_size = kept.max_size.0;
     let swept = swept_kinds(paths);
-    let content = settled(content_of(paths, &swept, max_age_ms, now), &mut problems);
+    let content = settled(content_of(paths, &swept, &settings, now), &mut problems);
     let log = settled(log_of(paths), &mut problems);
     let (next_sweep, next_age_out_ms) = content
         .as_ref()
         .map_or((Sweep::default(), None), |content| {
-            next_sweep(&content.kinds, max_age_ms, max_size)
+            next_sweep(&content.kinds)
         });
     Report {
         data: DataFolder {
@@ -233,8 +235,14 @@ fn settled<T>(found: Result<Option<T>, String>, problems: &mut Vec<String>) -> O
     })
 }
 
-fn swept_kinds(paths: &Paths) -> BTreeSet<String> {
-    let mut kinds: BTreeSet<String> = BUILT_IN_SWEPT.map(str::to_owned).into();
+fn age_ms(age: std::time::Duration) -> u64 {
+    u64::try_from(age.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn swept_kinds(paths: &Paths) -> BTreeMap<String, Limits> {
+    let mut kinds: BTreeMap<String, Limits> = BUILT_IN_SWEPT
+        .map(|kind| (kind.to_owned(), Limits::default()))
+        .into();
     let folders = [
         paths.builtins.clone(),
         paths.sdk.join("extensions"),
@@ -250,7 +258,7 @@ fn swept_kinds(paths: &Paths) -> BTreeSet<String> {
     kinds
 }
 
-fn declared_kinds(folder: &Path) -> Vec<String> {
+fn declared_kinds(folder: &Path) -> Vec<(String, Limits)> {
     let Ok(text) = std::fs::read_to_string(folder.join("mozaic.toml")) else {
         return Vec::new();
     };
@@ -272,33 +280,56 @@ fn declared_kinds(folder: &Path) -> Vec<String> {
     };
     declared
         .iter()
-        .filter_map(|table| table.get("kind")?.as_str())
-        .map(|kind| format!("{}/{kind}", package.name))
+        .filter_map(|table| {
+            let kind = format!("{}/{}", package.name, table.get("kind")?.as_str()?);
+            let limits = serde_json::to_value(table)
+                .ok()
+                .and_then(|table| Limits::declared(&table).ok())
+                .unwrap_or_default();
+            Some((kind, limits))
+        })
         .collect()
 }
 
 fn content_of(
     paths: &Paths,
-    swept: &BTreeSet<String>,
-    max_age_ms: u64,
+    swept: &BTreeMap<String, Limits>,
+    settings: &Settings,
     now: u64,
 ) -> Result<Option<Content>, String> {
     let file = paths.content();
     let Some(db) = open_read_only(&file)? else {
         return Ok(None);
     };
-    let cutoff = i64::try_from(now.saturating_sub(max_age_ms)).unwrap_or(i64::MAX);
+    let cutoff_of =
+        |max_age_ms: u64| i64::try_from(now.saturating_sub(max_age_ms)).unwrap_or(i64::MAX);
+    let fallback = settings.retention.block_output;
+    let mut cutoffs = String::from("CASE kind");
+    let mut parameters: Vec<rusqlite::types::Value> =
+        vec![cutoff_of(age_ms(fallback.max_age.0)).into()];
+    for (kind, declared) in swept {
+        let kept = settings.kept(kind, *declared);
+        cutoffs += &format!(
+            " WHEN ?{} THEN ?{}",
+            parameters.len() + 1,
+            parameters.len() + 2
+        );
+        parameters.push(kind.clone().into());
+        parameters.push(cutoff_of(age_ms(kept.max_age.0)).into());
+    }
+    cutoffs += " ELSE ?1 END";
     let mut statement = db
-        .prepare(
+        .prepare(&format!(
             "SELECT kind, COUNT(*), SUM(length(bytes)), MIN(read), MAX(read),
-                    SUM(read < ?1), SUM(CASE WHEN read < ?1 THEN length(bytes) ELSE 0 END),
-                    MIN(CASE WHEN read >= ?1 THEN read END)
-             FROM content GROUP BY kind ORDER BY SUM(length(bytes)) DESC",
-        )
+                    SUM(read < ({cutoffs})),
+                    SUM(CASE WHEN read < ({cutoffs}) THEN length(bytes) ELSE 0 END),
+                    MIN(CASE WHEN read >= ({cutoffs}) THEN read END)
+             FROM content GROUP BY kind ORDER BY SUM(length(bytes)) DESC"
+        ))
         .map_err(|error| format!("reading {}: {error}", file.display()))?;
     let mut kinds = Vec::new();
     let rows = statement
-        .query_map([cutoff], |row| {
+        .query_map(rusqlite::params_from_iter(parameters), |row| {
             Ok(Kind {
                 kind: row.get(0)?,
                 items: count(row.get(1)?),
@@ -306,6 +337,8 @@ fn content_of(
                 oldest_read_ms: count(row.get(3)?),
                 newest_read_ms: count(row.get(4)?),
                 swept: false,
+                max_age_ms: 0,
+                max_size: 0,
                 due_items: count(row.get(5)?),
                 due_bytes: count(row.get(6)?),
                 oldest_kept_read_ms: row.get::<_, Option<i64>>(7)?.map(count),
@@ -314,7 +347,11 @@ fn content_of(
         .map_err(|error| format!("reading {}: {error}", file.display()))?;
     for row in rows {
         let mut kind = row.map_err(|error| format!("reading {}: {error}", file.display()))?;
-        kind.swept = swept.contains(&kind.kind);
+        let declared = swept.get(&kind.kind);
+        let kept = settings.kept(&kind.kind, declared.copied().unwrap_or_default());
+        kind.swept = declared.is_some();
+        kind.max_age_ms = age_ms(kept.max_age.0);
+        kind.max_size = kept.max_size.0;
         kinds.push(kind);
     }
     Ok(Some(Content {
@@ -373,7 +410,7 @@ fn log_of(paths: &Paths) -> Result<Option<Log>, String> {
     }))
 }
 
-fn next_sweep(kinds: &[Kind], max_age_ms: u64, max_size: u64) -> (Sweep, Option<u64>) {
+fn next_sweep(kinds: &[Kind]) -> (Sweep, Option<u64>) {
     let mut sweep = Sweep::default();
     let mut next: Option<u64> = None;
     for kind in kinds.iter().filter(|kind| kind.swept) {
@@ -382,9 +419,9 @@ fn next_sweep(kinds: &[Kind], max_age_ms: u64, max_size: u64) -> (Sweep, Option<
         sweep.by_size_bytes += kind
             .bytes
             .saturating_sub(kind.due_bytes)
-            .saturating_sub(max_size);
+            .saturating_sub(kind.max_size);
         if let Some(read) = kind.oldest_kept_read_ms {
-            let due = read.saturating_add(max_age_ms);
+            let due = read.saturating_add(kind.max_age_ms);
             next = Some(next.map_or(due, |soonest| soonest.min(due)));
         }
     }
@@ -777,21 +814,36 @@ pub fn render(report: &Report, now: u64) -> String {
         ],
         vec!["other".to_owned(), size(caches.other_bytes)],
     ]);
-    out += &retention_text(&report.retention, now);
+    let kinds = data
+        .content
+        .as_ref()
+        .map_or(&[][..], |content| &content.kinds[..]);
+    out += &retention_text(&report.retention, kinds, now);
     for problem in &report.problems {
         out += &format!("\nCouldn't read part of it: {problem}\n");
     }
     out
 }
 
-fn retention_text(retention: &Retention, now: u64) -> String {
+fn retention_text(retention: &Retention, kinds: &[Kind], now: u64) -> String {
     let next = &retention.next_sweep;
     let due = next.by_age_bytes + next.by_size_bytes;
     let mut out = format!(
-        "\nRetention, [retention.block-output] in settings.toml: {} and {} for each kind that is cleared\n",
+        "\nRetention, [retention.block-output] in settings.toml: {} and {} for each kind that is cleared, unless the kind has limits of its own\n",
         span(retention.max_age_ms),
         limit(retention.max_size)
     );
+    for kind in kinds.iter().filter(|kind| {
+        kind.swept && (kind.max_age_ms, kind.max_size) != (retention.max_age_ms, retention.max_size)
+    }) {
+        out += &format!(
+            "  {}: {} and {}, [retention.\"{}\"] in settings.toml changes them\n",
+            kind.kind,
+            span(kind.max_age_ms),
+            limit(kind.max_size),
+            kind.kind
+        );
+    }
     out += &if due == 0 {
         "  The next sweep (hourly) will clear nothing.\n".to_owned()
     } else {
@@ -965,6 +1017,80 @@ mod tests {
             retention.next_age_out_ms,
             Some(NOW - 8 * DAY_MS + 10 * DAY_MS)
         );
+    }
+
+    fn extension_declaring(paths: &Paths, name: &str, swept: &str) {
+        let extension = paths.builtins.join(name);
+        std::fs::create_dir_all(extension.join("wit")).unwrap();
+        std::fs::write(
+            extension.join("wit/world.wit"),
+            format!("package mozaic:{name}@0.1.0;\n\nworld {name} {{}}\n"),
+        )
+        .unwrap();
+        std::fs::write(extension.join("mozaic.toml"), swept).unwrap();
+    }
+
+    #[test]
+    fn a_kind_with_limits_of_its_own_is_counted_and_shown_by_them() {
+        let (_dir, mut paths) = fixture();
+        paths.builtins = paths.data.join("builtins");
+        extension_declaring(
+            &paths,
+            "demo",
+            "[[swept-content]]\nkind = \"picture\"\nmax-age = \"7d\"\nmax-size = \"1KB\"\n\n[[swept-content]]\nkind = \"note\"\n",
+        );
+        let db = content_db(&paths);
+        put(&db, "mozaic:demo/picture", 600, 10);
+        put(&db, "mozaic:demo/picture", 600, 2);
+        put(&db, "mozaic:demo/picture", 600, 1);
+        put(&db, "mozaic:demo/note", 600, 10);
+        put(&db, "mozaic:demo/note", 600, 1);
+        drop(db);
+        let report = gather(&paths, "key", NOW);
+        let picture = kind(&report, "mozaic:demo/picture");
+        assert_eq!((picture.max_age_ms, picture.max_size), (7 * DAY_MS, 1024));
+        assert_eq!((picture.due_items, picture.due_bytes), (1, 600));
+        let note = kind(&report, "mozaic:demo/note");
+        assert_eq!((note.max_age_ms, note.max_size), (30 * DAY_MS, 2 << 30));
+        assert_eq!(note.due_items, 0);
+        assert_eq!(
+            report.retention.next_sweep,
+            Sweep {
+                by_age_items: 1,
+                by_age_bytes: 600,
+                by_size_bytes: 176,
+            }
+        );
+        let text = render(&report, NOW);
+        assert!(
+            text.contains("mozaic:demo/picture: 7 days and 1.0 KB"),
+            "{text}"
+        );
+        assert!(!text.contains("mozaic:demo/note: "), "{text}");
+    }
+
+    #[test]
+    fn settings_change_a_kinds_limits_over_its_manifest() {
+        let (_dir, mut paths) = fixture();
+        paths.builtins = paths.data.join("builtins");
+        extension_declaring(
+            &paths,
+            "demo",
+            "[[swept-content]]\nkind = \"picture\"\nmax-age = \"7d\"\n",
+        );
+        std::fs::create_dir_all(&paths.config).unwrap();
+        std::fs::write(
+            paths.settings(),
+            "[retention.\"mozaic:demo/picture\"]\nmax-age = \"1d\"\n",
+        )
+        .unwrap();
+        let db = content_db(&paths);
+        put(&db, "mozaic:demo/picture", 600, 2);
+        drop(db);
+        let report = gather(&paths, "key", NOW);
+        let picture = kind(&report, "mozaic:demo/picture");
+        assert_eq!(picture.max_age_ms, DAY_MS);
+        assert_eq!(picture.due_items, 1);
     }
 
     #[test]

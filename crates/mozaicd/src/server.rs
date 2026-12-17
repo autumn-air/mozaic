@@ -25,7 +25,7 @@ use crate::Paths;
 use crate::activity;
 use crate::core::{Core, Wiring};
 use crate::extensions::Fingerprint;
-use crate::settings::{self, Settings};
+use crate::settings::{self, Limits, Settings};
 use crate::terminal::Terminal;
 use crate::watches::{Target, Watches};
 use crate::{cargo_workspace, environment, extensions};
@@ -387,25 +387,31 @@ async fn sweep_content(state: Arc<State>) {
     let mut ticks = tokio::time::interval(SWEEP_EVERY);
     loop {
         ticks.tick().await;
-        let kept = state.settings.borrow().retention.block_output;
-        let retention = mozaic_content::Retention {
-            max_age_ms: u64::try_from(kept.max_age.0.as_millis()).unwrap_or(u64::MAX),
-            max_size: kept.max_size.0,
-        };
+        let settings = state.settings.borrow().clone();
         let declared = state
             .core
             .contributions(SWEPT_CONTENT)
             .into_iter()
             .filter_map(|offered| {
                 let table: serde_json::Value = serde_json::from_str(&offered.table).ok()?;
-                Some(format!("{}/{}", offered.pkg, table["kind"].as_str()?))
+                let kind = format!("{}/{}", offered.pkg, table["kind"].as_str()?);
+                let limits = Limits::declared(&table).unwrap_or_else(|error| {
+                    eprintln!("mozaicd: the limits {kind} declares: {error:#}");
+                    Limits::default()
+                });
+                Some((kind, limits))
             });
-        let kinds: Vec<String> = [BLOCK_OUTPUT, FILE_TEXT]
-            .map(str::to_owned)
+        let kinds: Vec<(String, Limits)> = [BLOCK_OUTPUT, FILE_TEXT]
+            .map(|kind| (kind.to_owned(), Limits::default()))
             .into_iter()
             .chain(declared)
             .collect();
-        for kind in &kinds {
+        for (kind, declared) in &kinds {
+            let kept = settings.kept(kind, *declared);
+            let retention = mozaic_content::Retention {
+                max_age_ms: u64::try_from(kept.max_age.0.as_millis()).unwrap_or(u64::MAX),
+                max_size: kept.max_size.0,
+            };
             if let Err(error) = state.core.content.sweep(kind, retention).await {
                 eprintln!("mozaicd: sweeping {kind}: {error:#}");
             }

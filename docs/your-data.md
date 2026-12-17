@@ -28,6 +28,16 @@ max-age = "7d"
 max-size = "500MB"
 ```
 
+A kind can have limits of its own. The agent's screenshots are their own kind, `tool-image`, and are kept for 7 days and up to 500 MB, since they are most of the store; its text stays at the limits above. A kind with no limits of its own follows `[retention.block-output]`, so changing that still changes everything else. To change one kind, name it as its package and kind, as `mozaic storage` shows it:
+
+```toml
+[retention."mozaic:agent/tool-image"]
+max-age = "30d"
+max-size = "2GB"
+```
+
+An extension gives a kind its first limits with `max-age` and `max-size` in its `[[swept-content]]` table; what you set in `settings.toml` wins. Screenshots stored before this change stay in the agent's tool output and age out with it.
+
 `mozaic storage` shows what is kept, by kind, with sizes and what the next sweep will clear, and `mozaic storage clear-caches` moves compiled extensions that are out of date to the Trash. The log has no such limit today. To clear everything, follow the steps for removing your data below.
 
 ## Removing an extension

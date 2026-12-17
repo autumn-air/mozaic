@@ -11,6 +11,7 @@ use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike};
 
 const TYPED_TABLES: [&str; 3] = ["section", "tool", "preset"];
 const FOLDS: &str = "folds";
+const FILE_TEXT: &str = "file-text";
 pub const OWN: &str = "mozaic";
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -30,9 +31,49 @@ pub struct TerminalSettings {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+#[serde(default, rename_all = "kebab-case")]
 pub struct RetentionSettings {
     pub block_output: Kept,
+    #[serde(flatten, deserialize_with = "kinds_with_limits")]
+    pub kinds: BTreeMap<String, Limits>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Limits {
+    pub max_age: Option<Age>,
+    pub max_size: Option<Size>,
+}
+
+impl Limits {
+    pub fn declared(table: &serde_json::Value) -> anyhow::Result<Self> {
+        let limit = |kebab: &str, camel: &str| {
+            let found = table.get(kebab).or_else(|| table.get(camel));
+            found.filter(|value| !value.is_null()).cloned()
+        };
+        let mut limits = serde_json::Map::new();
+        for (kebab, camel) in [("max-age", "maxAge"), ("max-size", "maxSize")] {
+            if let Some(value) = limit(kebab, camel) {
+                limits.insert(kebab.to_owned(), value);
+            }
+        }
+        Ok(serde_json::from_value(limits.into())?)
+    }
+}
+
+fn kinds_with_limits<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, Limits>, D::Error> {
+    let kinds = BTreeMap::<String, Limits>::deserialize(deserializer)?;
+    match kinds
+        .keys()
+        .find(|kind| !kind.contains('/') && *kind != FILE_TEXT)
+    {
+        Some(kind) => Err(serde::de::Error::custom(format!(
+            "unknown field `{kind}`, expected `block-output`, `file-text`, or a kind named `<package>/<kind>`"
+        ))),
+        None => Ok(kinds),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -224,6 +265,18 @@ impl Settings {
 
     pub fn parse(text: &str, path: &Path) -> anyhow::Result<Self> {
         toml::from_str(text).with_context(|| format!("reading {}", path.display()))
+    }
+
+    pub fn kept(&self, kind: &str, declared: Limits) -> Kept {
+        let own = self.retention.kinds.get(kind).copied().unwrap_or_default();
+        let fallback = self.retention.block_output;
+        Kept {
+            max_age: own.max_age.or(declared.max_age).unwrap_or(fallback.max_age),
+            max_size: own
+                .max_size
+                .or(declared.max_size)
+                .unwrap_or(fallback.max_size),
+        }
     }
 
     pub fn budget(&self, extension: &str) -> Budget {
@@ -768,7 +821,65 @@ mod tests {
     }
 
     #[test]
+    fn a_kind_without_a_limit_of_its_own_keeps_what_block_output_keeps() {
+        let settings =
+            parse("[retention.block-output]\nmax-age = \"12h\"\nmax-size = \"1GB\"\n").unwrap();
+        let kept = settings.kept("mozaic:agent/tool-output", Limits::default());
+        assert_eq!(kept, settings.retention.block_output);
+        assert_eq!(settings.kept("file-text", Limits::default()), kept);
+        assert_eq!(
+            Settings::default().kept("block-output", Limits::default()),
+            Kept::default()
+        );
+    }
+
+    #[test]
+    fn a_kind_keeps_what_its_manifest_declares_and_the_rest_from_block_output() {
+        let declared = Limits::declared(&json!({"kind": "tool-image", "max-age": "7d"})).unwrap();
+        let settings = parse("[retention.block-output]\nmax-size = \"1GB\"\n").unwrap();
+        assert_eq!(
+            settings.kept("mozaic:agent/tool-image", declared),
+            Kept {
+                max_age: Age(Duration::from_secs(7 * 24 * 60 * 60)),
+                max_size: Size(1 << 30),
+            }
+        );
+        let as_the_daemon_hears_it =
+            Limits::declared(&json!({"kind": "x", "maxAge": "7d", "maxSize": null})).unwrap();
+        assert_eq!(as_the_daemon_hears_it.max_age, declared.max_age);
+        assert_eq!(as_the_daemon_hears_it.max_size, None);
+        assert!(Limits::declared(&json!({"kind": "x", "max-age": "soon"})).is_err());
+        assert_eq!(
+            Limits::declared(&json!({"kind": "x"})).unwrap(),
+            Limits::default()
+        );
+    }
+
+    #[test]
+    fn your_settings_for_a_kind_win_over_its_manifest() {
+        let declared =
+            Limits::declared(&json!({"kind": "tool-image", "max-age": "7d", "max-size": "500MB"}))
+                .unwrap();
+        let settings = parse(
+            "[retention.\"mozaic:agent/tool-image\"]\nmax-age = \"1d\"\n\n[retention.block-output]\nmax-age = \"90d\"\n",
+        )
+        .unwrap();
+        let kept = settings.kept("mozaic:agent/tool-image", declared);
+        assert_eq!(kept.max_age.0, Duration::from_secs(24 * 60 * 60));
+        assert_eq!(kept.max_size.0, 500 << 20);
+        assert_eq!(
+            settings
+                .kept("mozaic:agent/tool-output", Limits::default())
+                .max_age
+                .0,
+            Duration::from_secs(90 * 24 * 60 * 60)
+        );
+    }
+
+    #[test]
     fn a_typo_is_refused_instead_of_ignored() {
+        assert!(parse("[retention.blok-output]\nmax-age = \"1d\"\n").is_err());
+        assert!(parse("[retention.\"mozaic:agent/tool-image\"]\nmax-ag = \"1d\"\n").is_err());
         assert!(parse("[terminal]\nkeep-prompt-eol = true\n").is_err());
         assert!(parse("[retention.block-output]\nmax-age = \"30 days\"\n").is_err());
     }

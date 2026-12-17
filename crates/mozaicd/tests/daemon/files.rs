@@ -396,8 +396,14 @@ async fn file_declares_the_content_mozaic_may_clear() {
     assert_eq!(
         kinds,
         [
-            ("mozaic:file".to_owned(), json!({"kind": "file-text"})),
-            ("mozaic:file".to_owned(), json!({"kind": "image"})),
+            (
+                "mozaic:file".to_owned(),
+                json!({"kind": "file-text", "maxAge": null, "maxSize": null})
+            ),
+            (
+                "mozaic:file".to_owned(),
+                json!({"kind": "image", "maxAge": null, "maxSize": null})
+            ),
         ]
     );
 }

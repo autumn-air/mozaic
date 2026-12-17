@@ -23,6 +23,6 @@ pub use core::{Core, Wiring};
 pub use extensions::{BUILDING, unoffered};
 pub use paths::Paths;
 pub use server::serve;
-pub use settings::Settings;
+pub use settings::{Kept, Limits, Settings};
 pub use tools::{ADDED, READS_CONFIRMED, json_schema, short_name};
 pub use trash::trashed;

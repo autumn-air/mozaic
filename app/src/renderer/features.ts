@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "screenshots-seven-days",
+    id: "screenshots-seven-days",
+    date: "2026-12-17",
+    area: "Agent",
+    developer: true,
+    title: "Screenshots are kept for 7 days, text for 30",
+    how: "Pictures that tools return to your agent are now their own kind of content, kept for 7 days and up to 500 MB, since they were most of the content store. Text stays for 30 days. A kind can now have limits of its own: name it in settings.toml under retention, as `mozaic storage` shows it, to change them, and every other kind still follows `[retention.block-output]`. Pictures from before this change age out with the old tool output. Run `mozaic storage` to see the limits.",
+    ask: "run mozaic storage and tell me how long screenshots are kept",
+  },
+  {
     key: "turn-chat-fold-and-time",
     id: "turn-chat-fold-and-time",
     date: "2026-12-17",

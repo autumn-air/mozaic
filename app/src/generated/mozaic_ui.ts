@@ -1363,6 +1363,8 @@ export type ShellCommand = typeof ShellCommand.Type
 
 export const SweptContent = Schema.Struct({
   kind: WitString,
+  maxAge: OptionalField(WitString),
+  maxSize: OptionalField(WitString),
 })
 export type SweptContent = typeof SweptContent.Type
 
