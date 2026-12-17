@@ -308,8 +308,8 @@ world optional {
   import mozaic:agent/requests@0.13.0;
   import mozaic:attention/requests@0.3.0;
   import mozaic:workspace/requests@0.9.0;
-  import mozaic:canvas/requests@0.6.0;
-  import mozaic:canvas/queries@0.6.0;
+  import mozaic:canvas/requests@0.7.0;
+  import mozaic:canvas/queries@0.7.0;
   import mozaic:terminal/queries@0.6.0;
   import mozaic:workspace/queries@0.9.0;
   import mozaic:workspace/facts@0.9.0;

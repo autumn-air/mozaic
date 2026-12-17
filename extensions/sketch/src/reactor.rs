@@ -68,7 +68,6 @@ const HOUR_MS: u64 = 3_600_000;
 const TERMINALS_EVERY_MS: u32 = 2_000;
 const DOCK_TRIES: u32 = 120;
 const DOCK_EVERY_MS: u32 = 250;
-const KIND: &str = "mozaic:sketch";
 const ICON_KEY: &str = "#icon";
 const MOST_TERMINALS: usize = 32;
 const LONGEST_NOTE: usize = 2_000;
@@ -1330,7 +1329,7 @@ async fn docked(panel: String, side: DockSide) {
         }
         let dock = DockPanel {
             panel: panel.clone(),
-            kind: KIND.to_owned(),
+            kind: PACKAGE.to_owned(),
             side,
         };
         if let Ok(mozaic_canvas::DockPanelReply::Ok { .. }) =
