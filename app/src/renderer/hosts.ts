@@ -107,6 +107,8 @@ export const SKETCH_ALLOW = "mozaic:sketch/allow"
 
 export const SKETCH_WANTED = "mozaic:sketch/wanted"
 
+export const SKETCH_STAND_INS = "mozaic:sketch/prototype-stand-ins"
+
 export const SKETCH_REMEMBERED = "mozaic:sketch/remembered"
 
 export const SKETCH_PICTURED = "mozaic:sketch/pictured"

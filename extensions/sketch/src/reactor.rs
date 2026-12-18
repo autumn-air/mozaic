@@ -35,8 +35,8 @@ use crate::mozaic_sketch::{
     SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show,
     ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchAsks, SketchChecked, SketchDrawn,
     SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures,
-    SketchesListed, StateChanged, StateValue, Step, StepReply, Sweep, SweepReply, Taken,
-    TerminalNamed,
+    SketchesListed, StandInAction, StandInActionReply, StateChanged, StateValue, Step, StepReply,
+    Sweep, SweepReply, Taken, TerminalNamed,
 };
 use crate::names::{file_of, last_name, maker_said, place_address, place_in};
 use crate::paths::cleaned;
@@ -1933,6 +1933,15 @@ impl Reactor for Sketcher {
                 Err(value) => PrototypeMenuReply::Err { value },
             },
         ))
+    }
+
+    fn stand_in_action(
+        &mut self,
+        _event: Event<StandInAction>,
+    ) -> Result<Answer<StandInActionReply>, String> {
+        Ok(Answer::Now(StandInActionReply::Ok {
+            value: prototype::SAMPLE.to_owned(),
+        }))
     }
 
     fn recent_menu(

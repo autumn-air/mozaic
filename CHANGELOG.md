@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-18
 
+- **A prototype's right-click actions**: When your agent shows you a prototype of an extension that adds right-click actions, they are offered on anything you right-click, in a Prototype submenu. Pressing one only says it is a sample, and Build it or Drop it takes them away.
 - **Mozaic has a new icon: a glazed zellige tile**: The icon is an eight-pointed star made of small square tiles, set in a dark glazed tile with a rim of cobalt tiles, after a Moroccan zellige table. Its 16 and 32 pixel sizes are drawn by hand, so it stays sharp in Finder lists and Spotlight. You see it in the Dock, ⌘Tab, and the DMG the next time the app is built.
 - **A panel your agent opens lands next to its terminal, in what you are looking at**: A sketch, file, web page or terminal that your agent or an extension opens now goes beside the terminal that asked for it, in the first free spot to its right, below, left or above that is wholly in view. When that terminal is off screen, or nothing says where it came from, it goes to the nearest free spot in the part of the canvas you are looking at, not to the far end. The view only moves when the panel can't fit in it. List and Tabs views keep their order.
 

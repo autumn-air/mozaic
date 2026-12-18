@@ -130,12 +130,13 @@ A prototype of an extension you propose is the extension's real places on stand-
   { "in": "panel", "blocks": [{ "text": "web on 4201" }] },
   { "in": "rail", "title": "Ports", "side": "right", "blocks": [{ "text": "web" }] },
   { "in": "inbox", "title": "web stopped listening", "detail": "4201", "severity": "warn" },
-  { "in": "palette", "entries": [{ "label": "Show ports", "detail": "opens the Ports panel" }] }
+  { "in": "palette", "entries": [{ "label": "Show ports", "detail": "opens the Ports panel" }] },
+  { "in": "selection", "entries": [{ "label": "Explain port", "detail": "says what listens on it" }] }
 ] }
 ```
 
 - `title` names the extension; every place is named with Prototype after it. `icon` is a named icon, such as `server` or `sketch`, that the rail app wears.
-- `in` is `panel` (on the canvas), `rail` (docked on `side` `left` or `right`, `right` when left out), or `inbox` (a line, with its `title`, `detail`, and `severity` of `info`, `warn`, or `bad`), or `palette` (entries in ⌘P, each with a `label` and a `detail`, listed under Prototype; pressing one only says it is a sample). A prototype needs a panel or a rail app, whose bar holds Build it and Drop it. Drop it and Build it also take its ⌘P entries away. A panel and a rail app each have `blocks`, and may have a `title` of their own.
+- `in` is `panel` (on the canvas), `rail` (docked on `side` `left` or `right`, `right` when left out), or `inbox` (a line, with its `title`, `detail`, and `severity` of `info`, `warn`, or `bad`), or `palette` (entries in ⌘P, each with a `label` and a `detail`, listed under Prototype; pressing one only says it is a sample), or `selection` (right-click actions, each with a `label` and a `detail`, in a Prototype submenu on anything you right-click; they only say they are a sample). A prototype needs a panel or a rail app, whose bar holds Build it and Drop it. Drop it and Build it also take its ⌘P entries and right-click actions away. A panel and a rail app each have `blocks`, and may have a `title` of their own.
 - `sketch_show` opens every place together. The panel and the rail app have a Prototype bar in place of the Claude bar, and the bar holds Build it and Drop it. The person comments with threads on the places, which reach you as they are written.
 - Build it tells you `Build it: the prototype in <path> is approved.` and closes every place; Drop it tells you it was dropped and closes every place. Build only when Build it arrives. Show the prototype again after you change the file: a place it no longer lists closes.
 

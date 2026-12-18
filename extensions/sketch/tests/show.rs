@@ -2264,3 +2264,18 @@ fn a_shown_prototype_stands_in_for_its_palette_entries_until_it_is_dropped() {
     };
     assert!(entries.is_empty());
 }
+
+#[test]
+fn pressing_a_prototypes_right_click_stand_in_only_says_it_is_a_sample() {
+    let rig = rig();
+    let press = mozaic_sketch::StandInAction {
+        selection: Default::default(),
+        text: String::new(),
+    };
+    assert_eq!(
+        rig.request(PACKAGE, &press),
+        WitResult::Ok {
+            value: "Only a sample: a prototype stands in for this".to_owned()
+        }
+    );
+}

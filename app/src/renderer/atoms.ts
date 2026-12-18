@@ -78,6 +78,7 @@ import {
   REMEMBERED_SIZES,
   SKETCH_PANELS_WANTED,
   SKETCH_REMEMBERED,
+  SKETCH_STAND_INS,
   SKETCH_WANTED,
   TEXT_SCALES,
   THREADS,
@@ -102,6 +103,7 @@ import { at, decodeValues } from "./settingRows.ts"
 import { DEFAULT_LAYOUT, FRESH_STATE, type SidebarLayout, type SidebarState } from "./sidebarLayout.ts"
 import type { SidebarWidths } from "./sidebarWidth.ts"
 import { rememberedIcon } from "./sketchIcon.ts"
+import { decodeStandIns, standInSelectionActions } from "./standIns.ts"
 import { assigned, SWATCHES } from "./swatches.ts"
 import { inFront, NO_TABS } from "./tabs.ts"
 import type { MenuChoice, TextMenu } from "./textMenu.ts"
@@ -372,9 +374,14 @@ export const selectionActionTablesAtom = Atom.make<readonly OfferedContribution[
 
 const decodeSelectionAction = Schema.decodeUnknownSync(SelectionAction)
 
+export const standInsAtom = watchingAny(decodeStandIns)(SKETCH_STAND_INS, SKETCH, "{}")
+
 export const selectionActionsAtom = Atom.make((get) =>
   shownActions(
-    decodedTables(get(selectionActionTablesAtom), decodeSelectionAction),
+    [
+      ...decodedTables(get(selectionActionTablesAtom), decodeSelectionAction),
+      ...standInSelectionActions(answer(get(standInsAtom)) ?? []),
+    ],
     answer(get(canvasSettingsAtom))?.hiddenActions ?? [],
   ),
 )

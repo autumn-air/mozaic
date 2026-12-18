@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "prototype-right-click",
+    id: "prototype-right-click",
+    date: "2026-12-18",
+    area: MOZAIC,
+    title: "A prototype's right-click actions",
+    how: "When your agent shows you a prototype of an extension that adds right-click actions, they are offered on anything you right-click, in a Prototype submenu. Pressing one only says it is a sample, and Build it or Drop it takes them away.",
+  },
+  {
     key: "prototype-palette",
     id: "prototype-palette",
     date: "2026-12-16",

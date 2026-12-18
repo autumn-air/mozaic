@@ -6,6 +6,7 @@ use crate::mozaic_sketch::{StandIn, StandIns};
 use crate::names::place_in;
 use crate::reader::{Place, Read, Where};
 
+pub const SAMPLE: &str = "Only a sample: a prototype stands in for this";
 const MARKED: &str = "Prototype";
 const NOT_OPENED: &str =
     "This is an extension prototype. Ask your agent to show it, and it opens its places.";

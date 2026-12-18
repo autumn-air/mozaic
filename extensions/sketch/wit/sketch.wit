@@ -237,6 +237,7 @@ interface reacts {
 interface requests {
   use types.{shown, problem, sketch-pictures};
   use mozaic:ui/section@0.1.0.{block, entry};
+  use mozaic:ui/selection-action@0.1.0.{selection};
 
   /// Pictures of the sketch file at the absolute `path` as its panel draws it, so you can see what you made: one at the panel's width and one at a sidebar's 280 points, each the absolute path of a PNG you can read. Show the sketch first; answers once the window has taken them, or says why it couldn't. Only as much of a long sketch as fits the window is pictured.
   see: func(path: string) -> result<sketch-pictures, string>;
@@ -272,6 +273,8 @@ interface requests {
   recent-menu: func() -> result<list<entry>, string>;
   /// The ⌘P entries the extension prototypes that are shown stand in for, listed under Prototype. Pressing one only says it's a sample.
   prototype-menu: func() -> result<list<entry>, string>;
+  /// What a right-click action an extension prototype stands in for sends: it only says it's a sample, which the panel shows for a moment.
+  stand-in-action: func(selection: selection, text: string) -> result<string, string>;
   /// Remembers the options picked in the panel's sketch for the state `key`, one a checklist drawn from it sends each time you tick an option; the sketch draws them ticked again after a restart. Refused when the file has no such checklist or an option it doesn't have.
   pick: func(key: string, values: list<string>) -> result<_, string>;
   /// Remembers the option `chosen` in the panel's sketch for the state `key`, one a dropdown or tabs drawn from it send when you switch, and draws what the file shows under that option.
