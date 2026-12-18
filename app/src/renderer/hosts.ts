@@ -142,6 +142,8 @@ export const SEND_TO_PANEL = "mozaic:agent/send-to"
 
 export const CLAUDE_WANTED = "mozaic:agent/claude-wanted"
 
+export const CLAUDE_TITLE = "mozaic:agent/session-title"
+
 export const CLAUDE_OPENED = "mozaic:agent/claude-opened"
 
 export const CLAIMED_COMMANDS = "mozaic:agent/claimed-commands"

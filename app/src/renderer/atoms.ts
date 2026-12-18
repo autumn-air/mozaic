@@ -70,6 +70,7 @@ import { nameOf } from "./home.ts"
 import {
   ATTENTION,
   ATTENTION_SIGNALS,
+  CLAUDE_TITLE,
   FILES_PANEL,
   GIT_CURRENT_REPO,
   LINKS,
@@ -85,8 +86,8 @@ import {
   WORKSPACES_QUERY,
 } from "./hosts.ts"
 import { type Kept, keptOf, withKept } from "./kept.ts"
-import { SKETCH } from "./kinds.ts"
-import { numbered } from "./naming.ts"
+import { SKETCH, TERMINAL } from "./kinds.ts"
+import { numbered, shownName } from "./naming.ts"
 import { DEFAULT_OPENING } from "./opening.ts"
 import { readPage } from "./output.ts"
 import { fallbackPalette } from "./palette.ts"
@@ -675,7 +676,9 @@ export const aboutAtom = Atom.make((get): ReadonlyMap<string, About> => {
   const pooled = get(panelKindsAtom)
   const found = [...pooled].map(([panel, kind]) => {
     const cwd = asked(panel, kind, ({ folder }) => folder)
-    return { panel, cwd, key: asked(panel, kind, ({ key }) => key), name: given.get(panel) ?? named(panel, kind, cwd) }
+    const claude = kind === TERMINAL ? answer(get(panelKeyAtom(CLAUDE_TITLE, panel, "{}"))) : null
+    const name = shownName(given.get(panel), claude, named(panel, kind, cwd))
+    return { panel, cwd, key: asked(panel, kind, ({ key }) => key), name }
   })
   const names = numbered(found.map(({ panel, name }) => [panel, name] as const))
   return new Map(found.map(({ panel, cwd, key }) => [panel, { cwd, key, name: names.get(panel) ?? null }] as const))

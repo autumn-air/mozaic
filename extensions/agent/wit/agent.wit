@@ -369,7 +369,7 @@ interface types {
   /// An agent you can hand something to: a terminal, its folder, the workspace it's in, and how its Claude stands.
   record agent-listed {
     terminal: string,
-    /// The terminal as Claude in `name` says it, its folder's name.
+    /// The terminal as Claude in `name` says it: the name you gave its panel, else its Claude conversation's title, else its folder's name.
     name: string,
     folder: string,
     workspace: string,
@@ -599,6 +599,11 @@ interface facts {
   /// A session moved to another mode, such as one that asks before each edit or one that plans first.
   record mode-changed {
     mode: string,
+  }
+
+  /// Claude Code named the conversation, or named it again, or took the name away when `title` is nothing.
+  record session-titled {
+    title: option<string>,
   }
 
   /// A restart cut off turn `turn`: agent started again with the terminal's session open and the turn still running, for `reason` as Mozaic gives it, such as `it was reloaded`, at `when` as your clock reads it.
@@ -1076,7 +1081,7 @@ interface requests {
 
 interface folds {
   use facts.{
-    provider-ready, provider-changed, session-started, session-ended, mode-changed, commands-offered, options-changed, usage-changed,
+    provider-ready, provider-changed, session-started, session-ended, mode-changed, session-titled, commands-offered, options-changed, usage-changed,
     session-failed, session-restarted, session-lost, carry-on-planned, carry-on-cancelled, carry-on-sent, carry-on-dismissed,
     pause-started, paused, pause-noted, pause-ended,
     turn-started, turn-opened, text-added, steered, prompt-queued, tool-called, tool-updated,
@@ -1104,6 +1109,8 @@ interface queries {
   provider-statuses: func() -> list<provider-status>;
   /// The terminal's current agent session: its provider, folder, mode, options, usage, and why it ended if it did. Nothing before one has started.
   current-session: func() -> option<session>;
+  /// The title Claude Code gave this terminal's conversation, such as Fix login redirect, cut to 40 characters with an ellipsis. It stays after Claude stops, until a new conversation starts. Nothing before it has one.
+  session-title: func() -> option<string>;
   /// The commands Claude Code last offered in this terminal's session, in the order it listed them.
   offered-commands: func() -> list<offered-command>;
   /// The latest `count` turns of the terminal's session, oldest first, each with its prompt, text, tool calls, and status.

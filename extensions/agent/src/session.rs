@@ -16,11 +16,13 @@ use crate::mozaic_agent::{
     PausedHelper, PermissionAnswered, PermissionAsked, Picture, PicturesSent, PlanEntry,
     PlanUpdated, PromptQueued, Prompted, Provider, Question, QuestionAnswer, QuestionAnswered,
     QuestionAsked, QuestionParked, QueuedPrompts, Session as Logged, SessionEnded, SessionFailed,
-    SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered,
-    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
-    SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
-    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
+    SessionLost, SessionMeta, SessionRestarted, SessionStarted, SessionTitled, SetOption,
+    SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed,
+    SubagentStarted, SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall,
+    ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus,
+    UsageChanged,
 };
+use crate::names::titled;
 use crate::pause::told::{self as pause, Helper};
 use crate::places::{Place, gathered, opened_when_finished, places_in};
 use crate::skills::offered;
@@ -1987,6 +1989,12 @@ impl Session {
             Some("usage_update") => {
                 if let Some(usage) = usage(update) {
                     log(&self.stream, &UsageChanged { usage }, None);
+                }
+                true
+            }
+            Some("session_info_update") => {
+                if let Some(title) = titled(update) {
+                    log(&self.stream, &SessionTitled { title }, None);
                 }
                 true
             }

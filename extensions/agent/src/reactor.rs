@@ -27,8 +27,8 @@ use crate::mozaic_agent::{
     RecentPromptsReply, ResolvePath, ResolvePathReply, Resume, ResumeAll, ResumeAllReply,
     ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SendAnswers, SendAnswersReply, SendDone,
     SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply,
-    SendToReply, SessionEnded, SessionOptions, SessionOptionsReply, SetOption, SetOptionReply,
-    Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
+    SendToReply, SessionEnded, SessionOptions, SessionOptionsReply, SessionTitle, SetOption,
+    SetOptionReply, Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
     StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
     TerminalGoes, ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply,
     ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion,
@@ -368,21 +368,26 @@ fn panel_names() -> Vec<PanelName> {
 fn terminal_name(terminal: &str) -> String {
     let given = panel_names();
     let workspaces = mozaic_reactor::query(WORKSPACES, &Workspaces {}).unwrap_or_default();
-    let folders: Vec<(String, String)> = workspaces
+    let folders: Vec<(String, String, Option<String>)> = workspaces
         .iter()
         .flat_map(|workspace| &workspace.panels)
         .filter(|panel| panel.kind == TERMINAL)
         .filter_map(|panel| {
             let cwd = terminal_cwd(&panel.panel)?;
-            Some((panel.panel.clone(), folder_name(&cwd, &home())))
+            Some((
+                panel.panel.clone(),
+                folder_name(&cwd, &home()),
+                session_title(&panel.panel),
+            ))
         })
         .collect();
     let mut titled = titles(
         &folders
             .iter()
-            .map(|(panel, folder)| Titled {
+            .map(|(panel, folder, auto)| Titled {
                 panel,
                 given: given_name(&given, panel),
+                auto: auto.as_deref(),
                 folder,
             })
             .collect::<Vec<_>>(),
@@ -392,13 +397,24 @@ fn terminal_name(terminal: &str) -> String {
     })
 }
 
+fn session_title(terminal: &str) -> Option<String> {
+    mozaic_reactor::query(terminal, &SessionTitle {})
+        .ok()
+        .flatten()
+}
+
 fn agent_details(terminal: &str) -> Option<Terminal> {
     let folder = terminal_cwd(terminal)?;
     let state = mozaic_reactor::query(terminal, &ClaudeState {})
         .ok()
         .flatten()
         .map(|progress| progress.label);
-    Some(Terminal { folder, state })
+    let title = session_title(terminal);
+    Some(Terminal {
+        folder,
+        state,
+        title,
+    })
 }
 
 fn agents_near(near: Option<&str>) -> Result<Vec<AgentListed>, String> {

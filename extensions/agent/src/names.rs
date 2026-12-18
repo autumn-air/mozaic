@@ -14,6 +14,28 @@ pub fn sender_signed(terminal: &str, name: &str) -> String {
     }
 }
 
+#[cfg(any(test, feature = "folds"))]
+pub const TITLE_LENGTH: usize = 40;
+
+#[cfg(any(test, feature = "folds"))]
+pub fn short_title(title: &str) -> Option<String> {
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    if title.is_empty() {
+        return None;
+    }
+    if title.chars().count() <= TITLE_LENGTH {
+        return Some(title);
+    }
+    let kept: String = title.chars().take(TITLE_LENGTH - 1).collect();
+    Some(format!("{}…", kept.trim_end()))
+}
+
+#[cfg(any(test, not(feature = "folds")))]
+pub fn titled(update: &serde_json::Value) -> Option<Option<String>> {
+    let title = update.get("title")?;
+    Some(title.as_str().map(ToOwned::to_owned))
+}
+
 pub fn claude_in(name: &str) -> String {
     format!("Claude in {name}")
 }
@@ -31,6 +53,35 @@ pub fn sent_to_title(asked: &str, done: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_title_is_one_line_cut_to_forty_characters_with_an_ellipsis() {
+        assert_eq!(
+            short_title("  Fix  login\nredirect "),
+            Some("Fix login redirect".to_owned())
+        );
+        assert_eq!(short_title("   "), None);
+        let long =
+            short_title("Rework the whole settings page so every row explains itself").unwrap();
+        assert_eq!(long.chars().count(), TITLE_LENGTH);
+        assert!(long.ends_with('…'));
+        let exact = "a".repeat(TITLE_LENGTH);
+        assert_eq!(short_title(&exact), Some(exact));
+    }
+
+    #[test]
+    fn a_session_info_update_says_a_title_took_one_away_or_left_it_alone() {
+        use serde_json::json;
+        assert_eq!(
+            titled(&json!({"sessionUpdate": "session_info_update", "title": "Fix login"})),
+            Some(Some("Fix login".to_owned()))
+        );
+        assert_eq!(titled(&json!({"title": null})), Some(None));
+        assert_eq!(
+            titled(&json!({"sessionUpdate": "session_info_update"})),
+            None
+        );
+    }
 
     #[test]
     fn a_message_turn_is_signed_with_the_senders_name_alone() {

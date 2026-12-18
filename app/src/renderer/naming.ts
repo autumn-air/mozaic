@@ -9,3 +9,6 @@ export const numbered = <K>(names: readonly (readonly [K, string | null])[]): Re
     }),
   )
 }
+
+export const shownName = (given: string | null | undefined, claude: string | null | undefined, own: string | null) =>
+  given ?? claude ?? own

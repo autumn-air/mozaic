@@ -499,6 +499,11 @@ export const ModeChanged = Schema.Struct({
 })
 export type ModeChanged = typeof ModeChanged.Type
 
+export const SessionTitled = Schema.Struct({
+  title: OptionalField(WitString),
+})
+export type SessionTitled = typeof SessionTitled.Type
+
 export const SessionRestarted = Schema.Struct({
   turn: U32,
   reason: WitString,
@@ -1365,6 +1370,12 @@ export type CurrentSession = typeof CurrentSession.Type
 export const CurrentSessionReply = Schema.NullOr(Session)
 export type CurrentSessionReply = typeof CurrentSessionReply.Type
 
+export const SessionTitle = Schema.Struct({})
+export type SessionTitle = typeof SessionTitle.Type
+
+export const SessionTitleReply = Schema.NullOr(WitString)
+export type SessionTitleReply = typeof SessionTitleReply.Type
+
 export const OfferedCommands = Schema.Struct({})
 export type OfferedCommands = typeof OfferedCommands.Type
 
@@ -1598,6 +1609,7 @@ export const facts = {
   "mozaic:agent/session-ended": SessionEnded,
   "mozaic:agent/commands-offered": CommandsOffered,
   "mozaic:agent/mode-changed": ModeChanged,
+  "mozaic:agent/session-titled": SessionTitled,
   "mozaic:agent/session-restarted": SessionRestarted,
   "mozaic:agent/session-lost": SessionLost,
   "mozaic:agent/carry-on-planned": CarryOnPlanned,
@@ -1717,6 +1729,7 @@ export const queries = {
   "mozaic:agent/providers": { args: Providers, reply: ProvidersReply },
   "mozaic:agent/provider-statuses": { args: ProviderStatuses, reply: ProviderStatusesReply },
   "mozaic:agent/current-session": { args: CurrentSession, reply: CurrentSessionReply },
+  "mozaic:agent/session-title": { args: SessionTitle, reply: SessionTitleReply },
   "mozaic:agent/offered-commands": { args: OfferedCommands, reply: OfferedCommandsReply },
   "mozaic:agent/last-turns": { args: LastTurns, reply: LastTurnsReply },
   "mozaic:agent/turn-files": { args: TurnFiles, reply: TurnFilesReply },

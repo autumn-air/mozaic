@@ -19,13 +19,13 @@ use crate::mozaic_agent::{
     ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionParked,
     QueuedPromptsReply, RunStepsReply, RunningReply, Said, SaidAtReply, SendCardKeyReply,
     SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply, SessionEnded,
-    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, Steered, Subagent,
-    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
-    SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
-    ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
-    TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
-    UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
-    v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, SessionTitleReply,
+    SessionTitled, Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost,
+    SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard,
+    Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply,
+    TurnFinished, TurnInterrupted, TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus,
+    Upcasters, Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply,
+    v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_ui::StreamItem;
 use mozaic_wit_json::{Event, U64};
@@ -55,6 +55,8 @@ pub struct Agent {
     #[serde(default)]
     statuses: Vec<ProviderStatus>,
     session: Option<Session>,
+    #[serde(default)]
+    title: Option<String>,
     turns: Vec<Turn>,
     #[serde(default)]
     attached: Vec<AttachedExcerpt>,
@@ -375,6 +377,7 @@ impl Fold for Agent {
         self.costs.started(resumed);
         if !resumed {
             self.pause.ended();
+            self.title = None;
         }
         self.session = Some(Session {
             provider: started.provider,
@@ -504,6 +507,11 @@ impl Fold for Agent {
         if let Some(session) = &mut self.session {
             session.mode = Some(event.payload.mode);
         }
+        Ok(())
+    }
+
+    fn session_titled(&mut self, event: Event<SessionTitled>) -> Result<(), String> {
+        self.title = event.payload.title.as_deref().and_then(names::short_title);
         Ok(())
     }
 
@@ -1124,6 +1132,10 @@ impl Fold for Agent {
 
     fn current_session(&self) -> CurrentSessionReply {
         self.session.clone()
+    }
+
+    fn session_title(&self) -> SessionTitleReply {
+        self.session.as_ref().and_then(|_| self.title.clone())
     }
 
     fn offered_commands(&self) -> OfferedCommandsReply {
@@ -1977,6 +1989,62 @@ mod tests {
                    "mode": "default", "modes": ["default"], "steering": true,
                    "options": []}),
         );
+    }
+
+    #[test]
+    fn a_terminal_takes_its_claudes_conversation_title_and_follows_a_new_one() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("session-title", json!({})), Value::Null);
+        session_started(&mut folded);
+        assert_eq!(folded.ask("session-title", json!({})), Value::Null);
+        folded.fold("session-titled", json!({"title": "Fix login redirect"}));
+        assert_eq!(folded.ask("session-title", json!({})), "Fix login redirect");
+        folded.fold(
+            "session-titled",
+            json!({"title": "Fix the logout redirect too"}),
+        );
+        assert_eq!(
+            folded.ask("session-title", json!({})),
+            "Fix the logout redirect too"
+        );
+        folded.fold("session-titled", json!({"title": null}));
+        assert_eq!(folded.ask("session-title", json!({})), Value::Null);
+    }
+
+    #[test]
+    fn a_long_title_is_kept_short_with_an_ellipsis() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.fold(
+            "session-titled",
+            json!({"title": "Rework the whole settings page so every row explains itself and nothing wraps"}),
+        );
+        let title = folded.ask("session-title", json!({}));
+        let title = title.as_str().unwrap();
+        assert!(
+            title.chars().count() <= 40 && title.ends_with('…'),
+            "{title}"
+        );
+        assert!(title.starts_with("Rework the whole settings page"));
+    }
+
+    #[test]
+    fn the_last_title_stays_after_claude_stops_until_a_new_conversation() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.fold("session-titled", json!({"title": "Fix login redirect"}));
+        folded.fold("session-ended", json!({"reason": "it stopped"}));
+        assert_eq!(folded.ask("session-title", json!({})), "Fix login redirect");
+        session_started(&mut folded);
+        assert_eq!(folded.ask("session-title", json!({})), "Fix login redirect");
+        folded.fold(
+            "session-started",
+            json!({"provider": "claude", "sessionId": "other", "cwd": "/repo",
+                   "agentVersion": "2.1.308", "adapterVersion": "0.94.0",
+                   "mode": "default", "modes": ["default"], "steering": true,
+                   "options": []}),
+        );
+        assert_eq!(folded.ask("session-title", json!({})), Value::Null);
     }
 
     #[test]

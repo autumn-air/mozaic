@@ -64,6 +64,7 @@ not-tools = [
   "usage-limits",
   "would-cut-off",
   "send-answers",
+  "session-title",
 ]
 
 [[tool]]

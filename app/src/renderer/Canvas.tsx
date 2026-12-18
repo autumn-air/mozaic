@@ -985,6 +985,7 @@ function Panel({
 }: PanelProps) {
   const type = panelType(kind)
   const title = panelTitle(kind, useAtomValue(aboutAtom).get(stream))
+  const named = useAtomValue(givenNamesAtom).has(stream)
   const closing = type.useClosing(stream, kind)
   const frame = useRef<HTMLElement>(null)
   const openTab = useEffectEvent(onOpenTab)
@@ -1089,6 +1090,7 @@ function Panel({
               <NameField
                 initial={title}
                 placeholder="Panel name"
+                blank={named}
                 onDone={onRenamed}
                 onCancel={() => onRenamed(undefined)}
               />

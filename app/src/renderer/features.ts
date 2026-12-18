@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "terminal-auto-names",
+    id: "terminal-auto-names",
+    date: "2026-12-18",
+    area: "Agent",
+    title: "A terminal is named for what Claude is working on",
+    how: "While a Claude runs in a terminal, its panel takes the title Claude Code gives the conversation, such as Fix login redirect, and follows it when the title changes. When Claude stops, the panel keeps that last title until a new conversation starts. A shell with no Claude is named for its folder and follows cd. Rename a panel and your name wins; clear it, or choose Use its own name, to go back. Titles are cut to 40 characters. The header, tabs, list, command palette, Inbox and Send to list all show the same name.",
+    ask: "start a Claude in a terminal, give it a task, and tell me what its panel is called",
+  },
+  {
     key: "inbox-dismiss-keeps-question",
     id: "inbox-dismiss-keeps-question",
     date: "2026-12-18",

@@ -15,11 +15,13 @@ pub const OTHER_WORKSPACES: &str = "Other workspaces";
 pub struct Terminal {
     pub folder: String,
     pub state: Option<String>,
+    pub title: Option<String>,
 }
 
 pub struct Titled<'a> {
     pub panel: &'a str,
     pub given: Option<&'a str>,
+    pub auto: Option<&'a str>,
     pub folder: &'a str,
 }
 
@@ -37,7 +39,7 @@ pub fn titles(terminals: &[Titled]) -> HashMap<String, String> {
         if titled.contains_key(terminal.panel) {
             continue;
         }
-        let name = terminal.given.unwrap_or(terminal.folder);
+        let name = terminal.given.or(terminal.auto).unwrap_or(terminal.folder);
         let count = seen.entry(name.to_owned()).or_insert(0);
         *count += 1;
         let title = if *count == 1 {
@@ -57,7 +59,7 @@ pub fn listed(
     given: &[PanelName],
     details: impl Fn(&str) -> Option<Terminal>,
 ) -> Vec<AgentListed> {
-    let mut agents: Vec<AgentListed> = workspaces
+    let (claude_titles, mut agents): (Vec<Option<String>>, Vec<AgentListed>) = workspaces
         .iter()
         .flat_map(|workspace| {
             let together = asker.is_some_and(|asker| holds(workspace, asker));
@@ -68,7 +70,7 @@ pub fn listed(
                 .filter(|panel| panel.kind == TERMINAL)
                 .filter_map(move |panel| {
                     let found = details(&panel.panel)?;
-                    Some(AgentListed {
+                    let listed = AgentListed {
                         terminal: panel.panel.clone(),
                         name: folder_name(&found.folder, home),
                         folder: found.folder,
@@ -76,16 +78,19 @@ pub fn listed(
                         workspace_name: workspace.name.clone(),
                         here: together,
                         state: found.state.unwrap_or_else(|| NO_SESSION.to_owned()),
-                    })
+                    };
+                    Some((found.title, listed))
                 })
         })
-        .collect();
+        .unzip();
     let titled = titles(
         &agents
             .iter()
-            .map(|agent| Titled {
+            .zip(&claude_titles)
+            .map(|(agent, auto)| Titled {
                 panel: &agent.terminal,
                 given: given_name(given, &agent.terminal),
+                auto: auto.as_deref(),
                 folder: &agent.name,
             })
             .collect::<Vec<_>>(),
@@ -350,7 +355,17 @@ mod tests {
         Some(Terminal {
             folder: folder.to_owned(),
             state: state.map(str::to_owned),
+            title: titles_now().get(terminal).map(|title| (*title).to_owned()),
         })
+    }
+
+    fn titles_now() -> HashMap<&'static str, &'static str> {
+        TITLES.with(|titles| titles.borrow().clone())
+    }
+
+    thread_local! {
+        static TITLES: std::cell::RefCell<HashMap<&'static str, &'static str>> =
+            std::cell::RefCell::new(HashMap::new());
     }
 
     fn world() -> Vec<Workspace> {
@@ -380,6 +395,7 @@ mod tests {
         Titled {
             panel,
             given,
+            auto: None,
             folder,
         }
     }
@@ -392,6 +408,60 @@ mod tests {
         ]);
         assert_eq!(titled["t:1"], "Lakes board");
         assert_eq!(titled["t:2"], "acme");
+    }
+
+    #[test]
+    fn a_terminal_goes_by_its_claudes_title_after_your_name_and_before_its_folder() {
+        let titled = titles(&[
+            Titled {
+                auto: Some("Fix login redirect"),
+                ..terminal("t:1", Some("Lakes board"), "mozaic")
+            },
+            Titled {
+                auto: Some("Fix login redirect"),
+                ..terminal("t:2", None, "mozaic")
+            },
+            Titled {
+                auto: Some("Fix login redirect"),
+                ..terminal("t:3", None, "mozaic")
+            },
+            terminal("t:4", None, "mozaic"),
+        ]);
+        assert_eq!(titled["t:1"], "Lakes board");
+        assert_eq!(titled["t:2"], "Fix login redirect");
+        assert_eq!(titled["t:3"], "Fix login redirect 2");
+        assert_eq!(titled["t:4"], "mozaic");
+    }
+
+    #[test]
+    fn the_agents_list_names_a_terminal_by_its_claudes_title() {
+        TITLES.with(|titles| {
+            *titles.borrow_mut() = HashMap::from([("t:mozaic", "Fix login redirect")]);
+        });
+        let given = [PanelName {
+            panel: "t:explorer".to_owned(),
+            name: "Mine".to_owned(),
+        }];
+        TITLES.with(|titles| {
+            titles
+                .borrow_mut()
+                .insert("t:explorer", "Fix login redirect");
+        });
+        let agents = listed(&world(), None, "/Users/a", &given, found);
+        TITLES.with(|titles| titles.borrow_mut().clear());
+        let names: Vec<(&str, &str)> = agents
+            .iter()
+            .map(|agent| (agent.terminal.as_str(), agent.name.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("t:finance", "finance-ui"),
+                ("t:mozaic", "Fix login redirect"),
+                ("t:explorer", "Mine"),
+                ("t:bare", "bare"),
+            ]
+        );
     }
 
     #[test]
