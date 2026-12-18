@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "thread-resolve",
+    id: "thread-resolve",
+    date: "2026-12-18",
+    area: MOZAIC,
+    title: "Resolve works on a thread again",
+    how: "Pressing Resolve on a thread in a file, with or without words typed in the reply box, now resolves it and takes its mark out of the gutter; before, it said That didn't work.",
+  },
+  {
     key: "terminal-auto-names",
     id: "terminal-auto-names",
     date: "2026-12-18",

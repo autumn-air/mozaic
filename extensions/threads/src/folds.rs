@@ -92,6 +92,19 @@ fn delivery_line(delivery: Delivery) -> Option<Block> {
     })
 }
 
+fn reply_blocks(thread: &Thread) -> [Block; 2] {
+    [
+        reply_form(thread),
+        Block::Action(styled_button(
+            RESOLVE,
+            "resolve-thread",
+            &thread.id,
+            Some(Emphasis::Quiet),
+            None,
+        )),
+    ]
+}
+
 fn reply_form(thread: &Thread) -> Block {
     Block::Form(Form {
         fields: vec![FormField {
@@ -103,22 +116,13 @@ fn reply_form(thread: &Thread) -> Block {
             value: String::new(),
             segmented: None,
         }],
-        buttons: vec![
-            styled_button(
-                REPLY,
-                "reply-thread",
-                &thread.id,
-                Some(Emphasis::Primary),
-                Some(SEND_ICON),
-            ),
-            styled_button(
-                RESOLVE,
-                "resolve-thread",
-                &thread.id,
-                Some(Emphasis::Quiet),
-                None,
-            ),
-        ],
+        buttons: vec![styled_button(
+            REPLY,
+            "reply-thread",
+            &thread.id,
+            Some(Emphasis::Primary),
+            Some(SEND_ICON),
+        )],
         off: None,
         preview: None,
         anchor: None,
@@ -138,7 +142,7 @@ fn card(thread: &Thread, delivered: &[(usize, Delivery)]) -> Vec<Block> {
     if thread.resolved {
         blocks.push(Block::Action(button(REOPEN, "reopen-thread", &thread.id)));
     } else {
-        blocks.push(reply_form(thread));
+        blocks.extend(reply_blocks(thread));
     }
     blocks
 }
@@ -351,15 +355,19 @@ mod tests {
             .iter()
             .map(|block| block["_tag"].as_str().unwrap())
             .collect();
-        assert_eq!(tags, ["card", "markdown", "card", "markdown", "form"]);
+        assert_eq!(
+            tags,
+            ["card", "markdown", "card", "markdown", "form", "action"]
+        );
         assert_eq!(blocks[0]["said"], "on “resolve_path”");
         assert_eq!(blocks[2]["color"], "purple");
         let buttons = &blocks[4]["buttons"];
         assert_eq!(buttons[0]["label"], "Reply");
         assert_eq!(buttons[0]["emphasis"], "primary");
         assert_eq!(buttons[0]["icon"], "send");
-        assert_eq!(buttons[1]["label"], "Resolve");
-        assert_eq!(buttons[1]["emphasis"], "quiet");
+        assert_eq!(buttons.as_array().unwrap().len(), 1);
+        assert_eq!(blocks[5]["label"], "Resolve");
+        assert_eq!(blocks[5]["emphasis"], "quiet");
         folded.fold("thread-resolved", json!({"thread": id}));
         let blocks = folded.ask("thread-card", json!({"thread": id}));
         assert_eq!(blocks[4]["label"], "Reopen");
@@ -434,10 +442,10 @@ mod tests {
                 .collect();
             match line {
                 Some(line) => {
-                    assert_eq!(tags, ["card", "markdown", "text", "form"]);
+                    assert_eq!(tags, ["card", "markdown", "text", "form", "action"]);
                     assert_eq!(blocks[2]["value"], line);
                 }
-                None => assert_eq!(tags, ["card", "markdown", "form"]),
+                None => assert_eq!(tags, ["card", "markdown", "form", "action"]),
             }
         }
     }
