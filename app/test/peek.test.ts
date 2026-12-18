@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { peekFrame, peekShownIn, peekTitle } from "../src/renderer/peek.ts"
+import { keptIn, peekFrame, peekShownIn, peekTitle } from "../src/renderer/peek.ts"
 
 const screen = { left: 0, top: 0, width: 1400, height: 900 }
 const canvas = { left: 260, top: 48, width: 1000, height: 800 }
@@ -69,5 +69,29 @@ describe("where a peek shows", () => {
     expect(peekShownIn({ workspace: "a" }, "b")).toBe(false)
     expect(peekShownIn({ workspace: "a" }, null)).toBe(false)
     expect(peekShownIn(undefined, "b")).toBe(true)
+  })
+})
+
+describe("where a box that starts a thread may sit", () => {
+  const box = { width: 420, height: 160 }
+
+  it("stays where it was put when it fits", () => {
+    expect(keptIn({ left: 400, top: 200 }, box, canvas)).toEqual({ left: 400, top: 200 })
+  })
+
+  it("is pulled in from the right edge of the canvas, keeping an inset", () => {
+    const at = keptIn({ left: 1100, top: 200 }, box, canvas)
+    expect(at.left + box.width).toBeLessThanOrEqual(canvas.left + canvas.width - 14)
+  })
+
+  it("stays clear of the sidebar, the rail and the top bar", () => {
+    const at = keptIn({ left: 10, top: 5 }, box, canvas)
+    expect(at.left).toBeGreaterThanOrEqual(canvas.left + 14)
+    expect(at.top).toBeGreaterThanOrEqual(canvas.top + 14)
+  })
+
+  it("is pulled up from the bottom edge", () => {
+    const at = keptIn({ left: 400, top: 840 }, box, canvas)
+    expect(at.top + box.height).toBeLessThanOrEqual(canvas.top + canvas.height - 14)
   })
 })

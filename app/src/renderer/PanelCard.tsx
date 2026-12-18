@@ -10,7 +10,7 @@ import { tip } from "./kit/tip.ts"
 import { Overlay } from "./Overlay.tsx"
 import { Problem } from "./Problem.tsx"
 import { panelType } from "./panelTypes.tsx"
-import { peekFrame, peekShownIn } from "./peek.ts"
+import { peekFrame, peekShownIn, workArea } from "./peek.ts"
 import { failure } from "./requests.ts"
 import { headingOf, headingText } from "./selections.ts"
 import { endPanelSheet, keepPeek, type PanelSheet, panelSheetAtom } from "./sheets.ts"
@@ -19,15 +19,10 @@ type CardProps = { connection: Connection; shown: PanelSheet; onDismiss: () => v
 
 const frameOf = ({ left, top, width, height }: DOMRect) => ({ left, top, width, height })
 
-const peekArea = () => {
-  const area = document.querySelector(".workspace-body") ?? document.querySelector(".workspace")
-  return area ? frameOf(area.getBoundingClientRect()) : { left: 0, top: 0, width: innerWidth, height: innerHeight }
-}
-
 const frameOver = (panel: string | null) => {
   const origin = panel === null ? null : document.querySelector(`[data-panel="${CSS.escape(panel)}"]`)
   const box = origin?.getBoundingClientRect()
-  return peekFrame(box ? frameOf(box) : null, peekArea())
+  return peekFrame(box ? frameOf(box) : null, workArea())
 }
 
 function PanelCard({ connection, shown, onDismiss }: CardProps) {

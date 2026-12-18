@@ -29,6 +29,7 @@ import { useMenuCommands } from "./menu.ts"
 import { Overlay } from "./Overlay.tsx"
 import { foldingOf } from "./options.ts"
 import { filled, takePicture } from "./panelPicture.ts"
+import { keptIn, workArea } from "./peek.ts"
 import { answered, failure, requested } from "./requests.ts"
 import { revealChoice } from "./revealInFiles.ts"
 import { Segment } from "./Segment.tsx"
@@ -366,7 +367,14 @@ const useCardPlace = (held: RefObject<HTMLElement | null>, box: AskBox, askBox: 
   const frame = document.querySelector(`[data-panel="${CSS.escape(box.selection.panel)}"]`)?.getBoundingClientRect()
   const docked = askBox === "footer" && frame !== undefined
   const placed = useAnchored(held, docked ? null : box.anchor)
-  if (!docked) return { ...placed, width: CARD_WIDTH }
+  if (!docked) {
+    const size = held.current?.getBoundingClientRect()
+    const kept =
+      placed.left === undefined || placed.top === undefined || size === undefined
+        ? placed
+        : keptIn({ left: Number(placed.left), top: Number(placed.top) }, size, workArea())
+    return { ...kept, width: CARD_WIDTH }
+  }
   return { left: frame.left + 8, bottom: innerHeight - frame.bottom + 8, width: frame.width - 16 }
 }
 

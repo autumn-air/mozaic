@@ -56,7 +56,7 @@ const startedOn = async (page: Page, words: Locator, comment: string) => {
   await page.getByRole("menuitem", { name: "Agent" }).click()
   await page.getByRole("menuitem", { name: /Start a thread/ }).click()
   await page.getByRole("textbox", { name: /Start a thread/ }).fill(comment)
-  await page.getByRole("button", { name: /^Comment/ }).dispatchEvent("click")
+  await page.getByRole("button", { name: /^Comment/ }).click()
 }
 
 test("Threads look: a file thread is flat, with Claude's replies in colour and a mark on a comment added to its turn", async () => {
@@ -326,6 +326,66 @@ test("Threads look: a thread on a sketch stays on its block when the words chang
       await expect(panel.getByText("starts from the files")).toHaveCount(0, { timeout: 30_000 })
       await panel.getByRole("button", { name: /^Threads · / }).click()
       await expect(page.getByRole("dialog", { name: "Threads in this panel" })).toContainText("lost its place")
+    })
+  } finally {
+    removed(you)
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+test("Threads look: the box to start a thread stays inside the canvas, Comment button and all, near the window's right edge", async () => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mz-threads-")))
+  const file = path.join(folder, "wide.rs")
+  fs.writeFileSync(file, `fn a() {}\nlet value = ${"x".repeat(6)} + the_last_words_on_this_long_line_end_here;\n`)
+  const you = profile("threads-look-edge")
+  try {
+    await inWindow(you, async (page) => {
+      const editor = await opened(page, file, (on) =>
+        on.locator("section[data-panel]").filter({ has: on.locator(".cm-editor") }),
+      )
+      const words = editor
+        .locator(".cm-line", { hasText: "the_last_words" })
+        .getByText("the_last_words_on_this_long_line_end_here")
+      await words.dblclick()
+      await words.click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Agent" }).click()
+      await page.getByRole("menuitem", { name: /Start a thread/ }).click()
+      const card = page.getByRole("dialog", { name: /Start a thread/ })
+      await card.getByRole("textbox").fill("Is this the end?")
+      const comment = card.getByRole("button", { name: /^Comment/ })
+      await card
+        .locator(".ask-target button")
+        .first()
+        .evaluate((each) => {
+          each.textContent = "Claude in This is a comment in a thread Mozaic keeps with the words it is on"
+        })
+      const [box, button, area, view] = [
+        await card.boundingBox(),
+        await comment.boundingBox(),
+        await page.locator(".workspace-body").boundingBox(),
+        page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))),
+      ]
+      if (!box || !button || !area) throw new Error("the box isn't on screen")
+      expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width)
+      const [target, hint] = [
+        await card.locator(".ask-target").boundingBox(),
+        await card.locator(".ask-card-foot > .hint").boundingBox(),
+      ]
+      if (!target || !hint) throw new Error("the box has no foot")
+      const apart =
+        target.x + target.width <= hint.x + 1 ||
+        hint.x + hint.width <= target.x + 1 ||
+        target.y + target.height <= hint.y + 1
+      expect(apart).toBe(true)
+      for (const each of [box, button]) {
+        expect(each.x).toBeGreaterThanOrEqual(area.x)
+        expect(each.y).toBeGreaterThanOrEqual(area.y)
+        expect(each.x + each.width).toBeLessThanOrEqual(Math.min(area.x + area.width, view.width))
+        expect(each.y + each.height).toBeLessThanOrEqual(Math.min(area.y + area.height, view.height))
+      }
+      await shot(card, "new-start-box-right-edge")
+      await comment.click()
+      await expect(editor.locator(".gutter-thread")).toHaveText("💬1")
     })
   } finally {
     removed(you)

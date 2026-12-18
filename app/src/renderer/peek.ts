@@ -25,6 +25,22 @@ export const peekFrame = (origin: Frame | null, area: Frame): Frame => {
   }
 }
 
+export const workArea = (): Frame => {
+  const area = document.querySelector(".workspace-body") ?? document.querySelector(".workspace")
+  if (!area) return { left: 0, top: 0, width: innerWidth, height: innerHeight }
+  const { left, top, width, height } = area.getBoundingClientRect()
+  return { left, top, width, height }
+}
+
+export const keptIn = (
+  at: { readonly left: number; readonly top: number },
+  size: { readonly width: number; readonly height: number },
+  area: Frame,
+) => ({
+  left: clamped(at.left, area.left + INSET / 2, area.left + area.width - size.width - INSET / 2),
+  top: clamped(at.top, area.top + INSET / 2, area.top + area.height - size.height - INSET / 2),
+})
+
 export const peekTitle = (key: string | null, line: number | null, fallback: string) => {
   const name = key?.split("/").pop()
   if (!name) return fallback
