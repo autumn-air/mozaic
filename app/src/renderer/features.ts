@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "land-together",
+    id: "land-together",
+    date: "2026-12-18",
+    area: MOZAIC,
+    title: "Land finished branches together",
+    developer: true,
+    how: "In a Mozaic checkout, run scripts/land add <branch> for each branch that restarts Claude, then scripts/land run: it combines them on one branch, runs the checks once, and fast-forwards main, leaving out any branch that needs a rebase. scripts/land status shows where it is.",
+  },
+  {
     key: "sketch-notes-stay-with-their-question",
     id: "sketch-notes-stay-with-their-question",
     date: "2026-12-16",

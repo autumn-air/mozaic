@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-18
 
+- **Land finished branches together**: In a Mozaic checkout, run scripts/land add <branch> for each branch that restarts Claude, then scripts/land run: it combines them on one branch, runs the checks once, and fast-forwards main, leaving out any branch that needs a rebase. scripts/land status shows where it is.
 - **Resolve works on a thread again**: Pressing Resolve on a thread in a file, with or without words typed in the reply box, now resolves it and takes its mark out of the gutter; before, it said That didn't work.
 - **A terminal is named for what Claude is working on**: While a Claude runs in a terminal, its panel takes the title Claude Code gives the conversation, such as Fix login redirect, and follows it when the title changes. When Claude stops, the panel keeps that last title until a new conversation starts. A shell with no Claude is named for its folder and follows cd. Rename a panel and your name wins; clear it, or choose Use its own name, to go back. Titles are cut to 40 characters. The header, tabs, list, command palette, Inbox and Send to list all show the same name.
 - **Dismissing a question in the Inbox no longer skips it**: Dismiss on a question's Inbox line now only hides the line. The question stays waiting on its card in the terminal until you answer or skip it there, or press the line's own Skip, and Claude hears nothing until then. If you liked Dismiss skipping it, turn on Skip on inbox dismiss under Questions in Settings.
