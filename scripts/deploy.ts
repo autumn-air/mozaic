@@ -49,6 +49,8 @@ import {
   yoursLine,
 } from "./deployPlan.ts"
 import { buildYours, headOf, listYours, stillBuilt, yoursDirectory } from "./deployYours.ts"
+import { startBatchIfWanted } from "./landFiles.ts"
+import { LAND_EVERY_MS } from "./landPlan.ts"
 import { ORIGIN_EVERY_MS, type OriginSay, type OriginWatch, readAhead, START, watchOrigin } from "./originAhead.ts"
 
 const USAGE = "usage: scripts/deploy [--watch] [--now]"
@@ -592,6 +594,7 @@ const watch = async (forced: () => boolean) => {
   let origin: OriginWatch = START
   let originCheckedAt = 0
   let yoursCheckedAt = 0
+  let landCheckedAt = 0
   say(`watching ${branch}; Ctrl-C stops`)
   for (;;) {
     if (Date.now() - originCheckedAt >= ORIGIN_EVERY_MS) {
@@ -601,6 +604,14 @@ const watch = async (forced: () => boolean) => {
     if (Date.now() - yoursCheckedAt >= YOURS_EVERY_MS) {
       yoursCheckedAt = Date.now()
       lookAfterYourExtensions(false)
+    }
+    if (Date.now() - landCheckedAt >= LAND_EVERY_MS) {
+      landCheckedAt = Date.now()
+      try {
+        startBatchIfWanted(root, say)
+      } catch (error) {
+        say(`land: ${error instanceof Error ? error.message : error}`)
+      }
     }
     const head = headCommit()
     if (head !== seen) {

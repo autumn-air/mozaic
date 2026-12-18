@@ -26,7 +26,7 @@ export const FEATURES: readonly Feature[] = [
     area: MOZAIC,
     title: "Land finished branches together",
     developer: true,
-    how: "In a Mozaic checkout, run scripts/land add <branch> for each branch that restarts Claude, then scripts/land run: it combines them on one branch, runs the checks once, and fast-forwards main, leaving out any branch that needs a rebase. scripts/land status shows where it is.",
+    how: "In a Mozaic checkout, run scripts/land add <branch> for each branch that restarts Claude, then scripts/land run: it combines them on one branch, runs the checks once, and fast-forwards main, leaving out any branch that needs a rebase. scripts/land status shows where it is. Put on in ~/.config/mozaic/land and the deploy watcher starts a batch by itself when branches are ready.",
   },
   {
     key: "sketch-notes-stay-with-their-question",
