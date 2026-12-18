@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-18
 
+- **A file name in Claude's text opens even when your folder holds many repositories**: When Claude runs in a folder that is not a repository itself but holds several, such as a folder of work projects, clicking a file name now looks in each repository inside it, and in a plain folder walks it, skipping build output and hidden folders. A file Claude read up to 20 turns ago is found by its bare name, and a copy in a hidden, build or worktrees folder comes after the source.
 - **A prototype can have several rail apps**: When your agent shows you a prototype of an extension with more than one app, each docks in the rail with its own icon and name, marked Prototype, and Build it or Drop it closes them all.
 - **A prototype's settings**: When your agent shows you a prototype of an extension that adds settings, Settings gets a tab named for the prototype, marked Prototype, with each setting as its own greyed-out control: a switch, a choice, a number or text. They are stand-ins saved nowhere, and Build it or Drop it takes the tab away.
 - **A prototype's right-click actions**: When your agent shows you a prototype of an extension that adds right-click actions, they are offered on anything you right-click, in a Prototype submenu. Pressing one only says it is a sample, and Build it or Drop it takes them away.

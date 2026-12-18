@@ -1163,3 +1163,85 @@ async fn the_claude_extension_installs_the_pinned_adapter_from_its_lockfile_and_
     assert_eq!((npm.lines().count(), installs.len()), (1, 1), "{npm}");
     assert!(installs[0].contains("--ignore-scripts"), "{npm}");
 }
+
+fn git_in(folder: &Path, args: &[&str]) {
+    let mut command = std::process::Command::new("git");
+    for (name, _) in std::env::vars().filter(|(name, _)| name.starts_with("GIT_")) {
+        command.env_remove(name);
+    }
+    let status = command.args(args).current_dir(folder).status().unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+fn child_repository(parent: &Path, name: &str, files: &[&str]) {
+    let root = parent.join(name);
+    for file in files {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "{}\n").unwrap();
+    }
+    git_in(&root, &["init", "-q"]);
+    git_in(&root, &["add", "."]);
+}
+
+async fn resolved(rig: &mut Rig, text: &str, folder: &Path, turn: u32) -> Vec<String> {
+    let reply = rig
+        .ask(
+            "mozaic:agent/resolve-path",
+            json!({"text": text, "folder": folder.display().to_string(), "turn": turn}),
+        )
+        .await;
+    assert_eq!(reply["_tag"], "ok", "{reply}");
+    serde_json::from_value(reply["value"].clone()).unwrap()
+}
+
+#[tokio::test]
+#[ignore = "loads built extensions"]
+async fn a_name_is_found_in_the_repositories_of_a_folder_that_is_not_one() {
+    let mut rig = Rig::start(read_then_answer).await;
+    let parent = rig.work.join("JIS");
+    child_repository(&parent, "Ui", &["src/a.ts"]);
+    child_repository(
+        &parent,
+        "Api",
+        &["Data/Fakes/FakePaydowns.json", "Data/b.cs"],
+    );
+    child_repository(&parent, "stack", &[".jis/builds/1/FakePaydowns.json"]);
+    let found = resolved(&mut rig, "FakePaydowns.json", &parent, 1).await;
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found[0].ends_with("Api/Data/Fakes/FakePaydowns.json"),
+        "{found:?}"
+    );
+    assert!(found[1].contains("/.jis/"), "{found:?}");
+    let named = resolved(&mut rig, "Fakes/FakePaydowns.json", &parent, 1).await;
+    assert_eq!(named.len(), 1, "{named:?}");
+    assert!(
+        resolved(&mut rig, "missing.json", &parent, 1)
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+#[ignore = "loads built extensions"]
+async fn a_name_is_found_by_walking_a_folder_with_no_repositories_and_skips_build_output() {
+    let mut rig = Rig::start(read_then_answer).await;
+    let folder = rig.work.join("plain");
+    for file in [
+        "app/Fakes/FakePaydowns.json",
+        "node_modules/x/FakePaydowns.json",
+        ".hidden/FakePaydowns.json",
+        "bin/FakePaydowns.json",
+    ] {
+        let path = folder.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "{}\n").unwrap();
+    }
+    let found = resolved(&mut rig, "FakePaydowns.json", &folder, 1).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].ends_with("plain/app/Fakes/FakePaydowns.json"),
+        "{found:?}"
+    );
+}

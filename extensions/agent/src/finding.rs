@@ -4,6 +4,15 @@ use crate::paths::without_line;
 use crate::places::normalized;
 
 const MOST: usize = 12;
+const BUILD_FOLDERS: [&str; 7] = [
+    "node_modules",
+    "bin",
+    "obj",
+    "target",
+    "dist",
+    "build",
+    ".git",
+];
 
 pub fn wanted(text: &str, home: &str) -> Option<String> {
     let path = without_line(text.trim().strip_prefix("file://").unwrap_or(text.trim()));
@@ -31,6 +40,86 @@ pub fn among_touched(wanted: &str, touched: &[String]) -> Vec<String> {
         .take(MOST)
         .cloned()
         .collect()
+}
+
+pub fn among_recent(
+    wanted: &str,
+    turns: u32,
+    mut touched_back: impl FnMut(u32) -> Vec<String>,
+) -> Vec<String> {
+    (0..turns)
+        .map(|back| among_touched(wanted, &touched_back(back)))
+        .find(|found| !found.is_empty())
+        .unwrap_or_default()
+}
+
+fn is_worktrees(name: &str) -> bool {
+    name == "worktrees" || name.ends_with("-worktrees")
+}
+
+pub fn skipped(name: &str) -> bool {
+    name.starts_with('.') || BUILD_FOLDERS.contains(&name)
+}
+
+pub fn is_build_copy(folder: &str, file: &str) -> bool {
+    let inside = file
+        .strip_prefix(folder.trim_end_matches('/'))
+        .unwrap_or(file);
+    let parts: Vec<&str> = inside.split('/').filter(|part| !part.is_empty()).collect();
+    parts[..parts.len().saturating_sub(1)]
+        .iter()
+        .any(|part| skipped(part) || is_worktrees(part))
+}
+
+pub fn relative_to(folder: &str, lines: &[String]) -> Vec<String> {
+    let prefix = format!("{}/", folder.trim_end_matches('/'));
+    lines
+        .iter()
+        .filter_map(|line| line.strip_prefix(&prefix))
+        .map(str::to_owned)
+        .collect()
+}
+
+pub fn repository_roots(lines: &[String]) -> Vec<String> {
+    let mut roots: Vec<String> = lines
+        .iter()
+        .filter_map(|line| line.strip_suffix("/.git"))
+        .map(str::to_owned)
+        .collect();
+    roots.sort();
+    roots.dedup();
+    roots
+}
+
+pub fn ranked(folder: &str, mut found: Vec<String>) -> Vec<String> {
+    found.sort_by_cached_key(|file| {
+        (
+            is_build_copy(folder, file),
+            apart(folder, file),
+            file.clone(),
+        )
+    });
+    found.dedup();
+    found.truncate(MOST);
+    found
+}
+
+pub fn among_repositories(
+    wanted: &str,
+    folder: &str,
+    repositories: &[(String, Vec<String>)],
+) -> Vec<String> {
+    let found = repositories
+        .iter()
+        .flat_map(|(root, tracked)| {
+            if wanted.starts_with('/') {
+                moved(wanted, root, tracked).into_iter().collect()
+            } else {
+                among_tracked(wanted, folder, root, tracked)
+            }
+        })
+        .collect();
+    ranked(folder, found)
 }
 
 pub fn in_folder(wanted: &str, folder: &str) -> String {
@@ -239,6 +328,101 @@ mod tests {
         );
         assert_eq!(moved("/tmp/gone/nothing.md", "/r", &tracked), None);
         assert_eq!(moved("docs/a.md", "/r", &tracked), None);
+    }
+
+    #[test]
+    fn a_file_read_a_few_turns_ago_is_found_by_its_bare_name() {
+        let turns = [
+            files(&["/w/a/other.rs"]),
+            Vec::new(),
+            files(&["/w/JIS/Api/Fakes/FakePaydowns.json"]),
+        ];
+        let load = |back: u32| turns[back as usize].clone();
+        assert_eq!(
+            among_recent("FakePaydowns.json", 3, load),
+            files(&["/w/JIS/Api/Fakes/FakePaydowns.json"])
+        );
+        assert!(among_recent("FakePaydowns.json", 2, load).is_empty());
+        let newest = [files(&["/w/new/x.rs"]), files(&["/w/old/x.rs"])];
+        let load = |back: u32| newest[back as usize].clone();
+        assert_eq!(among_recent("x.rs", 2, load), files(&["/w/new/x.rs"]));
+    }
+
+    #[test]
+    fn repositories_are_the_folders_holding_a_dot_git() {
+        let lines = files(&["/w/JIS/Api/.git", "/w/JIS/Ui/.git", "/w/JIS/Api/.git"]);
+        assert_eq!(
+            repository_roots(&lines),
+            files(&["/w/JIS/Api", "/w/JIS/Ui"])
+        );
+    }
+
+    #[test]
+    fn a_folder_of_repositories_finds_the_file_in_one_of_them() {
+        let repositories = vec![
+            ("/w/JIS/Ui".to_owned(), files(&["src/a.ts"])),
+            (
+                "/w/JIS/Api".to_owned(),
+                files(&["Data/Fakes/FakePaydowns.json", "Data/b.cs"]),
+            ),
+        ];
+        assert_eq!(
+            among_repositories("FakePaydowns.json", "/w/JIS", &repositories),
+            files(&["/w/JIS/Api/Data/Fakes/FakePaydowns.json"])
+        );
+        assert_eq!(
+            among_repositories("Fakes/FakePaydowns.json", "/w/JIS", &repositories),
+            files(&["/w/JIS/Api/Data/Fakes/FakePaydowns.json"])
+        );
+        assert_eq!(
+            among_repositories("/old/Data/b.cs", "/w/JIS", &repositories),
+            files(&["/w/JIS/Api/Data/b.cs"])
+        );
+        assert!(among_repositories("missing.json", "/w/JIS", &repositories).is_empty());
+    }
+
+    #[test]
+    fn a_hidden_or_build_copy_loses_to_the_tracked_source() {
+        let repositories = vec![
+            (
+                "/w/JIS/stack".to_owned(),
+                files(&[
+                    ".jis/client-builds/1/FakePaydowns.json",
+                    "dist/FakePaydowns.json",
+                ]),
+            ),
+            (
+                "/w/JIS/zzz-Api".to_owned(),
+                files(&["Data/Fakes/FakePaydowns.json"]),
+            ),
+        ];
+        let found = among_repositories("FakePaydowns.json", "/w/JIS", &repositories);
+        assert_eq!(found[0], "/w/JIS/zzz-Api/Data/Fakes/FakePaydowns.json");
+        assert_eq!(found.len(), 3);
+        assert!(is_build_copy("/w/JIS", "/w/JIS/stack/.jis/a.json"));
+        assert!(!is_build_copy("/w/JIS", "/w/JIS/stack/a.json"));
+        assert!(!is_build_copy("/w/.hidden", "/w/.hidden/a.json"));
+    }
+
+    #[test]
+    fn a_copy_in_a_worktrees_folder_comes_after_real_sources() {
+        let repositories = vec![
+            ("/w/JIS/a-worktrees/x".to_owned(), files(&["Fakes/F.json"])),
+            ("/w/JIS/worktrees/y".to_owned(), files(&["F.json"])),
+            ("/w/JIS/zzz".to_owned(), files(&["deep/er/Fakes/F.json"])),
+        ];
+        let found = among_repositories("F.json", "/w/JIS", &repositories);
+        assert_eq!(found[0], "/w/JIS/zzz/deep/er/Fakes/F.json");
+        assert_eq!(found.len(), 3);
+        assert!(is_build_copy("/w/JIS", "/w/JIS/worktrees/y/F.json"));
+        assert!(is_build_copy("/w/JIS", "/w/JIS/a-worktrees/x/F.json"));
+        assert!(!is_build_copy("/w/JIS", "/w/JIS/my-worktrees-app/F.json"));
+    }
+
+    #[test]
+    fn what_a_walk_finds_is_made_relative_to_the_folder() {
+        let lines = files(&["/w/JIS/Api/a.json", "/elsewhere/a.json"]);
+        assert_eq!(relative_to("/w/JIS/", &lines), files(&["Api/a.json"]));
     }
 
     #[test]

@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "file-names-in-many-repositories",
+    id: "file-names-in-many-repositories",
+    date: "2026-12-18",
+    area: "Agent",
+    title: "A file name in Claude's text opens even when your folder holds many repositories",
+    how: "When Claude runs in a folder that is not a repository itself but holds several, such as a folder of work projects, clicking a file name now looks in each repository inside it, and in a plain folder walks it, skipping build output and hidden folders. A file Claude read up to 20 turns ago is found by its bare name, and a copy in a hidden, build or worktrees folder comes after the source.",
+  },
+  {
     key: "panels-in-extensions",
     id: "panels-in-extensions",
     date: "2026-12-16",
