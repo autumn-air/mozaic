@@ -240,6 +240,22 @@ export const nearView = (
   return closest ?? nearestFree(middle, size, rects)
 }
 
+export type View = { readonly camera: Camera; readonly viewport: PanelSize }
+
+export const inSight = (
+  view: View | undefined,
+  spot: Rect,
+  origin: Rect | undefined,
+  rects: readonly Rect[],
+  known = true,
+): Rect => {
+  if (view === undefined) return spot
+  const seen = seenRect(view.camera, view.viewport)
+  const fits = spot.w <= seen.w && spot.h <= seen.h
+  if (known && (!fits || within(spot, seen))) return spot
+  return nearView(view.camera, view.viewport, origin, rects, { w: spot.w, h: spot.h })
+}
+
 export const nextPlace = (rects: readonly Rect[], size: PanelSize = PANEL_SIZE): Rect => {
   if (rects.length === 0) return { x: 0, y: 0, ...size }
   const { top, right } = bounds(rects)

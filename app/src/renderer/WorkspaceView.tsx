@@ -47,7 +47,7 @@ import {
 import { BranchChip } from "./BranchChip.tsx"
 import { Canvas, type Focusing } from "./Canvas.tsx"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
-import { arranged, besideOf, nearestFree, nearView, type Point, restored, viewCenter } from "./canvas.ts"
+import { arranged, besideOf, nearestFree, nearView, type Point, restored, type View, viewCenter } from "./canvas.ts"
 import { opened as claudeOpened, decodeClaudeWanted, isClaudeWanted, settled } from "./claudeTerminal.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
@@ -169,6 +169,12 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
 
   const nextPlace = (size = appsSize) =>
     besideOf(undefined, [...arranged(panels, arrangement?.panels ?? []).values()], size)
+
+  const seenNow = (): View | undefined => {
+    const box = body.current?.getBoundingClientRect()
+    if (view !== "canvas" || !box || box.width === 0) return undefined
+    return { camera: restored(arrangement?.camera ?? null), viewport: { w: box.width, h: box.height } }
+  }
 
   const placeNearView = (size = appsSize) => {
     const box = body.current?.getBoundingClientRect()
@@ -308,6 +314,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     now: Date.now,
     titleOf,
     previewing,
+    seeing: seenNow,
   }
 
   const pointAt = (panel: string, { key, line, owned }: WantedPanel, wasThere: boolean) => {

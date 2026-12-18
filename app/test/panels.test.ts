@@ -295,6 +295,72 @@ describe("a panel Claude opens beside a terminal", () => {
   })
 })
 
+describe("a panel opened while looking at part of the canvas", () => {
+  const seeing = (camera: { x: number; y: number }, w = 1000, h = 900) => ({
+    camera: { ...camera, zoom: 1 },
+    viewport: { w, h },
+  })
+  const wholly = (rect: { x: number; y: number; w: number; h: number }, view: ReturnType<typeof seeing>) =>
+    rect.x >= -view.camera.x &&
+    rect.y >= -view.camera.y &&
+    rect.x + rect.w <= -view.camera.x + view.viewport.w &&
+    rect.y + rect.h <= -view.camera.y + view.viewport.h
+
+  it("goes below its terminal when the spot to the right would be out of view", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    const view = seeing({ x: 0, y: 0 })
+    await placeWanted({ ...placing(connection), seeing: () => view }, into(forms, NO_TABS), WEB, claude)
+    expect(placedRects(asked)).toEqual([expect.objectContaining({ x: 100, y: 490, w: 400, h: 300 })])
+  })
+
+  it("goes into the view when its terminal is out of view", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    const view = seeing({ x: -5000, y: 0 })
+    await placeWanted({ ...placing(connection), seeing: () => view }, into(forms, NO_TABS), WEB, claude)
+    const [spot] = placedRects(asked)
+    expect(spot && wholly(spot, view)).toBe(true)
+  })
+
+  it("goes into the view when nothing says where it came from", async () => {
+    const { connection, asked } = daemon()
+    const view = seeing({ x: -5000, y: 0 })
+    await placeWanted({ ...placing(connection), seeing: () => view }, into(forms, NO_TABS), WEB, {
+      ...page,
+      beside: null,
+    })
+    const [spot] = placedRects(asked)
+    expect(spot && wholly(spot, view)).toBe(true)
+  })
+
+  it("keeps the spot beside its terminal when that is in view", async () => {
+    const { connection, asked } = daemon({ [MAKE_GROUP]: "g1" })
+    const view = seeing({ x: 0, y: 0 }, 1600, 900)
+    await placeWanted({ ...placing(connection), seeing: () => view }, into(forms, NO_TABS), WEB, claude)
+    expect(placedRects(asked)).toEqual([expect.objectContaining({ x: 740, y: 50 })])
+  })
+
+  it("goes to the centre of the view when nothing is open and nothing says where it came from", async () => {
+    const { connection, asked } = daemon()
+    const view = seeing({ x: -5000, y: 0 })
+    await placeWanted(
+      { ...placing(connection), seeing: () => view },
+      { workspace: { ...forms, panels: [] }, placed: [], tabs: NO_TABS },
+      WEB,
+      { ...page, beside: null },
+    )
+    expect(placedRects(asked)).toEqual([expect.objectContaining({ x: 5300, y: 300, w: 400, h: 300 })])
+  })
+
+  it("keeps the old spot when there is no view, as in the list", async () => {
+    const { connection, asked } = daemon()
+    await placeWanted({ ...placing(connection), seeing: () => undefined }, into(forms, NO_TABS), WEB, {
+      ...page,
+      beside: null,
+    })
+    expect(placedRects(asked)).toEqual([expect.objectContaining({ x: 740, y: 50 })])
+  })
+})
+
 describe("a file opened as a preview", () => {
   const showing = (...files: readonly string[]): Workspace => ({
     ...forms,

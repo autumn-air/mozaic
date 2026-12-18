@@ -42,6 +42,7 @@ import {
   arranged,
   besideOf,
   freshSpread,
+  inSight,
   nextPlace,
   ownerOf,
   type PanelSize,
@@ -50,6 +51,7 @@ import {
   type Stored,
   sameRect,
   spreadSpot,
+  type View,
   whole,
 } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
@@ -434,6 +436,7 @@ export type Placing = {
   readonly now: () => number
   readonly titleOf: (panel: string) => string
   readonly previewing: ReadonlySet<string>
+  readonly seeing?: () => View | undefined
 }
 
 export type Into = { readonly workspace: Workspace; readonly placed: readonly Placed[]; readonly tabs: TabState }
@@ -575,8 +578,10 @@ export const placeWanted = async (
     rememberedSize(remembered, kept.kind, key) ??
     (await sizeOf(laying.connection, fittingFor(sizes, kept.kind), kept, started, args))
   const near = beside === null ? undefined : rects.get(beside)
+  const view = placing.seeing?.()
   if (owner === undefined) {
-    const place = besideOf(near, [...rects.values()], size)
+    const all = [...rects.values()]
+    const place = inSight(view, besideOf(near, all, size), near, all, near !== undefined)
     await includeAt(laying, workspace.workspace, started, kept.kind, place)
     if (terminal && (hers || !wantsPreview)) await linkPanel(laying.connection, started, terminal)
     return started
@@ -591,9 +596,14 @@ export const placeWanted = async (
   const others = [...rects]
     .filter(([panel, rect]) => !joined.has(panel) && !reserved.some((each) => sameRect(each, rect)))
     .map(([, rect]) => rect)
-  const place = ownerRect
-    ? spreadSpot(ownerRect, size, members, others, batch)
-    : besideOf(near, [...rects.values()], size)
+  const all = [...rects.values()]
+  const place = inSight(
+    view,
+    ownerRect ? spreadSpot(ownerRect, size, members, others, batch) : besideOf(near, all, size),
+    ownerRect ?? near,
+    all,
+    ownerRect !== undefined || near !== undefined,
+  )
   const joins = joining(freshSpread(batch, now()), group?.group)
   spreads.set(owner, {
     origin: batch?.origin ?? place,
@@ -638,7 +648,12 @@ export const placeBehind = async (
 ) => {
   const held = workspace.panels.map(({ panel }) => panel)
   const tabs = members(laid.tabs, held)
-  const panel = await placeWanted(placing, { workspace, placed: laid.panels, tabs }, kept, wanted)
+  const panel = await placeWanted(
+    { ...placing, seeing: undefined },
+    { workspace, placed: laid.panels, tabs },
+    kept,
+    wanted,
+  )
   if (tabs.active !== null && !wanted.claude) await setTabs(placing.laying, workspace.workspace, opened(tabs, panel))
   return panel
 }
