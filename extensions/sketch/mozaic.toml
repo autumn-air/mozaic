@@ -4,7 +4,7 @@ color = "purple"
 not-tools = [
   "open", "close", "blocks", "pick", "choose", "note", "draft", "asking", "dismiss", "allow", "step", "next", "noop", "build-prototype", "drop-prototype", "send", "panel", "name", "key", "maker", "folder", "drawn",
   "show-unanswered", "let-go", "sweep", "look", "recent-menu", "prototype-menu", "stand-in-action", "sketches", "remembered", "sent", "pictured", "wanted",
-  "panel-pictured", "panels-wanted",
+  "panel-pictured", "panels-wanted", "prototype-stand-ins",
 ]
 
 [settings]
