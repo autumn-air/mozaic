@@ -35,13 +35,15 @@ const drawn = (shown: IncludeShown | undefined) => {
 describe("an include", () => {
   it("says it is loading, in one quiet line, before anything has come", () => {
     const state = drawn(undefined).querySelector(".kit-include-state")
-    expect(state?.textContent).toBe("Loading mozaic:git/current-repo…")
+    expect(state?.textContent).toBe("Loading…")
     expect(state?.getAttribute("role")).toBe("status")
   })
 
-  it("says why it failed in one line, marked as failed", () => {
-    const state = drawn({ unanswered: "mozaic:git isn't installed." }).querySelector(".kit-include-state.failed")
-    expect(state?.textContent).toBe("Can't show mozaic:git/current-repo: mozaic:git isn't installed.")
+  it("says why it failed in full, marked as failed", () => {
+    const state = drawn({ unanswered: "mozaic:git isn't installed.\nTry adding it." }).querySelector(
+      ".kit-include-state.failed",
+    )
+    expect(state?.textContent).toBe("Can't show mozaic:git/current-repo: mozaic:git isn't installed. Try adding it.")
   })
 
   it("says there is nothing to show instead of drawing nothing", () => {

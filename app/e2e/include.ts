@@ -37,6 +37,7 @@ export default async (page: Page, you: Profile, shots: string | undefined) => {
     const left = page.getByRole("complementary", { name: "Left sidebar" })
     const branch = left.locator(".kit-include").getByText("main", { exact: true })
     await expect(branch).toBeVisible({ timeout: 60_000 })
+    await expect(left.getByText("Branch", { exact: true })).toBeVisible()
     await expect(left.getByText("Can't show mozaic:nothing/there")).toBeVisible()
     if (shots) await page.screenshot({ path: path.join(shots, "include-loaded-and-failed.png"), scale: "css" })
     await typeLine(page, "git checkout -q -b feature")

@@ -17,5 +17,9 @@
 }
 
 .kit-include-state.failed {
-  font-style: italic;
+  overflow: visible;
+  color: var(--bad-text);
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

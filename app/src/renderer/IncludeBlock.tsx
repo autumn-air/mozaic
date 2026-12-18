@@ -30,7 +30,7 @@ type ViewProps = {
 
 export function IncludeView({ connection, stream, query, pkg, shown }: ViewProps) {
   const depth = useContext(Depth)
-  if (shown === undefined) return <State text={included.loading(query)} />
+  if (shown === undefined) return <State text={included.loading} />
   if ("unanswered" in shown) return <State text={included.failed(query, shown.unanswered)} failed />
   if (shown.blocks.length === 0) return <State text={included.nothing(query)} />
   return (

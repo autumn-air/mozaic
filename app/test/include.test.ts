@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { included, includeStream, queryParts, shownInclude } from "../src/renderer/include.ts"
+import { asWords, included, includeStream, queryParts, shownInclude } from "../src/renderer/include.ts"
 
 const NO_FACT = { tone: null, quoted: null, detail: null, was: null, change: null, aside: null }
 
@@ -43,7 +43,7 @@ describe("what an include's answer is drawn as", () => {
     expect(shownInclude(answer({ _tag: "err", value: "no repo" }))).toEqual({ unanswered: "no repo" })
   })
 
-  it("is a table when the query answers records, with the columns in the order they first appear", () => {
+  it("is a table when the query answers records, with the columns as words in the order they first appear", () => {
     const rows = [
       { name: "main", current: true },
       { name: "topic", current: false, ahead: 2 },
@@ -52,7 +52,7 @@ describe("what an include's answer is drawn as", () => {
       blocks: [
         {
           _tag: "table",
-          columns: ["name", "current", "ahead"],
+          columns: ["Name", "Current", "Ahead"],
           rows: [
             ["main", "true", ""],
             ["topic", "false", "2"],
@@ -62,17 +62,18 @@ describe("what an include's answer is drawn as", () => {
     })
   })
 
-  it("is a card of facts when the query answers one record, nested values written as JSON", () => {
-    expect(shownInclude(answer({ branch: "main", ahead: 0, files: ["a"] }))).toEqual({
+  it("is a card of facts labelled in words when the query answers one record, nested values written as JSON", () => {
+    expect(shownInclude(answer({ branch: "main", ahead: 0, files: ["a"], "failed-step": "vitest" }))).toEqual({
       blocks: [
         {
           _tag: "facts",
           title: "",
           rows: null,
           facts: [
-            { ...NO_FACT, label: "branch", value: "main" },
-            { ...NO_FACT, label: "ahead", value: "0" },
-            { ...NO_FACT, label: "files", value: '["a"]' },
+            { ...NO_FACT, label: "Branch", value: "main" },
+            { ...NO_FACT, label: "Ahead", value: "0" },
+            { ...NO_FACT, label: "Files", value: '["a"]' },
+            { ...NO_FACT, label: "Failed step", value: "vitest" },
           ],
         },
       ],
@@ -100,14 +101,25 @@ describe("what an include's answer is drawn as", () => {
 describe("the include's own words", () => {
   const query = "mozaic:git/current-repo"
 
+  it("turn a field's name into words", () => {
+    expect(["branch", "failed-step", "failed_step", "failedStep", "URL", ""].map(asWords)).toEqual([
+      "Branch",
+      "Failed step",
+      "Failed step",
+      "Failed step",
+      "URL",
+      "",
+    ])
+  })
+
   it("say a query is loading, and that nothing came back", () => {
-    expect(included.loading(query)).toBe("Loading mozaic:git/current-repo…")
+    expect(included.loading).toBe("Loading…")
     expect(included.nothing(query)).toBe("mozaic:git/current-repo has nothing to show.")
   })
 
-  it("say why it can't be shown, in one line", () => {
+  it("say why it can't be shown, in full", () => {
     expect(included.failed(query, "mozaic:git isn't installed.\nTry adding it.")).toBe(
-      "Can't show mozaic:git/current-repo: mozaic:git isn't installed.",
+      "Can't show mozaic:git/current-repo: mozaic:git isn't installed. Try adding it.",
     )
     expect(included.noTerminal(query)).toBe("Can't show mozaic:git/current-repo: no terminal is beside this panel.")
   })

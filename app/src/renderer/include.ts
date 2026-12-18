@@ -16,11 +16,27 @@ const cell = (value: unknown): string => {
   return typeof value === "string" ? value : typeof value === "object" ? JSON.stringify(value) : String(value)
 }
 
+const isAcronym = (word: string) => word.length > 1 && word === word.toUpperCase()
+
+const wordOf = (word: string, first: boolean) => {
+  if (isAcronym(word)) return word
+  const lower = word.toLowerCase()
+  return first ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower
+}
+
+export const asWords = (name: string) =>
+  name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[-_\s]+/)
+    .filter((word) => word !== "")
+    .map((word, at) => wordOf(word, at === 0))
+    .join(" ")
+
 const tableOf = (records: readonly unknown[]): Block => {
   const keys = [...new Set(records.flatMap((record) => (isRecord(record) ? Object.keys(record) : ["value"])))]
   return {
     _tag: "table",
-    columns: keys,
+    columns: keys.map(asWords),
     rows: records.map((record) => keys.map((key) => cell(isRecord(record) ? record[key] : record))),
   }
 }
@@ -31,7 +47,7 @@ const factsOf = (record: Record<string, unknown>): Block => ({
   _tag: "facts",
   title: "",
   rows: null,
-  facts: Object.entries(record).map(([label, value]) => ({ ...NO_FACT, label, value: cell(value) })),
+  facts: Object.entries(record).map(([key, value]) => ({ ...NO_FACT, label: asWords(key), value: cell(value) })),
 })
 
 const unwrapped = (value: unknown): IncludeShown | unknown => {
@@ -80,12 +96,17 @@ export const includeStream = (on: IncludedOn | null | undefined, own: string, te
   return on._tag === "beside" ? terminal : on.value
 }
 
-const oneLine = (reason: string) => reason.trim().split("\n")[0] ?? ""
+const joined = (reason: string) =>
+  reason
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .join(" ")
 
 export const included = {
-  loading: (query: string) => `Loading ${query}…`,
+  loading: "Loading…",
   nothing: (query: string) => `${query} has nothing to show.`,
-  failed: (query: string, reason: string) => `Can't show ${query}: ${oneLine(reason)}`,
+  failed: (query: string, reason: string) => `Can't show ${query}: ${joined(reason)}`,
   noTerminal: (query: string) => `Can't show ${query}: no terminal is beside this panel.`,
   tooDeep: (query: string) => `Can't show ${query}: includes are nested too deeply.`,
 }
