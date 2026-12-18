@@ -22,5 +22,9 @@ done
 
 cd app
 bun run build
-../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ../scripts/render-icon.cjs packaging/icon.svg packaging/icon.png 1024
+for size in 1024 32 16; do
+  name=icon; [ "$size" = 1024 ] || name="icon-$size"
+  ../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ../scripts/render-icon.cjs "packaging/$name.svg" "packaging/$name.png" "$size"
+done
+../scripts/icon-set target/mozaic.icns
 bunx electron-builder --mac dmg --publish never

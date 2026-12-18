@@ -73,7 +73,7 @@
       "entitlements": "packaging/entitlements.mac.plist",
       "entitlementsInherit": "packaging/entitlements.mac.plist",
       "notarize": true,
-      "icon": "packaging/icon.png"
+      "icon": "../target/mozaic.icns"
     },
     "dmg": {
       "title": "Mozaic"

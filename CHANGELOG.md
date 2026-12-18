@@ -2,6 +2,10 @@
 
 What changed in Mozaic and how to try it, newest first. This file is generated from What's new (`app/src/renderer/features.ts`) by `bun scripts/changelog.ts`; edit that list, not this file.
 
+## 2026-12-18
+
+- **Mozaic has a new icon: a glazed zellige tile**: The icon is an eight-pointed star made of small square tiles, set in a dark glazed tile with a rim of cobalt tiles, after a Moroccan zellige table. Its 16 and 32 pixel sizes are drawn by hand, so it stays sharp in Finder lists and Spotlight. You see it in the Dock, ⌘Tab, and the DMG the next time the app is built.
+
 ## 2026-12-17
 
 - **Screenshots are kept for 7 days, text for 30**: Pictures that tools return to your agent are now their own kind of content, kept for 7 days and up to 500 MB, since they were most of the content store. Text stays for 30 days. A kind can now have limits of its own: name it in settings.toml under retention, as `mozaic storage` shows it, to change them, and every other kind still follows `[retention.block-output]`. Mozaic also removes compiled extensions for an older engine when it starts. Pictures from before this change age out with the old tool output. Run `mozaic storage` to see the limits.

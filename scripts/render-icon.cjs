@@ -19,7 +19,8 @@ app.whenReady().then(async () => {
   const svg = Buffer.from(fs.readFileSync(svgPath)).toString("base64")
   const page = `<html><body style="margin:0;background:transparent"><img src="data:image/svg+xml;base64,${svg}" width="${pixels}" height="${pixels}"></body></html>`
   await window.loadURL(`data:text/html;base64,${Buffer.from(page).toString("base64")}`)
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  await window.webContents.executeJavaScript("document.images[0].decode()")
+  await new Promise((resolve) => setTimeout(resolve, 1000))
   const image = await window.webContents.capturePage()
   fs.writeFileSync(pngPath, image.resize({ width: pixels, height: pixels, quality: "best" }).toPNG())
   app.quit()

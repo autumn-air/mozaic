@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+
+art=app/packaging
+out=$1
+icons=target/mozaic.iconset
+
+if [ -d "$icons" ]; then rm -r "$icons"; fi
+mkdir -p "$icons"
+cp "$art/icon-16.png" "$icons/icon_16x16.png"
+cp "$art/icon-32.png" "$icons/icon_16x16@2x.png"
+cp "$art/icon-32.png" "$icons/icon_32x32.png"
+sips -z 64 64 "$art/icon.png" --out "$icons/icon_32x32@2x.png" >/dev/null
+for size in 128 256 512; do
+  sips -z "$size" "$size" "$art/icon.png" --out "$icons/icon_${size}x${size}.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) "$art/icon.png" --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$icons" -o "$out"
+rm -r "$icons"
