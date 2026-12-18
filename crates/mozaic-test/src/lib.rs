@@ -53,6 +53,11 @@ fn built_root() -> PathBuf {
     std::env::var_os("MOZAIC_BUILT").map_or_else(|| repo().join("target"), PathBuf::from)
 }
 
+pub fn quick_build() -> bool {
+    std::fs::read_to_string(built_root().join("profile"))
+        .is_ok_and(|profile| profile.trim() == "quick")
+}
+
 impl Rig {
     pub fn new(extensions: &[&str]) -> Self {
         Self::with_settings(extensions, "")

@@ -355,4 +355,7 @@ fi
 
 wait "$folds_pid" || failed=1
 cat "$logs/folds.out"
+if [ "$failed" = 0 ]; then
+  echo "$profile" > "$built/profile"
+fi
 exit "$failed"

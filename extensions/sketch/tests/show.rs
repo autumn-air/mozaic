@@ -23,6 +23,7 @@ const PANEL: &str = "panel:sketch";
 const LARGEST: usize = 256 * 1024;
 const MOST_BLOCKS: usize = 2_000;
 const DEFAULT_FUEL: u64 = 100_000_000;
+const QUICK_BUILD_FUEL: u64 = DEFAULT_FUEL * 10;
 
 fn rig() -> Rig {
     Rig::new(&["extensions/sketch"])
@@ -529,11 +530,22 @@ fn largest() -> String {
     text
 }
 
+fn largest_budget() -> u64 {
+    if mozaic_test::quick_build() {
+        QUICK_BUILD_FUEL
+    } else {
+        DEFAULT_FUEL
+    }
+}
+
 #[test]
 fn the_largest_sketch_draws_within_a_third_of_sketchs_budget() {
     let rig = Rig::with_settings(
         &["extensions/sketch"],
-        &format!("[folds.\"mozaic:sketch\"]\ncall-fuel = {DEFAULT_FUEL}\n"),
+        &format!(
+            "[folds.\"mozaic:sketch\"]\ncall-fuel = {}\n",
+            largest_budget()
+        ),
     );
     let text = largest();
     let shown = shown(&rig, None, Some(&text));
