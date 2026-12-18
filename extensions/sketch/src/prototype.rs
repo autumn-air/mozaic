@@ -246,6 +246,20 @@ mod tests {
     }
 
     #[test]
+    fn a_rail_place_may_name_an_icon_of_its_own() {
+        let read = read_of(&json!({
+            "kind": "extension-prototype",
+            "places": [
+                { "in": "rail", "icon": "terminal", "blocks": [] },
+                { "in": "rail" }
+            ]
+        }));
+        assert!(read.problems.is_empty(), "{:?}", read.problems);
+        assert_eq!(read.prototype_places[0].icon.as_deref(), Some("terminal"));
+        assert_eq!(read.prototype_places[1].icon, None);
+    }
+
+    #[test]
     fn a_place_panel_shows_only_its_blocks_under_a_name_marked_prototype() {
         let read = read_of(&ports());
         let panel = viewed(&place_address("/s/p.sketch.json", 0), read_of(&ports()));

@@ -1220,7 +1220,11 @@ impl Sketches {
         let Ok(Loaded { read, .. }) = loaded(path) else {
             return;
         };
-        if let Some(icon) = &read.icon {
+        let own = read
+            .prototype_places
+            .get(index)
+            .and_then(|place| place.icon.as_ref());
+        if let Some(icon) = own.or(read.icon.as_ref()) {
             let remembered = StateChanged {
                 path: path.to_owned(),
                 state: StateValue {

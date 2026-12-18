@@ -21,8 +21,8 @@ const KEYS: [&str; 8] = [
     PLACES_KEY,
     "blocks",
 ];
-const PLACE_KEYS: [&str; 7] = [
-    "in", "title", "detail", "severity", "side", "blocks", "entries",
+const PLACE_KEYS: [&str; 8] = [
+    "in", "title", "detail", "severity", "side", "blocks", "entries", "icon",
 ];
 const ENTRY_KEYS: [&str; 3] = ["label", "detail", "value"];
 const SETTING_KEYS: [&str; 5] = ["label", "detail", "value", "kind", "options"];
@@ -109,6 +109,7 @@ pub struct Place {
     pub detail: Option<String>,
     pub severity: Option<String>,
     pub side: Option<String>,
+    pub icon: Option<String>,
     pub blocks: Vec<Value>,
     pub block_places: Vec<usize>,
     pub entries: Vec<Entry>,
@@ -450,6 +451,7 @@ impl<'s> Reader<'s> {
         let detail = self.text_at(&mut object, "detail");
         let severity = self.text_in(&mut object, "severity", &SEVERITIES);
         let side = self.text_in(&mut object, "side", &SIDES);
+        let icon = self.text_at(&mut object, "icon");
         let (block_places, blocks) = self.within(Step::Key("blocks"), |reader| {
             match object.remove("blocks") {
                 Some(Value::Array(blocks)) => reader.placed_blocks(blocks),
@@ -467,6 +469,7 @@ impl<'s> Reader<'s> {
             detail,
             severity,
             side,
+            icon,
             blocks,
             block_places,
             entries,

@@ -30,6 +30,7 @@ const prototype = () => ({
       ],
     },
     { in: "rail", title: "Ports", blocks: [{ text: "web is listening" }] },
+    { in: "rail", title: "Logs", icon: "terminal", blocks: [{ text: "web: listening on 4201" }] },
     { in: "inbox", title: "web stopped listening", detail: "4201 · terminal 1", severity: "warn" },
     { in: "palette", entries: [{ label: "Show ports", detail: "opens the Ports panel" }] },
     { in: "selection", entries: [{ label: "Explain port", detail: "says what listens on it" }] },
@@ -77,14 +78,19 @@ export const extensionPrototype = async (page: Page, you: Profile, ending: "Buil
     const rail = page.getByRole("button", { name: RAIL, exact: true })
     await expect(rail).toBeVisible({ timeout: 30_000 })
     await expect(rail.locator('svg[data-icon="server"]')).toBeVisible()
+    const logs = page.getByRole("button", { name: "Logs · Prototype", exact: true })
+    await expect(logs).toBeVisible({ timeout: 30_000 })
+    await expect(logs.locator('svg[data-icon="terminal"]')).toBeVisible()
+    await shot(page.getByRole("navigation", { name: "Right rail" }), "rails")
+    if ((await rail.getAttribute("aria-pressed")) !== "true") await rail.click()
     await expect(page.getByText("web is listening")).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText("Prototype · stand-in data").first()).toBeVisible()
     await shot(page.locator(".docked-body").first(), "rail")
 
-    const bar = page.locator(".docked-body").getByRole("button", { name: ending })
+    const bar = page.locator(".docked-body").getByRole("button", { name: ending }).first()
     await expect(panel.getByRole("button", { name: "Build it" })).toBeVisible()
     await expect(panel.getByRole("button", { name: "Drop it" })).toBeVisible()
-    await expect(page.locator(".docked-body").getByRole("button", { name: "Build it" })).toBeVisible()
+    await expect(page.locator(".docked-body").getByRole("button", { name: "Build it" }).first()).toBeVisible()
     const palette = page.getByRole("dialog", { name: "Command palette" })
     const typed = await openPalette(page)
     await typed.fill("Show ports")
@@ -124,6 +130,7 @@ export const extensionPrototype = async (page: Page, you: Profile, ending: "Buil
     await bar.click()
     await expect(page.locator("section[data-panel]").filter({ hasText: NAME })).toHaveCount(0, { timeout: 30_000 })
     await expect(page.getByRole("button", { name: RAIL, exact: true })).toHaveCount(0, { timeout: 30_000 })
+    await expect(logs).toHaveCount(0, { timeout: 30_000 })
     await expect(page.getByText("web stopped listening")).toHaveCount(0, { timeout: 30_000 })
     await page
       .locator("section[data-panel]")

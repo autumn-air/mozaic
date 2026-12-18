@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-18
 
+- **A prototype can have several rail apps**: When your agent shows you a prototype of an extension with more than one app, each docks in the rail with its own icon and name, marked Prototype, and Build it or Drop it closes them all.
 - **A prototype's settings**: When your agent shows you a prototype of an extension that adds settings, Settings gets a tab named for the prototype, marked Prototype, with each setting as its own greyed-out control: a switch, a choice, a number or text. They are stand-ins saved nowhere, and Build it or Drop it takes the tab away.
 - **A prototype's right-click actions**: When your agent shows you a prototype of an extension that adds right-click actions, they are offered on anything you right-click, in a Prototype submenu. Pressing one only says it is a sample, and Build it or Drop it takes them away.
 - **Mozaic has a new icon: a glazed zellige tile**: The icon is an eight-pointed star made of small square tiles, set in a dark glazed tile with a rim of cobalt tiles, after a Moroccan zellige table. Its 16 and 32 pixel sizes are drawn by hand, so it stays sharp in Finder lists and Spotlight. You see it in the Dock, ⌘Tab, and the DMG the next time the app is built.

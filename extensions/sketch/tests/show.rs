@@ -2279,3 +2279,39 @@ fn pressing_a_prototypes_right_click_stand_in_only_says_it_is_a_sample() {
         }
     );
 }
+
+#[test]
+fn each_rail_app_of_a_prototype_remembers_its_own_icon_before_the_files() {
+    let rig = rig_asking();
+    let sketch = json!({
+        "kind": "extension-prototype",
+        "title": "Port chips",
+        "icon": "server",
+        "places": [
+            { "in": "rail", "title": "Ports", "blocks": [{ "text": "web" }] },
+            { "in": "rail", "title": "Logs", "icon": "terminal", "blocks": [{ "text": "line" }] },
+        ],
+    });
+    let path = drawn_by_agent(&rig, &sketch.to_string()).path;
+    let icon_of = |index: usize, panel: &str| {
+        let open = Open {
+            path: format!("{path}#place-{index}"),
+            maker: Some(AGENT.to_owned()),
+            pinned: None,
+        };
+        assert_eq!(rig.request(panel, &open), WitResult::Ok { value: () });
+        until("the icon to be remembered", || {
+            rig.query(
+                PACKAGE,
+                &Remembered {
+                    path: format!("{path}#place-{index}"),
+                },
+            )
+            .into_iter()
+            .find(|value| value.key == "#icon")
+            .map(|value| value.value)
+        })
+    };
+    assert_eq!(icon_of(0, "panel:one"), r#""server""#);
+    assert_eq!(icon_of(1, "panel:two"), r#""terminal""#);
+}

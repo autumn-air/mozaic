@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "prototype-rail-apps",
+    id: "prototype-rail-apps",
+    date: "2026-12-18",
+    area: MOZAIC,
+    title: "A prototype can have several rail apps",
+    how: "When your agent shows you a prototype of an extension with more than one app, each docks in the rail with its own icon and name, marked Prototype, and Build it or Drop it closes them all.",
+  },
+  {
     key: "prototype-settings",
     id: "prototype-settings",
     date: "2026-12-18",

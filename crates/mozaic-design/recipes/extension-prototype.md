@@ -5,7 +5,7 @@ For showing a person the extension you propose in the places it would live, on s
 1. Set `"kind": "extension-prototype"`, a `title` that names the extension, and an `icon`, a named icon such as `server`, for its rail app. Leave out the top-level `blocks`: each place holds its own.
 2. List `places`, one for each place the extension would show up, with the blocks it will really use:
    - `"in": "panel"`: a panel on the canvas, drawn as the extension's panel query would draw it.
-   - `"in": "rail"`: an app in the rail, drawn as its section's query would, on the `side` `left` or `right` (`right` when left out). Give it a `title` when the app is named differently from the extension.
+   - `"in": "rail"`: an app in the rail, drawn as its section's query would, on the `side` `left` or `right` (`right` when left out). Give it a `title` when the app is named differently from the extension. A rail place may name its own `icon`; list a second `rail` place for a second app.
    - `"in": "inbox"`: a line the extension would raise, with its `title`, a `detail`, and a `severity` of `info`, `warn`, or `bad`.
    - `"in": "selection"`: the right-click actions the extension would add, as `entries` with a `label` and a `detail`; they are offered on anything you right-click, in a Prototype submenu, and only say they are a sample.
    - `"in": "settings"`: the settings the extension would add, as `entries` with a `label`, a `detail`, the `value` shown, and a `kind` (`toggle`, `choice` with its `options`, `number`, or `text`) for the control it is drawn as, switched off; they get a Settings tab named for the prototype, marked Prototype, and are saved nowhere.
