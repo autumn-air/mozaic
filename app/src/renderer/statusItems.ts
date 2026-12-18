@@ -2,7 +2,9 @@ import type { BarItem } from "../generated/mozaic_ui.ts"
 
 export const STOP = "stop"
 
-const STATUS: ReadonlySet<string> = new Set(["opened", "progress", "running"])
+export const WAITING = "waiting"
+
+const STATUS: ReadonlySet<string> = new Set(["opened", "progress", WAITING, "running"])
 
 const ACTIONS: ReadonlyArray<string> = ["pause", "resume", STOP]
 

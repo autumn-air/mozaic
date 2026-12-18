@@ -65,7 +65,7 @@ use crate::reactor::{
 use crate::restart::cut_off_reason;
 use crate::tools::{ACTS, Habits, READS, instructions, quiet_tools};
 use crate::turn::{
-    Change, Ended, Field, Murmur, Output, Pending, Run, accepted, allowing, approval,
+    Change, Ended, Field, LaterCalls, Murmur, Output, Pending, Run, accepted, allowing, approval,
     asked_questions, changes, config_options, context_note, explain, finished, gathers, given,
     last_tool, locations, meta_at, own_tool_title, parked_signal, patched, plan_entries, previewed,
     question_signal, ran_in_terminal, remembered, reported, restored, resumed_mode, resumes,
@@ -76,6 +76,7 @@ use crate::turn::{
 
 struct OpenCard {
     ask: String,
+    tool: String,
     turn: u32,
     pages: usize,
 }
@@ -381,6 +382,7 @@ async fn run(
         withdrawing,
         withdrawn,
         calls: Calls::default(),
+        later: LaterCalls::default(),
         session_id: String::new(),
         children: HashMap::new(),
         unnamed: HashMap::new(),
@@ -960,6 +962,7 @@ struct Session {
     withdrawing: UnboundedSender<String>,
     withdrawn: UnboundedReceiver<String>,
     calls: Calls,
+    later: LaterCalls,
     session_id: String,
     children: HashMap<String, Child>,
     unnamed: HashMap<String, (String, Value)>,
@@ -2108,6 +2111,7 @@ impl Session {
                 self.places.clear();
                 self.remember_run(update);
                 self.plan(turn, &update["rawInput"]["todos"]);
+                self.later.called(turn, update);
                 let tool = self.calls.called(turn, update, &self.last_cwd);
                 log(&self.stream, &ToolCalled { turn, tool }, None);
             }
@@ -2643,9 +2647,12 @@ impl Session {
             .flatten();
         let reply = match (joining, self.asking_turn("")) {
             (_, None) => Err("Claude isn't in a turn".to_owned()),
-            (Some(card), Some(_)) => {
+            (Some(card), Some(turn)) => {
                 let adding = questions.len();
-                self.park_all(request, questions, card.turn, &card.ask, card.pages);
+                self.later.claim(turn);
+                self.park_all(
+                    request, questions, card.turn, &card.ask, &card.tool, card.pages,
+                );
                 self.card = Some(OpenCard {
                     pages: card.pages + adding,
                     ..card
@@ -2655,9 +2662,18 @@ impl Session {
             (None, Some(turn)) => {
                 self.asked += 1;
                 let ask = format!("{turn}-{}", self.asked);
+                let tool = self
+                    .later
+                    .claim(turn)
+                    .unwrap_or_else(|| format!("parked-{ask}"));
                 let pages = questions.len();
-                self.park_all(request, questions, turn, &ask, 0);
-                self.card = Some(OpenCard { ask, turn, pages });
+                self.park_all(request, questions, turn, &ask, &tool, 0);
+                self.card = Some(OpenCard {
+                    ask,
+                    tool,
+                    turn,
+                    pages,
+                });
                 Ok(if together { PARKED_TOGETHER } else { PARKED }.to_owned())
             }
         };
@@ -2692,6 +2708,7 @@ impl Session {
         });
         gathers(card.pages, adding, answered).then(|| OpenCard {
             ask: card.ask.clone(),
+            tool: card.tool.clone(),
             turn: card.turn,
             pages: card.pages,
         })
@@ -2703,11 +2720,12 @@ impl Session {
         questions: Vec<Question>,
         turn: u32,
         ask: &str,
+        tool: &str,
         first: usize,
     ) {
         for (at, mut question) in questions.into_iter().enumerate() {
             question.question = format!("{ask}-{}", first + at);
-            question.tool = format!("parked-{ask}");
+            question.tool = tool.to_owned();
             self.park_one(turn, request, question);
         }
     }

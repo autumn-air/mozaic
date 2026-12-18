@@ -130,6 +130,39 @@ pub fn sending_title(update: &Value, done: bool) -> Option<Option<String>> {
     )
 }
 
+const LATER_TOOLS: [&str; 2] = ["__agent_ask_later", "__agent_ask_later_all"];
+
+fn asks_later(update: &Value) -> bool {
+    let named = update["_meta"]["claudeCode"]["toolName"]
+        .as_str()
+        .or_else(|| update["title"].as_str());
+    named.is_some_and(|named| LATER_TOOLS.iter().any(|tool| named.ends_with(tool)))
+}
+
+#[derive(Default)]
+pub struct LaterCalls {
+    waiting: Vec<(u32, String)>,
+}
+
+impl LaterCalls {
+    pub fn called(&mut self, turn: u32, update: &Value) {
+        if asks_later(update)
+            && let Some(id) = update["toolCallId"].as_str()
+        {
+            self.waiting.push((turn, id.to_owned()));
+        }
+    }
+
+    pub fn claim(&mut self, turn: u32) -> Option<String> {
+        self.waiting.retain(|(waiting, _)| *waiting >= turn);
+        let at = self
+            .waiting
+            .iter()
+            .position(|(waiting, _)| *waiting == turn)?;
+        Some(self.waiting.remove(at).1)
+    }
+}
+
 pub fn said_text(content: &Value) -> String {
     let texts: Vec<&str> = content
         .as_array()
@@ -2901,6 +2934,32 @@ mod tests {
             given(&json!({"command": "ls"})),
             Some(&json!({"command": "ls"}))
         );
+    }
+
+    #[test]
+    fn an_ask_later_call_is_claimed_once_by_the_question_it_asked_in_the_order_called() {
+        let call = |id: &str, title: &str| json!({"toolCallId": id, "title": title});
+        let mut later = LaterCalls::default();
+        later.called(1, &call("a", "mcp__mozaic-act__agent_ask_later"));
+        later.called(1, &call("b", "mcp__mozaic-act__terminal_run"));
+        later.called(1, &call("c", "mcp__mozaic-act__agent_ask_later_all"));
+        later.called(2, &call("d", "mcp__mozaic-act__agent_ask_later"));
+        assert_eq!(later.claim(1).as_deref(), Some("a"));
+        assert_eq!(later.claim(1).as_deref(), Some("c"));
+        assert_eq!(later.claim(1), None);
+        assert_eq!(later.claim(2).as_deref(), Some("d"));
+        assert_eq!(later.claim(2), None);
+    }
+
+    #[test]
+    fn an_ask_later_call_left_unclaimed_in_an_earlier_turn_is_dropped() {
+        let mut later = LaterCalls::default();
+        later.called(
+            1,
+            &json!({"toolCallId": "a", "_meta": {"claudeCode": {"toolName": "mcp__mozaic__agent_ask_later"}}}),
+        );
+        assert_eq!(later.claim(2), None);
+        assert_eq!(later.claim(1), None);
     }
 
     #[test]

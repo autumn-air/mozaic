@@ -1174,7 +1174,7 @@ impl Fold for Agent {
     }
 
     fn session_bar(&self) -> SessionBarReply {
-        bar::items(
+        let items = bar::items(
             self.session.as_ref(),
             self.claude_state(),
             self.shown().chip(),
@@ -1184,7 +1184,8 @@ impl Fold for Agent {
             &self.pause,
             self.costs.lines(),
             self.opened.floating(),
-        )
+        );
+        bar::with_waiting(items, &stream::waiting_anchors(&self.turns))
     }
 
     fn claude_state(&self) -> ClaudeStateReply {

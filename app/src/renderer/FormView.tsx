@@ -360,6 +360,8 @@ export function FormView({ draft, form, pending, onAct, answering }: Props) {
   return (
     <form
       className="kit-form"
+      data-anchor={form.anchor ?? undefined}
+      tabIndex={form.anchor === null ? undefined : -1}
       onSubmit={(event) => event.preventDefault()}
       onKeyDown={paged === null ? undefined : sendingMain(form, values, pending, (action) => void send(action))}
     >

@@ -42,3 +42,12 @@ describe("a session bar's rows", () => {
     expect([bar.status, bar.actions]).toEqual([[], []])
   })
 })
+
+describe("the pointer to waiting questions", () => {
+  it("sits in the status row with the line, not among the buttons or the end", () => {
+    const bar = splitBar([action("progress"), action("waiting"), action("running"), action("stop"), action("claude")])
+    expect(keys(bar.status)).toEqual(["progress", "waiting", "running"])
+    expect(keys(bar.actions)).toEqual(["stop"])
+    expect(keys(bar.end)).toEqual(["claude"])
+  })
+})

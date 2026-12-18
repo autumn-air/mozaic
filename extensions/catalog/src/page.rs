@@ -919,6 +919,7 @@ fn new_page(templates: &[Template]) -> Vec<Block> {
             buttons: vec![sending("Create", NEW_EXTENSION, serde_json::json!({}))],
             off: None,
             preview: None,
+            anchor: None,
         }),
         text("Create builds it, then opens it in a workspace of its own with Claude ready."),
         Block::Action(showing("Add from a git URL…".to_owned(), Some(ADD))),
@@ -995,6 +996,7 @@ fn add_page(preview: Option<&Preview>, from: Option<&str>) -> Vec<Block> {
             buttons: vec![sending("Check it", PREVIEW, serde_json::json!({}))],
             off: None,
         preview: None,
+        anchor: None,
         }),
     ]
     .into_iter()

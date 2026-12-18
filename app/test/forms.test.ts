@@ -27,6 +27,7 @@ const form: Form = {
   buttons: [],
   off: null,
   preview: null,
+  anchor: null,
 }
 
 const checks: Picks = {
@@ -57,6 +58,7 @@ const question: Form = {
   ],
   off: null,
   preview: null,
+  anchor: null,
 }
 
 describe("a form", () => {
@@ -93,6 +95,7 @@ describe("a form", () => {
       buttons: [],
       off: null,
       preview: null,
+      anchor: null,
     }
     const values = { ...startingValues(typed), jobs: "99", loud: "true", where: "/tmp/a", model: "mine" }
     expect(JSON.parse(formPayload(typed, "{}", startingValues(typed)))).toEqual({
@@ -127,6 +130,7 @@ describe("a form", () => {
       buttons: [],
       off: null,
       preview: null,
+      anchor: null,
     }
     const values = { text: "words", jobs: "6", loud: "true", where: "/tmp/a", model: "mine" }
     expect(afterSending(typed, values)).toEqual({ jobs: "6", loud: "true", where: "/tmp/a", model: "mine" })

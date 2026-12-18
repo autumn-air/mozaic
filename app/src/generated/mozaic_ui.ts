@@ -419,6 +419,7 @@ export const Form = Schema.Struct({
   buttons: Schema.Array(Action),
   off: OptionalField(Schema.Array(ButtonOff)),
   preview: OptionalField(Action),
+  anchor: OptionalField(WitString),
 })
 export type Form = typeof Form.Type
 

@@ -94,6 +94,26 @@ fn holds_parked(asked: &TurnQuestion) -> bool {
     asked.parked && asked.answer.is_none()
 }
 
+pub fn waiting_anchors(turns: &[Turn]) -> Vec<String> {
+    let mut anchors: Vec<String> = Vec::new();
+    for asked in turns
+        .iter()
+        .flat_map(|turn| &turn.questions)
+        .filter(|asked| holds_parked(asked))
+    {
+        let group = asked
+            .question
+            .question
+            .rsplit_once('-')
+            .map_or(asked.question.question.as_str(), |(ask, _)| ask);
+        let anchor = format!("{group}-");
+        if !anchors.contains(&anchor) {
+            anchors.push(anchor);
+        }
+    }
+    anchors
+}
+
 fn holds(asked: &TurnQuestion) -> bool {
     asked.answer.is_none() && !asked.parked
 }
@@ -609,6 +629,7 @@ fn change_form(question: &Question, answer: &QuestionAnswer) -> Form {
         )],
         off: None,
         preview: None,
+        anchor: None,
     }
 }
 
@@ -676,6 +697,7 @@ fn question_card(asked: &TurnQuestion, sendable: bool) -> Block {
         .collect(),
         off: None,
         preview: None,
+        anchor: holds_parked(asked).then(|| asked.question.question.clone()),
     })
 }
 
@@ -2445,6 +2467,73 @@ mod tests {
                 |block| matches!(block, Block::Text { value } if value.contains("one message"))
             )
         );
+    }
+
+    #[test]
+    fn a_parked_question_sits_right_after_the_call_that_asked_it_with_later_text_below() {
+        let parked = TurnQuestion {
+            parked: true,
+            ..question("1-1-0", "ask-call", false)
+        };
+        let asking = Turn {
+            parts: vec![
+                text("Let me check."),
+                called("ask-call"),
+                text("Carrying on meanwhile."),
+            ],
+            tools: vec![tool("ask-call")],
+            questions: vec![parked],
+            status: TurnStatus::Running,
+            ..turn()
+        };
+        let body = entry_of(&asking).body;
+        let at = |wanted: fn(&Block) -> bool| body.iter().position(wanted).expect("block");
+        let steps = at(|block| matches!(block, Block::Steps(_)));
+        let form = at(|block| matches!(block, Block::Form(_)));
+        let last = body
+            .iter()
+            .rposition(
+                |block| matches!(block, Block::Prose(prose) if prose.text.contains("Carrying on")),
+            )
+            .expect("later text");
+        assert!(steps < form && form < last, "{body:?}");
+    }
+
+    #[test]
+    fn waiting_anchors_are_one_for_each_gathered_card_of_parked_questions_still_open() {
+        let parked = |key: &str, answer: Option<QuestionAnswer>| TurnQuestion {
+            answer,
+            parked: true,
+            ..question(key, "call", false)
+        };
+        let turns = vec![
+            Turn {
+                questions: vec![
+                    parked("1-1-0", None),
+                    parked("1-1-1", None),
+                    parked("1-2-0", Some(QuestionAnswer::Skipped)),
+                    question("1-3-0", "call", false),
+                ],
+                ..turn()
+            },
+            Turn {
+                questions: vec![parked("2-1-0", None)],
+                ..turn()
+            },
+        ];
+        assert_eq!(waiting_anchors(&turns), ["1-1-", "2-1-"]);
+        assert!(waiting_anchors(&[turn()]).is_empty());
+    }
+
+    #[test]
+    fn a_parked_question_card_is_anchored_by_its_question_and_a_held_one_is_not() {
+        let anchor = |asked: &TurnQuestion| form_in(&question_card(asked, false)).anchor.clone();
+        let parked = TurnQuestion {
+            parked: true,
+            ..question("1-1-0", "call", false)
+        };
+        assert_eq!(anchor(&parked).as_deref(), Some("1-1-0"));
+        assert_eq!(anchor(&question("1-2-0", "call", false)), None);
     }
 
     #[test]

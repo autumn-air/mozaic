@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "waiting-questions-stay-in-place",
+    id: "waiting-questions-stay-in-place",
+    date: "2026-12-18",
+    area: "Agent",
+    title: "A question you answer later stays where Claude asked it",
+    how: "When Claude asks you something and carries on, the card now sits right under the call that asked it, with what Claude did next below it, instead of at the bottom of the turn. The line above the prompt says 1 question waiting, or how many, and clicking it scrolls to the card and puts you in it. Questions asked together count as one card.",
+    ask: "ask me a question with agent_ask_later, then keep working for a while",
+  },
+  {
     key: "file-names-in-many-repositories",
     id: "file-names-in-many-repositories",
     date: "2026-12-18",

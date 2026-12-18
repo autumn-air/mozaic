@@ -121,6 +121,7 @@ fn reply_form(thread: &Thread) -> Block {
         ],
         off: None,
         preview: None,
+        anchor: None,
     })
 }
 

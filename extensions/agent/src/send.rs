@@ -200,6 +200,7 @@ fn form(sending: &Sending) -> Block {
         }],
         off: None,
         preview: None,
+        anchor: None,
     })
 }
 

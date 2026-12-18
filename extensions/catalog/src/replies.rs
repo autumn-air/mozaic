@@ -86,6 +86,7 @@ fn reply_form(name: &str, comment: &ReviewComment, draft: &str) -> Block {
         )],
         off: None,
         preview: None,
+        anchor: None,
     })
 }
 

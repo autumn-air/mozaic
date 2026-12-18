@@ -340,6 +340,7 @@ fn form() -> Vec<Block> {
         buttons: Vec::new(),
         off: None,
         preview: None,
+        anchor: None,
     })]
 }
 

@@ -64,6 +64,7 @@ const question = (text: string, picked: readonly string[], buttons: Form["button
   buttons,
   off: null,
   preview: null,
+  anchor: null,
 })
 
 const button = (label: string, request: string, payload: object) => ({

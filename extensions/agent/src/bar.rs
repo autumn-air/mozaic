@@ -14,6 +14,8 @@ const METER: &str = "context-meter";
 const CLAUDE: &str = "claude";
 const PROGRESS: &str = "progress";
 const OPENED: &str = "opened";
+const WAITING: &str = "waiting";
+const SHOW_CARD: &str = "show-card";
 const STOP: &str = "stop";
 const PAUSE: &str = "pause";
 const RESUME: &str = "resume";
@@ -222,6 +224,38 @@ fn context_gauge(whole: &Meter) -> BarItem {
         key: METER.to_owned(),
         block: Block::Meter(whole.clone()),
     }
+}
+
+fn waiting(anchors: &[String]) -> Option<BarItem> {
+    let first = anchors.first()?;
+    let label = match anchors.len() {
+        1 => "1 question waiting".to_owned(),
+        many => format!("{many} questions waiting"),
+    };
+    Some(BarItem {
+        key: WAITING.to_owned(),
+        block: Block::Action(Action {
+            label,
+            request: SHOW_CARD.to_owned(),
+            payload: json!({ "anchor": first }).to_string(),
+            strm: None,
+            confirm: None,
+            emphasis: Some(Emphasis::Quiet),
+            icon: None,
+            hint: Some("Scroll to the question".to_owned()),
+        }),
+    })
+}
+
+pub fn with_waiting(mut items: Vec<BarItem>, anchors: &[String]) -> Vec<BarItem> {
+    if let Some(item) = waiting(anchors) {
+        let at = items
+            .iter()
+            .position(|each| each.key == PROGRESS)
+            .map_or(0, |at| at + 1);
+        items.insert(at, item);
+    }
+    items
 }
 
 pub fn items(
@@ -533,6 +567,30 @@ mod tests {
             plan: None,
             counts_to: None,
         }
+    }
+
+    #[test]
+    fn a_pointer_to_the_waiting_questions_follows_the_line_and_counts_cards() {
+        let working = vec![
+            BarItem {
+                key: "progress".to_owned(),
+                block: Block::Progress(line()),
+            },
+            stop(),
+        ];
+        let one = with_waiting(working.clone(), &["1-1-".to_owned()]);
+        assert_eq!(keys(&one), ["progress", "waiting", "stop"]);
+        let Block::Action(pointer) = &one[1].block else {
+            panic!("expected an action")
+        };
+        assert_eq!(pointer.label, "1 question waiting");
+        assert_eq!(pointer.payload, r#"{"anchor":"1-1-"}"#);
+        let two = with_waiting(working.clone(), &["1-1-".to_owned(), "2-1-".to_owned()]);
+        let Block::Action(pointer) = &two[1].block else {
+            panic!("expected an action")
+        };
+        assert_eq!(pointer.label, "2 questions waiting");
+        assert_eq!(keys(&with_waiting(working, &[])), ["progress", "stop"]);
     }
 
     #[test]

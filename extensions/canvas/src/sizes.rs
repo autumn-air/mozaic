@@ -223,6 +223,7 @@ fn row_form(kind: &SizeKind, size: &PanelKindSize) -> Block {
         }],
         off: None,
         preview: None,
+        anchor: None,
     })
 }
 

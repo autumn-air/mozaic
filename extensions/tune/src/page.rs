@@ -663,6 +663,7 @@ fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
         buttons: vec![action(label, "accept-in", &proposal.id)],
         off: None,
         preview: None,
+        anchor: None,
     })
 }
 
@@ -900,6 +901,7 @@ fn keep_form(row: &UsageRow) -> Block {
         ],
         off: None,
         preview: None,
+        anchor: None,
     })
 }
 
