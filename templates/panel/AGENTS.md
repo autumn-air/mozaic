@@ -18,6 +18,8 @@ A button records a fact by sending the request `record-<fact>` with the fact's f
 
 Another extension's live data comes in with an `Include` block, as the template's last block shows the git repo of the terminal beside the panel: `query` is the full name, `on` is `Beside` for that terminal (left out, the panel's own stream), and `args` is the query's arguments as JSON. Mozaic follows the query itself and draws it again whenever its answer changes, so nothing is polled and the panel records no facts for it. Blocks the query answers are drawn as they are, with their buttons sent to the extension that answered, and records are drawn as a table, or as a card when there is one.
 
+A `[[risk]]` in `mozaic.toml` says how risky one of the panel's requests is: `safe`, `changes`, `sends-out`, or `destroys`, with a `reason` if you like. Say it for each button that does more than change the panel's own state.
+
 Facts are kept, so once one is recorded its shape is a promise. Add a new fact rather than changing one.
 
 ## The loop

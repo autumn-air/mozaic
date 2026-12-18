@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "risk-table",
+    id: "risk-table",
+    date: "2026-12-18",
+    area: MOZAIC,
+    title: "An extension can say how risky each of its requests is",
+    how: "In mozaic.toml, a [[risk]] names one of the extension's requests and a level: safe, changes, sends-out, or destroys, with a reason if you like. Nothing uses it yet; it is for the auto mode that will decide whether a button needs asking about without asking a model. mozaic ext lint finds a request that isn't the extension's, a level that isn't one of the four, and a request given two. The panel template shows one.",
+    developer: true,
+    ask: "add a risk for each request in my extension",
+  },
+  {
     key: "include-block",
     id: "include-block",
     date: "2026-12-18",

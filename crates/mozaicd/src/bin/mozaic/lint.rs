@@ -4,8 +4,8 @@ use std::process::ExitCode;
 
 use mozaic_design::check;
 use mozaic_ui::Block;
-use mozaic_witgen::WitPackage;
 use mozaic_witgen::lints::{self, Repeated, StalePin};
+use mozaic_witgen::{Catalog, Entry, WitPackage};
 use mozaicd::Paths;
 
 use crate::build::{Location, Problem};
@@ -21,6 +21,7 @@ pub const PACKAGE_NAMES: &str = "package-names";
 pub const TOOLS: &str = "tools";
 pub const DESIGN: &str = "design";
 pub const UI_DEFAULTS: &str = "ui-defaults";
+pub const RISK: &str = "risk";
 
 const HISTORY: &str = "history";
 const FIXTURES: &str = "fixtures";
@@ -28,6 +29,7 @@ const BLOCKS_FIXTURE: &str = ".blocks.json";
 const MANIFEST: &str = "mozaic.toml";
 const TESTS_START: &str = "#[cfg(test)]";
 const NEAR_MISS: usize = 2;
+const RISK_LEVELS: [&str; 4] = ["safe", "changes", "sends-out", "destroys"];
 
 #[derive(Debug, PartialEq)]
 pub struct Finding {
@@ -98,6 +100,7 @@ pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
     found.extend(repeated(&source, &current)?);
     found.extend(unbumped(folder, &source, &current, &beside)?);
     found.extend(unoffered(folder, &source, &current, paths)?);
+    found.extend(risks(folder, &current)?);
     let installed: Vec<&Path> = beside
         .iter()
         .copied()
@@ -389,6 +392,68 @@ fn unoffered(
                 "`{function}` isn't a [[tool]], named by another table, or in not-tools: offer it to Claude as a [[tool]] in {MANIFEST}, or list it in not-tools when Claude has no use for it"
             );
             source.finding(TOOLS, message, &source.declared(&format!("{package}/{function}")))
+        })
+        .collect())
+}
+
+fn risk_problems(manifest: &toml::Table, catalog: &Catalog, package: &str) -> Vec<String> {
+    let rows = manifest
+        .get("risk")
+        .and_then(toml::Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let mut seen: Vec<&str> = Vec::new();
+    let mut problems = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        let number = index + 1;
+        let text = |key: &str| row.get(key).and_then(toml::Value::as_str);
+        if let Some(request) = text("request") {
+            let offered = matches!(
+                catalog.get(&format!("{package}/{request}")),
+                Some(Entry::Request { .. })
+            );
+            if !offered {
+                problems.push(format!(
+                    "[[risk]] #{number}: `{request}` isn't a request in {package}'s WIT"
+                ));
+            } else if seen.contains(&request) {
+                problems.push(format!(
+                    "[[risk]] #{number}: `{request}` already has a [[risk]]; say its level once"
+                ));
+            }
+            seen.push(request);
+        }
+        if let Some(level) = text("level")
+            && !RISK_LEVELS.contains(&level)
+        {
+            problems.push(format!(
+                "[[risk]] #{number}: `{level}` isn't a level; use {}",
+                RISK_LEVELS.join(", ")
+            ));
+        }
+    }
+    problems
+}
+
+fn package_name_of(wit: &WitPackage) -> String {
+    let name = &wit.resolve.packages[wit.package].name;
+    format!("{}:{}", name.namespace, name.name)
+}
+
+fn risks(folder: &Path, current: &WitPackage) -> Result<Vec<Finding>, String> {
+    let path = folder.join(MANIFEST);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(Vec::new());
+    };
+    let manifest: toml::Table =
+        toml::from_str(&text).map_err(|error| format!("reading {}: {error}", path.display()))?;
+    let catalog = Catalog::new(&current.resolve, current.package).map_err(wit_error)?;
+    let package = package_name_of(current);
+    Ok(risk_problems(&manifest, &catalog, &package)
+        .into_iter()
+        .map(|message| Finding {
+            lint: RISK,
+            message,
+            at: None,
         })
         .collect())
 }
@@ -763,6 +828,47 @@ mod tests {
         };
         assert_eq!(lines(&code.hand_built_envelopes()), [(FOLD_TESTS, 2)]);
         assert_eq!(lines(&code.approving_tests()), [(APPROVALS, 2)]);
+    }
+
+    const RISK_WIT: &str = "package me:notes@0.1.0;\n\ninterface facts {\n  /// A note.\n  record note-taken {\n    text: string,\n  }\n}\n\ninterface requests {\n  /// Takes a note.\n  take-note: func(text: string) -> result<_, string>;\n  /// Sends the notes.\n  send-notes: func() -> result<_, string>;\n}\n";
+
+    fn risk_problems_of(manifest: &str) -> Vec<String> {
+        let wit = WitPackage::parse(&[RISK_WIT]).unwrap();
+        let catalog = Catalog::new(&wit.resolve, wit.package).unwrap();
+        risk_problems(&toml::from_str(manifest).unwrap(), &catalog, "me:notes")
+    }
+
+    #[test]
+    fn a_risk_naming_a_request_with_a_known_level_is_accepted() {
+        let manifest = "[[risk]]\nrequest = \"take-note\"\nlevel = \"changes\"\n\n[[risk]]\nrequest = \"send-notes\"\nlevel = \"sends-out\"\nreason = \"posts them\"\n";
+        assert!(risk_problems_of(manifest).is_empty());
+    }
+
+    #[test]
+    fn a_risk_naming_a_request_that_isnt_there_or_a_level_that_isnt_one_is_found() {
+        let manifest = "[[risk]]\nrequest = \"take-nots\"\nlevel = \"changes\"\n\n[[risk]]\nrequest = \"send-notes\"\nlevel = \"dangerous\"\n\n[[risk]]\nrequest = \"note-taken\"\nlevel = \"safe\"\n";
+        assert_eq!(
+            risk_problems_of(manifest),
+            [
+                "[[risk]] #1: `take-nots` isn't a request in me:notes's WIT",
+                "[[risk]] #2: `dangerous` isn't a level; use safe, changes, sends-out, destroys",
+                "[[risk]] #3: `note-taken` isn't a request in me:notes's WIT",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_request_with_two_risks_is_found() {
+        let manifest = "[[risk]]\nrequest = \"take-note\"\nlevel = \"safe\"\n\n[[risk]]\nrequest = \"take-note\"\nlevel = \"changes\"\n";
+        assert_eq!(
+            risk_problems_of(manifest),
+            ["[[risk]] #2: `take-note` already has a [[risk]]; say its level once"]
+        );
+    }
+
+    #[test]
+    fn an_extension_without_risks_has_none_to_find() {
+        assert!(risk_problems_of("[[panel]]\ntitle = \"x\"\nquery = \"view\"\n").is_empty());
     }
 
     #[test]

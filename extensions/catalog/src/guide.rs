@@ -498,6 +498,7 @@ fn pick_keys(kind: &str) -> Option<&'static [&'static str]> {
         "stream-menu" => &["source", "request"],
         "window-hook" => &["when", "request"],
         "swept-content" => &["kind"],
+        "risk" => &["request", "level"],
         "theme" | "scratch" => &["id", "name"],
         _ => return None,
     })

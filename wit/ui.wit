@@ -1847,6 +1847,29 @@ interface scratch {
   }
 }
 
+/// How risky one of the extension's requests is, written `[[risk]]` in its `mozaic.toml`, so Mozaic can tell what a button would do without asking a model. A request with no `[[risk]]` is left to Mozaic to judge.
+interface risk {
+  use names.{request-name};
+
+  enum level {
+    /// Only reads, or changes nothing that matters, such as opening a panel.
+    safe,
+    /// Changes something on this Mac that can be put back, such as writing a file inside a repository or committing.
+    changes,
+    /// Sends something to another person or service, such as pushing, posting a comment, or sending an email.
+    sends-out,
+    /// Removes or overwrites something that can't be got back, such as deleting files or force-pushing.
+    destroys,
+  }
+
+  record risk {
+    request: request-name,
+    level: level,
+    /// Why, in a few words, shown when Mozaic asks about the request.
+    reason: option<string>,
+  }
+}
+
 /// A request the window sends on its own at a moment, written `[[window-hook]]` in an extension's `mozaic.toml`, such as scratch keeping a shell ready in the folder you're in.
 interface window-hook {
   use names.{request-name};
@@ -2558,4 +2581,5 @@ interface tables {
   use selection-action.{selection-action};
   use layout.{layout};
   use window-hook.{window-hook};
+  use risk.{risk};
 }
