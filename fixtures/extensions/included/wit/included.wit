@@ -1,0 +1,20 @@
+/// A test extension with a rail app that includes the git repo of the first terminal beside it and a query nothing answers, so the window's tests can see an include follow live data, and fail quietly.
+package fixture:included@0.1.0;
+
+interface facts {
+  /// Nothing emits this; the fold needs a fact to be a fold.
+  record noted {
+    text: string,
+  }
+}
+
+interface folds {
+  use facts.{noted};
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block, here};
+
+  /// The app's page: the first terminal's repo as a card, and an include of a query that isn't there.
+  page: func(here: here) -> list<block>;
+}

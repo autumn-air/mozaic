@@ -1799,6 +1799,7 @@ mod tests {
                 }
                 Block::Board(board) => format!("[board {}: {}]", board.label, board.columns.len()),
                 Block::Popover(popover) => format!("[{} ▾]", popover.text),
+                Block::Include(include) => format!("[include {}]", include.query),
                 Block::Progress(progress) => format!("[progress {}]", progress.label),
                 Block::Image(image) => format!("[image {}]", image.alt),
                 Block::Opened(opened) => format!("[opened {}]", opened.panels.len()),

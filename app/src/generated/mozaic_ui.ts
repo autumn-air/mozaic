@@ -818,6 +818,20 @@ export const Board = Schema.Struct({
 })
 export type Board = typeof Board.Type
 
+export const IncludedOn = Schema.Union([
+  Schema.TaggedStruct("panel", {}),
+  Schema.TaggedStruct("beside", {}),
+  Schema.TaggedStruct("named", { value: WitString }),
+])
+export type IncludedOn = typeof IncludedOn.Type
+
+export const Included = Schema.Struct({
+  query: WitString,
+  on: OptionalField(IncludedOn),
+  args: OptionalField(WitString),
+})
+export type Included = typeof Included.Type
+
 export const Progress = Schema.Struct({
   state: RunState,
   label: WitString,
@@ -1010,6 +1024,7 @@ export const Block = Schema.Union([
   Schema.TaggedStruct("stored", Stored.fields),
   Schema.TaggedStruct("made", MadeBar.fields),
   Schema.TaggedStruct("popover", Popover.fields),
+  Schema.TaggedStruct("include", Included.fields),
   Schema.TaggedStruct("progress", Progress.fields),
   Schema.TaggedStruct("image", Image.fields),
   Schema.TaggedStruct("opened", OpenedPanels.fields),
@@ -1270,6 +1285,16 @@ export const ScratchKind = Schema.Struct({
   savesTo: OptionalField(RequestName),
 })
 export type ScratchKind = typeof ScratchKind.Type
+
+export const Level = Schema.Literals(["safe", "changes", "sendsOut", "destroys"])
+export type Level = typeof Level.Type
+
+export const Risk = Schema.Struct({
+  request: RequestName,
+  level: Level,
+  reason: OptionalField(WitString),
+})
+export type Risk = typeof Risk.Type
 
 export const Moment = Schema.Literals(["started", "folderChanged"])
 export type Moment = typeof Moment.Type

@@ -87,6 +87,7 @@ import {
   THREADS_STREAM,
   WORKSPACES_QUERY,
 } from "./hosts.ts"
+import { shownInclude } from "./include.ts"
 import { type Kept, keptOf, withKept } from "./kept.ts"
 import { SKETCH, TERMINAL } from "./kinds.ts"
 import { numbered, shownName } from "./naming.ts"
@@ -1389,5 +1390,20 @@ export const contentAtom = Atom.family((key: string) => {
 
 export const sectionContentAtom = (stream: string, query: string, args = "{}") =>
   contentAtom(`${stream}\n${query}\n${args}`)
+
+const includedFamily = Atom.family((key: string) => {
+  const [stream = "", query = "", ...rest] = key.split("\n")
+  const args = rest.join("\n")
+  return Atom.make((get) =>
+    Stream.unwrap(
+      get
+        .result(connectionAtom)
+        .pipe(Effect.map((connection) => connection.watch(stream, query, args).pipe(Stream.map(shownInclude)))),
+    ),
+  )
+})
+
+export const includedAtom = (stream: string, query: string, args = "{}") =>
+  includedFamily(`${stream}\n${query}\n${args}`)
 
 export const chosenAtom = Atom.family((_app: string) => Atom.make<string | null>(null).pipe(Atom.keepAlive))

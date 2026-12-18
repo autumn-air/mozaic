@@ -1582,6 +1582,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "included-extension"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mozaic-fold",
+ "mozaic-ui",
+ "mozaic-wit-json",
+ "mozaic-witgen",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "indexmap"
 version = "1.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

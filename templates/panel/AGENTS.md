@@ -16,6 +16,8 @@ A panel extension is three files and nothing else to write.
 
 A button records a fact by sending the request `record-<fact>` with the fact's fields as its payload, as `me:tally/record-line-added` does. A shared reactor Mozaic supplies records it, checking the fields against the fact, so a panel has no reactor of its own, and `view` draws again from the state the new fact changes. The panel's requests and queries are not tools for your agent.
 
+Another extension's live data comes in with an `Include` block, as the template's last block shows the git repo of the terminal beside the panel: `query` is the full name, `on` is `Beside` for that terminal (left out, the panel's own stream), and `args` is the query's arguments as JSON. Mozaic follows the query itself and draws it again whenever its answer changes, so nothing is polled and the panel records no facts for it. Blocks the query answers are drawn as they are, with their buttons sent to the extension that answered, and records are drawn as a table, or as a card when there is one.
+
 Facts are kept, so once one is recorded its shape is a promise. Add a new fact rather than changing one.
 
 ## The loop

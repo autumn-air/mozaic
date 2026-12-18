@@ -33,6 +33,7 @@ import { Guard } from "./Guard.tsx"
 import { useHeld } from "./held.ts"
 import { NEW_TERMINAL } from "./hosts.ts"
 import { ImageBlock } from "./ImageBlock.tsx"
+import { IncludeBlock } from "./IncludeBlock.tsx"
 import { ItemView } from "./ItemSegment.tsx"
 import { MeterView, ToggleView } from "./KitControls.tsx"
 import { BannerView, FactsView, HeaderView, HeadlineView } from "./KitPage.tsx"
@@ -314,6 +315,8 @@ export function KitBlocks({
       )
     if (block._tag === "popover")
       return <PopoverBlock key={key} connection={connection} stream={stream} pkg={pkg} popover={block} />
+    if (block._tag === "include")
+      return <IncludeBlock key={key} connection={connection} stream={stream} include={block} />
     if (block._tag === "image")
       return <ImageBlock key={key} connection={connection} stream={stream} pkg={pkg} image={block} />
     if (block._tag === "opened")

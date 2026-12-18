@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "include-block",
+    id: "include-block",
+    date: "2026-12-18",
+    area: MOZAIC,
+    title: "A panel can show another extension's live data with an include block",
+    how: "A panel made of blocks can now include another extension's query by its full name, such as the git extension's current-repo, on its own stream, the terminal beside it, or a stream you name. The window follows the query itself, so the panel draws again whenever the answer changes and nothing is polled. Blocks it answers are drawn as they are, with their buttons sent to the extension that answered, records are drawn as a table or, for one record, a card, and while it loads or when it can't be shown it says so in one quiet line. The panel template's example now shows the git repo of the terminal beside it.",
+    developer: true,
+    ask: "make me a panel extension that shows the git branch of the terminal beside it",
+  },
+  {
     key: "threads-sketch-block",
     id: "threads-sketch-block",
     date: "2026-12-17",

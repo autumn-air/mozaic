@@ -1221,6 +1221,27 @@ interface section {
     query: string,
   }
 
+  /// Where an include asks its query.
+  variant included-on {
+    /// The stream the include is drawn on, which is the panel's own.
+    /// @default
+    panel,
+    /// The terminal beside the panel: the first in its group, or else the first in its workspace.
+    beside,
+    /// One stream, by its id.
+    named(string),
+  }
+
+  /// Another extension's data, drawn where the include is and redrawn by itself whenever the query's answer changes, with nothing polled. A query answering `list<block>` is drawn as those blocks, and their buttons send their requests to the extension that answered, not to the panel the include is in. One answering records is drawn as a table, or as a card of facts when it answers one record. While it loads, and when the query fails or its extension isn't installed, it says so in one quiet line.
+  record included {
+    /// The query, as its extension's package and its name, such as `mozaic:git/current-repo`.
+    query: string,
+    /// Which stream to ask it on. Left out, the include's own.
+    on: option<included-on>,
+    /// What the query takes, as JSON, such as `{}`. Left out, nothing.
+    args: option<string>,
+  }
+
   /// A line saying what something is doing now: its state as a mark, how long it has run, what it's doing, and how long since it last said anything. Every time is when it happened, so the window keeps the clocks itself and nothing is asked again each second.
   record progress {
     state: run-state,
@@ -1479,6 +1500,7 @@ interface section {
     stored(stored),
     made(made-bar),
     popover(popover),
+    %include(included),
     progress(progress),
     image(image),
     opened(opened-panels),

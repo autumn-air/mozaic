@@ -1,0 +1,7 @@
+[[section]]
+id = "included"
+title = "Included"
+icon = "puzzle"
+query = "page"
+rail = "left"
+here = true
