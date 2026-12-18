@@ -159,7 +159,7 @@ export const mergeFeatures = (head: string, before: string, after: string) => {
   return `${head.slice(0, at)}\n${added.join("\n")}${head.slice(at)}`
 }
 
-const FAILED_CARGO = /^test (\S+) \.\.\. FAILED/
+const FAILED_CARGO = /^(?:test )?(\S+) (?:\.\.\.|---) FAILED/
 const FAILED_VITEST = /^\s*(?:FAIL|×|✗|✖)\s+(.+?)\s*$/
 
 export const failedTests = (output: string): string[] => {

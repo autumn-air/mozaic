@@ -96,6 +96,24 @@ describe("judging a step", () => {
     ])
   })
 
+  it("names the failing tests in cargo's quiet output too", () => {
+    const quiet = [
+      "running 53 tests",
+      "......................i.................. 41/53",
+      "the_largest_sketch_draws_within_a_third_of_sketchs_budget --- FAILED",
+      "...........",
+      "failures:",
+      "---- the_largest_sketch_draws_within_a_third_of_sketchs_budget stdout ----",
+      "test result: FAILED. 51 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 19.28s",
+    ].join("\n")
+    expect(failedTests(quiet)).toEqual(["the_largest_sketch_draws_within_a_third_of_sketchs_budget"])
+    expect(judgeStep(101, quiet, true)).toEqual({
+      kind: "pass",
+      ignored: ["the_largest_sketch_draws_within_a_third_of_sketchs_budget"],
+    })
+    expect(failedTests("tests::other_one --- FAILED")).toEqual(["tests::other_one"])
+  })
+
   it("shows only the first ten", () => {
     expect(failedTests(cargo(Array.from({ length: 14 }, (_, at) => `t${at}`))).length).toBe(10)
   })
