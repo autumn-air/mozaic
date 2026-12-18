@@ -1275,6 +1275,8 @@ interface settings {
     when-no-claude: when-no-claude-is-open,
     /// When Claude asks you a question while one of its questions is still waiting with nothing answered, add it to that card as another page, up to four, so you answer them together and Claude hears once. Off, each question is a card of its own.
     gather-questions: bool,
+    /// When you dismiss a question's line in the Inbox, also skip the question, so Claude hears skipped. Off, dismissing only hides the line, and the question waits on its card in the terminal until you answer or skip it there or with the line's Skip.
+    skip-on-inbox-dismiss: bool,
   }
 }
 

@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "inbox-dismiss-keeps-question",
+    id: "inbox-dismiss-keeps-question",
+    date: "2026-12-18",
+    area: "Agent",
+    title: "Dismissing a question in the Inbox no longer skips it",
+    how: "Dismiss on a question's Inbox line now only hides the line. The question stays waiting on its card in the terminal until you answer or skip it there, or press the line's own Skip, and Claude hears nothing until then. If you liked Dismiss skipping it, turn on Skip on inbox dismiss under Questions in Settings.",
+    settings: "skip on inbox dismiss",
+  },
+  {
     key: "waiting-questions-stay-in-place",
     id: "waiting-questions-stay-in-place",
     date: "2026-12-18",

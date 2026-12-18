@@ -3533,14 +3533,59 @@ fn skipping_a_parked_question_tells_claude_skipped_and_clears_it_from_the_inbox(
 
 #[test]
 #[ignore = "loads the built agent extension, which the real tier builds"]
-fn dismissing_a_parked_question_in_the_inbox_tells_claude_skipped_and_clears_its_card() {
+fn dismissing_a_parked_question_in_the_inbox_leaves_it_waiting_and_tells_claude_nothing() {
+    let rig = provided(Rig::new(&[
+        "extensions/agent",
+        "extensions/terminal",
+        "extensions/attention",
+    ]));
+    prompt(&rig, "Run the tests.");
+    let mut player = play(&rig, transcript("steered"));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    parking(&rig);
+    rig.wait_for::<QuestionParked>(STREAM, |_| true);
+    let key = format!("{STREAM}/1-1-0");
+    let dismissed = rig.request(
+        ATTENTION,
+        &Dismiss {
+            source: PROVIDERS.into(),
+            key: key.clone(),
+        },
+    );
+    assert_eq!(dismissed, DismissReply::Ok { value: () });
+    rig.wait_for::<SignalCleared>(ATTENTION, |cleared| cleared.key == key);
+    assert!(answers(&rig).is_empty(), "dismissing only hides the line");
+    assert_eq!(
+        answer_question(&rig, "1-1-0", &["SQLite"], false),
+        AnswerQuestionReply::Ok { value: () },
+        "the question still waits in its terminal"
+    );
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    drop(player.finished());
+    let said: Vec<String> = rig
+        .facts::<Steered>(STREAM)
+        .into_iter()
+        .map(|steered| steered.text)
+        .collect();
+    assert_eq!(
+        said,
+        ["My answer to “Which database should the new service use?”: SQLite"]
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn dismissing_a_parked_question_in_the_inbox_tells_claude_skipped_when_the_setting_says_so() {
     let rig = provided(Rig::with_settings(
         &[
             "extensions/agent",
             "extensions/terminal",
             "extensions/attention",
         ],
-        &answer_mid_turn("steer-it-in"),
+        &format!(
+            "{}skip-on-inbox-dismiss = true\n",
+            answer_mid_turn("steer-it-in")
+        ),
     ));
     prompt(&rig, "Run the tests.");
     let mut player = play(&rig, transcript("steered"));

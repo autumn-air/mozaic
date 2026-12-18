@@ -231,6 +231,7 @@ carry-on-after = 5
 new-claude-terminal = "beside"
 when-no-claude = "start-one"
 gather-questions = true
+skip-on-inbox-dismiss = false
 
 [settings.usage-warnings]
 warn-at = 75
@@ -511,7 +512,7 @@ order = 50
 
 [[setting-group]]
 title = "Questions"
-settings = ["answer-mid-turn", "gather-questions"]
+settings = ["answer-mid-turn", "gather-questions", "skip-on-inbox-dismiss"]
 order = 52
 
 [[setting-group]]

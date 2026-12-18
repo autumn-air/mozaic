@@ -908,6 +908,7 @@ export const Settings = Schema.Struct({
   newClaudeTerminal: TerminalGoes,
   whenNoClaude: WhenNoClaudeIsOpen,
   gatherQuestions: WitBool,
+  skipOnInboxDismiss: WitBool,
 })
 export type Settings = typeof Settings.Type
 

@@ -207,6 +207,10 @@ fn gathers_questions() -> bool {
     settings().gather_questions
 }
 
+fn skips_on_dismiss() -> bool {
+    settings().skip_on_inbox_dismiss
+}
+
 fn parked_answers_wait() -> bool {
     settings().answer_mid_turn == AnswerMidTurn::WaitForTheTurn
 }
@@ -896,7 +900,7 @@ impl Agent {
     }
 
     fn skip_dismissed(&mut self, cleared: &SignalCleared, caused_by: &str) -> Result<(), String> {
-        if cleared.source != PROVIDERS {
+        if cleared.source != PROVIDERS || !skips_on_dismiss() {
             return Ok(());
         }
         let Some((stream, question)) = cleared.key.rsplit_once('/') else {
