@@ -19,6 +19,10 @@ interface types {
     label: string,
     detail: option<string>,
     value: option<string>,
+    /// For a setting, what it is drawn as, greyed out: `toggle`, `choice`, `number` or `text`; none draws the value as words.
+    kind: option<string>,
+    /// A choice's options.
+    options: list<string>,
   }
 
   /// What a shown extension prototype stands in for beyond its panels, Inbox lines and rail apps: the entries it lists for ⌘P, for the right-click menu, and for Settings, under its title.

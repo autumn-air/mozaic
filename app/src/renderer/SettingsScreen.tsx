@@ -5,6 +5,7 @@ import type { Rails as RailsArgs, SettingEditor } from "../generated/mozaic_ui.t
 import type { DescribedSettings } from "../generated/mozaic_window.ts"
 import type { Opens } from "./apps.ts"
 import {
+  answer,
   extensionSettingsAtom,
   pathWantedAtom,
   type SettingsPlace,
@@ -14,6 +15,7 @@ import {
   settingGroupTablesAtom,
   settingRangeTablesAtom,
   settingsTabTablesAtom,
+  standInsAtom,
   themesAtom,
 } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
@@ -27,6 +29,7 @@ import { failure } from "./requests.ts"
 import { DrawnSettings, RowControl, type Said, type Save, SettingLine } from "./SettingControls.tsx"
 import { SettingsTab } from "./SettingsTab.tsx"
 import { ShortcutsPage } from "./ShortcutsPage.tsx"
+import { StandInSettings } from "./StandInSettings.tsx"
 import {
   decodeShape,
   decodeValues,
@@ -52,6 +55,7 @@ import {
   tabOf,
   tabsOf,
 } from "./settingsPage.ts"
+import { type StandIns, standInOf, standInTabs } from "./standIns.ts"
 
 type ScreenProps = {
   connection: Connection
@@ -72,6 +76,7 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
   const editorTables = useAtomValue(settingEditorTablesAtom)
   const tabTables = useAtomValue(settingsTabTablesAtom)
   const alsoTables = useAtomValue(settingAlsoTablesAtom)
+  const standIns = answer(useAtomValue(standInsAtom)) ?? []
   const groupTables = useAtomValue(settingGroupTablesAtom)
   const rails = railsArgs(rail.rails, rail.away, rail.hidden, catalog, (app, standard) =>
     rail.opening(app, standard as Opens),
@@ -101,7 +106,7 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
   }
 
   const byPkg = new Map((described ?? []).map((one) => [one.pkg, one]))
-  const tabs = tabsOf([...byPkg.keys()], tabTables)
+  const tabs = [...tabsOf([...byPkg.keys()], tabTables), ...standInTabs(standIns)]
   const groups = groupsOf(groupTables)
   const selected = tabOf(tabs, chosen)
   const searching = query.trim() !== ""
@@ -173,7 +178,9 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
             className="settings-tabs"
           />
           <div className="settings-pane" role="tabpanel" aria-label={searching ? "Results" : (selected?.title ?? "")}>
-            {!searching && selected?.pkgs.includes(SHORTCUTS) ? (
+            {!searching && standInOf(selected, standIns) ? (
+              <StandInSettings standIns={standInOf(selected, standIns) as StandIns} />
+            ) : !searching && selected?.pkgs.includes(SHORTCUTS) ? (
               <ShortcutsPage connection={connection} />
             ) : (
               <>

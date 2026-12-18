@@ -1,11 +1,14 @@
 import { Schema } from "effect"
 import { SelectionAction } from "../generated/mozaic_ui.ts"
 import { SKETCH } from "./kinds.ts"
+import type { Tab } from "./settingsPage.ts"
 
 const StandIn = Schema.Struct({
   label: Schema.String,
   detail: Schema.NullOr(Schema.String),
   value: Schema.NullOr(Schema.String),
+  kind: Schema.NullOr(Schema.String),
+  options: Schema.Array(Schema.String),
 })
 
 export const StandIns = Schema.Struct({
@@ -36,3 +39,15 @@ export const standInSelectionActions = (listed: readonly StandIns[]) =>
       }),
     })),
   )
+
+export const STAND_IN_PKG = "prototype:"
+
+export const standInTabs = (listed: readonly StandIns[]): readonly Tab[] =>
+  listed
+    .filter(({ settings }) => settings.length > 0)
+    .map(({ title, path }) => ({ title, order: Number.MAX_SAFE_INTEGER, pkgs: [`${STAND_IN_PKG}${path}`] }))
+
+export const standInOf = (tab: Tab | undefined, listed: readonly StandIns[]) => {
+  const path = tab?.pkgs.find((pkg) => pkg.startsWith(STAND_IN_PKG))?.slice(STAND_IN_PKG.length)
+  return path === undefined ? undefined : listed.find((each) => each.path === path)
+}

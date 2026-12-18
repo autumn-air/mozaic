@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest"
-import { type StandIns, standInSelectionActions } from "../src/renderer/standIns.ts"
+import { type StandIns, standInOf, standInSelectionActions, standInTabs } from "../src/renderer/standIns.ts"
 
 const ports: StandIns = {
   path: "/s/ports.sketch.json",
   title: "Port chips · Prototype",
   palette: [],
   selection: [
-    { label: "Explain port", detail: "says what listens", value: null },
-    { label: "Stop port", detail: null, value: null },
+    { label: "Explain port", detail: "says what listens", value: null, kind: null, options: [] },
+    { label: "Stop port", detail: null, value: null, kind: null, options: [] },
   ],
   settings: [],
 }
@@ -28,5 +28,26 @@ describe("a prototype's right-click actions", () => {
   it("are none when no prototype lists any", () => {
     expect(standInSelectionActions([])).toEqual([])
     expect(standInSelectionActions([{ ...ports, selection: [] }])).toEqual([])
+  })
+})
+
+const polling: StandIns = {
+  ...ports,
+  settings: [{ label: "Poll every", detail: "seconds between checks", value: "5", kind: null, options: [] }],
+}
+
+describe("a prototype's settings", () => {
+  it("are one tab named for the prototype, after the real ones, only for a prototype that lists some", () => {
+    const tabs = standInTabs([ports, polling])
+    expect(tabs.map(({ title }) => title)).toEqual(["Port chips · Prototype"])
+    expect(tabs[0]?.pkgs).toEqual(["prototype:/s/ports.sketch.json"])
+    expect(standInTabs([ports])).toEqual([])
+  })
+
+  it("are found again from the tab that shows them", () => {
+    const [tab] = standInTabs([polling])
+    expect(standInOf(tab, [polling])?.settings[0]?.label).toBe("Poll every")
+    expect(standInOf({ title: "Files", order: 1, pkgs: ["mozaic:file"] }, [polling])).toBeUndefined()
+    expect(standInOf(undefined, [polling])).toBeUndefined()
   })
 })

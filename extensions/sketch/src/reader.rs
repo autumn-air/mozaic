@@ -25,6 +25,9 @@ const PLACE_KEYS: [&str; 7] = [
     "in", "title", "detail", "severity", "side", "blocks", "entries",
 ];
 const ENTRY_KEYS: [&str; 3] = ["label", "detail", "value"];
+const SETTING_KEYS: [&str; 5] = ["label", "detail", "value", "kind", "options"];
+const SETTING_KINDS: [&str; 4] = ["toggle", "choice", "number", "text"];
+const MOST_OPTIONS: usize = 12;
 const PLACE_IN: [&str; 6] = ["panel", "rail", "inbox", "palette", "selection", "settings"];
 const SEVERITIES: [&str; 3] = ["info", "warn", "bad"];
 const SIDES: [&str; 2] = ["left", "right"];
@@ -116,6 +119,8 @@ pub struct Entry {
     pub label: String,
     pub detail: Option<String>,
     pub value: Option<String>,
+    pub kind: Option<String>,
+    pub options: Vec<String>,
 }
 
 #[derive(Default)]
@@ -492,13 +497,13 @@ impl<'s> Reader<'s> {
                 .take(MOST_ENTRIES)
                 .enumerate()
                 .filter_map(|(index, item)| {
-                    reader.within(Step::Index(index), |reader| reader.entry(item))
+                    reader.within(Step::Index(index), |reader| reader.entry(item, at))
                 })
                 .collect()
         })
     }
 
-    fn entry(&mut self, value: Value) -> Option<Entry> {
+    fn entry(&mut self, value: Value, at: Where) -> Option<Entry> {
         let Value::Object(mut object) = value else {
             self.wrong(format!(
                 "expected an entry, an object such as {{ \"label\": \"Show ports\" }}, found {}",
@@ -506,7 +511,26 @@ impl<'s> Reader<'s> {
             ));
             return None;
         };
-        self.unknown_keys(&object, &ENTRY_KEYS, "an entry");
+        let settings = at == Where::Settings;
+        self.unknown_keys(
+            &object,
+            if settings {
+                &SETTING_KEYS[..]
+            } else {
+                &ENTRY_KEYS[..]
+            },
+            "an entry",
+        );
+        let setting_kind = if settings {
+            self.text_in(&mut object, "kind", &SETTING_KINDS)
+        } else {
+            None
+        };
+        let options = if settings {
+            self.options_at(&mut object, setting_kind.as_deref())
+        } else {
+            Vec::new()
+        };
         let detail = self.text_at(&mut object, "detail");
         let value = self.text_at(&mut object, "value");
         match self
@@ -517,12 +541,40 @@ impl<'s> Reader<'s> {
                 label,
                 detail,
                 value,
+                kind: setting_kind,
+                options,
             }),
             None => {
                 self.wrong_at("label", "missing: what the entry is called");
                 None
             }
         }
+    }
+
+    fn options_at(&mut self, object: &mut Map<String, Value>, of: Option<&str>) -> Vec<String> {
+        let given = object.remove("options");
+        let choice = of == Some("choice");
+        let options: Vec<String> = match given {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) => items
+                .into_iter()
+                .take(MOST_OPTIONS)
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect(),
+            Some(other) => {
+                self.wrong_at(
+                    "options",
+                    format!("expected a list of words, found {}", kind(&other)),
+                );
+                return Vec::new();
+            }
+        };
+        if choice && options.is_empty() {
+            self.wrong_at("options", "a choice needs its options, a list of words");
+        } else if !choice && !options.is_empty() {
+            self.wrong_at("options", "only a choice has options");
+        }
+        options
     }
 
     fn text_in(

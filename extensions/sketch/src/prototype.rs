@@ -121,6 +121,8 @@ pub fn stand_ins(file: &str, read: &Read) -> StandIns {
                 label: entry.label.clone(),
                 detail: entry.detail.clone(),
                 value: entry.value.clone(),
+                kind: entry.kind.clone(),
+                options: entry.options.clone(),
             })
             .collect()
     };
@@ -323,6 +325,67 @@ mod tests {
             "/s/p.sketch.json",
             &read_of(&ports())
         )));
+    }
+
+    #[test]
+    fn a_setting_names_its_kind_and_a_choice_its_options() {
+        let read = read_of(&json!({
+            "kind": "extension-prototype",
+            "places": [
+                { "in": "panel" },
+                { "in": "settings", "entries": [
+                    { "label": "Watch", "kind": "toggle", "value": "true" },
+                    { "label": "Show as", "kind": "choice", "options": ["chips", "list"], "value": "list" },
+                    { "label": "Every", "kind": "number", "value": "5" },
+                    { "label": "Name", "kind": "text" },
+                    { "label": "Plain" }
+                ] }
+            ]
+        }));
+        assert!(read.problems.is_empty(), "{:?}", read.problems);
+        let one = stand_ins("/s/p.sketch.json", &read);
+        let kinds: Vec<Option<&str>> = one
+            .settings
+            .iter()
+            .map(|each| each.kind.as_deref())
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                Some("toggle"),
+                Some("choice"),
+                Some("number"),
+                Some("text"),
+                None
+            ]
+        );
+        assert_eq!(one.settings[1].options, ["chips", "list"]);
+    }
+
+    #[test]
+    fn a_kind_must_be_one_of_the_four_and_options_belong_to_a_choice_that_has_some() {
+        let at = |entry: Value| -> Vec<String> {
+            read_of(&json!({
+                "kind": "extension-prototype",
+                "places": [{ "in": "panel" }, { "in": "settings", "entries": [entry] }]
+            }))
+            .problems
+            .into_iter()
+            .map(|problem| problem.at)
+            .collect()
+        };
+        assert_eq!(
+            at(json!({ "label": "A", "kind": "slider" })),
+            ["places[1].entries[0].kind"]
+        );
+        assert_eq!(
+            at(json!({ "label": "A", "kind": "choice" })),
+            ["places[1].entries[0].options"]
+        );
+        assert_eq!(
+            at(json!({ "label": "A", "kind": "text", "options": ["x"] })),
+            ["places[1].entries[0].options"]
+        );
     }
 
     #[test]

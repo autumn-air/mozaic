@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "prototype-settings",
+    id: "prototype-settings",
+    date: "2026-12-18",
+    area: MOZAIC,
+    title: "A prototype's settings",
+    how: "When your agent shows you a prototype of an extension that adds settings, Settings gets a tab named for the prototype, marked Prototype, with each setting as its own greyed-out control: a switch, a choice, a number or text. They are stand-ins saved nowhere, and Build it or Drop it takes the tab away.",
+  },
+  {
     key: "prototype-right-click",
     id: "prototype-right-click",
     date: "2026-12-18",

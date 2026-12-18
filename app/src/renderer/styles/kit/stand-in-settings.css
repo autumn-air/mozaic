@@ -1,0 +1,14 @@
+.stand-in-settings .stand-in-value {
+  display: inline-block;
+  min-width: 4ch;
+  padding: var(--space-half) var(--space-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font: var(--role-label);
+}
+
+.stand-in-settings .toggle:disabled,
+.stand-in-settings .kit-input:disabled {
+  opacity: 0.55;
+}

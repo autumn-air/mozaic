@@ -33,8 +33,28 @@ const prototype = () => ({
     { in: "inbox", title: "web stopped listening", detail: "4201 · terminal 1", severity: "warn" },
     { in: "palette", entries: [{ label: "Show ports", detail: "opens the Ports panel" }] },
     { in: "selection", entries: [{ label: "Explain port", detail: "says what listens on it" }] },
+    {
+      in: "settings",
+      entries: [
+        { label: "Poll every", detail: "seconds between checks", value: "5", kind: "number" },
+        { label: "Watch ports", detail: "listen as soon as it starts", value: "true", kind: "toggle" },
+        { label: "Show as", detail: "how ports list", value: "list", kind: "choice", options: ["chips", "list"] },
+      ],
+    },
   ],
 })
+
+const openSettings = async (page: Page) => {
+  const typing = await openPalette(page)
+  await typing.fill("settings")
+  await page
+    .getByRole("option", { name: /^Settings…/ })
+    .first()
+    .click()
+  const dialog = page.getByRole("dialog", { name: "Settings" })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
 
 export const extensionPrototype = async (page: Page, you: Profile, ending: "Build it" | "Drop it", shots?: string) => {
   const shot = shotOf(shots)
@@ -81,6 +101,19 @@ export const extensionPrototype = async (page: Page, you: Profile, ending: "Buil
     await shot(page.getByRole("menu").last(), "selection")
     await page.keyboard.press("Escape")
     await page.keyboard.press("Escape")
+    const settings = await openSettings(page)
+    await settings.getByRole("tab", { name: NAME }).click()
+    await expect(settings.getByText("Poll every")).toBeVisible({ timeout: 30_000 })
+    await expect(settings.getByText("seconds between checks")).toBeVisible()
+    const every = settings.getByRole("spinbutton", { name: "Poll every" })
+    await expect(every).toBeDisabled()
+    await expect(every).toHaveValue("5")
+    const watch = settings.getByRole("switch", { name: "Watch ports" })
+    await expect(watch).toBeDisabled()
+    await expect(watch).toHaveAttribute("aria-checked", "true")
+    await expect(settings.getByRole("button", { name: "Show as" })).toBeDisabled()
+    await shot(settings, "settings")
+    await page.keyboard.press("Escape")
     await page.getByRole("button", { name: /^Inbox/ }).click()
     const inbox = page.getByRole("dialog", { name: "Inbox" })
     await expect(inbox.getByText("web stopped listening")).toBeVisible({ timeout: 30_000 })
@@ -95,12 +128,15 @@ export const extensionPrototype = async (page: Page, you: Profile, ending: "Buil
     await page
       .locator("section[data-panel]")
       .first()
-      .click({ button: "right", position: { x: 120, y: 120 } })
+      .click({ button: "right", position: { x: 120, y: 120 }, force: true })
     await expect(page.getByRole("menuitem", { name: /^Prototype/ })).toHaveCount(0)
     await page.keyboard.press("Escape")
     await (await openPalette(page)).fill("Show ports")
     await expect(palette).toBeVisible()
     await expect(entry).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    const after = await openSettings(page)
+    await expect(after.getByRole("tab", { name: NAME })).toHaveCount(0)
     await page.keyboard.press("Escape")
     return file
   } finally {
