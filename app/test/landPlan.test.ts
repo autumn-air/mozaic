@@ -7,6 +7,7 @@ import {
   failedTests,
   judgeStep,
   KNOWN_QUICK_FAILURES,
+  landedStep,
   markBranch,
   mergeFeatures,
   parseReady,
@@ -69,6 +70,17 @@ describe("which checks run after main moved", () => {
   it("reruns the whole tier when anything else moved", () => {
     expect(scopeAfterMove(["app/a.ts", "extensions/git/src/lib.rs"])).toBe("restart")
     expect(scopeAfterMove(["scripts/deploy.ts"])).toBe("restart")
+  })
+
+  it("runs the daemon's panel tests with the rest of its restart tests", () => {
+    const daemon = stepsFor("restart").find((step) => step.label === "daemon tests")
+    expect(daemon?.command).toEqual(expect.arrayContaining(["files::", "agent::", "panels::"]))
+  })
+
+  it("says how a batch ended, and that the push failed when it did", () => {
+    expect(landedStep(false, false)).toBe("landed")
+    expect(landedStep(true, true)).toBe("pushed")
+    expect(landedStep(true, false)).toBe("landed, but the push failed")
   })
 
   it("has the window checks alone, and the tier ending with them", () => {

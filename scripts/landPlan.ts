@@ -72,6 +72,7 @@ const RESTART_STEPS: readonly Step[] = [
     "the_app_has_the_generated_types_for_each_protocol",
     "files::",
     "agent::",
+    "panels::",
   ),
   heavy("host tests", "cargo", "test", "-q", "-p", "mozaic-host", "--", "--include-ignored"),
   heavy("agent tests", "cargo", "test", "-q", "-p", "agent-extension", "--", "--include-ignored"),
@@ -102,6 +103,9 @@ const RESTART_STEPS: readonly Step[] = [
 ]
 
 export const stepsFor = (scope: Scope): readonly Step[] => (scope === "window" ? WINDOW_STEPS : RESTART_STEPS)
+
+export const landedStep = (push: boolean, pushed: boolean) =>
+  !push ? "landed" : pushed ? "pushed" : "landed, but the push failed"
 
 export const scopeAfterMove = (moved: readonly string[]): Scope =>
   moved.every((file) => WINDOW_ONLY.some((pattern) => pattern.test(file))) ? "window" : "restart"

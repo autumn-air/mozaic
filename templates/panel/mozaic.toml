@@ -1,8 +1,3 @@
 [[panel]]
 title = "Tally"
 query = "view"
-
-[[risk]]
-request = "record-line-added"
-level = "safe"
-reason = "Only adds a line to this panel's own list"

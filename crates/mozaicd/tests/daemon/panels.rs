@@ -105,7 +105,9 @@ async fn a_panel_built_from_the_template_records_a_buttons_request_as_its_fact_a
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     watch(&mut client, 1, "p1", "me:tally/view", json!({})).await;
     let empty = answer_where(&mut client, 1, |blocks| blocks[0]["value"] == "Tally: 0").await;
-    assert_eq!(empty.as_array().unwrap().len(), 2);
+    assert_eq!(empty.as_array().unwrap().len(), 3);
+    assert_eq!(empty[2]["_tag"], "include", "{empty}");
+    assert_eq!(empty[2]["query"], "mozaic:git/current-repo", "{empty}");
 
     let ok = recorded(
         &mut client,

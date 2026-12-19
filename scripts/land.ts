@@ -22,6 +22,7 @@ import {
   branchesIn,
   type Failure,
   judgeStep,
+  landedStep,
   MOVES_ALLOWED,
   markBranch,
   mergeFeatures,
@@ -270,13 +271,14 @@ const run = (options: Options) => {
     rememberOutcome(repo, { outcome: "landed", signature: signatureFor(repo, names) })
     say(`landed ${landed.join(", ")}`)
     publish("landed", { ignored })
+    let pushed = false
     if (options.push) {
       publish("pushing", { ignored })
-      if (!pushFromWorktree(env)) say("the push failed; main is landed here and the push can be run again")
-      else say("pushed")
+      pushed = pushFromWorktree(env)
+      say(pushed ? "pushed" : "the push failed; main is landed here and the push can be run again")
     }
     cleanUp(slug, slug, env)
-    return finish(0, options.push ? "pushed" : "landed", { ignored })
+    return finish(0, landedStep(options.push, pushed), { ignored })
   } catch (error) {
     say(error instanceof Error ? error.message : String(error))
     return failBatch({ step: "land itself", tests: [] })
