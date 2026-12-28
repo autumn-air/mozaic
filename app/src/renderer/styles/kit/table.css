@@ -32,6 +32,111 @@
   background: color-mix(in srgb, var(--surface) 50%, transparent);
 }
 
+.kit-table .number {
+  text-align: right;
+}
+
+.kit-table th.actions,
+.kit-table td.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.kit-table td {
+  vertical-align: middle;
+}
+
+.kit-table tbody tr[data-ticked] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.kit-sort {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kit-sort:hover,
+.kit-table th[aria-sort] .kit-sort {
+  color: var(--fg);
+}
+
+.kit-sort-mark {
+  display: inline-block;
+  min-width: var(--space-4);
+  padding-left: var(--space-1);
+  font: var(--role-detail);
+  text-align: left;
+}
+
+.kit-cell-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
+  cursor: pointer;
+}
+
+.kit-cell-code {
+  padding: 0 var(--space-1);
+  border-radius: var(--space-1);
+  background: var(--surface-sunken);
+  font: var(--role-code);
+}
+
+.kit-table td [data-tone="ok"] {
+  color: var(--ok);
+}
+
+.kit-table td [data-tone="warn"] {
+  color: var(--warn);
+}
+
+.kit-table td [data-tone="bad"] {
+  color: var(--bad);
+}
+
+.kit-table td [data-tone="info"] {
+  color: var(--accent);
+}
+
+.kit-table td [data-tone="idle"] {
+  color: var(--muted);
+}
+
+.kit-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.kit-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.kit-ticking {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 @container panel (max-width: 359px) {
   .kit-table.cards,
   .kit-table.cards tr,
@@ -89,5 +194,79 @@
   .kit-table.cards.labelled td + td::before {
     content: attr(data-label);
     color: var(--muted);
+  }
+
+  .kit-table.cards.sortable thead {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .kit-table.cards.sortable thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    padding: 0 0 var(--space-2);
+    background: transparent;
+  }
+
+  .kit-table.cards.sortable th {
+    display: none;
+    position: static;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .kit-table.cards.sortable th.sorts {
+    display: block;
+  }
+
+  .kit-table.cards td.tick {
+    float: right;
+    width: auto;
+  }
+
+  .kit-table.cards td.tick + td {
+    margin-top: 0;
+    color: var(--fg);
+    font: var(--role-subsection);
+  }
+
+  .kit-table.cards td.tick::before {
+    content: none;
+  }
+
+  .kit-table.cards td.actions {
+    margin-top: var(--space-2);
+    text-align: left;
+  }
+
+  .kit-table.cards td.actions::before {
+    content: none;
+  }
+
+  .kit-table.cards td.number {
+    text-align: left;
+  }
+
+  .kit-table.cards.labelled td.tick + td {
+    display: block;
+    margin-top: 0;
+  }
+
+  .kit-table.cards.labelled td.tick + td::before {
+    content: none;
+  }
+
+  .kit-table.cards td > * {
+    justify-self: start;
+  }
+
+  .kit-table.cards.labelled td.number + td.number,
+  .kit-table.cards.labelled td.actions {
+    display: block;
   }
 }

@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "blocks-richer-table",
+    id: "blocks-richer-table",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Richer tables for extensions",
+    how: "A table can have typed cells, each a badge, a link, code, a number, or plain text, and buttons on each row: the first shown, the rest under ⋯. Name the columns that sort, and clicking a title sorts by it, again reverses it; the window remembers it for the panel. Give it selectable to tick rows and act on them together. Tables of plain text draw as before.",
+    developer: true,
+  },
+  {
     key: "blocks-tick-and-undo",
     id: "blocks-tick-and-undo",
     date: "2026-12-28",

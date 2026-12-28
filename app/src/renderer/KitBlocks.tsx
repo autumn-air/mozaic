@@ -37,7 +37,7 @@ import { IncludeBlock } from "./IncludeBlock.tsx"
 import { ItemView } from "./ItemSegment.tsx"
 import { MeterView, ToggleView } from "./KitControls.tsx"
 import { BannerView, FactsView, HeaderView, HeadlineView } from "./KitPage.tsx"
-import { CodeView, MarkdownView, ProseView, TableView } from "./KitProse.tsx"
+import { CodeView, MarkdownView, ProseView } from "./KitProse.tsx"
 import { Button } from "./kit/Button.tsx"
 import { ListingView } from "./ListingView.tsx"
 import { MadeBarView } from "./MadeBar.tsx"
@@ -65,6 +65,7 @@ import { StepsView } from "./StepsView.tsx"
 import { StoredBlocks } from "./StoredBlocks.tsx"
 import { foldedAfter, sectionOccurrence, sectionRole } from "./section.ts"
 import type { Chose } from "./settled.ts"
+import { TableView } from "./Table.tsx"
 import { TabsView, tabId } from "./TabsView.tsx"
 import { TreeView } from "./TreeView.tsx"
 import { ALLOW, ASKING, asked, DISMISS, ofId, relayed } from "./trustRelay.ts"
@@ -194,7 +195,15 @@ export function KitBlocks({
     if (block._tag === "markdown") return <MarkdownView key={key} text={block.value} language={language} />
     if (block._tag === "code") return <CodeView key={key} code={block} />
     if (block._tag === "tabs") return <TabsView key={key} tabs={block} onChoose={chooser(block)} />
-    if (block._tag === "table") return <TableView key={key} table={block} />
+    if (block._tag === "table")
+      return (
+        <TableView
+          key={key}
+          table={block}
+          memory={`${stream}\n${block.columns.join("\n")}`}
+          onAct={(action) => act(action, true)}
+        />
+      )
     if (block._tag === "output") return <OutputView key={key} output={block} stream={stream} />
     if (block._tag === "prose")
       return (

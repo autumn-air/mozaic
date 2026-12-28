@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
-import type { Code, Prose, Table } from "../generated/mozaic_ui.ts"
+import type { Code, Prose } from "../generated/mozaic_ui.ts"
 import { lookAtom } from "./atoms.ts"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
@@ -11,7 +11,6 @@ import { diffParts, isDiff } from "./highlighting.ts"
 import { home, nameOf } from "./home.ts"
 import { drawWhenLoaded } from "./languages.ts"
 import { codeFragment, markdown } from "./markdown.ts"
-import { tableCards } from "./narrow.ts"
 import { OpenBeside } from "./panel.ts"
 import { withPathIcons } from "./pathIcons.tsx"
 import { landing, missing, pathsFound, shownFolder } from "./pathLinks.ts"
@@ -56,45 +55,6 @@ export function CodeView({ code }: { code: Code }) {
       <pre className="kit-code">
         <code ref={holder} />
       </pre>
-    </div>
-  )
-}
-
-const tableClass = (cards: boolean, labelled: boolean) =>
-  ["kit-table", cards ? "cards" : null, labelled ? "labelled" : null].filter(Boolean).join(" ")
-
-export function TableView({ table }: { table: Table }) {
-  const { cards, labelled } = tableCards(table)
-  const cell = (value: string, at: number) => {
-    const key = `${at}:${value}`
-    return (
-      <td key={key} data-label={table.columns[at]}>
-        {value}
-      </td>
-    )
-  }
-  return (
-    <div className="kit-table-frame">
-      <table className={tableClass(cards, labelled)}>
-        <thead>
-          <tr>
-            {table.columns.map((column, at) => {
-              const key = `${at}:${column}`
-              return (
-                <th key={key} scope="col">
-                  {column}
-                </th>
-              )
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row, line) => {
-            const key = `${line}:${row[0] ?? ""}`
-            return <tr key={key}>{row.map(cell)}</tr>
-          })}
-        </tbody>
-      </table>
     </div>
   )
 }

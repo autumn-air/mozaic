@@ -2,6 +2,8 @@ import { type Kept, keptOf, withKept } from "./kept.ts"
 
 export type Scroll = { readonly top: number; readonly left: number }
 
+export type Sorting = { readonly column: number; readonly descending: boolean }
+
 export type Cursor = { readonly path: string; readonly anchor: number; readonly head: number }
 
 export type Memory = {
@@ -10,6 +12,7 @@ export type Memory = {
   readonly scale?: number
   readonly folds?: Readonly<Record<string, boolean>>
   readonly choices?: Readonly<Record<string, boolean>>
+  readonly sorts?: Readonly<Record<string, Sorting>>
 }
 
 export type Memories = Kept<Memory>
@@ -29,6 +32,9 @@ const isScroll = (value: unknown): value is Scroll =>
 const isCursor = (value: unknown): value is Cursor =>
   isRecord(value) && typeof value.path === "string" && Number.isInteger(value.anchor) && Number.isInteger(value.head)
 
+const isSorting = (value: unknown): value is Sorting =>
+  isRecord(value) && Number.isInteger(value.column) && typeof value.descending === "boolean"
+
 const memoryFrom = (value: unknown): Memory | undefined => {
   if (!isRecord(value)) return undefined
   const scrolls = isRecord(value.scrolls)
@@ -41,7 +47,11 @@ const memoryFrom = (value: unknown): Memory | undefined => {
   const choices = isRecord(value.choices)
     ? Object.fromEntries(Object.entries(value.choices).filter(([, each]) => typeof each === "boolean"))
     : {}
+  const sorts = isRecord(value.sorts)
+    ? Object.fromEntries(Object.entries(value.sorts).filter(([, each]) => isSorting(each)))
+    : {}
   const memory: Memory = {
+    ...(Object.keys(sorts).length > 0 ? { sorts: sorts as Record<string, Sorting> } : {}),
     ...(Object.keys(choices).length > 0 ? { choices: choices as Record<string, boolean> } : {}),
     ...(Object.keys(folds).length > 0 ? { folds: folds as Record<string, boolean> } : {}),
     ...(Object.keys(scrolls).length > 0 ? { scrolls: scrolls as Record<string, Scroll> } : {}),
@@ -76,6 +86,7 @@ export const remembered = (memories: Memories, panel: string, patch: Memory): Me
     scrolls: { ...had.scrolls, ...patch.scrolls },
     folds: { ...had.folds, ...patch.folds },
     choices: { ...had.choices, ...patch.choices },
+    sorts: { ...had.sorts, ...patch.sorts },
   })
   return withKept(memories, panel, next)
 }
