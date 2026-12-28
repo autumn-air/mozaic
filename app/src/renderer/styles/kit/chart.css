@@ -1,0 +1,177 @@
+.kit-chart {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.kit-chart-title {
+  font: var(--role-subsection);
+}
+
+.kit-chart-body {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--radius-control);
+}
+
+.kit-chart-body svg {
+  display: block;
+  overflow: visible;
+}
+
+.kit-chart-axis line {
+  stroke: var(--line);
+  opacity: 0.6;
+}
+
+.kit-chart-axis text {
+  fill: var(--muted);
+  font: var(--role-detail);
+}
+
+.kit-chart-name {
+  font: var(--role-detail);
+  font-weight: 500;
+}
+
+.kit-chart-line {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-width: 2px;
+}
+
+.kit-chart-area {
+  opacity: 0.14;
+}
+
+.kit-chart-pointer line {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+
+.kit-chart-pointer circle {
+  stroke: var(--surface);
+  stroke-width: 2px;
+}
+
+.kit-chart-tip {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-overlay);
+  font: var(--role-detail);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(var(--space-2));
+}
+
+.kit-chart-tip[data-side="left"] {
+  transform: translateX(calc(-100% - var(--space-2)));
+}
+
+.kit-chart-tip [data-head] {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.kit-chart-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kit-chart-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-control);
+  font: var(--role-detail);
+}
+
+.kit-chart-rows li[data-pointed] {
+  background: var(--group);
+}
+
+.kit-chart-row-name {
+  overflow: hidden;
+  color: var(--muted);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kit-chart-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  min-width: 0;
+}
+
+.kit-chart-tracks[data-stacked] {
+  flex-direction: row;
+  gap: 0;
+}
+
+.kit-chart-track {
+  height: var(--space-3);
+  border-radius: var(--space-half);
+}
+
+.kit-chart-row-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-chart-rows + .kit-chart-tip {
+  display: none;
+}
+
+.kit-chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font: var(--role-detail);
+  list-style: none;
+}
+
+.kit-chart-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.kit-chart-key span {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--space-half);
+}
+
+.kit-chart-keys {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-nav="keys"] .kit-chart-body:has(.kit-chart-keys:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}

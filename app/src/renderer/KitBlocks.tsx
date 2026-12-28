@@ -13,6 +13,7 @@ import { BarView } from "./BarView.tsx"
 import { BoardView } from "./BoardView.tsx"
 import { buttonRun } from "./buttons.ts"
 import { CardView, EventView } from "./CardView.tsx"
+import { ChartView } from "./Chart.tsx"
 import { ChecklistView } from "./ChecklistView.tsx"
 import { ChoiceView } from "./ChoiceView.tsx"
 import { CodePlacesView } from "./CodePlacesView.tsx"
@@ -464,7 +465,8 @@ export function KitBlocks({
         />
       )
     }
-    if (block._tag === "chart" || block._tag === "breadcrumbs" || block._tag === "conflict") return null
+    if (block._tag === "breadcrumbs" || block._tag === "conflict") return null
+    if (block._tag === "chart") return <ChartView key={key} chart={block} />
     if (block._tag === "shortcut") return <ShortcutView key={key} keys={block.value} />
     if (block._tag === "caption")
       return (

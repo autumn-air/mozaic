@@ -71,3 +71,38 @@
     font: var(--role-section);
   }
 }
+
+.kit-stat[data-trend] {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: var(--space-2);
+}
+
+.kit-stat[data-trend] .kit-stat-value {
+  grid-area: 1 / 1;
+}
+
+.kit-stat[data-trend] .kit-stat-label {
+  grid-area: 2 / 1;
+}
+
+.kit-stat-trend {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  margin: 0;
+}
+
+.kit-sparkline {
+  display: block;
+}
+
+.kit-sparkline polyline {
+  fill: none;
+  stroke: currentcolor;
+  stroke-linejoin: round;
+  stroke-width: 1.5px;
+}
+
+.kit-sparkline circle {
+  fill: currentcolor;
+}

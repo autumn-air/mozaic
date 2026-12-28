@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "blocks-charts",
+    id: "blocks-charts",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Charts for extensions, and a trend beside a number",
+    how: "An extension can draw a chart block: a line over time, upright bars, or bars on their side for things with names, several series stacked or side by side. Pointing at it, or Tab and the arrow keys, says the values at one point, and every value is in a table for screen readers. A stat with trend draws a small line beside its number.",
+    developer: true,
+  },
+  {
     key: "blocks-form-fields",
     id: "blocks-form-fields",
     date: "2026-12-28",
