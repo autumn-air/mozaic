@@ -158,6 +158,10 @@ pub struct Tool {
     pub stream: Option<String>,
     #[serde(default)]
     pub reads: bool,
+    #[serde(default)]
+    pub untrusted: bool,
+    #[serde(default)]
+    pub private: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -910,6 +914,23 @@ mod tests {
         );
         assert_eq!(not_tools("not-tools = []").unwrap(), (Vec::new(), 1));
         assert!(not_tools("not-tools = \"items\"").is_err());
+    }
+
+    #[test]
+    fn a_tool_can_say_it_returns_untrusted_or_private_text_and_says_neither_by_default() {
+        let labels = |lines: &str| {
+            Manifest::parse(&format!("[[tool]]\nfunction = \"look\"\n{lines}"))
+                .map(|manifest| (manifest.tools[0].untrusted, manifest.tools[0].private))
+        };
+        assert_eq!(labels("").unwrap(), (false, false));
+        assert_eq!(labels("untrusted = true").unwrap(), (true, false));
+        assert_eq!(labels("private = true").unwrap(), (false, true));
+        assert_eq!(
+            labels("untrusted = false\nprivate = false").unwrap(),
+            (false, false)
+        );
+        assert!(labels("private = \"yes\"").is_err());
+        assert!(labels("sends-out = true").is_err());
     }
 
     #[test]
