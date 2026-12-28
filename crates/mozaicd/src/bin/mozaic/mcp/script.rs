@@ -5,14 +5,16 @@ use serde_json::{Map, Value, json};
 use tokio::runtime::Handle;
 
 use super::{CoreTool, Part, as_mcp, asked, offered, ours, theirs, tool_listed};
+use rules::{Places, Rules};
 use sandbox::{Called, LIMITS, Limits, Ran, Tools};
 
 mod config;
+mod rules;
 mod sandbox;
 
 pub(super) const NAME: &str = "mozaic_run_script";
 const DESCRIBE: &str = "describe";
-const DESCRIPTION: &str = "Runs a JavaScript script that calls Mozaic's reading tools and gives you only what it returns, so long answers stay out of your context. Use it when you would call several of these tools, or when one answers much more than you need. Call a tool as `await mozaic.tool_name(arguments)`, with the tool's name, without any `mcp__mozaic__` before it, and the arguments it takes on its own; it answers parsed JSON. `await mozaic.describe(\"tool_name\")` answers that tool's argument and answer schemas. End with `return`. Tools that change anything aren't there, and the script can't reach files or the network. Limits: 10 seconds, 128 MB, 100 calls, 25,000 characters returned.";
+const DESCRIPTION: &str = "Runs a JavaScript script that calls Mozaic's reading tools and gives you only what it returns, so long answers stay out of your context. Use it when you would call several of these tools, or when one answers much more than you need. Call a tool as `await mozaic.tool_name(arguments)`, with the tool's name, without any `mcp__mozaic__` before it, and the arguments it takes on its own; it answers parsed JSON. `await mozaic.describe(\"tool_name\")` answers that tool's argument and answer schemas. End with `return`. Tools that change anything aren't there, nor are ones a permission rule denies or asks about, and the script can't reach files or the network. Limits: 10 seconds, 128 MB, 100 calls, 25,000 characters returned.";
 
 pub(super) fn listed() -> Value {
     let schema = json!({
@@ -111,18 +113,36 @@ enum Found<'a> {
     Extension(&'a OfferedTool),
 }
 
-struct Toolbox(Vec<OfferedTool>);
+struct Toolbox {
+    offered: Vec<OfferedTool>,
+    rules: Rules,
+}
 
 impl Toolbox {
-    fn new(offered: Vec<OfferedTool>) -> Self {
-        Self(theirs(offered, Part::Reads))
+    fn new(offered: Vec<OfferedTool>, rules: Rules) -> Self {
+        Self {
+            offered: theirs(offered, Part::Reads),
+            rules,
+        }
     }
 
     fn find(&self, name: &str) -> Result<Found<'_>, String> {
+        let found = self.named(name)?;
+        match self.rules.refusal(name) {
+            Some(refusal) => Err(refusal),
+            None => Ok(found),
+        }
+    }
+
+    fn named(&self, name: &str) -> Result<Found<'_>, String> {
         if let Some(tool) = ours(Part::Reads).find(|tool| tool.name() == name) {
             return Ok(Found::Core(tool));
         }
-        let named: Vec<&OfferedTool> = self.0.iter().filter(|tool| tool.name == name).collect();
+        let named: Vec<&OfferedTool> = self
+            .offered
+            .iter()
+            .filter(|tool| tool.name == name)
+            .collect();
         match named[..] {
             [tool] => Ok(Found::Extension(tool)),
             [] => Err(format!(
@@ -178,7 +198,7 @@ impl Mozaic {
                 .runtime
                 .block_on(async { tokio::time::timeout(left, offered()).await })
                 .map_err(|_| "mozaicd didn't list its tools in time".to_owned())?;
-            self.toolbox = Some(Toolbox::new(listed));
+            self.toolbox = Some(Toolbox::new(listed, Rules::read(&Places::here())));
         }
         self.toolbox
             .as_ref()

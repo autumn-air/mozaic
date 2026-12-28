@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "scripts-obey-rules",
+    id: "scripts-obey-rules",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Your agent's scripts obey your permission rules",
+    how: "Add a rule to your agent's settings that denies or asks about one of Mozaic's reading tools, such as mcp__mozaic__terminal_command_output, and ask for something that would read it in a script. The script is refused and says which settings file has the rule. If a settings file can't be read, scripts call no tools until it is fixed.",
+    developer: true,
+  },
+  {
     key: "blocks-merge-conflict",
     id: "blocks-merge-conflict",
     date: "2026-12-28",

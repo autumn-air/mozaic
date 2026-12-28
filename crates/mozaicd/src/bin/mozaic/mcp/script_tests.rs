@@ -16,7 +16,11 @@ fn tool(name: &str, typ: &str, reads: bool) -> OfferedTool {
 }
 
 fn toolbox() -> Toolbox {
-    Toolbox::new(vec![
+    ruled(Rules::default())
+}
+
+fn ruled(rules: Rules) -> Toolbox {
+    let offered = vec![
         tool("git_branches", "mozaic:git/branches", true),
         tool("file_show", "mozaic:file/show", false),
         tool("slots_status", "acme:slots/status", false),
@@ -24,7 +28,8 @@ fn toolbox() -> Toolbox {
         tool("queue_next", "acme:queue/next", true),
         tool("mozaic_change_setting", "acme:mozaic/change-setting", true),
         tool("mozaic_run_script", "acme:mozaic/run-script", true),
-    ])
+    ];
+    Toolbox::new(offered, rules)
 }
 
 fn why_not(name: &str) -> String {
@@ -82,6 +87,16 @@ fn describing_a_tool_answers_its_argument_and_answer_schemas() {
         toolbox().describe("mozaic_settings").unwrap()["answers"],
         Value::Null
     );
+}
+
+#[test]
+fn a_tool_a_rule_covers_is_neither_called_nor_described() {
+    let toolbox = ruled(Rules::of_deny("mcp__mozaic__git_branches"));
+    let refused =
+        "a script can't call git_branches, as a permission rule in settings.json denies it";
+    assert_eq!(toolbox.find("git_branches").err().unwrap(), refused);
+    assert_eq!(toolbox.describe("git_branches").unwrap_err(), refused);
+    assert!(toolbox.find("mozaic_settings").is_ok());
 }
 
 struct Silent;

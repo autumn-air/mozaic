@@ -39,6 +39,18 @@ async fn served(
     terminal: Option<&str>,
     lines: &[String],
 ) -> Vec<Value> {
+    let claude = tempfile::tempdir().unwrap();
+    served_with(daemon, claude.path(), part, terminal, lines).await
+}
+
+async fn served_with(
+    daemon: &Daemon,
+    claude: &Path,
+    part: &[&str],
+    terminal: Option<&str>,
+    lines: &[String],
+) -> Vec<Value> {
+    let claude = claude.to_owned();
     let socket = daemon.paths.socket();
     let part: Vec<String> = part.iter().map(|part| (*part).to_owned()).collect();
     let terminal = terminal.map(str::to_owned);
@@ -49,6 +61,8 @@ async fn served(
             .arg("mcp")
             .args(&part)
             .env("MOZAIC_SOCKET", socket)
+            .env("CLAUDE_CONFIG_DIR", &claude)
+            .env("CLAUDE_PROJECT_DIR", &claude)
             .env_remove("MOZAIC_TERMINAL")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
@@ -490,4 +504,31 @@ async fn an_agent_reads_several_tools_with_one_script_through_mozaic_mcp() {
             .any(|tool| tool["name"] == "mozaic_run_script"
                 && tool["annotations"]["readOnlyHint"] == true)
     );
+}
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn a_script_refuses_a_tool_a_permission_rule_denies() {
+    let daemon = start();
+    let claude = tempfile::tempdir().unwrap();
+    std::fs::write(
+        claude.path().join("settings.json"),
+        json!({"permissions": {"deny": ["mcp__mozaic__catalog_about"]}}).to_string(),
+    )
+    .unwrap();
+    let replies = served_with(
+        &daemon,
+        claude.path(),
+        &["reads"],
+        None,
+        &[called(
+            1,
+            "mozaic_run_script",
+            &json!({"script": "return await mozaic.catalog_about({name: 'git'});"}),
+        )],
+    )
+    .await;
+    assert_eq!(replies[0]["result"]["isError"], true, "{}", replies[0]);
+    let said = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(said.contains("permission rule"), "{said}");
 }
