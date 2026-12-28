@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "deploy-wait",
+    id: "deploy-wait",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "You choose how long a restart waits for Claude",
+    how: "If the deploy watcher runs your checkout, a one-line file, ~/.config/mozaic/deploy-wait, says how long a change that restarts every Claude is held: quiet, the default, until Claude is quiet; now, not at all; or a number of minutes, such as 15, until Claude is quiet or that long, even with a question still waiting on you. The minutes count from the first hold, and the watcher's log says when the wait will end.",
+    developer: true,
+  },
+  {
     key: "carry-on-after-a-restart",
     id: "carry-on-after-a-restart",
     date: "2026-12-28",

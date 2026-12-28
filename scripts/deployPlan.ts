@@ -27,7 +27,12 @@ export type Asked = {
   readonly output: string
 }
 
-export type Outcome = "quiet" | "forced" | "superseded"
+export type Outcome = "quiet" | "forced" | "superseded" | "now" | "timed-out"
+
+export type DeployWait =
+  | { readonly kind: "quiet" }
+  | { readonly kind: "now" }
+  | { readonly kind: "minutes"; readonly minutes: number }
 
 export type Merged = {
   readonly commit: string
@@ -149,7 +154,46 @@ export const readyToDeploy = (input: {
   readonly debounce: number
 }) => input.head !== input.settled && input.head === input.seen && input.now - input.seenAt >= input.debounce
 
+const MINUTE_MS = 60_000
+
+export const deployWaitFrom = (text: string | null): DeployWait => {
+  const value = text?.trim() ?? ""
+  if (value === "now") return { kind: "now" }
+  const minutes = /^\d+$/.test(value) ? Number(value) : 0
+  return minutes > 0 ? { kind: "minutes", minutes } : { kind: "quiet" }
+}
+
+export const holdEndsAt = (wait: DeployWait, heldSince: number): number | null => {
+  if (wait.kind === "now") return heldSince
+  return wait.kind === "minutes" ? heldSince + wait.minutes * MINUTE_MS : null
+}
+
+export const dueWithoutQuiet = (wait: DeployWait, heldSince: number, now: number): "now" | "timed-out" | null => {
+  if (wait.kind === "now") return "now"
+  const endsAt = holdEndsAt(wait, heldSince)
+  return endsAt !== null && now >= endsAt ? "timed-out" : null
+}
+
+const minutesSaid = (minutes: number) => (minutes === 1 ? "the 1 minute" : `the ${minutes} minutes`)
+
+export const holdEndedBecause = (outcome: Outcome, wait: DeployWait) => {
+  if (outcome === "forced") return "Deploy now was asked for"
+  if (outcome === "now") return "deploy-wait is now, so deploying without waiting for Claude"
+  if (outcome === "timed-out" && wait.kind === "minutes") {
+    return `${minutesSaid(wait.minutes)} ran out, so deploying while Claude is busy`
+  }
+  return "Claude is quiet"
+}
+
+export type Limit = {
+  readonly wait: () => DeployWait
+  readonly heldSince: number
+  readonly now: () => number
+  readonly endsAt?: (endsAt: number | null) => void
+}
+
 export type Waiting = {
+  readonly limit?: Limit
   readonly ask: () => Promise<Asked>
   readonly forced: () => boolean | Promise<boolean>
   readonly superseded: () => boolean
@@ -158,11 +202,22 @@ export type Waiting = {
   readonly reason?: (why: string) => void
 }
 
+const limitReached = (limit: Limit | undefined) =>
+  limit ? dueWithoutQuiet(limit.wait(), limit.heldSince, limit.now()) : null
+
 export const waitUntilQuiet = async (waiting: Waiting): Promise<Outcome> => {
   let said = ""
+  let ends: number | null = null
   for (;;) {
     if (await waiting.forced()) return "forced"
     if (waiting.superseded()) return "superseded"
+    const due = limitReached(waiting.limit)
+    if (due) return due
+    if (waiting.limit) {
+      const endsAt = holdEndsAt(waiting.limit.wait(), waiting.limit.heldSince)
+      if (endsAt !== ends) waiting.limit.endsAt?.(endsAt)
+      ends = endsAt
+    }
     const asked = await waiting.ask()
     if (isQuiet(asked.exit)) return "quiet"
     const why = asked.output.trim() || `mozaic claudes exited ${asked.exit}`

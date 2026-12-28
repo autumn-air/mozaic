@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest"
 import {
   type Asked,
+  type DeployWait,
   daemonNeedsRestart,
+  deployWaitFrom,
   describeChanges,
+  dueWithoutQuiet,
   HEAVY,
+  holdEndedBecause,
+  holdEndsAt,
   mergedFrom,
   needsBuilding,
   niced,
@@ -259,6 +264,94 @@ describe("waiting for Claude to be quiet", () => {
     const run = waiting([{ exit: 1, output: "busy" }], { superseded: () => ++looks > 1 })
     expect(await waitUntilQuiet(run.parts)).toBe("superseded")
     expect(run.asks()).toBe(1)
+  })
+})
+
+describe("how long a restart is held, from ~/.config/mozaic/deploy-wait", () => {
+  const MINUTE = 60_000
+  const busy = { exit: 1, output: "mozaic · api: a command is running\n" }
+
+  const clocked = (waits: readonly string[], heldSince = 0) => {
+    let clock = heldSince
+    let looks = 0
+    const ends: (number | null)[] = []
+    const run = waiting([busy], {
+      sleep: async () => {
+        clock += MINUTE
+        looks += 1
+      },
+      superseded: () => looks > 100,
+      limit: {
+        wait: () => deployWaitFrom(waits[Math.min(looks, waits.length - 1)] ?? null),
+        heldSince,
+        now: () => clock,
+        endsAt: (at) => ends.push(at),
+      },
+    })
+    return { ...run, ends, minutes: () => (clock - heldSince) / MINUTE }
+  }
+
+  it.each<[string | null, DeployWait]>([
+    ["quiet\n", { kind: "quiet" }],
+    ["now\n", { kind: "now" }],
+    ["15\n", { kind: "minutes", minutes: 15 }],
+    [null, { kind: "quiet" }],
+    ["", { kind: "quiet" }],
+    ["soon", { kind: "quiet" }],
+    ["0", { kind: "quiet" }],
+    ["-5", { kind: "quiet" }],
+    ["1.5", { kind: "quiet" }],
+    ["15m", { kind: "quiet" }],
+  ])("reads %j", (text, expected) => {
+    expect(deployWaitFrom(text)).toEqual(expected)
+  })
+
+  it("is due at once for now, at the cap for minutes, and never for quiet", () => {
+    expect(dueWithoutQuiet({ kind: "now" }, 0, 0)).toBe("now")
+    expect(dueWithoutQuiet({ kind: "minutes", minutes: 15 }, 0, 15 * MINUTE - 1)).toBeNull()
+    expect(dueWithoutQuiet({ kind: "minutes", minutes: 15 }, 0, 15 * MINUTE)).toBe("timed-out")
+    expect(dueWithoutQuiet({ kind: "quiet" }, 0, 1e12)).toBeNull()
+    expect(holdEndsAt({ kind: "quiet" }, 5)).toBeNull()
+    expect(holdEndsAt({ kind: "minutes", minutes: 2 }, 5)).toBe(2 * MINUTE + 5)
+  })
+
+  it("does not ask mozaic claudes for now", async () => {
+    const run = clocked(["now"])
+    expect(await waitUntilQuiet(run.parts)).toBe("now")
+    expect(run.asks()).toBe(0)
+  })
+
+  it("deploys when the minutes run out, even with unreadable terminals", async () => {
+    const run = clocked(["3"])
+    const unreadable = { ...run.parts, ask: async () => ({ exit: 2, output: "couldn't tell" }) }
+    expect(await waitUntilQuiet(unreadable)).toBe("timed-out")
+    expect(run.minutes()).toBe(3)
+    expect(run.ends).toEqual([3 * MINUTE])
+  })
+
+  it("counts from the first hold, however often main moved since", async () => {
+    const first = clocked(["15"], 0)
+    const moved = { ...first.parts, superseded: () => first.minutes() >= 10 }
+    expect(await waitUntilQuiet(moved)).toBe("superseded")
+    const limit = first.parts.limit
+    const again = waiting([busy], { limit: limit && { ...limit, now: () => 15 * MINUTE } })
+    expect(await waitUntilQuiet(again.parts)).toBe("timed-out")
+    expect(again.asks()).toBe(0)
+  })
+
+  it("applies a change made while holding", async () => {
+    const run = clocked(["quiet", "quiet", "60", "2"])
+    expect(await waitUntilQuiet(run.parts)).toBe("timed-out")
+    expect(run.minutes()).toBe(3)
+    expect(run.ends).toEqual([60 * MINUTE])
+  })
+
+  it("says why the hold ended", () => {
+    const wait: DeployWait = { kind: "minutes", minutes: 15 }
+    expect(holdEndedBecause("timed-out", wait)).toBe("the 15 minutes ran out, so deploying while Claude is busy")
+    expect(holdEndedBecause("quiet", wait)).toBe("Claude is quiet")
+    expect(holdEndedBecause("forced", wait)).toBe("Deploy now was asked for")
+    expect(holdEndedBecause("now", { kind: "now" })).toBe("deploy-wait is now, so deploying without waiting for Claude")
   })
 })
 

@@ -25,7 +25,10 @@ import {
   type Changes,
   DEBOUNCE_MS,
   daemonNeedsRestart,
+  deployWaitFrom,
   describeChanges,
+  dueWithoutQuiet,
+  holdEndedBecause,
   isEmpty,
   type Merged,
   mergedFrom,
@@ -64,6 +67,7 @@ const deployDir = path.join(root, "target", "deploy")
 const lockDir = path.join(deployDir, "lock")
 const stateFile = path.join(deployDir, "state.json")
 const nowFile = path.join(deployDir, "now")
+const deployWaitFile = path.join(os.homedir(), ".config", "mozaic", "deploy-wait")
 const yoursFile = path.join(deployDir, "yours.json")
 const stagedExtensions = path.join(deployDir, "built", "extensions")
 const stagedWindow = path.join(deployDir, "dist")
@@ -82,6 +86,7 @@ type Last = {
   readonly merged: readonly Merged[]
   readonly landed: readonly string[]
   readonly failed: string | null
+  readonly holdEnded?: string | null
 }
 
 type Waiting = {
@@ -89,9 +94,11 @@ type Waiting = {
   readonly since: string
   readonly held: readonly string[]
   readonly why: string
+  readonly until?: string | null
 }
 
 type State = {
+  readonly heldSince?: string | null
   readonly deployed: string | null
   readonly daemon?: string | null
   readonly waiting: Waiting | null
@@ -412,6 +419,29 @@ const mergedFlags = (merged: readonly Merged[]) =>
 const reportLanded = (landed: readonly string[], merged: readonly Merged[]) =>
   reportDeploy("landed", ...landed.flatMap((name) => ["--landed", name]), ...mergedFlags(merged))
 
+const readDeployWait = () => {
+  try {
+    return deployWaitFrom(readFileSync(deployWaitFile, "utf8"))
+  } catch {
+    return deployWaitFrom(null)
+  }
+}
+
+const clockTime = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+
+const noteHoldEnd = (endsAt: number | null) => {
+  const state = readState()
+  if (state.waiting) {
+    const until = endsAt === null ? null : new Date(endsAt).toISOString()
+    writeState({ ...state, waiting: { ...state.waiting, until } })
+  }
+  say(
+    endsAt === null
+      ? "holding until Claude is quiet, however long that takes"
+      : `holding until Claude is quiet, or until ${clockTime(endsAt)} at the latest`,
+  )
+}
+
 const reportHeld = (held: readonly string[], why: string) =>
   reportDeploy("held", ...held.flatMap((name) => ["--held", name]), "--why", why)
 
@@ -479,12 +509,14 @@ const record = (
   merged: readonly Merged[],
   landed: readonly string[],
   failed: string | null,
+  holdEnded: string | null = null,
 ) => {
   writeState({
     deployed: failed ? state.deployed : head,
     daemon: state.daemon ?? null,
+    heldSince: failed ? (state.heldSince ?? null) : null,
     waiting: null,
-    last: { commit: head, at: new Date().toISOString(), merged, landed, failed },
+    last: { commit: head, at: new Date().toISOString(), merged, landed, failed, holdEnded },
   })
   holding = null
   if (failed) reportDeploy("failed", failed)
@@ -526,13 +558,18 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
     return
   }
   const heldNames = describeChanges(held)
-  writeState({
-    ...state,
-    waiting: { commit: head, since: new Date().toISOString(), held: heldNames, why: waitingWhy },
-  })
-  holding = heldNames
-  reportHeld(heldNames, waitingWhy)
-  say(`holding ${heldNames.join(", ")}: installing them restarts every Claude`)
+  const heldSince = state.heldSince ?? new Date().toISOString()
+  const limit = { wait: readDeployWait, heldSince: Date.parse(heldSince), now: Date.now, endsAt: noteHoldEnd }
+  if (!dueWithoutQuiet(limit.wait(), limit.heldSince, limit.now())) {
+    writeState({
+      ...state,
+      heldSince,
+      waiting: { commit: head, since: heldSince, held: heldNames, why: waitingWhy, until: null },
+    })
+    holding = heldNames
+    reportHeld(heldNames, waitingWhy)
+    say(`holding ${heldNames.join(", ")}: installing them restarts every Claude`)
+  }
   const outcome = await waitUntilQuiet({
     ask: askClaudes,
     forced: () => forced() || pressedDeployNow(),
@@ -540,19 +577,21 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
     sleep,
     say,
     reason: (why) => reportHeld(heldNames, why),
+    limit,
   })
   if (outcome === "superseded") {
     say("main moved while holding, so building again")
     return
   }
-  say(outcome === "forced" ? "Deploy now was asked for" : "Claude is quiet")
+  const holdEnded = holdEndedBecause(outcome, limit.wait())
+  say(holdEnded)
   installExtensions(held.extensions)
   if (held.daemon) {
     const restarted = await restartRunningDaemon()
     if (restarted.kind === "failed") throw new StepFailed(restarted.why)
   }
   if (held.window) swapInWindow()
-  record(running, head, merged, [...landed, ...heldNames], null)
+  record(running, head, merged, [...landed, ...heldNames], null, holdEnded)
   say(`landed ${[...landed, ...heldNames].join(", ")}`)
   lookAfterYourExtensions(touchesSharedTypes(changed))
 }
