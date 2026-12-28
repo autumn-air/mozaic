@@ -18,6 +18,7 @@ import { ChartView } from "./Chart.tsx"
 import { ChecklistView } from "./ChecklistView.tsx"
 import { ChoiceView } from "./ChoiceView.tsx"
 import { CodePlacesView } from "./CodePlacesView.tsx"
+import { ConflictView } from "./Conflict.tsx"
 import { heldAfter, onRail } from "./cards.ts"
 import type { Connection } from "./connection.ts"
 import { DiffView } from "./Diff.tsx"
@@ -466,7 +467,7 @@ export function KitBlocks({
         />
       )
     }
-    if (block._tag === "conflict") return null
+    if (block._tag === "conflict") return <ConflictView key={key} conflict={block} onAct={act} />
     if (block._tag === "breadcrumbs") return <BreadcrumbsView key={key} crumbs={block.value} onAct={act} />
     if (block._tag === "chart") return <ChartView key={key} chart={block} />
     if (block._tag === "shortcut") return <ShortcutView key={key} keys={block.value} />

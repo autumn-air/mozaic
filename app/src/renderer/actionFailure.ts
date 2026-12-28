@@ -34,6 +34,7 @@ const actionsOf = (block: Block): readonly Action[] => {
   if (block._tag === "table")
     return [...(block.cells ?? []).flatMap(({ actions }) => actions), ...(block.selectable?.actions ?? [])]
   if (block._tag === "form") return block.buttons
+  if (block._tag === "conflict") return block.take
   return []
 }
 

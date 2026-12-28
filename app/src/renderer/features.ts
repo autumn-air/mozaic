@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "blocks-merge-conflict",
+    id: "blocks-merge-conflict",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Merge conflicts, one at a time, for extensions",
+    how: "An extension can show one merge conflict: yours and theirs side by side, stacked in a narrow panel, with what was there before folded under them and buttons of its own such as Take ours, Take theirs, Take both, and Edit by hand. Once it says what the conflict was resolved to, the block folds to one line.",
+    developer: true,
+  },
+  {
     key: "blocks-breadcrumbs",
     id: "blocks-breadcrumbs",
     date: "2026-12-28",

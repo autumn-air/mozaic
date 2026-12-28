@@ -1,0 +1,96 @@
+.kit-conflict {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.kit-conflict header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--role-subsection);
+  overflow-wrap: anywhere;
+}
+
+.kit-conflict-context {
+  color: var(--muted);
+  font: var(--role-code);
+  overflow-wrap: anywhere;
+}
+
+.kit-conflict-sides {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.kit-conflict-side {
+  flex: 1;
+  min-width: 0;
+  border-top: 2px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+}
+
+.kit-conflict-side[data-place="ours"] {
+  border-top-color: var(--accent);
+}
+
+.kit-conflict-side[data-place="theirs"] {
+  border-top-color: var(--orange);
+}
+
+.kit-conflict-side h4 {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  font: var(--role-label);
+}
+
+.kit-conflict-side h4 span {
+  color: var(--muted);
+  font: var(--role-detail);
+}
+
+.kit-conflict-code {
+  margin: 0;
+  padding: var(--space-half) var(--space-2) var(--space-2);
+  border: 0;
+  background: transparent;
+  font: var(--role-code);
+  overflow-x: auto;
+}
+
+.kit-conflict-fold summary {
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font: var(--role-detail);
+  cursor: pointer;
+}
+
+.kit-conflict-fold summary code {
+  font: var(--role-code);
+}
+
+.kit-conflict-fold > .kit-conflict-side {
+  margin-top: var(--space-1);
+}
+
+.kit-conflict-take {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.kit-button.kit-conflict-hand {
+  margin-left: auto;
+}
+
+@container panel (max-width: 359px) {
+  .kit-conflict-sides {
+    flex-direction: column;
+  }
+}

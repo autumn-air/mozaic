@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-28
 
+- **Merge conflicts, one at a time, for extensions**: An extension can show one merge conflict: yours and theirs side by side, stacked in a narrow panel, with what was there before folded under them and buttons of its own such as Take ours, Take theirs, Take both, and Edit by hand. Once it says what the conflict was resolved to, the block folds to one line.
 - **Breadcrumbs for extensions**: A breadcrumbs block shows the pages above the one you're on, each a link, and the last as where you are. When the trail is too wide for the panel, and only then, the middle folds into … which opens those steps in a menu.
 - **Charts for extensions, and a trend beside a number**: An extension can draw a chart block: a line over time, upright bars, or bars on their side for things with names, several series stacked or side by side. Pointing at it, or Tab and the arrow keys, says the values at one point, and every value is in a table for screen readers. A stat with trend draws a small line beside its number.
 - **Forms take lists, pairs, dates, colors, and sliders**: An extension's form has five new fields: list, words as chips in one box (Enter or a comma adds); pairs, a name and a value in a row, which fills from a pasted .env and refuses a name used twice; moment, a date and time from chips such as Tomorrow 9am or typed as words such as in 3 days, with the date it understood under it; slider; and color, Mozaic's colors as dots plus any other.
