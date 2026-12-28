@@ -3017,6 +3017,189 @@ fn prompts_queued_behind_the_cut_off_turn_go_after_the_carry_on() {
     assert_eq!(told[1], "and the changelog");
 }
 
+fn carried_on_once(rig: &Rig) {
+    rig.log(
+        STREAM,
+        &SessionRestarted {
+            turn: 1,
+            reason: "it was reloaded".into(),
+            when: "10:40am".into(),
+        },
+    );
+    rig.log(
+        STREAM,
+        &TurnInterrupted {
+            turn: 1,
+            reason: "cut off when agent was reloaded".into(),
+        },
+    );
+    rig.log(STREAM, &CarryOnSent { turn: 1 });
+    rig.log(
+        STREAM,
+        &TurnStarted {
+            turn: 2,
+            prompt: "Carry on".into(),
+            cwd: "/work".into(),
+            context_note: None,
+            attachment: None,
+            excerpts: Vec::new(),
+        },
+    );
+}
+
+fn told_after_restart(rig: &Rig) -> String {
+    restarted(rig);
+    let mut player = play(rig, carrying_on(resumed(setup()), "p1"));
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    player.finished().unwrap();
+    let told = prompts_sent(&player);
+    assert_eq!(told.len(), 1);
+    told[0].clone()
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_restart_that_cuts_a_carry_on_off_carries_on_again_by_itself() {
+    let rig = cut_off_rig(None);
+    carried_on_once(&rig);
+    restarted(&rig);
+    let mut player = play(&rig, carrying_on(resumed(setup()), "p1"));
+    rig.wait_for::<CarryOnPlanned>(STREAM, |planned| planned.turn == 2);
+    rig.wait_for::<CarryOnSent>(STREAM, |sent| sent.turn == 2);
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    player.finished().unwrap();
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_finished_turn_whose_helper_was_still_working_is_carried_on_after_a_restart() {
+    let rig = cut_off_rig(None);
+    rig.log(
+        STREAM,
+        &SubagentStarted {
+            turn: 1,
+            session_id: "a1".into(),
+            strm: "terminal:a/sub/a1".into(),
+            title: "Check the docs".into(),
+            role: None,
+            cwd: None,
+        },
+    );
+    rig.log(
+        STREAM,
+        &TurnFinished {
+            turn: 1,
+            stop_reason: "end_turn".into(),
+            duration_ms: U64(900),
+        },
+    );
+    restarted(&rig);
+    let mut player = play(&rig, carrying_on(resumed(setup()), "p1"));
+    rig.wait_for::<CarryOnSent>(STREAM, |sent| sent.turn == 1);
+    until_within(Duration::from_secs(20), "the carry-on finishing", || {
+        (rig.facts::<TurnFinished>(STREAM).len() == 2).then_some(())
+    });
+    player.finished().unwrap();
+    let told = prompts_sent(&player);
+    assert!(
+        told[0].contains("Your last turn had ended, but your subagent was still working."),
+        "{}",
+        told[0]
+    );
+    assert!(told[0].contains("SendMessage"), "{}", told[0]);
+    assert!(rig.facts::<TurnInterrupted>(STREAM).is_empty());
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn the_carry_on_names_an_open_command_and_an_unanswered_question() {
+    let rig = cut_off_rig(None);
+    let tool = |id: &str, title: &str| ToolCalled {
+        turn: 1,
+        tool: ToolCall {
+            id: id.into(),
+            title: title.into(),
+            kind: "execute".into(),
+            status: "in_progress".into(),
+            locations: Vec::new(),
+            input: None,
+            explanation: None,
+            changes: Vec::new(),
+        },
+    };
+    rig.log(STREAM, &tool("t1", "git push"));
+    rig.log(STREAM, &tool("t2", "Ask"));
+    rig.log(
+        STREAM,
+        &QuestionAsked {
+            turn: 1,
+            question: mozaic_agent::Question {
+                question: "1-1-0".into(),
+                tool: "t2".into(),
+                header: String::new(),
+                text: "Which library?".into(),
+                many: false,
+                options: Vec::new(),
+            },
+        },
+    );
+    let told = told_after_restart(&rig);
+    assert!(
+        told.contains("git push was cut off after 0s and may still be running."),
+        "{told}"
+    );
+    assert!(
+        told.contains("Your question “Which library?” was still waiting"),
+        "{told}"
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_parked_question_is_still_answerable_after_a_restart() {
+    let rig = cut_off_rig(None);
+    let option = |label: &str| QuestionOption {
+        label: label.into(),
+        description: None,
+    };
+    rig.log(
+        STREAM,
+        &QuestionAsked {
+            turn: 1,
+            question: mozaic_agent::Question {
+                question: "1-1-0".into(),
+                tool: "parked-1-1".into(),
+                header: "Database".into(),
+                text: "Which database?".into(),
+                many: false,
+                options: vec![option("Postgres"), option("SQLite")],
+            },
+        },
+    );
+    rig.log(
+        STREAM,
+        &QuestionParked {
+            turn: 1,
+            question: "1-1-0".into(),
+        },
+    );
+    restarted(&rig);
+    let both = carrying_on(carrying_on(resumed(setup()), "p1"), "p2");
+    let mut player = play(&rig, both);
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    assert_eq!(
+        answer_question(&rig, "1-1-0", &["SQLite"], false),
+        AnswerQuestionReply::Ok { value: () }
+    );
+    until_within(Duration::from_secs(20), "the answer being heard", || {
+        (rig.facts::<TurnFinished>(STREAM).len() == 2).then_some(())
+    });
+    player.finished().unwrap();
+    let told = prompts_sent(&player);
+    assert!(!told[0].contains("Which database?"), "{}", told[0]);
+    assert!(told[1].contains("SQLite"), "{}", told[1]);
+}
+
 #[test]
 #[ignore = "loads the built agent extension, which the real tier builds"]
 fn a_conversation_that_cant_resume_shows_the_banner_and_continue_starts_a_new_one_told_what_happened()

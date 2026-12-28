@@ -3,13 +3,16 @@ use std::collections::HashMap;
 use mozaic_wit_json::U64;
 use serde::{Deserialize, Serialize};
 
-use crate::mozaic_agent::{CarryOn, Part, Subagent, Tool, Turn};
-use crate::restart::{cause, duration};
+use crate::mozaic_agent::{CarryOn, Part, Subagent, Tool, Turn, TurnStatus};
+use crate::restart::{cause, crashed, duration};
 
 pub const GAP_MS: u64 = 10 * 60_000;
 const KEPT: usize = 20;
 const LISTED: usize = 8;
 const CUT_AT: usize = 300;
+const CARRIED_IN_A_ROW: usize = 3;
+const SHELL: &str = "execute";
+const CHECK_FIRST: &str = "The restart may not have stopped commands you started, background ones included, even if you're told one didn't finish. Before you repeat anything, check whether it already happened or is still happening, above all a git push, a commit, or a comment or message you posted.";
 
 fn cut(text: &str) -> String {
     let text = text.trim();
@@ -39,6 +42,35 @@ fn unfinished(tool: &Tool) -> bool {
 pub struct Cut {
     pub label: String,
     pub ms: Option<u64>,
+    #[serde(default)]
+    pub command: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Waiting {
+    Question(String),
+    Approval(String),
+}
+
+fn waiting_in(live: &[&Turn]) -> Vec<(String, Waiting)> {
+    live.iter()
+        .flat_map(|turn| {
+            let approvals = turn
+                .asking
+                .iter()
+                .map(|ask| (ask.tool.clone(), Waiting::Approval(cut(&ask.title))));
+            let questions = turn
+                .questions
+                .iter()
+                .filter(|asked| asked.answer.is_none() && !asked.parked)
+                .map(|asked| {
+                    let question = Waiting::Question(cut(&asked.question.text));
+                    (asked.question.tool.clone(), question)
+                });
+            approvals.chain(questions)
+        })
+        .take(LISTED)
+        .collect()
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -56,11 +88,16 @@ pub struct Told {
     pub running: Vec<Cut>,
     pub subagents: Vec<Stopped>,
     pub took_ms: u64,
+    #[serde(default)]
+    pub waiting: Vec<Waiting>,
+    #[serde(default)]
+    pub idle: bool,
 }
 
 impl Told {
     pub fn of(
         turn: &Turn,
+        live: &[&Turn],
         subagents: &[&Subagent],
         since: impl Fn(&str) -> Option<u64>,
         at: u64,
@@ -71,6 +108,7 @@ impl Told {
         });
         let ran: Vec<String> = turn.tools.iter().map(label).collect();
         let skip = ran.len().saturating_sub(LISTED);
+        let (asked_by, waiting): (Vec<String>, Vec<Waiting>) = waiting_in(live).into_iter().unzip();
         Told {
             asked: cut(&turn.prompt),
             said: said.unwrap_or_default(),
@@ -78,11 +116,12 @@ impl Told {
             running: turn
                 .tools
                 .iter()
-                .filter(|tool| unfinished(tool))
+                .filter(|tool| unfinished(tool) && !asked_by.contains(&tool.id))
                 .take(LISTED)
                 .map(|tool| Cut {
                     label: label(tool),
                     ms: since(&tool.id).map(|began| at.saturating_sub(began)),
+                    command: tool.kind == SHELL,
                 })
                 .collect(),
             subagents: subagents
@@ -95,6 +134,8 @@ impl Told {
                 })
                 .collect(),
             took_ms: at.saturating_sub(turn.started_at.0),
+            waiting,
+            idle: turn.status != TurnStatus::Running,
         }
     }
 }
@@ -152,10 +193,11 @@ fn stopped_text(subagent: &Stopped) -> String {
 
 impl Mark {
     pub fn by_itself(&self, now: u64) -> bool {
-        self.ask.is_none()
-            && !self.cancelled
-            && self.failure.is_none()
-            && now.saturating_sub(self.at) <= GAP_MS
+        self.went_unasked() && now.saturating_sub(self.at) <= GAP_MS
+    }
+
+    fn went_unasked(&self) -> bool {
+        self.ask.is_none() && !self.cancelled && self.failure.is_none()
     }
 
     pub fn counting(&self) -> Option<u64> {
@@ -164,56 +206,15 @@ impl Mark {
     }
 
     pub fn prompt(&self) -> String {
-        let cause = cause(&self.reason);
         let lost = matches!(self.failure, Some(Failure::Lost(_)));
-        let mut parts = vec![format!(
-            "Your session was restarted at {} because {}, which cut off your last turn before it finished.{}",
-            self.when,
-            cause.told,
-            if lost {
-                " Your earlier conversation couldn't be resumed, so you start without it."
-            } else {
-                ""
-            }
-        )];
+        let mut parts = vec![self.opening(lost)];
         if lost {
-            let mut remembered = format!("You were asked: “{}”.", self.told.asked);
-            if !self.told.said.is_empty() {
-                remembered.push_str(&format!(
-                    " The last thing you said was: “{}”.",
-                    self.told.said
-                ));
-            }
-            if !self.told.ran.is_empty() {
-                remembered.push_str(&format!(
-                    " In that turn you had already: {}.",
-                    self.told.ran.join("; ")
-                ));
-            }
-            parts.push(remembered);
+            parts.push(self.told.remembered());
         }
-        for cut in &self.told.running {
-            parts.push(match cut.ms {
-                Some(ms) => format!(
-                    "{} was stopped after {}, so it didn't finish.",
-                    cut.label,
-                    duration(ms)
-                ),
-                None => format!("{} was stopped, so it didn't finish.", cut.label),
-            });
-        }
-        if !self.told.subagents.is_empty() {
-            let listed: Vec<String> = self.told.subagents.iter().map(stopped_text).collect();
-            let some = if listed.len() == 1 {
-                "Your subagent was"
-            } else {
-                "Your subagents were"
-            };
-            parts.push(format!(
-                "{some} stopped too: {}. Their edits so far are on disk. Start again the ones you still need.",
-                joined(&listed)
-            ));
-        }
+        parts.extend(self.told.running.iter().map(cut_off_text));
+        parts.extend(self.told.waiting.iter().map(unanswered_text));
+        parts.extend(self.told.helpers_text(lost));
+        parts.push(CHECK_FIRST.to_owned());
         parts.push(
             if lost {
                 "Carry on from there."
@@ -223,6 +224,91 @@ impl Mark {
             .to_owned(),
         );
         parts.join("\n\n")
+    }
+
+    fn opening(&self, lost: bool) -> String {
+        let told = cause(&self.reason).told;
+        let happened = if self.told.idle {
+            let helpers = if self.told.subagents.len() == 1 {
+                "your subagent was"
+            } else {
+                "your subagents were"
+            };
+            format!(". Your last turn had ended, but {helpers} still working.")
+        } else {
+            ", which cut off your last turn before it finished.".to_owned()
+        };
+        let forgotten = if lost {
+            " Your earlier conversation couldn't be resumed, so you start without it."
+        } else {
+            ""
+        };
+        format!(
+            "Your session was restarted at {} because {told}{happened}{forgotten}",
+            self.when
+        )
+    }
+}
+
+fn cut_off_text(cut: &Cut) -> String {
+    let after = cut
+        .ms
+        .map(|ms| format!(" after {}", duration(ms)))
+        .unwrap_or_default();
+    let outcome = if cut.command {
+        " and may still be running."
+    } else {
+        ", so it may or may not have taken effect."
+    };
+    format!("{} was cut off{after}{outcome}", cut.label)
+}
+
+fn unanswered_text(waiting: &Waiting) -> String {
+    match waiting {
+        Waiting::Question(text) => format!(
+            "Your question “{text}” was still waiting and the user had not answered it. Ask again if you still need the answer."
+        ),
+        Waiting::Approval(title) => format!(
+            "Your request for approval of “{title}” was still waiting and the user had not answered it, so it did not run. Ask again if you still need it."
+        ),
+    }
+}
+
+impl Told {
+    fn remembered(&self) -> String {
+        let mut remembered = format!("You were asked: “{}”.", self.asked);
+        if !self.said.is_empty() {
+            remembered.push_str(&format!(" The last thing you said was: “{}”.", self.said));
+        }
+        if !self.ran.is_empty() {
+            remembered.push_str(&format!(
+                " In that turn you had already: {}.",
+                self.ran.join("; ")
+            ));
+        }
+        remembered
+    }
+
+    fn helpers_text(&self, lost: bool) -> Option<String> {
+        if self.subagents.is_empty() {
+            return None;
+        }
+        let listed: Vec<String> = self.subagents.iter().map(stopped_text).collect();
+        let some = if listed.len() == 1 {
+            "Your subagent was"
+        } else {
+            "Your subagents were"
+        };
+        let too = if self.idle { "" } else { " too" };
+        let next = if lost {
+            "Start again the ones you still need, after checking what they had already done."
+        } else {
+            "Resume the ones you still need by sending each a message with SendMessage instead of starting it again: a resumed one remembers what it did. Start again only one that can't be resumed."
+        };
+        Some(format!(
+            "{some} stopped{too}: {}. Their edits so far are on disk. {next} Commands they started may still be running.",
+            joined(&listed)
+        ))
     }
 }
 
@@ -237,7 +323,11 @@ pub struct Restarts {
 
 impl Restarts {
     pub fn restarted(&mut self, at: u64, heard: u64, mark: Mark) {
-        let again = self.carried.contains_key(&mark.turn);
+        let again = if crashed(&mark.reason) {
+            self.carried.contains_key(&mark.turn)
+        } else {
+            self.carried_by_itself(mark.turn) >= CARRIED_IN_A_ROW
+        };
         let quiet = at.saturating_sub(heard) > GAP_MS;
         let ask = if again {
             Some(Ask::Again)
@@ -252,6 +342,12 @@ impl Restarts {
         }
         self.awaiting = true;
         self.keep = true;
+    }
+
+    fn carried_by_itself(&self, turn: u32) -> usize {
+        std::iter::successors(self.carried.get(&turn), |cut| self.carried.get(cut))
+            .take_while(|cut| self.of(**cut).is_some_and(Mark::went_unasked))
+            .count()
     }
 
     fn mark(&mut self, turn: u32) -> Option<&mut Mark> {

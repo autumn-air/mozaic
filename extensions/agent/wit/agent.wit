@@ -342,7 +342,7 @@ interface types {
     turn: u32,
     /// What Claude would be told: why it stopped, when, and what didn't finish.
     prompt: string,
-    /// Whether Mozaic may carry on by itself: not after a long gap, a second restart, a cancel, or a conversation it couldn't resume.
+    /// Whether Mozaic may carry on by itself: not after a long gap, a crash that cut a carry-on off, three carry-ons in a row cut off by reloads or restarts, a cancel, or a conversation it couldn't resume.
     by-itself: bool,
     /// When it will, in milliseconds since 1970, while its countdown runs.
     send-at: option<u64>,
@@ -606,7 +606,7 @@ interface facts {
     title: option<string>,
   }
 
-  /// A restart cut off turn `turn`: agent started again with the terminal's session open and the turn still running, for `reason` as Mozaic gives it, such as `it was reloaded`, at `when` as your clock reads it.
+  /// A restart cut off turn `turn`: agent started again with the terminal's session open and the turn still running, or ended with its subagents still working, for `reason` as Mozaic gives it, such as `it was reloaded`, at `when` as your clock reads it.
   record session-restarted {
     turn: u32,
     reason: string,

@@ -292,6 +292,10 @@ impl Agent {
             .find(|subagent| subagent.session_id == session_id)
     }
 
+    fn settled_on_its_own(&self, turn: &Turn) -> bool {
+        turn.stop_reason.as_deref() == Some("end_turn") && self.pause.now().is_none()
+    }
+
     fn settle(&mut self, session_id: &str) {
         let Some(number) = self.subagents_at.get(session_id).copied() else {
             return;
@@ -348,6 +352,10 @@ impl Agent {
         }
         Ok(())
     }
+}
+
+fn stopped_short(turn: &Turn) -> bool {
+    turn.status == TurnStatus::Interrupted || turn.stop_reason.as_deref() == Some("cancelled")
 }
 
 impl Fold for Agent {
@@ -421,13 +429,23 @@ impl Fold for Agent {
         let Some(cut) = self.turns.iter().rev().find(|found| found.turn == turn) else {
             return Ok(());
         };
-        let helpers: Vec<&Subagent> = self
-            .live()
-            .flat_map(|live| live.subagents.iter())
+        let idle = cut.status != TurnStatus::Running;
+        if idle && !self.settled_on_its_own(cut) {
+            return Ok(());
+        }
+        let live: Vec<&Turn> = self.live().collect();
+        let helpers: Vec<&Subagent> = live
+            .iter()
+            .filter(|turn| !idle || !stopped_short(turn))
+            .flat_map(|turn| turn.subagents.iter())
             .filter(|subagent| working(subagent.state))
             .collect();
+        if idle && helpers.is_empty() {
+            return Ok(());
+        }
         let told = Told::of(
             cut,
+            &live,
             &helpers,
             |tool| self.pulse.running_since(tool),
             event.ts,
@@ -4449,7 +4467,7 @@ mod tests {
     }
 
     #[test]
-    fn the_carry_on_prompt_says_why_when_and_what_didnt_finish() {
+    fn the_carry_on_prompt_says_why_when_and_what_may_still_be_running() {
         let folded = cut_off_turn();
         let offer = folded.ask("carrying-on", json!({"now": "1700000000100"}));
         assert_eq!(offer["turn"], 1);
@@ -4458,11 +4476,236 @@ mod tests {
         assert!(prompt.starts_with(
             "Your session was restarted at 10:42am because the agent extension was reloaded, which cut off your last turn before it finished."
         ));
-        assert!(prompt.contains("Read a.rs (`Read`) was stopped after"));
+        assert!(prompt.contains("Read a.rs (`Read`) was cut off after"));
+        assert!(prompt.contains("so it may or may not have taken effect."));
         assert!(prompt.contains(
-            "Your subagent was stopped too: “Look into a1” after 18 tool calls (last: `Bash: cargo test`). Their edits so far are on disk. Start again the ones you still need."
+            "Your subagent was stopped too: “Look into a1” after 18 tool calls (last: `Bash: cargo test`). Their edits so far are on disk. Resume the ones you still need by sending each a message with SendMessage instead of starting it again: a resumed one remembers what it did. Start again only one that can't be resumed. Commands they started may still be running."
+        ));
+        assert!(prompt.contains(
+            "The restart may not have stopped commands you started, background ones included, even if you're told one didn't finish."
+        ));
+        assert!(prompt.contains(
+            "Before you repeat anything, check whether it already happened or is still happening, above all a git push, a commit, or a comment or message you posted."
         ));
         assert!(prompt.ends_with("Carry on where you left off."));
+    }
+
+    fn carry_on_prompt(folded: &Folded<Agent>) -> String {
+        folded.ask("carrying-on", json!({"now": "1700000000100"}))["prompt"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn a_command_cut_off_is_said_to_maybe_still_be_running() {
+        let mut folded = self::folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        call_command(&mut folded, 1, "t1", "git push");
+        restart(&mut folded, 1, "it was reloaded");
+        let prompt = carry_on_prompt(&folded);
+        assert!(
+            prompt.contains("git push was cut off after 0s and may still be running."),
+            "{prompt}"
+        );
+        assert!(!prompt.contains("so it didn't finish"), "{prompt}");
+    }
+
+    fn call_command(folded: &mut Folded<Agent>, turn: u32, id: &str, command: &str) {
+        folded.fold(
+            "tool-called",
+            json!({"turn": turn, "tool": {
+                "id": id, "title": command, "kind": "execute", "status": "pending",
+                "locations": [], "input": null, "explanation": null, "changes": [],
+            }}),
+        );
+    }
+
+    #[test]
+    fn a_question_and_an_approval_still_waiting_are_said_to_be_unanswered() {
+        let mut folded = self::folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        call_command(&mut folded, 1, "t1", "git push");
+        folded.call_tool(1, "t2");
+        folded.fold(
+            "permission-asked",
+            json!({"turn": 1, "ask": {"ask": "1-1", "tool": "t1", "title": "git push", "options": []}}),
+        );
+        folded.fold(
+            "question-asked",
+            json!({"turn": 1, "question": {"question": "1-2-0", "tool": "t2", "header": "",
+                   "text": "Which library?", "many": false, "options": []}}),
+        );
+        restart(&mut folded, 1, "it was reloaded");
+        let prompt = carry_on_prompt(&folded);
+        assert!(
+            prompt.contains(
+                "Your request for approval of “git push” was still waiting and the user had not answered it, so it did not run. Ask again if you still need it."
+            ),
+            "{prompt}"
+        );
+        assert!(
+            prompt.contains(
+                "Your question “Which library?” was still waiting and the user had not answered it. Ask again if you still need the answer."
+            ),
+            "{prompt}"
+        );
+        assert!(!prompt.contains("was cut off"), "{prompt}");
+    }
+
+    fn carried_on(folded: &mut Folded<Agent>, cut: u32) {
+        folded.fold("carry-on-sent", json!({"turn": cut}));
+        folded.fold(
+            "turn-started",
+            json!({"turn": cut + 1, "prompt": "carry on", "cwd": "/repo",
+                   "contextNote": null, "excerpts": []}),
+        );
+    }
+
+    fn by_itself(folded: &Folded<Agent>) -> Value {
+        folded.ask("carrying-on", json!({"now": "1700000000100"}))["byItself"].clone()
+    }
+
+    #[test]
+    fn a_reload_or_restart_that_cuts_a_carry_on_off_carries_on_up_to_three_in_a_row() {
+        let mut folded = cut_off_turn();
+        for (cut, reason) in [
+            (1, "Mozaic started"),
+            (2, "it was reloaded"),
+            (3, "Mozaic started"),
+        ] {
+            assert_eq!(by_itself(&folded), true, "carry-on {cut}");
+            carried_on(&mut folded, cut);
+            restart(&mut folded, cut + 1, reason);
+        }
+        assert_eq!(by_itself(&folded), false);
+        let items = stream_items(&folded);
+        assert_eq!(button_labels(&items[items.len() - 2]), [json!("Continue")]);
+    }
+
+    #[test]
+    fn a_crash_that_cuts_a_carry_on_off_still_asks() {
+        let mut folded = cut_off_turn();
+        carried_on(&mut folded, 1);
+        restart(&mut folded, 2, "wasm trap: unreachable");
+        assert_eq!(by_itself(&folded), false);
+    }
+
+    #[test]
+    fn a_carry_on_you_had_to_send_yourself_starts_the_count_again() {
+        let mut folded = cut_off_turn();
+        for cut in 1..4 {
+            carried_on(&mut folded, cut);
+            restart(&mut folded, cut + 1, "it was reloaded");
+        }
+        assert_eq!(by_itself(&folded), false);
+        carried_on(&mut folded, 4);
+        restart(&mut folded, 5, "it was reloaded");
+        assert_eq!(by_itself(&folded), true);
+    }
+
+    fn idle_with_a_helper() -> Folded<Agent> {
+        let mut folded = self::folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        start_subagent(&mut folded, 1, "a1");
+        folded.fold(
+            "subagent-progressed",
+            json!({"sessionId": "a1", "lastTool": "Bash: cargo test", "tools": 2}),
+        );
+        finish_turn(&mut folded, 1);
+        folded
+    }
+
+    fn restarted_only(folded: &mut Folded<Agent>, turn: u32) {
+        folded.fold(
+            "session-restarted",
+            json!({"turn": turn, "reason": "it was reloaded", "when": "10:42am"}),
+        );
+    }
+
+    #[test]
+    fn a_finished_turn_whose_helpers_were_still_working_is_carried_on() {
+        let mut folded = idle_with_a_helper();
+        restarted_only(&mut folded, 1);
+        assert_eq!(by_itself(&folded), true);
+        let prompt = carry_on_prompt(&folded);
+        assert!(
+            prompt.starts_with(
+                "Your session was restarted at 10:42am because the agent extension was reloaded. Your last turn had ended, but your subagent was still working."
+            ),
+            "{prompt}"
+        );
+        assert!(
+            prompt.contains("Your subagent was stopped: “Look into a1” after 2 tool calls"),
+            "{prompt}"
+        );
+        folded.fold(
+            "carry-on-planned",
+            json!({"turn": 1, "sendAt": "1700000005000"}),
+        );
+        folded.fold("carry-on-cancelled", json!({"turn": 1}));
+        let items = stream_items(&folded);
+        assert_eq!(button_labels(&items[0]), [json!("Continue")]);
+        assert_eq!(items[0]["chip"], "✓");
+    }
+
+    #[test]
+    fn an_approval_a_helper_was_waiting_for_after_the_turn_ended_is_said_to_be_unanswered() {
+        let mut folded = idle_with_a_helper();
+        folded.fold(
+            "permission-asked",
+            json!({"turn": 1, "ask": {"ask": "1-1", "tool": "t9", "title": "git push", "options": []}}),
+        );
+        restarted_only(&mut folded, 1);
+        let prompt = carry_on_prompt(&folded);
+        assert!(
+            prompt.contains("Your request for approval of “git push” was still waiting"),
+            "{prompt}"
+        );
+    }
+
+    #[test]
+    fn a_finished_turn_is_left_alone_when_no_helper_of_it_was_working() {
+        let mut folded = idle_with_a_helper();
+        folded.fold(
+            "subagent-changed",
+            json!({"sessionId": "a1", "state": "done", "reason": null}),
+        );
+        restarted_only(&mut folded, 1);
+        assert_eq!(
+            folded.ask("carrying-on", json!({"now": "1700000000100"})),
+            Value::Null
+        );
+    }
+
+    #[test]
+    fn a_turn_you_cancelled_or_paused_is_not_carried_on_for_its_helpers() {
+        let mut cancelled = self::folded();
+        session_started(&mut cancelled);
+        cancelled.start_turn(1);
+        start_subagent(&mut cancelled, 1, "a1");
+        cancelled.fold(
+            "turn-finished",
+            json!({"turn": 1, "stopReason": "cancelled", "durationMs": "900"}),
+        );
+        cancelled.start_turn(2);
+        finish_turn(&mut cancelled, 2);
+        restarted_only(&mut cancelled, 2);
+        let mut paused = idle_with_a_helper();
+        paused.fold(
+            "pause-started",
+            json!({"why": "you", "reason": "you paused it", "resumesAt": null}),
+        );
+        restarted_only(&mut paused, 1);
+        for folded in [cancelled, paused] {
+            assert_eq!(
+                folded.ask("carrying-on", json!({"now": "1700000000100"})),
+                Value::Null
+            );
+        }
     }
 
     #[test]
@@ -4562,23 +4805,6 @@ mod tests {
             folded.ask("carrying-on", json!({"now": "1700000000100"})),
             Value::Null
         );
-    }
-
-    #[test]
-    fn a_second_restart_that_cuts_the_carry_on_off_asks_instead_of_looping() {
-        let mut folded = cut_off_turn();
-        folded.fold("carry-on-sent", json!({"turn": 1}));
-        folded.fold(
-            "turn-started",
-            json!({"turn": 2, "prompt": "carry on", "cwd": "/repo",
-                   "contextNote": null, "excerpts": []}),
-        );
-        restart(&mut folded, 2, "it was reloaded");
-        let offer = folded.ask("carrying-on", json!({"now": "1700000000100"}));
-        assert_eq!(offer["turn"], 2);
-        assert_eq!(offer["byItself"], false);
-        let items = stream_items(&folded);
-        assert_eq!(button_labels(&items[2]), [json!("Continue")]);
     }
 
     #[test]

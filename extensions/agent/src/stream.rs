@@ -1225,13 +1225,14 @@ fn entry(
         about.insert(0, format!("from {sender}"));
         menu = Vec::new();
     }
-    if let Some(mark) = restarts.of(turn.turn)
-        && turn.status == TurnStatus::Interrupted
-    {
-        chip = "cut off".to_owned();
-        tone = Tone::Warn;
-        note = Some(cut_off_note(mark));
-        if !mark.settled {
+    if let Some(mark) = restarts.of(turn.turn) {
+        let cut_off = turn.status == TurnStatus::Interrupted;
+        if cut_off {
+            chip = "cut off".to_owned();
+            tone = Tone::Warn;
+            note = Some(cut_off_note(mark));
+        }
+        if (cut_off || mark.told.idle) && !mark.settled {
             match &mark.failure {
                 Some(failure) => {
                     body.push(restart_banner(mark, failure));

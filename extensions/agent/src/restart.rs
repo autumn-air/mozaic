@@ -20,6 +20,11 @@ fn crash_headline(reason: &str) -> String {
     }
 }
 
+#[cfg(feature = "folds")]
+pub fn crashed(reason: &str) -> bool {
+    !matches!(reason, STARTED | RELOADED)
+}
+
 pub fn cause(reason: &str) -> Cause {
     match reason {
         STARTED => Cause {

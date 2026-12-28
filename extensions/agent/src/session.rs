@@ -236,16 +236,19 @@ fn steering_blocks(text: String, pictures: &[Picture]) -> Vec<Value> {
 
 fn interrupt_running(stream: &str, cut: &str) -> u32 {
     let last = mozaic_reactor::query(stream, &LatestSaid {}).ok().flatten();
-    if let Some(turn) = &last
-        && turn.status == TurnStatus::Running
-    {
-        let interrupted = TurnInterrupted {
-            turn: turn.turn,
-            reason: cut.to_owned(),
-        };
-        log(stream, &interrupted, None);
+    if let Some(turn) = &last {
+        let running = turn.status == TurnStatus::Running;
+        if running {
+            let interrupted = TurnInterrupted {
+                turn: turn.turn,
+                reason: cut.to_owned(),
+            };
+            log(stream, &interrupted, None);
+        }
         for subagent in mozaic_reactor::query(stream, &Subagents {}).unwrap_or_default() {
-            interrupt_running(&subagent.strm, cut);
+            if running || working(subagent.state) {
+                interrupt_running(&subagent.strm, cut);
+            }
         }
     }
     last.map_or(1, |turn| turn.turn + 1)
@@ -260,9 +263,21 @@ fn close_previous(stream: &str, cut: &str) -> (u32, Option<Logged>) {
     (next, open)
 }
 
+fn working(state: SubagentState) -> bool {
+    matches!(state, SubagentState::Running | SubagentState::Waiting)
+}
+
+fn helping(stream: &str) -> bool {
+    mozaic_reactor::query(stream, &Subagents {})
+        .unwrap_or_default()
+        .iter()
+        .any(|subagent| working(subagent.state))
+}
+
 async fn note_restart(stream: &str, reason: &str, account: &Account) {
     let last = mozaic_reactor::query(stream, &LatestSaid {}).ok().flatten();
-    let Some(turn) = last.filter(|turn| turn.status == TurnStatus::Running) else {
+    let Some(turn) = last.filter(|turn| turn.status == TurnStatus::Running || helping(stream))
+    else {
         return;
     };
     let when = account.clock(now()).await;

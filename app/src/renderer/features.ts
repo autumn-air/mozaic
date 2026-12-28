@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "carry-on-after-a-restart",
+    id: "carry-on-after-a-restart",
+    date: "2026-12-28",
+    area: "Agent",
+    title: "Claude carries on more safely after a restart",
+    how: "The message that asks Claude to carry on now says a command it started may still be running, so it checks before pushing, committing, or posting anything again, asks it to resume its helpers instead of starting them over, and says when a question or approval of yours was still unanswered. Claude also carries on when its turn had ended with helpers still working, and after a second or third restart in a row. After a crash that cuts a carry-on off, it still asks you.",
+  },
+  {
     key: "cli-trust",
     id: "cli-trust",
     date: "2026-12-28",
