@@ -243,15 +243,15 @@ interface requests {
   use mozaic:ui/section@0.1.0.{block, entry};
   use mozaic:ui/selection-action@0.1.0.{selection};
 
-  /// Pictures of the sketch file at the absolute `path` as its panel draws it, so you can see what you made: one at the panel's width and one at a sidebar's 280 points, each the absolute path of a PNG you can read. Show the sketch first; answers once the window has taken them, or says why it couldn't. Only as much of a long sketch as fits the window is pictured.
+  /// Pictures of an open sketch as its panel draws it, so you can see what you made: one at the panel's width and one at a sidebar's 280 points, each the absolute path of a PNG you can read. `path` is the sketch file's absolute path, its panel's id, or its file's name. Show the sketch first; it can be off screen or in another workspace. Answers once the window has taken them, or says why it couldn't. Only as much of a long sketch as fits the window is pictured.
   see: func(path: string) -> result<sketch-pictures, string>;
-  /// The window took the pictures `see` asked for of the sketch file at `path`, or couldn't: each PNG's path, or none.
-  pictured: func(path: string, canvas: option<string>, narrow: option<string>) -> result<_, string>;
+  /// The window took the pictures `see` asked for of the sketch file at `path`, or couldn't: each PNG's path, or none and `why`.
+  pictured: func(path: string, canvas: option<string>, narrow: option<string>, why: option<string>) -> result<_, string>;
 
-  /// A picture of any panel as it draws now, so you can see it: `panel` is an open panel's id, or a sidebar app's `app:` id, such as `app:mozaic:catalog/extensions`; `width` is how many points wide, the panel's own width when it is open in a window and left out. Answers the absolute path of a PNG you can read. The window takes it in a window you don't see, so nothing you have open moves; answers why when it couldn't.
+  /// A picture of any panel as it draws now, so you can see it: `panel` is an open panel's id, with or without its `panel:`, a sidebar app's `app:` id, such as `app:mozaic:catalog/extensions`, or an open sketch's file; `width` is how many points wide, the panel's own width when it is open in a window and left out. Answers the absolute path of a PNG you can read. The window takes it in a window you don't see, so nothing you have open moves; answers why when it couldn't.
   see-panel: func(panel: string, width: option<u32>) -> result<string, string>;
-  /// The window took the picture `see-panel` asked for of `panel` at `width`, or couldn't: the PNG's path, or none.
-  panel-pictured: func(panel: string, width: option<u32>, picture: option<string>) -> result<_, string>;
+  /// The window took the picture `see-panel` asked for of `panel` at `width`, or couldn't: the PNG's path, or none and `why`.
+  panel-pictured: func(panel: string, width: option<u32>, picture: option<string>, why: option<string>) -> result<_, string>;
 
   /// Shows a sketch in a panel beside the panel it's asked on, such as Claude's terminal, or beside the panel `beside` names: the sketch file at the absolute `path`, or `sketch`, a sketch's JSON, saved first as a recent sketch. A panel already showing it comes in front, and it draws again each time the file is saved. Answers the file's path and what's wrong with it, each at its place in the file, then its design notes, whose message starts `design:`, on what draws but reads badly and what reads better, so you can fix the file with your own edits and watch it draw. Read `format` before you write one.
   show: func(path: option<string>, sketch: option<string>, beside: option<string>) -> result<shown, string>;

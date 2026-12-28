@@ -394,13 +394,25 @@ fn an_options_question_asked_one_at_a_time_shows_its_cards_not_a_list() {
 }
 
 fn seen_with(rig: &Rig, path: &str, canvas: Option<&str>, narrow: Option<&str>) -> SeeReply {
+    seen_asking(rig, path, path, canvas, narrow, None)
+}
+
+fn seen_asking(
+    rig: &Rig,
+    asked: &str,
+    path: &str,
+    canvas: Option<&str>,
+    narrow: Option<&str>,
+    why: Option<&str>,
+) -> SeeReply {
     let see = See {
-        path: path.to_owned(),
+        path: asked.to_owned(),
     };
     let pictured = Pictured {
         path: path.to_owned(),
         canvas: canvas.map(str::to_owned),
         narrow: narrow.map(str::to_owned),
+        why: why.map(str::to_owned),
     };
     let (seen, taken) = rig.request_answered_after::<_, PicturesWanted, _>(
         (CLAUDE, &see),
@@ -453,14 +465,26 @@ fn panel_seen_with(
     width: Option<u32>,
     picture: Option<&str>,
 ) -> WitResult<String, String> {
+    panel_seen_asking(rig, panel, panel, width, picture, None)
+}
+
+fn panel_seen_asking(
+    rig: &Rig,
+    asked: &str,
+    panel: &str,
+    width: Option<u32>,
+    picture: Option<&str>,
+    why: Option<&str>,
+) -> WitResult<String, String> {
     let see = SeePanel {
-        panel: panel.to_owned(),
+        panel: asked.to_owned(),
         width,
     };
     let pictured = PanelPictured {
         panel: panel.to_owned(),
         width,
         picture: picture.map(str::to_owned),
+        why: why.map(str::to_owned),
     };
     let (seen, taken) = rig.request_answered_after::<_, PanelWanted, _>(
         (CLAUDE, &see),
@@ -502,6 +526,59 @@ fn seeing_a_panel_answers_the_picture_the_window_takes_of_it() {
         panic!("the window took no picture");
     };
     assert!(value.contains("couldn't take a picture"), "{value}");
+}
+
+#[test]
+fn a_sketch_is_seen_by_its_panels_id_or_its_files_name_as_well_as_its_path() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&explanation()));
+    opened(&rig, PANEL, &shown.path);
+    let file = Path::new(&shown.path)
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let name = file.trim_end_matches(".sketch.json").to_owned();
+    for asked in [PANEL, "sketch", &file, &name] {
+        let seen = seen_asking(&rig, asked, &shown.path, Some("/wide.png"), None, None);
+        assert!(matches!(seen, WitResult::Ok { .. }), "{asked}: {seen:?}");
+    }
+    for asked in [PANEL, "sketch", &file, &shown.path] {
+        let seen = panel_seen_asking(&rig, asked, PANEL, None, Some("/panel.png"), None);
+        assert!(matches!(seen, WitResult::Ok { .. }), "{asked}: {seen:?}");
+    }
+    let WitResult::Err { value } = rig.request(
+        CLAUDE,
+        &See {
+            path: "nothing-like-it".to_owned(),
+        },
+    ) else {
+        panic!("no open sketch has that name");
+    };
+    assert!(value.contains("full path or its panel's id"), "{value}");
+    assert!(value.contains(&shown.path), "{value}");
+}
+
+#[test]
+fn why_the_window_took_no_picture_is_what_the_agent_hears() {
+    let rig = rig();
+    let shown = shown(&rig, None, Some(&explanation()));
+    opened(&rig, PANEL, &shown.path);
+    let why = "The window gave back an empty picture";
+    let failed = WitResult::Err {
+        value: why.to_owned(),
+    };
+    assert_eq!(
+        seen_asking(&rig, &shown.path, &shown.path, None, None, Some(why)),
+        failed
+    );
+    assert_eq!(
+        panel_seen_asking(&rig, PANEL, PANEL, None, None, Some(why)),
+        WitResult::Err {
+            value: why.to_owned()
+        }
+    );
 }
 
 fn largest() -> String {

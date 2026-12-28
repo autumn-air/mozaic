@@ -176,6 +176,62 @@ fn located_here(path: &str) -> Result<String, String> {
     located(path, std::env::var("HOME").ok().as_deref())
 }
 
+const PANEL_ID: &str = "panel:";
+const OPEN_LISTED: usize = 8;
+
+fn panel_id(asked: &str) -> String {
+    if asked.contains(':') {
+        asked.to_owned()
+    } else {
+        format!("{PANEL_ID}{asked}")
+    }
+}
+
+fn file_named(path: &str, name: &str) -> bool {
+    let file = Path::new(path)
+        .file_name()
+        .and_then(|file| file.to_str())
+        .unwrap_or_default();
+    let bare = |text: &str| text.trim_end_matches(".sketch.json").to_lowercase();
+    bare(file) == bare(name)
+}
+
+fn open_sketch(asked: &str, open: &[(String, String)]) -> Option<String> {
+    let panel = panel_id(asked);
+    let mut named: Vec<&String> = open
+        .iter()
+        .filter(|(_, path)| file_named(path, asked))
+        .map(|(_, path)| path)
+        .collect();
+    named.sort();
+    named.dedup();
+    open.iter()
+        .find(|(id, _)| *id == panel)
+        .map(|(_, path)| path)
+        .or(match named.as_slice() {
+            [only] => Some(*only),
+            _ => None,
+        })
+        .cloned()
+}
+
+fn not_open(asked: &str, open: &[(String, String)]) -> String {
+    let mut paths: Vec<&str> = open.iter().map(|(_, path)| path.as_str()).collect();
+    paths.sort_unstable();
+    paths.dedup();
+    let listed = if paths.is_empty() {
+        "No sketch is open; show one with `sketch_show` first".to_owned()
+    } else {
+        format!(
+            "Open now: {}",
+            paths[..paths.len().min(OPEN_LISTED)].join(", ")
+        )
+    };
+    format!(
+        "“{asked}” isn't one open sketch: pass the sketch file's full path or its panel's id. {listed}"
+    )
+}
+
 fn home_of(path: &Path, recent: Option<&Path>, yours: Option<&Path>) -> Home {
     if recent.is_some_and(|recent| path.starts_with(recent)) {
         Home::Recent
@@ -895,6 +951,14 @@ impl Sketches {
             self.opened(id, &panel, open)?;
         }
         Ok(())
+    }
+
+    fn open(&self) -> Vec<(String, String)> {
+        self.panels
+            .borrow()
+            .iter()
+            .map(|(panel, watched)| (panel.clone(), watched.path.clone()))
+            .collect()
     }
 
     fn showing(&self, path: &str) -> Vec<String> {
@@ -1788,9 +1852,18 @@ impl Reactor for Sketcher {
 
     fn see(&mut self, event: Event<See>) -> Result<Answer<SeeReply>, String> {
         let Event { id, payload, .. } = event;
-        let path = match located_here(&payload.path) {
-            Ok(path) => path,
-            Err(value) => return Ok(Answer::Now(SeeReply::Err { value })),
+        let asked = payload.path.trim();
+        let open = self.sketches.open();
+        let path = match located_here(asked)
+            .ok()
+            .or_else(|| open_sketch(asked, &open))
+        {
+            Some(path) => path,
+            None => {
+                return Ok(Answer::Now(SeeReply::Err {
+                    value: not_open(asked, &open),
+                }));
+            }
         };
         if self.sketches.showing(&path).is_empty() {
             return Ok(Answer::Now(SeeReply::Err {
@@ -1803,13 +1876,18 @@ impl Reactor for Sketcher {
 
     fn see_panel(&mut self, event: Event<SeePanel>) -> Result<Answer<SeePanelReply>, String> {
         let Event { id, payload, .. } = event;
-        if payload.panel.trim().is_empty() {
+        let asked = payload.panel.trim();
+        if asked.is_empty() {
             return Ok(Answer::Now(SeePanelReply::Err {
                 value: "name a panel: an open panel's id, or a sidebar app's `app:` id".to_owned(),
             }));
         }
-        self.seeing_panels
-            .asked(&id, &payload.panel, payload.width)?;
+        let panel = located_here(asked)
+            .ok()
+            .or_else(|| open_sketch(asked, &self.sketches.open()))
+            .and_then(|path| self.sketches.showing(&path).into_iter().next())
+            .unwrap_or_else(|| panel_id(asked));
+        self.seeing_panels.asked(&id, &panel, payload.width)?;
         Ok(Answer::Later(seeing::WITHIN))
     }
 
@@ -1821,8 +1899,9 @@ impl Reactor for Sketcher {
             panel,
             width,
             picture,
+            why,
         } = event.payload;
-        self.seeing_panels.taken(&panel, width, picture)?;
+        self.seeing_panels.taken(&panel, width, picture, why)?;
         Ok(Answer::Now(PanelPicturedReply::Ok { value: () }))
     }
 
@@ -1831,9 +1910,10 @@ impl Reactor for Sketcher {
             path,
             canvas,
             narrow,
+            why,
         } = event.payload;
         self.seeing
-            .taken(&path, SketchPictures { canvas, narrow })?;
+            .taken(&path, SketchPictures { canvas, narrow }, why)?;
         Ok(Answer::Now(PicturedReply::Ok { value: () }))
     }
 

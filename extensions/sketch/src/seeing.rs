@@ -11,18 +11,16 @@ use crate::mozaic_sketch::{
 
 const WITHIN_MS: u32 = 15_000;
 pub const WITHIN: Duration = Duration::from_millis(WITHIN_MS as u64 + 2_000);
-const NONE_TAKEN: &str =
-    "the window couldn't take pictures of it: no panel showing it is drawn in a window";
-const NOT_SENT: &str =
-    "the window sent no pictures within 15 seconds; is its panel open in a window?";
+const NONE_TAKEN: &str = "the window couldn't take pictures of it, and didn't say why";
+const NOT_SENT: &str = "the window sent no pictures within 15 seconds; check that Mozaic's window is open, then ask again";
 
 #[derive(Clone, Default)]
 pub struct Seeing(Rc<RefCell<HashMap<String, Vec<String>>>>);
 
-fn answer_of(pictures: &SketchPictures) -> WitResult<SketchPictures, String> {
+fn answer_of(pictures: &SketchPictures, why: Option<String>) -> WitResult<SketchPictures, String> {
     if pictures.canvas.is_none() && pictures.narrow.is_none() {
         WitResult::Err {
-            value: NONE_TAKEN.to_owned(),
+            value: why.unwrap_or_else(|| NONE_TAKEN.to_owned()),
         }
     } else {
         WitResult::Ok {
@@ -74,8 +72,13 @@ impl Seeing {
         Ok(())
     }
 
-    pub fn taken(&self, path: &str, pictures: SketchPictures) -> Result<(), String> {
-        let answer = answer_of(&pictures);
+    pub fn taken(
+        &self,
+        path: &str,
+        pictures: SketchPictures,
+        why: Option<String>,
+    ) -> Result<(), String> {
+        let answer = answer_of(&pictures, why);
         taken_fact(path, pictures)?;
         let waiting = self.0.borrow_mut().remove(path).unwrap_or_default();
         for id in waiting {
@@ -123,8 +126,8 @@ impl Seeing {
 }
 
 const PANEL_NOT_TAKEN: &str =
-    "the window couldn't take a picture of that panel: no panel or sidebar app has that id";
-const PANEL_NOT_SENT: &str = "the window sent no picture within 15 seconds; is it open?";
+    "the window couldn't take a picture of that panel, and didn't say why";
+const PANEL_NOT_SENT: &str = "the window sent no picture within 15 seconds; check that Mozaic's window is open, then ask again";
 
 type Wish = (String, Option<u32>);
 
@@ -182,6 +185,7 @@ impl SeeingPanels {
         panel: &str,
         width: Option<u32>,
         picture: Option<String>,
+        why: Option<String>,
     ) -> Result<(), String> {
         let wish = (panel.to_owned(), width);
         let answer = match &picture {
@@ -189,7 +193,7 @@ impl SeeingPanels {
                 value: value.clone(),
             },
             None => WitResult::Err {
-                value: PANEL_NOT_TAKEN.to_owned(),
+                value: why.unwrap_or_else(|| PANEL_NOT_TAKEN.to_owned()),
             },
         };
         panel_taken_fact(&wish, picture)?;

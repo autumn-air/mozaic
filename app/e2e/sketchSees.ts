@@ -59,3 +59,33 @@ export const sketchSeesItsPanel = async (page: Page, you: Profile) => {
     fs.rmdirSync(folder)
   }
 }
+
+export const sketchSeesFromAnotherWorkspace = async (page: Page, you: Profile) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mz-sketch-sees-"))
+  const file = sketchFile(folder)
+  try {
+    await showSketch(page, you, file)
+    const frame = page.locator("section[data-panel]").filter({ hasText: "What the agent sees" })
+    await expect(frame.first()).toBeVisible()
+    const panel = await frame.first().getAttribute("data-panel")
+    const left = page.getByRole("complementary", { name: "Left sidebar" })
+    await left.getByRole("button", { name: "New workspace" }).click()
+    await page.getByPlaceholder("Name").fill("Away")
+    await page.keyboard.press("Enter")
+    await expect(frame).toHaveCount(0)
+    const seen = JSON.parse(await tool(you, "reads", "sketch_see", { path: file })) as {
+      canvas: string
+      narrow: string
+    }
+    expect(pictureWidth(seen.narrow)).toBeLessThan(pictureWidth(seen.canvas))
+    const bare = panel?.replace(/^panel:/, "")
+    expect(fs.existsSync(await tool(you, "reads", "sketch_see_panel", { panel: bare }))).toBe(true)
+    await expect(tool(you, "reads", "sketch_see_panel", { panel: "panel:nowhere" })).rejects.toThrow(
+      "workspace_list_panels",
+    )
+    return seen
+  } finally {
+    fs.rmSync(file, { force: true })
+    fs.rmdirSync(folder)
+  }
+}

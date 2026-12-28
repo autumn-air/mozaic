@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-28
 
+- **Your agent can picture a sketch that isn't on screen**: When your agent checks how a sketch turned out, the sketch no longer has to be in front of you: it can be scrolled away or in another workspace, and nothing you have open moves. Your agent can name it by its file, its file's name, or its panel. When a picture can't be taken, your agent hears the real reason and what to pass instead.
 - **Tune-ups counts your agent's commands as one tool, with why they failed**: Tune-ups no longer lists cd, sleep and Terminal as tools of their own when your agent's commands fail: they are all Bash, with the most common causes beside the count, such as a path that isn't there or a glob that matched nothing. Its weekly model check now reads the model a helper was launched with, so it stops suggesting one you already set. Helpers it noted before this keep their old reading for up to 30 days.
 
 ## 2026-12-26

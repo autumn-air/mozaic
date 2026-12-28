@@ -1,13 +1,16 @@
 import { describe, expect, test } from "vitest"
 import {
+  found,
   hiddenSizeOf,
   kindOfWanted,
   NARROW_WIDTH,
   newlyWanted,
   newWishes,
+  noPanelWith,
   panelsShowing,
   SHOWN_HEIGHT,
   SHOWN_WIDTH,
+  tried,
   wishKey,
 } from "../src/renderer/sketchPictures.ts"
 
@@ -62,5 +65,27 @@ describe("sketch pictures", () => {
     expect(hiddenSizeOf({ panel: "p1", width: 300 }, shown)).toEqual({ width: 300, height: 500 })
     expect(hiddenSizeOf({ panel: "p1", width: null }, shown)).toEqual(shown)
     expect(hiddenSizeOf({ panel: "app:x", width: null }, null)).toEqual({ width: SHOWN_WIDTH, height: SHOWN_HEIGHT })
+  })
+
+  test("a panel that opens a moment late is waited for, and one that never opens is given up on", async () => {
+    let looks = 0
+    expect(await found(() => (++looks > 2 ? "p1" : undefined), 50, 1)).toBe("p1")
+    expect(await found(() => undefined, 5, 1)).toBeUndefined()
+  })
+
+  test("a picture that fails once is taken again, and one that fails twice says why", async () => {
+    let tries = 0
+    const late = async () => {
+      if (++tries === 1) throw new Error("The window gave back an empty picture")
+      return "/a.png"
+    }
+    expect(await tried(late)).toEqual({ path: "/a.png", why: null })
+    const never = () => Promise.reject(new Error("The window gave back an empty picture"))
+    expect(await tried(never)).toEqual({ path: null, why: "The window gave back an empty picture" })
+  })
+
+  test("a panel nobody has open is named, with where to find the open ones", () => {
+    expect(noPanelWith("panel:gone")).toContain("panel:gone")
+    expect(noPanelWith("panel:gone")).toContain("workspace_list_panels")
   })
 })
