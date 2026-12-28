@@ -1,0 +1,20 @@
+.kit-slider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.kit-slider input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.kit-slider-value {
+  flex: none;
+  min-width: 4ch;
+  color: var(--muted);
+  font: var(--role-detail);
+  font-variant-numeric: tabular-nums;
+}

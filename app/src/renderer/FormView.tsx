@@ -6,6 +6,7 @@ import { BUSY } from "./AskButton.tsx"
 import { lookOf } from "./actionLook.tsx"
 import { formDraftAtom } from "./atoms.ts"
 import { segmented } from "./buttons.ts"
+import { ColorFieldView } from "./ColorField.tsx"
 import { Dropdown } from "./Dropdown.tsx"
 import { PreviewText, PreviewToggle, usePreview } from "./FormPreview.tsx"
 import {
@@ -19,6 +20,7 @@ import {
   rangeBounds,
   startingValues,
   toggled,
+  unsendable,
   type Values,
 } from "./forms.ts"
 import { Button, type Emphasis } from "./kit/Button.tsx"
@@ -28,10 +30,14 @@ import { Field, Input } from "./kit/Field.tsx"
 import { Stepper } from "./kit/Stepper.tsx"
 import { Switch } from "./kit/Switch.tsx"
 import { tip } from "./kit/tip.ts"
+import { ListFieldView } from "./ListField.tsx"
+import { MomentFieldView } from "./MomentField.tsx"
+import { PairsFieldView } from "./PairsField.tsx"
 import { PathField } from "./PathField.tsx"
 import { PicksView } from "./PicksView.tsx"
 import type { Answering } from "./requests.ts"
 import { SegmentedChoice } from "./SegmentedChoice.tsx"
+import { SliderFieldView } from "./SliderField.tsx"
 
 export type CardPlacing = { readonly slot: HTMLElement | null; readonly named: string | null }
 
@@ -182,7 +188,11 @@ function FormControl({ id, field, value, onChange }: ControlProps) {
         onChange={(event) => onChange(event.target.value)}
       />
     )
-  if (input._tag !== "line") return null
+  if (input._tag === "list") return <ListFieldView id={id} list={input} value={value} onChange={onChange} />
+  if (input._tag === "pairs") return <PairsFieldView label={label} pairs={input} value={value} onChange={onChange} />
+  if (input._tag === "moment") return <MomentFieldView label={label} moment={input} value={value} onChange={onChange} />
+  if (input._tag === "slider") return <SliderFieldView id={id} slider={input} value={value} onChange={onChange} />
+  if (input._tag === "color") return <ColorFieldView label={label} color={input} value={value} onChange={onChange} />
   return (
     <Input
       id={id}
@@ -204,7 +214,7 @@ type ButtonProps = {
 }
 
 function FormButton({ form, values, button, pending, main, onSend }: ButtonProps) {
-  const why = offWhy(form, values, button.request)
+  const why = unsendable(form, values) ?? offWhy(form, values, button.request)
   const busy = pending === button.label
   return (
     <Button
@@ -224,7 +234,10 @@ function FormButton({ form, values, button, pending, main, onSend }: ButtonProps
 const sendingMain =
   (form: Form, values: Values, pending: string | undefined, onSend: (action: Action) => void) =>
   (event: KeyboardEvent<HTMLFormElement>) => {
-    const usable = form.buttons.find((button) => offWhy(form, values, button.request) === null)
+    const usable =
+      unsendable(form, values) === null
+        ? form.buttons.find((button) => offWhy(form, values, button.request) === null)
+        : undefined
     if (event.key !== "Enter" || !event.metaKey || usable === undefined || pending !== undefined) return
     event.preventDefault()
     onSend(usable)
@@ -370,6 +383,13 @@ export function FormView({ draft, form, pending, onAct, answering }: Props) {
         const fieldId = `${id}-${field.name}`
         const onChange = (value: string) => changed(field.name, value)
         const value = currentValue(field, values)
+        const { _tag } = field.input
+        if (_tag === "pairs" || _tag === "moment" || _tag === "color")
+          return (
+            <Field key={field.name} label={field.label} group>
+              <FormControl id={fieldId} field={field} value={value} onChange={onChange} />
+            </Field>
+          )
         if (field.input._tag === "picks")
           return (
             <Field key={field.name} label={field.label} group className="kit-form-picks">

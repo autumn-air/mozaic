@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "blocks-form-fields",
+    id: "blocks-form-fields",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Forms take lists, pairs, dates, colors, and sliders",
+    how: "An extension's form has five new fields: list, words as chips in one box (Enter or a comma adds); pairs, a name and a value in a row, which fills from a pasted .env and refuses a name used twice; moment, a date and time from chips such as Tomorrow 9am or typed as words such as in 3 days, with the date it understood under it; slider; and color, Mozaic's colors as dots plus any other.",
+    developer: true,
+  },
+  {
     key: "blocks-shortcut-and-rename",
     id: "blocks-shortcut-and-rename",
     date: "2026-12-28",

@@ -1,5 +1,7 @@
-import type { Form, FormField, NumberRange, Picks } from "../generated/mozaic_ui.ts"
+import type { Form, FormField, NumberRange, Picks, Slider } from "../generated/mozaic_ui.ts"
 import { type Bounds, typedNumber } from "./kit/steps.ts"
+import { filledRows, repeatedName } from "./pairsField.ts"
+import { SWATCHES } from "./swatches.ts"
 
 export type Values = Readonly<Record<string, string>>
 
@@ -42,11 +44,26 @@ export const rangeBounds = ({ min, max, step }: NumberRange): Bounds => ({
 
 export const numberValue = (range: NumberRange, value: string): number => typedNumber(rangeBounds(range), value) ?? 0
 
+export const sliderValue = ({ min, max }: Slider, value: string): number => {
+  const typed = Number(value)
+  return value.trim() === "" || !Number.isFinite(typed) ? min : Math.min(max, Math.max(min, typed))
+}
+
+const HEX = /^#[0-9a-f]{6}$/i
+
+const colorSent = (palette: readonly string[] | null, value: string) =>
+  HEX.test(value) || (palette ?? SWATCHES).includes(value) ? value : undefined
+
 const sent = ({ input }: FormField, value: string): unknown => {
   if (input._tag === "picks")
     return pickedValues(value).filter((each) => input.options.some((option) => option.value === each))
   if (input._tag === "number") return numberValue(input, value)
   if (input._tag === "toggle") return value === "true"
+  if (input._tag === "list") return pickedValues(value)
+  if (input._tag === "pairs") return filledRows(value)
+  if (input._tag === "moment") return value === "" ? undefined : Number(value)
+  if (input._tag === "slider") return sliderValue(input, value)
+  if (input._tag === "color") return colorSent(input.palette, value)
   return value
 }
 
@@ -59,7 +76,7 @@ export const formPayload = (form: Form, payload: string, values: Values): string
 export const previewPayload = (form: Form, values: Values): string | null =>
   form.preview === null ? null : formPayload(form, form.preview.payload, values)
 
-const KEPT: ReadonlySet<string> = new Set(["choice", "number", "toggle", "path", "combo"])
+const KEPT: ReadonlySet<string> = new Set(["choice", "number", "toggle", "path", "combo", "slider", "color"])
 
 export const afterSending = (form: Form, values: Values): Values =>
   Object.fromEntries(
@@ -72,5 +89,14 @@ export const offWhy = (form: Form, values: Values, request: string): string | nu
   (form.off ?? []).find(
     (off) => off.request === request && (values[off.field] ?? fieldValue(form, off.field)) === off.value,
   )?.why ?? null
+
+export const unsendable = (form: Form, values: Values): string | null => {
+  for (const field of form.fields) {
+    if (field.input._tag !== "pairs") continue
+    const repeated = repeatedName(currentValue(field, values))
+    if (repeated !== null) return `${repeated} is used twice in ${field.label}`
+  }
+  return null
+}
 
 export const mainLast = <T>(buttons: readonly T[]): readonly T[] => [...buttons].reverse()

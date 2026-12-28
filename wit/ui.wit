@@ -708,7 +708,7 @@ interface section {
     moment(moment-field),
     /// A slider between two numbers, moved by dragging or the arrow keys, with its value beside it. The field's `value` holds it as text and the payload holds a number.
     slider(slider),
-    /// Mozaic's colors as dots in a row, and one more dot to type your own. The field's `value` holds a color's name, such as `blue`, or `#rrggbb`, and the payload holds the same.
+    /// Mozaic's colors as dots in a row, and a dashed dot that picks any other. The field's `value` holds a color's name, such as `blue`, or `#rrggbb`, and the payload holds the same.
     color(color-field),
   }
 
