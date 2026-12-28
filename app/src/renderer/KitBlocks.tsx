@@ -11,6 +11,7 @@ import { openAskKey } from "./askKey.ts"
 import { sectionContentAtom, shownWhileAtom } from "./atoms.ts"
 import { BarView } from "./BarView.tsx"
 import { BoardView } from "./BoardView.tsx"
+import { BreadcrumbsView } from "./Breadcrumbs.tsx"
 import { buttonRun } from "./buttons.ts"
 import { CardView, EventView } from "./CardView.tsx"
 import { ChartView } from "./Chart.tsx"
@@ -465,7 +466,8 @@ export function KitBlocks({
         />
       )
     }
-    if (block._tag === "breadcrumbs" || block._tag === "conflict") return null
+    if (block._tag === "conflict") return null
+    if (block._tag === "breadcrumbs") return <BreadcrumbsView key={key} crumbs={block.value} onAct={act} />
     if (block._tag === "chart") return <ChartView key={key} chart={block} />
     if (block._tag === "shortcut") return <ShortcutView key={key} keys={block.value} />
     if (block._tag === "caption")

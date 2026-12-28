@@ -1,0 +1,72 @@
+.kit-trail {
+  position: relative;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.kit-trail ol {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0 0 0 calc(-1 * var(--space-1));
+  padding: 0;
+  list-style: none;
+}
+
+.kit-trail li {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+}
+
+.kit-trail li:last-child {
+  flex: 0 1 auto;
+}
+
+.kit-crumb {
+  overflow: hidden;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font: var(--role-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.kit-crumb {
+  cursor: pointer;
+}
+
+button.kit-crumb:hover {
+  background: var(--group);
+  color: var(--fg);
+}
+
+.kit-crumb[aria-current="page"],
+.kit-crumb[data-current] {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.kit-crumb-between {
+  padding: 0 var(--space-1);
+  color: var(--faint);
+}
+
+.kit-trail-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.kit-trail-measure > * {
+  flex: none;
+}

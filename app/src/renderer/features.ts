@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "blocks-breadcrumbs",
+    id: "blocks-breadcrumbs",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Breadcrumbs for extensions",
+    how: "A breadcrumbs block shows the pages above the one you're on, each a link, and the last as where you are. When the trail is too wide for the panel, and only then, the middle folds into … which opens those steps in a menu.",
+    developer: true,
+  },
+  {
     key: "blocks-charts",
     id: "blocks-charts",
     date: "2026-12-28",
