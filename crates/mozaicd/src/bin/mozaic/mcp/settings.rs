@@ -9,7 +9,7 @@ const PRESET: &str = "preset";
 const AGENT: &str = "mozaic:agent";
 const APPROVAL: [&str; 3] = ["mozaic-tools", "quiet-reads", "add-asks-to-queue"];
 
-fn approval_setting(pkg: &str, key: &[String]) -> Option<&'static str> {
+pub fn approval_setting(pkg: &str, key: &[String]) -> Option<&'static str> {
     if pkg != AGENT {
         return None;
     }

@@ -34,6 +34,10 @@ fn set(folder: &Path, on: bool) -> Result<(), String> {
     .map(drop)
 }
 
+pub fn held_back(folder: &Path) -> bool {
+    git::run(folder, &["config", "--get", ADDED]).is_ok() && !confirmed(folder)
+}
+
 pub fn ask(folder: &Path, name: &str, yes: bool) -> Result<(), String> {
     let tools = flagged(folder)?;
     if tools.is_empty() {

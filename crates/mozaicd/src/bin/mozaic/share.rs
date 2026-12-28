@@ -133,7 +133,7 @@ fn built(paths: &Paths, staged: &Staged) -> Result<Review, String> {
     reviewed(paths, &staged.folder)
 }
 
-fn reviewed(paths: &Paths, folder: &Path) -> Result<Review, String> {
+pub fn reviewed(paths: &Paths, folder: &Path) -> Result<Review, String> {
     let dirs = wit_dirs(paths)?;
     let dirs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     review(folder, &dirs)

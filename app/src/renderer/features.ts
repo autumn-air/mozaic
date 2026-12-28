@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "cli-trust",
+    id: "cli-trust",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "The command line asks before it trusts",
+    how: "mozaic ext link <extension folder> now asks before it builds the folder, then shows what the extension can do, as mozaic ext add does, and asks before it links it; --yes answers both. mozaic setting no longer changes the settings that decide what your agent may do without asking (mozaic-tools, quiet-reads, add-asks-to-queue); change those in Settings > Your agent.",
+    developer: true,
+  },
+  {
     key: "sketch-pictures-off-screen",
     id: "sketch-pictures-off-screen",
     date: "2026-12-28",

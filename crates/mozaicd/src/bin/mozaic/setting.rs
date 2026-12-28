@@ -90,6 +90,25 @@ pub async fn run(args: &[String]) -> Result<std::process::ExitCode, String> {
     Ok(std::process::ExitCode::SUCCESS)
 }
 
+fn refused(setting: &str) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{setting} decides what your agent may do without asking, so this command doesn't change it. You can change it in Settings > Your agent."
+    )
+}
+
+fn saved_to(flat: &[Value], extension: &str, key: &[String]) -> anyhow::Result<String> {
+    let Some(setting) = found(flat, extension, key) else {
+        bail!("{extension} has no setting {}", key.join("."));
+    };
+    let pkg = setting["extension"]
+        .as_str()
+        .context("a setting with no extension")?;
+    if let Some(guarded) = settings::approval_setting(pkg, key) {
+        return Err(refused(guarded));
+    }
+    Ok(pkg.to_owned())
+}
+
 async fn run_asked(asked: Asked) -> anyhow::Result<()> {
     let mut daemon = Daemon::connect(&socket()?).await?;
     match asked {
@@ -109,13 +128,7 @@ async fn run_asked(asked: Asked) -> anyhow::Result<()> {
             value,
         } => {
             let flat = flattened(&settings::listed(&mut daemon).await?);
-            let Some(setting) = found(&flat, &extension, &key) else {
-                bail!("{extension} has no setting {}", key.join("."));
-            };
-            let pkg = setting["extension"]
-                .as_str()
-                .context("a setting with no extension")?
-                .to_owned();
+            let pkg = saved_to(&flat, &extension, &key)?;
             daemon.save_setting(&pkg, &key, &value).await?;
         }
     }
@@ -177,5 +190,40 @@ mod tests {
         );
         assert!(found(&flat, "agent", &key(&["nope"])).is_none());
         assert!(found(&flat, "git", &key(&["quiet-reads"])).is_none());
+    }
+
+    #[test]
+    fn a_setting_that_decides_what_the_agent_may_do_unasked_is_read_but_not_saved() {
+        let listed = json!([
+            {"extension": "mozaic:agent", "settings": [
+                {"key": ["mozaic-tools"], "value": "ask", "takes": {}},
+                {"key": ["quiet-reads"], "value": false, "takes": {}},
+                {"key": ["add-asks-to-queue"], "value": false, "takes": {}},
+                {"key": ["tool-calls"], "value": "last", "takes": {}},
+            ], "presets": []},
+        ]);
+        let flat = flattened(&listed);
+        for extension in ["agent", "mozaic:agent"] {
+            for name in ["mozaic-tools", "quiet-reads", "add-asks-to-queue"] {
+                let key = vec![name.to_owned()];
+                assert!(found(&flat, extension, &key).is_some());
+                assert_eq!(
+                    saved_to(&flat, extension, &key).unwrap_err().to_string(),
+                    format!(
+                        "{name} decides what your agent may do without asking, so this command doesn't change it. You can change it in Settings > Your agent."
+                    )
+                );
+            }
+            assert_eq!(
+                saved_to(&flat, extension, &["tool-calls".to_owned()]).unwrap(),
+                "mozaic:agent"
+            );
+        }
+        assert_eq!(
+            saved_to(&flat, "agent", &["nope".to_owned()])
+                .unwrap_err()
+                .to_string(),
+            "agent has no setting nope"
+        );
     }
 }

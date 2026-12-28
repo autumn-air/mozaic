@@ -4,11 +4,12 @@ use std::process::ExitCode;
 
 use mozaicd::Paths;
 
+use crate::review::shown_for_link;
 use crate::{git, scaffold};
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     match args {
-        [command, folder] if command == "link" => link(Path::new(folder)),
+        [command, rest @ ..] if command == "link" => link(rest),
         [command, name] if command == "unlink" => unlink(name),
         [command, name] if command == "customize" => customize(name),
         [command, name] if command == "diff" => diff(name),
@@ -35,7 +36,33 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
-fn link(given: &Path) -> Result<ExitCode, String> {
+const YES: &str = "--yes";
+
+#[derive(Debug, PartialEq, Eq)]
+struct Linking<'a> {
+    folder: &'a Path,
+    yes: bool,
+}
+
+fn linking(args: &[String]) -> Result<Linking<'_>, String> {
+    let mut folder = None;
+    let mut yes = false;
+    for arg in args {
+        if arg == YES {
+            yes = true;
+        } else if folder.is_none() && !arg.starts_with("--") {
+            folder = Some(Path::new(arg));
+        } else {
+            return Err(crate::USAGE.to_owned());
+        }
+    }
+    folder
+        .map(|folder| Linking { folder, yes })
+        .ok_or_else(|| crate::USAGE.to_owned())
+}
+
+fn link(args: &[String]) -> Result<ExitCode, String> {
+    let Linking { folder: given, yes } = linking(args)?;
     let folder = given
         .canonicalize()
         .map_err(|error| format!("{}: {error}", given.display()))?;
@@ -45,44 +72,99 @@ fn link(given: &Path) -> Result<ExitCode, String> {
             folder.display()
         ));
     }
-    if let Err(problem) = crate::build::build(&folder, &folder) {
-        eprintln!("mozaic ext link: {problem}");
-        return Ok(ExitCode::from(1));
-    }
-    let yours = your_extensions()?;
-    std::fs::create_dir_all(&yours).map_err(|error| format!("{}: {error}", yours.display()))?;
+    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    link_in(
+        &paths,
+        &folder,
+        |folder| crate::build::build(folder, folder),
+        |question, otherwise| crate::share::agreed(yes, question, otherwise),
+    )
+}
+
+fn link_in(
+    paths: &Paths,
+    folder: &Path,
+    build: impl FnOnce(&Path) -> Result<(), String>,
+    mut agree: impl FnMut(&str, &str) -> bool,
+) -> Result<ExitCode, String> {
     let name = folder
         .file_name()
         .ok_or_else(|| format!("{} has no name", folder.display()))?;
-    let link = yours.join(name);
-    match std::fs::read_link(&link) {
-        Ok(target) if target == folder => {
-            println!("{} is already linked", name.to_string_lossy());
-            return Ok(ExitCode::SUCCESS);
+    let link = paths.your_extensions().join(name);
+    let name = name.to_string_lossy();
+    let already = linked_already(&link, folder)?;
+    let again = again(folder);
+    if !already {
+        println!(
+            "Building it runs code from {} on your Mac",
+            folder.display()
+        );
+        if !agree(
+            &format!("Build {name}?"),
+            &format!("Run {again} to build and link it."),
+        ) {
+            return Ok(ExitCode::from(1));
         }
-        Ok(target) => {
-            return Err(format!(
-                "{} already links to {}; unlink it first",
-                link.display(),
-                target.display()
-            ));
-        }
-        Err(_) if link.exists() => {
-            return Err(format!(
-                "{} already holds an extension of yours",
-                link.display()
-            ));
-        }
-        Err(_) => {}
     }
-    std::os::unix::fs::symlink(&folder, &link)
+    if let Err(problem) = build(folder) {
+        eprintln!("mozaic ext link: {problem}");
+        return Ok(ExitCode::from(1));
+    }
+    if already {
+        println!("{name} is already linked");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let review = crate::share::reviewed(paths, folder)?;
+    print!(
+        "{}",
+        shown_for_link(&review, &name, crate::reads::held_back(folder))
+    );
+    println!("from {}", folder.display());
+    if !agree(
+        &format!("Link {name}?"),
+        &format!("Run {again} to link it."),
+    ) {
+        return Ok(ExitCode::from(1));
+    }
+    let yours = paths.your_extensions();
+    std::fs::create_dir_all(&yours).map_err(|error| format!("{}: {error}", yours.display()))?;
+    std::os::unix::fs::symlink(folder, &link)
         .map_err(|error| format!("linking {}: {error}", link.display()))?;
     println!(
-        "linked {} to {}; Mozaic loads it within a few seconds, and again after each mozaic build",
-        name.to_string_lossy(),
+        "linked {name} to {}; Mozaic loads it within a few seconds, and again after each mozaic build",
         folder.display()
     );
     Ok(ExitCode::SUCCESS)
+}
+
+fn linked_already(link: &Path, folder: &Path) -> Result<bool, String> {
+    match std::fs::read_link(link) {
+        Ok(target) if target == folder => Ok(true),
+        Ok(target) => Err(format!(
+            "{} already links to {}; unlink it first",
+            link.display(),
+            target.display()
+        )),
+        Err(_) if link.exists() => Err(format!(
+            "{} already holds an extension of yours",
+            link.display()
+        )),
+        Err(_) => Ok(false),
+    }
+}
+
+fn again(folder: &Path) -> String {
+    format!("mozaic ext link {} {YES}", shell_word(folder))
+}
+
+fn shell_word(path: &Path) -> String {
+    let text = path.display().to_string();
+    let plain = |letter: char| letter.is_alphanumeric() || "/._-+".contains(letter);
+    if text.chars().all(plain) {
+        text
+    } else {
+        format!("'{}'", text.replace('\'', "'\\''"))
+    }
 }
 
 fn unlink(name: &str) -> Result<ExitCode, String> {
@@ -202,5 +284,168 @@ mod tests {
         assert!(guide.contains("and `mozaic guide` for every other extension."));
         assert!(guide.ends_with("\n## More\n"));
         assert!(!guide.contains("{name}"));
+    }
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| (*arg).to_owned()).collect()
+    }
+
+    #[test]
+    fn link_takes_its_folder_and_yes_in_either_order() {
+        for list in [["some/folder", "--yes"], ["--yes", "some/folder"]] {
+            assert_eq!(
+                linking(&args(&list)).unwrap(),
+                Linking {
+                    folder: Path::new("some/folder"),
+                    yes: true
+                }
+            );
+        }
+        assert!(!linking(&args(&["some/folder"])).unwrap().yes);
+        assert!(linking(&args(&["--yes"])).is_err());
+        assert!(linking(&args(&["a", "b"])).is_err());
+        assert!(linking(&args(&["a", "--other"])).is_err());
+    }
+
+    #[test]
+    fn the_command_to_run_again_quotes_a_folder_a_shell_would_split() {
+        assert_eq!(
+            again(Path::new("/code/pr-watch")),
+            "mozaic ext link /code/pr-watch --yes"
+        );
+        assert_eq!(
+            again(Path::new("/my code/it's")),
+            "mozaic ext link '/my code/it'\\''s' --yes"
+        );
+    }
+
+    struct Home {
+        _dir: tempfile::TempDir,
+        paths: Paths,
+        folder: PathBuf,
+    }
+
+    fn home() -> Home {
+        let dir = tempfile::tempdir().unwrap();
+        let sdk = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap();
+        let paths = Paths::under(dir.path(), &sdk);
+        let folder = dir.path().canonicalize().unwrap().join("pr-watch");
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        std::fs::write(folder.join("mozaic.toml"), "").unwrap();
+        std::fs::write(
+            folder.join("wit/pr-watch.wit"),
+            "package acme:pr-watch@0.1.0;\n",
+        )
+        .unwrap();
+        Home {
+            _dir: dir,
+            paths,
+            folder,
+        }
+    }
+
+    struct Run {
+        code: Result<ExitCode, String>,
+        asked: Vec<(String, String)>,
+        built: usize,
+    }
+
+    fn linked_with(home: &Home, answers: &[bool]) -> Run {
+        let mut asked = Vec::new();
+        let mut built = 0;
+        let mut answers = answers.iter();
+        let code = link_in(
+            &home.paths,
+            &home.folder,
+            |_| {
+                built += 1;
+                Ok(())
+            },
+            |question, otherwise| {
+                asked.push((question.to_owned(), otherwise.to_owned()));
+                *answers.next().unwrap()
+            },
+        );
+        Run { code, asked, built }
+    }
+
+    fn link_of(home: &Home) -> PathBuf {
+        home.paths.your_extensions().join("pr-watch")
+    }
+
+    #[test]
+    fn a_link_is_asked_about_before_it_builds_and_again_after_the_review() {
+        let home = home();
+        let run = linked_with(&home, &[true, true]);
+        assert_eq!(run.code.unwrap(), ExitCode::SUCCESS);
+        assert_eq!(run.built, 1);
+        let command = again(&home.folder);
+        assert_eq!(
+            run.asked,
+            [
+                (
+                    "Build pr-watch?".to_owned(),
+                    format!("Run {command} to build and link it.")
+                ),
+                (
+                    "Link pr-watch?".to_owned(),
+                    format!("Run {command} to link it.")
+                ),
+            ]
+        );
+        assert_eq!(std::fs::read_link(link_of(&home)).unwrap(), home.folder);
+    }
+
+    #[test]
+    fn a_declined_build_builds_and_links_nothing() {
+        let home = home();
+        let run = linked_with(&home, &[false]);
+        assert_eq!(run.code.unwrap(), ExitCode::from(1));
+        assert_eq!(run.built, 0);
+        assert!(std::fs::symlink_metadata(link_of(&home)).is_err());
+    }
+
+    #[test]
+    fn a_declined_link_links_nothing() {
+        let home = home();
+        let run = linked_with(&home, &[true, false]);
+        assert_eq!(run.code.unwrap(), ExitCode::from(1));
+        assert_eq!(run.built, 1);
+        assert!(std::fs::symlink_metadata(link_of(&home)).is_err());
+    }
+
+    #[test]
+    fn a_folder_already_linked_builds_without_a_question() {
+        let home = home();
+        std::fs::create_dir_all(home.paths.your_extensions()).unwrap();
+        std::os::unix::fs::symlink(&home.folder, link_of(&home)).unwrap();
+        let run = linked_with(&home, &[]);
+        assert_eq!(run.code.unwrap(), ExitCode::SUCCESS);
+        assert_eq!(run.built, 1);
+        assert!(run.asked.is_empty());
+    }
+
+    #[test]
+    fn a_name_that_is_taken_is_refused_before_anything_is_asked_or_built() {
+        let elsewhere = home();
+        std::fs::create_dir_all(elsewhere.paths.your_extensions()).unwrap();
+        std::os::unix::fs::symlink("/somewhere/else", link_of(&elsewhere)).unwrap();
+        let held = home();
+        std::fs::create_dir_all(link_of(&held)).unwrap();
+        for (home, said) in [
+            (
+                elsewhere,
+                "already links to /somewhere/else; unlink it first",
+            ),
+            (held, "already holds an extension of yours"),
+        ] {
+            let run = linked_with(&home, &[]);
+            assert!(run.code.unwrap_err().ends_with(said));
+            assert_eq!(run.built, 0);
+            assert!(run.asked.is_empty());
+        }
     }
 }

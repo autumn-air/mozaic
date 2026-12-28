@@ -16,6 +16,7 @@ const ABILITIES: [(&str, &str); 6] = [
     ("save-settings", "change its own settings"),
 ];
 const UNASKED: &str = "These tools are named read-only; your agent can call them without asking when Quiet reads is on, but only once you confirm them, which the question after this review asks";
+const LINKED_UNASKED: &str = "These tools are named read-only; your agent can call them without asking when Quiet reads is on";
 const WASI: [(&str, &str); 3] = [
     ("wasi:filesystem/", "read and write your files"),
     ("wasi:sockets/", "use the network"),
@@ -165,6 +166,21 @@ fn section(
 }
 
 pub fn shown(review: &Review, before: Option<&Review>) -> String {
+    listed(review, before, UNASKED)
+}
+
+pub fn shown_for_link(review: &Review, name: &str, held_back: bool) -> String {
+    if held_back {
+        let held = format!(
+            "These tools are named read-only; your agent asks before each one until you run `mozaic ext reads {name} on` after linking"
+        );
+        listed(review, None, &held)
+    } else {
+        listed(review, None, LINKED_UNASKED)
+    }
+}
+
+fn listed(review: &Review, before: Option<&Review>, unasked_title: &str) -> String {
     let mut out = format!("{}\n", review.package);
     if let Some(description) = &review.description {
         out.push_str(&format!("  {description}\n"));
@@ -202,7 +218,7 @@ pub fn shown(review: &Review, before: Option<&Review>) -> String {
     );
     section(
         &mut out,
-        UNASKED,
+        unasked_title,
         &review.unasked,
         before.map(|before| &before.unasked),
     );
@@ -306,5 +322,20 @@ mod tests {
             shown(&Review::default(), None),
             "\nIt can\n  only keep its own records and answer what it's asked\n"
         );
+    }
+
+    #[test]
+    fn a_link_names_its_read_tools_without_promising_a_question() {
+        let review = Review {
+            package: "me:x 0.1.0".into(),
+            unasked: lines(&["look"]),
+            ..Review::default()
+        };
+        assert!(shown_for_link(&review, "x", false).contains(
+            "These tools are named read-only; your agent can call them without asking when Quiet reads is on\n  look\n"
+        ));
+        assert!(shown_for_link(&review, "x", true).contains(
+            "These tools are named read-only; your agent asks before each one until you run `mozaic ext reads x on` after linking\n  look\n"
+        ));
     }
 }
