@@ -31,6 +31,14 @@ function = "open-at"
 [[tool]]
 function = "show"
 
+[[risk]]
+request = "open-at"
+level = "changes"
+
+[[risk]]
+request = "show"
+level = "changes"
+
 [settings]
 new-panel = "new-or-existing"
 opens-as = "read"

@@ -76,6 +76,10 @@ function = "guide"
 stream = "mozaic:catalog"
 reads = true
 
+[[risk]]
+request = "guide"
+level = "safe"
+
 [[shell-command]]
 name = "guide"
 request = "print-guide"

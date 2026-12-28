@@ -3,12 +3,20 @@ color = "cyan"
 
 [[tool]]
 function = "url"
+untrusted = true
+private = true
 
 [[tool]]
 function = "name"
+untrusted = true
 
 [[tool]]
 function = "show"
+
+[[risk]]
+request = "show"
+level = "sends-out"
+reason = "opens a web address"
 
 [[panel]]
 title = "Web page"

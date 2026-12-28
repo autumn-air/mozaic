@@ -26,11 +26,15 @@ function = "show"
 function = "see"
 stream = "mozaic:sketch"
 reads = true
+untrusted = true
+private = true
 
 [[tool]]
 function = "see-panel"
 stream = "mozaic:sketch"
 reads = true
+untrusted = true
+private = true
 
 [[tool]]
 function = "check"
@@ -44,10 +48,31 @@ stream = "mozaic:sketch"
 [[tool]]
 function = "recent"
 stream = "mozaic:sketch"
+private = true
 
 [[tool]]
 function = "keep"
 stream = "mozaic:sketch"
+
+[[risk]]
+request = "show"
+level = "changes"
+
+[[risk]]
+request = "see"
+level = "safe"
+
+[[risk]]
+request = "see-panel"
+level = "safe"
+
+[[risk]]
+request = "check"
+level = "safe"
+
+[[risk]]
+request = "keep"
+level = "changes"
 
 [[section]]
 id = "sketches"

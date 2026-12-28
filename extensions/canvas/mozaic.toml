@@ -32,6 +32,18 @@ stream = "mozaic:workspace"
 function = "undock-panel"
 stream = "mozaic:workspace"
 
+[[risk]]
+request = "place-panels"
+level = "changes"
+
+[[risk]]
+request = "dock-panel"
+level = "changes"
+
+[[risk]]
+request = "undock-panel"
+level = "changes"
+
 [settings]
 theme = "frappe"
 light-theme = "latte"

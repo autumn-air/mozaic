@@ -51,10 +51,14 @@ stream = "mozaic:devtools"
 [[tool]]
 function = "last-build"
 stream = "mozaic:devtools"
+untrusted = true
+private = true
 
 [[tool]]
 function = "yours"
 stream = "mozaic:devtools"
+untrusted = true
+private = true
 
 [[tool]]
 function = "build"
@@ -63,10 +67,26 @@ stream = "mozaic:devtools"
 [[tool]]
 function = "run-tests"
 stream = "mozaic:devtools"
+untrusted = true
+private = true
 
 [[tool]]
 function = "draft-reply"
 stream = "mozaic:devtools"
+
+[[risk]]
+request = "build"
+level = "sends-out"
+reason = "runs your build command"
+
+[[risk]]
+request = "run-tests"
+level = "sends-out"
+reason = "runs an extension's code"
+
+[[risk]]
+request = "draft-reply"
+level = "changes"
 
 [settings]
 checkout = ""

@@ -72,9 +72,12 @@ function = "current-session"
 
 [[tool]]
 function = "last-turns"
+untrusted = true
+private = true
 
 [[tool]]
 function = "prompts"
+private = true
 
 [[tool]]
 function = "prompt"
@@ -82,6 +85,7 @@ function = "prompt"
 [[tool]]
 function = "agents"
 reads = true
+private = true
 
 [[tool]]
 function = "send-to"
@@ -91,6 +95,28 @@ function = "ask-later"
 
 [[tool]]
 function = "ask-later-all"
+
+[[risk]]
+request = "prompt"
+level = "sends-out"
+reason = "starts a turn for an agent"
+
+[[risk]]
+request = "agents"
+level = "safe"
+
+[[risk]]
+request = "send-to"
+level = "sends-out"
+reason = "sends words to another agent"
+
+[[risk]]
+request = "ask-later"
+level = "safe"
+
+[[risk]]
+request = "ask-later-all"
+level = "safe"
 
 [[shell-command]]
 name = "claudes"

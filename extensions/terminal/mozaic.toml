@@ -55,10 +55,27 @@ function = "stop-process"
 
 [[tool]]
 function = "commands"
+private = true
 
 [[tool]]
 function = "command-output"
 reads = true
+untrusted = true
+private = true
+
+[[risk]]
+request = "run"
+level = "sends-out"
+reason = "types into a terminal"
+
+[[risk]]
+request = "stop-process"
+level = "destroys"
+reason = "ends a running program"
+
+[[risk]]
+request = "command-output"
+level = "safe"
 
 [settings]
 new-panel = "always-new"

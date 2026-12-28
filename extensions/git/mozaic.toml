@@ -18,13 +18,23 @@ choices = [
 [[tool]]
 function = "branches"
 reads = true
+untrusted = true
+private = true
 
 [[tool]]
 function = "current-repo"
+private = true
 
 [[tool]]
 function = "switch-branch"
 
+[[risk]]
+request = "branches"
+level = "safe"
+
+[[risk]]
+request = "switch-branch"
+level = "changes"
 
 [[item]]
 place = "mozaic:terminal/prompt.where"

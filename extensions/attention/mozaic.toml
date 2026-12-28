@@ -6,10 +6,17 @@ not-tools = ["clear", "dismiss", "clear-notices", "run-finished"]
 [[tool]]
 function = "signals"
 stream = "mozaic:attention"
+untrusted = true
+private = true
 
 [[tool]]
 function = "raise"
 stream = "mozaic:attention"
+
+[[risk]]
+request = "raise"
+level = "sends-out"
+reason = "puts buttons in your Inbox that can run things"
 
 [settings]
 notify = "needs-you"

@@ -70,6 +70,42 @@ stream = "mozaic:workspace"
 function = "list-panels"
 reads = true
 
+[[risk]]
+request = "create-workspace"
+level = "changes"
+
+[[risk]]
+request = "open-workspace"
+level = "changes"
+
+[[risk]]
+request = "add-panel"
+level = "changes"
+
+[[risk]]
+request = "make-group"
+level = "changes"
+
+[[risk]]
+request = "join-group"
+level = "changes"
+
+[[risk]]
+request = "rename-panel"
+level = "changes"
+
+[[risk]]
+request = "add-folder"
+level = "changes"
+
+[[risk]]
+request = "remove-folder"
+level = "changes"
+
+[[risk]]
+request = "list-panels"
+level = "safe"
+
 [settings]
 starts-with = "terminal"
 suggest-groups = true

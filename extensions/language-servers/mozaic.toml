@@ -43,11 +43,18 @@ servers = [
 [[tool]]
 function = "diagnostics"
 stream = "mozaic:language-servers"
+untrusted = true
+private = true
 
 [[tool]]
 function = "references"
 stream = "mozaic:language-servers"
 reads = true
+private = true
+
+[[risk]]
+request = "references"
+level = "safe"
 
 [[marker]]
 query = "marks"

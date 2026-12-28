@@ -17,6 +17,7 @@ not-tools = [
 [[tool]]
 function = "open"
 stream = "mozaic:ask-and-run"
+private = true
 
 [[tool]]
 function = "ask"
@@ -25,6 +26,16 @@ stream = "mozaic:ask-and-run"
 [[tool]]
 function = "run"
 stream = "mozaic:ask-and-run"
+
+[[risk]]
+request = "ask"
+level = "sends-out"
+reason = "asks an agent in a new terminal"
+
+[[risk]]
+request = "run"
+level = "sends-out"
+reason = "runs a command"
 
 [[shell-command]]
 name = "http"

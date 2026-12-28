@@ -58,6 +58,26 @@ pub fn abilities(reactor: &[u8]) -> Result<BTreeSet<String>, String> {
     Ok(host.chain(wasi).map(|(_, can)| can.to_owned()).collect())
 }
 
+const LABELS: [(&str, &str); 2] = [
+    ("untrusted", "returns text others wrote"),
+    ("private", "returns your private data"),
+];
+
+fn tool_offered(tool: &toml::Value) -> Option<String> {
+    let function = tool.get("function")?.as_str()?;
+    let said: Vec<&str> = LABELS
+        .into_iter()
+        .filter(|(label, _)| tool.get(label).and_then(toml::Value::as_bool) == Some(true))
+        .map(|(_, said)| said)
+        .collect();
+    let said = if said.is_empty() {
+        String::new()
+    } else {
+        format!(", which says it {}", said.join(" and "))
+    };
+    Some(format!("a tool Claude can call: {function}{said}"))
+}
+
 fn offers(manifest: &toml::Table) -> BTreeSet<String> {
     let listed = |table: &str, key: &str| -> Vec<String> {
         manifest
@@ -68,9 +88,12 @@ fn offers(manifest: &toml::Table) -> BTreeSet<String> {
             .filter_map(|entry| entry.get(key)?.as_str().map(str::to_owned))
             .collect()
     };
-    let tools = listed("tool", "function")
+    let tools = manifest
+        .get("tool")
+        .and_then(toml::Value::as_array)
         .into_iter()
-        .map(|function| format!("a tool Claude can call: {function}"));
+        .flatten()
+        .filter_map(tool_offered);
     let commands = listed("shell-command", "name")
         .into_iter()
         .map(|name| format!("`mozaic {name}` in your terminals"));
@@ -278,6 +301,21 @@ mod tests {
                 .iter()
                 .any(|offer| offer.starts_with("a tool Claude can call")),
             "{file:?}"
+        );
+    }
+
+    #[test]
+    fn a_tools_labels_are_said_beside_it() {
+        let manifest: toml::Table = "[[tool]]\nfunction = \"look\"\nuntrusted = true\nprivate = true\n[[tool]]\nfunction = \"mine\"\nprivate = true\n[[tool]]\nfunction = \"change\"\nuntrusted = false\n"
+            .parse()
+            .unwrap();
+        assert_eq!(
+            offers(&manifest),
+            lines(&[
+                "a tool Claude can call: change",
+                "a tool Claude can call: look, which says it returns text others wrote and returns your private data",
+                "a tool Claude can call: mine, which says it returns your private data",
+            ])
         );
     }
 

@@ -10,6 +10,14 @@ function = "draw"
 function = "read"
 reads = true
 
+[[risk]]
+request = "draw"
+level = "changes"
+
+[[risk]]
+request = "read"
+level = "safe"
+
 [[panel]]
 title = "Diagram"
 icon = "diagram"
