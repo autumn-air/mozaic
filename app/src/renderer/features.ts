@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-counts-commands-as-bash",
+    id: "tune-ups-counts-commands-as-bash",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Tune-ups counts your agent's commands as one tool, with why they failed",
+    how: "Tune-ups no longer lists cd, sleep and Terminal as tools of their own when your agent's commands fail: they are all Bash, with the most common causes beside the count, such as a path that isn't there or a glob that matched nothing. Its weekly model check now reads the model a helper was launched with, so it stops suggesting one you already set. Helpers it noted before this keep their old reading for up to 30 days.",
+  },
+  {
     key: "check-provider-before-starting",
     id: "check-provider-before-starting",
     date: "2026-12-26",

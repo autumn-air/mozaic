@@ -2,6 +2,10 @@
 
 What changed in Mozaic and how to try it, newest first. This file is generated from What's new (`app/src/renderer/features.ts`) by `bun scripts/changelog.ts`; edit that list, not this file.
 
+## 2026-12-28
+
+- **Tune-ups counts your agent's commands as one tool, with why they failed**: Tune-ups no longer lists cd, sleep and Terminal as tools of their own when your agent's commands fail: they are all Bash, with the most common causes beside the count, such as a path that isn't there or a glob that matched nothing. Its weekly model check now reads the model a helper was launched with, so it stops suggesting one you already set. Helpers it noted before this keep their old reading for up to 30 days.
+
 ## 2026-12-26
 
 - **A Claude Code you just upgraded runs in the very next Claude**: Turn on Check provider before starting under Sessions in Settings → Your agent. Each new Claude then waits up to two seconds for Mozaic to look for Claude Code again, so after you install or upgrade it, the next Claude you open runs the new version, with its new models in the model menu. Off, the first Claude after an upgrade still runs the old version and only the one after it gets the new one.

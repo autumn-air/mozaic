@@ -54,7 +54,9 @@ use crate::review::{self, Material};
 use crate::tidy;
 use crate::usage;
 use crate::usagecheck;
-use crate::words::{element_name, fingerprint, redact, short_unit, skill_named};
+use crate::words::{
+    called_title, element_name, failure_cause, fingerprint, redact, short_unit, skill_named,
+};
 
 const STREAM: &str = crate::mozaic_tune::PACKAGE;
 const MOST_WORKSPACES: usize = 64;
@@ -72,6 +74,7 @@ const ANSWER_KIND: &str = "tune-answer";
 const REMEMBERED_FOLDERS: usize = 5;
 const FAILED: &str = "failed";
 const AGENT_INPUT_LIMIT: u64 = 256_000;
+const FAILURE_OUTPUT_LIMIT: u64 = 64_000;
 
 #[derive(Default)]
 pub struct Tuner {
@@ -145,6 +148,14 @@ fn read_agent_input(content: &mozaic_common::ContentRef) -> Option<crate::notici
         return None;
     }
     crate::noticing::agent_input(&mozaic_reactor::content::read(content).ok()?)
+}
+
+fn read_cause(output: &mozaic_common::ContentRef) -> Option<&'static str> {
+    if output.bytes.0 > FAILURE_OUTPUT_LIMIT {
+        return None;
+    }
+    let bytes = mozaic_reactor::content::read(output).ok()?;
+    failure_cause(&String::from_utf8_lossy(&bytes))
 }
 
 fn home() -> Result<PathBuf, String> {
@@ -386,10 +397,10 @@ impl Reactor for Tuner {
 
     fn tool_called(&mut self, event: Event<ToolCalled>) -> Result<(), String> {
         let tool = &event.payload.tool;
+        let title = called_title(&tool.kind, &tool.title);
+        self.noticer.tool_called(&event.stream, &tool.id, &title);
         self.noticer
-            .tool_called(&event.stream, &tool.id, &tool.title);
-        self.noticer
-            .tool_used(&event.stream, &tool.title, &tool.locations);
+            .tool_used(&event.stream, &title, &tool.locations);
         self.noticer
             .agent_called(&event.stream, &tool.id, &tool.title);
         self.read_agent_call(&event.stream, &tool.id, tool.input.as_ref());
@@ -415,6 +426,7 @@ impl Reactor for Tuner {
             &said!(event, event.payload.turn),
             &event.payload.id,
             event.payload.title.as_deref(),
+            event.payload.output.as_ref().and_then(read_cause),
         );
         note(moment, &event.id)?;
         count(trouble, &event.id)

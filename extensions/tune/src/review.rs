@@ -435,15 +435,20 @@ fn counter_line(counter: &Counter) -> String {
     )
 }
 
-fn trouble_line(trouble: &Trouble) -> String {
+pub fn trouble_line(trouble: &Trouble) -> String {
     let place = trouble
         .extension
         .as_deref()
         .map_or(String::new(), |extension| {
             format!(" of {}", neutralize(extension))
         });
+    let causes = if trouble.causes.is_empty() {
+        String::new()
+    } else {
+        format!(" | causes: {}", neutralize(&trouble.causes.join(", ")))
+    };
     format!(
-        "{}{place} | {} failed, {} declined | on {} days",
+        "{}{place} | {} failed, {} declined | on {} days{causes}",
         neutralize(&trouble.tool),
         trouble.failed,
         trouble.declined,
@@ -648,6 +653,7 @@ mod tests {
                 failed: 6,
                 declined: 1,
                 days: 4,
+                causes: Vec::new(),
             }],
             observations: vec![Observation {
                 id: "o3-1".to_owned(),
@@ -689,6 +695,25 @@ mod tests {
                 value: "false".to_owned(),
             }],
         }
+    }
+
+    #[test]
+    fn a_tools_line_ends_with_what_its_failures_showed() {
+        let trouble = Trouble {
+            tool: "Bash".to_owned(),
+            extension: None,
+            failed: 3,
+            declined: 0,
+            days: 2,
+            causes: vec![
+                "2 a path that isn't there".to_owned(),
+                "1 timed out".to_owned(),
+            ],
+        };
+        assert_eq!(
+            trouble_line(&trouble),
+            "Bash | 3 failed, 0 declined | on 2 days | causes: 2 a path that isn't there, 1 timed out"
+        );
     }
 
     #[test]

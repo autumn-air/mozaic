@@ -1,5 +1,5 @@
 /// Finds where working with Claude slows you down and proposes changes you accept or deny: it notes moments as they happen, such as stopping Claude or steering it, asks Claude once for tune-ups when you press Review now, and checks every quote and change before showing it.
-package mozaic:tune@0.1.0;
+package mozaic:tune@0.2.0;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -79,13 +79,14 @@ interface types {
     declined,
   }
 
-  /// A tool that often failed or was declined in your sessions over the last 30 days, with the extension it belongs to when it is one's, how many times each, and on how many days. Counts only: a hint where to look, never evidence.
+  /// A tool that often failed or was declined in your sessions over the last 30 days, with the extension it belongs to when it is one's, how many times each, on how many days, and the causes its failures showed, most often first, such as 12 a path that isn't there. Counts only: a hint where to look, never evidence.
   record trouble {
     tool: string,
     extension: option<string>,
     failed: u32,
     declined: u32,
     days: u32,
+    causes: list<string>,
   }
 
   /// Whether friction a review saw but didn't act on is about how Claude works (tools, checking, sequencing, finishing) or about your project (its facts, conventions, and your taste).
@@ -546,11 +547,12 @@ interface facts {
     moment: moment,
   }
 
-  /// A call to `tool`, of `extension` when it is one's, failed or had its approval declined by you, as `kind` says.
+  /// A call to `tool`, of `extension` when it is one's, failed or had its approval declined by you, as `kind` says. A command Claude ran in its own shell is `Bash`, whatever the command. `cause` is what kind of failure its output shows, such as a missing path, when it shows one; never the output itself.
   record tool-trouble {
     tool: string,
     extension: option<string>,
     kind: trouble-kind,
+    cause: option<string>,
   }
 
   /// `name` ran Claude on `model` with `effort` when it has one, known as `source` says: one of your sessions starting or changing its model option, a subagent starting, or a review of Tune-ups'. `session` is a subagent's session id.

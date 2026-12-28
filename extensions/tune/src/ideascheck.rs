@@ -10,7 +10,7 @@ use crate::modelcheck::repeats;
 use crate::models::{kind_name as model_kind, source_name};
 use crate::mozaic_tune::{
     Change, FixKind, IdeaNote, Known, ModelRow, ModelVerdict, Proposal, ProposalKind, Reading,
-    SetupRow, Task, Trouble, TuneUpState, UsageRow, UsageStatus, VerdictWord,
+    SetupRow, Task, TuneUpState, UsageRow, UsageStatus, VerdictWord,
 };
 use crate::review::{arguments_for, state_name, structured};
 use crate::usagecheck::row_line;
@@ -105,22 +105,6 @@ fn model_line(row: &ModelRow, verdict: Option<&ModelVerdict>) -> String {
         row.runs,
         row.days,
         verdict_said(verdict)
-    )
-}
-
-fn trouble_line(trouble: &Trouble) -> String {
-    let place = trouble
-        .extension
-        .as_deref()
-        .map_or(String::new(), |extension| {
-            format!(" of {}", neutralize(extension))
-        });
-    format!(
-        "{}{place} | {} failed, {} declined | on {} days",
-        neutralize(&trouble.tool),
-        trouble.failed,
-        trouble.declined,
-        trouble.days
     )
 }
 
@@ -256,7 +240,7 @@ pub fn sections(reading: &Reading, settings: &[Leaf], now: u64) -> Sections {
                 .iter()
                 .map(|trouble| {
                     let weight = trouble.failed + trouble.declined;
-                    (trouble_line(trouble), Some(weight), trouble.days)
+                    (crate::review::trouble_line(trouble), Some(weight), trouble.days)
                 }),
             &mut cites,
         ),
@@ -650,6 +634,7 @@ mod tests {
 
     use super::*;
     use crate::models::id_of;
+    use crate::mozaic_tune::Trouble;
     use crate::mozaic_tune::{ModelKind, ModelSource, UsageKind};
     use crate::usage::row_id;
 
@@ -805,6 +790,7 @@ mod tests {
             failed: 6,
             declined: 1,
             days: 4,
+            causes: Vec::new(),
         }];
         held.known = vec![Known {
             id: "r1-1".to_owned(),
@@ -865,6 +851,7 @@ mod tests {
             failed: 6,
             declined: 1,
             days: 4,
+            causes: Vec::new(),
         }];
         held
     }

@@ -57,6 +57,32 @@ const SAID_LIMIT: usize = 60;
 const OVERLAP_NEEDS: f32 = 0.6;
 const OVERLAP_MIN_WORDS: usize = 4;
 
+#[cfg(feature = "reactor")]
+const RUNS_A_COMMAND: &str = "execute";
+pub const SHELL_TOOL: &str = "Bash";
+#[cfg(feature = "folds")]
+const UNTITLED_COMMAND: &str = "Terminal";
+#[cfg(feature = "reactor")]
+const CAUSES: [(&[&str], &str); 8] = [
+    (&["hook error"], "refused by a hook"),
+    (
+        &["Permission for this action", "Permission to use"],
+        "refused by a permission rule",
+    ),
+    (
+        &["Blocked: sleep", "Blocked: standalone sleep"],
+        "waited with sleep",
+    ),
+    (&["InputValidationError"], "called with the wrong input"),
+    (&["timed out after"], "timed out"),
+    (&["no matches found"], "a glob that matched nothing"),
+    (&["command not found"], "a command that isn't installed"),
+    (
+        &["No such file or directory", "no such file or directory"],
+        "a path that isn't there",
+    ),
+];
+
 pub fn cap(text: &str, limit: usize) -> String {
     if text.chars().count() <= limit {
         return text.to_owned();
@@ -84,6 +110,29 @@ pub fn tool_element(title: &str) -> (String, Option<String>) {
             plain => (cap(plain, 40), None),
         },
     }
+}
+
+#[cfg(feature = "reactor")]
+pub fn called_title(kind: &str, title: &str) -> String {
+    if kind == RUNS_A_COMMAND && !title.starts_with("mcp__") && !title.starts_with(SHELL_TOOL) {
+        return format!("{SHELL_TOOL} {title}").trim_end().to_owned();
+    }
+    title.to_owned()
+}
+
+#[cfg(feature = "folds")]
+pub fn shell_word(tool: &str) -> bool {
+    tool == UNTITLED_COMMAND
+        || (tool.starts_with(|first: char| first.is_ascii_lowercase())
+            && !tool.contains(['_', ' ']))
+}
+
+#[cfg(feature = "reactor")]
+pub fn failure_cause(output: &str) -> Option<&'static str> {
+    CAUSES
+        .into_iter()
+        .find(|(signs, _)| signs.iter().any(|sign| output.contains(sign)))
+        .map(|(_, cause)| cause)
 }
 
 pub fn redact(text: &str, limit: usize) -> String {
@@ -448,6 +497,39 @@ mod tests {
             tool_element("mcp__github__create_issue"),
             ("create_issue".to_owned(), Some("github".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_command_claude_ran_is_bash_whatever_its_title_and_an_extensions_command_keeps_its_name() {
+        let named = |kind: &str, title: &str| tool_element(&called_title(kind, title)).0;
+        assert_eq!(named("execute", "Terminal"), "Bash");
+        assert_eq!(named("execute", "cd /work && ls"), "Bash");
+        assert_eq!(named("execute", ""), "Bash");
+        assert_eq!(named("execute", "Bash ls"), "Bash");
+        assert_eq!(
+            named("execute", "mcp__mozaic-act__terminal_run"),
+            "terminal_run"
+        );
+        assert_eq!(named("other", "Monitor"), "Monitor");
+        assert!(shell_word("cd") && shell_word("Terminal"));
+        assert!(!shell_word("Monitor") && !shell_word("sketch_see") && !shell_word("a tool"));
+    }
+
+    #[test]
+    fn a_failures_cause_is_told_from_its_output_and_an_unknown_one_is_none() {
+        assert_eq!(
+            failure_cause("Exit code 1\n(eval):1: no matches found: --include=*.cs"),
+            Some("a glob that matched nothing")
+        );
+        assert_eq!(
+            failure_cause("PreToolUse:Bash hook error: No such file or directory"),
+            Some("refused by a hook")
+        );
+        assert_eq!(
+            failure_cause("ls: /tmp/x: No such file or directory"),
+            Some("a path that isn't there")
+        );
+        assert_eq!(failure_cause("Exit code 1"), None);
     }
 
     #[test]

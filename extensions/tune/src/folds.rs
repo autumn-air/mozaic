@@ -14,9 +14,9 @@ use crate::mozaic_tune::{
     MomentKind, MomentNoted, Observation, OpenReply, PageReply, PanelTitlesNoted, PanelsOpened,
     Proposal, ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNote,
     ReviewStarted, Revision, SentForYou, SettingNoted, TerminalClosed, TerminalNamed,
-    TerminalOpened, ToolTrouble, TuneUpApplied, TuneUpDenied, TuneUpReply, TuneUpRevised,
-    TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted, UsageKept, UsageKind,
-    UsageUnkept, UsageVerdict, UseCount, WorkspaceNamed,
+    TerminalOpened, ToolTrouble, TroubleKind, TuneUpApplied, TuneUpDenied, TuneUpReply,
+    TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted, UsageKept,
+    UsageKind, UsageUnkept, UsageVerdict, UseCount, WorkspaceNamed, v0_1_0,
 };
 use crate::names::Names;
 use crate::outcomes;
@@ -25,7 +25,7 @@ use crate::rooms::Rooms;
 use crate::tidy;
 use crate::trouble;
 use crate::usage;
-use crate::words::{element_name, short_unit};
+use crate::words::{SHELL_TOOL, element_name, shell_word, short_unit};
 
 pub const KEPT_MOMENTS: usize = 400;
 pub const KEPT_CHARS: usize = 60_000;
@@ -671,7 +671,24 @@ impl Fold for Tuning {
     }
 }
 
-impl Upcasters for Tuning {}
+impl Upcasters for Tuning {
+    fn tool_trouble_0_1_0(old: v0_1_0::ToolTrouble) -> ToolTrouble {
+        let shell = old.extension.is_none() && shell_word(&old.tool);
+        ToolTrouble {
+            tool: if shell {
+                SHELL_TOOL.to_owned()
+            } else {
+                old.tool
+            },
+            extension: old.extension,
+            kind: match old.kind {
+                v0_1_0::TroubleKind::Failed => TroubleKind::Failed,
+                v0_1_0::TroubleKind::Declined => TroubleKind::Declined,
+            },
+            cause: None,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -996,17 +1013,33 @@ mod tests {
     }
 
     #[test]
+    fn commands_counted_by_their_first_word_before_0_2_0_are_added_up_as_bash() {
+        let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
+        for tool in ["cd", "sleep", "Terminal"] {
+            folded.fold_at(
+                "tool-trouble",
+                "0.1.0",
+                json!({"tool": tool, "extension": null, "kind": "failed"}),
+            );
+        }
+        let troubles = digest(&folded)["troubles"].clone();
+        assert_eq!(troubles.as_array().unwrap().len(), 1);
+        assert_eq!(troubles[0]["tool"], "Bash");
+        assert_eq!(troubles[0]["failed"], 3);
+    }
+
+    #[test]
     fn tool_troubles_are_added_up_and_only_the_often_ones_reach_the_review() {
         let mut folded = mozaic_fold::folded!(Tuning, crate::mozaic_tune);
         for kind in ["failed", "failed", "declined"] {
             folded.fold(
                 "tool-trouble",
-                json!({"tool": "Bash", "extension": null, "kind": kind}),
+                json!({"tool": "Bash", "extension": null, "kind": kind, "cause": null}),
             );
         }
         folded.fold(
             "tool-trouble",
-            json!({"tool": "Edit", "extension": null, "kind": "failed"}),
+            json!({"tool": "Edit", "extension": null, "kind": "failed", "cause": null}),
         );
         let troubles = digest(&folded)["troubles"].clone();
         assert_eq!(troubles.as_array().unwrap().len(), 1);

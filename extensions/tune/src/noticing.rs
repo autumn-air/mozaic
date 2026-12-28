@@ -104,7 +104,13 @@ struct Ask {
 }
 
 impl Flow {
-    fn trouble(&mut self, tool: &str, title: &str, kind: TroubleKind) -> Option<ToolTrouble> {
+    fn trouble(
+        &mut self,
+        tool: &str,
+        title: &str,
+        kind: TroubleKind,
+        cause: Option<&str>,
+    ) -> Option<ToolTrouble> {
         self.troubles += 1;
         if self.troubles > TROUBLES_COUNTED {
             return None;
@@ -119,6 +125,7 @@ impl Flow {
             tool,
             extension,
             kind,
+            cause: cause.map(str::to_owned),
         })
     }
 }
@@ -305,7 +312,7 @@ impl Noticer {
         }
         flow.denied = true;
         flow.declined.push(asked.tool.clone());
-        let trouble = flow.trouble(&asked.tool, &asked.title, TroubleKind::Declined);
+        let trouble = flow.trouble(&asked.tool, &asked.title, TroubleKind::Declined, None);
         let moment = said.moment(
             flow,
             MomentKind::Denied,
@@ -350,19 +357,20 @@ impl Noticer {
         said: &Said,
         id: &str,
         title: Option<&str>,
+        cause: Option<&str>,
     ) -> (Option<Moment>, Option<ToolTrouble>) {
         let flow = self.flow(said.terminal);
         flow.failures += 1;
         let trouble = if flow.declined.iter().any(|declined| declined == id) {
             None
         } else {
-            flow.trouble(id, title.unwrap_or(""), TroubleKind::Failed)
+            flow.trouble(id, title.unwrap_or(""), TroubleKind::Failed, cause)
         };
         if flow.failures > FAILURES_NOTED {
             return (None, trouble);
         }
         let known = flow.tools.iter().find(|(known, _)| known == id);
-        let named = title.or(known.map(|(_, title)| title.as_str()));
+        let named = known.map(|(_, title)| title.as_str()).or(title);
         let tool = named
             .and_then(|title| title.split_whitespace().next())
             .unwrap_or("a tool");
@@ -425,7 +433,7 @@ impl Noticer {
         self.flow(terminal)
             .agent_calls
             .iter()
-            .any(|call| call.id == id && call.input.is_none())
+            .any(|call| call.id == id)
     }
 
     pub fn agent_input(&mut self, terminal: &str, id: &str, input: AgentInput) {
@@ -448,14 +456,19 @@ impl Noticer {
         definition: impl FnOnce(&str) -> Option<String>,
     ) -> Option<ModelSeen> {
         let flow = self.flow(terminal);
-        let at = role
-            .and_then(|role| {
-                flow.agent_calls.iter().position(|call| {
-                    call.input
-                        .as_ref()
-                        .and_then(|input| input.description.as_deref())
-                        .is_some_and(|description| description.eq_ignore_ascii_case(role.trim()))
-                })
+        let at = flow
+            .agent_calls
+            .iter()
+            .position(|call| {
+                call.input
+                    .as_ref()
+                    .and_then(|input| input.description.as_deref())
+                    .is_some_and(|description| {
+                        [role, Some(title)]
+                            .into_iter()
+                            .flatten()
+                            .any(|said| description.eq_ignore_ascii_case(said.trim()))
+                    })
             })
             .or_else(|| {
                 flow.agent_calls
@@ -672,7 +685,7 @@ mod tests {
      {
         let mut noticer = Noticer::default();
         noticer.tool_called("t", "k1", "mcp__mozaic__sketch_show");
-        let (_, failed) = noticer.tool_failed(&said("t", 1, 1), "k1", None);
+        let (_, failed) = noticer.tool_failed(&said("t", 1, 1), "k1", None, None);
         let failed = failed.unwrap();
         assert_eq!(failed.tool, "sketch_show");
         assert_eq!(failed.extension.as_deref(), Some("sketch"));
@@ -686,14 +699,14 @@ mod tests {
         assert_eq!(declined.unwrap().tool, "Bash");
         assert!(
             noticer
-                .tool_failed(&said("t", 3, 1), "k2", None)
+                .tool_failed(&said("t", 3, 1), "k2", None, None)
                 .1
                 .is_none()
         );
         let counted = (0..40)
             .filter(|_| {
                 noticer
-                    .tool_failed(&said("t", 4, 1), "k1", None)
+                    .tool_failed(&said("t", 4, 1), "k1", None, None)
                     .1
                     .is_some()
             })
@@ -744,7 +757,7 @@ mod tests {
         let noted = (0..5)
             .filter(|n| {
                 noticer
-                    .tool_failed(&said("t", *n, 1), "k1", Some("Bash cargo"))
+                    .tool_failed(&said("t", *n, 1), "k1", Some("Bash cargo"), None)
                     .0
                     .is_some()
             })
@@ -832,7 +845,6 @@ mod tests {
                     model: model.map(str::to_owned),
                 },
             );
-            assert!(!noticer.awaits_agent_input("t", id));
         }
         let asked = started(&mut noticer, "s1", "Build it", Some("haiku")).unwrap();
         assert_eq!(
@@ -863,6 +875,58 @@ mod tests {
             ),
             ("general-purpose", "claude-opus-5-5", ModelSource::Parent)
         );
+    }
+
+    #[test]
+    fn a_launch_whose_input_arrives_in_pieces_is_read_to_its_last_and_matched_by_its_title() {
+        let mut noticer = Noticer::default();
+        noticer.options("t", &[option("model", "default")]);
+        let pieces = [
+            r#"{"description":"Faster setting"}"#,
+            r#"{"description":"Faster setting","subagent_type":"general-purpose"}"#,
+            r#"{"description":"Faster setting","subagent_type":"general-purpose","model":"sonnet"}"#,
+        ];
+        noticer.agent_called("t", "k0", "Task");
+        noticer.agent_input(
+            "t",
+            "k0",
+            agent_input(br#"{"description":"Another","model":"haiku"}"#).unwrap(),
+        );
+        noticer.agent_called("t", "k1", "Task");
+        for piece in pieces {
+            assert!(noticer.awaits_agent_input("t", "k1"));
+            noticer.agent_input("t", "k1", agent_input(piece.as_bytes()).unwrap());
+        }
+        let seen = noticer
+            .subagent_started("t", "s1", "Faster setting", Some("general-purpose"), |_| {
+                None
+            })
+            .unwrap();
+        assert_eq!(
+            (seen.model.as_str(), seen.source),
+            ("sonnet", ModelSource::Asked)
+        );
+        assert!(!noticer.awaits_agent_input("t", "k1"));
+    }
+
+    #[test]
+    fn a_failed_command_is_counted_as_bash_with_its_cause() {
+        let mut noticer = Noticer::default();
+        noticer.tool_called(
+            "t",
+            "k1",
+            &crate::words::called_title("execute", "Terminal"),
+        );
+        let (moment, failed) = noticer.tool_failed(
+            &said("t", 1, 1),
+            "k1",
+            Some("cd /work && ls"),
+            Some("a path that isn't there"),
+        );
+        let failed = failed.unwrap();
+        assert_eq!(failed.tool, "Bash");
+        assert_eq!(failed.cause.as_deref(), Some("a path that isn't there"));
+        assert_eq!(moment.unwrap().words, "Bash failed");
     }
 
     #[test]
