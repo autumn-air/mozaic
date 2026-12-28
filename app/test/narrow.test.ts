@@ -78,7 +78,14 @@ describe("facts in a narrow panel", () => {
   })
 })
 
-const table = (columns: readonly string[], rows: readonly (readonly string[])[]): Table => ({ columns, rows })
+const table = (columns: readonly string[], rows: readonly (readonly string[])[]): Table => ({
+  columns,
+  rows,
+  cells: null,
+  sortable: null,
+  sorted: null,
+  selectable: null,
+})
 
 describe("a table in a narrow panel", () => {
   it("turns into cards titled by the first column when it reads as a name", () => {

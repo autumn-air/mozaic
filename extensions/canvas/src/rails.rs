@@ -333,6 +333,7 @@ pub fn editor(rails: &Rails) -> Vec<Block> {
                     value: side.doc().to_owned(),
                 },
                 Block::Listing(Listing {
+                    selectable: None,
                     entries,
                     grouping: Grouping::AsGiven,
                     fold_in_front: false,

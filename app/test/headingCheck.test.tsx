@@ -12,6 +12,7 @@ const check = (checked: boolean, label: string | null = null): HeadingCheck => (
 
 const heading = (title: string, ticked: HeadingCheck | null, folds: number | null = 1): SectionHeading => ({
   title,
+  rename: null,
   count: null,
   folds,
   closed: null,

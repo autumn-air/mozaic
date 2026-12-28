@@ -41,6 +41,7 @@ interface section {
     danger,
   }
 
+  /// A button, which sends its request. To offer Undo afterwards, answer the request with a record whose `undo` field holds `label`, what was done; `request` and `payload`, what Undo sends; and optionally `seconds`, how long the notice stays.
   record action {
     label: string,
     request: string,
@@ -246,6 +247,25 @@ interface section {
     color: option<string>,
   }
 
+  /// Lets you tick several rows of a `listing` or `table` and act on them together. A tick box leads each row with a `key`, and once any is ticked a bar above the rows says how many and offers `actions`. Space ticks a row, Shift-click ticks a range, the bar's box ticks every row, and Esc clears.
+  record bulk {
+    /// The bar's buttons. Each sends its request with the ticked rows' keys, a list in the rows' order, added to its payload under `field`; its `confirm` and `emphasis` apply as on any button. To offer Undo, as for any button, answer the request with a record whose `undo` field holds an `undo`.
+    actions: list<action>,
+    /// The name the ticked keys go under in each button's payload, such as `keys`.
+    field: string,
+  }
+
+  /// A notice the window draws at the bottom of the panel, with Undo, after a request from a button, a menu, or a bar of ticked rows is answered with a record whose `undo` field holds one. It is not a block: declare the request's answer as a record with a field `undo` of `option<undo>`.
+  record undo {
+    /// What was done, such as Dismissed 3 lines.
+    label: string,
+    /// The request Undo sends, its full name as an `action`'s is, to the stream the first request went to.
+    request: string,
+    payload: string,
+    /// How long the notice stays, in seconds. Pointing at it or focusing it stops the clock. Left out, 10.
+    seconds: option<u32>,
+  }
+
   /// A row with its own buttons, drawn on the row.
   record list-entry {
     row: row,
@@ -345,6 +365,8 @@ interface section {
     actions: list<action>,
     /// What ⋯ offers.
     menu: list<entry>,
+    /// Makes the title editable: a pencil shows beside it when you point at it, or tab to it, and opens a box holding the title. Enter or leaving the box sends the request with the new title as `field` in its payload, and Esc puts the title back.
+    rename: option<asked>,
   }
 
   /// A line across a page about something that needs you, such as tests that failed, with what fixes it.
@@ -405,6 +427,8 @@ interface section {
     stacked: option<bool>,
     /// Each `by-group` heading folds the rows under it, starting open; the window remembers each fold for the app.
     fold-groups: option<bool>,
+    /// Lets you tick several rows and act on them together. Only rows with a `key` can be ticked.
+    selectable: option<bulk>,
   }
 
   /// A request on the app's own stream whose reply, a `list<tree-node>`, gives a branch's children when it opens.
@@ -676,6 +700,56 @@ interface section {
     path(path-kind),
     /// A field that offers these choices as you type and keeps what you typed when it matches none; the payload holds the text, which is the picked choice's value when you pick one.
     combo(list<choice-option>),
+    /// Several words or lines as chips in one box: Enter or a comma adds what you typed, pasting several lines adds each, and × or Backspace in the empty box removes one. The field's `value` holds them as a JSON list, such as `["target", "dist"]`, and the payload holds a list of text.
+    %list(list-field),
+    /// Rows of a name and a value, such as environment variables, with + to add one and × to remove one; pasting `NAME=value` lines fills a row each, and a name used twice says so and stops the form's buttons. The field's `value` holds them as a JSON list of `{"name": …, "value": …}`, and the payload holds that list.
+    pairs(pair-field),
+    /// A date and time: chips for the `quick` picks, and Pick… for a box that takes a date, a time, or words such as in 3 days, with the date it understood written under it. The field's `value` holds the moment as text, in milliseconds since 1970, and the payload holds it as a number. A field with nothing picked is left out of the payload.
+    moment(moment-field),
+    /// A slider between two numbers, moved by dragging or the arrow keys, with its value beside it. The field's `value` holds it as text and the payload holds a number.
+    slider(slider),
+    /// Mozaic's colors as dots in a row, and one more dot to type your own. The field's `value` holds a color's name, such as `blue`, or `#rrggbb`, and the payload holds the same.
+    color(color-field),
+  }
+
+  /// What a `list` field takes.
+  record list-field {
+    /// What the box says while it is empty.
+    placeholder: option<string>,
+  }
+
+  /// What a `pairs` field takes.
+  record pair-field {
+    /// What an empty name box says, such as NAME.
+    name-placeholder: option<string>,
+    /// What an empty value box says.
+    value-placeholder: option<string>,
+  }
+
+  /// What a `moment` field offers.
+  record moment-field {
+    /// The chips to offer, in English, each read as the box reads what you type, such as `In 1 hour`, `Tomorrow 9am`, or `Next Monday`. A chip the window can't read is left out.
+    quick: list<string>,
+    /// The earliest moment it takes, in milliseconds since 1970.
+    min: option<s64>,
+    /// The latest moment it takes, in milliseconds since 1970.
+    max: option<s64>,
+  }
+
+  /// What a `slider` field counts within.
+  record slider {
+    min: s32,
+    max: s32,
+    /// How far one arrow key or one notch moves it; 1 when left out.
+    step: option<u32>,
+    /// A unit drawn after the value, such as `px` or `min`.
+    suffix: option<string>,
+  }
+
+  /// What a `color` field offers.
+  record color-field {
+    /// The colors to offer, by their names in the theme, such as `red`, `green`, and `blue`. Left out, every color from `red` to `pink`.
+    palette: option<list<string>>,
   }
 
   /// What a `number` field counts within.
@@ -1115,10 +1189,144 @@ interface section {
     tuning: terminal-tuning,
   }
 
+  /// How a typed cell draws and sorts.
+  enum cell-kind {
+    /// @default
+    text,
+    /// A short label in its `tone`'s color.
+    badge,
+    /// Underlined text that sends the cell's `request` when clicked.
+    link,
+    /// Text drawn as code, such as a branch.
+    code,
+    /// A number, set to the right of its column and sorted by size; give `sort` when the text isn't a plain number, such as `"72"` for 1m 12s.
+    number,
+  }
+
+  /// One cell of a typed row.
+  record typed-cell {
+    kind: cell-kind,
+    text: string,
+    /// What the column sorts this cell by, in place of its text, such as seconds for a time. Sorted by number when every cell's is one.
+    sort: option<string>,
+    /// The color of a `badge`, or of the text of any other kind.
+    tone: option<tone>,
+    /// What a `link` cell sends when clicked.
+    request: option<action>,
+  }
+
+  /// One row of typed cells, with its own buttons.
+  record typed-row {
+    cells: list<typed-cell>,
+    /// Names the row, such as for ticking it.
+    key: option<string>,
+    /// The row's buttons: the first is shown at the end of the row, and the rest are under ⋯.
+    actions: list<action>,
+  }
+
+  /// Which column a table sorts by and which way.
+  record sort-order {
+    /// The column, from 0.
+    column: u32,
+    descending: bool,
+  }
+
   /// Rows of values under column headings, such as a CSV file's.
   record table {
     columns: list<string>,
+    /// Rows of plain text, drawn when `cells` is left out or empty.
     rows: list<list<string>>,
+    /// Rows of typed cells, such as badges, links, and numbers, each row with its own buttons.
+    cells: option<list<typed-row>>,
+    /// The columns, from 0, whose titles you can click to sort by, a click again reversing them. The window sorts, and remembers the sort for the panel.
+    sortable: option<list<u32>>,
+    /// The sort it opens with, until you sort it yourself.
+    sorted: option<sort-order>,
+    /// Lets you tick several rows and act on them together. Only rows of `cells` with a `key` can be ticked.
+    selectable: option<bulk>,
+  }
+
+  /// One side of a merge conflict.
+  record conflict-side {
+    /// Whose it is, such as a branch's name.
+    label: string,
+    text: string,
+    /// Its language, such as `rust`. Left out, it's taken from the file's name.
+    language: option<string>,
+  }
+
+  /// One merge conflict in a file: what you have and what's coming in side by side, one over the other in a narrow panel, with what was there before folded under them.
+  record conflict {
+    path: string,
+    /// Which conflict in the file this is, from 1.
+    index: u32,
+    /// How many conflicts the file has.
+    total: u32,
+    /// Your side.
+    ours: conflict-side,
+    /// The side coming in.
+    theirs: conflict-side,
+    /// What was there before both changed it.
+    base: option<conflict-side>,
+    /// What to do with it, such as Take ours, Take theirs, Take both, and Edit by hand, each a request of the extension's that writes the file. A button labelled Edit by hand is drawn quiet, apart from the rest. Answer a take with an `undo` to offer Undo.
+    take: list<action>,
+    /// The line above the conflict, such as the function it is in.
+    context: option<string>,
+    /// What it was resolved to, such as the side you took. Once set, the block folds to one line naming it, which opens to the text, and draws no sides or buttons.
+    resolved: option<conflict-side>,
+  }
+
+  /// One step of a `breadcrumbs` trail.
+  record crumb {
+    label: string,
+    /// What clicking it does. The last step, the page you're on, has none.
+    request: option<action>,
+  }
+
+  /// What a chart draws its series as.
+  enum chart-kind {
+    /// A line for each series over its points, for how something changes, such as build time over the last builds.
+    /// @default
+    line,
+    /// Upright bars, for counts over a few days or groups; `stacked` piles the series in one bar, such as passed on failed.
+    bars,
+    /// Bars lying on their side, one to a row, for things with names, such as the time each step took.
+    bars-sideways,
+  }
+
+  /// One line, or one color of bar, of a chart.
+  record series {
+    /// Its name, said at the end of its line, or in the key under bars.
+    label: string,
+    /// One value for each of the axis's labels.
+    points: list<f64>,
+    /// A color for what it means, such as bad for failures. Left out, each series takes a color of its own.
+    tone: option<tone>,
+  }
+
+  /// What a chart's points stand for.
+  record chart-axis {
+    /// One for each point, such as a day or a step's name.
+    labels: list<string>,
+    /// The values' unit, said after each, such as `s` or `MB`.
+    unit: option<string>,
+  }
+
+  /// A chart drawn by the window at the panel's width. Pointing at it, or moving with the arrow keys once you tab to it, says the values at one point.
+  record chart {
+    title: string,
+    kind: chart-kind,
+    /// One or more. Several lines name themselves at their ends; several sets of bars get a key.
+    series: list<series>,
+    x: option<chart-axis>,
+    /// What the chart shows in a sentence, said to screen readers, such as Build time fell from 48s to 38s over 14 builds.
+    summary: string,
+    /// Piles the series of bars in one bar instead of side by side.
+    stacked: bool,
+    /// Draws grid lines. Left out, it does.
+    grid: option<bool>,
+    /// Fills under a line, when there is one series. Left out, it does.
+    area: option<bool>,
   }
 
   /// A place an extension marks in text Mozaic shows, such as where a build found a problem.
@@ -1367,6 +1575,8 @@ interface section {
     remember: option<bool>,
     /// A checkbox drawn at the start of the line, before the fold's caret and the title. Clicking it, or pressing Space on it, sends its request and doesn't fold the section; it shows the new state at once and then follows what you draw next.
     check: option<heading-check>,
+    /// Makes the title editable, as a `header`'s `rename` does.
+    rename: option<asked>,
   }
 
   /// The checkbox at the start of a `section-heading`, for something you tick, such as a draft you mean to post.
@@ -1395,6 +1605,8 @@ interface section {
     change: option<string>,
     /// Colors the value, such as bad for failing tests.
     tone: option<tone>,
+    /// The last values, oldest first, drawn as a small line beside the value, such as the last build times.
+    trend: option<list<f64>>,
   }
 
   /// Lines of a file under its name, numbered from `first-line` and colored for its language, with a sentence over them saying what they do, such as the lines a change is about in a pull request tour. Clicking the name opens the file at that line.
@@ -1520,6 +1732,12 @@ interface section {
     options(options),
     /// A small muted line, such as a note under a picture or a table, where `text` is the body.
     caption(string),
+    chart(chart),
+    /// The keys that do something, each in a box of its own, written as a `shortcut` is, such as `cmd+shift+k` or `⌘⇧K`. It doesn't bind them.
+    shortcut(string),
+    /// Where you are, as a trail of the pages above it, each but the last a link. A trail too wide for the panel folds its middle into …, which opens in a menu.
+    breadcrumbs(list<crumb>),
+    conflict(conflict),
   }
 
   /// A panel in the workspace you're in, as the window tells an app that asks where you are.

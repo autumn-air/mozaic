@@ -111,6 +111,7 @@ fn drafted_box(name: &str, comment: &ReviewComment, draft: &str) -> Vec<Block> {
 
 fn write_box(name: &str, comment: &ReviewComment) -> Vec<Block> {
     let heading = Block::Section(SectionHeading {
+        rename: None,
         title: WRITE.to_owned(),
         count: None,
         folds: Some(2),

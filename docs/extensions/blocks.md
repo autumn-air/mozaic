@@ -4,7 +4,7 @@ This page is made from Mozaic's [`wit/ui.wit`](../../wit/ui.wit), so don't edit 
 
 What an app or a panel shows is the list of blocks its query answers, from the `section` interface of `ui.wit`: `mozaic_ui::Block` in Rust, where you [build a block's record](reference.md#layer-3-reactors-when-it-has-to-do-something) with `..Default::default()` after the fields you set. They're written here as a sketch writes them, in JSON, such as `{ "code": { "text": "fn main() {}", "language": "rust" } }`, and named as `ui.wit` names them. `mozaic guide blocks <name>…` prints the ones you name. The [reference](reference.md#blocks-an-app-can-draw) says how an app uses them.
 
-[`heading`](#heading) · [`text`](#text) · [`markdown`](#markdown) · [`code`](#code) · [`row`](#row) · [`action`](#action) · [`back`](#back) · [`primary`](#primary) · [`filter`](#filter) · [`split`](#split) · [`header`](#header) · [`banner`](#banner) · [`facts`](#facts) · [`ask`](#ask) · [`listing`](#listing) · [`tree`](#tree) · [`file-tree`](#file-tree) · [`choice`](#choice) · [`form`](#form) · [`menu`](#menu) · [`tabs`](#tabs) · [`editor`](#editor) · [`table`](#table) · [`output`](#output) · [`terminal`](#terminal) · [`prose`](#prose) · [`diff`](#diff) · [`steps`](#steps) · [`toggle`](#toggle) · [`picks`](#picks) · [`meter`](#meter) · [`graph`](#graph) · [`board`](#board) · [`activity`](#activity) · [`web`](#web) · [`pages`](#pages) · [`stored`](#stored) · [`made`](#made) · [`popover`](#popover) · [`include`](#include) · [`progress`](#progress) · [`image`](#image) · [`opened`](#opened) · [`headline`](#headline) · [`card`](#card) · [`event`](#event) · [`bar`](#bar) · [`checklist`](#checklist) · [`section`](#section) · [`empty`](#empty) · [`code-places`](#code-places) · [`stats`](#stats) · [`excerpt`](#excerpt) · [`group`](#group) · [`options`](#options) · [`caption`](#caption)
+[`heading`](#heading) · [`text`](#text) · [`markdown`](#markdown) · [`code`](#code) · [`row`](#row) · [`action`](#action) · [`back`](#back) · [`primary`](#primary) · [`filter`](#filter) · [`split`](#split) · [`header`](#header) · [`banner`](#banner) · [`facts`](#facts) · [`ask`](#ask) · [`listing`](#listing) · [`tree`](#tree) · [`file-tree`](#file-tree) · [`choice`](#choice) · [`form`](#form) · [`menu`](#menu) · [`tabs`](#tabs) · [`editor`](#editor) · [`table`](#table) · [`output`](#output) · [`terminal`](#terminal) · [`prose`](#prose) · [`diff`](#diff) · [`steps`](#steps) · [`toggle`](#toggle) · [`picks`](#picks) · [`meter`](#meter) · [`graph`](#graph) · [`board`](#board) · [`activity`](#activity) · [`web`](#web) · [`pages`](#pages) · [`stored`](#stored) · [`made`](#made) · [`popover`](#popover) · [`include`](#include) · [`progress`](#progress) · [`image`](#image) · [`opened`](#opened) · [`headline`](#headline) · [`card`](#card) · [`event`](#event) · [`bar`](#bar) · [`checklist`](#checklist) · [`section`](#section) · [`empty`](#empty) · [`code-places`](#code-places) · [`stats`](#stats) · [`excerpt`](#excerpt) · [`group`](#group) · [`options`](#options) · [`caption`](#caption) · [`chart`](#chart) · [`shortcut`](#shortcut) · [`breadcrumbs`](#breadcrumbs) · [`conflict`](#conflict)
 
 ## Blocks
 
@@ -42,6 +42,8 @@ Code shown as it is, colored when Mozaic knows its language.
 - `at` (a whole number, optional): A moment, in milliseconds since 1970, which the window says as the time of day in your time zone, such as 14:32, after the label.
 
 ### `action`
+
+A button, which sends its request. To offer Undo afterwards, answer the request with a record whose `undo` field holds `label`, what was done; `request` and `payload`, what Undo sends; and optionally `seconds`, how long the notice stays.
 
 `{ "action": { … } }`, with:
 
@@ -102,6 +104,7 @@ The top of a page: an icon or letters, a title, what it is, badges, and at most 
 - `primary` (an `action`, optional)
 - `actions` (a list of `action`)
 - `menu` (a list of `entry`): What ⋯ offers.
+- `rename` (an `asked`, optional): Makes the title editable: a pencil shows beside it when you point at it, or tab to it, and opens a box holding the title. Enter or leaving the box sends the request with the new title as `field` in its payload, and Esc puts the title back.
 
 ### `banner`
 
@@ -154,6 +157,7 @@ Rows that each carry their own buttons.
 - `reorder` (text, optional): A request taking `order`, every row's key in their new order, sent when you drag a row elsewhere.
 - `stacked` (true or false, optional): Draw each row's buttons under it, one to a line, its last one quiet at the end, such as the Inbox's answers and Dismiss.
 - `fold-groups` (true or false, optional): Each `by-group` heading folds the rows under it, starting open; the window remembers each fold for the app.
+- `selectable` (a `bulk`, optional): Lets you tick several rows and act on them together. Only rows with a `key` can be ticked.
 
 ### `tree`
 
@@ -255,7 +259,11 @@ Rows of values under column headings, such as a CSV file's.
 `{ "table": { … } }`, with:
 
 - `columns` (a list of text)
-- `rows` (a list of lists of text)
+- `rows` (a list of lists of text): Rows of plain text, drawn when `cells` is left out or empty.
+- `cells` (a list of `typed-row`, optional): Rows of typed cells, such as badges, links, and numbers, each row with its own buttons.
+- `sortable` (a list of whole numbers, optional): The columns, from 0, whose titles you can click to sort by, a click again reversing them. The window sorts, and remembers the sort for the panel.
+- `sorted` (a `sort-order`, optional): The sort it opens with, until you sort it yourself.
+- `selectable` (a `bulk`, optional): Lets you tick several rows and act on them together. Only rows of `cells` with a `key` can be ticked.
 
 ### `output`
 
@@ -566,6 +574,7 @@ A heading over a group of blocks, with how many it holds, a fold that hides the 
 - `priority` (one of `keep`, `fold`, `drop`, optional): What the window may leave out in a panel narrower than 360 points: with `fold` its fold starts closed, and with `drop` it leaves out the heading and the blocks its fold hides. Left out, keep.
 - `remember` (true or false, optional): The window remembers this heading's fold for the app, by its title, as it does a listing's `fold-groups`.
 - `check` (a `heading-check`, optional): A checkbox drawn at the start of the line, before the fold's caret and the title. Clicking it, or pressing Space on it, sends its request and doesn't fold the section; it shows the new state at once and then follows what you draw next.
+- `rename` (an `asked`, optional): Makes the title editable, as a `header`'s `rename` does.
 
 ### `empty`
 
@@ -632,6 +641,49 @@ A small muted line, such as a note under a picture or a table, where `text` is t
 
 `{ "caption": … }`, holding text.
 
+### `chart`
+
+A chart drawn by the window at the panel's width. Pointing at it, or moving with the arrow keys once you tab to it, says the values at one point.
+
+`{ "chart": { … } }`, with:
+
+- `title` (text)
+- `kind` (one of `line`, `bars`, `bars-sideways`)
+- `series` (a list of `series`): One or more. Several lines name themselves at their ends; several sets of bars get a key.
+- `x` (a `chart-axis`, optional)
+- `summary` (text): What the chart shows in a sentence, said to screen readers, such as Build time fell from 48s to 38s over 14 builds.
+- `stacked` (true or false): Piles the series of bars in one bar instead of side by side.
+- `grid` (true or false, optional): Draws grid lines. Left out, it does.
+- `area` (true or false, optional): Fills under a line, when there is one series. Left out, it does.
+
+### `shortcut`
+
+The keys that do something, each in a box of its own, written as a `shortcut` setting is, such as `CmdOrCtrl+Shift+K`. It doesn't bind them.
+
+`{ "shortcut": … }`, holding text.
+
+### `breadcrumbs`
+
+Where you are, as a trail of the pages above it, each but the last a link. A trail too wide for the panel folds its middle into …, which opens in a menu.
+
+`{ "breadcrumbs": … }`, holding a list of `crumb`.
+
+### `conflict`
+
+One merge conflict in a file: what you have and what's coming in side by side, one over the other in a narrow panel, with what was there before folded under them.
+
+`{ "conflict": { … } }`, with:
+
+- `path` (text)
+- `index` (a whole number): Which conflict in the file this is, from 1.
+- `total` (a whole number): How many conflicts the file has.
+- `ours` (a `conflict-side`): Your side.
+- `theirs` (a `conflict-side`): The side coming in.
+- `base` (a `conflict-side`, optional): What was there before both changed it.
+- `take` (a list of `action`): What to do with it, such as Take ours, Take theirs, Take both, and Edit by hand, each a request of the extension's that writes the file. A button labelled Edit by hand is drawn quiet, apart from the rest. Answer a take with an `undo` to offer Undo.
+- `context` (text, optional): The line above the conflict, such as the function it is in.
+- `resolved` (a `conflict-side`, optional): What it was resolved to, such as the side you took. Once set, the block folds to one line naming it, which opens to the text, and draws no sides or buttons.
+
 ## Parts of blocks
 
 What the blocks' fields hold, by name.
@@ -690,6 +742,13 @@ A request on the app's own stream whose reply, a `list<tree-node>`, gives a bran
 - `payload` (text)
 - `lists` (text, optional): The folder it lists, as a file tree's `changed` updates name it.
 
+### `bulk`
+
+Lets you tick several rows of a `listing` or `table` and act on them together. A tick box leads each row with a `key`, and once any is ticked a bar above the rows says how many and offers `actions`. Space ticks a row, Shift-click ticks a range, the bar's box ticks every row, and Esc clears.
+
+- `actions` (a list of `action`): The bar's buttons. Each sends its request with the ticked rows' keys, a list in the rows' order, added to its payload under `field`; its `confirm` and `emphasis` apply as on any button. To offer Undo, as for any button, answer the request with a record whose `undo` field holds an `undo`.
+- `field` (text): The name the ticked keys go under in each button's payload, such as `keys`.
+
 ### `button-off`
 
 A form's button that can't be used while one of its fields holds a value, greyed with why.
@@ -709,6 +768,13 @@ One of:
 - `{ "person": … }`, holding text: A person, drawn as their initials in a round tile and their name in bold.
 - `{ "code": … }`, holding text: A name drawn as code, such as a branch.
 - `{ "badge": … }`, holding a `badge`
+
+### `chart-axis`
+
+What a chart's points stand for.
+
+- `labels` (a list of text): One for each point, such as a day or a step's name.
+- `unit` (text, optional): The values' unit, said after each, such as `s` or `MB`.
 
 ### `check`
 
@@ -734,6 +800,12 @@ A spot in a file's code, such as one place a name is used.
 - `end` (a whole number): The column, from 1, just after the part to mark, on the same line.
 - `text` (text): The line's code.
 
+### `color-field`
+
+What a `color` field offers.
+
+- `palette` (a list of text, optional): The colors to offer, by their names in the theme, such as `red`, `green`, and `blue`. Left out, every color from `red` to `pink`.
+
 ### `command-input`
 
 A command's field in a sheet's terminal, whose `command` runs what you type, such as `mozaic http`.
@@ -743,12 +815,27 @@ A command's field in a sheet's terminal, whose `command` runs what you type, suc
 - `example` (text, optional)
 - `text` (text)
 
+### `conflict-side`
+
+One side of a merge conflict.
+
+- `label` (text): Whose it is, such as a branch's name.
+- `text` (text)
+- `language` (text, optional): Its language, such as `rust`. Left out, it's taken from the file's name.
+
 ### `cost-line`
 
 One part of a meter's cost, such as what its subagents cost.
 
 - `label` (text)
 - `cost` (a `money`)
+
+### `crumb`
+
+One step of a `breadcrumbs` trail.
+
+- `label` (text)
+- `request` (an `action`, optional): What clicking it does. The last step, the page you're on, has none.
 
 ### `does`
 
@@ -856,6 +943,11 @@ One of:
 - `"toggle"`: A switch; the field's `value` is `"true"` or `"false"`, and the payload holds a bool.
 - `{ "path": … }`, holding one of `file`, `folder`: A path in a field with Choose… and the paths used lately; the payload holds it as text.
 - `{ "combo": … }`, holding a list of `choice-option`: A field that offers these choices as you type and keeps what you typed when it matches none; the payload holds the text, which is the picked choice's value when you pick one.
+- `{ "list": … }`, holding a `list-field`: Several words or lines as chips in one box: Enter or a comma adds what you typed, pasting several lines adds each, and × or Backspace in the empty box removes one. The field's `value` holds them as a JSON list, such as `["target", "dist"]`, and the payload holds a list of text.
+- `{ "pairs": … }`, holding a `pair-field`: Rows of a name and a value, such as environment variables, with + to add one and × to remove one; pasting `NAME=value` lines fills a row each, and a name used twice says so and stops the form's buttons. The field's `value` holds them as a JSON list of `{"name": …, "value": …}`, and the payload holds that list.
+- `{ "moment": … }`, holding a `moment-field`: A date and time: chips for the `quick` picks, and Pick… for a box that takes a date, a time, or words such as in 3 days, with the date it understood written under it. The field's `value` holds the moment as text, in milliseconds since 1970, and the payload holds it as a number. A field with nothing picked is left out of the payload.
+- `{ "slider": … }`, holding a `slider`: A slider between two numbers, moved by dragging or the arrow keys, with its value beside it. The field's `value` holds it as text and the payload holds a number.
+- `{ "color": … }`, holding a `color-field`: Mozaic's colors as dots in a row, and a dashed dot that picks any other. The field's `value` holds a color's name, such as `blue`, or `#rrggbb`, and the payload holds the same.
 
 ### `graph-edge`
 
@@ -942,6 +1034,20 @@ A row with its own buttons, drawn on the row.
 - `detail-lines` (a whole number, optional): Limits the row's detail to this many lines, ending in an ellipsis, with a More button that shows the rest.
 - `unfold` (a `sent`, optional): One of the extension's requests answering `list<block>`, drawn under the row when its caret opens it.
 
+### `list-field`
+
+What a `list` field takes.
+
+- `placeholder` (text, optional): What the box says while it is empty.
+
+### `moment-field`
+
+What a `moment` field offers.
+
+- `quick` (a list of text): The chips to offer, in English, each read as the box reads what you type, such as `In 1 hour`, `Tomorrow 9am`, or `Next Monday`. A chip the window can't read is left out.
+- `min` (a whole number, optional): The earliest moment it takes, in milliseconds since 1970.
+- `max` (a whole number, optional): The latest moment it takes, in milliseconds since 1970.
+
 ### `money`
 
 - `amount` (a number)
@@ -966,6 +1072,13 @@ One of an `options` block's choices: its name, what it is, what's for and agains
 - `pros` (a list of text): What's for it, a few words each, marked ✓.
 - `cons` (a list of text): What's against it, marked ✕.
 - `picture` (an `image`, optional)
+
+### `pair-field`
+
+What a `pairs` field takes.
+
+- `name-placeholder` (text, optional): What an empty name box says, such as NAME.
+- `value-placeholder` (text, optional): What an empty value box says.
 
 ### `pick-option`
 
@@ -1007,6 +1120,14 @@ Sends one of the extension's requests with a JSON payload, its name relative to 
 - `request` (text)
 - `payload` (text)
 
+### `series`
+
+One line, or one color of bar, of a chart.
+
+- `label` (text): Its name, said at the end of its line, or in the key under bars.
+- `points` (a list of numbers): One value for each of the axis's labels.
+- `tone` (one of `ok`, `warn`, `bad`, `info`, `idle`, optional): A color for what it means, such as bad for failures. Left out, each series takes a color of its own.
+
 ### `setting-change`
 
 One of the drawing extension's own settings and the value to save, as JSON. `key` is its name, or a path into a record of settings.
@@ -1036,6 +1157,22 @@ One of:
 - `{ "command": … }`, holding a `command-input`
 - `{ "typed": … }`, holding text: Typed into the shell as it is.
 
+### `slider`
+
+What a `slider` field counts within.
+
+- `min` (a whole number)
+- `max` (a whole number)
+- `step` (a whole number, optional): How far one arrow key or one notch moves it; 1 when left out.
+- `suffix` (text, optional): A unit drawn after the value, such as `px` or `min`.
+
+### `sort-order`
+
+Which column a table sorts by and which way.
+
+- `column` (a whole number): The column, from 0.
+- `descending` (true or false)
+
 ### `stat`
 
 One number in a `stats` row: what it counts, its value drawn large over it, and how it changed.
@@ -1044,6 +1181,7 @@ One number in a `stats` row: what it counts, its value drawn large over it, and 
 - `value` (text)
 - `change` (text, optional): A short change said after the value, such as +1,088 / −7.
 - `tone` (one of `ok`, `warn`, `bad`, `info`, `idle`, optional): Colors the value, such as bad for failing tests.
+- `trend` (a list of numbers, optional): The last values, oldest first, drawn as a small line beside the value, such as the last build times.
 
 ### `step`
 
@@ -1129,3 +1267,21 @@ A folder at the top of a file tree, under a header of its own that stays in view
 - `top` (a `branch`): The folder's files and folders, listed when it opens.
 - `place` (text, optional): A `[[place]]` whose items follow the name, such as the branch, asked on `strm`.
 - `strm` (text, optional): The stream `place`'s items are asked on, such as a terminal working in the folder.
+
+### `typed-cell`
+
+One cell of a typed row.
+
+- `kind` (one of `text`, `badge`, `link`, `code`, `number`)
+- `text` (text)
+- `sort` (text, optional): What the column sorts this cell by, in place of its text, such as seconds for a time. Sorted by number when every cell's is one.
+- `tone` (one of `ok`, `warn`, `bad`, `info`, `idle`, optional): The color of a `badge`, or of the text of any other kind.
+- `request` (an `action`, optional): What a `link` cell sends when clicked.
+
+### `typed-row`
+
+One row of typed cells, with its own buttons.
+
+- `cells` (a list of `typed-cell`)
+- `key` (text, optional): Names the row, such as for ticking it.
+- `actions` (a list of `action`): The row's buttons: the first is shown at the end of the row, and the rest are under ⋯.

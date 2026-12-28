@@ -53,7 +53,19 @@ describe("an include", () => {
   })
 
   it("draws the blocks it was given", () => {
-    const host = drawn({ blocks: [{ _tag: "table", columns: ["branch"], rows: [["main"]] }] })
+    const host = drawn({
+      blocks: [
+        {
+          _tag: "table",
+          columns: ["branch"],
+          rows: [["main"]],
+          cells: null,
+          sortable: null,
+          sorted: null,
+          selectable: null,
+        },
+      ],
+    })
     expect(host.querySelector(".kit-include-state")).toBeNull()
     expect(host.querySelector(".kit-include")?.textContent).toContain("main")
   })

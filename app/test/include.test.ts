@@ -57,6 +57,10 @@ describe("what an include's answer is drawn as", () => {
             ["main", "true", ""],
             ["topic", "false", "2"],
           ],
+          cells: null,
+          sortable: null,
+          sorted: null,
+          selectable: null,
         },
       ],
     })

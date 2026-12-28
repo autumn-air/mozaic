@@ -41,6 +41,7 @@ fn item(text: &str, tone: Tone, detail: String) -> Item {
 
 fn section(title: &str, count: usize, folded: bool) -> Block {
     Block::Section(SectionHeading {
+        rename: None,
         title: title.to_owned(),
         count: Some(count.to_string()),
         folds: folded.then_some(1),
@@ -55,6 +56,7 @@ fn section(title: &str, count: usize, folded: bool) -> Block {
 
 fn listing(entries: Vec<ListEntry>) -> Block {
     Block::Listing(Listing {
+        selectable: None,
         entries,
         grouping: Grouping::AsGiven,
         fold_in_front: false,

@@ -554,6 +554,7 @@ fn steps_section(
     };
     let held = 1 + usize::from(next.is_some()) + closing.len();
     let heading = Block::Section(SectionHeading {
+        rename: None,
         title: heading,
         count: Some(count),
         folds: u32::try_from(held).ok(),
@@ -751,6 +752,7 @@ fn heading(value: String) -> Block {
 
 fn section(title: String, files: &[ChangedFile]) -> Block {
     Block::Section(SectionHeading {
+        rename: None,
         title,
         count: Some(summary(files)),
         folds: u32::try_from(files.len()).ok(),

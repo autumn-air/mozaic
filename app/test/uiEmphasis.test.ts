@@ -106,6 +106,7 @@ describe("an action's emphasis and icon", () => {
         primary: action("Merge"),
         actions: [action("Close", { emphasis: "danger" })],
         menu: [],
+        rename: null,
       },
     ])
     const labelled = (name: string) =>

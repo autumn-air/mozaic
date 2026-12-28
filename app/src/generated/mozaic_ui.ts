@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { F64, OptionalField, S32, U16, U32, U64, U8, WitBool, WitString } from "@mozaic/wit-json"
+import { F64, OptionalField, S32, S64, U16, U32, U64, U8, WitBool, WitString } from "@mozaic/wit-json"
 
 export const RequestName = WitString.pipe(Schema.brand("RequestName"))
 export type RequestName = typeof RequestName.Type
@@ -141,6 +141,20 @@ export const Badge = Schema.Struct({
   color: OptionalField(WitString),
 })
 export type Badge = typeof Badge.Type
+
+export const Bulk = Schema.Struct({
+  actions: Schema.Array(Action),
+  field: WitString,
+})
+export type Bulk = typeof Bulk.Type
+
+export const Undo = Schema.Struct({
+  label: WitString,
+  request: WitString,
+  payload: WitString,
+  seconds: OptionalField(U32),
+})
+export type Undo = typeof Undo.Type
 
 export const Grouping = Schema.Literals(["asGiven", "byWorkspace", "byGroup"])
 export type Grouping = typeof Grouping.Type
@@ -373,6 +387,37 @@ export const PickList = Schema.Struct({
 })
 export type PickList = typeof PickList.Type
 
+export const ListField = Schema.Struct({
+  placeholder: OptionalField(WitString),
+})
+export type ListField = typeof ListField.Type
+
+export const PairField = Schema.Struct({
+  namePlaceholder: OptionalField(WitString),
+  valuePlaceholder: OptionalField(WitString),
+})
+export type PairField = typeof PairField.Type
+
+export const MomentField = Schema.Struct({
+  quick: Schema.Array(WitString),
+  min: OptionalField(S64),
+  max: OptionalField(S64),
+})
+export type MomentField = typeof MomentField.Type
+
+export const Slider = Schema.Struct({
+  min: S32,
+  max: S32,
+  step: OptionalField(U32),
+  suffix: OptionalField(WitString),
+})
+export type Slider = typeof Slider.Type
+
+export const ColorField = Schema.Struct({
+  palette: OptionalField(Schema.Array(WitString)),
+})
+export type ColorField = typeof ColorField.Type
+
 export const NumberRange = Schema.Struct({
   min: OptionalField(S32),
   max: OptionalField(S32),
@@ -394,6 +439,11 @@ export const FormInput = Schema.Union([
   Schema.TaggedStruct("toggle", {}),
   Schema.TaggedStruct("path", { value: PathKind }),
   Schema.TaggedStruct("combo", { value: Schema.Array(ChoiceOption) }),
+  Schema.TaggedStruct("list", ListField.fields),
+  Schema.TaggedStruct("pairs", PairField.fields),
+  Schema.TaggedStruct("moment", MomentField.fields),
+  Schema.TaggedStruct("slider", Slider.fields),
+  Schema.TaggedStruct("color", ColorField.fields),
 ])
 export type FormInput = typeof FormInput.Type
 
@@ -500,6 +550,7 @@ export const Header = Schema.Struct({
   primary: OptionalField(Action),
   actions: Schema.Array(Action),
   menu: Schema.Array(Entry),
+  rename: OptionalField(Asked),
 })
 export type Header = typeof Header.Type
 
@@ -664,11 +715,94 @@ export const TerminalView = Schema.Struct({
 })
 export type TerminalView = typeof TerminalView.Type
 
+export const CellKind = Schema.Literals(["text", "badge", "link", "code", "number"])
+export type CellKind = typeof CellKind.Type
+
+export const TypedCell = Schema.Struct({
+  kind: CellKind,
+  text: WitString,
+  sort: OptionalField(WitString),
+  tone: OptionalField(Tone),
+  request: OptionalField(Action),
+})
+export type TypedCell = typeof TypedCell.Type
+
+export const TypedRow = Schema.Struct({
+  cells: Schema.Array(TypedCell),
+  key: OptionalField(WitString),
+  actions: Schema.Array(Action),
+})
+export type TypedRow = typeof TypedRow.Type
+
+export const SortOrder = Schema.Struct({
+  column: U32,
+  descending: WitBool,
+})
+export type SortOrder = typeof SortOrder.Type
+
 export const Table = Schema.Struct({
   columns: Schema.Array(WitString),
   rows: Schema.Array(Schema.Array(WitString)),
+  cells: OptionalField(Schema.Array(TypedRow)),
+  sortable: OptionalField(Schema.Array(U32)),
+  sorted: OptionalField(SortOrder),
+  selectable: OptionalField(Bulk),
 })
 export type Table = typeof Table.Type
+
+export const ConflictSide = Schema.Struct({
+  label: WitString,
+  text: WitString,
+  language: OptionalField(WitString),
+})
+export type ConflictSide = typeof ConflictSide.Type
+
+export const Conflict = Schema.Struct({
+  path: WitString,
+  index: U32,
+  total: U32,
+  ours: ConflictSide,
+  theirs: ConflictSide,
+  base: OptionalField(ConflictSide),
+  take: Schema.Array(Action),
+  context: OptionalField(WitString),
+  resolved: OptionalField(ConflictSide),
+})
+export type Conflict = typeof Conflict.Type
+
+export const Crumb = Schema.Struct({
+  label: WitString,
+  request: OptionalField(Action),
+})
+export type Crumb = typeof Crumb.Type
+
+export const ChartKind = Schema.Literals(["line", "bars", "barsSideways"])
+export type ChartKind = typeof ChartKind.Type
+
+export const Series = Schema.Struct({
+  label: WitString,
+  points: Schema.Array(F64),
+  tone: OptionalField(Tone),
+})
+export type Series = typeof Series.Type
+
+export const ChartAxis = Schema.Struct({
+  labels: Schema.Array(WitString),
+  unit: OptionalField(WitString),
+})
+export type ChartAxis = typeof ChartAxis.Type
+
+export const Chart = Schema.Struct({
+  title: WitString,
+  kind: ChartKind,
+  series: Schema.Array(Series),
+  x: OptionalField(ChartAxis),
+  summary: WitString,
+  stacked: WitBool,
+  grid: OptionalField(WitBool),
+  area: OptionalField(WitBool),
+})
+export type Chart = typeof Chart.Type
 
 export const Mark = Schema.Struct({
   line: U32,
@@ -780,6 +914,7 @@ export const Listing = Schema.Struct({
   reorder: OptionalField(WitString),
   stacked: OptionalField(WitBool),
   foldGroups: OptionalField(WitBool),
+  selectable: OptionalField(Bulk),
 })
 export type Listing = typeof Listing.Type
 
@@ -927,6 +1062,7 @@ export const SectionHeading = Schema.Struct({
   priority: OptionalField(Priority),
   remember: OptionalField(WitBool),
   check: OptionalField(HeadingCheck),
+  rename: OptionalField(Asked),
 })
 export type SectionHeading = typeof SectionHeading.Type
 
@@ -943,6 +1079,7 @@ export const Stat = Schema.Struct({
   value: WitString,
   change: OptionalField(WitString),
   tone: OptionalField(Tone),
+  trend: OptionalField(Schema.Array(F64)),
 })
 export type Stat = typeof Stat.Type
 
@@ -1041,6 +1178,10 @@ export const Block = Schema.Union([
   Schema.TaggedStruct("group", Group.fields),
   Schema.TaggedStruct("options", Options.fields),
   Schema.TaggedStruct("caption", { value: WitString }),
+  Schema.TaggedStruct("chart", Chart.fields),
+  Schema.TaggedStruct("shortcut", { value: WitString }),
+  Schema.TaggedStruct("breadcrumbs", { value: Schema.Array(Crumb) }),
+  Schema.TaggedStruct("conflict", Conflict.fields),
 ])
 export type Block = typeof Block.Type
 

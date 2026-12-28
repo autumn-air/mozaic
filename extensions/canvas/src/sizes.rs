@@ -242,6 +242,10 @@ pub fn editor(sizes: &PanelSizes) -> Vec<Block> {
         })
         .collect();
     let table = Block::Table(Table {
+        sorted: None,
+        cells: None,
+        selectable: None,
+        sortable: None,
         columns: ["Kind", "Opens", "Width", "Height", "Text"]
             .map(str::to_owned)
             .to_vec(),
@@ -251,6 +255,7 @@ pub fn editor(sizes: &PanelSizes) -> Vec<Block> {
         let size = of(sizes, kind);
         [
             Block::Section(SectionHeading {
+                rename: None,
                 title: name(kind).to_owned(),
                 count: Some(summary(size)),
                 folds: Some(1),

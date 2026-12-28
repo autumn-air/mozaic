@@ -144,6 +144,7 @@ fn heading(listed: usize, fetched: Option<&str>) -> Block {
     refresh.emphasis = Some(Emphasis::Quiet);
     refresh.icon = Some(REFRESH_ICON.to_owned());
     Block::Section(SectionHeading {
+        rename: None,
         title: String::new(),
         count: Some(format!("{listed} · {read}")),
         folds: None,
@@ -180,6 +181,7 @@ pub fn list(known: &Known, current: Option<&str>) -> Vec<Block> {
     } else if !listed.is_empty() {
         let many = known.stores.len() > 1;
         blocks.push(Block::Listing(Listing {
+            selectable: None,
             entries: listed
                 .iter()
                 .map(|each| row(each, many, current == Some(each.entry.link.as_str())))
@@ -201,6 +203,7 @@ pub fn list(known: &Known, current: Option<&str>) -> Vec<Block> {
 
 fn about_blocks(known: &Known, link: &str) -> Vec<Block> {
     let heading = Block::Section(SectionHeading {
+        rename: None,
         title: "What it does".to_owned(),
         count: None,
         folds: None,
@@ -252,6 +255,7 @@ pub fn entry_page(known: &Known, link: &str) -> Vec<Block> {
     let mut blocks = vec![
         Block::Back(showing("Store".to_owned(), Some(&store::store_pkg()))),
         Block::Header(Header {
+            rename: None,
             title: entry.name.clone(),
             subtitle: Some(match owner {
                 Some(owner) => format!("In the store, by {owner}"),

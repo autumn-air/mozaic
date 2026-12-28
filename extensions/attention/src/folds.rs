@@ -321,6 +321,7 @@ impl Fold for Signals {
             )
         });
         let heading = Block::Section(SectionHeading {
+            rename: None,
             title: INBOX_TITLE.to_owned(),
             count: Some(waiting.len().to_string()),
             folds: None,
@@ -334,6 +335,7 @@ impl Fold for Signals {
         vec![
             heading,
             Block::Listing(Listing {
+                selectable: None,
                 entries: waiting.into_iter().map(entry).collect(),
                 grouping: Grouping::ByGroup,
                 fold_in_front: false,

@@ -182,6 +182,7 @@ function FormControl({ id, field, value, onChange }: ControlProps) {
         onChange={(event) => onChange(event.target.value)}
       />
     )
+  if (input._tag !== "line") return null
   return (
     <Input
       id={id}

@@ -274,6 +274,7 @@ impl mozaic_terminal::Fold for Terminal {
             return Vec::new();
         }
         vec![Shown::Listing(Listing {
+            selectable: None,
             entries: self.ports.iter().map(server_row).collect(),
             grouping: Grouping::AsGiven,
             fold_in_front: false,

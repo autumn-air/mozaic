@@ -199,6 +199,7 @@ pub fn sketches(
             current: None,
         }),
         Block::Listing(Listing {
+            selectable: None,
             entries,
             grouping: Grouping::ByGroup,
             fold_in_front: false,

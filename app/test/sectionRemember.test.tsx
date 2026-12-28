@@ -8,6 +8,7 @@ import { sectionOccurrence, sectionRole } from "../src/renderer/section.ts"
 
 const heading = (title: string, remember: boolean | null): SectionHeading => ({
   title,
+  rename: null,
   count: null,
   folds: 1,
   closed: null,

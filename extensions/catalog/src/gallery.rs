@@ -172,6 +172,7 @@ fn entry(label: &str, tags: &[&str]) -> ListEntry {
 
 fn listing(entries: Vec<ListEntry>) -> Block {
     Block::Listing(Listing {
+        selectable: None,
         entries,
         grouping: Grouping::AsGiven,
         fold_in_front: false,
@@ -210,6 +211,7 @@ fn badge(text: &str, tone: Option<Tone>, color: Option<&str>) -> Badge {
 
 fn badges() -> Vec<Block> {
     vec![Block::Header(Header {
+        rename: None,
         title: "A header".to_owned(),
         subtitle: Some("With a badge in each tone, and one in a palette color".to_owned()),
         description: None,
@@ -353,6 +355,7 @@ fn cut() -> Vec<Block> {
 
 fn section(title: &str) -> Block {
     Block::Section(SectionHeading {
+        rename: None,
         title: title.to_owned(),
         count: None,
         folds: None,

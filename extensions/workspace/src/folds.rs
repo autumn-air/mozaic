@@ -346,6 +346,7 @@ impl Fold for Pool {
             new,
             templates,
             Block::Listing(Listing {
+                selectable: None,
                 entries,
                 grouping: Grouping::AsGiven,
                 fold_in_front: false,

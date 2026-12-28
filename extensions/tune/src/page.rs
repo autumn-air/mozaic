@@ -146,6 +146,7 @@ fn section(title: &str, count: usize) -> Block {
 
 fn heading(title: &str, count: usize) -> SectionHeading {
     SectionHeading {
+        rename: None,
         title: title.to_owned(),
         count: Some(count.to_string()),
         folds: None,
@@ -256,6 +257,7 @@ fn place_name(folder: &str) -> &str {
 
 fn stat(label: &str, value: String) -> Stat {
     Stat {
+        trend: None,
         label: label.to_owned(),
         value,
         change: None,
@@ -522,6 +524,7 @@ fn words(proposal: &Proposal) -> Vec<Block> {
     })];
     if !rows.is_empty() {
         blocks.push(Block::Listing(Listing {
+            selectable: None,
             entries: rows,
             grouping: Grouping::AsGiven,
             fold_in_front: false,
@@ -762,6 +765,7 @@ fn models(view: &View) -> Vec<Block> {
         .collect();
     vec![
         Block::Section(SectionHeading {
+            rename: None,
             title: "Which model each thing runs on".to_owned(),
             count: Some(view.models.len().to_string()),
             folds: Some(1),
@@ -773,6 +777,7 @@ fn models(view: &View) -> Vec<Block> {
             check: None,
         }),
         Block::Listing(Listing {
+            selectable: None,
             entries,
             grouping: Grouping::AsGiven,
             fold_in_front: false,
@@ -963,6 +968,7 @@ fn usage_evidence(row: &UsageRow) -> Vec<Block> {
 
 fn plain_listing(entries: Vec<ListEntry>) -> Block {
     Block::Listing(Listing {
+        selectable: None,
         entries,
         grouping: Grouping::AsGiven,
         fold_in_front: false,
@@ -1011,6 +1017,7 @@ fn usage_section(
     blocks: Vec<Block>,
 ) -> Vec<Block> {
     let mut found = vec![Block::Section(SectionHeading {
+        rename: None,
         title,
         count,
         folds: Some(blocks.len() as u32),
@@ -1083,6 +1090,7 @@ fn usage(view: &View) -> Vec<Block> {
         ));
     }
     let mut blocks = vec![Block::Section(SectionHeading {
+        rename: None,
         title: "What you use, and what you don't".to_owned(),
         count: (unused > 0).then(|| format!("{unused} unused")),
         folds: Some(inside.len() as u32),
@@ -1258,6 +1266,7 @@ fn whats_new(view: &View) -> Vec<Block> {
         view.findings.iter().flat_map(finding_blocks).collect()
     };
     let mut blocks = vec![Block::Section(SectionHeading {
+        rename: None,
         title: "What's new from Anthropic and research".to_owned(),
         count: (!view.findings.is_empty()).then(|| view.findings.len().to_string()),
         folds: Some(inside.len() as u32),
@@ -1381,6 +1390,7 @@ fn undo_line(proposal: &Proposal, applied: &Applied) -> Block {
         ..action("Undo", "undo", &proposal.id)
     };
     Block::Listing(Listing {
+        selectable: None,
         entries: vec![ListEntry {
             actions: vec![undo],
             ..entry(Row {
@@ -1508,6 +1518,7 @@ fn noticed(view: &View) -> Vec<Block> {
     }
     vec![
         Block::Section(SectionHeading {
+            rename: None,
             title: "What it noticed".to_owned(),
             count: None,
             folds: Some(1),
@@ -1592,6 +1603,7 @@ fn header(view: &View, open: usize) -> Block {
         hint: None,
     });
     Block::Header(Header {
+        rename: None,
         title: "Tune-ups".to_owned(),
         subtitle: Some(if view.reviewing {
             "Reviewing…".to_owned()

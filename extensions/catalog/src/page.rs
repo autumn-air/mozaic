@@ -526,6 +526,7 @@ fn unloaded_page(problem: &Unloaded, known: &Known) -> Vec<Block> {
     let mut blocks = vec![
         Block::Back(showing("All extensions".to_owned(), None)),
         Block::Header(Header {
+            rename: None,
             title: problem.name.clone(),
             subtitle: Some("Yours, didn't load".to_owned()),
             description: None,
@@ -821,6 +822,7 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
             ],
         ),
         Block::Listing(Listing {
+            selectable: None,
             entries,
             grouping: Grouping::ByGroup,
             fold_in_front: false,
@@ -851,6 +853,7 @@ fn titled(template: &str) -> String {
 
 fn page_header(title: &str, subtitle: &str, description: &str, glyph: &str) -> Block {
     Block::Header(Header {
+        rename: None,
         title: title.to_owned(),
         subtitle: Some(subtitle.to_owned()),
         description: Some(description.to_owned()),
@@ -1135,6 +1138,7 @@ fn header(
         ),
     };
     Header {
+        rename: None,
         title: title.to_owned(),
         subtitle: Some(kind(extension)),
         description: Some(
@@ -1350,6 +1354,7 @@ pub fn extension(
         .collect();
     if progress.is_some() && extension.replaces_shipped {
         blocks.push(Block::Section(SectionHeading {
+            rename: None,
             title: format!("About {title}"),
             count: None,
             folds: u32::try_from(about_it.len()).ok(),
@@ -1507,6 +1512,7 @@ fn added_entry(extension: &Extension, line: Line, answers: &Kept) -> ListEntry {
 
 fn added_list(entries: Vec<ListEntry>) -> Block {
     Block::Listing(Listing {
+        selectable: None,
         entries,
         grouping: Grouping::AsGiven,
         fold_in_front: false,
@@ -1519,6 +1525,7 @@ fn added_list(entries: Vec<ListEntry>) -> Block {
 
 fn added_section(title: &str, count: Option<String>, folds: Option<u32>) -> Block {
     Block::Section(SectionHeading {
+        rename: None,
         title: title.to_owned(),
         count,
         folds,
@@ -1607,6 +1614,7 @@ fn offers(extension: &Extension) -> Vec<Block> {
                 .collect();
             [
                 Block::Section(SectionHeading {
+                    rename: None,
                     title: (*title).to_owned(),
                     count: Some(items.len().to_string()),
                     folds: Some(1),
@@ -1820,6 +1828,10 @@ mod tests {
                 Block::Stats { value } => format!("[stats {}]", value.len()),
                 Block::Excerpt(excerpt) => format!("[excerpt {}]", excerpt.path),
                 Block::Group(group) => format!("[group holding {}]", group.holds),
+                Block::Chart(chart) => format!("[chart {}]", chart.title),
+                Block::Shortcut { value } => format!("[keys {value}]"),
+                Block::Breadcrumbs { value } => format!("[trail of {}]", value.len()),
+                Block::Conflict(conflict) => format!("[conflict {}]", conflict.path),
                 Block::Options(options) => format!("[options {}]", options.options.len()),
             })
             .collect()

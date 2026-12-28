@@ -186,6 +186,7 @@ fn references_heading(references: &ReferencesFound) -> Block {
         format!("{} in {}", total, counted(files, "file", "files"))
     };
     Block::Section(SectionHeading {
+        rename: None,
         title: format!("References to {}", references.word),
         count: Some(count),
         folds: None,

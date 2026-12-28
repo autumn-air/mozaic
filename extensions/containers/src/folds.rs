@@ -242,6 +242,7 @@ impl Fold for Placed {
             return Vec::new();
         }
         vec![Block::Listing(Listing {
+            selectable: None,
             entries: self.servers.iter().map(server_row).collect(),
             grouping: Grouping::AsGiven,
             fold_in_front: false,

@@ -444,6 +444,13 @@ export function KitBlocks({
         />
       )
     }
+    if (
+      block._tag === "chart" ||
+      block._tag === "shortcut" ||
+      block._tag === "breadcrumbs" ||
+      block._tag === "conflict"
+    )
+      return null
     if (block._tag === "caption")
       return (
         <p key={key} className="kit-caption">

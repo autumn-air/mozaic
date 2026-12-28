@@ -78,6 +78,10 @@ pub fn table(path: &str, text: &str, cut: bool) -> Vec<Block> {
     let rows: Vec<Vec<String>> = rows.collect();
     let total = rows.len();
     let mut blocks = vec![Block::Table(Table {
+        sorted: None,
+        cells: None,
+        selectable: None,
+        sortable: None,
         columns,
         rows: rows.into_iter().take(SHOWN).collect(),
     })];

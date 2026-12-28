@@ -46,8 +46,8 @@ describe("a stats row", () => {
       {
         _tag: "stats",
         value: [
-          { label: "Files", value: "15", change: null, tone: null },
-          { label: "Lines", value: "+1,088", change: "−7", tone: "ok" },
+          { label: "Files", value: "15", change: null, tone: null, trend: null },
+          { label: "Lines", value: "+1,088", change: "−7", tone: "ok", trend: null },
         ],
       },
     ])

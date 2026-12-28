@@ -111,6 +111,7 @@ fn list(agents: &[&AgentListed], chosen: &Option<String>, with_workspace: bool) 
 
 fn others_heading(count: usize) -> Block {
     Block::Section(SectionHeading {
+        rename: None,
         title: OTHERS.to_owned(),
         count: Some(count.to_string()),
         folds: Some(1),
@@ -125,6 +126,7 @@ fn others_heading(count: usize) -> Block {
 
 fn to_heading(count: usize) -> Block {
     Block::Section(SectionHeading {
+        rename: None,
         title: TO.to_owned(),
         count: Some(count.to_string()),
         folds: None,

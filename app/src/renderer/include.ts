@@ -38,6 +38,10 @@ const tableOf = (records: readonly unknown[]): Block => {
     _tag: "table",
     columns: keys.map(asWords),
     rows: records.map((record) => keys.map((key) => cell(isRecord(record) ? record[key] : record))),
+    cells: null,
+    sortable: null,
+    sorted: null,
+    selectable: null,
   }
 }
 

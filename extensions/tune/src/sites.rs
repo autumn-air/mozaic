@@ -77,6 +77,7 @@ fn add() -> AskAction {
 pub fn editor(sites: &[String]) -> Vec<Block> {
     vec![
         Block::Section(SectionHeading {
+            rename: None,
             title: TITLE.to_owned(),
             count: (!sites.is_empty()).then(|| sites.len().to_string()),
             folds: Some(3),
@@ -91,6 +92,7 @@ pub fn editor(sites: &[String]) -> Vec<Block> {
             value: ABOUT.to_owned(),
         },
         Block::Listing(Listing {
+            selectable: None,
             entries: sites.iter().map(|host| entry(host)).collect(),
             grouping: Grouping::AsGiven,
             fold_in_front: false,

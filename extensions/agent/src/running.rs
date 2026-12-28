@@ -156,6 +156,7 @@ impl<'a> Shown<'a> {
         }
         vec![
             Block::Listing(Listing {
+                selectable: None,
                 entries,
                 grouping: Grouping::ByGroup,
                 fold_in_front: false,
