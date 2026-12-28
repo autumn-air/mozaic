@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "blocks-page",
+    id: "blocks-page",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Every block an extension can draw, on one page",
+    how: "docs/extensions/blocks.md lists each block with its fields and how the window draws it, with a list of names at the top to jump from. It's made from ui.wit, so it says the same as mozaic guide blocks, which your agent reads and which now says more, such as which icons a button can name.",
+    developer: true,
+  },
+  {
     key: "code-mode-read-scripts",
     id: "code-mode-read-scripts",
     date: "2026-12-28",

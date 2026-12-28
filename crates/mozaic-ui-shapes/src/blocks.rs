@@ -5,6 +5,15 @@ use crate::shape::{Case, Def, Field, Named, Shapes, Ty};
 
 const PARTS: &str = "\n## Parts of blocks\n\nWhat the blocks' fields hold, by name.\n";
 
+const DEFAULT_MARK: &str = "@default";
+
+const PAGE_HEAD: &str = "# Blocks an app can draw
+
+This page is made from Mozaic's [`wit/ui.wit`](../../wit/ui.wit), so don't edit it by hand: change the doc comments there, then run `UPDATE_GOLDEN=1 cargo test -p mozaic-ui-shapes`.
+
+What an app or a panel shows is the list of blocks its query answers, from the `section` interface of `ui.wit`: `mozaic_ui::Block` in Rust, where a block's record, such as `Row` or `Action`, can be built with `..Default::default()` after the fields you set, so a field added later never breaks your extension. They're written here as a sketch writes them, in JSON, such as `{ \"code\": { \"text\": \"fn main() {}\", \"language\": \"rust\" } }`, and named as `ui.wit` names them. `mozaic guide blocks <name>…` prints the ones you name. The [reference](reference.md#blocks-an-app-can-draw) says how an app uses them.
+";
+
 fn article(name: &str) -> &'static str {
     if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
         "an"
@@ -76,8 +85,13 @@ fn listed(ty: &Ty, shapes: &Shapes) -> String {
 }
 
 fn said(doc: Option<&str>) -> String {
-    doc.map(|doc| doc.split_whitespace().collect::<Vec<_>>().join(" "))
-        .unwrap_or_default()
+    doc.map(|doc| {
+        doc.split_whitespace()
+            .filter(|word| *word != DEFAULT_MARK)
+            .collect::<Vec<_>>()
+            .join(" ")
+    })
+    .unwrap_or_default()
 }
 
 fn field_line(text: &mut String, field: &Field, shapes: &Shapes) {
@@ -264,6 +278,23 @@ pub fn every_block(shapes: &Shapes) -> String {
         part(&mut text, name, shapes);
     }
     text
+}
+
+fn contents(shapes: &Shapes) -> String {
+    shapes
+        .blocks()
+        .iter()
+        .map(|case| format!("[`{0}`](#{0})", case.name))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+pub fn blocks_page(shapes: &Shapes) -> String {
+    format!(
+        "{PAGE_HEAD}\n{}\n\n## Blocks\n{}",
+        contents(shapes),
+        every_block(shapes)
+    )
 }
 
 pub fn named_blocks(shapes: &Shapes, names: &[&str]) -> Result<String, String> {

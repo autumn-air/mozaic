@@ -47,11 +47,11 @@ interface section {
     payload: string,
     /// The stream the request goes to, when it isn't the app's own, such as the terminal an agent is waiting in.
     strm: option<string>,
-    /// A question the window asks first, such as whether to move something to the Trash; the request goes only if you say yes.
+    /// A question the window asks first, such as whether to move something to the Trash; the request goes only if you say yes. The window asks it in an alert: the question is the title, any sentences after it say what happens, and a button named for the action sits beside Cancel.
     confirm: option<string>,
     /// Drawn in this emphasis. Left out, an `action` is secondary and a `primary` is primary.
     emphasis: option<emphasis>,
-    /// A named icon from Mozaic's set, drawn before the label, such as `add`.
+    /// A named icon from Mozaic's set, drawn before the label: add, bell, bolt, box, branch, check, claude, copy, diagram, explain, file, flag, folder, globe, image, list, puzzle, send, server, sidebar, sketch, sliders, sparkle, terminal, update, or wrench. Any other name draws none.
     icon: option<string>,
     /// Said when you hover over or focus the button, such as the full words of a short label.
     hint: option<string>,
@@ -278,7 +278,7 @@ interface section {
     tags: list<string>,
     /// The heading the row sits under when the listing groups `by-group`.
     group: option<string>,
-    /// Shown in place of the tone dot: how something running stands, such as a subagent that's done.
+    /// Shown in place of the tone dot: how something running stands, such as a subagent that's done. A filled dot while it's working, an amber one while it's waiting on you, a ring when idle, ✓ when done, ✕ when failed, a red square when it stopped by itself, and a grey one when you cancelled it.
     mark: option<run-state>,
     /// Shown when you point at the row, such as what an extension does when its row shows only its name.
     hint: option<string>,
@@ -307,7 +307,7 @@ interface section {
     sends: option<action>,
   }
 
-  /// A search field and chips over the listings after it in the app. Typing keeps the rows whose label or detail has the text; a chip keeps the rows tagged with it. The window counts each chip's rows and adds All.
+  /// A search field and chips over the listings after it in the app. Typing keeps the rows whose label or detail has the text; a chip keeps the rows tagged with it. The window counts each chip's rows and adds All. It draws the chips as one Show dropdown, or in a row as the Filter style setting says, and draws neither when there's no choice besides All.
   record filter {
     placeholder: string,
     chips: list<filter-chip>,
@@ -315,7 +315,7 @@ interface section {
     current: option<string>,
   }
 
-  /// Splits an app into a list and a detail: the blocks before it are the list, and the blocks after it the detail beside it. In a narrow panel or sidebar they take turns, the detail showing while `chosen`, and the detail's `back` block, hidden while the list is beside it, leads back to the list.
+  /// Splits an app into a list and a detail: the blocks before it are the list, and the blocks after it the detail beside it. In a panel or sidebar 480 points wide or narrower they take turns, the detail showing while `chosen`, and the detail's `back` block, hidden while the list is beside it, leads back to the list. A list that holds a `board` fills the width instead: the detail, only while it has blocks, is 400 points wide beside it once the split is 860 points wide, takes turns with it below that, and shows its `back` at every width.
   record split {
     /// Whether the detail shows something picked from the list.
     chosen: bool,
@@ -397,7 +397,7 @@ interface section {
     grouping: grouping,
     /// Fold the rows whose panel is already in front of you into one line at the end.
     fold-in-front: bool,
-    /// What to show when no rows are left to list.
+    /// What to show when no rows are left to list. It draws as an `empty` block does, its first sentence as the title and the rest under it.
     empty: option<string>,
     /// A request taking `order`, every row's key in their new order, sent when you drag a row elsewhere.
     reorder: option<string>,
@@ -459,7 +459,7 @@ interface section {
     strm: option<string>,
   }
 
-  /// Folders as trees of their files, each folder listed as it opens, with a file icon by type on each line, a button that folds every folder, and one that shows hidden files. The window remembers which folders are open in each workspace.
+  /// Folders as trees of their files, each folder listed as it opens, with a file icon by type on each line, a button that folds every folder, and one that shows hidden files. A line that's a link is marked as one. A file's line that names `opens` is a preview when you click it once and is kept when you double-click it, and right-clicking a line offers Open and the selection actions. A focused panel whose `key` is a path inside a root opens its folders and is selected there. The window remembers which folders are open in each workspace.
   record file-tree {
     /// What the tree holds, for screen readers.
     label: string,
@@ -492,7 +492,7 @@ interface section {
     label: string,
     options: list<choice-option>,
     chosen: string,
-    /// One of the extension's requests, sent with its payload and the pick as `chosen`, when the pick is the drawing extension's to remember, such as a sketch's. The block then shows the pick at once and draws what the extension answers.
+    /// One of the extension's requests, sent with its payload and the pick as `chosen`, when the pick is the drawing extension's to remember, such as a sketch's. The block then shows the pick at once, draws what the extension answers, and goes back if the request fails.
     sent: option<sent>,
   }
 
@@ -512,7 +512,7 @@ interface section {
     since: u32,
   }
 
-  /// Markdown whose file links and paths written as code open those files beside the panel, as Settings → Canvas says, with code colored as it says too.
+  /// Markdown whose file links and paths written as code open those files beside the panel, as your Opening files setting says, with code colored as Settings → Appearance says.
   record prose {
     text: string,
     /// The folder relative links and paths start from.
@@ -521,11 +521,11 @@ interface section {
     language: option<string>,
     /// Where the rest arrives while it's still being written.
     streaming: option<streaming>,
-    /// A request the window sends when you click a file link or a path written as code, with the path as `text` and the prose's `folder` added to its payload, to find the files it names: it answers a list of full paths, and the window opens the one, or asks Settings → Canvas's choice when there are several. Without it the window looks for the path in `folder` only.
+    /// A request the window sends when you click a file link or a path written as code, with the path as `text` and the prose's `folder` added to its payload, to find the files it names: it answers a list of full paths, and the window opens the one, or follows your Opening files setting when there are several. Without it the window looks for the path in `folder` only.
     opens: option<sent>,
   }
 
-  /// A file's changes, a unified diff in Mozaic's content store, shown in one column or side by side as Settings → Canvas says.
+  /// A file's changes, a unified diff in Mozaic's content store, shown in one column or side by side as Settings → Appearance says.
   record diff {
     path: string,
     /// The patch's content hash.
@@ -608,7 +608,7 @@ interface section {
 
   /// Steps in a row, such as an agent's tool calls between two things it said.
   record steps {
-    /// Every step, or in a folded run only those that show anyway: steps waiting for an answer and steps still running.
+    /// Every step, or in a folded run only those that show anyway: steps waiting for an answer and steps still running. Earlier steps fold behind Show earlier unless one waits for an answer.
     items: list<step>,
     /// The folder the steps' files are in.
     folder: option<string>,
@@ -645,7 +645,7 @@ interface section {
     many: bool,
   }
 
-  /// A checklist or radio list outside a form, which sends its request with the options picked as `values` each time you pick one, so the drawing extension remembers them.
+  /// A checklist or radio list outside a form, which sends its request with the options picked as `values` each time you pick one, so the drawing extension remembers them. A tick shows at once and goes back if the request fails.
   record pick-list {
     label: option<string>,
     picks: picks,
@@ -716,7 +716,7 @@ interface section {
     why: string,
   }
 
-  /// Fields with buttons under them: each button sends its request with every field's value, by name, added to its payload. What you typed stays until a button's request succeeds.
+  /// Fields with buttons under them: each button sends its request with every field's value, by name, added to its payload. What you typed stays, even across workspaces, until a button's request succeeds; then the form shows what its fields hold now, keeping only what you picked from a dropdown.
   record form {
     fields: list<form-field>,
     buttons: list<action>,
@@ -895,20 +895,20 @@ interface section {
     key: string,
     title: string,
     cards: list<board-card>,
-    /// How many cards it holds in all, when it shows fewer, such as only the latest it finished.
+    /// How many cards it holds in all, when it shows fewer, such as only the latest it finished. Each column shows its count.
     total: option<u32>,
-    /// What it shows while it holds no cards.
+    /// What it shows while it holds no cards. It draws as an `empty` block does, its first sentence as the title and the rest under it.
     empty: option<string>,
   }
 
-  /// Cards in columns, such as a team's work by where it stands. The board scrolls sideways when its columns don't fit.
+  /// Cards in columns, such as a team's work by where it stands. The board scrolls sideways when its columns don't fit. A `filter` before it narrows its cards by title, kind, detail, people, and tags.
   record board {
     /// What it shows, for screen readers.
     label: string,
     columns: list<board-column>,
     /// A request taking `card`, the dragged card's key, `column`, the key of the column it's dropped in, and `before`, the key of the card it now sits above or none at the column's end, sent when you drag a card elsewhere. Without one, cards can't be dragged.
     move: option<string>,
-    /// Draws the board denser when true: tighter cards, titles cut at two lines with the whole title on hover, kind, people, and badges on one line, and narrower columns. Left out, it's drawn as it always was.
+    /// Draws the board denser when true: tighter cards, titles cut at two lines with the whole title on hover, kind, people, and badges on one line, and columns 208 points wide instead of 248. Left out, it's drawn as it always was.
     compact: option<bool>,
   }
 
@@ -940,7 +940,7 @@ interface section {
     actions: list<action>,
     /// What ⋯ offers.
     menu: list<entry>,
-    /// Drawn on a shaded band across the page.
+    /// Drawn on a shaded band across the page. Tabs straight after it then draw as the page's own underlined tabs.
     band: bool,
   }
 
@@ -965,7 +965,7 @@ interface section {
     actions: list<action>,
     /// On a timeline: the person's tile in a gutter beside the card, joined by a line to the cards and events before and after it.
     rail: bool,
-    /// What the window may leave out when the panel is narrow: the card and the blocks it holds. Left out, keep.
+    /// What the window may leave out in a panel narrower than 360 points: with `fold` it draws only the header, with ▸ to open it, and with `drop` it leaves out the card and the blocks it holds. Left out, keep.
     priority: option<priority>,
   }
 
@@ -1005,15 +1005,16 @@ interface section {
     visible-text,
   }
 
-  /// A web page in a panel of its own, such as a dev server: it runs with no access to your Mac beyond the web, in a session apart from Mozaic's that keeps its sign-ins, with back, forward, reload, and Open in browser over it.
+  /// A web page in a panel of its own, such as a dev server: it runs with no access to your Mac beyond the web, in a session apart from Mozaic's that keeps its sign-ins, with back, forward, reload, and Open in browser over it. Its right-click menu has Cut, Copy, Paste, and Select All with text selected, or else Back, Forward, Reload, and Copy link, then the selection actions.
   record web-page {
     url: string,
+    /// What goes to your browser instead: only links that open a new window, or also anything that leaves the page's site.
     outside: opens-outside,
-    /// One of the extension's settings holding a `page-context`. Left out, a page gives its title and address.
+    /// What the selection actions get: one of the extension's settings holding a `page-context`. Left out, a page gives its title and address; `visible-text` gives the text it shows, its first 10 KB and last 40 KB kept.
     context: option<string>,
   }
 
-  /// An extension's activity, which the window follows live: the latest first, then each new one as it comes, with a filter, and each record opening to its details.
+  /// An extension's activity, which the window follows live: the latest first, then each new one as it comes, with a filter by any text, and each record, a fact, request, reply, refusal, or failure, opening to its details. With `log` it shows what the extension's reactor printed.
   record activity-log {
     /// The extension, such as `mozaic:git`.
     pkg: string,
@@ -1028,7 +1029,7 @@ interface section {
     dropped: u32,
   }
 
-  /// Blocks kept in Mozaic's content store and drawn where this stands, such as a sketch's drawing, so a large one doesn't travel in every answer: `content` is the hash of a JSON `list<block>`.
+  /// Blocks kept in Mozaic's content store and drawn where this stands, such as a sketch's drawing, so a large one doesn't travel in every answer: `content` is the hash of a JSON `list<block>`, such as one kept with `mozaic_reactor::content::put`.
   record stored {
     content: string,
   }
@@ -1232,7 +1233,7 @@ interface section {
     named(string),
   }
 
-  /// Another extension's data, drawn where the include is and redrawn by itself whenever the query's answer changes, with nothing polled. A query answering `list<block>` is drawn as those blocks, and their buttons send their requests to the extension that answered, not to the panel the include is in. One answering records is drawn as a table, or as a card of facts when it answers one record. While it loads, and when the query fails or its extension isn't installed, it says so in one quiet line.
+  /// Another extension's data, drawn where the include is and redrawn by itself whenever the query's answer changes, with nothing polled. A query answering `list<block>` is drawn as those blocks, and their buttons send their requests to the extension that answered, not to the panel the include is in. One answering records is drawn as a table, or as a card of facts when it answers one record, its columns and labels the record's field names written as words, such as Failed step for `failed-step`. While it loads it says Loading… in one quiet line, and when the query fails or its extension isn't installed it says so in red with the whole reason.
   record included {
     /// The query, as its extension's package and its name, such as `mozaic:git/current-repo`.
     query: string,
@@ -1274,7 +1275,7 @@ interface section {
     svg,
   }
 
-  /// A picture: PNG, JPEG, GIF, or SVG, drawn as wide as the panel unless `width` says less, never larger than it really is, with its caption under it. Clicking it opens it in a window over everything, where it can be shown full size. An extension names its source with `content`, or with `path` and `load`; a sketch names it with `path` alone.
+  /// A picture: PNG, JPEG, GIF, or SVG, drawn as wide as the panel unless `width` says less, never larger than it really is, with its caption under it. Clicking it opens it in a window over everything, where another click switches between fitting the window and full size. An SVG is drawn as a picture, so it runs no script. An extension names its source with `content`, or with `path` and `load`; a sketch names it with `path` alone.
   record image {
     /// What the picture shows, for screen readers and while it loads or can't be shown.
     alt: string,
@@ -1347,7 +1348,7 @@ interface section {
     drop,
   }
 
-  /// A heading over a group of blocks, with how many it holds, a fold that hides the blocks after it, a sort, and buttons.
+  /// A heading over a group of blocks, with how many it holds, a fold that hides the blocks after it, a sort, and buttons. A section inside another section's fold draws one level down.
   record section-heading {
     title: string,
     /// Drawn muted after the title, such as 12 or 3 of 12.
@@ -1360,7 +1361,7 @@ interface section {
     sort: option<choice>,
     /// Quiet buttons at the end of the heading.
     actions: list<action>,
-    /// What the window may leave out when the panel is narrow: the heading and the blocks its fold hides. Left out, keep.
+    /// What the window may leave out in a panel narrower than 360 points: with `fold` its fold starts closed, and with `drop` it leaves out the heading and the blocks its fold hides. Left out, keep.
     priority: option<priority>,
     /// The window remembers this heading's fold for the app, by its title, as it does a listing's `fold-groups`.
     remember: option<bool>,
