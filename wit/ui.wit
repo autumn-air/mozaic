@@ -1733,7 +1733,7 @@ interface section {
     /// A small muted line, such as a note under a picture or a table, where `text` is the body.
     caption(string),
     chart(chart),
-    /// The keys that do something, each in a box of its own, written as a `shortcut` is, such as `cmd+shift+k` or `⌘⇧K`. It doesn't bind them.
+    /// The keys that do something, each in a box of its own, written as a `shortcut` setting is, such as `CmdOrCtrl+Shift+K`. It doesn't bind them.
     shortcut(string),
     /// Where you are, as a trail of the pages above it, each but the last a link. A trail too wide for the panel folds its middle into …, which opens in a menu.
     breadcrumbs(list<crumb>),

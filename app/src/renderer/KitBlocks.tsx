@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Fragment, isValidElement, type ReactNode, useContext, useMemo, useState } from "react"
-import type { Action, Block, Card, SectionHeading, Sent, Undo } from "../generated/mozaic_ui.ts"
+import type { Action, Asked, Block, Card, SectionHeading, Sent, Undo } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
 import { AskButton, BUSY } from "./AskButton.tsx"
 import { type ActionFailure, failedIn, failureAfter, failureKey, placedBeside } from "./actionFailure.ts"
@@ -60,6 +60,7 @@ import { isProseField } from "./prose.ts"
 import { argued, requested } from "./requests.ts"
 import { labelAt } from "./rowTime.ts"
 import { SectionView } from "./SectionView.tsx"
+import { ShortcutView } from "./Shortcut.tsx"
 import { StatsView } from "./StatsView.tsx"
 import { StepsView } from "./StepsView.tsx"
 import { StoredBlocks } from "./StoredBlocks.tsx"
@@ -154,6 +155,7 @@ export function KitBlocks({
       setProblem(failed)
       return failed === undefined
     })
+  const renamed = (asked: Asked, text: string) => keep(asked.request, merged(asked.payload, asked.field, text), null)
   const submit = ({ request, payload }: Sent) => {
     setProblem(undefined)
     return requested({ connection, stream }, `${pkg}/${request}`, payload, offer).then((failed) => {
@@ -383,6 +385,7 @@ export function KitBlocks({
           pkg={pkg}
           header={block}
           pending={pending}
+          onRename={renamed}
           onAct={act}
           onProblem={setProblem}
         />
@@ -461,13 +464,8 @@ export function KitBlocks({
         />
       )
     }
-    if (
-      block._tag === "chart" ||
-      block._tag === "shortcut" ||
-      block._tag === "breadcrumbs" ||
-      block._tag === "conflict"
-    )
-      return null
+    if (block._tag === "chart" || block._tag === "breadcrumbs" || block._tag === "conflict") return null
+    if (block._tag === "shortcut") return <ShortcutView key={key} keys={block.value} />
     if (block._tag === "caption")
       return (
         <p key={key} className="kit-caption">
@@ -536,6 +534,7 @@ export function KitBlocks({
         pending={pending}
         onAct={act}
         onCheck={submit}
+        onRename={renamed}
         onChoose={section.sort === null ? onChoose : chooser(section.sort)}
       >
         {drawn(held, at + 1, depth + 1)}

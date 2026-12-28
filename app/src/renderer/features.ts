@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "blocks-shortcut-and-rename",
+    id: "blocks-shortcut-and-rename",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Keys in their own boxes, and renaming in place",
+    how: "A shortcut block draws keys, written as CmdOrCtrl+Shift+K, each in a box of its own. A header or a section heading with rename shows a pencil when you point at it or tab to it: click it, type the new name, and Enter or leaving the box saves, Esc puts the old one back.",
+    developer: true,
+  },
+  {
     key: "blocks-richer-table",
     id: "blocks-richer-table",
     date: "2026-12-28",

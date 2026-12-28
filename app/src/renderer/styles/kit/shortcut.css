@@ -1,0 +1,11 @@
+.kit-shortcut {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  max-width: 100%;
+}
+
+.kit-shortcut kbd {
+  min-width: var(--space-3);
+  text-align: center;
+}

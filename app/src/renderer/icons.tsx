@@ -30,6 +30,14 @@ export function ChevronRightIcon() {
   )
 }
 
+export function PencilIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M10.5 3.5l2 2L6 12l-2.5.5L4 10z" />
+    </svg>
+  )
+}
+
 export function ReloadIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">

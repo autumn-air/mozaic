@@ -18,6 +18,7 @@ const NAMED: Readonly<Record<string, string>> = {
   Space: "Space",
   Backspace: "⌫",
   Delete: "⌦",
+  Plus: "+",
 }
 
 const CODES: Readonly<Record<string, string>> = {
@@ -46,6 +47,45 @@ export const shownKeys = (keys: string) => {
   const { key, held } = parts(keys)
   return `${MODIFIERS.flatMap(([name, symbol]) => (held.has(name) ? [symbol] : [])).join("")}${NAMED[key] ?? key}`
 }
+
+const SPOKEN: Readonly<Record<string, string>> = {
+  "⌃": "Control",
+  "⌥": "Option",
+  "⇧": "Shift",
+  "⌘": "Command",
+  "←": "Left arrow",
+  "→": "Right arrow",
+  "↑": "Up arrow",
+  "↓": "Down arrow",
+  "⇥": "Tab",
+  "↩": "Return",
+  "⌫": "Delete",
+  "⌦": "Forward delete",
+  "+": "Plus",
+}
+
+const capital = (key: string) => key.charAt(0).toUpperCase() + key.slice(1)
+
+export const keycaps = (keys: string): readonly string[] => {
+  const written = keys
+    .split("+")
+    .map((part) => part.trim())
+    .filter(Boolean)
+  const key = capital(written.at(-1) ?? "")
+  const held = new Set(
+    written
+      .slice(0, -1)
+      .flatMap((part) =>
+        MODIFIERS.filter(([, , names]) => names.some((name) => name.toLowerCase() === part.toLowerCase())).map(
+          ([, symbol]) => symbol,
+        ),
+      ),
+  )
+  if (key === "") return []
+  return [...MODIFIERS.flatMap(([, symbol]) => (held.has(symbol) ? [symbol] : [])), NAMED[key] ?? key]
+}
+
+export const spokenKeys = (caps: readonly string[]) => caps.map((cap) => SPOKEN[cap] ?? cap).join(" ")
 
 export const sameKeys = (one: string, other: string) => one !== "" && shownKeys(one) === shownKeys(other)
 

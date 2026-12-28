@@ -14,6 +14,7 @@ import { Badge, badgesOf } from "./kit/Badge.tsx"
 import { Button } from "./kit/Button.tsx"
 import { foldedAfterFirst, statLine } from "./narrow.ts"
 import { isNested } from "./nested.ts"
+import { Renamable, type Renaming } from "./Renamable.tsx"
 import type { Choice } from "./Segment.tsx"
 
 export type Acting = { pending: string | undefined; onAct: (action: Action) => void }
@@ -115,9 +116,9 @@ export function FittedActions({
   )
 }
 
-type HeaderProps = Acting & Placed & { header: Header }
+type HeaderProps = Acting & Placed & { header: Header } & { onRename: Renaming }
 
-export function HeaderView({ connection, stream, pkg, header, onProblem, ...acting }: HeaderProps) {
+export function HeaderView({ connection, stream, pkg, header, onProblem, onRename, ...acting }: HeaderProps) {
   const { title, subtitle, description, glyph, color, icon, badges, primary, actions, menu } = header
   return (
     <header className="kit-header">
@@ -141,7 +142,9 @@ export function HeaderView({ connection, stream, pkg, header, onProblem, ...acti
         )
       )}
       <div className="kit-header-text">
-        <h2>{title}</h2>
+        <Renamable asked={header.rename} title={title} onRename={onRename}>
+          <h2>{title}</h2>
+        </Renamable>
         {subtitle && <p className="meta">{subtitle}</p>}
         {badges.length > 0 && <p className="kit-header-badges">{badgesOf(badges)}</p>}
         {description && <p className="kit-header-description">{description}</p>}

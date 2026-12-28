@@ -1,0 +1,56 @@
+.kit-renamable {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kit-rename {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.kit-rename svg {
+  width: var(--space-3);
+  height: var(--space-3);
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5px;
+}
+
+.kit-renamable:hover .kit-rename,
+.kit-renamable:focus-within .kit-rename {
+  opacity: 1;
+}
+
+.kit-rename:hover {
+  background: var(--group);
+  color: var(--fg);
+}
+
+.kit-rename-field {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+
+.kit-header-text .kit-rename-field {
+  font: var(--role-title);
+}
+
+.kit-section .kit-rename-field {
+  font: var(--role-section);
+}

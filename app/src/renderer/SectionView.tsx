@@ -7,6 +7,7 @@ import { groupFolds } from "./groupFolds.ts"
 import { type Acting, FittedActions, type Placed } from "./KitPage.tsx"
 import { leftOut, startsClosed, yields } from "./narrow.ts"
 import { kept } from "./panelsKept.ts"
+import { Renamable, type Renaming } from "./Renamable.tsx"
 import { sectionKey } from "./section.ts"
 import { type Chose, useChosen, useSettled } from "./settled.ts"
 import { usePanelNarrow } from "./usePanelNarrow.ts"
@@ -64,10 +65,21 @@ type Props = Acting &
     folded: boolean
     onChoose: Chose
     onCheck?: (sent: Sent) => unknown
+    onRename?: Renaming
     children: readonly ReactNode[]
   }
 
-export function SectionView({ section, occurrence = 0, role, folded, onChoose, onCheck, children, ...fitted }: Props) {
+export function SectionView({
+  section,
+  occurrence = 0,
+  role,
+  folded,
+  onChoose,
+  onCheck,
+  onRename,
+  children,
+  ...fitted
+}: Props) {
   const { title, count, sort, actions, priority } = section
   const held = useRef<HTMLDivElement>(null)
   const narrow = usePanelNarrow(held, yields(priority))
@@ -98,18 +110,24 @@ export function SectionView({ section, occurrence = 0, role, folded, onChoose, o
         {section.check !== null && onCheck !== undefined && (
           <CheckView check={section.check} title={title} onCheck={onCheck} />
         )}
-        <h3 className={`kit-section-head ${role}`}>
-          {folded ? (
-            <button type="button" className="kit-section-toggle" aria-expanded={!closed} onClick={fold}>
-              <span className="kit-section-caret" aria-hidden="true">
-                {closed ? "▸" : "▾"}
-              </span>
-              {named}
-            </button>
-          ) : (
-            named
-          )}
-        </h3>
+        <Renamable
+          asked={onRename === undefined ? null : section.rename}
+          title={title}
+          onRename={onRename ?? (() => {})}
+        >
+          <h3 className={`kit-section-head ${role}`}>
+            {folded ? (
+              <button type="button" className="kit-section-toggle" aria-expanded={!closed} onClick={fold}>
+                <span className="kit-section-caret" aria-hidden="true">
+                  {closed ? "▸" : "▾"}
+                </span>
+                {named}
+              </button>
+            ) : (
+              named
+            )}
+          </h3>
+        </Renamable>
         <span className="grow" />
         {sort !== null && <SortView sort={sort} onChoose={onChoose} />}
         <FittedActions className="kit-section-actions" primary={null} actions={actions} {...fitted} />
