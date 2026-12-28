@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-28
 
+- **Start an extension that watches a file**: mozaic ext new <name> --template watcher, or ask your agent for one, makes a panel that asks for a file, lists each change to it, and notifies you while Mozaic isn't in front. Change it into what you want to watch.
 - **Every block an extension can draw, on one page**: docs/extensions/blocks.md lists each block with its fields and how the window draws it, with a list of names at the top to jump from. It's made from ui.wit, so it says the same as mozaic guide blocks, which your agent reads and which now says more, such as which icons a button can name.
 - **Your agent can read many things with one script**: Ask your agent something that takes several of Mozaic's reading tools, such as which queue items wait to be built. It can write one script that calls them, filters the answers, and reads only what the script returns, instead of every answer in full. A script can only read: nothing in it changes anything, and it can't reach your files or the network.
 - **You choose how long a restart waits for Claude**: If the deploy watcher runs your checkout, a one-line file, ~/.config/mozaic/deploy-wait, says how long a change that restarts every Claude is held: quiet, the default, until Claude is quiet; now, not at all; or a number of minutes, such as 15, until Claude is quiet or that long, even with a question still waiting on you. The minutes count from the first hold, and the watcher's log says when the wait will end.

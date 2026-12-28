@@ -1,0 +1,8 @@
+not-tools = ["watched"]
+
+[[panel]]
+title = "File watch"
+query = "view"
+name = "panel-name"
+open = "watch-file"
+ask = { field = "path", placeholder = "A file to watch", pick = "file" }

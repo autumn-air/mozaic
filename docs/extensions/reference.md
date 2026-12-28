@@ -35,7 +35,7 @@ The command line does the same: `mozaic ext customize <name>`, `mozaic ext diff 
 
 Learn these in layers. Many extensions need only the first, and one that only adds data, such as a theme, is nothing more: a `mozaic.toml` and a WIT file with its package's doc comment, and no `Cargo.toml`. `mozaic build` checks it and copies it, with no Rust to compile; as soon as its WIT has a fact, request, or query, it needs a crate like the templates have.
 
-The templates (`mozaic ext new <name> --template <template>`) each show one way in: `sidebar-app` (the default) hears git and lists what it heard in an app; `data-panel` is a panel of its own; `panel` is a panel extension (below); `palette-command` adds ⌘P commands; `block-action` adds to a terminal command's ⋮ menu with `[[stream-menu]]`; `claude-tool` offers requests and queries to Claude as `[[tool]]`s; `preset` has settings and `[[preset]]`s that switch them; and `theme` is a data-only `[[theme]]`.
+The templates (`mozaic ext new <name> --template <template>`) each show one way in: `sidebar-app` (the default) hears git and lists what it heard in an app; `data-panel` is a panel of its own; `watcher` watches a file you pick, lists its changes, and notifies you; `panel` is a panel extension (below); `palette-command` adds ⌘P commands; `block-action` adds to a terminal command's ⋮ menu with `[[stream-menu]]`; `claude-tool` offers requests and queries to Claude as `[[tool]]`s; `preset` has settings and `[[preset]]`s that switch them; and `theme` is a data-only `[[theme]]`.
 
 ### A panel extension
 

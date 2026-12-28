@@ -1113,6 +1113,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "file-watch-extension"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mozaic-fold",
+ "mozaic-reactor",
+ "mozaic-test",
+ "mozaic-ui",
+ "mozaic-wit-json",
+ "mozaic-witgen",
+ "mozaic-workspace",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "filedescriptor"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

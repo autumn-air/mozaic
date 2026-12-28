@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "watcher-template",
+    id: "watcher-template",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Start an extension that watches a file",
+    how: "mozaic ext new <name> --template watcher, or ask your agent for one, makes a panel that asks for a file, lists each change to it, and notifies you while Mozaic isn't in front. Change it into what you want to watch.",
+    developer: true,
+  },
+  {
     key: "blocks-page",
     id: "blocks-page",
     date: "2026-12-28",

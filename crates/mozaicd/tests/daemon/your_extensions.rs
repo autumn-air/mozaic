@@ -1204,9 +1204,15 @@ fn scaffolded(template: &str, name: &str, adds: &str, human: &str) {
 }
 
 #[test]
-#[ignore = "builds the data-panel and palette-command templates, which the real tier does"]
-fn the_data_panel_and_palette_command_templates_make_extensions_that_build_and_pass_their_tests() {
+#[ignore = "builds the data-panel, watcher, and palette-command templates, which the real tier does"]
+fn the_data_panel_watcher_and_palette_command_templates_build_and_pass_their_tests() {
     scaffolded("data-panel", "tally", "title = \"Tally\"", "Tally");
+    scaffolded(
+        "watcher",
+        "tail-notes",
+        "title = \"Tail notes\"",
+        "Tail notes",
+    );
     scaffolded("palette-command", "keep", "group = \"Keep\"", "Keep");
 }
 

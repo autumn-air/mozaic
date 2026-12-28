@@ -1,0 +1,39 @@
+/// Watches a file you pick, lists each change in a panel of its own, and notifies you. An example watcher.
+package me:file-watch@0.1.0;
+
+interface facts {
+  /// A panel started watching a file.
+  record watching {
+    path: string,
+  }
+
+  /// A watched file changed, with how many lines it has now, or none when it can't be read.
+  record changed {
+    path: string,
+    lines: option<u32>,
+  }
+}
+
+interface folds {
+  use facts.{watching, changed};
+}
+
+interface requests {
+  /// Watches the file at `path` for the panel it's sent on, in place of the one it watched before.
+  watch-file: func(path: string) -> result<_, string>;
+}
+
+interface queries {
+  use mozaic:ui/section@0.1.0.{block};
+
+  /// The panel: the file it watches and its latest changes, newest first.
+  view: func() -> list<block>;
+  /// The panel's name: its file's.
+  panel-name: func() -> string;
+  /// The file the panel watches, or none before it has one.
+  watched: func() -> option<string>;
+}
+
+world uses {
+  import mozaic:workspace/queries@0.9.0;
+}
