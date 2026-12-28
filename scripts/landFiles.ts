@@ -1,5 +1,15 @@
 import { spawn, spawnSync } from "node:child_process"
-import { accessSync, constants, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import {
@@ -7,17 +17,22 @@ import {
   HOOK_TIMEOUT_MS,
   LAST_NAME,
   LOCK_NAME,
+  type PushCheckout,
+  type PushFailure,
   parseReady,
+  pushCheckoutFault,
   READY_NAME,
   STATUS_NAME,
   type Status,
   shouldStartBatch,
   signatureOf,
+  toldBy,
   withBranch,
   withoutBranches,
 } from "./landPlan.ts"
 
 const SOURCE_TIMEOUT_MS = 30_000
+const PUSH_NEEDS = ["node_modules/.bin/tsc", "node_modules/.bin/vitest", "target/extensions", "target/fixtures"]
 const configDir = path.join(os.homedir(), ".config", "mozaic")
 const sourceFile = path.join(configDir, "land-source")
 const hookFile = path.join(configDir, "land-hook")
@@ -35,6 +50,42 @@ export const mainRepoOf = (from: string) => {
   const common = git(from, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
   if (!common.ok) throw new Error(`not a git checkout: ${from}`)
   return path.dirname(common.out)
+}
+
+export const readPushCheckout = (checkout: string): PushCheckout => {
+  if (!existsSync(checkout)) return { folder: null, toplevel: null, changes: null, missing: [] }
+  const top = git(checkout, ["rev-parse", "--show-toplevel"])
+  const status = git(checkout, ["status", "--porcelain", "--untracked-files=no"])
+  return {
+    folder: realpathSync(checkout),
+    toplevel: top.ok ? top.out : null,
+    changes: status.ok ? status.out : null,
+    missing: PUSH_NEEDS.filter((needed) => !existsSync(path.join(checkout, needed))),
+  }
+}
+
+export const readyPushCheckout = (
+  repo: string,
+  slug: string,
+  env: NodeJS.ProcessEnv,
+  note: (line: string) => void,
+): PushFailure | null => {
+  const checkout = `/tmp/mozaic-wt-${slug}`
+  const fault = pushCheckoutFault(readPushCheckout(checkout))
+  if (fault === null) return null
+  note(`making ${checkout} again: ${fault}`)
+  for (const args of [
+    ["clear", slug],
+    ["new", slug],
+  ]) {
+    const run = spawnSync("scripts/worktree", args, { cwd: repo, env, encoding: "utf8", maxBuffer: 1 << 28 })
+    if (run.status !== 0) {
+      const said = toldBy(`${run.stdout ?? ""}\n${run.stderr ?? ""}\n${run.error?.message ?? ""}`)
+      return { step: `scripts/worktree ${args.join(" ")}`, said }
+    }
+  }
+  const still = pushCheckoutFault(readPushCheckout(checkout))
+  return still === null ? null : { step: "checking the new push worktree", said: [still] }
 }
 
 const stateDir = (repo: string) => {

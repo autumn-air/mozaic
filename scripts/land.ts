@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import {
   addBranch,
@@ -9,6 +9,7 @@ import {
   mainRepoOf,
   readStatus,
   readyBranches,
+  readyPushCheckout,
   releaseLock,
   rememberOutcome,
   removeBranches,
@@ -27,11 +28,13 @@ import {
   markBranch,
   mergeFeatures,
   NEEDS_REBASE,
+  type PushFailure,
   type Scope,
   type Step,
   scopeAfterMove,
   statusOf,
   stepsFor,
+  toldBy,
   waitingBranches,
 } from "./landPlan.ts"
 
@@ -58,7 +61,7 @@ const worktreeEnv = (slug: string) => ({
 
 const quiet = (cwd: string, command: string, args: readonly string[], env = worktreeEnv("x")) => {
   const run = spawnSync(command, [...args], { cwd, env, encoding: "utf8", maxBuffer: 1 << 28 })
-  return { ok: run.status === 0, out: `${run.stdout ?? ""}${run.stderr ?? ""}` }
+  return { ok: run.status === 0, out: `${run.stdout ?? ""}${run.stderr ?? ""}${run.error?.message ?? ""}` }
 }
 
 const stampOf = (cwd: string, ref: string) => git(cwd, ["rev-parse", ref]).out
@@ -164,17 +167,36 @@ const runChecks = (
   return { failed: null, ignored }
 }
 
-const pushFromWorktree = (env: NodeJS.ProcessEnv) => {
-  const checkout = `/tmp/mozaic-wt-${PUSH_SLUG}`
-  if (!existsSync(checkout)) {
-    const made = spawnSync("scripts/worktree", ["new", PUSH_SLUG], { cwd: repo, env, encoding: "utf8" })
-    if (made.status !== 0) return false
+const PUSH_COMMANDS = [
+  ["fetch", "-q", "origin"],
+  ["merge", "--ff-only", "-q", "main"],
+  ["push", "origin", "HEAD:main"],
+]
+
+const pushFromWorktree = (env: NodeJS.ProcessEnv, logFile: string): PushFailure | null => {
+  const note = (line: string) => {
+    say(line)
+    appendFileSync(logFile, `${line}\n`)
   }
-  const pushEnv = worktreeEnv(PUSH_SLUG)
-  git(checkout, ["fetch", "-q", "origin"])
-  if (!git(checkout, ["merge", "--ff-only", "-q", "main"]).ok) return false
-  const pushed = spawnSync("git", ["push", "origin", "HEAD:main"], { cwd: checkout, env: pushEnv, stdio: "inherit" })
-  return pushed.status === 0
+  const unready = readyPushCheckout(repo, PUSH_SLUG, env, note)
+  if (unready) return unready
+  for (const args of PUSH_COMMANDS) {
+    const step = `git ${args.join(" ")}`
+    const run = quiet(`/tmp/mozaic-wt-${PUSH_SLUG}`, "git", args, worktreeEnv(PUSH_SLUG))
+    appendFileSync(logFile, `== ${step} (${run.ok ? "ok" : "failed"})\n${run.out}\n`)
+    if (!run.ok) return { step, said: toldBy(run.out) }
+  }
+  return null
+}
+
+const reportPush = (failure: PushFailure | null, logFile: string) => {
+  if (failure === null) return say("pushed")
+  const report = [
+    `the push failed at ${failure.step}; main is landed here and the push can be run again (log ${logFile})`,
+    ...failure.said,
+  ]
+  for (const line of report) say(line)
+  appendFileSync(logFile, `${report.join("\n")}\n`)
 }
 
 const cleanUp = (slug: string, branch: string, env: NodeJS.ProcessEnv) => {
@@ -271,14 +293,15 @@ const run = (options: Options) => {
     rememberOutcome(repo, { outcome: "landed", signature: signatureFor(repo, names) })
     say(`landed ${landed.join(", ")}`)
     publish("landed", { ignored })
-    let pushed = false
+    let pushFailed: PushFailure | null = null
     if (options.push) {
       publish("pushing", { ignored })
-      pushed = pushFromWorktree(env)
-      say(pushed ? "pushed" : "the push failed; main is landed here and the push can be run again")
+      pushFailed = pushFromWorktree(env, logFile)
+      reportPush(pushFailed, logFile)
     }
     cleanUp(slug, slug, env)
-    return finish(0, landedStep(options.push, pushed), { ignored })
+    const pushed = options.push && pushFailed === null
+    return finish(0, landedStep(options.push, pushed), { ignored, ...(pushFailed ? { pushFailed } : {}) })
   } catch (error) {
     say(error instanceof Error ? error.message : String(error))
     return failBatch({ step: "land itself", tests: [] })

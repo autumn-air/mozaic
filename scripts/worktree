@@ -4,6 +4,7 @@ set -e
 usage() {
   echo "usage: scripts/worktree new <slug> [branch] [--at <ref>]" >&2
   echo "       scripts/worktree done <slug>" >&2
+  echo "       scripts/worktree clear <slug>   removes the checkout and build folders, uncommitted work too" >&2
   exit 2
 }
 
@@ -172,8 +173,21 @@ finish() {
   echo "worktree: the checkout $checkout is still there, remove it with 'git worktree remove $checkout'"
 }
 
+clear_slug() {
+  check_slug "$1"
+  set_paths "$1"
+  validated "$checkout" /tmp/mozaic-wt-
+  validated "$target" /tmp/mozaic-wt-
+  validated "$built" /tmp/mozaic-built-
+  remove_folder "$checkout"
+  remove_folder "$target"
+  remove_folder "$built"
+  git -C "$main_repo" worktree remove --force "$checkout" 2> /dev/null || true
+}
+
 case $1 in
   new) [ $# -ge 2 ] || usage; shift; new "$@" ;;
   done) [ $# -eq 2 ] || usage; finish "$2" ;;
+  clear) [ $# -eq 2 ] || usage; clear_slug "$2" ;;
   *) usage ;;
 esac

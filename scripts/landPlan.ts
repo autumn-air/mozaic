@@ -13,6 +13,7 @@ const FEATURES_MARKER = "export const FEATURES"
 const ENTRY_OPEN = "  {"
 const ENTRY_CLOSE = "  },"
 const FAILED_TESTS_SHOWN = 10
+const LINES_SHOWN = 12
 const WINDOW_ONLY = [/^app\//, /^docs\//, /^CHANGELOG\.md$/]
 
 export type Scope = "restart" | "window"
@@ -36,12 +37,18 @@ export type Failure = {
   readonly tests: readonly string[]
 }
 
+export type PushFailure = {
+  readonly step: string
+  readonly said: readonly string[]
+}
+
 export type Status = {
   readonly batch: string
   readonly step: string
   readonly branches: readonly BranchStatus[]
   readonly failed?: Failure
   readonly ignored?: readonly string[]
+  readonly pushFailed?: PushFailure
 }
 
 const heavy = (label: string, ...command: string[]): Step => ({ label, command, heavy: true })
@@ -174,6 +181,28 @@ export const failedTests = (output: string): string[] => {
   return [...new Set(names)].slice(0, FAILED_TESTS_SHOWN)
 }
 
+export const toldBy = (output: string): string[] =>
+  output
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter(Boolean)
+    .slice(-LINES_SHOWN)
+
+export type PushCheckout = {
+  readonly folder: string | null
+  readonly toplevel: string | null
+  readonly changes: string | null
+  readonly missing: readonly string[]
+}
+
+export const pushCheckoutFault = ({ folder, toplevel, changes, missing }: PushCheckout): string | null => {
+  if (folder === null) return "it isn't there"
+  if (toplevel !== folder || changes === null) return "git doesn't see a checkout there"
+  const changed = changes.split("\n").filter(Boolean).length
+  if (changed > 0) return `tracked files are missing or changed (${changed})`
+  return missing.length > 0 ? `missing: ${missing.join(", ")}` : null
+}
+
 const isKnown = (name: string) => KNOWN_QUICK_FAILURES.some((known) => name.endsWith(known))
 
 export type Verdict =
@@ -191,13 +220,14 @@ export const statusOf = (
   batch: string,
   step: string,
   branches: readonly BranchStatus[],
-  extra: { readonly failed?: Failure; readonly ignored?: readonly string[] } = {},
+  extra: Pick<Status, "failed" | "ignored" | "pushFailed"> = {},
 ): Status => ({
   batch,
   step,
   branches,
   ...(extra.failed ? { failed: extra.failed } : {}),
   ...(extra.ignored && extra.ignored.length > 0 ? { ignored: extra.ignored } : {}),
+  ...(extra.pushFailed ? { pushFailed: extra.pushFailed } : {}),
 })
 
 export const markBranch = (

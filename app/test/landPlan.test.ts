@@ -11,11 +11,13 @@ import {
   markBranch,
   mergeFeatures,
   parseReady,
+  pushCheckoutFault,
   scopeAfterMove,
   shouldStartBatch,
   signatureOf,
   statusOf,
   stepsFor,
+  toldBy,
   waitingBranches,
   withBranch,
   withoutBranches,
@@ -178,8 +180,58 @@ describe("the status", () => {
     expect("ignored" in statusOf("b", "done", [], { ignored: [] })).toBe(false)
   })
 
+  it("carries why the push failed, in git's words, apart from a failed batch", () => {
+    const pushFailed = { step: "git push", said: ["error: failed to push some refs"] }
+    const status = statusOf("b", "landed, but the push failed", [], { pushFailed })
+    expect(status.pushFailed).toEqual(pushFailed)
+    expect("failed" in status).toBe(false)
+    expect("pushFailed" in statusOf("b", "pushed", [])).toBe(false)
+  })
+
   it("names a batch for the day and the minute", () => {
     expect(batchName(new Date(2026, 11, 18, 9, 5))).toBe("1218-0905")
+  })
+})
+
+describe("reusing the push worktree", () => {
+  const checkout = "/private/tmp/mozaic-wt-land-push"
+  const intact = { folder: checkout, toplevel: checkout, changes: "", missing: [] }
+
+  it("reuses one git agrees is a checkout with its files in place", () => {
+    expect(pushCheckoutFault(intact)).toBe(null)
+  })
+
+  it("makes it again when the folder is gone", () => {
+    expect(pushCheckoutFault({ ...intact, folder: null, toplevel: null, changes: null })).toBe("it isn't there")
+  })
+
+  it("makes it again when git sees no checkout there, or only one around it", () => {
+    const fault = "git doesn't see a checkout there"
+    expect(pushCheckoutFault({ ...intact, toplevel: null, changes: null })).toBe(fault)
+    expect(pushCheckoutFault({ ...intact, toplevel: "/private/tmp" })).toBe(fault)
+    expect(pushCheckoutFault({ ...intact, changes: null })).toBe(fault)
+  })
+
+  it("makes it again when tracked files are gone or changed", () => {
+    expect(pushCheckoutFault({ ...intact, changes: "D package.json\n D scripts/land" })).toBe(
+      "tracked files are missing or changed (2)",
+    )
+  })
+
+  it("makes it again when what the push's checks need is gone", () => {
+    expect(pushCheckoutFault({ ...intact, missing: ["node_modules/.bin", "target/extensions"] })).toBe(
+      "missing: node_modules/.bin, target/extensions",
+    )
+  })
+})
+
+describe("what a failed command said", () => {
+  it("keeps its last lines, without blank ones", () => {
+    const output = `${Array.from({ length: 30 }, (_, at) => `line ${at}`).join("\n")}\n\nfatal: no\n\n`
+    const said = toldBy(output)
+    expect(said).toHaveLength(12)
+    expect(said.at(-1)).toBe("fatal: no")
+    expect(said[0]).toBe("line 19")
   })
 })
 
