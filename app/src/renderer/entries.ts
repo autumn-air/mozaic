@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
+import { useContext } from "react"
 import type { Asked, Entry } from "../generated/mozaic_ui.ts"
 import { listed, offeredPanelsAtom, workspacesAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
@@ -8,6 +9,7 @@ import { closeWorkspace } from "./panels.ts"
 import { panelType } from "./panelTypes.tsx"
 import { merged } from "./places.ts"
 import { answered, failure, requested, settingsSaved } from "./requests.ts"
+import { UndoOffers } from "./undo.ts"
 import { useWindowRequest } from "./useWindowRequest.ts"
 
 type Runner = {
@@ -21,11 +23,12 @@ type Runner = {
 export const useEntries = ({ connection, stream, pkg, onProblem, onAsk }: Runner) => {
   const showPanel = useShowPanel(connection, onProblem)
   const windowRequest = useWindowRequest(connection, onProblem)
+  const offer = useContext(UndoOffers)
   const workspaces = listed(useHeld(useAtomValue(workspacesAtom)))
   const offered = useAtomValue(offeredPanelsAtom)
   const end = (panel: string, kind: string) => panelType(kind).end(connection, panel, offered.get(kind))
   const sendAs = (from: string, request: string, payload: string) =>
-    requested({ connection, stream }, `${from}/${request}`, payload).then((problem) => {
+    requested({ connection, stream }, `${from}/${request}`, payload, offer).then((problem) => {
       if (problem) onProblem(problem)
     })
   const runAs = (from: string, { does }: Entry) => {

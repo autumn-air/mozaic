@@ -29,7 +29,10 @@ export const failedIn = (failure: ActionFailure | undefined, actions: readonly A
 
 const actionsOf = (block: Block): readonly Action[] => {
   if (block._tag === "action" || block._tag === "back" || block._tag === "primary") return [block]
-  if (block._tag === "listing") return block.entries.flatMap(({ actions }) => actions)
+  if (block._tag === "listing")
+    return [...block.entries.flatMap(({ actions }) => actions), ...(block.selectable?.actions ?? [])]
+  if (block._tag === "table")
+    return [...(block.cells ?? []).flatMap(({ actions }) => actions), ...(block.selectable?.actions ?? [])]
   if (block._tag === "form") return block.buttons
   return []
 }

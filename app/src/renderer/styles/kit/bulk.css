@@ -1,0 +1,98 @@
+.kit-tick {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin: 0;
+  border: 1px solid var(--faint);
+  border-radius: var(--space-1);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.kit-tick:hover {
+  border-color: var(--muted);
+}
+
+.kit-tick:checked,
+.kit-tick:indeterminate {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.kit-tick:checked::after {
+  content: "";
+  display: block;
+  box-sizing: border-box;
+  width: 4px;
+  height: 8px;
+  border: solid var(--surface);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.kit-tick:indeterminate::after {
+  content: "";
+  display: block;
+  width: var(--space-2);
+  height: var(--space-half);
+  background: var(--surface);
+}
+
+.kit-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--space-1) var(--space-2);
+  min-height: var(--control-lg);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-group);
+}
+
+.kit-bulk[data-ticked] {
+  background: var(--group);
+}
+
+.kit-bulk-count {
+  color: var(--muted);
+  font: var(--role-label);
+}
+
+.kit-bulk[data-ticked] .kit-bulk-count {
+  color: var(--fg);
+}
+
+.kit-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.kit-tickrow {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-left: var(--space-2);
+  border-radius: var(--radius-control);
+}
+
+.kit-tickrow[data-ticked] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.kit-tick-space {
+  flex: none;
+  width: var(--space-4);
+}
+
+.kit-tickrow-body {
+  flex: 1;
+  min-width: 0;
+}

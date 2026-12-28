@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
-import { Fragment, isValidElement, type ReactNode, useMemo, useState } from "react"
-import type { Action, Block, Card, SectionHeading, Sent } from "../generated/mozaic_ui.ts"
+import { Fragment, isValidElement, type ReactNode, useContext, useMemo, useState } from "react"
+import type { Action, Block, Card, SectionHeading, Sent, Undo } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
 import { AskButton, BUSY } from "./AskButton.tsx"
 import { type ActionFailure, failedIn, failureAfter, failureKey, placedBeside } from "./actionFailure.ts"
@@ -68,8 +68,12 @@ import type { Chose } from "./settled.ts"
 import { TabsView, tabId } from "./TabsView.tsx"
 import { TreeView } from "./TreeView.tsx"
 import { ALLOW, ASKING, asked, DISMISS, ofId, relayed } from "./trustRelay.ts"
+import { UndoNotice } from "./UndoNotice.tsx"
+import { type Offer, UndoOffers } from "./undo.ts"
 import { useWindowRequest } from "./useWindowRequest.ts"
 import { WebView } from "./WebView.tsx"
+
+type Offered = { readonly undo: Undo; readonly strm: string; readonly at: number }
 
 type Props = {
   connection: Connection
@@ -103,6 +107,9 @@ export function KitBlocks({
     return []
   })
   const windowRequest = useWindowRequest(connection, setProblem)
+  const [offered, setOffered] = useState<Offered>()
+  const outer = useContext(UndoOffers)
+  const offer: Offer = outer ?? ((undo, strm) => setOffered((before) => ({ undo, strm, at: (before?.at ?? 0) + 1 })))
   const act = async (action: Action, form = false): Promise<boolean> => {
     const { label, request, payload, strm, confirm: question } = action
     const key = failureKey(action, form)
@@ -135,20 +142,20 @@ export function KitBlocks({
     setProblem(undefined)
     if (windowRequest(request, payload)) return true
     setPending(label)
-    return requested({ connection, stream: strm ?? stream }, request, payload).then((failed) => {
+    return requested({ connection, stream: strm ?? stream }, request, payload, offer).then((failed) => {
       setPending(undefined)
       setFailure((before) => failureAfter(before, key, form, failed, retrying))
       return failed === undefined
     })
   }
   const keep = (request: string, payload: string, strm: string | null) =>
-    requested({ connection, stream: strm ?? stream }, request, payload).then((failed) => {
+    requested({ connection, stream: strm ?? stream }, request, payload, offer).then((failed) => {
       setProblem(failed)
       return failed === undefined
     })
   const submit = ({ request, payload }: Sent) => {
     setProblem(undefined)
-    return requested({ connection, stream }, `${pkg}/${request}`, payload).then((failed) => {
+    return requested({ connection, stream }, `${pkg}/${request}`, payload, offer).then((failed) => {
       setProblem(failed)
       return failed === undefined
     })
@@ -262,6 +269,7 @@ export function KitBlocks({
           keep={narrowed(at) ? (entry) => kept(narrowing)(ofEntry(entry)) : undefined}
           searching={narrowed(at) && narrowing.text.trim() !== ""}
           onAct={act}
+          onBulk={(action) => act(action, true)}
           onProblem={setProblem}
         />
       )
@@ -642,22 +650,33 @@ export function KitBlocks({
   const splitAt = blocks.findIndex((block) => block._tag === "split")
   const divider = blocks[splitAt]
   return (
-    <ActionNotes.Provider value={noted}>
-      <div className={divider ? `${className} split` : className}>
-        {divider?._tag === "split" ? (
-          <div className="kit-split" data-chosen={divider.chosen}>
-            <div className="split-list">{column(0, splitAt)}</div>
-            <div className="split-detail">{column(splitAt + 1, blocks.length)}</div>
-          </div>
-        ) : (
-          column(0, blocks.length)
-        )}
-        {problem && <Problem text={problem} />}
-        {failure && !placedBeside(failure, blocks) && (
-          <Problem text={failure.text} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
-        )}
-      </div>
-    </ActionNotes.Provider>
+    <UndoOffers.Provider value={offer}>
+      <ActionNotes.Provider value={noted}>
+        <div className={divider ? `${className} split` : className}>
+          {divider?._tag === "split" ? (
+            <div className="kit-split" data-chosen={divider.chosen}>
+              <div className="split-list">{column(0, splitAt)}</div>
+              <div className="split-detail">{column(splitAt + 1, blocks.length)}</div>
+            </div>
+          ) : (
+            column(0, blocks.length)
+          )}
+          {problem && <Problem text={problem} />}
+          {failure && !placedBeside(failure, blocks) && (
+            <Problem text={failure.text} onRetry={failure.retry} onClose={() => setFailure(undefined)} />
+          )}
+          {outer === null && offered && (
+            <UndoNotice
+              key={offered.at}
+              connection={connection}
+              stream={offered.strm}
+              undo={offered.undo}
+              onGone={() => setOffered(undefined)}
+            />
+          )}
+        </div>
+      </ActionNotes.Provider>
+    </UndoOffers.Provider>
   )
 }
 

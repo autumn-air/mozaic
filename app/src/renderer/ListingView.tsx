@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import { type CSSProperties, Fragment, useContext, useState } from "react"
+import { type CSSProperties, Fragment, type ReactNode, useContext, useState } from "react"
 import type { Signal } from "../generated/mozaic_attention.ts"
 import type { Action, Asked, ListEntry, Listing } from "../generated/mozaic_ui.ts"
 import { lookOf } from "./actionLook.tsx"
@@ -16,6 +16,7 @@ import {
   workspaceColorsAtom,
   workspacesAtom,
 } from "./atoms.ts"
+import { BulkBar } from "./BulkBar.tsx"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import { ClampedDetail } from "./ClampedDetail.tsx"
 import type { Point } from "./canvas.ts"
@@ -46,7 +47,10 @@ import { requested } from "./requests.ts"
 import { hintOf } from "./rowHint.ts"
 import { entryRowClass, rowClass } from "./rowLayout.ts"
 import { placedBefore, useSortable } from "./sortable.ts"
+import { TickBox } from "./TickBox.tsx"
+import { UndoOffers } from "./undo.ts"
 import { useHere } from "./useHere.ts"
+import { useTicking } from "./useTicking.ts"
 
 type Props = {
   connection: Connection
@@ -55,7 +59,8 @@ type Props = {
   listing: Listing
   keep?: (entry: ListEntry) => boolean
   searching?: boolean
-  onAct: (action: Action) => void
+  onAct: (action: Action) => unknown
+  onBulk?: (action: Action) => Promise<boolean>
   onProblem: (problem: string) => void
 }
 
@@ -79,6 +84,7 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
   const keys = useAtomValue(keysAtom)
   const signals = answered(useAtomValue(signalsAtom)) ?? NO_SIGNALS
   const showPanel = useShowPanel(connection, onProblem)
+  const offer = useContext(UndoOffers)
   const current = useCurrentWorkspace()
   const open = (action: Action) => {
     const panel = pkg === ATTENTION ? panelToGoTo(action, signals, { kinds, keys }) : null
@@ -105,9 +111,11 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
     if (!editing) return
     const { asked, renaming } = editing
     if (!renaming) return answer(asked, text)
-    requested({ connection, stream }, asked.request, merged(asked.payload, asked.field, text)).then((problem) => {
-      if (problem) onProblem(problem)
-    })
+    requested({ connection, stream }, asked.request, merged(asked.payload, asked.field, text), offer).then(
+      (problem) => {
+        if (problem) onProblem(problem)
+      },
+    )
   }
 
   if (editing) {
@@ -314,7 +322,17 @@ const rowRank = ({ row }: ListEntry) => toneRank(row.tone)
 const entryKey = ({ row, actions }: ListEntry) =>
   [row.label, row.panel, ...actions.map(({ request, payload }) => `${request} ${payload}`)].join("\n")
 
-export function ListingView({ connection, stream, pkg, listing, keep, searching = false, onAct, onProblem }: Props) {
+export function ListingView({
+  connection,
+  stream,
+  pkg,
+  listing,
+  keep,
+  searching = false,
+  onAct,
+  onBulk,
+  onProblem,
+}: Props) {
   const folds = useGroupFolds(groupFolds, pkg)
   const keys = listing.entries.flatMap(({ key }) => (key === null ? [] : [key]))
   const sorting = useSortable((key, _zone, before) => {
@@ -337,38 +355,58 @@ export function ListingView({ connection, stream, pkg, listing, keep, searching 
   const inWindow = new Set(windowed)
   const windowedIn = (entries: readonly ListEntry[]) => entries.filter((entry) => inWindow.has(entry))
   const notes = useContext(ActionNotes)
+  const { selectable } = listing
+  const openRows = (entries: readonly ListEntry[]) =>
+    entries.filter(({ group }) => !(listing.foldGroups === true && group !== null && folds.closed(group) && !searching))
+  const ticking = useTicking(selectable === null ? [] : openRows(windowed).flatMap(({ key }) => (key ? [key] : [])))
+  const ticked = (entry: ListEntry, row: ReactNode) =>
+    selectable === null ? (
+      row
+    ) : (
+      <div className="kit-tickrow" data-ticked={(entry.key && ticking.has(entry.key)) || undefined}>
+        {entry.key ? (
+          <TickBox ticking={ticking} name={entry.key} label={entry.row.label} />
+        ) : (
+          <span className="kit-tick-space" />
+        )}
+        <div className="kit-tickrow-body">{row}</div>
+      </div>
+    )
   const rows = (entries: readonly ListEntry[]) =>
     entries.map((entry) => (
       <Fragment key={entry.key ?? entryKey(entry)}>
-        <Unfoldable
-          connection={connection}
-          stream={stream}
-          pkg={pkg}
-          label={entry.row.label}
-          rowKey={entry.key}
-          unfold={entry.unfold}
-        >
-          {entry.open ? (
-            <NavRow
-              connection={connection}
-              stream={stream}
-              pkg={pkg}
-              entry={entry}
-              sort={sorting.item(entry.key ?? "")}
-              onAct={onAct}
-              onProblem={onProblem}
-            />
-          ) : (
-            <EntryRow
-              connection={connection}
-              stream={stream}
-              pkg={pkg}
-              entry={entry}
-              onAct={onAct}
-              onProblem={onProblem}
-            />
-          )}
-        </Unfoldable>
+        {ticked(
+          entry,
+          <Unfoldable
+            connection={connection}
+            stream={stream}
+            pkg={pkg}
+            label={entry.row.label}
+            rowKey={entry.key}
+            unfold={entry.unfold}
+          >
+            {entry.open ? (
+              <NavRow
+                connection={connection}
+                stream={stream}
+                pkg={pkg}
+                entry={entry}
+                sort={sorting.item(entry.key ?? "")}
+                onAct={onAct}
+                onProblem={onProblem}
+              />
+            ) : (
+              <EntryRow
+                connection={connection}
+                stream={stream}
+                pkg={pkg}
+                entry={entry}
+                onAct={onAct}
+                onProblem={onProblem}
+              />
+            )}
+          </Unfoldable>,
+        )}
         {notes(entry.actions)}
       </Fragment>
     ))
@@ -376,7 +414,14 @@ export function ListingView({ connection, stream, pkg, listing, keep, searching 
     <div
       className={listing.stacked === true ? "listing stacked" : "listing"}
       {...(listing.reorder === null ? {} : sorting.zone(stream))}
+      {...(selectable === null ? {} : { onKeyDown: ticking.onKeyDown })}
     >
+      {selectable !== null && visible.length > 0 && onBulk && (
+        <>
+          <BulkBar bulk={selectable} ticking={ticking} onSend={onBulk} />
+          {notes(selectable.actions)}
+        </>
+      )}
       {visible.length === 0 && listing.empty && <EmptyView empty={emptyOf(listing.empty)} />}
       {listing.grouping === "byGroup"
         ? byGroup(shown, (entry) => entry.group).map(({ group, items }) => {

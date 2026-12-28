@@ -2,6 +2,7 @@ import { fieldKey } from "@mozaic/wit-json"
 import { Effect, Schema } from "effect"
 import { Entry, type SettingChange } from "../generated/mozaic_ui.ts"
 import type { Connection } from "./connection.ts"
+import { type Offer, undoIn } from "./undo.ts"
 
 export type Answering = { connection: Connection; stream: string }
 
@@ -17,8 +18,17 @@ export const argued = (args: string | null, payload: string): string =>
 
 export const failure = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export const requested = (answering: Answering, type: string, payload: string): Promise<string | undefined> =>
-  answered(answering, type, payload).then(() => undefined, failure)
+export const requested = (
+  answering: Answering,
+  type: string,
+  payload: string,
+  offer?: Offer | null,
+): Promise<string | undefined> =>
+  answered(answering, type, payload).then((value) => {
+    const undo = undoIn(value)
+    if (undo !== null) offer?.(undo, answering.stream)
+    return undefined
+  }, failure)
 
 const decodeEntries = Schema.decodeUnknownSync(Schema.Array(Entry))
 

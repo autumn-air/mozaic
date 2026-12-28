@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "blocks-tick-and-undo",
+    id: "blocks-tick-and-undo",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Ticking several rows, and Undo, for extensions",
+    how: "A listing can let you tick several rows and act on them together: give it selectable, with buttons and the name the ticked keys go under, and a box leads each row with a key, with a bar above saying how many are ticked. Space ticks, Shift-click ticks a range, and Esc clears. An extension can also offer Undo: answer a request with a record whose undo field holds a label and the request that puts it back, and the window shows a small notice at the bottom of the panel.",
+    developer: true,
+  },
+  {
     key: "watcher-template",
     id: "watcher-template",
     date: "2026-12-28",
