@@ -4,14 +4,7 @@ Every detail of building a Mozaic extension: the flows, each layer's tables and 
 
 ## Rule one: build on what's there
 
-Before you build an extension or add a setting, find the extension that already owns the job (D138), and look in the stores for one you could add. Extensions lists every installed one with what it adds, what it listens to, and what you can build on. Away from the app, `mozaic ext list` names every installed extension with what it does and where its WIT is, which says the rest; the guide `mozaic ext new` writes ends with the same list.
-
-- Check a setting, preset, or command first: `mozaic setting` lists every setting with what it takes. Your agent names the one it found and the value it would set, recommends it, and asks before changing anything.
-- If one owns the job, change it with **Change it with your agent…** instead of starting a new one. Your agent says which extension it would add the feature to, recommends that, and asks first. Then look in the store before making a new one.
-- When you want it to work differently, add a setting for your way, with today's behavior as the default, and offer the change back (D174). Two people who want different things get one extension with a setting, not two versions.
-- A new extension is for a job no extension owns yet. A new agent driver, for example, is a provider for the agent extension, not a second agent extension.
-- When it is a new extension, your agent asks its questions, then shows a prototype before writing any code: a sketch whose `kind` is `extension-prototype`, which opens the extension's real places on stand-in data, each marked Prototype: its panel on the canvas, its app in the rail with its own icon, and its Inbox lines. Each panel and app has a Prototype bar with **Build it** and **Drop it**, which each close every place. You comment on the places with threads, as on anything else, and each comment reaches your agent. It revises the prototype and builds only when you press Build it. `mozaic guide recipes extension-prototype` has the shape. A status-bar item and a theme colour can't be places yet, so a prototype draws them inside a panel.
-
+[Build on what's there](README.md#build-on-whats-there) has the order to look in, and what your agent does before it builds. Extensions lists every installed extension with what it adds, what it listens to, and what you can build on. In a terminal, `mozaic ext list` names each one with what it does and where its WIT is, which says the rest.
 
 ## The three flows
 
@@ -29,13 +22,13 @@ First run `mozaic doctor` in a terminal. It checks what building extensions need
 | Make a new one | **New extension** under the list in Extensions | A name and a template to start from, the template renamed to your name and set up the same way as your copy of one of Mozaic's |
 | Fix a failed build or tests | **Fix it with your agent** on its page, where it's under **Needs you** | Your agent asked, in a terminal in its folder, to fix what the build or tests found |
 
-The command line does the same: `mozaic ext customize <name>`, `mozaic ext diff <name>`, `mozaic ext shipped <name>`, `mozaic ext catch-up <name>`, `mozaic ext reset <name>`, `mozaic ext offer <name>`, `mozaic ext offered <name>`, `mozaic ext retire <name>`, `mozaic ext new <name> [--template data-panel|palette-command|block-action|claude-tool|preset|theme]`, `mozaic build [--watch]`, and `mozaic ext link <folder>` for an extension you keep somewhere else, which shows what it can do and asks before building and before linking (`--yes` answers both).
+The command line does the same: `mozaic ext customize <name>`, `mozaic ext diff <name>`, `mozaic ext shipped <name>`, `mozaic ext catch-up <name> --start`, `mozaic ext reset <name>`, `mozaic ext offer <name>`, `mozaic ext offered <name>`, `mozaic ext retire <name>`, `mozaic ext new <name> [--template <template>]`, `mozaic build [--watch]`, and `mozaic ext link <folder>` for an extension you keep somewhere else, which shows what it can do and asks before building and before linking (`--yes` answers both).
 
 ## What an extension is made of
 
 Learn these in layers. Many extensions need only the first, and one that only adds data, such as a theme, is nothing more: a `mozaic.toml` and a WIT file with its package's doc comment, and no `Cargo.toml`. `mozaic build` checks it and copies it, with no Rust to compile; as soon as its WIT has a fact, request, or query, it needs a crate like the templates have.
 
-The templates (`mozaic ext new <name> --template <template>`) each show one way in: `sidebar-app` (the default) hears git and lists what it heard in an app; `data-panel` is a panel of its own; `watcher` watches a file you pick, lists its changes, and notifies you; `panel` is a panel extension (below); `palette-command` adds ⌘P commands; `block-action` adds to a terminal command's ⋮ menu with `[[stream-menu]]`; `claude-tool` offers requests and queries to Claude as `[[tool]]`s; `preset` has settings and `[[preset]]`s that switch them; and `theme` is a data-only `[[theme]]`.
+[Templates](README.md#templates) lists what `mozaic ext new` can start you from, and [the shipped extensions to read](README.md#read-one-that-does-your-kind-of-job) for each kind of job.
 
 ### A panel extension
 

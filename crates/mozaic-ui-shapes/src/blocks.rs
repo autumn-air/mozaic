@@ -11,7 +11,7 @@ const PAGE_HEAD: &str = "# Blocks an app can draw
 
 This page is made from Mozaic's [`wit/ui.wit`](../../wit/ui.wit), so don't edit it by hand: change the doc comments there, then run `UPDATE_GOLDEN=1 cargo test -p mozaic-ui-shapes`.
 
-What an app or a panel shows is the list of blocks its query answers, from the `section` interface of `ui.wit`: `mozaic_ui::Block` in Rust, where a block's record, such as `Row` or `Action`, can be built with `..Default::default()` after the fields you set, so a field added later never breaks your extension. They're written here as a sketch writes them, in JSON, such as `{ \"code\": { \"text\": \"fn main() {}\", \"language\": \"rust\" } }`, and named as `ui.wit` names them. `mozaic guide blocks <name>…` prints the ones you name. The [reference](reference.md#blocks-an-app-can-draw) says how an app uses them.
+What an app or a panel shows is the list of blocks its query answers, from the `section` interface of `ui.wit`: `mozaic_ui::Block` in Rust, where you [build a block's record](reference.md#layer-3-reactors-when-it-has-to-do-something) with `..Default::default()` after the fields you set. They're written here as a sketch writes them, in JSON, such as `{ \"code\": { \"text\": \"fn main() {}\", \"language\": \"rust\" } }`, and named as `ui.wit` names them. `mozaic guide blocks <name>…` prints the ones you name. The [reference](reference.md#blocks-an-app-can-draw) says how an app uses them.
 ";
 
 fn article(name: &str) -> &'static str {

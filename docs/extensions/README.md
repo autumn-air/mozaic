@@ -17,14 +17,16 @@ Your agent finds the extension that already does the job, or starts a new one fr
 
 ## Build on what's there
 
-Before your agent makes or changes an extension, or adds a setting, it checks in this order:
+Before you or your agent makes or changes an extension, or adds a setting, find what already does the job, in this order:
 
 1. A setting, a preset, or a command: `mozaic setting` lists every setting with what it takes.
-2. An extension that already does the job: it changes that one in your copy, which you can send back with Make a PR…. To make it work differently, add a setting for your way and keep today's behavior as the default. Two people who want different things get one extension with a setting, not two.
-3. One in a store: your agent tells you and offers to add it with `mozaic ext add <repo>`, instead of building. `mozaic guide` lists every store's extensions.
-4. Only then, a new extension, for a job nothing does yet.
+2. An extension that already does the job: change that one in your copy, which you can send back with Make a PR…. To make it work differently, add a setting for your way and keep today's behavior as the default. Two people who want different things get one extension with a setting, not two.
+3. One in a store: add it with `mozaic ext add <repo>`, instead of building. `mozaic guide` lists every store's extensions.
+4. Only then, a new extension, for a job nothing does yet. Another agent, for example, is a provider for the agent extension, not a second agent extension.
 
-Each time it tells you what it found, such as the setting and the value it would set or the extension it would add the feature to, recommends that route, and asks before it changes anything.
+Each time your agent tells you what it found, such as the setting and the value it would set or the extension it would add the feature to, recommends that route, and asks before it changes anything.
+
+For a new extension, your agent asks its questions, then shows a prototype before writing any code: a sketch whose `kind` is `extension-prototype`, which opens the extension's real places on stand-in data, each marked Prototype: its panel on the canvas, its app in the rail with its own icon, and its Inbox lines. Each panel and app has a Prototype bar with **Build it** and **Drop it**, which each close every place. You comment on the places with threads, as on anything else, and each comment reaches your agent. It revises the prototype and builds only when you press Build it. `mozaic guide recipes extension-prototype` has the shape. A status-bar item and a theme colour can't be places yet, so a prototype draws them inside a panel.
 
 Extensions in the window, or `mozaic ext list`, shows what each installed extension does. `mozaic guide` prints what your agent reads first: how to build one and a line for each extension, and `mozaic guide <name>` prints one in full, such as its facts, requests, queries, and settings. `mozaic guide tables` prints the tables a `mozaic.toml` can hold, and `mozaic guide blocks` the [blocks an app can draw](blocks.md), both made from Mozaic's `wit/ui.wit`. `mozaic guide recipes` lays out, block by block, the pages you'll make most: a pull request tour, a review, a prototype, an extension prototype (the extension in its real places, which your agent shows you before it builds a new extension), a status panel, and a list and detail app.
 
@@ -49,22 +51,11 @@ Once it's merged and Mozaic ships it, your copy goes to the Trash on its own and
 
 ![Undo your changes: your copy moves to the Trash and the built-in extension runs again](../images/extensions/change-undo.png)
 
+Every other flow, such as taking in a newer built-in version or adding someone else's extension, in the window and on the command line: [the three flows](reference.md#the-three-flows).
+
 **Making a new one.** **New extension** under the list starts one from a template. Your page has its own steps, ending at **List it in the store…**, which has your agent make it ready and open the pull request that lists it. [Get yours listed](store.md#get-yours-listed) says what it checks.
 
 ![A new extension's page: its steps, and List it in the store…](../images/extensions/store-on-its-way.png)
-
-## In the window
-
-| To | Do this |
-|---|---|
-| See what an extension does | Open **Extensions** in the right sidebar and pick it; **For extension authors ›** has what others can build on |
-| Change a built-in | **Change it with your agent…** on its page |
-| Make a new one | **New extension** under the list |
-| Use someone else's | the **Store** tab at the top of Extensions lists shared ones, each with **Add…**; **Add from a git URL…** under the list takes any link; the [store](store.md) says how to get yours listed |
-| Undo your change | **Undo your changes…** under ⋯ on its page |
-| Send your change back | **Make a PR…** on its page; after you've kept a change for a week, Mozaic quietly suggests it in the Inbox |
-
-Every flow and its command line equivalent: [reference](reference.md#the-three-flows).
 
 ## What an extension is made of
 
@@ -72,9 +63,7 @@ An extension is a folder with up to three layers. Many need only the first.
 
 1. **A manifest and settings:** `mozaic.toml` and a WIT file say what it adds (panels, ⌘P commands, sidebar apps, menu items, themes, tools for your agent) and which settings people can change. A theme is nothing more.
 2. **Facts and folds:** what it records about the world, and small WebAssembly functions that turn those facts into what its panels show.
-3. **A reactor,** when it has to act: run a program, watch files, notify, or open panels. Mozaic shows people the abilities a reactor's code was built to use before they install it. That list is read from the compiled wasm and isn't enforced: extensions aren't sandboxed and run with the user's rights (see the [threat model](../threat-model.md)).
-
-When you build a `mozaic_ui` block in Rust, write the fields you set and end with `..Default::default()`, so a field Mozaic adds later never stops your extension building.
+3. **A reactor,** when it has to act: run a program, watch files, notify, or open panels. Extensions aren't sandboxed and run with your rights (see the [threat model](../threat-model.md)); [what Mozaic shows before adding one](store.md#install-one) is on the store page.
 
 Each layer in full: [reference](reference.md#what-an-extension-is-made-of).
 
@@ -82,7 +71,7 @@ Tune-ups counts, by name only, which of your extension's tools, panels, and ⌘P
 
 Tune-ups reads the web only when you switch on Read what's new in its settings, once a week, and then only https pages on Anthropic's sites, a few paper sites, and the hosts you list under Sites it may read; it never reads your extension's pages unless you list their host, and a Claude that sees only the page text and nothing of yours summarizes them.
 
-Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain sentences on what it does for someone deciding whether to use it. Extensions shows its first sentence under the name on its page, then the first picture from a `screenshots/` folder, then What it adds, one row for each `[[feature]]` in your `mozaic.toml`. [How](reference.md#its-description-and-pictures).
+Give your extension an `ABOUT.md` beside its `mozaic.toml`, saying what it does, with a picture or two: [its description and pictures](reference.md#its-description-and-pictures).
 
 ## Templates
 
@@ -95,10 +84,28 @@ Give your extension an `ABOUT.md` beside its `mozaic.toml`: two to four plain se
 | `panel` | A panel that is only its facts and what it draws, with no reactor of its own |
 | `watcher` | A panel that watches a file you pick, lists its changes, and notifies you |
 | `palette-command` | ⌘P commands |
-| `block-action` | An item in a command's ⋮ menu |
-| `claude-tool` | Tools your agent can call |
+| `block-action` | An item in a command's ⋮ menu, with `[[stream-menu]]` |
+| `claude-tool` | Tools your agent can call, each a `[[tool]]` |
 | `preset` | Settings, and presets that switch them |
 | `theme` | Colors only |
+
+## Read one that does your kind of job
+
+Mozaic's own extensions are the worked examples. If one already does your job, change it (above). If yours is a new job, start from a template and read the one nearest to it:
+
+| Your extension should | Start from | Then read |
+|---|---|---|
+| Keep a list in a sidebar app, and notify | `sidebar-app` | [attention](../../extensions/attention/), the Inbox |
+| Show a panel of its own, perhaps with tools your agent can call | `data-panel` or `panel` | [web](../../extensions/web/), the smallest, or [diagram](../../extensions/diagram/) |
+| Watch files | `watcher` | [sticky](../../extensions/sticky/), notes that reload when their file changes |
+| Run a program and show what it says on the prompt line | `sidebar-app` | [git](../../extensions/git/) |
+| Keep a program running and talk to it | `sidebar-app` | [language-servers](../../extensions/language-servers/) |
+| Add actions to a command's ⋮ menu or to what you select | `block-action` | [threads](../../extensions/threads/) |
+| Add ⌘P commands and a `mozaic <name>` shell command | `palette-command` | [ask-and-run](../../extensions/ask-and-run/) |
+| Change colors, layout, or settings | `theme` or `preset` | [canvas](../../extensions/canvas/) |
+| Connect another agent | `sidebar-app` | [claude](../../extensions/claude/), a provider for the agent extension |
+
+agent, tune, and catalog are far bigger than the rest, so they're hard places to learn from. `mozaic guide <name>` prints what any of them records, does when asked, answers, and adds.
 
 ## More
 

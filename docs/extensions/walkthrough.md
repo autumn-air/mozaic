@@ -4,7 +4,7 @@ This makes a new extension and grows it through each layer from [the guide](READ
 
 ## 1. Make it
 
-Check Extensions first: if an installed extension already keeps a log of branch switches, change that one instead (rule one). Nothing does, so:
+Check Extensions first: if an installed extension already keeps a log of branch switches, change that one instead ([build on what's there](README.md#build-on-whats-there)). Nothing does, so:
 
 1. Open **Extensions** (the puzzle on the rail) and click **New extension** under the list.
 2. Type `branch-log` as its name, keep **Sidebar app** as what it starts from, and click **Create**.
@@ -114,7 +114,7 @@ use crate::me_branch_log::{Fold, LogCleared, PACKAGE, SectionReply, SwitchNoted,
         }
 ```
 
-`..Default::default()` fills every field you leave out, as `None`, an empty string or list, or `false`. Mozaic adds optional fields to its blocks from time to time, and an extension that wrote every field by hand would stop building each time, so write only the fields you mean and end with it. It works for a record whose fields all have a default, and an enum or variant has one when `ui.wit` marks a case `/// @default`, such as `does` defaulting to `heading`, so a menu `Entry` takes it too: set its `label` and `does` and end with `..Default::default()`.
+`..Default::default()` fills every field you leave out, so write only the fields you mean and end with it ([why](reference.md#layer-3-reactors-when-it-has-to-do-something)).
 
 ## 4. Test it
 
