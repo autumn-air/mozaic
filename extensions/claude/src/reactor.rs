@@ -3,8 +3,8 @@ use std::path::Path;
 use std::rc::Rc;
 
 use mozaic_agent::{
-    Adapter as Installed, CurrentProvider, Provider, ProviderChanged, ProviderReady, ProviderState,
-    ProviderStatus, ProviderStatuses, ProviderWanted, SessionFailed, SessionMeta, Variable,
+    Adapter as Installed, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
+    ProviderStatuses, ProviderWanted, SessionFailed, SessionMeta, Variable,
 };
 use mozaic_reactor::{Command, Process, Restarted};
 use mozaic_wit_json::Event;
@@ -123,13 +123,6 @@ fn changed(state: ProviderState, detail: Option<String>, cause: &str) {
 
 fn offer(ready: &ProviderReady, cause: &str) {
     changed(ProviderState::Ready, None, cause);
-    let current = mozaic_reactor::query(PROVIDERS, &CurrentProvider {})
-        .ok()
-        .flatten()
-        .and_then(|provider| serde_json::to_value(provider).ok());
-    if current == serde_json::to_value(&ready.provider).ok() {
-        return;
-    }
     if let Err(reason) = mozaic_reactor::emit(PROVIDERS, ready, Some(cause)) {
         eprintln!("couldn't offer Claude: {reason}");
     }

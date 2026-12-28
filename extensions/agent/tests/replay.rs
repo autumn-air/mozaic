@@ -22,7 +22,8 @@ use mozaic_agent::{
     SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
     TellClaude, TellClaudeReply, TerminalGoes, TextAdded, TextStreamed, ThoughtHeard,
     ThreadAnswered, ThreadQuestion, ToolCall, ToolCalled, ToolUpdated, TurnFinished,
-    TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus, WouldCutOff,
+    TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus, Variable,
+    WouldCutOff,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, SignalRaised, Signals};
 use mozaic_pty::InputSent;
@@ -216,6 +217,104 @@ fn a_typed_first_ask_that_cant_be_sent_raises_an_inbox_line_that_clears_when_the
     std::thread::sleep(Duration::from_secs(2));
     assert_eq!(player.sent("session/prompt"), Vec::<Value>::new());
     assert!(rig.facts::<TurnStarted>(STREAM).is_empty());
+}
+
+fn check_provider_before_starting(on: bool) -> String {
+    format!("[extensions.\"mozaic:agent\"]\ncheck-provider-before-starting = {on}\n")
+}
+
+fn upgraded_claude() -> Provider {
+    Provider {
+        env: vec![Variable {
+            name: "CLAUDE_CODE_EXECUTABLE".into(),
+            value: "/upgraded/claude".into(),
+        }],
+        agent_version: "2.1.358".into(),
+        ..claude()
+    }
+}
+
+fn want_agent_while_offered(rig: &Rig, offered: Vec<(&str, &'static str, Value)>) {
+    assert_eq!(
+        rig.request_logging::<_, ProviderWanted>(
+            (
+                STREAM,
+                &AgentWanted {
+                    cwd: "/work".into()
+                }
+            ),
+            PROVIDERS,
+            offered,
+        ),
+        AgentWantedReply::Ok { value: () }
+    );
+}
+
+fn started_session(rig: &Rig) -> (SessionStarted, Player) {
+    let recorded = transcript("read-file");
+    let created = client_id(&recorded, "session/new");
+    let ready = recorded
+        .position(|line| matches!(line, Line::Agent(message) if message["id"] == created))
+        .expect("the recording answers session/new");
+    let mut player = play(rig, recorded.through(ready + 1));
+    let started = rig.wait_for::<SessionStarted>(STREAM, |_| true);
+    player.finished().unwrap();
+    (started, player)
+}
+
+fn executable(player: &Player) -> Option<String> {
+    player
+        .process()
+        .env
+        .iter()
+        .find(|(name, _)| name == "CLAUDE_CODE_EXECUTABLE")
+        .map(|(_, value)| value.clone())
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn set_to_check_first_a_new_claude_starts_with_the_provider_offered_in_answer() {
+    let rig = started_with(&check_provider_before_starting(true));
+    want_agent_while_offered(
+        &rig,
+        vec![Rig::said(
+            PROVIDERS,
+            &ProviderReady {
+                provider: upgraded_claude(),
+            },
+        )],
+    );
+    let (started, player) = started_session(&rig);
+    assert_eq!(started.agent_version, "2.1.358");
+    assert_eq!(executable(&player).as_deref(), Some("/upgraded/claude"));
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn set_to_check_first_a_new_claude_still_starts_when_its_provider_never_answers() {
+    let rig = started_with(&check_provider_before_starting(true));
+    want_agent(&rig, "/work");
+    let (started, player) = started_session(&rig);
+    assert_eq!(started.agent_version, "2.1.308");
+    assert_eq!(executable(&player), None);
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn by_default_a_new_claude_starts_at_once_with_the_provider_it_already_has() {
+    let rig = started();
+    want_agent_while_offered(
+        &rig,
+        vec![Rig::said(
+            PROVIDERS,
+            &ProviderReady {
+                provider: upgraded_claude(),
+            },
+        )],
+    );
+    let (started, player) = started_session(&rig);
+    assert_eq!(started.agent_version, "2.1.308");
+    assert_eq!(executable(&player), None);
 }
 
 fn prompt(rig: &Rig, text: &str) -> Prompted {

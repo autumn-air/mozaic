@@ -902,6 +902,7 @@ export const Settings = Schema.Struct({
   addAsksToQueue: WitBool,
   openExcerpts: WitBool,
   insideContainers: WitBool,
+  checkProviderBeforeStarting: WitBool,
   tellWhenCommandsFinish: WitBool,
   usageWarnings: UsageWarnings,
   noActivityAfter: Seconds,

@@ -98,6 +98,7 @@ const TOOL_IMAGE: &str = "tool-image";
 const TOOL_DIFF: &str = "tool-diff";
 const SUBAGENT: &str = "subagent";
 const PROGRESS_MS: u32 = 1_000;
+const CHECK_WAIT_MS: u32 = 2_000;
 const CUT_OFF: &str = "its agent session stopped before the turn finished";
 const PARENT_ENDED: &str = "its parent's turn ended first";
 const LAUNCHED: &str = ":reply";
@@ -111,6 +112,7 @@ pub fn start(
     commands: UnboundedReceiver<Command>,
     before: Option<oneshot::Receiver<()>>,
     account: Account,
+    checked: Option<oneshot::Receiver<Provider>>,
 ) {
     shared.borrow_mut().phase = Phase::Starting;
     mozaic_reactor::spawn(run(
@@ -120,7 +122,20 @@ pub fn start(
         commands,
         before,
         account,
+        checked,
     ));
+}
+
+async fn newest(provider: Provider, checked: Option<oneshot::Receiver<Provider>>) -> Provider {
+    let Some(checked) = checked else {
+        return provider;
+    };
+    let wait = mozaic_reactor::sleep(CHECK_WAIT_MS);
+    pin_mut!(wait);
+    match future::select(checked, wait).await {
+        Either::Left((Ok(answered), _)) => answered,
+        _ => provider,
+    }
 }
 
 fn log<F: Fact>(stream: &str, fact: &F, caused_by: Option<&str>) {
@@ -319,10 +334,12 @@ async fn run(
     mut commands: UnboundedReceiver<Command>,
     before: Option<oneshot::Receiver<()>>,
     account: Account,
+    checked: Option<oneshot::Receiver<Provider>>,
 ) {
     if let Some(before) = before {
         before.await.unwrap_or(());
     }
+    let provider = newest(provider, checked).await;
     let restart = shared.borrow_mut().restart.take();
     let cut = match &restart {
         Some(reason) => {

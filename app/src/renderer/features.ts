@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "check-provider-before-starting",
+    id: "check-provider-before-starting",
+    date: "2026-12-26",
+    area: "Agent",
+    title: "A Claude Code you just upgraded runs in the very next Claude",
+    how: "Turn on Check provider before starting under Sessions in Settings → Your agent. Each new Claude then waits up to two seconds for Mozaic to look for Claude Code again, so after you install or upgrade it, the next Claude you open runs the new version, with its new models in the model menu. Off, the first Claude after an upgrade still runs the old version and only the one after it gets the new one.",
+    settings: "check provider before starting",
+  },
+  {
     key: "risk-table",
     id: "risk-table",
     date: "2026-12-18",

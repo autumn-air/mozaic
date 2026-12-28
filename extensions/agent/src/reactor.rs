@@ -149,6 +149,10 @@ pub fn inside_containers() -> bool {
     settings().inside_containers
 }
 
+fn check_provider_before_starting() -> bool {
+    settings().check_provider_before_starting
+}
+
 pub fn quiet_reads() -> bool {
     settings().quiet_reads
 }
@@ -343,6 +347,7 @@ pub struct Agent {
     watching: HashMap<String, Watched>,
     account: Option<Account>,
     starting: Starting,
+    checks: Vec<oneshot::Sender<Provider>>,
 }
 
 pub(crate) fn home() -> String {
@@ -610,6 +615,22 @@ impl Agent {
             eprintln!("couldn't ask for a provider again: {reason}");
         }
         Some(problem)
+    }
+
+    fn check(&mut self) -> Option<oneshot::Receiver<Provider>> {
+        if !check_provider_before_starting() {
+            return None;
+        }
+        let (answered, answer) = oneshot::channel();
+        self.checks.retain(|each| !each.is_canceled());
+        self.checks.push(answered);
+        Some(answer)
+    }
+
+    fn answer_checks(&mut self, provider: &Provider) {
+        for answered in self.checks.drain(..) {
+            drop(answered.send(provider.clone()));
+        }
     }
 
     fn getting_ready(&mut self, stream: &str) -> bool {
@@ -1084,6 +1105,7 @@ impl Agent {
                 Some(provider) => {
                     let before = self.retiring.remove(stream);
                     let account = self.account();
+                    let checked = self.check();
                     session::start(
                         stream,
                         provider,
@@ -1091,6 +1113,7 @@ impl Agent {
                         receiver,
                         before,
                         account,
+                        checked,
                     );
                     None
                 }
@@ -1140,6 +1163,7 @@ impl Agent {
                     commands,
                     None,
                     account,
+                    None,
                 );
             }
             other => entry.shared.borrow_mut().phase = other,
@@ -1790,6 +1814,10 @@ impl Reactor for Agent {
         if !wanted.is_empty() && provider.provider != wanted {
             return Ok(());
         }
+        self.answer_checks(&provider);
+        if self.provider.as_ref() == Some(&provider) {
+            return Ok(());
+        }
         self.provider = Some(provider.clone());
         let account = self.account();
         for stream in self.streams.keys() {
@@ -1805,6 +1833,7 @@ impl Reactor for Agent {
                     commands,
                     before,
                     account.clone(),
+                    None,
                 );
                 continue;
             }
@@ -1821,6 +1850,7 @@ impl Reactor for Agent {
                         commands,
                         None,
                         account.clone(),
+                        None,
                     );
                 }
                 other => entry.shared.borrow_mut().phase = other,

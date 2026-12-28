@@ -2,6 +2,10 @@
 
 What changed in Mozaic and how to try it, newest first. This file is generated from What's new (`app/src/renderer/features.ts`) by `bun scripts/changelog.ts`; edit that list, not this file.
 
+## 2026-12-26
+
+- **A Claude Code you just upgraded runs in the very next Claude**: Turn on Check provider before starting under Sessions in Settings → Your agent. Each new Claude then waits up to two seconds for Mozaic to look for Claude Code again, so after you install or upgrade it, the next Claude you open runs the new version, with its new models in the model menu. Off, the first Claude after an upgrade still runs the old version and only the one after it gets the new one.
+
 ## 2026-12-18
 
 - **An extension can say how risky each of its requests is**: In mozaic.toml, a [[risk]] names one of the extension's requests and a level: safe, changes, sends-out, or destroys, with a reason if you like. Nothing uses it yet; it is for the auto mode that will decide whether a button needs asking about without asking a model. mozaic ext lint finds a request that isn't the extension's, a level that isn't one of the four, and a request given two. The panel template's guide says how.
