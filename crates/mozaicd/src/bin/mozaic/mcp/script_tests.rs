@@ -1,0 +1,136 @@
+use mozaic_window::ToolKind;
+
+use super::*;
+
+fn tool(name: &str, typ: &str, reads: bool) -> OfferedTool {
+    OfferedTool {
+        name: name.into(),
+        typ: typ.into(),
+        kind: ToolKind::Query,
+        description: "A tool.".into(),
+        schema: json!({"type": "object", "properties": {}, "required": []}).to_string(),
+        reads,
+        strm: None,
+        answers: Some(json!({"type": "string"}).to_string()),
+    }
+}
+
+fn toolbox() -> Toolbox {
+    Toolbox::new(vec![
+        tool("git_branches", "mozaic:git/branches", true),
+        tool("file_show", "mozaic:file/show", false),
+        tool("slots_status", "acme:slots/status", false),
+        tool("queue_next", "mozaic:queue/next", true),
+        tool("queue_next", "acme:queue/next", true),
+        tool("mozaic_change_setting", "acme:mozaic/change-setting", true),
+        tool("mozaic_run_script", "acme:mozaic/run-script", true),
+    ])
+}
+
+fn why_not(name: &str) -> String {
+    match toolbox().find(name) {
+        Ok(_) => panic!("{name} can be called"),
+        Err(reason) => reason,
+    }
+}
+
+#[test]
+fn a_script_calls_the_reading_tools_and_mozaics_own() {
+    assert!(matches!(
+        toolbox().find("git_branches"),
+        Ok(Found::Extension(_))
+    ));
+    assert!(matches!(
+        toolbox().find("mozaic_settings"),
+        Ok(Found::Core(CoreTool::Settings))
+    ));
+}
+
+#[test]
+fn tools_that_act_unconfirmed_ones_and_the_script_tool_cant_be_called() {
+    for name in [
+        "file_show",
+        "slots_status",
+        "mozaic_change_setting",
+        "mozaic_run_command",
+        "mozaic_run_script",
+    ] {
+        assert!(
+            why_not(name).starts_with("Mozaic has no tool a script can call named"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_name_two_extensions_offer_says_which_two() {
+    assert_eq!(
+        why_not("queue_next"),
+        "a script can't call queue_next, as mozaic:queue and acme:queue both offer it"
+    );
+}
+
+#[test]
+fn describing_a_tool_answers_its_argument_and_answer_schemas() {
+    let described = toolbox().describe("git_branches").unwrap();
+    assert_eq!(described["answers"], json!({"type": "string"}));
+    assert_eq!(
+        described["arguments"]["properties"]["terminal"]["type"],
+        "string"
+    );
+    assert_eq!(
+        toolbox().describe("mozaic_settings").unwrap()["answers"],
+        Value::Null
+    );
+}
+
+struct Silent;
+
+impl Tools for Silent {
+    fn call(&mut self, _tool: &str, _arguments: &str, _left: Duration) -> Called {
+        not_run(Ok("null".to_owned()))
+    }
+}
+
+#[test]
+fn a_string_comes_back_as_it_is_and_too_long_a_result_is_refused_whole() {
+    let limits = Limits {
+        characters: 10,
+        ..LIMITS
+    };
+    let text = |script: &str| ran(script, limits, Silent).returned;
+    assert_eq!(text("return 'héllo';"), Ok("héllo".to_owned()));
+    assert_eq!(text("return;"), Ok("Nothing.".to_owned()));
+    assert_eq!(
+        text("return 'x'.repeat(11);").unwrap_err(),
+        "the script returned 11 characters, over the limit of 10. Return less: filter the answers, pick fields, or count them"
+    );
+    assert_eq!(
+        text("throw new Error('y'.repeat(20));").unwrap_err(),
+        "line 1: yy\n(an error of 28 characters, cut at 10)"
+    );
+}
+
+#[test]
+fn the_result_names_the_tools_called_apart_from_what_the_script_returned() {
+    let answered = result(
+        Ok("done".to_owned()),
+        &[("git_branches".to_owned(), 2), ("queue_next".to_owned(), 1)],
+    );
+    assert_eq!(answered["content"][0]["text"], "done");
+    assert_eq!(
+        answered["content"][1]["text"],
+        "Tools this script called: git_branches ×2, queue_next ×1."
+    );
+    assert_eq!(
+        answered["_meta"]["mozaic/calls"],
+        json!({"git_branches": 2, "queue_next": 1})
+    );
+    assert_eq!(answered["isError"], Value::Null);
+    let failed = result(Err("no".to_owned()), &[]);
+    assert_eq!(failed["isError"], true);
+    assert_eq!(
+        failed["content"][1]["text"],
+        "Tools this script called: none."
+    );
+}

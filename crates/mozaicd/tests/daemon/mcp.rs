@@ -434,3 +434,60 @@ async fn claude_reads_an_extensions_latest_records_as_a_resource_through_mozaic_
     .await;
     assert_eq!(acts[0]["error"]["code"], -32601);
 }
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn an_agent_reads_several_tools_with_one_script_through_mozaic_mcp() {
+    let daemon = start();
+    let script = "const panels = await mozaic.workspace_workspaces({});
+        const about = await mozaic.catalog_about({name: 'git'});
+        const settings = await mozaic.mozaic_settings();
+        const shape = await mozaic.describe('workspace_workspaces');
+        return {workspaces: typeof panels, pkg: about.pkg, settings: settings.length > 0, answers: shape.answers.type};";
+    let replies = served(
+        &daemon,
+        &["reads"],
+        None,
+        &[
+            called(1, "mozaic_run_script", &json!({"script": script})),
+            called(
+                2,
+                "mozaic_run_script",
+                &json!({"script": "return await mozaic.terminal_run({command: 'ls'});"}),
+            ),
+            method(3, "tools/list", &json!({})),
+        ],
+    )
+    .await;
+    let reply = |id: u32| {
+        replies
+            .iter()
+            .find(|reply| reply["id"] == id)
+            .unwrap_or_else(|| panic!("no reply {id} in {replies:?}"))
+    };
+    let returned: Value = serde_json::from_str(&text(reply(1))).unwrap();
+    assert_eq!(returned["pkg"], "mozaic:git", "{returned}");
+    assert_eq!(returned["settings"], true);
+    assert_eq!(returned["answers"], "array", "{returned}");
+    assert_eq!(
+        reply(1)["result"]["_meta"]["mozaic/calls"],
+        json!({"workspace_workspaces": 1, "catalog_about": 1, "mozaic_settings": 1})
+    );
+    assert_eq!(reply(2)["result"]["isError"], true, "{}", reply(2));
+    assert!(
+        reply(2)["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("no tool a script can call named terminal_run"),
+        "{}",
+        reply(2)
+    );
+    assert!(
+        reply(3)["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "mozaic_run_script"
+                && tool["annotations"]["readOnlyHint"] == true)
+    );
+}

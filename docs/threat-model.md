@@ -19,6 +19,12 @@ Some things to know before you add one:
 - Add and update take the newest commit of the repository's default branch unless you pass `--rev <commit or tag>`. Both print the commit and record it in the extension's git config (`mozaic.commit`). A plain update of a pinned extension keeps its pin; only `--rev` moves it. Update shows the old and new commit and the files that changed, and offers the whole code diff beside the ability changes.
 - A tool an extension marks `reads = true` can be called by your agent without asking when your agent's **Quiet reads** setting is on. It is off by default. The install review names those tools as read-only, and for an extension you added, your agent asks about them until you confirm them when `mozaic ext add` asks (or with `mozaic ext reads <name> on`).
 
+## What your agent's scripts can reach
+
+`mozaic_run_script` runs a script your agent wrote, so treat it as written under the influence of whatever your agent has read. Inside, it can call Mozaic's reading tools, the same ones your agent could call one at a time, and nothing else: no tool that changes anything or sends anything through Mozaic, and no read tool of an added extension you haven't confirmed. The script engine gets no folders, no network, and no environment variables, and runs under limits of time, memory, calls, and result size (`crates/mozaicd/src/bin/mozaic/mcp/script/`).
+
+Two things it doesn't change. Your agent's approval of the script covers every read the script makes, so a rule that denies or asks about one of those tools by name doesn't apply inside a script; and with Quiet reads on, scripts run without asking, as the single reading tools do. And the sandbox holds the script, not your agent: your agent's own shell still runs as you and can still reach Mozaic's socket.
+
 ## What reaches your agent from outside
 
 Your agent reads text that other people and programs wrote. Any of it can contain instructions written to look like yours, and a model can follow them. This is prompt injection, and Mozaic can't rule it out. Treat these as untrusted:

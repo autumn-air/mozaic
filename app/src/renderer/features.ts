@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "code-mode-read-scripts",
+    id: "code-mode-read-scripts",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "Your agent can read many things with one script",
+    how: "Ask your agent something that takes several of Mozaic's reading tools, such as which queue items wait to be built. It can write one script that calls them, filters the answers, and reads only what the script returns, instead of every answer in full. A script can only read: nothing in it changes anything, and it can't reach your files or the network.",
+    developer: true,
+  },
+  {
     key: "deploy-wait",
     id: "deploy-wait",
     date: "2026-12-28",

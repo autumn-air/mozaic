@@ -1,0 +1,40 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+root=$(pwd -P)
+
+sdk_major=24
+sdk_name=wasi-sdk-$sdk_major.0-arm64-macos
+pins=$root/scripts/script-engine/$sdk_name.sha512
+into=$root/target/$sdk_name
+built=$root/crates/mozaicd/src/bin/mozaic/mcp/script/quickjs.wasm
+target=${MOZAIC_ENGINE_TARGET:-$root/target/script-engine}
+
+[ "$(uname -sm)" = "Darwin arm64" ] || { echo "build-script-engine: only the arm64 macOS SDK is pinned" >&2; exit 1; }
+
+if [ ! -x "$into/sdk/bin/clang" ]; then
+  mkdir -p "$into/download" "$into/sdk"
+  curl --fail --silent --show-error --location -o "$into/download/$sdk_name.tar.gz" \
+    "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$sdk_major/$sdk_name.tar.gz"
+  (cd "$into/download" && shasum -a 512 -c "$pins" > /dev/null) || {
+    echo "build-script-engine: $sdk_name.tar.gz does not match $pins" >&2
+    rm -f "$into/download/$sdk_name.tar.gz"
+    exit 1
+  }
+  tar -xzf "$into/download/$sdk_name.tar.gz" -C "$into/sdk" --strip-components 1
+  rm "$into/download/$sdk_name.tar.gz"
+fi
+
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+std_source=$(rustc --print sysroot)/lib/rustlib/src/rust
+std_shown=/rustc/$(rustc -vV | sed -n 's/^commit-hash: //p')
+export WASI_SDK="$into/sdk"
+export CFLAGS_wasm32_wasip2="--sysroot=$into/sdk/share/wasi-sysroot -ffile-prefix-map=$target=/target -ffile-prefix-map=$cargo_home=/cargo"
+export RUSTFLAGS="--remap-path-prefix=$root=/mozaic --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$target=/target --remap-path-prefix=$std_source=$std_shown -C link-arg=-zstack-size=1048576"
+cargo build --quiet --locked --release --target wasm32-wasip2 \
+  --manifest-path "$root/engines/quickjs/Cargo.toml" --target-dir "$target"
+
+mkdir -p "$(dirname "$built")"
+cp "$target/wasm32-wasip2/release/mozaic_script_quickjs.wasm" "$built"
+echo "built $built"
+shasum -a 256 "$built"

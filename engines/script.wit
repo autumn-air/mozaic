@@ -1,0 +1,12 @@
+package mozaic:script@0.1.0;
+
+world engine {
+  record failure {
+    message: string,
+    line: option<u32>,
+  }
+
+  import call: func(tool: string, arguments: string) -> result<string, string>;
+
+  export run: func(script: string) -> result<string, failure>;
+}

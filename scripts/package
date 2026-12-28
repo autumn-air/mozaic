@@ -11,8 +11,8 @@ cargo build --quiet --release -p mozaicd
 cp target/release/mozaicd target/release/mozaic target/release/mozaic-pty "$sdk/target/release/"
 
 cp Cargo.toml Cargo.lock rust-toolchain.toml "$sdk/"
-for dir in wit shell templates crates extensions; do
-  rsync -a --exclude target --exclude '*.wasm' --exclude node_modules "$dir" "$sdk/"
+for dir in wit shell templates crates engines extensions; do
+  rsync -a --include quickjs.wasm --exclude target --exclude '*.wasm' --exclude node_modules "$dir" "$sdk/"
 done
 
 for dir in extensions/*/; do

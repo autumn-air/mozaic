@@ -224,6 +224,7 @@ export const OfferedTool = Schema.Struct({
   schema: WitString,
   reads: WitBool,
   strm: OptionalField(WitString),
+  answers: OptionalField(WitString),
 })
 export type OfferedTool = typeof OfferedTool.Type
 

@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Command;
 
 use mozaic_window::{OfferedTool, ToolKind};
-use mozaic_witgen::{Catalog, Entry};
+use mozaic_witgen::{Catalog, Entry, Validator};
 use serde_json::{Map, Value, json};
 
 use crate::extensions::Extension;
@@ -43,11 +43,14 @@ pub fn offered(extension: &Extension) -> Vec<OfferedTool> {
         .iter()
         .filter_map(|tool| {
             let typ = format!("{}/{}", extension.package, tool.function);
-            let (args, kind, reads) = match extension.catalog.get(&typ)? {
-                Entry::Query { args, .. } => (args, ToolKind::Query, true),
-                Entry::Request { payload, .. } => {
-                    (payload, ToolKind::Request, is_quiet(extension, tool.reads))
-                }
+            let (args, reply, kind, reads) = match extension.catalog.get(&typ)? {
+                Entry::Query { args, reply } => (args, reply, ToolKind::Query, true),
+                Entry::Request { payload, reply } => (
+                    payload,
+                    reply,
+                    ToolKind::Request,
+                    is_quiet(extension, tool.reads),
+                ),
                 Entry::Fact(_) | Entry::Live(_) => return None,
             };
             let description = extension.catalog.doc(&typ).map_or_else(
@@ -58,13 +61,18 @@ pub fn offered(extension: &Extension) -> Vec<OfferedTool> {
                 name: named(&extension.package, &tool.function),
                 kind,
                 description,
-                schema: json_schema(&args.describe()).to_string(),
+                schema: schema_of(args),
+                answers: Some(schema_of(reply)),
                 reads,
                 strm: tool.stream.clone(),
                 typ,
             })
         })
         .collect()
+}
+
+fn schema_of(value: &Validator) -> String {
+    json_schema(&value.describe()).to_string()
 }
 
 pub fn offers(catalog: &Catalog, package: &str, function: &str) -> bool {
@@ -196,6 +204,52 @@ interface queries {
         assert!(offers(&catalog, "t:tooled", "look"));
         assert!(!offers(&catalog, "t:tooled", "seen"));
         assert!(!offers(&catalog, "t:tooled", "missing"));
+    }
+
+    #[test]
+    fn a_tools_answer_schema_matches_its_wit_reply() {
+        let wit = mozaic_witgen::WitPackage::parse(&[r#"package t:tooled@0.1.0;
+
+interface facts {
+  record seen {
+    name: string,
+  }
+}
+
+interface folds {
+  use facts.{seen};
+}
+
+interface types {
+  record found {
+    name: string,
+    size: option<u32>,
+  }
+}
+
+interface queries {
+  use types.{found};
+
+  look: func() -> list<found>;
+}
+"#])
+        .unwrap();
+        let catalog = Catalog::new(&wit.resolve, wit.package).unwrap();
+        let Some(Entry::Query { reply, .. }) = catalog.get("t:tooled/look") else {
+            panic!("look is a query");
+        };
+        let schema: Value = serde_json::from_str(&schema_of(reply)).unwrap();
+        assert_eq!(
+            schema,
+            json!({
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"name": {"type": "string"}, "size": {"type": "integer"}},
+                    "required": ["name"],
+                },
+            })
+        );
     }
 
     #[test]

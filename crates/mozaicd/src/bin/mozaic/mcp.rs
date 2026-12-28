@@ -1,12 +1,14 @@
 use anyhow::Context;
 use mozaic_window::{OfferedTool, ToolKind};
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::sync::mpsc;
 
 use crate::daemon::{Daemon, socket};
 
 mod commands;
 mod records;
+mod script;
 pub(crate) mod settings;
 
 const VERSIONS: [&str; 4] = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
@@ -180,13 +182,35 @@ enum Reply {
 }
 
 pub async fn serve(part: Part) -> anyhow::Result<()> {
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    let mut stdout = tokio::io::stdout();
+    let input = BufReader::new(tokio::io::stdin());
+    serve_over(part, input, tokio::io::stdout()).await
+}
+
+async fn serve_over(
+    part: Part,
+    input: impl AsyncBufRead + Unpin,
+    output: impl AsyncWrite + Unpin + Send + 'static,
+) -> anyhow::Result<()> {
+    let mut lines = input.lines();
+    let (replies, queued) = mpsc::unbounded_channel();
+    let writer = tokio::spawn(written(output, queued));
     while let Some(line) = lines.next_line().await? {
         let reply = match reply(part, &line) {
             Reply::Nothing => continue,
             Reply::Now(reply) => reply,
             Reply::List(id) => answered(id, &json!({"tools": listed(part).await})),
+            Reply::Call {
+                id,
+                name,
+                arguments,
+            } if name == script::NAME && part.reads() => {
+                let replies = replies.clone();
+                tokio::spawn(async move {
+                    let ran = script::called(arguments).await;
+                    replies.send(answered(id, &ran))
+                });
+                continue;
+            }
             Reply::Call {
                 id,
                 name,
@@ -198,8 +222,21 @@ pub async fn serve(part: Part) -> anyhow::Result<()> {
                 Err(error) => failed(id, -32002, &format!("{error:#}")),
             },
         };
-        stdout.write_all(format!("{reply}\n").as_bytes()).await?;
-        stdout.flush().await?;
+        if replies.send(reply).is_err() {
+            break;
+        }
+    }
+    drop(replies);
+    writer.await?
+}
+
+async fn written(
+    mut output: impl AsyncWrite + Unpin,
+    mut queued: mpsc::UnboundedReceiver<Value>,
+) -> anyhow::Result<()> {
+    while let Some(reply) = queued.recv().await {
+        output.write_all(format!("{reply}\n").as_bytes()).await?;
+        output.flush().await?;
     }
     Ok(())
 }
@@ -278,8 +315,12 @@ async fn offered() -> Vec<OfferedTool> {
 fn theirs(offered: Vec<OfferedTool>, part: Part) -> Vec<OfferedTool> {
     offered
         .into_iter()
-        .filter(|tool| part.shows(tool.reads) && CoreTool::named(&tool.name).is_none())
+        .filter(|tool| part.shows(tool.reads) && !is_ours(&tool.name))
         .collect()
+}
+
+fn is_ours(name: &str) -> bool {
+    name == script::NAME || CoreTool::named(name).is_some()
 }
 
 fn ours(part: Part) -> impl Iterator<Item = CoreTool> {
@@ -292,6 +333,7 @@ async fn listed(part: Part) -> Vec<Value> {
     let theirs = theirs(offered().await, part);
     ours(part)
         .map(CoreTool::listed)
+        .chain(part.reads().then(script::listed))
         .chain(theirs.iter().map(as_mcp))
         .collect()
 }
@@ -376,17 +418,20 @@ fn as_text(answer: Value, reads: bool) -> anyhow::Result<String> {
 }
 
 async fn extension(tool: &OfferedTool, arguments: &Value) -> anyhow::Result<String> {
+    as_text(asked(tool, arguments).await?, tool.reads)
+}
+
+async fn asked(tool: &OfferedTool, arguments: &Value) -> anyhow::Result<Value> {
     let stream = match &tool.strm {
         Some(stream) => stream.clone(),
         None => terminal(arguments)?,
     };
     let payload = payload(tool, arguments);
     let mut daemon = Daemon::connect(&socket()?).await?;
-    let answer = match tool.kind {
-        ToolKind::Query => daemon.query(&stream, &tool.typ, &payload).await?,
-        ToolKind::Request => daemon.request(&stream, &tool.typ, &payload).await?,
-    };
-    as_text(answer, tool.reads)
+    match tool.kind {
+        ToolKind::Query => daemon.query(&stream, &tool.typ, &payload).await,
+        ToolKind::Request => daemon.request(&stream, &tool.typ, &payload).await,
+    }
 }
 
 #[cfg(test)]
@@ -402,6 +447,33 @@ mod tests {
 
     fn now(line: &str) -> Value {
         now_from(Part::All, line)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn another_call_is_answered_while_a_script_runs_and_after_it_is_stopped() {
+        use tokio::io::AsyncReadExt;
+        let lines = [
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "mozaic_run_script", "arguments": {"script": "for (;;) {}"}}}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "ping"}),
+        ]
+        .map(|line| line.to_string())
+        .join("\n");
+        let (output, mut read) = tokio::io::duplex(1 << 16);
+        let input = BufReader::new(std::io::Cursor::new(lines.into_bytes()));
+        serve_over(Part::Reads, input, output).await.unwrap();
+        let mut written = String::new();
+        read.read_to_string(&mut written).await.unwrap();
+        let replies: Vec<Value> = written
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(replies[0]["id"], 2);
+        assert_eq!(replies[1]["id"], 1);
+        assert_eq!(replies[1]["result"]["isError"], true);
+        assert_eq!(
+            replies[1]["result"]["content"][0]["text"],
+            "the script ran longer than 10 seconds"
+        );
     }
 
     #[test]
@@ -488,6 +560,7 @@ mod tests {
             schema: json!({"type": "object", "properties": {}, "required": []}).to_string(),
             reads: true,
             strm: None,
+            answers: None,
         };
         let listed = as_mcp(&tool);
         assert_eq!(listed["name"], "git_current_repo");
@@ -533,6 +606,7 @@ mod tests {
             schema: "{}".into(),
             reads: true,
             strm: None,
+            answers: None,
         };
         let kept: Vec<String> = theirs(
             vec![tool("mozaic_settings"), tool("mozaic_history")],
@@ -554,6 +628,7 @@ mod tests {
             schema: json!({"type": "object", "properties": {"command": {"type": "string"}}, "required": []}).to_string(),
             reads: true,
             strm: None,
+            answers: None,
         };
         assert_eq!(
             payload(&tool, &json!({"terminal": "terminal:a"})),

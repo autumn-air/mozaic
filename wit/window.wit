@@ -242,6 +242,8 @@ interface protocol {
     schema: string,
     reads: bool,
     strm: option<string>,
+    /// The JSON Schema of what it answers.
+    answers: option<string>,
   }
 
   record tools-listed {
