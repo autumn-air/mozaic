@@ -1,0 +1,74 @@
+use std::path::{Path, PathBuf};
+
+use mozaicd::Paths;
+
+use mozaic_catalog::{Extension, Source};
+use mozaic_window::OfferedTool;
+use mozaicd::short_name;
+use serde_json::json;
+
+use super::records;
+use crate::bump::wit_dirs;
+use crate::daemon::{Daemon, POOL, socket};
+use crate::pins::{self, Unconfirmed};
+
+fn packages() -> Vec<PathBuf> {
+    Paths::from_env()
+        .ok()
+        .and_then(|paths| wit_dirs(&paths).ok())
+        .unwrap_or_default()
+}
+
+fn held_in(installed: &[Extension]) -> Vec<(&Extension, Unconfirmed)> {
+    let packages = packages();
+    let packages: Vec<&Path> = packages.iter().map(PathBuf::as_path).collect();
+    installed
+        .iter()
+        .filter(|extension| extension.source != Source::Shipped)
+        .filter_map(|extension| {
+            pins::unconfirmed(Path::new(&extension.folder), &packages).map(|held| (extension, held))
+        })
+        .collect()
+}
+
+fn kept(offered: Vec<OfferedTool>, held: &[(&Extension, Unconfirmed)]) -> Vec<OfferedTool> {
+    offered
+        .into_iter()
+        .filter(|tool| {
+            !held.iter().any(|(extension, held)| {
+                tool.typ
+                    .split_once('/')
+                    .is_some_and(|(pkg, function)| pkg == extension.pkg && held.holds(function))
+            })
+        })
+        .collect()
+}
+
+async fn told(extension: &Extension) -> anyhow::Result<()> {
+    let name = short_name(&extension.pkg);
+    let raise = json!({
+        "key": format!("tools-changed/{name}"),
+        "severity": "warn",
+        "title": format!("{name}'s tools changed, so your agent doesn't see them"),
+        "detail": format!("Run mozaic ext tools {name} to see the change and confirm it"),
+        "panel": null,
+        "workspace": null,
+        "actions": [],
+    });
+    let mut daemon = Daemon::connect(&socket()?).await?;
+    daemon
+        .request(POOL, "mozaic:attention/raise", &raise)
+        .await
+        .map(drop)
+}
+
+pub(super) async fn only(offered: Vec<OfferedTool>) -> Vec<OfferedTool> {
+    let Ok(installed) = records::installed().await else {
+        return offered;
+    };
+    let held = held_in(&installed);
+    for (extension, _) in &held {
+        drop(told(extension).await);
+    }
+    kept(offered, &held)
+}

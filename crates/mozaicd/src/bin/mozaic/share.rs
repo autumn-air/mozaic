@@ -5,6 +5,7 @@ use mozaicd::{Paths, write_extensions_workspace, write_workspace_in};
 
 use crate::bump::{Package, package_of, package_wit, read, wit_dirs};
 use crate::forget;
+use crate::pins;
 use crate::review::{Review, review, shown};
 use crate::source::{self, Source};
 use crate::{git, prompt};
@@ -139,6 +140,61 @@ pub fn reviewed(paths: &Paths, folder: &Path) -> Result<Review, String> {
     review(folder, &dirs)
 }
 
+fn defined(paths: &Paths, folder: &Path) -> Result<pins::Definitions, String> {
+    let dirs = wit_dirs(paths)?;
+    let dirs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
+    pins::definitions(folder, &dirs)
+}
+
+fn confirm_tools(paths: &Paths, folder: &Path) -> Result<(), String> {
+    let definitions = defined(paths, folder).unwrap_or_else(|problem| {
+        println!("your agent doesn't see these tools until you confirm them: {problem}");
+        pins::Definitions::new()
+    });
+    pins::pin(folder, &definitions)
+}
+
+fn tool_changes(paths: &Paths, folder: &Path, staged: &Path) -> Result<String, String> {
+    let before = match pins::pinned(folder)? {
+        Some(pinned) => pinned,
+        None => defined(paths, folder)?,
+    };
+    Ok(pins::shown(&pins::changes(
+        &before,
+        &defined(paths, staged)?,
+    )))
+}
+
+pub fn tools(name: &str) -> Result<ExitCode, String> {
+    let paths = paths()?;
+    let folder = paths.your_extensions().join(name);
+    if git::run(&folder, &["config", "--get", ADDED]).is_err() {
+        return Err(format!(
+            "{name} isn't an extension you added from a git URL, so its tools aren't pinned"
+        ));
+    }
+    let now = defined(&paths, &folder)?;
+    let changes = pins::changes(&pins::pinned(&folder)?.unwrap_or_default(), &now);
+    if changes.is_empty() {
+        println!("{name}'s tools are as you confirmed them");
+        return Ok(ExitCode::SUCCESS);
+    }
+    print!("{}", pins::shown(&changes));
+    if !prompt::answerable() {
+        println!("Run mozaic ext tools {name} in a terminal of your own to confirm them");
+        return Ok(ExitCode::from(1));
+    }
+    if !prompt::confirmed(
+        &format!("Let your agent see {name}'s tools as they are now?"),
+        false,
+    ) {
+        return Ok(ExitCode::from(1));
+    }
+    pins::pin(&folder, &now)?;
+    println!("confirmed; your agent sees them from its next session");
+    Ok(ExitCode::SUCCESS)
+}
+
 fn shipped_package(paths: &Paths, name: &str) -> Result<bool, String> {
     let dirs = mozaic_witgen::repo_wit_dirs(&paths.sdk).map_err(|error| format!("{error:#}"))?;
     let current: Vec<&Path> = dirs
@@ -214,6 +270,7 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
     std::fs::rename(&staged.folder, &folder)
         .map_err(|error| format!("moving {name} into {}: {error}", folder.display()))?;
     recorded(&folder, url, &source.sha, rev)?;
+    confirm_tools(&paths, &folder)?;
     crate::reads::ask(&folder, &name, yes)?;
     write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
     println!(
@@ -330,6 +387,7 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
     let before = reviewed(&paths, &folder)?;
     let after = built(&paths, &staged)?;
     print!("{}", shown(&after, Some(&before)));
+    print!("{}", tool_changes(&paths, &folder, &staged.folder)?);
     println!("from {url} at {}", source::short(&source.sha));
     if !agreed(
         yes,
@@ -343,6 +401,7 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
     }
     git::run(&folder, &["reset", "--quiet", "--hard", &source.sha])?;
     recorded(&folder, &url, &source.sha, rev)?;
+    confirm_tools(&paths, &folder)?;
     crate::build::build(&folder, &folder)?;
     println!(
         "updated {name} to {}; Mozaic loads the new build within a few seconds",

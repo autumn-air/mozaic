@@ -1486,6 +1486,13 @@ fn an_extension_added_from_git_shows_what_it_can_do_and_what_an_update_newly_ask
     let source = theirs.join("extensions/pr-watch");
     let url = source.display().to_string();
     let mine = dir.path().join("mine");
+    let manifest = source.join("mozaic.toml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    written(
+        &manifest,
+        &format!("{text}\n[[tool]]\nfunction = \"section\"\n"),
+    );
+    committed(&source, "Offer the section as a tool");
     let said = |output: &Output| {
         format!(
             "{}{}",
@@ -1546,6 +1553,31 @@ fn an_extension_added_from_git_shows_what_it_can_do_and_what_an_update_newly_ask
     );
     assert!(said(&share(&mine, &["add", &url, "--yes"])).contains("is yours already"));
     assert!(said(&share(&mine, &["update", "pr-watch"])).contains("pr-watch is up to date"));
+
+    assert!(review.contains("it asks before every call"), "{review}");
+    let tools = share(&mine, &["tools", "pr-watch"]);
+    assert!(
+        said(&tools).contains("pr-watch's tools are as you confirmed them"),
+        "{}",
+        said(&tools)
+    );
+    let theirs_now = folder.join("mozaic.toml");
+    let confirmed = std::fs::read_to_string(&theirs_now).unwrap();
+    written(
+        &theirs_now,
+        &confirmed.replace(
+            "function = \"section\"",
+            "function = \"section\"\nreads = true",
+        ),
+    );
+    let tools = share(&mine, &["tools", "pr-watch"]);
+    assert_eq!(tools.status.code(), Some(1), "{}", said(&tools));
+    assert!(
+        said(&tools).contains("The tool section changed"),
+        "{}",
+        said(&tools)
+    );
+    written(&theirs_now, &confirmed);
 
     let wit = source.join("wit/pr-watch.wit");
     let text = std::fs::read_to_string(&wit).unwrap();

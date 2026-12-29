@@ -56,6 +56,8 @@ What this doesn't cover:
 - **In a mode that skips asking, your agent's shell can also answer the ask**, through Mozaic's socket. Mozaic's tools and sketches can't, but anything running as you can.
 - **A command picked from ⌘P** shows its name and text, not everything it goes on to run.
 
+An added extension's tools are pinned: when a tool's description, arguments, labels, or risk change, your agent doesn't see that tool until you confirm it with `mozaic ext tools <name>`. It doesn't cover what the extension's code does behind an unchanged definition, extensions added before this, or linked folders, and your agent's shell can change the pin.
+
 ## What is done right
 
 - Mozaic's socket (`mozaicd.sock`) is mode `0600` and its data folder `0700`, so only your user can open them (`crates/mozaicd/src/server.rs`).

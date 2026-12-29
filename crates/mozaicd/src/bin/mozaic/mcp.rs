@@ -11,6 +11,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::daemon::{Daemon, socket};
 
 mod commands;
+mod confirmed;
 mod hold;
 mod labels;
 mod records;
@@ -496,7 +497,7 @@ async fn offered() -> Vec<OfferedTool> {
         return Vec::new();
     };
     match Daemon::connect(&socket).await {
-        Ok(mut daemon) => daemon.tools().await.unwrap_or_default(),
+        Ok(mut daemon) => confirmed::only(daemon.tools().await.unwrap_or_default()).await,
         Err(_) => Vec::new(),
     }
 }

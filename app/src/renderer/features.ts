@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "confirm-changed-tools",
+    id: "confirm-changed-tools",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "An added extension's changed tools are confirmed before your agent sees them",
+    how: "Add an extension with mozaic ext add. If a tool's description, arguments, or labels change other than through mozaic ext update, your agent stops seeing that tool and the Inbox says so; mozaic ext tools <name> shows the change and asks you.",
+    developer: true,
+  },
+  {
     key: "ask-before-sending",
     id: "ask-before-sending",
     date: "2026-12-28",

@@ -30,6 +30,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [command, rest @ ..] if command == "add" => crate::share::add(rest),
         [command, rest @ ..] if command == "update" => crate::share::update(rest),
         [command, rest @ ..] if command == "reads" => crate::reads::run(rest),
+        [command, name] if command == "tools" => crate::share::tools(name),
         [command, rest @ ..] if command == "remove" => crate::share::remove(rest),
         [command] if command == "list" => crate::scaffold::list(),
         _ => Err(crate::USAGE.to_owned()),
