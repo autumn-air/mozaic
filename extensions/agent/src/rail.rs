@@ -71,6 +71,14 @@ fn standing(limit: &UsageLimit) -> Option<String> {
     }
 }
 
+fn read_caption(read: &str) -> String {
+    if read.is_empty() {
+        HEARD.to_owned()
+    } else {
+        format!("Read at {read}. {HEARD}")
+    }
+}
+
 fn passed_at(passed: &Passed) -> String {
     passed
         .resets
@@ -186,7 +194,7 @@ impl Usage {
         let latest = self.limits.iter().max_by_key(|limit| limit.read_at.0);
         let read = match latest {
             Some(latest) => Block::Caption {
-                value: format!("Read at {}. {HEARD}", latest.read),
+                value: read_caption(&latest.read),
             },
             None => Block::Empty(EmptyState {
                 icon: Some("claude".to_owned()),

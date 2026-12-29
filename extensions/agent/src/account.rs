@@ -10,7 +10,7 @@ use mozaic_attention::Clear;
 use mozaic_reactor::{Command, Process};
 
 use crate::limits::{
-    DAY_MS, HOUR_MS, Limits, Reading, Signal, clock, key, level, offset, reason, refused, signal,
+    DAY_MS, Limits, Reading, Signal, Zone, clock, key, level, offset, reason, refused, signal,
     warning,
 };
 use crate::mozaic_agent::{
@@ -20,7 +20,7 @@ use crate::usage::reached;
 
 const AGENT: &str = crate::mozaic_agent::PACKAGE;
 const ATTENTION: &str = mozaic_attention::PACKAGE;
-const DATE_MS: u32 = 2_000;
+const DATE_MS: u32 = 10_000;
 const OFFSETS_KEPT: usize = 8;
 
 type Due = Option<(u64, Pin<Box<dyn Future<Output = ()>>>)>;
@@ -112,47 +112,38 @@ async fn date(args: &[&str]) -> Option<i32> {
 
 #[derive(Default)]
 struct Clock {
-    now: Option<(i32, u64)>,
+    zone: Zone,
     at: Vec<(u64, i32)>,
 }
 
 impl Clock {
-    async fn offset_now(&mut self, now: u64) -> i32 {
-        if let Some((offset, read_at)) = self.now
-            && now.saturating_sub(read_at) < HOUR_MS
-        {
-            return offset;
+    async fn offset_now(&mut self, now: u64) -> Option<i32> {
+        if let Some(offset) = self.zone.fresh(now) {
+            return Some(offset);
         }
-        let offset = date(&["+%z"])
-            .await
-            .or_else(|| self.now.map(|(offset, _)| offset))
-            .unwrap_or_default();
-        self.now = Some((offset, now));
-        offset
+        let read = date(&["+%z"]).await;
+        self.zone.heard(read, now)
     }
 
-    async fn offset_at(&mut self, at: u64, now: u64) -> i32 {
+    async fn offset_at(&mut self, at: u64, now: u64) -> Option<i32> {
         if at <= now.saturating_add(DAY_MS) {
             return self.offset_now(now).await;
         }
         if let Some((_, offset)) = self.at.iter().find(|(kept, _)| *kept == at) {
-            return *offset;
+            return Some(*offset);
         }
         let seconds = (at / 1000).to_string();
-        let offset = match date(&["-r", &seconds, "+%z"]).await {
-            Some(offset) => offset,
-            None => self.offset_now(now).await,
-        };
+        let offset = date(&["-r", &seconds, "+%z"]).await?;
         if self.at.len() >= OFFSETS_KEPT {
             self.at.remove(0);
         }
         self.at.push((at, offset));
-        offset
+        Some(offset)
     }
 
-    async fn text(&mut self, at: u64, now: u64) -> String {
-        let offset = self.offset_at(at, now).await;
-        clock(at, now, offset)
+    async fn text(&mut self, at: u64, now: u64) -> Option<String> {
+        let offset = self.offset_at(at, now).await?;
+        Some(clock(at, now, offset))
     }
 }
 
@@ -180,9 +171,9 @@ impl Keeper {
             if merged.resets.is_none()
                 && let Some(at) = merged.resets_at
             {
-                merged.resets = Some(self.clock.text(at, now).await);
+                merged.resets = self.clock.text(at, now).await;
             }
-            let read = self.clock.text(now, now).await;
+            let read = self.clock.text(now, now).await.unwrap_or_default();
             let (before, fresh) = (merged.before, merged.fresh);
             let limit = merged.limit(terminal, now, read);
             self.limits.keep(limit.clone());
@@ -285,7 +276,8 @@ async fn keep(mut hearing: UnboundedReceiver<Heard>) {
                 drop(reason.send(said));
             }
             Some(Some(Heard::Clock { at, text })) => {
-                drop(text.send(keeper.clock.text(at, now()).await));
+                let said = keeper.clock.text(at, now()).await;
+                drop(text.send(said.unwrap_or_default()));
             }
             Some(None) => return,
             None => {

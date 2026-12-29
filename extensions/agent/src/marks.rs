@@ -243,10 +243,12 @@ impl Mark {
         } else {
             ""
         };
-        format!(
-            "Your session was restarted at {} because {told}{happened}{forgotten}",
-            self.when
-        )
+        let at = if self.when.is_empty() {
+            String::new()
+        } else {
+            format!(" at {}", self.when)
+        };
+        format!("Your session was restarted{at} because {told}{happened}{forgotten}")
     }
 }
 

@@ -174,8 +174,13 @@ pub mod told {
     }
 
     pub fn carry_on(when: &str, reason: &str, asked: &str, helpers: &[Helper]) -> String {
+        let at = if when.is_empty() {
+            String::new()
+        } else {
+            format!(" at {when}")
+        };
         let mut parts = vec![format!(
-            "Your work was paused at {when} ({reason}). Nothing that was running was cut in half: the tool call that was running finished before you stopped."
+            "Your work was paused{at} ({reason}). Nothing that was running was cut in half: the tool call that was running finished before you stopped."
         )];
         if !asked.trim().is_empty() {
             parts.push(format!("You were working on: “{}”.", cut(asked)));
@@ -269,6 +274,10 @@ mod tests {
         assert!(told.contains("“review” after 3 tool calls (last: `Read a.rs`)"));
         assert!(told.ends_with("Carry on where you left off."));
         assert!(!carry_on("10:42am", "x", "", &[]).contains("helpers"));
+        assert!(
+            carry_on("", "you paused it", "", &[])
+                .starts_with("Your work was paused (you paused it).")
+        );
     }
 
     #[test]

@@ -3689,6 +3689,24 @@ mod tests {
     }
 
     #[test]
+    fn the_usage_popover_leaves_out_a_time_it_couldnt_read() {
+        let mut folded = account();
+        folded.fold(
+            "limit-read",
+            limit("fiveHour", "allowed", 28, None, "2:30pm"),
+        );
+        let mut unread = limit("sevenDay", "allowed", 12, None, "Mon 9:00am");
+        unread["limit"]["read"] = json!("");
+        unread["limit"]["readAt"] = json!("1900000000000");
+        folded.fold("limit-read", unread);
+        let blocks = folded.ask("claude-usage", json!({}));
+        assert_eq!(
+            blocks.as_array().unwrap().last().unwrap()["value"],
+            "Mozaic hears your usage when one of its Claude sessions gets a reply."
+        );
+    }
+
+    #[test]
     fn the_usage_popover_lists_each_limit_with_where_it_was_read_and_a_banner_while_one_is_reached()
     {
         let mut folded = account();
@@ -4523,6 +4541,22 @@ mod tests {
             .as_str()
             .unwrap()
             .to_owned()
+    }
+
+    #[test]
+    fn a_restart_whose_local_time_couldnt_be_read_is_said_without_a_time() {
+        let mut folded = idle_with_a_helper();
+        folded.fold(
+            "session-restarted",
+            json!({"turn": 1, "reason": "it was reloaded", "when": ""}),
+        );
+        let prompt = carry_on_prompt(&folded);
+        assert!(
+            prompt.starts_with(
+                "Your session was restarted because the agent extension was reloaded."
+            ),
+            "{prompt}"
+        );
     }
 
     #[test]

@@ -136,6 +136,24 @@ pub fn offset(text: &str) -> Option<i32> {
     Some(sign * (hours * 60 + minutes))
 }
 
+#[derive(Default)]
+pub struct Zone(Option<(i32, u64)>);
+
+impl Zone {
+    pub fn fresh(&self, now: u64) -> Option<i32> {
+        self.0
+            .filter(|(_, read_at)| now.saturating_sub(*read_at) < HOUR_MS)
+            .map(|(offset, _)| offset)
+    }
+
+    pub fn heard(&mut self, read: Option<i32>, now: u64) -> Option<i32> {
+        if let Some(offset) = read {
+            self.0 = Some((offset, now));
+        }
+        self.0.map(|(offset, _)| offset)
+    }
+}
+
 pub fn clock(at: u64, now: u64, offset: i32) -> String {
     let local = |ms: u64| i64::try_from(ms).unwrap_or(i64::MAX) + i64::from(offset) * MINUTE_MS;
     let day_ms = i64::try_from(DAY_MS).unwrap_or(i64::MAX);
@@ -657,6 +675,18 @@ mod tests {
         let passed = limits.reset(FIVE_HOUR + SKEW_MS);
         assert_eq!(passed[0].window, LimitWindow::FiveHour);
         assert_eq!(limits.due(), Some(WEEK + SKEW_MS));
+    }
+
+    #[test]
+    fn an_offset_that_couldnt_be_read_is_unknown_and_read_again_instead_of_taken_as_utc() {
+        let mut zone = Zone::default();
+        assert_eq!(zone.heard(None, NOW), None);
+        assert_eq!(zone.fresh(NOW), None);
+        assert_eq!(zone.heard(Some(DETROIT), NOW), Some(DETROIT));
+        assert_eq!(zone.fresh(NOW + HOUR_MS - 1), Some(DETROIT));
+        assert_eq!(zone.fresh(NOW + HOUR_MS), None);
+        assert_eq!(zone.heard(None, NOW + HOUR_MS), Some(DETROIT));
+        assert_eq!(zone.fresh(NOW + HOUR_MS), None);
     }
 
     #[test]

@@ -2926,6 +2926,29 @@ fn item_buttons(rig: &Rig) -> Vec<Value> {
 
 #[test]
 #[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_restart_that_cant_read_your_time_zone_names_no_time_rather_than_a_wrong_one() {
+    let rig = cut_off_rig(None);
+    let reply = rig.request(STREAM, &ResumeWanted {});
+    assert!(matches!(reply, mozaic_agent::ResumeWantedReply::Ok { .. }));
+    let date = rig.spawned();
+    assert_eq!(date.program, "date");
+    date.exit(Some(1));
+    let mut player = play(&rig, carrying_on(resumed(setup()), "p1"));
+    let restarted = rig.wait_for::<SessionRestarted>(STREAM, |_| true);
+    assert_eq!(restarted.when, "");
+    rig.wait_for::<CarryOnSent>(STREAM, |_| true);
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    player.finished().unwrap();
+    let told = prompts_sent(&player);
+    assert!(
+        told[0].starts_with("Your session was restarted because Mozaic itself restarted"),
+        "{}",
+        told[0]
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
 fn a_restart_mid_turn_carries_on_after_the_countdown_with_why_when_and_what_stopped() {
     let rig = cut_off_rig(None);
     restarted(&rig);
@@ -3976,6 +3999,7 @@ fn pausing_waits_for_the_running_tool_call_then_cancels_and_resuming_carries_on(
         rig.request(STREAM, &Resume {}),
         ResumeReply::Ok { value: () }
     );
+    clock(&rig);
     let carry = written(&player, PAUSE_WAIT).expect("resuming sends a prompt");
     assert_eq!(carry["method"], "session/prompt");
     let told = carry["params"]["prompt"][0]["text"].as_str().unwrap();
@@ -4032,6 +4056,7 @@ fn pause_all_pauses_each_working_claude_and_resume_all_carries_each_on() {
         rig.request(STREAM, &ResumeAll {}),
         ResumeAllReply::Ok { value: 1 }
     );
+    clock(&rig);
     let carry = written(&player, PAUSE_WAIT).expect("resuming sends a prompt");
     assert_eq!(carry["method"], "session/prompt");
     rig.wait_for::<PauseEnded>(STREAM, |ended| !ended.by_itself);
@@ -4098,6 +4123,7 @@ fn a_network_drop_pauses_the_claude_and_it_carries_on_when_the_network_is_back()
     assert_eq!(back.program, "curl");
     back.send_line("404");
     back.exit(Some(0));
+    clock(&rig);
     carried_on_by_itself(&rig, &player);
 }
 
@@ -4112,6 +4138,7 @@ fn a_usage_limit_pauses_the_claude_until_its_reset_and_then_carries_on() {
                "data": {"errorKind": "rate_limit", "rateLimit": {
                    "status": "rejected", "rateLimitType": "five_hour", "resetsAt": resets}}}),
     );
+    clock(&rig);
     let started = rig.wait_for::<PauseStarted>(STREAM, |_| true);
     assert_eq!(started.why, PauseWhy::UsageLimit);
     assert!(started.reason.starts_with("5-hour limit reached"));
