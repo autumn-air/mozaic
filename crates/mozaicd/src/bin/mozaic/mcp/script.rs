@@ -1,9 +1,12 @@
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use mozaic_window::OfferedTool;
 use serde_json::{Map, Value, json};
 use tokio::runtime::Handle;
 
+use super::hold::{self, Note, Running, Session};
+use super::labels::{self, Label};
 use super::{CoreTool, Part, as_mcp, asked, offered, ours, theirs, tool_listed};
 use rules::{Places, Rules};
 use sandbox::{Called, LIMITS, Limits, Ran, Tools};
@@ -32,10 +35,22 @@ pub(super) async fn called(arguments: Value) -> Value {
         return result(Err("say what to run, in `script`".to_owned()), &[]);
     };
     let tools = Mozaic::new(Handle::current());
-    match tokio::task::spawn_blocking(move || ran(&script, LIMITS, tools)).await {
-        Ok(ran) => result(ran.returned, &ran.tools),
-        Err(error) => result(Err(format!("the script engine failed: {error}")), &[]),
+    let notes = Arc::clone(&tools.notes);
+    let ran = tokio::task::spawn_blocking(move || ran(&script, LIMITS, tools)).await;
+    let notes = read(&notes);
+    let recorded = match Session::here() {
+        Some(session) => session.note(&notes).await,
+        None => Ok(()),
+    };
+    match (ran, recorded) {
+        (Ok(ran), Ok(())) => result(ran.returned, &ran.tools),
+        (Ok(ran), Err(reason)) => result(Err(reason), &ran.tools),
+        (Err(error), _) => result(Err(format!("the script engine failed: {error}")), &[]),
     }
+}
+
+fn read(notes: &Mutex<Vec<Note>>) -> Vec<Note> {
+    notes.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
 fn ran(script: &str, limits: Limits, tools: impl Tools + 'static) -> Ran {
@@ -182,6 +197,8 @@ fn extension_of(tool: &OfferedTool) -> &str {
 struct Mozaic {
     runtime: Handle,
     toolbox: Option<Toolbox>,
+    session: Arc<Option<Session<Running>>>,
+    notes: Arc<Mutex<Vec<Note>>>,
 }
 
 impl Mozaic {
@@ -189,6 +206,8 @@ impl Mozaic {
         Self {
             runtime,
             toolbox: None,
+            session: Arc::new(Session::here()),
+            notes: Arc::default(),
         }
     }
 
@@ -209,6 +228,8 @@ impl Mozaic {
 impl Tools for Mozaic {
     fn call(&mut self, tool: &str, arguments: &str, left: Duration) -> Called {
         let runtime = self.runtime.clone();
+        let session = Arc::clone(&self.session);
+        let notes = Arc::clone(&self.notes);
         let toolbox = match self.toolbox(left) {
             Ok(toolbox) => toolbox,
             Err(reason) => return not_run(Err(reason)),
@@ -226,6 +247,23 @@ impl Tools for Mozaic {
             Ok(found) => found,
             Err(reason) => return not_run(Err(reason)),
         };
+        let label = runtime.block_on(label(&found));
+        if label.sends
+            && let Some(session) = session.as_ref()
+            && runtime.block_on(session.may_hold_both(&read(&notes)))
+        {
+            return not_run(Err(format!(
+                "a script can't call {tool}, as it sends out and this session has read text others wrote and private data. Call it on its own, outside a script, so the person can be asked"
+            )));
+        }
+        let note = Note {
+            what: hold::title(tool),
+            label,
+        };
+        notes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(note);
         let answer = runtime.block_on(async {
             tokio::time::timeout(left, answer(found, &arguments))
                 .await
@@ -243,6 +281,13 @@ fn not_run(answer: Result<String, String>) -> Called {
     Called {
         answer,
         tool_ran: false,
+    }
+}
+
+async fn label(found: &Found<'_>) -> Label {
+    match found {
+        Found::Core(tool) => labels::core(*tool),
+        Found::Extension(tool) => labels::tool(&tool.typ).await,
     }
 }
 

@@ -17,15 +17,16 @@ use crate::mozaic_agent::{
     PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged,
     ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply, ProviderWanted,
     ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionParked,
-    QueuedPromptsReply, RunStepsReply, RunningReply, Said, SaidAtReply, SendCardKeyReply,
-    SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply, SessionEnded,
-    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, SessionTitleReply,
-    SessionTitled, Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost,
-    SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard,
-    Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply,
-    TurnFinished, TurnInterrupted, TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus,
-    Upcasters, Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply,
-    v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    QueuedPromptsReply, ReadNote, ReadsNoted, RunStepsReply, RunningReply, Said, SaidAtReply,
+    SendAsked, SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked, Session,
+    SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionReadsReply,
+    SessionRestarted, SessionStarted, SessionTaint, SessionTitleReply, SessionTitled, Steered,
+    Subagent, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
+    SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
+    ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
+    TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
+    UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
+    v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_ui::StreamItem;
 use mozaic_wit_json::{Event, U64};
@@ -40,7 +41,7 @@ use crate::progress::{Pulse, Standing};
 use crate::running::{Ran, Shown};
 use crate::runs::{Counted, Kept};
 use crate::send::{Earlier, Sending};
-use crate::{bar, excerpt, lines, names, pictures, questions, rail, send, stream};
+use crate::{bar, excerpt, lines, names, pictures, questions, rail, send, stream, taint};
 
 const REMEMBERED: usize = 50;
 const TOUCHED: usize = 200;
@@ -107,6 +108,10 @@ pub struct Agent {
     due: HashMap<u32, Vec<OwedAnswer>>,
     #[serde(default)]
     sent: Vec<Earlier>,
+    #[serde(default)]
+    taint: SessionTaint,
+    #[serde(default)]
+    sends: stream::Sends,
 }
 
 const UNSEEN_TOOL: &str = "Tool";
@@ -168,6 +173,7 @@ impl Agent {
             &stream::Look {
                 changed: &self.changed,
                 restarts: &self.restarts,
+                sends: &self.sends,
                 layout,
             },
         )
@@ -401,6 +407,8 @@ impl Fold for Agent {
             .is_some_and(|session| session.session_id == started.session_id);
         self.costs.started(resumed);
         if !resumed {
+            self.taint = SessionTaint::default();
+            self.sends.clear();
             self.pause.ended();
             self.title = None;
         }
@@ -621,6 +629,12 @@ impl Fold for Agent {
             name,
             reply,
         } = event.payload;
+        let message = ReadNote {
+            what: format!("a message from {name}"),
+            untrusted: true,
+            private: false,
+        };
+        self.taint = taint::noted(std::mem::take(&mut self.taint), &message, event.ts);
         let Some(started) = self.turn(turn) else {
             return Ok(());
         };
@@ -849,6 +863,19 @@ impl Fold for Agent {
         Ok(())
     }
 
+    fn reads_noted(&mut self, event: Event<ReadsNoted>) -> Result<(), String> {
+        for note in &event.payload.notes {
+            self.taint = taint::noted(std::mem::take(&mut self.taint), note, event.ts);
+        }
+        Ok(())
+    }
+
+    fn send_asked(&mut self, event: Event<SendAsked>) -> Result<(), String> {
+        let SendAsked { ask, outgoing } = event.payload;
+        self.sends.insert(ask, outgoing);
+        Ok(())
+    }
+
     fn permission_asked(&mut self, event: Event<PermissionAsked>) -> Result<(), String> {
         let PermissionAsked { turn, ask } = event.payload;
         if let Some(turn) = self.turn(turn) {
@@ -859,6 +886,7 @@ impl Fold for Agent {
 
     fn permission_answered(&mut self, event: Event<PermissionAnswered>) -> Result<(), String> {
         let answered = event.payload;
+        self.sends.remove(&answered.ask);
         let Some(turn) = self.turn(answered.turn) else {
             return Ok(());
         };
@@ -1298,6 +1326,10 @@ impl Fold for Agent {
 
     fn attached_pictures(&self) -> AttachedPicturesReply {
         self.pictures.clone()
+    }
+
+    fn session_reads(&self) -> SessionReadsReply {
+        self.taint.clone()
     }
 
     fn latest_said(&self) -> LatestSaidReply {
@@ -2035,6 +2067,40 @@ mod tests {
                    "mode": "default", "modes": ["default"], "steering": true,
                    "options": []}),
         );
+    }
+
+    fn reads(folded: &Folded<Agent>) -> Value {
+        folded.ask("session-reads", json!({}))
+    }
+
+    #[test]
+    fn what_a_session_read_is_kept_until_a_new_session_starts() {
+        let mut folded = folded();
+        session_started(&mut folded);
+        assert_eq!(reads(&folded), json!({"untrusted": null, "private": null}));
+        folded.fold(
+            "reads-noted",
+            json!({"notes": [{"what": "web page a", "untrusted": true, "private": false}]}),
+        );
+        folded.fold(
+            "reads-noted",
+            json!({"notes": [
+                {"what": "file b", "untrusted": false, "private": true},
+                {"what": "web page c", "untrusted": true, "private": false},
+            ]}),
+        );
+        assert_eq!(reads(&folded)["untrusted"]["what"], "web page a");
+        assert_eq!(reads(&folded)["private"]["what"], "file b");
+        session_started(&mut folded);
+        assert_eq!(reads(&folded)["private"]["what"], "file b");
+        folded.fold(
+            "session-started",
+            json!({"provider": "claude", "sessionId": "s3", "cwd": "/repo",
+                   "agentVersion": "2.1.308", "adapterVersion": "0.94.0",
+                   "mode": "default", "modes": ["default"], "steering": true,
+                   "options": []}),
+        );
+        assert_eq!(reads(&folded), json!({"untrusted": null, "private": null}));
     }
 
     #[test]

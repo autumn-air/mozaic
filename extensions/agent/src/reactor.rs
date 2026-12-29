@@ -9,29 +9,31 @@ use crate::mozaic_agent::{
     AnswerAsk, AnswerAskReply, AnswerChanged, AnswerHeard, AnswerMidTurn, AnswerQuestion,
     AnswerQuestionReply, AnswersDue, AskAbout, AskAboutCommand, AskAboutCommandReply,
     AskAboutReply, AskInThread, AskInThreadReply, AskLater, AskLaterAll, AskLaterAllReply,
-    AskLaterReply, AskedQuestion, Attach, AttachCapture, AttachCaptureReply, AttachPicture,
-    AttachPictureReply, AttachReply, AttachedExcerpt, AttachedExcerpts, AttachedPicture,
-    AttachedPictures, Attachment, AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply,
-    CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn,
-    ChangeAnswer, ChangeAnswerReply, ClaudeOpened, ClaudeOpenedReply, ClaudeState, ClaudeTarget,
-    ClaudeTargetReply, ClaudeWanted, Claudes, ClaudesReply, ClearOpened, ClearOpenedReply,
-    CommandClaimed, CommandFinished, CommandMenu, CommandMenuReply, CommandStarted,
-    CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider, CurrentSession,
-    Detach, DetachReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
-    LinkTerminalReply, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply,
+    AskLaterReply, AskToSend, AskToSendReply, AskedQuestion, Attach, AttachCapture,
+    AttachCaptureReply, AttachPicture, AttachPictureReply, AttachReply, AttachedExcerpt,
+    AttachedExcerpts, AttachedPicture, AttachedPictures, Attachment, AttachmentsSent, Cancel,
+    CancelCarryOn, CancelCarryOnReply, CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow,
+    CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply, ClaudeOpened, ClaudeOpenedReply,
+    ClaudeState, ClaudeTarget, ClaudeTargetReply, ClaudeWanted, Claudes, ClaudesReply, ClearOpened,
+    ClearOpenedReply, CommandClaimed, CommandFinished, CommandMenu, CommandMenuReply,
+    CommandStarted, CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider,
+    CurrentSession, Detach, DetachReply, DropSend, DropSendReply, Excerpt, ExcerptAttached,
+    ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply, LongSkillAnswers,
+    MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, NoteReads, NoteReadsReply,
     OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, OwedAnswer, PanelOpened, Pause,
     PauseAll, PauseAllReply, PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached,
     Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptReply, Prompted, Prompts, Provider,
     ProviderChanged, ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses,
-    ProviderWanted, Providers, Question, QuestionAnswer, QuestionAnswered, Reactor, RecentPrompts,
-    RecentPromptsReply, ResolvePath, ResolvePathReply, Resume, ResumeAll, ResumeAllReply,
-    ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SendAnswers, SendAnswersReply, SendDone,
-    SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendTo, SendToAbout, SendToAboutReply,
-    SendToReply, SessionEnded, SessionOptions, SessionOptionsReply, SessionTitle, SetOption,
-    SetOptionReply, Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
+    ProviderWanted, Providers, Question, QuestionAnswer, QuestionAnswered, Reactor, ReadsNoted,
+    RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply, Resume, ResumeAll,
+    ResumeAllReply, ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SendAnswers,
+    SendAnswersReply, SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendState,
+    SendTo, SendToAbout, SendToAboutReply, SendToReply, SendVerdict, SendVerdictReply, SentPart,
+    SessionEnded, SessionOptions, SessionOptionsReply, SessionTitle, SetOption, SetOptionReply,
+    Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
     StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
     TerminalGoes, ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply,
-    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion,
+    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, Verdict,
     WhenNoClaudeIsOpen, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -106,6 +108,8 @@ pub enum Command {
         settled: oneshot::Sender<Prompted>,
     },
     Cancel,
+    Outbound(String),
+    Withdrawn(String),
     Pause,
     Resume,
     CarryOn(u32),
@@ -284,6 +288,20 @@ pub struct Shared {
     pub runs: Vec<Run>,
     pub subagents: HashMap<String, String>,
     pub restart: Option<String>,
+    pub sends: HashMap<String, Outbound>,
+}
+
+#[derive(Clone)]
+pub enum Outbound {
+    Unseen {
+        call: Option<String>,
+        says: String,
+        parts: Vec<SentPart>,
+        looked: u8,
+    },
+    Asked(String),
+    Go,
+    Refused(String),
 }
 
 struct Stream {
@@ -2745,6 +2763,89 @@ impl Reactor for Agent {
         Ok(Answer::Now(match reply {
             Ok(()) => AnswerAskReply::Ok { value: () },
             Err(value) => AnswerAskReply::Err { value },
+        }))
+    }
+
+    fn note_reads(&mut self, event: Event<NoteReads>) -> Result<Answer<NoteReadsReply>, String> {
+        let noted = ReadsNoted {
+            notes: event.payload.notes,
+        };
+        Ok(Answer::Now(
+            match mozaic_reactor::emit(&event.stream, &noted, Some(&event.id)) {
+                Ok(_) => NoteReadsReply::Ok { value: () },
+                Err(value) => NoteReadsReply::Err { value },
+            },
+        ))
+    }
+
+    fn ask_to_send(&mut self, event: Event<AskToSend>) -> Result<Answer<AskToSendReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let ticket = format!("send-{id}");
+        let reply = self.existing(&stream).and_then(|entry| {
+            let outbound = Outbound::Unseen {
+                call: payload.call,
+                says: payload.says,
+                parts: payload.parts,
+                looked: 0,
+            };
+            entry
+                .shared
+                .borrow_mut()
+                .sends
+                .insert(ticket.clone(), outbound);
+            entry.send(Command::Outbound(ticket.clone()))
+        });
+        Ok(Answer::Now(match reply {
+            Ok(()) => AskToSendReply::Ok { value: ticket },
+            Err(value) => AskToSendReply::Err { value },
+        }))
+    }
+
+    fn send_verdict(
+        &mut self,
+        event: Event<SendVerdict>,
+    ) -> Result<Answer<SendVerdictReply>, String> {
+        let ticket = event.payload.ticket;
+        let reply = self.existing(&event.stream).and_then(|entry| {
+            let held = entry.shared.borrow().sends.get(&ticket).cloned();
+            let (state, said) = match held {
+                None => return Err("Mozaic isn't holding that call any more".to_owned()),
+                Some(Outbound::Unseen { .. }) => {
+                    entry.send(Command::Outbound(ticket.clone()))?;
+                    (SendState::Waiting, None)
+                }
+                Some(Outbound::Asked(_)) => (SendState::Waiting, None),
+                Some(Outbound::Go) => (SendState::Go, None),
+                Some(Outbound::Refused(why)) => (SendState::Refused, Some(why)),
+            };
+            if state != SendState::Waiting {
+                entry.shared.borrow_mut().sends.remove(&ticket);
+            }
+            Ok(Verdict { state, said })
+        });
+        Ok(Answer::Now(match reply {
+            Ok(value) => SendVerdictReply::Ok { value },
+            Err(value) => SendVerdictReply::Err { value },
+        }))
+    }
+
+    fn drop_send(&mut self, event: Event<DropSend>) -> Result<Answer<DropSendReply>, String> {
+        let ticket = event.payload.ticket;
+        let reply = self.existing(&event.stream).and_then(|entry| {
+            let held = entry.shared.borrow_mut().sends.remove(&ticket);
+            match held {
+                Some(Outbound::Asked(ask)) => entry.send(Command::Withdrawn(ask)),
+                _ => Ok(()),
+            }
+        });
+        Ok(Answer::Now(match reply {
+            Ok(()) => DropSendReply::Ok { value: () },
+            Err(value) => DropSendReply::Err { value },
         }))
     }
 

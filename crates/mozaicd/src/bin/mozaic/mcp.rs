@@ -1,12 +1,18 @@
+use std::collections::HashMap;
+
 use anyhow::Context;
+use hold::{CANCELLED, Note, Session};
+use labels::Label;
 use mozaic_window::{OfferedTool, ToolKind};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::daemon::{Daemon, socket};
 
 mod commands;
+mod hold;
+mod labels;
 mod records;
 mod script;
 pub(crate) mod settings;
@@ -169,16 +175,177 @@ enum Reply {
     Nothing,
     Now(Value),
     List(Value),
-    Call {
-        id: Value,
-        name: String,
-        arguments: Value,
-    },
+    Call(Call),
+    Cancelled(Value),
     Resources(Value),
-    Read {
-        id: Value,
-        uri: String,
-    },
+    Read { id: Value, uri: String },
+}
+
+#[derive(Debug, PartialEq)]
+struct Call {
+    id: Value,
+    name: String,
+    arguments: Value,
+    meta: Value,
+}
+
+enum Target {
+    Core(CoreTool),
+    Theirs(OfferedTool),
+}
+
+impl Target {
+    async fn found(part: Part, name: &str) -> Option<Self> {
+        match ours(part).find(|tool| tool.name() == name) {
+            Some(tool) => Some(Self::Core(tool)),
+            None => theirs(offered().await, part)
+                .into_iter()
+                .find(|tool| tool.name == name)
+                .map(Self::Theirs),
+        }
+    }
+
+    async fn label(&self) -> Label {
+        match self {
+            Self::Core(tool) => labels::core(*tool),
+            Self::Theirs(tool) => labels::tool(&tool.typ).await,
+        }
+    }
+
+    async fn says(&self) -> String {
+        match self {
+            Self::Core(tool) => labels::core_says(*tool).to_owned(),
+            Self::Theirs(tool) => labels::says(&tool.typ).await,
+        }
+    }
+
+    async fn run(&self, arguments: &Value) -> anyhow::Result<String> {
+        match self {
+            Self::Core(tool) => tool.run(arguments).await,
+            Self::Theirs(tool) => extension(tool, arguments).await,
+        }
+    }
+}
+
+struct Calling {
+    call: Call,
+    target: Target,
+    label: Label,
+}
+
+impl Calling {
+    async fn of(part: Part, call: Call) -> Result<Self, Value> {
+        let refused = |said: &str| answered(call.id.clone(), &errored(said));
+        if hold::answers_asks(&call.arguments) {
+            return Err(refused(
+                "Mozaic didn't run this: it names the request that answers what Mozaic asks about, which is only for the person",
+            ));
+        }
+        let Some(target) = Target::found(part, &call.name).await else {
+            return Err(refused(&format!("Mozaic has no tool called {}", call.name)));
+        };
+        let label = target.label().await;
+        Ok(Self {
+            call,
+            target,
+            label,
+        })
+    }
+
+    async fn held(&self) -> Result<Option<Value>, String> {
+        match Session::here() {
+            Some(session) if self.label.sends => {
+                session
+                    .ticket(
+                        self.call.meta["claudecode/toolUseId"].as_str(),
+                        &self.target.says().await,
+                        &hold::title(&self.call.name),
+                        &self.call.arguments,
+                    )
+                    .await
+            }
+            _ => Ok(None),
+        }
+    }
+
+    async fn once_allowed(
+        self,
+        ticket: Value,
+        replies: mpsc::UnboundedSender<Value>,
+        mut cancelled: oneshot::Receiver<()>,
+    ) -> Option<Value> {
+        let allowed = match Session::here() {
+            Some(session) => {
+                let waiting = still_waiting(&replies, &self.call.meta["progressToken"]);
+                session.allowed(ticket, &mut cancelled, waiting).await
+            }
+            None => Err("Mozaic didn't send this: it couldn't ask".to_owned()),
+        };
+        match allowed {
+            Ok(()) => Some(self.ran().await),
+            Err(said) if said == CANCELLED => None,
+            Err(said) => Some(answered(self.call.id, &errored(&said))),
+        }
+    }
+
+    async fn ran(self) -> Value {
+        let Self {
+            call,
+            target,
+            label,
+        } = self;
+        let ran = target.run(&call.arguments).await;
+        let note = Note {
+            what: hold::title(&call.name),
+            label,
+        };
+        if let Some(session) = Session::here()
+            && let Err(said) = session.note(&[note]).await
+        {
+            return answered(call.id, &errored(&said));
+        }
+        let result = match ran {
+            Ok(text) => json!({"content": [{"type": "text", "text": text}]}),
+            Err(error) => errored(&format!("{error:#}")),
+        };
+        answered(call.id, &result)
+    }
+}
+
+fn errored(said: &str) -> Value {
+    json!({"content": [{"type": "text", "text": said}], "isError": true})
+}
+
+fn still_waiting(replies: &mpsc::UnboundedSender<Value>, token: &Value) -> impl FnMut() + use<> {
+    let replies = replies.clone();
+    let token = token.clone();
+    let mut progress = 0;
+    move || {
+        progress += 1;
+        if !token.is_null() {
+            drop(replies.send(json!({
+                "jsonrpc": "2.0",
+                "method": "notifications/progress",
+                "params": {
+                    "progressToken": token,
+                    "progress": progress,
+                    "message": "Waiting for the person to say whether to send this",
+                },
+            })));
+        }
+    }
+}
+
+async fn read_record(uri: &str) -> anyhow::Result<Vec<Value>> {
+    let contents = records::read(uri).await?;
+    if let Some(session) = Session::here() {
+        let note = Note {
+            what: uri.to_owned(),
+            label: Label::RECORDS,
+        };
+        session.note(&[note]).await.map_err(anyhow::Error::msg)?;
+    }
+    Ok(contents)
 }
 
 pub async fn serve(part: Part) -> anyhow::Result<()> {
@@ -194,30 +361,47 @@ async fn serve_over(
     let mut lines = input.lines();
     let (replies, queued) = mpsc::unbounded_channel();
     let writer = tokio::spawn(written(output, queued));
+    let mut waiting: HashMap<String, oneshot::Sender<()>> = HashMap::new();
     while let Some(line) = lines.next_line().await? {
         let reply = match reply(part, &line) {
             Reply::Nothing => continue,
             Reply::Now(reply) => reply,
             Reply::List(id) => answered(id, &json!({"tools": listed(part).await})),
-            Reply::Call {
-                id,
-                name,
-                arguments,
-            } if name == script::NAME && part.reads() => {
+            Reply::Call(call) if call.name == script::NAME && part.reads() => {
                 let replies = replies.clone();
                 tokio::spawn(async move {
-                    let ran = script::called(arguments).await;
-                    replies.send(answered(id, &ran))
+                    let ran = script::called(call.arguments).await;
+                    replies.send(answered(call.id, &ran))
                 });
                 continue;
             }
-            Reply::Call {
-                id,
-                name,
-                arguments,
-            } => answered(id, &called(part, &name, &arguments).await),
+            Reply::Call(call) => match Calling::of(part, call).await {
+                Err(refused) => refused,
+                Ok(calling) => match calling.held().await {
+                    Err(said) => answered(calling.call.id, &errored(&said)),
+                    Ok(None) => calling.ran().await,
+                    Ok(Some(ticket)) => {
+                        let (cancel, cancelled) = oneshot::channel();
+                        waiting.insert(calling.call.id.to_string(), cancel);
+                        let sending = replies.clone();
+                        tokio::spawn(async move {
+                            let allowed = calling.once_allowed(ticket, sending.clone(), cancelled);
+                            if let Some(reply) = allowed.await {
+                                drop(sending.send(reply));
+                            }
+                        });
+                        continue;
+                    }
+                },
+            },
+            Reply::Cancelled(id) => {
+                if let Some(cancel) = waiting.remove(&id.to_string()) {
+                    cancel.send(()).unwrap_or(());
+                }
+                continue;
+            }
             Reply::Resources(id) => answered(id, &json!({"resources": records::listed().await})),
-            Reply::Read { id, uri } => match records::read(&uri).await {
+            Reply::Read { id, uri } => match read_record(&uri).await {
                 Ok(contents) => answered(id, &json!({"contents": contents})),
                 Err(error) => failed(id, -32002, &format!("{error:#}")),
             },
@@ -226,6 +410,7 @@ async fn serve_over(
             break;
         }
     }
+    drop(waiting);
     drop(replies);
     writer.await?
 }
@@ -248,20 +433,24 @@ fn reply(part: Part, line: &str) -> Reply {
     let Ok(message) = serde_json::from_str::<Value>(line) else {
         return Reply::Now(failed(Value::Null, -32700, "that isn't JSON"));
     };
+    let params = &message["params"];
+    if message["method"] == "notifications/cancelled" {
+        return Reply::Cancelled(params["requestId"].clone());
+    }
     let (Some(id), Some(method)) = (message.get("id"), message["method"].as_str()) else {
         return Reply::Nothing;
     };
-    let params = &message["params"];
     match method {
         "initialize" => Reply::Now(answered(id.clone(), &initialized(part, params))),
         "ping" => Reply::Now(answered(id.clone(), &json!({}))),
         "tools/list" => Reply::List(id.clone()),
         "tools/call" => match params["name"].as_str() {
-            Some(name) => Reply::Call {
+            Some(name) => Reply::Call(Call {
                 id: id.clone(),
                 name: name.to_owned(),
                 arguments: params["arguments"].clone(),
-            },
+                meta: params["_meta"].clone(),
+            }),
             None => Reply::Now(failed(id.clone(), -32602, "which tool?")),
         },
         "resources/list" if part.reads() => Reply::Resources(id.clone()),
@@ -360,25 +549,6 @@ fn as_mcp(tool: &OfferedTool) -> Value {
         });
     }
     tool_listed(&tool.name, &tool.description, schema, tool.reads)
-}
-
-async fn called(part: Part, name: &str, arguments: &Value) -> Value {
-    let ran = match ours(part).find(|tool| tool.name() == name) {
-        Some(tool) => tool.run(arguments).await,
-        None => match theirs(offered().await, part)
-            .into_iter()
-            .find(|tool| tool.name == name)
-        {
-            Some(tool) => extension(&tool, arguments).await,
-            None => Err(anyhow::anyhow!("Mozaic has no tool called {name}")),
-        },
-    };
-    match ran {
-        Ok(text) => json!({"content": [{"type": "text", "text": text}]}),
-        Err(error) => {
-            json!({"content": [{"type": "text", "text": format!("{error:#}")}], "isError": true})
-        }
-    }
 }
 
 fn payload(tool: &OfferedTool, arguments: &Value) -> Value {
@@ -538,11 +708,19 @@ mod tests {
                 Part::All,
                 r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"workspace_list_panels","arguments":{}}}"#
             ),
-            Reply::Call {
+            Reply::Call(Call {
                 id: json!(3),
                 name: "workspace_list_panels".into(),
                 arguments: json!({}),
-            }
+                meta: Value::Null,
+            })
+        );
+        assert_eq!(
+            reply(
+                Part::All,
+                r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}"#
+            ),
+            Reply::Cancelled(json!(3))
         );
         assert!(Part::Reads.shows(true) && !Part::Reads.shows(false));
         assert!(Part::Acts.shows(false) && !Part::Acts.shows(true));

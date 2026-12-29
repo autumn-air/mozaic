@@ -88,6 +88,8 @@ mod running;
 mod runs;
 #[cfg(any(test, feature = "folds"))]
 mod send;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod sends;
 #[cfg(all(feature = "reactor", target_arch = "wasm32"))]
 mod session;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
@@ -96,6 +98,12 @@ mod skills;
 mod starting;
 #[cfg(feature = "folds")]
 mod stream;
+#[cfg(any(
+    test,
+    feature = "folds",
+    all(feature = "reactor", target_arch = "wasm32")
+))]
+mod taint;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod tools;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]

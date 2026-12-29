@@ -194,6 +194,48 @@ export const Ask = Schema.Struct({
 })
 export type Ask = typeof Ask.Type
 
+export const SentPart = Schema.Struct({
+  label: WitString,
+  value: WitString,
+})
+export type SentPart = typeof SentPart.Type
+
+export const Outgoing = Schema.Struct({
+  by: WitString,
+  parts: Schema.Array(SentPart),
+  readUntrusted: WitString,
+  readPrivate: WitString,
+})
+export type Outgoing = typeof Outgoing.Type
+
+export const SessionRead = Schema.Struct({
+  what: WitString,
+  at: U64,
+})
+export type SessionRead = typeof SessionRead.Type
+
+export const SessionTaint = Schema.Struct({
+  untrusted: OptionalField(SessionRead),
+  private: OptionalField(SessionRead),
+})
+export type SessionTaint = typeof SessionTaint.Type
+
+export const ReadNote = Schema.Struct({
+  what: WitString,
+  untrusted: WitBool,
+  private: WitBool,
+})
+export type ReadNote = typeof ReadNote.Type
+
+export const SendState = Schema.Literals(["waiting", "go", "refused"])
+export type SendState = typeof SendState.Type
+
+export const Verdict = Schema.Struct({
+  state: SendState,
+  said: OptionalField(WitString),
+})
+export type Verdict = typeof Verdict.Type
+
 export const QuestionOption = Schema.Struct({
   label: WitString,
   description: OptionalField(WitString),
@@ -667,6 +709,17 @@ export const ToolUpdated = Schema.Struct({
   changes: OptionalField(Schema.Array(FileChange)),
 })
 export type ToolUpdated = typeof ToolUpdated.Type
+
+export const ReadsNoted = Schema.Struct({
+  notes: Schema.Array(ReadNote),
+})
+export type ReadsNoted = typeof ReadsNoted.Type
+
+export const SendAsked = Schema.Struct({
+  ask: WitString,
+  outgoing: Outgoing,
+})
+export type SendAsked = typeof SendAsked.Type
 
 export const PermissionAsked = Schema.Struct({
   turn: U32,
@@ -1243,6 +1296,40 @@ export type AnswerAsk = typeof AnswerAsk.Type
 export const AnswerAskReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type AnswerAskReply = typeof AnswerAskReply.Type
 
+export const NoteReads = Schema.Struct({
+  notes: Schema.Array(ReadNote),
+})
+export type NoteReads = typeof NoteReads.Type
+
+export const NoteReadsReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type NoteReadsReply = typeof NoteReadsReply.Type
+
+export const AskToSend = Schema.Struct({
+  call: OptionalField(WitString),
+  says: WitString,
+  parts: Schema.Array(SentPart),
+})
+export type AskToSend = typeof AskToSend.Type
+
+export const AskToSendReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type AskToSendReply = typeof AskToSendReply.Type
+
+export const SendVerdict = Schema.Struct({
+  ticket: WitString,
+})
+export type SendVerdict = typeof SendVerdict.Type
+
+export const SendVerdictReply = Schema.Union([Schema.TaggedStruct("ok", { value: Verdict }), Schema.TaggedStruct("err", { value: WitString })])
+export type SendVerdictReply = typeof SendVerdictReply.Type
+
+export const DropSend = Schema.Struct({
+  ticket: WitString,
+})
+export type DropSend = typeof DropSend.Type
+
+export const DropSendReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type DropSendReply = typeof DropSendReply.Type
+
 export const AnswerQuestion = Schema.Struct({
   question: WitString,
   picked: Schema.Array(WitString),
@@ -1467,6 +1554,12 @@ export type WouldCutOff = typeof WouldCutOff.Type
 export const WouldCutOffReply = Schema.NullOr(MidWork)
 export type WouldCutOffReply = typeof WouldCutOffReply.Type
 
+export const SessionReads = Schema.Struct({})
+export type SessionReads = typeof SessionReads.Type
+
+export const SessionReadsReply = SessionTaint
+export type SessionReadsReply = typeof SessionReadsReply.Type
+
 export const LatestSaid = Schema.Struct({})
 export type LatestSaid = typeof LatestSaid.Type
 
@@ -1636,6 +1729,8 @@ export const facts = {
   "mozaic:agent/thread-answered": ThreadAnswered,
   "mozaic:agent/tool-called": ToolCalled,
   "mozaic:agent/tool-updated": ToolUpdated,
+  "mozaic:agent/reads-noted": ReadsNoted,
+  "mozaic:agent/send-asked": SendAsked,
   "mozaic:agent/permission-asked": PermissionAsked,
   "mozaic:agent/permission-answered": PermissionAnswered,
   "mozaic:agent/question-asked": QuestionAsked,
@@ -1711,6 +1806,10 @@ export const requests = {
   "mozaic:agent/tool-text": { payload: ToolText, reply: ToolTextReply },
   "mozaic:agent/subagent-text": { payload: SubagentText, reply: SubagentTextReply },
   "mozaic:agent/answer-ask": { payload: AnswerAsk, reply: AnswerAskReply },
+  "mozaic:agent/note-reads": { payload: NoteReads, reply: NoteReadsReply },
+  "mozaic:agent/ask-to-send": { payload: AskToSend, reply: AskToSendReply },
+  "mozaic:agent/send-verdict": { payload: SendVerdict, reply: SendVerdictReply },
+  "mozaic:agent/drop-send": { payload: DropSend, reply: DropSendReply },
   "mozaic:agent/answer-question": { payload: AnswerQuestion, reply: AnswerQuestionReply },
   "mozaic:agent/ask-later": { payload: AskLater, reply: AskLaterReply },
   "mozaic:agent/ask-later-all": { payload: AskLaterAll, reply: AskLaterAllReply },
@@ -1744,6 +1843,7 @@ export const queries = {
   "mozaic:agent/prompts": { args: Prompts, reply: PromptsReply },
   "mozaic:agent/busy": { args: Busy, reply: BusyReply },
   "mozaic:agent/would-cut-off": { args: WouldCutOff, reply: WouldCutOffReply },
+  "mozaic:agent/session-reads": { args: SessionReads, reply: SessionReadsReply },
   "mozaic:agent/latest-said": { args: LatestSaid, reply: LatestSaidReply },
   "mozaic:agent/said-at": { args: SaidAt, reply: SaidAtReply },
   "mozaic:agent/subagents": { args: Subagents, reply: SubagentsReply },

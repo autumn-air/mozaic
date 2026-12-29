@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "ask-before-sending",
+    id: "ask-before-sending",
+    date: "2026-12-28",
+    area: MOZAIC,
+    title: "A fooled agent asks before it sends out",
+    how: "Ask your agent to run a shell command and then type something into a terminal or open a web page. Even in a mode that skips asking, it stops and shows what would be sent, what it read and when, with Send it and Don't.",
+    developer: true,
+  },
+  {
     key: "scripts-obey-rules",
     id: "scripts-obey-rules",
     date: "2026-12-28",

@@ -41,7 +41,7 @@ pub async fn read(uri: &str) -> anyhow::Result<Vec<Value>> {
     })])
 }
 
-async fn installed() -> anyhow::Result<Vec<Extension>> {
+pub(super) async fn installed() -> anyhow::Result<Vec<Extension>> {
     let mut daemon = Daemon::connect(&socket()?).await?;
     daemon.asked(mozaic_catalog::PACKAGE, &Installed {}).await
 }

@@ -46,7 +46,7 @@ wasmtime.workspace = true
 
 [dev-dependencies]
 mozaic-testing.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 wat.workspace = true
 
 [features]

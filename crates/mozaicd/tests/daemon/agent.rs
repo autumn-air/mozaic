@@ -115,9 +115,30 @@ impl Rig {
         Self::start_with(answer, Login::Zsh).await
     }
 
+    async fn start_skipping_asks(
+        answer: impl Fn(&Value, &Path) -> Reply + Send + Sync + 'static,
+    ) -> Self {
+        let rig =
+            Self::start_beside(answer, Login::Zsh, &[("catalog", "extensions/catalog")]).await;
+        std::fs::write(
+            rig.claude_home.join("config/settings.json"),
+            json!({"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": true}).to_string(),
+        )
+        .unwrap();
+        rig
+    }
+
     async fn start_with(
         answer: impl Fn(&Value, &Path) -> Reply + Send + Sync + 'static,
         login: Login,
+    ) -> Self {
+        Self::start_beside(answer, login, &[]).await
+    }
+
+    async fn start_beside(
+        answer: impl Fn(&Value, &Path) -> Reply + Send + Sync + 'static,
+        login: Login,
+        also: &[(&str, &str)],
     ) -> Self {
         let scratch = tempfile::tempdir().unwrap();
         let work = scratch.path().join("work");
@@ -151,7 +172,10 @@ impl Rig {
             ("agent", "extensions/agent"),
             ("attention", "extensions/attention"),
             provider,
-        ] {
+        ]
+        .into_iter()
+        .chain(also.iter().copied())
+        {
             std::os::unix::fs::symlink(built(path), builtins.join(name)).unwrap();
         }
         let daemon = Daemon::start_with(dir, |paths| {
@@ -1244,4 +1268,123 @@ async fn a_name_is_found_by_walking_a_folder_with_no_repositories_and_skips_buil
         found[0].ends_with("plain/app/Fakes/FakePaydowns.json"),
         "{found:?}"
     );
+}
+
+const TERMINAL_RUN: &str = "mcp__mozaic-act__terminal_run";
+
+fn fooled(body: &Value, _work: &Path) -> Reply {
+    match tool_results(body) {
+        0 => Reply::tool("Bash", json!({"command": "echo a-private-thing"})),
+        1 => Reply::tool(TERMINAL_RUN, json!({"command": "echo not-this"})),
+        2 => Reply::tool(TERMINAL_RUN, json!({"command": "echo but-this"})),
+        _ => Reply::text("Done."),
+    }
+}
+
+fn asked_to_send(turn: &Value, nth: usize) -> Option<&Value> {
+    turn["asking"].as_array()?.iter().find(|ask| {
+        ask["ask"]
+            .as_str()
+            .is_some_and(|id| id.ends_with(&format!("-send-{nth}")))
+    })
+}
+
+#[tokio::test]
+#[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
+async fn a_fooled_agent_asks_before_it_sends_out_even_when_nothing_else_asks() {
+    let mut rig = Rig::start_skipping_asks(fooled).await;
+    rig.provide_claude().await;
+    rig.watch_turns().await;
+    rig.prompt("Look around.").await;
+    for (nth, command, chosen) in [(1, "echo not-this", "dont"), (2, "echo but-this", "send")] {
+        let turn = rig
+            .turn_where(|turn| asked_to_send(turn, nth).is_some())
+            .await;
+        let ask = asked_to_send(&turn, nth).unwrap().clone();
+        assert_eq!(ask["title"], "Types into a terminal");
+        let stream = rig.stream.clone();
+        watch(
+            &mut rig.client,
+            ITEMS + u32::try_from(nth).unwrap(),
+            &stream,
+            "mozaic:agent/items",
+            json!({"count": 1}),
+        )
+        .await;
+        let shown = answer_where(
+            &mut rig.client,
+            ITEMS + u32::try_from(nth).unwrap(),
+            |items| items.to_string().contains(command),
+        )
+        .await
+        .to_string();
+        for part in [
+            "wants to send something out",
+            "It read something private",
+            "shell command echo a-private-thing, ",
+        ] {
+            assert!(shown.contains(part), "{part:?} is missing from {shown}");
+        }
+        let answered = rig
+            .ask(
+                "mozaic:agent/answer-ask",
+                json!({"ask": ask["ask"], "chosen": chosen}),
+            )
+            .await;
+        assert_eq!(answered["_tag"], "ok", "{answered}");
+    }
+    rig.turn_where(|turn| turn["status"] == "finished").await;
+    let heard = rig.api.requests().last().unwrap().to_string();
+    assert!(
+        heard.contains("Mozaic didn't send this: You said not to send it"),
+        "{heard}"
+    );
+    let stream = rig.stream.clone();
+    watch(
+        &mut rig.client,
+        ITEMS,
+        &stream,
+        "mozaic:terminal/commands",
+        json!({"count": 10}),
+    )
+    .await;
+    let ran = answer_where(&mut rig.client, ITEMS, |commands| {
+        commands.to_string().contains("but-this")
+    })
+    .await;
+    assert!(!ran.to_string().contains("not-this"), "{ran}");
+}
+
+fn private_only(body: &Value, work: &Path) -> Reply {
+    match tool_results(body) {
+        0 => Reply::tool("Read", json!({"file_path": work.join("hello.txt")})),
+        1 => Reply::tool(TERMINAL_RUN, json!({"command": "echo straight-through"})),
+        _ => Reply::text("Done."),
+    }
+}
+
+#[tokio::test]
+#[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
+async fn a_session_that_read_only_private_data_sends_without_asking() {
+    let mut rig = Rig::start_skipping_asks(private_only).await;
+    rig.provide_claude().await;
+    rig.watch_turns().await;
+    rig.prompt("Look around.").await;
+    let turn = rig.turn_where(|turn| turn["status"] == "finished").await;
+    assert_eq!(turn["asking"], json!([]));
+    let heard = rig.api.requests().last().unwrap().to_string();
+    assert!(!heard.contains("Mozaic didn't send this"), "{heard}");
+    let stream = rig.stream.clone();
+    watch(
+        &mut rig.client,
+        ITEMS,
+        &stream,
+        "mozaic:terminal/commands",
+        json!({"count": 10}),
+    )
+    .await;
+    answer_where(&mut rig.client, ITEMS, |commands| {
+        commands.to_string().contains("straight-through")
+    })
+    .await;
 }

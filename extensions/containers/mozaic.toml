@@ -21,12 +21,12 @@ function = "rebuild"
 [[risk]]
 request = "use-docker"
 level = "sends-out"
-reason = "builds and starts a container, with the network"
+reason = "builds and starts a container, which can use the network"
 
 [[risk]]
 request = "use-apple"
 level = "sends-out"
-reason = "builds and starts a container, with the network"
+reason = "builds and starts a container, which can use the network"
 
 [[risk]]
 request = "ask-use-mac"
@@ -35,7 +35,7 @@ level = "safe"
 [[risk]]
 request = "rebuild"
 level = "sends-out"
-reason = "builds and starts a container, with the network"
+reason = "builds and starts a container, which can use the network"
 
 [[launcher]]
 request = "launch-shell"

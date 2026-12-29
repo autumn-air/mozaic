@@ -30,12 +30,12 @@ stream = "mozaic:ask-and-run"
 [[risk]]
 request = "ask"
 level = "sends-out"
-reason = "asks an agent in a new terminal"
+reason = "asks an agent something in a new terminal"
 
 [[risk]]
 request = "run"
 level = "sends-out"
-reason = "runs a command"
+reason = "runs a command in a new terminal"
 
 [[shell-command]]
 name = "http"

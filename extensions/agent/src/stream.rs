@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use crate::mozaic_agent::{
-    Answer, Ask, Attachment, ContentRef, PACKAGE, Part, Question, QuestionAnswer, Subagent,
-    SubagentState, Tool, Turn, TurnLayout, TurnQuestion, TurnStatus,
+    Answer, Ask, AskOption, Attachment, ContentRef, Outgoing, PACKAGE, Part, Question,
+    QuestionAnswer, SentPart, Subagent, SubagentState, Tool, Turn, TurnLayout, TurnQuestion,
+    TurnStatus,
 };
 
 use crate::excerpt::excerpt_label;
@@ -15,11 +16,12 @@ use crate::pictures;
 use crate::questions;
 use crate::restart;
 use crate::runs::{Counts, Kept, Run};
+use crate::taint::SENDING_ASK;
 use mozaic_ui::{
-    Action, Banner, Block, Diff, Does, Emphasis, Entry, Fact, Facts, FoldedRun, FoldedText, Form,
-    FormField, FormInput, Image, Opening, Pages, PickOption, Picks, Prose, Sent, Step, StepButton,
-    StepText, StepTuning, Steps, StreamDivider, StreamEntry, StreamItem, Streaming, TimelineEvent,
-    Tone,
+    Action, Banner, Block, Card, Check, Checklist, Diff, Does, Emphasis, Entry, Fact, Facts,
+    FoldedRun, FoldedText, Form, FormField, FormInput, Image, Opening, Pages, PickOption, Picks,
+    Prose, Sent, Step, StepButton, StepText, StepTuning, Steps, StreamDivider, StreamEntry,
+    StreamItem, Streaming, TimelineEvent, Tone,
 };
 use mozaic_wit_json::U64;
 use serde_json::{Value, json};
@@ -362,6 +364,100 @@ fn answers(ask: &Ask) -> Vec<StepButton> {
         .collect()
 }
 
+const WANTS_TO_SEND: &str = "wants to send something out";
+const SHOWN_VALUE: usize = 120;
+
+fn sent_fact(part: &SentPart) -> Fact {
+    let line = part.value.lines().next().unwrap_or_default();
+    let shown: String = line.chars().take(SHOWN_VALUE).collect();
+    let whole = shown == part.value;
+    Fact {
+        label: part.label.clone(),
+        value: if whole { shown } else { format!("{shown}…") },
+        tone: None,
+        quoted: None,
+        detail: (!whole).then(|| FoldedText {
+            label: "All of it".to_owned(),
+            text: part.value.clone(),
+        }),
+        was: None,
+        change: None,
+        aside: None,
+    }
+}
+
+fn read_check(label: &str, read: &str) -> Check {
+    Check {
+        tone: Tone::Warn,
+        label: label.to_owned(),
+        detail: Some(read.to_owned()),
+        chips: Vec::new(),
+    }
+}
+
+fn send_button(ask: &Ask, option: &AskOption) -> Block {
+    let chosen = json!({ "ask": ask.ask, "chosen": option.id });
+    Block::Action(Action {
+        emphasis: (option.kind == "allow_once").then_some(Emphasis::Primary),
+        ..question_button(&option.name, "answer-ask", &chosen)
+    })
+}
+
+pub type Sends = HashMap<String, Outgoing>;
+
+fn sending(ask: &Ask) -> bool {
+    ask.ask.contains(SENDING_ASK)
+}
+
+fn send_asks<'a>(turn: &'a Turn, sends: &'a Sends) -> impl Iterator<Item = Block> + 'a {
+    turn.asking
+        .iter()
+        .filter_map(|ask| Some((ask, sends.get(&ask.ask)?)))
+        .flat_map(|(ask, outgoing)| send_ask(ask, outgoing))
+}
+
+fn send_ask(ask: &Ask, outgoing: &Outgoing) -> Vec<Block> {
+    let held: Vec<Block> = [
+        Block::Facts(Facts {
+            title: ask.title.clone(),
+            facts: outgoing
+                .parts
+                .iter()
+                .enumerate()
+                .map(|(at, part)| Fact {
+                    quoted: (at > 0).then_some(true),
+                    ..sent_fact(part)
+                })
+                .collect(),
+            rows: Some(true),
+        }),
+        Block::Checklist(Checklist {
+            checks: vec![
+                read_check("It read text someone else wrote", &outgoing.read_untrusted),
+                read_check("It read something private", &outgoing.read_private),
+            ],
+            numbered: None,
+        }),
+    ]
+    .into_iter()
+    .chain(ask.options.iter().map(|option| send_button(ask, option)))
+    .collect();
+    let card = Block::Card(Card {
+        holds: u32::try_from(held.len()).unwrap_or(u32::MAX),
+        person: Some(outgoing.by.clone()),
+        title: None,
+        path: None,
+        said: Some(WANTS_TO_SEND.to_owned()),
+        badges: Vec::new(),
+        label: None,
+        color: Some("purple".to_owned()),
+        actions: Vec::new(),
+        rail: false,
+        priority: None,
+    });
+    std::iter::once(card).chain(held).collect()
+}
+
 pub fn tool_line(tool: &Tool) -> String {
     let mark = match tool.status.as_str() {
         "completed" => "✓",
@@ -450,7 +546,10 @@ fn subagent_step(turn: &Turn, subagent: &Subagent, ask: Option<&Ask>) -> Step {
         files: Vec::new(),
         diffs: Vec::new(),
         texts: subagent_texts(subagent),
-        answers: ask.map(answers).unwrap_or_default(),
+        answers: ask
+            .filter(|ask| !sending(ask))
+            .map(answers)
+            .unwrap_or_default(),
         open: false,
         opened: None,
         running_since: None,
@@ -476,7 +575,7 @@ fn step(turn: &Turn, tool: &Tool, ask: Option<&Ask>) -> Step {
         chip,
         title: tool.title.split('\n').next().unwrap_or_default().to_owned(),
         explained: tool.explanation.clone(),
-        note: tool.answered.map(answer_note),
+        note: tool.answered.filter(|_| ask.is_none()).map(answer_note),
         files,
         diffs: tool
             .changes
@@ -491,7 +590,10 @@ fn step(turn: &Turn, tool: &Tool, ask: Option<&Ask>) -> Step {
             })
             .collect(),
         texts: texts(tool),
-        answers: ask.map(answers).unwrap_or_default(),
+        answers: ask
+            .filter(|ask| !sending(ask))
+            .map(answers)
+            .unwrap_or_default(),
         open: false,
         opened: None,
         running_since: None,
@@ -962,7 +1064,7 @@ fn body(
     let loose: Vec<Step> = turn
         .asking
         .iter()
-        .filter(|ask| !placed(&ask.tool))
+        .filter(|ask| !sending(ask) && !placed(&ask.tool))
         .map(asked)
         .collect();
     if !loose.is_empty() {
@@ -1156,6 +1258,7 @@ fn cut_off_note(mark: &Mark) -> String {
 pub struct Look<'a> {
     pub changed: &'a Changed,
     pub restarts: &'a Restarts,
+    pub sends: &'a Sends,
     pub layout: TurnLayout,
 }
 
@@ -1170,10 +1273,12 @@ fn entry(
     let Look {
         changed,
         restarts,
+        sends,
         layout,
     } = *look;
     let running = turn.status == TurnStatus::Running;
     let mut body = body(turn, kept, changed, notes, layout);
+    body.extend(send_asks(turn, sends));
     if running {
         body.extend(waiting(queued, layout));
     }
@@ -1400,6 +1505,7 @@ mod tests {
             &Look {
                 changed,
                 restarts: &Restarts::default(),
+                sends: &Sends::new(),
                 layout,
             },
         )
@@ -2082,6 +2188,7 @@ mod tests {
                 &Look {
                     changed: &Changed::new(),
                     restarts: &Restarts::default(),
+                    sends: &Sends::new(),
                     layout: TurnLayout::Chat,
                 },
             )
@@ -2232,6 +2339,78 @@ mod tests {
             step.answers[0].sent.payload,
             json!({"ask": "1-1", "chosen": "once"}).to_string()
         );
+    }
+
+    #[test]
+    fn an_ask_to_send_says_what_would_be_sent_and_what_was_read_under_two_buttons() {
+        let long = "x".repeat(SHOWN_VALUE + 1);
+        let outgoing = Outgoing {
+            by: "Claude".to_owned(),
+            parts: vec![
+                SentPart {
+                    label: "Tool".to_owned(),
+                    value: "Terminal run".to_owned(),
+                },
+                SentPart {
+                    label: "command".to_owned(),
+                    value: long.clone(),
+                },
+            ],
+            read_untrusted: "web page a, 2 minutes before".to_owned(),
+            read_private: "file b, 1 minute before".to_owned(),
+        };
+        let sending = Ask {
+            options: ["send", "dont"]
+                .into_iter()
+                .map(|id| AskOption {
+                    id: id.to_owned(),
+                    name: id.to_owned(),
+                    kind: if id == "send" {
+                        "allow_once"
+                    } else {
+                        "reject_once"
+                    }
+                    .to_owned(),
+                })
+                .collect(),
+            ..ask("t1")
+        };
+        let blocks = send_ask(&sending, &outgoing);
+        let [
+            Block::Card(card),
+            Block::Facts(facts),
+            Block::Checklist(checks),
+            Block::Action(send),
+            Block::Action(keep),
+        ] = blocks.as_slice()
+        else {
+            panic!("{blocks:?}");
+        };
+        assert_eq!(card.holds, 4);
+        assert_eq!(card.said.as_deref(), Some(WANTS_TO_SEND));
+        assert_eq!(
+            (facts.facts[0].quoted, facts.facts[1].quoted),
+            (None, Some(true))
+        );
+        assert_eq!(facts.facts[1].detail.as_ref().unwrap().text, long);
+        assert_eq!(
+            checks.checks[1].detail.as_deref(),
+            Some("file b, 1 minute before")
+        );
+        assert_eq!(send.emphasis, Some(Emphasis::Primary));
+        assert_eq!(keep.request, "mozaic:agent/answer-ask");
+    }
+
+    #[test]
+    fn a_step_doesnt_say_allowed_while_something_about_it_is_still_asked() {
+        let allowed = Tool {
+            answered: Some(Answer::Allowed),
+            ..tool("t1")
+        };
+        let asked = step(&turn(), &allowed, Some(&ask("t1")));
+        assert_eq!((asked.chip.as_str(), asked.note), ("needs approval", None));
+        let answered = step(&turn(), &allowed, None);
+        assert_eq!(answered.note.as_deref(), Some("Allowed"));
     }
 
     #[test]
@@ -2661,6 +2840,7 @@ mod tests {
                 &Look {
                     changed: &Changed::new(),
                     restarts: &Restarts::default(),
+                    sends: &Sends::new(),
                     layout: TurnLayout::Cards,
                 },
             )

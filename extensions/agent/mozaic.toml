@@ -65,6 +65,11 @@ not-tools = [
   "would-cut-off",
   "send-answers",
   "session-title",
+  "note-reads",
+  "ask-to-send",
+  "send-verdict",
+  "drop-send",
+  "session-reads",
 ]
 
 [[tool]]
@@ -99,7 +104,7 @@ function = "ask-later-all"
 [[risk]]
 request = "prompt"
 level = "sends-out"
-reason = "starts a turn for an agent"
+reason = "sends your agent a prompt"
 
 [[risk]]
 request = "agents"
@@ -108,7 +113,7 @@ level = "safe"
 [[risk]]
 request = "send-to"
 level = "sends-out"
-reason = "sends words to another agent"
+reason = "sends a message to another agent"
 
 [[risk]]
 request = "ask-later"

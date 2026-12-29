@@ -102,7 +102,35 @@ fn expanded(blocks: Vec<Value>, context: &Context, problems: &mut Vec<Problem>) 
         .collect()
 }
 
+const ANSWERS_ASKS: &str = "agent/answer-ask";
+const ANSWERING_LEFT_OUT: &str =
+    "a button can't answer what Mozaic or your agent asks about, so what holds it isn't drawn";
+
+fn answers_asks(value: &Value) -> bool {
+    match value {
+        Value::String(text) if text.starts_with(['{', '[']) => {
+            serde_json::from_str::<Value>(text).is_ok_and(|inner| answers_asks(&inner))
+        }
+        Value::Array(items) => items.iter().any(answers_asks),
+        Value::Object(fields) => fields.iter().any(|(key, field)| {
+            key == "request"
+                && field
+                    .as_str()
+                    .is_some_and(|request| request.ends_with(ANSWERS_ASKS))
+                || answers_asks(field)
+        }),
+        _ => false,
+    }
+}
+
 fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<Value> {
+    if answers_asks(&block) {
+        problems.push(Problem {
+            at: String::new(),
+            message: ANSWERING_LEFT_OUT.to_owned(),
+        });
+        return Vec::new();
+    }
     let Some(object) = block.as_object_mut() else {
         return vec![block];
     };
@@ -910,6 +938,22 @@ mod tests {
             "payload": "{\"command\":\"acme restart finance-ui\"}", "strm": null, "confirm": null,
             "_terminal": { "folder": "~/source/acme/acme-stack", "at": "blocks[1].action.terminal" },
         })
+    }
+
+    #[test]
+    fn a_button_that_would_answer_an_ask_is_never_drawn() {
+        for block in [
+            button("mozaic:agent/answer-ask"),
+            button("agent/answer-ask"),
+            json!({"_tag": "action", "label": "Next", "request": PRESS,
+                   "payload": json!({"request": "mozaic:agent/answer-ask"}).to_string()}),
+        ] {
+            assert!(answers_asks(&block), "{block}");
+        }
+        assert!(!answers_asks(&button("mozaic:terminal/run")));
+        assert!(!answers_asks(
+            &json!({"_tag": "text", "value": "agent/answer-ask"})
+        ));
     }
 
     #[test]

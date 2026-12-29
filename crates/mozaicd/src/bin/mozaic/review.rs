@@ -17,6 +17,7 @@ const ABILITIES: [(&str, &str); 6] = [
 ];
 const UNASKED: &str = "These tools are named read-only; your agent can call them without asking when Quiet reads is on, but only once you confirm them, which the question after this review asks";
 const LINKED_UNASKED: &str = "These tools are named read-only; your agent can call them without asking when Quiet reads is on";
+const ADDED_ASKS: &str = "Once your agent has read text others wrote and something private, it asks before every call to one of these tools\n";
 const WASI: [(&str, &str); 3] = [
     ("wasi:filesystem/", "read and write your files"),
     ("wasi:sockets/", "use the network"),
@@ -189,7 +190,15 @@ fn section(
 }
 
 pub fn shown(review: &Review, before: Option<&Review>) -> String {
-    listed(review, before, UNASKED)
+    let mut out = listed(review, before, UNASKED);
+    if review
+        .offers
+        .iter()
+        .any(|offer| offer.starts_with("a tool"))
+    {
+        out.push_str(ADDED_ASKS);
+    }
+    out
 }
 
 pub fn shown_for_link(review: &Review, name: &str, held_back: bool) -> String {

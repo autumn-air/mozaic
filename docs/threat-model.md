@@ -42,6 +42,20 @@ Mozaic doesn't promise to filter or mark any of this before your agent sees it. 
 
 Anything that runs as you on your Mac can also talk to Mozaic's socket and drive its terminals and agents. That is normal for local tools; the socket is yours alone (below).
 
+## Before your agent sends something out
+
+A session that has read text others wrote and also something private asks you before a Mozaic tool sends anything out: typing into a terminal, opening a web address, prompting another agent, running a command, changing a setting, and the rest of the requests marked `sends-out`. It asks even with Quiet reads on and in modes that skip asking. It shows what would be sent and what was read, offers no Always allow, and sends exactly what it showed. If the record of what the session read can't be checked, it asks or refuses.
+
+What counts: each shipped tool's `untrusted` and `private` labels, and your agent's own tools. A file read is private, a web fetch or search is untrusted, and a shell command, a workflow, another MCP server's tool, or a tool Mozaic doesn't know counts as both. A message another agent sends counts as untrusted. Every tool of an extension you added with `mozaic ext add` counts as both and as sending out, whatever it says about itself. Your own extensions are taken at their word.
+
+What this doesn't cover:
+
+- **Your agent's own shell, web fetch, and other MCP servers** send things out without asking Mozaic. A command can reach the network by itself.
+- **Text that arrives without a tool call** isn't counted: `CLAUDE.md` and memory files, files you @-mention or attach, excerpts you send, and shell that hooks or skills run.
+- **A file you read counts as private, not untrusted**, so a downloaded file or a cloned repository with instructions in it doesn't count until something else does.
+- **In a mode that skips asking, your agent's shell can also answer the ask**, through Mozaic's socket. Mozaic's tools and sketches can't, but anything running as you can.
+- **A command picked from ⌘P** shows its name and text, not everything it goes on to run.
+
 ## What is done right
 
 - Mozaic's socket (`mozaicd.sock`) is mode `0600` and its data folder `0700`, so only your user can open them (`crates/mozaicd/src/server.rs`).

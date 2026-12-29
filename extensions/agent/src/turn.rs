@@ -3,13 +3,14 @@ use std::time::{Duration, Instant};
 use crate::excerpt::excerpt_label;
 use crate::mozaic_agent::{
     AnswerAsk, AnswerQuestion, Ask, Attachment, ConfigChoice, ConfigOption, ConfigSelect,
-    ConfigSet, ConfigValue, ContentRef, Cost, Excerpt, LaterQuestion, Picture, PlanEntry,
+    ConfigSet, ConfigValue, ContentRef, Cost, Excerpt, LaterQuestion, Outgoing, Picture, PlanEntry,
     PlanStatus, Prompted, Provider, ProviderState, ProviderStatus, Question, QuestionAnswer,
     QuestionOption, QuestionReply, Said, SubagentPart, SubagentState, ToolPart, Usage,
     WhenShellMoves,
 };
 use crate::pictures::phrases;
 use crate::questions;
+use crate::sends;
 use mozaic_quote::Place;
 use mozaic_ui::{ChoiceOption, Does, Entry, Selection, Sent};
 use mozaic_workspace::{Link, Workspace};
@@ -609,7 +610,7 @@ pub fn turn_done(stream: &str, name: &str, turn: u32, prompt: &str, took_ms: U64
     }
 }
 
-pub fn approval(stream: &str, name: &str, asked: &Ask) -> Raise {
+pub fn approval(stream: &str, name: &str, asked: &Ask, outgoing: Option<&Outgoing>) -> Raise {
     let action = |id: &str, label: &str| Action {
         label: label.to_owned(),
         strm: stream.to_owned(),
@@ -625,7 +626,13 @@ pub fn approval(stream: &str, name: &str, asked: &Ask) -> Raise {
         key: signal_key(stream, &asked.ask),
         severity: Severity::Warn,
         title: format!("{name} needs your approval: {}", asked.title),
-        detail: None,
+        detail: outgoing.map(|outgoing| {
+            sends::told(
+                &outgoing.parts,
+                &outgoing.read_untrusted,
+                &outgoing.read_private,
+            )
+        }),
         panel: Some(stream.to_owned()),
         workspace: None,
         actions: asked
@@ -2352,7 +2359,7 @@ mod tests {
                 },
             ],
         };
-        let raise = approval("terminal:a", "Claude", &asked);
+        let raise = approval("terminal:a", "Claude", &asked, None);
         assert_eq!(raise.key, "terminal:a/3-1");
         assert_eq!(raise.title, "Claude needs your approval: Run npm test");
         assert_eq!(raise.panel.as_deref(), Some("terminal:a"));

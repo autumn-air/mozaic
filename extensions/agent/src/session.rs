@@ -12,15 +12,16 @@ use crate::mozaic_agent::{
     AnswerMoved, Ask, AskLater, AskLaterAll, AskLaterAllReply, AskLaterReply, AskOption,
     AskedQuestion, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, CommandsOffered, ConfigSet,
     ContentRef, CurrentSession, Excerpt, FileChange, LatestSaid, LeftBehind, MessageReceived,
-    ModeChanged, OptionsChanged, PauseEnded, PauseLeft, PauseNoted, PauseStarted, PauseWhy, Paused,
-    PausedHelper, PermissionAnswered, PermissionAsked, Picture, PicturesSent, PlanEntry,
-    PlanUpdated, PromptQueued, Prompted, Provider, Question, QuestionAnswer, QuestionAnswered,
-    QuestionAsked, QuestionParked, QueuedPrompts, Session as Logged, SessionEnded, SessionFailed,
-    SessionLost, SessionMeta, SessionRestarted, SessionStarted, SessionTitled, SetOption,
-    SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed,
-    SubagentStarted, SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall,
-    ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus,
-    UsageChanged,
+    ModeChanged, OptionsChanged, Outgoing, PauseEnded, PauseLeft, PauseNoted, PauseStarted,
+    PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked, Picture, PicturesSent,
+    PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider, Question, QuestionAnswer,
+    QuestionAnswered, QuestionAsked, QuestionParked, QueuedPrompts, ReadsNoted, SendAsked,
+    SentPart, Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta,
+    SessionRead, SessionReads, SessionRestarted, SessionStarted, SessionTaint, SessionTitled,
+    SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost,
+    SubagentProgressed, SubagentStarted, SubagentState, Subagents, TextAdded, TextStreamed,
+    ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened,
+    TurnStarted, TurnStatus, UsageChanged,
 };
 use crate::names::titled;
 use crate::pause::told::{self as pause, Helper};
@@ -60,11 +61,13 @@ use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::network;
 use crate::reactor::{
-    Command, Phase, Sender, Shared, add_asks_to_queue, announce_after, answers_folder, carry_on,
-    carry_on_after, home, inside_containers, long_answers_in_panels, mozaic_tools,
+    Command, Outbound, Phase, Sender, Shared, add_asks_to_queue, announce_after, answers_folder,
+    carry_on, carry_on_after, home, inside_containers, long_answers_in_panels, mozaic_tools,
     name_opened_panels, open_excerpts, quiet_reads, when_shell_moves,
 };
 use crate::restart::cut_off_reason;
+use crate::sends;
+use crate::taint::{self, SENDING_ASK};
 use crate::tools::{ACTS, Habits, READS, instructions, quiet_tools};
 use crate::turn::{
     Change, Ended, Field, LaterCalls, Murmur, Output, Pending, Run, accepted, allowing, approval,
@@ -76,6 +79,11 @@ use crate::turn::{
     turn_done, usage, with_attachment, with_excerpts, with_note,
 };
 
+enum Asker {
+    Claude(Responder<RequestPermissionResponse>),
+    Mozaic(String),
+}
+
 struct OpenCard {
     ask: String,
     tool: String,
@@ -83,6 +91,9 @@ struct OpenCard {
     pages: usize,
 }
 
+const SEND: &str = "send";
+const KEPT: &str = "dont";
+const SIGHTINGS: u8 = 6;
 const START_MS: u32 = 30_000;
 const PARKED: &str = "Your question is with the person and you can carry on. Their answer arrives later as a message beginning \"My answer to\", or \"skipped\" if they dismiss it.";
 const PARKED_TOGETHER: &str = "Your questions are with the person and you can carry on. Their answers arrive later as one message beginning \"My answers to\", with \"skipped\" for any they leave out.";
@@ -410,6 +421,8 @@ async fn run(
         flush_at: None,
         idle_at: None,
         asks: HashMap::new(),
+        read: SessionTaint::default(),
+        read_session: String::new(),
         asked: 0,
         card: None,
         elicited: HashMap::new(),
@@ -480,6 +493,7 @@ fn settle(shared: &Rc<RefCell<Shared>>, phase: Phase) {
     shared.phase = phase;
     shared.running = false;
     shared.asks.clear();
+    shared.sends.clear();
     shared.questions.clear();
     if let Some(gone) = shared.gone.take() {
         gone.send(()).unwrap_or(());
@@ -603,6 +617,7 @@ fn mozaic_servers(stream: &str, inside: bool, habits: Habits) -> Vec<McpServer> 
                 .env(vec![
                     EnvVariable::new("MOZAIC_SOCKET", socket.clone()),
                     EnvVariable::new("MOZAIC_TERMINAL", stream),
+                    EnvVariable::new("MOZAIC_ASKS_BEFORE_SENDING", "1"),
                     EnvVariable::new("MOZAIC_MCP_INSTRUCTIONS", instructions(habits)),
                 ]),
         )
@@ -989,8 +1004,10 @@ struct Session {
     planned: Vec<PlanEntry>,
     flush_at: Option<Pin<Box<dyn Future<Output = ()>>>>,
     idle_at: Option<Pin<Box<dyn Future<Output = ()>>>>,
-    asks: HashMap<String, Responder<RequestPermissionResponse>>,
+    asks: HashMap<String, Asker>,
     asked: u32,
+    read: SessionTaint,
+    read_session: String,
     card: Option<OpenCard>,
     elicited: HashMap<String, Elicited>,
     withdrawing: UnboundedSender<String>,
@@ -1628,6 +1645,14 @@ impl Session {
                 Ok(())
             }
             Command::Resume => self.resume(session, false).await,
+            Command::Outbound(ticket) => {
+                self.outbound(&ticket);
+                Ok(())
+            }
+            Command::Withdrawn(ask) => {
+                self.answer(&ask, None, None);
+                Ok(())
+            }
             Command::StopSubagent(id) => {
                 if self.children.get(&id).is_some_and(Child::working) {
                     session
@@ -2149,6 +2174,7 @@ impl Session {
                     current.answer.clear();
                 }
                 self.places.clear();
+                self.note_read(update);
                 self.remember_run(update);
                 self.plan(turn, &update["rawInput"]["todos"]);
                 self.later.called(turn, update);
@@ -2156,6 +2182,7 @@ impl Session {
                 log(&self.stream, &ToolCalled { turn, tool }, None);
             }
             Some("tool_call_update") => {
+                self.note_read(update);
                 self.remember_run(update);
                 self.plan(turn, &update["rawInput"]["todos"]);
                 let meta = self.provider.meta.as_ref();
@@ -2427,7 +2454,154 @@ impl Session {
         }
     }
 
+    fn note_read(&mut self, update: &Value) {
+        let Some(note) = sends::claude_read(update) else {
+            return;
+        };
+        if self.read_session != self.session_id {
+            self.read_session.clone_from(&self.session_id);
+            self.read = SessionTaint::default();
+        }
+        if !sends::adds(&self.read, &note) {
+            return;
+        }
+        self.read = taint::noted(std::mem::take(&mut self.read), &note, now_ms());
+        let noted = ReadsNoted { notes: vec![note] };
+        log(&self.stream, &noted, None);
+    }
+
+    fn taint(&self) -> SessionTaint {
+        let held = if self.read_session == self.session_id {
+            self.read.clone()
+        } else {
+            SessionTaint::default()
+        };
+        match mozaic_reactor::query(&self.stream, &SessionReads {}) {
+            Ok(kept) => joined(kept, &held),
+            Err(_) => unknown(now_ms()),
+        }
+    }
+
+    fn seen(&self, call: &str) -> Option<String> {
+        if self.calls.turns.contains_key(call) {
+            return Some(self.session_id.clone());
+        }
+        self.children
+            .iter()
+            .find(|(_, child)| child.calls.turns.contains_key(call))
+            .map(|(on, _)| on.clone())
+    }
+
+    fn outbound(&mut self, ticket: &str) {
+        let held = self.shared.borrow().sends.get(ticket).cloned();
+        let Some(Outbound::Unseen {
+            call,
+            says,
+            parts,
+            looked,
+        }) = held
+        else {
+            return;
+        };
+        let on = call.as_deref().and_then(|call| self.seen(call));
+        if call.is_some() && on.is_none() && looked < SIGHTINGS {
+            let again = Outbound::Unseen {
+                call,
+                says,
+                parts,
+                looked: looked + 1,
+            };
+            self.shared
+                .borrow_mut()
+                .sends
+                .insert(ticket.to_owned(), again);
+            return;
+        }
+        let on = on.unwrap_or_else(|| self.session_id.clone());
+        let held = self.decided(ticket, &on, call, &says, parts);
+        self.shared
+            .borrow_mut()
+            .sends
+            .insert(ticket.to_owned(), held);
+    }
+
+    fn decided(
+        &mut self,
+        ticket: &str,
+        on: &str,
+        call: Option<String>,
+        says: &str,
+        parts: Vec<SentPart>,
+    ) -> Outbound {
+        let SessionTaint {
+            untrusted: Some(untrusted),
+            private: Some(private),
+        } = self.taint()
+        else {
+            return Outbound::Go;
+        };
+        self.flush();
+        let Some(turn) = self.asking_turn(on) else {
+            return Outbound::Refused(
+                "Your agent isn't in a turn, so nobody could be asked".to_owned(),
+            );
+        };
+        let now = now_ms();
+        let outgoing = Outgoing {
+            by: self.provider.name.clone(),
+            parts,
+            read_untrusted: sends::line(&untrusted, now),
+            read_private: sends::line(&private, now),
+        };
+        self.asked += 1;
+        let ask = Ask {
+            ask: format!("{turn}{SENDING_ASK}{}", self.asked),
+            tool: call.unwrap_or_else(|| ticket.to_owned()),
+            title: says.to_owned(),
+            options: [
+                (SEND, "Send it", "allow_once"),
+                (KEPT, "Don't", "reject_once"),
+            ]
+            .map(|(id, name, kind)| AskOption {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                kind: kind.to_owned(),
+            })
+            .into(),
+        };
+        let sent = SendAsked {
+            ask: ask.ask.clone(),
+            outgoing: outgoing.clone(),
+        };
+        log(&self.stream, &sent, None);
+        let id = ask.ask.clone();
+        if let Some(child) = self.children.get_mut(on) {
+            child.asks.push(id.clone());
+        }
+        self.put(turn, ask, Some(&outgoing), Asker::Mozaic(ticket.to_owned()));
+        Outbound::Asked(id)
+    }
+
+    fn put(&mut self, turn: u32, asked: Ask, outgoing: Option<&Outgoing>, asker: Asker) {
+        self.shared.borrow_mut().asks.insert(
+            asked.ask.clone(),
+            asked
+                .options
+                .iter()
+                .map(|option| option.id.clone())
+                .collect(),
+        );
+        let id = asked.ask.clone();
+        let raise = approval(&self.stream, &self.provider.name, &asked, outgoing);
+        log(&self.stream, &PermissionAsked { turn, ask: asked }, None);
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &raise).await);
+        });
+        self.asks.insert(id, asker);
+    }
+
     fn child_update(&mut self, on: &str, update: &Value) {
+        self.note_read(update);
         let cwd = self.last_cwd.clone();
         let meta = self.provider.meta.clone();
         let Some(child) = self.children.get_mut(on) else {
@@ -2515,10 +2689,6 @@ impl Session {
                 kind: string(&option["kind"]),
             })
             .collect();
-        self.shared.borrow_mut().asks.insert(
-            ask.clone(),
-            options.iter().map(|option| option.id.clone()).collect(),
-        );
         let tool = &request["toolCall"];
         let cwd = self.last_cwd.clone();
         let preview = previewed(&tool["rawInput"], |path| {
@@ -2562,17 +2732,12 @@ impl Session {
         if let Some(child) = self.children.get_mut(on) {
             child.asks.push(ask.clone());
         }
-        let raise = approval(&self.stream, &self.provider.name, &asked);
-        log(&self.stream, &PermissionAsked { turn, ask: asked }, None);
-        mozaic_reactor::spawn(async move {
-            drop(mozaic_reactor::request(ATTENTION, &raise).await);
-        });
-        self.asks.insert(ask, responder);
+        self.put(turn, asked, None, Asker::Claude(responder));
         Ok(())
     }
 
     fn answer(&mut self, ask: &str, chosen: Option<String>, request: Option<&str>) {
-        let Some(responder) = self.asks.remove(ask) else {
+        let Some(asker) = self.asks.remove(ask) else {
             return;
         };
         self.shared.borrow_mut().asks.remove(ask);
@@ -2582,14 +2747,19 @@ impl Session {
         mozaic_reactor::spawn(async move {
             drop(mozaic_reactor::request(ATTENTION, &clear).await);
         });
-        let outcome = match &chosen {
-            Some(option) => {
-                RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(option.clone()))
+        match asker {
+            Asker::Claude(responder) => {
+                let outcome = match &chosen {
+                    Some(option) => RequestPermissionOutcome::Selected(
+                        SelectedPermissionOutcome::new(option.clone()),
+                    ),
+                    None => RequestPermissionOutcome::Cancelled,
+                };
+                if let Err(error) = responder.respond(RequestPermissionResponse::new(outcome)) {
+                    eprintln!("couldn't answer {ask}: {error}");
+                }
             }
-            None => RequestPermissionOutcome::Cancelled,
-        };
-        if let Err(error) = responder.respond(RequestPermissionResponse::new(outcome)) {
-            eprintln!("couldn't answer {ask}: {error}");
+            Asker::Mozaic(ticket) => self.verdict(&ticket, chosen.as_deref()),
         }
         let Some(turn) = asked_in(ask) else {
             return;
@@ -2600,6 +2770,17 @@ impl Session {
             chosen,
         };
         log(&self.stream, &answered, request);
+    }
+
+    fn verdict(&mut self, ticket: &str, chosen: Option<&str>) {
+        let verdict = match chosen {
+            Some(SEND) => Outbound::Go,
+            Some(_) => Outbound::Refused("You said not to send it".to_owned()),
+            None => Outbound::Refused("The ask was closed before you answered".to_owned()),
+        };
+        if let Some(held) = self.shared.borrow_mut().sends.get_mut(ticket) {
+            *held = verdict;
+        }
     }
 
     fn asking_turn(&self, on: &str) -> Option<u32> {
@@ -2900,6 +3081,33 @@ impl Session {
             self.withdraw(&ask);
         }
     }
+}
+
+fn joined(kept: SessionTaint, held: &SessionTaint) -> SessionTaint {
+    SessionTaint {
+        untrusted: kept.untrusted.or_else(|| held.untrusted.clone()),
+        private: kept.private.or_else(|| held.private.clone()),
+    }
+}
+
+fn unknown(at: u64) -> SessionTaint {
+    let read = SessionRead {
+        what: "something Mozaic couldn't check, as the record of this session couldn't be read"
+            .to_owned(),
+        at: U64(at),
+    };
+    SessionTaint {
+        untrusted: Some(read.clone()),
+        private: Some(read),
+    }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 fn asked_in(ask: &str) -> Option<u32> {

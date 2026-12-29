@@ -190,6 +190,51 @@ interface types {
     options: list<ask-option>,
   }
 
+  /// One thing a tool was asked to send, by the name of its argument, in full.
+  record sent-part {
+    label: string,
+    value: string,
+  }
+
+  /// What a tool would send out, who is asking, and the two things the session read.
+  record outgoing {
+    by: string,
+    parts: list<sent-part>,
+    read-untrusted: string,
+    read-private: string,
+  }
+
+  /// Something this session read: what it was, and when it first read something of that kind.
+  record session-read {
+    what: string,
+    at: u64,
+  }
+
+  /// What a session has read that counts before it sends something out: text others wrote, and private data.
+  record session-taint {
+    untrusted: option<session-read>,
+    private: option<session-read>,
+  }
+
+  /// Something read, and which of the two kinds it was.
+  record read-note {
+    what: string,
+    untrusted: bool,
+    private: bool,
+  }
+
+  enum send-state {
+    waiting,
+    go,
+    refused,
+  }
+
+  /// Whether a tool may send what it holds, and why not when it may not.
+  record verdict {
+    state: send-state,
+    said: option<string>,
+  }
+
   /// One of the answers a question offers, with what picking it means.
   record question-option {
     label: string,
@@ -539,7 +584,7 @@ interface types {
 }
 
 interface facts {
-  use types.{offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed, pause-why, left-behind};
+  use types.{read-note, outgoing, offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed, pause-why, left-behind};
 
   /// An agent provider was offered, such as Claude, with how to start it.
   record provider-ready {
@@ -772,6 +817,17 @@ interface facts {
     changes: option<list<file-change>>,
   }
 
+  /// Claude read text others wrote or private data in this terminal's session, so what it sends out from then on can count both.
+  record reads-noted {
+    notes: list<read-note>,
+  }
+
+  /// Mozaic is asking before `ask`'s tool sends something out, as the session has read text others wrote and private data.
+  record send-asked {
+    ask: string,
+    outgoing: outgoing,
+  }
+
   /// Claude asked you to approve something in a turn, with the options you can choose.
   record permission-asked {
     turn: u32,
@@ -968,7 +1024,7 @@ interface live {
 }
 
 interface requests {
-  use types.{attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option, later-question};
+  use types.{read-note, sent-part, verdict, attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option, later-question};
   use mozaic:ui/section@0.1.0.{entry, choice-option, item};
   use mozaic:ui/selection-action@0.1.0.{selection};
   use mozaic:ui/section@0.1.0.{here};
@@ -1053,6 +1109,14 @@ interface requests {
   subagent-text: func(strm: string, part: subagent-part) -> result<string, string>;
   /// Answers a question the agent asked you, choosing one of its options or none to decline.
   answer-ask: func(ask: string, chosen: option<string>) -> result<_, string>;
+  /// Keeps what Mozaic's tools are about to give Claude, before it gets them.
+  note-reads: func(notes: list<read-note>) -> result<_, string>;
+  /// Asks whether the tool call `call` may send `parts` out, and answers a ticket to follow with `send-verdict`.
+  ask-to-send: func(call: option<string>, says: string, parts: list<sent-part>) -> result<string, string>;
+  /// Where the ticket from `ask-to-send` stands: still waiting on you, or whether to go. A verdict is given once.
+  send-verdict: func(ticket: string) -> result<verdict, string>;
+  /// Takes back a ticket from `ask-to-send` whose call was cancelled.
+  drop-send: func(ticket: string) -> result<_, string>;
   /// Answers question `question` with the options `picked`, by label, and `other`, what you wrote under Other, or skips it when `skip` says so.
   answer-question: func(question: string, picked: list<string>, other: string, skip: bool) -> result<_, string>;
   /// Asks you one question and returns at once, so you can carry on or end your turn: your answer arrives later as a message beginning `My answer to`, or `skipped` when you dismiss it. Use it instead of AskUserQuestion while helpers run, since that holds your turn until you answer. `header` is a short label such as Auth method, `question` is the question, `options` are the answers you offer, each with a label and what picking it means, and `multi-select` says you can pick more than one. While one of your questions is still waiting with nothing answered, another `ask-later` joins its card as a page, up to four, and the answers arrive together as one message beginning `My answers to`, so asking one after another is fine.
@@ -1088,12 +1152,12 @@ interface folds {
     permission-asked, permission-answered, question-asked, question-parked, question-answered, answer-changed, turn-finished, turn-interrupted,
     excerpt-attached, picture-attached, pictures-sent, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-sent, answer-heard, message-answered,
     subagent-started, subagent-changed, subagent-progressed, subagent-began, plan-updated, thought-heard, panel-opened, answer-moved, opened-seen,
-    command-started, command-finished, command-claimed, limit-read, limit-reset, subagent-cost
+    command-started, command-finished, command-claimed, limit-read, limit-reset, subagent-cost, reads-noted, send-asked
   };
 }
 
 interface queries {
-  use types.{attached-excerpt, attached-picture, offered-command, carry-on, left-behind, mid-work, provider, provider-status, said, session, subagent, touched, turn, turn-question, usage-limit, owed-answer};
+  use types.{attached-excerpt, attached-picture, offered-command, carry-on, left-behind, mid-work, provider, provider-status, said, session, subagent, touched, turn, turn-question, usage-limit, owed-answer, session-taint};
   use mozaic:ui/streams@0.1.0.{stream-item};
   use mozaic:ui/section@0.1.0.{step};
   use mozaic:ui/input-mode@0.1.0.{field-attachment, bar-item};
@@ -1137,6 +1201,8 @@ interface queries {
   busy: func() -> bool;
   /// What a restart of agent would cut off in this terminal. Nothing when it would cut nothing off.
   would-cut-off: func() -> option<mid-work>;
+  /// What this terminal's session has read that counts before it sends something out.
+  session-reads: func() -> session-taint;
   /// The terminal's latest turn as what was said in it, without its tool calls, so reading it costs the same however many tools it called. Nothing before one has started.
   latest-said: func() -> option<said>;
   /// The turn that started at `seq` in the log, as what was said in it without its tool calls. Nothing when none started there.
