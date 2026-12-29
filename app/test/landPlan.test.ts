@@ -79,6 +79,17 @@ describe("which checks run after main moved", () => {
     expect(daemon?.command).toEqual(expect.arrayContaining(["files::", "agent::", "panels::"]))
   })
 
+  it("checks sketch's fuel in a release build, where no quick-build failure is excused", () => {
+    const fuel = stepsFor("restart").find((step) => step.label === "sketch fuel in release")
+    expect(fuel).toEqual({
+      label: "sketch fuel in release",
+      command: ["scripts/check-sketch-fuel"],
+      heavy: true,
+      release: true,
+    })
+    expect(stepsFor("window")).not.toContainEqual(fuel)
+  })
+
   it("says how a batch ended, and that the push failed when it did", () => {
     expect(landedStep(false, false)).toBe("landed")
     expect(landedStep(true, true)).toBe("pushed")

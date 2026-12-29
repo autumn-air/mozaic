@@ -22,6 +22,7 @@ export type Step = {
   readonly label: string
   readonly command: readonly string[]
   readonly heavy: boolean
+  readonly release?: boolean
 }
 
 export type BranchState = "waiting" | "in" | "landed" | "out"
@@ -106,6 +107,7 @@ const RESTART_STEPS: readonly Step[] = [
     "-p",
     "threads-extension",
   ),
+  { ...heavy("sketch fuel in release", "scripts/check-sketch-fuel"), release: true },
   ...WINDOW_STEPS,
 ]
 

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+. scripts/worktree-env
+
+export MOZAIC_WIT=${MOZAIC_WIT:-$(pwd -P)/wit}
+built=${MOZAIC_BUILT:-target}/release-check
+
+cargo build --quiet -p mozaicd --bin mozaic
+"${CARGO_TARGET_DIR:-target}/debug/mozaic" build extensions/sketch --into "$built/extensions/sketch" --release
+echo release > "$built/profile"
+MOZAIC_BUILT=$built cargo test -q -p sketch-extension --test show -- --exact the_largest_sketch_draws_within_a_third_of_sketchs_budget

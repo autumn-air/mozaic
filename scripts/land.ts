@@ -141,7 +141,8 @@ const runStep = (cwd: string, step: Step, env: NodeJS.ProcessEnv, logFile: strin
   })
   const output = `${run.stdout ?? ""}${run.stderr ?? ""}`
   appendFileSync(logFile, `== ${step.label} (exit ${run.status})\n${output}\n`)
-  return judgeStep(run.status ?? 1, output, env.MOZAIC_BUILD_PROFILE === "quick")
+  const quick = !step.release && env.MOZAIC_BUILD_PROFILE === "quick"
+  return judgeStep(run.status ?? 1, output, quick)
 }
 
 type Outcome = { readonly failed: Failure | null; readonly ignored: readonly string[] }

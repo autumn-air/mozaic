@@ -1208,6 +1208,9 @@ impl<'s> Reader<'s> {
         let mut read = Map::new();
         for field in fields {
             let given = taken(&mut object, field);
+            if given.is_none() && matches!(field.ty, Ty::Option(_)) {
+                continue;
+            }
             let value = self.within(Step::Key(&field.name), |reader| match given {
                 Some(value) => reader.value(&field.ty, value, Some(&field.name)),
                 None => reader.filled(&field.ty).unwrap_or_else(|| {
@@ -1287,11 +1290,35 @@ mod tests {
         read(shapes(), value.to_string().as_bytes())
     }
 
+    fn without_nulls(value: Value) -> Value {
+        match value {
+            Value::Object(object) => object
+                .into_iter()
+                .filter(|(_, value)| !value.is_null())
+                .map(|(key, value)| (key, without_nulls(value)))
+                .collect::<Map<String, Value>>()
+                .into(),
+            Value::Array(values) => values.into_iter().map(without_nulls).collect(),
+            other => other,
+        }
+    }
+
     fn places(read: &Read) -> Vec<(String, String)> {
         read.problems
             .iter()
             .map(|problem| (problem.at.clone(), problem.message.clone()))
             .collect()
+    }
+
+    #[test]
+    fn a_block_leaves_out_the_optional_fields_nobody_wrote() {
+        let read =
+            read_json(&json!({ "blocks": [{ "table": { "columns": ["A"], "rows": [["1"]] } }] }));
+        assert_eq!(places(&read), []);
+        assert_eq!(
+            read.blocks.expect("the sketch read"),
+            [json!({ "_tag": "table", "columns": ["A"], "rows": [["1"]] })]
+        );
     }
 
     fn sample(shapes: &Shapes, ty: &Ty) -> Value {
@@ -1356,8 +1383,8 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{} read as {blocks:?}: {error}", case.name));
             assert_eq!(decoded.len(), 1);
             assert_eq!(
-                serde_json::to_value(&decoded).expect("encodes"),
-                Value::Array(blocks)
+                without_nulls(serde_json::to_value(&decoded).expect("encodes")),
+                without_nulls(Value::Array(blocks))
             );
         }
     }
