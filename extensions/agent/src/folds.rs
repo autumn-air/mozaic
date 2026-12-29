@@ -79,6 +79,8 @@ pub struct Agent {
     #[serde(default)]
     afloat: Vec<u32>,
     #[serde(default)]
+    resumed: HashSet<String>,
+    #[serde(default)]
     own: HashSet<u64>,
     #[serde(default)]
     ran: Vec<Ran>,
@@ -296,7 +298,23 @@ impl Agent {
         turn.stop_reason.as_deref() == Some("end_turn") && self.pause.now().is_none()
     }
 
+    fn float(&mut self, turn: u32) {
+        self.afloat.retain(|held| *held != turn);
+        self.afloat.push(turn);
+    }
+
+    fn back_at_work(&mut self, session_id: &str) {
+        let Some(number) = self.subagents_at.get(session_id).copied() else {
+            return;
+        };
+        if !self.open.contains(&number) {
+            self.float(number);
+            self.resumed.insert(session_id.to_owned());
+        }
+    }
+
     fn settle(&mut self, session_id: &str) {
+        self.resumed.remove(session_id);
         let Some(number) = self.subagents_at.get(session_id).copied() else {
             return;
         };
@@ -345,8 +363,7 @@ impl Agent {
                 .iter()
                 .any(|subagent| working(subagent.state)) =>
             {
-                self.afloat.retain(|held| *held != number);
-                self.afloat.push(number);
+                self.float(number);
             }
             None => {}
         }
@@ -436,9 +453,14 @@ impl Fold for Agent {
         let live: Vec<&Turn> = self.live().collect();
         let helpers: Vec<&Subagent> = live
             .iter()
-            .filter(|turn| !idle || !stopped_short(turn))
-            .flat_map(|turn| turn.subagents.iter())
-            .filter(|subagent| working(subagent.state))
+            .flat_map(|turn| turn.subagents.iter().map(move |subagent| (*turn, subagent)))
+            .filter(|(turn, subagent)| {
+                working(subagent.state)
+                    && (!idle
+                        || !stopped_short(turn)
+                        || self.resumed.contains(&subagent.session_id))
+            })
+            .map(|(_, subagent)| subagent)
             .collect();
         if idle && helpers.is_empty() {
             return Ok(());
@@ -987,6 +1009,7 @@ impl Fold for Agent {
             active_at: at,
             ended_at: None,
         });
+        self.resumed.remove(&session_id);
         self.subagents_at.insert(session_id, turn);
         Ok(())
     }
@@ -995,11 +1018,16 @@ impl Fold for Agent {
         let changed = event.payload;
         let at = U64(event.ts);
         self.pulse.heard(event.ts);
+        let mut resumed = false;
         if let Some(subagent) = self.subagent(&changed.session_id) {
+            resumed = working(changed.state) && !working(subagent.state);
             subagent.state = changed.state;
             subagent.reason = changed.reason;
             subagent.active_at = at;
             subagent.ended_at = (!working(changed.state)).then_some(at);
+        }
+        if resumed {
+            self.back_at_work(&changed.session_id);
         }
         if !working(changed.state) {
             self.settle(&changed.session_id);
@@ -4704,6 +4732,59 @@ mod tests {
             assert_eq!(
                 folded.ask("carrying-on", json!({"now": "1700000000100"})),
                 Value::Null
+            );
+        }
+    }
+
+    fn say_state(folded: &mut Folded<Agent>, id: &str, state: &str) {
+        folded.fold(
+            "subagent-changed",
+            json!({"sessionId": id, "state": state, "reason": null}),
+        );
+    }
+
+    fn resumed_long_after_its_turn(stop_reason: &str) -> Folded<Agent> {
+        let mut folded = folded();
+        session_started(&mut folded);
+        folded.start_turn(1);
+        start_subagent(&mut folded, 1, "a1");
+        folded.fold(
+            "turn-finished",
+            json!({"turn": 1, "stopReason": stop_reason, "durationMs": "900"}),
+        );
+        say_state(&mut folded, "a1", "done");
+        for turn in 2..5 {
+            folded.start_turn(turn);
+            finish_turn(&mut folded, turn);
+        }
+        say_state(&mut folded, "a1", "running");
+        folded
+    }
+
+    #[test]
+    fn a_helper_resumed_long_after_its_turn_counts_as_working_until_it_finishes_again() {
+        let mut folded = resumed_long_after_its_turn("end_turn");
+        assert_eq!(would_cut_off(&folded)["subagents"], json!(1));
+        assert_eq!(folded.ask("busy", json!({})), true);
+        folded.start_turn(5);
+        assert_eq!(would_cut_off(&folded)["subagents"], json!(1));
+        finish_turn(&mut folded, 5);
+        assert_eq!(would_cut_off(&folded)["subagents"], json!(1));
+        say_state(&mut folded, "a1", "done");
+        assert_eq!(would_cut_off(&folded), Value::Null);
+        assert_eq!(folded.ask("busy", json!({})), false);
+        assert_eq!(folded.ask("subagents", json!({})), json!([]));
+    }
+
+    #[test]
+    fn a_restart_carries_on_a_helper_resumed_long_after_its_turn_however_that_turn_ended() {
+        for stop_reason in ["end_turn", "cancelled"] {
+            let mut folded = resumed_long_after_its_turn(stop_reason);
+            restarted_only(&mut folded, 4);
+            let prompt = carry_on_prompt(&folded);
+            assert!(
+                prompt.contains("Your subagent was stopped: “Look into a1”"),
+                "{prompt}"
             );
         }
     }
