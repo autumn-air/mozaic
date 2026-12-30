@@ -242,6 +242,21 @@ export const Verdict = Schema.Struct({
 })
 export type Verdict = typeof Verdict.Type
 
+export const ListedChange = Schema.Struct({
+  title: WitString,
+  parts: Schema.Array(SentPart),
+})
+export type ListedChange = typeof ListedChange.Type
+
+export const ChangeList = Schema.Struct({
+  by: WitString,
+  changes: Schema.Array(ListedChange),
+  script: WitString,
+  scriptRead: Schema.Array(WitString),
+  sessionRead: OptionalField(WitString),
+})
+export type ChangeList = typeof ChangeList.Type
+
 export const QuestionOption = Schema.Struct({
   label: WitString,
   description: OptionalField(WitString),
@@ -726,6 +741,21 @@ export const SendAsked = Schema.Struct({
   outgoing: Outgoing,
 })
 export type SendAsked = typeof SendAsked.Type
+
+export const ChangesAsked = Schema.Struct({
+  ask: WitString,
+  listed: ChangeList,
+})
+export type ChangesAsked = typeof ChangesAsked.Type
+
+export const ChangesRan = Schema.Struct({
+  turn: U32,
+  by: WitString,
+  changes: Schema.Array(ListedChange),
+  made: U32,
+  why: OptionalField(WitString),
+})
+export type ChangesRan = typeof ChangesRan.Type
 
 export const PermissionAsked = Schema.Struct({
   turn: U32,
@@ -1349,6 +1379,27 @@ export type DropSend = typeof DropSend.Type
 export const DropSendReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type DropSendReply = typeof DropSendReply.Type
 
+export const AskToChange = Schema.Struct({
+  call: OptionalField(WitString),
+  changes: Schema.Array(ListedChange),
+  script: WitString,
+  read: Schema.Array(WitString),
+})
+export type AskToChange = typeof AskToChange.Type
+
+export const AskToChangeReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type AskToChangeReply = typeof AskToChangeReply.Type
+
+export const NoteRan = Schema.Struct({
+  ticket: WitString,
+  made: U32,
+  why: OptionalField(WitString),
+})
+export type NoteRan = typeof NoteRan.Type
+
+export const NoteRanReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type NoteRanReply = typeof NoteRanReply.Type
+
 export const AnswerQuestion = Schema.Struct({
   question: WitString,
   picked: Schema.Array(WitString),
@@ -1750,6 +1801,8 @@ export const facts = {
   "mozaic:agent/tool-updated": ToolUpdated,
   "mozaic:agent/reads-noted": ReadsNoted,
   "mozaic:agent/send-asked": SendAsked,
+  "mozaic:agent/changes-asked": ChangesAsked,
+  "mozaic:agent/changes-ran": ChangesRan,
   "mozaic:agent/permission-asked": PermissionAsked,
   "mozaic:agent/permission-answered": PermissionAnswered,
   "mozaic:agent/question-asked": QuestionAsked,
@@ -1830,6 +1883,8 @@ export const requests = {
   "mozaic:agent/ask-to-send": { payload: AskToSend, reply: AskToSendReply },
   "mozaic:agent/send-verdict": { payload: SendVerdict, reply: SendVerdictReply },
   "mozaic:agent/drop-send": { payload: DropSend, reply: DropSendReply },
+  "mozaic:agent/ask-to-change": { payload: AskToChange, reply: AskToChangeReply },
+  "mozaic:agent/note-ran": { payload: NoteRan, reply: NoteRanReply },
   "mozaic:agent/answer-question": { payload: AnswerQuestion, reply: AnswerQuestionReply },
   "mozaic:agent/ask-later": { payload: AskLater, reply: AskLaterReply },
   "mozaic:agent/ask-later-all": { payload: AskLaterAll, reply: AskLaterAllReply },

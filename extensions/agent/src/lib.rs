@@ -15,6 +15,14 @@ mod attaching;
 mod auto;
 #[cfg(feature = "folds")]
 mod bar;
+#[cfg(feature = "folds")]
+mod change_card;
+#[cfg(any(
+    test,
+    feature = "folds",
+    all(feature = "reactor", target_arch = "wasm32")
+))]
+mod changes;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod claudes;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]

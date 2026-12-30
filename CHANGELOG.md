@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-30
 
+- **Approve a script's changes all at once**: Ask your agent to make several small changes, such as moving cards on a board or naming panels: its script writes them down and nothing changes until you answer. The card lists every change, with Make 3 changes, Don't, and Show the script. In the Inbox you can open the list or say Don't; yes is said on the card. In Auto mode's Auto and Never ask they run without asking, unless your agent had read text someone else wrote, and a card then says what changed.
 - **Harmless buttons in your agent's panels just run**: Press a button in a panel your agent drew. One that only reads runs at once, and so does a small change. Sending something out or destroying it still asks under the button, and so does any change once your agent has read text someone else wrote. After that, opening a web page from the panel asks too. Something that destroys never offers Always allow. Settings, Your agent, Auto mode picks Always ask, Auto, or Never ask.
 
 ## 2026-12-28

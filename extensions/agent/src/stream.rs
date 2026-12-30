@@ -8,6 +8,8 @@ use crate::mozaic_agent::{
     TurnStatus,
 };
 
+use crate::change_card::{self, Lists};
+use crate::changes::CHANGING_ASK;
 use crate::excerpt::excerpt_label;
 use crate::marks::{Failure, Mark, Restarts};
 use crate::names;
@@ -405,8 +407,18 @@ fn send_button(ask: &Ask, option: &AskOption) -> Block {
 
 pub type Sends = HashMap<String, Outgoing>;
 
-fn sending(ask: &Ask) -> bool {
-    ask.ask.contains(SENDING_ASK)
+fn mozaics(ask: &Ask) -> bool {
+    ask.ask.contains(SENDING_ASK) || ask.ask.contains(CHANGING_ASK)
+}
+
+fn change_lists<'a>(turn: &'a Turn, lists: &'a Lists) -> impl Iterator<Item = Block> + 'a {
+    let asked = turn
+        .asking
+        .iter()
+        .filter_map(|ask| Some((ask, lists.asked.get(&ask.ask)?)))
+        .flat_map(|(ask, listed)| change_card::asking(ask, listed));
+    let ran = lists.ran.get(&turn.turn).into_iter().flatten();
+    asked.chain(ran.flat_map(change_card::ran))
 }
 
 fn send_asks<'a>(turn: &'a Turn, sends: &'a Sends) -> impl Iterator<Item = Block> + 'a {
@@ -547,7 +559,7 @@ fn subagent_step(turn: &Turn, subagent: &Subagent, ask: Option<&Ask>) -> Step {
         diffs: Vec::new(),
         texts: subagent_texts(subagent),
         answers: ask
-            .filter(|ask| !sending(ask))
+            .filter(|ask| !mozaics(ask))
             .map(answers)
             .unwrap_or_default(),
         open: false,
@@ -591,7 +603,7 @@ fn step(turn: &Turn, tool: &Tool, ask: Option<&Ask>) -> Step {
             .collect(),
         texts: texts(tool),
         answers: ask
-            .filter(|ask| !sending(ask))
+            .filter(|ask| !mozaics(ask))
             .map(answers)
             .unwrap_or_default(),
         open: false,
@@ -1064,7 +1076,7 @@ fn body(
     let loose: Vec<Step> = turn
         .asking
         .iter()
-        .filter(|ask| !sending(ask) && !placed(&ask.tool))
+        .filter(|ask| !mozaics(ask) && !placed(&ask.tool))
         .map(asked)
         .collect();
     if !loose.is_empty() {
@@ -1259,6 +1271,7 @@ pub struct Look<'a> {
     pub changed: &'a Changed,
     pub restarts: &'a Restarts,
     pub sends: &'a Sends,
+    pub lists: &'a Lists,
     pub layout: TurnLayout,
 }
 
@@ -1274,11 +1287,13 @@ fn entry(
         changed,
         restarts,
         sends,
+        lists,
         layout,
     } = *look;
     let running = turn.status == TurnStatus::Running;
     let mut body = body(turn, kept, changed, notes, layout);
     body.extend(send_asks(turn, sends));
+    body.extend(change_lists(turn, lists));
     if running {
         body.extend(waiting(queued, layout));
     }
@@ -1506,6 +1521,7 @@ mod tests {
                 changed,
                 restarts: &Restarts::default(),
                 sends: &Sends::new(),
+                lists: &Lists::default(),
                 layout,
             },
         )
@@ -2189,6 +2205,7 @@ mod tests {
                     changed: &Changed::new(),
                     restarts: &Restarts::default(),
                     sends: &Sends::new(),
+                    lists: &Lists::default(),
                     layout: TurnLayout::Chat,
                 },
             )
@@ -2841,6 +2858,7 @@ mod tests {
                     changed: &Changed::new(),
                     restarts: &Restarts::default(),
                     sends: &Sends::new(),
+                    lists: &Lists::default(),
                     layout: TurnLayout::Cards,
                 },
             )

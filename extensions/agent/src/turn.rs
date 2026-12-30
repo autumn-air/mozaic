@@ -3,14 +3,13 @@ use std::time::{Duration, Instant};
 use crate::excerpt::excerpt_label;
 use crate::mozaic_agent::{
     AnswerAsk, AnswerQuestion, Ask, Attachment, ConfigChoice, ConfigOption, ConfigSelect,
-    ConfigSet, ConfigValue, ContentRef, Cost, Excerpt, LaterQuestion, Outgoing, Picture, PlanEntry,
+    ConfigSet, ConfigValue, ContentRef, Cost, Excerpt, LaterQuestion, Picture, PlanEntry,
     PlanStatus, Prompted, Provider, ProviderState, ProviderStatus, Question, QuestionAnswer,
     QuestionOption, QuestionReply, Said, SubagentPart, SubagentState, ToolPart, Usage,
     WhenShellMoves,
 };
 use crate::pictures::phrases;
 use crate::questions;
-use crate::sends;
 use mozaic_quote::Place;
 use mozaic_ui::{ChoiceOption, Does, Entry, Selection, Sent};
 use mozaic_workspace::{Link, Workspace};
@@ -352,6 +351,10 @@ pub fn prompted(ready: bool, running: bool, steering: bool) -> Prompted {
 }
 
 const ANSWER_ASK: &str = "mozaic:agent/answer-ask";
+const WINDOW: &str = "mozaic:window";
+const SHOW_PANEL: &str = "mozaic:window/show-panel";
+const OPEN_THE_LIST: &str = "Open the list";
+const OPEN_THE_CHANGE: &str = "Open the change";
 const ANSWER_QUESTION: &str = "mozaic:agent/answer-question";
 const QUESTION_FIELD: &str = "question_";
 const OTHER_FIELD: &str = "_custom";
@@ -610,7 +613,7 @@ pub fn turn_done(stream: &str, name: &str, turn: u32, prompt: &str, took_ms: U64
     }
 }
 
-pub fn approval(stream: &str, name: &str, asked: &Ask, outgoing: Option<&Outgoing>) -> Raise {
+pub fn approval(stream: &str, name: &str, asked: &Ask, detail: Option<String>) -> Raise {
     let action = |id: &str, label: &str| Action {
         label: label.to_owned(),
         strm: stream.to_owned(),
@@ -626,13 +629,7 @@ pub fn approval(stream: &str, name: &str, asked: &Ask, outgoing: Option<&Outgoin
         key: signal_key(stream, &asked.ask),
         severity: Severity::Warn,
         title: format!("{name} needs your approval: {}", asked.title),
-        detail: outgoing.map(|outgoing| {
-            sends::told(
-                &outgoing.parts,
-                &outgoing.read_untrusted,
-                &outgoing.read_private,
-            )
-        }),
+        detail,
         panel: Some(stream.to_owned()),
         workspace: None,
         actions: asked
@@ -641,6 +638,39 @@ pub fn approval(stream: &str, name: &str, asked: &Ask, outgoing: Option<&Outgoin
             .map(|option| action(&option.id, &option.name))
             .collect(),
     }
+}
+
+pub fn changes_approval(
+    stream: &str,
+    name: &str,
+    asked: &Ask,
+    changes: usize,
+    detail: String,
+) -> Raise {
+    let mut raise = approval(stream, name, asked, Some(detail));
+    let declines = asked
+        .options
+        .iter()
+        .filter(|option| option.kind.starts_with("reject"))
+        .map(|option| option.name.as_str())
+        .collect::<Vec<_>>();
+    raise
+        .actions
+        .retain(|action| declines.contains(&action.label.as_str()));
+    let open = Action {
+        label: if changes == 1 {
+            OPEN_THE_CHANGE
+        } else {
+            OPEN_THE_LIST
+        }
+        .to_owned(),
+        strm: WINDOW.to_owned(),
+        request: SHOW_PANEL.to_owned(),
+        payload: json!({ "panel": stream }).to_string(),
+        emphasis: None,
+    };
+    raise.actions.insert(0, open);
+    raise
 }
 
 pub fn typed_key(stream: &str) -> String {
@@ -2338,6 +2368,45 @@ mod tests {
         assert_eq!(finished.panel.as_deref(), Some("terminal:a"));
         let long = turn_done("terminal:a", "Codex", 5, &"x".repeat(80), U64(31_000));
         assert_eq!(long.what, format!("Codex on “{}…”", "x".repeat(60)));
+    }
+
+    #[test]
+    fn the_inbox_line_for_a_list_opens_it_or_says_no_and_never_says_yes() {
+        let asked = Ask {
+            ask: "1-change-1".into(),
+            tool: "t1".into(),
+            title: "Make 3 changes".into(),
+            options: [("make", "allow_once"), ("dont", "reject_once")]
+                .map(|(id, kind)| AskOption {
+                    id: id.into(),
+                    name: if id == "make" {
+                        "Make 3 changes"
+                    } else {
+                        "Don't"
+                    }
+                    .into(),
+                    kind: kind.into(),
+                })
+                .into(),
+        };
+        for (changes, opens) in [(3, "Open the list"), (1, "Open the change")] {
+            let raise = changes_approval("terminal:a", "Claude", &asked, changes, "1. a".into());
+            let actions: Vec<(&str, &str, &str)> = raise
+                .actions
+                .iter()
+                .map(|action| (&*action.label, &*action.strm, &*action.request))
+                .collect();
+            assert_eq!(
+                actions,
+                [
+                    (opens, "mozaic:window", "mozaic:window/show-panel"),
+                    ("Don't", "terminal:a", "mozaic:agent/answer-ask"),
+                ]
+            );
+            assert_eq!(raise.actions[0].payload, r#"{"panel":"terminal:a"}"#);
+            assert_eq!(raise.panel.as_deref(), Some("terminal:a"));
+            assert_eq!(raise.detail.as_deref(), Some("1. a"));
+        }
     }
 
     #[test]

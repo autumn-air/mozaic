@@ -1388,3 +1388,215 @@ async fn a_session_that_read_only_private_data_sends_without_asking() {
     })
     .await;
 }
+
+const RUN_SCRIPT: &str = "mcp__mozaic__mozaic_run_script";
+
+fn making(names: &[&str]) -> Value {
+    let calls: Vec<String> = names
+        .iter()
+        .map(|name| format!("await mozaic.workspace_create_workspace({{name: '{name}'}});"))
+        .collect();
+    json!({"script": format!("{} return 'listed';", calls.join(" "))})
+}
+
+fn asks_for_changes(body: &Value, _work: &Path) -> Reply {
+    match tool_results(body) {
+        0 => Reply::tool("Bash", json!({"command": "echo a-private-thing"})),
+        1 => Reply::tool(RUN_SCRIPT, making(&["kept-out", "kept-out-too"])),
+        2 => Reply::tool(RUN_SCRIPT, making(&["said-yes", "said-yes-too"])),
+        _ => Reply::text("Done."),
+    }
+}
+
+fn asked_to_change(turn: &Value, nth: usize) -> Option<&Value> {
+    turn["asking"].as_array()?.iter().find(|ask| {
+        ask["ask"]
+            .as_str()
+            .is_some_and(|id| id.ends_with(&format!("-change-{nth}")))
+    })
+}
+
+impl Rig {
+    async fn signal(&mut self, id: u32, holding: &str) -> Value {
+        watch(
+            &mut self.client,
+            id,
+            "mozaic:attention",
+            "mozaic:attention/signals",
+            json!({}),
+        )
+        .await;
+        let signals = answer_where(&mut self.client, id, |signals| {
+            signals.to_string().contains(holding)
+        })
+        .await;
+        signals
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|signal| signal.to_string().contains(holding))
+            .unwrap()
+            .clone()
+    }
+
+    async fn shown(&mut self, id: u32, holding: &str) -> String {
+        let stream = self.stream.clone();
+        watch(
+            &mut self.client,
+            id,
+            &stream,
+            "mozaic:agent/items",
+            json!({"count": 1}),
+        )
+        .await;
+        answer_where(&mut self.client, id, |items| {
+            items.to_string().contains(holding)
+        })
+        .await
+        .to_string()
+    }
+
+    async fn workspaces(&mut self, id: u32, holding: &str) -> String {
+        watch(
+            &mut self.client,
+            id,
+            "mozaic:workspace",
+            "mozaic:workspace/workspaces",
+            json!({}),
+        )
+        .await;
+        answer_where(&mut self.client, id, |workspaces| {
+            workspaces.to_string().contains(holding)
+        })
+        .await
+        .to_string()
+    }
+}
+
+const WORKSPACE: [(&str, &str); 2] = [
+    ("catalog", "extensions/catalog"),
+    ("workspace", "extensions/workspace"),
+];
+
+async fn scripting(answer: fn(&Value, &Path) -> Reply) -> Rig {
+    let mut rig = Rig::start_beside(answer, Login::Zsh, &WORKSPACE).await;
+    std::fs::write(
+        rig.claude_home.join("config/settings.json"),
+        json!({"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": true}).to_string(),
+    )
+    .unwrap();
+    rig.provide_claude().await;
+    rig.watch_turns().await;
+    rig.prompt("Look around.").await;
+    rig
+}
+
+#[tokio::test]
+#[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
+async fn a_scripts_changes_wait_for_one_answer_after_untrusted_text_was_read() {
+    let mut rig = scripting(asks_for_changes).await;
+    for (nth, name, chosen) in [(1, "kept-out", "dont"), (2, "said-yes", "make")] {
+        let turn = rig
+            .turn_where(|turn| asked_to_change(turn, nth).is_some())
+            .await;
+        let ask = asked_to_change(&turn, nth).unwrap().clone();
+        assert_eq!(ask["title"], "Make 2 changes");
+        let kinds: Vec<&str> = ask["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|option| option["kind"].as_str())
+            .collect();
+        assert_eq!(kinds, ["allow_once", "reject_once"]);
+        let n = u32::try_from(nth).unwrap();
+        let shown = rig.shown(ITEMS + n, name).await;
+        for part in [
+            "wants to make these changes",
+            "This session read untrusted text",
+            "shell command echo a-private-thing, ",
+            "1. Workspace create workspace",
+            "Show the script",
+        ] {
+            assert!(shown.contains(part), "{part:?} is missing from {shown}");
+        }
+        let line = rig.signal(ITEMS + 150 + n, "Make 2 changes").await;
+        let offered: Vec<&str> = line["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|action| action["label"].as_str())
+            .collect();
+        assert_eq!(offered, ["Open the list", "Don't"], "{line}");
+        let before = rig.workspaces(ITEMS + 100 + n, "[").await;
+        assert!(!before.contains(name), "{before}");
+        let answer = json!({"ask": ask["ask"], "chosen": chosen});
+        let answered = rig.ask("mozaic:agent/answer-ask", answer.clone()).await;
+        assert_eq!(answered["_tag"], "ok", "{answered}");
+        let again = rig.ask("mozaic:agent/answer-ask", answer).await;
+        assert_eq!(again["_tag"], "err", "{again}");
+    }
+    rig.turn_where(|turn| turn["status"] == "finished").await;
+    let heard = rig.api.requests().last().unwrap().to_string();
+    assert!(
+        heard.contains("Nothing was changed: You said not to make these changes"),
+        "{heard}"
+    );
+    assert!(heard.contains("Made 2 of 2 changes."), "{heard}");
+    let shown = rig.shown(ITEMS + 201, "Done.").await;
+    assert!(!shown.contains("made these changes"), "{shown}");
+    let made = rig.workspaces(ITEMS + 200, "said-yes-too").await;
+    assert!(!made.contains("kept-out"), "{made}");
+    assert_eq!(made.matches("\"said-yes\"").count(), 1, "{made}");
+}
+
+fn changes_without_asking(body: &Value, _work: &Path) -> Reply {
+    match tool_results(body) {
+        0 => Reply::tool(
+            RUN_SCRIPT,
+            json!({"script": "await mozaic.workspace_create_workspace({name: 'made-first'});
+                await mozaic.workspace_add_folder({workspace: 'no-such', folder: '/tmp'});
+                await mozaic.workspace_create_workspace({name: 'never-made'});
+                return 'listed';"}),
+        ),
+        _ => Reply::text("Done."),
+    }
+}
+
+#[tokio::test]
+#[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
+async fn auto_mode_runs_a_clean_scripts_list_and_a_failure_stops_the_rest() {
+    let mut rig = scripting(changes_without_asking).await;
+    let turn = rig.turn_where(|turn| turn["status"] == "finished").await;
+    assert_eq!(turn["asking"], json!([]));
+    let heard = rig.api.requests().last().unwrap().to_string();
+    assert!(
+        heard.contains("Made 1 of 3 changes, then stopped."),
+        "{heard}"
+    );
+    assert!(
+        heard.contains("Not run: 3. workspace_create_workspace"),
+        "{heard}"
+    );
+    let shown = rig.shown(ITEMS, "1 of 3 made").await;
+    assert!(shown.contains("stopped at a change that failed"), "{shown}");
+    let made = rig.workspaces(ITEMS + 1, "made-first").await;
+    assert!(!made.contains("never-made"), "{made}");
+}
+
+fn changes_all_made_without_asking(body: &Value, _work: &Path) -> Reply {
+    match tool_results(body) {
+        0 => Reply::tool(RUN_SCRIPT, making(&["quiet-one", "quiet-two"])),
+        _ => Reply::text("Done."),
+    }
+}
+
+#[tokio::test]
+#[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
+async fn a_list_that_ran_without_the_card_leaves_a_card_saying_what_changed() {
+    let mut rig = scripting(changes_all_made_without_asking).await;
+    let turn = rig.turn_where(|turn| turn["status"] == "finished").await;
+    assert_eq!(turn["asking"], json!([]));
+    let shown = rig.shown(ITEMS, "2 of 2 made").await;
+    assert!(shown.contains("made these changes"), "{shown}");
+    assert!(shown.contains("quiet-two"), "{shown}");
+}

@@ -7,21 +7,23 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crate::attaching;
+use crate::auto;
+use crate::changes::{self, CHANGING_ASK};
 use crate::looking;
 use crate::mozaic_agent::{
-    AnswerMoved, Ask, AskLater, AskLaterAll, AskLaterAllReply, AskLaterReply, AskOption,
-    AskedQuestion, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, CommandsOffered, ConfigSet,
-    ContentRef, CurrentSession, Excerpt, FileChange, LatestSaid, LeftBehind, MessageReceived,
-    ModeChanged, OptionsChanged, Outgoing, PauseEnded, PauseLeft, PauseNoted, PauseStarted,
-    PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked, Picture, PicturesSent,
-    PlanEntry, PlanUpdated, PromptQueued, Prompted, Provider, Question, QuestionAnswer,
-    QuestionAnswered, QuestionAsked, QuestionParked, QueuedPrompts, ReadsNoted, SendAsked,
-    SentPart, Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta,
-    SessionRead, SessionReads, SessionRestarted, SessionStarted, SessionTaint, SessionTitled,
-    SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost,
-    SubagentProgressed, SubagentStarted, SubagentState, Subagents, TextAdded, TextStreamed,
-    ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened,
-    TurnStarted, TurnStatus, UsageChanged,
+    ActionLevel, AnswerMoved, Ask, AskLater, AskLaterAll, AskLaterAllReply, AskLaterReply,
+    AskOption, AskedQuestion, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, ChangeList,
+    ChangesAsked, CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange,
+    LatestSaid, LeftBehind, ListedChange, MessageReceived, ModeChanged, OptionsChanged, Outgoing,
+    PauseEnded, PauseLeft, PauseNoted, PauseStarted, PauseWhy, Paused, PausedHelper,
+    PermissionAnswered, PermissionAsked, Picture, PicturesSent, PlanEntry, PlanUpdated,
+    PromptQueued, Prompted, Provider, Question, QuestionAnswer, QuestionAnswered, QuestionAsked,
+    QuestionParked, QueuedPrompts, ReadsNoted, SendAsked, SentPart, Session as Logged,
+    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRead, SessionReads,
+    SessionRestarted, SessionStarted, SessionTaint, SessionTitled, SetOption, SetOptionReply,
+    Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
+    SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
+    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
 };
 use crate::names::titled;
 use crate::pause::told::{self as pause, Helper};
@@ -47,7 +49,7 @@ use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
 use futures::future::{self, Either};
 use futures::{FutureExt, StreamExt, pin_mut, select_biased};
-use mozaic_attention::Clear;
+use mozaic_attention::{Clear, Raise};
 use mozaic_containers::{AdapterCommand, RunAdapter};
 use mozaic_file::{OpenAt, Show};
 use mozaic_reactor::Process;
@@ -61,9 +63,10 @@ use crate::container;
 use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::network;
 use crate::reactor::{
-    Command, Outbound, Phase, Sender, Shared, add_asks_to_queue, announce_after, answers_folder,
-    carry_on, carry_on_after, home, inside_containers, long_answers_in_panels, mozaic_tools,
-    name_opened_panels, open_excerpts, quiet_reads, when_shell_moves,
+    Command, Outbound, Phase, Running, Sender, Shared, Wanted, add_asks_to_queue, announce_after,
+    answers_folder, auto_mode, carry_on, carry_on_after, home, inside_containers,
+    long_answers_in_panels, mozaic_tools, name_opened_panels, open_excerpts, quiet_reads,
+    when_shell_moves,
 };
 use crate::restart::cut_off_reason;
 use crate::sends;
@@ -71,12 +74,12 @@ use crate::taint::{self, SENDING_ASK};
 use crate::tools::{ACTS, Habits, READS, instructions, quiet_tools};
 use crate::turn::{
     Change, Ended, Field, LaterCalls, Murmur, Output, Pending, Run, accepted, allowing, approval,
-    asked_questions, changes, config_options, context_note, explain, finished, gathers, given,
-    last_tool, locations, meta_at, own_tool_title, parked_signal, patched, plan_entries, previewed,
-    question_signal, ran_in_terminal, remembered, reported, restored, resumed_mode, resumes,
-    said_text, sending_title, session_meta, setting, signal_key, start_mode, steerable,
-    steered_text, steering, subagent_doing, subagent_kind, subagent_title, takes_pictures, text,
-    turn_done, usage, with_attachment, with_excerpts, with_note,
+    asked_questions, changes, changes_approval, config_options, context_note, explain, finished,
+    gathers, given, last_tool, locations, meta_at, own_tool_title, parked_signal, patched,
+    plan_entries, previewed, question_signal, ran_in_terminal, remembered, reported, restored,
+    resumed_mode, resumes, said_text, sending_title, session_meta, setting, signal_key, start_mode,
+    steerable, steered_text, steering, subagent_doing, subagent_kind, subagent_title,
+    takes_pictures, text, turn_done, usage, with_attachment, with_excerpts, with_note,
 };
 
 enum Asker {
@@ -94,6 +97,7 @@ struct OpenCard {
 const SEND: &str = "send";
 const KEPT: &str = "dont";
 const SIGHTINGS: u8 = 6;
+const PLANNING: &str = "plan";
 const START_MS: u32 = 30_000;
 const PARKED: &str = "Your question is with the person and you can carry on. Their answer arrives later as a message beginning \"My answer to\", or \"skipped\" if they dismiss it.";
 const PARKED_TOGETHER: &str = "Your questions are with the person and you can carry on. Their answers arrive later as one message beginning \"My answers to\", with \"skipped\" for any they leave out.";
@@ -494,6 +498,7 @@ fn settle(shared: &Rc<RefCell<Shared>>, phase: Phase) {
     shared.running = false;
     shared.asks.clear();
     shared.sends.clear();
+    shared.going.clear();
     shared.questions.clear();
     if let Some(gone) = shared.gone.take() {
         gone.send(()).unwrap_or(());
@@ -2496,8 +2501,7 @@ impl Session {
         let held = self.shared.borrow().sends.get(ticket).cloned();
         let Some(Outbound::Unseen {
             call,
-            says,
-            parts,
+            wanted,
             looked,
         }) = held
         else {
@@ -2507,8 +2511,7 @@ impl Session {
         if call.is_some() && on.is_none() && looked < SIGHTINGS {
             let again = Outbound::Unseen {
                 call,
-                says,
-                parts,
+                wanted,
                 looked: looked + 1,
             };
             self.shared
@@ -2518,7 +2521,14 @@ impl Session {
             return;
         }
         let on = on.unwrap_or_else(|| self.session_id.clone());
-        let held = self.decided(ticket, &on, call, &says, parts);
+        let held = match wanted {
+            Wanted::Send { says, parts } => self.decided(ticket, &on, call, &says, parts),
+            Wanted::Changes {
+                changes,
+                script,
+                read,
+            } => self.decided_changes(ticket, &on, call, changes, script, read),
+        };
         self.shared
             .borrow_mut()
             .sends
@@ -2578,11 +2588,90 @@ impl Session {
         if let Some(child) = self.children.get_mut(on) {
             child.asks.push(id.clone());
         }
-        self.put(turn, ask, Some(&outgoing), Asker::Mozaic(ticket.to_owned()));
+        let detail = sends::told(
+            &outgoing.parts,
+            &outgoing.read_untrusted,
+            &outgoing.read_private,
+        );
+        let raise = approval(&self.stream, &self.provider.name, &ask, Some(detail));
+        self.put(turn, ask, raise, Asker::Mozaic(ticket.to_owned()));
         Outbound::Asked(id)
     }
 
-    fn put(&mut self, turn: u32, asked: Ask, outgoing: Option<&Outgoing>, asker: Asker) {
+    fn decided_changes(
+        &mut self,
+        ticket: &str,
+        on: &str,
+        call: Option<String>,
+        listed: Vec<ListedChange>,
+        script: String,
+        script_read: Vec<String>,
+    ) -> Outbound {
+        let session_read = self.taint().untrusted;
+        let untrusted = !script_read.is_empty() || session_read.is_some();
+        let levels = vec![ActionLevel::Changes; listed.len()];
+        let asks = self.planning() || auto::why(auto_mode(), &levels, untrusted).is_some();
+        self.flush();
+        let Some(turn) = self.asking_turn(on) else {
+            return Outbound::Refused(
+                "Your agent isn't in a turn, so nobody could be asked".to_owned(),
+            );
+        };
+        let by = self.provider.name.clone();
+        let running = Running {
+            asked: asks,
+            turn,
+            by: by.clone(),
+            changes: listed.clone(),
+        };
+        self.shared
+            .borrow_mut()
+            .going
+            .insert(ticket.to_owned(), running);
+        if !asks {
+            return Outbound::Go;
+        }
+        let count = listed.len();
+        let session_read =
+            sends::also_read(session_read, &script_read).map(|read| sends::line(&read, now_ms()));
+        let listed = ChangeList {
+            by,
+            changes: listed,
+            script,
+            script_read,
+            session_read,
+        };
+        self.asked += 1;
+        let ask = Ask {
+            ask: format!("{turn}{CHANGING_ASK}{}", self.asked),
+            tool: call.unwrap_or_else(|| ticket.to_owned()),
+            title: changes::title(count),
+            options: changes::options(count),
+        };
+        let detail = changes::told(&listed);
+        let asked = ChangesAsked {
+            ask: ask.ask.clone(),
+            listed,
+        };
+        log(&self.stream, &asked, None);
+        let id = ask.ask.clone();
+        if let Some(child) = self.children.get_mut(on) {
+            child.asks.push(id.clone());
+        }
+        let raise = changes_approval(&self.stream, &self.provider.name, &ask, count, detail);
+        self.put(turn, ask, raise, Asker::Mozaic(ticket.to_owned()));
+        Outbound::Asked(id)
+    }
+
+    fn planning(&self) -> bool {
+        mozaic_reactor::query(&self.stream, &CurrentSession {})
+            .ok()
+            .flatten()
+            .and_then(|session| session.mode)
+            .is_some_and(|mode| mode == PLANNING)
+    }
+
+    fn put(&mut self, turn: u32, asked: Ask, raise: Raise, asker: Asker) {
         self.shared.borrow_mut().asks.insert(
             asked.ask.clone(),
             asked
@@ -2592,7 +2681,6 @@ impl Session {
                 .collect(),
         );
         let id = asked.ask.clone();
-        let raise = approval(&self.stream, &self.provider.name, &asked, outgoing);
         log(&self.stream, &PermissionAsked { turn, ask: asked }, None);
         mozaic_reactor::spawn(async move {
             drop(mozaic_reactor::request(ATTENTION, &raise).await);
@@ -2732,7 +2820,8 @@ impl Session {
         if let Some(child) = self.children.get_mut(on) {
             child.asks.push(ask.clone());
         }
-        self.put(turn, asked, None, Asker::Claude(responder));
+        let raise = approval(&self.stream, &self.provider.name, &asked, None);
+        self.put(turn, asked, raise, Asker::Claude(responder));
         Ok(())
     }
 
@@ -2759,7 +2848,10 @@ impl Session {
                     eprintln!("couldn't answer {ask}: {error}");
                 }
             }
-            Asker::Mozaic(ticket) => self.verdict(&ticket, chosen.as_deref()),
+            Asker::Mozaic(ticket) => {
+                let changing = ask.contains(CHANGING_ASK);
+                self.verdict(&ticket, chosen.as_deref(), changing);
+            }
         }
         let Some(turn) = asked_in(ask) else {
             return;
@@ -2772,10 +2864,15 @@ impl Session {
         log(&self.stream, &answered, request);
     }
 
-    fn verdict(&mut self, ticket: &str, chosen: Option<&str>) {
+    fn verdict(&mut self, ticket: &str, chosen: Option<&str>, changing: bool) {
+        let (yes, no) = if changing {
+            (changes::MAKE, "You said not to make these changes")
+        } else {
+            (SEND, "You said not to send it")
+        };
         let verdict = match chosen {
-            Some(SEND) => Outbound::Go,
-            Some(_) => Outbound::Refused("You said not to send it".to_owned()),
+            Some(chosen) if chosen == yes => Outbound::Go,
+            Some(_) => Outbound::Refused(no.to_owned()),
             None => Outbound::Refused("The ask was closed before you answered".to_owned()),
         };
         if let Some(held) = self.shared.borrow_mut().sends.get_mut(ticket) {

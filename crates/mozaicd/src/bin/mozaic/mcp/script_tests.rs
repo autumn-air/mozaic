@@ -52,19 +52,35 @@ fn a_script_calls_the_reading_tools_and_mozaics_own() {
 }
 
 #[test]
-fn tools_that_act_unconfirmed_ones_and_the_script_tool_cant_be_called() {
-    for name in [
-        "file_show",
-        "slots_status",
-        "mozaic_change_setting",
-        "mozaic_run_command",
-        "mozaic_run_script",
-    ] {
+fn mozaics_own_changes_unconfirmed_tools_and_the_script_tool_cant_be_called() {
+    for name in ["unconfirmed", "mozaic_run_script"] {
         assert!(
             why_not(name).starts_with("Mozaic has no tool a script can call named"),
             "{name}"
         );
     }
+    for name in [
+        "mozaic_change_setting",
+        "mozaic_apply_preset",
+        "mozaic_run_command",
+    ] {
+        assert_eq!(
+            why_not(name),
+            format!(
+                "a script can't call {name}, as it can send out or change what your agent may do. Call {name} on its own, outside a script"
+            )
+        );
+    }
+}
+
+#[test]
+fn a_rule_on_the_acting_tools_keeps_a_change_out() {
+    let toolbox = ruled(Rules::of_deny("mcp__mozaic-act__file_show"));
+    assert!(toolbox.find("file_show").is_err());
+    assert!(toolbox.find("git_branches").is_ok());
+    let toolbox = ruled(Rules::of_deny("mcp__mozaic-act"));
+    assert!(toolbox.find("file_show").is_err());
+    assert!(toolbox.find("git_branches").is_ok());
 }
 
 #[test]

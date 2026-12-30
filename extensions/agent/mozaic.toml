@@ -70,6 +70,8 @@ not-tools = [
   "ask-to-send",
   "send-verdict",
   "drop-send",
+  "ask-to-change",
+  "note-ran",
   "session-reads",
 ]
 

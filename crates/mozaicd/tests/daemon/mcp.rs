@@ -492,7 +492,7 @@ async fn an_agent_reads_several_tools_with_one_script_through_mozaic_mcp() {
         reply(2)["result"]["content"][0]["text"]
             .as_str()
             .unwrap()
-            .contains("no tool a script can call named terminal_run"),
+            .contains("a script can't call terminal_run, as it sends something out"),
         "{}",
         reply(2)
     );

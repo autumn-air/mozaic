@@ -21,11 +21,23 @@ Some things to know before you add one:
 
 ## What your agent's scripts can reach
 
-`mozaic_run_script` runs a script your agent wrote, so treat it as written under the influence of whatever your agent has read. Inside, it can call Mozaic's reading tools, the same ones your agent could call one at a time, and nothing else: no tool that changes anything or sends anything through Mozaic, and no read tool of an added extension you haven't confirmed. The script engine gets no folders, no network, and no environment variables, and runs under limits of time, memory, calls, and result size (`crates/mozaicd/src/bin/mozaic/mcp/script/`).
+`mozaic_run_script` runs a script your agent wrote, so treat it as written under the influence of whatever your agent has read. Inside, it can call Mozaic's reading tools, the same ones your agent could call one at a time, and write down changes for you to approve (below). It can't call a tool that sends something out, deletes or destroys, has no `[[risk]]`, or comes from an extension you added, nor read with a tool of an added extension you haven't confirmed. The script engine gets no folders, no network, and no environment variables, and runs under limits of time, memory, calls, and result size (`crates/mozaicd/src/bin/mozaic/mcp/script/`).
 
 A script refuses a tool that one of your permission rules denies or asks about, by the tool's name, by its server, or by a pattern, and a rule that names an argument refuses the whole tool. It reads only the `deny` and `ask` lists of the managed, user, project, and local `settings.json` files; if one of those files can't be read as settings, a script calls no tool at all. It doesn't see rules you add for one session only, rules passed on a command line, rules from a device profile or your organization's server, or the files of a folder you move your agent to with `/cd`.
 
-Two things it doesn't change. Your agent's approval of the script covers every other read the script makes, and with Quiet reads on, scripts run without asking, as the single reading tools do. And the sandbox holds the script, not your agent: your agent's own shell still runs as you and can still reach Mozaic's socket.
+A script can also make changes, but only ones whose `[[risk]]` is `changes`, such as moving a card or renaming a panel. While it runs, each is only written down, and if the script fails the list is dropped. When it ends, Mozaic shows the whole list, every tool with every argument in full, and asks once: Make them, or Don't, with no Always allow. The Inbox line for it offers Don't and opening the list, never yes, so you say yes only where every change is in front of you. What runs is exactly what was listed, each tool's definition is checked again just before it runs, the list runs at most once, and it stops at the first failure. Invisible characters are written out, and every value is shown as a value, so what your agent wrote can't pass for Mozaic's words or hide part of the list.
+
+Auto mode (Settings → Your agent), the same setting as for buttons, decides whether it asks: **Auto** and **Never ask** make a script's changes without asking, unless the script or the session before it read text someone else wrote, and then a card says what was changed. Then it always asks, and says what was read. It also asks in plan mode. Only a session Mozaic started can change anything from a script. Your agent can't answer the card with its tools, a script, or a sketch button, and can't change the setting.
+
+What this doesn't cover:
+
+- **In Auto and Never ask, a script's changes skip your agent's own permission mode.** The same tool called on its own would follow it.
+- **What counts as read is what Mozaic can see** (below). A file you read counts as private, not untrusted.
+- **A change is judged by its label,** which your own extensions are taken at their word for, not by what its code goes on to do, such as the git hooks a branch switch runs.
+- **Your agent's shell can answer the card** in a mode that skips asking, as for any of Mozaic's asks.
+- **A cancelled or crashed call part way** can leave the first changes made. A cancelled one stops before the next.
+
+Two more things it doesn't change. Your agent's approval of the script covers every other read the script makes, and with Quiet reads on, scripts run without asking, as the single reading tools do, though a list of changes is still asked about as above. And the sandbox holds the script, not your agent: your agent's own shell still runs as you and can still reach Mozaic's socket.
 
 ## What reaches your agent from outside
 

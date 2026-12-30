@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "script-changes",
+    id: "script-changes",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Approve a script's changes all at once",
+    how: "Ask your agent to make several small changes, such as moving cards on a board or naming panels: its script writes them down and nothing changes until you answer. The card lists every change, with Make 3 changes, Don't, and Show the script. In the Inbox you can open the list or say Don't; yes is said on the card. In Auto mode's Auto and Never ask they run without asking, unless your agent had read text someone else wrote, and a card then says what changed.",
+    ask: "rename the panels in this workspace to say what each is for, all in one script",
+    settings: "auto mode",
+  },
+  {
     key: "auto-mode",
     id: "auto-mode",
     date: "2026-12-30",

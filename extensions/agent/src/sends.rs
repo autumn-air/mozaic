@@ -94,6 +94,10 @@ pub fn line(read: &SessionRead, now: u64) -> String {
     format!("{}, {when}", read.what)
 }
 
+pub fn also_read(session: Option<SessionRead>, script: &[String]) -> Option<SessionRead> {
+    session.filter(|read| !script.contains(&read.what))
+}
+
 pub fn told(parts: &[SentPart], untrusted: &str, private: &str) -> String {
     parts
         .iter()
@@ -172,6 +176,32 @@ mod tests {
         let taint = noted(taint, &both, 2);
         assert_eq!(taint.untrusted.unwrap().what, "web page a");
         assert_eq!(taint.private.unwrap().at.0, 2);
+    }
+
+    #[test]
+    fn a_scripts_own_read_isnt_named_again_as_the_sessions() {
+        let session = || {
+            Some(SessionRead {
+                what: "Web url".into(),
+                at: U64(1),
+            })
+        };
+        assert_eq!(also_read(session(), &["Web url".into()]), None);
+        assert_eq!(also_read(session(), &["Queue next".into()]), session());
+        assert_eq!(also_read(session(), &[]), session());
+        assert_eq!(also_read(None, &["Web url".into()]), None);
+    }
+
+    #[test]
+    fn the_inbox_says_what_would_be_sent_and_both_things_read() {
+        let parts = [SentPart {
+            label: "command".into(),
+            value: "ls".into(),
+        }];
+        assert_eq!(
+            told(&parts, "web page a", "file b"),
+            "command: ls\nIt read text someone else wrote: web page a\nIt read something private: file b"
+        );
     }
 
     #[test]

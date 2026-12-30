@@ -13,6 +13,11 @@ const LOOK_EVERY: Duration = Duration::from_millis(500);
 const LOOKS_PER_PROGRESS: u32 = 20;
 pub const CANCELLED: &str = "the call was cancelled, so nothing was sent";
 
+pub enum Stop {
+    Cancelled,
+    Refused(String),
+}
+
 pub trait Agent {
     async fn asked(&self, typ: &str, payload: Value) -> Result<Value, String>;
 }
@@ -130,21 +135,36 @@ impl<A: Agent> Session<A> {
         &self,
         ticket: Value,
         cancelled: &mut oneshot::Receiver<()>,
-        mut waiting: impl FnMut(),
+        waiting: impl FnMut(),
     ) -> Result<(), String> {
+        self.granted(ticket, cancelled, waiting)
+            .await
+            .map_err(|stop| match stop {
+                Stop::Cancelled => CANCELLED.to_owned(),
+                Stop::Refused(why) => refused(&why),
+            })
+    }
+
+    pub async fn granted(
+        &self,
+        ticket: Value,
+        cancelled: &mut oneshot::Receiver<()>,
+        mut waiting: impl FnMut(),
+    ) -> Result<(), Stop> {
         for look in 1.. {
             let verdict = self
                 .agent
                 .asked("send-verdict", ticket.clone())
                 .await
-                .map_err(|error| refused(&error))?;
+                .map_err(Stop::Refused)?;
             let said = verdict["said"].as_str().unwrap_or("it wasn't allowed");
             match verdict["state"].as_str() {
                 Some("go") if cancelled.try_recv() == Err(oneshot::error::TryRecvError::Empty) => {
                     return Ok(());
                 }
                 Some("waiting") => {}
-                _ => return Err(refused(said)),
+                Some("go") => return Err(Stop::Cancelled),
+                _ => return Err(Stop::Refused(said.to_owned())),
             }
             if look % LOOKS_PER_PROGRESS == 0 {
                 waiting();
@@ -155,7 +175,46 @@ impl<A: Agent> Session<A> {
             }
         }
         drop(self.agent.asked("drop-send", ticket).await);
-        Err(CANCELLED.to_owned())
+        Err(Stop::Cancelled)
+    }
+
+    pub async fn change_ticket(
+        &self,
+        call: Option<&str>,
+        changes: Vec<Value>,
+        script: &str,
+        read: &[String],
+    ) -> Result<Value, String> {
+        let asked = json!({"call": call, "changes": changes, "script": script, "read": read});
+        let ticket = self.agent.asked("ask-to-change", asked).await?;
+        Ok(json!({ "ticket": ticket }))
+    }
+
+    pub async fn ran(&self, mut ticket: Value, made: usize, why: Option<&str>) {
+        ticket["made"] = made.into();
+        ticket["why"] = why.into();
+        drop(self.agent.asked("note-ran", ticket).await);
+    }
+
+    pub fn is_marked(&self) -> bool {
+        self.marked
+    }
+}
+
+#[cfg(test)]
+impl<A> Session<A> {
+    pub fn marked(agent: A) -> Self {
+        Self {
+            agent,
+            marked: true,
+        }
+    }
+
+    pub fn unmarked(agent: A) -> Self {
+        Self {
+            agent,
+            marked: false,
+        }
     }
 }
 

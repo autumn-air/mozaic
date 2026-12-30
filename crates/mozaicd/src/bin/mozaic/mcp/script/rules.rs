@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 const MANAGED: &str = "/Library/Application Support/ClaudeCode";
-const SERVER: &str = "mcp__mozaic";
+pub(super) const READS: &str = "mcp__mozaic";
+pub(super) const ACTS: &str = "mcp__mozaic-act";
 const PROJECT_FILES: [&str; 2] = ["settings.json", "settings.local.json"];
 
 pub(super) struct Places {
@@ -120,8 +121,8 @@ struct Rule {
 }
 
 impl Rule {
-    fn covers(&self, tool: &str) -> bool {
-        self.tools == SERVER || matches(&self.tools, &format!("{SERVER}__{tool}"))
+    fn covers(&self, server: &str, tool: &str) -> bool {
+        self.tools == server || matches(&self.tools, &format!("{server}__{tool}"))
     }
 
     fn refusal(&self, tool: &str) -> String {
@@ -219,7 +220,7 @@ impl Rules {
         }))
     }
 
-    pub(super) fn refusal(&self, tool: &str) -> Option<String> {
+    pub(super) fn refusal(&self, server: &str, tool: &str) -> Option<String> {
         match &self.0 {
             Err(file) => Some(format!(
                 "a script can't call {tool}, as {} couldn't be read as settings, so its permission rules aren't known. Call the tool on its own, outside a script",
@@ -228,7 +229,7 @@ impl Rules {
             Ok(rules) => Kind::ALL.into_iter().find_map(|kind| {
                 rules
                     .iter()
-                    .find(|rule| rule.kind == kind && rule.covers(tool))
+                    .find(|rule| rule.kind == kind && rule.covers(server, tool))
                     .map(|rule| rule.refusal(tool))
             }),
         }

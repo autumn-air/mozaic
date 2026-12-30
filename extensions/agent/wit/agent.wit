@@ -255,6 +255,21 @@ interface types {
     said: option<string>,
   }
 
+  /// One change a script wrote down: the tool, by its name in words, and each argument it would get, in full.
+  record listed-change {
+    title: string,
+    parts: list<sent-part>,
+  }
+
+  /// The changes a script would make, who is asking, the script itself, and the untrusted text the script and its session read, each by where it came from.
+  record change-list {
+    by: string,
+    changes: list<listed-change>,
+    script: string,
+    script-read: list<string>,
+    session-read: option<string>,
+  }
+
   /// One of the answers a question offers, with what picking it means.
   record question-option {
     label: string,
@@ -604,7 +619,7 @@ interface types {
 }
 
 interface facts {
-  use types.{read-note, outgoing, offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed, pause-why, left-behind};
+  use types.{read-note, outgoing, change-list, listed-change, offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed, pause-why, left-behind};
 
   /// An agent provider was offered, such as Claude, with how to start it.
   record provider-ready {
@@ -848,6 +863,21 @@ interface facts {
     outgoing: outgoing,
   }
 
+  /// Mozaic is asking `ask` whether to make the changes a script wrote down.
+  record changes-asked {
+    ask: string,
+    listed: change-list,
+  }
+
+  /// A script's changes ran in turn `turn` without you having seen them on a card, or stopped partway: the first `made` were made, and when `why` says so, the one after them failed because of it and the rest didn't run.
+  record changes-ran {
+    turn: u32,
+    by: string,
+    changes: list<listed-change>,
+    made: u32,
+    why: option<string>,
+  }
+
   /// Claude asked you to approve something in a turn, with the options you can choose.
   record permission-asked {
     turn: u32,
@@ -1044,7 +1074,7 @@ interface live {
 }
 
 interface requests {
-  use types.{action-level, ask-why, read-note, sent-part, verdict, attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option, later-question};
+  use types.{action-level, ask-why, read-note, sent-part, listed-change, verdict, attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option, later-question};
   use mozaic:ui/section@0.1.0.{entry, choice-option, item};
   use mozaic:ui/selection-action@0.1.0.{selection};
   use mozaic:ui/section@0.1.0.{here};
@@ -1135,10 +1165,14 @@ interface requests {
   note-reads: func(notes: list<read-note>) -> result<_, string>;
   /// Asks whether the tool call `call` may send `parts` out, and answers a ticket to follow with `send-verdict`.
   ask-to-send: func(call: option<string>, says: string, parts: list<sent-part>) -> result<string, string>;
-  /// Where the ticket from `ask-to-send` stands: still waiting on you, or whether to go. A verdict is given once.
+  /// Where the ticket from `ask-to-send` or `ask-to-change` stands: still waiting on you, or whether to go. A verdict is given once.
   send-verdict: func(ticket: string) -> result<verdict, string>;
-  /// Takes back a ticket from `ask-to-send` whose call was cancelled.
+  /// Takes back a ticket from `ask-to-send` or `ask-to-change` whose call was cancelled.
   drop-send: func(ticket: string) -> result<_, string>;
+  /// Holds the changes a script wrote down until you say, unless auto mode runs them without asking, and answers a ticket to follow with `send-verdict`. `read` is the untrusted text the script itself read.
+  ask-to-change: func(call: option<string>, changes: list<listed-change>, script: string, read: list<string>) -> result<string, string>;
+  /// The changes from the `ask-to-change` ticket `ticket` ran: `made` of them were made, and `why` says what stopped the rest, so the turn can say so.
+  note-ran: func(ticket: string, made: u32, why: option<string>) -> result<_, string>;
   /// Answers question `question` with the options `picked`, by label, and `other`, what you wrote under Other, or skips it when `skip` says so.
   answer-question: func(question: string, picked: list<string>, other: string, skip: bool) -> result<_, string>;
   /// Asks you one question and returns at once, so you can carry on or end your turn: your answer arrives later as a message beginning `My answer to`, or `skipped` when you dismiss it. Use it instead of AskUserQuestion while helpers run, since that holds your turn until you answer. `header` is a short label such as Auth method, `question` is the question, `options` are the answers you offer, each with a label and what picking it means, and `multi-select` says you can pick more than one. While one of your questions is still waiting with nothing answered, another `ask-later` joins its card as a page, up to four, and the answers arrive together as one message beginning `My answers to`, so asking one after another is fine.
@@ -1174,7 +1208,8 @@ interface folds {
     permission-asked, permission-answered, question-asked, question-parked, question-answered, answer-changed, turn-finished, turn-interrupted,
     excerpt-attached, picture-attached, pictures-sent, excerpt-detached, attachments-sent, send-opened, send-picked, send-done, message-received, message-sent, answer-heard, message-answered,
     subagent-started, subagent-changed, subagent-progressed, subagent-began, plan-updated, thought-heard, panel-opened, answer-moved, opened-seen,
-    command-started, command-finished, command-claimed, limit-read, limit-reset, subagent-cost, reads-noted, send-asked
+    command-started, command-finished, command-claimed, limit-read, limit-reset, subagent-cost, reads-noted, send-asked,
+    changes-asked, changes-ran
   };
 }
 

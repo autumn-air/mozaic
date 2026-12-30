@@ -27,6 +27,8 @@ const VERSIONS: [&str; 4] = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-
 const NEWEST: &str = "2025-06-18";
 const INSTRUCTIONS: &str = "These tools see Mozaic's workspaces, panels, and terminals.";
 const DONE: &str = "Done.";
+const WAITING_TO_SEND: &str = "Waiting for the person to say whether to send this";
+const WAITING_TO_CHANGE: &str = "Waiting for the person to say whether to make these changes";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -282,7 +284,8 @@ impl Calling {
     ) -> Option<Value> {
         let allowed = match Session::here() {
             Some(session) => {
-                let waiting = still_waiting(&replies, &self.call.meta["progressToken"]);
+                let token = &self.call.meta["progressToken"];
+                let waiting = still_waiting(&replies, token, WAITING_TO_SEND);
                 session.allowed(ticket, &mut cancelled, waiting).await
             }
             None => Err("Mozaic didn't send this: it couldn't ask".to_owned()),
@@ -318,11 +321,31 @@ impl Calling {
     }
 }
 
+async fn scripted(
+    call: Call,
+    replies: mpsc::UnboundedSender<Value>,
+    cancelled: oneshot::Receiver<()>,
+) {
+    let token = &call.meta["progressToken"];
+    let waiting = still_waiting(&replies, token, WAITING_TO_CHANGE);
+    let tool_use = call.meta["claudecode/toolUseId"]
+        .as_str()
+        .map(str::to_owned);
+    let ran = script::called(call.arguments, tool_use, cancelled, waiting).await;
+    if let Some(ran) = ran {
+        drop(replies.send(answered(call.id, &ran)));
+    }
+}
+
 fn errored(said: &str) -> Value {
     json!({"content": [{"type": "text", "text": said}], "isError": true})
 }
 
-fn still_waiting(replies: &mpsc::UnboundedSender<Value>, token: &Value) -> impl FnMut() + use<> {
+fn still_waiting(
+    replies: &mpsc::UnboundedSender<Value>,
+    token: &Value,
+    message: &'static str,
+) -> impl FnMut() + use<> {
     let replies = replies.clone();
     let token = token.clone();
     let mut progress = 0;
@@ -335,7 +358,7 @@ fn still_waiting(replies: &mpsc::UnboundedSender<Value>, token: &Value) -> impl 
                 "params": {
                     "progressToken": token,
                     "progress": progress,
-                    "message": "Waiting for the person to say whether to send this",
+                    "message": message,
                 },
             })));
         }
@@ -374,11 +397,9 @@ async fn serve_over(
             Reply::Now(reply) => reply,
             Reply::List(id) => answered(id, &json!({"tools": listed(part).await})),
             Reply::Call(call) if call.name == script::NAME && part.reads() => {
-                let replies = replies.clone();
-                tokio::spawn(async move {
-                    let ran = script::called(call.arguments).await;
-                    replies.send(answered(call.id, &ran))
-                });
+                let (cancel, cancelled) = oneshot::channel();
+                waiting.insert(call.id.to_string(), cancel);
+                tokio::spawn(scripted(call, replies.clone(), cancelled));
                 continue;
             }
             Reply::Call(call) => match Calling::of(part, call).await {

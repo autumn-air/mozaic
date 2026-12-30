@@ -6,27 +6,27 @@ use crate::mozaic_agent::{
     Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, AnswerMoved, AnswersDueReply, Ask,
     AskOption, AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedPicture,
     AttachedPicturesReply, AttachedReply, Attachment, AttachmentsSent, BusyReply, CarryOnCancelled,
-    CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ChatItemsReply,
-    ClaimedCommandsReply, ClaudeStateReply, ClaudeUsageReply, CommandClaimed, CommandFinished,
-    CommandStarted, CommandsOffered, CommandsRunningReply, ContentRef, Cost, CurrentProviderReply,
-    CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached, FieldAttachment, Fold,
-    ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset, MessageAnswered,
-    MessageReceived, MessageSent, ModeChanged, OfferedCommand, OfferedCommandsReply, OpenedSeen,
-    OptionsChanged, OwedAnswer, PanelOpened, Part, PauseEnded, PauseLeftReply, PauseNoted,
-    PauseStarted, Paused, PermissionAnswered, PermissionAsked, PictureAttached, PicturesSent,
-    PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply, Provider, ProviderChanged,
-    ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply, ProviderWanted,
-    ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionParked,
-    QueuedPromptsReply, ReadNote, ReadsNoted, RunStepsReply, RunningReply, Said, SaidAtReply,
-    SendAsked, SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked, Session,
-    SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionReadsReply,
-    SessionRestarted, SessionStarted, SessionTaint, SessionTitleReply, SessionTitled, Steered,
-    Subagent, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
-    SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
-    ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
-    TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
-    UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
-    v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ChangesAsked, ChangesRan,
+    ChatItemsReply, ClaimedCommandsReply, ClaudeStateReply, ClaudeUsageReply, CommandClaimed,
+    CommandFinished, CommandStarted, CommandsOffered, CommandsRunningReply, ContentRef, Cost,
+    CurrentProviderReply, CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached,
+    FieldAttachment, Fold, ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset,
+    MessageAnswered, MessageReceived, MessageSent, ModeChanged, OfferedCommand,
+    OfferedCommandsReply, OpenedSeen, OptionsChanged, OwedAnswer, PanelOpened, Part, PauseEnded,
+    PauseLeftReply, PauseNoted, PauseStarted, Paused, PermissionAnswered, PermissionAsked,
+    PictureAttached, PicturesSent, PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply,
+    Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply,
+    ProviderWanted, ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked,
+    QuestionParked, QueuedPromptsReply, ReadNote, ReadsNoted, RunStepsReply, RunningReply, Said,
+    SaidAtReply, SendAsked, SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked,
+    Session, SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta,
+    SessionReadsReply, SessionRestarted, SessionStarted, SessionTaint, SessionTitleReply,
+    SessionTitled, Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost,
+    SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard,
+    Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply,
+    TurnFinished, TurnInterrupted, TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus,
+    Upcasters, Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply,
+    v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_ui::StreamItem;
 use mozaic_wit_json::{Event, U64};
@@ -41,7 +41,9 @@ use crate::progress::{Pulse, Standing};
 use crate::running::{Ran, Shown};
 use crate::runs::{Counted, Kept};
 use crate::send::{Earlier, Sending};
-use crate::{bar, excerpt, lines, names, pictures, questions, rail, send, stream, taint};
+use crate::{
+    bar, change_card, excerpt, lines, names, pictures, questions, rail, send, stream, taint,
+};
 
 const REMEMBERED: usize = 50;
 const TOUCHED: usize = 200;
@@ -112,6 +114,7 @@ pub struct Agent {
     taint: SessionTaint,
     #[serde(default)]
     sends: stream::Sends,
+    lists: change_card::Lists,
 }
 
 const UNSEEN_TOOL: &str = "Tool";
@@ -174,6 +177,7 @@ impl Agent {
                 changed: &self.changed,
                 restarts: &self.restarts,
                 sends: &self.sends,
+                lists: &self.lists,
                 layout,
             },
         )
@@ -409,6 +413,7 @@ impl Fold for Agent {
         if !resumed {
             self.taint = SessionTaint::default();
             self.sends.clear();
+            self.lists.clear();
             self.pause.ended();
             self.title = None;
         }
@@ -876,6 +881,18 @@ impl Fold for Agent {
         Ok(())
     }
 
+    fn changes_asked(&mut self, event: Event<ChangesAsked>) -> Result<(), String> {
+        let ChangesAsked { ask, listed } = event.payload;
+        self.lists.asked.insert(ask, listed);
+        Ok(())
+    }
+
+    fn changes_ran(&mut self, event: Event<ChangesRan>) -> Result<(), String> {
+        let ran = event.payload;
+        self.lists.ran.entry(ran.turn).or_default().push(ran);
+        Ok(())
+    }
+
     fn permission_asked(&mut self, event: Event<PermissionAsked>) -> Result<(), String> {
         let PermissionAsked { turn, ask } = event.payload;
         if let Some(turn) = self.turn(turn) {
@@ -887,6 +904,7 @@ impl Fold for Agent {
     fn permission_answered(&mut self, event: Event<PermissionAnswered>) -> Result<(), String> {
         let answered = event.payload;
         self.sends.remove(&answered.ask);
+        self.lists.asked.remove(&answered.ask);
         let Some(turn) = self.turn(answered.turn) else {
             return Ok(());
         };
