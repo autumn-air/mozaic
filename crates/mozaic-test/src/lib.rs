@@ -232,6 +232,61 @@ impl Rig {
         reply
     }
 
+    pub fn request_driving_each<R: Request>(
+        &self,
+        stream: &str,
+        request: &R,
+        drive: impl FnOnce(&dyn Fn() -> Spawned) + Send + 'static,
+    ) -> R::Reply {
+        let scripted = Arc::clone(&self.scripted);
+        let driver = std::thread::spawn(move || drive(&|| scripted.next()));
+        let reply = self.request(stream, request);
+        driver.join().expect("the process driver finished");
+        reply
+    }
+
+    pub fn request_interrupted<R: Request, A: Request>(
+        &self,
+        (stream, request): (&str, &R),
+        (on, between): (&str, &A),
+        drive: impl Fn(Spawned),
+    ) -> (R::Reply, A::Reply) {
+        let next = || {
+            let scripted = Arc::clone(&self.scripted);
+            async move {
+                tokio::task::spawn_blocking(move || scripted.next())
+                    .await
+                    .expect("the next process")
+            }
+        };
+        let (first, second) = self.runtime.block_on(async {
+            let interrupting = async {
+                drive(next().await);
+                let held = next().await;
+                let answered = self.core.request(asked(on, between)).await;
+                drive(held);
+                answered
+            };
+            tokio::join!(self.core.request(asked(stream, request)), interrupting)
+        });
+        (decoded::<R>(first), decoded::<A>(second))
+    }
+
+    pub fn request_together<R: Request>(
+        &self,
+        stream: &str,
+        first: &R,
+        second: &R,
+    ) -> (R::Reply, R::Reply) {
+        let (first, second) = self.runtime.block_on(async {
+            tokio::join!(
+                self.core.request(asked(stream, first)),
+                self.core.request(asked(stream, second))
+            )
+        });
+        (decoded::<R>(first), decoded::<R>(second))
+    }
+
     pub fn log<F: Fact>(&self, stream: &str, fact: &F) {
         let payload = serde_json::to_value(fact).expect("a fact encodes");
         self.runtime

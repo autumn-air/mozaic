@@ -137,3 +137,38 @@ title = "Tune-ups can read what's new from Anthropic and research"
 how = "Open Settings and search for Read what's new, and switch it on: once a week Tune-ups reads Anthropic's pages, a few paper sites, and any you add under Sites it may read, through a Claude that sees only the pages. Open Tune-ups and look at What's new from Anthropic and research, where each finding is one row with its link, the site and dates, and a takeaway, with the practice folded under it; a Research-based card suggests a rule or a memory from one and shows the text it would add."
 app = "tune-ups"
 settings = "research"
+
+[[risk]]
+request = "accept"
+level = "sends-out"
+reason = "Changes your agent's rules or settings"
+
+[[risk]]
+request = "accept-with-comments"
+level = "sends-out"
+reason = "Changes your agent's rules or settings"
+
+[[risk]]
+request = "accept-in"
+level = "sends-out"
+reason = "Changes your agent's rules or settings"
+
+[[risk]]
+request = "request-changes"
+level = "sends-out"
+reason = "Runs an agent"
+
+[[risk]]
+request = "review-now"
+level = "sends-out"
+reason = "Runs an agent over your sessions"
+
+[[risk]]
+request = "undo"
+level = "destroys"
+reason = "Puts your files back as they were"
+
+[[risk]]
+request = "add-site"
+level = "sends-out"
+reason = "Lets Tune-ups read a website"

@@ -199,12 +199,18 @@ mod tests {
                 {"key": ["mozaic-tools"], "value": "ask", "takes": {}},
                 {"key": ["quiet-reads"], "value": false, "takes": {}},
                 {"key": ["add-asks-to-queue"], "value": false, "takes": {}},
+                {"key": ["auto-mode"], "value": "auto", "takes": {}},
                 {"key": ["tool-calls"], "value": "last", "takes": {}},
             ], "presets": []},
         ]);
         let flat = flattened(&listed);
         for extension in ["agent", "mozaic:agent"] {
-            for name in ["mozaic-tools", "quiet-reads", "add-asks-to-queue"] {
+            for name in [
+                "mozaic-tools",
+                "quiet-reads",
+                "add-asks-to-queue",
+                "auto-mode",
+            ] {
                 let key = vec![name.to_owned()];
                 assert!(found(&flat, extension, &key).is_some());
                 assert_eq!(

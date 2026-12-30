@@ -227,6 +227,12 @@ export const ReadNote = Schema.Struct({
 })
 export type ReadNote = typeof ReadNote.Type
 
+export const ActionLevel = Schema.Literals(["safe", "changes", "wideChange", "sendsOut", "destroys", "unknown"])
+export type ActionLevel = typeof ActionLevel.Type
+
+export const AskWhy = Schema.Literals(["alwaysAsk", "sendsOut", "destroys", "unknown", "readUntrusted", "wideChange"])
+export type AskWhy = typeof AskWhy.Type
+
 export const SendState = Schema.Literals(["waiting", "go", "refused"])
 export type SendState = typeof SendState.Type
 
@@ -939,6 +945,9 @@ export type AnswerMidTurn = typeof AnswerMidTurn.Type
 export const WhenNoClaudeIsOpen = Schema.Literals(["startOne", "saySo"])
 export type WhenNoClaudeIsOpen = typeof WhenNoClaudeIsOpen.Type
 
+export const AutoMode = Schema.Literals(["alwaysAsk", "auto", "neverAsk"])
+export type AutoMode = typeof AutoMode.Type
+
 export const Settings = Schema.Struct({
   provider: WitString,
   whenShellMoves: WhenShellMoves,
@@ -951,6 +960,7 @@ export const Settings = Schema.Struct({
   announceAfter: Seconds,
   mozaicTools: WitBool,
   quietReads: WitBool,
+  autoMode: AutoMode,
   nameOpenedPanels: WitBool,
   addAsksToQueue: WitBool,
   openExcerpts: WitBool,
@@ -1295,6 +1305,15 @@ export type AnswerAsk = typeof AnswerAsk.Type
 
 export const AnswerAskReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type AnswerAskReply = typeof AnswerAskReply.Type
+
+export const AsksFirst = Schema.Struct({
+  levels: Schema.Array(ActionLevel),
+  untrusted: WitBool,
+})
+export type AsksFirst = typeof AsksFirst.Type
+
+export const AsksFirstReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.NullOr(AskWhy) }), Schema.TaggedStruct("err", { value: WitString })])
+export type AsksFirstReply = typeof AsksFirstReply.Type
 
 export const NoteReads = Schema.Struct({
   notes: Schema.Array(ReadNote),
@@ -1806,6 +1825,7 @@ export const requests = {
   "mozaic:agent/tool-text": { payload: ToolText, reply: ToolTextReply },
   "mozaic:agent/subagent-text": { payload: SubagentText, reply: SubagentTextReply },
   "mozaic:agent/answer-ask": { payload: AnswerAsk, reply: AnswerAskReply },
+  "mozaic:agent/asks-first": { payload: AsksFirst, reply: AsksFirstReply },
   "mozaic:agent/note-reads": { payload: NoteReads, reply: NoteReadsReply },
   "mozaic:agent/ask-to-send": { payload: AskToSend, reply: AskToSendReply },
   "mozaic:agent/send-verdict": { payload: SendVerdict, reply: SendVerdictReply },

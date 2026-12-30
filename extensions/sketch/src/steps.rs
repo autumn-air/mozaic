@@ -422,6 +422,7 @@ mod tests {
             trust: Trust::Own,
             asking: None,
             notes: true,
+            read_untrusted: false,
         };
         expand_in_steps(blocks, &context, vec![text("closing")]).0
     }
@@ -642,6 +643,7 @@ mod tests {
             trust: Trust::Own,
             asking: None,
             notes: true,
+            read_untrusted: false,
         };
         taking(blocks, key, &context)
     }

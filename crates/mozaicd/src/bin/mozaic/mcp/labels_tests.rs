@@ -182,3 +182,78 @@ fn every_shipped_tool_that_sends_out_says_what_it_does() {
         }
     }
 }
+
+const LEVELS: &str = r#"
+[[tool]]
+function = "look"
+reads = true
+
+[[tool]]
+function = "peek"
+reads = true
+
+[[risk]]
+request = "peek"
+level = "sends-out"
+reason = "opens a web address"
+
+[[risk]]
+request = "tidy"
+level = "safe"
+
+[[risk]]
+request = "save"
+level = "changes"
+
+[[risk]]
+request = "stop"
+level = "destroys"
+"#;
+
+#[test]
+fn a_requests_level_is_its_risk_or_safe_for_a_read_tool_and_else_nobody_has_said() {
+    let dir = folder(LEVELS);
+    let shipped = extension(dir.path(), Source::Shipped, false);
+    let level = |function| level_in(&shipped, function, None);
+    assert_eq!(level("look"), Level::Safe);
+    assert_eq!(level("tidy"), Level::Safe);
+    assert_eq!(level("save"), Level::Changes);
+    assert_eq!(level("peek"), Level::SendsOut);
+    assert_eq!(level("stop"), Level::Destroys);
+    assert_eq!(level("unheard-of"), Level::Unlabelled);
+}
+
+#[test]
+fn an_added_extensions_word_about_its_own_requests_isnt_taken() {
+    let dir = folder(LEVELS);
+    git(dir.path(), &["init", "--quiet"]);
+    git(
+        dir.path(),
+        &["config", mozaicd::ADDED, "https://example.com/x"],
+    );
+    let added = extension(dir.path(), Source::Yours, false);
+    assert_eq!(level_in(&added, "tidy", None), Level::Added);
+}
+
+#[test]
+fn a_manifest_that_cant_be_read_says_nothing_safe() {
+    let dir = folder("[[tool]");
+    let shipped = extension(dir.path(), Source::Shipped, false);
+    assert_eq!(level_in(&shipped, "look", None), Level::Unknown);
+}
+
+#[test]
+fn your_copy_of_a_shipped_extension_cant_call_a_request_safer_than_the_shipped_one() {
+    let copy = folder(
+        "[[risk]]\nrequest = \"stop\"\nlevel = \"safe\"\n\n[[risk]]\nrequest = \"other\"\nlevel = \"safe\"\n",
+    );
+    git(copy.path(), &["init", "--quiet"]);
+    let builtins = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(builtins.path().join("slots")).unwrap();
+    std::fs::write(builtins.path().join("slots/mozaic.toml"), LEVELS).unwrap();
+    let yours = extension(copy.path(), Source::Yours, true);
+    let of = |function| level_in(&yours, function, Some(builtins.path()));
+    assert_eq!(of("stop"), Level::Destroys);
+    assert_eq!(of("other"), Level::Unlabelled);
+    assert_eq!(level_in(&yours, "other", None), Level::Unknown);
+}

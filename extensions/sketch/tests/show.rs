@@ -1093,7 +1093,7 @@ fn card_of(blocks: &[Block]) -> Option<String> {
 }
 
 #[test]
-fn a_button_in_a_sketch_an_agent_drew_asks_under_itself_until_you_always_allow_it() {
+fn a_button_in_a_sketch_an_agent_drew_asks_under_itself_and_cant_be_allowed_unexamined() {
     let rig = rig_all_at_once();
     let shown = shown(&rig, None, Some(&acting()));
     opened(&rig, PANEL, &shown.path);
@@ -1144,19 +1144,16 @@ fn a_button_in_a_sketch_an_agent_drew_asks_under_itself_until_you_always_allow_i
         },
     );
     assert!(matches!(refused, WitResult::Err { .. }));
-    assert_eq!(
-        rig.request(PANEL, &Allow { id }),
-        WitResult::Ok { value: () }
+    let unexamined = rig.request(PANEL, &Allow { id });
+    assert!(
+        matches!(unexamined, WitResult::Err { .. }),
+        "{unexamined:?}"
     );
     let then = drawn_blocks(&rig, &drawing(&rig, PANEL));
     assert_eq!(
         requests_of(&then),
-        ["mozaic:git/switch-branch", "mozaic:file/show"]
+        ["mozaic:sketch/press", "mozaic:file/show"]
     );
-
-    opened(&rig, "panel:again", &shown.path);
-    let again = drawn_blocks(&rig, &drawing(&rig, "panel:again"));
-    assert_eq!(requests_of(&again)[0], "mozaic:git/switch-branch");
 }
 
 #[test]

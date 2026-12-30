@@ -160,3 +160,77 @@ order = 20
 title = "New workspaces"
 settings = ["starts-with", "suggest-groups"]
 order = 10
+
+[[risk]]
+request = "close-workspace"
+level = "destroys"
+reason = "Closes a workspace and what runs in it"
+
+[[risk]]
+request = "remove-panel"
+level = "destroys"
+reason = "Closes a panel and what runs in it"
+
+[[risk]]
+request = "open-template"
+level = "sends-out"
+reason = "Opens a template, which can run commands"
+
+[[risk]]
+request = "open-template-file"
+level = "sends-out"
+reason = "Opens a template, which can run commands"
+
+[[risk]]
+request = "save-template"
+level = "destroys"
+reason = "Writes a template file, which can run commands"
+
+[[risk]]
+request = "save-workspace-template"
+level = "destroys"
+reason = "Writes a template file, which can run commands"
+
+[[risk]]
+request = "list-templates"
+level = "safe"
+
+[[risk]]
+request = "read-template"
+level = "safe"
+
+[[risk]]
+request = "template-menu"
+level = "safe"
+
+[[risk]]
+request = "rename-workspace"
+level = "changes"
+
+[[risk]]
+request = "arrange-workspaces"
+level = "changes"
+
+[[risk]]
+request = "rename-group"
+level = "changes"
+
+[[risk]]
+request = "color-group"
+level = "changes"
+
+[[risk]]
+request = "leave-group"
+level = "changes"
+
+[[risk]]
+request = "unlink-group"
+level = "changes"
+
+[[risk]]
+request = "dismiss-suggestion"
+level = "changes"
+
+[[risk]]
+request = "new-workspace"
+level = "changes"

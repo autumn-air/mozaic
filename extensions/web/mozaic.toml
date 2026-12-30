@@ -56,3 +56,8 @@ how = "Right-click a web page for Cut, Copy, Paste, Back, Forward, and Agent ▸
 [[settings-tab]]
 title = "Web pages"
 order = 70
+
+[[risk]]
+request = "open"
+level = "sends-out"
+reason = "Opens a web address"

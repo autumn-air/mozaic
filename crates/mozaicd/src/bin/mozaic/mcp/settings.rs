@@ -7,7 +7,12 @@ use crate::daemon::Daemon;
 
 const PRESET: &str = "preset";
 const AGENT: &str = "mozaic:agent";
-const APPROVAL: [&str; 3] = ["mozaic-tools", "quiet-reads", "add-asks-to-queue"];
+const APPROVAL: [&str; 4] = [
+    "mozaic-tools",
+    "quiet-reads",
+    "add-asks-to-queue",
+    "auto-mode",
+];
 
 pub fn approval_setting(pkg: &str, key: &[String]) -> Option<&'static str> {
     if pkg != AGENT {
@@ -141,7 +146,12 @@ mod tests {
 
     #[test]
     fn the_settings_that_decide_what_the_agent_may_do_unasked_are_refused() {
-        for name in ["mozaic-tools", "quiet-reads", "add-asks-to-queue"] {
+        for name in [
+            "mozaic-tools",
+            "quiet-reads",
+            "add-asks-to-queue",
+            "auto-mode",
+        ] {
             assert_eq!(approval_setting("mozaic:agent", &key(&[name])), Some(name));
         }
         assert_eq!(

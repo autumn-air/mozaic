@@ -87,3 +87,43 @@ title = "Keep a shell ready"
 settings = ["warm-spare"]
 order = 60
 on = "mozaic:terminal"
+
+[[risk]]
+request = "start-scratch"
+level = "sends-out"
+reason = "Starts a shell or an agent"
+
+[[risk]]
+request = "open-scratch"
+level = "sends-out"
+reason = "Starts a shell or an agent"
+
+[[risk]]
+request = "run-scratch"
+level = "sends-out"
+reason = "Runs what it holds"
+
+[[risk]]
+request = "seat-spare"
+level = "sends-out"
+reason = "Starts a shell"
+
+[[risk]]
+request = "http"
+level = "sends-out"
+reason = "Makes a web request"
+
+[[risk]]
+request = "close-scratch"
+level = "destroys"
+reason = "Closes a scratch"
+
+[[risk]]
+request = "dismiss-scratch"
+level = "destroys"
+reason = "Closes a scratch"
+
+[[risk]]
+request = "sweep-scratches"
+level = "destroys"
+reason = "Closes old scratches"

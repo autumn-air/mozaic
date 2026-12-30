@@ -58,6 +58,27 @@ What this doesn't cover:
 
 An added extension's tools are pinned: when a tool's description, arguments, labels, or risk change, your agent doesn't see that tool until you confirm it with `mozaic ext tools <name>`. It doesn't cover what the extension's code does behind an unchanged definition, extensions added before this, or linked folders, and your agent's shell can change the pin.
 
+## Buttons in your agent's panels
+
+A button in a sketch your agent drew can run something on your Mac, and your agent wrote both the button and its label. Auto mode (Settings → Your agent) decides at each press whether it runs or asks: Always ask, Auto (the default), or Never ask. Your agent can't change it with its tools or the `mozaic` command line.
+
+Sending something out and destroying something ask under every setting. So does any change once your agent had read text someone else wrote, or when Mozaic didn't see which session wrote that version of the sketch. Auto also asks before a change that is wide or hard to put back.
+
+Opening a web address, from a button, a link, or a web page block, asks only once your agent had read text someone else wrote, or when Mozaic didn't see who wrote that version, since an address can carry data out. A web page block waits behind a button then. **Always allow this button** isn't offered, or kept, for one that destroys something or that Mozaic can't tell about, and an allowed button that turns out to destroy asks again. Each question is answered once: the card under the button and its line in the Inbox share it.
+
+What a button does is found in this order: the few that never ask (showing a file, the sketch's own, and prompting your own agent); the request's `[[risk]]`, or `reads` on its tool; for a terminal command, a short list of commands that only read; and then Haiku, asked once for each new or changed button. Haiku runs as `claude -p` with no tools, no settings, and no memory, sees only the request and its payload, and can only answer with one of six words. When it can't answer, Mozaic asks and says why.
+
+What this doesn't cover:
+
+- **Haiku can be wrong.** A button's text is written by your agent and may be written to fool it. A wrong `safe` or `changes` runs.
+- **A command is judged, not what it runs.** A command that reads only can still run your shell's aliases, or a repository's git settings.
+- **A link once opened.** What a web page then loads, links to, or redirects to is the page's, and a page block drawn before your agent read anything stays loaded.
+- **A sketch drawn inside another panel,** such as one a card opens, is drawn as your own: its buttons and links don't ask.
+- **Your agent's own shell can do anything you can**, including editing Mozaic's settings file, its records, or a sketch. In a mode that skips asking, nothing stops it.
+- **Another of your agents editing a sketch** is counted as the session in the terminal that made it.
+- **Extensions your agent made** are taken at their word, and their own panels don't ask at all.
+- **Sketches that came with a project** always ask, and your own kept sketches never do, as before.
+
 ## What is done right
 
 - Mozaic's socket (`mozaicd.sock`) is mode `0600` and its data folder `0700`, so only your user can open them (`crates/mozaicd/src/server.rs`).

@@ -47,3 +47,8 @@ reuse = "notepad-panel"
 [[settings-tab]]
 title = "Sticky notes"
 order = 62
+
+[[risk]]
+request = "save"
+level = "destroys"
+reason = "Overwrites a note"

@@ -318,3 +318,23 @@ date = "2026-12-14"
 title = "See what your extension hasn't pushed, and push it"
 how = "Open Extensions, then an extension you made. When commits aren't on GitHub yet, a banner says how many, and its row says 2 to push; Push to GitHub… asks once and pushes them. Once it is in the store it says In the store and folds its steps away."
 app = "extensions"
+
+[[risk]]
+request = "let-go-panel"
+level = "destroys"
+reason = "Removes a panel extension"
+
+[[risk]]
+request = "refresh-store"
+level = "sends-out"
+reason = "Reads the store from the web"
+
+[[risk]]
+request = "show-me"
+level = "sends-out"
+reason = "Runs an agent to draw a page"
+
+[[risk]]
+request = "open-store-entry"
+level = "sends-out"
+reason = "Opens a web address"

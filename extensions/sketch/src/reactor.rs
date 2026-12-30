@@ -17,21 +17,23 @@ use mozaic_workspace::{
 };
 use serde_json::{Value, json};
 
+use crate::auto::{self, Author, Decision, Press};
 use crate::banner::banner;
 use crate::design;
 use crate::expand::{
-    ALLOWED, Asking, Context, ONLY_A_SAMPLE, Terminal, Trust, allowed_key, draft_key, expand,
-    next_key, note_key, unreadable_pictures,
+    ALLOWED, Asking, Context, ONLY_A_SAMPLE, Terminal, Trust, allowed_key, button_of, draft_key,
+    expand, next_key, note_key, unreadable_pictures,
 };
 use crate::mozaic_sketch::{
-    Allow, AllowReply, Asking as AskingRequest, AskingReply, Blocks, BlocksReply, BuildPrototype,
-    BuildPrototypeReply, Check, CheckReply, Choose, ChooseReply, Close, CloseReply, ContentRef,
-    Decisions, Dismiss, DismissReply, Draft, DraftReply, Drawing, Drawn, DropPrototype,
-    DropPrototypeReply, Home, Keep, KeepReply, Key, LetGo, LetGoReply, Look, LookReply, Maker,
-    Next, NextReply, Noop, NoopReply, Note, NoteReply, Open, OpenReply, PACKAGE, PanelPictured,
-    PanelPicturedReply, Pick, PickReply, PicksSent, Pictured, PicturedReply, Problem,
-    PrototypeEnded, PrototypeMenu, PrototypeMenuReply, PrototypeShown, PrototypeStandIns, Reactor,
-    Recent, RecentMenu, RecentMenuReply, RecentSketch, Remembered, See, SeePanel, SeePanelReply,
+    Allow, AllowReply, AnswerPress, AnswerPressReply, Asking as AskingRequest, AskingReply, Blocks,
+    BlocksReply, BuildPrototype, BuildPrototypeReply, Check, CheckReply, Choose, ChooseReply,
+    Close, CloseReply, ContentRef, Decisions, Dismiss, DismissReply, Draft, DraftReply, Drawing,
+    Drawn, DropPrototype, DropPrototypeReply, Home, How, Keep, KeepReply, Key, LetGo, LetGoReply,
+    Link, LinkReply, Look, LookReply, Maker, Next, NextReply, Noop, NoopReply, Note, NoteReply,
+    Open, OpenReply, PACKAGE, PanelPictured, PanelPicturedReply, Pick, PickReply, PicksSent,
+    Pictured, PicturedReply, Pressed, PressedReply, Problem, PrototypeEnded, PrototypeMenu,
+    PrototypeMenuReply, PrototypeShown, PrototypeStandIns, Reactor, Recent, RecentMenu,
+    RecentMenuReply, RecentSketch, Remembered, Reopen, ReopenReply, See, SeePanel, SeePanelReply,
     SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show,
     ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchAsks, SketchChecked, SketchDrawn,
     SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures,
@@ -74,6 +76,7 @@ const MOST_TERMINALS: usize = 32;
 const LONGEST_NOTE: usize = 2_000;
 const LONGEST_DRAFT: usize = 5_000;
 const SEND_WITHIN: Duration = Duration::from_secs(120);
+const PRESS_WITHIN: Duration = Duration::from_secs(90);
 const PATH_OR_SKETCH: &str = "give a sketch file's `path`, or a sketch's JSON as `sketch`";
 const NOT_BOTH: &str = "give a sketch file's `path` or a sketch's JSON as `sketch`, not both";
 
@@ -96,6 +99,15 @@ type Panels = Rc<RefCell<HashMap<String, Watched>>>;
 type Kept = Rc<RefCell<HashMap<String, BTreeMap<String, String>>>>;
 type Delivered = Rc<RefCell<HashMap<String, Option<SentPicks>>>>;
 type Pending = Rc<RefCell<HashMap<String, Asking>>>;
+type Questions = Rc<RefCell<HashMap<String, Question>>>;
+
+struct Question {
+    path: String,
+    asking: Asking,
+}
+
+const GONE: &str = "That question was already answered, so nothing ran. Press the button again.";
+const NOT_KEPT: &str = "Mozaic doesn't offer Always allow for this";
 
 #[derive(Clone, Default)]
 struct Sketches {
@@ -103,6 +115,7 @@ struct Sketches {
     kept: Kept,
     delivered: Delivered,
     asking: Pending,
+    questions: Questions,
 }
 
 #[derive(Default)]
@@ -139,6 +152,7 @@ struct Setting<'s> {
     in_steps: bool,
     sent: Option<SentPicks>,
     asking: Option<&'s Asking>,
+    read_untrusted: bool,
 }
 
 struct Loaded {
@@ -328,6 +342,13 @@ fn titled(path: &str) -> String {
     })
 }
 
+fn holds_a_web_page(read: &Read) -> bool {
+    read.blocks
+        .iter()
+        .flatten()
+        .any(|block| block["_tag"] == "web")
+}
+
 fn is_press_id(id: &str) -> bool {
     id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
@@ -428,6 +449,14 @@ fn revision(bytes: &[u8]) -> String {
     format!("{hash:016x}")
 }
 
+fn revision_on_disk(path: &str) -> Option<String> {
+    let size = usize::try_from(std::fs::metadata(path).ok()?.len()).unwrap_or(usize::MAX);
+    if size > LARGEST {
+        return Some(format!("{size} bytes"));
+    }
+    std::fs::read(path).ok().map(|bytes| revision(&bytes))
+}
+
 fn loaded_bytes(bytes: &[u8]) -> Loaded {
     Loaded {
         read: reader::read(shapes(), bytes),
@@ -488,6 +517,7 @@ fn blocks_of(path: &str, read: Read) -> Vec<Block> {
             trust: Trust::Own,
             asking: None,
             notes: false,
+            read_untrusted: false,
         },
     );
     problems.extend(unresolved);
@@ -534,6 +564,7 @@ fn drawn(
                 home: home.as_deref(),
                 trust: trust_of(setting.home),
                 asking: setting.asking,
+                read_untrusted: setting.read_untrusted,
                 notes: true,
             };
             let title = title
@@ -832,6 +863,7 @@ impl Sketches {
             trust: Trust::Own,
             asking: None,
             notes: true,
+            read_untrusted: false,
         };
         let title = read
             .title
@@ -990,6 +1022,7 @@ impl Sketches {
         };
         let remembered = self.remembered(path);
         let asks = !loaded.read.bindings.is_empty();
+        let made_by = maker;
         let made = maker.filter(|_| asks);
         let asking = self.asking.borrow().get(path).cloned();
         let maker = made.and_then(maker_terminal);
@@ -1001,6 +1034,13 @@ impl Sketches {
             recent_folder().ok().as_deref(),
             yours_folder().ok().as_deref(),
         );
+        let read_untrusted = trust_of(home) != Trust::Own && holds_a_web_page(&loaded.read) && {
+            let author = Author {
+                revision: loaded.revision.clone(),
+                maker: made_by.map(str::to_owned),
+            };
+            auto::read_before(file_of(path), &author) != auto::Read::Nothing
+        };
         let drawing = drawn(
             path,
             loaded,
@@ -1015,6 +1055,7 @@ impl Sketches {
                 in_steps: settings().decisions == Decisions::OneAtATime,
                 sent,
                 asking: asking.as_ref(),
+                read_untrusted,
             },
         )?;
         Ok(Seen {
@@ -1080,6 +1121,25 @@ impl Sketches {
         Ok(())
     }
 
+    fn revision_of(&self, panel: &str) -> Option<String> {
+        let panels = self.panels.borrow();
+        Some(panels.get(panel)?.drawn.as_ref()?.revision.clone())
+    }
+
+    fn redraw_saved(&self, panel: &str) -> Result<(), String> {
+        let watched = self.panels.borrow().get(panel).and_then(|watched| {
+            let drawn = watched.drawn.as_ref()?.revision.clone();
+            Some((watched.path.clone(), watched.maker.clone()?, drawn))
+        });
+        if let Some((path, maker, drawn)) = watched
+            && let Some(saved) = revision_on_disk(file_of(&path))
+            && saved != drawn
+        {
+            auto::saw_written(&maker, file_of(&path), || Some(saved));
+        }
+        self.redraw(panel)
+    }
+
     fn watch(&self, panel: &str, path: &str, drawn: Option<Drawing>, maker: Option<String>) {
         let watch = Watch::start(file_of(path));
         let generation = GENERATION.replace(GENERATION.get() + 1);
@@ -1140,29 +1200,152 @@ impl Sketches {
 
     fn asked(&self, panel: &str, asking: Asking) -> Result<(), String> {
         let path = self.path_of(panel)?;
-        self.asking.borrow_mut().insert(path.clone(), asking);
-        self.redraw_showing(&path, "a button asked");
+        self.put(&path, asking);
         Ok(())
+    }
+
+    fn put(&self, path: &str, asking: Asking) {
+        {
+            let mut questions = self.questions.borrow_mut();
+            questions.retain(|_, question| {
+                question.path != path || question.asking.button != asking.button
+            });
+            questions.insert(
+                asking.ticket.clone(),
+                Question {
+                    path: path.to_owned(),
+                    asking: asking.clone(),
+                },
+            );
+        }
+        self.asking.borrow_mut().insert(path.to_owned(), asking);
+        self.redraw_showing(path, "a button asked");
+    }
+
+    fn pressing(&self, panel: &str, asking: Asking, given: bool) -> Result<Press, String> {
+        let unknown = || "that isn't a button this sketch has".to_owned();
+        let (request, payload, _): (String, String, String) =
+            serde_json::from_str(&asking.button).map_err(|_| unknown())?;
+        if !is_press_id(&asking.id)
+            || request != asking.request
+            || (!given && payload != asking.payload)
+        {
+            return Err(unknown());
+        }
+        let shown = self.path_of(panel)?;
+        let maker = self
+            .panels
+            .borrow()
+            .get(panel)
+            .and_then(|watched| watched.maker.clone());
+        Ok(Press {
+            panel: panel.to_owned(),
+            path: file_of(&shown).to_owned(),
+            author: Author {
+                revision: self.revision_of(panel).unwrap_or_default(),
+                maker,
+            },
+            project: trust_of(home_at(&shown)) != Trust::Agent,
+            allowed: self
+                .remembered(&shown)
+                .contains_key(&allowed_key(&asking.button)),
+            given,
+            shown,
+            asking,
+        })
+    }
+
+    fn link_asks(&self, panel: &str) -> Result<Option<String>, String> {
+        let shown = self.path_of(panel)?;
+        if trust_of(home_at(&shown)) == Trust::Own {
+            return Ok(None);
+        }
+        let author = Author {
+            revision: self.revision_of(panel).unwrap_or_default(),
+            maker: self
+                .panels
+                .borrow()
+                .get(panel)
+                .and_then(|watched| watched.maker.clone()),
+        };
+        Ok(auto::carried_out(&auto::read_before(
+            file_of(&shown),
+            &author,
+        )))
+    }
+
+    fn held(&self, press: Press, why: String, lasting: bool) {
+        let asking = Asking {
+            detail: why,
+            lasting,
+            ..press.asking.clone()
+        };
+        self.put(&press.shown, asking.clone());
+        if self.showing(&press.shown).is_empty() {
+            waiting::send(auto::inbox_line(&press, &asking));
+        } else {
+            waiting::clear_later(&auto::inbox_key(&asking));
+        }
+    }
+
+    fn answered(&self, event: &str, ticket: &str, how: How) -> Result<(), String> {
+        let question = self
+            .questions
+            .borrow_mut()
+            .remove(ticket)
+            .ok_or_else(|| GONE.to_owned())?;
+        if how == How::Always {
+            if !question.asking.lasting {
+                self.questions
+                    .borrow_mut()
+                    .insert(ticket.to_owned(), question);
+                return Err(NOT_KEPT.to_owned());
+            }
+            let under = allowed_key(&question.asking.button);
+            self.store(event, &question.path, &under, &json!(true))?;
+        }
+        self.cleared(&question);
+        Ok(())
+    }
+
+    fn cleared(&self, question: &Question) {
+        let showing = self
+            .asking
+            .borrow()
+            .get(&question.path)
+            .is_some_and(|asking| asking.ticket == question.asking.ticket);
+        if showing {
+            self.asking.borrow_mut().remove(&question.path);
+            self.redraw_showing(&question.path, "a question was answered");
+        }
+        waiting::clear_later(&auto::inbox_key(&question.asking));
+    }
+
+    fn ticket_of(&self, path: &str, id: &str) -> Option<String> {
+        self.questions
+            .borrow()
+            .iter()
+            .find(|(_, question)| question.path == path && question.asking.id == id)
+            .map(|(ticket, _)| ticket.clone())
     }
 
     fn dismissed(&self, panel: &str, id: &str) -> Result<(), String> {
         let path = self.path_of(panel)?;
-        let was = self
-            .asking
-            .borrow()
-            .get(&path)
-            .map(|asking| asking.id.clone());
-        if was.as_deref() == Some(id) {
-            self.asking.borrow_mut().remove(&path);
-            self.redraw_showing(&path, "a question was answered");
+        if let Some(ticket) = self.ticket_of(&path, id) {
+            let question = self.questions.borrow_mut().remove(&ticket);
+            if let Some(question) = question {
+                self.cleared(&question);
+            }
         }
         Ok(())
     }
 
     fn allowed(&self, event: &str, panel: &str, id: &str) -> Result<(), String> {
         let path = self.path_of(panel)?;
-        self.store(event, &path, &allowed_key(id), &json!(true))?;
-        self.dismissed(panel, id)
+        let ticket = self
+            .ticket_of(&path, id)
+            .ok_or_else(|| NOT_KEPT.to_owned())?;
+        self.answered(event, &ticket, How::Always)
     }
 
     fn keep_under(&self, id: &str, path: &str, under: &str, value: &Value) -> Result<(), String> {
@@ -1490,9 +1673,28 @@ async fn closed(panel: &str) -> Result<(), String> {
     }
 }
 
+async fn deciding(sketches: Sketches, id: String, press: Press) {
+    let decided = match auto::decide(&press).await {
+        Decision::Run => sketches
+            .dismissed(&press.panel, &press.asking.id)
+            .map(|()| true),
+        Decision::Ask { why, lasting } => {
+            sketches.held(press, why, lasting);
+            Ok(false)
+        }
+    };
+    let reply = match decided {
+        Ok(value) => PressedReply::Ok { value },
+        Err(value) => PressedReply::Err { value },
+    };
+    if let Err(reason) = mozaic_reactor::reply::<Pressed>(&id, &reply) {
+        eprintln!("couldn't answer {id}: {reason}");
+    }
+}
+
 async fn watching(sketches: Sketches, panel: String, watch: Watch) {
     while watch.changed().await {
-        if let Err(reason) = sketches.redraw(&panel) {
+        if let Err(reason) = sketches.redraw_saved(&panel) {
             eprintln!("drawing {panel}'s sketch again: {reason}");
         }
     }
@@ -1840,6 +2042,10 @@ impl Reactor for Sketcher {
                 shown: value,
                 prototype,
             }) => {
+                if stream != PACKAGE {
+                    let path = file_of(&value.path);
+                    auto::saw_written(&stream, path, || revision_on_disk(path));
+                }
                 let maker = maker_asked(&stream, &value.path);
                 if stream != PACKAGE
                     && !gone_from_the_workspaces(&stream)
@@ -1929,6 +2135,74 @@ impl Reactor for Sketcher {
         Ok(Answer::Now(match checked(path, sketch) {
             Ok(value) => CheckReply::Ok { value },
             Err(value) => CheckReply::Err { value },
+        }))
+    }
+
+    fn reopen(&mut self, event: Event<Reopen>) -> Result<Answer<ReopenReply>, String> {
+        let Event {
+            stream, payload, ..
+        } = event;
+        Ok(Answer::Now(
+            match shown(&stream, Some(payload.path), None, None) {
+                Ok(value) => ReopenReply::Ok { value },
+                Err(value) => ReopenReply::Err { value },
+            },
+        ))
+    }
+
+    fn pressed(&mut self, event: Event<Pressed>) -> Result<Answer<PressedReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let Pressed {
+            id: pressed,
+            request,
+            payload: sent,
+            strm,
+            what,
+            detail,
+            button,
+            given,
+        } = payload;
+        let asking = Asking {
+            id: pressed,
+            request,
+            payload: sent,
+            strm,
+            what,
+            detail,
+            button,
+            ticket: id.clone(),
+            lasting: false,
+        };
+        let press = match self.sketches.pressing(&stream, asking, given) {
+            Ok(press) => press,
+            Err(value) => return Ok(Answer::Now(PressedReply::Err { value })),
+        };
+        mozaic_reactor::spawn(deciding(self.sketches.clone(), id, press));
+        Ok(Answer::Later(PRESS_WITHIN))
+    }
+
+    fn answer_press(
+        &mut self,
+        event: Event<AnswerPress>,
+    ) -> Result<Answer<AnswerPressReply>, String> {
+        let Event { id, payload, .. } = event;
+        let answered = self.sketches.answered(&id, &payload.ticket, payload.how);
+        Ok(Answer::Now(match answered {
+            Ok(()) => AnswerPressReply::Ok { value: () },
+            Err(value) => AnswerPressReply::Err { value },
+        }))
+    }
+
+    fn link(&mut self, event: Event<Link>) -> Result<Answer<LinkReply>, String> {
+        let Event { stream, .. } = event;
+        Ok(Answer::Now(match self.sketches.link_asks(&stream) {
+            Ok(value) => LinkReply::Ok { value },
+            Err(value) => LinkReply::Err { value },
         }))
     }
 
@@ -2131,7 +2405,10 @@ impl Reactor for Sketcher {
 
     fn asking(&mut self, event: Event<AskingRequest>) -> Result<Answer<AskingReply>, String> {
         let Event {
-            stream, payload, ..
+            id: event,
+            stream,
+            payload,
+            ..
         } = event;
         let AskingRequest {
             id,
@@ -2141,6 +2418,7 @@ impl Reactor for Sketcher {
             what,
             detail,
         } = payload;
+        let button = button_of(&request, &sent, strm.as_deref().unwrap_or_default());
         let asked = if is_press_id(&id) {
             self.sketches.asked(
                 &stream,
@@ -2151,6 +2429,9 @@ impl Reactor for Sketcher {
                     strm,
                     what,
                     detail,
+                    button,
+                    ticket: event,
+                    lasting: false,
                 },
             )
         } else {
@@ -2267,6 +2548,7 @@ impl Reactor for Sketcher {
                 trust: Trust::Own,
                 asking: None,
                 notes: true,
+                read_untrusted: false,
             };
             if let Some(taken) = steps::taking(&blocks, &key, &context) {
                 self.sketches.keep_under(&id, &path, &key, &taken)?;

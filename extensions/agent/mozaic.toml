@@ -3,6 +3,7 @@ color = "purple"
 
 not-tools = [
   "answer-ask",
+  "asks-first",
   "answer-due",
   "answers-due",
   "answer-question",
@@ -249,6 +250,7 @@ quick-question = "What does this mean?"
 announce-after = 30
 mozaic-tools = true
 quiet-reads = false
+auto-mode = "auto"
 name-opened-panels = true
 add-asks-to-queue = false
 open-excerpts = true
@@ -531,7 +533,7 @@ when = "true"
 
 [[setting-group]]
 title = "Mozaic tools"
-settings = ["mozaic-tools", "quiet-reads", "name-opened-panels", "add-asks-to-queue", "open-excerpts", "tell-when-commands-finish"]
+settings = ["mozaic-tools", "quiet-reads", "auto-mode", "name-opened-panels", "add-asks-to-queue", "open-excerpts", "tell-when-commands-finish"]
 order = 40
 
 [[setting-row]]
@@ -573,3 +575,104 @@ on = "mozaic:attention"
 settings = ["announce-after"]
 label = "Your agent's turn takes longer than"
 
+[[risk]]
+request = "set-option"
+level = "sends-out"
+reason = "Changes what your agent may do"
+
+[[risk]]
+request = "answer-ask"
+level = "sends-out"
+reason = "Answers what your agent asked"
+
+[[risk]]
+request = "answer-question"
+level = "sends-out"
+reason = "Answers your agent's question"
+
+[[risk]]
+request = "send-answers"
+level = "sends-out"
+reason = "Sends answers to your agent"
+
+[[risk]]
+request = "change-answer"
+level = "sends-out"
+reason = "Changes an answer your agent gets"
+
+[[risk]]
+request = "resume"
+level = "sends-out"
+reason = "Sets your agent working"
+
+[[risk]]
+request = "resume-all"
+level = "sends-out"
+reason = "Sets your agents working"
+
+[[risk]]
+request = "carry-on-now"
+level = "sends-out"
+reason = "Sets your agent working"
+
+[[risk]]
+request = "start-fresh"
+level = "sends-out"
+reason = "Starts your agent again"
+
+[[risk]]
+request = "prompt-in-new-claude"
+level = "sends-out"
+reason = "Prompts a new agent"
+
+[[risk]]
+request = "send-from-card"
+level = "sends-out"
+reason = "Sends to an agent"
+
+[[risk]]
+request = "ask-in-thread"
+level = "sends-out"
+reason = "Asks an agent"
+
+[[risk]]
+request = "tell-claude"
+level = "sends-out"
+reason = "Tells your agent"
+
+[[risk]]
+request = "ask-about"
+level = "sends-out"
+reason = "Asks your agent"
+
+[[risk]]
+request = "ask-about-command"
+level = "sends-out"
+reason = "Asks your agent"
+
+[[risk]]
+request = "pick-send-to"
+level = "sends-out"
+reason = "Sends to an agent"
+
+[[risk]]
+request = "claudes"
+level = "sends-out"
+reason = "Runs a command over your agents"
+
+[[risk]]
+request = "note-reads"
+level = "changes"
+
+[[risk]]
+request = "cancel"
+level = "destroys"
+reason = "Stops your agent's turn"
+
+[[risk]]
+request = "pause"
+level = "changes"
+
+[[risk]]
+request = "pause-all"
+level = "changes"

@@ -316,3 +316,138 @@ doc = "When a Mozaic update breaks the build of an extension you made or a copy 
 settings = ["catch-up-model"]
 label = "Catch-up model"
 doc = "The Claude model your agent uses to fix a conflict, a failing test, or a broken build. It uses your Claude usage."
+
+[[risk]]
+request = "customize"
+level = "sends-out"
+reason = "Has your agent change an extension"
+
+[[risk]]
+request = "new-extension"
+level = "sends-out"
+reason = "Has your agent make an extension"
+
+[[risk]]
+request = "make-extension"
+level = "sends-out"
+reason = "Makes an extension"
+
+[[risk]]
+request = "preview-extension"
+level = "sends-out"
+reason = "Downloads an extension"
+
+[[risk]]
+request = "build-extension"
+level = "sends-out"
+reason = "Builds someone's code"
+
+[[risk]]
+request = "add-extension"
+level = "sends-out"
+reason = "Adds someone's extension"
+
+[[risk]]
+request = "offer-upstream"
+level = "sends-out"
+reason = "Offers your change to others"
+
+[[risk]]
+request = "list-in-store"
+level = "sends-out"
+reason = "Lists your extension for others"
+
+[[risk]]
+request = "push-to-github"
+level = "sends-out"
+reason = "Pushes to GitHub"
+
+[[risk]]
+request = "allow-reads"
+level = "sends-out"
+reason = "Changes what your agent may do"
+
+[[risk]]
+request = "post-reply"
+level = "sends-out"
+reason = "Posts a reply"
+
+[[risk]]
+request = "answer-comments"
+level = "sends-out"
+reason = "Has your agent answer comments"
+
+[[risk]]
+request = "catch-up-land"
+level = "sends-out"
+reason = "Changes the code Mozaic runs"
+
+[[risk]]
+request = "catch-up-keep"
+level = "sends-out"
+reason = "Changes the code Mozaic runs"
+
+[[risk]]
+request = "merge"
+level = "sends-out"
+reason = "Changes the code Mozaic runs"
+
+[[risk]]
+request = "change-copy"
+level = "sends-out"
+reason = "Has your agent change code"
+
+[[risk]]
+request = "change-core"
+level = "sends-out"
+reason = "Has your agent change Mozaic"
+
+[[risk]]
+request = "fix"
+level = "sends-out"
+reason = "Has your agent fix an extension"
+
+[[risk]]
+request = "fix-load"
+level = "sends-out"
+reason = "Has your agent fix an extension"
+
+[[risk]]
+request = "fix-stopped"
+level = "sends-out"
+reason = "Has your agent fix an extension"
+
+[[risk]]
+request = "start-feedback"
+level = "sends-out"
+reason = "Starts sending feedback"
+
+[[risk]]
+request = "send-feedback"
+level = "sends-out"
+reason = "Sends feedback"
+
+[[risk]]
+request = "change-with-claude"
+level = "sends-out"
+reason = "Has your agent change something"
+
+[[risk]]
+request = "change-here"
+level = "sends-out"
+reason = "Has your agent change something"
+
+[[risk]]
+request = "deploy-now"
+level = "sends-out"
+reason = "Deploys what you merged"
+
+[[risk]]
+request = "deploy"
+level = "sends-out"
+reason = "Deploys what you merged"
+
+[[risk]]
+request = "reset"
+level = "destroys"
+reason = "Throws away your copy of an extension"

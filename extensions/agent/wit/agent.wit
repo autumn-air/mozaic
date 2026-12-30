@@ -223,6 +223,26 @@ interface types {
     private: bool,
   }
 
+  /// What one button or one change in a script would do. A wide change is one outside the project, or tedious to put back.
+  enum action-level {
+    safe,
+    changes,
+    wide-change,
+    sends-out,
+    destroys,
+    unknown,
+  }
+
+  /// Why auto mode asks before something runs.
+  enum ask-why {
+    always-ask,
+    sends-out,
+    destroys,
+    unknown,
+    read-untrusted,
+    wide-change,
+  }
+
   enum send-state {
     waiting,
     go,
@@ -1024,7 +1044,7 @@ interface live {
 }
 
 interface requests {
-  use types.{read-note, sent-part, verdict, attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option, later-question};
+  use types.{action-level, ask-why, read-note, sent-part, verdict, attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option, later-question};
   use mozaic:ui/section@0.1.0.{entry, choice-option, item};
   use mozaic:ui/selection-action@0.1.0.{selection};
   use mozaic:ui/section@0.1.0.{here};
@@ -1109,6 +1129,8 @@ interface requests {
   subagent-text: func(strm: string, part: subagent-part) -> result<string, string>;
   /// Answers a question the agent asked you, choosing one of its options or none to decline.
   answer-ask: func(ask: string, chosen: option<string>) -> result<_, string>;
+  /// Whether auto mode asks before these run, one level for each thing that would, and why. Nothing when they run without asking. `untrusted` says whether whoever asked for them had read text someone else wrote.
+  asks-first: func(levels: list<action-level>, untrusted: bool) -> result<option<ask-why>, string>;
   /// Keeps what Mozaic's tools are about to give Claude, before it gets them.
   note-reads: func(notes: list<read-note>) -> result<_, string>;
   /// Asks whether the tool call `call` may send `parts` out, and answers a ticket to follow with `send-verdict`.
@@ -1296,6 +1318,12 @@ interface settings {
   }
 
   /// Claude in your terminals: which provider runs it, its session bar, how its turns show, and what it's asked about selected text.
+  enum auto-mode {
+    always-ask,
+    auto,
+    never-ask,
+  }
+
   record settings {
     /// The provider that runs the agent, with how each is doing. Automatic takes the one offered last.
     provider: string,
@@ -1319,6 +1347,8 @@ interface settings {
     mozaic-tools: bool,
     /// Let Claude use Mozaic's read-only tools, like reading what a terminal ran, without asking each time. Tools that change something still ask. Starts with the next session.
     quiet-reads: bool,
+    /// When to ask before a button in a panel Claude made, or a script's changes, run. Always ask asks each time. Auto runs what only reads and small changes on this computer, and asks before a wide one. Never ask runs those without asking too. Sending something out or destroying it always asks, and so does any change once Claude has read text someone else wrote. Claude can't change this.
+    auto-mode: auto-mode,
     /// Have Claude rename each panel it opens to a short title that says what the panel shows for the task at hand, and let it rename those without asking. Starts with the next session.
     name-opened-panels: bool,
     /// Have Claude add each thing you ask it to build, fix, or change to Queue, in your words with a plain summary, and end its answer with a line saying which column it landed in; it adds them without asking. Only when the queue extension is installed. Starts with the next session.

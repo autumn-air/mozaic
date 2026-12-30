@@ -104,3 +104,16 @@ order = 65
 title = "Servers"
 settings = ["enabled", "servers", "idle-minutes"]
 order = 10
+
+[[risk]]
+request = "restart"
+level = "changes"
+
+[[risk]]
+request = "stop"
+level = "changes"
+
+[[risk]]
+request = "start"
+level = "sends-out"
+reason = "Runs a language server"

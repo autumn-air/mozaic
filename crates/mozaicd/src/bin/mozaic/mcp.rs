@@ -18,6 +18,11 @@ mod records;
 mod script;
 pub(crate) mod settings;
 
+pub async fn risk_of(request: &str) -> Value {
+    let (level, reason) = labels::level(request).await;
+    json!({"level": level.said(), "reason": reason})
+}
+
 const VERSIONS: [&str; 4] = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 const NEWEST: &str = "2025-06-18";
 const INSTRUCTIONS: &str = "These tools see Mozaic's workspaces, panels, and terminals.";

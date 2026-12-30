@@ -113,3 +113,19 @@ order = 50
 title = "On your Mac"
 settings = ["notify", "bounce-dock"]
 order = 20
+
+[[risk]]
+request = "clear-notices"
+level = "changes"
+
+[[risk]]
+request = "dismiss"
+level = "changes"
+
+[[risk]]
+request = "clear"
+level = "changes"
+
+[[risk]]
+request = "run-finished"
+level = "changes"

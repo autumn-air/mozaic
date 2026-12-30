@@ -41,6 +41,7 @@ import { ItemView } from "./ItemSegment.tsx"
 import { MeterView, ToggleView } from "./KitControls.tsx"
 import { BannerView, FactsView, HeaderView, HeadlineView } from "./KitPage.tsx"
 import { CodeView, MarkdownView, ProseView } from "./KitProse.tsx"
+import { SKETCH } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
 import { ListingView } from "./ListingView.tsx"
 import { MadeBarView } from "./MadeBar.tsx"
@@ -60,7 +61,7 @@ import { pageSpans, pagesKey } from "./pages.ts"
 import { merged, type Placed } from "./places.ts"
 import { BLOCK_STOPPED } from "./problems.ts"
 import { isProseField } from "./prose.ts"
-import { argued, requested } from "./requests.ts"
+import { answered, argued, failure as reasonOf, requested } from "./requests.ts"
 import { labelAt } from "./rowTime.ts"
 import { SectionView } from "./SectionView.tsx"
 import { ShortcutView } from "./Shortcut.tsx"
@@ -72,7 +73,7 @@ import type { Chose } from "./settled.ts"
 import { TableView } from "./Table.tsx"
 import { TabsView, tabId } from "./TabsView.tsx"
 import { TreeView } from "./TreeView.tsx"
-import { ALLOW, ASKING, asked, DISMISS, ofId, relayed } from "./trustRelay.ts"
+import { relayed, settled } from "./trustRelay.ts"
 import { UndoNotice } from "./UndoNotice.tsx"
 import { type Offer, UndoOffers } from "./undo.ts"
 import { useSelecting, waitsForSelect } from "./useSelecting.ts"
@@ -123,19 +124,15 @@ export function KitBlocks({
     const retrying = () => void act(action, form)
     const relay = relayed(request, payload)
     if (relay !== null) {
-      const sketch = { connection, stream }
-      const sent = (to: string, body: string) => requested(sketch, to, body)
-      const refused =
-        relay.how === null
-          ? await sent(ASKING, asked(relay))
-          : relay.how === "always"
-            ? await sent(ALLOW, ofId(relay))
-            : await sent(DISMISS, ofId(relay))
-      if (refused !== undefined) {
-        setProblem(refused)
+      const sketch = { connection, stream: strm ?? stream }
+      setProblem(undefined)
+      setPending(label)
+      const runs = await settled(relay, (to, body) => answered(sketch, to, body)).catch((error: unknown) => {
+        setProblem(reasonOf(error))
         return false
-      }
-      if (relay.how !== "once" && relay.how !== "always") return false
+      })
+      setPending(undefined)
+      if (!runs) return false
       return act({ ...action, request: relay.request, payload: relay.payload, strm: relay.strm }, form)
     }
     if (request === NEW_TERMINAL) {
@@ -675,6 +672,7 @@ export function KitBlocks({
           tabIndex={-1}
           {...selects.escapes}
           className={divider ? `${className} split` : className}
+          data-gated-links={pkg === SKETCH ? stream : undefined}
         >
           {divider?._tag === "split" ? (
             <div className="kit-split" data-chosen={divider.chosen}>

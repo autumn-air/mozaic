@@ -807,7 +807,7 @@ function Workbench({ connection }: { connection: Connection }) {
         <SelectionHost connection={connection} />
         <ThreadsHost connection={connection} />
         <TextMenuHost connection={connection} workspace={workspace?.workspace ?? null} />
-        <LinkHost />
+        <LinkHost connection={connection} />
         <TooltipHost />
       </div>
     </>

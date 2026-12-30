@@ -229,3 +229,55 @@ on = "mozaic:workspace"
 [[setting-row]]
 settings = ["new-panel"]
 label = "Opening a file"
+
+[[risk]]
+request = "save"
+level = "destroys"
+reason = "Overwrites a file"
+
+[[risk]]
+request = "append"
+level = "destroys"
+reason = "Writes to a file"
+
+[[risk]]
+request = "table"
+level = "destroys"
+reason = "Overwrites a file"
+
+[[risk]]
+request = "append-note"
+level = "changes"
+reason = "Adds to your notes"
+
+[[risk]]
+request = "open"
+level = "changes"
+
+[[risk]]
+request = "open-file"
+level = "changes"
+
+[[risk]]
+request = "open-path"
+level = "changes"
+
+[[risk]]
+request = "open-folder"
+level = "changes"
+
+[[risk]]
+request = "load"
+level = "safe"
+
+[[risk]]
+request = "notes-path"
+level = "safe"
+
+[[risk]]
+request = "find-files"
+level = "safe"
+
+[[risk]]
+request = "image"
+level = "safe"

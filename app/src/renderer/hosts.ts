@@ -105,11 +105,11 @@ export const SKETCH_BLOCKS = "mozaic:sketch/blocks"
 
 export const SKETCH_PRESS = "mozaic:sketch/press"
 
-export const SKETCH_ASKING = "mozaic:sketch/asking"
+export const SKETCH_ANSWER = "mozaic:sketch/answer-press"
 
-export const SKETCH_DISMISS = "mozaic:sketch/dismiss"
+export const SKETCH_LINK = "mozaic:sketch/link"
 
-export const SKETCH_ALLOW = "mozaic:sketch/allow"
+export const SKETCH_PRESSED = "mozaic:sketch/pressed"
 
 export const SKETCH_WANTED = "mozaic:sketch/wanted"
 

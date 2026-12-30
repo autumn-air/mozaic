@@ -302,3 +302,35 @@ label = "A command takes longer than"
 settings = ["announce-interrupted"]
 label = "Also when I stop a long command"
 
+[[risk]]
+request = "send-input"
+level = "sends-out"
+reason = "Types into a terminal"
+
+[[risk]]
+request = "start"
+level = "sends-out"
+reason = "Starts a terminal, and can run a command in it"
+
+[[risk]]
+request = "open-page"
+level = "sends-out"
+reason = "Opens a web address"
+
+[[risk]]
+request = "restart"
+level = "destroys"
+reason = "Restarts a terminal, ending what runs in it"
+
+[[risk]]
+request = "close"
+level = "destroys"
+reason = "Closes a terminal, ending what runs in it"
+
+[[risk]]
+request = "recent-commands"
+level = "safe"
+
+[[risk]]
+request = "output-text"
+level = "safe"

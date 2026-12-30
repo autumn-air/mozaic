@@ -9,32 +9,33 @@ use crate::mozaic_agent::{
     AnswerAsk, AnswerAskReply, AnswerChanged, AnswerHeard, AnswerMidTurn, AnswerQuestion,
     AnswerQuestionReply, AnswersDue, AskAbout, AskAboutCommand, AskAboutCommandReply,
     AskAboutReply, AskInThread, AskInThreadReply, AskLater, AskLaterAll, AskLaterAllReply,
-    AskLaterReply, AskToSend, AskToSendReply, AskedQuestion, Attach, AttachCapture,
-    AttachCaptureReply, AttachPicture, AttachPictureReply, AttachReply, AttachedExcerpt,
-    AttachedExcerpts, AttachedPicture, AttachedPictures, Attachment, AttachmentsSent, Cancel,
-    CancelCarryOn, CancelCarryOnReply, CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow,
-    CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply, ClaudeOpened, ClaudeOpenedReply,
-    ClaudeState, ClaudeTarget, ClaudeTargetReply, ClaudeWanted, Claudes, ClaudesReply, ClearOpened,
-    ClearOpenedReply, CommandClaimed, CommandFinished, CommandMenu, CommandMenuReply,
-    CommandStarted, CommandsRunning, ConfigSet, CopyAsContext, CopyAsContextReply, CurrentProvider,
-    CurrentSession, Detach, DetachReply, DropSend, DropSendReply, Excerpt, ExcerptAttached,
-    ExcerptDetached, LatestSaid, LinkTerminal, LinkTerminalReply, LongSkillAnswers,
-    MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply, NoteReads, NoteReadsReply,
-    OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen, OwedAnswer, PanelOpened, Pause,
-    PauseAll, PauseAllReply, PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached,
-    Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptReply, Prompted, Prompts, Provider,
-    ProviderChanged, ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses,
-    ProviderWanted, Providers, Question, QuestionAnswer, QuestionAnswered, Reactor, ReadsNoted,
-    RecentPrompts, RecentPromptsReply, ResolvePath, ResolvePathReply, Resume, ResumeAll,
-    ResumeAllReply, ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SendAnswers,
-    SendAnswersReply, SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendState,
-    SendTo, SendToAbout, SendToAboutReply, SendToReply, SendVerdict, SendVerdictReply, SentPart,
-    SessionEnded, SessionOptions, SessionOptionsReply, SessionTitle, SetOption, SetOptionReply,
-    Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
-    StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
-    TerminalGoes, ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply,
-    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, Verdict,
-    WhenNoClaudeIsOpen, WhenShellMoves, WouldCutOff,
+    AskLaterReply, AskToSend, AskToSendReply, AskedQuestion, AsksFirst, AsksFirstReply, Attach,
+    AttachCapture, AttachCaptureReply, AttachPicture, AttachPictureReply, AttachReply,
+    AttachedExcerpt, AttachedExcerpts, AttachedPicture, AttachedPictures, Attachment,
+    AttachmentsSent, Cancel, CancelCarryOn, CancelCarryOnReply, CancelReply, CarryOnCancelled,
+    CarryOnDismissed, CarryOnNow, CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply,
+    ClaudeOpened, ClaudeOpenedReply, ClaudeState, ClaudeTarget, ClaudeTargetReply, ClaudeWanted,
+    Claudes, ClaudesReply, ClearOpened, ClearOpenedReply, CommandClaimed, CommandFinished,
+    CommandMenu, CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet, CopyAsContext,
+    CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply, DropSend,
+    DropSendReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
+    LinkTerminalReply, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened, NoteOpenedReply,
+    NoteReads, NoteReadsReply, OfferedCommands, OpenSendTo, OpenSendToReply, OpenedSeen,
+    OwedAnswer, PanelOpened, Pause, PauseAll, PauseAllReply, PauseReply, PickSendTo,
+    PickSendToReply, Picture, PictureAttached, Prompt, PromptInNewClaude, PromptInNewClaudeReply,
+    PromptReply, Prompted, Prompts, Provider, ProviderChanged, ProviderChoices,
+    ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted, Providers, Question,
+    QuestionAnswer, QuestionAnswered, Reactor, ReadsNoted, RecentPrompts, RecentPromptsReply,
+    ResolvePath, ResolvePathReply, Resume, ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted,
+    ResumeWantedReply, SaidAt, SendAnswers, SendAnswersReply, SendDone, SendFromCard,
+    SendFromCardReply, SendOpened, SendPicked, SendState, SendTo, SendToAbout, SendToAboutReply,
+    SendToReply, SendVerdict, SendVerdictReply, SentPart, SessionEnded, SessionOptions,
+    SessionOptionsReply, SessionTitle, SetOption, SetOptionReply, Settings, SkillMenu,
+    SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply, SubagentPart,
+    SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, TerminalGoes, ThreadAgent,
+    ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply, ToolLines, ToolText,
+    ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, Verdict, WhenNoClaudeIsOpen,
+    WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
@@ -52,6 +53,7 @@ use serde_json::json;
 use crate::account::Account;
 use crate::agents::{self, Terminal, Titled, given_name, titles};
 use crate::attaching;
+use crate::auto;
 use crate::claudes::{Holding, Standing, printed};
 use crate::excerpt::excerpt_label;
 use crate::looking;
@@ -2763,6 +2765,13 @@ impl Reactor for Agent {
         Ok(Answer::Now(match reply {
             Ok(()) => AnswerAskReply::Ok { value: () },
             Err(value) => AnswerAskReply::Err { value },
+        }))
+    }
+
+    fn asks_first(&mut self, event: Event<AsksFirst>) -> Result<Answer<AsksFirstReply>, String> {
+        let AsksFirst { levels, untrusted } = event.payload;
+        Ok(Answer::Now(AsksFirstReply::Ok {
+            value: auto::why(settings().auto_mode, &levels, untrusted),
         }))
     }
 

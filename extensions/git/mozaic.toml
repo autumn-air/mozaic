@@ -88,3 +88,21 @@ order = 20
 settings = ["file-buttons"]
 label = "Add and Commit… in a file's header"
 doc = "Show Add and Commit… in the header of a file panel, for the file it shows."
+
+[[risk]]
+request = "repo-of"
+level = "safe"
+
+[[risk]]
+request = "branch-menu"
+level = "safe"
+
+[[risk]]
+request = "stage-file"
+level = "changes"
+reason = "Stages a file"
+
+[[risk]]
+request = "commit-file"
+level = "changes"
+reason = "Commits a file"

@@ -1,4 +1,4 @@
-import { SKETCH_ALLOW, SKETCH_ASKING, SKETCH_DISMISS, SKETCH_PRESS } from "./hosts.ts"
+import { SKETCH_ANSWER, SKETCH_PRESS, SKETCH_PRESSED } from "./hosts.ts"
 
 export type Answer = "once" | "always" | "cancel"
 
@@ -9,16 +9,13 @@ export type Relay = {
   readonly strm: string | null
   readonly what: string
   readonly detail: string
+  readonly button: string
+  readonly ticket: string
   readonly how: Answer | null
+  readonly given: boolean
 }
 
-export const ALLOW = SKETCH_ALLOW
-
-export const DISMISS = SKETCH_DISMISS
-
-export const ASKING = SKETCH_ASKING
-
-const SENT = ["id", "request", "payload", "strm", "what", "detail", "field", "_typed", "how"]
+const SENT = ["id", "request", "payload", "strm", "what", "detail", "button", "ticket", "field", "_typed", "how"]
 
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null)
 
@@ -34,7 +31,8 @@ export const relayed = (request: string, payload: string): Relay | null => {
   const inner: Record<string, unknown> = JSON.parse(text(sent.payload) ?? "{}")
   const field = text(sent.field)
   if (field !== null && typeof sent._typed === "string") inner[field] = sent._typed
-  for (const [key, value] of Object.entries(sent)) if (!SENT.includes(key)) inner[key] = value
+  const filled = Object.entries(sent).filter(([key]) => !SENT.includes(key))
+  for (const [key, value] of filled) inner[key] = value
   return {
     id,
     request: original,
@@ -42,11 +40,23 @@ export const relayed = (request: string, payload: string): Relay | null => {
     strm: text(sent.strm),
     what: text(sent.what) ?? original,
     detail: text(sent.detail) ?? "",
+    button: text(sent.button) ?? "",
+    ticket: text(sent.ticket) ?? "",
     how: answer(sent.how),
+    given: field !== null || filled.length > 0,
   }
 }
 
-export const asked = ({ id, request, payload, strm, what, detail }: Relay) =>
-  JSON.stringify({ id, request, payload, strm, what, detail })
+export const asked = ({ id, request, payload, strm, what, detail, button, given }: Relay) =>
+  JSON.stringify({ id, request, payload, strm, what, detail, button, given })
 
-export const ofId = ({ id }: Relay) => JSON.stringify({ id })
+export const answering = ({ ticket, how }: Relay) => JSON.stringify({ ticket, how })
+
+export const settled = async (
+  relay: Relay,
+  ask: (type: string, payload: string) => Promise<unknown>,
+): Promise<boolean> => {
+  if (relay.how === null) return (await ask(SKETCH_PRESSED, asked(relay))) === true
+  await ask(SKETCH_ANSWER, answering(relay))
+  return relay.how !== "cancel"
+}

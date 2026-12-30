@@ -11,6 +11,8 @@ mod agents;
 mod answers;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod attaching;
+#[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
+mod auto;
 #[cfg(feature = "folds")]
 mod bar;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]

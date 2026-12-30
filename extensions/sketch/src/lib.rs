@@ -5,6 +5,8 @@ mod mozaic_sketch {
 
 #[cfg(feature = "folds")]
 mod apps;
+#[cfg(feature = "reactor")]
+mod auto;
 mod banner;
 #[cfg(feature = "folds")]
 mod bar;
@@ -16,6 +18,8 @@ mod expand;
 mod folds;
 #[cfg(feature = "folds")]
 mod format;
+#[cfg(feature = "reactor")]
+mod judge;
 mod names;
 #[cfg(feature = "reactor")]
 mod paths;
@@ -31,6 +35,8 @@ mod reactor;
 mod reader;
 #[cfg(feature = "reactor")]
 mod seeing;
+#[cfg(feature = "reactor")]
+mod shell;
 #[cfg(feature = "reactor")]
 mod steps;
 

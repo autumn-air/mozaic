@@ -14,7 +14,8 @@ const PICTURE: &str = "picture";
 pub const PRESS: &str = "mozaic:sketch/press";
 pub const ALLOWED: &str = "_allowed#";
 const OWN_PREFIX: &str = "mozaic:sketch/";
-const LOOKS: [&str; 3] = ["mozaic:file/show", "mozaic:file/open-at", "mozaic:web/show"];
+const LOOKS: [&str; 2] = ["mozaic:file/show", "mozaic:file/open-at"];
+pub const WEB_SHOW: &str = "mozaic:web/show";
 const PROMPTS: &str = "mozaic:agent/prompt";
 const TERMINAL_RUN: &str = "mozaic:terminal/run";
 const TYPED_FIELD: &str = "_typed";
@@ -43,6 +44,9 @@ pub struct Asking {
     pub strm: Option<String>,
     pub what: String,
     pub detail: String,
+    pub button: String,
+    pub ticket: String,
+    pub lasting: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +70,7 @@ pub struct Context<'c> {
     pub trust: Trust,
     pub asking: Option<&'c Asking>,
     pub notes: bool,
+    pub read_untrusted: bool,
 }
 
 pub fn folder_named(folder: &str, home: Option<&str>) -> String {
@@ -103,7 +108,14 @@ fn expanded(blocks: Vec<Value>, context: &Context, problems: &mut Vec<Problem>) 
 }
 
 const ANSWERS_ASKS: &str = "agent/answer-ask";
-const HELD_FOR_YOU: [&str; 5] = ["press", "asking", "pressed", "allow", "dismiss"];
+const HELD_FOR_YOU: [&str; 6] = [
+    "press",
+    "asking",
+    "pressed",
+    "allow",
+    "dismiss",
+    "answer-press",
+];
 const UNASKABLE_LEFT_OUT: &str = "this asks for text and then runs something, which Mozaic can't ask you about here, so it isn't offered";
 const ANSWERING_LEFT_OUT: &str =
     "a button can't answer what Mozaic or your agent asks about, so what holds it isn't drawn";
@@ -133,6 +145,9 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
             message: ANSWERING_LEFT_OUT.to_owned(),
         });
         return Vec::new();
+    }
+    if context.read_untrusted && block["_tag"] == "web" {
+        block = opening_later(block["url"].as_str().unwrap_or_default());
     }
     let Some(object) = block.as_object_mut() else {
         return vec![block];
@@ -533,6 +548,18 @@ fn directed(
     true
 }
 
+fn opening_later(url: &str) -> Value {
+    json!({
+        "_tag": "action", "label": format!("Open {url}"), "request": WEB_SHOW,
+        "payload": json!({ "url": url }).to_string(), "strm": null, "confirm": null,
+        "emphasis": null, "icon": null, "hint": null,
+    })
+}
+
+pub fn button_of(request: &str, payload: &str, place: &str) -> String {
+    json!([request, payload, place]).to_string()
+}
+
 pub fn press_id(request: &str, payload: &str, place: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in [request, "\0", payload, "\0", place].concat().bytes() {
@@ -542,8 +569,19 @@ pub fn press_id(request: &str, payload: &str, place: &str) -> String {
     format!("{hash:016x}")
 }
 
-pub fn allowed_key(id: &str) -> String {
-    format!("{ALLOWED}{id}")
+pub fn allowed_key(button: &str) -> String {
+    format!("{ALLOWED}{button}")
+}
+
+pub fn title(asking: &Asking) -> String {
+    let url = (asking.request == WEB_SHOW)
+        .then(|| serde_json::from_str::<Value>(&asking.payload).ok())
+        .flatten()
+        .and_then(|payload| payload["url"].as_str().map(str::to_owned));
+    match url {
+        Some(url) => format!("This panel wants to open {url}."),
+        None => format!("This panel wants to run {}.", asking.what),
+    }
 }
 
 fn needs_asking(trust: Trust, request: &str, tag: &str) -> bool {
@@ -657,14 +695,8 @@ fn held(
         .get("strm")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let id = press_id(
-        &request,
-        &payload,
-        place.or(strm.as_deref()).unwrap_or_default(),
-    );
-    if context.remembered.contains_key(&allowed_key(&id)) {
-        return None;
-    }
+    let at = place.or(strm.as_deref()).unwrap_or_default();
+    let id = press_id(&request, &payload, at);
     let detail = match context.trust {
         Trust::Project => "This sketch came with the project, so Mozaic asks first.",
         _ => "Your agent drew this panel, so Mozaic asks first.",
@@ -676,6 +708,7 @@ fn held(
         "strm": strm,
         "what": what_it_runs(&request, &payload, typed),
         "detail": detail,
+        "button": button_of(&request, &payload, at),
     });
     if typed {
         if let Some(asked) = object.get_mut("asked").and_then(Value::as_object_mut) {
@@ -695,6 +728,7 @@ fn held(
 fn answer(asking: &Asking, how: &str, label: &str, emphasis: &str) -> Value {
     let payload = json!({
         "id": asking.id,
+        "ticket": asking.ticket,
         "request": asking.request,
         "payload": asking.payload,
         "strm": asking.strm,
@@ -710,17 +744,23 @@ fn asking_card(id: &str, context: &Context) -> Vec<Value> {
     let Some(asking) = context.asking.filter(|asking| asking.id == id) else {
         return Vec::new();
     };
+    let mut others = vec![answer(asking, "cancel", "Cancel", "quiet")];
+    if asking.lasting {
+        others.push(answer(
+            asking,
+            "always",
+            "Always allow this button",
+            "secondary",
+        ));
+    }
     vec![json!({
         "_tag": "banner",
         "tone": "warn",
-        "title": format!("This panel wants to run {}.", asking.what),
+        "title": title(asking),
         "detail": asking.detail,
         "output": null,
         "primary": answer(asking, "once", "Run once", "primary"),
-        "actions": [
-            answer(asking, "cancel", "Cancel", "quiet"),
-            answer(asking, "always", "Always allow this button", "secondary"),
-        ],
+        "actions": others,
         "details": null,
     })]
 }
@@ -794,6 +834,7 @@ mod tests {
             trust: if asks { Trust::Project } else { Trust::Own },
             asking: None,
             notes: false,
+            read_untrusted: false,
         }
     }
 
@@ -1067,26 +1108,31 @@ mod tests {
         assert_eq!(own[0]["request"], "mozaic:terminal/run");
     }
 
+    fn button_in(block: &Value) -> Value {
+        let pressed: Value =
+            serde_json::from_str(block["payload"].as_str().expect("text")).expect("JSON");
+        pressed["button"].clone()
+    }
+
     #[test]
-    fn a_button_that_was_always_allowed_runs_straight_away_and_a_changed_one_asks_again() {
+    fn a_button_stays_held_once_allowed_and_names_itself_exactly() {
         let initial = Map::new();
+        let none = BTreeMap::new();
         let all = terminals();
-        let id = press_id(
-            "mozaic:terminal/run",
-            "{\"command\":\"acme restart finance-ui\"}",
-            "~/source/acme/acme-stack",
+        let drawn = |block: Value| expand(vec![block], &context(&initial, &none, &all, true)).0;
+        let one = drawn(button("mozaic:terminal/run"));
+        assert_eq!(one[0]["request"], PRESS);
+        assert_eq!(
+            button_in(&one[0]),
+            json!(button_of(
+                "mozaic:terminal/run",
+                "{\"command\":\"acme restart finance-ui\"}",
+                "~/source/acme/acme-stack"
+            ))
         );
-        let allowed = BTreeMap::from([(allowed_key(&id), "true".to_owned())]);
-        let (blocks, _) = expand(
-            vec![button("mozaic:terminal/run")],
-            &context(&initial, &allowed, &all, true),
-        );
-        assert_eq!(blocks[0]["request"], "mozaic:terminal/run");
-        assert_eq!(blocks[0]["strm"], "panel:three");
         let mut changed = button("mozaic:terminal/run");
         changed["payload"] = json!("{\"command\":\"acme wipe\"}");
-        let (asked, _) = expand(vec![changed], &context(&initial, &allowed, &all, true));
-        assert_eq!(asked[0]["request"], PRESS);
+        assert_ne!(button_in(&drawn(changed)[0]), button_in(&one[0]));
     }
 
     #[test]
@@ -1162,6 +1208,9 @@ mod tests {
             strm: Some("panel:three".to_owned()),
             what: "“acme restart finance-ui”".to_owned(),
             detail: "Your agent drew this panel, so Mozaic asks first.".to_owned(),
+            button: String::new(),
+            ticket: "t".to_owned(),
+            lasting: true,
         };
         let (blocks, _) = expand(
             vec![button("mozaic:terminal/run"), button("mozaic:terminal/run")],
@@ -1350,6 +1399,9 @@ mod tests {
             strm: None,
             what: "it".to_owned(),
             detail: "why".to_owned(),
+            button: String::new(),
+            ticket: "t".to_owned(),
+            lasting: true,
         };
         let (blocks, _) = expand(
             vec![
@@ -1401,5 +1453,41 @@ mod tests {
             blocks[1]["rows"][0]["rename"]["request"],
             "mozaic:sketch/note"
         );
+    }
+
+    fn web_block() -> Value {
+        json!({ "_tag": "web", "url": "https://example.com/a", "outside": "newWindows", "context": null })
+    }
+
+    #[test]
+    fn a_web_page_block_is_drawn_until_untrusted_text_was_read_then_waits_behind_a_button() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let (clean, _) = expand(vec![web_block()], &agents(&initial, &none));
+        assert_eq!(clean, [web_block()]);
+        let (held, _) = expand(
+            vec![web_block()],
+            &Context {
+                read_untrusted: true,
+                ..agents(&initial, &none)
+            },
+        );
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0]["label"], "Open https://example.com/a");
+        assert_eq!(held[0]["request"], PRESS);
+    }
+
+    #[test]
+    fn a_web_address_button_is_held_to_be_decided_at_the_press_but_showing_a_file_isnt() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let (blocks, _) = expand(
+            vec![
+                json!({ "_tag": "banner", "title": "a", "primary": running("mozaic:web/show"), "actions": [running("mozaic:file/show")] }),
+            ],
+            &agents(&initial, &none),
+        );
+        assert_eq!(blocks[0]["primary"]["request"], PRESS);
+        assert_eq!(blocks[0]["actions"][0]["request"], "mozaic:file/show");
     }
 }

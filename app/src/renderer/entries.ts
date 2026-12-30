@@ -4,11 +4,13 @@ import type { Asked, Entry } from "../generated/mozaic_ui.ts"
 import { listed, offeredPanelsAtom, workspacesAtom } from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { useHeld } from "./held.ts"
+import { SKETCH } from "./kinds.ts"
 import { useShowPanel } from "./PanelChip.tsx"
 import { closeWorkspace } from "./panels.ts"
 import { panelType } from "./panelTypes.tsx"
 import { merged } from "./places.ts"
 import { answered, failure, requested, settingsSaved } from "./requests.ts"
+import { mayOpen } from "./sketchLinks.ts"
 import { UndoOffers } from "./undo.ts"
 import { useWindowRequest } from "./useWindowRequest.ts"
 
@@ -31,10 +33,17 @@ export const useEntries = ({ connection, stream, pkg, onProblem, onAsk }: Runner
     requested({ connection, stream }, `${from}/${request}`, payload, offer).then((problem) => {
       if (problem) onProblem(problem)
     })
+  const openLink = (from: string, url: string) => {
+    if (from !== SKETCH) {
+      window.open(url)
+      return
+    }
+    mayOpen({ connection, stream }, url).then((allowed) => allowed && window.open(url))
+  }
   const runAs = (from: string, { does }: Entry) => {
     if (does._tag === "request" && !windowRequest(does.request, does.payload)) sendAs(from, does.request, does.payload)
     if (does._tag === "ask") onAsk(does, from)
-    if (does._tag === "link") window.open(does.value)
+    if (does._tag === "link") openLink(from, does.value)
     if (does._tag === "copy")
       navigator.clipboard.writeText(does.value).catch((error: unknown) => onProblem(failure(error)))
     if (does._tag === "copyAnswer")

@@ -9,12 +9,13 @@ use crate::apps::{self, Listed};
 use crate::banner::banner;
 use crate::bar::bar;
 use crate::mozaic_sketch::{
-    Drawing, DrawnReply, Fold, FolderReply, FormatReply, KeyReply, MakerReply, NameReply,
-    PanelReply, PanelTaken, PanelWanted, PanelsWantedReply, PicksSent, PicturesTaken,
-    PicturesWanted, Problem, PrototypeEnded, PrototypeShown, PrototypeStandInsReply, RecentReply,
-    RecentSketch, RememberedReply, SentPicks, SentReply, SketchAsks, SketchChecked, SketchDrawn,
-    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed, SketchesReply,
-    StandIns, StateChanged, StateValue, TerminalNamed, Upcasters, WantedReply,
+    AuthoredReply, Authorship, ButtonJudged, Drawing, DrawnReply, Fold, FolderReply, FormatReply,
+    JudgedLevel, JudgedReply, KeyReply, MakerReply, NameReply, PanelReply, PanelTaken, PanelWanted,
+    PanelsWantedReply, PicksSent, PicturesTaken, PicturesWanted, Problem, PrototypeEnded,
+    PrototypeShown, PrototypeStandInsReply, RecentReply, RecentSketch, RememberedReply, SentPicks,
+    SentReply, SketchAsks, SketchAuthored, SketchChecked, SketchDrawn, SketchKept, SketchLetGo,
+    SketchMade, SketchMoved, SketchOpened, SketchesListed, SketchesReply, StandIns, StateChanged,
+    StateValue, TerminalNamed, Upcasters, WantedReply,
 };
 use crate::{MOST_KEPT, NO_BLOCKS};
 
@@ -48,6 +49,27 @@ pub struct Sketch {
     sent: BTreeMap<String, SentPicks>,
     #[serde(default)]
     stand_ins: BTreeMap<String, StandIns>,
+    #[serde(default)]
+    judged: Vec<Verdict>,
+    #[serde(default)]
+    authored: BTreeMap<String, Authored>,
+}
+
+const MOST_JUDGED: usize = 100;
+const MOST_AUTHORED: usize = 200;
+const MOST_REVISIONS: usize = 50;
+
+#[derive(Serialize, Deserialize)]
+struct Verdict {
+    path: String,
+    button: String,
+    level: JudgedLevel,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Authored {
+    revisions: Vec<String>,
+    untrusted: Option<String>,
 }
 
 fn folder_of(path: &str) -> Option<String> {
@@ -118,6 +140,42 @@ impl Fold for Sketch {
         Ok(())
     }
 
+    fn button_judged(&mut self, event: Event<ButtonJudged>) -> Result<(), String> {
+        let ButtonJudged {
+            path,
+            button,
+            level,
+        } = event.payload;
+        self.judged
+            .retain(|before| before.path != path || before.button != button);
+        self.judged.push(Verdict {
+            path,
+            button,
+            level,
+        });
+        let past = self.judged.len().saturating_sub(MOST_JUDGED);
+        self.judged.drain(..past);
+        Ok(())
+    }
+
+    fn sketch_authored(&mut self, event: Event<SketchAuthored>) -> Result<(), String> {
+        let SketchAuthored {
+            path,
+            revision,
+            untrusted,
+        } = event.payload;
+        if self.authored.len() >= MOST_AUTHORED && !self.authored.contains_key(&path) {
+            self.authored.pop_first();
+        }
+        let authored = self.authored.entry(path).or_default();
+        authored.untrusted = authored.untrusted.take().or(untrusted);
+        authored.revisions.retain(|before| *before != revision);
+        authored.revisions.push(revision);
+        let past = authored.revisions.len().saturating_sub(MOST_REVISIONS);
+        authored.revisions.drain(..past);
+        Ok(())
+    }
+
     fn sketch_made(&mut self, event: Event<SketchMade>) -> Result<(), String> {
         let Event { ts, payload, .. } = event;
         self.recent
@@ -147,8 +205,10 @@ impl Fold for Sketch {
     }
 
     fn sketch_let_go(&mut self, event: Event<SketchLetGo>) -> Result<(), String> {
-        self.recent
-            .retain(|recent| recent.file.path != event.payload.path);
+        let gone = event.payload.path;
+        self.recent.retain(|recent| recent.file.path != gone);
+        self.judged.retain(|verdict| verdict.path != gone);
+        self.authored.remove(&gone);
         Ok(())
     }
 
@@ -240,6 +300,22 @@ impl Fold for Sketch {
                 value: value.clone(),
             })
             .collect()
+    }
+
+    fn judged(&self, path: String, button: String) -> JudgedReply {
+        self.judged
+            .iter()
+            .find(|verdict| verdict.path == path && verdict.button == button)
+            .map(|verdict| verdict.level)
+    }
+
+    fn authored(&self, path: String, revision: String) -> AuthoredReply {
+        let authored = self.authored.get(&path)?;
+        (authored.untrusted.is_some() || authored.revisions.contains(&revision)).then(|| {
+            Authorship {
+                untrusted: authored.untrusted.clone(),
+            }
+        })
     }
 
     fn panel(&self) -> PanelReply {
@@ -765,7 +841,7 @@ mod tests {
         assert_eq!(recent["actions"][0]["emphasis"], "quiet");
         assert_eq!(recent["actions"][0]["request"], "mozaic:sketch/keep");
         assert_eq!(recent["menu"][0]["label"], "Let go");
-        assert_eq!(recent["open"]["request"], "mozaic:sketch/show");
+        assert_eq!(recent["open"]["request"], "mozaic:sketch/reopen");
         assert_eq!(
             recent["open"]["payload"],
             json!({ "path": "/d/recent/a.sketch.json" }).to_string()

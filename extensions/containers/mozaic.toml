@@ -111,3 +111,38 @@ title = "Containers"
 settings = ["folders", "apple-folders", "image", "ports", "stop-after"]
 order = 50
 on = "mozaic:terminal"
+
+[[risk]]
+request = "stop-server"
+level = "destroys"
+reason = "Stops a server"
+
+[[risk]]
+request = "open-server"
+level = "sends-out"
+reason = "Opens a web address"
+
+[[risk]]
+request = "publish-port"
+level = "sends-out"
+reason = "Opens a port of a container"
+
+[[risk]]
+request = "launch-shell"
+level = "sends-out"
+reason = "Starts a container"
+
+[[risk]]
+request = "adapter-command"
+level = "sends-out"
+reason = "Runs a command"
+
+[[risk]]
+request = "run-adapter"
+level = "sends-out"
+reason = "Runs a program"
+
+[[risk]]
+request = "use-mac"
+level = "sends-out"
+reason = "Runs your agent outside its container"

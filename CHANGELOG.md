@@ -2,6 +2,10 @@
 
 What changed in Mozaic and how to try it, newest first. This file is generated from What's new (`app/src/renderer/features.ts`) by `bun scripts/changelog.ts`; edit that list, not this file.
 
+## 2026-12-30
+
+- **Harmless buttons in your agent's panels just run**: Press a button in a panel your agent drew. One that only reads runs at once, and so does a small change. Sending something out or destroying it still asks under the button, and so does any change once your agent has read text someone else wrote. After that, opening a web page from the panel asks too. Something that destroys never offers Always allow. Settings, Your agent, Auto mode picks Always ask, Auto, or Never ask.
+
 ## 2026-12-28
 
 - **An added extension's changed tools are confirmed before your agent sees them**: Add an extension with mozaic ext add. If a tool's description, arguments, or labels change other than through mozaic ext update, your agent stops seeing that tool and the Inbox says so; mozaic ext tools <name> shows the change and asks you.

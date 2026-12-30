@@ -20,6 +20,16 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "auto-mode",
+    id: "auto-mode",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Harmless buttons in your agent's panels just run",
+    how: "Press a button in a panel your agent drew. One that only reads runs at once, and so does a small change. Sending something out or destroying it still asks under the button, and so does any change once your agent has read text someone else wrote. After that, opening a web page from the panel asks too. Something that destroys never offers Always allow. Settings, Your agent, Auto mode picks Always ask, Auto, or Never ask.",
+    ask: "draw a panel with a button that shows git status and one that pushes",
+    settings: "auto mode",
+  },
+  {
     key: "confirm-changed-tools",
     id: "confirm-changed-tools",
     date: "2026-12-28",

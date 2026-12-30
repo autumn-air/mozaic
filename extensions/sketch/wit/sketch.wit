@@ -114,6 +114,28 @@ interface types {
     problems: list<problem>,
   }
 
+  /// How the question under a press was answered.
+  enum how {
+    once,
+    always,
+    cancel,
+  }
+
+  /// What Haiku said a button does, when neither its request's risk nor the command itself said.
+  enum judged-level {
+    safe,
+    changes,
+    wide-change,
+    sends-out,
+    destroys,
+    unsure,
+  }
+
+  /// What the agent that wrote a version of a sketch had read by then: the text someone else wrote, when it had read any.
+  record authorship {
+    untrusted: option<string>,
+  }
+
   /// Pictures of a sketch as its panel draws it, PNG files the window kept: `canvas` at the panel's own width and `narrow` at a sidebar's 280 points, each its absolute path, or none when it couldn't be taken.
   record sketch-pictures {
     canvas: option<string>,
@@ -122,7 +144,7 @@ interface types {
 }
 
 interface facts {
-  use types.{sketch-file, drawing, home, state-value, sent-picks, problem, sketch-pictures, stand-ins};
+  use types.{sketch-file, drawing, home, state-value, sent-picks, problem, sketch-pictures, stand-ins, judged-level};
 
   /// A panel opened on a sketch, made by Claude in the terminal `maker` when it was, and showing only the variant `pinned` when spread out.
   record sketch-opened {
@@ -223,6 +245,20 @@ interface facts {
     path: string,
   }
 
+  /// Haiku judged a button of the sketch file at `path`: `button` is its request, payload and terminal exactly as they were, so a changed one is judged again. On `mozaic:sketch`.
+  record button-judged {
+    path: string,
+    button: string,
+    level: judged-level,
+  }
+
+  /// The revision `revision` of the sketch file at `path` was shown or saved by the agent in a terminal, which had read `untrusted` by then. On `mozaic:sketch`.
+  record sketch-authored {
+    path: string,
+    revision: string,
+    untrusted: option<string>,
+  }
+
   /// A value a sketch remembers changed: the file's `path` and the value's `key` in its `state` with the new value as JSON. On `mozaic:sketch`, since every panel showing that file shares it.
   record state-changed {
     path: string,
@@ -231,7 +267,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{sketch-opened, sketch-drawn, sketch-checked, sketch-asks, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, prototype-shown, prototype-ended, terminal-named, pictures-wanted, pictures-taken, panel-wanted, panel-taken};
+  use facts.{button-judged, sketch-authored, sketch-opened, sketch-drawn, sketch-checked, sketch-asks, sketch-moved, sketch-made, sketch-kept, sketch-let-go, sketches-listed, state-changed, picks-sent, prototype-shown, prototype-ended, terminal-named, pictures-wanted, pictures-taken, panel-wanted, panel-taken};
 }
 
 interface reacts {
@@ -239,7 +275,7 @@ interface reacts {
 }
 
 interface requests {
-  use types.{shown, problem, sketch-pictures};
+  use types.{shown, problem, sketch-pictures, how};
   use mozaic:ui/section@0.1.0.{block, entry};
   use mozaic:ui/selection-action@0.1.0.{selection};
 
@@ -289,6 +325,14 @@ interface requests {
   draft: func(key: string, chosen: string, text: string) -> result<_, string>;
   /// A button of an agent's sketch that runs something was pressed, so the panel draws the question under it: what it wants to run, with Run once, Always allow this button, and Cancel. The window sends it for the press `id` with the request, payload and stream the button would send, what to say it runs, and a sentence on why it asks. Refused when `id` isn't what a button of the sketch's own writes.
   asking: func(id: string, request: string, payload: string, strm: option<string>, what: string, detail: string) -> result<_, string>;
+  /// What a button of an agent's sketch that runs something asks first: whether it runs now. `button` is its request, payload and terminal exactly as drawn, and `given` says you typed or filled in part of `payload`. It works out what the button does, with Haiku when nothing else says, and reads auto mode. Answers true for the window to run it, or false after drawing the question under it, or putting it in the Inbox when no panel shows the sketch. Refused when `id` or `button` isn't what a button of the sketch's own writes.
+  pressed: func(id: string, request: string, payload: string, strm: option<string>, what: string, detail: string, button: string, given: bool) -> result<bool, string>;
+  /// Answers the question `ticket` names, once: the card under a button and its line in the Inbox share it, so whichever answers first is the only one that runs. `always` also remembers that exact button, and is refused for one that destroys or that Mozaic can't tell about.
+  answer-press: func(ticket: string, how: how) -> result<_, string>;
+  /// Whether opening the web address `url` from the panel's sketch asks first, and what to say: none opens it at once. It asks once the agent that wrote the sketch had read text someone else wrote.
+  link: func(url: string) -> result<option<string>, string>;
+  /// Shows a sketch you've seen before, such as one from Recent sketches, as `show` does, without taking the terminal it's asked on as its author.
+  reopen: func(path: string) -> result<shown, string>;
   /// Takes the question under the press `id` away without running anything, as Cancel, Run once and Always allow send before the window runs the button.
   dismiss: func(id: string) -> result<_, string>;
   /// Remembers that the panel's sketch may always run the button the press `id` names, one the window sends when you choose Always allow this button, so it runs at once after that, and takes its question away. What it was allowed is the button's request, payload and terminal, so a button an agent changes asks again. Refused when `id` isn't what a button of the sketch's own writes.
@@ -308,7 +352,7 @@ interface requests {
 }
 
 interface queries {
-  use types.{drawing, recent-sketch, state-value, sent-picks, stand-ins};
+  use types.{drawing, recent-sketch, state-value, sent-picks, stand-ins, judged-level, authorship};
   use facts.{panel-wanted};
   use mozaic:ui/section@0.1.0.{block, here};
 
@@ -340,6 +384,11 @@ interface queries {
   prototype-stand-ins: func() -> list<stand-ins>;
   /// How to write a sketch file: its keys, every block and what each field holds, the fields that can be left out, and an example.
   format: func() -> string;
+
+  /// What Haiku said the button `button` of the sketch file at `path` does, when it has been judged.
+  judged: func(path: string, button: string) -> option<judged-level>;
+  /// What the author of the revision `revision` of the sketch file at `path` had read, nothing when no agent's showing or saving of it was seen.
+  authored: func(path: string, revision: string) -> option<authorship>;
 }
 
 /// Sketch asks a terminal for its folder, to find the project Keep moves a sketch into, raises a signal in the Inbox while a prototype's questions wait, and docks the rail app of an extension prototype.

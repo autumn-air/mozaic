@@ -15,5 +15,10 @@ export const linkChoice = (url: string, setting: LinkOpening): LinkChoice =>
 export const clickedLink = (target: EventTarget | null) => {
   const link = target instanceof Element ? target.closest<HTMLAnchorElement>("a[href]") : null
   if (!link) return null
-  return { url: link.href, beside: link.closest("[data-panel]")?.getAttribute("data-panel") ?? null, link }
+  return {
+    url: link.href,
+    beside: link.closest("[data-panel]")?.getAttribute("data-panel") ?? null,
+    gate: link.closest("[data-gated-links]")?.getAttribute("data-gated-links") ?? null,
+    link,
+  }
 }

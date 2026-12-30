@@ -10,7 +10,7 @@ use crate::bar::KEEP;
 use crate::mozaic_sketch::{Home, RecentSketch, SketchFile};
 use crate::names::{last_name, maker_said};
 
-const SHOW: &str = "mozaic:sketch/show";
+const SHOW: &str = "mozaic:sketch/reopen";
 const ICON: &str = "sketch";
 const RECENT: &str = "Recent";
 const YOURS: &str = "Yours";

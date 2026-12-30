@@ -177,6 +177,109 @@ fn of(extension: &Extension, function: &str, builtins: Option<&Path>) -> Label {
     own.with(shipped)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    Safe,
+    Changes,
+    Unlabelled,
+    SendsOut,
+    Destroys,
+    Added,
+    Unknown,
+}
+
+impl Level {
+    pub fn said(self) -> &'static str {
+        match self {
+            Self::Safe => "safe",
+            Self::Changes => "changes",
+            Self::Unlabelled => "unlabelled",
+            Self::SendsOut => "sends-out",
+            Self::Destroys => "destroys",
+            Self::Added => "added",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    fn named(level: &str) -> Self {
+        match level {
+            "safe" => Self::Safe,
+            "changes" => Self::Changes,
+            "sends-out" => Self::SendsOut,
+            "destroys" => Self::Destroys,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+fn level_from(folder: &Path, function: &str) -> Level {
+    let Some(manifest) = std::fs::read_to_string(folder.join("mozaic.toml"))
+        .ok()
+        .and_then(|manifest| manifest.parse::<toml::Table>().ok())
+    else {
+        return Level::Unknown;
+    };
+    let entry = |table: &str, key: &str| {
+        manifest
+            .get(table)
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|entry| entry.get(key).and_then(toml::Value::as_str) == Some(function))
+    };
+    let declared = entry("risk", "request")
+        .and_then(|risk| risk.get("level"))
+        .and_then(toml::Value::as_str)
+        .map(Level::named);
+    let reads = entry("tool", "function")
+        .and_then(|tool| tool.get("reads"))
+        .and_then(toml::Value::as_bool)
+        == Some(true);
+    match declared {
+        Some(level) if level > Level::Changes => level,
+        _ if reads => Level::Safe,
+        declared => declared.unwrap_or(Level::Unlabelled),
+    }
+}
+
+fn level_in(extension: &Extension, function: &str, builtins: Option<&Path>) -> Level {
+    let folder = Path::new(&extension.folder);
+    if extension.source != Source::Shipped && added(folder) {
+        return Level::Added;
+    }
+    let own = level_from(folder, function);
+    if !extension.replaces_shipped {
+        return own;
+    }
+    let shipped = builtins.map_or(Level::Unknown, |builtins| {
+        level_from(&builtins.join(short_name(&extension.pkg)), function)
+    });
+    own.max(shipped)
+}
+
+fn reason_of(extension: &Extension, function: &str, builtins: Option<&Path>) -> Option<String> {
+    let folder = Path::new(&extension.folder);
+    let shipped = || {
+        let builtins = builtins.filter(|_| extension.replaces_shipped)?;
+        reason_in(&builtins.join(short_name(&extension.pkg)), function)
+    };
+    reason_in(folder, function)
+        .or_else(shipped)
+        .map(|reason| sentence(&reason))
+}
+
+pub async fn level(typ: &str) -> (Level, Option<String>) {
+    let found = looked_up(typ, |extension, function, builtins| {
+        let level = level_in(extension, function, builtins);
+        let reason = (level != Level::Added)
+            .then(|| reason_of(extension, function, builtins))
+            .flatten();
+        (level, reason)
+    })
+    .await;
+    found.unwrap_or((Level::Unknown, None))
+}
+
 async fn looked_up<T>(typ: &str, read: fn(&Extension, &str, Option<&Path>) -> T) -> Option<T> {
     let (pkg, function) = typ.split_once('/')?;
     let installed = records::installed().await.unwrap_or_default();

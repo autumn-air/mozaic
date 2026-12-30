@@ -163,7 +163,7 @@ mod tests {
         );
         let mut reaches = Vec::new();
         for (table, entries) in &manifest {
-            if table == "not-tools" {
+            if table == "not-tools" || table == "risk" {
                 continue;
             }
             let text = entries.to_string();
