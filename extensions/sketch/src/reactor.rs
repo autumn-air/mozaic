@@ -20,8 +20,8 @@ use serde_json::{Value, json};
 use crate::banner::banner;
 use crate::design;
 use crate::expand::{
-    Asking, Context, ONLY_A_SAMPLE, Terminal, Trust, allowed_key, draft_key, expand, next_key,
-    note_key, unreadable_pictures,
+    ALLOWED, Asking, Context, ONLY_A_SAMPLE, Terminal, Trust, allowed_key, draft_key, expand,
+    next_key, note_key, unreadable_pictures,
 };
 use crate::mozaic_sketch::{
     Allow, AllowReply, Asking as AskingRequest, AskingReply, Blocks, BlocksReply, BuildPrototype,
@@ -1161,11 +1161,18 @@ impl Sketches {
 
     fn allowed(&self, event: &str, panel: &str, id: &str) -> Result<(), String> {
         let path = self.path_of(panel)?;
-        self.keep_under(event, &path, &allowed_key(id), &json!(true))?;
+        self.store(event, &path, &allowed_key(id), &json!(true))?;
         self.dismissed(panel, id)
     }
 
     fn keep_under(&self, id: &str, path: &str, under: &str, value: &Value) -> Result<(), String> {
+        if under.starts_with(ALLOWED) {
+            return Err("only Always allow this button remembers that".to_owned());
+        }
+        self.store(id, path, under, value)
+    }
+
+    fn store(&self, id: &str, path: &str, under: &str, value: &Value) -> Result<(), String> {
         let value = value.to_string();
         let before = self.remembered(path);
         if before.get(under) == Some(&value) {

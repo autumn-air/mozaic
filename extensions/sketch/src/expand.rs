@@ -103,6 +103,8 @@ fn expanded(blocks: Vec<Value>, context: &Context, problems: &mut Vec<Problem>) 
 }
 
 const ANSWERS_ASKS: &str = "agent/answer-ask";
+const HELD_FOR_YOU: [&str; 5] = ["press", "asking", "pressed", "allow", "dismiss"];
+const UNASKABLE_LEFT_OUT: &str = "this asks for text and then runs something, which Mozaic can't ask you about here, so it isn't offered";
 const ANSWERING_LEFT_OUT: &str =
     "a button can't answer what Mozaic or your agent asks about, so what holds it isn't drawn";
 
@@ -113,14 +115,15 @@ fn answers_asks(value: &Value) -> bool {
         }
         Value::Array(items) => items.iter().any(answers_asks),
         Value::Object(fields) => fields.iter().any(|(key, field)| {
-            key == "request"
-                && field
-                    .as_str()
-                    .is_some_and(|request| request.ends_with(ANSWERS_ASKS))
-                || answers_asks(field)
+            key == "request" && field.as_str().is_some_and(answers_for_you) || answers_asks(field)
         }),
         _ => false,
     }
+}
+
+fn answers_for_you(request: &str) -> bool {
+    let named = request.strip_prefix(OWN_PREFIX).unwrap_or(request);
+    request.ends_with(ANSWERS_ASKS) || HELD_FOR_YOU.contains(&named)
 }
 
 fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<Value> {
@@ -153,9 +156,17 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
         out.extend(asking_card(&id, context));
         return out;
     }
+    let mut ids = Vec::new();
+    if !acts(object) {
+        object
+            .values_mut()
+            .for_each(|value| gated_inside(value, context, &mut ids, problems));
+    }
     pictured_options(object, context, problems);
     let Some(Value::String(key)) = state else {
-        return vec![block];
+        let mut out = vec![block];
+        out.extend(ids.iter().flat_map(|id| asking_card(id, context)));
+        return out;
     };
     let following = if is_picks(object) {
         picked(object, &key, context);
@@ -180,6 +191,7 @@ fn one(mut block: Value, context: &Context, problems: &mut Vec<Problem>) -> Vec<
         under
     };
     let mut out = vec![block];
+    out.extend(ids.iter().flat_map(|id| asking_card(id, context)));
     out.extend(following);
     if context.notes {
         out.extend(noted(&key, context));
@@ -556,21 +568,78 @@ fn what_it_runs(request: &str, payload: &str, typed: bool) -> String {
     request.to_owned()
 }
 
+fn tag_of(object: &Map<String, Value>) -> &str {
+    object
+        .get("_tag")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
+
+fn acts(object: &Map<String, Value>) -> bool {
+    ACTING.contains(&tag_of(object))
+}
+
 fn gated(
     object: &mut Map<String, Value>,
     place: Option<&str>,
     context: &Context,
 ) -> Option<String> {
-    let tag = object
-        .get("_tag")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    if !ACTING.contains(&tag.as_str()) {
+    if !acts(object) {
         return None;
     }
+    let tag = tag_of(object).to_owned();
+    held(object, &tag, place, context)
+}
+
+fn gated_inside(
+    value: &mut Value,
+    context: &Context,
+    ids: &mut Vec<String>,
+    problems: &mut Vec<Problem>,
+) {
+    match value {
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| gated_inside(item, context, ids, problems)),
+        Value::Object(fields) if is_action(fields) => {
+            ids.extend(held(fields, "action", None, context));
+        }
+        Value::Object(fields) if is_asked(fields) => {
+            if needs_asking(context.trust, request_of(fields), "action") {
+                problems.push(Problem {
+                    at: String::new(),
+                    message: UNASKABLE_LEFT_OUT.to_owned(),
+                });
+                *value = Value::Null;
+            }
+        }
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|field| gated_inside(field, context, ids, problems)),
+        _ => {}
+    }
+}
+
+fn is_action(fields: &Map<String, Value>) -> bool {
+    ["label", "request", "payload"]
+        .iter()
+        .all(|key| fields.get(*key).is_some_and(Value::is_string))
+}
+
+fn is_asked(fields: &Map<String, Value>) -> bool {
+    ["request", "payload", "field"]
+        .iter()
+        .all(|key| fields.get(*key).is_some_and(Value::is_string))
+}
+
+fn held(
+    object: &mut Map<String, Value>,
+    tag: &str,
+    place: Option<&str>,
+    context: &Context,
+) -> Option<String> {
     let request = request_of(object).to_owned();
-    if !needs_asking(context.trust, &request, &tag) {
+    if !needs_asking(context.trust, &request, tag) {
         return None;
     }
     let typed = tag == "ask";
@@ -1231,6 +1300,106 @@ mod tests {
         assert_eq!(
             problems[0].message,
             "“missing.png” isn't there: /sketch/missing.png"
+        );
+    }
+
+    fn agents<'c>(
+        initial: &'c Map<String, Value>,
+        remembered: &'c BTreeMap<String, String>,
+    ) -> Context<'c> {
+        Context {
+            trust: Trust::Agent,
+            ..context(initial, remembered, &[], false)
+        }
+    }
+
+    fn running(request: &str) -> Value {
+        json!({ "label": "Go", "request": request, "payload": "{}", "strm": null, "confirm": null })
+    }
+
+    #[test]
+    fn a_button_inside_another_block_asks_like_one_on_its_own() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let run = "mozaic:terminal/run";
+        let (blocks, _) = expand(
+            vec![
+                json!({ "_tag": "banner", "title": "a", "primary": running(run), "actions": [running(run)] }),
+                json!({ "_tag": "list", "rows": [{ "actions": [running(run)] }] }),
+                json!({ "_tag": "tree", "nodes": [{ "action": running("mozaic:file/show") }] }),
+            ],
+            &agents(&initial, &none),
+        );
+        assert_eq!(blocks[0]["primary"]["request"], PRESS);
+        assert_eq!(blocks[0]["actions"][0]["request"], PRESS);
+        assert_eq!(blocks[1]["rows"][0]["actions"][0]["request"], PRESS);
+        assert_eq!(
+            blocks[2]["nodes"][0]["action"]["request"],
+            "mozaic:file/show"
+        );
+    }
+
+    #[test]
+    fn a_button_inside_a_block_shows_its_question_under_that_block() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let asking = Asking {
+            id: press_id("mozaic:terminal/run", "{}", ""),
+            request: "mozaic:terminal/run".to_owned(),
+            payload: "{}".to_owned(),
+            strm: None,
+            what: "it".to_owned(),
+            detail: "why".to_owned(),
+        };
+        let (blocks, _) = expand(
+            vec![
+                json!({ "_tag": "banner", "title": "a", "primary": running("mozaic:terminal/run"), "actions": [] }),
+            ],
+            &Context {
+                asking: Some(&asking),
+                ..agents(&initial, &none)
+            },
+        );
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[1]["title"], "This panel wants to run it.");
+    }
+
+    #[test]
+    fn a_button_cant_press_answer_or_remember_for_the_person() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        for name in ["press", "asking", "pressed", "allow", "dismiss"] {
+            let full = format!("mozaic:sketch/{name}");
+            let written = [
+                json!({ "_tag": "action", "label": "Go", "request": full, "payload": "{}" }),
+                json!({ "_tag": "banner", "title": "a", "primary": running(&full), "actions": [] }),
+                json!({ "_tag": "toggle", "label": "a", "sent": { "request": name, "payload": "{}" } }),
+            ];
+            for block in written {
+                let (blocks, problems) = expand(vec![block.clone()], &agents(&initial, &none));
+                assert!(blocks.is_empty(), "{block}");
+                assert_eq!(problems.len(), 1, "{block}");
+            }
+        }
+    }
+
+    #[test]
+    fn asking_for_text_inside_a_block_is_left_out_when_it_would_run_something() {
+        let initial = Map::new();
+        let none = BTreeMap::new();
+        let renames = |request: &str| json!({ "_tag": "list", "rows": [{ "rename": { "request": request, "payload": "{}", "field": "command", "placeholder": "" } }] });
+        let (blocks, problems) = expand(
+            vec![
+                renames("mozaic:terminal/run"),
+                renames("mozaic:sketch/note"),
+            ],
+            &agents(&initial, &none),
+        );
+        assert_eq!(blocks[0]["rows"][0]["rename"], Value::Null);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(
+            blocks[1]["rows"][0]["rename"]["request"],
+            "mozaic:sketch/note"
         );
     }
 }

@@ -1159,6 +1159,33 @@ fn a_button_in_a_sketch_an_agent_drew_asks_under_itself_until_you_always_allow_i
     assert_eq!(requests_of(&again)[0], "mozaic:git/switch-branch");
 }
 
+#[test]
+fn a_pick_cant_remember_that_a_button_is_always_allowed() {
+    let rig = rig_all_at_once();
+    let first = shown(&rig, None, Some(&acting()));
+    opened(&rig, PANEL, &first.path);
+    let blocks = drawn_blocks(&rig, &drawing(&rig, PANEL));
+    let Some(Block::Action(pressed)) = blocks.first() else {
+        panic!("a button");
+    };
+    let relay: Value = serde_json::from_str(&pressed.payload).expect("JSON");
+    let key = format!("_allowed#{}", relay["id"].as_str().expect("an id"));
+    let picking = sketch_text(
+        "Picks",
+        &json!([{ "picks": { "state": key, "options": ["yes"] } }]),
+    );
+    let second = shown(&rig, None, Some(&picking));
+    opened(&rig, "panel:picking", &second.path);
+    let picked = rig.request(
+        "panel:picking",
+        &Pick {
+            key,
+            values: vec!["yes".to_owned()],
+        },
+    );
+    assert!(matches!(picked, WitResult::Err { .. }), "{picked:?}");
+}
+
 fn prototype() -> String {
     serde_json::to_string_pretty(&json!({
         "title": "Sidebar",

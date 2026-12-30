@@ -18,6 +18,8 @@ export const DISMISS = SKETCH_DISMISS
 
 export const ASKING = SKETCH_ASKING
 
+const SENT = ["id", "request", "payload", "strm", "what", "detail", "field", "_typed", "how"]
+
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null)
 
 const answer = (value: unknown): Answer | null =>
@@ -32,6 +34,7 @@ export const relayed = (request: string, payload: string): Relay | null => {
   const inner: Record<string, unknown> = JSON.parse(text(sent.payload) ?? "{}")
   const field = text(sent.field)
   if (field !== null && typeof sent._typed === "string") inner[field] = sent._typed
+  for (const [key, value] of Object.entries(sent)) if (!SENT.includes(key)) inner[key] = value
   return {
     id,
     request: original,

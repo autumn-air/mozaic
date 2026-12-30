@@ -41,6 +41,14 @@ describe("a button of an agent-made panel that asks first", () => {
     expect(relay?.what).toBe("mozaic:terminal/run")
   })
 
+  it("keeps what a form or a tick list added to the button", () => {
+    const relay = relayed(
+      "mozaic:sketch/press",
+      pressed({ request: "mozaic:git/x", payload: '{"name":"dev"}', keys: ["a"] }),
+    )
+    expect(JSON.parse(relay?.payload ?? "{}")).toEqual({ name: "dev", keys: ["a"] })
+  })
+
   it("knows which answer of the card was pressed, and ignores any other", () => {
     const how = (value: string) => relayed("mozaic:sketch/press", pressed({ request: "r", how: value }))?.how
     expect(how("once")).toBe("once")
