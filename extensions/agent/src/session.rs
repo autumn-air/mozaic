@@ -18,12 +18,13 @@ use crate::mozaic_agent::{
     PauseEnded, PauseLeft, PauseNoted, PauseStarted, PauseWhy, Paused, PausedHelper,
     PermissionAnswered, PermissionAsked, Picture, PicturesSent, PlanEntry, PlanUpdated,
     PromptQueued, Prompted, Provider, Question, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QuestionParked, QueuedPrompts, ReadsNoted, SendAsked, SentPart, Session as Logged,
-    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRead, SessionReads,
-    SessionRestarted, SessionStarted, SessionTaint, SessionTitled, SetOption, SetOptionReply,
-    Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
-    SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall, ToolCalled,
-    ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus, UsageChanged,
+    QuestionParked, QueuedPrompts, ReadsNoted, ScriptEngine, SendAsked, SentPart,
+    Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRead,
+    SessionReads, SessionRestarted, SessionStarted, SessionTaint, SessionTitled, SetOption,
+    SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed,
+    SubagentStarted, SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall,
+    ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus,
+    UsageChanged,
 };
 use crate::names::titled;
 use crate::pause::told::{self as pause, Helper};
@@ -151,6 +152,12 @@ async fn newest(provider: Provider, checked: Option<oneshot::Receiver<Provider>>
         Either::Left((Ok(answered), _)) => answered,
         _ => provider,
     }
+}
+struct Written {
+    changes: Vec<ListedChange>,
+    script: String,
+    read: Vec<String>,
+    engine: Option<ScriptEngine>,
 }
 
 fn log<F: Fact>(stream: &str, fact: &F, caused_by: Option<&str>) {
@@ -2563,7 +2570,16 @@ impl Session {
                 changes,
                 script,
                 read,
-            } => self.decided_changes(ticket, &on, call, changes, script, read),
+                engine,
+            } => {
+                let written = Written {
+                    changes,
+                    script,
+                    read,
+                    engine,
+                };
+                self.decided_changes(ticket, &on, call, written)
+            }
         };
         self.shared
             .borrow_mut()
@@ -2639,10 +2655,14 @@ impl Session {
         ticket: &str,
         on: &str,
         call: Option<String>,
-        listed: Vec<ListedChange>,
-        script: String,
-        script_read: Vec<String>,
+        written: Written,
     ) -> Outbound {
+        let Written {
+            changes: listed,
+            script,
+            read: script_read,
+            engine,
+        } = written;
         let session_read = self.taint().untrusted;
         let untrusted = !script_read.is_empty() || session_read.is_some();
         let levels = vec![ActionLevel::Changes; listed.len()];
@@ -2659,6 +2679,7 @@ impl Session {
             turn,
             by: by.clone(),
             changes: listed.clone(),
+            engine: engine.clone(),
         };
         self.shared
             .borrow_mut()
@@ -2676,6 +2697,7 @@ impl Session {
             script,
             script_read,
             session_read,
+            engine,
         };
         self.asked += 1;
         let ask = Ask {

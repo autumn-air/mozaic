@@ -7,6 +7,7 @@ use mozaic_witgen::{Catalog, Entry, WitPackage};
 use serde_json::json;
 
 use crate::bump::{package_wit, read};
+use crate::engines;
 
 const PINNED: &str = "mozaic.tool-pins";
 
@@ -70,6 +71,7 @@ pub fn definitions(folder: &Path, packages: &[&Path]) -> Result<Definitions, Str
             serde_json::to_string_pretty(&definition).map_err(|error| error.to_string())?;
         defined.insert(function.to_owned(), definition);
     }
+    defined.extend(engines::definitions(folder, &manifest));
     Ok(defined)
 }
 
@@ -120,6 +122,20 @@ pub fn pinned(folder: &Path) -> Result<Option<Definitions>, String> {
         .map_err(|error| format!("the confirmed tools couldn't be read: {error}"))
 }
 
+pub fn confirmed(folder: &Path, key: &str, definition: &str) -> bool {
+    matches!(pinned(folder), Ok(Some(pinned)) if pinned.get(key).is_some_and(|kept| kept == definition))
+}
+
+pub fn engine(key: &str) -> Option<&str> {
+    key.strip_prefix(engines::TABLE)?.strip_prefix(' ')
+}
+
+pub fn seen(before: &Definitions, now: Definitions) -> Definitions {
+    now.into_iter()
+        .filter(|(key, definition)| engine(key).is_none() || before.get(key) == Some(definition))
+        .collect()
+}
+
 pub fn changes(before: &Definitions, after: &Definitions) -> Vec<Change> {
     after
         .iter()
@@ -150,7 +166,11 @@ pub fn shown(changes: &[Change]) -> String {
             (_, None) => "is gone",
             _ => "changed",
         };
-        out.push_str(&format!("The tool {} {kind}\n", change.function));
+        let what = engine(&change.function).map_or_else(
+            || format!("tool {}", change.function),
+            |language| format!("script engine {language}"),
+        );
+        out.push_str(&format!("The {what} {kind}\n"));
         let before: Vec<&str> = change.before.iter().flat_map(|text| text.lines()).collect();
         let after: Vec<&str> = change.after.iter().flat_map(|text| text.lines()).collect();
         for line in before.iter().filter(|line| !after.contains(line)) {

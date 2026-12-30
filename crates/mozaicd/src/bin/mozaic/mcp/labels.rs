@@ -67,7 +67,7 @@ pub(super) fn core_says(tool: CoreTool) -> &'static str {
     }
 }
 
-fn hidden(character: char) -> bool {
+pub(super) fn hidden(character: char) -> bool {
     character.is_control()
         || matches!(
             character,
@@ -153,7 +153,7 @@ fn read_from(folder: &Path, function: &str) -> Label {
         .unwrap_or(Label::ALL)
 }
 
-fn added(folder: &Path) -> bool {
+pub(super) fn added(folder: &Path) -> bool {
     Command::new("git")
         .arg("-C")
         .arg(folder)

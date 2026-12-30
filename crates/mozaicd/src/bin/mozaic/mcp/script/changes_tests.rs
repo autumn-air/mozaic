@@ -111,6 +111,7 @@ async fn ran(fake: &Fake, ids: &[&str]) -> Outcome {
         call: Some("toolu_1"),
         script: "return 1",
         read: &[],
+        engine: None,
     };
     list(ids)
         .run(Some(&session), &fake, &asking, &mut cancelled, || {})
@@ -180,6 +181,34 @@ async fn what_runs_is_what_was_shown_in_order() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_extensions_engine_is_named_to_the_card() {
+    let fake = going();
+    let (_keep, mut cancelled) = oneshot::channel();
+    let asking = Asking {
+        call: None,
+        script: "queue_move {}",
+        read: &[],
+        engine: Some(Used {
+            language: "lines",
+            extension: "me:lines",
+        }),
+    };
+    list(&["a"])
+        .run(
+            Some(&Session::marked(&fake)),
+            &&fake,
+            &asking,
+            &mut cancelled,
+            || {},
+        )
+        .await;
+    assert_eq!(
+        fake.heard.borrow()[0].1["engine"],
+        json!({"language": "lines", "extension": "me:lines"})
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_list_that_was_all_made_is_reported_too() {
     let fake = going();
     ran(&fake, &["a", "b"]).await;
@@ -243,6 +272,7 @@ async fn a_cancelled_call_takes_its_ask_back_and_a_late_yes_makes_nothing() {
         call: None,
         script: "",
         read: &[],
+        engine: None,
     };
     let outcome = list(&["a"])
         .run(Some(&session), &&fake, &asking, &mut cancelled, || {})
@@ -260,6 +290,7 @@ async fn without_a_session_mozaic_started_nothing_is_asked_or_made() {
         call: None,
         script: "",
         read: &[],
+        engine: None,
     };
     let unmarked = Session::unmarked(&fake);
     for session in [None, Some(&unmarked)] {

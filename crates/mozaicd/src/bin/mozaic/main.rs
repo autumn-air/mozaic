@@ -4,6 +4,7 @@ mod catchup;
 mod comments;
 mod daemon;
 mod doctor;
+mod engines;
 mod ext;
 mod forget;
 mod git;

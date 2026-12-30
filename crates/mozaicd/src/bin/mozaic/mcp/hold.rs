@@ -184,8 +184,12 @@ impl<A: Agent> Session<A> {
         changes: Vec<Value>,
         script: &str,
         read: &[String],
+        engine: Option<Value>,
     ) -> Result<Value, String> {
-        let asked = json!({"call": call, "changes": changes, "script": script, "read": read});
+        let mut asked = json!({"call": call, "changes": changes, "script": script, "read": read});
+        if let Some(engine) = engine {
+            asked["engine"] = engine;
+        }
         let ticket = self.agent.asked("ask-to-change", asked).await?;
         Ok(json!({ "ticket": ticket }))
     }

@@ -101,10 +101,17 @@ pub trait Maker {
     async fn make(&self, change: &Change) -> Result<Value, String>;
 }
 
+#[derive(Clone, Copy)]
+pub struct Used<'a> {
+    pub language: &'a str,
+    pub extension: &'a str,
+}
+
 pub struct Asking<'a> {
     pub call: Option<&'a str>,
     pub script: &'a str,
     pub read: &'a [String],
+    pub engine: Option<Used<'a>>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -149,8 +156,11 @@ impl List {
             return Outcome::Refused(too_long());
         }
         let shown = self.changes.iter().map(Change::shown).collect();
+        let engine = asking
+            .engine
+            .map(|used| json!({"language": used.language, "extension": used.extension}));
         let ticket = match session
-            .change_ticket(asking.call, shown, asking.script, asking.read)
+            .change_ticket(asking.call, shown, asking.script, asking.read, engine)
             .await
         {
             Ok(ticket) => ticket,

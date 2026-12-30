@@ -1,38 +1,149 @@
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use mozaic_catalog::{Extension, Source};
 use mozaic_window::{OfferedTool, ToolKind};
+use mozaicd::Paths;
 use serde_json::{Map, Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 
 use super::hold::{self, Note, Running, Session};
 use super::labels::{self, Label};
-use super::{CoreTool, Part, as_mcp, asked, offered, ours, theirs, tool_listed};
+use super::{CoreTool, Part, as_mcp, asked, offered, ours, records, theirs, tool_listed};
 use crate::daemon::{Daemon, socket};
-use changes::{Asking, Change, List, Maker, Outcome, Use};
+use changes::{Asking, Change, List, Maker, Outcome, Use, Used};
+use engines::{Declared, Found as Installed};
 use rules::{Places, Rules};
-use sandbox::{Called, LIMITS, Limits, Ran, Tools};
+use sandbox::{Called, Code, LIMITS, Limits, Ran, Tools};
 
 mod changes;
+mod compiled;
 mod config;
+mod engines;
 mod rules;
 mod sandbox;
 
 pub(super) const NAME: &str = "mozaic_run_script";
 const DESCRIBE: &str = "describe";
+const BUILT_IN: &str = crate::engines::BUILT_IN;
 const DESCRIPTION: &str = "Runs a JavaScript script that calls Mozaic's tools and gives you only what it returns, so long answers stay out of your context. Use it when you would call several of these tools, when one answers much more than you need, or when you have several changes for the person to approve together. Call a tool as `await mozaic.tool_name(arguments)`, with the tool's name, without any `mcp__mozaic__` or `mcp__mozaic-act__` before it, and the arguments it takes on its own; it answers parsed JSON. `await mozaic.describe(\"tool_name\")` answers that tool's argument and answer schemas. End with `return`. Reading tools run at once. A tool that only changes things on this machine is written down instead and answers that it is waiting: nothing changes while the script runs, and if it fails the list is dropped. When it ends, the person is shown the whole list and answers it once, unless their auto mode setting runs it without asking; then the changes are made in order, and you are told which were made. So a script can't use a change's answer. Tools that send something out, delete or destroy, or don't say how risky they are aren't there, nor are ones a permission rule denies or asks about: call those on their own. The script can't reach files or the network. Limits: 10 seconds, 128 MB, 100 calls, 25,000 characters returned, and 20,000 for a script that changes things together with what it changes.";
+const LANGUAGES: &str = "`language` picks another language, run by an extension's own engine under the same limits and calling the same tools:";
+const DESCRIBED: usize = 300;
+const CACHE: &str = "script-engines";
 const WAITING: &str = "written down, and nothing has changed yet. It is made after the script ends, if the person says yes or their auto mode runs it";
 
-pub(super) fn listed() -> Value {
+pub(super) async fn listed() -> Value {
+    listing(&installed().await)
+}
+
+fn listing(declared: &[Declared]) -> Value {
+    let others = engines::offered(declared);
+    let mut languages = vec![BUILT_IN];
+    languages.extend(others.iter().map(|one| one.row.language.as_str()));
     let schema = json!({
         "type": "object",
         "properties": {
-            "script": {"type": "string", "description": "The body of an async JavaScript function."},
+            "script": {"type": "string", "description": "The body of an async JavaScript function, or the script as another `language` writes it."},
+            "language": {"type": "string", "enum": languages, "description": "Left out, javascript."},
         },
         "required": ["script"],
     });
-    tool_listed(NAME, DESCRIPTION, schema, true)
+    let mut description = DESCRIPTION.to_owned();
+    if !others.is_empty() {
+        let each: Vec<String> = others
+            .iter()
+            .map(|one| {
+                format!(
+                    "{}, from {}: {}",
+                    one.row.language,
+                    one.found.package,
+                    described(&one.row.description)
+                )
+            })
+            .collect();
+        description = format!("{description} {LANGUAGES} {}", each.join(" "));
+    }
+    tool_listed(NAME, &description, schema, true)
+}
+
+fn described(description: &str) -> String {
+    let words = description.split_whitespace().collect::<Vec<_>>().join(" ");
+    words
+        .chars()
+        .filter(|one| !labels::hidden(*one))
+        .take(DESCRIBED)
+        .collect()
+}
+
+fn installed_as(extension: &Extension) -> Installed {
+    let folder = Path::new(&extension.folder);
+    let declares = std::fs::read_to_string(folder.join("mozaic.toml"))
+        .is_ok_and(|manifest| manifest.contains(crate::engines::TABLE));
+    Installed {
+        package: extension.pkg.clone(),
+        folder: folder.to_owned(),
+        added: declares && extension.source != Source::Shipped && labels::added(folder),
+    }
+}
+
+async fn installed() -> Vec<Declared> {
+    let extensions = records::installed().await.unwrap_or_default();
+    let found: Vec<Installed> = extensions.iter().map(installed_as).collect();
+    engines::declared(&found)
+}
+
+struct Engine {
+    declared: Declared,
+    wasm: Vec<u8>,
+}
+
+impl Engine {
+    async fn chosen(language: &Value) -> Result<Option<Self>, String> {
+        let language = match language {
+            Value::Null => return Ok(None),
+            Value::String(language) if language == BUILT_IN => return Ok(None),
+            Value::String(language) => language,
+            _ => return Err("say `language` as a name, such as javascript".to_owned()),
+        };
+        let declared = installed().await;
+        let (one, wasm) = engines::pick(&declared, language)?;
+        Ok(Some(Self {
+            declared: one.clone(),
+            wasm,
+        }))
+    }
+
+    fn note(&self) -> Option<Note> {
+        self.declared.found.added.then(|| Note {
+            what: format!("what {} wrote", self.declared.said()),
+            label: Label {
+                untrusted: true,
+                ..Label::default()
+            },
+        })
+    }
+
+    fn used(&self) -> Used<'_> {
+        Used {
+            language: &self.declared.row.language,
+            extension: &self.declared.found.package,
+        }
+    }
+}
+
+fn code(engine: Option<&Engine>) -> Result<Code, String> {
+    let Some(engine) = engine else {
+        return Code::built_in()
+            .map_err(|error| format!("the script engine didn't start: {error:#}"));
+    };
+    let cache = Paths::from_env()
+        .map_err(|error| format!("{error:#}"))?
+        .cache
+        .join(CACHE);
+    Code::added(&engine.wasm, &cache)
+        .map_err(|why| format!("{} can't run: {why}", engine.declared.said()))
 }
 
 pub(super) async fn called(
@@ -45,11 +156,26 @@ pub(super) async fn called(
         let said = Err("say what to run, in `script`".to_owned());
         return Some(result(said, &[]));
     };
+    let engine = match Engine::chosen(&arguments["language"]).await {
+        Ok(engine) => engine,
+        Err(reason) => return Some(result(Err(reason), &[])),
+    };
     let tools = Mozaic::new(Handle::current());
     let notes = Arc::clone(&tools.notes);
     let list = Arc::clone(&tools.list);
     let source = script.clone();
-    let ran = tokio::task::spawn_blocking(move || ran(&script, LIMITS, tools)).await;
+    let ran = tokio::task::spawn_blocking(move || {
+        let code = code(engine.as_ref())?;
+        if let Some(note) = engine.as_ref().and_then(Engine::note) {
+            tools
+                .notes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(note);
+        }
+        Ok::<_, String>((ran(&code, &script, LIMITS, tools), engine))
+    })
+    .await;
     let notes = read(&notes);
     let session = Session::here();
     let recorded = match &session {
@@ -57,8 +183,9 @@ pub(super) async fn called(
         None => Ok(()),
     };
     let list = std::mem::take(&mut *list.lock().unwrap_or_else(PoisonError::into_inner));
-    let ran = match ran {
-        Ok(ran) => ran,
+    let (ran, engine) = match ran {
+        Ok(Ok(ran)) => ran,
+        Ok(Err(reason)) => return Some(result(Err(reason), &[])),
         Err(error) => {
             let said = Err(format!("the script engine failed: {error}"));
             return Some(result(said, &[]));
@@ -80,6 +207,7 @@ pub(super) async fn called(
         call: call.as_deref(),
         script: &source,
         read: &untrusted,
+        engine: engine.as_ref().map(Engine::used),
     };
     let outcome = list
         .run(session.as_ref(), &Here, &asking, &mut cancelled, waiting)
@@ -168,8 +296,8 @@ fn read(notes: &Mutex<Vec<Note>>) -> Vec<Note> {
     notes.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-fn ran(script: &str, limits: Limits, tools: impl Tools + 'static) -> Ran {
-    let ran = sandbox::run(script, limits, tools);
+fn ran(code: &Code, script: &str, limits: Limits, tools: impl Tools + 'static) -> Ran {
+    let ran = sandbox::run(code, script, limits, tools);
     let returned = match ran.returned {
         Ok(json) => fitting(shown(json), limits.characters),
         Err(reason) => Err(shortened(reason, limits.characters)),

@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "script-engines",
+    id: "script-engines",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "An extension can add a language for your agent's scripts",
+    how: "Ship a wasm component and name it with [[script-engine]] in mozaic.toml; your agent can then write scripts in that language, in the same sandbox and with the same limits as JavaScript. The extension guide has the interface, and engines/lines is an example. An added extension's engine runs only once you confirm it in a terminal, and the card for its changes names the extension.",
+    developer: true,
+  },
+  {
     key: "script-changes",
     id: "script-changes",
     date: "2026-12-30",

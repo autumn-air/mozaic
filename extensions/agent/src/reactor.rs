@@ -28,14 +28,14 @@ use crate::mozaic_agent::{
     ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted,
     Providers, Question, QuestionAnswer, QuestionAnswered, Reactor, ReadsNoted, RecentPrompts,
     RecentPromptsReply, ResolvePath, ResolvePathReply, Resume, ResumeAll, ResumeAllReply,
-    ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SendAnswers, SendAnswersReply, SendDone,
-    SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendState, SendTo, SendToAbout,
-    SendToAboutReply, SendToReply, SendVerdict, SendVerdictReply, SentPart, SessionEnded,
-    SessionOptions, SessionOptionsReply, SessionTitle, SetOption, SetOptionReply, Settings,
-    SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
-    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, TerminalGoes,
-    ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply, ToolLines,
-    ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, Verdict,
+    ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, ScriptEngine, SendAnswers,
+    SendAnswersReply, SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendState,
+    SendTo, SendToAbout, SendToAboutReply, SendToReply, SendVerdict, SendVerdictReply, SentPart,
+    SessionEnded, SessionOptions, SessionOptionsReply, SessionTitle, SetOption, SetOptionReply,
+    Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
+    StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
+    TerminalGoes, ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply,
+    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, Verdict,
     WhenNoClaudeIsOpen, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -322,6 +322,7 @@ pub enum Wanted {
         changes: Vec<ListedChange>,
         script: String,
         read: Vec<String>,
+        engine: Option<ScriptEngine>,
     },
 }
 
@@ -330,6 +331,7 @@ pub struct Running {
     pub turn: u32,
     pub by: String,
     pub changes: Vec<ListedChange>,
+    pub engine: Option<ScriptEngine>,
 }
 
 const WHY: usize = 300;
@@ -2887,6 +2889,7 @@ impl Reactor for Agent {
             changes: payload.changes,
             script: payload.script,
             read: payload.read,
+            engine: payload.engine,
         };
         Ok(Answer::Now(
             match self
@@ -2919,6 +2922,7 @@ impl Reactor for Agent {
                 changes: held.changes,
                 made: payload.made,
                 why: payload.why.map(|why| why.chars().take(WHY).collect()),
+                engine: held.engine,
             };
             mozaic_reactor::emit(&stream, &ran, Some(&id)).map(drop)
         });

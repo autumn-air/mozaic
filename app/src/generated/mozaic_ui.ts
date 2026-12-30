@@ -1438,6 +1438,13 @@ export const Risk = Schema.Struct({
 })
 export type Risk = typeof Risk.Type
 
+export const ScriptEngine = Schema.Struct({
+  language: WitString,
+  file: WitString,
+  description: WitString,
+})
+export type ScriptEngine = typeof ScriptEngine.Type
+
 export const Moment = Schema.Literals(["started", "folderChanged"])
 export type Moment = typeof Moment.Type
 

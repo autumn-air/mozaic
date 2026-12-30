@@ -129,7 +129,8 @@ fn a_string_comes_back_as_it_is_and_too_long_a_result_is_refused_whole() {
         characters: 10,
         ..LIMITS
     };
-    let text = |script: &str| ran(script, limits, Silent).returned;
+    let code = Code::built_in().unwrap();
+    let text = |script: &str| ran(&code, script, limits, Silent).returned;
     assert_eq!(text("return 'héllo';"), Ok("héllo".to_owned()));
     assert_eq!(text("return;"), Ok("Nothing.".to_owned()));
     assert_eq!(
@@ -163,5 +164,76 @@ fn the_result_names_the_tools_called_apart_from_what_the_script_returned() {
     assert_eq!(
         failed["content"][1]["text"],
         "Tools this script called: none."
+    );
+}
+
+fn language_of(listed: &Value) -> &Value {
+    &listed["inputSchema"]["properties"]["language"]["enum"]
+}
+
+#[test]
+fn the_tool_names_the_languages_there_are_now() {
+    let alone = listing(&[]);
+    assert_eq!(*language_of(&alone), json!(["javascript"]));
+    assert_eq!(alone["description"], DESCRIPTION);
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("mozaic.toml"),
+        "[[script-engine]]\nlanguage = \"lines\"\nfile = \"engine.wasm\"\ndescription = \"One\\ncall a line.\\u202e\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("engine.wasm"), "wasm").unwrap();
+    let declared = engines::declared(&[Installed {
+        package: "me:lines".to_owned(),
+        folder: dir.path().to_owned(),
+        added: false,
+    }]);
+    let listed = listing(&declared);
+    assert_eq!(*language_of(&listed), json!(["javascript", "lines"]));
+    let description = listed["description"].as_str().unwrap();
+    assert!(
+        description.ends_with("lines, from me:lines: One call a line."),
+        "{description}"
+    );
+    assert_eq!(listed["annotations"]["readOnlyHint"], true);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn javascript_is_chosen_without_looking_for_an_engine() {
+    for language in [Value::Null, json!("javascript")] {
+        assert!(
+            Engine::chosen(&language).await.unwrap().is_none(),
+            "{language}"
+        );
+    }
+    assert_eq!(
+        Engine::chosen(&json!(3)).await.err().unwrap(),
+        "say `language` as a name, such as javascript"
+    );
+}
+
+#[test]
+fn only_an_added_extensions_engine_counts_as_reading_text_someone_else_wrote() {
+    let engine = |added| Engine {
+        declared: Declared {
+            found: Installed {
+                package: "me:lines".to_owned(),
+                folder: "/nowhere".into(),
+                added,
+            },
+            row: crate::engines::Row {
+                language: "lines".to_owned(),
+                file: "lines.wasm".to_owned(),
+                description: "One.".to_owned(),
+            },
+        },
+        wasm: Vec::new(),
+    };
+    assert_eq!(engine(false).note(), None);
+    let note = engine(true).note().unwrap();
+    assert_eq!(note.what, "what the lines engine from me:lines wrote");
+    assert_eq!(
+        untrusted(&[note]),
+        ["what the lines engine from me:lines wrote"]
     );
 }

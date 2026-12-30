@@ -547,9 +547,13 @@ fn ours(part: Part) -> impl Iterator<Item = CoreTool> {
 
 async fn listed(part: Part) -> Vec<Value> {
     let theirs = theirs(offered().await, part);
+    let script = match part.reads() {
+        true => Some(script::listed().await),
+        false => None,
+    };
     ours(part)
         .map(CoreTool::listed)
-        .chain(part.reads().then(script::listed))
+        .chain(script)
         .chain(theirs.iter().map(as_mcp))
         .collect()
 }

@@ -15,8 +15,12 @@ impl Tools for Fake {
     }
 }
 
+fn built_in() -> Code {
+    Code::built_in().unwrap()
+}
+
 fn ran(script: &str) -> Ran {
-    run(script, LIMITS, Fake)
+    run(&built_in(), script, LIMITS, Fake)
 }
 
 fn returned(script: &str) -> String {
@@ -86,7 +90,9 @@ fn an_endless_loop_is_stopped() {
         ..LIMITS
     };
     let began = Instant::now();
-    let reason = run("for (;;) {}", limits, Fake).returned.unwrap_err();
+    let reason = run(&built_in(), "for (;;) {}", limits, Fake)
+        .returned
+        .unwrap_err();
     assert_eq!(reason, "the script ran longer than 0.3 seconds");
     assert!(began.elapsed() < Duration::from_secs(5));
 }
@@ -109,6 +115,7 @@ fn endless_recursion_ends_with_a_reason() {
 fn too_many_calls_are_stopped_even_when_the_script_catches_errors() {
     let limits = Limits { calls: 3, ..LIMITS };
     let ran = run(
+        &built_in(),
         "for (;;) { try { await mozaic.git_branches(); } catch {} }",
         limits,
         Fake,
@@ -135,8 +142,7 @@ fn a_script_has_no_way_to_a_file_the_environment_or_the_network() {
 
 #[test]
 fn the_engine_imports_no_files_or_network_and_one_thing_of_mozaics() {
-    let engine = Wasmtime::new(&engine_config()).unwrap();
-    let component = unsafe { Component::deserialize(&engine, COMPILED) }.unwrap();
+    let Code { engine, component } = built_in();
     let imports: Vec<String> = component
         .component_type()
         .imports(&engine)
@@ -153,4 +159,133 @@ fn the_engine_imports_no_files_or_network_and_one_thing_of_mozaics() {
         .filter(|name| !name.starts_with("wasi:") && *name != "failure")
         .collect();
     assert_eq!(ours, ["call"]);
+}
+
+const LINES: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/engines/lines.wasm"
+));
+
+fn added(wasm: &[u8]) -> Result<Code, String> {
+    let cache = tempfile::tempdir().unwrap();
+    Code::added(wasm, cache.path())
+}
+
+fn lines(script: &str, limits: Limits) -> Ran {
+    run(&added(LINES).unwrap(), script, limits, Fake)
+}
+
+#[test]
+fn a_second_language_calls_the_same_tools() {
+    let ran = lines("git_branches\necho {\"a\":1}", LIMITS);
+    assert_eq!(ran.returned.unwrap(), r#"{"a":1}"#);
+    assert_eq!(
+        ran.tools,
+        [("git_branches".to_owned(), 1), ("echo".to_owned(), 1)]
+    );
+    assert_eq!(
+        lines("\nfile_show", LIMITS).returned.unwrap_err(),
+        "line 2: no tool named file_show"
+    );
+}
+
+#[test]
+fn an_added_engine_has_the_same_limits() {
+    let quick = Limits {
+        time: Duration::from_millis(500),
+        ..LIMITS
+    };
+    for script in ["!loop", "!sleep"] {
+        let began = Instant::now();
+        assert_eq!(
+            lines(script, quick).returned.unwrap_err(),
+            "the script ran longer than 0.5 seconds",
+            "{script}"
+        );
+        assert!(began.elapsed() < Duration::from_secs(5), "{script}");
+    }
+    assert_eq!(
+        lines("!grow", LIMITS).returned.unwrap_err(),
+        "the script used more than 128 MB of memory"
+    );
+    let few = Limits { calls: 2, ..LIMITS };
+    let ran = lines("git_branches\ngit_branches\ngit_branches", few);
+    assert_eq!(
+        ran.returned.unwrap_err(),
+        "the script made more than 2 calls"
+    );
+    assert_eq!(ran.tools, [("git_branches".to_owned(), 2)]);
+}
+
+#[test]
+fn an_added_engine_gets_no_folders_network_or_environment() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    for script in ["!read /etc/hosts".to_owned(), format!("!connect {address}")] {
+        let refused = lines(&script, LIMITS).returned;
+        assert!(refused.is_err(), "{script}: {refused:?}");
+    }
+    assert_eq!(lines("!environment", LIMITS).returned.unwrap(), "0");
+}
+
+#[test]
+fn memories_and_tables_are_counted_together() {
+    let mut sandbox = Sandbox::new(&built_in().engine, LIMITS, Box::new(Fake));
+    let guest = sandbox.store.data_mut();
+    assert!(guest.memory_growing(0, 100 << 20, None).unwrap());
+    assert!(guest.memory_growing(0, 20 << 20, None).unwrap());
+    assert!(!guest.memory_growing(0, 20 << 20, None).unwrap());
+    assert!(!guest.table_growing(0, 1 << 20, None).unwrap());
+    assert!(guest.table_growing(0, 1 << 10, None).unwrap());
+    assert!(guest.out_of_memory);
+}
+
+#[test]
+fn an_engine_that_asks_for_more_is_refused() {
+    let wants = wat::parse_str(r#"(component (import "mozaic:files/read" (func)))"#).unwrap();
+    assert_eq!(
+        added(&wants).err().unwrap(),
+        "it asks for `mozaic:files/read`, and a script engine gets only Mozaic's `call`, and WASI with no folders, network or environment"
+    );
+}
+
+#[test]
+fn a_file_that_isnt_an_engine_says_so() {
+    let broken = added(b"not wasm").err().unwrap();
+    assert!(
+        broken.starts_with("it isn't a wasm component: "),
+        "{broken}"
+    );
+    let empty = wat::parse_str("(component)").unwrap();
+    let ran = run(&added(&empty).unwrap(), "", LIMITS, Fake);
+    let reason = ran.returned.unwrap_err();
+    assert!(
+        reason.starts_with("the script engine didn't start: "),
+        "{reason}"
+    );
+}
+
+#[test]
+fn an_engine_is_compiled_once_into_mozaics_cache() {
+    let cache = tempfile::tempdir().unwrap();
+    let load = || Code::added(LINES, cache.path()).unwrap();
+    let kept = || -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(cache.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect()
+    };
+    load();
+    let first = kept();
+    assert_eq!(first.len(), 1, "{first:?}");
+    let written = std::fs::metadata(&first[0]).unwrap().modified().unwrap();
+    load();
+    assert_eq!(kept(), first);
+    assert_eq!(
+        std::fs::metadata(&first[0]).unwrap().modified().unwrap(),
+        written
+    );
+    std::fs::write(&first[0], "damaged").unwrap();
+    let code = load();
+    assert_eq!(run(&code, "echo", LIMITS, Fake).returned.unwrap(), "{}");
 }

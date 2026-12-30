@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-30
 
+- **An extension can add a language for your agent's scripts**: Ship a wasm component and name it with [[script-engine]] in mozaic.toml; your agent can then write scripts in that language, in the same sandbox and with the same limits as JavaScript. The extension guide has the interface, and engines/lines is an example. An added extension's engine runs only once you confirm it in a terminal, and the card for its changes names the extension.
 - **Approve a script's changes all at once**: Ask your agent to make several small changes, such as moving cards on a board or naming panels: its script writes them down and nothing changes until you answer. The card lists every change, with Make 3 changes, Don't, and Show the script. In the Inbox you can open the list or say Don't; yes is said on the card. In Auto mode's Auto and Never ask they run without asking, unless your agent had read text someone else wrote, and a card then says what changed.
 - **Say when a container stops as a time**: In Settings, Terminal, Containers, Stop a container after its last terminal closes now takes a time, like 30m or 1h 30m. What you had set reads the same.
 - **Settings search finds rows by the names on their pages**: Open Settings and type a row's name, such as carry on after a restart: search shows it under the same name and help as its page, and still finds it by its key.

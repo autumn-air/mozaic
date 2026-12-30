@@ -10,6 +10,7 @@ use mozaicd::Paths;
 
 use crate::build::{Location, Problem};
 use crate::bump::{committed, package_of, package_wit, read, wit_dirs};
+use crate::engines;
 
 pub const DOCS: &str = "docs";
 pub const HELD_RECORDS: &str = "held-records";
@@ -22,6 +23,7 @@ pub const TOOLS: &str = "tools";
 pub const DESIGN: &str = "design";
 pub const UI_DEFAULTS: &str = "ui-defaults";
 pub const RISK: &str = "risk";
+pub const ENGINES: &str = "engines";
 
 const HISTORY: &str = "history";
 const FIXTURES: &str = "fixtures";
@@ -448,14 +450,58 @@ fn risks(folder: &Path, current: &WitPackage) -> Result<Vec<Finding>, String> {
         toml::from_str(&text).map_err(|error| format!("reading {}: {error}", path.display()))?;
     let catalog = Catalog::new(&current.resolve, current.package).map_err(wit_error)?;
     let package = package_name_of(current);
-    Ok(risk_problems(&manifest, &catalog, &package)
-        .into_iter()
-        .map(|message| Finding {
-            lint: RISK,
+    let finding = |lint| {
+        move |message| Finding {
+            lint,
             message,
             at: None,
-        })
+        }
+    };
+    Ok(risk_problems(&manifest, &catalog, &package)
+        .into_iter()
+        .map(finding(RISK))
+        .chain(
+            engine_problems(folder, &manifest)
+                .into_iter()
+                .map(finding(ENGINES)),
+        )
         .collect())
+}
+
+fn engine_problems(folder: &Path, manifest: &toml::Table) -> Vec<String> {
+    let rows = manifest
+        .get(engines::TABLE)
+        .and_then(toml::Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let mut seen: Vec<&str> = Vec::new();
+    let mut problems = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        let number = index + 1;
+        let text = |key: &str| row.get(key).and_then(toml::Value::as_str);
+        let mut found = |problem: String| {
+            problems.push(format!("[[script-engine]] #{number}: {problem}"));
+        };
+        if let Some(language) = text("language") {
+            if engines::reserved(language) {
+                found(format!(
+                    "`{language}` is Mozaic's own; give the language another name"
+                ));
+            } else if !engines::named(language) {
+                found(format!(
+                    "`{language}` isn't a language name; start with a lowercase letter and use lowercase letters, digits, and dashes, at most 32"
+                ));
+            } else if seen.contains(&language) {
+                found(format!("`{language}` already has a [[script-engine]]"));
+            }
+            seen.push(language);
+        }
+        if let Some(file) = text("file")
+            && let Err(why) = engines::read(folder, file)
+        {
+            found(why);
+        }
+    }
+    problems
 }
 
 fn stale(source: &Source, installed: &[&Path]) -> Result<Vec<Finding>, String> {
@@ -836,6 +882,35 @@ mod tests {
         let wit = WitPackage::parse(&[RISK_WIT]).unwrap();
         let catalog = Catalog::new(&wit.resolve, wit.package).unwrap();
         risk_problems(&toml::from_str(manifest).unwrap(), &catalog, "me:notes")
+    }
+
+    #[test]
+    fn a_script_engine_needs_a_name_of_its_own_and_a_file_in_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("engine.wasm"), "wasm").unwrap();
+        let entry = |language: &str, file: &str| {
+            format!(
+                "[[script-engine]]\nlanguage = \"{language}\"\nfile = \"{file}\"\ndescription = \"One.\"\n"
+            )
+        };
+        let found = |text: String| engine_problems(dir.path(), &text.parse().unwrap());
+        assert_eq!(found(entry("lines", "engine.wasm")), Vec::<String>::new());
+        let text = [
+            entry("javascript", "engine.wasm"),
+            entry("Lines", "engine.wasm"),
+            entry("lines", "../engine.wasm"),
+            entry("lines", "engine.wasm"),
+        ]
+        .join("\n");
+        assert_eq!(
+            found(text),
+            [
+                "[[script-engine]] #1: `javascript` is Mozaic's own; give the language another name",
+                "[[script-engine]] #2: `Lines` isn't a language name; start with a lowercase letter and use lowercase letters, digits, and dashes, at most 32",
+                "[[script-engine]] #3: ../engine.wasm isn't a file inside its extension's folder",
+                "[[script-engine]] #4: `lines` already has a [[script-engine]]",
+            ]
+        );
     }
 
     #[test]

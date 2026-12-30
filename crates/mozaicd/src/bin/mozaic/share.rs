@@ -146,12 +146,35 @@ fn defined(paths: &Paths, folder: &Path) -> Result<pins::Definitions, String> {
     pins::definitions(folder, &dirs)
 }
 
-fn confirm_tools(paths: &Paths, folder: &Path) -> Result<(), String> {
+fn confirm_tools(paths: &Paths, folder: &Path, seen: bool) -> Result<(), String> {
     let definitions = defined(paths, folder).unwrap_or_else(|problem| {
         println!("your agent doesn't see these tools until you confirm them: {problem}");
         pins::Definitions::new()
     });
-    pins::pin(folder, &definitions)
+    pins::pin(folder, &kept_engines(folder, definitions, seen)?)
+}
+
+fn kept_engines(
+    folder: &Path,
+    now: pins::Definitions,
+    seen: bool,
+) -> Result<pins::Definitions, String> {
+    if seen {
+        return Ok(now);
+    }
+    let before = pins::pinned(folder).ok().flatten().unwrap_or_default();
+    let kept = pins::seen(&before, now.clone());
+    for language in now
+        .keys()
+        .filter(|key| !kept.contains_key(*key))
+        .filter_map(|key| pins::engine(key))
+    {
+        let name = folder.file_name().unwrap_or_default().to_string_lossy();
+        println!(
+            "scripts can't run on the {language} engine until you run mozaic ext tools {name} in a terminal of your own"
+        );
+    }
+    Ok(kept)
 }
 
 fn tool_changes(paths: &Paths, folder: &Path, staged: &Path) -> Result<String, String> {
@@ -184,10 +207,15 @@ pub fn tools(name: &str) -> Result<ExitCode, String> {
         println!("Run mozaic ext tools {name} in a terminal of your own to confirm them");
         return Ok(ExitCode::from(1));
     }
-    if !prompt::confirmed(
-        &format!("Let your agent see {name}'s tools as they are now?"),
-        false,
-    ) {
+    let what = if changes
+        .iter()
+        .any(|change| pins::engine(&change.function).is_some())
+    {
+        "Let your agent see these, and run scripts on the engine, as they are now?".to_owned()
+    } else {
+        format!("Let your agent see {name}'s tools as they are now?")
+    };
+    if !prompt::confirmed(&what, false) {
         return Ok(ExitCode::from(1));
     }
     pins::pin(&folder, &now)?;
@@ -270,7 +298,7 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
     std::fs::rename(&staged.folder, &folder)
         .map_err(|error| format!("moving {name} into {}: {error}", folder.display()))?;
     recorded(&folder, url, &source.sha, rev)?;
-    confirm_tools(&paths, &folder)?;
+    confirm_tools(&paths, &folder, !yes && prompt::answerable())?;
     crate::reads::ask(&folder, &name, yes)?;
     write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
     println!(
@@ -401,7 +429,7 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
     }
     git::run(&folder, &["reset", "--quiet", "--hard", &source.sha])?;
     recorded(&folder, &url, &source.sha, rev)?;
-    confirm_tools(&paths, &folder)?;
+    confirm_tools(&paths, &folder, !yes && prompt::answerable())?;
     crate::build::build(&folder, &folder)?;
     println!(
         "updated {name} to {}; Mozaic loads the new build within a few seconds",

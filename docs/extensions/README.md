@@ -107,6 +107,57 @@ Mozaic's own extensions are the worked examples. If one already does your job, c
 
 agent, tune, and catalog are far bigger than the rest, so they're hard places to learn from. `mozaic guide <name>` prints what any of them records, does when asked, answers, and adds.
 
+## Write a script engine
+
+Your agent can write one script that calls many of Mozaic's tools (`mozaic_run_script`). It is JavaScript, which Mozaic runs itself. An extension can add another language: it ships an engine, a wasm file that reads a script, runs it, and asks Mozaic for each tool.
+
+In `mozaic.toml`:
+
+```toml
+[[script-engine]]
+language = "lines"
+file = "lines.wasm"
+description = "One call a line: a tool's name, a space, and its arguments as JSON. The answer of the last line is the result."
+```
+
+`language` is what your agent passes: a lowercase name of letters, digits, and dashes, other than `javascript` or `js`. `file` is a path inside your extension's folder, at most 64 MB, and you commit it: Mozaic doesn't build it. `description` is all your agent knows about your language, so say how a script is written, how it calls a tool, and what it returns. Your agent sees the first 300 characters.
+
+The engine is a [wasm component](https://component-model.bytecodealliance.org/) of this world, [`engines/script.wit`](../../engines/script.wit):
+
+```wit
+package mozaic:script@0.1.0;
+
+world engine {
+  record failure {
+    message: string,
+    line: option<u32>,
+  }
+
+  import call: func(tool: string, arguments: string) -> result<string, string>;
+
+  export run: func(script: string) -> result<string, failure>;
+}
+```
+
+- `run` gets the script your agent wrote. Return the script's result as JSON text: `null` reads as "Nothing.", a string as its text, and anything else as the JSON. A `failure` says why it stopped, and at which line, counting from 1.
+- `call` takes a tool's name, as your agent knows it, without any `mcp__mozaic__` before it, and its arguments as a JSON object. It answers JSON text, or the reason the call didn't happen. Raise that in your language so a script can handle it or stop on it.
+- `call("describe", "\"tool_name\"")` answers a tool's description and its argument and answer schemas.
+- A tool that changes something answers `{"waiting": ...}`. Nothing has changed: Mozaic writes the call down and asks about the whole list after `run` returns. If `run` fails, the list is dropped.
+
+Your engine gets the sandbox the built-in one has: a new instance for each script, WASI with no folders, no network, and no environment variables, nothing to read on stdin and nowhere to write stdout, and no other imports. An engine that imports anything else is refused. It has the same limits: 10 seconds, counting its own start-up; 128 MB, counting all its memories and tables together; 100 calls; and 25,000 characters of result. A script that reaches one ends, and you can't catch it.
+
+[`engines/lines`](../../engines/lines/) is a whole engine in Rust, built with `wit-bindgen` for `wasm32-wasip2`, which makes a component by itself:
+
+```bash
+cargo build --release --target wasm32-wasip2 --manifest-path engines/lines/Cargo.toml
+```
+
+`scripts/build-example-engine` builds it into `fixtures/engines/lines.wasm`, which Mozaic's tests run. Its lines that start with `!` are there for those tests.
+
+Mozaic compiles your engine the first time a script uses it and keeps that in its own cache, so the first run after a change is slower. `mozaic ext lint` finds a language name that isn't one, a second engine for a language, and a file that isn't in the folder. If two extensions offer one language, neither runs, and the error names both.
+
+An engine from an extension someone added with `mozaic ext add` runs only once they have confirmed it: by answering the add or the update at a terminal, or with `mozaic ext tools <name>`. A change to the file, the language, or the description needs it again, and `--yes` doesn't confirm it. Because Mozaic can't check that such an engine does what the script says, a session that runs one counts as having read text someone else wrote. Its changes are asked about, and the card names your extension.
+
 ## More
 
 - [Versions and upcasters](reference.md#changing-a-shape-versions-and-upcasters): changing the shape of what an extension records.

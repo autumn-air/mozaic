@@ -44,13 +44,28 @@ fn kept(offered: Vec<OfferedTool>, held: &[(&Extension, Unconfirmed)]) -> Vec<Of
         .collect()
 }
 
-async fn told(extension: &Extension) -> anyhow::Result<()> {
+fn said(name: &str, held: &Unconfirmed) -> (String, String) {
+    let engines = matches!(held, Unconfirmed::Tools(keys) if keys.iter().all(|key| pins::engine(key).is_some()));
+    if engines {
+        return (
+            format!("{name}'s script engine isn't confirmed, so scripts can't run on it"),
+            format!("Run mozaic ext tools {name} to see it and confirm it"),
+        );
+    }
+    (
+        format!("{name}'s tools changed, so your agent doesn't see them"),
+        format!("Run mozaic ext tools {name} to see the change and confirm it"),
+    )
+}
+
+async fn told(extension: &Extension, held: &Unconfirmed) -> anyhow::Result<()> {
     let name = short_name(&extension.pkg);
+    let (title, detail) = said(name, held);
     let raise = json!({
         "key": format!("tools-changed/{name}"),
         "severity": "warn",
-        "title": format!("{name}'s tools changed, so your agent doesn't see them"),
-        "detail": format!("Run mozaic ext tools {name} to see the change and confirm it"),
+        "title": title,
+        "detail": detail,
         "panel": null,
         "workspace": null,
         "actions": [],
@@ -67,8 +82,8 @@ pub(super) async fn only(offered: Vec<OfferedTool>) -> Vec<OfferedTool> {
         return offered;
     };
     let held = held_in(&installed);
-    for (extension, _) in &held {
-        drop(told(extension).await);
+    for (extension, held) in &held {
+        drop(told(extension, held).await);
     }
     kept(offered, &held)
 }

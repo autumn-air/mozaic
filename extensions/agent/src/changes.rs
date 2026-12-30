@@ -2,7 +2,7 @@ use serde_json::json;
 
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 use crate::mozaic_agent::AskOption;
-use crate::mozaic_agent::{ChangeList, ListedChange};
+use crate::mozaic_agent::{ChangeList, ListedChange, ScriptEngine};
 
 pub const CHANGING_ASK: &str = "-change-";
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
@@ -104,13 +104,28 @@ pub fn reads(listed: &ChangeList) -> Vec<(&'static str, String)> {
     .collect()
 }
 
+pub fn run_by(engine: &ScriptEngine) -> String {
+    format!(
+        "Run by the {} engine from {}",
+        on_one_line(&engine.language),
+        on_one_line(&engine.extension)
+    )
+}
+
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 pub fn told(listed: &ChangeList) -> String {
     listed
-        .changes
-        .iter()
-        .enumerate()
-        .map(|(at, change)| format!("{}. {}", at + 1, in_words(change)))
+        .engine
+        .as_ref()
+        .map(run_by)
+        .into_iter()
+        .chain(
+            listed
+                .changes
+                .iter()
+                .enumerate()
+                .map(|(at, change)| format!("{}. {}", at + 1, in_words(change))),
+        )
         .chain(
             reads(listed)
                 .into_iter()

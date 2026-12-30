@@ -248,12 +248,19 @@ export const ListedChange = Schema.Struct({
 })
 export type ListedChange = typeof ListedChange.Type
 
+export const ScriptEngine = Schema.Struct({
+  language: WitString,
+  extension: WitString,
+})
+export type ScriptEngine = typeof ScriptEngine.Type
+
 export const ChangeList = Schema.Struct({
   by: WitString,
   changes: Schema.Array(ListedChange),
   script: WitString,
   scriptRead: Schema.Array(WitString),
   sessionRead: OptionalField(WitString),
+  engine: OptionalField(ScriptEngine),
 })
 export type ChangeList = typeof ChangeList.Type
 
@@ -754,6 +761,7 @@ export const ChangesRan = Schema.Struct({
   changes: Schema.Array(ListedChange),
   made: U32,
   why: OptionalField(WitString),
+  engine: OptionalField(ScriptEngine),
 })
 export type ChangesRan = typeof ChangesRan.Type
 
@@ -1384,6 +1392,7 @@ export const AskToChange = Schema.Struct({
   changes: Schema.Array(ListedChange),
   script: WitString,
   read: Schema.Array(WitString),
+  engine: OptionalField(ScriptEngine),
 })
 export type AskToChange = typeof AskToChange.Type
 

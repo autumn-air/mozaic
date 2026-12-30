@@ -2091,6 +2091,18 @@ interface risk {
   }
 }
 
+/// A language your agent's scripts (`mozaic_run_script`) can be written in, run by an engine your extension ships as a wasm component, written `[[script-engine]]` in its `mozaic.toml`.
+interface script-engine {
+  record script-engine {
+    /// What the agent passes as `language`: a lowercase name of letters, digits, and dashes, other than `javascript` or `js`.
+    language: string,
+    /// The wasm component, by its path inside the extension's folder.
+    file: string,
+    /// What the agent reads about the language: how a script is written and how it calls a tool.
+    description: string,
+  }
+}
+
 /// A request the window sends on its own at a moment, written `[[window-hook]]` in an extension's `mozaic.toml`, such as scratch keeping a shell ready in the folder you're in.
 interface window-hook {
   use names.{request-name};
@@ -2803,4 +2815,5 @@ interface tables {
   use layout.{layout};
   use window-hook.{window-hook};
   use risk.{risk};
+  use script-engine.{script-engine};
 }

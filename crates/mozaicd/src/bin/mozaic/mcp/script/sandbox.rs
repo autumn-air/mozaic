@@ -1,19 +1,26 @@
+use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Engine as Wasmtime, ResourceLimiter, Store, Trap};
+use wasmtime_wasi::runtime::in_tokio;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
+use super::compiled;
 use super::config::engine_config;
 
 wasmtime::component::bindgen!({
     path: "../../engines/script.wit",
     world: "engine",
     imports: { default: trappable },
+    exports: { default: async },
 });
 
 static COMPILED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/quickjs.cwasm"));
+
+const ELEMENT: usize = 16;
+const PARTS: usize = 64;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
@@ -57,10 +64,12 @@ struct Guest {
     tools: Box<dyn Tools>,
     limits: Limits,
     deadline: Instant,
+    held: usize,
     calls: u32,
     ran: Vec<(String, u32)>,
     stopped: Option<Stopped>,
     out_of_memory: bool,
+    started: bool,
 }
 
 impl WasiView for Guest {
@@ -75,26 +84,46 @@ impl WasiView for Guest {
 impl ResourceLimiter for Guest {
     fn memory_growing(
         &mut self,
-        _current: usize,
+        current: usize,
         desired: usize,
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
-        let fits = desired <= self.limits.memory;
-        self.out_of_memory |= !fits;
-        Ok(fits)
+        Ok(self.holds(desired.saturating_sub(current)))
     }
 
     fn table_growing(
         &mut self,
-        _current: usize,
-        _desired: usize,
+        current: usize,
+        desired: usize,
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
-        Ok(true)
+        Ok(self.holds(desired.saturating_sub(current).saturating_mul(ELEMENT)))
+    }
+
+    fn instances(&self) -> usize {
+        PARTS
+    }
+
+    fn tables(&self) -> usize {
+        PARTS
+    }
+
+    fn memories(&self) -> usize {
+        PARTS
     }
 }
 
 impl Guest {
+    fn holds(&mut self, more: usize) -> bool {
+        let held = self.held.saturating_add(more);
+        let fits = held <= self.limits.memory;
+        if fits {
+            self.held = held;
+        }
+        self.out_of_memory |= !fits;
+        fits
+    }
+
     fn stop(&mut self, why: Stopped) -> wasmtime::Error {
         self.stopped = Some(why);
         wasmtime::Error::msg("the script was stopped")
@@ -119,7 +148,8 @@ impl EngineImports for Guest {
         }
         self.calls += 1;
         let left = self.deadline.saturating_duration_since(Instant::now());
-        let called = self.tools.call(&tool, &arguments, left);
+        let tools = &mut self.tools;
+        let called = tokio::task::block_in_place(|| tools.call(&tool, &arguments, left));
         if called.tool_ran {
             self.count(&tool);
         }
@@ -130,14 +160,51 @@ impl EngineImports for Guest {
     }
 }
 
-pub fn run(script: &str, limits: Limits, tools: impl Tools + 'static) -> Ran {
-    match Sandbox::new(limits, Box::new(tools)) {
-        Ok(sandbox) => sandbox.run(script),
-        Err(error) => Ran {
-            returned: Err(format!("the script engine didn't start: {error:#}")),
-            tools: Vec::new(),
-        },
+pub struct Code {
+    engine: Wasmtime,
+    component: Component,
+}
+
+const WASI: [&str; 6] = [
+    "wasi:cli/",
+    "wasi:clocks/",
+    "wasi:filesystem/",
+    "wasi:io/",
+    "wasi:random/",
+    "wasi:sockets/",
+];
+const RANDOM_BYTES: u64 = 1 << 20;
+const HANDLES: usize = 1_000;
+
+impl Code {
+    pub fn built_in() -> wasmtime::Result<Self> {
+        let engine = Wasmtime::new(&engine_config())?;
+        let component = unsafe { Component::deserialize(&engine, COMPILED) }?;
+        Ok(Self { engine, component })
     }
+
+    pub fn added(wasm: &[u8], cache: &Path) -> Result<Self, String> {
+        let engine = Wasmtime::new(&engine_config()).map_err(|error| format!("{error:#}"))?;
+        let component = compiled::component(&engine, wasm, cache)?;
+        if let Some((name, _)) = component
+            .component_type()
+            .imports(&engine)
+            .find(|(name, _)| !allowed(name))
+        {
+            return Err(format!(
+                "it asks for `{name}`, and a script engine gets only Mozaic's `call`, and WASI with no folders, network or environment"
+            ));
+        }
+        Ok(Self { engine, component })
+    }
+}
+
+fn allowed(import: &str) -> bool {
+    matches!(import, "call" | "failure") || WASI.iter().any(|wasi| import.starts_with(wasi))
+}
+
+pub fn run(code: &Code, script: &str, limits: Limits, tools: impl Tools + 'static) -> Ran {
+    Sandbox::new(&code.engine, limits, Box::new(tools)).run(&code.component, script)
 }
 
 struct Sandbox {
@@ -146,26 +213,36 @@ struct Sandbox {
 }
 
 impl Sandbox {
-    fn new(limits: Limits, tools: Box<dyn Tools>) -> wasmtime::Result<Self> {
-        let engine = Wasmtime::new(&engine_config())?;
+    fn new(engine: &Wasmtime, limits: Limits, tools: Box<dyn Tools>) -> Self {
+        let mut table = ResourceTable::new();
+        table.set_max_capacity(HANDLES);
         let guest = Guest {
-            wasi: WasiCtx::builder().build(),
-            table: ResourceTable::new(),
+            wasi: WasiCtx::builder()
+                .allow_tcp(false)
+                .allow_udp(false)
+                .max_random_size(RANDOM_BYTES)
+                .build(),
+            table,
             tools,
             limits,
             deadline: Instant::now() + limits.time,
+            held: 0,
             calls: 0,
             ran: Vec::new(),
             stopped: None,
             out_of_memory: false,
+            started: false,
         };
-        let mut store = Store::new(&engine, guest);
+        let mut store = Store::new(engine, guest);
         store.limiter(|guest| guest);
         store.set_epoch_deadline(1);
-        Ok(Self { engine, store })
+        Self {
+            engine: engine.clone(),
+            store,
+        }
     }
 
-    fn run(mut self, script: &str) -> Ran {
+    fn run(mut self, component: &Component, script: &str) -> Ran {
         let (finished, waiting) = mpsc::channel::<()>();
         let engine = self.engine.clone();
         let time = self.store.data().limits.time;
@@ -174,10 +251,20 @@ impl Sandbox {
                 engine.increment_epoch();
             }
         });
-        let outcome = self.evaluate(script);
+        let left = self
+            .store
+            .data()
+            .deadline
+            .saturating_duration_since(Instant::now());
+        let outcome =
+            in_tokio(async { tokio::time::timeout(left, self.evaluate(component, script)).await });
         drop(finished);
         let timer_stopped = timer.join();
-        let guest = self.store.into_data();
+        let mut guest = self.store.into_data();
+        let outcome = outcome.unwrap_or_else(|_| {
+            guest.stopped.get_or_insert(Stopped::TooLong);
+            Err(wasmtime::Error::msg("the script was stopped"))
+        });
         let returned = match outcome {
             _ if timer_stopped.is_err() => Err("the script's timer failed".to_owned()),
             Ok(Ok(json)) if guest.stopped.is_none() => Ok(json),
@@ -195,13 +282,17 @@ impl Sandbox {
         }
     }
 
-    fn evaluate(&mut self, script: &str) -> wasmtime::Result<Result<String, Failure>> {
-        let component = unsafe { Component::deserialize(&self.engine, COMPILED) }?;
+    async fn evaluate(
+        &mut self,
+        component: &Component,
+        script: &str,
+    ) -> wasmtime::Result<Result<String, Failure>> {
         let mut linker = Linker::<Guest>::new(&self.engine);
-        wasmtime_wasi::p2::add_to_linker_sync(&mut linker)?;
+        wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
         Engine::add_to_linker::<_, HasSelf<_>>(&mut linker, |guest| guest)?;
-        let engine = Engine::instantiate(&mut self.store, &component, &linker)?;
-        engine.call_run(&mut self.store, script)
+        let engine = Engine::instantiate_async(&mut self.store, component, &linker).await?;
+        self.store.data_mut().started = true;
+        engine.call_run(&mut self.store, script).await
     }
 }
 
@@ -219,7 +310,12 @@ fn why_stopped(guest: &Guest, error: Option<&wasmtime::Error>) -> String {
             Some(Trap::Interrupt) => too_long,
             Some(Trap::StackOverflow) => "the script ran out of stack".to_owned(),
             _ => format!(
-                "the script engine stopped: {}",
+                "the script engine {}: {}",
+                if guest.started {
+                    "stopped"
+                } else {
+                    "didn't start"
+                },
                 error.map_or_else(String::new, |error| format!("{error:#}"))
             ),
         },

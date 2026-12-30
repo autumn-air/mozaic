@@ -6,14 +6,18 @@ use mozaic_ui::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::changes::{counted, in_words, on_one_line, reads, spelled};
-use crate::mozaic_agent::{Ask, AskOption, ChangeList, ChangesRan, ListedChange, PACKAGE};
+use crate::changes::{counted, in_words, on_one_line, reads, run_by, spelled};
+use crate::mozaic_agent::{
+    Ask, AskOption, ChangeList, ChangesRan, ListedChange, PACKAGE, ScriptEngine,
+};
 
 const WANTS: &str = "wants to make these changes";
 const STOPPED: &str = "stopped at a change that failed";
 const MADE: &str = "made these changes";
 const CHECK_VALUES: &str = "Check the values below.";
 const SHOW_SCRIPT: &str = "Show the script";
+const BUILT_IN: &str = "javascript";
+const OTHER_THAN_SAID: &str = "It could do something other than the script says.";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Lists {
@@ -50,15 +54,29 @@ fn headed(by: &str, said: &str, badge: Badge, held: Vec<Block>) -> Vec<Block> {
         .collect()
 }
 
+fn warned(label: String, detail: String) -> Check {
+    Check {
+        tone: Tone::Warn,
+        label,
+        detail: Some(detail),
+        chips: Vec::new(),
+    }
+}
+
+fn engine_check(engine: &ScriptEngine, after: &str) -> Check {
+    warned(run_by(engine), format!("{OTHER_THAN_SAID}{after}"))
+}
+
 fn warning(listed: &ChangeList) -> Option<Block> {
-    let checks: Vec<Check> = reads(listed)
-        .into_iter()
-        .map(|(label, read)| Check {
-            tone: Tone::Warn,
-            label: label.to_owned(),
-            detail: Some(format!("{read}. {CHECK_VALUES}")),
-            chips: Vec::new(),
-        })
+    let checks: Vec<Check> = listed
+        .engine
+        .iter()
+        .map(|engine| engine_check(engine, &format!(" {CHECK_VALUES}")))
+        .chain(
+            reads(listed)
+                .into_iter()
+                .map(|(label, read)| warned(label.to_owned(), format!("{read}. {CHECK_VALUES}"))),
+        )
         .collect();
     (!checks.is_empty()).then_some(Block::Checklist(Checklist {
         checks,
@@ -100,7 +118,7 @@ fn button(ask: &Ask, option: &AskOption) -> Block {
     })
 }
 
-fn script_fold(script: &str) -> [Block; 2] {
+fn script_fold(script: &str, engine: Option<&ScriptEngine>) -> [Block; 2] {
     [
         Block::Section(SectionHeading {
             title: SHOW_SCRIPT.to_owned(),
@@ -116,7 +134,11 @@ fn script_fold(script: &str) -> [Block; 2] {
         }),
         Block::Code(Code {
             text: spelled(script, "\n"),
-            language: Some("javascript".to_owned()),
+            language: Some(
+                engine
+                    .map_or(BUILT_IN, |engine| &engine.language)
+                    .to_owned(),
+            ),
         }),
     ]
 }
@@ -127,7 +149,7 @@ pub fn asking(ask: &Ask, listed: &ChangeList) -> Vec<Block> {
         .into_iter()
         .chain(changes.map(|(at, change)| change_facts(at, change)))
         .chain(ask.options.iter().map(|option| button(ask, option)))
-        .chain(script_fold(&listed.script))
+        .chain(script_fold(&listed.script, listed.engine.as_ref()))
         .collect();
     let badge = Badge {
         text: counted(listed.changes.len()),
@@ -139,27 +161,24 @@ pub fn asking(ask: &Ask, listed: &ChangeList) -> Vec<Block> {
 
 pub fn ran(said: &ChangesRan) -> Vec<Block> {
     let made = said.made as usize;
-    let checks = said
-        .changes
-        .iter()
-        .enumerate()
-        .map(|(at, change)| {
-            let (tone, detail) = match at.cmp(&made) {
-                std::cmp::Ordering::Less => (Tone::Ok, "done".to_owned()),
-                std::cmp::Ordering::Equal => (
-                    Tone::Bad,
-                    on_one_line(said.why.as_deref().unwrap_or_default()),
-                ),
-                std::cmp::Ordering::Greater => (Tone::Idle, "not run".to_owned()),
-            };
-            Check {
-                tone,
-                label: in_words(change),
-                detail: Some(detail),
-                chips: Vec::new(),
-            }
-        })
-        .collect();
+    let engine = said.engine.iter().map(|engine| engine_check(engine, ""));
+    let changes = said.changes.iter().enumerate().map(|(at, change)| {
+        let (tone, detail) = match at.cmp(&made) {
+            std::cmp::Ordering::Less => (Tone::Ok, "done".to_owned()),
+            std::cmp::Ordering::Equal => (
+                Tone::Bad,
+                on_one_line(said.why.as_deref().unwrap_or_default()),
+            ),
+            std::cmp::Ordering::Greater => (Tone::Idle, "not run".to_owned()),
+        };
+        Check {
+            tone,
+            label: in_words(change),
+            detail: Some(detail),
+            chips: Vec::new(),
+        }
+    });
+    let checks = engine.chain(changes).collect();
     let (heading, tone) = match said.why {
         Some(_) => (STOPPED, Tone::Bad),
         None => (MADE, Tone::Ok),

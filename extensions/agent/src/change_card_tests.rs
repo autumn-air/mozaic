@@ -1,6 +1,6 @@
 use super::*;
 use crate::changes::{CHANGING_ASK, SCRIPT_READ, options, title, told};
-use crate::mozaic_agent::SentPart;
+use crate::mozaic_agent::{ScriptEngine, SentPart};
 
 fn change(title: &str, parts: &[(&str, &str)]) -> ListedChange {
     ListedChange {
@@ -22,6 +22,7 @@ fn listed(changes: Vec<ListedChange>) -> ChangeList {
         script: "await mozaic.queue_move({id: 'a'});\nreturn 1;".to_owned(),
         script_read: Vec::new(),
         session_read: None,
+        engine: None,
     }
 }
 
@@ -106,6 +107,67 @@ fn what_was_read_is_said_and_from_where_only_when_something_was() {
 }
 
 #[test]
+fn an_engine_of_an_extensions_is_named_on_the_card_and_in_the_inbox() {
+    let other = ChangeList {
+        script: "queue_move {\"id\":\"a\"}".to_owned(),
+        engine: Some(ScriptEngine {
+            language: "lines".to_owned(),
+            extension: "me:lines".to_owned(),
+        }),
+        ..three()
+    };
+    let blocks = asking(&ask_of(3), &other);
+    let Some(Block::Checklist(warned)) = blocks.get(1) else {
+        panic!("{blocks:?}");
+    };
+    assert_eq!(
+        warned.checks[0].label,
+        "Run by the lines engine from me:lines"
+    );
+    assert_eq!(
+        warned.checks[0].detail.as_deref(),
+        Some("It could do something other than the script says. Check the values below.")
+    );
+    let Some(Block::Code(code)) = blocks.last() else {
+        panic!("{blocks:?}");
+    };
+    assert_eq!(code.language.as_deref(), Some("lines"));
+    assert!(told(&other).starts_with("Run by the lines engine from me:lines\n1. "));
+    assert!(!told(&three()).contains("engine"));
+    let Some(Block::Code(code)) = asking(&ask_of(3), &three()).pop() else {
+        panic!("no script");
+    };
+    assert_eq!(code.language.as_deref(), Some("javascript"));
+}
+
+#[test]
+fn a_list_an_extensions_engine_made_without_asking_says_whose() {
+    let blocks = ran(&ChangesRan {
+        turn: 1,
+        by: "Claude".to_owned(),
+        changes: three().changes,
+        made: 3,
+        why: None,
+        engine: Some(ScriptEngine {
+            language: "lines".to_owned(),
+            extension: "me:lines".to_owned(),
+        }),
+    });
+    let Some(Block::Checklist(list)) = blocks.get(1) else {
+        panic!("{blocks:?}");
+    };
+    assert_eq!(list.checks.len(), 4);
+    assert_eq!(
+        list.checks[0].label,
+        "Run by the lines engine from me:lines"
+    );
+    assert_eq!(
+        list.checks[0].detail.as_deref(),
+        Some("It could do something other than the script says.")
+    );
+}
+
+#[test]
 fn a_value_cant_hide_a_change_or_pass_for_another_line() {
     let sly = "a\n4. Done\u{202e}\u{200b}\r\u{e0041}";
     let list = listed(vec![change("Queue add", &[("title", sly)])]);
@@ -139,6 +201,7 @@ fn a_list_that_stopped_says_what_was_made_what_failed_and_what_didnt_run() {
         changes: three().changes,
         made: 1,
         why: Some("no card has that id".to_owned()),
+        engine: None,
     });
     let [Block::Card(card), Block::Checklist(list)] = blocks.as_slice() else {
         panic!("{blocks:?}");
@@ -167,6 +230,7 @@ fn a_list_that_ran_without_the_card_says_what_it_changed() {
         changes: three().changes,
         made: 3,
         why: None,
+        engine: None,
     });
     let [Block::Card(card), Block::Checklist(list)] = blocks.as_slice() else {
         panic!("{blocks:?}");

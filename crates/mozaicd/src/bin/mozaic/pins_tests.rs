@@ -85,3 +85,54 @@ fn the_change_is_shown_line_by_line() {
     assert!(said.contains("- \"description\": \"Looks.\""), "{said}");
     assert!(said.contains("+ \"description\": \"Sends.\""), "{said}");
 }
+
+const ENGINE: &str =
+    "[[script-engine]]\nlanguage = \"lines\"\nfile = \"lines.wasm\"\ndescription = \"One.\"\n";
+
+fn with_engine() -> TempDir {
+    let dir = extension();
+    std::fs::write(
+        dir.path().join("mozaic.toml"),
+        format!("{MANIFEST}\n{ENGINE}"),
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("lines.wasm"), "one").unwrap();
+    dir
+}
+
+#[test]
+fn a_new_or_changed_engine_is_held_and_shown_as_one() {
+    let dir = with_engine();
+    let before = definitions(dir.path(), &[]).unwrap();
+    confirm(dir.path());
+    assert_eq!(unconfirmed(dir.path(), &[]), None);
+    std::fs::write(dir.path().join("lines.wasm"), "two").unwrap();
+    let key = "script-engine lines".to_owned();
+    assert_eq!(
+        unconfirmed(dir.path(), &[]),
+        Some(Unconfirmed::Tools(vec![key.clone()]))
+    );
+    let now = definitions(dir.path(), &[]).unwrap();
+    let said = shown(&changes(&before, &now));
+    assert!(
+        said.starts_with("The script engine lines changed\n"),
+        "{said}"
+    );
+    assert!(!confirmed(dir.path(), &key, &now[&key]));
+    assert!(confirmed(dir.path(), &key, &before[&key]));
+}
+
+#[test]
+fn an_add_nobody_answered_keeps_only_the_engines_confirmed_before() {
+    let dir = with_engine();
+    let before = definitions(dir.path(), &[]).unwrap();
+    assert_eq!(seen(&before, before.clone()), before);
+    let unasked = seen(&Definitions::new(), before.clone());
+    assert_eq!(unasked.keys().collect::<Vec<_>>(), ["act", "look"]);
+    std::fs::write(dir.path().join("lines.wasm"), "two").unwrap();
+    let changed = definitions(dir.path(), &[]).unwrap();
+    assert_eq!(
+        seen(&before, changed).keys().collect::<Vec<_>>(),
+        ["act", "look"]
+    );
+}

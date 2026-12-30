@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+root=$(pwd -P)
+
+built=$root/fixtures/engines/lines.wasm
+target=${MOZAIC_ENGINE_TARGET:-$root/target/script-engine}
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+std_source=$(rustc --print sysroot)/lib/rustlib/src/rust
+std_shown=/rustc/$(rustc -vV | sed -n 's/^commit-hash: //p')
+export RUSTFLAGS="--remap-path-prefix=$root=/mozaic --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$target=/target --remap-path-prefix=$std_source=$std_shown"
+cargo build --quiet --locked --release --target wasm32-wasip2 \
+  --manifest-path "$root/engines/lines/Cargo.toml" --target-dir "$target"
+
+mkdir -p "$(dirname "$built")"
+cp "$target/wasm32-wasip2/release/mozaic_script_lines.wasm" "$built"
+echo "built $built"
+shasum -a 256 "$built"

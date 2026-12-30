@@ -5,6 +5,7 @@ use mozaic_witgen::{Catalog, WitPackage};
 use wasmparser::{Parser, Payload};
 
 use crate::bump::{package_wit, read};
+use crate::engines;
 
 const HOST: &str = "mozaic:reactor/host@";
 const ABILITIES: [(&str, &str); 6] = [
@@ -98,7 +99,13 @@ fn offers(manifest: &toml::Table) -> BTreeSet<String> {
     let commands = listed("shell-command", "name")
         .into_iter()
         .map(|name| format!("`mozaic {name}` in your terminals"));
-    tools.chain(commands).collect()
+    let engines = engines::rows(manifest).into_iter().map(|row| {
+        format!(
+            "a language your agent's scripts can run in: {}, on an engine from {}",
+            row.language, row.file
+        )
+    });
+    tools.chain(commands).chain(engines).collect()
 }
 
 fn unasked(manifest: &toml::Table) -> BTreeSet<String> {
@@ -310,6 +317,19 @@ mod tests {
                 .iter()
                 .any(|offer| offer.starts_with("a tool Claude can call")),
             "{file:?}"
+        );
+    }
+
+    #[test]
+    fn a_script_engine_is_named_in_the_review() {
+        let manifest: toml::Table = "[[script-engine]]\nlanguage = \"lines\"\nfile = \"lines.wasm\"\ndescription = \"One.\"\n"
+            .parse()
+            .unwrap();
+        assert_eq!(
+            offers(&manifest),
+            lines(&[
+                "a language your agent's scripts can run in: lines, on an engine from lines.wasm"
+            ])
         );
     }
 

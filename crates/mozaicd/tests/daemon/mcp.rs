@@ -532,3 +532,90 @@ async fn a_script_refuses_a_tool_a_permission_rule_denies() {
     let said = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
     assert!(said.contains("permission rule"), "{said}");
 }
+
+fn lines_extension(yours: &Path) {
+    let folder = yours.join("lines");
+    std::fs::create_dir_all(folder.join("wit")).unwrap();
+    std::fs::write(
+        folder.join("wit/lines.wit"),
+        "package me:lines@0.1.0;\n\ninterface facts {\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        folder.join("mozaic.toml"),
+        "[[script-engine]]\nlanguage = \"lines\"\nfile = \"lines.wasm\"\ndescription = \"One call a line.\"\n",
+    )
+    .unwrap();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/engines/lines.wasm"),
+        folder.join("lines.wasm"),
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn an_agent_runs_a_script_in_a_language_an_extension_adds() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = mozaic_testing::throwaway_home(dir.path(), "shell");
+    let daemon = Daemon::start_with(dir, |paths| {
+        paths.home = home;
+        lines_extension(&paths.your_extensions());
+    });
+    let script = |id: u32, script: &str| {
+        called(
+            id,
+            "mozaic_run_script",
+            &json!({"script": script, "language": "lines"}),
+        )
+    };
+    let replies = served(
+        &daemon,
+        &["reads"],
+        None,
+        &[
+            script(1, "catalog_about {\"name\":\"git\"}"),
+            script(2, "workspace_create_workspace {\"name\":\"lined\"}"),
+            method(3, "tools/list", &json!({})),
+            called(
+                4,
+                "mozaic_run_script",
+                &json!({"script": "", "language": "python"}),
+            ),
+        ],
+    )
+    .await;
+    let reply = |id: u32| {
+        replies
+            .iter()
+            .find(|reply| reply["id"] == id)
+            .unwrap_or_else(|| panic!("no reply {id} in {replies:?}"))
+    };
+    let about: Value = serde_json::from_str(&text(reply(1))).unwrap();
+    assert_eq!(about["pkg"], "mozaic:git", "{about}");
+    assert_eq!(
+        reply(1)["result"]["_meta"]["mozaic/calls"],
+        json!({"catalog_about": 1})
+    );
+    let refused = reply(2)["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        refused.contains(
+            "Nothing was changed: a script can only change things in a session Mozaic started"
+        ),
+        "{refused}"
+    );
+    let listed = reply(3)["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "mozaic_run_script")
+        .unwrap();
+    assert_eq!(
+        listed["inputSchema"]["properties"]["language"]["enum"],
+        json!(["javascript", "lines"])
+    );
+    assert_eq!(
+        reply(4)["result"]["content"][0]["text"],
+        "there's no script engine for python. The languages now are javascript and lines"
+    );
+}

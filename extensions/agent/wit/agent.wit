@@ -261,6 +261,12 @@ interface types {
     parts: list<sent-part>,
   }
 
+  /// An engine a script ran on that isn't Mozaic's own JavaScript: the language it runs, and the extension it comes from.
+  record script-engine {
+    language: string,
+    extension: string,
+  }
+
   /// The changes a script would make, who is asking, the script itself, and the untrusted text the script and its session read, each by where it came from.
   record change-list {
     by: string,
@@ -268,6 +274,8 @@ interface types {
     script: string,
     script-read: list<string>,
     session-read: option<string>,
+    /// Left out when the script ran as JavaScript, on Mozaic's own engine.
+    engine: option<script-engine>,
   }
 
   /// One of the answers a question offers, with what picking it means.
@@ -619,7 +627,7 @@ interface types {
 }
 
 interface facts {
-  use types.{read-note, outgoing, change-list, listed-change, offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed, pause-why, left-behind};
+  use types.{read-note, outgoing, change-list, listed-change, script-engine, offered-command, attachment, excerpt, picture, config-option, content-ref, file-change, tool-call, provider, provider-status, usage, cost, ask, attached-excerpt, attached-picture, question, question-answer, question-reply, subagent-state, usage-limit, limit-window, plan-entry, agent-listed, pause-why, left-behind};
 
   /// An agent provider was offered, such as Claude, with how to start it.
   record provider-ready {
@@ -876,6 +884,8 @@ interface facts {
     changes: list<listed-change>,
     made: u32,
     why: option<string>,
+    /// Left out when the script ran as JavaScript, on Mozaic's own engine.
+    engine: option<script-engine>,
   }
 
   /// Claude asked you to approve something in a turn, with the options you can choose.
@@ -1074,7 +1084,7 @@ interface live {
 }
 
 interface requests {
-  use types.{action-level, ask-why, read-note, sent-part, listed-change, verdict, attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option, later-question};
+  use types.{action-level, ask-why, read-note, sent-part, listed-change, script-engine, verdict, attachment, content-ref, excerpt, config-set, prompted, tool-part, subagent-part, agent-listed, thread-question, thread-agent, question-option, later-question};
   use mozaic:ui/section@0.1.0.{entry, choice-option, item};
   use mozaic:ui/selection-action@0.1.0.{selection};
   use mozaic:ui/section@0.1.0.{here};
@@ -1170,7 +1180,7 @@ interface requests {
   /// Takes back a ticket from `ask-to-send` or `ask-to-change` whose call was cancelled.
   drop-send: func(ticket: string) -> result<_, string>;
   /// Holds the changes a script wrote down until you say, unless auto mode runs them without asking, and answers a ticket to follow with `send-verdict`. `read` is the untrusted text the script itself read.
-  ask-to-change: func(call: option<string>, changes: list<listed-change>, script: string, read: list<string>) -> result<string, string>;
+  ask-to-change: func(call: option<string>, changes: list<listed-change>, script: string, read: list<string>, engine: option<script-engine>) -> result<string, string>;
   /// The changes from the `ask-to-change` ticket `ticket` ran: `made` of them were made, and `why` says what stopped the rest, so the turn can say so.
   note-ran: func(ticket: string, made: u32, why: option<string>) -> result<_, string>;
   /// Answers question `question` with the options `picked`, by label, and `other`, what you wrote under Other, or skips it when `skip` says so.
