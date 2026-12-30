@@ -290,7 +290,7 @@ doc = "Build a starter extension in the background when Mozaic starts, so your f
 [[setting-row]]
 settings = ["daemon-build"]
 label = "Daemon build"
-doc = "Release answers about four times faster than debug, the default, but its first build takes about 7 minutes of low-priority work, and debug serves until it exists. Debug then release keeps debug running while release builds, and switches the next time the daemon restarts anyway. It never restarts the daemon for you."
+doc = "Which daemon the window runs when you build from source; an installed app always runs release. Release answers about four times faster than debug, the default. It is built when scripts/deploy lands a change to Mozaic's Rust code, which takes about 7 minutes of low-priority work the first time, and debug serves until then. Debug then release keeps debug running and switches the next time the daemon restarts anyway. It never restarts the daemon for you."
 
 [[setting-group]]
 title = "Sharing"

@@ -116,7 +116,7 @@ chapters = { show = true }
 [[preset]]
 id = "quiet"
 name = "Quiet"
-description = "Lighter blocks, no chapters, only the latest open, and only commands over a minute announced."
+description = "Lighter blocks, no chapters, only the latest open, and only failed commands over a minute announced."
 
 [preset.settings]
 density = "compact"
@@ -273,6 +273,10 @@ title = "Prompt line"
 settings = ["show-ports"]
 order = 30
 
+[[setting-row]]
+settings = ["show-ports"]
+label = "Show servers on this Mac"
+
 [[setting-group]]
 title = "New terminals"
 settings = ["new-terminal-folder"]
@@ -296,7 +300,7 @@ on = "mozaic:attention"
 
 [[setting-row]]
 settings = ["announce-after"]
-label = "A command takes longer than"
+label = "A command fails after running longer than"
 
 [[setting-row]]
 settings = ["announce-interrupted"]

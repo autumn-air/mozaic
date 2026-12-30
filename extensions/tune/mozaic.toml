@@ -15,6 +15,10 @@ research-model = "sonnet"
 research-sites = []
 ideas-check = true
 
+[[setting-row]]
+settings = ["enabled"]
+label = "Tune-ups"
+
 [[setting-group]]
 title = "Anthropic and research"
 settings = ["research", "research-model"]

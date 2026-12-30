@@ -118,6 +118,10 @@ title = "Prototypes"
 settings = ["decisions"]
 order = 51
 
+[[setting-row]]
+settings = ["decisions"]
+label = "Prototype questions"
+
 [[panel]]
 title = "Sketch"
 label = "Open a sketch…"

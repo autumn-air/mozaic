@@ -131,7 +131,7 @@ description = "In a file panel's header, asked on the panel: buttons for the fil
 id = "files-remade"
 date = "2026-12-11"
 title = "Add a folder from an empty Files"
-how = "In a workspace with no folders, Files has a folder field with Choose… and your recent folders, and Add folder. A file you open again now comes to the front instead of opening a second panel; Settings → Opening a file brings Always new back."
+how = "In a workspace with no folders, Files has a folder field with Choose… and your recent folders, and Add folder. A file you open again now comes to the front instead of opening a second panel; Settings → Workspaces and layout → Adding a file panel brings Always new back."
 
 [[feature]]
 id = "files-panel"
@@ -215,6 +215,14 @@ title = "Files sidebar"
 settings = ["preview", "show-hidden", "left-out"]
 order = 30
 
+[[setting-row]]
+settings = ["preview"]
+label = "Preview a file on one click"
+
+[[setting-row]]
+settings = ["code-from-claude"]
+label = "Code from Claude"
+
 [[setting-group]]
 title = "Notes"
 settings = ["notes"]
@@ -228,7 +236,7 @@ on = "mozaic:workspace"
 
 [[setting-row]]
 settings = ["new-panel"]
-label = "Opening a file"
+label = "Adding a file panel"
 
 [[risk]]
 request = "save"

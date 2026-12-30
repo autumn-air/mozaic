@@ -1378,7 +1378,7 @@ interface settings {
     quick-question: string,
     /// Tell you in the Inbox when a Claude turn that ran longer than this fails. A turn that finishes well isn't announced. 0 never does.
     announce-after: seconds,
-    /// Give Claude tools that list your panels, read what your terminals ran, open files beside you, and see git status. Starts with the next session.
+    /// Give Claude Mozaic's tools: read your panels and terminals, open files and panels, run commands, and change settings. Tools that change something follow Claude's permission mode. Starts with the next session.
     mozaic-tools: bool,
     /// Let Claude use Mozaic's read-only tools, like reading what a terminal ran, without asking each time. Tools that change something still ask. Starts with the next session.
     quiet-reads: bool,
@@ -1388,9 +1388,9 @@ interface settings {
     name-opened-panels: bool,
     /// Have Claude add each thing you ask it to build, fix, or change to Queue, in your words with a plain summary, and end its answer with a line saying which column it landed in; it adds them without asking. Only when the queue extension is installed. Starts with the next session.
     add-asks-to-queue: bool,
-    /// Once Claude's answer ends, open each place in the code it names, a path and line, as an excerpt beside the terminal. Clicking a path and line in an answer opens one either way.
+    /// When Claude's answer ends, open each path and line it names beside the terminal, as the whole file or an excerpt (Files and sketches → Code from Claude). Clicking a path and line opens it either way.
     open-excerpts: bool,
-    /// Run Claude inside a terminal's container when the terminal runs in Docker, so its commands run there too. Sign in once by running claude in a container terminal.
+    /// When a terminal runs in a container, run its Claude there too, so Claude's commands run inside it. Sign in once by running claude in a container terminal.
     inside-containers: bool,
     /// Before a new Claude starts, wait up to two seconds for its provider to look for Claude Code again, so a version you just installed or upgraded, with its new models, runs at once. Off, a new Claude starts with the Claude Code found last, and only the next one gets the newer version.
     check-provider-before-starting: bool,

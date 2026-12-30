@@ -553,9 +553,9 @@ interface settings {
 
   /// Building extensions.
   record settings {
-    /// The Mozaic checkout that Build them builds in.
+    /// A Mozaic checkout to work in instead of the one Mozaic runs from. Building with the command below needs it set.
     checkout: folder-path,
-    /// The command Build extensions runs there.
+    /// The command that builds extensions in that checkout.
     build: string,
     /// The repository Make a PR… sends your changes to, as a git URL. Empty means Mozaic's own, autumn-air/mozaic.
     upstream: string,
@@ -571,7 +571,7 @@ interface settings {
     catch-up-model: string,
     /// Whether Mozaic has your agent fix the build of your extension, or of a copy, on a branch when a Mozaic update breaks it.
     repair: bool,
-    /// Which daemon the window runs: the debug build, the faster release build, or debug until the release build finishes and then release the next time the daemon restarts.
+    /// Which daemon the window runs when you build from source; an installed app always runs release. Release answers about four times faster than debug, the default. It is built when scripts/deploy lands a change to Mozaic's Rust code, which takes about 7 minutes of low-priority work the first time, and debug serves until then. Debug then release keeps debug running and switches the next time the daemon restarts anyway. It never restarts the daemon for you.
     daemon-build: daemon-build,
   }
 }

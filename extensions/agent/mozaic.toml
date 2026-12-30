@@ -490,7 +490,7 @@ how = "Run a command with | @ and a question, like ls | @ what's biggest here?"
 [[preset]]
 id = "quiet"
 name = "Quiet"
-description = "Each run of tool calls as one line, edits closed, and only turns over five minutes announced."
+description = "Each run of tool calls as one line, edits closed, and only a failed turn over five minutes announced."
 
 [preset.settings]
 tool-calls = "last"
@@ -519,6 +519,18 @@ settings = ["turn-layout", "tool-calls", "expand-edits", "explain-tools", "tool-
 order = 10
 fold = true
 
+[[setting-row]]
+settings = ["check-provider-before-starting"]
+label = "Look for a newer Claude Code first"
+
+[[setting-row]]
+settings = ["tool-files"]
+label = "Open files from tool rows"
+
+[[setting-row]]
+settings = ["explain-tools"]
+label = "Title tool calls in plain words"
+
 [[setting-group]]
 title = "Provider"
 settings = ["provider"]
@@ -536,12 +548,18 @@ when = "true"
 
 [[setting-group]]
 title = "Mozaic tools"
-settings = ["mozaic-tools", "quiet-reads", "auto-mode", "name-opened-panels", "add-asks-to-queue", "open-excerpts", "tell-when-commands-finish"]
+settings = ["mozaic-tools", "quiet-reads", "auto-mode", "name-opened-panels", "open-excerpts", "tell-when-commands-finish"]
 order = 40
 
 [[setting-row]]
-settings = ["mozaic-tools", "quiet-reads", "name-opened-panels", "add-asks-to-queue"]
+settings = ["mozaic-tools", "quiet-reads", "name-opened-panels"]
 under = true
+
+[[setting-group]]
+title = "Queue"
+settings = ["add-asks-to-queue"]
+order = 41
+fold = true
 
 [[setting-group]]
 title = "Notices"
@@ -576,7 +594,7 @@ on = "mozaic:attention"
 
 [[setting-row]]
 settings = ["announce-after"]
-label = "Your agent's turn takes longer than"
+label = "A turn fails after running longer than"
 
 [[risk]]
 request = "set-option"

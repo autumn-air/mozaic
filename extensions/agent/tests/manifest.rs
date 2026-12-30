@@ -50,3 +50,11 @@ fn show_everything_sets_back_each_setting_quiet_changes() {
     }
     assert!(MANIFEST.contains("explain-tools = true\nannounce-after = 30\n"));
 }
+
+#[test]
+fn adding_asks_to_queue_sits_in_its_own_folded_group() {
+    assert!(MANIFEST.contains(
+        "title = \"Queue\"\nsettings = [\"add-asks-to-queue\"]\norder = 41\nfold = true\n"
+    ));
+    assert_eq!(MANIFEST.matches("\"add-asks-to-queue\"").count(), 1);
+}

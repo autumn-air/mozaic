@@ -83,10 +83,14 @@ title = "Terminal"
 order = 32
 
 [[setting-group]]
-title = "Keep a shell ready"
+title = "Commands and questions"
 settings = ["warm-spare"]
 order = 60
 on = "mozaic:terminal"
+
+[[setting-row]]
+settings = ["warm-spare"]
+label = "Keep a shell ready"
 
 [[risk]]
 request = "start-scratch"

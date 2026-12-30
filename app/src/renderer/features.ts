@@ -30,6 +30,15 @@ export const FEATURES: readonly Feature[] = [
     settings: "auto mode",
   },
   {
+    key: "stop-containers-after-a-time",
+    id: "stop-containers-after-a-time",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Say when a container stops as a time",
+    how: "In Settings, Terminal, Containers, Stop a container after its last terminal closes now takes a time, like 30m or 1h 30m. What you had set reads the same.",
+    settings: "stop a container after",
+  },
+  {
     key: "settings-search-names",
     id: "settings-search-names",
     date: "2026-12-30",
@@ -231,7 +240,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-26",
     area: "Agent",
     title: "A Claude Code you just upgraded runs in the very next Claude",
-    how: "Turn on Check provider before starting under Sessions in Settings → Your agent. Each new Claude then waits up to two seconds for Mozaic to look for Claude Code again, so after you install or upgrade it, the next Claude you open runs the new version, with its new models in the model menu. Off, the first Claude after an upgrade still runs the old version and only the one after it gets the new one.",
+    how: "Turn on Look for a newer Claude Code first under Sessions in Settings → Your agent. Each new Claude then waits up to two seconds for Mozaic to look for Claude Code again, so after you install or upgrade it, the next Claude you open runs the new version, with its new models in the model menu. Off, the first Claude after an upgrade still runs the old version and only the one after it gets the new one.",
     settings: "check provider before starting",
   },
   {

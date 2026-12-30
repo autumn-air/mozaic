@@ -131,11 +131,13 @@ interface queries {
 }
 
 interface settings {
+  use mozaic:ui/units@0.1.0.{seconds};
+
   type folder-path = string;
 
   /// Containers: terminals in Docker or an Apple container, one per folder, with the folder at the same path inside.
   record settings {
-    /// Folders whose terminals start in their own container. This Mac or Docker on a terminal's prompt line adds and removes them.
+    /// Folders whose terminals start in their own Docker container. Runs on, on a terminal's prompt line, adds and removes them.
     folders: list<folder-path>,
     /// Folders whose terminals start in their own Apple container. This Mac, Docker, or Apple container on a terminal's prompt line adds and removes them.
     apple-folders: list<folder-path>,
@@ -143,12 +145,12 @@ interface settings {
     image: string,
     /// Ports every container shares with this Mac, like 3000 or 8080:80, so its servers open in your browser. Rebuild a container to apply.
     ports: list<string>,
-    /// Show This Mac, Docker, or Apple container on each terminal's prompt line.
+    /// Offer Docker or Apple container in each terminal's prompt-line menu, and name it on the line when the terminal runs in one.
     show-chip: bool,
     /// Show what listens inside each terminal's container on its prompt line, as servers on this Mac are.
     show-servers: bool,
-    /// Seconds after a container's last terminal closes before it stops, with everything still running in it. 0 never stops it.
-    stop-after: u32,
+    /// How long after a container's last terminal closes it stops, with everything still running in it. 0s never stops it.
+    stop-after: seconds,
   }
 }
 

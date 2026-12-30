@@ -94,7 +94,7 @@ how = "Start a server in a terminal that runs in Docker or Apple container and i
 id = "container-stop-after"
 date = "2026-12-12"
 title = "Stop a container after its last terminal closes"
-how = "Settings, Terminal, Containers, Stop after: set seconds, and a container stops that long after its last terminal closes. 0, the default, never stops it."
+how = "Settings, Terminal, Containers, Stop a container after its last terminal closes: type a time, like 30m, and a container stops that long after. 0s, the default, never stops it."
 
 [[settings-tab]]
 title = "Terminal"
@@ -111,6 +111,18 @@ title = "Containers"
 settings = ["folders", "apple-folders", "image", "ports", "stop-after"]
 order = 50
 on = "mozaic:terminal"
+
+[[setting-row]]
+settings = ["show-servers"]
+label = "Show servers in containers"
+
+[[setting-row]]
+settings = ["show-chip"]
+label = "Offer containers on the prompt line"
+
+[[setting-row]]
+settings = ["stop-after"]
+label = "Stop a container after its last terminal closes"
 
 [[risk]]
 request = "stop-server"

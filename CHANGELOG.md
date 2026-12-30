@@ -5,6 +5,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 ## 2026-12-30
 
 - **Approve a script's changes all at once**: Ask your agent to make several small changes, such as moving cards on a board or naming panels: its script writes them down and nothing changes until you answer. The card lists every change, with Make 3 changes, Don't, and Show the script. In the Inbox you can open the list or say Don't; yes is said on the card. In Auto mode's Auto and Never ask they run without asking, unless your agent had read text someone else wrote, and a card then says what changed.
+- **Say when a container stops as a time**: In Settings, Terminal, Containers, Stop a container after its last terminal closes now takes a time, like 30m or 1h 30m. What you had set reads the same.
 - **Settings search finds rows by the names on their pages**: Open Settings and type a row's name, such as carry on after a restart: search shows it under the same name and help as its page, and still finds it by its key.
 - **A long turn that fails reaches your Inbox**: Ask your agent for something long and look away. If the turn ends in an error after more than 30 seconds, one Inbox line says which turn, how long it ran, and why, and it clears when the next turn starts. If a prompt of yours was already waiting, the line stays until you send another one or dismiss it. A turn you stopped, or one paused by a usage limit or a dropped network, adds no second line. Settings, Notifications, Tell me when sets how long, or 0 for never.
 - **Thread answers reach your Inbox**: Put a thread to an agent and look away: its answer now adds a line to the Inbox unless you have set that yourself. Turn it off in Settings, Threads.
@@ -33,7 +34,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-26
 
-- **A Claude Code you just upgraded runs in the very next Claude**: Turn on Check provider before starting under Sessions in Settings → Your agent. Each new Claude then waits up to two seconds for Mozaic to look for Claude Code again, so after you install or upgrade it, the next Claude you open runs the new version, with its new models in the model menu. Off, the first Claude after an upgrade still runs the old version and only the one after it gets the new one.
+- **A Claude Code you just upgraded runs in the very next Claude**: Turn on Look for a newer Claude Code first under Sessions in Settings → Your agent. Each new Claude then waits up to two seconds for Mozaic to look for Claude Code again, so after you install or upgrade it, the next Claude you open runs the new version, with its new models in the model menu. Off, the first Claude after an upgrade still runs the old version and only the one after it gets the new one.
 
 ## 2026-12-18
 

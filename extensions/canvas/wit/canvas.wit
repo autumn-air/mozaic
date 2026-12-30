@@ -353,7 +353,7 @@ interface settings {
 
   /// How a panel opened from another one opens, for each kind of panel. Hold ⌘ while you click to open it the other way: beside when the choice is not beside, replacing when it is.
   record opening-panels {
-    /// A file from a link or Files. Replace shows it in the preview, as it always has.
+    /// A file from a link or Files. Replace shows it in one preview panel that the next file takes over.
     files: panel-opening,
     /// The file a go to definition finds.
     definitions: panel-opening,

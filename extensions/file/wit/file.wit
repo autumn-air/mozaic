@@ -78,7 +78,7 @@ interface requests {
   open-at: func(path: string, line: u32) -> result<_, string>;
   /// Shows the file at `path` in the panel it's asked on, as `view`.
   open-file: func(path: string, view: view) -> result<_, string>;
-  /// Opens the file at absolute `path` in a new file panel, as `view` or else as Settings → File says Markdown opens. With `preview`, and Settings → File → Preview on, it opens as the workspace's preview.
+  /// Opens the file at absolute `path` in a new file panel, as `view` or else as Settings → File says Markdown opens. With `preview`, and Settings → Files and sketches → Preview a file on one click on, it opens as the workspace's preview.
   open-path: func(path: string, view: option<view>, preview: option<bool>) -> result<_, string>;
   /// Opens the folder at absolute `path` in a folder panel, which shows just that folder as Files' tree does.
   open-folder: func(path: string) -> result<_, string>;
@@ -154,7 +154,7 @@ interface settings {
 
   /// File panels and their editor.
   record settings {
-    /// What opening a file does: always a new panel, a new one or an existing one, or one shared panel.
+    /// What New panel does for a file: always a new panel, a new one or an existing one, or one shared panel.
     new-panel: new-panel,
     /// How Markdown and other files with a reading view open: rendered to read, or as source to edit.
     opens-as: opens-as,
@@ -172,7 +172,7 @@ interface settings {
     show-hidden: bool,
     /// Names Files never lists, such as .git.
     left-out: list<string>,
-    /// A single click on a file in Files shows it in a preview that the next click replaces; off, a click opens it to keep.
+    /// A single click on a file in Files shows it in a preview that the next click replaces; off, a click opens it to keep. Only while Opening panels → Files is Replace.
     preview: bool,
     /// Save a file by itself a moment after you stop typing in it, instead of only when you press ⌘S.
     auto-save: bool,

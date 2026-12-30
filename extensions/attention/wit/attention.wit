@@ -121,7 +121,7 @@ interface settings {
 
   /// Signals: the Inbox and macOS notifications.
   record settings {
-    /// Which new signals post a macOS notification while Mozaic isn't in front: anything that needs you, only Claude asking for your approval or asking you a question, or none.
+    /// Which new Inbox lines post a macOS notification while Mozaic isn't in front: approvals, questions, failures, and notices; only Claude's approvals and questions; or none. Lines from Devtools, about building, updating, and sharing extensions, never do.
     notify: notify,
     /// Bounce the Dock icon with each notification.
     bounce-dock: bool,

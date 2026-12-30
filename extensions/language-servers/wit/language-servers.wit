@@ -173,7 +173,7 @@ interface settings {
   record settings {
     /// Whether opening a file starts a language server for it.
     enabled: bool,
-    /// What runs for each kind of file, one line each: the language's name, `=`, then the command and its arguments, as in `rust = rust-analyzer`. The names typescript, javascript, angular, csharp, and rust know their files; for another kind, write its file endings in place of the name, as in `.py, .pyi = pylsp`. A server speaks over its standard input and output. One that several lines name starts once for each folder.
+    /// What runs for each kind of file, one line each: the language's name, `=`, then the command and its arguments, as in `rust = rust-analyzer`. The names typescript, javascript, angular, csharp, and rust know their files; for another kind, write its file endings in place of the name, as in `.py, .pyi = pylsp`. A server speaks over its standard input and output. One that several lines name starts once for each folder. End a line with `; roots = a, b` to start the server in the nearest folder holding one of those files.
     servers: list<name-value>,
     /// How many minutes a server may go unused before it stops. It starts again when you use one of its files.
     idle-minutes: minutes,
