@@ -1,4 +1,8 @@
-use mozaic_test::Rig;
+use std::time::Duration;
+
+use mozaic_agent::ThreadAnswered;
+use mozaic_attention::Signals;
+use mozaic_test::{Rig, until_within};
 use mozaic_threads::{
     AnchorThread, Listings, PACKAGE, ReplyThread, ResolveThread, StartThread, ThreadAnchored,
     ThreadListed, ThreadStarted, Threads,
@@ -98,4 +102,41 @@ fn nothing_to_quote_or_no_words_is_refused() {
         },
     );
     assert!(matches!(empty, WitResult::Err { .. }));
+}
+
+#[test]
+fn an_answered_thread_puts_a_line_in_the_inbox_unless_you_turn_that_off() {
+    let rig = Rig::new(&[
+        "extensions/terminal",
+        "extensions/agent",
+        "extensions/threads",
+        "extensions/attention",
+    ]);
+    let started = rig.request(
+        "file:1",
+        &StartThread {
+            selection: selection("resolve_path"),
+            text: "Why this order?".to_owned(),
+        },
+    );
+    assert!(matches!(started, WitResult::Ok { .. }));
+    let thread = rig.query(STREAM, &Threads {})[0].id.clone();
+    rig.log(
+        "mozaic:agent",
+        &ThreadAnswered {
+            thread,
+            strm: STREAM.to_owned(),
+            name: "Claude".to_owned(),
+            text: "So the root wins.".to_owned(),
+        },
+    );
+    let titles = until_within(Duration::from_secs(10), "the answer's line", || {
+        let titles: Vec<String> = rig
+            .query("mozaic:attention", &Signals {})
+            .into_iter()
+            .map(|signal| signal.title)
+            .collect();
+        (!titles.is_empty()).then_some(titles)
+    });
+    assert!(titles[0].contains("Claude"), "{titles:?}");
 }

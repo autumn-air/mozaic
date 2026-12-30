@@ -16,7 +16,7 @@ bare = true
 
 [settings]
 your-name = "You"
-inbox = false
+inbox = true
 agents = "this-workspace"
 
 [[feature]]

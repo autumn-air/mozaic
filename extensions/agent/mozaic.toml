@@ -507,6 +507,7 @@ description = "Every run of tool calls open, each call titled in plain words, an
 tool-calls = "all"
 expand-edits = true
 explain-tools = true
+announce-after = 30
 
 [[settings-tab]]
 title = "Your agent"

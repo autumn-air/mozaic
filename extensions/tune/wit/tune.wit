@@ -847,11 +847,11 @@ interface settings {
     effort: string,
     /// Whether Tune-ups reviews by itself once a day: after you've been away 30 minutes, while your Claude usage is under 75%, and only when something new was noted. It puts one line in the Inbox when a review finds tune-ups.
     daily-review: bool,
-    /// Whether a review also checks, once a week, which model and effort each thing runs on: your sessions, each kind of helper, and Tune-ups' own reviews. It adds a section to that review's prompt and no extra Claude call.
+    /// Once a week, a review also checks which model and effort each thing runs on: your sessions, each kind of helper, and Tune-ups' own reviews. It adds to that review's prompt, with no extra Claude call. Ideas need this check, so turning it off stops them too.
     model-check: bool,
     /// Whether a review also checks, once a week, what you use and what sits unused: extensions, tools, skills, panels, ⌘P commands, and memory notes, as names and counts only. It adds a section to that review's prompt and no extra Claude call.
     usage-check: bool,
-    /// Whether Tune-ups also asks Claude once a week for ideas: a setting, an extension change, or a workflow your setup suggests. It makes one extra Claude call that reads names and counts only, runs after you've been away 30 minutes while your Claude usage is under 75%, and waits until the model check has a verdict for everything.
+    /// Once a week, ask Claude for ideas: a setting, an extension change, or a workflow your setup suggests. One extra Claude call that reads names and counts only, after you've been away 30 minutes while your Claude usage is under 75%. Needs the model check above, and waits until it has a verdict for everything.
     ideas-check: bool,
     /// Whether Tune-ups reads what is new from Anthropic and research, once a week: it fetches fixed pages of Anthropic's and a few paper sites, plus the sites listed in `research-sites`, and a Claude with no tools and none of your words summarizes them. Off until you turn it on.
     research: bool,

@@ -14,7 +14,7 @@ use mozaic_quote::Place;
 use mozaic_ui::{ChoiceOption, Does, Entry, Selection, Sent};
 use mozaic_workspace::{Link, Workspace};
 
-use mozaic_attention::{Action, Outcome, Raise, RunFinished, Severity};
+use mozaic_attention::{Action, Raise, Severity};
 use mozaic_wit_json::{F64, U64};
 use serde_json::{Value, json};
 
@@ -593,9 +593,16 @@ pub fn signal_key(stream: &str, ask: &str) -> String {
     format!("{stream}/{ask}")
 }
 
+const SAID_CUT: usize = 60;
+const FAILED_SAID_CUT: usize = 30;
+
 fn said(prompt: &str) -> String {
+    said_within(prompt, SAID_CUT)
+}
+
+fn said_within(prompt: &str, cut: usize) -> String {
     let first = prompt.lines().next().unwrap_or(prompt).trim();
-    let said: String = first.chars().take(60).collect();
+    let said: String = first.chars().take(cut).collect();
     if said.len() < first.len() {
         format!("{said}…")
     } else {
@@ -603,13 +610,56 @@ fn said(prompt: &str) -> String {
     }
 }
 
-pub fn turn_done(stream: &str, name: &str, turn: u32, prompt: &str, took_ms: U64) -> RunFinished {
-    RunFinished {
-        key: format!("{stream}/turn/{turn}"),
-        what: format!("{name} on “{}”", said(prompt)),
-        outcome: Outcome::Finished,
-        took_ms,
+pub fn failed_key(stream: &str) -> String {
+    format!("{stream}/failed")
+}
+
+const WHY_CUT: usize = 100;
+
+fn unseen(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+}
+
+fn why_in_a_line(reason: &str) -> Option<String> {
+    let first = reason
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    let first = first.strip_prefix("Internal error: ").unwrap_or(first);
+    let first = first
+        .strip_suffix(": {")
+        .or_else(|| first.strip_suffix(": ["))
+        .unwrap_or(first);
+    let words: Vec<String> = first
+        .split_whitespace()
+        .map(|word| word.chars().filter(|&c| !unseen(c)).collect())
+        .filter(|word: &String| !word.is_empty())
+        .collect();
+    let line = words.join(" ");
+    Some(match line.char_indices().nth(WHY_CUT) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line,
+    })
+    .filter(|line| !line.is_empty())
+}
+
+pub fn turn_failed(stream: &str, name: &str, prompt: &str, took: Duration, reason: &str) -> Raise {
+    let after = format!("After {}", mozaic_quote::took(took));
+    Raise {
+        key: failed_key(stream),
+        severity: Severity::Bad,
+        title: format!(
+            "{name} failed on “{}”",
+            said_within(prompt, FAILED_SAID_CUT)
+        ),
+        detail: Some(match why_in_a_line(reason) {
+            Some(why) => format!("{after}: {why}"),
+            None => after,
+        }),
         panel: Some(stream.to_owned()),
+        workspace: None,
+        actions: Vec::new(),
     }
 }
 
@@ -2354,20 +2404,47 @@ mod tests {
     }
 
     #[test]
-    fn a_long_turn_is_announced_as_a_run_named_by_its_prompt() {
-        let finished = turn_done(
+    fn a_long_turn_that_failed_is_a_line_naming_its_prompt_how_long_and_why() {
+        let raise = turn_failed(
             "terminal:a",
             "Claude",
-            4,
             "refactor the parser\nand add tests",
-            U64(95_000),
+            Duration::from_secs(95),
+            "Internal error: API Error: 500 overloaded",
         );
-        assert_eq!(finished.key, "terminal:a/turn/4");
-        assert_eq!(finished.what, "Claude on “refactor the parser”");
-        assert_eq!(finished.outcome, Outcome::Finished);
-        assert_eq!(finished.panel.as_deref(), Some("terminal:a"));
-        let long = turn_done("terminal:a", "Codex", 5, &"x".repeat(80), U64(31_000));
-        assert_eq!(long.what, format!("Codex on “{}…”", "x".repeat(60)));
+        assert_eq!(raise.key, "terminal:a/failed");
+        assert_eq!(raise.severity, Severity::Bad);
+        assert_eq!(raise.title, "Claude failed on “refactor the parser”");
+        assert_eq!(
+            raise.detail.as_deref(),
+            Some("After 1m 35s: API Error: 500 overloaded")
+        );
+        assert_eq!(raise.panel.as_deref(), Some("terminal:a"));
+        assert!(raise.actions.is_empty());
+        let long = turn_failed(
+            "terminal:a",
+            "Codex",
+            &"x".repeat(80),
+            Duration::from_secs(31),
+            " ",
+        );
+        assert_eq!(long.title, format!("Codex failed on “{}…”", "x".repeat(30)));
+        assert_eq!(long.detail.as_deref(), Some("After 31s"));
+    }
+
+    #[test]
+    fn why_a_turn_failed_is_one_short_line_of_plain_text() {
+        let why = why_in_a_line;
+        assert_eq!(
+            why("Internal error: API Error: 500: {\n  \"errorKind\": \"server\"\n}").as_deref(),
+            Some("API Error: 500")
+        );
+        assert_eq!(
+            why("\n  broke\t\u{202e}here\u{7}  \nand more").as_deref(),
+            Some("broke here")
+        );
+        assert_eq!(why(&"y".repeat(400)), Some(format!("{}…", "y".repeat(100))));
+        assert_eq!(why("  \n "), None);
     }
 
     #[test]

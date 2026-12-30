@@ -64,9 +64,9 @@ use crate::limits::{RATE_LIMIT, readings, refusal};
 use crate::network;
 use crate::reactor::{
     Command, Outbound, Phase, Running, Sender, Shared, Wanted, add_asks_to_queue, announce_after,
-    answers_folder, auto_mode, carry_on, carry_on_after, home, inside_containers,
-    long_answers_in_panels, mozaic_tools, name_opened_panels, open_excerpts, quiet_reads,
-    when_shell_moves,
+    answers_folder, auto_mode, carry_on, carry_on_after, clear_if_showing, clear_signal, home,
+    inside_containers, long_answers_in_panels, mozaic_tools, name_opened_panels, open_excerpts,
+    quiet_reads, when_shell_moves,
 };
 use crate::restart::cut_off_reason;
 use crate::sends;
@@ -74,12 +74,12 @@ use crate::taint::{self, SENDING_ASK};
 use crate::tools::{ACTS, Habits, READS, instructions, quiet_tools};
 use crate::turn::{
     Change, Ended, Field, LaterCalls, Murmur, Output, Pending, Run, accepted, allowing, approval,
-    asked_questions, changes, changes_approval, config_options, context_note, explain, finished,
-    gathers, given, last_tool, locations, meta_at, own_tool_title, parked_signal, patched,
-    plan_entries, previewed, question_signal, ran_in_terminal, remembered, reported, restored,
-    resumed_mode, resumes, said_text, sending_title, session_meta, setting, signal_key, start_mode,
-    steerable, steered_text, steering, subagent_doing, subagent_kind, subagent_title,
-    takes_pictures, text, turn_done, usage, with_attachment, with_excerpts, with_note,
+    asked_questions, changes, changes_approval, config_options, context_note, explain, failed_key,
+    finished, gathers, given, last_tool, locations, meta_at, own_tool_title, parked_signal,
+    patched, plan_entries, previewed, question_signal, ran_in_terminal, remembered, reported,
+    restored, resumed_mode, resumes, said_text, sending_title, session_meta, setting, signal_key,
+    start_mode, steerable, steered_text, steering, subagent_doing, subagent_kind, subagent_title,
+    takes_pictures, text, turn_failed, usage, with_attachment, with_excerpts, with_note,
 };
 
 enum Asker {
@@ -440,6 +440,8 @@ async fn run(
         held: None,
         places: Vec::new(),
         progress_at: None,
+        said_failed: false,
+        keeps_failed: false,
         account,
     };
     let ended = {
@@ -457,11 +459,11 @@ async fn run(
         (ended, _) => ended,
     };
     let started = matches!(shared.borrow().phase, Phase::Ready { .. });
-    let ending = shared
-        .borrow_mut()
-        .ending
-        .take()
-        .unwrap_or_else(|| "it ended".to_owned());
+    let ending = shared.borrow_mut().ending.take();
+    if let (Err(reason), None) = (&ended, &ending) {
+        session.say_failed(reason);
+    }
+    let ending = ending.unwrap_or_else(|| "it ended".to_owned());
     session.interrupt(match &ended {
         Ok(()) => &ending,
         Err(reason) => reason,
@@ -700,6 +702,7 @@ struct Current {
     started: Instant,
     streamed: u32,
     answer: String,
+    stopped: bool,
 }
 
 #[derive(Default)]
@@ -1024,6 +1027,8 @@ struct Session {
     unnamed: HashMap<String, (String, Value)>,
     held: Option<Held>,
     places: Vec<Place>,
+    said_failed: bool,
+    keeps_failed: bool,
     progress_at: Option<Pin<Box<dyn Future<Output = ()>>>>,
     account: Account,
 }
@@ -1307,7 +1312,7 @@ impl Session {
                             (Err(reason), stop)
                         }
                     };
-                    self.finish(ended);
+                    self.finish(ended, stop.is_some());
                     if let Some(stop) = stop {
                         self.stopped_by(stop, left);
                     }
@@ -1340,6 +1345,9 @@ impl Session {
             session
                 .connection()
                 .send_notification(CancelNotification::new(SessionId::new(id)))?;
+        }
+        if let Some(current) = &mut self.current {
+            current.stopped = true;
         }
         if let Some(held) = &mut self.held {
             held.cancelled = true;
@@ -1721,6 +1729,9 @@ impl Session {
     fn start_turn(&mut self, session: &mut ActiveSession<'_, Agent>, queued: Queued) -> Acp<()> {
         self.flush();
         self.release();
+        if !self.keeps_failed {
+            self.clear_failed();
+        }
         let turn = self.next;
         self.next += 1;
         let note = context_note(when_shell_moves(), &self.last_cwd, &queued.cwd);
@@ -1779,6 +1790,7 @@ impl Session {
             started: Instant::now(),
             streamed: 0,
             answer: String::new(),
+            stopped: false,
         });
         self.shared.borrow_mut().running = true;
         Ok(())
@@ -1871,8 +1883,45 @@ impl Session {
         (reason, stop)
     }
 
-    fn finish(&mut self, ended: Result<String, String>) {
+    fn say_failed(&mut self, reason: &str) {
+        let after = announce_after();
+        let Some(current) = &self.current else {
+            return;
+        };
+        let took = current.started.elapsed();
+        if after.is_zero() || took < after || current.stopped || self.halt.is_some() {
+            return;
+        }
+        let raise = turn_failed(
+            &self.stream,
+            &self.provider.name,
+            &current.prompt,
+            took,
+            reason,
+        );
+        self.said_failed = true;
+        self.keeps_failed = !self.queue.is_empty();
+        mozaic_reactor::spawn(async move {
+            drop(mozaic_reactor::request(ATTENTION, &raise).await);
+        });
+    }
+
+    fn clear_failed(&mut self) {
+        let key = failed_key(&self.stream);
+        if std::mem::take(&mut self.said_failed) {
+            clear_signal(key);
+        } else {
+            clear_if_showing(key);
+        }
+    }
+
+    fn finish(&mut self, ended: Result<String, String>, pauses: bool) {
         self.flush();
+        if let Err(reason) = &ended
+            && !pauses
+        {
+            self.say_failed(reason);
+        }
         let Some(current) = self.current.take() else {
             return;
         };
@@ -1885,19 +1934,6 @@ impl Session {
                 let cancelled = stop_reason == "cancelled";
                 let took = current.started.elapsed();
                 let duration_ms = U64(u64::try_from(took.as_millis()).unwrap_or(u64::MAX));
-                let after = announce_after();
-                if !after.is_zero() && took >= after && stop_reason != "cancelled" {
-                    let ran = turn_done(
-                        &self.stream,
-                        &self.provider.name,
-                        current.turn,
-                        &current.prompt,
-                        duration_ms,
-                    );
-                    mozaic_reactor::spawn(async move {
-                        drop(mozaic_reactor::request(ATTENTION, &ran).await);
-                    });
-                }
                 let finished = TurnFinished {
                     turn: current.turn,
                     stop_reason,

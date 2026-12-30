@@ -105,12 +105,12 @@ max = 32
 [[preset]]
 id = "detailed"
 name = "Detailed"
-description = "Blocks with badges, chapters, and the latest three open."
+description = "Blocks with badges, chapters, and the latest five open."
 
 [preset.settings]
 density = "detailed"
 spacing = "compact"
-keep-open = 3
+keep-open = 5
 chapters = { show = true }
 
 [[preset]]

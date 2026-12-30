@@ -69,10 +69,11 @@ use crate::starting::{self, Starting, Waiting};
 use crate::tools;
 use crate::turn::{
     MOST_TOGETHER, Pointed, Run, TERMINAL, again, asked_terminal, attached_key, changed_note,
-    chosen, claimed, copied, folder_name, holding, looking_at, offered_options, parked_note,
-    parked_notes, parked_question, parked_questions, pointed_at, prompted, provider_choices,
-    renews, replied, reply_source, reply_text, selected, selected_from, signal_key, steerable,
-    subagent_said, thread_went, told, tool_text, typed_key, typed_not_sent, unavailable,
+    chosen, claimed, copied, failed_key, folder_name, holding, looking_at, offered_options,
+    parked_note, parked_notes, parked_question, parked_questions, pointed_at, prompted,
+    provider_choices, renews, replied, reply_source, reply_text, selected, selected_from,
+    signal_key, steerable, subagent_said, thread_went, told, tool_text, typed_key, typed_not_sent,
+    unavailable,
 };
 use mozaic_attention::{Clear, SignalCleared};
 
@@ -806,6 +807,7 @@ impl Agent {
             waits: false,
         };
         let sent = self.dispatch(stream, request, handed)?;
+        clear_failed_line(stream);
         if !keys.is_empty() {
             mozaic_reactor::emit(stream, &AttachmentsSent { keys }, Some(&caused_by))?;
         }
@@ -849,8 +851,9 @@ impl Agent {
             from_agent: None,
             waits: parked_answers_wait(),
         };
-        self.dispatch(stream, request, handed)
-            .map(|(decision, _)| decision)
+        let (decision, _) = self.dispatch(stream, request, handed)?;
+        clear_failed_line(stream);
+        Ok(decision)
     }
 
     fn answering_parked(
@@ -1146,6 +1149,7 @@ impl Agent {
         let cwd = self.cwd_of(stream)?;
         self.sending(stream, request.clone(), note, cwd, None, Vec::new())
             .map(drop)?;
+        clear_failed_line(stream);
         mozaic_reactor::emit(stream, &changed, Some(&request))
     }
 
@@ -1390,6 +1394,7 @@ impl Agent {
         }
         let running = self.running(&target.terminal);
         let taken = self.dispatch(&target.terminal, request.clone(), handed)?;
+        clear_failed_line(&target.terminal);
         Ok(self.told_when_taken::<R>(request, running, taken, target.name.clone()))
     }
 
@@ -1629,6 +1634,7 @@ impl Agent {
             waits: parked_answers_wait(),
         };
         let (decision, _) = self.dispatch(&terminal, question.thread, handed)?;
+        clear_failed_line(&terminal);
         Ok(ThreadAgent {
             went: thread_went(decision, self.running(&terminal)),
             name: claude_in(&terminal_name(&terminal)),
@@ -1820,12 +1826,22 @@ fn not_sent(stream: &str, problem: &str) {
 }
 
 fn clear_not_sent(stream: &str) {
-    let key = typed_key(stream);
+    clear_if_showing(typed_key(stream));
+}
+
+fn clear_failed_line(stream: &str) {
+    clear_if_showing(failed_key(stream));
+}
+
+pub fn clear_if_showing(key: String) {
     let showing = mozaic_reactor::query(ATTENTION, &mozaic_attention::Signals {})
         .is_ok_and(|signals| signals.iter().any(|signal| signal.key == key));
-    if !showing {
-        return;
+    if showing {
+        clear_signal(key);
     }
+}
+
+pub fn clear_signal(key: String) {
     let clear = Clear { key };
     mozaic_reactor::spawn(async move {
         drop(mozaic_reactor::request(ATTENTION, &clear).await);

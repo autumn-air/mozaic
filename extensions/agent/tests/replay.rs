@@ -4709,3 +4709,233 @@ fn questions_asked_together_need_one_to_four_and_each_needs_two_options() {
     assert!(rig.facts::<QuestionAsked>(STREAM).is_empty());
     drop(player.finished());
 }
+
+const ANNOUNCE_AFTER_ONE_SECOND: &str = "[extensions.\"mozaic:agent\"]\nannounce-after = 1\n";
+const PAST_ANNOUNCING: Duration = Duration::from_millis(1_200);
+
+fn failing_after_an_ask(error: &str) -> Transcript {
+    let recorded = transcript("rejected-ask");
+    let prompted = client_id(&recorded, "session/prompt");
+    let answered = recorded
+        .position(|line| matches!(line, Line::Client(message) if message["result"]["outcome"].is_object()))
+        .expect("the recording answers the ask");
+    let mut failing = recorded.through(answered + 1);
+    failing.lines.push(Line::Agent(
+        json!({"jsonrpc": "2.0", "id": prompted, "error": {
+            "code": -32603,
+            "message": error,
+        }}),
+    ));
+    failing
+}
+
+fn asked_long_ago(rig: &Rig, failing: Transcript) -> (Player, String) {
+    prompt(rig, "Create a marker file.");
+    let player = play(rig, failing);
+    let ask = rig.wait_for::<PermissionAsked>(STREAM, |_| true).ask.ask;
+    std::thread::sleep(PAST_ANNOUNCING);
+    (player, ask)
+}
+
+fn failure_lines(rig: &Rig) -> Vec<mozaic_attention::Signal> {
+    rig.query(ATTENTION, &Signals {})
+        .into_iter()
+        .filter(|signal| signal.key == format!("{STREAM}/failed"))
+        .collect()
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn a_long_turn_that_fails_puts_one_line_in_the_inbox_until_the_next_turn_starts() {
+    let rig = with_attention(ANNOUNCE_AFTER_ONE_SECOND);
+    let (mut player, ask) = asked_long_ago(
+        &rig,
+        failing_after_an_ask("Internal error: API Error: 500 overloaded"),
+    );
+    reject(&rig, &ask);
+    rig.wait_for::<TurnInterrupted>(STREAM, |_| true);
+    player.finished().unwrap();
+    let line = until_within(Duration::from_secs(10), "the failed turn's line", || {
+        failure_lines(&rig).into_iter().next()
+    });
+    assert_eq!(line.title, "Claude failed on “Create a marker file.”");
+    let detail = line.detail.unwrap_or_default();
+    assert!(
+        detail.starts_with("After ") && detail.ends_with(": API Error: 500 overloaded"),
+        "{detail}"
+    );
+    assert_eq!(line.severity, Severity::Bad);
+    prompt(&rig, "Try again.");
+    until_within(Duration::from_secs(10), "the line to clear", || {
+        failure_lines(&rig).is_empty().then_some(())
+    });
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn a_long_turn_whose_agent_dies_puts_a_line_in_the_inbox() {
+    let rig = with_attention(ANNOUNCE_AFTER_ONE_SECOND);
+    let recorded = transcript("rejected-ask");
+    let asking = agent_line(&recorded, "session/request_permission");
+    let (mut player, _) = asked_long_ago(&rig, recorded.through(asking + 1));
+    player.finished().unwrap();
+    player.process().exit(Some(1));
+    let line = until_within(Duration::from_secs(10), "the failed turn's line", || {
+        failure_lines(&rig).into_iter().next()
+    });
+    let detail = line.detail.unwrap_or_default();
+    assert!(
+        detail.ends_with(": the agent's process stopped with exit code 1"),
+        "{detail}"
+    );
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn a_long_turn_you_stopped_puts_nothing_in_the_inbox_even_when_it_ends_in_an_error() {
+    let rig = with_attention(ANNOUNCE_AFTER_ONE_SECOND);
+    let recorded = transcript("rejected-ask");
+    let prompted = client_id(&recorded, "session/prompt");
+    let asking = agent_line(&recorded, "session/request_permission");
+    let permission = match &recorded.lines[asking] {
+        Line::Agent(message) => message["id"].clone(),
+        Line::Client(_) => unreachable!("agent_line finds the agent's lines"),
+    };
+    let mut stopped = recorded.through(asking + 1);
+    stopped.lines.extend([
+        Line::Client(json!({"method": "session/cancel"})),
+        Line::Client(json!({"id": permission, "result": {"outcome": {"outcome": "cancelled"}}})),
+        Line::Agent(json!({"jsonrpc": "2.0", "id": prompted, "error": {
+            "code": -32603,
+            "message": "Internal error: Request was aborted",
+        }})),
+    ]);
+    let (mut player, _) = asked_long_ago(&rig, stopped);
+    assert!(matches!(
+        rig.request(STREAM, &Cancel {}),
+        CancelReply::Ok { .. }
+    ));
+    rig.wait_for::<TurnInterrupted>(STREAM, |_| true);
+    std::thread::sleep(PAST_ANNOUNCING);
+    assert!(failure_lines(&rig).is_empty());
+    player.finished().unwrap();
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn a_short_turn_that_fails_puts_nothing_in_the_inbox() {
+    let rig = with_attention("");
+    let (mut player, ask) = asked_long_ago(
+        &rig,
+        failing_after_an_ask("Internal error: API Error: 500 overloaded"),
+    );
+    reject(&rig, &ask);
+    rig.wait_for::<TurnInterrupted>(STREAM, |_| true);
+    std::thread::sleep(PAST_ANNOUNCING);
+    assert!(failure_lines(&rig).is_empty());
+    player.finished().unwrap();
+}
+
+fn failing_with_another_queued() -> (Transcript, Value, Value) {
+    let recorded = transcript("rejected-ask");
+    let asking = agent_line(&recorded, "session/request_permission");
+    let answered = recorded
+        .position(|line| matches!(line, Line::Client(message) if message["result"]["outcome"].is_object()))
+        .expect("the recording answers the ask");
+    let (Line::Agent(asked), Line::Client(answer)) =
+        (&recorded.lines[asking], &recorded.lines[answered])
+    else {
+        unreachable!("the agent asks and the client answers");
+    };
+    let (mut asked, mut answer) = (asked.clone(), answer.clone());
+    asked["id"] = json!("ask-again");
+    answer["id"] = json!("ask-again");
+    let mut failing = failing_after_an_ask("Internal error: API Error: 500 overloaded");
+    failing.lines.push(Line::Client(
+        json!({"id": "uuid-9", "method": "session/prompt"}),
+    ));
+    (failing, asked, answer)
+}
+
+fn queue_behind(rig: &Rig, text: &str) {
+    let kept = rig.put("block-output", b"error: hello.txt is missing");
+    let attachment = Attachment {
+        command: "cat hello.txt".into(),
+        exit_code: Some(1),
+        lines: 1,
+        cut: 0,
+        output: ContentRef {
+            hash: kept.hash,
+            bytes: U64(kept.bytes),
+        },
+    };
+    assert_eq!(prompt_with(rig, text, Some(attachment)), Prompted::Queued);
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn a_long_turn_that_fails_with_another_prompt_queued_keeps_its_line_until_you_send_one() {
+    let rig = with_attention(ANNOUNCE_AFTER_ONE_SECOND);
+    let (mut failing, _, _) = failing_with_another_queued();
+    failing.lines.push(Line::Agent(
+        json!({"jsonrpc": "2.0", "id": "uuid-9", "result": {"stopReason": "end_turn"}}),
+    ));
+    let (mut player, ask) = asked_long_ago(&rig, failing);
+    queue_behind(&rig, "Then list the files.");
+    reject(&rig, &ask);
+    rig.wait_for::<TurnFinished>(STREAM, |_| true);
+    player.finished().unwrap();
+    let lines = failure_lines(&rig);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].title.contains("Create a marker file."),
+        "{}",
+        lines[0].title
+    );
+    prompt(&rig, "Try again.");
+    until_within(Duration::from_secs(10), "the line to clear", || {
+        failure_lines(&rig).is_empty().then_some(())
+    });
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn a_long_turn_that_fails_again_replaces_the_line_of_the_first() {
+    let rig = with_attention(ANNOUNCE_AFTER_ONE_SECOND);
+    let (mut failing, asked, answer) = failing_with_another_queued();
+    failing.lines.extend([
+        Line::Agent(asked),
+        Line::Client(answer),
+        Line::Agent(json!({"jsonrpc": "2.0", "id": "uuid-9", "error": {
+            "code": -32603,
+            "message": "Internal error: API Error: 529 busy",
+        }})),
+    ]);
+    let (mut player, ask) = asked_long_ago(&rig, failing);
+    queue_behind(&rig, "Then list the files.");
+    reject(&rig, &ask);
+    let again = rig
+        .wait_for::<PermissionAsked>(STREAM, |asked| asked.ask.ask != ask)
+        .ask
+        .ask;
+    std::thread::sleep(PAST_ANNOUNCING);
+    reject(&rig, &again);
+    player.finished().unwrap();
+    let lines = until_within(Duration::from_secs(10), "the second turn's line", || {
+        let lines = failure_lines(&rig);
+        lines
+            .iter()
+            .any(|line| {
+                line.detail
+                    .as_ref()
+                    .is_some_and(|detail| detail.ends_with(": API Error: 529 busy"))
+            })
+            .then_some(lines)
+    });
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].title.contains("Then list the files."),
+        "{}",
+        lines[0].title
+    );
+}
