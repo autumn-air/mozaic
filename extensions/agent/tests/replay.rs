@@ -26,7 +26,7 @@ use mozaic_agent::{
     WouldCutOff,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, SignalRaised, Signals};
-use mozaic_pty::InputSent;
+use mozaic_pty::{InputSent, InputWanted};
 use mozaic_terminal::{BlockFinished, BlockStarted, SessionReason};
 use mozaic_test::{Line, Player, Rig, Transcript, until_within};
 use mozaic_wit_json::U64;
@@ -96,6 +96,10 @@ fn claude_is(state: ProviderState, detail: Option<&str>) -> (&'static str, &'sta
 
 fn first_ask_while_claude_gets_ready(then: Vec<(&str, &'static str, Value)>) -> PromptReply {
     let rig = Rig::new(&["extensions/agent", "extensions/terminal"]);
+    first_ask_on(&rig, then)
+}
+
+fn first_ask_on(rig: &Rig, then: Vec<(&str, &'static str, Value)>) -> PromptReply {
     rig.request_logging::<_, ProviderWanted>(
         (
             STREAM,
@@ -137,6 +141,28 @@ fn the_first_ask_runs_as_normal_when_the_provider_then_says_it_is_ready() {
         claude_is(ProviderState::Ready, None),
         Rig::said(PROVIDERS, &ProviderReady { provider: claude() }),
     ]);
+    assert!(matches!(reply, PromptReply::Ok { .. }), "{reply:?}");
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn the_first_ask_runs_when_another_terminal_finds_the_provider_before_its_ready_is_heard() {
+    let others: Vec<String> = (0..40).map(|each| format!("panel:other-{each}")).collect();
+    let mut then: Vec<_> = others
+        .iter()
+        .map(|other| {
+            Rig::said(
+                other,
+                &InputWanted {
+                    prefix: "@".into(),
+                    cwd: "/work".into(),
+                },
+            )
+        })
+        .collect();
+    then.push(Rig::said(PROVIDERS, &ProviderReady { provider: claude() }));
+    let rig = Rig::with_shell_facts(&["extensions/agent", "extensions/terminal"]);
+    let reply = first_ask_on(&rig, then);
     assert!(matches!(reply, PromptReply::Ok { .. }), "{reply:?}");
 }
 

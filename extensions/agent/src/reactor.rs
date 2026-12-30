@@ -1897,13 +1897,13 @@ impl Reactor for Agent {
             return Ok(());
         }
         self.answer_checks(&provider);
-        if self.provider.as_ref() == Some(&provider) {
-            return Ok(());
-        }
+        let known = self.provider.as_ref() == Some(&provider);
         self.provider = Some(provider.clone());
         let account = self.account();
-        for stream in self.streams.keys() {
-            clear_not_sent(stream);
+        if !known {
+            for stream in self.streams.keys() {
+                clear_not_sent(stream);
+            }
         }
         for (stream, entry) in &mut self.streams {
             if let Some(commands) = entry.waiting.take() {
@@ -1919,7 +1919,7 @@ impl Reactor for Agent {
                 );
                 continue;
             }
-            if !provider.fallback {
+            if known || !provider.fallback {
                 continue;
             }
             let failed = std::mem::take(&mut entry.shared.borrow_mut().phase);
