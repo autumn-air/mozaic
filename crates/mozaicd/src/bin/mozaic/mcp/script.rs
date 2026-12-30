@@ -38,6 +38,10 @@ pub(super) async fn listed() -> Value {
     listing(&installed().await)
 }
 
+pub(super) async fn listed_now() -> anyhow::Result<Value> {
+    Ok(listing(&declared(&records::installed().await?)))
+}
+
 fn listing(declared: &[Declared]) -> Value {
     let others = engines::offered(declared);
     let mut languages = vec![BUILT_IN];
@@ -89,7 +93,10 @@ fn installed_as(extension: &Extension) -> Installed {
 }
 
 async fn installed() -> Vec<Declared> {
-    let extensions = records::installed().await.unwrap_or_default();
+    declared(&records::installed().await.unwrap_or_default())
+}
+
+fn declared(extensions: &[Extension]) -> Vec<Declared> {
     let found: Vec<Installed> = extensions.iter().map(installed_as).collect();
     engines::declared(&found)
 }

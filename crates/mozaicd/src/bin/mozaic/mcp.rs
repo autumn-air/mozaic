@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use anyhow::Context;
 use hold::{CANCELLED, Note, Session};
@@ -7,6 +9,7 @@ use mozaic_window::{OfferedTool, ToolKind};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
 
 use crate::daemon::{Daemon, socket};
 
@@ -14,6 +17,7 @@ mod commands;
 mod confirmed;
 mod hold;
 mod labels;
+mod listing;
 mod records;
 mod script;
 pub(crate) mod settings;
@@ -27,6 +31,9 @@ const VERSIONS: [&str; 4] = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-
 const NEWEST: &str = "2025-06-18";
 const INSTRUCTIONS: &str = "These tools see Mozaic's workspaces, panels, and terminals.";
 const DONE: &str = "Done.";
+const LOOK_EVERY: Duration = Duration::from_secs(30);
+const RECONNECT: Duration = Duration::from_secs(5);
+const LOOK_WITHIN: Duration = Duration::from_secs(10);
 const WAITING_TO_SEND: &str = "Waiting for the person to say whether to send this";
 const WAITING_TO_CHANGE: &str = "Waiting for the person to say whether to make these changes";
 
@@ -390,12 +397,22 @@ async fn serve_over(
     let mut lines = input.lines();
     let (replies, queued) = mpsc::unbounded_channel();
     let writer = tokio::spawn(written(output, queued));
+    let heard = Arc::new(Mutex::new(listing::Heard::default()));
+    let mut watching = None;
     let mut waiting: HashMap<String, oneshot::Sender<()>> = HashMap::new();
     while let Some(line) = lines.next_line().await? {
         let reply = match reply(part, &line) {
             Reply::Nothing => continue,
             Reply::Now(reply) => reply,
-            Reply::List(id) => answered(id, &json!({"tools": listed(part).await})),
+            Reply::List(id) => {
+                let tools = listed(part).await;
+                heard
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .answered(&tools);
+                watching.get_or_insert_with(|| watched(part, Arc::clone(&heard), replies.clone()));
+                answered(id, &json!({"tools": tools}))
+            }
             Reply::Call(call) if call.name == script::NAME && part.reads() => {
                 let (cancel, cancelled) = oneshot::channel();
                 waiting.insert(call.id.to_string(), cancel);
@@ -438,8 +455,27 @@ async fn serve_over(
         }
     }
     drop(waiting);
+    for task in watching.into_iter().flatten() {
+        task.abort();
+    }
     drop(replies);
     writer.await?
+}
+
+fn watched(
+    part: Part,
+    heard: Arc<Mutex<listing::Heard>>,
+    replies: mpsc::UnboundedSender<Value>,
+) -> Vec<JoinHandle<()>> {
+    let Ok(socket) = socket() else {
+        return Vec::new();
+    };
+    let (look, looks) = mpsc::channel(1);
+    let now = move || listed_now(part);
+    vec![
+        tokio::spawn(listing::follow(socket, LOOK_EVERY, RECONNECT, look)),
+        tokio::spawn(listing::announce(heard, looks, now, replies)),
+    ]
 }
 
 async fn written(
@@ -505,10 +541,11 @@ fn failed(id: Value, code: i32, message: &str) -> Value {
 
 fn initialized(part: Part, params: &Value) -> Value {
     let asked = params["protocolVersion"].as_str().unwrap_or(NEWEST);
+    let tools = json!({"listChanged": true});
     let capabilities = if part.reads() {
-        json!({"tools": {}, "resources": {}})
+        json!({"tools": tools, "resources": {}})
     } else {
-        json!({"tools": {}})
+        json!({"tools": tools})
     };
     json!({
         "protocolVersion": if VERSIONS.contains(&asked) { asked } else { NEWEST },
@@ -546,11 +583,29 @@ fn ours(part: Part) -> impl Iterator<Item = CoreTool> {
 }
 
 async fn listed(part: Part) -> Vec<Value> {
-    let theirs = theirs(offered().await, part);
+    let offered = offered().await;
     let script = match part.reads() {
         true => Some(script::listed().await),
         false => None,
     };
+    composed(part, offered, script)
+}
+
+async fn listed_now(part: Part) -> Option<Vec<Value>> {
+    let gathered = async {
+        let mut daemon = Daemon::connect(&socket()?).await?;
+        let offered = confirmed::quietly(daemon.tools().await?).await?;
+        let script = match part.reads() {
+            true => Some(script::listed_now().await?),
+            false => None,
+        };
+        anyhow::Ok(composed(part, offered, script))
+    };
+    tokio::time::timeout(LOOK_WITHIN, gathered).await.ok()?.ok()
+}
+
+fn composed(part: Part, offered: Vec<OfferedTool>, script: Option<Value>) -> Vec<Value> {
+    let theirs = theirs(offered, part);
     ours(part)
         .map(CoreTool::listed)
         .chain(script)
@@ -685,11 +740,11 @@ mod tests {
         assert_eq!(agreed["result"]["protocolVersion"], "2025-03-26");
         assert_eq!(
             agreed["result"]["capabilities"],
-            json!({"tools": {}, "resources": {}})
+            json!({"tools": {"listChanged": true}, "resources": {}})
         );
         assert_eq!(
             now_from(Part::Acts, initialize)["result"]["capabilities"],
-            json!({"tools": {}})
+            json!({"tools": {"listChanged": true}})
         );
         let newer = now(
             r#"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}"#,

@@ -219,7 +219,7 @@ pub fn tools(name: &str) -> Result<ExitCode, String> {
         return Ok(ExitCode::from(1));
     }
     pins::pin(&folder, &now)?;
-    println!("confirmed; your agent sees them from its next session");
+    println!("confirmed; your agent sees them within half a minute");
     Ok(ExitCode::SUCCESS)
 }
 

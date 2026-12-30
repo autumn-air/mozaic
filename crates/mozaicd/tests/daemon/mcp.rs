@@ -1,6 +1,6 @@
 use crate::common;
 
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -618,4 +618,90 @@ async fn an_agent_runs_a_script_in_a_language_an_extension_adds() {
         reply(4)["result"]["content"][0]["text"],
         "there's no script engine for python. The languages now are javascript and lines"
     );
+}
+
+struct Serving {
+    server: std::process::Child,
+    said: std::sync::mpsc::Receiver<Value>,
+}
+
+impl Serving {
+    fn start(daemon: &Daemon, claude: &Path) -> Self {
+        let mut server = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+            .args(["mcp", "reads"])
+            .env("MOZAIC_SOCKET", daemon.paths.socket())
+            .env("CLAUDE_CONFIG_DIR", claude)
+            .env("CLAUDE_PROJECT_DIR", claude)
+            .env_remove("MOZAIC_TERMINAL")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = BufReader::new(server.stdout.take().unwrap());
+        let (heard, said) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in stdout.lines().map_while(Result::ok) {
+                drop(heard.send(serde_json::from_str(&line).unwrap()));
+            }
+        });
+        Self { server, said }
+    }
+
+    fn send(&mut self, line: &str) {
+        writeln!(self.server.stdin.as_mut().unwrap(), "{line}").unwrap();
+    }
+
+    fn next(&self, within: Duration) -> Option<Value> {
+        self.said.recv_timeout(within).ok()
+    }
+
+    fn languages(&mut self, id: u32) -> Value {
+        self.send(&method(id, "tools/list", &json!({})));
+        let reply = self.next(Duration::from_secs(30)).unwrap();
+        assert_eq!(reply["id"], id, "{reply}");
+        reply["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == "mozaic_run_script")
+            .unwrap()["inputSchema"]["properties"]["language"]["enum"]
+            .clone()
+    }
+
+    fn closed(mut self) {
+        drop(self.server.stdin.take());
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while self.server.try_wait().unwrap().is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "mozaic mcp stayed after its input closed"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+#[test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+fn claude_is_told_when_its_mozaic_tools_change() {
+    let quiet = Duration::from_secs(4);
+    let mut daemon = Daemon::start();
+    let claude = tempfile::tempdir().unwrap();
+    let mut serving = Serving::start(&daemon, claude.path());
+    assert_eq!(serving.languages(1), json!(["javascript"]));
+    daemon.restart();
+    assert_eq!(serving.next(quiet * 2), None, "nothing changed");
+    lines_extension(&daemon.paths.your_extensions());
+    let told = serving
+        .next(Duration::from_secs(60))
+        .expect("the added engine wasn't announced");
+    assert_eq!(told["method"], "notifications/tools/list_changed", "{told}");
+    assert_eq!(serving.languages(2), json!(["javascript", "lines"]));
+    drop(daemon);
+    assert_eq!(
+        serving.next(quiet),
+        None,
+        "an unreachable daemon isn't a change"
+    );
+    serving.closed();
 }

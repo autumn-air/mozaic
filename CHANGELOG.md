@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-30
 
+- **Your agent sees new tools without restarting**: Add or change an extension, or confirm one's tools in a terminal, and your agent's list of Mozaic tools catches up by itself, within half a minute.
 - **Changing an extension's shape takes its dependents along**: Run mozaic ext bump in an extension that others depend on. Where nothing they name changed, it updates their version pin; where something did, it lists each file and line and leaves the pin for you or your agent.
 - **An extension can add a language for your agent's scripts**: Ship a wasm component and name it with [[script-engine]] in mozaic.toml; your agent can then write scripts in that language, in the same sandbox and with the same limits as JavaScript. The extension guide has the interface, and engines/lines is an example. An added extension's engine runs only once you confirm it in a terminal, and the card for its changes names the extension.
 - **Approve a script's changes all at once**: Ask your agent to make several small changes, such as moving cards on a board or naming panels: its script writes them down and nothing changes until you answer. The card lists every change, with Make 3 changes, Don't, and Show the script. In the Inbox you can open the list or say Don't; yes is said on the card. In Auto mode's Auto and Never ask they run without asking, unless your agent had read text someone else wrote, and a card then says what changed.

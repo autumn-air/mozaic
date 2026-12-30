@@ -87,3 +87,8 @@ pub(super) async fn only(offered: Vec<OfferedTool>) -> Vec<OfferedTool> {
     }
     kept(offered, &held)
 }
+
+pub(super) async fn quietly(offered: Vec<OfferedTool>) -> anyhow::Result<Vec<OfferedTool>> {
+    let installed = records::installed().await?;
+    Ok(kept(offered, &held_in(&installed)))
+}

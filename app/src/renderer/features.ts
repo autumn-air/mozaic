@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tools-changed",
+    id: "tools-changed",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Your agent sees new tools without restarting",
+    how: "Add or change an extension, or confirm one's tools in a terminal, and your agent's list of Mozaic tools catches up by itself, within half a minute.",
+  },
+  {
     key: "bump-follows-dependents",
     id: "bump-follows-dependents",
     date: "2026-12-30",
