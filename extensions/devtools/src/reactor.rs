@@ -60,6 +60,10 @@ fn quoted(path: &str) -> String {
     }
 }
 
+fn build_script(checkout: &str, build: &str) -> String {
+    format!("cd -- {} && {build} 2>&1", quoted(checkout))
+}
+
 async fn finish(command: Command, stream: String, running: Rc<Cell<bool>>, started: Instant) {
     let output = Process::run(&command).await;
     let last = output.tail(1);
@@ -159,11 +163,7 @@ impl Reactor for Builder {
         };
         mozaic_reactor::emit(&stream, &started, Some(&id))?;
         mozaic_reactor::spawn(crate::progress::checkout());
-        let script = format!(
-            "cd {} && {} 2>&1",
-            quoted(settings.checkout.trim()),
-            settings.build
-        );
+        let script = build_script(settings.checkout.trim(), &settings.build);
         mozaic_reactor::spawn(finish(
             Command::new("/bin/sh", &["-c", &script], "/"),
             stream,
@@ -611,7 +611,42 @@ impl Restarted for Builder {
 
 #[cfg(test)]
 mod tests {
-    use super::quoted;
+    use super::{build_script, quoted};
+
+    fn built_in(home: &std::path::Path, checkout: &str) -> String {
+        let output = std::process::Command::new("/bin/sh")
+            .args(["-c", &build_script(checkout, "pwd -P")])
+            .current_dir(home)
+            .env("HOME", home)
+            .output()
+            .expect("running /bin/sh");
+        String::from_utf8(output.stdout).expect("utf-8 from pwd")
+    }
+
+    #[test]
+    fn a_build_runs_in_the_checkout_whatever_its_folder_is_called() {
+        let temporary = tempfile::tempdir().expect("a temporary folder");
+        let home = temporary.path().canonicalize().expect("its real path");
+        let names = [
+            "a b",
+            "it's",
+            "my \"odd\" one",
+            "$HOME",
+            "$(echo no)",
+            "`echo no`",
+            "back\\slash",
+            "two\nlines",
+            "-P",
+            "-x",
+        ];
+        for name in names {
+            let folder = home.join(name);
+            std::fs::create_dir(&folder).expect("making the checkout");
+            let there = format!("{}\n", folder.display());
+            assert_eq!(built_in(&home, name), there, "{name:?}");
+            assert_eq!(built_in(&home, &format!("~/{name}")), there, "~/{name:?}");
+        }
+    }
 
     #[test]
     fn a_checkout_is_quoted_for_the_shell_with_home_spelled_out() {
