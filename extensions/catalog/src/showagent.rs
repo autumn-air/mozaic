@@ -2,8 +2,6 @@ use serde_json::{Value, json};
 
 use crate::showme;
 
-pub const DEFAULT_MODEL: &str = "sonnet";
-
 pub const SCRIPT: &str = "exec claude -p --strict-mcp-config --mcp-config \"$7\" --disable-slash-commands --no-session-persistence --setting-sources \"\" --settings '{\"autoMemoryEnabled\":false}' --permission-mode dontAsk --tools \"$1\" --allowedTools \"$2\" --disallowedTools \"$3\" --max-turns \"$4\" --output-format json --system-prompt \"$5\" --model \"$6\" < \"$0\"";
 
 pub const TOOLS: &str = "Read,Write";

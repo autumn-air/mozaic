@@ -8,7 +8,7 @@ use mozaic_reactor::{Command, Output, Process};
 use mozaic_wit_json::{Fact, WitResult};
 use serde::Deserialize;
 
-use crate::mozaic_catalog::{Extension, FeatureLine, FeaturesRead, ShowMe, ShowMeReply};
+use crate::mozaic_catalog::{Extension, FeatureLine, FeaturesRead, Settings, ShowMe, ShowMeReply};
 use crate::showagent;
 use crate::showme::{self, Line};
 use crate::{adds, fetching};
@@ -64,7 +64,7 @@ fn model_named(chosen: Option<String>) -> String {
     chosen
         .map(|model| model.trim().to_owned())
         .filter(|model| !model.is_empty())
-        .unwrap_or_else(|| showagent::DEFAULT_MODEL.to_owned())
+        .unwrap_or_else(|| Settings::defaults().show_me_model)
 }
 
 pub fn model() -> String {

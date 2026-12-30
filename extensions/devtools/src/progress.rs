@@ -15,7 +15,6 @@ const CATALOG: &str = mozaic_catalog::PACKAGE;
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const SHOWN: usize = 10;
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
-const DEFAULT_NUDGE_DAYS: u32 = 7;
 const CORE_CHANGES_EVERY_MS: u32 = 3000;
 
 fn inside(file: &str, folder: &str) -> String {
@@ -162,7 +161,7 @@ fn in_store(yours: &YourExtension) -> bool {
 
 #[cfg(test)]
 pub fn of(yours: &YourExtension, now: u64) -> Progress {
-    nudging(yours, now, DEFAULT_NUDGE_DAYS)
+    nudging(yours, now, Settings::defaults().days_before_a_nudge)
 }
 
 pub fn nudging(yours: &YourExtension, now: u64, nudge_after: u32) -> Progress {
@@ -192,8 +191,7 @@ pub fn nudging(yours: &YourExtension, now: u64, nudge_after: u32) -> Progress {
 }
 
 fn nudge_days() -> u32 {
-    mozaic_reactor::settings::<Settings>()
-        .map_or(DEFAULT_NUDGE_DAYS, |settings| settings.days_before_a_nudge)
+    mozaic_reactor::settings_or(Settings::defaults).days_before_a_nudge
 }
 
 async fn noted(progress: Progress) -> Result<(), String> {
