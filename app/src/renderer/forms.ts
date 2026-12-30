@@ -9,7 +9,17 @@ export const startingValues = (form: Form): Values =>
   Object.fromEntries(form.fields.map(({ name, value }) => [name, value]))
 
 export const draftKey = (stream: string, block: string, form: Form): string =>
-  [stream, block, ...form.buttons.map(({ request, payload }) => `${request} ${payload}`)].join("\n")
+  [stream, block, ...form.buttons.slice(0, 1).map(({ request, payload }) => `${request} ${payload}`)].join("\n")
+
+export type Draft = { readonly values: Values; readonly sentFrom: Values | null }
+
+export const draftValues = (draft: Draft | null, form: Form): Values | null => {
+  if (draft === null) return null
+  const { values, sentFrom } = draft
+  const now = startingValues(form)
+  const changedSince = sentFrom !== null && Object.entries(now).some(([name, value]) => sentFrom[name] !== value)
+  return changedSince ? null : values
+}
 
 export const pickedValues = (value: string): readonly string[] => {
   try {

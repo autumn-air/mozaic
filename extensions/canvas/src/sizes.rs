@@ -1,5 +1,6 @@
 use mozaic_ui::{
-    Action, Block, ChoiceOption, Form, FormField, FormInput, NumberRange, SectionHeading, Table,
+    Action, Block, ChoiceOption, Emphasis, Form, FormField, FormInput, NumberRange, SectionHeading,
+    Table,
 };
 
 use crate::mozaic_canvas::{PACKAGE, PanelKindSize, PanelSizes, PanelSizing, SizeKind};
@@ -10,6 +11,7 @@ const MOST_WIDE: u32 = 2400;
 const LEAST_TALL: u32 = 160;
 const MOST_TALL: u32 = 1600;
 const STEP: u32 = 20;
+const STARTING_SIZE: (u16, u16) = (720, 460);
 const LEAST_TEXT: u32 = 80;
 const MOST_TEXT: u32 = 150;
 const TEXT_STEP: u32 = 10;
@@ -118,6 +120,30 @@ pub fn checked_text(text: u32) -> Result<u8, String> {
     u8::try_from(text).map_err(|error| error.to_string())
 }
 
+fn only_text_changed(before: &PanelKindSize, after: &PanelKindSize) -> bool {
+    before.text != after.text
+        && opens_value(before.opens) == opens_value(after.opens)
+        && (before.width, before.height) == (after.width, after.height)
+}
+
+fn is_held(size: &PanelKindSize) -> bool {
+    size.chosen == Some(true)
+        || opens_value(size.opens) != opens_value(PanelSizing::Fixed)
+        || (size.width, size.height) != STARTING_SIZE
+}
+
+pub fn followed(sizes: PanelSizes, kind: &SizeKind) -> PanelSizes {
+    let (width, height) = STARTING_SIZE;
+    let size = PanelKindSize {
+        opens: PanelSizing::Fixed,
+        width,
+        height,
+        text: of(&sizes, kind).text,
+        chosen: None,
+    };
+    with(sizes, kind, size)
+}
+
 pub fn resized(
     sizes: PanelSizes,
     kind: &SizeKind,
@@ -129,12 +155,16 @@ pub fn resized(
     checked(width, height)?;
     let now = of(&sizes, kind);
     let text = text.map_or(Ok(now.text), checked_text)?;
-    let size = PanelKindSize {
+    let mut size = PanelKindSize {
         opens: opens.unwrap_or(now.opens),
         width: u16::try_from(width).map_err(|error| error.to_string())?,
         height: u16::try_from(height).map_err(|error| error.to_string())?,
         text,
+        chosen: now.chosen,
     };
+    if !only_text_changed(now, &size) {
+        size.chosen = Some(true);
+    }
     Ok(with(sizes, kind, size))
 }
 
@@ -165,6 +195,31 @@ fn summary(size: &PanelKindSize) -> String {
         size.height,
         size.text
     )
+}
+
+fn button(label: &str, payload: serde_json::Value, emphasis: Option<Emphasis>) -> Action {
+    Action {
+        label: label.to_owned(),
+        request: format!("{PACKAGE}/{SET}"),
+        payload: payload.to_string(),
+        strm: None,
+        confirm: None,
+        emphasis,
+        icon: None,
+        hint: None,
+    }
+}
+
+fn buttons(kind: &SizeKind, size: &PanelKindSize) -> Vec<Action> {
+    let save = button("Save", serde_json::json!({ "kind": id(kind) }), None);
+    let follow = is_held(size).then(|| {
+        button(
+            "Follow starting size",
+            serde_json::json!({ "kind": id(kind), "follow": true }),
+            Some(Emphasis::Quiet),
+        )
+    });
+    std::iter::once(save).chain(follow).collect()
 }
 
 fn row_form(kind: &SizeKind, size: &PanelKindSize) -> Block {
@@ -211,16 +266,7 @@ fn row_form(kind: &SizeKind, size: &PanelKindSize) -> Block {
                 size.text.to_string(),
             ),
         ],
-        buttons: vec![Action {
-            label: "Save".to_owned(),
-            request: format!("{PACKAGE}/{SET}"),
-            payload: serde_json::json!({ "kind": id(kind) }).to_string(),
-            strm: None,
-            confirm: None,
-            emphasis: None,
-            icon: None,
-            hint: None,
-        }],
+        buttons: buttons(kind, size),
         off: None,
         preview: None,
         anchor: None,
@@ -293,6 +339,7 @@ mod tests {
             width: 720,
             height: 460,
             text: 100,
+            chosen: None,
         };
         PanelSizes {
             terminal: size(),
@@ -358,6 +405,98 @@ mod tests {
         assert!(checked_scale(50).is_ok());
         assert!(checked_scale(49).is_err());
         assert!(checked_scale(201).is_err());
+    }
+
+    #[test]
+    fn saving_a_row_holds_it_even_at_the_starting_numbers() {
+        let saved = resized(
+            starting(),
+            &SizeKind::File,
+            Some(PanelSizing::Fixed),
+            720,
+            460,
+            Some(100),
+        )
+        .unwrap();
+        assert_eq!(saved.file.chosen, Some(true));
+        assert_eq!(saved.terminal.chosen, None);
+        let used = resized(starting(), &SizeKind::Sketch, None, 720, 460, None).unwrap();
+        assert_eq!(used.sketch.chosen, Some(true));
+    }
+
+    #[test]
+    fn changing_only_a_rows_text_leaves_its_size_following_the_starting_one() {
+        let from_the_form = resized(
+            starting(),
+            &SizeKind::File,
+            Some(PanelSizing::Fixed),
+            720,
+            460,
+            Some(120),
+        )
+        .unwrap();
+        assert_eq!(from_the_form.file.chosen, None);
+        let from_a_menu = with_text(starting(), &SizeKind::Sketch, 130).unwrap();
+        assert_eq!(from_a_menu.sketch.chosen, None);
+        let held = resized(starting(), &SizeKind::Apps, None, 720, 460, None).unwrap();
+        let after = resized(
+            held,
+            &SizeKind::Apps,
+            Some(PanelSizing::Fixed),
+            720,
+            460,
+            Some(120),
+        )
+        .unwrap();
+        assert_eq!(after.apps.chosen, Some(true));
+    }
+
+    fn button_labels(sizes: &PanelSizes, kind: &SizeKind) -> Vec<String> {
+        let Block::Form(form) = row_form(kind, of(sizes, kind)) else {
+            panic!("a row is a form");
+        };
+        form.buttons
+            .into_iter()
+            .map(|button| button.label)
+            .collect()
+    }
+
+    #[test]
+    fn a_held_row_that_follows_again_goes_back_to_the_starting_size_and_keeps_its_text() {
+        let held = resized(
+            starting(),
+            &SizeKind::File,
+            Some(PanelSizing::FitToContent),
+            900,
+            600,
+            None,
+        )
+        .unwrap();
+        let held = with_text(held, &SizeKind::File, 120).unwrap();
+        let following = followed(held, &SizeKind::File);
+        assert_eq!(following.file.chosen, None);
+        assert_eq!(opens_value(following.file.opens), "fixed");
+        assert_eq!((following.file.width, following.file.height), (720, 460));
+        assert_eq!(following.file.text, 120);
+    }
+
+    #[test]
+    fn only_a_held_row_offers_to_follow_the_starting_size() {
+        let follow = "Follow starting size".to_owned();
+        assert!(!button_labels(&starting(), &SizeKind::File).contains(&follow));
+        let text_only = with_text(starting(), &SizeKind::File, 120).unwrap();
+        assert!(!button_labels(&text_only, &SizeKind::File).contains(&follow));
+        let chosen = resized(starting(), &SizeKind::File, None, 720, 460, None).unwrap();
+        assert!(button_labels(&chosen, &SizeKind::File).contains(&follow));
+        assert!(
+            !button_labels(&followed(chosen, &SizeKind::File), &SizeKind::File).contains(&follow)
+        );
+        let mut by_numbers = starting();
+        by_numbers.file.width = 900;
+        assert!(button_labels(&by_numbers, &SizeKind::File).contains(&follow));
+        let mut by_fit = starting();
+        by_fit.file.opens = PanelSizing::FitToContent;
+        assert!(button_labels(&by_fit, &SizeKind::File).contains(&follow));
     }
 
     #[test]

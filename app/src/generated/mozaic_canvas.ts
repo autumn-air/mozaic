@@ -168,6 +168,7 @@ export const PanelKindSize = Schema.Struct({
   width: Pixels,
   height: Pixels,
   text: Percent,
+  chosen: OptionalField(WitBool),
 })
 export type PanelKindSize = typeof PanelKindSize.Type
 
@@ -379,6 +380,7 @@ export const SetKindLook = Schema.Struct({
   width: U32,
   height: U32,
   text: U32,
+  follow: OptionalField(WitBool),
 })
 export type SetKindLook = typeof SetKindLook.Type
 

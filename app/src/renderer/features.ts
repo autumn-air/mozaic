@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panel-size-kept-at-the-starting-numbers",
+    id: "panel-size-kept-at-the-starting-numbers",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "A panel size of 720 by 460 stays what you saved",
+    how: "In Settings, Canvas, New panel sizes, save a kind's row as Fixed, 720 by 460, then give Starting panel size other numbers: new panels of that kind still open at 720 by 460. Follow starting size on the row hands it back to Starting panel size, keeping its text size. A row you saved at 720 by 460 before this change needs one more Save.",
+    settings: "panel sizes",
+  },
+  {
     key: "tool-clash",
     id: "tool-clash",
     date: "2026-12-30",

@@ -66,6 +66,7 @@ import { FEATURES, type Feature, offeredFeatures } from "./features.ts"
 import { fileType } from "./files.ts"
 import { type Folding, NOTHING_FOLDED } from "./fileTree.ts"
 import type { Anchor } from "./fitted.ts"
+import type { Draft } from "./forms.ts"
 import { nameOf } from "./home.ts"
 import {
   ATTENTION,
@@ -308,9 +309,7 @@ export const stripSlotAtom = Atom.family((_stream: string) => Atom.make<HTMLElem
 
 export const searchHitsAtom = Atom.family((_stream: string) => Atom.make({ found: 0, of: 0 }).pipe(Atom.keepAlive))
 
-export const formDraftAtom = Atom.family((_form: string) =>
-  Atom.make<Readonly<Record<string, string>> | null>(null).pipe(Atom.keepAlive),
-)
+export const formDraftAtom = Atom.family((_form: string) => Atom.make<Draft | null>(null).pipe(Atom.keepAlive))
 
 const decodeViewer = Schema.decodeUnknownSync(Viewer)
 

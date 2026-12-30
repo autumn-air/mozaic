@@ -14,6 +14,7 @@ type KindSetting = {
   readonly width: number
   readonly height: number
   readonly text: number
+  readonly chosen?: boolean | null
 }
 
 export type SizeSettings = {
@@ -41,8 +42,8 @@ const ofClaude = (kind: string) => [AGENT, CLAUDE].some((pkg) => kind === pkg ||
 
 export const sizeKindOf = (kind: string): SizeKind => KINDS.get(kind) ?? (ofClaude(kind) ? "claude" : "apps")
 
-const isStarting = ({ opens, width, height }: Omit<KindSetting, "text">) =>
-  opens === STARTING.opens && width === STARTING.width && height === STARTING.height
+const isStarting = ({ opens, width, height, chosen }: Omit<KindSetting, "text">) =>
+  !chosen && opens === STARTING.opens && width === STARTING.width && height === STARTING.height
 
 export const sizesOf = (settings: SizeSettings | undefined): Sizes => {
   const legacy: Fitting = settings

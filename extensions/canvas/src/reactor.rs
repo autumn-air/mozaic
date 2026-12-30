@@ -57,6 +57,12 @@ fn resized(
     mozaic_reactor::save_setting(&["panel-sizes"], &sizes)
 }
 
+fn follow_starting(kind: &SizeKind) -> Result<(), String> {
+    let settings = mozaic_reactor::settings_or(Settings::defaults);
+    let sizes = crate::sizes::followed(settings.panel_sizes, kind);
+    mozaic_reactor::save_setting(&["panel-sizes"], &sizes)
+}
+
 fn arranged_rail(setting: &str, order: &[String], current: &[String]) -> Result<(), String> {
     mozaic_reactor::save_setting(&[setting], &crate::rails::arranged(order, current))
 }
@@ -82,13 +88,17 @@ impl Reactor for Canvas {
             width,
             height,
             text,
+            follow,
         } = event.payload;
-        Ok(Answer::Now(
-            match resized(&kind, Some(opens), width, height, Some(text)) {
-                Ok(()) => SetKindLookReply::Ok { value: () },
-                Err(value) => SetKindLookReply::Err { value },
-            },
-        ))
+        let saved = if follow == Some(true) {
+            follow_starting(&kind)
+        } else {
+            resized(&kind, Some(opens), width, height, Some(text))
+        };
+        Ok(Answer::Now(match saved {
+            Ok(()) => SetKindLookReply::Ok { value: () },
+            Err(value) => SetKindLookReply::Err { value },
+        }))
     }
 
     fn scale_text(&mut self, event: Event<ScaleText>) -> Result<Answer<ScaleTextReply>, String> {

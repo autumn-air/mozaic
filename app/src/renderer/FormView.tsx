@@ -1,5 +1,5 @@
 import { useAtom } from "@effect/atom-react"
-import { createContext, type KeyboardEvent, type ReactNode, useContext, useId } from "react"
+import { createContext, type KeyboardEvent, type ReactNode, useContext, useEffect, useId } from "react"
 import { createPortal } from "react-dom"
 import type { Action, ChoiceOption, Form, FormField } from "../generated/mozaic_ui.ts"
 import { BUSY } from "./AskButton.tsx"
@@ -12,6 +12,7 @@ import { PreviewText, PreviewToggle, usePreview } from "./FormPreview.tsx"
 import {
   afterSending,
   currentValue,
+  draftValues,
   formPayload,
   mainLast,
   numberValue,
@@ -345,17 +346,22 @@ export function FormView({ draft, form, pending, onAct, answering }: Props) {
   const [kept, setKept] = useAtom(formDraftAtom(draft))
   const card = useContext(CardForm)
   const paged = useContext(PagedForm)
-  const values = kept ?? startingValues(form)
+  const drafted = draftValues(kept, form)
+  const outdated = kept !== null && drafted === null
+  const values = drafted ?? startingValues(form)
   const id = useId()
   const previewId = `${id}-preview`
   const preview = usePreview(answering, form, values)
   const send = (action: Action) =>
     onAct({ ...action, payload: formPayload(form, action.payload, values) }).then((sent) => {
       if (!sent) return
-      setKept(afterSending(form, values))
+      setKept({ values: afterSending(form, values), sentFrom: startingValues(form) })
       paged?.onSent()
     })
-  const changed = (name: string, value: string) => setKept({ ...values, [name]: value })
+  const changed = (name: string, value: string) => setKept({ values: { ...values, [name]: value }, sentFrom: null })
+  useEffect(() => {
+    if (outdated) setKept(null)
+  }, [outdated, setKept])
   const cancel = () => {
     setKept(null)
     paged?.onCancel?.()

@@ -108,6 +108,14 @@ describe("how each kind of new panel is sized", () => {
     expect(fittingFor(sizes, "mozaic:terminal")).toEqual({ sizing: "fixed", most: { w: 720, h: 460 } })
   })
 
+  it("holds a row you saved at exactly the starting numbers", () => {
+    const sizes = sizesOf(
+      settings({ file: { ...STARTING, chosen: true } }, { panelSizing: "fitToContent", panelWidth: 900 }),
+    )
+    expect(fittingFor(sizes, "mozaic:file")).toEqual({ sizing: "fixed", most: { w: 720, h: 460 } })
+    expect(fittingFor(sizes, "mozaic:terminal")).toEqual({ sizing: "fitToContent", most: { w: 900, h: 460 } })
+  })
+
   it("is the starting size when settings haven't arrived", () => {
     expect(fittingFor(sizesOf(undefined), "mozaic:web")).toEqual({ sizing: "fixed", most: { w: 720, h: 460 } })
   })

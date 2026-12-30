@@ -1378,7 +1378,7 @@ interface settings {
     tool-files: bool,
     /// How each run of tool calls between Claude's messages shows: last, as one line saying what it read, ran, and edited, which opens to its calls, with what waits on you and the call running now under it; or all, every run open.
     tool-calls: tool-calls,
-    /// How Claude's turns look in the terminal: a chat, with your words in a bubble on the right, Claude's text plain, and its work as quiet lines under it, with no chapters; or cards, each turn a card with a header and its state, in chapters.
+    /// How Claude's turns look in the terminal: a chat, with your words in a bubble on the right, Claude's text plain, and its work as quiet lines under it, outside any chapter, though the commands between turns still group as Terminal's chapter settings say; or cards, each turn a card with a header and its state, in chapters.
     turn-layout: turn-layout,
     /// Open the diff of every edit Claude makes, not only ones waiting for you.
     expand-edits: bool,

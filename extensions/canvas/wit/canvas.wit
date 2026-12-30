@@ -190,8 +190,8 @@ interface requests {
   size-editor: func() -> result<list<block>, string>;
   /// Save how a new panel of one kind is sized: Fit to content or Fixed, and the width and height, which are the most when it fits.
   set-kind-size: func(kind: size-kind, opens: panel-sizing, width: u32, height: u32) -> result<_, string>;
-  /// Save how a new panel of one kind is sized and how big its text is: Fit to content or Fixed, the width and height, and the text size in percent.
-  set-kind-look: func(kind: size-kind, opens: panel-sizing, width: u32, height: u32, text: u32) -> result<_, string>;
+  /// Save how a new panel of one kind is sized and how big its text is: Fit to content or Fixed, the width and height, and the text size in percent. With `follow`, the size is left alone by these and goes back to following Starting panel size, and its text size stays.
+  set-kind-look: func(kind: size-kind, opens: panel-sizing, width: u32, height: u32, text: u32, follow: option<bool>) -> result<_, string>;
   /// Set how big the text is in what a panel shows, from 50% to 200% in percent, asked on the workspaces' pool; 100 puts it back and forgets it.
   scale-text: func(scope: string, percent: u32) -> result<_, string>;
   /// Make every panel of a kind draw its text at this percent, from 80% to 150%, as its row in New panel sizes does.
@@ -291,6 +291,8 @@ interface settings {
     height: pixels,
     /// How big the text is in every panel of this kind, as a share of its usual size; a panel's own ⌘+ and ⌘− multiply it.
     text: percent,
+    /// Mozaic turns this on when you save the row's size, so it holds even at 720 by 460 rather than following Starting panel size. Follow starting size on the row turns it off.
+    chosen: option<bool>,
   }
 
   /// How each kind of panel is sized when it opens. A kind left as it started follows New panel size.

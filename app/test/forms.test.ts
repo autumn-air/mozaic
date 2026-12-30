@@ -4,6 +4,7 @@ import {
   afterSending,
   currentValue,
   draftKey,
+  draftValues,
   formPayload,
   mainLast,
   offWhy,
@@ -12,6 +13,17 @@ import {
   startingValues,
   toggled,
 } from "../src/renderer/forms.ts"
+
+const SAVE = {
+  label: "Save",
+  request: "save",
+  payload: "{}",
+  strm: null,
+  confirm: null,
+  emphasis: null,
+  icon: null,
+  hint: null,
+}
 
 const form: Form = {
   fields: [
@@ -234,5 +246,30 @@ describe("a form", () => {
     const previewed: Form = { ...form, preview }
     expect(previewPayload(form, {})).toBeNull()
     expect(JSON.parse(previewPayload(previewed, { text: "Hi" }) ?? "")).toEqual({ kept: 1, text: "Hi", about: "git" })
+  })
+})
+
+describe("a form whose buttons and values change once it's sent", () => {
+  const save = { ...form, buttons: [{ ...SAVE, payload: '{"kind":"file"}' }] }
+  const held = { ...save, buttons: [...save.buttons, { ...SAVE, label: "Follow", payload: '{"follow":true}' }] }
+  const later = { ...save, fields: save.fields.map((field) => ({ ...field, value: "new" })) }
+
+  it("keeps one draft when a button comes or goes after the first", () => {
+    expect(draftKey("s", "form:1", held)).toEqual(draftKey("s", "form:1", save))
+  })
+
+  it("shows what you sent while the form's own values stay as they were", () => {
+    const draft = { values: { about: "terminal" }, sentFrom: startingValues(save) }
+    expect(draftValues(draft, held)).toEqual({ about: "terminal" })
+  })
+
+  it("shows the form's own values once they change after sending", () => {
+    const draft = { values: { about: "terminal" }, sentFrom: startingValues(save) }
+    expect(draftValues(draft, later)).toBeNull()
+  })
+
+  it("keeps what you're typing when the values change under it", () => {
+    expect(draftValues({ values: { text: "half" }, sentFrom: null }, later)).toEqual({ text: "half" })
+    expect(draftValues(null, later)).toBeNull()
   })
 })
