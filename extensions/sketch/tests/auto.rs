@@ -217,18 +217,27 @@ fn what_only_reads_runs_and_a_read_only_command_asks_no_model() {
 fn small_changes_run_and_sending_out_or_destroying_asks_whatever_the_setting() {
     let change = button("mozaic:git/switch-branch", &json!({ "name": "dev" }));
     for mode in ["auto", "never-ask"] {
-        assert!(pressed_once(mode, &change, &[Answering::Risk("changes")]).0);
+        let rig = rig(mode);
+        panel(&rig, &change);
         for level in ["sends-out", "destroys", "added", "unknown"] {
-            let (ran, asked) = pressed_once(mode, &change, &[Answering::Risk(level)]);
-            assert!(!ran, "{mode} {level}");
-            assert!(asked.is_some());
+            let asks = [Answering::Risk(level)];
+            assert!(!press(&rig, &press_of(&rig), &asks), "{mode} {level}");
+            assert!(card(&rig).is_some(), "{mode} {level}");
+            let runs = [Answering::Risk("changes")];
+            assert!(press(&rig, &press_of(&rig), &runs), "{mode} {level}");
+            assert_eq!(card(&rig), None, "{mode} {level}");
         }
+    }
+}
+
+#[test]
+fn what_haiku_says_sends_out_or_destroys_or_cant_tell_asks_whatever_the_setting() {
+    for mode in ["auto", "never-ask"] {
+        let rig = rig(mode);
         for level in ["sends-out", "destroys", "unsure"] {
+            panel(&rig, &run(&format!("make {level}")));
             let answers = [Answering::Risk("sends-out"), Answering::Haiku(level)];
-            assert!(
-                !pressed_once(mode, &run("make it"), &answers).0,
-                "{mode} {level}"
-            );
+            assert!(!press(&rig, &press_of(&rig), &answers), "{mode} {level}");
         }
     }
 }
