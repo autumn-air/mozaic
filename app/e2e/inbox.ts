@@ -110,6 +110,10 @@ export const inboxRows = async (page: Page, you: Profile, shots?: string) => {
     expect(new Set(tops.map(Math.round)).size).toBe(answers.length)
     expect(tops[0] ?? 0).toBeGreaterThan(title.y + title.height - 4)
     expect(title.height).toBeGreaterThan(40)
+    const tick = await listing.getByRole("checkbox", { name: `Select ${LONG}`, exact: true }).boundingBox()
+    if (!tick) throw new Error("the approval has no tick box")
+    expect(tick.y).toBeGreaterThanOrEqual(title.y)
+    expect(tick.y + tick.height).toBeLessThan(title.y + 32)
     await shot("rows")
 
     await page.keyboard.press("Escape")
