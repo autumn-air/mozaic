@@ -75,6 +75,7 @@ import { TreeView } from "./TreeView.tsx"
 import { ALLOW, ASKING, asked, DISMISS, ofId, relayed } from "./trustRelay.ts"
 import { UndoNotice } from "./UndoNotice.tsx"
 import { type Offer, UndoOffers } from "./undo.ts"
+import { useSelecting, waitsForSelect } from "./useSelecting.ts"
 import { useWindowRequest } from "./useWindowRequest.ts"
 import { WebView } from "./WebView.tsx"
 
@@ -113,6 +114,7 @@ export function KitBlocks({
   })
   const windowRequest = useWindowRequest(connection, setProblem)
   const [offered, setOffered] = useState<Offered>()
+  const selects = useSelecting(blocks)
   const outer = useContext(UndoOffers)
   const offer: Offer = outer ?? ((undo, strm) => setOffered((before) => ({ undo, strm, at: (before?.at ?? 0) + 1 })))
   const act = async (action: Action, form = false): Promise<boolean> => {
@@ -203,6 +205,7 @@ export function KitBlocks({
     if (block._tag === "table")
       return (
         <TableView
+          selecting={selects.of(at)}
           key={key}
           table={block}
           memory={`${stream}\n${block.columns.join("\n")}`}
@@ -284,6 +287,7 @@ export function KitBlocks({
           searching={narrowed(at) && narrowing.text.trim() !== ""}
           onAct={act}
           onBulk={(action) => act(action, true)}
+          selecting={selects.of(at)}
           onProblem={setProblem}
         />
       )
@@ -541,6 +545,7 @@ export function KitBlocks({
         onCheck={submit}
         onRename={renamed}
         onChoose={section.sort === null ? onChoose : chooser(section.sort)}
+        selecting={waitsForSelect(blocks[at + 1]) ? selects.of(at + 1) : undefined}
       >
         {drawn(held, at + 1, depth + 1)}
       </SectionView>,
@@ -665,7 +670,12 @@ export function KitBlocks({
   return (
     <UndoOffers.Provider value={offer}>
       <ActionNotes.Provider value={noted}>
-        <div className={divider ? `${className} split` : className}>
+        <div
+          ref={selects.root}
+          tabIndex={-1}
+          {...selects.escapes}
+          className={divider ? `${className} split` : className}
+        >
           {divider?._tag === "split" ? (
             <div className="kit-split" data-chosen={divider.chosen}>
               <div className="split-list">{column(0, splitAt)}</div>

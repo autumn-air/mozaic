@@ -253,6 +253,8 @@ interface section {
     actions: list<action>,
     /// The name the ticked keys go under in each button's payload, such as `keys`.
     field: string,
+    /// Keeps the list as it is until you press Select, which sits at the end of the section heading right above the list, or above the list when there is none. Done, Esc, or using one of the bar's buttons puts it back. Left out, the tick boxes always show.
+    on-request: option<bool>,
   }
 
   /// A notice the window draws at the bottom of the panel, with Undo, after a request from a button, a menu, or a bar of ticked rows is answered with a record whose `undo` field holds one. It is not a block: declare the request's answer as a record with a field `undo` of `option<undo>`.

@@ -64,6 +64,7 @@ export const closeTopOverlay = () => {
 
 const keydown = (event: KeyboardEvent) => {
   if (event.key !== "Escape") return
+  if (event.target instanceof Element && event.target.closest("[data-takes-escape]")) return
   const top = topOf((entry) => entry.dismissable)
   if (!top?.escapes) return
   event.preventDefault()

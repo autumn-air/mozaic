@@ -54,7 +54,7 @@ const listing = (entries: readonly ListEntry[]): Block => ({
   reorder: null,
   stacked: null,
   foldGroups: null,
-  selectable: { field: "keys", actions: [action("Dismiss", "x/dismiss")] },
+  selectable: { field: "keys", actions: [action("Dismiss", "x/dismiss")], onRequest: null },
 })
 
 const boxes = (host: Element) => [...host.querySelectorAll<HTMLInputElement>('input[aria-label^="Select "]')]

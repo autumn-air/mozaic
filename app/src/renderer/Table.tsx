@@ -4,31 +4,35 @@ import { ActionNotes } from "./actionNotes.ts"
 import { BulkBar } from "./BulkBar.tsx"
 import { tableCards } from "./narrow.ts"
 import { RowActions } from "./RowActions.tsx"
+import { SelectButton } from "./SelectButton.tsx"
 import { TickBox } from "./TickBox.tsx"
 import { CellContent } from "./TypedCell.tsx"
 import { nextSorting, numberColumn, type Row, sortedRows, tableRows } from "./tableSort.ts"
 import { useSorting } from "./tableSorts.ts"
+import type { Selecting } from "./useSelecting.ts"
 import { useTicking } from "./useTicking.ts"
 
 type Props = {
   table: Table
   memory: string
   onAct: (action: Action) => unknown
+  selecting?: Selecting | undefined
 }
 
 const classes = (...names: readonly (string | false)[]) => names.filter(Boolean).join(" ")
 
 const ARIA_SORT = { true: "descending", false: "ascending" } as const
 
-export function TableView({ table, memory, onAct }: Props) {
+export function TableView({ table, memory, onAct, selecting }: Props) {
   const rows = tableRows(table)
   const { cards, labelled } = tableCards({ ...table, rows: rows.map(({ texts }) => texts) })
   const sortable = new Set(table.sortable ?? [])
   const { sorting, sort } = useSorting(memory, table.sorted)
   const shown = sortedRows(rows, sorting)
-  const { selectable } = table
+  const waits = table.selectable?.onRequest === true
+  const selectable = waits && selecting?.on !== true ? null : table.selectable
   const keys = selectable === null ? [] : shown.flatMap(({ typed }) => (typed?.key ? [typed.key] : []))
-  const ticking = useTicking(keys)
+  const ticking = useTicking(keys, selectable === null)
   const acting = rows.some(({ typed }) => (typed?.actions.length ?? 0) > 0)
   const numbers = table.columns.map((_, at) => numberColumn(rows, at))
   const notes = useContext(ActionNotes)
@@ -106,10 +110,26 @@ export function TableView({ table, memory, onAct }: Props) {
     </div>
   )
 
-  if (selectable === null) return frame
+  const select = waits && selecting !== undefined && !selecting.headed && <SelectButton selecting={selecting} />
+  if (selectable === null)
+    return select ? (
+      <>
+        {select}
+        {frame}
+      </>
+    ) : (
+      frame
+    )
   return (
-    <fieldset className="kit-ticking" onKeyDown={ticking.onKeyDown}>
-      <BulkBar bulk={selectable} ticking={ticking} onSend={onAct} />
+    <fieldset className="kit-ticking" {...(waits ? {} : ticking.escapes)}>
+      {select}
+      <BulkBar
+        bulk={selectable}
+        ticking={ticking}
+        onSend={onAct}
+        onSent={waits ? selecting?.leave : undefined}
+        focused={waits}
+      />
       {notes(selectable.actions)}
       {frame}
     </fieldset>

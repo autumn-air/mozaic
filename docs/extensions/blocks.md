@@ -748,6 +748,7 @@ Lets you tick several rows of a `listing` or `table` and act on them together. A
 
 - `actions` (a list of `action`): The bar's buttons. Each sends its request with the ticked rows' keys, a list in the rows' order, added to its payload under `field`; its `confirm` and `emphasis` apply as on any button. To offer Undo, as for any button, answer the request with a record whose `undo` field holds an `undo`.
 - `field` (text): The name the ticked keys go under in each button's payload, such as `keys`.
+- `on-request` (true or false, optional): Keeps the list as it is until you press Select, which sits at the end of the section heading right above the list, or above the list when there is none. Done, Esc, or using one of the bar's buttons puts it back. Left out, the tick boxes always show.
 
 ### `button-off`
 

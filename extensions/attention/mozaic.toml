@@ -54,7 +54,7 @@ query = "waiting-in"
 id = "inbox-undo"
 date = "2026-12-29"
 title = "Dismiss several Inbox lines, and undo it"
-how = "Tick lines in the Inbox and press Dismiss to clear them together. Dismiss, a ticked Dismiss, and Clear notices each show Undo at the bottom for ten seconds, which puts the lines back."
+how = "Press Select at the top of the Inbox, tick lines, and press Dismiss to clear them together. Done or Esc leaves the ticking. Dismiss, a ticked Dismiss, and Clear notices each show Undo at the bottom for ten seconds, which puts the lines back."
 app = "inbox"
 
 [[feature]]

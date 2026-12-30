@@ -46,10 +46,12 @@ import { RunMark } from "./RunMark.tsx"
 import { requested } from "./requests.ts"
 import { hintOf } from "./rowHint.ts"
 import { entryRowClass, rowClass } from "./rowLayout.ts"
+import { SelectButton } from "./SelectButton.tsx"
 import { placedBefore, useSortable } from "./sortable.ts"
 import { TickBox } from "./TickBox.tsx"
 import { UndoOffers } from "./undo.ts"
 import { useHere } from "./useHere.ts"
+import type { Selecting } from "./useSelecting.ts"
 import { useTicking } from "./useTicking.ts"
 
 type Props = {
@@ -61,6 +63,7 @@ type Props = {
   searching?: boolean
   onAct: (action: Action) => unknown
   onBulk?: (action: Action) => Promise<boolean>
+  selecting?: Selecting | undefined
   onProblem: (problem: string) => void
 }
 
@@ -331,6 +334,7 @@ export function ListingView({
   searching = false,
   onAct,
   onBulk,
+  selecting,
   onProblem,
 }: Props) {
   const folds = useGroupFolds(groupFolds, pkg)
@@ -355,10 +359,14 @@ export function ListingView({
   const inWindow = new Set(windowed)
   const windowedIn = (entries: readonly ListEntry[]) => entries.filter((entry) => inWindow.has(entry))
   const notes = useContext(ActionNotes)
-  const { selectable } = listing
+  const waits = listing.selectable?.onRequest === true
+  const selectable = waits && selecting?.on !== true ? null : listing.selectable
   const openRows = (entries: readonly ListEntry[]) =>
     entries.filter(({ group }) => !(listing.foldGroups === true && group !== null && folds.closed(group) && !searching))
-  const ticking = useTicking(selectable === null ? [] : openRows(windowed).flatMap(({ key }) => (key ? [key] : [])))
+  const ticking = useTicking(
+    selectable === null ? [] : openRows(windowed).flatMap(({ key }) => (key ? [key] : [])),
+    selectable === null,
+  )
   const ticked = (entry: ListEntry, row: ReactNode) =>
     selectable === null ? (
       row
@@ -414,11 +422,18 @@ export function ListingView({
     <div
       className={listing.stacked === true ? "listing stacked" : "listing"}
       {...(listing.reorder === null ? {} : sorting.zone(stream))}
-      {...(selectable === null ? {} : { onKeyDown: ticking.onKeyDown })}
+      {...(selectable === null || waits ? {} : ticking.escapes)}
     >
+      {waits && selecting !== undefined && !selecting.headed && <SelectButton selecting={selecting} />}
       {selectable !== null && visible.length > 0 && onBulk && (
         <>
-          <BulkBar bulk={selectable} ticking={ticking} onSend={onBulk} />
+          <BulkBar
+            bulk={selectable}
+            ticking={ticking}
+            onSend={onBulk}
+            onSent={waits ? selecting?.leave : undefined}
+            focused={waits}
+          />
           {notes(selectable.actions)}
         </>
       )}

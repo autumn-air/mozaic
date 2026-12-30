@@ -143,7 +143,7 @@ describe("a typed table", () => {
     const { host, sent } = drawnKit([
       table(builds, {
         columns: ["Name", "Built"],
-        selectable: { field: "keys", actions: [action("Re-run", "x/rerun")] },
+        selectable: { field: "keys", actions: [action("Re-run", "x/rerun")], onRequest: null },
       }),
     ])
     click(sortButton(host, "Name"))

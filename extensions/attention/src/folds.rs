@@ -379,6 +379,7 @@ impl Fold for Signals {
                 None,
             )],
             field: ROWS.to_owned(),
+            on_request: Some(true),
         });
         vec![
             heading,
@@ -1108,6 +1109,7 @@ mod tests {
         folded.raise("mozaic:agent", "b", "b");
         let two = folded.ask("inbox", json!({}));
         assert_eq!(two[1]["selectable"]["field"], "rows");
+        assert_eq!(two[1]["selectable"]["onRequest"], true);
         assert_eq!(
             two[1]["selectable"]["actions"][0]["request"],
             "mozaic:attention/dismiss-rows"

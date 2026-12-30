@@ -145,6 +145,7 @@ export type Badge = typeof Badge.Type
 export const Bulk = Schema.Struct({
   actions: Schema.Array(Action),
   field: WitString,
+  onRequest: OptionalField(WitBool),
 })
 export type Bulk = typeof Bulk.Type
 

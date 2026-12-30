@@ -8,9 +8,11 @@ import { type Acting, FittedActions, type Placed } from "./KitPage.tsx"
 import { leftOut, startsClosed, yields } from "./narrow.ts"
 import { kept } from "./panelsKept.ts"
 import { Renamable, type Renaming } from "./Renamable.tsx"
+import { SelectButton } from "./SelectButton.tsx"
 import { sectionKey } from "./section.ts"
 import { type Chose, useChosen, useSettled } from "./settled.ts"
 import { usePanelNarrow } from "./usePanelNarrow.ts"
+import type { Selecting } from "./useSelecting.ts"
 
 function SortView({ sort, onChoose }: { sort: NonNullable<SectionHeading["sort"]>; onChoose: Chose }) {
   const [chosen, choose] = useChosen(sort.chosen, onChoose)
@@ -66,6 +68,7 @@ type Props = Acting &
     onChoose: Chose
     onCheck?: (sent: Sent) => unknown
     onRename?: Renaming
+    selecting?: Selecting | undefined
     children: readonly ReactNode[]
   }
 
@@ -77,6 +80,7 @@ export function SectionView({
   onChoose,
   onCheck,
   onRename,
+  selecting,
   children,
   ...fitted
 }: Props) {
@@ -104,6 +108,12 @@ export function SectionView({
       {count !== null && <span className="kit-section-count">{count}</span>}
     </span>
   )
+  const ends = (
+    <>
+      {sort !== null && <SortView sort={sort} onChoose={onChoose} />}
+      <FittedActions className="kit-section-actions" primary={null} actions={actions} {...fitted} />
+    </>
+  )
   return (
     <>
       <div ref={held} className="kit-section" data-priority={priority ?? undefined}>
@@ -128,9 +138,17 @@ export function SectionView({
             )}
           </h3>
         </Renamable>
-        <span className="grow" />
-        {sort !== null && <SortView sort={sort} onChoose={onChoose} />}
-        <FittedActions className="kit-section-actions" primary={null} actions={actions} {...fitted} />
+        {selecting === undefined ? (
+          <>
+            <span className="grow" />
+            {ends}
+          </>
+        ) : (
+          <span className="kit-section-end">
+            {ends}
+            <SelectButton selecting={selecting} />
+          </span>
+        )}
       </div>
       {!closed && !leftOut(priority, narrow) && children}
     </>
