@@ -1,7 +1,14 @@
 icon = "bell"
 color = "red"
 
-not-tools = ["clear", "dismiss", "clear-notices", "run-finished"]
+not-tools = [
+  "clear",
+  "dismiss",
+  "clear-notices",
+  "run-finished",
+  "dismiss-rows",
+  "restore-rows",
+]
 
 [[tool]]
 function = "signals"
@@ -17,6 +24,14 @@ stream = "mozaic:attention"
 request = "raise"
 level = "sends-out"
 reason = "puts a notice in your Inbox whose buttons can run things"
+
+[[risk]]
+request = "dismiss-rows"
+level = "changes"
+
+[[risk]]
+request = "restore-rows"
+level = "changes"
 
 [settings]
 notify = "needs-you"
@@ -34,6 +49,13 @@ rail = "top"
 [[item]]
 place = "mozaic:workspace/row"
 query = "waiting-in"
+
+[[feature]]
+id = "inbox-undo"
+date = "2026-12-29"
+title = "Dismiss several Inbox lines, and undo it"
+how = "Tick lines in the Inbox and press Dismiss to clear them together. Dismiss, a ticked Dismiss, and Clear notices each show Undo at the bottom for ten seconds, which puts the lines back."
+app = "inbox"
 
 [[feature]]
 id = "inbox-detail"

@@ -4,12 +4,14 @@ use std::time::Duration;
 use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event};
 
-use crate::kept::collected;
+use crate::kept::{collected, row_of};
 use crate::mozaic_attention::{
-    Clear, ClearNotices, ClearNoticesReply, ClearReply, Dismiss, DismissReply, Notify, Outcome,
-    Raise, RaiseReply, Reactor, RunFinished, RunFinishedReply, Settings, Severity, SignalCleared,
-    SignalRaised, Signals,
+    Clear, ClearNotices, ClearNoticesReply, ClearReply, Dismiss, DismissReply, DismissRows,
+    DismissRowsReply, Dismissed, Notify, Outcome, Raise, RaiseReply, Reactor, RestoreRows,
+    RestoreRowsReply, RunFinished, RunFinishedReply, Settings, Severity, Signal, SignalCleared,
+    SignalRaised, SignalRestored, Signals,
 };
+use mozaic_ui::Undo;
 
 const ATTENTION: &str = crate::mozaic_attention::PACKAGE;
 const AGENT: &str = "mozaic:agent";
@@ -43,6 +45,28 @@ fn announcement(what: &str, outcome: &Outcome, took: Duration) -> (Severity, Str
         ),
         Outcome::Stopped => (Severity::Info, format!("{what} stopped after {took}")),
     }
+}
+
+fn undo_of(dismissed: &[Signal]) -> Option<Undo> {
+    let label = match dismissed {
+        [] => return None,
+        [only] => format!("Dismissed {}", only.title),
+        many => format!("Dismissed {} items", many.len()),
+    };
+    let rows: Vec<String> = dismissed
+        .iter()
+        .map(|signal| row_of(&signal.source, &signal.key))
+        .collect();
+    Some(Undo {
+        label,
+        request: format!("{ATTENTION}/restore-rows"),
+        payload: serde_json::json!({ "rows": rows }).to_string(),
+        seconds: None,
+    })
+}
+
+fn named(row: &str) -> Option<(String, String)> {
+    serde_json::from_str(row).ok()
 }
 
 #[derive(Default)]
@@ -202,6 +226,48 @@ impl Reactor for Attention {
         };
         mozaic_reactor::emit(ATTENTION, &cleared, Some(&id))?;
         Ok(Answer::Now(DismissReply::Ok { value: () }))
+    }
+
+    fn dismiss_rows(
+        &mut self,
+        event: Event<DismissRows>,
+    ) -> Result<Answer<DismissRowsReply>, String> {
+        let dismissed: Vec<Signal> = mozaic_reactor::query(ATTENTION, &Signals {})?
+            .into_iter()
+            .filter(|signal| {
+                event
+                    .payload
+                    .rows
+                    .contains(&row_of(&signal.source, &signal.key))
+            })
+            .collect();
+        for signal in &dismissed {
+            self.showing()?
+                .remove(&(signal.source.clone(), signal.key.clone()));
+            let gone = SignalCleared {
+                source: signal.source.clone(),
+                key: signal.key.clone(),
+            };
+            mozaic_reactor::emit(ATTENTION, &gone, Some(&event.id))?;
+        }
+        Ok(Answer::Now(DismissRowsReply::Ok {
+            value: Dismissed {
+                cleared: u32::try_from(dismissed.len()).unwrap_or(u32::MAX),
+                undo: undo_of(&dismissed),
+            },
+        }))
+    }
+
+    fn restore_rows(
+        &mut self,
+        event: Event<RestoreRows>,
+    ) -> Result<Answer<RestoreRowsReply>, String> {
+        for (source, key) in event.payload.rows.iter().filter_map(|row| named(row)) {
+            let back = SignalRestored { source, key };
+            mozaic_reactor::emit(ATTENTION, &back, Some(&event.id))?;
+        }
+        self.showing = None;
+        Ok(Answer::Now(RestoreRowsReply::Ok { value: () }))
     }
 }
 

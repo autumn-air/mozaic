@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { OptionalField, S32, U32, U64, WitBool, WitString } from "@mozaic/wit-json"
-import { Block, Count, Emphasis, Here, Item } from "./mozaic_ui.ts"
+import { Block, Count, Emphasis, Here, Item, Undo } from "./mozaic_ui.ts"
 
-export { Block, Count, Emphasis, Here, Item }
+export { Block, Count, Emphasis, Here, Item, Undo }
 
 export const Severity = Schema.Literals(["bad", "warn", "info", "ok"])
 export type Severity = typeof Severity.Type
@@ -36,6 +36,12 @@ export const Signal = Schema.Struct({
 })
 export type Signal = typeof Signal.Type
 
+export const Dismissed = Schema.Struct({
+  cleared: U32,
+  undo: OptionalField(Undo),
+})
+export type Dismissed = typeof Dismissed.Type
+
 export const SignalRaised = Schema.Struct({
   source: WitString,
   key: WitString,
@@ -53,6 +59,12 @@ export const SignalCleared = Schema.Struct({
   key: WitString,
 })
 export type SignalCleared = typeof SignalCleared.Type
+
+export const SignalRestored = Schema.Struct({
+  source: WitString,
+  key: WitString,
+})
+export type SignalRestored = typeof SignalRestored.Type
 
 export const Notify = Schema.Literals(["needsYou", "approvals", "off"])
 export type Notify = typeof Notify.Type
@@ -112,6 +124,22 @@ export type ClearNotices = typeof ClearNotices.Type
 export const ClearNoticesReply = Schema.Union([Schema.TaggedStruct("ok", { value: U32 }), Schema.TaggedStruct("err", { value: WitString })])
 export type ClearNoticesReply = typeof ClearNoticesReply.Type
 
+export const DismissRows = Schema.Struct({
+  rows: Schema.Array(WitString),
+})
+export type DismissRows = typeof DismissRows.Type
+
+export const DismissRowsReply = Schema.Union([Schema.TaggedStruct("ok", { value: Dismissed }), Schema.TaggedStruct("err", { value: WitString })])
+export type DismissRowsReply = typeof DismissRowsReply.Type
+
+export const RestoreRows = Schema.Struct({
+  rows: Schema.Array(WitString),
+})
+export type RestoreRows = typeof RestoreRows.Type
+
+export const RestoreRowsReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type RestoreRowsReply = typeof RestoreRowsReply.Type
+
 export const Signals = Schema.Struct({})
 export type Signals = typeof Signals.Type
 
@@ -141,6 +169,7 @@ export type WaitingInReply = typeof WaitingInReply.Type
 export const facts = {
   "mozaic:attention/signal-raised": SignalRaised,
   "mozaic:attention/signal-cleared": SignalCleared,
+  "mozaic:attention/signal-restored": SignalRestored,
 } as const
 
 export const requests = {
@@ -149,6 +178,8 @@ export const requests = {
   "mozaic:attention/clear": { payload: Clear, reply: ClearReply },
   "mozaic:attention/dismiss": { payload: Dismiss, reply: DismissReply },
   "mozaic:attention/clear-notices": { payload: ClearNotices, reply: ClearNoticesReply },
+  "mozaic:attention/dismiss-rows": { payload: DismissRows, reply: DismissRowsReply },
+  "mozaic:attention/restore-rows": { payload: RestoreRows, reply: RestoreRowsReply },
 } as const
 
 export const queries = {

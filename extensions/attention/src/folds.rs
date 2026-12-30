@@ -1,14 +1,15 @@
 use mozaic_ui::{
-    Action, Block, Does, Emphasis, EmptyState, Entry, Grouping, Here, Item, ListEntry, Listing,
-    Row, SectionHeading, Sent, Tone,
+    Action, Block, Bulk, Does, Emphasis, EmptyState, Entry, Grouping, Here, Item, ListEntry,
+    Listing, Row, SectionHeading, Sent, Tone,
 };
 use mozaic_wit_json::{Event, U64};
 use serde::{Deserialize, Serialize};
 
-use crate::kept::collected;
+use crate::kept::{collected, row_of};
 use crate::mozaic_attention::{
     Action as Answered, Fold, InboxReply, PACKAGE, Raise, Severity, Signal, SignalCleared,
-    SignalRaised, SignalsReply, Upcasters, WaitingInReply, WaitingReply, v0_1_0, v0_2_0,
+    SignalRaised, SignalRestored, SignalsReply, Upcasters, WaitingInReply, WaitingReply, v0_1_0,
+    v0_2_0,
 };
 
 const NOTHING_NEEDS_YOU: &str = "Nothing needs you";
@@ -24,6 +25,8 @@ fn clear_label(notices: usize) -> String {
     }
 }
 const OPEN: &str = "Open";
+const DISMISS: &str = "Dismiss";
+const ROWS: &str = "rows";
 const DECLINES: [&str; 3] = ["Reject", "Deny", "Keep"];
 const SHOW_PANEL: &str = "mozaic:window/show-panel";
 const WINDOW: &str = "mozaic:window";
@@ -97,6 +100,18 @@ fn button(label: &str, request: &str, payload: String, strm: Option<String>) -> 
         emphasis: None,
         icon: None,
         hint: None,
+    }
+}
+
+fn dismissing(label: &str, rows: Vec<String>) -> Action {
+    Action {
+        emphasis: Some(Emphasis::Quiet),
+        ..button(
+            label,
+            &format!("{PACKAGE}/dismiss-rows"),
+            serde_json::json!({ ROWS: rows }).to_string(),
+            None,
+        )
     }
 }
 
@@ -174,19 +189,12 @@ fn entry(signal: &Signal) -> ListEntry {
             Some(action.strm.clone()),
         )
     });
-    let dismiss = Action {
-        emphasis: Some(Emphasis::Quiet),
-        ..button(
-            "Dismiss",
-            &format!("{PACKAGE}/dismiss"),
-            serde_json::json!({ "source": signal.source, "key": signal.key }).to_string(),
-            None,
-        )
-    };
+    let row_id = row_of(&signal.source, &signal.key);
+    let dismiss = dismissing(DISMISS, vec![row_id.clone()]);
     ListEntry {
         row,
         actions: actions.chain([dismiss]).collect(),
-        key: None,
+        key: Some(row_id),
         glyph: None,
         color: None,
         current: false,
@@ -254,15 +262,32 @@ fn to_the_inbox() -> Entry {
     }
 }
 
+const PUT_BACK_AT_MOST: usize = 200;
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Signals {
     signals: Vec<Signal>,
+    #[serde(default)]
+    gone: Vec<Signal>,
+}
+
+fn taken(held: &mut Vec<Signal>, source: &str, key: &str) -> Option<Signal> {
+    let at = held
+        .iter()
+        .position(|signal| signal.source == source && signal.key == key)?;
+    Some(held.remove(at))
 }
 
 impl Signals {
     fn forget(&mut self, source: &str, key: &str) {
-        self.signals
-            .retain(|signal| !(signal.source == source && signal.key == key));
+        taken(&mut self.signals, source, key);
+        taken(&mut self.gone, source, key);
+    }
+
+    fn keep_for_undo(&mut self, signal: Signal) {
+        self.gone.push(signal);
+        let over = self.gone.len().saturating_sub(PUT_BACK_AT_MOST);
+        self.gone.drain(..over);
     }
 }
 
@@ -288,7 +313,22 @@ impl Fold for Signals {
     }
 
     fn signal_cleared(&mut self, event: Event<SignalCleared>) -> Result<(), String> {
-        self.forget(&event.payload.source, &event.payload.key);
+        let SignalCleared { source, key } = event.payload;
+        match taken(&mut self.signals, &source, &key) {
+            Some(signal) => self.keep_for_undo(signal),
+            None => self.forget(&source, &key),
+        }
+        Ok(())
+    }
+
+    fn signal_restored(&mut self, event: Event<SignalRestored>) -> Result<(), String> {
+        let SignalRestored { source, key } = event.payload;
+        if let Some(signal) = taken(&mut self.gone, &source, &key) {
+            let at = self
+                .signals
+                .partition_point(|held| held.raised_at.0 <= signal.raised_at.0);
+            self.signals.insert(at, signal);
+        }
         Ok(())
     }
 
@@ -311,14 +351,13 @@ impl Fold for Signals {
             .iter()
             .filter(|signal| signal.severity == Severity::Info)
             .count();
-        let clearing = (notices > 0).then(|| Action {
-            emphasis: Some(Emphasis::Quiet),
-            ..button(
-                &clear_label(notices),
-                &format!("{PACKAGE}/clear-notices"),
-                "{}".to_owned(),
-                None,
-            )
+        let clearing = (notices > 0).then(|| {
+            let rows = waiting
+                .iter()
+                .filter(|signal| signal.severity == Severity::Info)
+                .map(|signal| row_of(&signal.source, &signal.key))
+                .collect();
+            dismissing(&clear_label(notices), rows)
         });
         let heading = Block::Section(SectionHeading {
             rename: None,
@@ -332,10 +371,19 @@ impl Fold for Signals {
             remember: None,
             check: None,
         });
+        let tickable = (waiting.len() > 1).then(|| Bulk {
+            actions: vec![button(
+                DISMISS,
+                &format!("{PACKAGE}/dismiss-rows"),
+                "{}".to_owned(),
+                None,
+            )],
+            field: ROWS.to_owned(),
+        });
         vec![
             heading,
             Block::Listing(Listing {
-                selectable: None,
+                selectable: tickable,
                 entries: waiting.into_iter().map(entry).collect(),
                 grouping: Grouping::ByGroup,
                 fold_in_front: false,
@@ -775,7 +823,12 @@ mod tests {
             panic!("one button clears the notices");
         };
         assert_eq!(clear["label"], "Clear 1 notice");
-        assert_eq!(clear["request"], "mozaic:attention/clear-notices");
+        assert_eq!(clear["request"], "mozaic:attention/dismiss-rows");
+        let rows = json!({ "rows": [json!(["mozaic:agent", "k"]).to_string()] });
+        assert_eq!(
+            serde_json::from_str::<Value>(clear["payload"].as_str().unwrap()).unwrap(),
+            rows
+        );
         assert_eq!(clear["emphasis"], "quiet");
     }
 
@@ -1006,5 +1059,62 @@ mod tests {
             json!({"source": "mozaic:agent", "key": "ask-1"}),
         );
         assert_eq!(folded.titles(), ["A different source, same key"]);
+    }
+
+    fn cleared(folded: &mut Folded<Signals>, key: &str) {
+        folded.fold(
+            "signal-cleared",
+            json!({ "source": "mozaic:agent", "key": key }),
+        );
+    }
+
+    fn restored(folded: &mut Folded<Signals>, key: &str) {
+        folded.fold(
+            "signal-restored",
+            json!({ "source": "mozaic:agent", "key": key }),
+        );
+    }
+
+    #[test]
+    fn a_dismissed_signal_is_put_back_where_it_was_unless_its_source_has_since_cleared_it() {
+        let mut folded = folded();
+        for key in ["first", "second", "third"] {
+            folded.raise("mozaic:agent", key, key);
+        }
+        cleared(&mut folded, "first");
+        cleared(&mut folded, "second");
+        cleared(&mut folded, "second");
+        restored(&mut folded, "first");
+        restored(&mut folded, "second");
+        assert_eq!(folded.titles(), ["first", "third"]);
+    }
+
+    #[test]
+    fn a_signal_raised_again_after_a_dismiss_is_not_doubled_by_undo() {
+        let mut folded = folded();
+        folded.raise("mozaic:agent", "k", "old");
+        cleared(&mut folded, "k");
+        folded.raise("mozaic:agent", "k", "new");
+        restored(&mut folded, "k");
+        assert_eq!(folded.titles(), ["new"]);
+    }
+
+    #[test]
+    fn rows_can_be_ticked_only_when_there_is_more_than_one() {
+        let mut folded = folded();
+        folded.raise("mozaic:agent", "a", "a");
+        let one = folded.ask("inbox", json!({}));
+        assert_eq!(one[1]["selectable"], Value::Null);
+        folded.raise("mozaic:agent", "b", "b");
+        let two = folded.ask("inbox", json!({}));
+        assert_eq!(two[1]["selectable"]["field"], "rows");
+        assert_eq!(
+            two[1]["selectable"]["actions"][0]["request"],
+            "mozaic:attention/dismiss-rows"
+        );
+        assert_eq!(
+            two[1]["entries"][0]["key"],
+            json!(json!(["mozaic:agent", "a"]).to_string())
+        );
     }
 }

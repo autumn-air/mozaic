@@ -2,7 +2,7 @@
 package mozaic:attention@0.3.0;
 
 interface types {
-  use mozaic:ui/section@0.1.0.{emphasis};
+  use mozaic:ui/section@0.1.0.{emphasis, undo};
 
   enum severity {
     bad,
@@ -38,6 +38,12 @@ interface types {
     actions: list<action>,
     raised-at: u64,
   }
+
+  record dismissed {
+    cleared: u32,
+    /// What Undo would put back; none when nothing was dismissed.
+    undo: option<undo>,
+  }
 }
 
 interface facts {
@@ -60,10 +66,16 @@ interface facts {
     source: string,
     key: string,
   }
+
+  /// A signal you dismissed was put back with Undo, as it was.
+  record signal-restored {
+    source: string,
+    key: string,
+  }
 }
 
 interface requests {
-  use types.{severity, action, outcome};
+  use types.{severity, action, outcome, dismissed};
 
   /// Raise a signal under `key`, with a severity, a title, an optional detail line under it, and the panel or workspace it's about, replacing any signal that source already has under that key.
   raise: func(key: string, severity: severity, title: string, detail: option<string>, panel: option<string>, workspace: option<string>, actions: list<action>) -> result<_, string>;
@@ -75,10 +87,14 @@ interface requests {
   dismiss: func(source: string, key: string) -> result<_, string>;
   /// Clears every signal that is only for you to know, the `info` ones, as Clear notices does in the Inbox, leaving approvals, questions, and failures until they're answered or dismissed. Answers how many it cleared.
   clear-notices: func() -> result<u32, string>;
+  /// Dismisses the Inbox rows named by `rows`, as their buttons and ticks do, and answers with the Undo that puts them back.
+  dismiss-rows: func(rows: list<string>) -> result<dismissed, string>;
+  /// Puts back the dismissed signals named by `rows`, unless whoever raised one has raised or cleared it since.
+  restore-rows: func(rows: list<string>) -> result<_, string>;
 }
 
 interface folds {
-  use facts.{signal-raised, signal-cleared};
+  use facts.{signal-raised, signal-cleared, signal-restored};
 }
 
 interface queries {

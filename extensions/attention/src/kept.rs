@@ -4,6 +4,10 @@ pub fn collected(severity: &Severity) -> bool {
     *severity != Severity::Ok
 }
 
+pub fn row_of(source: &str, key: &str) -> String {
+    serde_json::json!([source, key]).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
