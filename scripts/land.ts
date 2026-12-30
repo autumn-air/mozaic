@@ -34,6 +34,7 @@ import {
   scopeAfterMove,
   statusOf,
   stepsFor,
+  stillToPick,
   toldBy,
   waitingBranches,
 } from "./landPlan.ts"
@@ -107,11 +108,12 @@ const replay = (cwd: string, operation: Operation, first: () => boolean, env: No
   return false
 }
 
-const pickBranch = (cwd: string, base: string, branch: string, env: NodeJS.ProcessEnv) => {
+const pickBranch = (cwd: string, base: string, branch: string, picked: Set<string>, env: NodeJS.ProcessEnv) => {
   const before = stampOf(cwd, "HEAD")
-  const commits = git(cwd, ["rev-list", "--reverse", "--no-merges", `${base}..${branch}`])
+  const brought = git(cwd, ["rev-list", "--reverse", "--no-merges", `${base}..${branch}`])
     .out.split("\n")
     .filter(Boolean)
+  const commits = stillToPick(brought, picked)
   for (const commit of commits) {
     const done = replay(cwd, PICK, () => git(cwd, ["cherry-pick", commit]).ok, env)
     if (!done) {
@@ -120,6 +122,7 @@ const pickBranch = (cwd: string, base: string, branch: string, env: NodeJS.Proce
       return false
     }
   }
+  for (const commit of commits) picked.add(commit)
   return true
 }
 
@@ -242,11 +245,12 @@ const run = (options: Options) => {
     const made = spawnSync("scripts/worktree", ["new", slug, "--at", "main"], { cwd: repo, env, encoding: "utf8" })
     if (made.status !== 0) return failBatch({ step: "worktree", tests: [made.stderr.trim().split("\n").pop() ?? ""] })
     let base = stampOf(repo, "main")
+    const picked = new Set<string>()
     for (const branch of names) {
       publish("picking")
       if (!git(repo, ["rev-parse", "--verify", "-q", branch]).ok) {
         branches = markBranch(branches, branch, "out", "there is no such branch")
-      } else if (pickBranch(checkout, base, branch, env)) {
+      } else if (pickBranch(checkout, base, branch, picked, env)) {
         branches = markBranch(branches, branch, "in")
         say(`${branch} is in`)
       } else {

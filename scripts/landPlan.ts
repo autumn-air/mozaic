@@ -246,6 +246,9 @@ export const markBranch = (
 export const waitingBranches = (names: readonly string[]): BranchStatus[] =>
   names.map((branch) => ({ branch, state: "waiting", why: null }))
 
+export const stillToPick = (commits: readonly string[], picked: ReadonlySet<string>) =>
+  commits.filter((commit) => !picked.has(commit))
+
 export const branchesIn = (branches: readonly BranchStatus[]) =>
   branches.filter((each) => each.state === "in").map((each) => each.branch)
 

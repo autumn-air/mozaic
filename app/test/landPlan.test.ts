@@ -16,6 +16,7 @@ import {
   signatureOf,
   statusOf,
   stepsFor,
+  stillToPick,
   toldBy,
   waitingBranches,
   withBranch,
@@ -155,6 +156,13 @@ describe("judging a step", () => {
 
   it("fails with no names when the step broke without a failing test", () => {
     expect(judgeStep(1, "error: could not compile", true)).toEqual({ kind: "fail", tests: [] })
+  })
+})
+
+describe("the commits a branch still brings", () => {
+  it("leaves out those a branch it was built on already brought", () => {
+    expect(stillToPick(["a", "b", "c"], new Set(["a", "b"]))).toEqual(["c"])
+    expect(stillToPick(["a"], new Set())).toEqual(["a"])
   })
 })
 
