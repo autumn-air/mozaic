@@ -68,6 +68,13 @@ badge = "open"
 here = true
 
 [[feature]]
+id = "tune-ups-uses-a-day"
+date = "2026-12-29"
+title = "See how much you and Claude use what you have"
+how = "Open Tune-ups on the rail: under What you use, and what you don't, two totals say how often you and Claude used it over 30 days, each with a line of the days."
+app = "tune-ups"
+
+[[feature]]
 id = "tune-ups"
 date = "2026-12-07"
 title = "Tune-ups find what slows you down"

@@ -142,6 +142,7 @@ impl Tuning {
         let rows = self.models.rows(self.clock);
         let usage = self.usage.rows(self.clock);
         let findings = self.findings.shown(self.clock);
+        let daily = self.usage.daily(self.clock);
         let ready = crate::ideas::ready_with(&rows, &self.verdicts, self.checked, self.clock);
         page::app(&View {
             held: &self.held,
@@ -154,6 +155,7 @@ impl Tuning {
             verdicts: &self.verdicts,
             checked: self.checked,
             usage: &usage,
+            daily: &daily,
             keeping: self.keeping.as_deref(),
             findings: &findings,
             researched: self.research_checked,

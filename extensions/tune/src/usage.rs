@@ -427,6 +427,23 @@ impl Ledger {
         rows
     }
 
+    pub fn daily(&self, clock: u64) -> Vec<(u32, u32)> {
+        let today = clock / DAY_MS;
+        let from = today.saturating_sub(WINDOW_DAYS - 1);
+        let mut days = vec![(0u32, 0u32); (today - from + 1) as usize];
+        let parts = self
+            .elements
+            .iter()
+            .filter(|element| element.kind != UsageKind::Extension);
+        for (day, you, claude) in parts.flat_map(|element| element.within(today)) {
+            if let Some(slot) = days.get_mut(day.saturating_sub(from) as usize) {
+                slot.0 = slot.0.saturating_add(*you);
+                slot.1 = slot.1.saturating_add(*claude);
+            }
+        }
+        days
+    }
+
     pub fn setup(&self, clock: u64) -> Vec<SetupRow> {
         let mut found: Vec<SetupRow> = self
             .rows(clock)
@@ -605,6 +622,19 @@ mod tests {
                 unit: unit.map(str::to_owned),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_days_uses_are_summed_over_its_parts_for_the_last_thirty_days() {
+        let mut ledger = Ledger::default();
+        ledger.used(one(UsageKind::Tool, "a", Some("git"), 2, 1), DAY);
+        ledger.used(one(UsageKind::Extension, "git", None, 9, 9), 40 * DAY);
+        ledger.used(one(UsageKind::Tool, "b", Some("git"), 3, 0), 40 * DAY);
+        ledger.used(one(UsageKind::Panel, "c", None, 0, 4), 40 * DAY);
+        let days = ledger.daily(40 * DAY);
+        assert_eq!(days.len(), 30);
+        assert_eq!(days[29], (3, 4));
+        assert_eq!(days.iter().map(|day| day.0).sum::<u32>(), 3);
     }
 
     fn find<'a>(rows: &'a [UsageRow], kind: UsageKind, name: &str) -> &'a UsageRow {

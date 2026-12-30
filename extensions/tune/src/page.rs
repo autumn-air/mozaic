@@ -4,7 +4,7 @@ use mozaic_ui::{
     GroupArrangement, Grouping, Header, Item, ListEntry, Listing, Row, SectionHeading, Sent, Stat,
     Tone,
 };
-use mozaic_wit_json::U64;
+use mozaic_wit_json::{F64, U64};
 use serde_json::json;
 
 use crate::checks::{DAY_MS, UNDO_MS, can_undo, fix_of, written_text, yours};
@@ -27,6 +27,7 @@ pub struct View<'a> {
     pub verdicts: &'a [ModelVerdict],
     pub checked: Option<u64>,
     pub usage: &'a [UsageRow],
+    pub daily: &'a [(u32, u32)],
     pub keeping: Option<&'a str>,
     pub chosen: Option<&'a str>,
     pub ideas_checked: Option<u64>,
@@ -1032,6 +1033,32 @@ fn usage_section(
     found
 }
 
+fn over_days(label: &str, counts: impl Iterator<Item = u32>) -> Stat {
+    let counts: Vec<u32> = counts.collect();
+    let total = counts
+        .iter()
+        .fold(0u32, |sum, count| sum.saturating_add(*count));
+    Stat {
+        trend: (total > 0).then(|| counts.iter().map(|count| F64(f64::from(*count))).collect()),
+        ..stat(label, total.to_string())
+    }
+}
+
+fn daily_uses(daily: &[(u32, u32)]) -> Option<Block> {
+    if daily.iter().all(|(you, claude)| *you == 0 && *claude == 0) {
+        return None;
+    }
+    Some(Block::Stats {
+        value: vec![
+            over_days("Uses by you, 30 days", daily.iter().map(|(you, _)| *you)),
+            over_days(
+                "Uses by Claude, 30 days",
+                daily.iter().map(|(_, claude)| *claude),
+            ),
+        ],
+    })
+}
+
 fn usage(view: &View) -> Vec<Block> {
     if view.usage.is_empty() {
         return Vec::new();
@@ -1045,7 +1072,7 @@ fn usage(view: &View) -> Vec<Block> {
         .filter(|row| row.status == UsageStatus::Unused && row.kept.is_none())
         .filter(|row| row.kind != UsageKind::Extension)
         .count();
-    let mut inside = Vec::new();
+    let mut inside: Vec<Block> = daily_uses(view.daily).into_iter().collect();
     for group in groups {
         let members: Vec<&UsageRow> = view
             .usage
@@ -1913,6 +1940,7 @@ mod tests {
             verdicts: &[],
             checked: None,
             usage: &[],
+            daily: &[],
             keeping: None,
             chosen: None,
             ideas_checked: None,
@@ -2015,6 +2043,7 @@ mod tests {
             verdicts: &verdicts,
             checked: Some(5),
             usage: &[],
+            daily: &[],
             keeping: None,
             ..view(&[], false)
         });
@@ -2956,6 +2985,7 @@ mod tests {
         ];
         let blocks = app(&View {
             usage: &rows,
+            daily: &[],
             clock: 3 * 86_400_000,
             ..view(&[], false)
         });
@@ -3032,6 +3062,7 @@ mod tests {
         ];
         let blocks = app(&View {
             usage: &rows,
+            daily: &[],
             ..view(&[], false)
         });
         let skills = entries_of(&blocks, "Skills");
@@ -3058,6 +3089,7 @@ mod tests {
         assert!(!blocks.iter().any(|block| matches!(block, Block::Form(_))));
         let open = app(&View {
             usage: &rows,
+            daily: &[],
             keeping: Some("u-old"),
             ..view(&[], false)
         });
@@ -3115,6 +3147,7 @@ mod tests {
         );
         let blocks = app(&View {
             usage: &[quiet.clone()],
+            daily: &[],
             ..view(&[], false)
         });
         let line = headings(&blocks)[0];
@@ -3122,6 +3155,7 @@ mod tests {
         quiet.kept = Some("for sketches".to_owned());
         let blocks = app(&View {
             usage: &[quiet],
+            daily: &[],
             ..view(&[], false)
         });
         let line = headings(&blocks)[0];
@@ -3511,6 +3545,7 @@ mod tests {
             verdicts: &[],
             checked: None,
             usage: &[],
+            daily: &[],
             keeping: None,
             findings,
             researched,
@@ -3714,5 +3749,18 @@ mod tests {
             .as_deref(),
             Some("1 unused")
         );
+    }
+
+    #[test]
+    fn uses_a_day_are_two_totals_each_with_its_line_and_nothing_counted_shows_neither() {
+        assert!(daily_uses(&[]).is_none());
+        assert!(daily_uses(&[(0, 0), (0, 0)]).is_none());
+        let Some(Block::Stats { value }) = daily_uses(&[(2, 0), (3, 0)]) else {
+            panic!("two totals");
+        };
+        assert_eq!(value[0].value, "5");
+        assert_eq!(value[0].trend, Some(vec![F64(2.0), F64(3.0)]));
+        assert_eq!(value[1].value, "0");
+        assert_eq!(value[1].trend, None);
     }
 }
