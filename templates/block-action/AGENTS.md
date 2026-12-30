@@ -6,6 +6,8 @@ This folder is a new Mozaic extension of yours, made from the block-action templ
 
 Before you build an extension or add a setting, check whether an installed extension or one in a store already does this job. `mozaic guide` lists both, made fresh each time, and Mozaic's Extensions app shows what each one adds and offers. For a setting, look first at the extension that owns the job and its settings (`mozaic setting`). If an installed one does, change that one instead with Change it with your agent…: a different way of doing the same job becomes a setting there, so everyone who uses it gets your way too. If one in a store does, tell the person and offer to add it with `mozaic ext add <repo>` instead of building.
 
+Use as little code as the job needs. A setting that's already there comes first. Next is an extension with no code, only `mozaic.toml` and a WIT file, which covers color themes (`[[theme]]`, the `theme` template) and reading more kinds of file as Markdown (`[[viewer]]` with no `request`). Panels, apps, ⌘P commands, tools, and settings of its own need code.
+
 When it is a new extension, ask your questions, then show a prototype before you write any code: a sketch whose `"kind"` is `"extension-prototype"`, which opens the extension's real places (its panel, its rail app, its Inbox lines) on stand-in data (`mozaic guide recipes extension-prototype` has its shape). The person comments on the places with threads; revise it from their comments, and build only when they press Build it.
 
 ## How it fits together

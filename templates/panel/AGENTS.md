@@ -6,6 +6,8 @@ This folder is a new panel extension of yours, made from the panel template. Rig
 
 Before you build an extension or add a setting, check whether an installed extension or one in a store already does this job. `mozaic guide` lists both, made fresh each time, and Mozaic's Extensions app shows what each one adds and offers. If an installed one does, change that one instead with Change it with your agent…. If one in a store does, tell the person and offer to add it with `mozaic ext add <repo>` instead of building.
 
+Use as little code as the job needs. A setting that's already there comes first. Next is an extension with no code, only `mozaic.toml` and a WIT file, which covers color themes (`[[theme]]`, the `theme` template) and reading more kinds of file as Markdown (`[[viewer]]` with no `request`). Panels, apps, ⌘P commands, tools, and settings of its own need code.
+
 ## How it fits together
 
 A panel extension is three files and nothing else to write.

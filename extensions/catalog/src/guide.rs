@@ -906,6 +906,14 @@ When the person says yes to a new extension, ask your questions, then show a pro
 
 ## Making one
 
+Use as little code as the job needs, and stop at the first of these that does it:
+
+- A setting that's already there, such as an installed theme, a key, or a set of values kept with Save as preset… in Settings. No extension.
+- A manifest-only extension: `mozaic.toml` and a WIT file with its doc comment, no `Cargo.toml` and nothing to compile. It covers color themes (`[[theme]]`, the `theme` template) and reading more kinds of file as Markdown (`[[viewer]]` with `title` and `types`, and no `request`).
+- Code: panels, apps, ⌘P commands, menu items, tools, `mozaic <name>` commands, facts, anything that acts, and settings or presets of its own.
+
+For code:
+
 1. `mozaic ext new <name> --template <template>` makes it in ~/.config/mozaic/extensions/<name>/ and builds it.{templates}
 2. `mozaic.toml` says what it adds to the window. `wit/<name>.wit` holds its facts, requests, queries, and settings, each with a doc comment. `src/folds.rs` builds state from facts and answers queries, with no files or clock; build a `mozaic_ui` record with the fields you set and `..Default::default()`. `src/reactor.rs` acts: runs programs, reads files, records facts.
 3. Mozaic rebuilds it on every save and loads it within seconds. `mozaic test` builds it and runs its tests; `mozaic lint` checks it.
@@ -1247,6 +1255,24 @@ label = "Switch branch"
         assert!(text.contains("or add a setting, check in this order"));
         assert!(text.contains("offer to add it with `mozaic ext add <repo>`"));
         assert!(text.contains("recommend that route, and ask before you change anything"));
+    }
+
+    #[test]
+    fn making_one_takes_a_setting_then_a_manifest_alone_then_code() {
+        let at = Where {
+            templates: &[],
+            docs: "/sdk/docs/extensions",
+            stores: None,
+        };
+        let text = index(&[], &at);
+        let order = [
+            "- A setting that's already there",
+            "- A manifest-only extension",
+            "- Code:",
+        ];
+        let places: Vec<usize> = order.iter().map(|step| text.find(step).unwrap()).collect();
+        assert!(places.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(text.contains("no `Cargo.toml` and nothing to compile"));
     }
 
     #[test]

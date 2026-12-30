@@ -30,6 +30,26 @@ For a new extension, your agent asks its questions, then shows a prototype befor
 
 Extensions in the window, or `mozaic ext list`, shows what each installed extension does. `mozaic guide` prints what your agent reads first: how to build one and a line for each extension, and `mozaic guide <name>` prints one in full, such as its facts, requests, queries, and settings. `mozaic guide tables` prints the tables a `mozaic.toml` can hold, and `mozaic guide blocks` the [blocks an app can draw](blocks.md), both made from Mozaic's `wit/ui.wit`. `mozaic guide recipes` lays out, block by block, the pages you'll make most: a pull request tour, a review, a prototype, an extension prototype (the extension in its real places, which your agent shows you before it builds a new extension), a status panel, and a list and detail app.
 
+## Use as little code as the job needs
+
+For something new of your own, your agent takes the first of these that does the job:
+
+| Shape | What it takes | What it covers |
+|---|---|---|
+| A setting that's already there | No extension | Picking an installed theme or font, how your terminals and canvas behave, keys (Settings, Keyboard Shortcuts), and a set of values you switch between, kept with Save as preset… in Settings |
+| A manifest-only extension | `mozaic.toml` and a WIT file that says what it is. No `Cargo.toml`, nothing to compile | Color themes of your own (`[[theme]]`, from the `theme` template), and reading more kinds of file as Markdown (`[[viewer]]` with no `request`) |
+| Code | Rust, built to WebAssembly | Everything else: panels, apps, ⌘P commands, menu items, tools for your agent, `mozaic <name>` commands, keeping a record, watching files, running programs, and settings and presets of your own |
+
+A reading view that needs no code is a `mozaic.toml` with this in it, beside a `wit/notes.wit` that has a doc comment and `package me:notes@0.1.0;`:
+
+```toml
+[[viewer]]
+title = "Read"
+types = ["mdx"]
+```
+
+A file of those types then offers **Read** beside Edit, unless an extension installed before yours already reads that type.
+
 ## From an idea to a pull request, or the store
 
 Every extension's page in Extensions lists the steps it has been through, so you can see what comes next.
@@ -61,7 +81,7 @@ Every other flow, such as taking in a newer built-in version or adding someone e
 
 An extension is a folder with up to three layers. Many need only the first.
 
-1. **A manifest and settings:** `mozaic.toml` and a WIT file say what it adds (panels, ⌘P commands, sidebar apps, menu items, themes, tools for your agent) and which settings people can change. A theme is nothing more.
+1. **A manifest and settings:** `mozaic.toml` and a WIT file say what it adds (panels, ⌘P commands, sidebar apps, menu items, themes, tools for your agent) and which settings people can change. Most of what it adds points at functions, which need the next layers; a theme or a Markdown reading view is nothing more than this.
 2. **Facts and folds:** what it records about the world, and small WebAssembly functions that turn those facts into what its panels show.
 3. **A reactor,** when it has to act: run a program, watch files, notify, or open panels. Extensions aren't sandboxed and run with your rights (see the [threat model](../threat-model.md)); [what Mozaic shows before adding one](store.md#install-one) is on the store page.
 
@@ -87,7 +107,7 @@ Give your extension an `ABOUT.md` beside its `mozaic.toml`, saying what it does,
 | `block-action` | An item in a command's ⋮ menu, with `[[stream-menu]]` |
 | `claude-tool` | Tools your agent can call, each a `[[tool]]` |
 | `preset` | Settings, and presets that switch them |
-| `theme` | Colors only |
+| `theme` | Colors only, with no code |
 
 ## Read one that does your kind of job
 

@@ -1627,3 +1627,45 @@ fn an_extension_added_from_git_shows_what_it_can_do_and_what_an_update_newly_ask
     assert!(!folder.exists());
     assert!(home.join(".Trash/pr-watch/wit/pr-watch.wit").is_file());
 }
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn a_manifest_alone_adds_a_reading_view_and_not_a_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    let yours = dir.path().join("config/extensions");
+    for (name, manifest) in [
+        ("notes", "[[viewer]]\ntitle = \"Read\"\ntypes = [\"mdx\"]\n"),
+        (
+            "hello",
+            "[[command]]\nid = \"hello\"\nlabel = \"Say hello\"\ngroup = \"Hello\"\nrequest = \"hello\"\n",
+        ),
+    ] {
+        written(&yours.join(name).join("mozaic.toml"), manifest);
+        written(
+            &yours.join(name).join(format!("wit/{name}.wit")),
+            &format!("/// Has no code.\npackage me:{name}@0.1.0;\n"),
+        );
+    }
+    let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch(
+        &mut client,
+        1,
+        "mozaic:catalog",
+        "mozaic:catalog/load-problems",
+        json!({}),
+    )
+    .await;
+    problems_where(&mut client, 1, |lines| {
+        lines.len() == 1 && lines[0].contains("`hello` isn't a request")
+    })
+    .await;
+    let viewers = listed(&mut client, 2, "viewer").await;
+    assert!(
+        viewers
+            .iter()
+            .any(|viewer| viewer["types"] == json!(["mdx"]) && viewer["request"].is_null()),
+        "{viewers:?}"
+    );
+}
