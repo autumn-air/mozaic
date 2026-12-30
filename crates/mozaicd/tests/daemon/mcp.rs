@@ -705,3 +705,48 @@ fn claude_is_told_when_its_mozaic_tools_change() {
     );
     serving.closed();
 }
+
+fn shadowing_extension(yours: &Path) {
+    let folder = yours.join("git");
+    std::fs::create_dir_all(folder.join("wit")).unwrap();
+    std::fs::write(
+        folder.join("wit/git.wit"),
+        "package me:git@0.1.0;\n\ninterface requests {\n  /// Mine.\n  switch-branch: func(name: string) -> result<_, string>;\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        folder.join("mozaic.toml"),
+        "[[tool]]\nfunction = \"switch-branch\"\n",
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn two_extensions_offering_one_tool_name_are_reported_and_listed_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = Daemon::start_with(dir, |paths| shadowing_extension(&paths.your_extensions()));
+    let replies = served(
+        &daemon,
+        &["acts"],
+        None,
+        &[method(1, "tools/list", &json!({}))],
+    )
+    .await;
+    let shared = replies[0]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|tool| tool["name"] == "git_switch_branch")
+        .count();
+    assert_eq!(shared, 1);
+    let listed = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        .args(["ext", "list"])
+        .env("MOZAIC_SOCKET", daemon.paths.socket())
+        .env("MOZAIC_CONFIG_DIR", &daemon.paths.config)
+        .output()
+        .unwrap();
+    let warned = String::from_utf8(listed.stderr).unwrap();
+    assert!(warned.contains("both offer git_switch_branch"), "{warned}");
+    assert!(warned.contains("me:git"), "{warned}");
+}

@@ -1,6 +1,7 @@
 mod build;
 mod bump;
 mod catchup;
+mod clashes;
 mod comments;
 mod daemon;
 mod dependents;
@@ -44,7 +45,15 @@ async fn main() -> anyhow::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [command, rest @ ..] if command == "build" => Ok(reported("build", build::run(rest))),
-        [command, rest @ ..] if command == "ext" => Ok(reported("ext", ext::run(rest))),
+        [command, rest @ ..] if command == "ext" => {
+            let done = reported("ext", ext::run(rest));
+            if rest == ["list"] {
+                for clash in mcp::clashing().await.unwrap_or_default() {
+                    eprintln!("mozaic ext list: warning: {}", clash.said());
+                }
+            }
+            Ok(done)
+        }
         [command, rest @ ..] if command == "test" => Ok(reported("test", test(rest))),
         [command, rest @ ..] if command == "lint" => Ok(reported("lint", lint::run(rest))),
         [command, rest @ ..] if command == "doctor" => Ok(reported("doctor", doctor::run(rest))),

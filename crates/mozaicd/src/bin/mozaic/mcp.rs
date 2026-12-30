@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -11,6 +11,7 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufRea
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
+use crate::clashes::{Clash, clashes};
 use crate::daemon::{Daemon, socket};
 
 mod commands;
@@ -572,6 +573,12 @@ fn theirs(offered: Vec<OfferedTool>, part: Part) -> Vec<OfferedTool> {
         .collect()
 }
 
+fn answering(mut offered: Vec<OfferedTool>) -> Vec<OfferedTool> {
+    let mut seen = HashSet::new();
+    offered.retain(|tool| seen.insert(tool.name.clone()));
+    offered
+}
+
 fn is_ours(name: &str) -> bool {
     name == script::NAME || CoreTool::named(name).is_some()
 }
@@ -584,11 +591,20 @@ fn ours(part: Part) -> impl Iterator<Item = CoreTool> {
 
 async fn listed(part: Part) -> Vec<Value> {
     let offered = offered().await;
+    for clash in clashes(&theirs(offered.clone(), Part::All)) {
+        drop(confirmed::clashing(&clash).await);
+    }
     let script = match part.reads() {
         true => Some(script::listed().await),
         false => None,
     };
     composed(part, offered, script)
+}
+
+pub(crate) async fn clashing() -> anyhow::Result<Vec<Clash>> {
+    let mut daemon = Daemon::connect(&socket()?).await?;
+    let offered = confirmed::quietly(daemon.tools().await?).await?;
+    Ok(clashes(&theirs(offered, Part::All)))
 }
 
 async fn listed_now(part: Part) -> Option<Vec<Value>> {
@@ -605,7 +621,7 @@ async fn listed_now(part: Part) -> Option<Vec<Value>> {
 }
 
 fn composed(part: Part, offered: Vec<OfferedTool>, script: Option<Value>) -> Vec<Value> {
-    let theirs = theirs(offered, part);
+    let theirs = answering(theirs(offered, part));
     ours(part)
         .map(CoreTool::listed)
         .chain(script)
@@ -880,6 +896,28 @@ mod tests {
         .map(|tool| tool.name)
         .collect();
         assert_eq!(kept, ["mozaic_history"]);
+    }
+
+    #[test]
+    fn a_shared_name_is_listed_once_as_the_extension_that_answers_it() {
+        let tool = |typ: &str| OfferedTool {
+            name: "git_current_repo".into(),
+            typ: typ.into(),
+            kind: ToolKind::Query,
+            description: typ.into(),
+            schema: "{}".into(),
+            reads: true,
+            strm: None,
+            answers: None,
+        };
+        let offered = vec![tool("me:git/current-repo"), tool("mozaic:git/current-repo")];
+        let listed = composed(Part::Reads, offered, None);
+        let shared: Vec<&Value> = listed
+            .iter()
+            .filter(|listed| listed["name"] == "git_current_repo")
+            .collect();
+        assert_eq!(shared.len(), 1);
+        assert_eq!(shared[0]["description"], "me:git/current-repo");
     }
 
     #[test]

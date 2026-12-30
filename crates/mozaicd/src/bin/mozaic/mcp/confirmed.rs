@@ -9,6 +9,7 @@ use serde_json::json;
 
 use super::records;
 use crate::bump::wit_dirs;
+use crate::clashes::{Clash, package_of};
 use crate::daemon::{Daemon, POOL, socket};
 use crate::pins::{self, Unconfirmed};
 
@@ -36,9 +37,9 @@ fn kept(offered: Vec<OfferedTool>, held: &[(&Extension, Unconfirmed)]) -> Vec<Of
         .into_iter()
         .filter(|tool| {
             !held.iter().any(|(extension, held)| {
-                tool.typ
-                    .split_once('/')
-                    .is_some_and(|(pkg, function)| pkg == extension.pkg && held.holds(function))
+                tool.typ.split_once('/').is_some_and(|(_, function)| {
+                    package_of(tool) == extension.pkg && held.holds(function)
+                })
             })
         })
         .collect()
@@ -61,8 +62,21 @@ fn said(name: &str, held: &Unconfirmed) -> (String, String) {
 async fn told(extension: &Extension, held: &Unconfirmed) -> anyhow::Result<()> {
     let name = short_name(&extension.pkg);
     let (title, detail) = said(name, held);
+    warned(&format!("tools-changed/{name}"), &title, &detail).await
+}
+
+pub(super) async fn clashing(clash: &Clash) -> anyhow::Result<()> {
+    let Clash {
+        answers, hidden, ..
+    } = clash;
+    let title = format!("{answers} and {hidden} have tools with the same names");
+    let key = format!("tool-clash/{answers}/{hidden}");
+    warned(&key, &title, &clash.detail()).await
+}
+
+async fn warned(key: &str, title: &str, detail: &str) -> anyhow::Result<()> {
     let raise = json!({
-        "key": format!("tools-changed/{name}"),
+        "key": key,
         "severity": "warn",
         "title": title,
         "detail": detail,

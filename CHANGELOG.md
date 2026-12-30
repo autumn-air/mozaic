@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-30
 
+- **Mozaic says when two extensions offer the same tool**: Only one of them answers your agent. The Inbox now names both and says which, and so does mozaic ext list.
 - **Your agent sees new tools without restarting**: Add or change an extension, or confirm one's tools in a terminal, and your agent's list of Mozaic tools catches up by itself, within half a minute.
 - **Changing an extension's shape takes its dependents along**: Run mozaic ext bump in an extension that others depend on. Where nothing they name changed, it updates their version pin; where something did, it lists each file and line and leaves the pin for you or your agent.
 - **An extension can add a language for your agent's scripts**: Ship a wasm component and name it with [[script-engine]] in mozaic.toml; your agent can then write scripts in that language, in the same sandbox and with the same limits as JavaScript. The extension guide has the interface, and engines/lines is an example. An added extension's engine runs only once you confirm it in a terminal, and the card for its changes names the extension.

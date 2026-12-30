@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 use super::hold::{self, Note, Running, Session};
 use super::labels::{self, Label};
 use super::{CoreTool, Part, as_mcp, asked, offered, ours, records, theirs, tool_listed};
+use crate::clashes::package_of;
 use crate::daemon::{Daemon, socket};
 use changes::{Asking, Change, List, Maker, Outcome, Use, Used};
 use engines::{Declared, Found as Installed};
@@ -425,7 +426,7 @@ impl Toolbox {
                 "a script can't call {name}, as {} both offer it",
                 named
                     .iter()
-                    .map(|tool| extension_of(tool))
+                    .map(|tool| package_of(tool))
                     .collect::<Vec<_>>()
                     .join(" and ")
             )),
@@ -444,12 +445,6 @@ impl Toolbox {
             "answers": answers.and_then(|schema| serde_json::from_str::<Value>(schema).ok()),
         }))
     }
-}
-
-fn extension_of(tool: &OfferedTool) -> &str {
-    tool.typ
-        .split_once('/')
-        .map_or(&tool.typ, |(package, _)| package)
 }
 
 fn alone(tool: &str, why: &str) -> String {

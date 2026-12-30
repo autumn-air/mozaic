@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tool-clash",
+    id: "tool-clash",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Mozaic says when two extensions offer the same tool",
+    how: "Only one of them answers your agent. The Inbox now names both and says which, and so does mozaic ext list.",
+    developer: true,
+  },
+  {
     key: "tools-changed",
     id: "tools-changed",
     date: "2026-12-30",
