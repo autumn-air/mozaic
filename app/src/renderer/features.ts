@@ -30,6 +30,15 @@ export const FEATURES: readonly Feature[] = [
     settings: "auto mode",
   },
   {
+    key: "settings-search-names",
+    id: "settings-search-names",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Settings search finds rows by the names on their pages",
+    how: "Open Settings and type a row's name, such as carry on after a restart: search shows it under the same name and help as its page, and still finds it by its key.",
+    settings: "carry on after a restart",
+  },
+  {
     key: "failed-turn-inbox",
     id: "failed-turn-inbox",
     date: "2026-12-30",

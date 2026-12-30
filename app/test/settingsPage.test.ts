@@ -2,10 +2,11 @@ import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { SettingChoices, SettingEditor, SettingRange } from "../src/generated/mozaic_ui.ts"
 import { grouped } from "../src/renderer/options.ts"
-import { rowsOf, type SettingRow, type Shape } from "../src/renderer/settingRows.ts"
+import { matching, rowsOf, type SettingRow, type Shape } from "../src/renderer/settingRows.ts"
 import {
   alsoOn,
   arrange,
+  asOnItsPage,
   boundsFor,
   choicesFor,
   claimedKeys,
@@ -334,5 +335,42 @@ describe("Settings' combined rows", () => {
     const [line] = lines([{ settings: ["tools", "reads"], under: true }], ["tools", "reads"])
     expect(line?.under).toBe(true)
     expect(line?.rest.map((row) => row.label)).toEqual(["Reads"])
+  })
+})
+
+describe("Settings search", () => {
+  const field = (name: string, doc: string) => ({
+    key: name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()),
+    name,
+    shape: { kind: "switch" as const, doc },
+  })
+  const shape: Shape = {
+    kind: "group",
+    fields: [field("warm-spare", "Keep one open."), field("spare-count", "How many.")],
+  }
+  const specs = rowSpecsOf([
+    table("me:run", {
+      settings: ["warm-spare", "spare-count"],
+      label: "Keep a shell ready",
+      doc: "So a command starts at once.",
+    }),
+    table("me:other", { settings: ["spare-count"], label: "Someone else's" }),
+  ])
+  const rows = asOnItsPage(rowsOf("me:run", shape, {}, {}), specs)
+  const found = (query: string) => matching(rows, query).map(({ label }) => label)
+
+  it("shows a row under the name and help it has on its page", () => {
+    expect(rows.map(({ label, doc }) => [label, doc])).toEqual([
+      ["Keep a shell ready", "So a command starts at once."],
+      ["Spare count", "How many."],
+    ])
+  })
+
+  it("finds a row by that name, that help, or its key", () => {
+    expect(found("shell ready")).toEqual(["Keep a shell ready"])
+    expect(found("starts at once")).toEqual(["Keep a shell ready"])
+    expect(found("warm spare")).toEqual(["Keep a shell ready"])
+    expect(found("warm-spare")).toEqual(["Keep a shell ready"])
+    expect(found("spare count")).toEqual(["Spare count"])
   })
 })

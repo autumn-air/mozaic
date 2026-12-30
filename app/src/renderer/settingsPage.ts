@@ -214,6 +214,24 @@ export const groupsOf = (tables: readonly OfferedContribution[]): readonly Decla
 export const rowSpecsOf = (tables: readonly OfferedContribution[]): readonly Declared<SettingRowSpec>[] =>
   decodedTables(tables, decodeRowSpec)
 
+export const asOnItsPage = (
+  rows: readonly SettingRow[],
+  specs: readonly Declared<SettingRowSpec>[],
+): readonly SettingRow[] => {
+  const leading = new Map<string, SettingRowSpec>(
+    specs.flatMap(({ pkg, value }) => {
+      const [lead] = value.settings
+      return lead === undefined ? [] : [[`${pkg}/${fieldKey(lead)}`, value] as const]
+    }),
+  )
+  return rows.map((row) => {
+    const at = `${row.pkg}/${row.key[0]}`
+    const spec = leading.get(at)
+    if (!spec || !leading.delete(at)) return row
+    return { ...row, label: spec.label ?? row.label, doc: spec.doc ?? row.doc }
+  })
+}
+
 export type Line = {
   readonly lead: SettingRow
   readonly rest: readonly SettingRow[]

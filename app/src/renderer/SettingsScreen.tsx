@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Effect } from "effect"
 import { useEffect, useState } from "react"
-import type { Rails as RailsArgs, SettingEditor } from "../generated/mozaic_ui.ts"
+import type { Rails as RailsArgs, SettingEditor, SettingRow as SettingRowSpec } from "../generated/mozaic_ui.ts"
 import type { DescribedSettings } from "../generated/mozaic_window.ts"
 import type { Opens } from "./apps.ts"
 import {
@@ -14,6 +14,7 @@ import {
   settingEditorTablesAtom,
   settingGroupTablesAtom,
   settingRangeTablesAtom,
+  settingRowTablesAtom,
   settingsTabTablesAtom,
   standInsAtom,
   themesAtom,
@@ -42,8 +43,10 @@ import {
 } from "./settingRows.ts"
 import {
   alsoOn,
+  asOnItsPage,
   choicesOf,
   claimedKeys,
+  type Declared,
   type Described,
   editedBy,
   editorsOf,
@@ -51,6 +54,7 @@ import {
   railsArgs,
   railsPayload,
   rangesOf,
+  rowSpecsOf,
   SHORTCUTS,
   tabOf,
   tabsOf,
@@ -78,6 +82,7 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
   const alsoTables = useAtomValue(settingAlsoTablesAtom)
   const standIns = answer(useAtomValue(standInsAtom)) ?? []
   const groupTables = useAtomValue(settingGroupTablesAtom)
+  const rowSpecs = rowSpecsOf(useAtomValue(settingRowTablesAtom))
   const rails = railsArgs(rail.rails, rail.away, rail.hidden, catalog, (app, standard) =>
     rail.opening(app, standard as Opens),
   )
@@ -135,6 +140,7 @@ export function SettingsScreen({ connection, place, rail, catalog, onClose }: Sc
       said={{ choices: choicesOf(choiceTables, one.pkg), ranges: rangesOf(rangeTables, one.pkg) }}
       editors={editorsOf(editorTables, one.pkg)}
       rails={rails}
+      specs={rowSpecs}
       onSave={save}
     />
   )
@@ -214,6 +220,7 @@ type ExtensionProps = {
   said: Said
   editors: readonly SettingEditor[]
   rails: RailsArgs
+  specs: readonly Declared<SettingRowSpec>[]
   onSave: Save
 }
 
@@ -228,13 +235,14 @@ function ExtensionSettings({
   said,
   editors,
   rails,
+  specs,
   onSave,
 }: ExtensionProps) {
   const held = useHeld(useAtomValue(extensionSettingsAtom(described.pkg)))
   const themes = useAtomValue(themesAtom)
   if (!held || !("value" in held)) return null
   const shape = decodeShape(described.shape)
-  const all = rowsOf(described.pkg, shape, held.value, decodeValues(described.defaults))
+  const all = asOnItsPage(rowsOf(described.pkg, shape, held.value, decodeValues(described.defaults)), specs)
   const found = matching(
     all.filter((row) => (!only || only.has(row.key[0] ?? "")) && !leaveOut?.has(row.key[0] ?? "")),
     query,

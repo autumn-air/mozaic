@@ -145,11 +145,17 @@ export const sectioned = (rows: readonly SettingRow[], docs: ReadonlyMap<string,
   return sections
 }
 
+const keyWords = (key: readonly string[]) => {
+  const written = key.map((part) => part.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`))
+  return `${written.join(".")} ${written.join(" ").replaceAll("-", " ")}`
+}
+
 export const matching = (rows: readonly SettingRow[], query: string) => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return rows.filter((row) =>
-    words.every((word) => `${row.pkg} ${row.section} ${row.label} ${row.doc}`.toLowerCase().includes(word)),
-  )
+  return rows.filter((row) => {
+    const searched = `${row.pkg} ${row.section} ${row.label} ${row.doc} ${keyWords(row.key)}`.toLowerCase()
+    return words.every((word) => searched.includes(word))
+  })
 }
 
 const SPANS = [
