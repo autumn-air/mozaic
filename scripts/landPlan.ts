@@ -7,7 +7,7 @@ export const HOOK_TIMEOUT_MS = 30_000
 export const MOVES_ALLOWED = 3
 export const NEEDS_REBASE = "needs a rebase onto main"
 
-export const KNOWN_QUICK_FAILURES: readonly string[] = ["the_largest_sketch_draws_within_a_third_of_sketchs_budget"]
+export const KNOWN_QUICK_FAILURES: readonly string[] = []
 
 const FEATURES_MARKER = "export const FEATURES"
 const ENTRY_OPEN = "  {"
@@ -205,15 +205,19 @@ export const pushCheckoutFault = ({ folder, toplevel, changes, missing }: PushCh
   return missing.length > 0 ? `missing: ${missing.join(", ")}` : null
 }
 
-const isKnown = (name: string) => KNOWN_QUICK_FAILURES.some((known) => name.endsWith(known))
-
 export type Verdict =
   | { readonly kind: "pass"; readonly ignored: readonly string[] }
   | { readonly kind: "fail"; readonly tests: readonly string[] }
 
-export const judgeStep = (exit: number, output: string, quick: boolean): Verdict => {
+export const judgeStep = (
+  exit: number,
+  output: string,
+  quick: boolean,
+  known: readonly string[] = KNOWN_QUICK_FAILURES,
+): Verdict => {
   if (exit === 0) return { kind: "pass", ignored: [] }
   const tests = failedTests(output)
+  const isKnown = (name: string) => known.some((each) => name.endsWith(each))
   if (quick && tests.length > 0 && tests.every(isKnown)) return { kind: "pass", ignored: tests }
   return { kind: "fail", tests }
 }

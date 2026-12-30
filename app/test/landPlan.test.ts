@@ -6,7 +6,6 @@ import {
   combineReady,
   failedTests,
   judgeStep,
-  KNOWN_QUICK_FAILURES,
   landedStep,
   markBranch,
   mergeFeatures,
@@ -107,6 +106,7 @@ describe("which checks run after main moved", () => {
 })
 
 describe("judging a step", () => {
+  const known = "slow_only_when_built_quick"
   const cargo = (names: string[]) => names.map((name) => `test ${name} ... FAILED`).join("\n")
 
   it("passes on exit 0", () => {
@@ -132,10 +132,7 @@ describe("judging a step", () => {
       "test result: FAILED. 51 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 19.28s",
     ].join("\n")
     expect(failedTests(quiet)).toEqual(["the_largest_sketch_draws_within_a_third_of_sketchs_budget"])
-    expect(judgeStep(101, quiet, true)).toEqual({
-      kind: "pass",
-      ignored: ["the_largest_sketch_draws_within_a_third_of_sketchs_budget"],
-    })
+    expect(judgeStep(101, quiet, true).kind).toBe("fail")
     expect(failedTests("tests::other_one --- FAILED")).toEqual(["tests::other_one"])
   })
 
@@ -144,15 +141,13 @@ describe("judging a step", () => {
   })
 
   it("ignores the known failure in a quick build and says so", () => {
-    const [known] = KNOWN_QUICK_FAILURES
     const output = cargo([`tests::${known}`])
-    expect(judgeStep(101, output, true)).toEqual({ kind: "pass", ignored: [`tests::${known}`] })
+    expect(judgeStep(101, output, true, [known])).toEqual({ kind: "pass", ignored: [`tests::${known}`] })
   })
 
   it("does not ignore it in a release build, or with another failure beside it", () => {
-    const [known] = KNOWN_QUICK_FAILURES
-    expect(judgeStep(101, cargo([`tests::${known}`]), false).kind).toBe("fail")
-    expect(judgeStep(101, cargo([`tests::${known}`, "other::one"]), true)).toEqual({
+    expect(judgeStep(101, cargo([`tests::${known}`]), false, [known]).kind).toBe("fail")
+    expect(judgeStep(101, cargo([`tests::${known}`, "other::one"]), true, [known])).toEqual({
       kind: "fail",
       tests: [`tests::${known}`, "other::one"],
     })

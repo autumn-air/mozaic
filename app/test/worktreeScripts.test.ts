@@ -106,6 +106,36 @@ describe("the worktree environment", () => {
   })
 })
 
+describe("scripts/test-changed", () => {
+  it("finds the changed packages when its checkout is reached through a link", () => {
+    const real = repo()
+    const bin = path.join(real, "bin")
+    const manifest = path.join(real, "crates/one/Cargo.toml")
+    const metadata = JSON.stringify({ packages: [{ name: "one", manifest_path: manifest }] })
+    const program = (file: string, body: string) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+    }
+    program(path.join(bin, "cargo"), `[ "$1" = metadata ] && echo '${metadata}' || echo "ran $*"`)
+    for (const name of ["build-wasm", "fetch-agent"]) program(path.join(real, "scripts", name), "exit 0")
+    for (const name of ["test-changed", "worktree-env"])
+      fs.copyFileSync(path.join(SCRIPTS, name), path.join(real, "scripts", name))
+    fs.mkdirSync(path.dirname(manifest), { recursive: true })
+    fs.writeFileSync(manifest, "")
+    git(real, "add", "-f", ".")
+    git(real, "commit", "--quiet", "-m", "scripts")
+    fs.writeFileSync(manifest, "changed")
+    const link = `${real}-link`
+    fs.symlinkSync(real, link)
+    made.push(link)
+    for (const cwd of [real, link]) {
+      const ran = sh("scripts/test-changed main", cwd, { PWD: cwd, PATH: `${bin}:${process.env.PATH ?? ""}` })
+      expect(ran.stdout, ran.stderr).toContain("Changed since main: one")
+      expect(ran.stdout).toContain("rdeps(=one)")
+    }
+  })
+})
+
 describe("scripts/worktree new", () => {
   it("starts a new branch on main by default", () => {
     const main = repo()
