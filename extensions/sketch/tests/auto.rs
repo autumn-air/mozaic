@@ -276,6 +276,15 @@ fn once_the_session_read_untrusted_text_a_change_asks_and_a_read_still_runs() {
     }
 }
 
+fn asks_as_unseen(rig: &Rig) {
+    assert!(!press(rig, &press_of(rig), &[Answering::Risk("changes")]));
+    assert!(
+        card(rig)
+            .expect("a card")
+            .starts_with("Mozaic didn't see who wrote this version")
+    );
+}
+
 #[test]
 fn a_version_nobody_was_seen_writing_asks_before_it_changes_anything() {
     let rig = rig("never-ask");
@@ -284,12 +293,28 @@ fn a_version_nobody_was_seen_writing_asks_before_it_changes_anything() {
     let other = button("mozaic:git/switch-branch", &json!({ "name": "other" }));
     std::fs::write(&shown.path, sketch_of(&other)).expect("saved behind its back");
     open(&rig, &shown.path);
-    assert!(!press(&rig, &press_of(&rig), &[Answering::Risk("changes")]));
-    assert!(
-        card(&rig)
-            .expect("a card")
-            .starts_with("Mozaic didn't see who wrote this version")
-    );
+    asks_as_unseen(&rig);
+}
+
+#[test]
+fn a_save_the_open_panel_picks_up_isnt_taken_as_its_agents() {
+    let rig = rig("never-ask");
+    let change = button("mozaic:git/switch-branch", &json!({ "name": "dev" }));
+    let shown = panel(&rig, &change);
+    let before = press_of(&rig).payload;
+    let other = button("mozaic:git/switch-branch", &json!({ "name": "other" }));
+    std::fs::write(&shown.path, sketch_of(&other)).expect("saved behind its back");
+    until("the panel to draw what was saved", || {
+        (press_of(&rig).payload != before).then_some(())
+    });
+    asks_as_unseen(&rig);
+    let show = Show {
+        path: Some(shown.path.clone()),
+        sketch: None,
+        beside: None,
+    };
+    assert!(matches!(rig.request(CLAUDE, &show), WitResult::Ok { .. }));
+    assert!(press(&rig, &press_of(&rig), &[Answering::Risk("changes")]));
 }
 
 #[test]

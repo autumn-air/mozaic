@@ -1126,20 +1126,6 @@ impl Sketches {
         Some(panels.get(panel)?.drawn.as_ref()?.revision.clone())
     }
 
-    fn redraw_saved(&self, panel: &str) -> Result<(), String> {
-        let watched = self.panels.borrow().get(panel).and_then(|watched| {
-            let drawn = watched.drawn.as_ref()?.revision.clone();
-            Some((watched.path.clone(), watched.maker.clone()?, drawn))
-        });
-        if let Some((path, maker, drawn)) = watched
-            && let Some(saved) = revision_on_disk(file_of(&path))
-            && saved != drawn
-        {
-            auto::saw_written(&maker, file_of(&path), || Some(saved));
-        }
-        self.redraw(panel)
-    }
-
     fn watch(&self, panel: &str, path: &str, drawn: Option<Drawing>, maker: Option<String>) {
         let watch = Watch::start(file_of(path));
         let generation = GENERATION.replace(GENERATION.get() + 1);
@@ -1694,7 +1680,7 @@ async fn deciding(sketches: Sketches, id: String, press: Press) {
 
 async fn watching(sketches: Sketches, panel: String, watch: Watch) {
     while watch.changed().await {
-        if let Err(reason) = sketches.redraw_saved(&panel) {
+        if let Err(reason) = sketches.redraw(&panel) {
             eprintln!("drawing {panel}'s sketch again: {reason}");
         }
     }
