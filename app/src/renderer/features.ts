@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "bump-follows-dependents",
+    id: "bump-follows-dependents",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Changing an extension's shape takes its dependents along",
+    how: "Run mozaic ext bump in an extension that others depend on. Where nothing they name changed, it updates their version pin; where something did, it lists each file and line and leaves the pin for you or your agent.",
+    developer: true,
+  },
+  {
     key: "script-engines",
     id: "script-engines",
     date: "2026-12-30",

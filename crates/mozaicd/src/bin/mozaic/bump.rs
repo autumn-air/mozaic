@@ -26,8 +26,18 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
         Some(folder) => PathBuf::from(folder),
         None => std::env::current_dir().map_err(|error| format!("finding this folder: {error}"))?,
     };
+    let code = bump_in(&folder, to)?;
+    let followed = crate::dependents::follow(&folder, &package_wit(&folder)?)
+        .unwrap_or_else(|error| vec![format!("Couldn't check what depends on it: {error}")]);
+    for line in followed {
+        println!("{line}");
+    }
+    Ok(code)
+}
+
+fn bump_in(folder: &Path, to: Option<String>) -> Result<ExitCode, String> {
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
-    let wit = package_wit(&folder)?;
+    let wit = package_wit(folder)?;
     let beside = wit_dirs(&paths)?;
     let beside: Vec<&Path> = beside.iter().map(PathBuf::as_path).collect();
     let text = read(&wit)?;
@@ -36,7 +46,7 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
     let history = wit.with_file_name("history");
     let snapshot = history.join(format!("{}@{}.wit", package.short, package.version));
 
-    let head = committed(&folder, &wit);
+    let head = committed(folder, &wit);
     let head_version = head
         .as_deref()
         .and_then(package_of)
@@ -44,7 +54,7 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
     let changed_since_commit = head.as_ref().is_some_and(|head| *head != text)
         && head_version.as_ref() == Some(&package.version);
     if !snapshot.exists() && !changed_since_commit {
-        let added = stubbed(&folder, &wit, &beside)?;
+        let added = stubbed(folder, &wit, &beside)?;
         if !added.is_empty() {
             println!("{}", added.join("\n"));
             return Ok(ExitCode::SUCCESS);
@@ -75,7 +85,7 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
         None => next_version(&package.version)?,
     };
     write(&wit, &versioned(&text, &package.version, &next))?;
-    let added = match stubbed(&folder, &wit, &beside) {
+    let added = match stubbed(folder, &wit, &beside) {
         Ok(added) => added,
         Err(reason) => {
             write(&wit, &text)?;

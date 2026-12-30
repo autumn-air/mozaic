@@ -3,6 +3,7 @@ mod bump;
 mod catchup;
 mod comments;
 mod daemon;
+mod dependents;
 mod doctor;
 mod engines;
 mod ext;
