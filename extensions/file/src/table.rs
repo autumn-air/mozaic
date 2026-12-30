@@ -77,11 +77,12 @@ pub fn table(path: &str, text: &str, cut: bool) -> Vec<Block> {
     };
     let rows: Vec<Vec<String>> = rows.collect();
     let total = rows.len();
+    let sortable = (rows.len() > 1).then(|| (0..).take(columns.len()).collect());
     let mut blocks = vec![Block::Table(Table {
         sorted: None,
         cells: None,
         selectable: None,
-        sortable: None,
+        sortable,
         columns,
         rows: rows.into_iter().take(SHOWN).collect(),
     })];
@@ -134,6 +135,9 @@ mod tests {
         };
         assert_eq!(shown.columns, ["name", "age"]);
         assert_eq!(shown.rows, [vec!["Ada", "36"]]);
+        assert_eq!(shown.sortable, None);
+        let two = table("/data/two.csv", "name,age\nAda,36\nBo,4\n", false);
+        assert!(matches!(&two[0], Block::Table(shown) if shown.sortable == Some(vec![0, 1])));
         let long: String = std::iter::once("n\n".to_owned())
             .chain((0..1500).map(|n| format!("{n}\n")))
             .collect();

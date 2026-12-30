@@ -80,6 +80,12 @@ types = ["csv", "tsv"]
 request = "table"
 
 [[feature]]
+id = "csv-sort"
+date = "2026-12-29"
+title = "Sort a CSV file's table"
+how = "Open a .csv or .tsv file and click a column's title to sort by it; click it again to reverse. The file is left as it is."
+
+[[feature]]
 id = "csv-table"
 date = "2026-11-19"
 title = "CSV files as a table"
