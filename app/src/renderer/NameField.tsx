@@ -8,6 +8,7 @@ type Props = {
   asking?: boolean
   lines?: boolean
   blank?: boolean
+  selects?: number
   onDone: (text: string) => void
   onCancel: () => void
 }
@@ -19,16 +20,19 @@ export function NameField({
   asking = false,
   lines = false,
   blank = false,
+  selects,
   onDone,
   onCancel,
 }: Props) {
   const [name, setName] = useState(initial)
   const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
   const finished = useRef(false)
+  const selected = useRef(selects)
   useReturnsFocus()
   useEffect(() => {
     field.current?.focus({ preventScroll: true })
-    field.current?.select()
+    if (selected.current === undefined) field.current?.select()
+    else field.current?.setSelectionRange(0, selected.current)
   }, [])
   const finish = (then: () => void) => {
     if (finished.current) return

@@ -93,6 +93,9 @@ interface requests {
   load: func() -> result<loaded, string>;
   /// Writes `content` to the panel's file, unless the file changed on disk since the content whose hash is `base`.
   save: func(content: content-ref, base: option<string>) -> result<loaded, string>;
+
+  /// Writes `content` to the panel's file after it was moved or deleted, making the folders that are gone. It never writes over a file that is there.
+  put-back: func(content: content-ref) -> result<loaded, string>;
   /// Switches the panel's file between reading and editing, as `view` says.
   set-view: func(view: view) -> result<_, string>;
   /// Stops watching the panel's file for changes on disk.
@@ -111,6 +114,18 @@ interface requests {
   list-folder: func(path: string, beside: option<string>) -> result<list<tree-node>, string>;
   /// Lists every file under `folder` for ⌘P to search: the files git tracks plus those it doesn't ignore in a git folder, otherwise every file Files could show. It leaves out what Settings → File → Left out names, and dotfiles unless Show hidden is on. Answers with the paths relative to `folder`, one to a line, as text content, and stops at 200,000 files.
   find-files: func(folder: string) -> result<content-ref, string>;
+  /// Makes an empty file called `name` in the folder at absolute `folder`, never over anything already there. Answers with its path.
+  new-file: func(folder: string, name: string) -> result<string, string>;
+  /// Makes a folder called `name` in the folder at absolute `folder`, never over anything already there. Answers with its path.
+  new-folder: func(folder: string, name: string) -> result<string, string>;
+  /// Gives the file or folder at absolute `path` the name `name`, in the folder it's in, never over anything already there. A link is renamed itself. A workspace's Files folders, and what holds them, can't be renamed. Answers with the new path.
+  rename: func(path: string, name: string) -> result<string, string>;
+  /// Moves the file or folder at absolute `path` to the macOS Trash, never deleting it for good. A link is trashed itself. A workspace's Files folders, and what holds them, can't be trashed.
+  trash: func(path: string) -> result<_, string>;
+  /// Shows the file or folder at absolute `path` in Finder.
+  reveal: func(path: string) -> result<_, string>;
+  /// Points a file or folder panel at its new path after `from` was renamed to `to`, when it showed `from` or something inside it.
+  follow-rename: func(%from: string, to: string) -> result<_, string>;
 }
 
 interface folds {

@@ -2,6 +2,10 @@
 
 What changed in Mozaic and how to try it, newest first. This file is generated from What's new (`app/src/renderer/features.ts`) by `bun scripts/changelog.ts`; edit that list, not this file.
 
+## 2026-12-31
+
+- **Copy, reveal, make, rename, and trash files in Files**: Right-click a file or folder in Files, or press Shift+F10 on it: Copy path, Reveal in Finder, New file…, New folder…, Rename…, and Move to Trash. Rename and New never replace something already there, and Move to Trash goes to the macOS Trash, never a permanent delete. If an open file is moved or deleted while you have unsaved text, Put the file back in its panel saves it again.
+
 ## 2026-12-30
 
 - **Git keeps up with what changes your repo**: Commit, stage, or switch branches in any terminal, another program, or a worktree, or let your agent do it: the branch and changed count on the prompt line, a file panel's branch, and its Add and Commit… buttons catch up within a second or two.

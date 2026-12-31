@@ -45,6 +45,7 @@ export const useTreeKeys = (tree: RefObject<HTMLElement | null>) => {
       rove()
     }
     const keyed = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement) return
       const all = rows()
       const at = document.activeElement instanceof HTMLElement ? all.indexOf(document.activeElement) : -1
       const move = treeMove(event.key, all.map(rowOf), at)

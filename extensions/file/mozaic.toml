@@ -6,17 +6,24 @@ not-tools = [
   "append-note",
   "file",
   "find-files",
+  "follow-rename",
   "image",
   "keep",
   "list-folder",
   "load",
+  "new-file",
+  "new-folder",
   "notes-path",
   "open",
   "open-file",
   "open-folder",
   "previewing",
+  "put-back",
+  "rename",
+  "reveal",
   "save",
   "set-view",
+  "trash",
 ]
 
 [[swept-content]]
@@ -289,3 +296,36 @@ level = "safe"
 [[risk]]
 request = "image"
 level = "safe"
+
+[[risk]]
+request = "trash"
+level = "destroys"
+reason = "Moves a file or folder to the Trash"
+
+[[risk]]
+request = "rename"
+level = "destroys"
+reason = "Moves a file or folder to a new name"
+
+[[risk]]
+request = "new-file"
+level = "changes"
+reason = "Makes a file"
+
+[[risk]]
+request = "new-folder"
+level = "changes"
+reason = "Makes a folder"
+
+[[risk]]
+request = "reveal"
+level = "changes"
+
+[[risk]]
+request = "put-back"
+level = "changes"
+reason = "Writes a moved or deleted file again"
+
+[[risk]]
+request = "follow-rename"
+level = "changes"

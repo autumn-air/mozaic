@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "files-actions",
+    id: "files-actions",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Copy, reveal, make, rename, and trash files in Files",
+    how: "Right-click a file or folder in Files, or press Shift+F10 on it: Copy path, Reveal in Finder, New file…, New folder…, Rename…, and Move to Trash. Rename and New never replace something already there, and Move to Trash goes to the macOS Trash, never a permanent delete. If an open file is moved or deleted while you have unsaved text, Put the file back in its panel saves it again.",
+  },
+  {
     key: "git-keeps-up",
     id: "git-keeps-up",
     date: "2026-12-30",

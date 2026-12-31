@@ -10,16 +10,19 @@ use mozaic_wit_json::{Answer, Event, U64};
 use serde_json::json;
 
 use crate::browse::{branch, short};
+use crate::changes;
 use crate::finding;
 use crate::listings::{self, Listings, Stamp};
 use crate::mozaic_file::{
     Append, AppendNote, AppendNoteReply, AppendReply, CloseFile, CloseFileReply, ContentRef, File,
     FileChanged, FileClosed, FileKept, FileOpened, FilePreviewed, FileSaved, FindFiles,
-    FindFilesReply, FolderOpened, FoldersChanged, Image, ImageReply, Keep, KeepReply, ListFolder,
-    ListFolderReply, Load, LoadReply, Loaded, NotesPath, NotesPathReply, Open, OpenAt, OpenAtReply,
-    OpenFile, OpenFileReply, OpenFolder, OpenFolderReply, OpenPath, OpenPathReply, OpenReply,
-    OpenedFile, OpensAs, PACKAGE, Previewing, Reactor, Save, SaveReply, SetView, SetViewReply,
-    Settings, Show, ShowReply, Table, TableReply, View, ViewChanged,
+    FindFilesReply, FolderOpened, FolderPath, FoldersChanged, FollowRename, FollowRenameReply,
+    Image, ImageReply, Keep, KeepReply, ListFolder, ListFolderReply, Load, LoadReply, Loaded,
+    NewFile, NewFileReply, NewFolder, NewFolderReply, NotesPath, NotesPathReply, Open, OpenAt,
+    OpenAtReply, OpenFile, OpenFileReply, OpenFolder, OpenFolderReply, OpenPath, OpenPathReply,
+    OpenReply, OpenedFile, OpensAs, PACKAGE, Previewing, PutBack, PutBackReply, Reactor, Rename,
+    RenameReply, Reveal, RevealReply, Save, SaveReply, SetView, SetViewReply, Settings, Show,
+    ShowReply, Table, TableReply, Trash, TrashReply, View, ViewChanged,
 };
 use crate::{TEXT, is_image};
 
@@ -30,6 +33,9 @@ const FINDING_WITHIN: Duration = Duration::from_secs(20);
 const LISTING_FOR: Duration = Duration::from_secs(10);
 const LINKS: &str = r#"for each; do if [ -d "$each" ]; then kind=folder; else kind=file; fi; printf '%s\t%s\n' "$kind" "$(readlink "$each")"; done"#;
 const IMAGE: &str = "image";
+const TRASH: &str = "/usr/bin/trash";
+const FINDER: &str = "/usr/bin/open";
+const HANDING_OVER_WITHIN: Duration = Duration::from_secs(30);
 const LARGEST_IMAGE: u64 = 20 << 20;
 
 type Watched = Rc<RefCell<HashMap<String, (String, u64, Watch)>>>;
@@ -215,14 +221,36 @@ impl Files {
 
     fn watch(&self, stream: &str, path: &str, at: u64) {
         let mut watched = self.watched.borrow_mut();
-        if let Some(seen) = watched.get_mut(stream) {
+        if let Some(seen) = watched.get_mut(stream)
+            && seen.0 == path
+        {
             seen.1 = at;
             return;
+        }
+        drop(watched);
+        self.watch_anew(stream, path, at);
+    }
+
+    fn watch_anew(&self, stream: &str, path: &str, at: u64) {
+        let mut watched = self.watched.borrow_mut();
+        if let Some((_, _, watch)) = watched.remove(stream) {
+            watch.stop();
         }
         let watch = Watch::start(path);
         watched.insert(stream.to_owned(), (path.to_owned(), at, watch));
         let watching = watching(Rc::clone(&self.watched), stream.to_owned(), watch);
         mozaic_reactor::spawn(watching);
+    }
+
+    fn put_back_now(&self, stream: &str, content: &ContentRef) -> Result<Loaded, String> {
+        let file = opened(stream)?;
+        changes::put_back(&file.path, &mozaic_reactor::content::read(content)?)?;
+        let at = modified(&file.path)?;
+        self.watch_anew(stream, &file.path, at);
+        Ok(Loaded {
+            content: content.clone(),
+            modified: U64(at),
+        })
     }
 
     fn save_now(
@@ -232,6 +260,12 @@ impl Files {
         base: Option<&str>,
     ) -> Result<Loaded, String> {
         let file = opened(stream)?;
+        if !Path::new(&file.path).is_file() {
+            return Err(format!(
+                "{} was moved or deleted, so it wasn't saved",
+                file.path
+            ));
+        }
         if let Some(base) = base
             && keep(&read(&file.path)?)?.hash != base
         {
@@ -241,7 +275,11 @@ impl Files {
             ));
         }
         let bytes = mozaic_reactor::content::read(content)?;
-        std::fs::write(&file.path, bytes)
+        std::fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(&file.path)
+            .and_then(|mut opened| std::io::Write::write_all(&mut opened, &bytes))
             .map_err(|error| format!("couldn't save {}: {error}", file.path))?;
         let at = modified(&file.path)?;
         self.watch(stream, &file.path, at);
@@ -412,6 +450,64 @@ async fn stop_if_slow(process: Process) {
     if process.exit_code().is_none() {
         process.kill();
     }
+}
+
+fn roots_kept() -> Result<Vec<String>, String> {
+    let workspaces =
+        mozaic_reactor::query(mozaic_workspace::PACKAGE, &mozaic_workspace::Workspaces {})
+            .map_err(|error| format!("couldn't check your workspaces' folders: {error}"))?;
+    Ok(workspaces
+        .into_iter()
+        .flat_map(|workspace| workspace.folders)
+        .chain(std::env::var("HOME").ok())
+        .collect())
+}
+
+async fn handed_over(program: &str, args: &[&str]) -> Result<(), String> {
+    let output = Process::run(&Command::new(program, args, "/")).await;
+    if output.succeeded() {
+        Ok(())
+    } else {
+        Err(output.tail(3))
+    }
+}
+
+async fn trashed(path: &str) -> Result<(), String> {
+    let refused =
+        |why: &str| format!("couldn't move {path} to the Trash. Nothing was deleted. {why}");
+    handed_over(TRASH, &[path])
+        .await
+        .map_err(|why| refused(&why))?;
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Err(refused("It is still there.")),
+        Err(_) => Ok(()),
+    }
+}
+
+async fn revealed(path: &str) -> Result<(), String> {
+    handed_over(FINDER, &["-R", path])
+        .await
+        .map_err(|why| format!("couldn't show {path} in Finder: {why}"))
+}
+
+fn later<R, W>(id: String, work: W) -> Result<Answer<R::Reply>, String>
+where
+    R: mozaic_wit_json::Request + 'static,
+    R::Reply: From<Result<(), String>>,
+    W: Future<Output = Result<(), String>> + 'static,
+{
+    mozaic_reactor::spawn(async move {
+        let reply = R::Reply::from(work.await);
+        if let Err(reason) = mozaic_reactor::reply::<R>(&id, &reply) {
+            eprintln!("couldn't answer {id}: {reason}");
+        }
+    });
+    Ok(Answer::Later(HANDING_OVER_WITHIN))
+}
+
+fn moved(path: &str, from: &str, to: &str) -> Option<String> {
+    let rest = path.strip_prefix(from)?;
+    (rest.is_empty() || rest.starts_with('/')).then(|| format!("{to}{rest}"))
 }
 
 fn listed(path: &str) -> Result<(Vec<Listed>, bool), String> {
@@ -686,6 +782,95 @@ impl Reactor for Files {
             }
         });
         Ok(Answer::Later(FINDING_WITHIN))
+    }
+
+    fn put_back(&mut self, event: Event<PutBack>) -> Result<Answer<PutBackReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        Ok(Answer::Now(
+            match self.put_back_now(&stream, &payload.content) {
+                Ok(value) => {
+                    let saved = FileSaved {
+                        content: payload.content,
+                    };
+                    mozaic_reactor::emit(&stream, &saved, Some(&id))?;
+                    PutBackReply::Ok { value }
+                }
+                Err(value) => PutBackReply::Err { value },
+            },
+        ))
+    }
+
+    fn new_file(&mut self, event: Event<NewFile>) -> Result<Answer<NewFileReply>, String> {
+        let NewFile { folder, name } = event.payload;
+        Ok(Answer::Now(changes::new_file(&folder, &name).into()))
+    }
+
+    fn new_folder(&mut self, event: Event<NewFolder>) -> Result<Answer<NewFolderReply>, String> {
+        let NewFolder { folder, name } = event.payload;
+        Ok(Answer::Now(changes::new_folder(&folder, &name).into()))
+    }
+
+    fn rename(&mut self, event: Event<Rename>) -> Result<Answer<RenameReply>, String> {
+        let Rename { path, name } = event.payload;
+        let renamed = roots_kept().and_then(|roots| changes::rename(&path, &name, &roots));
+        Ok(Answer::Now(renamed.into()))
+    }
+
+    fn trash(&mut self, event: Event<Trash>) -> Result<Answer<TrashReply>, String> {
+        let Event { id, payload, .. } = event;
+        let Trash { path } = payload;
+        if let Err(value) = roots_kept().and_then(|roots| changes::trashable(&path, &roots)) {
+            return Ok(Answer::Now(TrashReply::Err { value }));
+        }
+        later::<Trash, _>(id, async move { trashed(&path).await })
+    }
+
+    fn reveal(&mut self, event: Event<Reveal>) -> Result<Answer<RevealReply>, String> {
+        let Event { id, payload, .. } = event;
+        let Reveal { path } = payload;
+        if !path.starts_with('/') || std::fs::symlink_metadata(&path).is_err() {
+            return Ok(Answer::Now(RevealReply::Err {
+                value: format!("couldn't find {path}"),
+            }));
+        }
+        later::<Reveal, _>(id, async move { revealed(&path).await })
+    }
+
+    fn follow_rename(
+        &mut self,
+        event: Event<FollowRename>,
+    ) -> Result<Answer<FollowRenameReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let FollowRename { r#from, to } = payload;
+        if let Some(file) = mozaic_reactor::query(&stream, &File {})?
+            && let Some(path) = moved(&file.path, &r#from, &to)
+        {
+            let file = OpenedFile {
+                path,
+                view: file.view,
+            };
+            if mozaic_reactor::query(&stream, &Previewing {})? {
+                mozaic_reactor::emit(&stream, &FilePreviewed { file }, Some(&id))?;
+            } else {
+                mozaic_reactor::emit(&stream, &FileOpened { file }, Some(&id))?;
+            }
+        }
+        if let Some(folder) = mozaic_reactor::query(&stream, &FolderPath {})?
+            && let Some(folder) = moved(&folder, &r#from, &to)
+        {
+            mozaic_reactor::emit(&stream, &FolderOpened { folder }, Some(&id))?;
+        }
+        Ok(Answer::Now(FollowRenameReply::Ok { value: () }))
     }
 
     fn close_file(&mut self, event: Event<CloseFile>) -> Result<Answer<CloseFileReply>, String> {

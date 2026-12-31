@@ -1,0 +1,10 @@
+.explorer .tree-entry.tree-naming:hover {
+  background-color: transparent;
+}
+
+.explorer .tree-entry .tree-name-field {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  height: calc(var(--tree-row) - 2px);
+}

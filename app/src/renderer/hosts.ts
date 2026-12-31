@@ -102,6 +102,20 @@ export const FIND_FILES = "mozaic:file/find-files"
 
 export const FILE_LOAD = "mozaic:file/load"
 
+export const FILE_NEW_FILE = "mozaic:file/new-file"
+
+export const FILE_NEW_FOLDER = "mozaic:file/new-folder"
+
+export const FILE_RENAME = "mozaic:file/rename"
+
+export const FILE_TRASH = "mozaic:file/trash"
+
+export const FILE_REVEAL = "mozaic:file/reveal"
+
+export const FILE_FOLLOW_RENAME = "mozaic:file/follow-rename"
+
+export const FILE_PUT_BACK = "mozaic:file/put-back"
+
 export const SKETCH_BLOCKS = "mozaic:sketch/blocks"
 
 export const SKETCH_PRESS = "mozaic:sketch/press"

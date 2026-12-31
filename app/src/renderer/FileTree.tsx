@@ -17,7 +17,8 @@ import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import type { Point } from "./canvas.ts"
 import type { Connection } from "./connection.ts"
 import { EmptyView } from "./EmptyView.tsx"
-import { Folder, type Rows } from "./FileRow.tsx"
+import { Folder, menuKeyAt, type Rows } from "./FileRow.tsx"
+import { fileChoices, movedPaths, type Naming, panelsInside, parentOf } from "./fileActions.ts"
 import { Glyph } from "./fileIcons.tsx"
 import {
   changedIn,
@@ -26,6 +27,7 @@ import {
   everyFolderAgain,
   folderToAdd,
   foldingFor,
+  inside,
   isOpen,
   isRoot,
   NOTHING_RELISTED,
@@ -34,7 +36,15 @@ import {
   toggled,
   within,
 } from "./fileTree.ts"
-import { GIT_REPO_OF } from "./hosts.ts"
+import {
+  FILE_FOLLOW_RENAME,
+  FILE_NEW_FILE,
+  FILE_NEW_FOLDER,
+  FILE_RENAME,
+  FILE_REVEAL,
+  FILE_TRASH,
+  GIT_REPO_OF,
+} from "./hosts.ts"
 import { ItemSegment } from "./ItemSegment.tsx"
 import { useKeptScroll } from "./keptScroll.ts"
 import { badgesOf } from "./kit/Badge.tsx"
@@ -69,10 +79,12 @@ const decodeChanged = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ folders: Schema.Array(Schema.String) })),
 )
 
+type TreeRows = Omit<Rows, "onMenu"> & { readonly onMenu: (node: TreeNode, at: Point, root: string) => void }
+
 type RootProps = {
   connection: Connection
   root: TreeRoot
-  rows: Rows
+  rows: TreeRows
   onToggle: () => void
   onMenu: (at: Point) => void
   onProblem: (problem: string) => void
@@ -106,8 +118,11 @@ function RootView({ connection, root, rows, onToggle, onMenu, onProblem }: RootP
         onClick={(event) => {
           if (!(event.target instanceof Element && event.target.closest("button") !== null)) onToggle()
         }}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
+        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+          if (event.target !== event.currentTarget) return
+          const at = menuKeyAt(event)
+          if (at !== null) return onMenu(at)
+          if (event.key !== "Enter" && event.key !== " ") return
           event.preventDefault()
           onToggle()
         }}
@@ -158,7 +173,17 @@ function RootView({ connection, root, rows, onToggle, onMenu, onProblem }: RootP
           </button>
         </span>
       </div>
-      {open && <Folder branch={root.top} depth={0} rows={rows} />}
+      {open && (
+        <Folder
+          branch={root.top}
+          depth={0}
+          rows={{
+            ...rows,
+            naming: rows.naming?.root === root.path ? rows.naming : null,
+            onMenu: (node, at) => rows.onMenu(node, at, root.path),
+          }}
+        />
+      )}
     </>
   )
 }
@@ -180,10 +205,12 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
   const [revealed, setRevealed] = useState<string | null>(null)
   const [focusing, setFocusing] = useState<string | null>(null)
   const [offer, setOffer] = useState<Offer | null>(null)
+  const [naming, setNaming] = useState<Naming | null>(null)
+  const keys = useAtomValue(keysAtom)
   const wantedReveal = useAtomValue(revealWantedAtom)
   const wantReveal = useAtomSet(revealWantedAtom)
   const focusedPanel = useAtomValue(focusedPanelAtom)
-  const focused = useAtomValue(keysAtom).get(focusedPanel ?? "") ?? null
+  const focused = keys.get(focusedPanel ?? "") ?? null
   const dragged = useAtomSet(draggedEntryAtom)
   const actionsFor = useSelectionMenu(connection)
   const roots = tree.roots.map(({ path }) => path)
@@ -227,7 +254,61 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
   const onOpen = (node: TreeNode) => {
     if (node.opens !== null) open(node.opens, {})
   }
-  const onMenu = (node: TreeNode, at: Point) => {
+  const asked = (type: string, payload: Readonly<Record<string, string>>) => {
+    setProblem(undefined)
+    return answered({ connection, stream }, type, JSON.stringify(payload))
+  }
+  const openFolder = (path: string, root: boolean) => {
+    if (!isOpen(folding, path, root)) fold(path, root)
+  }
+  const startNew = (kind: "file" | "folder", root: string, folder: string, row: string) => {
+    openFolder(row, row === root)
+    setNaming({ kind, root, folder })
+  }
+  const actionsOn = (root: string, path: string, isFolder: boolean, listed: string, changeable?: string) =>
+    fileChoices({
+      copy: () => void navigator.clipboard.writeText(path).catch(fail),
+      reveal: () => void asked(FILE_REVEAL, { path }).catch(fail),
+      newFile: () => startNew("file", root, listed, isFolder ? path : parentOf(path)),
+      newFolder: () => startNew("folder", root, listed, isFolder ? path : parentOf(path)),
+      ...(changeable === undefined
+        ? {}
+        : {
+            rename: () => setNaming({ kind: "rename", root, path, name: changeable, folder: isFolder }),
+            trash: () => void asked(FILE_TRASH, { path }).catch(fail),
+          }),
+    })
+  const renamed = (from: string, to: string) => {
+    setFolding((now) => movedPaths(now, from, to))
+    setSelected(to)
+    setFocusing(to)
+    for (const panel of panelsInside(keys, from))
+      requested({ connection, stream: panel }, FILE_FOLLOW_RENAME, JSON.stringify({ from, to })).then(setProblem)
+  }
+  const made = (path: string, kind: "file" | "folder") => {
+    setSelected(path)
+    if (kind === "file") open(path, {})
+    else setFocusing(path)
+  }
+  const onNamed = (name: string) => {
+    if (naming === null) return
+    setNaming(null)
+    if (naming.kind === "rename") {
+      const { path } = naming
+      asked(FILE_RENAME, { path, name }).then((to) => renamed(path, String(to)), fail)
+    } else {
+      const { kind, folder } = naming
+      asked(kind === "file" ? FILE_NEW_FILE : FILE_NEW_FOLDER, { folder, name }).then(
+        (path) => made(String(path), kind),
+        fail,
+      )
+    }
+  }
+  const onNameCancel = () => {
+    if (naming?.kind === "rename") setFocusing(naming.path)
+    setNaming(null)
+  }
+  const onMenu = (node: TreeNode, at: Point, root: string) => {
     const { action, branch, path, opens: file } = node
     if (path === null) return
     setSelected(path)
@@ -238,7 +319,11 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
         : branch
           ? [{ label: isOpen(folding, path, false) ? "Close folder" : "Open folder", run: () => fold(path, false) }]
           : []
-    setMenu({ at, label: node.label, choices: [...opens, ...removals(path), ...offered(path, at)] })
+    const isFolder = branch !== null
+    const listed = branch?.lists ?? parentOf(path)
+    const changeable = roots.some((each) => inside(each, path)) ? undefined : node.label
+    const files = actionsOn(root, path, isFolder, listed, changeable)
+    setMenu({ at, label: node.label, choices: [...opens, ...files, ...removals(path), ...offered(path, at)] })
   }
   const removals = (path: string): readonly Choice[] =>
     isRoot(roots, path) && workspace !== null
@@ -251,7 +336,15 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
         ]
       : []
   const onRootMenu = (root: TreeRoot, at: Point) =>
-    setMenu({ at, label: root.label, choices: [...removals(root.path), ...offered(root.path, at)] })
+    setMenu({
+      at,
+      label: root.label,
+      choices: [
+        ...actionsOn(root.path, root.path, true, root.top.lists ?? root.path),
+        ...removals(root.path),
+        ...offered(root.path, at),
+      ],
+    })
   const add = async () => {
     if (workspace === null) return
     setProblem(undefined)
@@ -316,7 +409,7 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
     setSelected((now) => selectionKept(now, paths))
   }
 
-  const rows: Rows = {
+  const rows: TreeRows = {
     connection,
     stream,
     folding,
@@ -332,6 +425,9 @@ export function FileTreeView({ connection, stream, pkg, tree }: Props) {
     onMenu,
     onGone,
     onDragged: dragged,
+    naming,
+    onNamed,
+    onNameCancel,
   }
   return (
     <div className="explorer">

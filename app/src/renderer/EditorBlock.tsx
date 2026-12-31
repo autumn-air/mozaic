@@ -39,6 +39,7 @@ import type { Aim } from "./excerpt.ts"
 import { useFinding } from "./FindBar.tsx"
 import { fileName, folderOf, linkedPath } from "./files.ts"
 import { type Findable, textFinder } from "./find.ts"
+import { FILE_PUT_BACK } from "./hosts.ts"
 import { imageUrl } from "./images.ts"
 import { KitBlocks, PlacedBlocks } from "./KitBlocks.tsx"
 import { keepScroll } from "./keptScroll.ts"
@@ -55,20 +56,29 @@ import { kept, useTextScale } from "./panelsKept.ts"
 import { itemsIn } from "./places.ts"
 import { answered, argued, requested } from "./requests.ts"
 import { useSelectionMenu, WholeFile } from "./Selections.tsx"
-import { AUTO_SAVE_AFTER_MS, autoSaveDue, draftAfterSave, useSaver } from "./saving.ts"
+import {
+  AUTO_SAVE_AFTER_MS,
+  autoSaveDue,
+  draftAfterSave,
+  saysGone,
+  saysThereAgain,
+  TROUBLES,
+  type Trouble,
+  troubleOnceBack,
+  useSaver,
+} from "./saving.ts"
 import { fileLines, type Picked, wholeFile } from "./selections.ts"
 import { clickedSelection, textMenuItems, withLanguage } from "./textMenu.ts"
 import { scaledSize, scaledStyle } from "./textSize.ts"
 import { threadSpots } from "./threads.ts"
 
+const encodePutBack = Schema.encodeSync(Schema.Struct({ content: ContentRef }))
 const decodeText = Schema.decodeUnknownSync(Schema.Struct({ content: ContentRef }))
 const encodeSave = Schema.encodeSync(Schema.Struct({ content: ContentRef, base: Schema.NullOr(Schema.String) }))
 const encodeViewed = Schema.encodeSync(Schema.Struct({ path: Schema.String, content: ContentRef }))
 const decodeBlocks = Schema.decodeUnknownSync(Content)
 const VIEW_AFTER_MS = 300
 const SAVED_SHOWN_MS = 1500
-
-type Trouble = "changed" | "conflict"
 
 type Props = { connection: Connection; stream: string; pkg: string; editor: EditorBlockData }
 
@@ -266,6 +276,7 @@ export function EditorBlock(props: Props) {
         setLoaded({ text, base: content.hash, path })
         if (keeping && draft !== undefined) {
           if (moved) setTrouble("changed")
+          else setTrouble(troubleOnceBack)
           return
         }
         setDraft(undefined)
@@ -294,11 +305,32 @@ export function EditorBlock(props: Props) {
       .catch(async (error: unknown) => {
         const now = base === null ? undefined : await fresh().catch(() => undefined)
         if (now !== undefined && now.hash !== base) setTrouble("conflict")
+        else if (error instanceof Error && saysGone(error.message)) setTrouble("gone")
         else failed(error)
         return false
       })
       .finally(() => setSaving(false))
   })
+
+  const putBack = () => {
+    const text = draft ?? loaded?.text
+    if (text === undefined) return
+    setProblem(undefined)
+    setSaving(true)
+    void Effect.runPromise(connection.put(editor.contentKind, text))
+      .then((content) => answered(answering, FILE_PUT_BACK, argued(editor.args, toJson(encodePutBack({ content })))))
+      .then((reply) => {
+        setLoaded({ text, base: decodeText(reply).content.hash, path })
+        setDraft(draftAfterSave(latest.current, text))
+        setTrouble(undefined)
+        setSaved(Date.now())
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && saysThereAgain(error.message)) setTrouble("returned")
+        else failed(error)
+      })
+      .finally(() => setSaving(false))
+  }
   useSaver(stream, () => save(false))
 
   const autoSaving = autoSaves && editor.save !== null
@@ -316,6 +348,8 @@ export function EditorBlock(props: Props) {
   }, [saved])
 
   useEffect(() => {
+    setProblem(undefined)
+    setTrouble(undefined)
     if (path) load(true)
   }, [path])
 
@@ -358,17 +392,25 @@ export function EditorBlock(props: Props) {
       )}
       {trouble && (
         <p className="editor-trouble" role="alert">
-          {trouble === "changed" ? "This changed on disk." : "This changed on disk since you started editing."}
-          <Button size="small" onClick={() => load(false)}>
-            Reload
-          </Button>
-          <Button
-            emphasis="quiet"
-            size="small"
-            onClick={() => (trouble === "conflict" ? save(true) : setTrouble(undefined))}
-          >
-            {trouble === "conflict" ? "Save mine" : "Keep mine"}
-          </Button>
+          {TROUBLES[trouble]}
+          {trouble === "gone" ? (
+            <Button size="small" disabled={saving} onClick={putBack}>
+              Put the file back
+            </Button>
+          ) : (
+            <>
+              <Button size="small" onClick={() => load(false)}>
+                Reload
+              </Button>
+              <Button
+                emphasis="quiet"
+                size="small"
+                onClick={() => (trouble === "changed" ? setTrouble(undefined) : save(true))}
+              >
+                {trouble === "changed" ? "Keep mine" : "Save mine"}
+              </Button>
+            </>
+          )}
         </p>
       )}
       {problem && <Problem text={problem} />}

@@ -19,6 +19,8 @@ fn is_image(path: &str) -> bool {
 }
 
 #[cfg(feature = "reactor")]
+mod changes;
+#[cfg(feature = "reactor")]
 mod finding;
 #[cfg(feature = "folds")]
 mod folds;

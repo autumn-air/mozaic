@@ -165,6 +165,14 @@ export type Save = typeof Save.Type
 export const SaveReply = Schema.Union([Schema.TaggedStruct("ok", { value: Loaded }), Schema.TaggedStruct("err", { value: WitString })])
 export type SaveReply = typeof SaveReply.Type
 
+export const PutBack = Schema.Struct({
+  content: ContentRef,
+})
+export type PutBack = typeof PutBack.Type
+
+export const PutBackReply = Schema.Union([Schema.TaggedStruct("ok", { value: Loaded }), Schema.TaggedStruct("err", { value: WitString })])
+export type PutBackReply = typeof PutBackReply.Type
+
 export const SetView = Schema.Struct({
   view: View,
 })
@@ -235,6 +243,58 @@ export type FindFiles = typeof FindFiles.Type
 
 export const FindFilesReply = Schema.Union([Schema.TaggedStruct("ok", { value: ContentRef }), Schema.TaggedStruct("err", { value: WitString })])
 export type FindFilesReply = typeof FindFilesReply.Type
+
+export const NewFile = Schema.Struct({
+  folder: WitString,
+  name: WitString,
+})
+export type NewFile = typeof NewFile.Type
+
+export const NewFileReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type NewFileReply = typeof NewFileReply.Type
+
+export const NewFolder = Schema.Struct({
+  folder: WitString,
+  name: WitString,
+})
+export type NewFolder = typeof NewFolder.Type
+
+export const NewFolderReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type NewFolderReply = typeof NewFolderReply.Type
+
+export const Rename = Schema.Struct({
+  path: WitString,
+  name: WitString,
+})
+export type Rename = typeof Rename.Type
+
+export const RenameReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type RenameReply = typeof RenameReply.Type
+
+export const Trash = Schema.Struct({
+  path: WitString,
+})
+export type Trash = typeof Trash.Type
+
+export const TrashReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type TrashReply = typeof TrashReply.Type
+
+export const Reveal = Schema.Struct({
+  path: WitString,
+})
+export type Reveal = typeof Reveal.Type
+
+export const RevealReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type RevealReply = typeof RevealReply.Type
+
+export const FollowRename = Schema.Struct({
+  from: WitString,
+  to: WitString,
+})
+export type FollowRename = typeof FollowRename.Type
+
+export const FollowRenameReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type FollowRenameReply = typeof FollowRenameReply.Type
 
 export const File = Schema.Struct({})
 export type File = typeof File.Type
@@ -319,6 +379,7 @@ export const requests = {
   "mozaic:file/keep": { payload: Keep, reply: KeepReply },
   "mozaic:file/load": { payload: Load, reply: LoadReply },
   "mozaic:file/save": { payload: Save, reply: SaveReply },
+  "mozaic:file/put-back": { payload: PutBack, reply: PutBackReply },
   "mozaic:file/set-view": { payload: SetView, reply: SetViewReply },
   "mozaic:file/close-file": { payload: CloseFile, reply: CloseFileReply },
   "mozaic:file/image": { payload: Image, reply: ImageReply },
@@ -328,6 +389,12 @@ export const requests = {
   "mozaic:file/notes-path": { payload: NotesPath, reply: NotesPathReply },
   "mozaic:file/list-folder": { payload: ListFolder, reply: ListFolderReply },
   "mozaic:file/find-files": { payload: FindFiles, reply: FindFilesReply },
+  "mozaic:file/new-file": { payload: NewFile, reply: NewFileReply },
+  "mozaic:file/new-folder": { payload: NewFolder, reply: NewFolderReply },
+  "mozaic:file/rename": { payload: Rename, reply: RenameReply },
+  "mozaic:file/trash": { payload: Trash, reply: TrashReply },
+  "mozaic:file/reveal": { payload: Reveal, reply: RevealReply },
+  "mozaic:file/follow-rename": { payload: FollowRename, reply: FollowRenameReply },
 } as const
 
 export const queries = {
