@@ -14,12 +14,12 @@ use crate::finding;
 use crate::listings::{self, Listings, Stamp};
 use crate::mozaic_file::{
     Append, AppendNote, AppendNoteReply, AppendReply, CloseFile, CloseFileReply, ContentRef, File,
-    FileChanged, FileKept, FileOpened, FilePreviewed, FileSaved, FindFiles, FindFilesReply,
-    FolderOpened, FoldersChanged, Image, ImageReply, Keep, KeepReply, ListFolder, ListFolderReply,
-    Load, LoadReply, Loaded, NotesPath, NotesPathReply, Open, OpenAt, OpenAtReply, OpenFile,
-    OpenFileReply, OpenFolder, OpenFolderReply, OpenPath, OpenPathReply, OpenReply, OpenedFile,
-    OpensAs, PACKAGE, Previewing, Reactor, Save, SaveReply, SetView, SetViewReply, Settings, Show,
-    ShowReply, Table, TableReply, View, ViewChanged,
+    FileChanged, FileClosed, FileKept, FileOpened, FilePreviewed, FileSaved, FindFiles,
+    FindFilesReply, FolderOpened, FoldersChanged, Image, ImageReply, Keep, KeepReply, ListFolder,
+    ListFolderReply, Load, LoadReply, Loaded, NotesPath, NotesPathReply, Open, OpenAt, OpenAtReply,
+    OpenFile, OpenFileReply, OpenFolder, OpenFolderReply, OpenPath, OpenPathReply, OpenReply,
+    OpenedFile, OpensAs, PACKAGE, Previewing, Reactor, Save, SaveReply, SetView, SetViewReply,
+    Settings, Show, ShowReply, Table, TableReply, View, ViewChanged,
 };
 use crate::{TEXT, is_image};
 
@@ -693,6 +693,8 @@ impl Reactor for Files {
         if let Some((_, _, watch)) = closed {
             watch.stop();
         }
+        let path = opened(&event.stream).ok().map(|file| file.path);
+        mozaic_reactor::emit(&event.stream, &FileClosed { path }, Some(&event.id))?;
         Ok(Answer::Now(CloseFileReply::Ok { value: () }))
     }
 }

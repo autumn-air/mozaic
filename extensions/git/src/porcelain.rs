@@ -38,6 +38,19 @@ pub fn folder_of(path: &str) -> String {
     }
 }
 
+const REFS: [&str; 3] = ["refs", "worktrees", "reftable"];
+
+pub fn holds_what_git_shows(common: &str, changed: &str) -> bool {
+    let Some(inside) = changed.strip_prefix(common) else {
+        return false;
+    };
+    inside.is_empty()
+        || inside
+            .strip_prefix('/')
+            .and_then(|inside| inside.split('/').next())
+            .is_some_and(|first| REFS.contains(&first))
+}
+
 pub fn file_state(status: &str) -> FileState {
     let mut marks = status.lines().next().unwrap_or_default().chars();
     let (index, tree) = (marks.next().unwrap_or(' '), marks.next().unwrap_or(' '));
@@ -115,6 +128,19 @@ mod tests {
         assert_eq!(folder_of("/repo/src/lib.rs"), "/repo/src");
         assert_eq!(folder_of("/lib.rs"), "/");
         assert_eq!(folder_of("lib.rs"), "/");
+    }
+
+    #[test]
+    fn only_refs_and_the_git_folder_itself_say_something_changed() {
+        let holds = |changed| holds_what_git_shows("/repo/.git", changed);
+        assert!(holds("/repo/.git"));
+        assert!(holds("/repo/.git/refs/heads"));
+        assert!(holds("/repo/.git/refs/remotes/origin"));
+        assert!(holds("/repo/.git/worktrees/side"));
+        assert!(!holds("/repo/.git/objects/ab"));
+        assert!(!holds("/repo/.git/logs/refs/heads"));
+        assert!(!holds("/repo/.git-other"));
+        assert!(!holds("/elsewhere"));
     }
 
     #[test]

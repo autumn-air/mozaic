@@ -81,6 +81,7 @@ export const WEB_SHOW = "mozaic:web/show"
 export const GIT_REPO_OF = "mozaic:git/repo-of"
 
 export const GIT_CURRENT_REPO = "mozaic:git/current-repo"
+export const GIT_FILE_CHECKOUT = "mozaic:git/file-checkout"
 
 export const THREADS = "mozaic:threads/threads"
 

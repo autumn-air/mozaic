@@ -6,6 +6,8 @@ mod mozaic_git {
 #[cfg(feature = "folds")]
 mod folds;
 #[cfg(feature = "reactor")]
+mod following;
+#[cfg(feature = "reactor")]
 mod menu;
 #[cfg(feature = "reactor")]
 mod porcelain;

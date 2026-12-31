@@ -38,6 +38,11 @@ interface facts {
     path: string,
   }
 
+  /// A file panel closed, so nothing shows the file at `path` there any more.
+  record file-closed {
+    path: option<string>,
+  }
+
   /// A file panel switched between reading its file and editing it.
   record view-changed {
     view: view,

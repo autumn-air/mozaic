@@ -74,6 +74,7 @@ import {
   CLAUDE_TITLE,
   FILES_PANEL,
   GIT_CURRENT_REPO,
+  GIT_FILE_CHECKOUT,
   LINKS,
   OPENED,
   PANEL_NAMES,
@@ -492,7 +493,15 @@ const links = watching(LINKS, Schema.decodeUnknownSync(Schema.fromJsonString(Lin
 
 export const linksAtom = links(POOL, toJson(Schema.encodeSync(Links)({})))
 
-const terminalRepos = watching(GIT_CURRENT_REPO, Schema.decodeUnknownSync(Schema.fromJsonString(Schema.NullOr(Repo))))
+const decodeRepoAnswer = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.NullOr(Repo)))
+
+const terminalRepos = watching(GIT_CURRENT_REPO, decodeRepoAnswer)
+
+const fileCheckouts = watching(GIT_FILE_CHECKOUT, decodeRepoAnswer)
+
+export const fileCheckoutAtom = Atom.family((panel: string) =>
+  Atom.make((get) => answer(get(fileCheckouts(panel, "{}"))) ?? null),
+)
 
 export const linkedTerminalAtom = Atom.family((panel: string) =>
   Atom.make((get) => (answer(get(linksAtom)) ?? []).find((link) => link.panel === panel)?.terminal ?? null),

@@ -1,7 +1,15 @@
 icon = "branch"
 color = "orange"
 
-not-tools = ["branch-menu", "commit-file", "file-status", "repo-of", "stage-file"]
+not-tools = [
+  "branch-menu",
+  "commit-file",
+  "file-checkout",
+  "file-status",
+  "followed",
+  "repo-of",
+  "stage-file",
+]
 
 [settings]
 sort-branches = "recent-commit"

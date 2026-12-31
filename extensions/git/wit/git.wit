@@ -47,6 +47,21 @@ interface facts {
     previous: string,
     current: string,
   }
+
+  /// A file panel's checkout was looked at and found on another branch than before: its repo in `repo`, or nothing when the file isn't in a repository.
+  record checkout-seen {
+    repo: option<repo>,
+  }
+
+  /// Git started keeping what a panel shows of its repo current.
+  record panel-followed {
+    panel: string,
+  }
+
+  /// Git stopped keeping a closed panel current.
+  record panel-unfollowed {
+    panel: string,
+  }
 }
 
 interface requests {
@@ -85,12 +100,14 @@ interface settings {
 }
 
 interface folds {
-  use facts.{repo-seen, default-branch-seen, file-seen};
+  use facts.{
+    repo-seen, default-branch-seen, file-seen, checkout-seen, panel-followed, panel-unfollowed,
+  };
 }
 
 interface reacts {
-  use mozaic:terminal/facts@0.6.0.{session-started, cwd-changed, block-finished};
-  use mozaic:file/facts@0.5.0.{file-opened, file-previewed, file-saved};
+  use mozaic:terminal/facts@0.6.0.{session-started, cwd-changed, block-finished, session-ended};
+  use mozaic:file/facts@0.5.0.{file-opened, file-previewed, file-saved, file-closed};
 }
 
 interface queries {
@@ -104,6 +121,10 @@ interface queries {
   current-branch: func() -> option<item>;
   /// How the file a file panel shows stands in its repo. Nothing when it isn't in a repository.
   file-status: func() -> option<file-state>;
+  /// The checkout a file panel's file is in, as it was last seen, so the panel can tell when it moved to another branch.
+  file-checkout: func() -> option<repo>;
+  /// The panels git is keeping current.
+  followed: func() -> list<string>;
   /// A file panel's git buttons for its header: Add while the file has changes not yet added, and Commit… once some are.
   file-tools: func() -> list<block>;
 }

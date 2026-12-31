@@ -6,6 +6,7 @@ mod app_types;
 mod cli;
 mod daemon;
 mod files;
+mod git;
 mod mcp;
 mod panels;
 mod reactors;

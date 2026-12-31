@@ -1,11 +1,14 @@
+use std::collections::BTreeSet;
+
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use mozaic_ui::{Action, AskAction, Asked, Block, Item, Placing, Quiet};
 
 use crate::mozaic_git::{
-    CurrentBranchReply, CurrentRepoReply, DefaultBranchSeen, FileSeen, FileState, FileStatusReply,
-    FileToolsReply, Fold, PACKAGE, Repo, RepoSeen, Upcasters,
+    CheckoutSeen, CurrentBranchReply, CurrentRepoReply, DefaultBranchSeen, FileCheckoutReply,
+    FileSeen, FileState, FileStatusReply, FileToolsReply, Fold, FollowedReply, PACKAGE,
+    PanelFollowed, PanelUnfollowed, Repo, RepoSeen, Upcasters,
 };
 
 const DEFAULTS: [&str; 2] = ["main", "master"];
@@ -17,6 +20,10 @@ pub struct Repos {
     default_branch: Option<String>,
     #[serde(default)]
     file: Option<FileState>,
+    #[serde(default)]
+    checkout: Option<Repo>,
+    #[serde(default)]
+    followed: BTreeSet<String>,
 }
 
 fn add() -> Block {
@@ -95,6 +102,29 @@ impl Fold for Repos {
     fn file_seen(&mut self, event: Event<FileSeen>) -> Result<(), String> {
         self.file = event.payload.state;
         Ok(())
+    }
+
+    fn checkout_seen(&mut self, event: Event<CheckoutSeen>) -> Result<(), String> {
+        self.checkout = event.payload.repo;
+        Ok(())
+    }
+
+    fn panel_followed(&mut self, event: Event<PanelFollowed>) -> Result<(), String> {
+        self.followed.insert(event.payload.panel);
+        Ok(())
+    }
+
+    fn panel_unfollowed(&mut self, event: Event<PanelUnfollowed>) -> Result<(), String> {
+        self.followed.remove(&event.payload.panel);
+        Ok(())
+    }
+
+    fn file_checkout(&self) -> FileCheckoutReply {
+        self.checkout.clone()
+    }
+
+    fn followed(&self) -> FollowedReply {
+        self.followed.iter().cloned().collect()
     }
 
     fn file_status(&self) -> FileStatusReply {

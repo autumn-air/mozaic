@@ -37,6 +37,11 @@ export const FileKept = Schema.Struct({
 })
 export type FileKept = typeof FileKept.Type
 
+export const FileClosed = Schema.Struct({
+  path: OptionalField(WitString),
+})
+export type FileClosed = typeof FileClosed.Type
+
 export const ViewChanged = Schema.Struct({
   view: View,
 })
@@ -293,6 +298,7 @@ export const facts = {
   "mozaic:file/file-opened": FileOpened,
   "mozaic:file/file-previewed": FilePreviewed,
   "mozaic:file/file-kept": FileKept,
+  "mozaic:file/file-closed": FileClosed,
   "mozaic:file/view-changed": ViewChanged,
   "mozaic:file/file-saved": FileSaved,
   "mozaic:file/folder-opened": FolderOpened,

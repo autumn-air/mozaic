@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "git-keeps-up",
+    id: "git-keeps-up",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Git keeps up with what changes your repo",
+    how: "Commit, stage, or switch branches in any terminal, another program, or a worktree, or let your agent do it: the branch and changed count on the prompt line, a file panel's branch, and its Add and Commit… buttons catch up within a second or two.",
+  },
+  {
     key: "panel-size-follows-said",
     id: "panel-size-follows-said",
     date: "2026-12-30",

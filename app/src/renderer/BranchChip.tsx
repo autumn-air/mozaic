@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react"
 import { Schema } from "effect"
 import { useEffect, useState } from "react"
 import { Repo } from "../generated/mozaic_git.ts"
-import { keysAtom, linkedTerminalAtom, terminalRepoAtom } from "./atoms.ts"
+import { fileCheckoutAtom, keysAtom, linkedTerminalAtom, terminalRepoAtom } from "./atoms.ts"
 import { branched } from "./branchChip.ts"
 import type { Connection } from "./connection.ts"
 import { GIT_REPO_OF } from "./hosts.ts"
@@ -49,8 +49,9 @@ function FileBranch({ connection, panel }: Omit<Props, "kind">) {
   const path = useAtomValue(keysAtom).get(panel) ?? null
   const terminal = useAtomValue(linkedTerminalAtom(panel))
   const there = useAtomValue(terminalRepoAtom(terminal ?? ""))
+  const checkout = useAtomValue(fileCheckoutAtom(panel))
   if (path === null || terminal === null) return null
-  const standing = there === null ? "" : `${there.root}\n${there.branch}`
+  const standing = [there, checkout].map((repo) => (repo === null ? "" : `${repo.root}\n${repo.branch}`)).join("\n")
   return <Branch key={standing} connection={connection} path={path} terminal={terminal} there={there} />
 }
 

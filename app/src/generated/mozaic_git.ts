@@ -47,6 +47,21 @@ export const BranchChanged = Schema.Struct({
 })
 export type BranchChanged = typeof BranchChanged.Type
 
+export const CheckoutSeen = Schema.Struct({
+  repo: OptionalField(Repo),
+})
+export type CheckoutSeen = typeof CheckoutSeen.Type
+
+export const PanelFollowed = Schema.Struct({
+  panel: WitString,
+})
+export type PanelFollowed = typeof PanelFollowed.Type
+
+export const PanelUnfollowed = Schema.Struct({
+  panel: WitString,
+})
+export type PanelUnfollowed = typeof PanelUnfollowed.Type
+
 export const BranchOrder = Schema.Literals(["recentCommit", "recentCheckout", "name"])
 export type BranchOrder = typeof BranchOrder.Type
 
@@ -117,6 +132,18 @@ export type FileStatus = typeof FileStatus.Type
 export const FileStatusReply = Schema.NullOr(FileState)
 export type FileStatusReply = typeof FileStatusReply.Type
 
+export const FileCheckout = Schema.Struct({})
+export type FileCheckout = typeof FileCheckout.Type
+
+export const FileCheckoutReply = Schema.NullOr(Repo)
+export type FileCheckoutReply = typeof FileCheckoutReply.Type
+
+export const Followed = Schema.Struct({})
+export type Followed = typeof Followed.Type
+
+export const FollowedReply = Schema.Array(WitString)
+export type FollowedReply = typeof FollowedReply.Type
+
 export const FileTools = Schema.Struct({})
 export type FileTools = typeof FileTools.Type
 
@@ -128,6 +155,9 @@ export const facts = {
   "mozaic:git/repo-seen": RepoSeen,
   "mozaic:git/default-branch-seen": DefaultBranchSeen,
   "mozaic:git/branch-changed": BranchChanged,
+  "mozaic:git/checkout-seen": CheckoutSeen,
+  "mozaic:git/panel-followed": PanelFollowed,
+  "mozaic:git/panel-unfollowed": PanelUnfollowed,
 } as const
 
 export const requests = {
@@ -143,5 +173,7 @@ export const queries = {
   "mozaic:git/current-repo": { args: CurrentRepo, reply: CurrentRepoReply },
   "mozaic:git/current-branch": { args: CurrentBranch, reply: CurrentBranchReply },
   "mozaic:git/file-status": { args: FileStatus, reply: FileStatusReply },
+  "mozaic:git/file-checkout": { args: FileCheckout, reply: FileCheckoutReply },
+  "mozaic:git/followed": { args: Followed, reply: FollowedReply },
   "mozaic:git/file-tools": { args: FileTools, reply: FileToolsReply },
 } as const

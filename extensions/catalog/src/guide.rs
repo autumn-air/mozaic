@@ -1344,7 +1344,7 @@ label = "Switch branch"
             "- `repo { root: string, branch: string, ahead: u32, behind: u32, changed: u32 }`"
         ));
         assert!(text.contains(
-            "- `mozaic:terminal/facts@0.6.0.{session-started, cwd-changed, block-finished}`"
+            "- `mozaic:terminal/facts@0.6.0.{session-started, cwd-changed, block-finished, session-ended}`"
         ));
         assert!(text.contains("- `[[tool]]` branches (reads), current-repo, switch-branch"));
     }
