@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-30
 
+- **New panel sizes says which kinds follow the starting size**: In Settings, Canvas, New panel sizes, a kind you haven't given its own size now reads Follows starting size, with its text size, instead of Fixed · 720 × 460.
 - **A panel size of 720 by 460 stays what you saved**: In Settings, Canvas, New panel sizes, save a kind's row as Fixed, 720 by 460, then give Starting panel size other numbers: new panels of that kind still open at 720 by 460. Follow starting size on the row hands it back to Starting panel size, keeping its text size. A row you saved at 720 by 460 before this change needs one more Save.
 - **Mozaic says when two extensions offer the same tool**: Only one of them answers your agent. The Inbox now names both and says which, and so does mozaic ext list.
 - **Your agent sees new tools without restarting**: Add or change an extension, or confirm one's tools in a terminal, and your agent's list of Mozaic tools catches up by itself, within half a minute.

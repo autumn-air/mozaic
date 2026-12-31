@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "panel-size-follows-said",
+    id: "panel-size-follows-said",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "New panel sizes says which kinds follow the starting size",
+    how: "In Settings, Canvas, New panel sizes, a kind you haven't given its own size now reads Follows starting size, with its text size, instead of Fixed · 720 × 460.",
+    settings: "panel sizes",
+  },
+  {
     key: "panel-size-kept-at-the-starting-numbers",
     id: "panel-size-kept-at-the-starting-numbers",
     date: "2026-12-30",

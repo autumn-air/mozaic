@@ -12,6 +12,8 @@ const LEAST_TALL: u32 = 160;
 const MOST_TALL: u32 = 1600;
 const STEP: u32 = 20;
 const STARTING_SIZE: (u16, u16) = (720, 460);
+const FOLLOWS: &str = "Follows starting size";
+const NO_NUMBER: &str = "—";
 const LEAST_TEXT: u32 = 80;
 const MOST_TEXT: u32 = 150;
 const TEXT_STEP: u32 = 10;
@@ -188,6 +190,9 @@ fn field(name: &str, label: &str, input: FormInput, value: String) -> FormField 
 }
 
 fn summary(size: &PanelKindSize) -> String {
+    if !is_held(size) {
+        return format!("{FOLLOWS} · {}%", size.text);
+    }
     format!(
         "{} · {} × {} · {}%",
         opens_name(size.opens),
@@ -195,6 +200,25 @@ fn summary(size: &PanelKindSize) -> String {
         size.height,
         size.text
     )
+}
+
+fn row(kind: &SizeKind, size: &PanelKindSize) -> Vec<String> {
+    let [opens, width, height] = if is_held(size) {
+        [
+            opens_name(size.opens).to_owned(),
+            size.width.to_string(),
+            size.height.to_string(),
+        ]
+    } else {
+        [FOLLOWS, NO_NUMBER, NO_NUMBER].map(str::to_owned)
+    };
+    vec![
+        name(kind).to_owned(),
+        opens,
+        width,
+        height,
+        format!("{}%", size.text),
+    ]
 }
 
 fn button(label: &str, payload: serde_json::Value, emphasis: Option<Emphasis>) -> Action {
@@ -276,16 +300,7 @@ fn row_form(kind: &SizeKind, size: &PanelKindSize) -> Block {
 pub fn editor(sizes: &PanelSizes) -> Vec<Block> {
     let rows = KINDS
         .iter()
-        .map(|kind| {
-            let size = of(sizes, kind);
-            vec![
-                name(kind).to_owned(),
-                opens_name(size.opens).to_owned(),
-                size.width.to_string(),
-                size.height.to_string(),
-                format!("{}%", size.text),
-            ]
-        })
+        .map(|kind| row(kind, of(sizes, kind)))
         .collect();
     let table = Block::Table(Table {
         sorted: None,
@@ -500,6 +515,30 @@ mod tests {
     }
 
     #[test]
+    fn a_row_that_follows_the_starting_size_says_so_with_its_text_and_no_numbers() {
+        let text_only = with_text(starting(), &SizeKind::File, 120).unwrap();
+        let held = resized(text_only, &SizeKind::Apps, None, 720, 460, None).unwrap();
+        let blocks = editor(&held);
+        let Some(Block::Table(table)) = blocks.get(2) else {
+            panic!("the table follows the words");
+        };
+        assert_eq!(
+            table.rows[1],
+            ["File", "Follows starting size", "—", "—", "120%"]
+        );
+        assert_eq!(table.rows[5][1..], ["Fixed", "720", "460", "100%"]);
+        let counted: Vec<&str> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Section(heading) => heading.count.as_deref(),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(counted[1], "Follows starting size · 120%");
+        assert_eq!(counted[5], "Fixed · 720 × 460 · 100%");
+    }
+
+    #[test]
     fn a_size_outside_what_a_panel_takes_is_refused() {
         assert!(resized(starting(), &SizeKind::Apps, None, 100, 460, None).is_err());
         assert!(resized(starting(), &SizeKind::Apps, None, 720, 2000, None).is_err());
@@ -512,7 +551,10 @@ mod tests {
             panic!("the table follows the words");
         };
         assert_eq!(table.rows.len(), 6);
-        assert_eq!(table.rows[3], ["Web page", "Fixed", "720", "460", "100%"]);
+        assert_eq!(
+            table.rows[3],
+            ["Web page", "Follows starting size", "—", "—", "100%"]
+        );
         let forms = blocks
             .iter()
             .filter(|block| matches!(block, Block::Form(_)))
