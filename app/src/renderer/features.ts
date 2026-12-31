@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "only-approvals-only",
+    id: "only-approvals-only",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Only approvals notifies for approvals and questions alone",
+    how: "In Settings, Notifications, choose approvals for Notify. Your agent's approvals and questions still send a macOS notification; a pause waiting on you, or an @ message that wasn't sent, now waits in the Inbox without one.",
+    settings: "notify",
+  },
+  {
     key: "thread-unsent",
     id: "thread-unsent",
     date: "2026-12-31",

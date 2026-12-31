@@ -7,9 +7,9 @@ use mozaic_wit_json::{Answer, Event};
 use crate::kept::{collected, row_of};
 use crate::mozaic_attention::{
     Clear, ClearNotices, ClearNoticesReply, ClearReply, Dismiss, DismissReply, DismissRows,
-    DismissRowsReply, Dismissed, Notify, Outcome, Raise, RaiseReply, Reactor, RestoreRows,
-    RestoreRowsReply, RunFinished, RunFinishedReply, Settings, Severity, Signal, SignalCleared,
-    SignalRaised, SignalRestored, Signals,
+    DismissRowsReply, Dismissed, Kind, Notify, Outcome, Raise, RaiseAs, RaiseAsReply, RaiseReply,
+    Reactor, RestoreRows, RestoreRowsReply, RunFinished, RunFinishedReply, Settings, Severity,
+    Signal, SignalCleared, SignalRaised, SignalRestored, Signals,
 };
 use mozaic_ui::Undo;
 
@@ -17,20 +17,28 @@ const ATTENTION: &str = crate::mozaic_attention::PACKAGE;
 const AGENT: &str = "mozaic:agent";
 const DEVTOOLS: &str = "mozaic:devtools";
 
-fn announces(notify: Notify, source: &str, severity: Severity) -> bool {
+fn asks_you(severity: Severity, kind: Option<Kind>) -> bool {
+    match kind {
+        Some(Kind::Approval | Kind::Question) => true,
+        Some(Kind::Other) => false,
+        None => severity == Severity::Warn,
+    }
+}
+
+fn announces(notify: Notify, source: &str, severity: Severity, kind: Option<Kind>) -> bool {
     if source == DEVTOOLS {
         return false;
     }
     match notify {
         Notify::NeedsYou => collected(&severity),
-        Notify::Approvals => source == AGENT && severity == Severity::Warn,
+        Notify::Approvals => source == AGENT && asks_you(severity, kind),
         Notify::Off => false,
     }
 }
 
-fn announce(raised: &SignalRaised) {
+fn announce(raised: &SignalRaised, kind: Option<Kind>) {
     let settings = mozaic_reactor::settings_or(Settings::defaults);
-    if announces(settings.notify, &raised.source, raised.severity) {
+    if announces(settings.notify, &raised.source, raised.severity, kind) {
         mozaic_reactor::notify("Mozaic", &raised.title, settings.bounce_dock);
     }
 }
@@ -89,7 +97,12 @@ impl Attention {
             .ok_or_else(|| "attention lost track of its signals".to_owned())
     }
 
-    fn raised(&mut self, raised: &SignalRaised, caused_by: &str) -> Result<(), String> {
+    fn raised(
+        &mut self,
+        raised: &SignalRaised,
+        kind: Option<Kind>,
+        caused_by: &str,
+    ) -> Result<(), String> {
         if !collected(&raised.severity) {
             let key = (raised.source.clone(), raised.key.clone());
             if self.showing()?.remove(&key) {
@@ -106,10 +119,57 @@ impl Attention {
             .insert((raised.source.clone(), raised.key.clone()));
         mozaic_reactor::emit(ATTENTION, raised, Some(caused_by))?;
         if fresh {
-            announce(raised);
+            announce(raised, kind);
         }
         Ok(())
     }
+
+    fn line(
+        &mut self,
+        source: String,
+        line: Raise,
+        kind: Option<Kind>,
+        caused_by: &str,
+    ) -> Result<Result<(), String>, String> {
+        if line.key.trim().is_empty() || line.title.trim().is_empty() {
+            return Ok(Err("a signal needs a key and a title".to_owned()));
+        }
+        let raised = SignalRaised {
+            source,
+            key: line.key,
+            severity: line.severity,
+            title: line.title,
+            detail: line.detail.filter(|detail| !detail.trim().is_empty()),
+            panel: line.panel,
+            workspace: line.workspace,
+            actions: line.actions,
+        };
+        self.raised(&raised, kind, caused_by)?;
+        Ok(Ok(()))
+    }
+}
+
+fn unsaid(line: RaiseAs) -> (Kind, Raise) {
+    let RaiseAs {
+        kind,
+        key,
+        severity,
+        title,
+        detail,
+        panel,
+        workspace,
+        actions,
+    } = line;
+    let raise = Raise {
+        key,
+        severity,
+        title,
+        detail,
+        panel,
+        workspace,
+        actions,
+    };
+    (kind, raise)
 }
 
 impl Restarted for Attention {
@@ -127,22 +187,28 @@ impl Reactor for Attention {
             payload,
             ..
         } = event;
-        if payload.key.trim().is_empty() || payload.title.trim().is_empty() {
-            let value = "a signal needs a key and a title".to_owned();
-            return Ok(Answer::Now(RaiseReply::Err { value }));
-        }
-        let raised = SignalRaised {
+        Ok(Answer::Now(
+            match self.line(source, payload, None, &id)? {
+                Ok(()) => RaiseReply::Ok { value: () },
+                Err(value) => RaiseReply::Err { value },
+            },
+        ))
+    }
+
+    fn raise_as(&mut self, event: Event<RaiseAs>) -> Result<Answer<RaiseAsReply>, String> {
+        let Event {
+            id,
             source,
-            key: payload.key,
-            severity: payload.severity,
-            title: payload.title,
-            detail: payload.detail.filter(|detail| !detail.trim().is_empty()),
-            panel: payload.panel,
-            workspace: payload.workspace,
-            actions: payload.actions,
-        };
-        self.raised(&raised, &id)?;
-        Ok(Answer::Now(RaiseReply::Ok { value: () }))
+            payload,
+            ..
+        } = event;
+        let (kind, line) = unsaid(payload);
+        Ok(Answer::Now(
+            match self.line(source, line, Some(kind), &id)? {
+                Ok(()) => RaiseAsReply::Ok { value: () },
+                Err(value) => RaiseAsReply::Err { value },
+            },
+        ))
     }
 
     fn run_finished(
@@ -173,7 +239,7 @@ impl Reactor for Attention {
             workspace: None,
             actions: Vec::new(),
         };
-        self.raised(&raised, &id)?;
+        self.raised(&raised, None, &id)?;
         Ok(Answer::Now(RunFinishedReply::Ok { value: () }))
     }
 
@@ -281,7 +347,8 @@ mod tests {
         let failed = ("mozaic:terminal", Severity::Bad);
         let finished = ("mozaic:terminal", Severity::Ok);
         let heard = |notify| {
-            [asks, failed, finished].map(|(source, severity)| announces(notify, source, severity))
+            [asks, failed, finished]
+                .map(|(source, severity)| announces(notify, source, severity, None))
         };
         assert_eq!(heard(Notify::NeedsYou), [true, true, false]);
         assert_eq!(heard(Notify::Approvals), [true, false, false]);
@@ -289,10 +356,41 @@ mod tests {
     }
 
     #[test]
+    fn only_approvals_announces_claudes_approvals_and_questions_and_none_of_its_other_warnings() {
+        let heard = |notify| {
+            [Kind::Approval, Kind::Question, Kind::Other]
+                .map(|kind| announces(notify, AGENT, Severity::Warn, Some(kind)))
+        };
+        assert_eq!(heard(Notify::Approvals), [true, true, false]);
+        assert_eq!(heard(Notify::NeedsYou), [true, true, true]);
+        assert_eq!(heard(Notify::Off), [false, false, false]);
+    }
+
+    #[test]
+    fn only_approvals_stays_claudes_whatever_another_extension_calls_its_line() {
+        for kind in [Kind::Approval, Kind::Question, Kind::Other] {
+            for source in ["mozaic:sketch", "me:queue", "mozaic:cli"] {
+                assert!(!announces(
+                    Notify::Approvals,
+                    source,
+                    Severity::Warn,
+                    Some(kind)
+                ));
+                assert!(announces(
+                    Notify::NeedsYou,
+                    source,
+                    Severity::Warn,
+                    Some(kind)
+                ));
+            }
+        }
+    }
+
+    #[test]
     fn devtools_suggestions_wait_in_the_inbox_without_a_notification() {
         for notify in [Notify::NeedsYou, Notify::Approvals, Notify::Off] {
-            assert!(!announces(notify, DEVTOOLS, Severity::Info));
-            assert!(!announces(notify, DEVTOOLS, Severity::Bad));
+            assert!(!announces(notify, DEVTOOLS, Severity::Info, None));
+            assert!(!announces(notify, DEVTOOLS, Severity::Bad, None));
         }
     }
 

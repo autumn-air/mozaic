@@ -14,7 +14,7 @@ use mozaic_quote::Place;
 use mozaic_ui::{ChoiceOption, Does, Entry, Selection, Sent};
 use mozaic_workspace::{Link, Workspace};
 
-use mozaic_attention::{Action, Raise, Severity};
+use mozaic_attention::{Action, Kind, Raise, RaiseAs, Severity};
 use mozaic_wit_json::{F64, U64};
 use serde_json::{Value, json};
 
@@ -663,7 +663,7 @@ pub fn turn_failed(stream: &str, name: &str, prompt: &str, took: Duration, reaso
     }
 }
 
-pub fn approval(stream: &str, name: &str, asked: &Ask, detail: Option<String>) -> Raise {
+pub fn approval(stream: &str, name: &str, asked: &Ask, detail: Option<String>) -> RaiseAs {
     let action = |id: &str, label: &str| Action {
         label: label.to_owned(),
         strm: stream.to_owned(),
@@ -675,7 +675,8 @@ pub fn approval(stream: &str, name: &str, asked: &Ask, detail: Option<String>) -
         .to_string(),
         emphasis: None,
     };
-    Raise {
+    RaiseAs {
+        kind: Kind::Approval,
         key: signal_key(stream, &asked.ask),
         severity: Severity::Warn,
         title: format!("{name} needs your approval: {}", asked.title),
@@ -696,7 +697,7 @@ pub fn changes_approval(
     asked: &Ask,
     changes: usize,
     detail: String,
-) -> Raise {
+) -> RaiseAs {
     let mut raise = approval(stream, name, asked, Some(detail));
     let declines = asked
         .options
@@ -727,11 +728,12 @@ pub fn typed_key(stream: &str) -> String {
     format!("{stream}/typed")
 }
 
-pub fn typed_not_sent(stream: &str, problem: &str) -> Raise {
+pub fn typed_not_sent(stream: &str, problem: &str) -> RaiseAs {
     let reason = problem
         .strip_prefix("Your agent can't start yet: ")
         .unwrap_or(problem);
-    Raise {
+    RaiseAs {
+        kind: Kind::Other,
         key: typed_key(stream),
         severity: Severity::Warn,
         title: "Your @ message wasn't sent: your agent can't start yet".to_owned(),
@@ -742,7 +744,7 @@ pub fn typed_not_sent(stream: &str, problem: &str) -> Raise {
     }
 }
 
-pub fn question_signal(stream: &str, question: &Question) -> Raise {
+pub fn question_signal(stream: &str, question: &Question) -> RaiseAs {
     let action = |option: &QuestionOption| Action {
         label: option.label.clone(),
         strm: stream.to_owned(),
@@ -761,7 +763,8 @@ pub fn question_signal(stream: &str, question: &Question) -> Raise {
     } else {
         question.options.iter().map(action).collect()
     };
-    Raise {
+    RaiseAs {
+        kind: Kind::Question,
         key: signal_key(stream, &question.question),
         severity: Severity::Warn,
         title: question.text.clone(),
@@ -772,7 +775,7 @@ pub fn question_signal(stream: &str, question: &Question) -> Raise {
     }
 }
 
-pub fn parked_signal(stream: &str, question: &Question) -> Raise {
+pub fn parked_signal(stream: &str, question: &Question) -> RaiseAs {
     let mut raise = question_signal(stream, question);
     raise.actions.push(Action {
         label: SKIP.to_owned(),
@@ -1638,6 +1641,7 @@ mod tests {
             "Your agent can't start yet: claude isn't on your login shell's PATH",
         );
         assert_eq!(raise.key, "terminal:a/typed");
+        assert_eq!(raise.kind, Kind::Other);
         assert_eq!(
             raise.title,
             "Your @ message wasn't sent: your agent can't start yet"
@@ -1655,6 +1659,7 @@ mod tests {
     }
 
     use crate::mozaic_agent::AskOption;
+    use mozaic_attention::Kind;
     use serde_json::json;
 
     use super::*;
@@ -2468,6 +2473,7 @@ mod tests {
         };
         for (changes, opens) in [(3, "Open the list"), (1, "Open the change")] {
             let raise = changes_approval("terminal:a", "Claude", &asked, changes, "1. a".into());
+            assert_eq!(raise.kind, Kind::Approval);
             let actions: Vec<(&str, &str, &str)> = raise
                 .actions
                 .iter()
@@ -2506,6 +2512,7 @@ mod tests {
             ],
         };
         let raise = approval("terminal:a", "Claude", &asked, None);
+        assert_eq!(raise.kind, Kind::Approval);
         assert_eq!(raise.key, "terminal:a/3-1");
         assert_eq!(raise.title, "Claude needs your approval: Run npm test");
         assert_eq!(raise.panel.as_deref(), Some("terminal:a"));
@@ -3422,6 +3429,7 @@ mod tests {
     fn a_question_becomes_a_signal_titled_by_it_with_a_button_for_each_option() {
         let fields = asked_questions(&questions_asked(), "3-1").unwrap();
         let raise = question_signal("terminal:a", &fields[0].question);
+        assert_eq!(raise.kind, Kind::Question);
         assert_eq!(raise.key, "terminal:a/3-1-0");
         assert_eq!(raise.title, "Which database?");
         assert_eq!(raise.severity, Severity::Warn);
@@ -3479,6 +3487,7 @@ mod tests {
     #[test]
     fn a_parked_question_is_a_signal_with_its_options_and_a_skip_that_tells_claude() {
         let raise = parked_signal("terminal:a", &held_question(false));
+        assert_eq!(raise.kind, Kind::Question);
         assert_eq!(raise.key, "terminal:a/3-2-0");
         assert_eq!(raise.title, "Which database should the new service use?");
         let labels: Vec<&str> = raise.actions.iter().map(|a| a.label.as_str()).collect();

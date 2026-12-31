@@ -75,7 +75,7 @@ use crate::turn::{
     signal_key, steerable, subagent_said, thread_went, told, tool_text, typed_key, typed_not_sent,
     unavailable,
 };
-use mozaic_attention::{Clear, SignalCleared};
+use mozaic_attention::{Clear, Raise, RaiseAs, SignalCleared};
 
 const ATTENTION: &str = mozaic_attention::PACKAGE;
 pub const PROVIDERS: &str = crate::mozaic_agent::PACKAGE;
@@ -1823,7 +1823,7 @@ fn not_sent(stream: &str, problem: &str) {
     eprintln!("a typed @ wasn't sent: {problem}");
     let raise = typed_not_sent(stream, problem);
     mozaic_reactor::spawn(async move {
-        drop(mozaic_reactor::request(ATTENTION, &raise).await);
+        say(raise).await;
     });
 }
 
@@ -1840,6 +1840,26 @@ pub fn clear_if_showing(key: String) {
         .is_ok_and(|signals| signals.iter().any(|signal| signal.key == key));
     if showing {
         clear_signal(key);
+    }
+}
+
+pub async fn say(line: RaiseAs) {
+    let plain = unmarked(&line);
+    if mozaic_reactor::request(ATTENTION, &line).await.is_err() {
+        drop(mozaic_reactor::request(ATTENTION, &plain).await);
+    }
+}
+
+fn unmarked(line: &RaiseAs) -> Raise {
+    let line = line.clone();
+    Raise {
+        key: line.key,
+        severity: line.severity,
+        title: line.title,
+        detail: line.detail,
+        panel: line.panel,
+        workspace: line.workspace,
+        actions: line.actions,
     }
 }
 

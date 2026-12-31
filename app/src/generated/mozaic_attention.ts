@@ -7,6 +7,9 @@ export { Block, Count, Emphasis, Here, Item, Undo }
 export const Severity = Schema.Literals(["bad", "warn", "info", "ok"])
 export type Severity = typeof Severity.Type
 
+export const Kind = Schema.Literals(["approval", "question", "other"])
+export type Kind = typeof Kind.Type
+
 export const Outcome = Schema.Union([
   Schema.TaggedStruct("finished", {}),
   Schema.TaggedStruct("failed", { value: S32 }),
@@ -88,6 +91,21 @@ export type Raise = typeof Raise.Type
 
 export const RaiseReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type RaiseReply = typeof RaiseReply.Type
+
+export const RaiseAs = Schema.Struct({
+  kind: Kind,
+  key: WitString,
+  severity: Severity,
+  title: WitString,
+  detail: OptionalField(WitString),
+  panel: OptionalField(WitString),
+  workspace: OptionalField(WitString),
+  actions: Schema.Array(Action),
+})
+export type RaiseAs = typeof RaiseAs.Type
+
+export const RaiseAsReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type RaiseAsReply = typeof RaiseAsReply.Type
 
 export const RunFinished = Schema.Struct({
   key: WitString,
@@ -174,6 +192,7 @@ export const facts = {
 
 export const requests = {
   "mozaic:attention/raise": { payload: Raise, reply: RaiseReply },
+  "mozaic:attention/raise-as": { payload: RaiseAs, reply: RaiseAsReply },
   "mozaic:attention/run-finished": { payload: RunFinished, reply: RunFinishedReply },
   "mozaic:attention/clear": { payload: Clear, reply: ClearReply },
   "mozaic:attention/dismiss": { payload: Dismiss, reply: DismissReply },

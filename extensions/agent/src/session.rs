@@ -50,7 +50,7 @@ use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::channel::oneshot;
 use futures::future::{self, Either};
 use futures::{FutureExt, StreamExt, pin_mut, select_biased};
-use mozaic_attention::{Clear, Raise};
+use mozaic_attention::{Clear, RaiseAs};
 use mozaic_containers::{AdapterCommand, RunAdapter};
 use mozaic_file::{OpenAt, Show};
 use mozaic_reactor::Process;
@@ -67,7 +67,7 @@ use crate::reactor::{
     Command, Outbound, Phase, Running, Sender, Shared, Wanted, add_asks_to_queue, announce_after,
     answers_folder, auto_mode, carry_on, carry_on_after, clear_if_showing, clear_signal, home,
     inside_containers, long_answers_in_panels, mozaic_tools, name_opened_panels, open_excerpts,
-    quiet_reads, when_shell_moves,
+    quiet_reads, say, when_shell_moves,
 };
 use crate::restart::cut_off_reason;
 use crate::sends;
@@ -1530,7 +1530,7 @@ impl Session {
         log(&self.stream, &noted, None);
         log(&self.stream, &Paused { helpers }, None);
         mozaic_reactor::spawn(async move {
-            drop(mozaic_reactor::request(ATTENTION, &raise).await);
+            say(raise).await;
         });
     }
 
@@ -2729,7 +2729,7 @@ impl Session {
             .is_some_and(|mode| mode == PLANNING)
     }
 
-    fn put(&mut self, turn: u32, asked: Ask, raise: Raise, asker: Asker) {
+    fn put(&mut self, turn: u32, asked: Ask, raise: RaiseAs, asker: Asker) {
         self.shared.borrow_mut().asks.insert(
             asked.ask.clone(),
             asked
@@ -2741,7 +2741,7 @@ impl Session {
         let id = asked.ask.clone();
         log(&self.stream, &PermissionAsked { turn, ask: asked }, None);
         mozaic_reactor::spawn(async move {
-            drop(mozaic_reactor::request(ATTENTION, &raise).await);
+            say(raise).await;
         });
         self.asks.insert(id, asker);
     }
@@ -2992,7 +2992,7 @@ impl Session {
             };
             log(&self.stream, &asked, None);
             mozaic_reactor::spawn(async move {
-                drop(mozaic_reactor::request(ATTENTION, &raise).await);
+                say(raise).await;
             });
         }
         let (watching, unwatched) = oneshot::channel::<()>();
@@ -3123,7 +3123,7 @@ impl Session {
             Some(request),
         );
         mozaic_reactor::spawn(async move {
-            drop(mozaic_reactor::request(ATTENTION, &raise).await);
+            say(raise).await;
         });
     }
 

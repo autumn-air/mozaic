@@ -77,7 +77,7 @@ pub fn waits_for_you(why: PauseWhy) -> bool {
 
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 pub mod told {
-    use mozaic_attention::{Action, Raise, Severity};
+    use mozaic_attention::{Action, Kind, Raise, RaiseAs, Severity};
     use serde_json::json;
 
     use super::waits_for_you;
@@ -98,14 +98,15 @@ pub mod told {
         }
     }
 
-    pub fn signal(stream: &str, name: &str, why: PauseWhy, reason: &str, helpers: u32) -> Raise {
+    pub fn signal(stream: &str, name: &str, why: PauseWhy, reason: &str, helpers: u32) -> RaiseAs {
         let by = if helpers > 0 { "are" } else { "is" };
         let carries = if waits_for_you(why) {
             ""
         } else {
             ", and it carries on by itself"
         };
-        Raise {
+        RaiseAs {
+            kind: Kind::Other,
             key: key(stream),
             severity: if waits_for_you(why) {
                 Severity::Warn
@@ -199,6 +200,8 @@ pub mod told {
 
 #[cfg(test)]
 mod tests {
+    use mozaic_attention::Kind;
+
     use super::told::{Helper, YOU, carry_on, signal};
     use super::*;
 
@@ -234,6 +237,7 @@ mod tests {
     fn the_inbox_line_says_who_is_paused_why_and_offers_resume() {
         let line = signal("terminal:a", "Claude", PauseWhy::You, YOU, 2);
         assert_eq!(line.key, "terminal:a/paused");
+        assert_eq!(line.kind, Kind::Other);
         assert_eq!(line.title, "Claude and 2 helpers are paused, you paused it");
         assert_eq!(line.actions[0].label, "Resume");
         assert_eq!(line.actions[0].request, "mozaic:agent/resume");

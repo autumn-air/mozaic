@@ -2,6 +2,7 @@ icon = "bell"
 color = "red"
 
 not-tools = [
+  "raise-as",
   "clear",
   "dismiss",
   "clear-notices",
@@ -22,6 +23,11 @@ stream = "mozaic:attention"
 
 [[risk]]
 request = "raise"
+level = "sends-out"
+reason = "puts a notice in your Inbox whose buttons can run things"
+
+[[risk]]
+request = "raise-as"
 level = "sends-out"
 reason = "puts a notice in your Inbox whose buttons can run things"
 

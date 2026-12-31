@@ -4,21 +4,22 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use mozaic_agent::{
     AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion,
     AnswerQuestionReply, Ask, AskInThread, AskInThreadReply, AskLater, AskLaterAll,
-    AskLaterAllReply, AskLaterReply, AskOption, Attachment, Cancel, CancelCarryOn, CancelReply,
-    CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer, ChangeAnswerReply, ClaudeOpened,
-    ClaudeOpenedReply, ClaudeState, ClaudeWanted, Claudes, ClaudesReply, CommandFinished,
-    CommandStarted, ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply,
-    CurrentSession, Excerpt, Items, LastTurns, LaterQuestion, LatestSaid, LeftBehind, LimitRead,
-    LimitReset, LimitStatus, LimitWarning, LimitWindow, MessageReceived, OptionsChanged, Pause,
-    PauseAll, PauseAllReply, PauseEnded, PauseLeft, PauseNoted, PauseReply, PauseStarted, PauseWhy,
-    Paused, PausedHelper, PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated,
-    Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptQueued, PromptReply, Prompted,
-    Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderWanted,
-    QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption, QuestionParked, QuestionReply,
+    AskLaterAllReply, AskLaterReply, AskOption, AskToChange, AskToChangeReply, AskToSend,
+    AskToSendReply, Attachment, Cancel, CancelCarryOn, CancelReply, CarryOnNow, CarryOnPlanned,
+    CarryOnSent, ChangeAnswer, ChangeAnswerReply, ClaudeOpened, ClaudeOpenedReply, ClaudeState,
+    ClaudeWanted, Claudes, ClaudesReply, CommandFinished, CommandStarted, ConfigSet, ConfigValue,
+    ContentRef, CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt, Items, LastTurns,
+    LaterQuestion, LatestSaid, LeftBehind, LimitRead, LimitReset, LimitStatus, LimitWarning,
+    LimitWindow, ListedChange, MessageReceived, NoteReads, OptionsChanged, Pause, PauseAll,
+    PauseAllReply, PauseEnded, PauseLeft, PauseNoted, PauseReply, PauseStarted, PauseWhy, Paused,
+    PausedHelper, PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt,
+    PromptInNewClaude, PromptInNewClaudeReply, PromptQueued, PromptReply, Prompted, Provider,
+    ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderWanted, QuestionAnswer,
+    QuestionAnswered, QuestionAsked, QuestionOption, QuestionParked, QuestionReply, ReadNote,
     RecentPrompts, RecentPromptsReply, Resume, ResumeAll, ResumeAllReply, ResumeReply,
-    ResumeWanted, RunSteps, Running, Selection, SendAnswers, SendAnswersReply, SessionEnded,
-    SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted, SetOption,
-    SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
+    ResumeWanted, RunSteps, Running, Selection, SendAnswers, SendAnswersReply, SentPart,
+    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
+    SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
     SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
     TellClaude, TellClaudeReply, TerminalGoes, TextAdded, TextStreamed, ThoughtHeard,
     ThreadAnswered, ThreadQuestion, ToolCall, ToolCalled, ToolUpdated, TurnFinished,
@@ -4964,4 +4965,151 @@ fn a_long_turn_that_fails_again_replaces_the_line_of_the_first() {
         "{}",
         lines[0].title
     );
+}
+
+fn only_approvals_rig() -> Rig {
+    with_attention("[extensions.\"mozaic:attention\"]\nnotify = \"approvals\"\n")
+}
+
+fn announced(rig: &Rig) -> Vec<String> {
+    rig.notified()
+        .into_iter()
+        .map(|(_, title, _)| title)
+        .collect()
+}
+
+fn until_announced(rig: &Rig, start: &str) {
+    until_within(Duration::from_secs(10), start, || {
+        announced(rig)
+            .iter()
+            .any(|title| title.starts_with(start))
+            .then_some(())
+    });
+}
+
+fn in_a_turn(rig: &Rig) -> Player {
+    prompt(rig, "Run the tests.");
+    let player = play(rig, held_open(transcript("steered"), []));
+    rig.wait_for::<TurnStarted>(STREAM, |_| true);
+    player
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn only_approvals_announces_a_permission_ask() {
+    let rig = only_approvals_rig();
+    prompt(&rig, "Create a marker file.");
+    let _player = play(&rig, transcript("rejected-ask"));
+    rig.wait_for::<PermissionAsked>(STREAM, |_| true);
+    until_announced(&rig, "Claude needs your approval: ");
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn only_approvals_announces_a_subagents_ask() {
+    let rig = only_approvals_rig();
+    prompt(&rig, "Start two subagents, one in the background.");
+    let _player = play(&rig, transcript("subagent-ask"));
+    rig.wait_for::<PermissionAsked>(STREAM, |_| true);
+    until_announced(&rig, "Claude needs your approval: Mark it counted");
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn only_approvals_announces_each_question() {
+    let rig = only_approvals_rig();
+    prompt(&rig, "Ask me which database and checks to use.");
+    let _player = play(&rig, transcript("questions"));
+    for asked in until_within(Duration::from_secs(10), "both questions", || {
+        let asked = rig.facts::<QuestionAsked>(STREAM);
+        (asked.len() == 2).then_some(asked)
+    }) {
+        until_announced(&rig, &asked.question.text);
+    }
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn only_approvals_announces_a_question_asked_for_later() {
+    let rig = only_approvals_rig();
+    let _player = in_a_turn(&rig);
+    assert!(matches!(parking(&rig), AskLaterReply::Ok { .. }));
+    until_announced(&rig, "Which database should the new service use?");
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn only_approvals_announces_a_scripts_change_card() {
+    let rig = only_approvals_rig();
+    let _player = in_a_turn(&rig);
+    let asked = rig.request(
+        STREAM,
+        &AskToChange {
+            call: None,
+            changes: vec![ListedChange {
+                title: "Rename a panel".into(),
+                parts: Vec::new(),
+            }],
+            script: "rename()".into(),
+            read: vec!["a web page".into()],
+            engine: None,
+        },
+    );
+    assert!(matches!(asked, AskToChangeReply::Ok { .. }), "{asked:?}");
+    until_announced(&rig, "Claude needs your approval: ");
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn only_approvals_announces_an_ask_before_something_is_sent_out() {
+    let rig = only_approvals_rig();
+    let _player = in_a_turn(&rig);
+    let note = |what: &str, untrusted: bool| ReadNote {
+        what: what.into(),
+        untrusted,
+        private: !untrusted,
+    };
+    rig.request(
+        STREAM,
+        &NoteReads {
+            notes: vec![note("a web page", true), note("your notes", false)],
+        },
+    );
+    let asked = rig.request(
+        STREAM,
+        &AskToSend {
+            call: None,
+            says: "Send a message".into(),
+            parts: vec![SentPart {
+                label: "To".into(),
+                value: "someone".into(),
+            }],
+        },
+    );
+    assert!(matches!(asked, AskToSendReply::Ok { .. }), "{asked:?}");
+    until_announced(&rig, "Claude needs your approval: Send a message");
+}
+
+#[test]
+#[ignore = "loads the built agent and attention extensions, which the real tier builds"]
+fn only_approvals_stays_quiet_about_a_pause_waiting_on_you() {
+    let rig = only_approvals_rig();
+    prompt(&rig, "What does hello.txt say?");
+    let recorded = transcript("read-file");
+    let player = play(&rig, recorded.clone().through(11));
+    rig.wait_for::<ToolCalled>(STREAM, |_| true);
+    assert_eq!(rig.request(STREAM, &Pause {}), PauseReply::Ok { value: () });
+    player
+        .process()
+        .send_line(&tool_update_done(&recorded).to_string());
+    written(&player, PAUSE_WAIT).expect("the agent cancels at the boundary");
+    let prompted = player.sent("session/prompt")[0]["id"].clone();
+    player.process().send_line(
+        &json!({"jsonrpc": "2.0", "id": prompted, "result": {"stopReason": "cancelled"}})
+            .to_string(),
+    );
+    let key = format!("{STREAM}/paused");
+    rig.wait_for::<SignalRaised>(ATTENTION, |raised| raised.key == key);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(announced(&rig), Vec::<String>::new());
 }
