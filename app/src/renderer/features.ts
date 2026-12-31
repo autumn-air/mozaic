@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "web-title",
+    id: "web-title",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "A web panel is named for its page",
+    how: "Open two pages of one dev server: each panel is named for its page's title. A name you give a panel still wins, and Settings ▸ Web pages ▸ Name panels by ▸ Site goes back to the host and port, from the next time each page is on screen.",
+  },
+  {
     key: "web-address",
     id: "web-address",
     date: "2026-12-31",

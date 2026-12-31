@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-31
 
+- **A web panel is named for its page**: Open two pages of one dev server: each panel is named for its page's title. A name you give a panel still wins, and Settings ▸ Web pages ▸ Name panels by ▸ Site goes back to the host and port, from the next time each page is on screen.
 - **Type an address into a web panel**: Click the address in a web panel's bar, type another, and press Return to go there. Esc puts the old address back.
 - **Reopen a panel you just closed**: Close a file, web page, sketch, diagram, or terminal, then press ⇧⌘T, or choose Reopen Closed Panel under File or in ⌘P. It comes back where it was, with the shapes you moved in a diagram. Press it again for the one before. A terminal comes back as a new shell in the folder you closed it in; what ran in it doesn't.
 - **Search inside your files**: Press ⇧⌘F, or pick Search in Files… in the Go menu, and type two characters or more: every line with your text, in this workspace's folders, shows under its file with its line number. Click one to open the file there. Case is ignored, and ignored files, binaries, and files over 1 MB aren't searched.

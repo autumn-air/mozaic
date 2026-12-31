@@ -2,7 +2,7 @@ import type { WebviewTag } from "electron"
 import { opensOutside } from "../main/links.ts"
 import { restoringSrc, WEB_SESSION } from "../main/web.ts"
 import { webHasHistory, webKeep, webLive, webSave } from "./bridge.ts"
-import { type Follower, follower } from "./followPage.ts"
+import { type Follower, follower, type Namer, namer } from "./followPage.ts"
 import { applyZoom } from "./pageZoom.ts"
 import { type Box, boxAround, clipOf, keepsDrawing, stale, stylesOf, visibleParts } from "./webPlace.ts"
 
@@ -17,6 +17,8 @@ export type Kept = {
   clippers: readonly Element[] | null
   tell: ((url: string) => void) | null
   readonly following: Follower
+  named: ((title: string) => void) | null
+  readonly naming: Namer
 }
 
 const OCCLUSION_EVERY = 4
@@ -131,6 +133,7 @@ const run = () => {
 const saveAll = () => {
   for (const entry of kept.values()) {
     entry.following.flush()
+    entry.naming.flush()
     if (entry.attached) webSave(entry.shown.getWebContentsId(), entry.key)
   }
 }
@@ -148,6 +151,10 @@ export const keptPage = (key: string, url: string, at: string | null): Kept => {
     () => shown.getURL(),
     (address) => entry.tell?.(address),
   )
+  const naming = namer(
+    () => shown.getURL(),
+    (title) => entry.named?.(title),
+  )
   const entry: Kept = {
     key,
     shown,
@@ -159,6 +166,8 @@ export const keptPage = (key: string, url: string, at: string | null): Kept => {
     clippers: null,
     tell: null,
     following,
+    named: null,
+    naming,
   }
   const keep = () => webKeep(shown.getWebContentsId(), key)
   shown.addEventListener("did-attach", () => {
@@ -173,7 +182,10 @@ export const keptPage = (key: string, url: string, at: string | null): Kept => {
   shown.addEventListener("did-navigate", () => {
     applyZoom(shown)
     following.moved()
+    naming.left()
   })
+  shown.addEventListener("page-title-updated", ({ title, explicitSet }) => naming.titled(title, explicitSet))
+  shown.addEventListener("did-finish-load", naming.loaded)
   shown.addEventListener("did-navigate-in-page", ({ isMainFrame }) => {
     if (isMainFrame) following.moved()
   })
@@ -200,6 +212,7 @@ export const letGoOfPagesOutside = (live: ReadonlySet<string>, remembered: reado
   const gone = stale(kept.keys(), live)
   for (const key of gone) {
     kept.get(key)?.following.stop()
+    kept.get(key)?.naming.stop()
     kept.get(key)?.shown.remove()
     kept.delete(key)
   }

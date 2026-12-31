@@ -1,6 +1,8 @@
 icon = "globe"
 color = "cyan"
 
+not-tools = ["go", "title"]
+
 [[tool]]
 function = "url"
 untrusted = true
@@ -34,6 +36,7 @@ placeholder = "A page to open, like localhost:4201"
 [settings]
 opens-outside = "new-windows"
 page-context = "title-and-url"
+name-panels-by = "page-title"
 
 [[feature]]
 id = "web-opening"
@@ -66,3 +69,8 @@ reason = "Opens a web address"
 request = "moved"
 level = "sends-out"
 reason = "Changes the address a web panel reopens"
+
+[[risk]]
+request = "titled"
+level = "changes"
+reason = "Renames a web panel"

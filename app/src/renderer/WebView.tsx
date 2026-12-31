@@ -46,7 +46,8 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
   const [moves, setMoves] = useState<Moves>({ at: page.url, back: false, forward: false })
   const setMenu = useAtomSet(textMenuAtom)
   const actionsFor = useSelectionMenu(connection)
-  const context = named(PageContext, useAtomValue(settingValuesAtom(pkg)), page.context, "titleAndUrl")
+  const settings = useAtomValue(settingValuesAtom(pkg))
+  const context = named(PageContext, settings, page.context, "titleAndUrl")
 
   const pageAt = async (text: string): Promise<Selection> => {
     const url = shown.getURL()
@@ -63,6 +64,13 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
     entry.tell = (url) =>
       void answered({ connection, stream }, `${pkg}/moved`, JSON.stringify({ url })).catch(() => undefined)
   }, [entry, connection, stream, pkg, page.follows])
+
+  useEffect(() => {
+    if (!page.follows || settings === undefined) return
+    entry.named = (title) =>
+      void answered({ connection, stream }, `${pkg}/titled`, JSON.stringify({ title })).catch(() => undefined)
+    entry.naming.again()
+  }, [entry, connection, stream, pkg, page.follows, settings])
 
   const goTo = async (typed: string) => {
     try {

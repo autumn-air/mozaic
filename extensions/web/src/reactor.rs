@@ -3,12 +3,14 @@ use mozaic_wit_json::{Answer, Event};
 use serde_json::json;
 
 use crate::mozaic_web::{
-    Go, GoReply, Moved, MovedReply, Open, OpenReply, PageMoved, PageOpened, Reactor, Settings,
-    Show, ShowReply,
+    Go, GoReply, Moved, MovedReply, Open, OpenReply, PageMoved, PageOpened, PageTitled, PanelNames,
+    Reactor, Settings, Show, ShowReply, Title, Titled, TitledReply,
 };
 
 const SCHEMES: [&str; 2] = ["http://", "https://"];
 const LONGEST: usize = 2048;
+const LONGEST_TITLE: usize = 80;
+const CUT: char = '…';
 
 #[derive(Default)]
 pub struct Web;
@@ -33,6 +35,38 @@ fn kept(url: &str) -> Result<String, String> {
         return Err("That address names no host".to_owned());
     }
     Ok(format!("{scheme}://{host}{path}"))
+}
+
+fn is_hidden(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{61c}'
+            | '\u{180e}'
+            | '\u{200b}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{e0000}'..='\u{e007f}'
+    )
+}
+
+fn tidied(title: &str) -> String {
+    let shown: String = title
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .filter(|c| !is_hidden(*c))
+        .collect();
+    let line = shown.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= LONGEST_TITLE {
+        return line;
+    }
+    let mut short: String = line.chars().take(LONGEST_TITLE - 1).collect();
+    short.push(CUT);
+    short
 }
 
 fn is_port(after_colon: &str) -> bool {
@@ -109,6 +143,18 @@ impl Reactor for Web {
         }))
     }
 
+    fn titled(&mut self, event: Event<Titled>) -> Result<Answer<TitledReply>, String> {
+        let title = match mozaic_reactor::settings_or(Settings::defaults).name_panels_by {
+            PanelNames::PageTitle => tidied(&event.payload.title),
+            PanelNames::Site => String::new(),
+        };
+        let held = mozaic_reactor::query(&event.stream, &Title {})?;
+        if title != held.unwrap_or_default() {
+            mozaic_reactor::emit(&event.stream, &PageTitled { title }, Some(&event.id))?;
+        }
+        Ok(Answer::Now(TitledReply::Ok { value: () }))
+    }
+
     fn moved(&mut self, event: Event<Moved>) -> Result<Answer<MovedReply>, String> {
         let url = match kept(&event.payload.url) {
             Ok(url) => url,
@@ -164,6 +210,17 @@ mod tests {
         ] {
             assert_eq!(normalized(typed), Ok(format!("http://{typed}")));
         }
+    }
+
+    #[test]
+    fn a_title_is_one_short_line_with_nothing_hidden_in_it() {
+        assert_eq!(tidied("  Your\n cart \t· Shop\u{7} "), "Your cart · Shop");
+        assert_eq!(tidied("a\u{202e}b\u{200b}c\u{feff}d\u{2066}e"), "abcde");
+        assert_eq!(tidied("👩\u{200d}💻"), "👩\u{200d}💻");
+        assert_eq!(tidied(" \n\u{200b} "), "");
+        let long = tidied(&"é".repeat(500));
+        assert_eq!(long.chars().count(), LONGEST_TITLE);
+        assert!(long.ends_with('…'));
     }
 
     #[test]

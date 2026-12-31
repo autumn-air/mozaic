@@ -14,10 +14,15 @@ interface facts {
   record page-moved {
     url: string,
   }
+
+  /// A web panel's page is named `title`, or nothing when it has no title or panels are named by site.
+  record page-titled {
+    title: string,
+  }
 }
 
 interface folds {
-  use facts.{page-opened, page-moved};
+  use facts.{page-opened, page-moved, page-titled};
 }
 
 interface requests {
@@ -29,6 +34,8 @@ interface requests {
   moved: func(url: string) -> result<_, string>;
   /// The address a web panel would go to for `url`, as `show` reads it, or why it can't; the window asks before it sends the page there, when you type an address in its bar.
   go: func(url: string) -> result<string, string>;
+  /// Keeps `title` as the name of a web panel's page; the window sends it when the page's title settles. It is the page's own words, so it is kept as one short line.
+  titled: func(title: string) -> result<_, string>;
 }
 
 interface queries {
@@ -36,8 +43,10 @@ interface queries {
 
   /// A web panel's body: its page.
   panel: func() -> list<block>;
-  /// A web panel's name: its page's host and port, such as localhost:4201.
+  /// A web panel's name: its page's title, or else its page's host and port, such as localhost:4201.
   name: func() -> string;
+  /// The title a web panel is named for, in the page's own words.
+  title: func() -> option<string>;
   /// The address of the page a web panel is on.
   url: func() -> option<string>;
   /// The address a web panel was opened on, so opening it again brings that panel in front.
@@ -47,11 +56,19 @@ interface queries {
 interface settings {
   use mozaic:ui/section@0.1.0.{opens-outside, page-context};
 
+  /// What a web panel is named for.
+  enum panel-names {
+    page-title,
+    site,
+  }
+
   /// Web panels.
   record settings {
     /// What a page sends to your browser rather than showing in its panel: only links that open a new window, or also anything that leaves the page's site. It applies to pages you open after changing it.
     opens-outside: opens-outside,
     /// What a page gives Agent ▸ and Change it with your agent… when nothing on it is selected, from its right-click menu or title bar: its title and address, or the text it shows.
     page-context: page-context,
+    /// What a web panel is named for: its page's title, as a browser tab shows it, or its site's host and port. A name you give a panel always wins.
+    name-panels-by: panel-names,
   }
 }

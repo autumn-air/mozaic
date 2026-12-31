@@ -3,7 +3,8 @@ use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::mozaic_web::{
-    Fold, NameReply, OpenedReply, PageMoved, PageOpened, PanelReply, Upcasters, UrlReply,
+    Fold, NameReply, OpenedReply, PageMoved, PageOpened, PageTitled, PanelReply, TitleReply,
+    Upcasters, UrlReply,
 };
 
 const OPENING: &str = "Opening the page";
@@ -14,6 +15,8 @@ const PAGE_CONTEXT: &str = "page-context";
 pub struct Page {
     opened: Option<PageOpened>,
     moved: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
 }
 
 impl Page {
@@ -32,12 +35,22 @@ impl Fold for Page {
     fn page_opened(&mut self, event: Event<PageOpened>) -> Result<(), String> {
         self.opened = Some(event.payload);
         self.moved = None;
+        self.title = None;
         Ok(())
     }
 
     fn page_moved(&mut self, event: Event<PageMoved>) -> Result<(), String> {
         self.moved = Some(event.payload.url);
         Ok(())
+    }
+
+    fn page_titled(&mut self, event: Event<PageTitled>) -> Result<(), String> {
+        self.title = Some(event.payload.title).filter(|title| !title.is_empty());
+        Ok(())
+    }
+
+    fn title(&self) -> TitleReply {
+        self.title.clone()
     }
 
     fn panel(&self) -> PanelReply {
@@ -65,7 +78,9 @@ impl Fold for Page {
     }
 
     fn name(&self) -> NameReply {
-        self.address().map_or(TITLE, host).to_owned()
+        self.title
+            .clone()
+            .unwrap_or_else(|| self.address().map_or(TITLE, host).to_owned())
     }
 
     fn url(&self) -> UrlReply {
@@ -112,6 +127,29 @@ mod tests {
             folded.ask("url", json!({})),
             "http://localhost:4201/finance?tenant=1"
         );
+    }
+
+    #[test]
+    fn a_panel_is_named_for_its_pages_title_until_the_page_has_none() {
+        let mut folded = folded();
+        folded.fold(
+            "page-opened",
+            json!({"url": "http://localhost:4201", "outside": "newWindows"}),
+        );
+        folded.fold("page-titled", json!({"title": "Your cart · Web Shop"}));
+        assert_eq!(folded.ask("name", json!({})), "Your cart · Web Shop");
+        assert_eq!(folded.ask("title", json!({})), "Your cart · Web Shop");
+        folded.fold("page-moved", json!({"url": "http://localhost:4201/one"}));
+        assert_eq!(folded.ask("name", json!({})), "Your cart · Web Shop");
+        folded.fold("page-titled", json!({"title": ""}));
+        assert_eq!(folded.ask("name", json!({})), "localhost:4201");
+        assert_eq!(folded.ask("title", json!({})), Value::Null);
+        folded.fold("page-titled", json!({"title": "Old"}));
+        folded.fold(
+            "page-opened",
+            json!({"url": "http://example.com", "outside": "newWindows"}),
+        );
+        assert_eq!(folded.ask("name", json!({})), "example.com");
     }
 
     #[test]

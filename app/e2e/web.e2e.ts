@@ -11,6 +11,7 @@ const SHOTS = process.env.WEB_SHOTS
 const PAGES: Readonly<Record<string, string>> = {
   "/find": "<title>Find</title><p>needle</p><p>hay</p><p>needle</p><p>Needle</p>",
   "/one": "<title>One</title><h1>one</h1>",
+  "/bare": "<p>no title</p>",
   "/two": '<title>Two</title><div style="height:4000px">tall</div><h1>two</h1>',
   "/click": '<title>Click</title><a href="/two" style="display:block;height:100vh">go to two</a>',
 }
@@ -105,7 +106,8 @@ test("Web: a page keeps its place when you look at another panel, dock it, or re
       await shot(page, "3-back-on-the-canvas")
 
       const web = page.locator("section[data-panel]").filter({ has: page.locator(".web-frame") })
-      const name = (await web.getAttribute("aria-label")) ?? ""
+      await expect(web).toHaveAttribute("aria-label", "Two", { timeout: 20_000 })
+      const name = "Two"
       await page.getByRole("button", { name: "Fit all panels" }).click()
       await expect(async () => {
         await web.getByRole("button", { name: `Actions for ${name}` }).click()
@@ -142,7 +144,6 @@ test("Web: a page keeps its place when you look at another panel, dock it, or re
 test("Web: a panel opens on the page you were last on after a relaunch", async () => {
   const { server, origin } = await served()
   const you = profile("web-last")
-  const host = origin.replace("http://", "")
   try {
     await inWindow(you, async (page) => {
       const web = await openedPage(page, origin)
@@ -159,7 +160,7 @@ test("Web: a panel opens on the page you were last on after a relaunch", async (
       await page.getByRole("button", { name: "Fit all panels" }).click()
       const web = page.locator("section[data-panel]").filter({ has: page.locator(".web-frame") })
       await expect(web.locator(".web-address")).toHaveText(`${origin}/two?step=39`, { timeout: 30_000 })
-      await expect(web).toHaveAttribute("aria-label", host)
+      await expect(web).toHaveAttribute("aria-label", "Two", { timeout: 20_000 })
       await shot(page, "after-relaunch")
     })
   } finally {
@@ -440,6 +441,47 @@ test("Web: a page is cut around a diagram lying across it, and shown whole again
         ;(el as HTMLElement).style.left = "-5000px"
       })
       await expect.poll(() => view.evaluate((el) => (el as HTMLElement).style.clipPath)).toBe(whole)
+    })
+  } finally {
+    server.close()
+    removed(you)
+  }
+})
+
+test("Web: an address typed into a panel goes there, and the panel is named for the page's title", async () => {
+  const { server, origin } = await served()
+  const you = profile("web-address")
+  const host = origin.replace("http://", "")
+  try {
+    await inWindow(you, async (page) => {
+      const web = await openedPage(page, origin)
+      await expect(web).toHaveAttribute("aria-label", "One", { timeout: 20_000 })
+      const address = web.locator("button.web-address")
+      const field = web.getByRole("textbox", { name: "Address" })
+      await address.click()
+      await expect(field).toBeFocused()
+      await expect(field).toHaveValue(`${origin}/one`)
+      await shot(page, "address-editing")
+      await page.keyboard.type("example.invalid")
+      await page.keyboard.press("Escape")
+      await expect(address).toHaveText(`${origin}/one`)
+      await expect(address).toBeFocused()
+      await page.keyboard.press("Enter")
+      await page.keyboard.type("javascript:alert(1)")
+      await page.keyboard.press("Enter")
+      await expect(web.getByRole("alert")).toHaveText("`javascript:alert(1)` isn't an http or https address")
+      await shot(page, "address-refused")
+      await field.fill(`${host}/two`)
+      await field.press("Enter")
+      await expect.poll(() => pathOf(page)).toBe("/two")
+      await expect(address).toHaveText(`${origin}/two`)
+      await expect(web).toHaveAttribute("aria-label", "Two", { timeout: 20_000 })
+      await shot(page, "address-gone-there")
+      await address.click()
+      await field.fill(`${host}/bare`)
+      await field.press("Enter")
+      await expect.poll(() => pathOf(page)).toBe("/bare")
+      await expect(web).toHaveAttribute("aria-label", host, { timeout: 20_000 })
     })
   } finally {
     server.close()

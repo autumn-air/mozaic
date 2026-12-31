@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { follower, remembered } from "../src/renderer/followPage.ts"
+import { follower, namer, remembered } from "../src/renderer/followPage.ts"
 
 describe("an address worth remembering", () => {
   it("is http or https", () => {
@@ -84,5 +84,67 @@ describe("following a page", () => {
     following.stop()
     vi.advanceTimersByTime(60_000)
     expect(told).toEqual(["http://a/one"])
+  })
+})
+
+describe("naming a page", () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  const named = () => {
+    const told: string[] = []
+    let at = "http://a/"
+    const naming = namer(
+      () => at,
+      (title) => told.push(title),
+    )
+    return {
+      told,
+      naming,
+      goes: (url: string) => {
+        at = url
+        naming.left()
+      },
+    }
+  }
+
+  it("tells the title a page settles on, not every frame of an animated one", () => {
+    const { told, naming } = named()
+    for (let tick = 0; tick < 200; tick++) {
+      naming.titled(`(${tick}) Inbox`, true)
+      vi.advanceTimersByTime(100)
+    }
+    expect(told.length).toBe(4)
+  })
+
+  it("says a loaded page with no title has none, and nothing before it has said", () => {
+    const { told, naming, goes } = named()
+    naming.titled("Cart", true)
+    vi.advanceTimersByTime(1_000)
+    goes("http://a/bare")
+    naming.again()
+    vi.advanceTimersByTime(60_000)
+    expect(told).toEqual(["Cart"])
+    naming.titled("a/bare", false)
+    naming.loaded()
+    vi.advanceTimersByTime(1_000)
+    expect(told).toEqual(["Cart", ""])
+  })
+
+  it("says nothing for a page that isn't http or https", () => {
+    const { told, naming, goes } = named()
+    goes("about:blank")
+    naming.loaded()
+    vi.advanceTimersByTime(60_000)
+    expect(told).toEqual([])
+  })
+
+  it("tells the same title again when asked, and keeps a huge one short", () => {
+    const { told, naming } = named()
+    naming.titled("x".repeat(10_000), true)
+    vi.advanceTimersByTime(1_000)
+    naming.again()
+    vi.advanceTimersByTime(5_000)
+    expect(told.map((title) => title.length)).toEqual([500, 500])
   })
 })
