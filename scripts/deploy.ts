@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process"
+import { type ChildProcess, spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
   closeSync,
@@ -105,7 +105,13 @@ type State = {
   readonly last: Last | null
 }
 
-class StepFailed extends Error {}
+class StepFailed extends Error {
+  readonly left: string
+  constructor(message: string, left = "everything running is as it was") {
+    super(message)
+    this.left = left
+  }
+}
 
 let holding: readonly string[] | null = null
 
@@ -310,12 +316,15 @@ const listeningPid = () => {
   return Promise.resolve(ran.status === 0 && !Number.isNaN(pid) ? pid : null)
 }
 
+let newDaemon: ChildProcess | null = null
+
 const startDaemon = () =>
   new Promise<boolean>((resolve) => {
     mkdirSync(path.dirname(daemonLog), { recursive: true })
     const output = openSync(daemonLog, "a")
     const child = spawn(daemonBinary(true), [], { detached: true, stdio: ["ignore", output, output] })
     closeSync(output)
+    newDaemon = child
     child.once("spawn", () => {
       child.unref()
       resolve(true)
@@ -334,6 +343,8 @@ const restartRunningDaemon = () =>
     stop: stopDaemon,
     alive,
     start: startDaemon,
+    exited: () => newDaemon !== null && (newDaemon.exitCode !== null || newDaemon.signalCode !== null),
+    now: Date.now,
     answers: answersOnSocket,
     sleep,
     say,
@@ -588,7 +599,9 @@ const land = async (head: string, forced: () => boolean, watching: boolean) => {
   installExtensions(held.extensions)
   if (held.daemon) {
     const restarted = await restartRunningDaemon()
-    if (restarted.kind === "failed") throw new StepFailed(restarted.why)
+    if (restarted.kind === "failed") {
+      throw new StepFailed(restarted.why, "the extensions were installed, and the window wasn't")
+    }
   }
   if (held.window) swapInWindow()
   record(running, head, merged, [...landed, ...heldNames], null, holdEnded)
@@ -612,7 +625,7 @@ const attempt = async (forced: () => boolean, watching: boolean) => {
     await land(head, forced, watching)
   } catch (error) {
     if (!(error instanceof StepFailed)) throw error
-    say(`${error.message}; everything running is as it was`)
+    say(`${error.message}; ${error.left}`)
     const state = readState()
     record(state, head, mergedSince(state.deployed, head), [], error.message)
   }

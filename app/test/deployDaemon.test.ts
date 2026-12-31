@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { type Restart, restartDaemon } from "../../scripts/deployDaemon.ts"
+import { ANSWER_MS, type Restart, restartDaemon } from "../../scripts/deployDaemon.ts"
 
 const fake = (overrides: Partial<Restart> = {}) => {
   const calls: string[] = []
   let up = true
+  let time = 0
   const restart: Restart = {
     pidOf: async () => {
       calls.push("pid")
@@ -20,8 +21,12 @@ const fake = (overrides: Partial<Restart> = {}) => {
       up = true
       return true
     },
+    exited: () => false,
+    now: () => time,
     answers: async () => up,
-    sleep: async () => {},
+    sleep: async (ms) => {
+      time += ms
+    },
     say: () => {},
     ...overrides,
   }
@@ -89,11 +94,49 @@ describe("restarting the daemon", () => {
     expect((await restartDaemon(restart)).kind).toBe("failed")
   })
 
-  it("fails when the new daemon never answers", async () => {
+  it("waits for a new daemon that is slow to answer on a busy Mac", async () => {
+    let time = 0
     const { restart } = fake({
+      now: () => time,
+      sleep: async (ms) => {
+        time += ms
+      },
+      stop: async () => true,
       start: async () => true,
+      answers: async () => time >= 60_000,
+    })
+    expect(await restartDaemon(restart)).toEqual({ kind: "restarted" })
+  })
+
+  it("fails when the new daemon never answers", async () => {
+    let time = 0
+    const { restart } = fake({
+      now: () => time,
+      sleep: async (ms) => {
+        time += ms
+      },
       answers: async () => false,
     })
-    expect(await restartDaemon(restart)).toEqual({ kind: "failed", why: "the new daemon didn't start answering" })
+    expect(await restartDaemon(restart)).toEqual({
+      kind: "failed",
+      why: "the new daemon didn't answer within 3 minutes",
+    })
+    expect(time).toBe(ANSWER_MS)
+  })
+
+  it("stops waiting as soon as the new daemon has gone", async () => {
+    let checks = 0
+    const { restart } = fake({
+      answers: async () => {
+        checks += 1
+        return false
+      },
+      exited: () => true,
+    })
+    expect(await restartDaemon(restart)).toEqual({
+      kind: "failed",
+      why: "the new daemon stopped before it answered",
+    })
+    expect(checks).toBe(2)
   })
 })

@@ -1,5 +1,5 @@
 export const EXIT_ATTEMPTS = 100
-export const ANSWER_ATTEMPTS = 300
+export const ANSWER_MS = 180_000
 export const POLL_DAEMON_MS = 100
 
 export type Restart = {
@@ -7,6 +7,8 @@ export type Restart = {
   readonly stop: () => Promise<boolean>
   readonly alive: (pid: number) => boolean
   readonly start: () => Promise<boolean>
+  readonly exited: () => boolean
+  readonly now: () => number
   readonly answers: () => Promise<boolean>
   readonly sleep: (ms: number) => Promise<void>
   readonly say: (line: string) => void
@@ -25,6 +27,16 @@ const until = async (restart: Restart, attempts: number, done: () => boolean | P
   return done()
 }
 
+const untilAnswering = async (restart: Restart) => {
+  const deadline = restart.now() + ANSWER_MS
+  while (!(await restart.answers())) {
+    if (restart.exited()) return "the new daemon stopped before it answered"
+    if (restart.now() >= deadline) return `the new daemon didn't answer within ${ANSWER_MS / 60_000} minutes`
+    await restart.sleep(POLL_DAEMON_MS)
+  }
+  return null
+}
+
 export const restartDaemon = async (restart: Restart): Promise<Restarted> => {
   const pid = await restart.pidOf()
   if (pid === null) {
@@ -40,8 +52,7 @@ export const restartDaemon = async (restart: Restart): Promise<Restarted> => {
     restart.say("starting the new daemon")
     if (!(await restart.start())) return { kind: "failed", why: "the new daemon couldn't be started" }
   }
-  if (!(await until(restart, ANSWER_ATTEMPTS, restart.answers))) {
-    return { kind: "failed", why: "the new daemon didn't start answering" }
-  }
+  const why = await untilAnswering(restart)
+  if (why) return { kind: "failed", why }
   return { kind: "restarted" }
 }
