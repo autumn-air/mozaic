@@ -17,12 +17,12 @@ use crate::mozaic_agent::{
     PictureAttached, PicturesSent, PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply,
     Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply,
     ProviderWanted, ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QuestionParked, QueuedPromptsReply, ReadNote, ReadsNoted, RunStepsReply, RunningReply, Said,
-    SaidAtReply, SaveAsked, SavedScriptsReply, ScriptRemoved, ScriptSaved, SendAsked,
-    SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply,
-    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionReadsReply, SessionRestarted,
-    SessionStarted, SessionTaint, SessionTitleReply, SessionTitled, Steered, Subagent,
-    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
+    QuestionParked, QueuedPromptsReply, ReadNote, ReadSavedScriptReply, ReadsNoted, RunStepsReply,
+    RunningReply, Said, SaidAtReply, SaveAsked, SavedScriptsReply, ScriptRemoved, ScriptSaved,
+    SendAsked, SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked, Session,
+    SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionReadsReply,
+    SessionRestarted, SessionStarted, SessionTaint, SessionTitleReply, SessionTitled, Steered,
+    Subagent, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
     SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
     ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
     TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
@@ -1374,6 +1374,14 @@ impl Fold for Agent {
 
     fn saved_scripts(&self) -> SavedScriptsReply {
         self.saved.values().cloned().collect()
+    }
+
+    fn read_saved_script(&self, name: String) -> ReadSavedScriptReply {
+        self.saved
+            .get(&name)
+            .cloned()
+            .ok_or_else(|| format!("No saved script is called {name}"))
+            .into()
     }
 
     fn session_reads(&self) -> SessionReadsReply {
@@ -3723,6 +3731,20 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn one_saved_script_is_read_by_name_and_an_unknown_name_says_so() {
+        let mut folded = account();
+        folded.fold("script-saved", kept("cards", "return 1;"));
+        folded.fold("script-saved", kept("builds", "return 2;"));
+        let found = folded.ask("read-saved-script", json!({"name": "cards"}));
+        assert_eq!(found["_tag"], "ok", "{found}");
+        assert_eq!(found["value"]["script"]["script"], "return 1;");
+        assert!(!found.to_string().contains("builds"), "{found}");
+        let unknown = folded.ask("read-saved-script", json!({"name": "nope"}));
+        assert_eq!(unknown["_tag"], "err", "{unknown}");
+        assert_eq!(unknown["value"], "No saved script is called nope");
     }
 
     #[test]

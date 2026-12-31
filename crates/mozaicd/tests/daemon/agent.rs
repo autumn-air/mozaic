@@ -1898,6 +1898,53 @@ async fn a_script_is_saved_only_by_your_answer_and_a_change_waits_for_another() 
     );
 }
 
+const READ_SCRIPT: &str = "mcp__mozaic__agent_read_saved_script";
+
+fn saves_then_reads(body: &Value, _work: &Path) -> Reply {
+    match tool_results(body) {
+        0 => Reply::tool(SAVE_SCRIPT, offering("return 'read-me-back';")),
+        1 => Reply::tool("Bash", json!({"command": "sleep 3"})),
+        2 => Reply::tool(READ_SCRIPT, json!({"name": "opened_workspaces"})),
+        3 => Reply::tool(READ_SCRIPT, json!({"name": "never_saved"})),
+        4 => Reply::tool(SAVE_SCRIPT, {
+            let mut taken = offering("return 1;");
+            taken["name"] = "agent_read_saved_script".into();
+            taken
+        }),
+        _ => Reply::text("Done."),
+    }
+}
+
+#[tokio::test]
+#[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
+async fn your_agent_reads_one_saved_script_by_name_and_no_script_can_take_that_tools_name() {
+    let mut rig = scripting(saves_then_reads).await;
+    let turn = rig
+        .turn_where(|turn| asked_to_save(turn, 1).is_some())
+        .await;
+    let ask = asked_to_save(&turn, 1).unwrap().clone();
+    let answer = json!({"ask": ask["ask"], "chosen": "save"});
+    rig.ask("mozaic:agent/answer-ask", answer).await;
+    rig.turn_where(|turn| turn["status"] == "finished").await;
+    let results = tool_result_texts(rig.api.requests().last().unwrap());
+    let [.., read, unknown, taken] = results.as_slice() else {
+        panic!("{results:?}");
+    };
+    assert!(read.contains("read-me-back"), "{results:?}");
+    assert!(
+        read.contains("Says which version of the script ran"),
+        "{results:?}"
+    );
+    assert!(
+        unknown.contains("No saved script is called never_saved"),
+        "{results:?}"
+    );
+    assert!(
+        taken.contains("already a tool called agent_read_saved_script"),
+        "{results:?}"
+    );
+}
+
 fn tool_result_texts(body: &Value) -> Vec<String> {
     body["messages"]
         .as_array()

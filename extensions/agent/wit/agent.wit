@@ -1327,6 +1327,8 @@ interface queries {
   session-reads: func() -> session-taint;
   /// The scripts you saved as tools, by name. Ask it on `mozaic:agent`.
   saved-scripts: func() -> list<approved-script>;
+  /// Reads one script the person saved as a tool, by the name it was saved under: what it does, the script and its language, the tools it uses, its inputs, and when they said yes to it. Read it before you change or fix one. It only reads: nothing is saved, run, or removed.
+  read-saved-script: func(name: string) -> result<approved-script, string>;
   /// The terminal's latest turn as what was said in it, without its tool calls, so reading it costs the same however many tools it called. Nothing before one has started.
   latest-said: func() -> option<said>;
   /// The turn that started at `seq` in the log, as what was said in it without its tool calls. Nothing when none started there.

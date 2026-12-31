@@ -43,7 +43,7 @@ fn counted(trouble: &Trouble) -> String {
 
 fn task_prompt(name: &str, why: &str) -> String {
     format!(
-        "Tune-ups suggests fixing my saved script {name}. {why}\nRead the script saved under that name, find why it fails or why I declined it, and offer the fixed one with mozaic_save_script under the same name, so I see what changes, line by line, on its save card and decide. Accepting this suggestion approves no change to the script. If it needs no fix, or should be removed instead, say so: you can't remove it, and I can on its page in Extensions. Change nothing else."
+        "Tune-ups suggests fixing my saved script {name}. {why}\nRead it with agent_read_saved_script, find why it fails or why I declined it, and offer the fixed one with mozaic_save_script under the same name, so I see what changes, line by line, on its save card and decide. Accepting this suggestion approves no change to the script. If it needs no fix, or should be removed instead, say so: you can't remove it, and I can on its page in Extensions. Change nothing else."
     )
 }
 
@@ -142,6 +142,7 @@ mod tests {
             panic!("a task")
         };
         assert!(task.prompt.contains("mozaic_save_script"));
+        assert!(task.prompt.contains("agent_read_saved_script"));
         assert!(task.prompt.contains("approves no change to the script"));
     }
 

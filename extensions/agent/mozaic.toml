@@ -99,6 +99,12 @@ reads = true
 private = true
 
 [[tool]]
+function = "read-saved-script"
+stream = "mozaic:agent"
+untrusted = true
+private = true
+
+[[tool]]
 function = "send-to"
 
 [[tool]]

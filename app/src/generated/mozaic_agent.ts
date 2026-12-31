@@ -1713,6 +1713,14 @@ export type SavedScripts = typeof SavedScripts.Type
 export const SavedScriptsReply = Schema.Array(ApprovedScript)
 export type SavedScriptsReply = typeof SavedScriptsReply.Type
 
+export const ReadSavedScript = Schema.Struct({
+  name: WitString,
+})
+export type ReadSavedScript = typeof ReadSavedScript.Type
+
+export const ReadSavedScriptReply = Schema.Union([Schema.TaggedStruct("ok", { value: ApprovedScript }), Schema.TaggedStruct("err", { value: WitString })])
+export type ReadSavedScriptReply = typeof ReadSavedScriptReply.Type
+
 export const LatestSaid = Schema.Struct({})
 export type LatestSaid = typeof LatestSaid.Type
 
@@ -2008,6 +2016,7 @@ export const queries = {
   "mozaic:agent/would-cut-off": { args: WouldCutOff, reply: WouldCutOffReply },
   "mozaic:agent/session-reads": { args: SessionReads, reply: SessionReadsReply },
   "mozaic:agent/saved-scripts": { args: SavedScripts, reply: SavedScriptsReply },
+  "mozaic:agent/read-saved-script": { args: ReadSavedScript, reply: ReadSavedScriptReply },
   "mozaic:agent/latest-said": { args: LatestSaid, reply: LatestSaidReply },
   "mozaic:agent/said-at": { args: SaidAt, reply: SaidAtReply },
   "mozaic:agent/subagents": { args: Subagents, reply: SubagentsReply },

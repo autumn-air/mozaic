@@ -38,9 +38,10 @@ fn names(listed: &[Value]) -> Vec<&str> {
 
 #[test]
 fn a_name_that_is_already_a_tools_cant_be_taken() {
-    let offered = vec![tool("queue_next")];
+    let offered = vec![tool("queue_next"), tool("agent_read_saved_script")];
     for name in [
         "queue_next",
+        "agent_read_saved_script",
         "mozaic_settings",
         "mozaic_run_command",
         "mozaic_run_script",

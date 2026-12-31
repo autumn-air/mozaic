@@ -25,7 +25,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-31",
     area: MOZAIC,
     title: "Tune-ups keeps track of your saved scripts",
-    how: "Open Tune-ups and look under What you use, and what you don't: Saved scripts lists each one with how many days it was used, even one never used. The weekly check can suggest removing one unused for 30 days, with a button that opens its page in Extensions, and a review can suggest a fix for one that often fails or is declined. Any change to a script still waits on its save card.",
+    how: "Open Tune-ups and look under What you use, and what you don't: Saved scripts lists each one with how many days it was used, even one never used. The weekly check can suggest removing one unused for 30 days, with a button that opens its page in Extensions, and a review can suggest a fix for one that often fails or is declined: your agent reads the script and offers the change on its save card, where it waits for your yes.",
     app: "tune-ups",
   },
   {
