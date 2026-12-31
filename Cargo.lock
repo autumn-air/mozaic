@@ -3563,6 +3563,7 @@ dependencies = [
  "mozaic-ui",
  "mozaic-wit-json",
  "mozaic-witgen",
+ "mozaic-workspace",
  "serde",
  "serde_json",
 ]

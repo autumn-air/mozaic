@@ -9,6 +9,7 @@ use mozaic_threads::{
 };
 use mozaic_ui::Selection;
 use mozaic_wit_json::WitResult;
+use mozaic_workspace::{AddPanel, CreateWorkspace};
 
 fn selection(text: &str) -> Selection {
     Selection {
@@ -139,4 +140,58 @@ fn an_answered_thread_puts_a_line_in_the_inbox_unless_you_turn_that_off() {
         (!titles.is_empty()).then_some(titles)
     });
     assert!(titles[0].contains("Claude"), "{titles:?}");
+}
+
+#[test]
+fn an_answers_line_is_in_the_threads_panels_workspace_and_still_opens_the_thread() {
+    let rig = Rig::new(&[
+        "extensions/terminal",
+        "extensions/workspace",
+        "extensions/agent",
+        "extensions/threads",
+        "extensions/attention",
+    ]);
+    let WitResult::Ok { value: workspace } = rig.request(
+        "mozaic:workspace",
+        &CreateWorkspace {
+            name: "Acme".to_owned(),
+            glyph: None,
+            color: None,
+        },
+    ) else {
+        panic!("a workspace is made");
+    };
+    rig.request(
+        "mozaic:workspace",
+        &AddPanel {
+            workspace: workspace.clone(),
+            panel: "file:1".to_owned(),
+            kind: "mozaic:file".to_owned(),
+        },
+    );
+    rig.request(
+        "file:1",
+        &StartThread {
+            selection: selection("resolve_path"),
+            text: "Why this order?".to_owned(),
+        },
+    );
+    let thread = rig.query(STREAM, &Threads {})[0].id.clone();
+    rig.log(
+        "mozaic:agent",
+        &ThreadAnswered {
+            thread,
+            strm: STREAM.to_owned(),
+            name: "Claude".to_owned(),
+            text: "So the root wins.".to_owned(),
+        },
+    );
+    let signal = until_within(Duration::from_secs(10), "the answer's line", || {
+        rig.query("mozaic:attention", &Signals {})
+            .into_iter()
+            .next()
+    });
+    assert_eq!(signal.workspace, Some(workspace));
+    assert_eq!(signal.panel, None);
+    assert_eq!(signal.actions[0].request, "mozaic:window/show-thread");
 }

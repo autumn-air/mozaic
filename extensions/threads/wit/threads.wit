@@ -62,6 +62,12 @@ interface facts {
     listing: listing,
   }
 
+  /// The thread `thread` was started in the panel `panel`.
+  record thread-placed {
+    thread: string,
+    panel: string,
+  }
+
   /// The thread `thread` is tied to a block of what it is on, such as a block of a sketch, by `anchor`, which the window reads: where the block is and what it said.
   record thread-anchored {
     thread: string,
@@ -113,7 +119,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{thread-anchored, thread-listed, thread-started, thread-replied, thread-asked, thread-delivered, thread-seen, thread-resolved, thread-reopened};
+  use facts.{thread-placed, thread-anchored, thread-listed, thread-started, thread-replied, thread-asked, thread-delivered, thread-seen, thread-resolved, thread-reopened};
 }
 
 interface reacts {
@@ -149,6 +155,8 @@ interface queries {
 
   /// The threads on what this stream is, in the order they started.
   threads: func() -> list<thread>;
+  /// The panel a thread was started in.
+  panel-of: func(thread: string) -> option<string>;
   /// Every thread there has been, oldest first, asked of the package's own stream.
   listings: func() -> list<listing>;
   /// One thread as the window draws it open: each comment as a card on a rail, then a field to reply in and Resolve, or Reopen when it is resolved.
@@ -177,4 +185,5 @@ world optional {
   import mozaic:agent/requests@0.13.0;
   import mozaic:agent/facts@0.13.0;
   import mozaic:attention/requests@0.3.0;
+  import mozaic:workspace/queries@0.9.0;
 }

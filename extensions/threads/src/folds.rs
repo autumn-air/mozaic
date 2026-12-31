@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::mozaic_threads::{
-    Comment, Delivery, Fold, Listing, ListingsReply, PACKAGE, Thread, ThreadAnchored, ThreadAsked,
-    ThreadCardReply, ThreadDelivered, ThreadListed, ThreadReopened, ThreadReplied, ThreadResolved,
-    ThreadSeen, ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
+    Comment, Delivery, Fold, Listing, ListingsReply, PACKAGE, PanelOfReply, Thread, ThreadAnchored,
+    ThreadAsked, ThreadCardReply, ThreadDelivered, ThreadListed, ThreadPlaced, ThreadReopened,
+    ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
 };
 
 const REPLY: &str = "Reply";
@@ -158,6 +158,8 @@ pub struct Threads {
     delivered: HashMap<String, Vec<(usize, Delivery)>>,
     #[serde(default)]
     listed: Vec<Listing>,
+    #[serde(default)]
+    placed: HashMap<String, String>,
 }
 
 impl Threads {
@@ -202,6 +204,12 @@ impl Fold for Threads {
             unread: false,
             anchor: None,
         });
+        Ok(())
+    }
+
+    fn thread_placed(&mut self, event: Event<ThreadPlaced>) -> Result<(), String> {
+        let ThreadPlaced { thread, panel } = event.payload;
+        self.placed.insert(thread, panel);
         Ok(())
     }
 
@@ -272,6 +280,10 @@ impl Fold for Threads {
 
     fn threads(&self) -> ThreadsReply {
         self.threads.clone()
+    }
+
+    fn panel_of(&self, thread: String) -> PanelOfReply {
+        self.placed.get(&thread).cloned()
     }
 
     fn thread_card(&self, thread: String) -> ThreadCardReply {

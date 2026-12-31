@@ -42,6 +42,12 @@ export const ThreadListed = Schema.Struct({
 })
 export type ThreadListed = typeof ThreadListed.Type
 
+export const ThreadPlaced = Schema.Struct({
+  thread: WitString,
+  panel: WitString,
+})
+export type ThreadPlaced = typeof ThreadPlaced.Type
+
 export const ThreadAnchored = Schema.Struct({
   thread: WitString,
   anchor: WitString,
@@ -176,6 +182,14 @@ export type Threads = typeof Threads.Type
 export const ThreadsReply = Schema.Array(Thread)
 export type ThreadsReply = typeof ThreadsReply.Type
 
+export const PanelOf = Schema.Struct({
+  thread: WitString,
+})
+export type PanelOf = typeof PanelOf.Type
+
+export const PanelOfReply = Schema.NullOr(WitString)
+export type PanelOfReply = typeof PanelOfReply.Type
+
 export const Listings = Schema.Struct({})
 export type Listings = typeof Listings.Type
 
@@ -192,6 +206,7 @@ export type ThreadCardReply = typeof ThreadCardReply.Type
 
 export const facts = {
   "mozaic:threads/thread-listed": ThreadListed,
+  "mozaic:threads/thread-placed": ThreadPlaced,
   "mozaic:threads/thread-anchored": ThreadAnchored,
   "mozaic:threads/thread-started": ThreadStarted,
   "mozaic:threads/thread-replied": ThreadReplied,
@@ -215,6 +230,7 @@ export const requests = {
 
 export const queries = {
   "mozaic:threads/threads": { args: Threads, reply: ThreadsReply },
+  "mozaic:threads/panel-of": { args: PanelOf, reply: PanelOfReply },
   "mozaic:threads/listings": { args: Listings, reply: ListingsReply },
   "mozaic:threads/thread-card": { args: ThreadCard, reply: ThreadCardReply },
 } as const

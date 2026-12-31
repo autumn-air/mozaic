@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "thread-answer-workspace",
+    id: "thread-answer-workspace",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "A thread's answer counts on its workspace",
+    how: "Start a thread, then go to another workspace: when your agent answers, the workspace you started it in shows the count, and the line in the Inbox still opens the thread.",
+  },
+  {
     key: "web-find",
     id: "web-find",
     date: "2026-12-30",

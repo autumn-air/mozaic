@@ -10,6 +10,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-30
 
+- **A thread's answer counts on its workspace**: Start a thread, then go to another workspace: when your agent answers, the workspace you started it in shows the count, and the line in the Inbox still opens the thread.
 - **Find in a web page**: Press ⌘F in a web panel: matches are marked in the page, Return or ⌘G goes to the next, ⇧Return or ⇧⌘G to the one before, and Escape in the field closes it.
 - **A web panel remembers the page you're on**: Click around in a web panel, quit Mozaic, and open it again: the panel is on the page you left, and its name and your agent follow it too. An address that carries a sign-in code, token, or password isn't remembered, so the panel keeps the one before it.
 - **Git keeps up with what changes your repo**: Commit, stage, or switch branches in any terminal, another program, or a worktree, or let your agent do it: the branch and changed count on the prompt line, a file panel's branch, and its Add and Commit… buttons catch up within a second or two.

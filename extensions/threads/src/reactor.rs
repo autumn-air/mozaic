@@ -8,14 +8,15 @@ use mozaic_agent::{
 use mozaic_attention::{Action, Clear, Raise, Severity};
 use mozaic_reactor::Restarted;
 use mozaic_wit_json::{Answer, Event, WitResult};
+use mozaic_workspace::Workspaces;
 
 use crate::mozaic_threads::{
     AgentsOffered, AnchorThread, AnchorThreadReply, ClaudeTarget, ClaudeTargetReply, Comment,
-    Delivery, LinkTerminal, LinkTerminalReply, Listing, Reactor, ReopenThread, ReopenThreadReply,
-    ReplyThread, ReplyThreadReply, ResolveThread, ResolveThreadReply, SeeThread, SeeThreadReply,
-    Settings, StartThread, StartThreadReply, Thread, ThreadAnchored, ThreadAsked, ThreadDelivered,
-    ThreadListed, ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted,
-    Threads as AllThreads,
+    Delivery, LinkTerminal, LinkTerminalReply, Listing, PanelOf, Reactor, ReopenThread,
+    ReopenThreadReply, ReplyThread, ReplyThreadReply, ResolveThread, ResolveThreadReply, SeeThread,
+    SeeThreadReply, Settings, StartThread, StartThreadReply, Thread, ThreadAnchored, ThreadAsked,
+    ThreadDelivered, ThreadListed, ThreadPlaced, ThreadReopened, ThreadReplied, ThreadResolved,
+    ThreadSeen, ThreadStarted, Threads as AllThreads,
 };
 use crate::subjects::{STREAM, place_of, quote_of, stream_of, subject_of, subject_of_stream};
 
@@ -117,14 +118,32 @@ fn listed(thread: &str, stream: &str, quote: &str, place: &str) {
     }
 }
 
-fn answer_signal(thread: &str, strm: &str, name: &str, quote: &str) -> Raise {
+fn workspace_of(thread: &str, strm: &str) -> Option<String> {
+    let asked = PanelOf {
+        thread: thread.to_owned(),
+    };
+    let panel = mozaic_reactor::query(strm, &asked).ok().flatten()?;
+    mozaic_reactor::query(mozaic_workspace::PACKAGE, &Workspaces {})
+        .ok()?
+        .into_iter()
+        .find(|workspace| workspace.panels.iter().any(|each| each.panel == panel))
+        .map(|workspace| workspace.workspace)
+}
+
+fn answer_signal(
+    thread: &str,
+    strm: &str,
+    name: &str,
+    quote: &str,
+    workspace: Option<String>,
+) -> Raise {
     Raise {
         key: signal_key(thread),
         severity: Severity::Info,
         title: format!("{name} answered your thread on “{quote}”"),
         detail: None,
         panel: None,
-        workspace: None,
+        workspace,
         actions: vec![Action {
             label: "Open".to_owned(),
             strm: WINDOW.to_owned(),
@@ -136,7 +155,8 @@ fn answer_signal(thread: &str, strm: &str, name: &str, quote: &str) -> Raise {
 }
 
 async fn announce(thread: String, strm: String, name: String, quote: String) {
-    let raise = answer_signal(&thread, &strm, &name, &quote);
+    let workspace = workspace_of(&thread, &strm);
+    let raise = answer_signal(&thread, &strm, &name, &quote, workspace);
     drop(mozaic_reactor::request(ATTENTION, &raise).await);
 }
 
@@ -206,6 +226,13 @@ impl Reactor for Threads {
         let Some(asking) = asking else {
             return Ok(());
         };
+        let placed = ThreadPlaced {
+            thread: event.id.clone(),
+            panel: asking.panel.clone(),
+        };
+        if let Err(reason) = mozaic_reactor::emit(&event.stream, &placed, Some(&event.id)) {
+            eprintln!("couldn't note where thread {} is: {reason}", event.id);
+        }
         if let Some(anchor) = asking.anchor.clone() {
             let fact = ThreadAnchored {
                 thread: event.id.clone(),
@@ -401,7 +428,9 @@ mod tests {
             "thread:mozaic:file|/a.ts",
             "Claude",
             "skip voided lines",
+            Some("w1".to_owned()),
         );
+        assert_eq!(signal.workspace.as_deref(), Some("w1"));
         assert_eq!(signal.key, "thread-t1");
         assert_eq!(
             signal.title,
