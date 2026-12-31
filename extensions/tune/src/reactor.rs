@@ -11,7 +11,7 @@ use mozaic_agent::{
     PermissionAsked, QuestionAnswered, SessionStarted, Steered, SubagentStarted, TextAdded,
     ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnStarted,
 };
-use mozaic_agent::{Prompt, PromptReply, UsageLimits};
+use mozaic_agent::{Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptReply, UsageLimits};
 use mozaic_attention::{Action, Clear, Raise, Severity};
 use mozaic_catalog::ExtensionsLoaded;
 use mozaic_reactor::{Command, Output, Process, Restarted};
@@ -19,8 +19,8 @@ use mozaic_sketch::PicksSent;
 use mozaic_terminal::{BlockStarted, SessionEnded as ShellEnded, SessionStarted as ShellStarted};
 use mozaic_wit_json::{Answer, Event, U64};
 use mozaic_workspace::{
-    PanelAdded, PanelRenamed, SaveWorkspaceTemplate, SaveWorkspaceTemplateReply, WorkspaceCreated,
-    WorkspaceRenamed, Workspaces,
+    Opened, PanelAdded, PanelRenamed, SaveWorkspaceTemplate, SaveWorkspaceTemplateReply,
+    WorkspaceCreated, WorkspaceRenamed, Workspaces,
 };
 
 use crate::checks::{self, Leaf, can_undo, yours};
@@ -36,16 +36,17 @@ use crate::modelcheck;
 use crate::mozaic_tune::{
     Accept, AcceptIn, AcceptInReply, AcceptReply, AcceptWithComments, AcceptWithCommentsReply,
     AddSite, AddSiteReply, Applied, AvailabilityNoted, Available, CancelKeeping,
-    CancelKeepingReply, Change, CommandTyped, CommandUsed, Deny, DenyReply, Digest, FileWritten,
-    Finding, Held, KeepUsage, KeepUsageReply, KeepingNoted, LastReview, ModelSeen, Moment,
-    MomentNoted, NotYet, NotYetReply, NoteAvailable, NoteAvailableReply, NoteCommand,
-    NoteCommandReply, NotePanelTitles, NotePanelTitlesReply, NoteSetting, NoteSettingReply,
-    PanelTitlesNoted, Proposal, Reactor, RemoveSite, RemoveSiteReply, RequestChanges,
-    RequestChangesReply, ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNow,
-    ReviewNowReply, ReviewStarted, SentForYou, SettingEdit, SettingNoted, Settings, SitesEditor,
-    SitesEditorReply, StartKeeping, StartKeepingReply, ToolTrouble, TuneUp, TuneUpApplied,
-    TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Undo, UndoReply,
-    UnkeepUsage, UnkeepUsageReply, UsageKept, UsageKind, UsageUnkept, WorkspaceNamed,
+    CancelKeepingReply, Change, ClosedTerminals, CommandTyped, CommandUsed, Deny, DenyReply,
+    Digest, FileWritten, Finding, Held, KeepUsage, KeepUsageReply, KeepingNoted, Kept, LastReview,
+    ModelSeen, Moment, MomentNoted, NotYet, NotYetReply, NoteAvailable, NoteAvailableReply,
+    NoteCommand, NoteCommandReply, NotePanelTitles, NotePanelTitlesReply, NoteSetting,
+    NoteSettingReply, PanelTitlesNoted, Proposal, Reactor, RemoveSite, RemoveSiteReply,
+    RequestChanges, RequestChangesReply, ResearchFailed, ResearchFinished, ReviewFailed,
+    ReviewFinished, ReviewNow, ReviewNowReply, ReviewStarted, SentForYou, SettingEdit,
+    SettingNoted, Settings, SitesEditor, SitesEditorReply, StartKeeping, StartKeepingReply,
+    ToolTrouble, TuneUp, TuneUpApplied, TuneUpDenied, TuneUpRevised, TuneUpState, TuneUpUndone,
+    TuneUpWatched, Undo, UndoReply, UnkeepUsage, UnkeepUsageReply, UsageKept, UsageKind,
+    UsageUnkept, WorkspaceNamed,
 };
 use crate::noticing::{Noticer, Said};
 use crate::outcomes;
@@ -524,16 +525,27 @@ impl Reactor for Tuner {
     }
 
     fn accept(&mut self, event: Event<Accept>) -> Result<Answer<AcceptReply>, String> {
-        mozaic_reactor::spawn(accepted(event.id, event.payload.id, None, event.ts));
+        let sending = Sending {
+            from: event.stream,
+            terminal: None,
+        };
+        mozaic_reactor::spawn(accepted(event.id, event.payload.id, sending, event.ts));
         Ok(Answer::Later(WITHIN))
     }
 
     fn accept_in(&mut self, event: Event<AcceptIn>) -> Result<Answer<AcceptInReply>, String> {
         let Event {
-            id, payload, ts, ..
+            id,
+            stream,
+            payload,
+            ts,
+            ..
         } = event;
-        let terminal = Some(payload.terminal).filter(|terminal| !terminal.is_empty());
-        mozaic_reactor::spawn(accepted_in(id, payload.id, terminal, ts));
+        let sending = Sending {
+            from: stream,
+            terminal: Some(payload.terminal).filter(|terminal| !terminal.is_empty()),
+        };
+        mozaic_reactor::spawn(accepted_in(id, payload.id, sending, ts));
         Ok(Answer::Later(WITHIN))
     }
 
@@ -542,9 +554,23 @@ impl Reactor for Tuner {
         event: Event<AcceptWithComments>,
     ) -> Result<Answer<AcceptWithCommentsReply>, String> {
         let Event {
-            id, payload, ts, ..
+            id,
+            stream,
+            payload,
+            ts,
+            ..
         } = event;
-        mozaic_reactor::spawn(accepted_with_comments(id, payload.id, payload.comment, ts));
+        let sending = Sending {
+            from: stream,
+            terminal: None,
+        };
+        mozaic_reactor::spawn(accepted_with_comments(
+            id,
+            payload.id,
+            payload.comment,
+            sending,
+            ts,
+        ));
         Ok(Answer::Later(WITHIN))
     }
 
@@ -1460,21 +1486,22 @@ fn kept(written: &Written) -> Result<FileWritten, String> {
 }
 
 const ALREADY_IN_PLACE: &str = "Already in place";
+const NOWHERE_TO_START: &str = "No Claude is open. Open a panel in this workspace and Accept again, so one can start beside it";
 
-async fn accepted(request: String, id: String, terminal: Option<String>, ts: u64) {
-    reply_later::<Accept, _>(&request, accept_run(&request, &id, terminal, ts).await);
-}
-
-async fn accepted_in(request: String, id: String, terminal: Option<String>, ts: u64) {
-    reply_later::<AcceptIn, _>(&request, accept_run(&request, &id, terminal, ts).await);
-}
-
-async fn accept_run(
-    request: &str,
-    id: &str,
+struct Sending {
+    from: String,
     terminal: Option<String>,
-    ts: u64,
-) -> Result<String, String> {
+}
+
+async fn accepted(request: String, id: String, sending: Sending, ts: u64) {
+    reply_later::<Accept, _>(&request, accept_run(&request, &id, sending, ts).await);
+}
+
+async fn accepted_in(request: String, id: String, sending: Sending, ts: u64) {
+    reply_later::<AcceptIn, _>(&request, accept_run(&request, &id, sending, ts).await);
+}
+
+async fn accept_run(request: &str, id: &str, sending: Sending, ts: u64) -> Result<String, String> {
     let held = held(id)?;
     if !matches!(held.state, TuneUpState::Open) {
         return Err("That tune-up was already decided".to_owned());
@@ -1488,45 +1515,115 @@ async fn accept_run(
         mozaic_reactor::emit(STREAM, &cleared, Some(request))?;
         return Ok("That's already in place, so this card is cleared.".to_owned());
     }
-    let applied = write_change(proposal, ts, terminal).await?;
+    let applied = write_change(proposal, ts, sending).await?;
     let said = record_applied(request, proposal, applied)?;
     settle(proposal).await;
     Ok(said)
 }
 
-async fn send_task(
-    task: &crate::mozaic_tune::Task,
-    ts: u64,
-    terminal: Option<String>,
-) -> Result<Applied, String> {
-    let reading = mozaic_reactor::query(STREAM, &Digest {})?;
-    let latest = reading
-        .moments
+fn open_claude<'a>(
+    moments: &'a [Kept],
+    closed: &[String],
+    wanted: Option<&str>,
+) -> Option<&'a Moment> {
+    moments
         .iter()
         .rev()
-        .find(|kept| {
-            yours(kept.moment.kind)
-                && kept.moment.folder.is_some()
-                && terminal
-                    .as_deref()
-                    .is_none_or(|wanted| wanted == kept.moment.terminal)
+        .map(|kept| &kept.moment)
+        .find(|moment| {
+            yours(moment.kind)
+                && moment.folder.is_some()
+                && !closed.contains(&moment.terminal)
+                && wanted.is_none_or(|wanted| wanted == moment.terminal)
         })
-        .ok_or_else(|| "No terminal with Claude noted yet to send this to".to_owned())?;
-    let prompt = Prompt {
-        text: checks::sent(task),
-        cwd: latest.moment.folder.clone().unwrap_or_default(),
+}
+
+fn last_folder(moments: &[Kept], wanted: Option<&str>) -> Option<String> {
+    let folders = || {
+        moments
+            .iter()
+            .rev()
+            .map(|kept| &kept.moment)
+            .filter(|moment| yours(moment.kind) && moment.folder.is_some())
+    };
+    folders()
+        .find(|moment| wanted == Some(moment.terminal.as_str()))
+        .or_else(|| folders().next())
+        .and_then(|moment| moment.folder.clone())
+}
+
+fn panel_beside(from: &str) -> Result<String, String> {
+    let workspaces = mozaic_reactor::query(mozaic_workspace::PACKAGE, &Workspaces {})?;
+    let held = |panel: &str| {
+        workspaces
+            .iter()
+            .any(|workspace| workspace.panels.iter().any(|each| each.panel == panel))
+    };
+    if held(from) {
+        return Ok(from.to_owned());
+    }
+    let front = mozaic_reactor::query(mozaic_workspace::PACKAGE, &Opened {})?;
+    workspaces
+        .iter()
+        .find(|workspace| Some(&workspace.workspace) == front.as_ref())
+        .and_then(|workspace| workspace.panels.first())
+        .map(|panel| panel.panel.clone())
+        .ok_or_else(|| NOWHERE_TO_START.to_owned())
+}
+
+async fn started_new(from: &str, text: String, cwd: String) -> Result<(), String> {
+    let prompt = PromptInNewClaude {
+        text,
+        cwd,
         attachment: None,
         excerpts: Vec::new(),
     };
-    match mozaic_reactor::request(&latest.moment.terminal, &prompt).await? {
-        PromptReply::Ok { .. } => Ok(Applied {
-            at: now(ts),
-            files: Vec::new(),
-            setting: None,
-            archive: None,
-        }),
+    match mozaic_reactor::request(&panel_beside(from)?, &prompt).await? {
+        PromptInNewClaudeReply::Ok { .. } => Ok(()),
+        PromptInNewClaudeReply::Err { value } => Err(value),
+    }
+}
+
+async fn prompted(terminal: &str, text: String, cwd: String) -> Result<(), String> {
+    let prompt = Prompt {
+        text,
+        cwd,
+        attachment: None,
+        excerpts: Vec::new(),
+    };
+    match mozaic_reactor::request(terminal, &prompt).await? {
+        PromptReply::Ok { .. } => Ok(()),
         PromptReply::Err { value } => Err(value),
     }
+}
+
+async fn send_task(
+    task: &crate::mozaic_tune::Task,
+    ts: u64,
+    sending: Sending,
+) -> Result<Applied, String> {
+    let reading = mozaic_reactor::query(STREAM, &Digest {})?;
+    let closed = mozaic_reactor::query(STREAM, &ClosedTerminals {})?;
+    let wanted = sending.terminal.as_deref();
+    let text = checks::sent(task);
+    match open_claude(&reading.moments, &closed, wanted) {
+        Some(moment) => {
+            let cwd = moment.folder.clone().unwrap_or_default();
+            prompted(&moment.terminal, text, cwd).await?;
+        }
+        None => {
+            let cwd = last_folder(&reading.moments, wanted)
+                .or_else(|| std::env::var("HOME").ok())
+                .unwrap_or_default();
+            started_new(&sending.from, text, cwd).await?;
+        }
+    }
+    Ok(Applied {
+        at: now(ts),
+        files: Vec::new(),
+        setting: None,
+        archive: None,
+    })
 }
 
 fn template_path(file: &str) -> Result<PathBuf, String> {
@@ -1574,14 +1671,10 @@ async fn save_template(
     })
 }
 
-async fn write_change(
-    proposal: &Proposal,
-    ts: u64,
-    terminal: Option<String>,
-) -> Result<Applied, String> {
+async fn write_change(proposal: &Proposal, ts: u64, sending: Sending) -> Result<Applied, String> {
     match &proposal.change {
         Change::Setting(setting) => apply_setting(setting, ts).await,
-        Change::Task(task) => send_task(task, ts, terminal).await,
+        Change::Task(task) => send_task(task, ts, sending).await,
         Change::Template(note) => save_template(note, ts).await,
         _ => {
             let written = files::plan(&home()?, proposal)?;
@@ -1667,10 +1760,16 @@ fn record_applied(request: &str, proposal: &Proposal, applied: Applied) -> Resul
     })
 }
 
-async fn accepted_with_comments(request: String, id: String, comment: String, ts: u64) {
+async fn accepted_with_comments(
+    request: String,
+    id: String,
+    comment: String,
+    sending: Sending,
+    ts: u64,
+) {
     reply_later::<AcceptWithComments, _>(
         &request,
-        accept_with_comments_run(&request, &id, &comment, ts).await,
+        accept_with_comments_run(&request, &id, &comment, sending, ts).await,
     );
 }
 
@@ -1678,6 +1777,7 @@ async fn accept_with_comments_run(
     request: &str,
     id: &str,
     comment: &str,
+    sending: Sending,
     ts: u64,
 ) -> Result<String, String> {
     let held = held(id)?;
@@ -1685,7 +1785,7 @@ async fn accept_with_comments_run(
         return Err("That tune-up was already decided".to_owned());
     }
     let (revised, said) = revise(&held.proposal, comment).await?;
-    let applied = write_change(&revised, ts, None).await?;
+    let applied = write_change(&revised, ts, sending).await?;
     let revision = TuneUpRevised {
         id: id.to_owned(),
         comment: redact(comment, COMMENT_LIMIT),

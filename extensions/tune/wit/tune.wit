@@ -830,6 +830,8 @@ interface queries {
   open: func() -> count;
   /// The newest moments, at most 400 and 60,000 characters, and the tune-ups made so far, which a review reads.
   digest: func() -> reading;
+  /// The terminals that have closed lately, so a task isn't sent to one.
+  closed-terminals: func() -> list<string>;
   /// One tune-up and where it stands.
   tune-up: func(id: string) -> option<held>;
   /// What the last review read and found.
@@ -868,6 +870,7 @@ world optional {
   import mozaic:sketch/facts@0.1.0;
   import mozaic:terminal/facts@0.6.0;
   import mozaic:workspace/facts@0.9.0;
+  import mozaic:workspace/queries@0.9.0;
   import mozaic:agent/queries@0.13.0;
   import mozaic:agent/requests@0.13.0;
   import mozaic:attention/requests@0.3.0;

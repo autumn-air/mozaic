@@ -3750,6 +3750,7 @@ dependencies = [
  "mozaic-reactor",
  "mozaic-sketch",
  "mozaic-terminal",
+ "mozaic-test",
  "mozaic-ui",
  "mozaic-wit-json",
  "mozaic-witgen",

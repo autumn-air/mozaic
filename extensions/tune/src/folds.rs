@@ -9,11 +9,11 @@ use crate::flips::Flips;
 use crate::ledger;
 use crate::models;
 use crate::mozaic_tune::{
-    AppReply, AvailabilityNoted, Change, CommandTyped, CommandUsed, Counter, CounterKind,
-    DigestReply, Fold, Held, KeepingNoted, Kept, Known, LastReviewReply, ModelSeen, ModelVerdict,
-    MomentKind, MomentNoted, Observation, OpenReply, PageReply, PanelTitlesNoted, PanelsOpened,
-    Proposal, ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished, ReviewNote,
-    ReviewStarted, Revision, SentForYou, SettingNoted, TerminalClosed, TerminalNamed,
+    AppReply, AvailabilityNoted, Change, ClosedTerminalsReply, CommandTyped, CommandUsed, Counter,
+    CounterKind, DigestReply, Fold, Held, KeepingNoted, Kept, Known, LastReviewReply, ModelSeen,
+    ModelVerdict, MomentKind, MomentNoted, Observation, OpenReply, PageReply, PanelTitlesNoted,
+    PanelsOpened, Proposal, ResearchFailed, ResearchFinished, ReviewFailed, ReviewFinished,
+    ReviewNote, ReviewStarted, Revision, SentForYou, SettingNoted, TerminalClosed, TerminalNamed,
     TerminalOpened, ToolTrouble, TroubleKind, TuneUpApplied, TuneUpDenied, TuneUpReply,
     TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted, UsageKept,
     UsageKind, UsageUnkept, UsageVerdict, UseCount, WorkspaceNamed, v0_1_0,
@@ -605,6 +605,10 @@ impl Fold for Tuning {
             .iter()
             .filter(|held| matches!(held.state, TuneUpState::Open))
             .count() as u32
+    }
+
+    fn closed_terminals(&self) -> ClosedTerminalsReply {
+        self.closed.clone()
     }
 
     fn digest(&self) -> DigestReply {

@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-task-new-claude",
+    id: "tune-task-new-claude",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "A task tune-up works with no Claude open",
+    how: "In Tune-ups, Accept a card that asks your agent to make something while no Claude is open: a new one starts beside a panel in front of you and gets the task.",
+  },
+  {
     key: "thread-answer-workspace",
     id: "thread-answer-workspace",
     date: "2026-12-30",
