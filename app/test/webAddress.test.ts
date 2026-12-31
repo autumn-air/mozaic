@@ -83,11 +83,11 @@ describe("a web panel's address", () => {
   })
 
   it("says why an address was refused and stays open", async () => {
-    const { host, field, edit, type, press } = shown(async () => "`file:/x` isn't an http or https address")
+    const { host, field, edit, type, press } = shown(async () => "file:/x isn't an http or https address")
     edit()
     type("file:/x")
     await press("Enter")
-    expect(host.querySelector("[role=alert]")?.textContent).toBe("`file:/x` isn't an http or https address")
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("file:/x isn't an http or https address")
     expect(field()?.value).toBe("file:/x")
   })
 

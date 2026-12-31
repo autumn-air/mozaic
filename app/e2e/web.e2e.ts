@@ -469,7 +469,7 @@ test("Web: an address typed into a panel goes there, and the panel is named for 
       await page.keyboard.press("Enter")
       await page.keyboard.type("javascript:alert(1)")
       await page.keyboard.press("Enter")
-      await expect(web.getByRole("alert")).toHaveText("`javascript:alert(1)` isn't an http or https address")
+      await expect(web.getByRole("alert")).toHaveText("javascript:alert(1) isn't an http or https address")
       await shot(page, "address-refused")
       await field.fill(`${host}/two`)
       await field.press("Enter")

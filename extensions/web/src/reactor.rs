@@ -86,7 +86,7 @@ fn names_a_scheme(url: &str) -> bool {
 
 fn normalized(url: &str) -> Result<String, String> {
     let typed = url.trim();
-    let other = || format!("`{typed}` isn't an http or https address");
+    let other = || format!("{typed} isn't an http or https address");
     let url = if is_web(typed) {
         typed.to_owned()
     } else if typed.contains("://") || names_a_scheme(typed) {
@@ -100,7 +100,7 @@ fn normalized(url: &str) -> Result<String, String> {
     }
     let authority = host.split(['/', '?', '#']).next().unwrap_or(host);
     if authority.contains(|c: char| c.is_whitespace() || c.is_control()) {
-        return Err(format!("`{typed}` isn't an address"));
+        return Err(format!("{typed} isn't an address"));
     }
     Ok(url)
 }
@@ -195,12 +195,12 @@ mod tests {
         ] {
             assert_eq!(
                 normalized(typed),
-                Err(format!("`{typed}` isn't an http or https address"))
+                Err(format!("{typed} isn't an http or https address"))
             );
         }
         assert_eq!(
             normalized("two words"),
-            Err("`two words` isn't an address".to_owned())
+            Err("two words isn't an address".to_owned())
         );
         for typed in [
             "localhost:4201",
