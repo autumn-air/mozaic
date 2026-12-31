@@ -18,6 +18,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-30
 
+- **Inbox lines about tools clear themselves and stay dismissed**: The lines about two extensions offering one tool, and about tools you haven't confirmed, go once that is fixed. Dismiss one and it stays away until what it says changes.
 - **Only approvals notifies for approvals and questions alone**: In Settings, Notifications, choose approvals for Notify. Your agent's approvals and questions still send a macOS notification; a pause waiting on you, or an @ message that wasn't sent, now waits in the Inbox without one.
 - **A task tune-up works with no Claude open**: In Tune-ups, Accept a card that asks your agent to make something while no Claude is open: a new one starts beside a panel in front of you and gets the task.
 - **A thread's answer counts on its workspace**: Start a thread, then go to another workspace: when your agent answers, the workspace you started it in shows the count, and the line in the Inbox still opens the thread.

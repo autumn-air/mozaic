@@ -2,16 +2,14 @@ use std::path::{Path, PathBuf};
 
 use mozaicd::Paths;
 
+use super::notices::Notice;
+use super::records;
+use crate::bump::wit_dirs;
+use crate::clashes::package_of;
+use crate::pins::{self, Unconfirmed};
 use mozaic_catalog::{Extension, Source};
 use mozaic_window::OfferedTool;
 use mozaicd::short_name;
-use serde_json::json;
-
-use super::records;
-use crate::bump::wit_dirs;
-use crate::clashes::{Clash, package_of};
-use crate::daemon::{Daemon, POOL, socket};
-use crate::pins::{self, Unconfirmed};
 
 fn packages() -> Vec<PathBuf> {
     Paths::from_env()
@@ -20,14 +18,21 @@ fn packages() -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn held_in(installed: &[Extension]) -> Vec<(&Extension, Unconfirmed)> {
+fn held_now(installed: &[Extension]) -> Vec<(&Extension, Unconfirmed)> {
     let packages = packages();
     let packages: Vec<&Path> = packages.iter().map(PathBuf::as_path).collect();
+    held_in(installed, &packages)
+}
+
+fn held_in<'a>(
+    installed: &'a [Extension],
+    packages: &[&Path],
+) -> Vec<(&'a Extension, Unconfirmed)> {
     installed
         .iter()
         .filter(|extension| extension.source != Source::Shipped)
         .filter_map(|extension| {
-            pins::unconfirmed(Path::new(&extension.folder), &packages).map(|held| (extension, held))
+            pins::unconfirmed(Path::new(&extension.folder), packages).map(|held| (extension, held))
         })
         .collect()
 }
@@ -59,50 +64,39 @@ fn said(name: &str, held: &Unconfirmed) -> (String, String) {
     )
 }
 
-async fn told(extension: &Extension, held: &Unconfirmed) -> anyhow::Result<()> {
+fn told(extension: &Extension, held: &Unconfirmed, packages: &[&Path]) -> Notice {
     let name = short_name(&extension.pkg);
     let (title, detail) = said(name, held);
-    warned(&format!("tools-changed/{name}"), &title, &detail).await
+    Notice {
+        key: format!("tools-changed/{name}"),
+        title,
+        detail,
+        mark: pins::mark(Path::new(&extension.folder), packages, held),
+    }
 }
 
-pub(super) async fn clashing(clash: &Clash) -> anyhow::Result<()> {
-    let Clash {
-        answers, hidden, ..
-    } = clash;
-    let title = format!("{answers} and {hidden} have tools with the same names");
-    let key = format!("tool-clash/{answers}/{hidden}");
-    warned(&key, &title, &clash.detail()).await
-}
-
-async fn warned(key: &str, title: &str, detail: &str) -> anyhow::Result<()> {
-    let raise = json!({
-        "key": key,
-        "severity": "warn",
-        "title": title,
-        "detail": detail,
-        "panel": null,
-        "workspace": null,
-        "actions": [],
-    });
-    let mut daemon = Daemon::connect(&socket()?).await?;
-    daemon
-        .request(POOL, "mozaic:attention/raise", &raise)
-        .await
-        .map(drop)
+pub(super) fn held(
+    offered: Vec<OfferedTool>,
+    installed: &[Extension],
+) -> (Vec<OfferedTool>, Vec<Notice>) {
+    let packages = packages();
+    let packages: Vec<&Path> = packages.iter().map(PathBuf::as_path).collect();
+    let held = held_in(installed, &packages);
+    let notices = held
+        .iter()
+        .map(|(extension, held)| told(extension, held, &packages))
+        .collect();
+    (kept(offered, &held), notices)
 }
 
 pub(super) async fn only(offered: Vec<OfferedTool>) -> Vec<OfferedTool> {
     let Ok(installed) = records::installed().await else {
         return offered;
     };
-    let held = held_in(&installed);
-    for (extension, held) in &held {
-        drop(told(extension, held).await);
-    }
-    kept(offered, &held)
+    kept(offered, &held_now(&installed))
 }
 
 pub(super) async fn quietly(offered: Vec<OfferedTool>) -> anyhow::Result<Vec<OfferedTool>> {
     let installed = records::installed().await?;
-    Ok(kept(offered, &held_in(&installed)))
+    Ok(kept(offered, &held_now(&installed)))
 }

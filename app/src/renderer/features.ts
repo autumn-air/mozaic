@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tool-notices-clear",
+    id: "tool-notices-clear",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Inbox lines about tools clear themselves and stay dismissed",
+    how: "The lines about two extensions offering one tool, and about tools you haven't confirmed, go once that is fixed. Dismiss one and it stays away until what it says changes.",
+    developer: true,
+  },
+  {
     key: "ask-answers-again",
     id: "ask-answers-again",
     date: "2026-12-31",

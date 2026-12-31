@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use common::{Client, Daemon, answer_where, open, run, watch};
+use mozaic_window::{Request, ToDaemon, ToWindow};
 use serde_json::{Value, json};
 
 fn start() -> Daemon {
@@ -749,4 +750,126 @@ async fn two_extensions_offering_one_tool_name_are_reported_and_listed_once() {
     let warned = String::from_utf8(listed.stderr).unwrap();
     assert!(warned.contains("both offer git_switch_branch"), "{warned}");
     assert!(warned.contains("me:git"), "{warned}");
+}
+
+async fn looked(daemon: &Daemon) {
+    served(
+        daemon,
+        &["reads"],
+        None,
+        &[method(1, "tools/list", &json!({}))],
+    )
+    .await;
+}
+
+async fn showing(daemon: &Daemon, prefix: &str) -> Vec<Value> {
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch(
+        &mut client,
+        1,
+        "mozaic:attention",
+        "mozaic:attention/signals",
+        json!({}),
+    )
+    .await;
+    let signals = answer_where(&mut client, 1, Value::is_array).await;
+    signals
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|signal| signal["key"].as_str().unwrap().starts_with(prefix))
+        .cloned()
+        .collect()
+}
+
+async fn dismissed(daemon: &Daemon, signal: &Value) {
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    client
+        .send(&ToDaemon::Request(Request {
+            id: 1,
+            strm: "mozaic:attention".into(),
+            typ: "mozaic:attention/dismiss".into(),
+            payload: json!({"source": signal["source"], "key": signal["key"]}).to_string(),
+        }))
+        .await;
+    client
+        .until(|message| {
+            matches!(message, ToWindow::Replied(replied) if replied.id == 1).then_some(())
+        })
+        .await;
+}
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn a_dismissed_clash_stays_dismissed_and_the_line_goes_once_the_clash_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut daemon = Daemon::start_with(dir, |paths| shadowing_extension(&paths.your_extensions()));
+    looked(&daemon).await;
+    let raised = showing(&daemon, "tool-clash/").await;
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    dismissed(&daemon, &raised[0]).await;
+    looked(&daemon).await;
+    assert_eq!(showing(&daemon, "tool-clash/").await, Vec::<Value>::new());
+
+    let mine = daemon.paths.your_extensions().join("git/mozaic.toml");
+    std::fs::write(&mine, "").unwrap();
+    daemon.restart();
+    looked(&daemon).await;
+    std::fs::write(&mine, "[[tool]]\nfunction = \"switch-branch\"\n").unwrap();
+    daemon.restart();
+    looked(&daemon).await;
+    assert_eq!(showing(&daemon, "tool-clash/").await.len(), 1);
+
+    std::fs::write(&mine, "").unwrap();
+    daemon.restart();
+    looked(&daemon).await;
+    assert_eq!(showing(&daemon, "tool-clash/").await, Vec::<Value>::new());
+}
+
+fn git_in(folder: &Path, args: &[&str]) -> String {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(folder).args(args);
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    let output = command.output().unwrap();
+    assert!(output.status.success(), "git {args:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn a_held_tools_line_returns_when_what_is_held_changes_and_goes_once_nothing_is_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = Daemon::start_with(dir, |paths| shadowing_extension(&paths.your_extensions()));
+    let folder = daemon.paths.your_extensions().join("git");
+    git_in(&folder, &["init", "-q"]);
+    std::fs::write(folder.join("pins.json"), "{\"switch-branch\":\"old\"}").unwrap();
+    let pinned = git_in(&folder, &["hash-object", "-w", "pins.json"]);
+    git_in(&folder, &["config", "mozaic.tool-pins", &pinned]);
+
+    looked(&daemon).await;
+    let raised = showing(&daemon, "tools-changed/").await;
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    dismissed(&daemon, &raised[0]).await;
+    looked(&daemon).await;
+    assert_eq!(
+        showing(&daemon, "tools-changed/").await,
+        Vec::<Value>::new()
+    );
+
+    let wit = folder.join("wit/git.wit");
+    let text = std::fs::read_to_string(&wit).unwrap();
+    std::fs::write(&wit, text.replace("/// Mine.", "/// Something else.")).unwrap();
+    looked(&daemon).await;
+    assert_eq!(showing(&daemon, "tools-changed/").await.len(), 1);
+
+    git_in(&folder, &["config", "--unset", "mozaic.tool-pins"]);
+    looked(&daemon).await;
+    assert_eq!(
+        showing(&daemon, "tools-changed/").await,
+        Vec::<Value>::new()
+    );
 }

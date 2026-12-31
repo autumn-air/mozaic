@@ -198,6 +198,14 @@ impl Unconfirmed {
     }
 }
 
+pub fn mark(folder: &Path, packages: &[&Path], held: &Unconfirmed) -> String {
+    let now = definitions(folder, packages).map(|mut now| {
+        now.retain(|function, _| held.holds(function));
+        now
+    });
+    json!([pinned(folder), now]).to_string()
+}
+
 pub fn unconfirmed(folder: &Path, packages: &[&Path]) -> Option<Unconfirmed> {
     let pinned = match pinned(folder) {
         Ok(None) => return None,

@@ -19,6 +19,7 @@ mod confirmed;
 mod hold;
 mod labels;
 mod listing;
+mod notices;
 mod records;
 mod script;
 pub(crate) mod settings;
@@ -472,7 +473,10 @@ fn watched(
         return Vec::new();
     };
     let (look, looks) = mpsc::channel(1);
-    let now = move || listed_now(part);
+    let now = move || async move {
+        notices::reconcile().await;
+        listed_now(part).await
+    };
     vec![
         tokio::spawn(listing::follow(socket, LOOK_EVERY, RECONNECT, look)),
         tokio::spawn(listing::announce(heard, looks, now, replies)),
@@ -591,9 +595,7 @@ fn ours(part: Part) -> impl Iterator<Item = CoreTool> {
 
 async fn listed(part: Part) -> Vec<Value> {
     let offered = offered().await;
-    for clash in clashes(&theirs(offered.clone(), Part::All)) {
-        drop(confirmed::clashing(&clash).await);
-    }
+    notices::reconcile().await;
     let script = match part.reads() {
         true => Some(script::listed().await),
         false => None,

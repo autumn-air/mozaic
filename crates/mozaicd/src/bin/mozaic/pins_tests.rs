@@ -68,6 +68,23 @@ fn a_changed_description_argument_or_label_holds_that_tool_back_until_confirmed(
 }
 
 #[test]
+fn what_is_held_is_marked_by_what_was_confirmed_and_what_it_is_now() {
+    let dir = extension();
+    confirm(dir.path());
+    let marked = |text: &str| {
+        std::fs::write(dir.path().join("wit/tooled.wit"), wit(text)).unwrap();
+        let held = unconfirmed(dir.path(), &[]).unwrap();
+        mark(dir.path(), &[], &held)
+    };
+    let first = marked("Reads.");
+    assert_eq!(marked("Reads."), first);
+    let second = marked("Sends.");
+    assert_ne!(second, first);
+    confirm(dir.path());
+    assert_ne!(marked("Reads."), first);
+}
+
+#[test]
 fn definitions_that_cant_be_read_hold_every_tool_back() {
     let dir = extension();
     confirm(dir.path());
