@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "ask-answers-again",
+    id: "ask-answers-again",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Ask your agent from ⌘P answers again",
+    how: "Press ⌘P, type a question, and press ⌘⏎: the answer shows in the floating panel again, where every question had been refused with That terminal isn't open any more. If a question can't start, the panel now says why, with Try again, instead of staying on Starting….",
+  },
+  {
     key: "keep-in-yours",
     id: "keep-in-yours",
     date: "2026-12-31",

@@ -7,7 +7,7 @@ use mozaic_wit_json::{Answer, Event, U64, WitResult};
 
 use mozaic_agent::{Busy, Prompt, PromptReply, TurnStarted, WouldCutOff};
 use mozaic_terminal::{
-    BlockStarted, Close as CloseShell, Open as OpenShell, Run as RunInShell,
+    BlockStarted, Close as CloseShell, CurrentSession, Open as OpenShell, Run as RunInShell,
     RunReply as RunInShellReply,
 };
 
@@ -29,6 +29,9 @@ const SCRATCH: &str = crate::mozaic_ask_and_run::PACKAGE;
 const SHELL: &str = mozaic_terminal::PACKAGE;
 const SIZE: (u16, u16) = (80, 24);
 const WITHIN: Duration = Duration::from_secs(30);
+const SHELL_CHECK_MS: u32 = 20;
+const SHELL_CHECKS: u32 = 500;
+const NO_SHELL: &str = "The shell didn't start";
 const CURL: &str = "curl";
 const CALL_WITHIN: Duration = Duration::from_secs(120);
 
@@ -143,6 +146,23 @@ async fn opened(panel: &str, cwd: &str) -> Result<(), String> {
     }
 }
 
+fn shell_running(panel: &str) -> bool {
+    mozaic_reactor::query(panel, &CurrentSession {})
+        .ok()
+        .flatten()
+        .is_some_and(|session| !session.ended)
+}
+
+async fn shell_up(panel: &str) -> Result<(), String> {
+    for _ in 0..SHELL_CHECKS {
+        if shell_running(panel) {
+            return Ok(());
+        }
+        mozaic_reactor::sleep(SHELL_CHECK_MS).await;
+    }
+    Err(NO_SHELL.to_owned())
+}
+
 fn ended(panel: &str, cause: Option<&str>) -> Result<(), String> {
     let shell = panel.to_owned();
     mozaic_reactor::spawn(async move {
@@ -215,7 +235,10 @@ async fn launched(started: Started, then: Then, id: &str) -> Result<String, Stri
         }
         match then {
             Then::Nothing => Ok(()),
-            Then::Ask(text) => prompted(&panel, &cwd, text).await,
+            Then::Ask(text) => {
+                shell_up(&panel).await?;
+                prompted(&panel, &cwd, text).await
+            }
             Then::Run(command) => ran_in_shell(&panel, command).await,
         }
     };

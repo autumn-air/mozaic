@@ -124,6 +124,7 @@ interface settings {
 
 world uses {
   import mozaic:terminal/requests@0.6.0;
+  import mozaic:terminal/queries@0.6.0;
 }
 
 world optional {

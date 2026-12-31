@@ -382,6 +382,86 @@ fn read_then_answer(body: &Value, work: &Path) -> Reply {
     }
 }
 
+const ASK_AND_RUN: &str = "mozaic:ask-and-run";
+
+#[tokio::test]
+#[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
+async fn a_question_asked_from_the_palette_is_answered_in_its_hidden_terminal() {
+    let mut rig = Rig::start_beside(
+        |_, _| Reply::text("The answer is here."),
+        Login::Zsh,
+        &[
+            ("workspace", "extensions/workspace"),
+            ("ask-and-run", "extensions/ask-and-run"),
+        ],
+    )
+    .await;
+    rig.provide_claude().await;
+    let created = rig
+        .request(
+            "mozaic:workspace",
+            "mozaic:workspace/create-workspace",
+            json!({"name": "Build", "glyph": null, "color": null}),
+        )
+        .await;
+    assert_eq!(created["_tag"], "ok", "{created}");
+    let cwd = rig.work.display().to_string();
+    rig.next_id += 1;
+    rig.client
+        .send(&ToDaemon::Request(Request {
+            id: rig.next_id,
+            strm: ASK_AND_RUN.into(),
+            typ: "mozaic:ask-and-run/seat-spare".into(),
+            payload: json!({"cwd": cwd}).to_string(),
+        }))
+        .await;
+    let asked = rig
+        .request(
+            ASK_AND_RUN,
+            "mozaic:ask-and-run/ask",
+            json!({"text": "Is anybody there?", "cwd": cwd}),
+        )
+        .await;
+    assert_eq!(asked["_tag"], "ok", "{asked}");
+    let hidden = asked["value"].as_str().unwrap().to_owned();
+    rig.stream.clone_from(&hidden);
+    rig.watch_turns().await;
+    let turn = rig.turn_where(|turn| turn["status"] == "finished").await;
+    assert_eq!(turn["prompt"], "Is anybody there?");
+    assert_eq!(
+        turn["parts"],
+        json!([{"_tag": "text", "value": "The answer is here."}])
+    );
+
+    let closed = rig
+        .request(
+            ASK_AND_RUN,
+            "mozaic:ask-and-run/close-scratch",
+            json!({"panel": hidden}),
+        )
+        .await;
+    assert_eq!(closed["_tag"], "ok", "{closed}");
+    watch(
+        &mut rig.client,
+        ITEMS,
+        &hidden,
+        "mozaic:terminal/current-session",
+        json!({}),
+    )
+    .await;
+    answer_where(&mut rig.client, ITEMS, |session| session["ended"] == true).await;
+    let refused = rig
+        .ask(
+            "mozaic:agent/prompt",
+            json!({"text": "Still there?", "cwd": cwd, "attachment": null, "excerpts": []}),
+        )
+        .await;
+    assert_eq!(
+        refused,
+        json!({"_tag": "err", "value": "That terminal isn't open any more"})
+    );
+}
+
 #[tokio::test]
 #[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
 async fn a_prompt_runs_a_turn_whose_text_and_tools_are_logged() {

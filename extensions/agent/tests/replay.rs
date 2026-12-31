@@ -31,6 +31,7 @@ use mozaic_pty::{InputSent, InputWanted};
 use mozaic_terminal::{BlockFinished, BlockStarted, SessionReason};
 use mozaic_test::{Line, Player, Rig, Transcript, until_within};
 use mozaic_wit_json::U64;
+use mozaic_wit_json::{Fact, Request, WitResult};
 use mozaic_workspace::{Panel, PanelAdded, WorkspaceCreated};
 use serde_json::{Value, json};
 
@@ -3358,6 +3359,119 @@ fn a_prompt_for_a_terminal_that_is_in_no_workspace_is_refused_and_starts_no_sess
         rig.request(STREAM, &asked),
         PromptReply::Ok { .. }
     ));
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn a_hidden_terminal_is_taken_while_its_shell_runs_and_refused_once_it_ends() {
+    let rig = watched("");
+    let hidden = "terminal:hidden";
+    let asked = Prompt {
+        text: "Why?".into(),
+        cwd: "/work".into(),
+        attachment: None,
+        excerpts: Vec::new(),
+    };
+    rig.log(
+        hidden,
+        &mozaic_terminal::SessionStarted {
+            shell: "zsh".into(),
+            cwd: "/work".into(),
+            reason: mozaic_terminal::SessionReason::Started,
+        },
+    );
+    assert!(matches!(
+        rig.request(hidden, &asked),
+        PromptReply::Ok { .. }
+    ));
+    let closed = "terminal:closed";
+    rig.log(
+        closed,
+        &mozaic_terminal::SessionStarted {
+            shell: "zsh".into(),
+            cwd: "/work".into(),
+            reason: mozaic_terminal::SessionReason::Started,
+        },
+    );
+    rig.log(closed, &mozaic_terminal::SessionEnded { exit_code: None });
+    let PromptReply::Err { value } = rig.request(closed, &asked) else {
+        panic!("a prompt for a hidden terminal that has been closed was taken");
+    };
+    assert!(value.contains("isn't open"), "{value}");
+    assert!(rig.facts::<TurnStarted>(closed).is_empty());
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct AskFromPalette {
+    text: String,
+    cwd: String,
+}
+
+impl Request for AskFromPalette {
+    const TYPE: &'static str = "mozaic:ask-and-run/ask";
+    type Reply = WitResult<String, String>;
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ScratchOpened {
+    panel: String,
+}
+
+impl Fact for ScratchOpened {
+    const TYPE: &'static str = "mozaic:ask-and-run/scratch-opened";
+}
+
+#[test]
+#[ignore = "loads the built ask-and-run, agent, terminal, and workspace extensions, which the real tier builds"]
+fn a_palette_question_waits_for_its_hidden_shell_to_start_and_is_then_taken() {
+    let rig = provided(Rig::with_quiet_shells(&[
+        "extensions/ask-and-run",
+        "extensions/agent",
+        "extensions/terminal",
+        "extensions/workspace",
+    ]));
+    rig.log(
+        WORKSPACES,
+        &WorkspaceCreated {
+            workspace: "w1".into(),
+            name: "Build".into(),
+            glyph: "B".into(),
+            color: "blue".into(),
+        },
+    );
+    rig.log(
+        WORKSPACES,
+        &PanelAdded {
+            workspace: "w1".into(),
+            panel: Panel {
+                panel: STREAM.into(),
+                kind: mozaic_terminal::PACKAGE.into(),
+            },
+        },
+    );
+    let question = AskFromPalette {
+        text: "Why?".into(),
+        cwd: "/work".into(),
+    };
+    let asked = rig.request_then_later::<_, ScratchOpened>(
+        ("mozaic:ask-and-run", &question),
+        "mozaic:ask-and-run",
+        Duration::from_millis(500),
+        |opened| {
+            let started = mozaic_pty::ShellStarted {
+                shell: "zsh".into(),
+                cwd: "/work".into(),
+                start: mozaic_pty::Start::Started,
+            };
+            let (_, type_name, payload) = Rig::said(&opened.panel, &started);
+            (opened.panel.clone(), type_name, payload)
+        },
+    );
+    let WitResult::Ok { value: hidden } = asked else {
+        panic!("a question from the palette was refused");
+    };
+    assert!(hidden.starts_with("terminal:"), "{hidden}");
+    assert_eq!(rig.spawned().program, "claude-agent-acp");
 }
 
 fn session_in(rig: &Rig) {

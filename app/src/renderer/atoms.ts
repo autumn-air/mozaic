@@ -1270,6 +1270,7 @@ export type ScratchState =
       readonly sheet: Sheet
       readonly panel: string | null
       readonly problem?: string
+      readonly retryKeeping?: boolean
     }
   | { readonly stage: "note"; readonly title: string }
 

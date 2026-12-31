@@ -78,8 +78,10 @@ export const openSheet = async (
 ) => {
   const shown = { stage: "sheet", pkg, sheet, panel: null } as const
   registry.set(scratchAtom, shown)
+  let started: string | undefined
   try {
     const panel = String(await answered({ connection, stream: pkg }, `${pkg}/${sheet.request}`, sheet.payload))
+    started = panel
     if (dismissedStarting.has(shown))
       return dismissSheet(connection, pkg, sheet, panel, registry.get(offeredPanelsAtom).get(sheet.panel))
     prefill(registry, connection, panel, sheet.input)
@@ -87,7 +89,8 @@ export const openSheet = async (
     await keepSheet(connection, registry, pkg, sheet, panel, workspace)
     leaveSheet(registry, shown, null)
   } catch (error) {
-    leaveSheet(registry, shown, { stage: "sheet", pkg, sheet, panel: null, problem: failure(error) })
+    const retry = started === undefined ? { retryKeeping: keeping } : {}
+    leaveSheet(registry, shown, { stage: "sheet", pkg, sheet, panel: null, problem: failure(error), ...retry })
   }
 }
 

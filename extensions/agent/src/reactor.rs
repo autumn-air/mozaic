@@ -430,6 +430,13 @@ fn terminal_cwd(terminal: &str) -> Option<String> {
         .map(|session| session.cwd)
 }
 
+fn shell_running(terminal: &str) -> bool {
+    mozaic_reactor::query(terminal, &mozaic_terminal::CurrentSession {})
+        .ok()
+        .flatten()
+        .is_some_and(|session| !session.ended)
+}
+
 fn gone_from_the_workspaces(panel: &str) -> bool {
     mozaic_reactor::query(WORKSPACES, &Workspaces {})
         .is_ok_and(|workspaces| !workspaces.is_empty() && holding(workspaces, panel).is_none())
@@ -672,7 +679,9 @@ impl Agent {
     }
 
     fn closed(&self, stream: &str) -> bool {
-        !self.streams.get(stream).is_some_and(Stream::alive) && gone_from_the_workspaces(stream)
+        !self.streams.get(stream).is_some_and(Stream::alive)
+            && !shell_running(stream)
+            && gone_from_the_workspaces(stream)
     }
 
     fn unavailable(&mut self, stream: &str) -> Option<String> {

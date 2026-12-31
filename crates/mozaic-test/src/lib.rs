@@ -86,6 +86,24 @@ impl Rig {
         .unwrap_or_else(|error| panic!("starting the rig: {error:#}"))
     }
 
+    pub fn with_quiet_shells(extensions: &[&str]) -> Self {
+        let shells = CorePackage {
+            version: "0.1.0".to_owned(),
+            check: Arc::new(|_, _, _| Ok(())),
+            answer: Arc::new(|_| {
+                let (answer, reply) = mozaic_reply::channel("the test rig's shells");
+                answer.send(Ok(serde_json::json!({"_tag": "ok", "value": null})));
+                reply
+            }),
+        };
+        Self::try_new(
+            extensions,
+            "",
+            HashMap::from([("mozaic:pty".to_owned(), shells)]),
+        )
+        .unwrap_or_else(|error| panic!("starting the rig: {error:#}"))
+    }
+
     fn try_new(
         extensions: &[&str],
         settings: &str,
@@ -207,6 +225,36 @@ impl Rig {
                 }
             };
             tokio::join!(self.core.request(asked(stream, request)), logged).0
+        });
+        decoded::<R>(reply)
+    }
+
+    pub fn request_then_later<R: Request, W: Fact>(
+        &self,
+        (stream, request): (&str, &R),
+        waits: &str,
+        pause: Duration,
+        then: impl FnOnce(W) -> (String, &'static str, Value),
+    ) -> R::Reply {
+        let before = self.facts::<W>(waits).len();
+        let reply = self.runtime.block_on(async {
+            let later = async {
+                let deadline = Instant::now() + WAIT;
+                let seen = loop {
+                    if let Some(seen) = self.facts::<W>(waits).into_iter().nth(before) {
+                        break seen;
+                    }
+                    assert!(Instant::now() < deadline, "no `{}` on {waits}", W::TYPE);
+                    tokio::time::sleep(POLL).await;
+                };
+                tokio::time::sleep(pause).await;
+                let (on, type_name, payload) = then(seen);
+                self.core
+                    .emit(&on, type_name, &payload)
+                    .await
+                    .unwrap_or_else(|error| panic!("logging a `{type_name}`: {error:#}"));
+            };
+            tokio::join!(self.core.request(asked(stream, request)), later).0
         });
         decoded::<R>(reply)
     }

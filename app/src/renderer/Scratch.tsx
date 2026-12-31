@@ -24,7 +24,7 @@ import { Here } from "./panel.ts"
 import { panelType } from "./panelTypes.tsx"
 import { answered, failure, requested } from "./requests.ts"
 import { noted } from "./scratch.ts"
-import { dismissSheet, dismissWhenStarted, keepSheet, leaveSheet } from "./sheets.ts"
+import { dismissSheet, dismissWhenStarted, keepSheet, leaveSheet, openSheet } from "./sheets.ts"
 import { hooksAt, type Sent } from "./windowHooks.ts"
 
 type Shown = Extract<ScratchState, { stage: "sheet" }>
@@ -110,8 +110,8 @@ function SheetView({ connection, shown }: SheetProps) {
   const setState = useAtomSet(scratchAtom)
   const workspace = useContext(Here)
   const registry = useContext(RegistryContext)
-  const [problem, setProblem] = useState(shown.problem)
-  const { pkg, sheet, panel } = shown
+  const [keepProblem, setKeepProblem] = useState<string>()
+  const { pkg, sheet, panel, retryKeeping } = shown
   const offered = useAtomValue(offeredPanelsAtom).get(sheet.panel)
 
   const dismiss = () => {
@@ -123,8 +123,13 @@ function SheetView({ connection, shown }: SheetProps) {
   const keep = (panel: string) =>
     keepSheet(connection, registry, pkg, sheet, panel, workspace?.workspace).then(
       () => leaveSheet(registry, shown, null),
-      (error: unknown) => setProblem(failure(error)),
+      (error: unknown) => setKeepProblem(failure(error)),
     )
+
+  const retry =
+    retryKeeping === undefined
+      ? undefined
+      : () => openSheet(connection, registry, pkg, sheet, retryKeeping, workspace?.workspace)
 
   return (
     <SheetFrame
@@ -132,7 +137,8 @@ function SheetView({ connection, shown }: SheetProps) {
       title={sheet.title}
       kind={sheet.panel}
       panel={panel}
-      problem={problem}
+      problem={keepProblem ?? shown.problem}
+      onRetry={retry}
       shell={sheet.input === null}
       onDismiss={dismiss}
     >
@@ -151,12 +157,14 @@ type FrameProps = {
   kind: string
   panel: string | null
   problem: string | undefined
+  onRetry: (() => void) | undefined
   shell: boolean
   onDismiss: () => void
   children?: ReactNode
 }
 
-function SheetFrame({ connection, title, kind, panel, problem, shell, onDismiss, children }: FrameProps) {
+function SheetFrame(props: FrameProps) {
+  const { connection, title, kind, panel, problem, onRetry, shell, onDismiss, children } = props
   const type = panelType(kind)
 
   return (
@@ -177,7 +185,7 @@ function SheetFrame({ connection, title, kind, panel, problem, shell, onDismiss,
         ) : (
           !problem && <Skeleton label="Starting…" rows={2} />
         )}
-        {problem && <Problem text={problem} className="scratch-keys" inline />}
+        {problem && <Problem text={problem} className="scratch-keys" onRetry={onRetry} inline />}
       </section>
     </Overlay>
   )
