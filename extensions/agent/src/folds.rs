@@ -1,32 +1,33 @@
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::mozaic_agent::{
-    Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, AnswerMoved, AnswersDueReply, Ask,
-    AskOption, AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply, AttachedPicture,
-    AttachedPicturesReply, AttachedReply, Attachment, AttachmentsSent, BusyReply, CarryOnCancelled,
-    CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ChangesAsked, ChangesRan,
-    ChatItemsReply, ClaimedCommandsReply, ClaudeStateReply, ClaudeUsageReply, CommandClaimed,
-    CommandFinished, CommandStarted, CommandsOffered, CommandsRunningReply, ContentRef, Cost,
-    CurrentProviderReply, CurrentSessionReply, Excerpt, ExcerptAttached, ExcerptDetached,
-    FieldAttachment, Fold, ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead, LimitReset,
-    MessageAnswered, MessageReceived, MessageSent, ModeChanged, OfferedCommand,
+    Adapter, Answer, AnswerChanged, AnswerDueReply, AnswerHeard, AnswerMoved, AnswersDueReply,
+    ApprovedScript, Ask, AskOption, AskedQuestionReply, AttachedExcerpt, AttachedExcerptsReply,
+    AttachedPicture, AttachedPicturesReply, AttachedReply, Attachment, AttachmentsSent, BusyReply,
+    CarryOnCancelled, CarryOnDismissed, CarryOnPlanned, CarryOnSent, CarryingOnReply, ChangesAsked,
+    ChangesRan, ChatItemsReply, ClaimedCommandsReply, ClaudeStateReply, ClaudeUsageReply,
+    CommandClaimed, CommandFinished, CommandStarted, CommandsOffered, CommandsRunningReply,
+    ContentRef, Cost, CurrentProviderReply, CurrentSessionReply, Excerpt, ExcerptAttached,
+    ExcerptDetached, FieldAttachment, Fold, ItemsReply, LastTurnsReply, LatestSaidReply, LimitRead,
+    LimitReset, MessageAnswered, MessageReceived, MessageSent, ModeChanged, OfferedCommand,
     OfferedCommandsReply, OpenedSeen, OptionsChanged, OwedAnswer, PanelOpened, Part, PauseEnded,
     PauseLeftReply, PauseNoted, PauseStarted, Paused, PermissionAnswered, PermissionAsked,
     PictureAttached, PicturesSent, PlanReply, PlanUpdated, Prompt, PromptQueued, PromptsReply,
     Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderStatusesReply,
     ProviderWanted, ProvidersReply, QuestionAnswer, QuestionAnswered, QuestionAsked,
     QuestionParked, QueuedPromptsReply, ReadNote, ReadsNoted, RunStepsReply, RunningReply, Said,
-    SaidAtReply, SendAsked, SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked,
-    Session, SessionBarReply, SessionEnded, SessionFailed, SessionLost, SessionMeta,
-    SessionReadsReply, SessionRestarted, SessionStarted, SessionTaint, SessionTitleReply,
-    SessionTitled, Steered, Subagent, SubagentBegan, SubagentChanged, SubagentCost,
-    SubagentProgressed, SubagentStarted, SubagentState, SubagentsReply, TextAdded, ThoughtHeard,
-    Tool, ToolCall, ToolCalled, ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply,
-    TurnFinished, TurnInterrupted, TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus,
-    Upcasters, Usage, UsageChanged, UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply,
-    v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
+    SaidAtReply, SaveAsked, SavedScriptsReply, ScriptRemoved, ScriptSaved, SendAsked,
+    SendCardKeyReply, SendCardReply, SendDone, SendOpened, SendPicked, Session, SessionBarReply,
+    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionReadsReply, SessionRestarted,
+    SessionStarted, SessionTaint, SessionTitleReply, SessionTitled, Steered, Subagent,
+    SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed, SubagentStarted,
+    SubagentState, SubagentsReply, TextAdded, ThoughtHeard, Tool, ToolCall, ToolCalled,
+    ToolLinesReply, ToolUpdated, Touched, Turn, TurnFilesReply, TurnFinished, TurnInterrupted,
+    TurnLayout, TurnOpened, TurnQuestion, TurnStarted, TurnStatus, Upcasters, Usage, UsageChanged,
+    UsageLimitsReply, UsageStatusReply, Variable, WouldCutOffReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
+    v0_5_0, v0_7_0, v0_8_0, v0_9_0, v0_10_0, v0_11_0,
 };
 use mozaic_ui::StreamItem;
 use mozaic_wit_json::{Event, U64};
@@ -115,6 +116,8 @@ pub struct Agent {
     #[serde(default)]
     sends: stream::Sends,
     lists: change_card::Lists,
+    #[serde(default)]
+    saved: BTreeMap<String, ApprovedScript>,
 }
 
 const UNSEEN_TOOL: &str = "Tool";
@@ -893,6 +896,28 @@ impl Fold for Agent {
         Ok(())
     }
 
+    fn save_asked(&mut self, event: Event<SaveAsked>) -> Result<(), String> {
+        let SaveAsked { ask, offer } = event.payload;
+        self.lists.saving.insert(ask, offer);
+        Ok(())
+    }
+
+    fn script_saved(&mut self, event: Event<ScriptSaved>) -> Result<(), String> {
+        let ScriptSaved { script, by } = event.payload;
+        let approved = ApprovedScript {
+            script,
+            by,
+            at: U64(event.ts),
+        };
+        self.saved.insert(approved.script.name.clone(), approved);
+        Ok(())
+    }
+
+    fn script_removed(&mut self, event: Event<ScriptRemoved>) -> Result<(), String> {
+        self.saved.remove(&event.payload.name);
+        Ok(())
+    }
+
     fn permission_asked(&mut self, event: Event<PermissionAsked>) -> Result<(), String> {
         let PermissionAsked { turn, ask } = event.payload;
         if let Some(turn) = self.turn(turn) {
@@ -905,6 +930,7 @@ impl Fold for Agent {
         let answered = event.payload;
         self.sends.remove(&answered.ask);
         self.lists.asked.remove(&answered.ask);
+        self.lists.saving.remove(&answered.ask);
         let Some(turn) = self.turn(answered.turn) else {
             return Ok(());
         };
@@ -1344,6 +1370,10 @@ impl Fold for Agent {
 
     fn attached_pictures(&self) -> AttachedPicturesReply {
         self.pictures.clone()
+    }
+
+    fn saved_scripts(&self) -> SavedScriptsReply {
+        self.saved.values().cloned().collect()
     }
 
     fn session_reads(&self) -> SessionReadsReply {
@@ -3671,6 +3701,52 @@ mod tests {
 
     fn account() -> Folded<Agent> {
         mozaic_fold::folded!(Agent, crate::mozaic_agent).on("mozaic:agent")
+    }
+
+    fn kept(name: &str, script: &str) -> Value {
+        json!({"by": "Claude", "script": {
+            "name": name, "description": "Lists.", "language": "javascript", "extension": null,
+            "script": script, "uses": [], "changes": [], "inputs": [],
+        }})
+    }
+
+    fn saved_now(folded: &Folded<Agent>) -> Vec<(Value, Value)> {
+        folded
+            .ask("saved-scripts", json!({}))
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| {
+                (
+                    one["script"]["name"].clone(),
+                    one["script"]["script"].clone(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn what_runs_is_what_you_approved_last_and_removing_it_takes_it_away() {
+        let mut folded = account();
+        folded.fold("script-saved", kept("cards", "return 1;"));
+        folded.fold("script-saved", kept("builds", "return 2;"));
+        folded.fold(
+            "save-asked",
+            json!({"ask": "1-save-1", "offer": {
+                "by": "Claude", "script": kept("cards", "return 9;")["script"],
+                "before": null, "difference": null, "sessionRead": null,
+            }}),
+        );
+        assert_eq!(
+            saved_now(&folded),
+            [
+                (json!("builds"), json!("return 2;")),
+                (json!("cards"), json!("return 1;"))
+            ]
+        );
+        folded.fold("script-saved", kept("cards", "return 3;"));
+        folded.fold("script-removed", json!({"name": "builds"}));
+        assert_eq!(saved_now(&folded), [(json!("cards"), json!("return 3;"))]);
     }
 
     fn status(folded: &Folded<Agent>) -> (Value, Value, Value) {

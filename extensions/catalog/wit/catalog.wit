@@ -222,10 +222,29 @@ interface types {
     /// A palette color for its letters, from its `mozaic.toml`.
     color: option<string>,
   }
+
+  /// One input a saved script takes, as text.
+  record saved-input {
+    name: string,
+    about: string,
+  }
+
+  /// A script you saved as a tool, and the agent that offered it. `changes` are the tools it uses that change things, and `extension` the one whose engine runs `language` when it isn't Mozaic's own.
+  record saved-script {
+    name: string,
+    description: string,
+    language: string,
+    extension: option<string>,
+    script: string,
+    uses: list<string>,
+    changes: list<string>,
+    inputs: list<saved-input>,
+    by: string,
+  }
 }
 
 interface facts {
-  use types.{extension, progress, template, preview, checkout, picture, store, feature-line, stop, review-comment};
+  use types.{extension, progress, template, preview, checkout, picture, store, feature-line, stop, review-comment, saved-script};
 
   /// The extensions the daemon loaded, noted at start and after each reload.
   record extensions-loaded {
@@ -374,6 +393,11 @@ interface facts {
     pkg: string,
   }
 
+  /// The scripts you saved as tools changed, and these are all of them now.
+  record saved-scripts-noted {
+    scripts: list<saved-script>,
+  }
+
   /// One of your panel extensions was let go: its folder moved to the Trash.
   record panel-let-go {
     pkg: string,
@@ -385,7 +409,7 @@ interface folds {
     extensions-loaded, extension-stopped, extension-restarted, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
     core-changes-noted, templates-found, about-read, shows-read, features-read, change-opened, stores-fetched,
     store-about-read, shown-me, show-me-asked, show-me-failed, show-me-interrupted, comments-noted,
-    reads-noted, panel-found, panel-kept, panel-let-go,
+    reads-noted, panel-found, panel-kept, panel-let-go, saved-scripts-noted,
   };
 }
 
@@ -394,7 +418,7 @@ interface reacts {
 }
 
 interface requests {
-  use types.{wit-text, guide-text, content-ref, progress, preview, checkout, review-comment};
+  use types.{wit-text, guide-text, content-ref, progress, preview, checkout, review-comment, saved-script};
   use mozaic:ui/section@0.1.0.{block};
   use mozaic:ui/shell-command@0.1.0.{printed};
 
@@ -408,6 +432,8 @@ interface requests {
   note-comments: func(folder: string, comments: list<review-comment>) -> result<_, string>;
   /// Notes how many read tools the extension in `folder`, added from a git URL, has, and whether you let your agent run them without asking, from the extension that follows it.
   note-reads: func(folder: string, tools: u32, confirmed: bool) -> result<_, string>;
+  /// Notes all the scripts you saved as tools, for the Saved scripts group, from the extension that keeps them.
+  note-saved-scripts: func(scripts: list<saved-script>) -> result<_, string>;
   /// Forgets how one of your extensions was doing, when the extension that builds it stops following it.
   drop-progress: func(folder: string) -> result<_, string>;
   /// Notes what adding an extension from a git URL would do, for the Add page.

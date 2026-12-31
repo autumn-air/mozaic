@@ -194,6 +194,16 @@ impl<A: Agent> Session<A> {
         Ok(json!({ "ticket": ticket }))
     }
 
+    pub async fn save_ticket(
+        &self,
+        call: Option<&str>,
+        script: &impl serde::Serialize,
+    ) -> Result<Value, String> {
+        let asked = json!({"call": call, "script": script});
+        let ticket = self.agent.asked("ask-to-save", asked).await?;
+        Ok(json!({ "ticket": ticket }))
+    }
+
     pub async fn ran(&self, mut ticket: Value, made: usize, why: Option<&str>) {
         ticket["made"] = made.into();
         ticket["why"] = why.into();

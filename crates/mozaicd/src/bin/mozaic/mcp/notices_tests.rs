@@ -85,3 +85,21 @@ async fn only_one_server_settles_the_inbox_at_a_time() {
     drop(first);
     assert!(turn(folder.path()).await.is_some());
 }
+
+#[test]
+fn a_saved_script_whose_name_a_tool_took_says_so_once() {
+    let saved = crate::mcp::saved::Saved {
+        name: "queue_next".into(),
+        description: "Lists.".into(),
+        language: "javascript".into(),
+        extension: None,
+        script: "return 1;".into(),
+        uses: Vec::new(),
+        changes: Vec::new(),
+        inputs: Vec::new(),
+    };
+    let notice = Notice::shadowed(&saved);
+    assert_eq!(notice.key, "saved-script-clash/queue_next");
+    assert!(notice.title.contains("queue_next"), "{}", notice.title);
+    assert!(notice.detail.contains("Extensions"), "{}", notice.detail);
+}

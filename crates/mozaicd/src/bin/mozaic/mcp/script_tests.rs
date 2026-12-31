@@ -237,3 +237,36 @@ fn only_an_added_extensions_engine_counts_as_reading_text_someone_else_wrote() {
         ["what the lines engine from me:lines wrote"]
     );
 }
+
+#[test]
+fn a_saved_script_calls_only_the_tools_it_listed_and_still_under_todays_rules() {
+    let listed = Some(vec!["git_branches".to_owned()]);
+    let saved = toolbox().limited_to(listed.clone());
+    assert!(saved.find("git_branches").is_ok());
+    let refused = match saved.find("mozaic_settings") {
+        Ok(_) => panic!("mozaic_settings wasn't listed"),
+        Err(refused) => refused,
+    };
+    assert!(refused.contains("only the tools it listed"), "{refused}");
+    assert!(saved.describe("mozaic_settings").is_err());
+    let denied = ruled(Rules::of_deny("mcp__mozaic__git_branches")).limited_to(listed);
+    assert!(
+        denied
+            .find("git_branches")
+            .is_err_and(|why| why.contains("permission rule"))
+    );
+}
+
+#[test]
+fn a_script_cant_save_or_answer_for_you() {
+    for name in ["mozaic_save_script", "agent_answer_ask"] {
+        assert!(toolbox().find(name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn a_rule_on_scripts_covers_saved_scripts_too() {
+    assert_eq!(covered("cards", &Rules::default()), None);
+    let said = covered("cards", &Rules::of_deny("mcp__mozaic__mozaic_run_script")).unwrap();
+    assert!(said.contains("permission rule"), "{said}");
+}

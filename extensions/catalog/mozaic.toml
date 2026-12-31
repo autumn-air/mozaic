@@ -16,6 +16,7 @@ not-tools = [
   "note-preview",
   "note-reads",
   "note-progress",
+  "note-saved-scripts",
   "open-change",
   "open-store-entry",
   "pick-view",

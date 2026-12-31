@@ -83,6 +83,18 @@ impl Daemon {
         .await
     }
 
+    pub async fn watch(&mut self, stream: &str, query: &str) -> anyhow::Result<u32> {
+        let id = self.id();
+        self.send(&ToDaemon::Watch(Watch {
+            id,
+            strm: stream.into(),
+            query: query.into(),
+            args: json!({}).to_string(),
+        }))
+        .await?;
+        Ok(id)
+    }
+
     pub async fn asked<Q: mozaic_wit_json::Query>(
         &mut self,
         stream: &str,

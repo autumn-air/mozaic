@@ -1680,3 +1680,195 @@ async fn a_list_that_ran_without_the_card_leaves_a_card_saying_what_changed() {
     assert!(shown.contains("made these changes"), "{shown}");
     assert!(shown.contains("quiet-two"), "{shown}");
 }
+
+const SAVE_SCRIPT: &str = "mcp__mozaic-act__mozaic_save_script";
+const SAVED_TOOL: &str = "mcp__mozaic__opened_workspaces";
+
+fn offering(script: &str) -> Value {
+    json!({
+        "name": "opened_workspaces",
+        "description": "Says which version of the script ran",
+        "script": script,
+        "uses": ["workspace_workspaces"],
+    })
+}
+
+fn saves_uses_and_changes(body: &Value, _work: &Path) -> Reply {
+    match tool_results(body) {
+        0 => Reply::tool(
+            SAVE_SCRIPT,
+            offering(
+                "await mozaic.workspace_workspaces(); return ['first', 'version', 'ran'].join('-');",
+            ),
+        ),
+        1 => Reply::tool("Bash", json!({"command": "sleep 3"})),
+        2 => Reply::tool(SAVED_TOOL, json!({})),
+        3 => Reply::tool(SAVE_SCRIPT, offering("return 'second-version-ran';")),
+        4 => Reply::tool(SAVED_TOOL, json!({})),
+        5 => Reply::tool(SAVE_SCRIPT, {
+            let mut taken = offering("return 1;");
+            taken["name"] = "workspace_workspaces".into();
+            taken
+        }),
+        _ => Reply::text("Done."),
+    }
+}
+
+fn asked_to_save(turn: &Value, nth: usize) -> Option<&Value> {
+    turn["asking"]
+        .as_array()?
+        .iter()
+        .filter(|ask| ask["ask"].as_str().is_some_and(|id| id.contains("-save-")))
+        .find(|ask| {
+            ask["title"]
+                .as_str()
+                .is_some_and(|title| title.starts_with(if nth == 1 { "Save" } else { "Change" }))
+        })
+}
+
+impl Rig {
+    async fn listed_tools(&self) -> Vec<String> {
+        let socket = self._daemon.paths.socket();
+        let home = self.claude_home.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut server = std::process::Command::new(env!("CARGO_BIN_EXE_mozaic"))
+                .args(["mcp", "reads"])
+                .env("MOZAIC_SOCKET", socket)
+                .env("CLAUDE_CONFIG_DIR", &home)
+                .env("CLAUDE_PROJECT_DIR", &home)
+                .env_remove("MOZAIC_TERMINAL")
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let asked = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+            std::io::Write::write_all(
+                &mut server.stdin.take().unwrap(),
+                format!("{asked}\n").as_bytes(),
+            )
+            .unwrap();
+            let output = server.wait_with_output().unwrap();
+            let listed: Value = serde_json::from_slice(&output.stdout).unwrap();
+            listed["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .await
+        .unwrap()
+    }
+
+    async fn saved_scripts(&mut self, id: u32, holding: &str) -> String {
+        watch(
+            &mut self.client,
+            id,
+            "mozaic:agent",
+            "mozaic:agent/saved-scripts",
+            json!({}),
+        )
+        .await;
+        answer_where(&mut self.client, id, |saved| {
+            saved.to_string().contains(holding)
+        })
+        .await
+        .to_string()
+    }
+}
+
+#[tokio::test]
+#[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
+async fn a_script_is_saved_only_by_your_answer_and_a_change_waits_for_another() {
+    let mut rig = scripting(saves_uses_and_changes).await;
+    let turn = rig
+        .turn_where(|turn| asked_to_save(turn, 1).is_some())
+        .await;
+    let ask = asked_to_save(&turn, 1).unwrap().clone();
+    assert_eq!(ask["title"], "Save opened_workspaces as a tool");
+    let before = rig.saved_scripts(ITEMS + 1, "[").await;
+    assert_eq!(before, "[]");
+    let shown = rig.shown(ITEMS + 2, "wants to save a tool").await;
+    for part in [
+        "Says which version of the script ran",
+        "Workspace workspaces",
+        "Show the script",
+        "Save it",
+    ] {
+        assert!(shown.contains(part), "{part:?} is missing from {shown}");
+    }
+    let line = rig.signal(ITEMS + 3, "Save opened_workspaces").await;
+    let offered: Vec<&str> = line["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|action| action["label"].as_str())
+        .collect();
+    assert_eq!(offered, ["Open the script", "Don't"], "{line}");
+    let answer = json!({"ask": ask["ask"], "chosen": "save"});
+    let answered = rig.ask("mozaic:agent/answer-ask", answer).await;
+    assert_eq!(answered["_tag"], "ok", "{answered}");
+    rig.saved_scripts(ITEMS + 4, "opened_workspaces").await;
+    let turn = rig
+        .turn_where(|turn| asked_to_save(turn, 2).is_some())
+        .await;
+    let ask = asked_to_save(&turn, 2).unwrap().clone();
+    let results = tool_result_texts(rig.api.requests().last().unwrap());
+    assert!(
+        results
+            .iter()
+            .any(|said| said.contains("first-version-ran")),
+        "{results:?}"
+    );
+    let shown = rig.shown(ITEMS + 5, "wants to change a tool").await;
+    assert!(shown.contains("Save the change"), "{shown}");
+    let answer = json!({"ask": ask["ask"], "chosen": "dont"});
+    rig.ask("mozaic:agent/answer-ask", answer).await;
+    rig.turn_where(|turn| turn["status"] == "finished").await;
+    let last = rig.api.requests().last().unwrap().clone();
+    let heard = last.to_string();
+    assert!(
+        heard.contains("Nothing was saved: You said not to save it"),
+        "{heard}"
+    );
+    let results = tool_result_texts(&last);
+    let [.., ran, taken] = results.as_slice() else {
+        panic!("{results:?}");
+    };
+    assert!(ran.contains("first-version-ran"), "{results:?}");
+    assert!(
+        taken.contains("already a tool called workspace_workspaces"),
+        "{results:?}"
+    );
+    assert!(
+        rig.listed_tools()
+            .await
+            .contains(&"opened_workspaces".to_owned())
+    );
+    let removed = rig
+        .request(
+            "mozaic:agent",
+            "mozaic:agent/remove-script",
+            json!({"name": "opened_workspaces"}),
+        )
+        .await;
+    assert_eq!(removed["_tag"], "ok", "{removed}");
+    assert_eq!(rig.saved_scripts(ITEMS + 6, "[").await, "[]");
+    assert!(
+        !rig.listed_tools()
+            .await
+            .contains(&"opened_workspaces".to_owned())
+    );
+}
+
+fn tool_result_texts(body: &Value) -> Vec<String> {
+    body["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|message| message["content"].as_array())
+        .flatten()
+        .filter(|part| part["type"] == "tool_result")
+        .map(|part| part["content"].to_string())
+        .collect()
+}

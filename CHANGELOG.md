@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-31
 
+- **Save one of your agent's scripts as a tool**: When your agent writes a script worth keeping, it can offer to save it. A card shows its name, what it does, the tools it uses, and the script; press Save it and any of your agents can call it by name. A change asks again, showing what differs, and the old one runs until you say yes. Saved ones are listed under Saved scripts in Extensions, where you can read or remove them.
 - **Ask your agent from ⌘P answers again**: Press ⌘P, type a question, and press ⌘⏎: the answer shows in the floating panel again, where every question had been refused with That terminal isn't open any more. If a question can't start, the panel now says why, with Try again, instead of staying on Starting….
 - **Keep a sketch drawn outside a repo**: When your agent draws a sketch outside a repo, its bar has Keep in Yours, which moves it to your own sketches under a name that isn't taken. Its buttons still ask before they run, since your agent wrote them.
 - **Dismiss an answer and your agent finishes it**: Dismiss a ⌘P answer while your agent is still working and it carries on. The ten minutes to bring it back from Just dismissed start once it's done, or once it's waiting for you to approve something. After an hour it stops counting as working and gets its last ten minutes.

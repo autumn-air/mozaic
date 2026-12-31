@@ -43,6 +43,14 @@ What this doesn't cover:
 
 Two more things it doesn't change. Your agent's approval of the script covers every other read the script makes, and with Quiet reads on, scripts run without asking, as the single reading tools do, though a list of changes is still asked about as above. And the sandbox holds the script, not your agent: your agent's own shell still runs as you and can still reach Mozaic's socket.
 
+## Saved scripts
+
+Your agent can offer to save a script as a tool (`mozaic_save_script`), which any of your agents can then call by name. It only asks: a card shows the name, what it does, the tools it uses, and the script, and it is saved only when you say yes there, in every permission mode and Auto mode setting. The Inbox line offers opening the script and Don't, never yes. Your agent can't answer the card with its tools, a script, or a sketch button.
+
+What you approve is kept whole in the agent extension's log, and that is what runs: there is no script file to edit. Offering the same name again asks you again and shows what differs, and the saved one keeps running until you say yes. A saved script can call only the tools it listed, and each call meets your permission rules and the tool's risk as they are when it runs, not as they were when you saved it, so its changes are still collected and asked about as any script's are. A `deny` or `ask` rule on `mozaic_run_script` stops saved scripts too. A saved name can't be a tool's that exists; if an extension adds one later, the extension's tool answers and the Inbox says so. Remove one on its page under Saved scripts in Extensions.
+
+As with every card Mozaic asks about, a program your agent runs in a shell can speak to Mozaic's socket directly, so this guards your agent's tools, not a shell you let it use.
+
 ## What reaches your agent from outside
 
 Your agent reads text that other people and programs wrote. Any of it can contain instructions written to look like yours, and a model can follow them. This is prompt injection, and Mozaic can't rule it out. Treat these as untrusted:

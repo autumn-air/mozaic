@@ -96,12 +96,22 @@ mod restart;
 mod running;
 #[cfg(feature = "folds")]
 mod runs;
+#[cfg(feature = "folds")]
+mod save_card;
+#[cfg(any(
+    test,
+    feature = "folds",
+    all(feature = "reactor", target_arch = "wasm32")
+))]
+mod saving;
 #[cfg(any(test, feature = "folds"))]
 mod send;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod sends;
 #[cfg(all(feature = "reactor", target_arch = "wasm32"))]
 mod session;
+#[cfg(all(feature = "reactor", target_arch = "wasm32"))]
+mod shelf;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]
 mod skills;
 #[cfg(any(test, all(feature = "reactor", target_arch = "wasm32")))]

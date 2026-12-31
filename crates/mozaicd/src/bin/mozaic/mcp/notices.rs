@@ -6,7 +6,7 @@ use std::time::Duration;
 use anyhow::Context;
 use serde_json::json;
 
-use super::{confirmed, records, theirs};
+use super::{confirmed, records, saved, theirs};
 use crate::clashes::{Clash, clashes};
 use crate::daemon::{Daemon, POOL, socket};
 
@@ -24,6 +24,19 @@ pub(super) struct Notice {
 }
 
 impl Notice {
+    pub(super) fn shadowed(saved: &saved::Saved) -> Self {
+        let name = &saved.name;
+        let detail = format!(
+            "A tool is called {name} now, so your agent gets that one. Offer the saved script under another name, or remove it in Extensions"
+        );
+        Self {
+            key: format!("saved-script-clash/{name}"),
+            title: format!("The saved script {name} can't run"),
+            mark: detail.clone(),
+            detail,
+        }
+    }
+
     pub(super) fn clash(clash: &Clash) -> Self {
         let Clash {
             answers, hidden, ..
@@ -118,7 +131,10 @@ pub(super) async fn turn(folder: &Path) -> Option<File> {
 async fn wanted(daemon: &mut Daemon) -> anyhow::Result<Vec<Notice>> {
     let installed = records::installed().await?;
     let offered = daemon.tools().await?;
-    let (kept, mut notices) = confirmed::held(offered, &installed);
+    let scripts = saved::kept_by(daemon).await.unwrap_or_default();
+    let shadowed = saved::clashing(&scripts, &offered);
+    let (kept, mut notices) = confirmed::held(offered.clone(), &installed);
+    notices.extend(shadowed.into_iter().map(Notice::shadowed));
     notices.extend(
         clashes(&theirs(kept, super::Part::All))
             .iter()

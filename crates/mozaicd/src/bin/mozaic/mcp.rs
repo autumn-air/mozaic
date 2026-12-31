@@ -21,6 +21,7 @@ mod labels;
 mod listing;
 mod notices;
 mod records;
+mod saved;
 mod script;
 pub(crate) mod settings;
 
@@ -38,6 +39,7 @@ const RECONNECT: Duration = Duration::from_secs(5);
 const LOOK_WITHIN: Duration = Duration::from_secs(10);
 const WAITING_TO_SEND: &str = "Waiting for the person to say whether to send this";
 const WAITING_TO_CHANGE: &str = "Waiting for the person to say whether to make these changes";
+const WAITING_TO_SAVE: &str = "Waiting for the person to say whether to save this";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -58,6 +60,10 @@ impl Part {
 
     fn reads(self) -> bool {
         self.shows(true)
+    }
+
+    fn acts(self) -> bool {
+        self.shows(false)
     }
 
     fn shows(self, reads: bool) -> bool {
@@ -209,23 +215,31 @@ struct Call {
 enum Target {
     Core(CoreTool),
     Theirs(OfferedTool),
+    Saved(Box<saved::Saved>),
 }
 
 impl Target {
     async fn found(part: Part, name: &str) -> Option<Self> {
-        match ours(part).find(|tool| tool.name() == name) {
-            Some(tool) => Some(Self::Core(tool)),
-            None => theirs(offered().await, part)
-                .into_iter()
-                .find(|tool| tool.name == name)
-                .map(Self::Theirs),
+        if let Some(tool) = ours(part).find(|tool| tool.name() == name) {
+            return Some(Self::Core(tool));
         }
+        let offered = offered().await;
+        if !saved::shadows(name, &offered) && part.reads() {
+            let kept = saved::kept().await;
+            let saved = kept.into_iter().find(|saved| saved.name == name)?;
+            return Some(Self::Saved(Box::new(saved)));
+        }
+        theirs(offered, part)
+            .into_iter()
+            .find(|tool| tool.name == name)
+            .map(Self::Theirs)
     }
 
     async fn label(&self) -> Label {
         match self {
             Self::Core(tool) => labels::core(*tool),
             Self::Theirs(tool) => labels::tool(&tool.typ).await,
+            Self::Saved(_) => Label::default(),
         }
     }
 
@@ -233,6 +247,7 @@ impl Target {
         match self {
             Self::Core(tool) => labels::core_says(*tool).to_owned(),
             Self::Theirs(tool) => labels::says(&tool.typ).await,
+            Self::Saved(saved) => saved.description.clone(),
         }
     }
 
@@ -240,6 +255,7 @@ impl Target {
         match self {
             Self::Core(tool) => tool.run(arguments).await,
             Self::Theirs(tool) => extension(tool, arguments).await,
+            Self::Saved(saved) => anyhow::bail!("{} runs as a script", saved.name),
         }
     }
 }
@@ -327,6 +343,38 @@ impl Calling {
             Err(error) => errored(&format!("{error:#}")),
         };
         answered(call.id, &result)
+    }
+}
+
+async fn saving(
+    call: Call,
+    replies: mpsc::UnboundedSender<Value>,
+    cancelled: oneshot::Receiver<()>,
+) {
+    let token = &call.meta["progressToken"];
+    let waiting = still_waiting(&replies, token, WAITING_TO_SAVE);
+    let tool_use = call.meta["claudecode/toolUseId"]
+        .as_str()
+        .map(str::to_owned);
+    if let Some(said) = saved::save(call.arguments, tool_use, cancelled, waiting).await {
+        drop(replies.send(answered(call.id, &said)));
+    }
+}
+
+async fn ran_saved(
+    saved: saved::Saved,
+    call: Call,
+    replies: mpsc::UnboundedSender<Value>,
+    cancelled: oneshot::Receiver<()>,
+) {
+    let token = &call.meta["progressToken"];
+    let waiting = still_waiting(&replies, token, WAITING_TO_CHANGE);
+    let tool_use = call.meta["claudecode/toolUseId"]
+        .as_str()
+        .map(str::to_owned);
+    let ran = saved::run(saved, call.arguments, tool_use, cancelled, waiting).await;
+    if let Some(ran) = ran {
+        drop(replies.send(answered(call.id, &ran)));
     }
 }
 
@@ -421,8 +469,33 @@ async fn serve_over(
                 tokio::spawn(scripted(call, replies.clone(), cancelled));
                 continue;
             }
+            Reply::Call(call) if call.name == saved::SAVE && part.acts() => {
+                if hold::answers_asks(&call.arguments) {
+                    answered(
+                        call.id,
+                        &errored(
+                            "Mozaic didn't save this: it names the request that answers what Mozaic asks about, which is only for the person",
+                        ),
+                    )
+                } else {
+                    let (cancel, cancelled) = oneshot::channel();
+                    waiting.insert(call.id.to_string(), cancel);
+                    tokio::spawn(saving(call, replies.clone(), cancelled));
+                    continue;
+                }
+            }
             Reply::Call(call) => match Calling::of(part, call).await {
                 Err(refused) => refused,
+                Ok(Calling {
+                    call,
+                    target: Target::Saved(saved),
+                    ..
+                }) => {
+                    let (cancel, cancelled) = oneshot::channel();
+                    waiting.insert(call.id.to_string(), cancel);
+                    tokio::spawn(ran_saved(*saved, call, replies.clone(), cancelled));
+                    continue;
+                }
                 Ok(calling) => match calling.held().await {
                     Err(said) => answered(calling.call.id, &errored(&said)),
                     Ok(None) => calling.ran().await,
@@ -584,7 +657,7 @@ fn answering(mut offered: Vec<OfferedTool>) -> Vec<OfferedTool> {
 }
 
 fn is_ours(name: &str) -> bool {
-    name == script::NAME || CoreTool::named(name).is_some()
+    name == script::NAME || name == saved::SAVE || CoreTool::named(name).is_some()
 }
 
 fn ours(part: Part) -> impl Iterator<Item = CoreTool> {
@@ -593,14 +666,22 @@ fn ours(part: Part) -> impl Iterator<Item = CoreTool> {
         .filter(move |tool| part.shows(tool.reads()))
 }
 
+struct Scripts {
+    run: Value,
+    saved: Vec<saved::Saved>,
+}
+
 async fn listed(part: Part) -> Vec<Value> {
     let offered = offered().await;
     notices::reconcile().await;
-    let script = match part.reads() {
-        true => Some(script::listed().await),
+    let scripts = match part.reads() {
+        true => Some(Scripts {
+            run: script::listed().await,
+            saved: saved::kept().await,
+        }),
         false => None,
     };
-    composed(part, offered, script)
+    composed(part, offered, scripts)
 }
 
 pub(crate) async fn clashing() -> anyhow::Result<Vec<Clash>> {
@@ -613,21 +694,30 @@ async fn listed_now(part: Part) -> Option<Vec<Value>> {
     let gathered = async {
         let mut daemon = Daemon::connect(&socket()?).await?;
         let offered = confirmed::quietly(daemon.tools().await?).await?;
-        let script = match part.reads() {
-            true => Some(script::listed_now().await?),
+        let scripts = match part.reads() {
+            true => Some(Scripts {
+                run: script::listed_now().await?,
+                saved: saved::kept_by(&mut daemon).await.unwrap_or_default(),
+            }),
             false => None,
         };
-        anyhow::Ok(composed(part, offered, script))
+        anyhow::Ok(composed(part, offered, scripts))
     };
     tokio::time::timeout(LOOK_WITHIN, gathered).await.ok()?.ok()
 }
 
-fn composed(part: Part, offered: Vec<OfferedTool>, script: Option<Value>) -> Vec<Value> {
+fn composed(part: Part, offered: Vec<OfferedTool>, scripts: Option<Scripts>) -> Vec<Value> {
+    let saved = scripts
+        .as_ref()
+        .map(|scripts| saved::listing(&scripts.saved, &offered))
+        .unwrap_or_default();
     let theirs = answering(theirs(offered, part));
     ours(part)
         .map(CoreTool::listed)
-        .chain(script)
+        .chain(part.acts().then(saved::save_listed))
+        .chain(scripts.map(|scripts| scripts.run))
         .chain(theirs.iter().map(as_mcp))
+        .chain(saved)
         .collect()
 }
 
@@ -898,6 +988,37 @@ mod tests {
         .map(|tool| tool.name)
         .collect();
         assert_eq!(kept, ["mozaic_history"]);
+    }
+
+    #[test]
+    fn saving_is_offered_where_mozaic_acts_and_saved_scripts_where_it_reads() {
+        let kept = || saved::Saved {
+            name: "cards_with_no_size".into(),
+            description: "Lists.".into(),
+            language: "javascript".into(),
+            extension: None,
+            script: "return 1;".into(),
+            uses: Vec::new(),
+            changes: Vec::new(),
+            inputs: Vec::new(),
+        };
+        let names = |part: Part| -> Vec<String> {
+            let scripts = part.reads().then(|| Scripts {
+                run: json!({"name": script::NAME}),
+                saved: vec![kept()],
+            });
+            composed(part, Vec::new(), scripts)
+                .iter()
+                .map(|tool| tool["name"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let reads = names(Part::Reads);
+        assert!(reads.contains(&"cards_with_no_size".to_owned()));
+        assert!(!reads.contains(&saved::SAVE.to_owned()));
+        let acts = names(Part::Acts);
+        assert!(acts.contains(&saved::SAVE.to_owned()));
+        assert!(!acts.contains(&"cards_with_no_size".to_owned()));
+        assert!(!names(Part::All).iter().any(|name| name.contains("answer")));
     }
 
     #[test]

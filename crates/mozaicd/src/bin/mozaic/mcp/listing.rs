@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, interval_at, sleep};
 
+use super::saved;
 use crate::daemon::Daemon;
 
 #[derive(Default)]
@@ -103,10 +104,13 @@ pub(super) async fn follow(
 
 async fn while_connected(mut daemon: Daemon, every: Duration, look: &mpsc::Sender<()>) {
     look.try_send(()).ok();
+    let watched = daemon.watch(saved::KEPT_ON, saved::KEPT).await.ok();
     let mut ticks = interval_at(Instant::now() + every, every);
     loop {
-        let reloaded = daemon
-            .until(|message| matches!(message, ToWindow::ExtensionsChanged).then_some(Ok(())));
+        let reloaded = daemon.until(|message| {
+            let saved = matches!(&message, ToWindow::Answer(answer) if Some(answer.id) == watched);
+            (saved || matches!(message, ToWindow::ExtensionsChanged)).then_some(Ok(()))
+        });
         tokio::select! {
             told = reloaded => if told.is_err() {
                 return;

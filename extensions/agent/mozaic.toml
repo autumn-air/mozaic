@@ -72,6 +72,9 @@ not-tools = [
   "drop-send",
   "ask-to-change",
   "note-ran",
+  "ask-to-save",
+  "remove-script",
+  "saved-scripts",
   "session-reads",
 ]
 
@@ -600,6 +603,11 @@ label = "A turn fails after running longer than"
 request = "set-option"
 level = "sends-out"
 reason = "Changes what your agent may do"
+
+[[risk]]
+request = "remove-script"
+level = "destroys"
+reason = "Removes a saved script and its tool"
 
 [[risk]]
 request = "answer-ask"

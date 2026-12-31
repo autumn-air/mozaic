@@ -15,20 +15,22 @@ use crate::mozaic_agent::{
     AskOption, AskedQuestion, Attachment, CarryOnPlanned, CarryOnSent, CarryingOn, ChangeList,
     ChangesAsked, CommandsOffered, ConfigSet, ContentRef, CurrentSession, Excerpt, FileChange,
     LatestSaid, LeftBehind, ListedChange, MessageReceived, ModeChanged, OptionsChanged, Outgoing,
-    PauseEnded, PauseLeft, PauseNoted, PauseStarted, PauseWhy, Paused, PausedHelper,
+    PACKAGE, PauseEnded, PauseLeft, PauseNoted, PauseStarted, PauseWhy, Paused, PausedHelper,
     PermissionAnswered, PermissionAsked, Picture, PicturesSent, PlanEntry, PlanUpdated,
     PromptQueued, Prompted, Provider, Question, QuestionAnswer, QuestionAnswered, QuestionAsked,
-    QuestionParked, QueuedPrompts, ReadsNoted, ScriptEngine, SendAsked, SentPart,
-    Session as Logged, SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRead,
-    SessionReads, SessionRestarted, SessionStarted, SessionTaint, SessionTitled, SetOption,
-    SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentProgressed,
-    SubagentStarted, SubagentState, Subagents, TextAdded, TextStreamed, ThoughtHeard, ToolCall,
-    ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, TurnStatus,
-    UsageChanged,
+    QuestionParked, QueuedPrompts, ReadsNoted, SaveAsked, SaveOffer, SavedScripts, ScriptEngine,
+    ScriptSaved, SendAsked, SentPart, Session as Logged, SessionEnded, SessionFailed, SessionLost,
+    SessionMeta, SessionRead, SessionReads, SessionRestarted, SessionStarted, SessionTaint,
+    SessionTitled, SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged,
+    SubagentCost, SubagentProgressed, SubagentStarted, SubagentState, Subagents, TextAdded,
+    TextStreamed, ThoughtHeard, ToolCall, ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted,
+    TurnOpened, TurnStarted, TurnStatus, UsageChanged,
 };
 use crate::names::titled;
 use crate::pause::told::{self as pause, Helper};
 use crate::places::{Place, gathered, opened_when_finished, places_in};
+use crate::saving::{self, SAVING_ASK};
+use crate::shelf;
 use crate::skills::offered;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::util::MatchDispatch;
@@ -78,9 +80,10 @@ use crate::turn::{
     asked_questions, changes, changes_approval, config_options, context_note, explain, failed_key,
     finished, gathers, given, last_tool, locations, meta_at, own_tool_title, parked_signal,
     patched, plan_entries, previewed, question_signal, ran_in_terminal, remembered, reported,
-    restored, resumed_mode, resumes, said_text, sending_title, session_meta, setting, signal_key,
-    start_mode, steerable, steered_text, steering, subagent_doing, subagent_kind, subagent_title,
-    takes_pictures, text, turn_failed, usage, with_attachment, with_excerpts, with_note,
+    restored, resumed_mode, resumes, said_text, saving_approval, sending_title, session_meta,
+    setting, signal_key, start_mode, steerable, steered_text, steering, subagent_doing,
+    subagent_kind, subagent_title, takes_pictures, text, turn_failed, usage, with_attachment,
+    with_excerpts, with_note,
 };
 
 enum Asker {
@@ -2580,6 +2583,7 @@ impl Session {
                 };
                 self.decided_changes(ticket, &on, call, written)
             }
+            Wanted::Save(offer) => self.decided_save(ticket, &on, call, *offer),
         };
         self.shared
             .borrow_mut()
@@ -2719,6 +2723,77 @@ impl Session {
         let raise = changes_approval(&self.stream, &self.provider.name, &ask, count, detail);
         self.put(turn, ask, raise, Asker::Mozaic(ticket.to_owned()));
         Outbound::Asked(id)
+    }
+
+    fn decided_save(
+        &mut self,
+        ticket: &str,
+        on: &str,
+        call: Option<String>,
+        mut offer: SaveOffer,
+    ) -> Outbound {
+        self.flush();
+        let Some(turn) = self.asking_turn(on) else {
+            return Outbound::Refused(
+                "Your agent isn't in a turn, so nobody could be asked".to_owned(),
+            );
+        };
+        offer.by = self.provider.name.clone();
+        offer.session_read = self
+            .taint()
+            .untrusted
+            .map(|read| sends::line(&read, now_ms()));
+        self.shared
+            .borrow_mut()
+            .saving
+            .insert(ticket.to_owned(), offer.clone());
+        self.asked += 1;
+        let ask = Ask {
+            ask: format!("{turn}{SAVING_ASK}{}", self.asked),
+            tool: call.unwrap_or_else(|| ticket.to_owned()),
+            title: saving::title(&offer),
+            options: saving::options(offer.before.is_some()),
+        };
+        let detail = saving::told(&offer);
+        let asked = SaveAsked {
+            ask: ask.ask.clone(),
+            offer,
+        };
+        log(&self.stream, &asked, None);
+        let id = ask.ask.clone();
+        if let Some(child) = self.children.get_mut(on) {
+            child.asks.push(id.clone());
+        }
+        let raise = saving_approval(&self.stream, &self.provider.name, &ask, detail);
+        self.put(turn, ask, raise, Asker::Mozaic(ticket.to_owned()));
+        Outbound::Asked(id)
+    }
+
+    fn save(&mut self, ticket: &str, chosen: Option<&str>) {
+        let offer = self.shared.borrow_mut().saving.remove(ticket);
+        let verdict = match (offer, chosen) {
+            (Some(offer), Some(saving::SAVE)) => match self.saved(offer) {
+                Ok(()) => Outbound::Go,
+                Err(why) => Outbound::Refused(why),
+            },
+            (_, Some(_)) => Outbound::Refused("You said not to save it".to_owned()),
+            (_, None) => Outbound::Refused("The ask was closed before you answered".to_owned()),
+        };
+        if let Some(held) = self.shared.borrow_mut().sends.get_mut(ticket) {
+            *held = verdict;
+        }
+    }
+
+    fn saved(&self, offer: SaveOffer) -> Result<(), String> {
+        let saved = mozaic_reactor::query(PACKAGE, &SavedScripts {})?;
+        saving::still(&offer, &saved)?;
+        let fact = ScriptSaved {
+            script: offer.script,
+            by: offer.by,
+        };
+        mozaic_reactor::emit(PACKAGE, &fact, None)?;
+        shelf::show();
+        Ok(())
     }
 
     fn planning(&self) -> bool {
@@ -2905,6 +2980,9 @@ impl Session {
                 if let Err(error) = responder.respond(RequestPermissionResponse::new(outcome)) {
                     eprintln!("couldn't answer {ask}: {error}");
                 }
+            }
+            Asker::Mozaic(ticket) if ask.contains(SAVING_ASK) => {
+                self.save(&ticket, chosen.as_deref());
             }
             Asker::Mozaic(ticket) => {
                 let changing = ask.contains(CHANGING_ASK);

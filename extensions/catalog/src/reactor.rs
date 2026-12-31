@@ -4,12 +4,13 @@ use crate::mozaic_catalog::{
     GuideReply, GuideText, Image, ImageReply, Installed, KeepPanel, KeepPanelReply, KeptPanels,
     LetGoPanel, LetGoPanelReply, NoteCheckout, NoteCheckoutReply, NoteComments, NoteCommentsReply,
     NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress,
-    NoteProgressReply, NoteReads, NoteReadsReply, OpenChange, OpenChangeReply, OpenStoreEntry,
-    OpenStoreEntryReply, PACKAGE, PanelKept, PanelLetGo, PickView, PickViewReply, PreviewNoted,
-    PrintGuide, PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide,
-    ReadGuideReply, ReadWit, ReadWitReply, ReadsNoted, RefreshStore, RefreshStoreReply, Settings,
-    Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Store, Template,
-    TemplatesFound, WitDocs, WitDocsReply, WitText,
+    NoteProgressReply, NoteReads, NoteReadsReply, NoteSavedScripts, NoteSavedScriptsReply,
+    OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PanelKept,
+    PanelLetGo, PickView, PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, Progress,
+    ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply,
+    ReadsNoted, RefreshStore, RefreshStoreReply, SavedScriptsNoted, Settings, Show, ShowMe,
+    ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Store, Template, TemplatesFound,
+    WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, asking, guide, inbox, panels, parts, problems, showme};
 use crate::{fetching, store};
@@ -673,6 +674,17 @@ impl Reactor for Pages {
             folder: payload.folder,
         };
         mozaic_reactor::record(&stream, &id, Ok(dropped), ())
+    }
+
+    fn note_saved_scripts(
+        &mut self,
+        event: Event<NoteSavedScripts>,
+    ) -> Result<Answer<NoteSavedScriptsReply>, String> {
+        let noted = SavedScriptsNoted {
+            scripts: event.payload.scripts,
+        };
+        mozaic_reactor::emit(&event.stream, &noted, Some(&event.id))?;
+        Ok(Answer::Now(NoteSavedScriptsReply::Ok { value: () }))
     }
 
     fn show(&mut self, event: Event<Show>) -> Result<Answer<ShowReply>, String> {

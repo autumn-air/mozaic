@@ -4,7 +4,11 @@ const INSTRUCTIONS: &str = "You are running inside Mozaic, a terminal app. These
 const ASKING: &str = "While helpers run, ask the person a question with agent_ask_later instead of AskUserQuestion: it returns at once, so you can carry on or end your turn, and their answer arrives later as a message beginning `My answer to`. When you have several related questions, ask them together with agent_ask_later_all, up to four in one call, rather than one agent_ask_later call each: they show as one card and the answers arrive as one message beginning `My answers to`. Questions you ask one after another while the first is still waiting join its card by themselves, up to four.";
 const NAMING: &str = "When you open a panel with one of these tools, rename it with workspace_rename_panel to a short title that says what it shows for the task at hand. For a file, start with the file's name, as in `auth.ts · Token refresh`.";
 const QUEUEING: &str = "When the person asks you to build, fix, or change something, rather than another agent handing you a task, add it with queue_add, quoting their words in `said` and saying plainly what it is in `summary`, and end your answer with one line, `Added to the queue: <title> · <column>`, naming the column as the board does, such as Idea or Up next.";
-const ASKS: [&str; 2] = ["agent_ask_later", "agent_ask_later_all"];
+const ASKS: [&str; 3] = [
+    "agent_ask_later",
+    "agent_ask_later_all",
+    "mozaic_save_script",
+];
 const RENAME: &str = "workspace_rename_panel";
 const ADD: &str = "queue_add";
 pub const QUEUE: &str = "queue";
@@ -91,12 +95,13 @@ mod tests {
     }
 
     #[test]
-    fn asking_with_agent_ask_later_needs_no_approval_so_the_question_reaches_you_at_once() {
+    fn what_only_asks_you_needs_no_approval_so_the_card_reaches_you_at_once() {
         assert_eq!(
             quiet_tools(false, Habits::default()),
             [
                 "mcp__mozaic-act__agent_ask_later",
-                "mcp__mozaic-act__agent_ask_later_all"
+                "mcp__mozaic-act__agent_ask_later_all",
+                "mcp__mozaic-act__mozaic_save_script"
             ]
         );
     }
@@ -127,7 +132,8 @@ mod tests {
             [
                 "mcp__mozaic",
                 "mcp__mozaic-act__agent_ask_later",
-                "mcp__mozaic-act__agent_ask_later_all"
+                "mcp__mozaic-act__agent_ask_later_all",
+                "mcp__mozaic-act__mozaic_save_script"
             ]
         );
         assert_eq!(
@@ -135,6 +141,7 @@ mod tests {
             [
                 "mcp__mozaic-act__agent_ask_later",
                 "mcp__mozaic-act__agent_ask_later_all",
+                "mcp__mozaic-act__mozaic_save_script",
                 "mcp__mozaic-act__workspace_rename_panel"
             ]
         );
@@ -144,6 +151,7 @@ mod tests {
                 "mcp__mozaic",
                 "mcp__mozaic-act__agent_ask_later",
                 "mcp__mozaic-act__agent_ask_later_all",
+                "mcp__mozaic-act__mozaic_save_script",
                 "mcp__mozaic-act__workspace_rename_panel"
             ]
         );
@@ -189,6 +197,7 @@ mod tests {
             [
                 "mcp__mozaic-act__agent_ask_later",
                 "mcp__mozaic-act__agent_ask_later_all",
+                "mcp__mozaic-act__mozaic_save_script",
                 "mcp__mozaic-act__queue_add"
             ]
         );
@@ -198,6 +207,7 @@ mod tests {
                 "mcp__mozaic",
                 "mcp__mozaic-act__agent_ask_later",
                 "mcp__mozaic-act__agent_ask_later_all",
+                "mcp__mozaic-act__mozaic_save_script",
                 "mcp__mozaic-act__workspace_rename_panel",
                 "mcp__mozaic-act__queue_add"
             ]

@@ -11,6 +11,7 @@ use tokio::sync::oneshot;
 
 use super::hold::{self, Note, Running, Session};
 use super::labels::{self, Label};
+use super::saved::{Offer, Saved};
 use super::{CoreTool, Part, as_mcp, asked, offered, ours, records, theirs, tool_listed};
 use crate::clashes::package_of;
 use crate::daemon::{Daemon, socket};
@@ -27,9 +28,10 @@ mod rules;
 mod sandbox;
 
 pub(super) const NAME: &str = "mozaic_run_script";
-const DESCRIBE: &str = "describe";
+pub(super) const DESCRIBE: &str = "describe";
+pub(super) const INPUT: &str = "input";
 const BUILT_IN: &str = crate::engines::BUILT_IN;
-const DESCRIPTION: &str = "Runs a JavaScript script that calls Mozaic's tools and gives you only what it returns, so long answers stay out of your context. Use it when you would call several of these tools, when one answers much more than you need, or when you have several changes for the person to approve together. Call a tool as `await mozaic.tool_name(arguments)`, with the tool's name, without any `mcp__mozaic__` or `mcp__mozaic-act__` before it, and the arguments it takes on its own; it answers parsed JSON. `await mozaic.describe(\"tool_name\")` answers that tool's argument and answer schemas. End with `return`. Reading tools run at once. A tool that only changes things on this machine is written down instead and answers that it is waiting: nothing changes while the script runs, and if it fails the list is dropped. When it ends, the person is shown the whole list and answers it once, unless their auto mode setting runs it without asking; then the changes are made in order, and you are told which were made. So a script can't use a change's answer. Tools that send something out, delete or destroy, or don't say how risky they are aren't there, nor are ones a permission rule denies or asks about: call those on their own. The script can't reach files or the network. Limits: 10 seconds, 128 MB, 100 calls, 25,000 characters returned, and 20,000 for a script that changes things together with what it changes.";
+const DESCRIPTION: &str = "Runs a JavaScript script that calls Mozaic's tools and gives you only what it returns, so long answers stay out of your context. Use it when you would call several of these tools, when one answers much more than you need, or when you have several changes for the person to approve together. Call a tool as `await mozaic.tool_name(arguments)`, with the tool's name, without any `mcp__mozaic__` or `mcp__mozaic-act__` before it, and the arguments it takes on its own; it answers parsed JSON. `await mozaic.describe(\"tool_name\")` answers that tool's argument and answer schemas. End with `return`. When a script is likely to be useful again, offer to save it as a tool with `mozaic_save_script`. Reading tools run at once. A tool that only changes things on this machine is written down instead and answers that it is waiting: nothing changes while the script runs, and if it fails the list is dropped. When it ends, the person is shown the whole list and answers it once, unless their auto mode setting runs it without asking; then the changes are made in order, and you are told which were made. So a script can't use a change's answer. Tools that send something out, delete or destroy, or don't say how risky they are aren't there, nor are ones a permission rule denies or asks about: call those on their own. The script can't reach files or the network. Limits: 10 seconds, 128 MB, 100 calls, 25,000 characters returned, and 20,000 for a script that changes things together with what it changes.";
 const LANGUAGES: &str = "`language` picks another language, run by an extension's own engine under the same limits and calling the same tools:";
 const DESCRIBED: usize = 300;
 const CACHE: &str = "script-engines";
@@ -133,6 +135,10 @@ impl Engine {
         })
     }
 
+    fn package(&self) -> &str {
+        &self.declared.found.package
+    }
+
     fn used(&self) -> Used<'_> {
         Used {
             language: &self.declared.row.language,
@@ -154,21 +160,61 @@ fn code(engine: Option<&Engine>) -> Result<Code, String> {
         .map_err(|why| format!("{} can't run: {why}", engine.declared.said()))
 }
 
+pub(super) struct Run {
+    pub source: String,
+    pub language: Value,
+    pub extension: Option<Option<String>>,
+    pub only: Option<Vec<String>>,
+    pub input: Value,
+}
+
 pub(super) async fn called(
     arguments: Value,
+    call: Option<String>,
+    cancelled: oneshot::Receiver<()>,
+    waiting: impl FnMut(),
+) -> Option<Value> {
+    let Some(source) = arguments["script"].as_str().map(str::to_owned) else {
+        let said = Err("say what to run, in `script`".to_owned());
+        return Some(result(said, &[]));
+    };
+    let asked = Run {
+        source,
+        language: arguments["language"].clone(),
+        extension: None,
+        only: None,
+        input: json!({}),
+    };
+    run(asked, call, cancelled, waiting).await
+}
+
+pub(super) async fn run(
+    asked: Run,
     call: Option<String>,
     mut cancelled: oneshot::Receiver<()>,
     waiting: impl FnMut(),
 ) -> Option<Value> {
-    let Some(script) = arguments["script"].as_str().map(str::to_owned) else {
-        let said = Err("say what to run, in `script`".to_owned());
-        return Some(result(said, &[]));
-    };
-    let engine = match Engine::chosen(&arguments["language"]).await {
+    let Run {
+        source: script,
+        language,
+        extension,
+        only,
+        input,
+    } = asked;
+    let engine = match Engine::chosen(&language).await {
         Ok(engine) => engine,
         Err(reason) => return Some(result(Err(reason), &[])),
     };
-    let tools = Mozaic::new(Handle::current());
+    if let Some(approved) = extension
+        && approved.as_deref() != engine.as_ref().map(Engine::package)
+    {
+        let said = Err(
+            "the engine for this script's language comes from somewhere else than when it was saved. Offer it again with mozaic_save_script"
+                .to_owned(),
+        );
+        return Some(result(said, &[]));
+    }
+    let tools = Mozaic::new(Handle::current(), only, input);
     let notes = Arc::clone(&tools.notes);
     let list = Arc::clone(&tools.list);
     let source = script.clone();
@@ -382,6 +428,7 @@ enum Found<'a> {
 struct Toolbox {
     offered: Vec<OfferedTool>,
     rules: Rules,
+    only: Option<Vec<String>>,
 }
 
 impl Toolbox {
@@ -389,10 +436,22 @@ impl Toolbox {
         Self {
             offered: theirs(offered, Part::All),
             rules,
+            only: None,
         }
     }
 
+    fn limited_to(self, only: Option<Vec<String>>) -> Self {
+        Self { only, ..self }
+    }
+
     fn find(&self, name: &str) -> Result<Found<'_>, String> {
+        if let Some(only) = &self.only
+            && !only.iter().any(|tool| tool == name)
+        {
+            return Err(format!(
+                "a saved script can call only the tools it listed when it was saved, and {name} isn't one. Offer it again with mozaic_save_script"
+            ));
+        }
         let found = self.named(name)?;
         let server = match &found {
             Found::Extension(tool) if !tool.reads => rules::ACTS,
@@ -457,11 +516,15 @@ struct Mozaic {
     session: Arc<Option<Session<Running>>>,
     notes: Arc<Mutex<Vec<Note>>>,
     list: Arc<Mutex<List>>,
+    only: Option<Vec<String>>,
+    input: Value,
 }
 
 impl Mozaic {
-    fn new(runtime: Handle) -> Self {
+    fn new(runtime: Handle, only: Option<Vec<String>>, input: Value) -> Self {
         Self {
+            only,
+            input,
             runtime,
             toolbox: None,
             session: Arc::new(Session::here()),
@@ -476,7 +539,8 @@ impl Mozaic {
                 .runtime
                 .block_on(async { tokio::time::timeout(left, offered()).await })
                 .map_err(|_| "mozaicd didn't list its tools in time".to_owned())?;
-            self.toolbox = Some(Toolbox::new(listed, Rules::read(&Places::here())));
+            let toolbox = Toolbox::new(listed, Rules::read(&Places::here()));
+            self.toolbox = Some(toolbox.limited_to(self.only.clone()));
         }
         self.toolbox
             .as_ref()
@@ -490,6 +554,9 @@ impl Tools for Mozaic {
         let session = Arc::clone(&self.session);
         let notes = Arc::clone(&self.notes);
         let list = Arc::clone(&self.list);
+        if tool == INPUT {
+            return not_run(Ok(self.input.to_string()));
+        }
         let toolbox = match self.toolbox(left) {
             Ok(toolbox) => toolbox,
             Err(reason) => return not_run(Err(reason)),
@@ -588,6 +655,55 @@ async fn answer(found: Found<'_>, arguments: &Value) -> anyhow::Result<Value> {
         }
         Found::Extension(tool) => asked(tool, arguments).await,
     }
+}
+
+fn covered(name: &str, rules: &Rules) -> Option<String> {
+    rules
+        .refusal(rules::READS, NAME)
+        .map(|why| format!("Mozaic didn't run {name}, as it runs as a script and {why}"))
+}
+
+pub(super) fn ruled_out(name: &str) -> Option<String> {
+    covered(name, &Rules::read(&Places::here()))
+}
+
+async fn changes(toolbox: &Toolbox, name: &str) -> Result<bool, String> {
+    let Found::Extension(tool) = toolbox.find(name)? else {
+        return Ok(false);
+    };
+    if tool.reads {
+        return Ok(false);
+    }
+    let label = labels::tool(&tool.typ).await;
+    match changes::use_of(labels::level(&tool.typ).await.0, label) {
+        Use::No(why) => Err(alone(name, why)),
+        Use::Later => Ok(true),
+        Use::Now => Ok(false),
+    }
+}
+
+pub(super) async fn saving(offer: Offer) -> Result<Saved, String> {
+    let engine = Engine::chosen(&offer.language).await?;
+    let toolbox = Toolbox::new(offered().await, Rules::read(&Places::here()));
+    let mut changing = Vec::new();
+    for tool in &offer.uses {
+        if changes(&toolbox, tool).await? {
+            changing.push(tool.clone());
+        }
+    }
+    Ok(Saved {
+        name: offer.name,
+        description: offer.description,
+        language: engine
+            .as_ref()
+            .map_or(BUILT_IN, |engine| &engine.declared.row.language)
+            .to_owned(),
+        extension: engine.as_ref().map(|engine| engine.package().to_owned()),
+        script: offer.script,
+        uses: offer.uses,
+        changes: changing,
+        inputs: offer.inputs,
+    })
 }
 
 #[cfg(test)]

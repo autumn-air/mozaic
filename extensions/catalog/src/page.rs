@@ -4,9 +4,11 @@ use crate::adds::{self, Where};
 use crate::gallery;
 use crate::mozaic_catalog::{
     AboutRead, Checkout, CommentsNoted, Extension, FeatureLine, FeaturesRead, Offered, PanelFound,
-    Picture, Preview, Progress, ReadsNoted, ReviewComment, ShowsRead, Source, Stop, Template,
+    Picture, Preview, Progress, ReadsNoted, ReviewComment, SavedScript, ShowsRead, Source, Stop,
+    Template,
 };
 use crate::problems::{self, Unloaded};
+use crate::scripts;
 use crate::showme::{self, Kept, Line, Status};
 use crate::store::{self, View};
 use crate::store_page;
@@ -29,7 +31,7 @@ const IMAGE: &str = "image";
 const ACTIVITY: &str = "activity";
 const LOG: &str = "log";
 const AGENTS: &str = "agents";
-const YOURS: &str = "yours";
+pub(crate) const YOURS: &str = "yours";
 const CUSTOMIZED: &str = "customized";
 const CORE: &str = "core";
 const PANELS: &str = "your-panels";
@@ -308,6 +310,12 @@ fn rank(extension: &Extension, needs_you: bool, place: Where, panel: bool) -> us
         (false, Source::Yours | Source::Linked) => 1,
         (false, Source::Shipped) => FIRST_PLACE_RANK + place.order(),
     }
+}
+
+fn is_own_group(entry: &ListEntry) -> bool {
+    [0, 1, PANELS_RANK]
+        .iter()
+        .any(|&rank| entry.group.as_deref() == Some(group(rank)))
 }
 
 fn group(rank: usize) -> &'static str {
@@ -639,6 +647,7 @@ pub struct Known<'a> {
     pub stops: &'a [Stop],
     pub panels: &'a [PanelFound],
     pub kept_panels: &'a [String],
+    pub scripts: &'a [SavedScript],
     pub store: store_page::Known<'a>,
     pub customizable: bool,
 }
@@ -688,6 +697,7 @@ pub enum Shown<'a> {
     Kit,
     Store,
     StoreEntry(String),
+    Script(String),
 }
 
 pub fn shown<'a>(
@@ -709,6 +719,9 @@ pub fn shown<'a>(
         }
         Some(MAP) => Shown::Map,
         Some(gallery::KIT) => Shown::Kit,
+        Some(pkg) if pkg.starts_with(scripts::PREFIX) => {
+            Shown::Script(pkg[scripts::PREFIX.len()..].to_owned())
+        }
         Some(pkg) if problems::broken_name(pkg).is_some() => unloaded
             .iter()
             .find(|each| each.pkg == pkg)
@@ -756,7 +769,10 @@ impl Known<'_> {
     }
 
     fn installed_count(&self) -> usize {
-        self.unloaded.len() + self.extensions.len() + usize::from(self.checkout.is_some())
+        self.unloaded.len()
+            + self.extensions.len()
+            + self.scripts.len()
+            + usize::from(self.checkout.is_some())
     }
 
     fn place_of(&self, extension: &Extension) -> Where {
@@ -791,8 +807,19 @@ impl Known<'_> {
     }
 }
 
+fn saved_entries(known: &Known, current: Option<&str>) -> Vec<ListEntry> {
+    known
+        .scripts
+        .iter()
+        .map(|script| {
+            let current = current == Some(scripts::pkg_of(script).as_str());
+            scripts::entry(script, current)
+        })
+        .collect()
+}
+
 fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Block; 3] {
-    let entries: Vec<ListEntry> = known
+    let mut entries: Vec<ListEntry> = known
         .unloaded
         .iter()
         .map(|problem| unloaded_entry(problem, current == Some(problem.pkg.as_str())))
@@ -802,11 +829,17 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
         }))
         .chain(known.checkout.map(checkout_row))
         .collect();
+    let after_yours = entries
+        .iter()
+        .position(|entry| !is_own_group(entry))
+        .unwrap_or(entries.len());
+    entries.splice(after_yours..after_yours, saved_entries(known, current));
+    let saved = (!known.scripts.is_empty()).then(|| chip(scripts::GROUP, scripts::TAG, None));
     [
-        store_page::tabs(&View::Installed, entries.len()),
+        store_page::tabs(&View::Installed, known.installed_count()),
         store_page::filter(
             "Search extensions",
-            vec![
+            [
                 chip("Needs you", NEEDS_YOU, Some(Tone::Bad)),
                 chip("Yours", YOURS, None),
                 chip("Your copies", CUSTOMIZED, None),
@@ -815,7 +848,10 @@ fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Blo
                 chip("Rail apps", Where::Rail.tag(), None),
                 chip("Prompt line", Where::PromptLine.tag(), None),
                 chip("Behind the scenes", Where::BehindTheScenes.tag(), None),
-            ],
+            ]
+            .into_iter()
+            .chain(saved)
+            .collect(),
             vec![
                 view_chip("How they fit together", MAP),
                 view_chip(gallery::TITLE, gallery::KIT),
@@ -1033,6 +1069,10 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
     }
     let mut sorted: Vec<&Extension> = known.extensions.iter().collect();
     sorted.sort_by_key(|extension| (known.rank_of(extension), name(&extension.pkg)));
+    let script_pkg = match &shown {
+        Shown::Script(name) => Some(format!("{}{name}", scripts::PREFIX)),
+        _ => None,
+    };
     let current = match shown {
         Shown::Extension(extension)
         | Shown::Authors(extension)
@@ -1047,6 +1087,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         | Shown::Kit
         | Shown::Store
         | Shown::StoreEntry(_) => None,
+        Shown::Script(_) => script_pkg.as_deref(),
     };
     if let Shown::Store | Shown::StoreEntry(_) = shown {
         return storefront(known, &shown);
@@ -1090,6 +1131,10 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         Shown::Add => blocks.extend(add_page(known.preview, None)),
         Shown::AddFrom(link) => blocks.extend(add_page(known.preview, Some(&link))),
         Shown::Store | Shown::StoreEntry(_) => {}
+        Shown::Script(name) => match known.scripts.iter().find(|one| one.name == name) {
+            Some(script) => blocks.extend(scripts::page(script)),
+            None => blocks.extend(scripts::gone()),
+        },
         Shown::Map => {
             blocks.push(Block::Back(showing("All extensions".to_owned(), None)));
             blocks.extend(fitting_together(&sorted));
@@ -3257,6 +3302,7 @@ mod tests {
             stops: &[],
             panels: &[],
             kept_panels: &[],
+            scripts: &[],
             store: no_store(),
             customizable: false,
         }
@@ -3324,6 +3370,7 @@ mod tests {
             stops: &[],
             panels: &[],
             kept_panels: &[],
+            scripts: &[],
             store: no_store(),
             customizable: true,
         };
@@ -4016,5 +4063,55 @@ mod tests {
             labels(&section(&known(&[]), Shown::Overview, None)),
             ["Mozaic is still loading its extensions."]
         );
+    }
+
+    #[test]
+    fn saved_scripts_sit_in_their_own_group_after_yours_and_their_page_opens() {
+        let extensions = [shipped("mozaic:agent")];
+        let kept = [SavedScript {
+            name: "cards".into(),
+            description: "Lists cards".into(),
+            language: "javascript".into(),
+            extension: None,
+            script: "return 1;".into(),
+            uses: Vec::new(),
+            changes: Vec::new(),
+            inputs: Vec::new(),
+            by: "Claude".into(),
+        }];
+        let known = Known {
+            scripts: &kept,
+            ..known(&extensions)
+        };
+        let shown = shown(Some(":script:cards"), &extensions, &[], false);
+        let blocks = section(&known, shown, None);
+        let Some(Block::Listing(listing)) = blocks.get(2) else {
+            panic!("{blocks:?}");
+        };
+        let groups: Vec<&str> = listing
+            .entries
+            .iter()
+            .filter_map(|entry| entry.group.as_deref())
+            .collect();
+        assert_eq!(groups[0], "Saved scripts");
+        let drawn = serde_json::to_string(&blocks).unwrap();
+        assert!(drawn.contains("Installed · 2"), "{drawn}");
+        assert!(listing.entries[0].current);
+        assert!(
+            serde_json::to_string(&blocks)
+                .unwrap()
+                .contains("return 1;"),
+            "{blocks:?}"
+        );
+    }
+
+    #[test]
+    fn a_removed_scripts_page_says_so_and_leads_back() {
+        let extensions = [shipped("mozaic:agent")];
+        let known = known(&extensions);
+        let shown = shown(Some(":script:cards"), &extensions, &[], false);
+        let drawn = serde_json::to_string(&section(&known, shown, None)).unwrap();
+        assert!(drawn.contains("All extensions"), "{drawn}");
+        assert!(drawn.contains("This saved script was removed."), "{drawn}");
     }
 }

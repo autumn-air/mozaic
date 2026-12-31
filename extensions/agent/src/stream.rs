@@ -18,6 +18,8 @@ use crate::pictures;
 use crate::questions;
 use crate::restart;
 use crate::runs::{Counts, Kept, Run};
+use crate::save_card;
+use crate::saving::SAVING_ASK;
 use crate::taint::SENDING_ASK;
 use mozaic_ui::{
     Action, Banner, Block, Card, Check, Checklist, Diff, Does, Emphasis, Entry, Fact, Facts,
@@ -408,7 +410,9 @@ fn send_button(ask: &Ask, option: &AskOption) -> Block {
 pub type Sends = HashMap<String, Outgoing>;
 
 fn mozaics(ask: &Ask) -> bool {
-    ask.ask.contains(SENDING_ASK) || ask.ask.contains(CHANGING_ASK)
+    [SENDING_ASK, CHANGING_ASK, SAVING_ASK]
+        .iter()
+        .any(|kind| ask.ask.contains(kind))
 }
 
 fn change_lists<'a>(turn: &'a Turn, lists: &'a Lists) -> impl Iterator<Item = Block> + 'a {
@@ -418,7 +422,12 @@ fn change_lists<'a>(turn: &'a Turn, lists: &'a Lists) -> impl Iterator<Item = Bl
         .filter_map(|ask| Some((ask, lists.asked.get(&ask.ask)?)))
         .flat_map(|(ask, listed)| change_card::asking(ask, listed));
     let ran = lists.ran.get(&turn.turn).into_iter().flatten();
-    asked.chain(ran.flat_map(change_card::ran))
+    let saving = turn
+        .asking
+        .iter()
+        .filter_map(|ask| Some((ask, lists.saving.get(&ask.ask)?)))
+        .flat_map(|(ask, offer)| save_card::asking(ask, offer));
+    asked.chain(saving).chain(ran.flat_map(change_card::ran))
 }
 
 fn send_asks<'a>(turn: &'a Turn, sends: &'a Sends) -> impl Iterator<Item = Block> + 'a {

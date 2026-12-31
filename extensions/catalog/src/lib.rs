@@ -41,6 +41,8 @@ mod reads;
 mod replies;
 #[cfg(feature = "reactor")]
 mod rust_shapes;
+#[cfg(feature = "folds")]
+mod scripts;
 #[cfg(feature = "reactor")]
 mod showagent;
 #[cfg(any(feature = "folds", feature = "reactor"))]

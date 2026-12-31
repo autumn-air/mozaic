@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::changes::{counted, in_words, on_one_line, reads, run_by, spelled};
 use crate::mozaic_agent::{
-    Ask, AskOption, ChangeList, ChangesRan, ListedChange, PACKAGE, ScriptEngine,
+    Ask, AskOption, ChangeList, ChangesRan, ListedChange, PACKAGE, SaveOffer, ScriptEngine,
 };
 
 const WANTS: &str = "wants to make these changes";
@@ -23,12 +23,15 @@ const OTHER_THAN_SAID: &str = "It could do something other than the script says.
 pub struct Lists {
     pub asked: HashMap<String, ChangeList>,
     pub ran: HashMap<u32, Vec<ChangesRan>>,
+    #[serde(default)]
+    pub saving: HashMap<String, SaveOffer>,
 }
 
 impl Lists {
     pub fn clear(&mut self) {
         self.asked.clear();
         self.ran.clear();
+        self.saving.clear();
     }
 }
 
@@ -48,13 +51,13 @@ fn card(holds: usize, by: &str, said: &str, badge: Badge) -> Block {
     })
 }
 
-fn headed(by: &str, said: &str, badge: Badge, held: Vec<Block>) -> Vec<Block> {
+pub fn headed(by: &str, said: &str, badge: Badge, held: Vec<Block>) -> Vec<Block> {
     std::iter::once(card(held.len(), by, said, badge))
         .chain(held)
         .collect()
 }
 
-fn warned(label: String, detail: String) -> Check {
+pub fn warned(label: String, detail: String) -> Check {
     Check {
         tone: Tone::Warn,
         label,
@@ -105,7 +108,7 @@ fn change_facts(at: usize, change: &ListedChange) -> Block {
     })
 }
 
-fn button(ask: &Ask, option: &AskOption) -> Block {
+pub fn button(ask: &Ask, option: &AskOption) -> Block {
     Block::Action(Action {
         label: option.name.clone(),
         request: format!("{PACKAGE}/answer-ask"),
@@ -118,7 +121,7 @@ fn button(ask: &Ask, option: &AskOption) -> Block {
     })
 }
 
-fn script_fold(script: &str, engine: Option<&ScriptEngine>) -> [Block; 2] {
+pub fn script_fold(script: &str, language: &str) -> [Block; 2] {
     [
         Block::Section(SectionHeading {
             title: SHOW_SCRIPT.to_owned(),
@@ -134,11 +137,7 @@ fn script_fold(script: &str, engine: Option<&ScriptEngine>) -> [Block; 2] {
         }),
         Block::Code(Code {
             text: spelled(script, "\n"),
-            language: Some(
-                engine
-                    .map_or(BUILT_IN, |engine| &engine.language)
-                    .to_owned(),
-            ),
+            language: Some(language.to_owned()),
         }),
     ]
 }
@@ -149,7 +148,13 @@ pub fn asking(ask: &Ask, listed: &ChangeList) -> Vec<Block> {
         .into_iter()
         .chain(changes.map(|(at, change)| change_facts(at, change)))
         .chain(ask.options.iter().map(|option| button(ask, option)))
-        .chain(script_fold(&listed.script, listed.engine.as_ref()))
+        .chain(script_fold(
+            &listed.script,
+            listed
+                .engine
+                .as_ref()
+                .map_or(BUILT_IN, |engine| &engine.language),
+        ))
         .collect();
     let badge = Badge {
         text: counted(listed.changes.len()),

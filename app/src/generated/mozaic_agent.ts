@@ -264,6 +264,40 @@ export const ChangeList = Schema.Struct({
 })
 export type ChangeList = typeof ChangeList.Type
 
+export const ScriptInput = Schema.Struct({
+  name: WitString,
+  about: WitString,
+})
+export type ScriptInput = typeof ScriptInput.Type
+
+export const SavedScript = Schema.Struct({
+  name: WitString,
+  description: WitString,
+  language: WitString,
+  extension: OptionalField(WitString),
+  script: WitString,
+  uses: Schema.Array(WitString),
+  changes: Schema.Array(WitString),
+  inputs: Schema.Array(ScriptInput),
+})
+export type SavedScript = typeof SavedScript.Type
+
+export const ApprovedScript = Schema.Struct({
+  script: SavedScript,
+  by: WitString,
+  at: U64,
+})
+export type ApprovedScript = typeof ApprovedScript.Type
+
+export const SaveOffer = Schema.Struct({
+  by: WitString,
+  script: SavedScript,
+  before: OptionalField(SavedScript),
+  difference: OptionalField(WitString),
+  sessionRead: OptionalField(WitString),
+})
+export type SaveOffer = typeof SaveOffer.Type
+
 export const QuestionOption = Schema.Struct({
   label: WitString,
   description: OptionalField(WitString),
@@ -754,6 +788,23 @@ export const ChangesAsked = Schema.Struct({
   listed: ChangeList,
 })
 export type ChangesAsked = typeof ChangesAsked.Type
+
+export const SaveAsked = Schema.Struct({
+  ask: WitString,
+  offer: SaveOffer,
+})
+export type SaveAsked = typeof SaveAsked.Type
+
+export const ScriptSaved = Schema.Struct({
+  script: SavedScript,
+  by: WitString,
+})
+export type ScriptSaved = typeof ScriptSaved.Type
+
+export const ScriptRemoved = Schema.Struct({
+  name: WitString,
+})
+export type ScriptRemoved = typeof ScriptRemoved.Type
 
 export const ChangesRan = Schema.Struct({
   turn: U32,
@@ -1409,6 +1460,23 @@ export type NoteRan = typeof NoteRan.Type
 export const NoteRanReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type NoteRanReply = typeof NoteRanReply.Type
 
+export const AskToSave = Schema.Struct({
+  call: OptionalField(WitString),
+  script: SavedScript,
+})
+export type AskToSave = typeof AskToSave.Type
+
+export const AskToSaveReply = Schema.Union([Schema.TaggedStruct("ok", { value: WitString }), Schema.TaggedStruct("err", { value: WitString })])
+export type AskToSaveReply = typeof AskToSaveReply.Type
+
+export const RemoveScript = Schema.Struct({
+  name: WitString,
+})
+export type RemoveScript = typeof RemoveScript.Type
+
+export const RemoveScriptReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type RemoveScriptReply = typeof RemoveScriptReply.Type
+
 export const AnswerQuestion = Schema.Struct({
   question: WitString,
   picked: Schema.Array(WitString),
@@ -1639,6 +1707,12 @@ export type SessionReads = typeof SessionReads.Type
 export const SessionReadsReply = SessionTaint
 export type SessionReadsReply = typeof SessionReadsReply.Type
 
+export const SavedScripts = Schema.Struct({})
+export type SavedScripts = typeof SavedScripts.Type
+
+export const SavedScriptsReply = Schema.Array(ApprovedScript)
+export type SavedScriptsReply = typeof SavedScriptsReply.Type
+
 export const LatestSaid = Schema.Struct({})
 export type LatestSaid = typeof LatestSaid.Type
 
@@ -1811,6 +1885,9 @@ export const facts = {
   "mozaic:agent/reads-noted": ReadsNoted,
   "mozaic:agent/send-asked": SendAsked,
   "mozaic:agent/changes-asked": ChangesAsked,
+  "mozaic:agent/save-asked": SaveAsked,
+  "mozaic:agent/script-saved": ScriptSaved,
+  "mozaic:agent/script-removed": ScriptRemoved,
   "mozaic:agent/changes-ran": ChangesRan,
   "mozaic:agent/permission-asked": PermissionAsked,
   "mozaic:agent/permission-answered": PermissionAnswered,
@@ -1894,6 +1971,8 @@ export const requests = {
   "mozaic:agent/drop-send": { payload: DropSend, reply: DropSendReply },
   "mozaic:agent/ask-to-change": { payload: AskToChange, reply: AskToChangeReply },
   "mozaic:agent/note-ran": { payload: NoteRan, reply: NoteRanReply },
+  "mozaic:agent/ask-to-save": { payload: AskToSave, reply: AskToSaveReply },
+  "mozaic:agent/remove-script": { payload: RemoveScript, reply: RemoveScriptReply },
   "mozaic:agent/answer-question": { payload: AnswerQuestion, reply: AnswerQuestionReply },
   "mozaic:agent/ask-later": { payload: AskLater, reply: AskLaterReply },
   "mozaic:agent/ask-later-all": { payload: AskLaterAll, reply: AskLaterAllReply },
@@ -1928,6 +2007,7 @@ export const queries = {
   "mozaic:agent/busy": { args: Busy, reply: BusyReply },
   "mozaic:agent/would-cut-off": { args: WouldCutOff, reply: WouldCutOffReply },
   "mozaic:agent/session-reads": { args: SessionReads, reply: SessionReadsReply },
+  "mozaic:agent/saved-scripts": { args: SavedScripts, reply: SavedScriptsReply },
   "mozaic:agent/latest-said": { args: LatestSaid, reply: LatestSaidReply },
   "mozaic:agent/said-at": { args: SaidAt, reply: SaidAtReply },
   "mozaic:agent/subagents": { args: Subagents, reply: SubagentsReply },

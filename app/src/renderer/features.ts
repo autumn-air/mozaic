@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "saved-scripts",
+    id: "saved-scripts",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Save one of your agent's scripts as a tool",
+    how: "When your agent writes a script worth keeping, it can offer to save it. A card shows its name, what it does, the tools it uses, and the script; press Save it and any of your agents can call it by name. A change asks again, showing what differs, and the old one runs until you say yes. Saved ones are listed under Saved scripts in Extensions, where you can read or remove them.",
+    ask: "write a script that lists my workspaces and offer to save it as a tool",
+  },
+  {
     key: "bump-lists-yours",
     id: "bump-lists-yours",
     date: "2026-12-30",

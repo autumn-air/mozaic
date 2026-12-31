@@ -354,6 +354,7 @@ const ANSWER_ASK: &str = "mozaic:agent/answer-ask";
 const WINDOW: &str = "mozaic:window";
 const SHOW_PANEL: &str = "mozaic:window/show-panel";
 const OPEN_THE_LIST: &str = "Open the list";
+const OPEN_THE_SCRIPT: &str = "Open the script";
 const OPEN_THE_CHANGE: &str = "Open the change";
 const ANSWER_QUESTION: &str = "mozaic:agent/answer-question";
 const QUESTION_FIELD: &str = "question_";
@@ -698,6 +699,25 @@ pub fn changes_approval(
     changes: usize,
     detail: String,
 ) -> RaiseAs {
+    let open = if changes == 1 {
+        OPEN_THE_CHANGE
+    } else {
+        OPEN_THE_LIST
+    };
+    declining_only(stream, name, asked, detail, open)
+}
+
+pub fn saving_approval(stream: &str, name: &str, asked: &Ask, detail: String) -> RaiseAs {
+    declining_only(stream, name, asked, detail, OPEN_THE_SCRIPT)
+}
+
+fn declining_only(
+    stream: &str,
+    name: &str,
+    asked: &Ask,
+    detail: String,
+    open_label: &str,
+) -> RaiseAs {
     let mut raise = approval(stream, name, asked, Some(detail));
     let declines = asked
         .options
@@ -709,12 +729,7 @@ pub fn changes_approval(
         .actions
         .retain(|action| declines.contains(&action.label.as_str()));
     let open = Action {
-        label: if changes == 1 {
-            OPEN_THE_CHANGE
-        } else {
-            OPEN_THE_LIST
-        }
-        .to_owned(),
+        label: open_label.to_owned(),
         strm: WINDOW.to_owned(),
         request: SHOW_PANEL.to_owned(),
         payload: json!({ "panel": stream }).to_string(),
@@ -2490,6 +2505,29 @@ mod tests {
             assert_eq!(raise.panel.as_deref(), Some("terminal:a"));
             assert_eq!(raise.detail.as_deref(), Some("1. a"));
         }
+    }
+
+    #[test]
+    fn the_inbox_line_for_a_save_opens_the_script_or_says_no_and_never_saves() {
+        let asked = Ask {
+            ask: "1-save-1".into(),
+            tool: "t1".into(),
+            title: "Save cards as a tool".into(),
+            options: crate::saving::options(false),
+        };
+        let raise = saving_approval("terminal:a", "Claude", &asked, "Name: cards".into());
+        let actions: Vec<(&str, &str)> = raise
+            .actions
+            .iter()
+            .map(|action| (&*action.label, &*action.request))
+            .collect();
+        assert_eq!(
+            actions,
+            [
+                ("Open the script", "mozaic:window/show-panel"),
+                ("Don't", "mozaic:agent/answer-ask"),
+            ]
+        );
     }
 
     #[test]

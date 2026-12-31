@@ -3,10 +3,11 @@ use crate::mozaic_catalog::{
     CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension, ExtensionRestarted,
     ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, KeptPanelsReply,
     LoadProblemsReply, NoteProgress, Offered, Outcome, PanelFound, PanelKept, PanelLetGo, Preview,
-    PreviewNoted, Progress, ProgressDropped, ProgressNoted, ReadsNoted, SectionReply, ShowMeAsked,
-    ShowMeFailed, ShowMeInterrupted, Shown, ShownMe, ShowsRead, Source, Stop,
-    StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched, Template, TemplatesFound,
-    Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0,
+    PreviewNoted, Progress, ProgressDropped, ProgressNoted, ReadsNoted, SavedScript,
+    SavedScriptsNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted, Shown, ShownMe,
+    ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
+    Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
+    v0_6_0, v0_7_0,
 };
 use crate::showme::Kept;
 use mozaic_ui::Here;
@@ -46,6 +47,8 @@ pub struct Catalog {
     features: Vec<FeaturesRead>,
     #[serde(default)]
     change: Option<String>,
+    #[serde(default)]
+    scripts: Vec<SavedScript>,
     #[serde(default)]
     stores: Vec<Store>,
     #[serde(default)]
@@ -221,6 +224,11 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn saved_scripts_noted(&mut self, event: Event<SavedScriptsNoted>) -> Result<(), String> {
+        self.scripts = event.payload.scripts;
+        Ok(())
+    }
+
     fn panel_let_go(&mut self, event: Event<PanelLetGo>) -> Result<(), String> {
         let PanelLetGo { pkg } = event.payload;
         self.panels.retain(|each| each.pkg != pkg);
@@ -288,6 +296,7 @@ impl Fold for Catalog {
             stops: &self.stops,
             panels: &self.panels,
             kept_panels: &self.kept_panels,
+            scripts: &self.scripts,
             store: store_page::Known {
                 stores: &self.stores,
                 fetched: self.fetched.as_deref(),

@@ -9,33 +9,34 @@ use crate::mozaic_agent::{
     AnswerAsk, AnswerAskReply, AnswerChanged, AnswerHeard, AnswerMidTurn, AnswerQuestion,
     AnswerQuestionReply, AnswersDue, AskAbout, AskAboutCommand, AskAboutCommandReply,
     AskAboutReply, AskInThread, AskInThreadReply, AskLater, AskLaterAll, AskLaterAllReply,
-    AskLaterReply, AskToChange, AskToChangeReply, AskToSend, AskToSendReply, AskedQuestion,
-    AsksFirst, AsksFirstReply, Attach, AttachCapture, AttachCaptureReply, AttachPicture,
-    AttachPictureReply, AttachReply, AttachedExcerpt, AttachedExcerpts, AttachedPicture,
-    AttachedPictures, Attachment, AttachmentsSent, AutoMode, Cancel, CancelCarryOn,
-    CancelCarryOnReply, CancelReply, CarryOnCancelled, CarryOnDismissed, CarryOnNow,
-    CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply, ChangesRan, ClaudeOpened,
-    ClaudeOpenedReply, ClaudeState, ClaudeTarget, ClaudeTargetReply, ClaudeWanted, Claudes,
-    ClaudesReply, ClearOpened, ClearOpenedReply, CommandClaimed, CommandFinished, CommandMenu,
-    CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet, CopyAsContext,
+    AskLaterReply, AskToChange, AskToChangeReply, AskToSave, AskToSaveReply, AskToSend,
+    AskToSendReply, AskedQuestion, AsksFirst, AsksFirstReply, Attach, AttachCapture,
+    AttachCaptureReply, AttachPicture, AttachPictureReply, AttachReply, AttachedExcerpt,
+    AttachedExcerpts, AttachedPicture, AttachedPictures, Attachment, AttachmentsSent, AutoMode,
+    Cancel, CancelCarryOn, CancelCarryOnReply, CancelReply, CarryOnCancelled, CarryOnDismissed,
+    CarryOnNow, CarryOnNowReply, CarryingOn, ChangeAnswer, ChangeAnswerReply, ChangesRan,
+    ClaudeOpened, ClaudeOpenedReply, ClaudeState, ClaudeTarget, ClaudeTargetReply, ClaudeWanted,
+    Claudes, ClaudesReply, ClearOpened, ClearOpenedReply, CommandClaimed, CommandFinished,
+    CommandMenu, CommandMenuReply, CommandStarted, CommandsRunning, ConfigSet, CopyAsContext,
     CopyAsContextReply, CurrentProvider, CurrentSession, Detach, DetachReply, DropSend,
     DropSendReply, Excerpt, ExcerptAttached, ExcerptDetached, LatestSaid, LinkTerminal,
     LinkTerminalReply, ListedChange, LongSkillAnswers, MessageAnswered, MessageSent, NoteOpened,
     NoteOpenedReply, NoteRan, NoteRanReply, NoteReads, NoteReadsReply, OfferedCommands, OpenSendTo,
-    OpenSendToReply, OpenedSeen, OwedAnswer, PanelOpened, Pause, PauseAll, PauseAllReply,
+    OpenSendToReply, OpenedSeen, OwedAnswer, PACKAGE, PanelOpened, Pause, PauseAll, PauseAllReply,
     PauseReply, PickSendTo, PickSendToReply, Picture, PictureAttached, Prompt, PromptInNewClaude,
     PromptInNewClaudeReply, PromptReply, Prompted, Prompts, Provider, ProviderChanged,
     ProviderChoices, ProviderChoicesReply, ProviderReady, ProviderStatuses, ProviderWanted,
     Providers, Question, QuestionAnswer, QuestionAnswered, Reactor, ReadsNoted, RecentPrompts,
-    RecentPromptsReply, ResolvePath, ResolvePathReply, Resume, ResumeAll, ResumeAllReply,
-    ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, ScriptEngine, SendAnswers,
-    SendAnswersReply, SendDone, SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendState,
-    SendTo, SendToAbout, SendToAboutReply, SendToReply, SendVerdict, SendVerdictReply, SentPart,
-    SessionEnded, SessionOptions, SessionOptionsReply, SessionTitle, SetOption, SetOptionReply,
-    Settings, SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo,
-    StartSendToReply, SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply,
-    TerminalGoes, ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply,
-    ToolLines, ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, Verdict,
+    RecentPromptsReply, RemoveScript, RemoveScriptReply, ResolvePath, ResolvePathReply, Resume,
+    ResumeAll, ResumeAllReply, ResumeReply, ResumeWanted, ResumeWantedReply, SaidAt, SaveOffer,
+    SavedScripts, ScriptEngine, ScriptRemoved, SendAnswers, SendAnswersReply, SendDone,
+    SendFromCard, SendFromCardReply, SendOpened, SendPicked, SendState, SendTo, SendToAbout,
+    SendToAboutReply, SendToReply, SendVerdict, SendVerdictReply, SentPart, SessionEnded,
+    SessionOptions, SessionOptionsReply, SessionTitle, SetOption, SetOptionReply, Settings,
+    SkillMenu, SkillMenuReply, StartFresh, StartFreshReply, StartSendTo, StartSendToReply,
+    SubagentPart, SubagentText, SubagentTextReply, TellClaude, TellClaudeReply, TerminalGoes,
+    ThreadAgent, ThreadAnswered, ThreadQuestion, ThreadTarget, ThreadTargetReply, ToolLines,
+    ToolText, ToolTextReply, TurnFinished, TurnInterrupted, TurnQuestion, Verdict,
     WhenNoClaudeIsOpen, WhenShellMoves, WouldCutOff,
 };
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -63,7 +64,9 @@ use crate::pause::PAUSED;
 use crate::problems::with_problems;
 use crate::questions::turn_of;
 use crate::restart::STARTED;
+use crate::saving;
 use crate::session;
+use crate::shelf;
 use crate::skills::{self, Places};
 use crate::starting::{self, Starting, Waiting};
 use crate::tools;
@@ -298,6 +301,7 @@ pub struct Shared {
     pub restart: Option<String>,
     pub sends: HashMap<String, Outbound>,
     pub going: HashMap<String, Running>,
+    pub saving: HashMap<String, SaveOffer>,
 }
 
 #[derive(Clone)]
@@ -324,6 +328,7 @@ pub enum Wanted {
         read: Vec<String>,
         engine: Option<ScriptEngine>,
     },
+    Save(Box<SaveOffer>),
 }
 
 pub struct Running {
@@ -2938,6 +2943,49 @@ impl Reactor for Agent {
         ))
     }
 
+    fn ask_to_save(&mut self, event: Event<AskToSave>) -> Result<Answer<AskToSaveReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let ticket = format!("save-{id}");
+        let saved = mozaic_reactor::query(PACKAGE, &SavedScripts {})?;
+        let held = saving::offered("", payload.script, &saved).and_then(|offer| {
+            let wanted = Wanted::Save(Box::new(offer));
+            self.existing(&stream)
+                .and_then(|entry| held_for(entry, &ticket, payload.call, wanted))
+        });
+        Ok(Answer::Now(match held {
+            Ok(()) => AskToSaveReply::Ok { value: ticket },
+            Err(value) => AskToSaveReply::Err { value },
+        }))
+    }
+
+    fn remove_script(
+        &mut self,
+        event: Event<RemoveScript>,
+    ) -> Result<Answer<RemoveScriptReply>, String> {
+        let name = event.payload.name;
+        let saved = mozaic_reactor::query(PACKAGE, &SavedScripts {})?;
+        if !saved.iter().any(|approved| approved.script.name == name) {
+            return Ok(Answer::Now(RemoveScriptReply::Err {
+                value: format!("there's no saved script called {name}"),
+            }));
+        }
+        let removed = ScriptRemoved { name };
+        Ok(Answer::Now(
+            match mozaic_reactor::emit(PACKAGE, &removed, Some(&event.id)) {
+                Ok(_) => {
+                    shelf::show();
+                    RemoveScriptReply::Ok { value: () }
+                }
+                Err(value) => RemoveScriptReply::Err { value },
+            },
+        ))
+    }
+
     fn note_ran(&mut self, event: Event<NoteRan>) -> Result<Answer<NoteRanReply>, String> {
         let Event {
             id,
@@ -2990,6 +3038,7 @@ impl Reactor for Agent {
             }
             if state == SendState::Refused {
                 entry.shared.borrow_mut().going.remove(&ticket);
+                entry.shared.borrow_mut().saving.remove(&ticket);
             }
             Ok(Verdict { state, said })
         });
@@ -3003,6 +3052,7 @@ impl Reactor for Agent {
         let ticket = event.payload.ticket;
         let reply = self.existing(&event.stream).and_then(|entry| {
             entry.shared.borrow_mut().going.remove(&ticket);
+            entry.shared.borrow_mut().saving.remove(&ticket);
             let held = entry.shared.borrow_mut().sends.remove(&ticket);
             match held {
                 Some(Outbound::Asked(ask)) => entry.send(Command::Withdrawn(ask)),
@@ -3148,6 +3198,7 @@ fn holding_up() -> Result<Vec<Holding>, String> {
 impl Restarted for Agent {
     fn restarted(&mut self, reason: &str) -> Result<(), String> {
         self.account();
+        shelf::show();
         let Ok(workspaces) = mozaic_reactor::query(WORKSPACES, &mozaic_workspace::Workspaces {})
         else {
             return Ok(());
