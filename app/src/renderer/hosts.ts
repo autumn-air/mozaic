@@ -34,6 +34,8 @@ export const ADD_PANEL = "mozaic:workspace/add-panel"
 
 export const REMOVE_PANEL = "mozaic:workspace/remove-panel"
 
+export const ASK_ABOUT_COMMAND = "mozaic:agent/ask-about-command"
+
 export const CLOSE_WORKSPACE = "mozaic:workspace/close-workspace"
 
 export const CREATE_WORKSPACE = "mozaic:workspace/create-workspace"

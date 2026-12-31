@@ -20,7 +20,7 @@ import { BulkBar } from "./BulkBar.tsx"
 import { type Choice, ChoiceMenu } from "./ChoiceMenu.tsx"
 import { ClampedDetail } from "./ClampedDetail.tsx"
 import type { Point } from "./canvas.ts"
-import { closedPanelOf, dismissalOf } from "./closedRow.ts"
+import { closedPanelOf, dismissalOf, offeredOn } from "./closedRow.ts"
 import type { Connection } from "./connection.ts"
 import { EmptyView } from "./EmptyView.tsx"
 import { emptyOf } from "./empty.ts"
@@ -141,12 +141,13 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
       : workspaces.find(({ panels }) => panels.some(({ panel }) => panel === entry.row.panel))?.name
   const closed = closedPanelOf(entry.open, workspaces) !== null
   const dismissal = closed ? dismissalOf(entry.actions) : null
+  const actions = offeredOn(entry.actions, closed)
   const hint = hintOf(place, entry.row.detail, entry.row.at, closed)
   const described = hint !== null || entry.badges.length > 0
   const said =
     described && entry.open ? [entry.open.label, ...entry.badges.map(({ text }) => text)].join(", ") : undefined
   return (
-    <div className={rowClass(entry.actions.length, pkg === ATTENTION)} data-edge={entry.edge ?? undefined}>
+    <div className={rowClass(actions.length, pkg === ATTENTION)} data-edge={entry.edge ?? undefined}>
       <button
         type="button"
         className={described ? "flow described" : "flow"}
@@ -201,9 +202,9 @@ function NavRow({ connection, stream, pkg, entry, sort, onAct, onProblem }: NavP
           </span>
         )}
       </button>
-      {entry.actions.length > 0 && (
+      {actions.length > 0 && (
         <span className="flow-actions">
-          {entry.actions.map((action) => (
+          {actions.map((action) => (
             <Button
               key={action.label}
               {...lookOf(action, "secondary")}

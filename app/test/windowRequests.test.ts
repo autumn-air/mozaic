@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { clockOf } from "../src/renderer/chapters.ts"
-import { closedPanelOf, dismissalOf } from "../src/renderer/closedRow.ts"
+import { closedPanelOf, dismissalOf, offeredOn } from "../src/renderer/closedRow.ts"
 import { hintOf } from "../src/renderer/rowHint.ts"
 import { isWindowRequest, windowRequestOf } from "../src/renderer/windowRequests.ts"
 
@@ -76,5 +76,12 @@ describe("a row whose panel has closed", () => {
   it("is offered the Dismiss action", () => {
     expect(dismissalOf([open, { ...open, label: "Dismiss" }])?.label).toBe("Dismiss")
     expect(dismissalOf([open])).toBeNull()
+  })
+
+  it("stops offering to ask about its command, and keeps every other action", () => {
+    const ask = { ...open, label: "Ask your agent", request: "mozaic:agent/ask-about-command" }
+    const actions = [ask, { ...open, label: "Run again" }, { ...open, label: "Dismiss" }]
+    expect(offeredOn(actions, true).map(({ label }) => label)).toEqual(["Run again", "Dismiss"])
+    expect(offeredOn(actions, false)).toEqual(actions)
   })
 })

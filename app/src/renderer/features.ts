@@ -50,7 +50,7 @@ export const FEATURES: readonly Feature[] = [
     date: "2026-12-31",
     area: MOZAIC,
     title: "Ask your agent from a failed command's Inbox line",
-    how: "When a long command fails, its Inbox line has Ask your agent. It asks about that command and what it printed, even if you've run others since. If the terminal is closed, it says so.",
+    how: "When a long command fails, its Inbox line has Ask your agent. It asks about that command and what it printed, even if you've run others since. Once you've closed that terminal, the line says closed and keeps only Dismiss.",
     app: "inbox",
   },
   {
