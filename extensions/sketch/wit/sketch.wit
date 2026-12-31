@@ -301,7 +301,7 @@ interface requests {
   close: func() -> result<_, string>;
   /// The blocks of the sketch file at the absolute `path`, under a banner naming what's wrong with it, for drawing a sketch inside something else, such as the pop-up a board card opens.
   blocks: func(path: string) -> result<list<block>, string>;
-  /// Moves a recent sketch into its project's sketches folder, `.mozaic/sketches` unless Settings → Sketches says otherwise, and answers where it went, so it stays with the project. Asked on a sketch's panel with no `path`, it keeps that panel's sketch. Refuses to replace a file already there.
+  /// Moves a recent sketch into its project's sketches folder, `.mozaic/sketches` unless Settings → Sketches says otherwise, and answers where it went, so it stays with the project. One drawn outside a repo moves to your own sketches instead, under a free name. Asked on a sketch's panel with no `path`, it keeps that panel's sketch. Never replaces a file already there.
   keep: func(path: option<string>) -> result<string, string>;
   /// Deletes a recent sketch you don't want to keep.
   let-go: func(path: string) -> result<_, string>;
@@ -372,6 +372,8 @@ interface queries {
   sketches: func(here: here) -> list<block>;
   /// The sketches Claude made lately and you haven't kept or let go, newest first, each with the terminal that made it.
   recent: func() -> list<recent-sketch>;
+  /// Whether the file at `path` is a sketch your agent drew that was kept, so its buttons still ask first when it's one of yours.
+  agent-drawn: func(path: string) -> bool;
   /// What the sketch file at `path` remembers: the value of each state key you've changed, asked on `mozaic:sketch`.
   remembered: func(path: string) -> list<state-value>;
   /// What was last sent to the agent from the sketch file at `path`, asked on `mozaic:sketch`.

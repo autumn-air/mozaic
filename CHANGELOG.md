@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-31
 
+- **Keep a sketch drawn outside a repo**: When your agent draws a sketch outside a repo, its bar has Keep in Yours, which moves it to your own sketches under a name that isn't taken. Its buttons still ask before they run, since your agent wrote them.
 - **Dismiss an answer and your agent finishes it**: Dismiss a ⌘P answer while your agent is still working and it carries on. The ten minutes to bring it back from Just dismissed start once it's done, or once it's waiting for you to approve something. After an hour it stops counting as working and gets its last ten minutes.
 - **Ask your agent from a failed command's Inbox line**: When a long command fails, its Inbox line has Ask your agent. It asks about that command and what it printed, even if you've run others since. If the terminal is closed, it says so.
 - **A thread says when your agent didn't get a comment**: Comment in a thread while your agent isn't ready: under your words it says your agent didn't get this, and why. Ask again sends the same comment.

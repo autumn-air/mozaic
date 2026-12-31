@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "keep-in-yours",
+    id: "keep-in-yours",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Keep a sketch drawn outside a repo",
+    how: "When your agent draws a sketch outside a repo, its bar has Keep in Yours, which moves it to your own sketches under a name that isn't taken. Its buttons still ask before they run, since your agent wrote them.",
+    app: "sketches",
+  },
+  {
     key: "dismissed-answer-finishes",
     id: "dismissed-answer-finishes",
     date: "2026-12-31",

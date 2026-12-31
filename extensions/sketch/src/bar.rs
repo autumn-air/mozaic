@@ -8,6 +8,8 @@ pub const PROTOTYPE: &str = "Prototype · stand-in data";
 
 pub const KEEP: &str = "mozaic:sketch/keep";
 
+const YOURS_NAME: &str = "Yours";
+
 fn parent_name(path: &str) -> &str {
     path.rsplit_once('/')
         .map_or(path, |(folder, _)| last_name(folder))
@@ -16,7 +18,7 @@ fn parent_name(path: &str) -> &str {
 fn label(opened: &SketchOpened) -> String {
     let file = &opened.file;
     match file.home {
-        Home::Yours => "Yours".to_owned(),
+        Home::Yours => YOURS_NAME.to_owned(),
         _ if opened.maker.is_some() || matches!(file.home, Home::Recent) => "Claude".to_owned(),
         _ => format!(
             "From {}",
@@ -42,9 +44,9 @@ fn prototype_action(label: &str, request: &str, emphasis: Emphasis, address: &st
 
 fn keeping(opened: &SketchOpened) -> Option<Action> {
     let file = &opened.file;
-    let project = file.project.as_deref()?;
+    let place = file.project.as_deref().map_or(YOURS_NAME, last_name);
     matches!(file.home, Home::Recent).then(|| Action {
-        label: format!("Keep in {}", last_name(project)),
+        label: format!("Keep in {place}"),
         request: KEEP.to_owned(),
         payload: json!({ "path": file.path }).to_string(),
         strm: None,

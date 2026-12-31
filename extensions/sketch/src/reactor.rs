@@ -26,20 +26,20 @@ use crate::expand::{
     expand, next_key, note_key, unreadable_pictures,
 };
 use crate::mozaic_sketch::{
-    Allow, AllowReply, AnswerPress, AnswerPressReply, Asking as AskingRequest, AskingReply, Blocks,
-    BlocksReply, BuildPrototype, BuildPrototypeReply, Check, CheckReply, Choose, ChooseReply,
-    Close, CloseReply, ContentRef, Decisions, Dismiss, DismissReply, Draft, DraftReply, Drawing,
-    Drawn, DropPrototype, DropPrototypeReply, Home, How, Keep, KeepReply, Key, LetGo, LetGoReply,
-    Link, LinkReply, Look, LookReply, Maker, Next, NextReply, Noop, NoopReply, Note, NoteReply,
-    Open, OpenReply, PACKAGE, PanelPictured, PanelPicturedReply, Pick, PickReply, PicksSent,
-    Pictured, PicturedReply, Pressed, PressedReply, Problem, PrototypeEnded, PrototypeMenu,
-    PrototypeMenuReply, PrototypeShown, PrototypeStandIns, Reactor, Recent, RecentMenu,
-    RecentMenuReply, RecentSketch, Remembered, Reopen, ReopenReply, See, SeePanel, SeePanelReply,
-    SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings, Show,
-    ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchAsks, SketchChecked, SketchDrawn,
-    SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures,
-    SketchesListed, StandInAction, StandInActionReply, StateChanged, StateValue, Step, StepReply,
-    Sweep, SweepReply, Taken, TerminalNamed,
+    AgentDrawn, Allow, AllowReply, AnswerPress, AnswerPressReply, Asking as AskingRequest,
+    AskingReply, Blocks, BlocksReply, BuildPrototype, BuildPrototypeReply, Check, CheckReply,
+    Choose, ChooseReply, Close, CloseReply, ContentRef, Decisions, Dismiss, DismissReply, Draft,
+    DraftReply, Drawing, Drawn, DropPrototype, DropPrototypeReply, Home, How, Keep, KeepReply, Key,
+    LetGo, LetGoReply, Link, LinkReply, Look, LookReply, Maker, Next, NextReply, Noop, NoopReply,
+    Note, NoteReply, Open, OpenReply, PACKAGE, PanelPictured, PanelPicturedReply, Pick, PickReply,
+    PicksSent, Pictured, PicturedReply, Pressed, PressedReply, Problem, PrototypeEnded,
+    PrototypeMenu, PrototypeMenuReply, PrototypeShown, PrototypeStandIns, Reactor, Recent,
+    RecentMenu, RecentMenuReply, RecentSketch, Remembered, Reopen, ReopenReply, See, SeePanel,
+    SeePanelReply, SeeReply, Send as SendPicks, SendReply, Sent as SentBefore, SentPicks, Settings,
+    Show, ShowReply, ShowUnanswered, ShowUnansweredReply, Shown, SketchAsks, SketchChecked,
+    SketchDrawn, SketchFile, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened,
+    SketchPictures, SketchesListed, StandInAction, StandInActionReply, StateChanged, StateValue,
+    Step, StepReply, Sweep, SweepReply, Taken, TerminalNamed,
 };
 use crate::names::{file_of, last_name, maker_said, place_address, place_in};
 use crate::paths::cleaned;
@@ -362,6 +362,21 @@ fn trust_of(home: Home) -> Trust {
     }
 }
 
+fn kept_from_an_agent(path: &str) -> bool {
+    let asked = AgentDrawn {
+        path: file_of(path).to_owned(),
+    };
+    mozaic_reactor::query(PACKAGE, &asked).unwrap_or(true)
+}
+
+fn trust_at(path: &str, home: Home) -> Trust {
+    if home == Home::Yours && kept_from_an_agent(path) {
+        Trust::Agent
+    } else {
+        trust_of(home)
+    }
+}
+
 fn settings() -> Settings {
     mozaic_reactor::settings_or(Settings::defaults)
 }
@@ -563,7 +578,7 @@ fn drawn(
                 remembered: setting.remembered,
                 terminals: setting.terminals,
                 home: home.as_deref(),
-                trust: trust_of(setting.home),
+                trust: trust_at(path, setting.home),
                 asking: setting.asking,
                 read_untrusted: setting.read_untrusted,
                 notes: true,
@@ -1035,13 +1050,14 @@ impl Sketches {
             recent_folder().ok().as_deref(),
             yours_folder().ok().as_deref(),
         );
-        let read_untrusted = trust_of(home) != Trust::Own && holds_a_web_page(&loaded.read) && {
-            let author = Author {
-                revision: loaded.revision.clone(),
-                maker: made_by.map(str::to_owned),
+        let read_untrusted =
+            trust_at(path, home) != Trust::Own && holds_a_web_page(&loaded.read) && {
+                let author = Author {
+                    revision: loaded.revision.clone(),
+                    maker: made_by.map(str::to_owned),
+                };
+                auto::read_before(file_of(path), &author) != auto::Read::Nothing
             };
-            auto::read_before(file_of(path), &author) != auto::Read::Nothing
-        };
         let drawing = drawn(
             path,
             loaded,
@@ -1232,7 +1248,7 @@ impl Sketches {
                 revision: self.revision_of(panel).unwrap_or_default(),
                 maker,
             },
-            project: trust_of(home_at(&shown)) != Trust::Agent,
+            project: trust_at(&shown, home_at(&shown)) != Trust::Agent,
             allowed: self
                 .remembered(&shown)
                 .contains_key(&allowed_key(&asking.button)),
@@ -1244,7 +1260,7 @@ impl Sketches {
 
     fn link_asks(&self, panel: &str) -> Result<Option<String>, String> {
         let shown = self.path_of(panel)?;
-        if trust_of(home_at(&shown)) == Trust::Own {
+        if trust_at(&shown, home_at(&shown)) == Trust::Own {
             return Ok(None);
         }
         let author = Author {
@@ -1848,6 +1864,38 @@ fn moved(from: &Path, to: &Path) -> Result<(), String> {
     std::fs::remove_file(from).map_err(|error| format!("removing {}: {error}", from.display()))
 }
 
+fn free_in(folder: &Path, name: &str) -> Result<PathBuf, String> {
+    let stem = name.strip_suffix(ENDING).unwrap_or(name);
+    (1..=MOST_TAKEN)
+        .map(|taken| match taken {
+            1 => folder.join(format!("{stem}{ENDING}")),
+            _ => folder.join(format!("{stem}-{taken}{ENDING}")),
+        })
+        .find(|path| path.symlink_metadata().is_err())
+        .ok_or_else(|| {
+            format!(
+                "{} already holds {MOST_TAKEN} sketches named {stem}",
+                folder.display()
+            )
+        })
+}
+
+fn keeping_place(from: &str) -> Result<(PathBuf, Home, Option<String>), String> {
+    let name = last_name(from);
+    let Some(project) = recent_entry(from).and_then(|recent| recent.file.project) else {
+        return Ok((free_in(&yours_folder()?, name)?, Home::Yours, None));
+    };
+    let folder = project_sketches(&project)?;
+    let to = folder.join(name);
+    if to.exists() {
+        return Err(format!(
+            "{} already has a sketch called {name}, so this one stays in Recent sketches",
+            folder.display()
+        ));
+    }
+    Ok((to, Home::Project, Some(project)))
+}
+
 fn keeping(
     stream: &str,
     path: Option<String>,
@@ -1860,23 +1908,11 @@ fn keeping(
             .ok_or_else(|| "give the sketch's `path`".to_owned())?,
     };
     inside_recent(&from)?;
-    let project = recent_entry(&from)
-        .and_then(|recent| recent.file.project)
-        .ok_or_else(|| {
-            "couldn't tell which project it belongs to: Claude draws one in a terminal that's inside a repo".to_owned()
-        })?;
-    let folder = project_sketches(&project)?;
-    let name = last_name(&from);
-    let to = folder.join(name);
+    let (to, home, project) = keeping_place(&from)?;
     let waiting_for = waiting::showing(&from)
         .and_then(|_| recent_entry(&from))
         .and_then(|recent| recent.maker);
-    if to.exists() {
-        return Err(format!(
-            "{} already has a sketch called {name}, so this one stays in Recent sketches",
-            folder.display()
-        ));
-    }
+    let folder = to.parent().map(Path::to_path_buf).unwrap_or_default();
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("making {}: {error}", folder.display()))?;
     moved(Path::new(&from), &to)?;
@@ -1894,7 +1930,7 @@ fn keeping(
         waiting::clear_later(&from);
         sketches.announce(&to, Some(&maker), true);
     }
-    list_folder(listings, &folder, Home::Project, Some(&project))?;
+    list_folder(listings, &folder, home, project.as_deref())?;
     Ok(to)
 }
 

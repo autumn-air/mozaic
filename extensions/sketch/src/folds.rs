@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mozaic_ui::{Block, Here, Stored};
 use mozaic_ui_shapes::shapes;
@@ -9,13 +9,13 @@ use crate::apps::{self, Listed};
 use crate::banner::banner;
 use crate::bar::bar;
 use crate::mozaic_sketch::{
-    AuthoredReply, Authorship, ButtonJudged, Drawing, DrawnReply, Fold, FolderReply, FormatReply,
-    JudgedLevel, JudgedReply, KeyReply, MakerReply, NameReply, PanelReply, PanelTaken, PanelWanted,
-    PanelsWantedReply, PicksSent, PicturesTaken, PicturesWanted, Problem, PrototypeEnded,
-    PrototypeShown, PrototypeStandInsReply, RecentReply, RecentSketch, RememberedReply, SentPicks,
-    SentReply, SketchAsks, SketchAuthored, SketchChecked, SketchDrawn, SketchKept, SketchLetGo,
-    SketchMade, SketchMoved, SketchOpened, SketchesListed, SketchesReply, StandIns, StateChanged,
-    StateValue, TerminalNamed, Upcasters, WantedReply,
+    AgentDrawnReply, AuthoredReply, Authorship, ButtonJudged, Drawing, DrawnReply, Fold,
+    FolderReply, FormatReply, JudgedLevel, JudgedReply, KeyReply, MakerReply, NameReply,
+    PanelReply, PanelTaken, PanelWanted, PanelsWantedReply, PicksSent, PicturesTaken,
+    PicturesWanted, Problem, PrototypeEnded, PrototypeShown, PrototypeStandInsReply, RecentReply,
+    RecentSketch, RememberedReply, SentPicks, SentReply, SketchAsks, SketchAuthored, SketchChecked,
+    SketchDrawn, SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchesListed,
+    SketchesReply, StandIns, StateChanged, StateValue, TerminalNamed, Upcasters, WantedReply,
 };
 use crate::{MOST_KEPT, NO_BLOCKS};
 
@@ -53,6 +53,8 @@ pub struct Sketch {
     judged: Vec<Verdict>,
     #[serde(default)]
     authored: BTreeMap<String, Authored>,
+    #[serde(default)]
+    kept_drawings: BTreeSet<String>,
 }
 
 const MOST_JUDGED: usize = 100;
@@ -199,8 +201,9 @@ impl Fold for Sketch {
             self.remembered.insert(now.clone(), state);
         }
         if let Some(sent) = self.sent.remove(&was) {
-            self.sent.insert(now, sent);
+            self.sent.insert(now.clone(), sent);
         }
+        self.kept_drawings.insert(now.to_lowercase());
         Ok(())
     }
 
@@ -375,6 +378,10 @@ impl Fold for Sketch {
 
     fn recent(&self) -> RecentReply {
         self.recent.clone()
+    }
+
+    fn agent_drawn(&self, path: String) -> AgentDrawnReply {
+        self.kept_drawings.contains(&path.to_lowercase())
     }
 
     fn sketches(&self, here: Here) -> SketchesReply {
@@ -603,13 +610,12 @@ mod tests {
     }
 
     #[test]
-    fn a_recent_sketch_from_outside_a_repo_has_nowhere_to_be_kept_and_a_reopened_one_names_claude()
-    {
+    fn a_recent_sketch_from_outside_a_repo_is_kept_in_yours_and_a_reopened_one_names_claude() {
         let bar = bar_of("recent", None, None, "/data/recent/flow.sketch.json");
         assert_eq!(bar["maker"], Value::Null);
         assert_eq!(bar["label"], "Claude");
         assert_eq!(bar["tinted"], true);
-        assert_eq!(bar["actions"], json!([]));
+        assert_eq!(bar["actions"][0]["label"], "Keep in Yours");
     }
 
     #[test]

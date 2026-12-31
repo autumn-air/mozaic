@@ -91,18 +91,16 @@ fn recent_row(recent: &RecentSketch, named: &[(String, String)]) -> ListEntry {
     });
     let detail = maker_said(file.project.as_deref(), given);
     let mut entry = row(file, detail, RECENT);
-    if file.project.is_some() {
-        entry.actions.push(Action {
-            label: "Keep".to_owned(),
-            request: KEEP.to_owned(),
-            payload: json!({ "path": file.path }).to_string(),
-            strm: None,
-            confirm: None,
-            emphasis: Some(Emphasis::Quiet),
-            icon: None,
-            hint: None,
-        });
-    }
+    entry.actions.push(Action {
+        label: "Keep".to_owned(),
+        request: KEEP.to_owned(),
+        payload: json!({ "path": file.path }).to_string(),
+        strm: None,
+        confirm: None,
+        emphasis: Some(Emphasis::Quiet),
+        icon: None,
+        hint: None,
+    });
     entry.menu.push(Entry {
         label: "Let go".to_owned(),
         description: Some("Deletes it from Recent sketches".to_owned()),

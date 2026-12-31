@@ -763,7 +763,7 @@ fn keeping_a_recent_sketch_moves_it_into_the_repo_of_the_terminal_that_made_it()
 }
 
 #[test]
-fn keeping_never_replaces_a_sketch_already_in_the_project_and_needs_a_project() {
+fn keeping_never_replaces_a_sketch_already_in_the_project_or_of_a_file_that_isnt_recent() {
     let rig = rig_with_terminal();
     let repo = repo_in(&rig);
     terminal_in(&rig, &repo);
@@ -784,12 +784,6 @@ fn keeping_never_replaces_a_sketch_already_in_the_project_and_needs_a_project() 
 
     let outside = rig_with_terminal();
     terminal_in(&outside, outside.dir());
-    let loose = shown(&outside, None, Some(&text)).path;
-    let WitResult::Err { value } = kept(&outside, PACKAGE, Some(&loose)) else {
-        panic!("kept with no project");
-    };
-    assert!(value.contains("which project"), "{value}");
-
     let elsewhere = outside.dir().join("loose.sketch.json");
     std::fs::write(&elsewhere, &text).expect("written");
     let WitResult::Err { value } = kept(&outside, PACKAGE, Some(&elsewhere.display().to_string()))
@@ -797,6 +791,58 @@ fn keeping_never_replaces_a_sketch_already_in_the_project_and_needs_a_project() 
         panic!("kept a sketch that isn't recent");
     };
     assert!(value.contains("isn't a recent sketch"), "{value}");
+}
+
+#[test]
+fn keeping_a_sketch_drawn_outside_a_repo_moves_it_to_yours_and_it_still_asks_first() {
+    let rig = rig_with_terminal_all_at_once();
+    terminal_in(&rig, rig.dir());
+    let yours = rig.dir().join("config/sketches");
+    std::fs::create_dir_all(&yours).expect("folders");
+    let taken = yours.join("acting.sketch.json");
+    std::fs::write(&taken, "mine").expect("written");
+    let shown = shown(&rig, None, Some(&acting()));
+    opened(&rig, PANEL, &shown.path);
+    let panel: Vec<Block> = rig.query(PANEL, &Panel {});
+    let [Block::Made(bar), Block::Stored(_)] = panel.as_slice() else {
+        panic!("expected the bar over the drawing, found {panel:?}");
+    };
+    let [keep] = bar.actions.as_slice() else {
+        panic!("expected Keep, found {:?}", bar.actions);
+    };
+    assert_eq!(keep.label, "Keep in Yours");
+
+    let WitResult::Ok { value: now } = kept(&rig, PANEL, None) else {
+        panic!("keeping failed");
+    };
+    let expected = yours.join("acting-2.sketch.json");
+    assert_eq!(now, expected.display().to_string());
+    assert_eq!(std::fs::read_to_string(&taken).expect("left"), "mine");
+    assert_eq!(std::fs::read_to_string(&expected).expect("moved"), acting());
+    assert!(!Path::new(&shown.path).exists());
+    assert!(rig.query(PACKAGE, &Recent {}).is_empty());
+    let [moved]: [SketchMoved; 1] = rig.facts(PANEL).try_into().expect("one moved");
+    assert_eq!(
+        (moved.file.path.as_str(), moved.file.home),
+        (now.as_str(), Home::Yours)
+    );
+    assert_eq!(rig.query(PANEL, &Key {}), Some(now.clone()));
+    let panel: Vec<Block> = rig.query(PANEL, &Panel {});
+    let [Block::Made(bar), Block::Stored(_)] = panel.as_slice() else {
+        panic!("expected the bar over the drawing, found {panel:?}");
+    };
+    assert_eq!(bar.label.as_deref(), Some("Yours"));
+    assert!(bar.actions.is_empty());
+
+    let asks = |panel: &str| requests_of(&drawn_blocks(&rig, &drawing(&rig, panel)))[0].clone();
+    assert_eq!(asks(PANEL), "mozaic:sketch/press");
+    opened(&rig, "panel:again", &now);
+    assert_eq!(asks("panel:again"), "mozaic:sketch/press");
+    let recased = yours.join("ACTING-2.sketch.json").display().to_string();
+    if Path::new(&recased).exists() {
+        opened(&rig, "panel:recased", &recased);
+        assert_eq!(asks("panel:recased"), "mozaic:sketch/press");
+    }
 }
 
 #[test]
