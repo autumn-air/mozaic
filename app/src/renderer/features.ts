@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "web-panel-last-page",
+    id: "web-panel-last-page",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "A web panel remembers the page you're on",
+    how: "Click around in a web panel, quit Mozaic, and open it again: the panel is on the page you left, and its name and your agent follow it too. An address that carries a sign-in code, token, or password isn't remembered, so the panel keeps the one before it.",
+  },
+  {
     key: "reopen-closed-panel",
     id: "reopen-closed-panel",
     date: "2026-12-31",

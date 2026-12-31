@@ -1088,6 +1088,10 @@ interface section {
     outside: opens-outside,
     /// What the selection actions get: one of the extension's settings holding a `page-context`. Left out, a page gives its title and address; `visible-text` gives the text it shows, its first 10 KB and last 40 KB kept.
     context: option<string>,
+    /// Whether the window tells the extension each page this one goes to, as its `moved` request with `url`, sent on the stream it drew this on, a moment after the page settles and no more than every few seconds. An address it tells has no user name or password, and a page whose address looks to carry a one-time token or a secret isn't told at all.
+    follows: option<bool>,
+    /// The page to open in place of `url` when the window has none of its own to bring back, such as after a relaunch; only an http or https address is opened.
+    at: option<string>,
   }
 
   /// An extension's activity, which the window follows live: the latest first, then each new one as it comes, with a filter by any text, and each record, a fact, request, reply, refusal, or failure, opening to its details. With `log` it shows what the extension's reactor printed.

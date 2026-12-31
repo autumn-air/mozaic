@@ -1,6 +1,8 @@
 import type { WebviewTag } from "electron"
+import { opensOutside } from "../main/links.ts"
 import { restoringSrc, WEB_SESSION } from "../main/web.ts"
 import { webHasHistory, webKeep, webLive, webSave } from "./bridge.ts"
+import { type Follower, follower } from "./followPage.ts"
 import { applyZoom } from "./pageZoom.ts"
 import { type Box, boxAround, clipOf, keepsDrawing, stale, stylesOf, visibleParts } from "./webPlace.ts"
 
@@ -13,6 +15,8 @@ export type Kept = {
   applied: string
   styled: string
   clippers: readonly Element[] | null
+  tell: ((url: string) => void) | null
+  readonly following: Follower
 }
 
 const OCCLUSION_EVERY = 4
@@ -126,17 +130,24 @@ const run = () => {
 
 const saveAll = () => {
   for (const entry of kept.values()) {
+    entry.following.flush()
     if (entry.attached) webSave(entry.shown.getWebContentsId(), entry.key)
   }
 }
 
 addEventListener("pagehide", saveAll)
 
-export const keptPage = (key: string, url: string): Kept => {
+export const keptPage = (key: string, url: string, at: string | null): Kept => {
   const have = kept.get(key)
   if (have) return have
   const restoring = webHasHistory(key)
-  const shown = webview(restoring ? restoringSrc(key) : url)
+  const last = at !== null && opensOutside(at) ? at : url
+  const shown = webview(restoring ? restoringSrc(key) : last)
+  const following = follower(
+    last,
+    () => shown.getURL(),
+    (address) => entry.tell?.(address),
+  )
   const entry: Kept = {
     key,
     shown,
@@ -146,6 +157,8 @@ export const keptPage = (key: string, url: string): Kept => {
     applied: url,
     styled: "",
     clippers: null,
+    tell: null,
+    following,
   }
   const keep = () => webKeep(shown.getWebContentsId(), key)
   shown.addEventListener("did-attach", () => {
@@ -157,7 +170,13 @@ export const keptPage = (key: string, url: string): Kept => {
   }
   shown.addEventListener("dom-ready", ready)
   shown.addEventListener("dom-ready", () => applyZoom(shown))
-  shown.addEventListener("did-navigate", () => applyZoom(shown))
+  shown.addEventListener("did-navigate", () => {
+    applyZoom(shown)
+    following.moved()
+  })
+  shown.addEventListener("did-navigate-in-page", ({ isMainFrame }) => {
+    if (isMainFrame) following.moved()
+  })
   hide(entry)
   layerOf().append(shown)
   kept.set(key, entry)
@@ -180,6 +199,7 @@ export const unplaceKept = (entry: Kept, slot: HTMLElement) => {
 export const letGoOfPagesOutside = (live: ReadonlySet<string>, remembered: readonly string[] = []) => {
   const gone = stale(kept.keys(), live)
   for (const key of gone) {
+    kept.get(key)?.following.stop()
     kept.get(key)?.shown.remove()
     kept.delete(key)
   }

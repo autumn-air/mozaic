@@ -646,6 +646,8 @@ export const WebPage = Schema.Struct({
   url: WitString,
   outside: OpensOutside,
   context: OptionalField(WitString),
+  follows: OptionalField(WitBool),
+  at: OptionalField(WitString),
 })
 export type WebPage = typeof WebPage.Type
 

@@ -2,17 +2,41 @@ use mozaic_reactor::{Restarted, Showing};
 use mozaic_wit_json::{Answer, Event};
 use serde_json::json;
 
-use crate::mozaic_web::{Open, OpenReply, PageOpened, Reactor, Settings, Show, ShowReply};
+use crate::mozaic_web::{
+    Moved, MovedReply, Open, OpenReply, PageMoved, PageOpened, Reactor, Settings, Show, ShowReply,
+};
 
 const SCHEMES: [&str; 2] = ["http://", "https://"];
+const LONGEST: usize = 2048;
 
 #[derive(Default)]
 pub struct Web;
 
+fn is_web(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    SCHEMES.iter().any(|scheme| lower.starts_with(scheme))
+}
+
+fn kept(url: &str) -> Result<String, String> {
+    if url.len() > LONGEST || url.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        return Err("That address can't be kept".to_owned());
+    }
+    let Some((scheme, rest)) = url.split_once("://").filter(|_| is_web(url)) else {
+        return Err("Only an http or https address is kept".to_owned());
+    };
+    let (authority, path) = rest.split_at(rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len()));
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    if host.is_empty() {
+        return Err("That address names no host".to_owned());
+    }
+    Ok(format!("{scheme}://{host}{path}"))
+}
+
 fn normalized(url: &str) -> Result<String, String> {
     let url = url.trim();
-    let lower = url.to_ascii_lowercase();
-    let url = if SCHEMES.iter().any(|scheme| lower.starts_with(scheme)) {
+    let url = if is_web(url) {
         url.to_owned()
     } else if url.contains("://") {
         return Err(format!("`{url}` isn't an http or https address"));
@@ -56,6 +80,15 @@ impl Reactor for Web {
         mozaic_reactor::emit(&event.stream, &PageOpened { url, outside }, Some(&event.id))?;
         Ok(Answer::Now(OpenReply::Ok { value: () }))
     }
+
+    fn moved(&mut self, event: Event<Moved>) -> Result<Answer<MovedReply>, String> {
+        let url = match kept(&event.payload.url) {
+            Ok(url) => url,
+            Err(value) => return Ok(Answer::Now(MovedReply::Err { value })),
+        };
+        mozaic_reactor::emit(&event.stream, &PageMoved { url }, Some(&event.id))?;
+        Ok(Answer::Now(MovedReply::Ok { value: () }))
+    }
 }
 
 #[cfg(test)]
@@ -75,5 +108,23 @@ mod tests {
         assert!(normalized("file:///etc/hosts").is_err());
         assert!(normalized("http://").is_err());
         assert!(normalized("").is_err());
+    }
+
+    #[test]
+    fn a_page_is_kept_only_over_http_or_https_and_without_its_user_name() {
+        assert_eq!(
+            kept("http://ada:secret@localhost:4201/a?b=1#c"),
+            Ok("http://localhost:4201/a?b=1#c".to_owned())
+        );
+        assert_eq!(
+            kept("https://example.com/@ada"),
+            Ok("https://example.com/@ada".to_owned())
+        );
+        assert!(kept("file:///etc/hosts").is_err());
+        assert!(kept("javascript:alert(1)").is_err());
+        assert!(kept("localhost:4201").is_err());
+        assert!(kept("about:blank").is_err());
+        assert!(kept("http://ada@/a").is_err());
+        assert!(kept(&format!("http://a/{}", "b".repeat(LONGEST))).is_err());
     }
 }

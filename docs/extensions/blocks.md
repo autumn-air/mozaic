@@ -396,6 +396,8 @@ A web page in a panel of its own, such as a dev server: it runs with no access t
 - `url` (text)
 - `outside` (one of `new-windows`, `other-sites`): What goes to your browser instead: only links that open a new window, or also anything that leaves the page's site.
 - `context` (text, optional): What the selection actions get: one of the extension's settings holding a `page-context`. Left out, a page gives its title and address; `visible-text` gives the text it shows, its first 10 KB and last 40 KB kept.
+- `follows` (true or false, optional): Whether the window tells the extension each page this one goes to, as its `moved` request with `url`, sent on the stream it drew this on, a moment after the page settles and no more than every few seconds. An address it tells has no user name or password, and a page whose address looks to carry a one-time token or a secret isn't told at all.
+- `at` (text, optional): The page to open in place of `url` when the window has none of its own to bring back, such as after a relaunch; only an http or https address is opened.
 
 ### `pages`
 

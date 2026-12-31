@@ -10,6 +10,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-30
 
+- **A web panel remembers the page you're on**: Click around in a web panel, quit Mozaic, and open it again: the panel is on the page you left, and its name and your agent follow it too. An address that carries a sign-in code, token, or password isn't remembered, so the panel keeps the one before it.
 - **Git keeps up with what changes your repo**: Commit, stage, or switch branches in any terminal, another program, or a worktree, or let your agent do it: the branch and changed count on the prompt line, a file panel's branch, and its Add and Commit… buttons catch up within a second or two.
 - **New panel sizes says which kinds follow the starting size**: In Settings, Canvas, New panel sizes, a kind you haven't given its own size now reads Follows starting size, with its text size, instead of Fixed · 720 × 460.
 - **A panel size of 720 by 460 stays what you saved**: In Settings, Canvas, New panel sizes, save a kind's row as Fixed, 720 by 460, then give Starting panel size other numbers: new panels of that kind still open at 720 by 460. Follow starting size on the row hands it back to Starting panel size, keeping its text size. A row you saved at 720 by 460 before this change needs one more Save.

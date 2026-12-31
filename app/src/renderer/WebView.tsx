@@ -9,6 +9,7 @@ import { useDescribes } from "./described.ts"
 import { ChevronLeftIcon, ChevronRightIcon, ReloadIcon } from "./icons.tsx"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
+import { answered } from "./requests.ts"
 import { useSelectionMenu } from "./Selections.tsx"
 import { pageSelection, trimmedText } from "./selections.ts"
 import { named } from "./settingRows.ts"
@@ -37,7 +38,7 @@ const movesOf = (shown: WebviewTag, link: string): readonly Item[] => [
 
 export function WebView({ connection, stream, pkg, page, block }: Props) {
   const frame = useRef<HTMLDivElement>(null)
-  const [entry] = useState(() => keptPage(keyOf(stream, block), page.url))
+  const [entry] = useState(() => keptPage(keyOf(stream, block), page.url, page.at))
   const { shown } = entry
   const [attached, setAttached] = useState(entry.attached)
   const [moves, setMoves] = useState<Moves>({ at: page.url, back: false, forward: false })
@@ -54,6 +55,12 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
   }
 
   useDescribes(stream, () => pageAt(""))
+
+  useEffect(() => {
+    if (!page.follows) return
+    entry.tell = (url) =>
+      void answered({ connection, stream }, `${pkg}/moved`, JSON.stringify({ url })).catch(() => undefined)
+  }, [entry, connection, stream, pkg, page.follows])
 
   const offer = useEffectEvent(async ({ params }: ContextMenuEvent) => {
     const at = pageMenuAt(params, windowZoom())

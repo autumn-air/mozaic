@@ -1,8 +1,9 @@
 import fs from "node:fs"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
-import { expect, type Locator, type Page, test } from "@playwright/test"
-import { inWindow, profile, removed } from "./mozaic.ts"
+import path from "node:path"
+import { _electron as electron, expect, type Locator, type Page, test } from "@playwright/test"
+import { ELECTRON, inWindow, type Profile, profile, REPO, removed } from "./mozaic.ts"
 import { drawDiagram } from "./tools.ts"
 
 const SHOTS = process.env.WEB_SHOTS
@@ -44,10 +45,26 @@ const shot = async (page: Page, name: string) => {
   }
 }
 
+const relaunched = async (you: Profile, use: (page: Page) => Promise<void>) => {
+  const app = await electron.launch({
+    executablePath: ELECTRON,
+    args: [path.join(REPO, "app")],
+    env: you.env,
+    cwd: path.join(REPO, "app"),
+  })
+  try {
+    const page = await app.firstWindow({ timeout: 120_000 })
+    await expect(page.getByRole("button", { name: "Extensions", exact: true })).toBeVisible({ timeout: 60_000 })
+    await use(page)
+  } finally {
+    await app.close().catch(() => undefined)
+  }
+}
+
 const served = async () => {
   const server = http.createServer((request, response) => {
     response.setHeader("content-type", "text/html")
-    response.end(PAGES[request.url ?? ""] ?? "")
+    response.end(PAGES[(request.url ?? "").split("?")[0] ?? ""] ?? "")
   })
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
   return { server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
@@ -114,6 +131,35 @@ test("Web: a page keeps its place when you look at another panel, dock it, or re
       await expect.poll(() => kept(page).then(({ scrolled }) => scrolled)).toBe(600)
       await expect(web.getByRole("button", { name: "Back", exact: true })).toBeEnabled()
       await shot(page, "6-after-the-window-reloaded")
+    })
+  } finally {
+    server.close()
+    removed(you)
+  }
+})
+
+test("Web: a panel opens on the page you were last on after a relaunch", async () => {
+  const { server, origin } = await served()
+  const you = profile("web-last")
+  const host = origin.replace("http://", "")
+  try {
+    await inWindow(you, async (page) => {
+      const web = await openedPage(page, origin)
+      await guest(page, "location.href = '/click'; 1")
+      await expect.poll(() => pathOf(page)).toBe("/click")
+      await guest(page, "for (let n = 0; n < 40; n++) history.replaceState(null, '', `/two?step=${n}`); 1")
+      await expect(web.locator(".web-address")).toHaveText(`${origin}/two?step=39`)
+      await page.waitForTimeout(7_000)
+      await guest(page, "history.pushState(null, '', '/one?code=once'); 1")
+      await expect(web.locator(".web-address")).toHaveText(`${origin}/one?code=once`)
+      await page.waitForTimeout(7_000)
+    })
+    await relaunched(you, async (page) => {
+      await page.getByRole("button", { name: "Fit all panels" }).click()
+      const web = page.locator("section[data-panel]").filter({ has: page.locator(".web-frame") })
+      await expect(web.locator(".web-address")).toHaveText(`${origin}/two?step=39`, { timeout: 30_000 })
+      await expect(web).toHaveAttribute("aria-label", host)
+      await shot(page, "after-relaunch")
     })
   } finally {
     server.close()

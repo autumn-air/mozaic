@@ -9,10 +9,15 @@ interface facts {
     url: string,
     outside: opens-outside,
   }
+
+  /// A web panel's page went to `url`, which is where the panel opens after a relaunch.
+  record page-moved {
+    url: string,
+  }
 }
 
 interface folds {
-  use facts.{page-opened};
+  use facts.{page-opened, page-moved};
 }
 
 interface requests {
@@ -20,6 +25,8 @@ interface requests {
   show: func(url: string, beside: option<string>) -> result<_, string>;
   /// Starts a web panel on the page at `url`; the window sends it on a new panel's stream before the panel shows.
   open: func(url: string) -> result<_, string>;
+  /// Keeps `url` as the page a web panel is on; the window sends it as the page goes from one address to another. Only an http or https address is kept, without its user name and password.
+  moved: func(url: string) -> result<_, string>;
 }
 
 interface queries {
@@ -29,8 +36,10 @@ interface queries {
   panel: func() -> list<block>;
   /// A web panel's name: its page's host and port, such as localhost:4201.
   name: func() -> string;
-  /// The address a web panel opened.
+  /// The address of the page a web panel is on.
   url: func() -> option<string>;
+  /// The address a web panel was opened on, so opening it again brings that panel in front.
+  opened: func() -> option<string>;
 }
 
 interface settings {

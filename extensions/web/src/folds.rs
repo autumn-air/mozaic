@@ -2,7 +2,9 @@ use mozaic_ui::{Block, Progress, RunState, WebPage};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
-use crate::mozaic_web::{Fold, NameReply, PageOpened, PanelReply, Upcasters, UrlReply};
+use crate::mozaic_web::{
+    Fold, NameReply, OpenedReply, PageMoved, PageOpened, PanelReply, Upcasters, UrlReply,
+};
 
 const OPENING: &str = "Opening the page";
 const TITLE: &str = "Web page";
@@ -11,6 +13,14 @@ const PAGE_CONTEXT: &str = "page-context";
 #[derive(Default, Serialize, Deserialize)]
 pub struct Page {
     opened: Option<PageOpened>,
+    moved: Option<String>,
+}
+
+impl Page {
+    fn address(&self) -> Option<&str> {
+        let opened = self.opened.as_ref()?;
+        Some(self.moved.as_deref().unwrap_or(&opened.url))
+    }
 }
 
 fn host(url: &str) -> &str {
@@ -21,6 +31,12 @@ fn host(url: &str) -> &str {
 impl Fold for Page {
     fn page_opened(&mut self, event: Event<PageOpened>) -> Result<(), String> {
         self.opened = Some(event.payload);
+        self.moved = None;
+        Ok(())
+    }
+
+    fn page_moved(&mut self, event: Event<PageMoved>) -> Result<(), String> {
+        self.moved = Some(event.payload.url);
         Ok(())
     }
 
@@ -30,6 +46,8 @@ impl Fold for Page {
                 url: opened.url.clone(),
                 outside: opened.outside,
                 context: Some(PAGE_CONTEXT.to_owned()),
+                follows: Some(true),
+                at: self.moved.clone(),
             })],
             None => vec![Block::Progress(Progress {
                 state: RunState::Working,
@@ -47,13 +65,14 @@ impl Fold for Page {
     }
 
     fn name(&self) -> NameReply {
-        self.opened
-            .as_ref()
-            .map_or(TITLE, |opened| host(&opened.url))
-            .to_owned()
+        self.address().map_or(TITLE, host).to_owned()
     }
 
     fn url(&self) -> UrlReply {
+        self.address().map(str::to_owned)
+    }
+
+    fn opened(&self) -> OpenedReply {
         self.opened.as_ref().map(|opened| opened.url.clone())
     }
 }
@@ -86,12 +105,29 @@ mod tests {
         );
         assert_eq!(
             folded.ask("panel", json!({})),
-            json!([{"_tag": "web", "url": "http://localhost:4201/finance?tenant=1", "outside": "otherSites", "context": "page-context"}])
+            json!([{"_tag": "web", "url": "http://localhost:4201/finance?tenant=1", "outside": "otherSites", "context": "page-context", "follows": true, "at": null}])
         );
         assert_eq!(folded.ask("name", json!({})), "localhost:4201");
         assert_eq!(
             folded.ask("url", json!({})),
             "http://localhost:4201/finance?tenant=1"
         );
+    }
+
+    #[test]
+    fn a_panel_is_where_its_page_last_went_and_is_still_found_by_what_opened_it() {
+        let mut folded = folded();
+        folded.fold(
+            "page-opened",
+            json!({"url": "http://localhost:4201", "outside": "newWindows"}),
+        );
+        folded.fold("page-moved", json!({"url": "http://localhost:4201/one"}));
+        folded.fold("page-moved", json!({"url": "https://example.com/two"}));
+        let page = &folded.ask("panel", json!({}))[0];
+        assert_eq!(page["url"], "http://localhost:4201");
+        assert_eq!(page["at"], "https://example.com/two");
+        assert_eq!(folded.ask("name", json!({})), "example.com");
+        assert_eq!(folded.ask("url", json!({})), "https://example.com/two");
+        assert_eq!(folded.ask("opened", json!({})), "http://localhost:4201");
     }
 }

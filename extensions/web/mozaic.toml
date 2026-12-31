@@ -24,7 +24,7 @@ label = "Open a web page…"
 icon = "globe"
 query = "panel"
 name = "name"
-key = "url"
+key = "opened"
 open = "open"
 
 [panel.ask]
@@ -61,3 +61,8 @@ order = 70
 request = "open"
 level = "sends-out"
 reason = "Opens a web address"
+
+[[risk]]
+request = "moved"
+level = "sends-out"
+reason = "Changes the address a web panel reopens"
