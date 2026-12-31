@@ -3,12 +3,14 @@ import type { ContextMenuEvent, WebviewTag } from "electron"
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { PageContext, type Selection, type WebPage } from "../generated/mozaic_ui.ts"
 import { settingValuesAtom, textMenuAtom } from "./atoms.ts"
-import { pageText, webPage, windowZoom } from "./bridge.ts"
+import { pageFinding, pageText, webPage, windowZoom } from "./bridge.ts"
 import type { Connection } from "./connection.ts"
 import { useDescribes } from "./described.ts"
+import { useFinding } from "./FindBar.tsx"
 import { ChevronLeftIcon, ChevronRightIcon, ReloadIcon } from "./icons.tsx"
 import { Button } from "./kit/Button.tsx"
 import { tip } from "./kit/tip.ts"
+import { pageFinder } from "./pageFinder.ts"
 import { answered } from "./requests.ts"
 import { useSelectionMenu } from "./Selections.tsx"
 import { pageSelection, trimmedText } from "./selections.ts"
@@ -74,6 +76,35 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
     setMenu({ at, label: "Page", items, edit: (edit) => shown[edit]() })
   })
 
+  const finding = useFinding("Find on this page")
+  const register = useEffectEvent(finding.register)
+  const refind = useEffectEvent(() => finding.refind())
+  const pageKeyed = useEffectEvent(({ data, source }: MessageEvent) => {
+    const pressed = data?.pageKey
+    if (source !== window || !attached || pressed?.id !== shown.getWebContentsId()) return
+    shown.blur()
+    finding.pressed(pressed.key)
+  })
+
+  useEffect(() => {
+    if (!attached) return
+    register(pageFinder(shown))
+    const loaded = () => refind()
+    shown.addEventListener("did-finish-load", loaded)
+    window.addEventListener("message", pageKeyed)
+    return () => {
+      shown.removeEventListener("did-finish-load", loaded)
+      window.removeEventListener("message", pageKeyed)
+      register(null)
+    }
+  }, [shown, attached])
+  useEffect(() => {
+    if (!attached || !finding.active) return
+    const id = shown.getWebContentsId()
+    pageFinding(id, true)
+    return () => pageFinding(id, false)
+  }, [shown, attached, finding.active])
+
   useLayoutEffect(() => {
     const slot = frame.current
     if (!slot) return
@@ -108,7 +139,7 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
     if (attached) webPage(shown.getWebContentsId(), page.outside)
   }, [shown, attached, page.outside])
   return (
-    <div className="web-page">
+    <div className="web-page" onKeyDownCapture={finding.keyed}>
       <div className="web-bar">
         <Button
           emphasis="quiet"
@@ -142,6 +173,7 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
           Open in browser
         </Button>
       </div>
+      {finding.bar}
       <div ref={frame} className="web-frame" />
     </div>
   )

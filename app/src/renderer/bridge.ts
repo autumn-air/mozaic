@@ -16,6 +16,7 @@ declare global {
       readonly isFolder: (path: string) => Promise<boolean>
       readonly edit: (action: Edit) => void
       readonly webPage: (id: number, outside: OpensOutside) => void
+      readonly pageFinding: (id: number, finding: boolean) => void
       readonly webHasHistory: (key: string) => boolean
       readonly webKeep: (id: number, key: string) => void
       readonly webSave: (id: number, key: string) => void
@@ -50,6 +51,8 @@ export const isFolder = (path: string) => window.mozaic.isFolder(path)
 export const edit = (action: Edit) => window.mozaic.edit(action)
 
 export const webPage = (id: number, outside: OpensOutside) => window.mozaic.webPage(id, outside)
+
+export const pageFinding = (id: number, finding: boolean) => window.mozaic.pageFinding(id, finding)
 
 export const webHasHistory = (key: string) => window.mozaic.webHasHistory(key)
 

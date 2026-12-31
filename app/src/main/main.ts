@@ -28,6 +28,7 @@ import { type HelpItem, isHelpItems } from "./help.ts"
 import { opensOutside } from "./links.ts"
 import { isMenuLists, type MenuLists, NO_LISTS } from "./menuLists.ts"
 import { menuTemplate } from "./menus.ts"
+import { pageKey } from "./pageKeys.ts"
 import { PAGE_THREADS, TINT_CSS } from "./pageThreads.ts"
 import { permissionAllowed } from "./permissions.ts"
 import {
@@ -253,12 +254,26 @@ ipcMain.on("help-items", (_, items: unknown) => {
 
 const outsides = new Map<number, OpensOutside>()
 
+const findingPages = new Set<number>()
+
+ipcMain.on("page-finding", (_, id: unknown, finding: unknown) => {
+  if (typeof id !== "number") return
+  if (finding === true) findingPages.add(id)
+  else findingPages.delete(id)
+})
+
 let restoring: string | undefined
 
 const showing = (page: WebContents) => {
   page.setWindowOpenHandler(({ url }) => {
     if (opensOutside(url)) shell.openExternal(url)
     return { action: "deny" }
+  })
+  page.on("before-input-event", (event, input) => {
+    const key = pageKey(input, findingPages.has(page.id))
+    if (key === null) return
+    event.preventDefault()
+    page.hostWebContents?.send("page-key", page.id, key)
   })
   const leaving = (details: Event<{ url: string; isMainFrame: boolean }>) => {
     if (!details.isMainFrame || !leaves(outsides.get(page.id) ?? "newWindows", page.getURL(), details.url)) return
@@ -268,7 +283,10 @@ const showing = (page: WebContents) => {
   page.on("will-navigate", leaving)
   page.on("will-redirect", leaving)
   page.on("dom-ready", () => page.executeJavaScriptInIsolatedWorld(STEPPING_WORLD, [{ code: STEPPING }]))
-  page.once("destroyed", () => outsides.delete(page.id))
+  page.once("destroyed", () => {
+    outsides.delete(page.id)
+    findingPages.delete(page.id)
+  })
 }
 
 app.on("web-contents-created", (_, contents) => {

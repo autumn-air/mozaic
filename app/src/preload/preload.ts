@@ -31,6 +31,7 @@ window.addEventListener(
 ipcRenderer.on("daemon", (event) => window.postMessage("daemon", "*", event.ports))
 ipcRenderer.on("daemon-restarting", () => window.postMessage("daemon-restarting", "*"))
 ipcRenderer.on("daemon-lost", () => window.postMessage("daemon-lost", "*"))
+ipcRenderer.on("page-key", (_, id: number, key: string) => window.postMessage({ pageKey: { id, key } }, "*"))
 ipcRenderer.on("menu", (_, command: string) => window.postMessage({ menu: command }, "*"))
 
 contextBridge.exposeInMainWorld("mozaic", {
@@ -40,6 +41,7 @@ contextBridge.exposeInMainWorld("mozaic", {
   isFolder: (folder: string): Promise<boolean> => ipcRenderer.invoke("is-folder", folder),
   edit: (action: Edit) => ipcRenderer.send("edit", action),
   webPage: (id: number, outside: string) => ipcRenderer.send("web-page", id, outside),
+  pageFinding: (id: number, finding: boolean) => ipcRenderer.send("page-finding", id, finding),
   webHasHistory: (key: string): boolean => ipcRenderer.sendSync("web-has-history", key),
   webKeep: (id: number, key: string) => ipcRenderer.send("web-keep", id, key),
   webSave: (id: number, key: string) => ipcRenderer.send("web-save", id, key),

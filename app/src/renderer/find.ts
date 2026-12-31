@@ -1,10 +1,14 @@
 export type Match = { readonly from: number; readonly to: number }
 
+export type Found = { readonly count: number; readonly at: number | null }
+
 export type Findable = {
-  readonly find: (query: string, matchCase: boolean) => number
+  readonly find: (query: string, matchCase: boolean) => number | null
   readonly show: (at: number) => void
+  readonly step?: (by: 1 | -1) => void
+  readonly reports?: (listener: (found: Found) => void) => void
   readonly clear: () => void
-  readonly selected: () => string
+  readonly selected: () => string | Promise<string>
   readonly focus: () => void
 }
 

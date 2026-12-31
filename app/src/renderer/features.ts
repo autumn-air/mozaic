@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "web-find",
+    id: "web-find",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Find in a web page",
+    how: "Press ⌘F in a web panel: matches are marked in the page, Return or ⌘G goes to the next, ⇧Return or ⇧⌘G to the one before, and Escape in the field closes it.",
+  },
+  {
     key: "web-panel-last-page",
     id: "web-panel-last-page",
     date: "2026-12-30",

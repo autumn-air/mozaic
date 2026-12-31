@@ -9,6 +9,7 @@ import { drawDiagram } from "./tools.ts"
 const SHOTS = process.env.WEB_SHOTS
 
 const PAGES: Readonly<Record<string, string>> = {
+  "/find": "<title>Find</title><p>needle</p><p>hay</p><p>needle</p><p>Needle</p>",
   "/one": "<title>One</title><h1>one</h1>",
   "/two": '<title>Two</title><div style="height:4000px">tall</div><h1>two</h1>',
   "/click": '<title>Click</title><a href="/two" style="display:block;height:100vh">go to two</a>',
@@ -160,6 +161,60 @@ test("Web: a panel opens on the page you were last on after a relaunch", async (
       await expect(web.locator(".web-address")).toHaveText(`${origin}/two?step=39`, { timeout: 30_000 })
       await expect(web).toHaveAttribute("aria-label", host)
       await shot(page, "after-relaunch")
+    })
+  } finally {
+    server.close()
+    removed(you)
+  }
+})
+
+const typedInPage = (page: Page, keyCode: string, modifiers: readonly string[]) =>
+  page.evaluate(
+    (input) => {
+      const view = document.querySelector("webview") as unknown as {
+        focus: () => void
+        sendInputEvent: (event: unknown) => Promise<void>
+      }
+      view.focus()
+      return view.sendInputEvent({ type: "keyDown", ...input })
+    },
+    { keyCode, modifiers },
+  )
+
+test("Web: ⌘F finds text in a page, steps through it, and Escape closes it", async () => {
+  const { server, origin } = await served()
+  const you = profile("web-find")
+  try {
+    await inWindow(you, async (page) => {
+      await page.getByRole("button", { name: "New panel" }).click()
+      await page.getByRole("menuitem", { name: /A web page/ }).click()
+      await page.getByPlaceholder(/A page to open/).fill(`${origin.replace("http://", "")}/find`)
+      await page.keyboard.press("Enter")
+      await expect.poll(() => pathOf(page)).toBe("/find")
+      await page.getByRole("button", { name: "Fit all panels" }).click()
+      const web = page.locator("section[data-panel]").filter({ has: page.locator(".web-frame") })
+      const field = web.getByRole("textbox", { name: "Find on this page" })
+      const count = web.locator(".find-count")
+      await typedInPage(page, "f", ["meta"])
+      await expect(field).toBeFocused({ timeout: 10_000 })
+      await page.keyboard.type("needle")
+      await expect(count).toHaveText("1 of 3")
+      await page.keyboard.press("Enter")
+      await expect(count).toHaveText("2 of 3")
+      await page.keyboard.press("Shift+Enter")
+      await expect(count).toHaveText("1 of 3")
+      await typedInPage(page, "g", ["meta"])
+      await expect(count).toHaveText("2 of 3")
+      await web.getByRole("button", { name: "Aa" }).click()
+      await expect(count).toHaveText("1 of 2")
+      await shot(page, "find-bar")
+      await field.press("Escape")
+      await expect(field).toBeHidden()
+      await web.getByRole("button", { name: "Reload" }).focus()
+      await page.keyboard.press("Meta+f")
+      await expect(field).toBeFocused()
+      await page.keyboard.type("needle")
+      await expect(count).toHaveText("1 of 3")
     })
   } finally {
     server.close()
