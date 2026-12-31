@@ -105,6 +105,24 @@ interface types {
     panels: list<listed-panel>,
   }
 
+  /// A panel you closed, with the workspace it was in, what it showed, and where it sat on the canvas.
+  record closed-panel {
+    workspace: string,
+    panel: string,
+    kind: string,
+    key: option<string>,
+    /// The folder it was in, such as where a terminal's shell last was.
+    folder: option<string>,
+    /// The name you gave it.
+    name: option<string>,
+    /// The group it was in, as it was then.
+    group: option<group>,
+    x: s32,
+    y: s32,
+    w: u32,
+    h: u32,
+  }
+
   record all-panels {
     /// The terminal the list was asked on.
     you: string,
@@ -113,7 +131,7 @@ interface types {
 }
 
 interface facts {
-  use types.{panel, group, link, folder-why};
+  use types.{panel, group, link, folder-why, closed-panel};
 
   /// A folder joined a workspace's Files: the first terminal's repo, an offer you took, or one you added.
   record folder-added {
@@ -175,6 +193,16 @@ interface facts {
     panel: string,
   }
 
+  /// You closed a panel that can be brought back.
+  record panel-closed {
+    closed: closed-panel,
+  }
+
+  /// A closed panel came back as a new one, such as a terminal's new shell, so it's off the list.
+  record closed-forgotten {
+    panel: string,
+  }
+
   /// Panels were grouped in a workspace, leaving any group they were in before.
   record group-made {
     workspace: string,
@@ -227,7 +255,7 @@ interface facts {
 }
 
 interface requests {
-  use types.{template, template-file, all-panels};
+  use types.{template, template-file, all-panels, closed-panel};
   use mozaic:ui/section@0.1.0.{entry, here};
 
   /// Make a new workspace named `name`, with a glyph and color of your choosing or ones picked for it, and answer with its id.
@@ -246,6 +274,10 @@ interface requests {
   add-panel: func(workspace: string, panel: string, kind: string) -> result<_, string>;
   /// Remove a panel from a workspace and from any group it's in.
   remove-panel: func(workspace: string, panel: string) -> result<_, string>;
+  /// Remove a panel as `remove-panel` does, and remember it so it can be brought back.
+  close-panel: func(closed: closed-panel) -> result<_, string>;
+  /// Take a closed panel off the list of those that can be brought back.
+  forget-closed: func(panel: string) -> result<_, string>;
   /// Groups panels, named `name` or after the workspace's next free group name.
   make-group: func(workspace: string, panels: list<string>, name: option<string>) -> result<string, string>;
   /// Add panels to a group, taking them out of any group they were in.
@@ -301,6 +333,7 @@ interface folds {
     workspace-created, workspace-renamed, workspaces-arranged, workspace-opened, workspace-closed, panel-added,
     panel-removed, group-made, group-joined, group-left, group-renamed, group-recolored,
     group-unlinked, panel-linked, suggestion-dismissed, panel-renamed, folder-added, folder-removed,
+    panel-closed, closed-forgotten,
   };
 }
 
@@ -310,7 +343,7 @@ interface reacts {
 }
 
 interface queries {
-  use types.{workspace, link, panel-name};
+  use types.{workspace, link, panel-name, closed-panel};
   use mozaic:ui/section@0.1.0.{block, here};
 
   /// Every workspace, with its name, glyph, color, panels, groups, and the folders its Files shows.
@@ -319,6 +352,8 @@ interface queries {
   links: func() -> list<link>;
   /// The workspace that's open now. Nothing when none is.
   opened: func() -> option<string>;
+  /// The panels you closed that can be brought back, the last one first.
+  closed-panels: func() -> list<closed-panel>;
   /// The names you've given panels.
   panel-names: func() -> list<panel-name>;
   /// The workspaces whose Files has never shown a folder: the repo of the first terminal working in one, or that terminal's folder when it isn't in a repo or your home folder, becomes its first.

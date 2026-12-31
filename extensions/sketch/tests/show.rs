@@ -3,12 +3,12 @@ use std::path::Path;
 use mozaic_agent::{Provider, ProviderReady, SessionMeta};
 use mozaic_attention::{Dismiss, DismissReply, Severity, Signal, Signals};
 use mozaic_sketch::{
-    Allow, Asking, Check, Choose, Dismiss as DismissCard, Drawing, Drawn, Home, Keep, Key, LetGo,
-    Maker, Name, Next, Noop, Note, Open, Panel, PanelPictured, PanelWanted, PanelsWanted, Pick,
-    PicksSent, Pictured, PicturesWanted, Recent, RecentMenu, Remembered, See, SeePanel, SeeReply,
-    Send as SendPicks, Show, ShowUnanswered, Shown, SketchChecked, SketchDrawn, SketchKept,
-    SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, Sketches, SketchesListed,
-    StateChanged, StateValue, Step, Sweep, Wanted,
+    Allow, Asking, Check, Choose, Close, Dismiss as DismissCard, Drawing, Drawn, Home, Keep, Key,
+    LetGo, Maker, Name, Next, Noop, Note, Open, Panel, PanelPictured, PanelWanted, PanelsWanted,
+    Pick, PicksSent, Pictured, PicturesWanted, Recent, RecentMenu, Remembered, See, SeePanel,
+    SeeReply, Send as SendPicks, Show, ShowUnanswered, Shown, SketchChecked, SketchDrawn,
+    SketchKept, SketchLetGo, SketchMade, SketchMoved, SketchOpened, SketchPictures, Sketches,
+    SketchesListed, StateChanged, StateValue, Step, Sweep, Wanted,
 };
 use mozaic_terminal::{SessionReason, SessionStarted};
 use mozaic_test::{Rig, until};
@@ -2427,4 +2427,44 @@ fn each_rail_app_of_a_prototype_remembers_its_own_icon_before_the_files() {
     };
     assert_eq!(icon_of(0, "panel:one"), r#""server""#);
     assert_eq!(icon_of(1, "panel:two"), r#""terminal""#);
+}
+
+#[test]
+fn a_panel_closed_and_added_back_follows_its_file_again() {
+    let rig = Rig::with_settings(
+        &["extensions/sketch", "extensions/workspace"],
+        all_at_once(),
+    );
+    rig.log(
+        "mozaic:workspace",
+        &WorkspaceCreated {
+            workspace: "w".into(),
+            name: "w".into(),
+            glyph: "W".into(),
+            color: "blue".into(),
+        },
+    );
+    let file = rig.dir().join("flow.sketch.json");
+    std::fs::write(&file, explanation()).expect("a file");
+    opened(&rig, PANEL, &file.display().to_string());
+    assert_eq!(rig.request(PANEL, &Close {}), WitResult::Ok { value: () });
+    let before = drawing(&rig, PANEL).revision;
+    std::fs::write(
+        &file,
+        sketch_text("Changed", &json!([{ "text": "while closed" }])),
+    )
+    .expect("saved again");
+    rig.log(
+        "mozaic:workspace",
+        &PanelAdded {
+            workspace: "w".into(),
+            panel: WorkspacePanel {
+                panel: PANEL.into(),
+                kind: "mozaic:sketch".into(),
+            },
+        },
+    );
+    until("the panel to draw its file again", || {
+        (drawing(&rig, PANEL).revision != before).then_some(())
+    });
 }

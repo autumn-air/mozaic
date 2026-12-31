@@ -3,10 +3,13 @@ color = "teal"
 
 not-tools = [
   "arrange-workspaces",
+  "close-panel",
   "close-workspace",
+  "closed-panels",
   "color-group",
   "dismiss-suggestion",
   "folderless",
+  "forget-closed",
   "leave-group",
   "link-panel",
   "list-templates",
@@ -233,4 +236,13 @@ level = "changes"
 
 [[risk]]
 request = "new-workspace"
+level = "changes"
+
+[[risk]]
+request = "close-panel"
+level = "destroys"
+reason = "Closes a panel and what runs in it"
+
+[[risk]]
+request = "forget-closed"
 level = "changes"

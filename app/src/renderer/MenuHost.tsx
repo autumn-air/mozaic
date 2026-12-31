@@ -26,7 +26,9 @@ import { ABOUT_MOZAIC, menuListsOf, paletteStart, settingsPlace } from "./menuCo
 import { closeWorkspace, openWorkspace } from "./panels.ts"
 import { panelType } from "./panelTypes.tsx"
 import type { ArrangedRail } from "./Rail.tsx"
+import { REOPEN_CLOSED } from "./reopening.ts"
 import { failure } from "./requests.ts"
+import { useReopenClosed } from "./useReopenClosed.ts"
 
 type Props = {
   connection: Connection
@@ -56,6 +58,8 @@ export function MenuHost({ connection, rail, titles, onShowApp, onProblem }: Pro
 
   const fail = (error: unknown) => onProblem(failure(error))
 
+  const reopenClosed = useReopenClosed(connection, workspaces, current, fail)
+
   const closeCurrent = () => {
     const closing = workspaces.find(({ workspace }) => workspace === current)
     if (closing === undefined) return
@@ -73,6 +77,7 @@ export function MenuHost({ connection, rail, titles, onShowApp, onProblem }: Pro
     const chosen = idAfter(THEME, command)
     if (chosen !== null) return void Effect.runPromise(connection.saveSetting(CANVAS, ["theme"], chosen)).catch(fail)
     if (command === "close-workspace") return closeCurrent()
+    if (command === REOPEN_CLOSED) return reopenClosed()
     if (command === "show-welcome") return onShowApp(WELCOME)
     if (command === "show-whats-new") return onShowApp(WHATS_NEW)
     if (command === "ask-agent") return askAgent()?.()

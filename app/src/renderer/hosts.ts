@@ -36,6 +36,12 @@ export const CLOSE_WORKSPACE = "mozaic:workspace/close-workspace"
 
 export const CREATE_WORKSPACE = "mozaic:workspace/create-workspace"
 
+export const CLOSE_PANEL = "mozaic:workspace/close-panel"
+
+export const CLOSED_PANELS = "mozaic:workspace/closed-panels"
+
+export const FORGET_CLOSED = "mozaic:workspace/forget-closed"
+
 export const OPEN_WORKSPACE = "mozaic:workspace/open-workspace"
 
 export const MAKE_GROUP = "mozaic:workspace/make-group"

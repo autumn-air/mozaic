@@ -26,6 +26,7 @@ export const SKETCHES: readonly MenuCommand[] = [{ command: "recent-sketches", l
 
 export const CLOSING: readonly MenuCommand[] = [
   { command: "close", label: "Close", keys: "CmdOrCtrl+W" },
+  { command: "reopen-closed", label: "Reopen Closed Panel", keys: "Shift+CmdOrCtrl+T" },
   { command: "close-workspace", label: "Close Workspace", keys: "" },
 ]
 

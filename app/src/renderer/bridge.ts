@@ -13,6 +13,7 @@ declare global {
       readonly reconnect: () => void
       readonly notify: (title: string, body: string, bounce: boolean) => void
       readonly chooseFile: (what: "file" | "folder") => Promise<string | null>
+      readonly isFolder: (path: string) => Promise<boolean>
       readonly edit: (action: Edit) => void
       readonly webPage: (id: number, outside: OpensOutside) => void
       readonly webHasHistory: (key: string) => boolean
@@ -43,6 +44,8 @@ export const reconnect = () => window.mozaic.reconnect()
 export const notify = (title: string, body: string, bounce: boolean) => window.mozaic.notify(title, body, bounce)
 
 export const chooseFile = (what: "file" | "folder" = "file") => window.mozaic.chooseFile(what)
+
+export const isFolder = (path: string) => window.mozaic.isFolder(path)
 
 export const edit = (action: Edit) => window.mozaic.edit(action)
 

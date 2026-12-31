@@ -13,7 +13,8 @@ use mozaic_ui::{Block, Does, Entry, Sent};
 use mozaic_ui_shapes::shapes;
 use mozaic_wit_json::{Answer, Event, U64, WitResult};
 use mozaic_workspace::{
-    PanelName, PanelNames, PanelRenamed, RemovePanel, RemovePanelReply, Workspaces,
+    Panel as WorkspacePanel, PanelAdded, PanelName, PanelNames, PanelRenamed, RemovePanel,
+    RemovePanelReply, Workspaces,
 };
 use serde_json::{Value, json};
 
@@ -1407,6 +1408,12 @@ impl Sketches {
         self.redraw(panel)
     }
 
+    fn back(&self, added: &WorkspacePanel) {
+        if added.kind == PACKAGE && !self.panels.borrow().contains_key(&added.panel) {
+            mozaic_reactor::spawn(resuming(self.clone(), vec![added.panel.clone()]));
+        }
+    }
+
     fn opened(&self, id: &str, stream: &str, open: Open) -> Result<(), String> {
         let Open {
             path,
@@ -1999,6 +2006,11 @@ impl Restarted for Sketcher {
 }
 
 impl Reactor for Sketcher {
+    fn panel_added(&mut self, event: Event<PanelAdded>) -> Result<(), String> {
+        self.sketches.back(&event.payload.panel);
+        Ok(())
+    }
+
     fn panel_renamed(&mut self, event: Event<PanelRenamed>) -> Result<(), String> {
         let PanelRenamed { panel, name } = event.payload;
         mozaic_reactor::emit(

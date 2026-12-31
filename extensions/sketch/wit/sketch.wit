@@ -271,7 +271,7 @@ interface folds {
 }
 
 interface reacts {
-  use mozaic:workspace/facts@0.9.0.{panel-renamed};
+  use mozaic:workspace/facts@0.9.0.{panel-renamed, panel-added};
 }
 
 interface requests {

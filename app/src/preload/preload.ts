@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld("mozaic", {
   reconnect: () => ipcRenderer.send("reconnect"),
   notify: (title: string, body: string, bounce: boolean) => ipcRenderer.send("notify", title, body, bounce),
   chooseFile: (what: "file" | "folder"): Promise<string | null> => ipcRenderer.invoke("choose-file", what),
+  isFolder: (folder: string): Promise<boolean> => ipcRenderer.invoke("is-folder", folder),
   edit: (action: Edit) => ipcRenderer.send("edit", action),
   webPage: (id: number, outside: string) => ipcRenderer.send("web-page", id, outside),
   webHasHistory: (key: string): boolean => ipcRenderer.sendSync("web-has-history", key),

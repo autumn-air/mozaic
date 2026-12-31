@@ -177,13 +177,13 @@ export const unplaceKept = (entry: Kept, slot: HTMLElement) => {
   hide(entry)
 }
 
-export const letGoOfPagesOutside = (live: ReadonlySet<string>) => {
+export const letGoOfPagesOutside = (live: ReadonlySet<string>, remembered: readonly string[] = []) => {
   const gone = stale(kept.keys(), live)
   for (const key of gone) {
     kept.get(key)?.shown.remove()
     kept.delete(key)
   }
-  webLive([...live])
+  webLive([...live, ...remembered])
 }
 
 export const viewInside = (frame: Element): WebviewTag | undefined =>

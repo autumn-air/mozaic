@@ -18,9 +18,12 @@ import type { PanelWanted } from "../generated/mozaic_window.ts"
 import {
   AddFolder,
   AddPanel,
+  type ClosedPanel,
+  ClosePanel,
   ColorGroup,
   CreateWorkspace,
   DismissSuggestion,
+  ForgetClosed,
   JoinGroup,
   LeaveGroup,
   type Link,
@@ -59,11 +62,13 @@ import { drawnSize } from "./diagram.ts"
 import {
   ADD_FOLDER,
   ADD_PANEL,
+  CLOSE_PANEL,
   CLOSE_WORKSPACE,
   COLOR_GROUP,
   CREATE_WORKSPACE,
   DISMISS_SUGGESTION,
   FILE_LOAD,
+  FORGET_CLOSED,
   JOIN_GROUP,
   LEAVE_GROUP,
   LINK_PANEL,
@@ -172,6 +177,14 @@ export const closePanel = async (
   await answered(pool(connection), REMOVE_PANEL, toJson(Schema.encodeSync(RemovePanel)({ workspace, panel })))
   end?.()
 }
+
+export const closeToReopen = async (connection: Connection, closed: ClosedPanel, end: (() => void) | undefined) => {
+  await answered(pool(connection), CLOSE_PANEL, toJson(Schema.encodeSync(ClosePanel)({ closed })))
+  end?.()
+}
+
+export const forgetClosed = (connection: Connection, panel: string) =>
+  answered(pool(connection), FORGET_CLOSED, toJson(Schema.encodeSync(ForgetClosed)({ panel })))
 
 export const closeWorkspace = async (
   connection: Connection,

@@ -391,6 +391,15 @@ const started = (then: () => void) =>
 
 ipcMain.on("reconnect", (event) => started(() => event.sender.reload()))
 
+ipcMain.handle("is-folder", (_, folder: unknown) =>
+  typeof folder === "string"
+    ? fs.promises.stat(folder).then(
+        (found) => found.isDirectory(),
+        () => false,
+      )
+    : false,
+)
+
 ipcMain.handle("choose-file", async (event, what: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender)
   const options = { properties: [what === "folder" ? ("openDirectory" as const) : ("openFile" as const)] }

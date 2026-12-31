@@ -1,7 +1,8 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type MouseEvent,
   type PointerEvent,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -18,7 +19,9 @@ import {
   appsPanelSizeAtom,
   dockHoverAtom,
   dockingAtom,
+  draftAtom,
   focusedPanelAtom,
+  givenNameAtom,
   givenNamesAtom,
   groupColorsAtom,
   keysAtom,
@@ -100,6 +103,7 @@ import { Zoom } from "./panel.ts"
 import { sizeKindOf, textScope } from "./panelSizing.ts"
 import {
   closePanel,
+  closeToReopen,
   collapseGroup,
   collapsePanel,
   colorGroup,
@@ -121,6 +125,7 @@ import {
 import { Edited, KeepButton, panelTitle, panelType } from "./panelTypes.tsx"
 import { itemsIn } from "./places.ts"
 import { elsewhere } from "./pool.ts"
+import { comesBack } from "./reopening.ts"
 import { savedPanel } from "./saving.ts"
 import { type QuickSize, quickRect } from "./sizeMenu.ts"
 import { type Guide, snapRect, unsnapped } from "./snapping.ts"
@@ -198,6 +203,7 @@ type Props = {
 }
 
 export function Canvas({ connection, workspace, workspaces, tools, focusing, newPanel, onOpenTab }: Props) {
+  const registry = useContext(RegistryContext)
   const laying = useLaying(connection)
   const swatches = useAtomValue(swatchesAtom)
   const ownColor = useAtomValue(workspaceColorsAtom).get(workspace.workspace) ?? ""
@@ -485,7 +491,26 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
     const end = elsewhere(workspaces, id, panel)
       ? undefined
       : () => panelType(kind).end(connection, panel, offeredPanels.get(kind))
-    closePanel(connection, id, panel, end).catch(failed)
+    closeShown(panel, end)
+  }
+
+  const closeShown = (panel: string, end: (() => void) | undefined) => {
+    const kind = kinds.get(panel) ?? ""
+    const at = rects.get(panel)
+    if (at === undefined || comesBack(offeredPanels.get(kind)?.panel) === null)
+      return void closePanel(connection, id, panel, end).catch(failed)
+    const about = registry.get(aboutAtom).get(panel)
+    const closed = {
+      workspace: id,
+      panel,
+      kind,
+      key: about?.key ?? null,
+      folder: about?.cwd ?? null,
+      name: registry.get(givenNameAtom(panel)),
+      group: workspace.groups.find((group) => group.panels.includes(panel)) ?? null,
+      ...whole(at),
+    }
+    closeToReopen(connection, closed, end).catch(failed)
   }
 
   const gather = (area: Rect) => {
@@ -776,7 +801,7 @@ export function Canvas({ connection, workspace, workspaces, tools, focusing, new
                 }}
                 onClose={(end) => {
                   if (panel === focused) setFocused(undefined)
-                  closePanel(connection, id, panel, end).catch(failed)
+                  closeShown(panel, end)
                 }}
               />
             )
@@ -988,6 +1013,7 @@ function Panel({
   const title = panelTitle(kind, useAtomValue(aboutAtom).get(stream))
   const named = useAtomValue(givenNamesAtom).has(stream)
   const closing = type.useClosing(stream, kind)
+  const discardDraft = useAtomSet(draftAtom(stream))
   const frame = useRef<HTMLElement>(null)
   const openTab = useEffectEvent(onOpenTab)
   const offered = useAtomValue(offeredPanelsAtom).get(kind)
@@ -1000,7 +1026,10 @@ function Panel({
       return
     }
     const chosen = await savesFirst(title)
-    if (chosen === "discard") onClose(close)
+    if (chosen === "discard") {
+      discardDraft(undefined)
+      onClose(close)
+    }
     if (chosen === "save" && (await savedPanel(stream))) onClose(close)
   }
   useCloses(() => {

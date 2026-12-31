@@ -8,15 +8,17 @@ use serde_json::json;
 
 use crate::menu::save_as_template;
 use crate::mozaic_workspace::{
-    AddPanel, AppReply, CreateWorkspace, Fold, FolderAdded, FolderRemoved, FolderlessReply, Group,
-    GroupJoined, GroupLeft, GroupMade, GroupRecolored, GroupRenamed, GroupUnlinked, Link,
-    LinksReply, MakeGroup, OpenedReply, PACKAGE, Panel, PanelAdded, PanelLinked, PanelName,
-    PanelNamesReply, PanelRemoved, PanelRenamed, SuggestionDismissed, SuggestionReply, Upcasters,
-    Workspace, WorkspaceClosed, WorkspaceCreated, WorkspaceOpened, WorkspaceRenamed,
-    WorkspacesArranged, WorkspacesReply, v0_1_0, v0_2_0, v0_4_0, v0_6_0, v0_7_0,
+    AddPanel, AppReply, ClosedForgotten, ClosedPanel, ClosedPanelsReply, CreateWorkspace, Fold,
+    FolderAdded, FolderRemoved, FolderlessReply, Group, GroupJoined, GroupLeft, GroupMade,
+    GroupRecolored, GroupRenamed, GroupUnlinked, Link, LinksReply, MakeGroup, OpenedReply, PACKAGE,
+    Panel, PanelAdded, PanelClosed, PanelLinked, PanelName, PanelNamesReply, PanelRemoved,
+    PanelRenamed, SuggestionDismissed, SuggestionReply, Upcasters, Workspace, WorkspaceClosed,
+    WorkspaceCreated, WorkspaceOpened, WorkspaceRenamed, WorkspacesArranged, WorkspacesReply,
+    v0_1_0, v0_2_0, v0_4_0, v0_6_0, v0_7_0,
 };
 
 const TERMINAL: &str = mozaic_terminal::PACKAGE;
+const MOST_CLOSED: usize = 10;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Pool {
@@ -29,6 +31,8 @@ pub struct Pool {
     names: Vec<PanelName>,
     #[serde(default)]
     founded: Vec<String>,
+    #[serde(default)]
+    closed: Vec<ClosedPanel>,
 }
 
 impl Pool {
@@ -57,6 +61,14 @@ fn take_out(groups: &mut Vec<Group>, panels: &[String], keeping: Option<&str>) {
         group.panels.retain(|panel| !panels.contains(panel));
         group.panels.len() == before || group.panels.len() >= 2
     });
+}
+
+fn replaces(newer: &ClosedPanel, older: &ClosedPanel) -> bool {
+    newer.panel == older.panel
+        || (newer.key.is_some()
+            && newer.workspace == older.workspace
+            && newer.kind == older.kind
+            && newer.key == older.key)
 }
 
 fn once(panels: Vec<String>) -> Vec<String> {
@@ -205,8 +217,27 @@ impl Fold for Pool {
         Ok(())
     }
 
+    fn panel_closed(&mut self, event: Event<PanelClosed>) -> Result<(), String> {
+        let closed = event.payload.closed;
+        self.closed.retain(|older| !replaces(&closed, older));
+        self.closed.insert(0, closed);
+        self.closed.truncate(MOST_CLOSED);
+        Ok(())
+    }
+
+    fn closed_forgotten(&mut self, event: Event<ClosedForgotten>) -> Result<(), String> {
+        let forgotten = event.payload.panel;
+        self.closed.retain(|closed| closed.panel != forgotten);
+        Ok(())
+    }
+
+    fn closed_panels(&self) -> ClosedPanelsReply {
+        self.closed.clone()
+    }
+
     fn panel_added(&mut self, event: Event<PanelAdded>) -> Result<(), String> {
         let PanelAdded { workspace, panel } = event.payload;
+        self.closed.retain(|closed| closed.panel != panel.panel);
         let workspace = self.workspace(&workspace)?;
         if !workspace
             .panels
@@ -591,6 +622,84 @@ mod tests {
                 .collect::<serde_json::Map<String, Value>>()
                 .into()
         }
+    }
+
+    fn closed(workspace: &str, panel: &str, key: Option<&str>) -> Value {
+        json!({"closed": {"workspace": workspace, "panel": panel, "kind": "mozaic:file", "key": key,
+            "folder": "/repo", "name": "API",
+            "group": {"group": "g", "name": "Servers", "color": "teal", "panels": [panel, "panel:other"]},
+            "x": 40, "y": -20, "w": 600, "h": 400}})
+    }
+
+    fn closed_panels(folded: &Folded<Pool>) -> Vec<String> {
+        folded
+            .ask("closed-panels", json!({}))
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|closed| closed["panel"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn closed_panels_are_listed_newest_first_with_where_they_were_and_only_the_last_ten() {
+        let mut folded = folded();
+        for at in 0..12 {
+            folded.fold(
+                "panel-closed",
+                closed("workspace:a", &format!("panel:{at}"), None),
+            );
+        }
+        let listed = closed_panels(&folded);
+        assert_eq!(listed.len(), 10);
+        assert_eq!(listed[..2], ["panel:11", "panel:10"]);
+        assert_eq!(listed[9], "panel:2");
+        let newest = folded.ask("closed-panels", json!({}))[0].clone();
+        assert_eq!(newest, closed("workspace:a", "panel:11", None)["closed"]);
+    }
+
+    #[test]
+    fn a_panel_added_back_leaves_the_closed_list() {
+        let mut folded = folded();
+        folded.create("workspace:a", "Finance UI");
+        folded.fold("panel-closed", closed("workspace:a", "panel:1", None));
+        folded.fold("panel-closed", closed("workspace:a", "panel:2", None));
+        folded.fold(
+            "panel-added",
+            json!({"workspace": "workspace:a", "panel": {"panel": "panel:1", "kind": "mozaic:file"}}),
+        );
+        assert_eq!(closed_panels(&folded), ["panel:2"]);
+    }
+
+    #[test]
+    fn a_closed_panel_that_came_back_as_a_new_one_is_forgotten() {
+        let mut folded = folded();
+        folded.fold("panel-closed", closed("workspace:a", "panel:1", None));
+        folded.fold("panel-closed", closed("workspace:a", "panel:2", None));
+        folded.fold("closed-forgotten", json!({"panel": "panel:2"}));
+        assert_eq!(closed_panels(&folded), ["panel:1"]);
+    }
+
+    #[test]
+    fn closing_the_same_thing_again_in_a_workspace_keeps_only_the_last_one() {
+        let mut folded = folded();
+        folded.fold(
+            "panel-closed",
+            closed("workspace:a", "panel:1", Some("/a.rs")),
+        );
+        folded.fold(
+            "panel-closed",
+            closed("workspace:b", "panel:2", Some("/a.rs")),
+        );
+        folded.fold(
+            "panel-closed",
+            closed("workspace:a", "panel:3", Some("/a.rs")),
+        );
+        folded.fold(
+            "panel-closed",
+            closed("workspace:a", "panel:3", Some("/a.rs")),
+        );
+        assert_eq!(closed_panels(&folded), ["panel:3", "panel:2"]);
     }
 
     #[test]

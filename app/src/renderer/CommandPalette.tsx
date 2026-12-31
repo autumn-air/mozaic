@@ -3,6 +3,7 @@ import { Effect, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { type KeyboardEvent, useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react"
 import type { Command, Entry as MenuEntry } from "../generated/mozaic_ui.ts"
+import { CLOSING, keysFor } from "../main/shortcuts.ts"
 import { PALETTE } from "./apps.ts"
 import { askedAbout, extensionOfFront } from "./askedAbout.ts"
 import {
@@ -22,6 +23,7 @@ import {
   scratchAtom,
   settingsDialogAtom,
   settingsTabTablesAtom,
+  settingValuesAtom,
   themeChoiceAtom,
   themesAtom,
   workspacesAtom,
@@ -44,6 +46,7 @@ import { useHeld } from "./held.ts"
 import { frontOf } from "./here.ts"
 import { home } from "./home.ts"
 import { CANVAS, WORKSPACE } from "./kinds.ts"
+import { askMenuCommand } from "./menu.ts"
 import { madeByHand } from "./newPanelMenu.ts"
 import { Overlay } from "./Overlay.tsx"
 import { tilde } from "./output.ts"
@@ -55,12 +58,14 @@ import { Here } from "./panel.ts"
 import { hereFor, newOfferedPanel, newPanelLabel, openPayload, openWorkspace, useLaying } from "./panels.ts"
 import { kindName, panelTitle } from "./panelTypes.tsx"
 import { merged } from "./places.ts"
+import { REOPEN_CLOSED } from "./reopening.ts"
 import { answered, entriesAnswered, failure, requested, settingsSaved } from "./requests.ts"
 import { frontFile, REVEAL_IN_FILES } from "./revealInFiles.ts"
 import { useCatalog } from "./Sidebar.tsx"
 import { ASK_AND_RUN } from "./scratch.ts"
-import { tabTitle } from "./settingsPage.ts"
+import { MOZAIC, tabTitle } from "./settingsPage.ts"
 import { openSheet } from "./sheets.ts"
+import { shortcutsIn, shownKeys } from "./shortcutKeys.ts"
 import { noteCommandRun } from "./usageNotes.ts"
 import { useFileEntries } from "./useFileEntries.ts"
 import { useHere } from "./useHere.ts"
@@ -290,6 +295,19 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
           },
         ]
 
+  const bound = shortcutsIn(useAtomValue(settingValuesAtom(MOZAIC)))
+  const reopening: Entry[] = CLOSING.filter(({ command }) => command === REOPEN_CLOSED).map((closing) => {
+    const keys = keysFor(closing, bound)
+    return {
+      key: closing.command,
+      group: "Actions",
+      label: closing.label,
+      detail: "",
+      shortcut: keys === "" ? null : shownKeys(keys),
+      run: () => askMenuCommand(closing.command),
+    }
+  })
+
   const dialogs: Entry[] = DIALOGS.map(([key, place, label]) => ({
     key: `dialog/${key}`,
     group: "Actions",
@@ -337,6 +355,7 @@ const useCommandEntries = (connection: Connection, onShowApp: (app: string) => v
     ...extended,
     ...sidebar,
     ...actions,
+    ...reopening,
     ...revealing,
     ...referencing,
     ...dialogs,

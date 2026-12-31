@@ -27,6 +27,7 @@ import {
   appPanelAtom,
   appPopoverAtom,
   appWantedAtom,
+  closedPanelsAtom,
   commandTablesAtom,
   connectionAtom,
   type Docking,
@@ -222,17 +223,20 @@ function Workbench({ connection }: { connection: Connection }) {
     ...dockedPanels.map(({ panel }) => panel),
   ]
   const livePanelsKey = livePanels.join(" ")
+  const closed = useHeld(useAtomValue(closedPanelsAtom))
+  const closedKey = (closed && "value" in closed ? closed.value : []).map(({ panel }) => panel).join(" ")
   const liveWorkspacesKey = listed(answered)
     .map(({ workspace }) => listKey(workspace))
     .join(" ")
   useEffect(() => {
     if (!dockedLoaded || livePanelsKey === "") return
     const waiting = setTimeout(() => {
-      letGoOfPagesOutside(new Set(livePanelsKey.split(" ")))
-      kept.forgetOutside([...livePanelsKey.split(" "), ...liveWorkspacesKey.split(" ")])
+      const remembered = closedKey.split(" ")
+      letGoOfPagesOutside(new Set(livePanelsKey.split(" ")), remembered)
+      kept.forgetOutside([...livePanelsKey.split(" "), ...liveWorkspacesKey.split(" "), ...remembered])
     }, LET_GO_AFTER_MS)
     return () => clearTimeout(waiting)
-  }, [dockedLoaded, livePanelsKey, liveWorkspacesKey])
+  }, [dockedLoaded, livePanelsKey, liveWorkspacesKey, closedKey])
   useTextSizeCommands()
   useWindowTextSize()
   useAvailableNotes(connection)

@@ -106,6 +106,21 @@ export const ListedWorkspace = Schema.Struct({
 })
 export type ListedWorkspace = typeof ListedWorkspace.Type
 
+export const ClosedPanel = Schema.Struct({
+  workspace: WitString,
+  panel: WitString,
+  kind: WitString,
+  key: OptionalField(WitString),
+  folder: OptionalField(WitString),
+  name: OptionalField(WitString),
+  group: OptionalField(Group),
+  x: S32,
+  y: S32,
+  w: U32,
+  h: U32,
+})
+export type ClosedPanel = typeof ClosedPanel.Type
+
 export const AllPanels = Schema.Struct({
   you: WitString,
   workspaces: Schema.Array(ListedWorkspace),
@@ -171,6 +186,16 @@ export const PanelRemoved = Schema.Struct({
   panel: WitString,
 })
 export type PanelRemoved = typeof PanelRemoved.Type
+
+export const PanelClosed = Schema.Struct({
+  closed: ClosedPanel,
+})
+export type PanelClosed = typeof PanelClosed.Type
+
+export const ClosedForgotten = Schema.Struct({
+  panel: WitString,
+})
+export type ClosedForgotten = typeof ClosedForgotten.Type
 
 export const GroupMade = Schema.Struct({
   workspace: WitString,
@@ -304,6 +329,22 @@ export type RemovePanel = typeof RemovePanel.Type
 
 export const RemovePanelReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type RemovePanelReply = typeof RemovePanelReply.Type
+
+export const ClosePanel = Schema.Struct({
+  closed: ClosedPanel,
+})
+export type ClosePanel = typeof ClosePanel.Type
+
+export const ClosePanelReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type ClosePanelReply = typeof ClosePanelReply.Type
+
+export const ForgetClosed = Schema.Struct({
+  panel: WitString,
+})
+export type ForgetClosed = typeof ForgetClosed.Type
+
+export const ForgetClosedReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type ForgetClosedReply = typeof ForgetClosedReply.Type
 
 export const MakeGroup = Schema.Struct({
   workspace: WitString,
@@ -490,6 +531,12 @@ export type Opened = typeof Opened.Type
 export const OpenedReply = Schema.NullOr(WitString)
 export type OpenedReply = typeof OpenedReply.Type
 
+export const ClosedPanels = Schema.Struct({})
+export type ClosedPanels = typeof ClosedPanels.Type
+
+export const ClosedPanelsReply = Schema.Array(ClosedPanel)
+export type ClosedPanelsReply = typeof ClosedPanelsReply.Type
+
 export const PanelNames = Schema.Struct({})
 export type PanelNames = typeof PanelNames.Type
 
@@ -529,6 +576,8 @@ export const facts = {
   "mozaic:workspace/workspace-closed": WorkspaceClosed,
   "mozaic:workspace/panel-added": PanelAdded,
   "mozaic:workspace/panel-removed": PanelRemoved,
+  "mozaic:workspace/panel-closed": PanelClosed,
+  "mozaic:workspace/closed-forgotten": ClosedForgotten,
   "mozaic:workspace/group-made": GroupMade,
   "mozaic:workspace/group-joined": GroupJoined,
   "mozaic:workspace/group-left": GroupLeft,
@@ -552,6 +601,8 @@ export const requests = {
   "mozaic:workspace/list-panels": { payload: ListPanels, reply: ListPanelsReply },
   "mozaic:workspace/add-panel": { payload: AddPanel, reply: AddPanelReply },
   "mozaic:workspace/remove-panel": { payload: RemovePanel, reply: RemovePanelReply },
+  "mozaic:workspace/close-panel": { payload: ClosePanel, reply: ClosePanelReply },
+  "mozaic:workspace/forget-closed": { payload: ForgetClosed, reply: ForgetClosedReply },
   "mozaic:workspace/make-group": { payload: MakeGroup, reply: MakeGroupReply },
   "mozaic:workspace/join-group": { payload: JoinGroup, reply: JoinGroupReply },
   "mozaic:workspace/leave-group": { payload: LeaveGroup, reply: LeaveGroupReply },
@@ -577,6 +628,7 @@ export const queries = {
   "mozaic:workspace/workspaces": { args: Workspaces, reply: WorkspacesReply },
   "mozaic:workspace/links": { args: Links, reply: LinksReply },
   "mozaic:workspace/opened": { args: Opened, reply: OpenedReply },
+  "mozaic:workspace/closed-panels": { args: ClosedPanels, reply: ClosedPanelsReply },
   "mozaic:workspace/panel-names": { args: PanelNames, reply: PanelNamesReply },
   "mozaic:workspace/folderless": { args: Folderless, reply: FolderlessReply },
   "mozaic:workspace/suggestion": { args: Suggestion, reply: SuggestionReply },

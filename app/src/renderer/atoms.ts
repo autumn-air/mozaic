@@ -47,6 +47,9 @@ import {
 } from "../generated/mozaic_ui.ts"
 import type { OfferedContribution, OfferedSection } from "../generated/mozaic_window.ts"
 import {
+  type ClosedPanel,
+  ClosedPanels,
+  ClosedPanelsReply,
   Links,
   LinksReply,
   Opened,
@@ -72,6 +75,7 @@ import {
   ATTENTION,
   ATTENTION_SIGNALS,
   CLAUDE_TITLE,
+  CLOSED_PANELS,
   FILES_PANEL,
   GIT_CURRENT_REPO,
   GIT_FILE_CHECKOUT,
@@ -489,6 +493,12 @@ const opened = watching(OPENED, Schema.decodeUnknownSync(Schema.fromJsonString(O
 
 export const openedAtom = opened(POOL, toJson(Schema.encodeSync(Opened)({})))
 
+const closedPanels = watching(CLOSED_PANELS, Schema.decodeUnknownSync(Schema.fromJsonString(ClosedPanelsReply)))
+
+export const closedPanelsAtom = closedPanels(POOL, toJson(Schema.encodeSync(ClosedPanels)({})))
+
+export const reopeningAtom = Atom.make<readonly ClosedPanel[]>([]).pipe(Atom.keepAlive)
+
 const links = watching(LINKS, Schema.decodeUnknownSync(Schema.fromJsonString(LinksReply)))
 
 export const linksAtom = links(POOL, toJson(Schema.encodeSync(Links)({})))
@@ -649,6 +659,10 @@ export const answer = <A>(result: AsyncResult.AsyncResult<Answered<A>, unknown>)
   const answered = Option.getOrUndefined(AsyncResult.value(result))
   return answered && "value" in answered ? answered.value : undefined
 }
+
+export const givenNameAtom = Atom.family((panel: string) =>
+  Atom.make((get) => (answer(get(panelNamesAtom)) ?? []).find((named) => named.panel === panel)?.name ?? null),
+)
 
 export const givenNamesAtom = Atom.make(
   (get): ReadonlySet<string> => new Set((answer(get(panelNamesAtom)) ?? []).map(({ panel }) => panel)),

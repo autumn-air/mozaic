@@ -75,6 +75,7 @@ describe("the File menu", () => {
       "—",
       "# Close",
       "Close",
+      "Reopen Closed Panel",
       "Close Workspace",
       "Close Window",
     ])

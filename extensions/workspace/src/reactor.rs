@@ -1,23 +1,24 @@
 use std::path::PathBuf;
 
 use mozaic_reactor::Restarted;
-use mozaic_wit_json::{Answer, Event};
+use mozaic_wit_json::{Answer, Event, WitResult};
 
 use crate::compose::{self, Described};
 use crate::folders::{first_folder, first_terminals, folder_named, held_as, holding};
 use crate::menu::save_as_template;
 use crate::mozaic_workspace::{
     AddFolder, AddFolderReply, AddPanel, AddPanelReply, AllPanels, ArrangeWorkspaces,
-    ArrangeWorkspacesReply, CloseWorkspace, CloseWorkspaceReply, ColorGroup, ColorGroupReply,
-    CreateWorkspace, CreateWorkspaceReply, DismissSuggestion, DismissSuggestionReply, FolderAdded,
-    FolderRemoved, FolderWhy, Folderless, Group, GroupJoined, GroupLeft, GroupMade, GroupRecolored,
+    ArrangeWorkspacesReply, ClosePanel, ClosePanelReply, CloseWorkspace, CloseWorkspaceReply,
+    ClosedForgotten, ColorGroup, ColorGroupReply, CreateWorkspace, CreateWorkspaceReply,
+    DismissSuggestion, DismissSuggestionReply, FolderAdded, FolderRemoved, FolderWhy, Folderless,
+    ForgetClosed, ForgetClosedReply, Group, GroupJoined, GroupLeft, GroupMade, GroupRecolored,
     GroupRenamed, GroupUnlinked, JoinGroup, JoinGroupReply, LeaveGroup, LeaveGroupReply, Link,
     LinkPanel, LinkPanelReply, ListPanels, ListPanelsReply, ListTemplates, ListTemplatesReply,
     ListedPanel, ListedWorkspace, MakeGroup, MakeGroupReply, NewWorkspace, NewWorkspaceReply,
     OpenTemplate, OpenTemplateFile, OpenTemplateFileReply, OpenTemplateReply, OpenWorkspace,
-    OpenWorkspaceReply, Opened, Panel, PanelAdded, PanelLinked, PanelRemoved, PanelRenamed,
-    Reactor, ReadTemplate, ReadTemplateReply, RemoveFolder, RemoveFolderReply, RemovePanel,
-    RemovePanelReply, RenameGroup, RenameGroupReply, RenamePanel, RenamePanelReply,
+    OpenWorkspaceReply, Opened, Panel, PanelAdded, PanelClosed, PanelLinked, PanelRemoved,
+    PanelRenamed, Reactor, ReadTemplate, ReadTemplateReply, RemoveFolder, RemoveFolderReply,
+    RemovePanel, RemovePanelReply, RenameGroup, RenameGroupReply, RenamePanel, RenamePanelReply,
     RenameWorkspace, RenameWorkspaceReply, SaveTemplate, SaveTemplateReply, SaveWorkspaceTemplate,
     SaveWorkspaceTemplateReply, Settings, StartsWith, SuggestionDismissed, Template, TemplateAsked,
     TemplateMenu, TemplateMenuReply, TemplatePanel, UnlinkGroup, UnlinkGroupReply, Workspace,
@@ -409,24 +410,40 @@ impl Reactor for Pool {
             payload,
             ..
         } = event;
-        let workspaces = listed(&stream);
-        let member = find(&workspaces, &payload.workspace).and_then(|workspace| {
-            workspace
-                .panels
-                .iter()
-                .any(|panel| panel.panel == payload.panel)
-                .then_some(())
-                .ok_or_else(|| format!("`{}` isn't in that workspace", payload.panel))
-        });
-        if let Err(value) = member {
-            return Ok(Answer::Now(RemovePanelReply::Err { value }));
+        let removed = removed(&id, &stream, payload.workspace, payload.panel)?;
+        Ok(Answer::Now(WitResult::from(removed)))
+    }
+
+    fn close_panel(&mut self, event: Event<ClosePanel>) -> Result<Answer<ClosePanelReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let closed = payload.closed;
+        let outcome = removed(&id, &stream, closed.workspace.clone(), closed.panel.clone())?;
+        if outcome.is_ok() {
+            mozaic_reactor::emit(&stream, &PanelClosed { closed }, Some(&id))?;
         }
-        let removed = PanelRemoved {
-            workspace: payload.workspace,
+        Ok(Answer::Now(WitResult::from(outcome)))
+    }
+
+    fn forget_closed(
+        &mut self,
+        event: Event<ForgetClosed>,
+    ) -> Result<Answer<ForgetClosedReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let forgotten = ClosedForgotten {
             panel: payload.panel,
         };
-        mozaic_reactor::emit(&stream, &removed, Some(&id))?;
-        Ok(Answer::Now(RemovePanelReply::Ok { value: () }))
+        mozaic_reactor::emit(&stream, &forgotten, Some(&id))?;
+        Ok(Answer::Now(ForgetClosedReply::Ok { value: () }))
     }
 
     fn make_group(&mut self, event: Event<MakeGroup>) -> Result<Answer<MakeGroupReply>, String> {
@@ -893,6 +910,26 @@ fn home() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default()
+}
+
+fn removed(
+    id: &str,
+    stream: &str,
+    workspace: String,
+    panel: String,
+) -> Result<Result<(), String>, String> {
+    let workspaces = listed(stream);
+    let member = find(&workspaces, &workspace).and_then(|held| {
+        held.panels
+            .iter()
+            .any(|each| each.panel == panel)
+            .then_some(())
+            .ok_or_else(|| format!("`{panel}` isn't in that workspace"))
+    });
+    if member.is_ok() {
+        mozaic_reactor::emit(stream, &PanelRemoved { workspace, panel }, Some(id))?;
+    }
+    Ok(member)
 }
 
 impl Restarted for Pool {

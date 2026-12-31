@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "reopen-closed-panel",
+    id: "reopen-closed-panel",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Reopen a panel you just closed",
+    how: "Close a file, web page, sketch, diagram, or terminal, then press ⇧⌘T, or choose Reopen Closed Panel under File or in ⌘P. It comes back where it was, with the shapes you moved in a diagram. Press it again for the one before. A terminal comes back as a new shell in the folder you closed it in; what ran in it doesn't.",
+  },
+  {
     key: "search-in-files",
     id: "search-in-files",
     date: "2026-12-31",

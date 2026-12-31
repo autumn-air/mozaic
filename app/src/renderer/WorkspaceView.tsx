@@ -4,7 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { type CSSProperties, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 import type { ClaudeWanted } from "../generated/mozaic_agent.ts"
 import type { LayoutView as Shown } from "../generated/mozaic_ui.ts"
-import type { Workspace } from "../generated/mozaic_workspace.ts"
+import type { ClosedPanel, Workspace } from "../generated/mozaic_workspace.ts"
 import { appPanel, dockHoverOf, dockingSide, WELCOME, WORKSPACE_ZONE } from "./apps.ts"
 import {
   aboutAtom,
@@ -30,10 +30,12 @@ import {
   offeredPanelsAtom,
   openingPanelsAtom,
   type PathWanted,
+  panelNoteAtom,
   panelSizesAtom,
   pathWantedAtom,
   previewingAtom,
   rememberedSizesAtom,
+  reopeningAtom,
   revealAllAtom,
   revealAtom,
   settingsDialogAtom,
@@ -45,9 +47,20 @@ import {
   workspaceViewAtom,
 } from "./atoms.ts"
 import { BranchChip } from "./BranchChip.tsx"
+import { isFolder } from "./bridge.ts"
 import { Canvas, type Focusing } from "./Canvas.tsx"
 import { ChoiceMenu } from "./ChoiceMenu.tsx"
-import { arranged, besideOf, nearestFree, nearView, type Point, restored, type View, viewCenter } from "./canvas.ts"
+import {
+  arranged,
+  besideOf,
+  nearestFree,
+  nearView,
+  type Point,
+  type Rect,
+  restored,
+  type View,
+  viewCenter,
+} from "./canvas.ts"
 import { opened as claudeOpened, decodeClaudeWanted, isClaudeWanted, settled } from "./claudeTerminal.ts"
 import type { Connection } from "./connection.ts"
 import { usePanelChoices } from "./described.ts"
@@ -57,6 +70,7 @@ import { excerptOpening } from "./excerptOpens.ts"
 import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
+import { home } from "./home.ts"
 import { FILE_PACKAGE, FILE_SEARCH, WEB_SHOW } from "./hosts.ts"
 import { AGENT_PREFIX } from "./inTerminal.ts"
 import { APP, SKETCH, TERMINAL, WORKSPACE } from "./kinds.ts"
@@ -69,6 +83,7 @@ import { NEW_TERMINAL_COMMAND, useCloses, useMenuCommands } from "./menu.ts"
 import { NewPanelButton } from "./NewPanelButton.tsx"
 import { useNewPanel } from "./newPanel.tsx"
 import { openedHow, openingOfKind } from "./opening.ts"
+import { tilde } from "./output.ts"
 import { PanelSheetHost } from "./PanelCard.tsx"
 import { PanelDot } from "./PanelDot.tsx"
 import { Problem } from "./Problem.tsx"
@@ -76,16 +91,20 @@ import { Here, KeepPreview, OpenBeside, type Opening, ShowReferences, Travelling
 import { fittingFor, newPanelSize, rememberedSize } from "./panelSizing.ts"
 import {
   adoptPanel,
+  colorGroup,
+  forgetClosed,
   hereFor,
   includeAt,
   joinGroup,
   keepPreview,
+  makeGroup,
   newOfferedPanel,
   openPayload,
   type Placing,
   place,
   placeBehind,
   placeWanted,
+  renamePanel,
   reopenPanel,
   type Spreads,
   setTabs,
@@ -96,6 +115,7 @@ import {
 } from "./panels.ts"
 import { type BodyProps, Edited, panelTitle, panelType } from "./panelTypes.tsx"
 import { overPeek, peekTitle } from "./peek.ts"
+import { comesBack, folderGone, rejoining, spotFor } from "./reopening.ts"
 import { answered } from "./requests.ts"
 import { endPanelSheet, openPanelSheet, type Peek, panelSheetAtom } from "./sheets.ts"
 import { besideFocused } from "./showMePlace.ts"
@@ -592,6 +612,64 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
   useEffect(() => {
     if (undocked) onUndocked(undocked)
   }, [undocked])
+
+  const reopenedAs = useRef(new Map<string, string>())
+
+  const startedAgain = async (closed: ClosedPanel, offered: OfferedPanel, spot: Rect) => {
+    const gone = closed.folder !== null && !(await isFolder(closed.folder))
+    const payload =
+      closed.folder !== null && !gone
+        ? openPayload(offered, null, { cwd: closed.folder })
+        : openPayload(offered, null, hereFor(offered, where))
+    const panel = await newOfferedPanel(laying, id, offered, payload, spot, undefined, { w: spot.w, h: spot.h })
+    if (closed.name !== null) await renamePanel(connection, panel, closed.name)
+    await forgetClosed(connection, closed.panel)
+    if (gone && closed.folder !== null)
+      registry.set(panelNoteAtom, { panel, text: folderGone(tilde(closed.folder, home), offered.panel.title) })
+    return panel
+  }
+
+  const putBack = async (closed: ClosedPanel, spot: Rect) => {
+    const offered = offeredPanels.get(closed.kind)
+    if (offered !== undefined && comesBack(offered.panel) === "fresh") return startedAgain(closed, offered, spot)
+    await includeAt(laying, id, closed.panel, closed.kind, spot)
+    return closed.panel
+  }
+
+  const regroup = async (closed: ClosedPanel, panel: string) => {
+    const now = (before: string) => reopenedAs.current.get(before) ?? before
+    const back = rejoining(closed, workspace.groups, panels, now)
+    if (back === null) return
+    if ("join" in back) return void (await joinGroup(connection, id, back.join, [panel]))
+    const made = await makeGroup(connection, id, [...back.make.mates, panel], back.make.name)
+    if (back.make.color !== "") await colorGroup(connection, id, made, back.make.color)
+  }
+
+  const reopening = useAtomValue(reopeningAtom)
+  const reopeningHere = arrangement !== undefined && reopening.some((closed) => closed.workspace === id)
+  const onReopening = useEffectEvent(async () => {
+    registry.set(
+      reopeningAtom,
+      reopening.filter((closed) => closed.workspace !== id),
+    )
+    const taken = [...arranged(panels, arrangement?.panels ?? []).values()]
+    for (const closed of reopening.filter((each) => each.workspace === id)) {
+      const spot = spotFor({ x: closed.x, y: closed.y, w: closed.w, h: closed.h }, taken, placeNearView)
+      taken.push(spot)
+      try {
+        const panel = await putBack(closed, spot)
+        reopenedAs.current.set(closed.panel, panel)
+        await regroup(closed, panel)
+        registry.set(revealAtom, { panel, tab: false })
+      } catch (error) {
+        failed(error)
+      }
+    }
+  })
+
+  useEffect(() => {
+    if (reopeningHere) onReopening()
+  }, [reopeningHere])
 
   const setDocking = useAtomSet(dockingAtom)
   const sorting = useSortable((panel, zone, before) => {
