@@ -671,6 +671,10 @@ impl Agent {
             .map_or_else(|| otherwise.to_owned(), |status| status.name)
     }
 
+    fn closed(&self, stream: &str) -> bool {
+        !self.streams.get(stream).is_some_and(Stream::alive) && gone_from_the_workspaces(stream)
+    }
+
     fn unavailable(&mut self, stream: &str) -> Option<String> {
         if self.provider().is_some() {
             return None;
@@ -2224,6 +2228,11 @@ impl Reactor for Agent {
             payload,
             ..
         } = event;
+        if self.closed(&stream) {
+            return Ok(Answer::Now(AskAboutCommandReply::Err {
+                value: CLOSED_TERMINAL.to_owned(),
+            }));
+        }
         let asked = payload
             .command
             .parse()
@@ -2265,9 +2274,7 @@ impl Reactor for Agent {
             let opened = self.open_card(None, stream).map(|()| Prompted::Started);
             return Ok(Answer::Now(WitResult::from(opened)));
         }
-        if !self.streams.get(&stream).is_some_and(Stream::alive)
-            && gone_from_the_workspaces(&stream)
-        {
+        if self.closed(&stream) {
             return Ok(Answer::Now(PromptReply::Err {
                 value: CLOSED_TERMINAL.to_owned(),
             }));

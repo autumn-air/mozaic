@@ -119,6 +119,19 @@ export type RunFinished = typeof RunFinished.Type
 export const RunFinishedReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type RunFinishedReply = typeof RunFinishedReply.Type
 
+export const RunFinishedWith = Schema.Struct({
+  key: WitString,
+  what: WitString,
+  outcome: Outcome,
+  tookMs: U64,
+  panel: OptionalField(WitString),
+  actions: Schema.Array(Action),
+})
+export type RunFinishedWith = typeof RunFinishedWith.Type
+
+export const RunFinishedWithReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type RunFinishedWithReply = typeof RunFinishedWithReply.Type
+
 export const Clear = Schema.Struct({
   key: WitString,
 })
@@ -194,6 +207,7 @@ export const requests = {
   "mozaic:attention/raise": { payload: Raise, reply: RaiseReply },
   "mozaic:attention/raise-as": { payload: RaiseAs, reply: RaiseAsReply },
   "mozaic:attention/run-finished": { payload: RunFinished, reply: RunFinishedReply },
+  "mozaic:attention/run-finished-with": { payload: RunFinishedWith, reply: RunFinishedWithReply },
   "mozaic:attention/clear": { payload: Clear, reply: ClearReply },
   "mozaic:attention/dismiss": { payload: Dismiss, reply: DismissReply },
   "mozaic:attention/clear-notices": { payload: ClearNotices, reply: ClearNoticesReply },

@@ -3,6 +3,7 @@ color = "red"
 
 not-tools = [
   "raise-as",
+  "run-finished-with",
   "clear",
   "dismiss",
   "clear-notices",
@@ -28,6 +29,11 @@ reason = "puts a notice in your Inbox whose buttons can run things"
 
 [[risk]]
 request = "raise-as"
+level = "sends-out"
+reason = "puts a notice in your Inbox whose buttons can run things"
+
+[[risk]]
+request = "run-finished-with"
 level = "sends-out"
 reason = "puts a notice in your Inbox whose buttons can run things"
 

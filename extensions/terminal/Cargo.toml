@@ -25,3 +25,6 @@ mozaic-web.workspace = true
 mozaic-wit-json.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+mozaic-agent.workspace = true

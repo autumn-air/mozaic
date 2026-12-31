@@ -8,8 +8,9 @@ use crate::kept::{collected, row_of};
 use crate::mozaic_attention::{
     Clear, ClearNotices, ClearNoticesReply, ClearReply, Dismiss, DismissReply, DismissRows,
     DismissRowsReply, Dismissed, Kind, Notify, Outcome, Raise, RaiseAs, RaiseAsReply, RaiseReply,
-    Reactor, RestoreRows, RestoreRowsReply, RunFinished, RunFinishedReply, Settings, Severity,
-    Signal, SignalCleared, SignalRaised, SignalRestored, Signals,
+    Reactor, RestoreRows, RestoreRowsReply, RunFinished, RunFinishedReply, RunFinishedWith,
+    RunFinishedWithReply, Settings, Severity, Signal, SignalCleared, SignalRaised, SignalRestored,
+    Signals,
 };
 use mozaic_ui::Undo;
 
@@ -147,6 +148,27 @@ impl Attention {
         self.raised(&raised, kind, caused_by)?;
         Ok(Ok(()))
     }
+
+    fn ended(
+        &mut self,
+        source: String,
+        run: RunFinishedWith,
+        caused_by: &str,
+    ) -> Result<(), String> {
+        let took = Duration::from_millis(run.took_ms.0);
+        let (severity, title) = announcement(&run.what, &run.outcome, took);
+        let raised = SignalRaised {
+            source,
+            key: run.key,
+            severity,
+            title,
+            detail: None,
+            panel: run.panel,
+            workspace: None,
+            actions: run.actions,
+        };
+        self.raised(&raised, None, caused_by)
+    }
 }
 
 fn unsaid(line: RaiseAs) -> (Kind, Raise) {
@@ -228,19 +250,30 @@ impl Reactor for Attention {
             took_ms,
             panel,
         } = payload;
-        let (severity, title) = announcement(&what, &outcome, Duration::from_millis(took_ms.0));
-        let raised = SignalRaised {
-            source,
+        let run = RunFinishedWith {
             key,
-            severity,
-            title,
-            detail: None,
+            what,
+            outcome,
+            took_ms,
             panel,
-            workspace: None,
             actions: Vec::new(),
         };
-        self.raised(&raised, None, &id)?;
+        self.ended(source, run, &id)?;
         Ok(Answer::Now(RunFinishedReply::Ok { value: () }))
+    }
+
+    fn run_finished_with(
+        &mut self,
+        event: Event<RunFinishedWith>,
+    ) -> Result<Answer<RunFinishedWithReply>, String> {
+        let Event {
+            id,
+            source,
+            payload,
+            ..
+        } = event;
+        self.ended(source, payload, &id)?;
+        Ok(Answer::Now(RunFinishedWithReply::Ok { value: () }))
     }
 
     fn clear(&mut self, event: Event<Clear>) -> Result<Answer<ClearReply>, String> {

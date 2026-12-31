@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use mozaic_attention::{Outcome, RunFinished};
+use mozaic_attention::{Action, Outcome, RunFinished, RunFinishedWith};
 use mozaic_pty::{
     Cleared, CommandFinished, CommandStarted, End, FolderChanged, ListeningStarted,
     ListeningStopped, Open as OpenShell, Restart as RestartShell, ShellEnded, ShellStarted, Start,
@@ -27,6 +27,8 @@ const WITHIN: Duration = Duration::from_secs(30);
 const LOOKED_AT: u32 = 40;
 const REPEATS: usize = 8;
 const ATTENTION: &str = mozaic_attention::PACKAGE;
+const ASK_LABEL: &str = "Ask your agent";
+const ASK_ABOUT: &str = "mozaic:agent/ask-about-command";
 
 type Done = WitResult<(), String>;
 
@@ -108,16 +110,48 @@ fn outcome(exit_code: Option<i32>) -> Outcome {
     }
 }
 
-fn unfinished_command(stream: &str) -> Option<String> {
+fn unfinished_block(stream: &str) -> Option<Block> {
     let blocks = mozaic_reactor::query(stream, &LastBlocks { count: 1 }).ok()?;
-    let last = blocks.into_iter().last().filter(|block| !block.finished)?;
-    Some(last.command)
+    blocks.into_iter().last().filter(|block| !block.finished)
+}
+
+fn offers(stream: &str, block: Option<U64>, outcome: &Outcome) -> Vec<Action> {
+    let failed = matches!(outcome, Outcome::Failed { .. });
+    block
+        .filter(|_| failed)
+        .map(|block| Action {
+            label: ASK_LABEL.to_owned(),
+            strm: stream.to_owned(),
+            request: ASK_ABOUT.to_owned(),
+            payload: serde_json::json!({ "command": block.0.to_string() }).to_string(),
+            emphasis: None,
+        })
+        .into_iter()
+        .collect()
+}
+
+async fn tell(finished: RunFinished, actions: Vec<Action>) {
+    if !actions.is_empty() {
+        let offering = RunFinishedWith {
+            key: finished.key.clone(),
+            what: finished.what.clone(),
+            outcome: finished.outcome.clone(),
+            took_ms: finished.took_ms,
+            panel: finished.panel.clone(),
+            actions,
+        };
+        if mozaic_reactor::request(ATTENTION, &offering).await.is_ok() {
+            return;
+        }
+    }
+    drop(mozaic_reactor::request(ATTENTION, &finished).await);
 }
 
 fn announce(
     stream: &str,
     finished_by: &str,
     command: String,
+    block: Option<U64>,
     took_ms: U64,
     exit_code: Option<i32>,
 ) -> Result<(), String> {
@@ -137,9 +171,8 @@ fn announce(
         took_ms,
         panel: Some(stream.to_owned()),
     };
-    mozaic_reactor::spawn(async move {
-        drop(mozaic_reactor::request(ATTENTION, &finished).await);
-    });
+    let actions = offers(stream, block, &finished.outcome);
+    mozaic_reactor::spawn(tell(finished, actions));
     Ok(())
 }
 
@@ -307,10 +340,12 @@ impl Reactor for Shells {
     }
 
     fn command_finished(&mut self, event: Event<CommandFinished>) -> Result<(), String> {
+        let running = unfinished_block(&event.stream);
+        let block = running.as_ref().map(|block| block.block);
         let command = self
             .running
             .remove(&event.stream)
-            .or_else(|| unfinished_command(&event.stream));
+            .or_else(|| running.map(|block| block.command));
         let Event {
             id,
             stream,
@@ -334,7 +369,7 @@ impl Reactor for Shells {
         };
         mozaic_reactor::emit(&stream, &finished, Some(&id))?;
         command.map_or(Ok(()), |command| {
-            announce(&stream, &id, command, duration_ms, exit_code)
+            announce(&stream, &id, command, block, duration_ms, exit_code)
         })
     }
 
@@ -392,5 +427,29 @@ mod tests {
             (sent.request.as_str(), sent.payload.as_str()),
             ("run", r#"{"command":"npm test"}"#)
         );
+    }
+
+    #[test]
+    fn only_a_failed_command_offers_to_ask_about_that_very_command() {
+        let offered = |exit_code| offers("terminal:a", Some(U64(42)), &outcome(exit_code));
+        let asks = offered(Some(1));
+        assert_eq!(asks.len(), 1);
+        assert_eq!(
+            (
+                asks[0].label.as_str(),
+                asks[0].strm.as_str(),
+                asks[0].request.as_str(),
+                asks[0].payload.as_str(),
+            ),
+            (
+                "Ask your agent",
+                "terminal:a",
+                <mozaic_agent::AskAboutCommand as Request>::TYPE,
+                r#"{"command":"42"}"#,
+            )
+        );
+        assert!(offered(Some(0)).is_empty());
+        assert!(offered(None).is_empty());
+        assert!(offers("terminal:a", None, &outcome(Some(1))).is_empty());
     }
 }

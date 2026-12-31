@@ -90,6 +90,8 @@ interface requests {
   raise-as: func(kind: kind, key: string, severity: severity, title: string, detail: option<string>, panel: option<string>, workspace: option<string>, actions: list<action>) -> result<_, string>;
   /// Something you started ended after long enough to tell you, like a command or a Claude turn: when it failed or was stopped, attention raises a signal saying how long it took; when it finished well, nothing is raised and a signal still showing under `key` is cleared.
   run-finished: func(key: string, what: string, outcome: outcome, took-ms: u64, panel: option<string>) -> result<_, string>;
+  /// Tells attention about a run as `run-finished` does, with buttons for the line it raises, such as asking your agent about a command that failed. A run that finished well raises no line, so it shows none.
+  run-finished-with: func(key: string, what: string, outcome: outcome, took-ms: u64, panel: option<string>, actions: list<action>) -> result<_, string>;
   /// Clears the caller's own signal under `key`.
   clear: func(key: string) -> result<_, string>;
   /// Dismisses the signal that `source` raised under `key`, as you do from the Inbox.

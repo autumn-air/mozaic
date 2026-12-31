@@ -3,28 +3,28 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mozaic_agent::{
     AgentWanted, AgentWantedReply, AnswerAsk, AnswerAskReply, AnswerChanged, AnswerQuestion,
-    AnswerQuestionReply, Ask, AskInThread, AskInThreadReply, AskLater, AskLaterAll,
-    AskLaterAllReply, AskLaterReply, AskOption, AskToChange, AskToChangeReply, AskToSend,
-    AskToSendReply, Attachment, Cancel, CancelCarryOn, CancelReply, CarryOnNow, CarryOnPlanned,
-    CarryOnSent, ChangeAnswer, ChangeAnswerReply, ClaudeOpened, ClaudeOpenedReply, ClaudeState,
-    ClaudeWanted, Claudes, ClaudesReply, CommandFinished, CommandStarted, ConfigSet, ConfigValue,
-    ContentRef, CopyAsContext, CopyAsContextReply, CurrentSession, Excerpt, Items, LastTurns,
-    LaterQuestion, LatestSaid, LeftBehind, LimitRead, LimitReset, LimitStatus, LimitWarning,
-    LimitWindow, ListedChange, MessageReceived, NoteReads, OptionsChanged, Pause, PauseAll,
-    PauseAllReply, PauseEnded, PauseLeft, PauseNoted, PauseReply, PauseStarted, PauseWhy, Paused,
-    PausedHelper, PermissionAnswered, PermissionAsked, Plan, PlanStatus, PlanUpdated, Prompt,
-    PromptInNewClaude, PromptInNewClaudeReply, PromptQueued, PromptReply, Prompted, Provider,
-    ProviderChanged, ProviderReady, ProviderState, ProviderStatus, ProviderWanted, QuestionAnswer,
-    QuestionAnswered, QuestionAsked, QuestionOption, QuestionParked, QuestionReply, ReadNote,
-    RecentPrompts, RecentPromptsReply, Resume, ResumeAll, ResumeAllReply, ResumeReply,
-    ResumeWanted, RunSteps, Running, Selection, SendAnswers, SendAnswersReply, SentPart,
-    SessionEnded, SessionFailed, SessionLost, SessionMeta, SessionRestarted, SessionStarted,
-    SetOption, SetOptionReply, Steered, SubagentBegan, SubagentChanged, SubagentCost, SubagentPart,
-    SubagentProgressed, SubagentStarted, SubagentState, SubagentText, SubagentTextReply, Subagents,
-    TellClaude, TellClaudeReply, TerminalGoes, TextAdded, TextStreamed, ThoughtHeard,
-    ThreadAnswered, ThreadQuestion, ToolCall, ToolCalled, ToolUpdated, TurnFinished,
-    TurnInterrupted, TurnOpened, TurnStarted, UsageLimit, UsageLimits, UsageStatus, Variable,
-    WouldCutOff,
+    AnswerQuestionReply, Ask, AskAboutCommand, AskAboutCommandReply, AskInThread, AskInThreadReply,
+    AskLater, AskLaterAll, AskLaterAllReply, AskLaterReply, AskOption, AskToChange,
+    AskToChangeReply, AskToSend, AskToSendReply, Attachment, Cancel, CancelCarryOn, CancelReply,
+    CarryOnNow, CarryOnPlanned, CarryOnSent, ChangeAnswer, ChangeAnswerReply, ClaudeOpened,
+    ClaudeOpenedReply, ClaudeState, ClaudeWanted, Claudes, ClaudesReply, CommandFinished,
+    CommandStarted, ConfigSet, ConfigValue, ContentRef, CopyAsContext, CopyAsContextReply,
+    CurrentSession, Excerpt, Items, LastTurns, LaterQuestion, LatestSaid, LeftBehind, LimitRead,
+    LimitReset, LimitStatus, LimitWarning, LimitWindow, ListedChange, MessageReceived, NoteReads,
+    OptionsChanged, Pause, PauseAll, PauseAllReply, PauseEnded, PauseLeft, PauseNoted, PauseReply,
+    PauseStarted, PauseWhy, Paused, PausedHelper, PermissionAnswered, PermissionAsked, Plan,
+    PlanStatus, PlanUpdated, Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptQueued,
+    PromptReply, Prompted, Provider, ProviderChanged, ProviderReady, ProviderState, ProviderStatus,
+    ProviderWanted, QuestionAnswer, QuestionAnswered, QuestionAsked, QuestionOption,
+    QuestionParked, QuestionReply, ReadNote, RecentPrompts, RecentPromptsReply, Resume, ResumeAll,
+    ResumeAllReply, ResumeReply, ResumeWanted, RunSteps, Running, Selection, SendAnswers,
+    SendAnswersReply, SentPart, SessionEnded, SessionFailed, SessionLost, SessionMeta,
+    SessionRestarted, SessionStarted, SetOption, SetOptionReply, Steered, SubagentBegan,
+    SubagentChanged, SubagentCost, SubagentPart, SubagentProgressed, SubagentStarted,
+    SubagentState, SubagentText, SubagentTextReply, Subagents, TellClaude, TellClaudeReply,
+    TerminalGoes, TextAdded, TextStreamed, ThoughtHeard, ThreadAnswered, ThreadQuestion, ToolCall,
+    ToolCalled, ToolUpdated, TurnFinished, TurnInterrupted, TurnOpened, TurnStarted, UsageLimit,
+    UsageLimits, UsageStatus, Variable, WouldCutOff,
 };
 use mozaic_attention::{Dismiss, DismissReply, Severity, SignalCleared, SignalRaised, Signals};
 use mozaic_pty::{InputSent, InputWanted};
@@ -3320,6 +3320,22 @@ fn watched(settings: &str) -> Rig {
         },
     );
     rig
+}
+
+#[test]
+#[ignore = "loads the built agent extension, which the real tier builds"]
+fn asking_about_a_command_in_a_terminal_that_is_in_no_workspace_says_it_isnt_open() {
+    let rig = watched("");
+    let gone = "terminal:gone";
+    block(&rig, gone, "npm test", 1, 40);
+    let asked = AskAboutCommand {
+        command: "1".into(),
+    };
+    let AskAboutCommandReply::Err { value } = rig.request(gone, &asked) else {
+        panic!("a question about a closed terminal's command was taken");
+    };
+    assert!(value.contains("isn't open"), "{value}");
+    assert!(rig.facts::<TurnStarted>(gone).is_empty());
 }
 
 #[test]

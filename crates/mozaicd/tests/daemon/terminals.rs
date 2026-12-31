@@ -398,6 +398,30 @@ async fn a_long_command_is_announced_through_attention_unless_its_quiet() {
         signal["title"],
         format!("{failing} failed after 1s (exit 3)")
     );
+    watch(
+        &mut client,
+        3,
+        &stream,
+        "mozaic:terminal/last-blocks",
+        json!({"count": 10}),
+    )
+    .await;
+    let blocks = answer_where(&mut client, 3, |blocks| finished(blocks, failing)).await;
+    let block = blocks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|block| block["command"] == failing)
+        .unwrap();
+    let ask = &signal["actions"][0];
+    assert_eq!(ask["label"], "Ask your agent", "{signal:?}");
+    assert_eq!(ask["strm"], stream.as_str());
+    assert_eq!(ask["request"], "mozaic:agent/ask-about-command");
+    let asked: Value = serde_json::from_str(ask["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        asked["command"],
+        block["block"].to_string().trim_matches('"')
+    );
 }
 
 #[tokio::test]

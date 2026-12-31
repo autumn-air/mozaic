@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "failed-command-ask",
+    id: "failed-command-ask",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Ask your agent from a failed command's Inbox line",
+    how: "When a long command fails, its Inbox line has Ask your agent. It asks about that command and what it printed, even if you've run others since. If the terminal is closed, it says so.",
+    app: "inbox",
+  },
+  {
     key: "only-approvals-only",
     id: "only-approvals-only",
     date: "2026-12-30",

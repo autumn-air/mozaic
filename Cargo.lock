@@ -3497,6 +3497,7 @@ dependencies = [
 name = "terminal-extension"
 version = "0.1.0"
 dependencies = [
+ "mozaic-agent",
  "mozaic-attention",
  "mozaic-fold",
  "mozaic-pty",

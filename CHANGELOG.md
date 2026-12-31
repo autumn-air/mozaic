@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-31
 
+- **Ask your agent from a failed command's Inbox line**: When a long command fails, its Inbox line has Ask your agent. It asks about that command and what it printed, even if you've run others since. If the terminal is closed, it says so.
 - **A thread says when your agent didn't get a comment**: Comment in a thread while your agent isn't ready: under your words it says your agent didn't get this, and why. Ask again sends the same comment.
 - **Clicking a notification opens the Inbox**: When Mozaic notifies you while you are elsewhere, click the notification: the window comes forward with the Inbox open.
 - **A web panel is named for its page**: Open two pages of one dev server: each panel is named for its page's title. A name you give a panel still wins, and Settings ▸ Web pages ▸ Name panels by ▸ Site goes back to the host and port, from the next time each page is on screen.
