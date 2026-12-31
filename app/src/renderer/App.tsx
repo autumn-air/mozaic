@@ -3,6 +3,7 @@ import { Cause, Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 import { TemplateAsked } from "../generated/mozaic_workspace.ts"
+import { SHOW_INBOX } from "../main/notificationClick.ts"
 import { AlertHost } from "./AlertHost.tsx"
 import { AppPopover, popoverAnchor } from "./AppPopover.tsx"
 import {
@@ -87,7 +88,7 @@ import type { Connection } from "./connection.ts"
 import { DialogFrame } from "./DialogFrame.tsx"
 import { ErrorInboxProvider } from "./ErrorInboxProvider.tsx"
 import { useHeld } from "./held.ts"
-import { NEW_WORKSPACE, TEMPLATE_ASKED, WORKSPACES } from "./hosts.ts"
+import { INBOX_APP, NEW_WORKSPACE, TEMPLATE_ASKED, WORKSPACES } from "./hosts.ts"
 import { TERMINAL, WORKSPACE } from "./kinds.ts"
 import { TooltipHost } from "./kit/Tooltip.tsx"
 import { LinkHost } from "./LinkHost.tsx"
@@ -355,6 +356,7 @@ function Workbench({ connection }: { connection: Connection }) {
   }, [open, keepComposersOf])
 
   useMenuCommands((command) => {
+    if (command === SHOW_INBOX) return setWanted(INBOX_APP)
     const number = railNumbered(command)
     if (number !== null) {
       const app = railButton(rail.shown("left"), rail.shown("right"), number)

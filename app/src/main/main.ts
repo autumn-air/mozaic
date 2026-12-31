@@ -28,6 +28,7 @@ import { type HelpItem, isHelpItems } from "./help.ts"
 import { opensOutside } from "./links.ts"
 import { isMenuLists, type MenuLists, NO_LISTS } from "./menuLists.ts"
 import { menuTemplate } from "./menus.ts"
+import { openedByNotification } from "./notificationClick.ts"
 import { pageKey } from "./pageKeys.ts"
 import { PAGE_THREADS, TINT_CSS } from "./pageThreads.ts"
 import { permissionAllowed } from "./permissions.ts"
@@ -548,10 +549,7 @@ ipcMain.on("notify", (event, title: string, body: string, bounce: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender)
   if (testWindow || !window || window.isFocused()) return
   const notification = new Notification({ title, body })
-  notification.on("click", () => {
-    window.show()
-    window.focus()
-  })
+  notification.on("click", () => openedByNotification(window))
   notification.show()
   if (bounce !== false) app.dock?.bounce("informational")
 })

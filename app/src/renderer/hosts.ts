@@ -2,6 +2,8 @@ export const WORKSPACES = "mozaic:workspace/workspaces"
 
 export const ATTENTION = "mozaic:attention"
 
+export const INBOX_APP = "mozaic:attention/inbox"
+
 export const ATTENTION_SIGNALS = "mozaic:attention/signals"
 
 export const ATTENTION_DISMISS = "mozaic:attention/dismiss"

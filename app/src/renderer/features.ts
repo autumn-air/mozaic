@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "notification-inbox",
+    id: "notification-inbox",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Clicking a notification opens the Inbox",
+    how: "When Mozaic notifies you while you are elsewhere, click the notification: the window comes forward with the Inbox open.",
+  },
+  {
     key: "web-title",
     id: "web-title",
     date: "2026-12-31",
