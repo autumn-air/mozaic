@@ -24,7 +24,7 @@ import { Here } from "./panel.ts"
 import { panelType } from "./panelTypes.tsx"
 import { answered, failure, requested } from "./requests.ts"
 import { noted } from "./scratch.ts"
-import { dismissSheet, keepSheet, leaveSheet } from "./sheets.ts"
+import { dismissSheet, dismissWhenStarted, keepSheet, leaveSheet } from "./sheets.ts"
 import { hooksAt, type Sent } from "./windowHooks.ts"
 
 type Shown = Extract<ScratchState, { stage: "sheet" }>
@@ -116,6 +116,7 @@ function SheetView({ connection, shown }: SheetProps) {
 
   const dismiss = () => {
     if (panel) dismissSheet(connection, pkg, sheet, panel, offered)
+    else dismissWhenStarted(shown)
     setState(null)
   }
 

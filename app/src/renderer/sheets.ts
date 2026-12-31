@@ -2,7 +2,15 @@ import type { RegistryContext } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import type { ContextType } from "react"
 import type { Sheet, SheetInput } from "../generated/mozaic_ui.ts"
-import { composerAtom, keeperAtom, type OfferedPanel, type ScratchState, scratchAtom, unsentAtom } from "./atoms.ts"
+import {
+  composerAtom,
+  keeperAtom,
+  type OfferedPanel,
+  offeredPanelsAtom,
+  type ScratchState,
+  scratchAtom,
+  unsentAtom,
+} from "./atoms.ts"
 import type { Connection } from "./connection.ts"
 import { startedPanel } from "./panels.ts"
 import { panelType } from "./panelTypes.tsx"
@@ -54,6 +62,12 @@ export const dismissSheet = (
   void requested({ connection, stream: pkg }, `${pkg}/${sheet.dismiss}`, aboutPanel(panel))
 }
 
+const dismissedStarting = new WeakSet<ScratchState & object>()
+
+export const dismissWhenStarted = (shown: ScratchState & object) => {
+  dismissedStarting.add(shown)
+}
+
 export const openSheet = async (
   connection: Connection,
   registry: Registry,
@@ -66,6 +80,8 @@ export const openSheet = async (
   registry.set(scratchAtom, shown)
   try {
     const panel = String(await answered({ connection, stream: pkg }, `${pkg}/${sheet.request}`, sheet.payload))
+    if (dismissedStarting.has(shown))
+      return dismissSheet(connection, pkg, sheet, panel, registry.get(offeredPanelsAtom).get(sheet.panel))
     prefill(registry, connection, panel, sheet.input)
     if (!keeping) return registry.set(scratchAtom, { stage: "sheet", pkg, sheet, panel })
     await keepSheet(connection, registry, pkg, sheet, panel, workspace)

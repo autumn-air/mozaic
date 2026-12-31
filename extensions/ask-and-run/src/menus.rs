@@ -5,6 +5,9 @@ use crate::mozaic_ask_and_run::Scratch;
 pub const ASKED: &str = "mozaic:agent/ask";
 pub const RAN: &str = "mozaic:terminal/shell";
 pub const KEPT_MS: u64 = 10 * 60 * 1000;
+pub const LONGEST_MS: u64 = 60 * 60 * 1000;
+pub const CHECK_MS: u64 = 30 * 1000;
+pub const REPLACED: u64 = 0;
 
 const TERMINAL: &str = mozaic_terminal::PACKAGE;
 const FIELD: &str = "@";
@@ -12,6 +15,26 @@ const MINUTE_MS: u64 = 60 * 1000;
 
 pub fn expired(at: u64, now: u64) -> bool {
     now.saturating_sub(at) >= KEPT_MS
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Next {
+    Wait,
+    StillWorking,
+    End,
+}
+
+pub fn after_checking(at: u64, since: u64, now: u64, working: bool) -> Next {
+    let may_go_on = working && now.saturating_sub(since) < LONGEST_MS;
+    if at == REPLACED {
+        if may_go_on { Next::Wait } else { Next::End }
+    } else if may_go_on {
+        Next::StillWorking
+    } else if expired(at, now) {
+        Next::End
+    } else {
+        Next::Wait
+    }
 }
 
 fn ago(at: u64, now: u64) -> String {
@@ -119,6 +142,35 @@ mod tests {
         );
         assert!(
             matches!(&sheet.input, Some(SheetInput::Field(field)) if field.prefix == "@" && field.text.is_empty())
+        );
+    }
+
+    #[test]
+    fn an_answer_still_being_worked_on_starts_its_ten_minutes_once_its_done() {
+        let dismissed = NOW;
+        let an_hour = dismissed + LONGEST_MS;
+        let after = |at, now, working| after_checking(at, dismissed, now, working);
+        assert_eq!(
+            after(dismissed, dismissed + KEPT_MS, true),
+            Next::StillWorking
+        );
+        assert_eq!(after(dismissed, dismissed + MINUTE_MS, false), Next::Wait);
+        assert_eq!(after(dismissed, dismissed + KEPT_MS, false), Next::End);
+        let done = dismissed + 30 * MINUTE_MS;
+        assert_eq!(after(done, done + KEPT_MS - 1, false), Next::Wait);
+        assert_eq!(after(done, done + KEPT_MS, false), Next::End);
+        assert_eq!(after(an_hour - 1, an_hour, true), Next::Wait);
+        assert_eq!(after(an_hour - 1, an_hour - 1 + KEPT_MS, true), Next::End);
+    }
+
+    #[test]
+    fn an_answer_replaced_by_a_later_one_is_let_finish_and_then_let_go() {
+        let after = |now, working| after_checking(REPLACED, NOW, now, working);
+        assert_eq!(after(NOW + MINUTE_MS, true), Next::Wait);
+        assert_eq!(after(NOW + MINUTE_MS, false), Next::End);
+        assert_eq!(after(NOW + LONGEST_MS, true), Next::End);
+        assert!(
+            just_dismissed(&[scratch("terminal:1", ASKED, "why?", Some(REPLACED))], NOW).is_empty()
         );
     }
 

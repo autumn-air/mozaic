@@ -5,14 +5,16 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use mozaic_reactor::{Command, Process, Restarted};
 use mozaic_wit_json::{Answer, Event, U64, WitResult};
 
-use mozaic_agent::{Prompt, PromptReply, TurnStarted};
+use mozaic_agent::{Busy, Prompt, PromptReply, TurnStarted, WouldCutOff};
 use mozaic_terminal::{
     BlockStarted, Close as CloseShell, Open as OpenShell, Run as RunInShell,
     RunReply as RunInShellReply,
 };
 
 use crate::http;
-use crate::menus::{ASKED, KEPT_MS, RAN, expired, just_dismissed};
+use crate::menus::{
+    ASKED, CHECK_MS, KEPT_MS, Next, RAN, REPLACED, after_checking, expired, just_dismissed,
+};
 use crate::mozaic_ask_and_run::{
     Ask, AskReply, BringBack, BringBackReply, ChooseScratch, ChooseScratchReply, CloseScratch,
     CloseScratchReply, DismissScratch, DismissScratchReply, Http, HttpReply, KeepScratch,
@@ -55,7 +57,8 @@ impl Restarted for Scratcher {
         let now = now();
         for scratch in open(SCRATCH) {
             if let Some(at) = scratch.dismissed {
-                letting_go(scratch.panel, at.0, now);
+                let since = if at.0 == REPLACED { now } else { at.0 };
+                mozaic_reactor::spawn(letting_go(scratch.panel, at.0, since));
             }
         }
         Ok(())
@@ -70,17 +73,61 @@ fn now() -> u64 {
         })
 }
 
-fn letting_go(panel: String, at: u64, now: u64) {
-    let wait = KEPT_MS.saturating_sub(now.saturating_sub(at));
-    mozaic_reactor::spawn(async move {
-        mozaic_reactor::sleep(u32::try_from(wait).unwrap_or(u32::MAX)).await;
-        let still = open(SCRATCH)
-            .into_iter()
-            .any(|scratch| scratch.panel == panel && scratch.dismissed == Some(U64(at)));
-        if still && let Err(reason) = ended(&panel, "dismissed ten minutes ago") {
-            eprintln!("couldn't close {panel}: {reason}");
+fn working(panel: &str) -> bool {
+    let busy = mozaic_reactor::query(panel, &Busy {}).unwrap_or(false);
+    busy && mozaic_reactor::query(panel, &WouldCutOff {})
+        .ok()
+        .flatten()
+        .is_none_or(|cut_off| cut_off.asking.is_none())
+}
+
+fn dismissed_at(panel: &str) -> Option<u64> {
+    open(SCRATCH)
+        .into_iter()
+        .find(|scratch| scratch.panel == panel)
+        .and_then(|scratch| scratch.dismissed)
+        .map(|at| at.0)
+}
+
+fn dismissed(panel: &str, at: u64, cause: Option<&str>) -> Result<(), String> {
+    let dismissed = ScratchDismissed {
+        panel: panel.to_owned(),
+        at: U64(at),
+    };
+    mozaic_reactor::emit(SCRATCH, &dismissed, cause)
+}
+
+fn until_next_check(at: u64, now: u64) -> u32 {
+    let left = (at + KEPT_MS).saturating_sub(now);
+    let wait = if at == REPLACED || left == 0 {
+        CHECK_MS
+    } else {
+        left.min(CHECK_MS)
+    };
+    u32::try_from(wait).unwrap_or(u32::MAX)
+}
+
+async fn letting_go(panel: String, mut at: u64, since: u64) {
+    loop {
+        mozaic_reactor::sleep(until_next_check(at, now())).await;
+        if dismissed_at(&panel) != Some(at) {
+            return;
         }
-    });
+        let now = now();
+        match after_checking(at, since, now, working(&panel)) {
+            Next::Wait => {}
+            Next::StillWorking => match dismissed(&panel, now, None) {
+                Ok(()) => at = now,
+                Err(reason) => eprintln!("couldn't keep {panel}: {reason}"),
+            },
+            Next::End => {
+                if let Err(reason) = ended(&panel, None) {
+                    eprintln!("couldn't close {panel}: {reason}");
+                }
+                return;
+            }
+        }
+    }
 }
 
 async fn opened(panel: &str, cwd: &str) -> Result<(), String> {
@@ -96,7 +143,7 @@ async fn opened(panel: &str, cwd: &str) -> Result<(), String> {
     }
 }
 
-fn ended(panel: &str, cause: &str) -> Result<(), String> {
+fn ended(panel: &str, cause: Option<&str>) -> Result<(), String> {
     let shell = panel.to_owned();
     mozaic_reactor::spawn(async move {
         drop(mozaic_reactor::request(&shell, &CloseShell {}).await);
@@ -104,7 +151,7 @@ fn ended(panel: &str, cause: &str) -> Result<(), String> {
     let closed = ScratchClosed {
         panel: panel.to_owned(),
     };
-    mozaic_reactor::emit(SCRATCH, &closed, Some(cause))
+    mozaic_reactor::emit(SCRATCH, &closed, cause)
 }
 
 fn started(panel: &str, cwd: &str, cause: &str) -> Result<(), String> {
@@ -175,7 +222,7 @@ async fn launched(started: Started, then: Then, id: &str) -> Result<String, Stri
     match sent.await {
         Ok(()) => Ok(panel),
         Err(value) => {
-            if let Err(reason) = ended(&panel, id) {
+            if let Err(reason) = ended(&panel, Some(id)) {
                 eprintln!("couldn't close {panel}: {reason}");
             }
             Err(value)
@@ -286,9 +333,15 @@ impl Reactor for Scratcher {
             Ok(started) => started,
             Err(value) => return Ok(Answer::Now(AskReply::Err { value })),
         };
-        let then = Then::Ask(text);
+        let then = Then::Ask(text.clone());
         mozaic_reactor::spawn(async move {
-            let reply = WitResult::from(launched(started, then, &id).await);
+            let asked = launched(started, then, &id).await;
+            if let Ok(panel) = &asked
+                && let Err(reason) = ran(panel, text, &id)
+            {
+                eprintln!("couldn't note what {panel} was asked: {reason}");
+            }
+            let reply = WitResult::from(asked);
             if let Err(reason) = mozaic_reactor::reply::<Ask>(&id, &reply) {
                 eprintln!("couldn't answer {id}: {reason}");
             }
@@ -339,7 +392,7 @@ impl Reactor for Scratcher {
         };
         started(&panel, &cwd, &id)?;
         if let Some(old) = self.spare.replace(Some(fresh.clone())) {
-            ended(&old.panel, &id)?;
+            ended(&old.panel, Some(&id))?;
         }
         let spare = Rc::clone(&self.spare);
         mozaic_reactor::spawn(async move {
@@ -349,7 +402,7 @@ impl Reactor for Scratcher {
                     if spare.borrow().as_ref() == Some(&fresh) {
                         spare.replace(None);
                     }
-                    if let Err(reason) = ended(&panel, &id) {
+                    if let Err(reason) = ended(&panel, Some(&id)) {
                         eprintln!("couldn't close {panel}: {reason}");
                     }
                     SeatSpareReply::Err { value }
@@ -368,14 +421,14 @@ impl Reactor for Scratcher {
     ) -> Result<Answer<SweepScratchesReply>, String> {
         let now = now();
         let letting_go = |scratch: &Scratch| match scratch.dismissed {
-            Some(at) => expired(at.0, now),
+            Some(at) => expired(at.0, now) && !working(&scratch.panel),
             None => true,
         };
         for scratch in open(SCRATCH)
             .into_iter()
             .filter(|scratch| scratch.used && letting_go(scratch))
         {
-            ended(&scratch.panel, &event.id)?;
+            ended(&scratch.panel, Some(&event.id))?;
         }
         Ok(Answer::Now(SweepScratchesReply::Ok { value: () }))
     }
@@ -435,22 +488,23 @@ impl Reactor for Scratcher {
         };
         if scratch.text.trim().is_empty() {
             self.forget_spare(&payload.panel);
-            ended(&payload.panel, &id)?;
+            ended(&payload.panel, Some(&id))?;
             return Ok(Answer::Now(DismissScratchReply::Ok { value: () }));
         }
+        let at = now();
         for earlier in all
             .iter()
             .filter(|each| each.dismissed.is_some() && each.panel != payload.panel)
         {
-            ended(&earlier.panel, &id)?;
+            if !working(&earlier.panel) {
+                ended(&earlier.panel, Some(&id))?;
+            } else if earlier.dismissed != Some(U64(REPLACED)) {
+                dismissed(&earlier.panel, REPLACED, Some(&id))?;
+                mozaic_reactor::spawn(letting_go(earlier.panel.clone(), REPLACED, at));
+            }
         }
-        let at = now();
-        let dismissed = ScratchDismissed {
-            panel: payload.panel.clone(),
-            at: U64(at),
-        };
-        mozaic_reactor::emit(&stream, &dismissed, Some(&id))?;
-        letting_go(payload.panel, at, at);
+        dismissed(&payload.panel, at, Some(&id))?;
+        mozaic_reactor::spawn(letting_go(payload.panel, at, at));
         Ok(Answer::Now(DismissScratchReply::Ok { value: () }))
     }
 
@@ -598,7 +652,7 @@ impl Reactor for Scratcher {
             return Ok(Answer::Now(CloseScratchReply::Err { value }));
         }
         self.forget_spare(&payload.panel);
-        ended(&payload.panel, &id)?;
+        ended(&payload.panel, Some(&id))?;
         Ok(Answer::Now(CloseScratchReply::Ok { value: () }))
     }
 }

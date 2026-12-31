@@ -87,7 +87,7 @@ interface requests {
   keep-scratch: func(panel: string) -> result<_, string>;
   /// Ends a scratch and its shell.
   close-scratch: func(panel: string) -> result<_, string>;
-  /// Lets go of the scratch `panel` you dismissed: one you used stays ten minutes to bring back, ending the one dismissed before it, and one you didn't ends now.
+  /// Lets go of the scratch `panel` you dismissed: one you used stays ten minutes to bring back, ending the one dismissed before it, and one you didn't ends now. One your agent is still working in is let finish first, its ten minutes starting once it's done or waiting on you, for up to an hour.
   dismiss-scratch: func(panel: string) -> result<_, string>;
   /// Shows the scratch `panel` you dismissed again, as you left it, and answers its panel.
   bring-back: func(panel: string) -> result<string, string>;
@@ -128,4 +128,5 @@ world uses {
 
 world optional {
   import mozaic:agent/facts@0.13.0;
+  import mozaic:agent/queries@0.13.0;
 }

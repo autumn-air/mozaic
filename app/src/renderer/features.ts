@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "dismissed-answer-finishes",
+    id: "dismissed-answer-finishes",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Dismiss an answer and your agent finishes it",
+    how: "Dismiss a ⌘P answer while your agent is still working and it carries on. The ten minutes to bring it back from Just dismissed start once it's done, or once it's waiting for you to approve something. After an hour it stops counting as working and gets its last ten minutes.",
+  },
+  {
     key: "failed-command-ask",
     id: "failed-command-ask",
     date: "2026-12-31",
