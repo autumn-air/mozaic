@@ -11,12 +11,13 @@ use mozaic_wit_json::{Answer, Event, WitResult};
 use mozaic_workspace::Workspaces;
 
 use crate::mozaic_threads::{
-    AgentsOffered, AnchorThread, AnchorThreadReply, ClaudeTarget, ClaudeTargetReply, Comment,
-    Delivery, LinkTerminal, LinkTerminalReply, Listing, PanelOf, Reactor, ReopenThread,
-    ReopenThreadReply, ReplyThread, ReplyThreadReply, ResolveThread, ResolveThreadReply, SeeThread,
-    SeeThreadReply, Settings, StartThread, StartThreadReply, Thread, ThreadAnchored, ThreadAsked,
-    ThreadDelivered, ThreadListed, ThreadPlaced, ThreadReopened, ThreadReplied, ThreadResolved,
-    ThreadSeen, ThreadStarted, Threads as AllThreads,
+    AgentsOffered, AnchorThread, AnchorThreadReply, AskAgain, AskAgainReply, ClaudeTarget,
+    ClaudeTargetReply, Comment, Delivery, LinkTerminal, LinkTerminalReply, Listing, PanelOf,
+    Reactor, ReopenThread, ReopenThreadReply, ReplyThread, ReplyThreadReply, ResolveThread,
+    ResolveThreadReply, SeeThread, SeeThreadReply, Settings, StartThread, StartThreadReply, Thread,
+    ThreadAnchored, ThreadAsked, ThreadAskingAgain, ThreadDelivered, ThreadListed, ThreadPlaced,
+    ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted, ThreadUnsent,
+    Threads as AllThreads, Unsent, UnsentComment,
 };
 use crate::subjects::{STREAM, place_of, quote_of, stream_of, subject_of, subject_of_stream};
 
@@ -77,12 +78,27 @@ fn thread_on(stream: &str, id: &str) -> Option<Thread> {
 async fn put(question: ThreadQuestion, near: Option<String>, to: Option<String>) {
     let place = question.place.clone();
     let (thread, strm) = (question.thread.clone(), question.strm.clone());
+    let unsent = ThreadUnsent {
+        thread: thread.clone(),
+        author: question.author.clone(),
+        text: question.text.clone(),
+        place: place.clone(),
+        reply: question.reply,
+        to: to.clone(),
+        reason: String::new(),
+    };
     let on = near.clone().or_else(|| to.clone()).unwrap_or_default();
     let asked = mozaic_reactor::request(&on, &AskInThread { question, near, to }).await;
     let agent = match asked {
         Ok(WitResult::Ok { value }) => value,
         Ok(WitResult::Err { value }) | Err(value) => {
-            eprintln!("couldn't put thread {thread} to an agent: {value}");
+            let fact = ThreadUnsent {
+                reason: value,
+                ..unsent
+            };
+            if let Err(reason) = mozaic_reactor::emit(&strm, &fact, None) {
+                eprintln!("couldn't note that no agent got thread {thread}: {reason}");
+            }
             return;
         }
     };
@@ -102,6 +118,31 @@ async fn put(question: ThreadQuestion, near: Option<String>, to: Option<String>)
     if let Err(reason) = mozaic_reactor::emit(&strm, &delivered, None) {
         eprintln!("couldn't note where the comment went: {reason}");
     }
+}
+
+fn put_again(thread: String, strm: String, unsent: UnsentComment) {
+    let near = mozaic_reactor::query(
+        &strm,
+        &PanelOf {
+            thread: thread.clone(),
+        },
+    )
+    .ok()
+    .flatten()
+    .filter(|_| unsent.to.is_none());
+    let Some(held) = thread_on(&strm, &thread) else {
+        return;
+    };
+    let question = ThreadQuestion {
+        thread,
+        strm,
+        author: unsent.author,
+        place: unsent.place,
+        quote: held.quote,
+        text: unsent.text,
+        reply: unsent.reply,
+    };
+    mozaic_reactor::spawn(put(question, near, unsent.to));
 }
 
 fn listed(thread: &str, stream: &str, quote: &str, place: &str) {
@@ -294,6 +335,21 @@ impl Reactor for Threads {
             Ok(())
         });
         Ok(Answer::Now(WitResult::from(replied)))
+    }
+
+    fn ask_again(&mut self, event: Event<AskAgain>) -> Result<Answer<AskAgainReply>, String> {
+        let AskAgain { thread } = event.payload;
+        let asked = Unsent {
+            thread: thread.clone(),
+        };
+        if let Some(unsent) = mozaic_reactor::query(&event.stream, &asked)? {
+            let fact = ThreadAskingAgain {
+                thread: thread.clone(),
+            };
+            mozaic_reactor::emit(&event.stream, &fact, Some(&event.id))?;
+            put_again(thread, event.stream, unsent);
+        }
+        Ok(Answer::Now(WitResult::Ok { value: () }))
     }
 
     fn thread_answered(&mut self, event: Event<ThreadAnswered>) -> Result<(), String> {

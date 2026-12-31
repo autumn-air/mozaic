@@ -30,6 +30,22 @@ interface types {
     place: string,
   }
 
+  /// A comment of yours that no agent got, with what it takes to put it again.
+  record unsent-comment {
+    /// Which of the thread's comments it is, from 0.
+    at: u32,
+    author: string,
+    text: string,
+    /// Where the words are, such as a file and line.
+    place: string,
+    /// Said as a reply in a thread that already has comments.
+    reply: bool,
+    /// The terminal it was put to, for a reply.
+    to: option<string>,
+    /// Why it didn't get there.
+    reason: string,
+  }
+
   /// A conversation pinned to words.
   record thread {
     id: string,
@@ -102,6 +118,22 @@ interface facts {
     delivery: delivery,
   }
 
+  /// No agent got `text`, your comment on the thread `thread`, and `reason` says why.
+  record thread-unsent {
+    thread: string,
+    author: string,
+    text: string,
+    place: string,
+    reply: bool,
+    to: option<string>,
+    reason: string,
+  }
+
+  /// You asked for the comment no agent got on the thread `thread` to be put again.
+  record thread-asking-again {
+    thread: string,
+  }
+
   /// You opened the thread `thread` after an agent answered it.
   record thread-seen {
     thread: string,
@@ -119,7 +151,7 @@ interface facts {
 }
 
 interface folds {
-  use facts.{thread-placed, thread-anchored, thread-listed, thread-started, thread-replied, thread-asked, thread-delivered, thread-seen, thread-resolved, thread-reopened};
+  use facts.{thread-placed, thread-anchored, thread-listed, thread-started, thread-replied, thread-asked, thread-delivered, thread-unsent, thread-asking-again, thread-seen, thread-resolved, thread-reopened};
 }
 
 interface reacts {
@@ -137,6 +169,8 @@ interface requests {
   anchor-thread: func(panel: string, quote: string, anchor: string) -> result<_, string>;
   /// Adds your comment to a thread, on the stream of what it is on.
   reply-thread: func(thread: string, text: string) -> result<_, string>;
+  /// Puts the comment no agent got on a thread to an agent again, on the stream of what it is on.
+  ask-again: func(thread: string) -> result<_, string>;
   /// Notes that you opened a thread, so an agent's answer to it is no longer new.
   see-thread: func(thread: string) -> result<_, string>;
   /// The terminal whose agent answers a thread started in `panel`, as an item whose menu switches it to another in the workspace. It is agent's, asked for the thread's popover.
@@ -150,11 +184,13 @@ interface requests {
 }
 
 interface queries {
-  use types.{thread, listing};
+  use types.{thread, listing, unsent-comment};
   use mozaic:ui/section@0.1.0.{block};
 
   /// The threads on what this stream is, in the order they started.
   threads: func() -> list<thread>;
+  /// The comment of yours that no agent got on a thread, until one does.
+  unsent: func(thread: string) -> option<unsent-comment>;
   /// The panel a thread was started in.
   panel-of: func(thread: string) -> option<string>;
   /// Every thread there has been, oldest first, asked of the package's own stream.

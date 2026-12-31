@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-31
 
+- **A thread says when your agent didn't get a comment**: Comment in a thread while your agent isn't ready: under your words it says your agent didn't get this, and why. Ask again sends the same comment.
 - **Clicking a notification opens the Inbox**: When Mozaic notifies you while you are elsewhere, click the notification: the window comes forward with the Inbox open.
 - **A web panel is named for its page**: Open two pages of one dev server: each panel is named for its page's title. A name you give a panel still wins, and Settings ▸ Web pages ▸ Name panels by ▸ Site goes back to the host and port, from the next time each page is on screen.
 - **Type an address into a web panel**: Click the address in a web panel's bar, type another, and press Return to go there. Esc puts the old address back.

@@ -4,8 +4,8 @@ use mozaic_agent::ThreadAnswered;
 use mozaic_attention::Signals;
 use mozaic_test::{Rig, until_within};
 use mozaic_threads::{
-    AnchorThread, Listings, PACKAGE, ReplyThread, ResolveThread, StartThread, ThreadAnchored,
-    ThreadListed, ThreadStarted, Threads,
+    AnchorThread, AskAgain, Listings, PACKAGE, ReplyThread, ResolveThread, StartThread,
+    ThreadAnchored, ThreadListed, ThreadStarted, ThreadUnsent, Threads, Unsent,
 };
 use mozaic_ui::Selection;
 use mozaic_wit_json::WitResult;
@@ -80,6 +80,40 @@ fn a_thread_starts_on_what_the_panel_shows_and_collects_replies() {
     let threads = rig.query(STREAM, &Threads {});
     assert_eq!(threads[0].comments.len(), 2);
     assert!(threads[0].resolved);
+}
+
+#[test]
+fn a_comment_no_agent_takes_is_noted_and_asking_again_puts_it_once() {
+    let rig = Rig::new(&["extensions/threads"]);
+    rig.request(
+        "file:1",
+        &StartThread {
+            selection: selection("resolve_path"),
+            text: "Why this order?".to_owned(),
+        },
+    );
+    let first: ThreadUnsent = rig.wait_for(STREAM, |_| true);
+    assert_eq!(first.text, "Why this order?");
+    assert!(!first.reason.is_empty());
+    let thread = first.thread.clone();
+    for _ in 0..2 {
+        let asked = rig.request(
+            STREAM,
+            &AskAgain {
+                thread: thread.clone(),
+            },
+        );
+        assert!(matches!(asked, WitResult::Ok { .. }));
+    }
+    let noted = until_within(Duration::from_secs(10), "the second try to fail", || {
+        rig.query(
+            STREAM,
+            &Unsent {
+                thread: thread.clone(),
+            },
+        )
+    });
+    assert_eq!(noted.text, "Why this order?");
 }
 
 #[test]

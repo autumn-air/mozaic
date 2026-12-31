@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use mozaic_ui::{
-    Action, Badge, Block, Card, Emphasis, Form, FormField, FormInput, Group, GroupArrangement,
-    Progress, RunState,
+    Action, Badge, Banner, Block, Card, Emphasis, Form, FormField, FormInput, Group,
+    GroupArrangement, Progress, RunState, Tone,
 };
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
@@ -10,8 +10,9 @@ use serde_json::json;
 
 use crate::mozaic_threads::{
     Comment, Delivery, Fold, Listing, ListingsReply, PACKAGE, PanelOfReply, Thread, ThreadAnchored,
-    ThreadAsked, ThreadCardReply, ThreadDelivered, ThreadListed, ThreadPlaced, ThreadReopened,
-    ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted, ThreadsReply, Upcasters, v0_1_0,
+    ThreadAsked, ThreadAskingAgain, ThreadCardReply, ThreadDelivered, ThreadListed, ThreadPlaced,
+    ThreadReopened, ThreadReplied, ThreadResolved, ThreadSeen, ThreadStarted, ThreadUnsent,
+    ThreadsReply, UnsentComment, UnsentReply, Upcasters, v0_1_0,
 };
 
 const REPLY: &str = "Reply";
@@ -24,6 +25,8 @@ const AGENT_COLOR: &str = "purple";
 const ADDED: (&str, &str) = ("↳ in Claude's turn", "Added to Claude's turn");
 const WAITING: (&str, &str) = ("↳ waits for its turn", "Claude reads it when its turn ends");
 const GONE: &str = "This thread is gone";
+const UNSENT: &str = "Your agent didn't get this";
+const ASK_AGAIN: &str = "Ask again";
 
 fn styled_button(
     label: &str,
@@ -134,11 +137,32 @@ fn reply_form(thread: &Thread) -> [Block; 3] {
     ]
 }
 
-fn card(thread: &Thread, delivered: &[(usize, Delivery)]) -> Vec<Block> {
+fn unsent_banner(thread: &str, reason: &str) -> Block {
+    Block::Banner(Banner {
+        tone: Tone::Warn,
+        title: UNSENT.to_owned(),
+        detail: Some(reason.to_owned()),
+        output: None,
+        primary: Some(button(ASK_AGAIN, "ask-again", thread)),
+        actions: Vec::new(),
+        details: None,
+    })
+}
+
+fn card(
+    thread: &Thread,
+    delivered: &[(usize, Delivery)],
+    unsent: Option<&UnsentComment>,
+) -> Vec<Block> {
     let mut blocks: Vec<Block> = Vec::new();
     for (index, comment) in thread.comments.iter().enumerate() {
         let went = delivered.iter().find(|(at, _)| *at == index);
         blocks.extend(comment_blocks(comment, went.map(|(_, delivery)| *delivery)));
+        if let Some(unsent) =
+            unsent.filter(|unsent| unsent.at as usize == index && !thread.resolved)
+        {
+            blocks.push(unsent_banner(&thread.id, &unsent.reason));
+        }
     }
     if let (true, Some(name)) = (thread.answering, &thread.agent_name) {
         blocks.push(answering_line(name));
@@ -160,6 +184,10 @@ pub struct Threads {
     listed: Vec<Listing>,
     #[serde(default)]
     placed: HashMap<String, String>,
+    #[serde(default)]
+    unsent: HashMap<String, UnsentComment>,
+    #[serde(default)]
+    again: HashMap<String, usize>,
 }
 
 impl Threads {
@@ -222,11 +250,16 @@ impl Fold for Threads {
     fn thread_replied(&mut self, event: Event<ThreadReplied>) -> Result<(), String> {
         let ThreadReplied { thread, comment } = event.payload;
         let thread = self.thread(&thread)?;
-        if comment.agent {
+        let answered = comment.agent;
+        if answered {
             thread.answering = false;
             thread.unread = true;
         }
         thread.comments.push(comment);
+        if answered {
+            let id = thread.id.clone();
+            self.unsent.remove(&id);
+        }
         Ok(())
     }
 
@@ -247,16 +280,67 @@ impl Fold for Threads {
 
     fn thread_delivered(&mut self, event: Event<ThreadDelivered>) -> Result<(), String> {
         let ThreadDelivered { thread, delivery } = event.payload;
-        let at = self
+        let latest = self
             .thread(&thread)?
             .comments
             .iter()
             .rposition(|comment| !comment.agent)
             .ok_or_else(|| format!("no comment of yours on {thread}"))?;
+        let at = self.again.remove(&thread).unwrap_or(latest);
+        if self
+            .unsent
+            .get(&thread)
+            .is_some_and(|unsent| unsent.at as usize == at)
+        {
+            self.unsent.remove(&thread);
+        }
         let went = self.delivered.entry(thread).or_default();
         went.retain(|(each, _)| *each != at);
         went.push((at, delivery));
         Ok(())
+    }
+
+    fn thread_unsent(&mut self, event: Event<ThreadUnsent>) -> Result<(), String> {
+        let ThreadUnsent {
+            thread,
+            author,
+            text,
+            place,
+            reply,
+            to,
+            reason,
+        } = event.payload;
+        self.again.remove(&thread);
+        let at = self
+            .thread(&thread)?
+            .comments
+            .iter()
+            .rposition(|comment| !comment.agent && comment.text == text)
+            .ok_or_else(|| format!("no such comment of yours on {thread}"))?;
+        let at = u32::try_from(at).map_err(|error| error.to_string())?;
+        let comment = UnsentComment {
+            at,
+            author,
+            text,
+            place,
+            reply,
+            to,
+            reason,
+        };
+        self.unsent.insert(thread, comment);
+        Ok(())
+    }
+
+    fn thread_asking_again(&mut self, event: Event<ThreadAskingAgain>) -> Result<(), String> {
+        let ThreadAskingAgain { thread } = event.payload;
+        if let Some(unsent) = self.unsent.remove(&thread) {
+            self.again.insert(thread, unsent.at as usize);
+        }
+        Ok(())
+    }
+
+    fn unsent(&self, thread: String) -> UnsentReply {
+        self.unsent.get(&thread).cloned()
     }
 
     fn thread_seen(&mut self, event: Event<ThreadSeen>) -> Result<(), String> {
@@ -291,6 +375,7 @@ impl Fold for Threads {
             Some(thread) => card(
                 thread,
                 self.delivered.get(&thread.id).map_or(&[], Vec::as_slice),
+                self.unsent.get(&thread.id),
             ),
             None => vec![Block::Text {
                 value: GONE.to_owned(),
@@ -548,6 +633,75 @@ mod tests {
                 Some("↳ waits for its turn\nClaude reads it when its turn ends")
             ]
         );
+    }
+
+    fn unsent(thread: &str, text: &str) -> serde_json::Value {
+        json!({"thread": thread, "author": "Autumn", "text": text, "place": "/a.rs:4", "reply": false, "to": null, "reason": "It isn't signed in yet."})
+    }
+
+    fn banners(folded: &mut Folded<Threads>, id: &str) -> Vec<(usize, serde_json::Value)> {
+        folded
+            .ask("thread-card", json!({"thread": id}))
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .filter(|(_, block)| block["_tag"] == "banner")
+            .map(|(at, block)| (at, block.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn a_comment_no_agent_got_says_why_under_it_and_offers_to_ask_again() {
+        let mut folded = folded();
+        let id = started(&mut folded, "a");
+        folded.fold("thread-unsent", unsent(&id, "Why?"));
+        let shown = banners(&mut folded, &id);
+        assert_eq!(shown.len(), 1);
+        let (at, banner) = &shown[0];
+        assert_eq!(*at, 2);
+        assert_eq!(banner["title"], "Your agent didn't get this");
+        assert_eq!(banner["detail"], "It isn't signed in yet.");
+        assert_eq!(banner["tone"], "warn");
+        assert_eq!(banner["primary"]["label"], "Ask again");
+        assert_eq!(banner["primary"]["request"], "mozaic:threads/ask-again");
+        assert_eq!(
+            banner["primary"]["payload"],
+            json!({ "thread": id }).to_string()
+        );
+        folded.fold("thread-asking-again", json!({"thread": id}));
+        assert!(banners(&mut folded, &id).is_empty());
+        assert_eq!(folded.ask("unsent", json!({"thread": id})), json!(null));
+    }
+
+    #[test]
+    fn the_line_goes_when_an_agent_gets_the_comment_and_not_for_a_later_one() {
+        let mut folded = folded();
+        let id = started(&mut folded, "a");
+        folded.fold("thread-unsent", unsent(&id, "Why?"));
+        folded.fold(
+            "thread-replied",
+            json!({"thread": id, "comment": {"author": "Autumn", "agent": false, "text": "And?"}}),
+        );
+        folded.fold(
+            "thread-delivered",
+            json!({"thread": id, "delivery": "started"}),
+        );
+        assert_eq!(banners(&mut folded, &id).len(), 1);
+        folded.fold("thread-asking-again", json!({"thread": id}));
+        folded.fold(
+            "thread-delivered",
+            json!({"thread": id, "delivery": "queued"}),
+        );
+        let blocks = folded.ask("thread-card", json!({"thread": id}));
+        assert!(blocks[0]["badges"][0]["text"].is_string());
+        assert_eq!(blocks[2]["badges"], json!([]));
+        folded.fold("thread-unsent", unsent(&id, "And?"));
+        folded.fold(
+            "thread-replied",
+            json!({"thread": id, "comment": {"author": "Claude", "agent": true, "text": "Because."}}),
+        );
+        assert!(banners(&mut folded, &id).is_empty());
     }
 
     #[test]

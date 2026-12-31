@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "thread-unsent",
+    id: "thread-unsent",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "A thread says when your agent didn't get a comment",
+    how: "Comment in a thread while your agent isn't ready: under your words it says your agent didn't get this, and why. Ask again sends the same comment.",
+  },
+  {
     key: "notification-inbox",
     id: "notification-inbox",
     date: "2026-12-31",

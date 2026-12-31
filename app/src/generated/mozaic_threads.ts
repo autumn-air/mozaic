@@ -22,6 +22,17 @@ export const Listing = Schema.Struct({
 })
 export type Listing = typeof Listing.Type
 
+export const UnsentComment = Schema.Struct({
+  at: U32,
+  author: WitString,
+  text: WitString,
+  place: WitString,
+  reply: WitBool,
+  to: OptionalField(WitString),
+  reason: WitString,
+})
+export type UnsentComment = typeof UnsentComment.Type
+
 export const Thread = Schema.Struct({
   id: WitString,
   quote: WitString,
@@ -82,6 +93,22 @@ export const ThreadDelivered = Schema.Struct({
 })
 export type ThreadDelivered = typeof ThreadDelivered.Type
 
+export const ThreadUnsent = Schema.Struct({
+  thread: WitString,
+  author: WitString,
+  text: WitString,
+  place: WitString,
+  reply: WitBool,
+  to: OptionalField(WitString),
+  reason: WitString,
+})
+export type ThreadUnsent = typeof ThreadUnsent.Type
+
+export const ThreadAskingAgain = Schema.Struct({
+  thread: WitString,
+})
+export type ThreadAskingAgain = typeof ThreadAskingAgain.Type
+
 export const ThreadSeen = Schema.Struct({
   thread: WitString,
 })
@@ -135,6 +162,14 @@ export type ReplyThread = typeof ReplyThread.Type
 export const ReplyThreadReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type ReplyThreadReply = typeof ReplyThreadReply.Type
 
+export const AskAgain = Schema.Struct({
+  thread: WitString,
+})
+export type AskAgain = typeof AskAgain.Type
+
+export const AskAgainReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type AskAgainReply = typeof AskAgainReply.Type
+
 export const SeeThread = Schema.Struct({
   thread: WitString,
 })
@@ -182,6 +217,14 @@ export type Threads = typeof Threads.Type
 export const ThreadsReply = Schema.Array(Thread)
 export type ThreadsReply = typeof ThreadsReply.Type
 
+export const Unsent = Schema.Struct({
+  thread: WitString,
+})
+export type Unsent = typeof Unsent.Type
+
+export const UnsentReply = Schema.NullOr(UnsentComment)
+export type UnsentReply = typeof UnsentReply.Type
+
 export const PanelOf = Schema.Struct({
   thread: WitString,
 })
@@ -212,6 +255,8 @@ export const facts = {
   "mozaic:threads/thread-replied": ThreadReplied,
   "mozaic:threads/thread-asked": ThreadAsked,
   "mozaic:threads/thread-delivered": ThreadDelivered,
+  "mozaic:threads/thread-unsent": ThreadUnsent,
+  "mozaic:threads/thread-asking-again": ThreadAskingAgain,
   "mozaic:threads/thread-seen": ThreadSeen,
   "mozaic:threads/thread-resolved": ThreadResolved,
   "mozaic:threads/thread-reopened": ThreadReopened,
@@ -221,6 +266,7 @@ export const requests = {
   "mozaic:threads/start-thread": { payload: StartThread, reply: StartThreadReply },
   "mozaic:threads/anchor-thread": { payload: AnchorThread, reply: AnchorThreadReply },
   "mozaic:threads/reply-thread": { payload: ReplyThread, reply: ReplyThreadReply },
+  "mozaic:threads/ask-again": { payload: AskAgain, reply: AskAgainReply },
   "mozaic:threads/see-thread": { payload: SeeThread, reply: SeeThreadReply },
   "mozaic:threads/claude-target": { payload: ClaudeTarget, reply: ClaudeTargetReply },
   "mozaic:threads/link-terminal": { payload: LinkTerminal, reply: LinkTerminalReply },
@@ -230,6 +276,7 @@ export const requests = {
 
 export const queries = {
   "mozaic:threads/threads": { args: Threads, reply: ThreadsReply },
+  "mozaic:threads/unsent": { args: Unsent, reply: UnsentReply },
   "mozaic:threads/panel-of": { args: PanelOf, reply: PanelOfReply },
   "mozaic:threads/listings": { args: Listings, reply: ListingsReply },
   "mozaic:threads/thread-card": { args: ThreadCard, reply: ThreadCardReply },
