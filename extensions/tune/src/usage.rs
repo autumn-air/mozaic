@@ -6,13 +6,11 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "folds")]
 use crate::checks::DAY_MS;
-use crate::mozaic_tune::{Available, CommandUsed, UsageKind, UseCount};
+use crate::mozaic_tune::{Available, CommandUsed, UsageKind, UsageRow, UseCount};
 #[cfg(feature = "folds")]
 use crate::mozaic_tune::{
-    Change, Counter, Held, Kept, ProposalKind, RuleUse, SetupRow, TuneUpState, UsageRow,
-    UsageStatus,
+    Change, Counter, Held, Kept, ProposalKind, RuleUse, SetupRow, TuneUpState, UsageStatus,
 };
-#[cfg(feature = "folds")]
 use crate::words::fingerprint;
 use crate::words::{element_name, kind_unit, scoped, short_unit};
 
@@ -24,6 +22,10 @@ pub const ANNOUNCED_NAMES: usize = 800;
 pub const KEPT_ELEMENTS: usize = 1_000;
 #[cfg(feature = "folds")]
 pub const KEPT_REASONS: usize = 200;
+#[cfg(feature = "folds")]
+const NOTED_SCRIPTS: usize = 40;
+#[cfg(feature = "folds")]
+const KEPT_SCRIPTS: usize = 100;
 pub const SHOWN_ROWS: usize = 80;
 #[cfg(feature = "folds")]
 pub const WINDOW_DAYS: u64 = 30;
@@ -55,12 +57,17 @@ pub fn kind_name(kind: UsageKind) -> &'static str {
     }
 }
 
+pub const SAVED_SCRIPTS: &str = "Saved scripts";
+
+pub fn is_script(row: &UsageRow) -> bool {
+    row.unit.as_deref() == Some(SAVED_SCRIPTS)
+}
+
 #[cfg(feature = "reactor")]
 pub fn is_row_id(id: &str) -> bool {
     id.len() == 9 && id.starts_with('u') && id[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-#[cfg(feature = "folds")]
 pub fn row_id(kind: UsageKind, unit: Option<&str>, name: &str) -> String {
     let key = format!("{}|{}|{name}", kind_name(kind), unit.unwrap_or(""));
     format!("u{}", &fingerprint(&key)[..8])
@@ -136,6 +143,8 @@ pub enum Who {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Element {
     kind: UsageKind,
+    #[serde(default)]
+    script: bool,
     name: String,
     unit: Option<String>,
     days: Vec<(u64, u32, u32)>,
@@ -149,6 +158,7 @@ impl Element {
     fn new(kind: UsageKind, name: String, unit: Option<String>) -> Self {
         Self {
             kind,
+            script: false,
             name,
             unit,
             days: Vec::new(),
@@ -159,7 +169,15 @@ impl Element {
     }
 
     fn id(&self) -> String {
-        row_id(self.kind, self.unit.as_deref(), &self.name)
+        row_id(self.kind, self.shown_unit(), &self.name)
+    }
+
+    fn shown_unit(&self) -> Option<&str> {
+        if self.script {
+            Some(SAVED_SCRIPTS)
+        } else {
+            self.unit.as_deref()
+        }
     }
 
     fn activity(&self) -> u64 {
@@ -186,6 +204,13 @@ pub struct Ledger {
     elements: Vec<Element>,
     kept: Vec<(String, String)>,
     noted: Vec<(UsageKind, u64)>,
+    #[serde(default)]
+    scripts: Vec<(String, bool)>,
+}
+
+#[cfg(feature = "folds")]
+fn first_word(name: &str) -> &str {
+    name.split('_').next().unwrap_or(name)
 }
 
 #[cfg(feature = "folds")]
@@ -252,15 +277,20 @@ impl Sum {
 #[cfg(feature = "folds")]
 impl Ledger {
     fn slot(&mut self, kind: UsageKind, name: &str) -> &mut Element {
-        let at = self
-            .elements
-            .iter()
-            .position(|element| element.kind == kind && element.name == name);
+        self.slot_of(kind, false, name)
+    }
+
+    fn slot_of(&mut self, kind: UsageKind, script: bool, name: &str) -> &mut Element {
+        let at = self.elements.iter().position(|element| {
+            element.kind == kind && element.script == script && element.name == name
+        });
         match at {
             Some(at) => &mut self.elements[at],
             None => {
-                self.elements
-                    .push(Element::new(kind, name.to_owned(), None));
+                self.elements.push(Element {
+                    script,
+                    ..Element::new(kind, name.to_owned(), None)
+                });
                 self.elements.last_mut().expect("just pushed")
             }
         }
@@ -285,9 +315,14 @@ impl Ledger {
         self.trim();
     }
 
-    pub fn used(&mut self, count: UseCount, ts: u64) {
+    pub fn used(&mut self, mut count: UseCount, ts: u64) {
+        let script =
+            count.kind == UsageKind::Tool && self.is_script(&count.name, count.unit.as_deref());
+        if script {
+            count.unit = None;
+        }
         let day = ts / DAY_MS;
-        let element = self.slot(count.kind, &count.name);
+        let element = self.slot_of(count.kind, script, &count.name);
         if element.unit.is_none() {
             element.unit = count.unit;
         }
@@ -304,6 +339,90 @@ impl Ledger {
         };
         slot.1 = slot.1.saturating_add(count.you);
         slot.2 = slot.2.saturating_add(count.claude);
+    }
+
+    pub fn scripts_noted(&mut self, names: Vec<String>, ts: u64) {
+        let names: Vec<String> = names.into_iter().take(NOTED_SCRIPTS).collect();
+        let back: Vec<&String> = names
+            .iter()
+            .filter(|name| self.script(name) == Some(false))
+            .collect();
+        for element in &mut self.elements {
+            if element.script && back.contains(&&element.name) {
+                element.since = None;
+            }
+        }
+        for (_, saved) in &mut self.scripts {
+            *saved = false;
+        }
+        for name in names {
+            self.scripts.retain(|(held, _)| *held != name);
+            self.scripts.push((name.clone(), true));
+            self.merge_calls(&name);
+            let element = self.slot_of(UsageKind::Tool, true, &name);
+            element.since.get_or_insert(ts);
+            element.seen = element.seen.max(Some(ts));
+        }
+        let over = self.scripts.len().saturating_sub(KEPT_SCRIPTS);
+        self.scripts.drain(..over);
+        self.trim();
+    }
+
+    fn script(&self, name: &str) -> Option<bool> {
+        self.scripts
+            .iter()
+            .find(|(held, _)| held == name)
+            .map(|(_, saved)| *saved)
+    }
+
+    fn offered_tool(&self, name: &str) -> bool {
+        self.elements.iter().any(|element| {
+            element.kind == UsageKind::Tool
+                && !element.script
+                && element.name == name
+                && element.since.is_some()
+                && !self.gone(element, element.seen.unwrap_or(0))
+        })
+    }
+
+    fn is_script(&self, name: &str, unit: Option<&str>) -> bool {
+        self.script(name).is_some()
+            && unit.is_none_or(|unit| unit == first_word(name))
+            && !self.offered_tool(name)
+    }
+
+    pub fn saved_script(&self, tool: &str, extension: Option<&str>) -> Option<bool> {
+        self.is_script(tool, extension)
+            .then(|| self.script(tool) == Some(true))
+    }
+
+    pub fn still_saved(&self, name: &str) -> bool {
+        self.script(name) == Some(true)
+    }
+
+    fn merge_calls(&mut self, name: &str) {
+        let recorded = self.elements.iter().position(|element| {
+            element.kind == UsageKind::Tool
+                && !element.script
+                && element.name == name
+                && element.since.is_none()
+                && self.is_script(name, element.unit.as_deref())
+        });
+        let Some(at) = recorded else {
+            return;
+        };
+        let recorded = self.elements.remove(at);
+        let element = self.slot_of(UsageKind::Tool, true, name);
+        element.last = element.last.max(recorded.last);
+        for (day, you, claude) in recorded.days {
+            match element.days.iter_mut().find(|(held, _, _)| *held == day) {
+                Some(slot) => {
+                    slot.1 = slot.1.saturating_add(you);
+                    slot.2 = slot.2.saturating_add(claude);
+                }
+                None => element.days.push((day, you, claude)),
+            }
+        }
     }
 
     pub fn available(&mut self, kind: UsageKind, names: Vec<Available>, ts: u64) {
@@ -339,6 +458,9 @@ impl Ledger {
     }
 
     fn gone(&self, element: &Element, clock: u64) -> bool {
+        if element.script {
+            return self.script(&element.name) != Some(true) || self.offered_tool(&element.name);
+        }
         let Some(seen) = element.seen else {
             return false;
         };
@@ -364,7 +486,7 @@ impl Ledger {
             id,
             kind: element.kind,
             name: element.name.clone(),
-            unit: element.unit.clone(),
+            unit: element.shown_unit().map(str::to_owned),
             status,
             days: sum.days(),
             you: sum.you,
@@ -417,7 +539,7 @@ impl Ledger {
                 continue;
             }
             let sum = Sum::of(std::iter::once(element), today);
-            if self.gone(element, clock) && sum.days() == 0 {
+            if self.gone(element, clock) && (element.script || sum.days() == 0) {
                 continue;
             }
             if let Some(status) = standing(sum.days(), element.since, today) {
@@ -491,7 +613,16 @@ impl Ledger {
             let since = |row: &UsageRow| row.since.as_ref().map_or(u64::MAX, |since| since.0);
             (rank(a.status), since(a), &a.name).cmp(&(rank(b.status), since(b), &b.name))
         });
-        rows.truncate(SHOWN_ROWS);
+        let scripts = rows.iter().filter(|row| is_script(row)).count();
+        let mut others = SHOWN_ROWS.saturating_sub(scripts);
+        rows.retain(|row| {
+            if is_script(row) {
+                return true;
+            }
+            let fits = others > 0;
+            others = others.saturating_sub(1);
+            fits
+        });
         rows
     }
 }

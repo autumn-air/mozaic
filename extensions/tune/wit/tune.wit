@@ -79,7 +79,7 @@ interface types {
     declined,
   }
 
-  /// A tool that often failed or was declined in your sessions over the last 30 days, with the extension it belongs to when it is one's, how many times each, on how many days, and the causes its failures showed, most often first, such as 12 a path that isn't there. Counts only: a hint where to look, never evidence.
+  /// A tool that often failed or was declined in your sessions over the last 30 days, with the extension it belongs to when it is one's, how many times each, on how many days, and the causes its failures showed, most often first, such as 12 a path that isn't there. A script you saved as a tool has `Saved scripts` as its extension, which no package's name can be. Counts only: a hint where to look, never evidence.
   record trouble {
     tool: string,
     extension: option<string>,
@@ -253,7 +253,7 @@ interface types {
     unit: option<string>,
   }
 
-  /// One thing Mozaic offers and how much it was used over the last 30 days: on how many days, by you and by Claude (never by name of file or words), when it was last used and first seen available, and the reason you gave when you chose to keep it. `id` is stable for the same kind, extension, and name, and is how a usage check cites it. Names and counts only.
+  /// One thing Mozaic offers and how much it was used over the last 30 days: on how many days, by you and by Claude (never by name of file or words), when it was last used and first seen available, and the reason you gave when you chose to keep it. `id` is stable for the same kind, extension, and name, and is how a usage check cites it. A script you saved as a tool is a tool whose `unit` is `Saved scripts`. Names and counts only.
   record usage-row {
     id: string,
     kind: usage-kind,
@@ -760,14 +760,19 @@ interface facts {
   record tune-up-undone {
     id: string,
   }
+
+  /// The names of the scripts you have saved as tools now, noted when one is saved or removed and when your agent starts again. Names only, never a script's text.
+  record scripts-noted {
+    names: list<string>,
+  }
 }
 
 interface folds {
-  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, setting-noted, panel-titles-noted, workspace-named, terminal-named, terminal-closed, terminal-opened, sent-for-you, review-started, review-finished, review-failed, research-finished, research-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone};
+  use facts.{moment-noted, tool-trouble, model-seen, usage-counted, command-used, availability-noted, usage-kept, usage-unkept, keeping-noted, command-typed, panels-opened, setting-noted, panel-titles-noted, workspace-named, terminal-named, terminal-closed, terminal-opened, sent-for-you, review-started, review-finished, review-failed, research-finished, research-failed, tune-up-revised, tune-up-watched, tune-up-applied, tune-up-denied, tune-up-undone, scripts-noted};
 }
 
 interface reacts {
-  use mozaic:catalog/facts@0.8.0.{extensions-loaded};
+  use mozaic:catalog/facts@0.8.0.{extensions-loaded, saved-scripts-noted};
   use mozaic:agent/facts@0.13.0.{session-started, commands-offered, options-changed, subagent-started, turn-started, text-added, steered, turn-interrupted, turn-finished, permission-asked, permission-answered, question-answered, answer-changed, tool-called, tool-updated, carry-on-sent};
   use mozaic:sketch/facts@0.1.0.{picks-sent};
   use mozaic:terminal/facts@0.6.0.{block-started, session-started as shell-started, session-ended as shell-ended};

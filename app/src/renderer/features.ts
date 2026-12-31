@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "tune-ups-saved-scripts",
+    id: "tune-ups-saved-scripts",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Tune-ups keeps track of your saved scripts",
+    how: "Open Tune-ups and look under What you use, and what you don't: Saved scripts lists each one with how many days it was used, even one never used. The weekly check can suggest removing one unused for 30 days, with a button that opens its page in Extensions, and a review can suggest a fix for one that often fails or is declined. Any change to a script still waits on its save card.",
+    app: "tune-ups",
+  },
+  {
     key: "saved-scripts",
     id: "saved-scripts",
     date: "2026-12-31",

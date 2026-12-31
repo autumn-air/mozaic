@@ -18,6 +18,7 @@ use crate::mozaic_tune::{
     TuneUpRevised, TuneUpState, TuneUpUndone, TuneUpWatched, Upcasters, UsageCounted, UsageKept,
     UsageKind, UsageUnkept, UsageVerdict, UseCount, WorkspaceNamed, v0_1_0,
 };
+use crate::mozaic_tune::{ScriptsNoted, Trouble};
 use crate::names::Names;
 use crate::outcomes;
 use crate::page::{self, View};
@@ -297,6 +298,17 @@ impl Fold for Tuning {
         self.tick(event.ts);
         let AvailabilityNoted { kind, names } = event.payload;
         self.usage.available(kind, names, event.ts);
+        Ok(())
+    }
+
+    fn scripts_noted(&mut self, event: Event<ScriptsNoted>) -> Result<(), String> {
+        self.tick(event.ts);
+        self.usage.scripts_noted(event.payload.names, event.ts);
+        let usage = &self.usage;
+        self.held.retain(|held| {
+            !matches!(held.state, TuneUpState::Open)
+                || suggested_script(&held.proposal).is_none_or(|name| usage.still_saved(name))
+        });
         Ok(())
     }
 
@@ -636,7 +648,7 @@ impl Fold for Tuning {
                 })
                 .collect(),
             counters: counters.clone(),
-            troubles: trouble::shown(&self.troubles, self.clock),
+            troubles: trouble::shown(&self.troubles, self.clock, |trouble| self.named(trouble)),
             models: self.models.rows(self.clock),
             recent_runs: self.models.recent_runs(),
             model_verdicts: self.verdicts.clone(),
@@ -674,6 +686,30 @@ impl Fold for Tuning {
 
     fn last_review(&self) -> LastReviewReply {
         self.last.clone()
+    }
+}
+
+fn suggested_script(proposal: &Proposal) -> Option<&str> {
+    proposal
+        .usage
+        .as_ref()
+        .filter(|row| usage::is_script(row))
+        .map(|row| row.name.as_str())
+}
+
+impl Tuning {
+    fn named(&self, trouble: Trouble) -> Option<Trouble> {
+        match self
+            .usage
+            .saved_script(&trouble.tool, trouble.extension.as_deref())
+        {
+            Some(true) => Some(Trouble {
+                extension: Some(usage::SAVED_SCRIPTS.to_owned()),
+                ..trouble
+            }),
+            Some(false) => None,
+            None => Some(trouble),
+        }
     }
 }
 

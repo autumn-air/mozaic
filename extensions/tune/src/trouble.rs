@@ -97,7 +97,11 @@ fn causes_said(tally: &Tally, clock: u64) -> Vec<String> {
         .collect()
 }
 
-pub fn shown(tallies: &[Tally], clock: u64) -> Vec<Trouble> {
+pub fn shown(
+    tallies: &[Tally],
+    clock: u64,
+    as_said: impl Fn(Trouble) -> Option<Trouble>,
+) -> Vec<Trouble> {
     let mut found: Vec<Trouble> = tallies
         .iter()
         .filter_map(|tally| {
@@ -120,6 +124,7 @@ pub fn shown(tallies: &[Tally], clock: u64) -> Vec<Trouble> {
                 causes: causes_said(tally, clock),
             })
         })
+        .filter_map(as_said)
         .collect();
     found.sort_by_key(|trouble| std::cmp::Reverse(trouble.failed + trouble.declined));
     found.truncate(SHOWN);
@@ -153,7 +158,7 @@ mod tests {
             };
             bump(&mut tallies, failed, ts);
         }
-        let shown = shown(&tallies, DAY_MS);
+        let shown = shown(&tallies, DAY_MS, Some);
         assert_eq!(
             shown[0].causes,
             ["2 a path that isn't there", "1 timed out"]
@@ -168,7 +173,7 @@ mod tests {
         }
         bump(&mut tallies, trouble("Bash", TroubleKind::Declined), 5);
         bump(&mut tallies, trouble("Edit", TroubleKind::Failed), 5);
-        let shown = shown(&tallies, 2 * DAY_MS);
+        let shown = shown(&tallies, 2 * DAY_MS, Some);
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].tool, "Bash");
         assert_eq!(
@@ -183,8 +188,8 @@ mod tests {
         for _ in 0..3 {
             bump(&mut tallies, trouble("Bash", TroubleKind::Failed), 0);
         }
-        assert_eq!(shown(&tallies, 29 * DAY_MS).len(), 1);
-        assert!(shown(&tallies, 30 * DAY_MS).is_empty());
+        assert_eq!(shown(&tallies, 29 * DAY_MS, Some).len(), 1);
+        assert!(shown(&tallies, 30 * DAY_MS, Some).is_empty());
         bump(
             &mut tallies,
             trouble("Bash", TroubleKind::Failed),

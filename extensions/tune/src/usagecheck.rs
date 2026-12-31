@@ -7,7 +7,7 @@ use crate::mozaic_tune::{
     Available, Change, FixKind, Known, Proposal, ProposalKind, Reading, Task, UsageKind, UsageRow,
     UsageStatus, UsageVerdict, UsageWord,
 };
-use crate::usage::{CHECKED_ROWS, RawUsage, kind_name};
+use crate::usage::{CHECKED_ROWS, RawUsage, is_script, kind_name};
 use crate::words::{cap, element_name, has_secret, neutralize};
 
 pub const EVERY_MS: u64 = 7 * DAY_MS;
@@ -33,8 +33,17 @@ pub fn candidates(reading: &Reading) -> Vec<&UsageRow> {
         .iter()
         .filter(|row| matches!(row.status, UsageStatus::Unused | UsageStatus::Rarely))
         .filter(|row| row.since.is_some() && row.kept.is_none() && !is_own(row))
+        .filter(|row| !is_script(row) || row.status == UsageStatus::Unused)
         .take(CHECKED_ROWS)
         .collect()
+}
+
+fn row_kind(row: &UsageRow) -> &'static str {
+    if is_script(row) {
+        "saved script"
+    } else {
+        kind_name(row.kind)
+    }
 }
 
 fn status_name(status: UsageStatus) -> &'static str {
@@ -64,10 +73,11 @@ pub fn row_line(row: &UsageRow, now: u64) -> String {
     format!(
         "{} | {} | {} | {} | {} | used on {} of 30 days | {} by you, {} by Claude | {last}{offered}",
         row.id,
-        kind_name(row.kind),
+        row_kind(row),
         neutralize(&row.name),
         row.unit
             .as_deref()
+            .filter(|_| !is_script(row))
             .map_or("no extension".to_owned(), neutralize),
         status_name(row.status),
         row.days,
@@ -170,10 +180,21 @@ pub fn drop_title(row: &UsageRow) -> String {
     } else {
         "rarely used"
     };
-    format!("Drop the {} {}, {why}", row.name, kind_word(row.kind))
+    let word = if is_script(row) {
+        "saved script"
+    } else {
+        kind_word(row.kind)
+    };
+    format!("Drop the {} {word}, {why}", row.name)
 }
 
 fn task_prompt(title: &str, row: &UsageRow, reason: &str, now: u64) -> String {
+    if is_script(row) {
+        return format!(
+            "Tune-ups' weekly usage check suggests: {title}.\nWhy: {reason}\nWhat it read: {}\nYou can't remove a saved script, so tell me to: it's Remove… on its page in Extensions. Change nothing.",
+            row_line(row, now)
+        );
+    }
     format!(
         "Tune-ups' weekly usage check suggests: {title}.\nWhy: {reason}\nWhat it read: {}\nRemove it where it is installed or set up, such as the extension's folder or your copy of it, the skill's folder, the setting that adds it, or the memory note and its line in MEMORY.md, whichever applies, and tell me what you removed. Tune-ups deletes nothing itself. Change nothing else.",
         row_line(row, now)

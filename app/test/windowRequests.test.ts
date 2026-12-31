@@ -26,6 +26,14 @@ describe("a request to the window", () => {
     })
   })
 
+  it("shows an extension's page in Extensions", () => {
+    expect(windowRequestOf("mozaic:window/show-extension", '{"pkg":":script:cards"}')).toEqual({
+      kind: "extension",
+      pkg: ":script:cards",
+    })
+    expect(windowRequestOf("mozaic:window/show-extension", "{}")).toBeNull()
+  })
+
   it("says nothing for a payload that doesn't name what to show", () => {
     expect(windowRequestOf("mozaic:window/show-panel", "{}")).toBeNull()
     expect(windowRequestOf("mozaic:window/show-panel", "nope")).toBeNull()

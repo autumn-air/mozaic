@@ -103,7 +103,7 @@ pub fn tool_element(title: &str) -> (String, Option<String>) {
                 true => tool.split('_').next().unwrap_or(tool),
                 false => server,
             };
-            (cap(tool, 40), Some(cap(extension, 40)))
+            (cap(tool, ELEMENT_LIMIT), Some(cap(extension, 40)))
         }
         None => match first.trim_matches(':') {
             "" => ("a tool".to_owned(), None),
@@ -308,7 +308,7 @@ pub fn skill_named(prompt: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-pub const ELEMENT_LIMIT: usize = 40;
+pub const ELEMENT_LIMIT: usize = 48;
 const MEMORY_INDEX: &str = "MEMORY.md";
 
 pub fn element_name(text: &str) -> Option<String> {
@@ -464,7 +464,7 @@ mod tests {
             Some("ao-sdlc:plan".to_owned())
         );
         assert_eq!(element_name("two words"), None);
-        assert_eq!(element_name(&"x".repeat(41)), None);
+        assert_eq!(element_name(&"x".repeat(ELEMENT_LIMIT + 1)), None);
         assert_eq!(element_name("ghp_abcdefghijklmnopqrstuvwxyz0123"), None);
         assert_eq!(skill_tool("Skill: simplify"), Some("simplify".to_owned()));
         assert_eq!(skill_tool("Skill /pr-tour"), Some("pr-tour".to_owned()));
@@ -489,6 +489,9 @@ mod tests {
     fn a_tool_is_named_by_its_title_and_an_extensions_tool_by_its_extension() {
         assert_eq!(tool_element("Bash cargo test"), ("Bash".to_owned(), None));
         assert_eq!(tool_element(""), ("a tool".to_owned(), None));
+        let long = "cards_with_no_size_in_the_current_sprint_b";
+        assert_eq!(tool_element(&format!("mcp__mozaic__{long}")).0, long);
+        assert_eq!(element_name(long).as_deref(), Some(long));
         assert_eq!(
             tool_element("mcp__mozaic-act__sketch_show"),
             ("sketch_show".to_owned(), Some("sketch".to_owned()))

@@ -15,6 +15,7 @@ use crate::mozaic_tune::{
     Revision, SettingEdit, TuneUpState, UsageKind, UsageRow, UsageStatus, VerdictWord,
 };
 use crate::outcomes;
+use crate::usage::{SAVED_SCRIPTS, is_script};
 
 pub struct View<'a> {
     pub held: &'a [Held],
@@ -399,6 +400,9 @@ fn said_of(proposal: &Proposal) -> String {
     if proposal.revises.is_some() {
         return "Revises an earlier tune-up".to_owned();
     }
+    if fixes_script(proposal) {
+        return "Saved script".to_owned();
+    }
     if proposal.usage.is_some() {
         return "Usage check".to_owned();
     }
@@ -432,6 +436,13 @@ fn evidence(proposal: &Proposal) -> Badge {
             Some(Tone::Idle),
             None,
         );
+    }
+    if fixes_script(proposal) {
+        let said = match proposal.days {
+            1 => "Not working · 1 day".to_owned(),
+            days => format!("Not working · {days} days"),
+        };
+        return badge(said, Some(Tone::Warn), None);
     }
     if let Some(row) = &proposal.usage {
         return match row.status {
@@ -622,6 +633,33 @@ fn revised_block(revision: &Revision, proposal: &Proposal) -> Block {
     })
 }
 
+fn removes_script(proposal: &Proposal) -> Option<&UsageRow> {
+    proposal
+        .usage
+        .as_ref()
+        .filter(|row| is_script(row) && row.status == UsageStatus::Unused)
+}
+
+fn fixes_script(proposal: &Proposal) -> bool {
+    proposal
+        .usage
+        .as_ref()
+        .is_some_and(|row| is_script(row) && row.status != UsageStatus::Unused)
+}
+
+fn open_script(name: &str) -> Action {
+    Action {
+        label: "Open it in Extensions".to_owned(),
+        request: SHOW_EXTENSION.to_owned(),
+        payload: json!({ "pkg": format!("{SCRIPT_PAGE}{name}") }).to_string(),
+        strm: None,
+        confirm: None,
+        emphasis: Some(Emphasis::Primary),
+        icon: None,
+        hint: None,
+    }
+}
+
 fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
     let label = if let Some(note) = &proposal.tidy {
         if note.merge {
@@ -629,6 +667,10 @@ fn accept_block(proposal: &Proposal, claudes: &[(String, String)]) -> Block {
         } else {
             "Remove it"
         }
+    } else if let Some(row) = removes_script(proposal) {
+        return Block::Action(open_script(&row.name));
+    } else if fixes_script(proposal) {
+        "Ask your agent to fix it"
     } else if proposal.usage.is_some() {
         "Ask your agent to remove it"
     } else if proposal.idea.is_some() {
@@ -794,6 +836,8 @@ const OWN_TOOLS: &str = "Claude Code's own tools";
 const SKILLS: &str = "Skills";
 const MEMORY_NOTES: &str = "Memory notes";
 const OTHER: &str = "Other";
+const SHOW_EXTENSION: &str = "mozaic:window/show-extension";
+const SCRIPT_PAGE: &str = ":script:";
 
 fn usage_group(row: &UsageRow) -> String {
     match (&row.unit, row.kind) {
@@ -820,6 +864,7 @@ fn usage_order(row: &UsageRow) -> (u8, String) {
 fn usage_label(row: &UsageRow) -> String {
     let id = |name: &str| name.rsplit_once('/').map_or(name, |(_, id)| id).to_owned();
     match (row.kind, &row.unit) {
+        _ if is_script(row) => row.name.clone(),
         (UsageKind::Tool, Some(_)) => format!("Tool {}", row.name),
         (UsageKind::Panel, Some(_)) => format!("Panel {}", id(&row.name)),
         (UsageKind::Command, Some(_)) => format!("Command {}", id(&row.name)),
@@ -841,10 +886,11 @@ fn used_said(row: &UsageRow) -> String {
 }
 
 fn installed_said(row: &UsageRow, clock: u64) -> String {
+    let came = if is_script(row) { "Saved" } else { "Installed" };
     match since_days(row, clock) {
-        0 => "Installed today".to_owned(),
-        1 => "Installed yesterday".to_owned(),
-        days => format!("Installed {days} days ago"),
+        0 => format!("{came} today"),
+        1 => format!("{came} yesterday"),
+        days => format!("{came} {days} days ago"),
     }
 }
 
@@ -1134,10 +1180,11 @@ fn usage(view: &View) -> Vec<Block> {
 
 fn leading(group: &str) -> u8 {
     match group {
-        OWN_TOOLS => 1,
-        SKILLS => 2,
-        MEMORY_NOTES => 3,
-        OTHER => 4,
+        SAVED_SCRIPTS => 1,
+        OWN_TOOLS => 2,
+        SKILLS => 3,
+        MEMORY_NOTES => 4,
+        OTHER => 5,
         _ => 0,
     }
 }
@@ -1346,6 +1393,19 @@ fn idea_evidence(note: &IdeaNote) -> Vec<Block> {
     })]
 }
 
+fn script_note(proposal: &Proposal) -> Option<Block> {
+    let value = if removes_script(proposal).is_some() {
+        "Agents can't remove a saved script. Remove… is on its page in Extensions."
+    } else if fixes_script(proposal) {
+        "Your agent offers any change on the script's save card, line by line. Accepting this approves no change to the script."
+    } else {
+        return None;
+    };
+    Some(Block::Markdown {
+        value: value.to_owned(),
+    })
+}
+
 pub fn open_card(
     proposal: &Proposal,
     revision: Option<&Revision>,
@@ -1367,7 +1427,13 @@ pub fn open_card(
     inside.extend(revision.map(|revision| revised_block(revision, proposal)));
     inside.extend(proposal.evidence.iter().flat_map(evidence_blocks));
     inside.extend(proposal.row.iter().flat_map(model_evidence));
-    inside.extend(proposal.usage.iter().flat_map(usage_evidence));
+    inside.extend(
+        proposal
+            .usage
+            .iter()
+            .filter(|_| !fixes_script(proposal))
+            .flat_map(usage_evidence),
+    );
     inside.extend(proposal.idea.iter().flat_map(idea_evidence));
     inside.extend(
         proposal
@@ -1375,6 +1441,7 @@ pub fn open_card(
             .iter()
             .flat_map(|id| research_evidence(id, findings)),
     );
+    inside.extend(script_note(proposal));
     inside.extend(words(proposal));
     if proposal.row.is_none()
         && proposal.usage.is_none()
@@ -1487,7 +1554,11 @@ pub fn applied_card(
     if let Some((latest, before)) = outcomes.split_last() {
         inside.push(outcome_block(latest, before));
     }
-    if matches!(proposal.change, Change::Task(_)) {
+    if fixes_script(proposal) {
+        inside.push(Block::Markdown {
+            value: "Sent to your agent as a prompt. A change to the script waits on its own save card for your yes.".to_owned(),
+        });
+    } else if matches!(proposal.change, Change::Task(_)) {
         inside.push(Block::Markdown {
             value: "Sent to your agent as a prompt. What it makes is a change in your copy, which Undo your changes… in Extensions covers.".to_owned(),
         });

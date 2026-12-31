@@ -1,9 +1,10 @@
-import { SHOW_APP, SHOW_PANEL, SHOW_THREAD, WINDOW_PREFIX } from "./hosts.ts"
+import { SHOW_APP, SHOW_EXTENSION, SHOW_PANEL, SHOW_THREAD, WINDOW_PREFIX } from "./hosts.ts"
 import { subjectOfStream } from "./threads.ts"
 
 export type WindowRequest =
   | { readonly kind: "panel"; readonly panel: string }
   | { readonly kind: "app"; readonly app: string }
+  | { readonly kind: "extension"; readonly pkg: string }
   | { readonly kind: "thread"; readonly thread: string; readonly subject: string }
 
 const fieldOf = (payload: string, field: string): string | null => {
@@ -26,6 +27,10 @@ export const windowRequestOf = (request: string, payload: string): WindowRequest
   if (request === SHOW_APP) {
     const app = fieldOf(payload, "app")
     return app === null ? null : { kind: "app", app }
+  }
+  if (request === SHOW_EXTENSION) {
+    const pkg = fieldOf(payload, "pkg")
+    return pkg === null ? null : { kind: "extension", pkg }
   }
   if (request === SHOW_THREAD) {
     const thread = fieldOf(payload, "thread")

@@ -1558,8 +1558,18 @@ const WORKSPACE: [(&str, &str); 2] = [
     ("workspace", "extensions/workspace"),
 ];
 
+const TUNED: [(&str, &str); 3] = [
+    ("catalog", "extensions/catalog"),
+    ("workspace", "extensions/workspace"),
+    ("tune", "extensions/tune"),
+];
+
 async fn scripting(answer: fn(&Value, &Path) -> Reply) -> Rig {
-    let mut rig = Rig::start_beside(answer, Login::Zsh, &WORKSPACE).await;
+    scripting_beside(answer, &WORKSPACE).await
+}
+
+async fn scripting_beside(answer: fn(&Value, &Path) -> Reply, also: &[(&str, &str)]) -> Rig {
+    let mut rig = Rig::start_beside(answer, Login::Zsh, also).await;
     std::fs::write(
         rig.claude_home.join("config/settings.json"),
         json!({"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": true}).to_string(),
@@ -1777,10 +1787,26 @@ impl Rig {
     }
 }
 
+impl Rig {
+    async fn tune_ups_usage(&mut self, id: u32, holds: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+        watch(
+            &mut self.client,
+            id,
+            "mozaic:tune",
+            "mozaic:tune/digest",
+            json!({}),
+        )
+        .await;
+        let rows = |digest: &Value| digest["usage"].as_array().cloned().unwrap_or_default();
+        let digest = answer_where(&mut self.client, id, |digest| holds(&rows(digest))).await;
+        rows(&digest)
+    }
+}
+
 #[tokio::test]
 #[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
 async fn a_script_is_saved_only_by_your_answer_and_a_change_waits_for_another() {
-    let mut rig = scripting(saves_uses_and_changes).await;
+    let mut rig = scripting_beside(saves_uses_and_changes, &TUNED).await;
     let turn = rig
         .turn_where(|turn| asked_to_save(turn, 1).is_some())
         .await;
@@ -1845,6 +1871,15 @@ async fn a_script_is_saved_only_by_your_answer_and_a_change_waits_for_another() 
             .await
             .contains(&"opened_workspaces".to_owned())
     );
+    let named = |row: &Value| row["name"] == "opened_workspaces";
+    let used = |row: &Value| named(row) && row["claude"].as_u64() > Some(0);
+    let rows = rig
+        .tune_ups_usage(ITEMS + 7, |rows| rows.iter().any(used))
+        .await;
+    let kept: Vec<&Value> = rows.iter().filter(|row| named(row)).collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0]["unit"], "Saved scripts", "{kept:?}");
+    assert!(!rows.iter().any(|row| row["name"] == "opened"), "{rows:?}");
     let removed = rig
         .request(
             "mozaic:agent",
@@ -1854,6 +1889,8 @@ async fn a_script_is_saved_only_by_your_answer_and_a_change_waits_for_another() 
         .await;
     assert_eq!(removed["_tag"], "ok", "{removed}");
     assert_eq!(rig.saved_scripts(ITEMS + 6, "[").await, "[]");
+    rig.tune_ups_usage(ITEMS + 8, |rows| !rows.iter().any(named))
+        .await;
     assert!(
         !rig.listed_tools()
             .await

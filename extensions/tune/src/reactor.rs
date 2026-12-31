@@ -14,6 +14,7 @@ use mozaic_agent::{
 use mozaic_agent::{Prompt, PromptInNewClaude, PromptInNewClaudeReply, PromptReply, UsageLimits};
 use mozaic_attention::{Action, Clear, Raise, Severity};
 use mozaic_catalog::ExtensionsLoaded;
+use mozaic_catalog::SavedScriptsNoted;
 use mozaic_reactor::{Command, Output, Process, Restarted};
 use mozaic_sketch::PicksSent;
 use mozaic_terminal::{BlockStarted, SessionEnded as ShellEnded, SessionStarted as ShellStarted};
@@ -52,6 +53,8 @@ use crate::noticing::{Noticer, Said};
 use crate::outcomes;
 use crate::research;
 use crate::review::{self, Material};
+use crate::scriptfix;
+use crate::shelf;
 use crate::tidy;
 use crate::usage;
 use crate::usagecheck;
@@ -249,7 +252,16 @@ impl Reactor for Tuner {
             extensions,
             &event.id,
         )?;
-        announce(&mut self.announced, UsageKind::Tool, tools, &event.id)
+        announce(&mut self.announced, UsageKind::Tool, tools, &event.id)?;
+        shelf::read(&mut self.announced, &event.id)
+    }
+
+    fn saved_scripts_noted(&mut self, event: Event<SavedScriptsNoted>) -> Result<(), String> {
+        if !enabled() {
+            return Ok(());
+        }
+        let names = event.payload.scripts.into_iter().map(|script| script.name);
+        shelf::note(&mut self.announced, names.collect(), &event.id)
     }
 
     fn options_changed(&mut self, event: Event<OptionsChanged>) -> Result<(), String> {
@@ -1323,6 +1335,11 @@ async fn run_review(
         ));
         verdicts
     });
+    proposals.extend(scriptfix::suggestions(
+        &reading.troubles,
+        review,
+        &reading.known,
+    ));
     let judged = (!reading.judging.is_empty()).then(|| {
         let (made, unjudged) = outcomes::checked(
             &answer.outcomes,

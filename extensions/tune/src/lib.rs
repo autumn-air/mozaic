@@ -46,6 +46,12 @@ mod research;
 mod review;
 #[cfg(feature = "folds")]
 mod rooms;
+#[cfg(all(test, feature = "folds"))]
+mod saved_tests;
+#[cfg(feature = "reactor")]
+mod scriptfix;
+#[cfg(feature = "reactor")]
+mod shelf;
 #[cfg(feature = "reactor")]
 mod sites;
 #[cfg(feature = "reactor")]

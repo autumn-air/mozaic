@@ -72,6 +72,10 @@ export const REMOVE_FOLDER = "mozaic:workspace/remove-folder"
 
 export const CATALOG_SHOW = "mozaic:catalog/show"
 
+export const CATALOG = "mozaic:catalog"
+
+export const EXTENSIONS_APP = { pkg: CATALOG, section: "extensions" }
+
 export const NOTE_OPENED = "mozaic:agent/note-opened"
 
 export const NOTE_COMMAND = "mozaic:tune/note-command"
@@ -157,6 +161,8 @@ export const SHOW_PANEL = "mozaic:window/show-panel"
 export const SHOW_APP = "mozaic:window/show-app"
 
 export const SHOW_THREAD = "mozaic:window/show-thread"
+
+export const SHOW_EXTENSION = "mozaic:window/show-extension"
 export const NEW_TERMINAL = "mozaic:terminal/start"
 
 export const SCALE_TEXT = "mozaic:canvas/scale-text"
