@@ -2,7 +2,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::{clear_unused, keep, kept_name};
+use super::{clear_unused, keep, kept_name, temporary, temporary_name};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -55,13 +55,64 @@ fn writing_a_new_one_clears_those_unused_for_30_days() {
     let old = file(cache.path(), &cache_name('a'), 31);
     let recent = file(cache.path(), &cache_name('b'), 29);
     let other = file(cache.path(), "notes.txt", 400);
-    let writing = file(cache.path(), ".tmpAb12Cd", 400);
+    let writing = file(cache.path(), ".tmpAb12Cd", 0);
     let new = cache.path().join(cache_name('c'));
     keep(cache.path(), &new, b"compiled").unwrap();
     assert!(!old.exists());
     for stays in [&recent, &other, &writing, &new] {
         assert!(stays.exists(), "{}", stays.display());
     }
+}
+
+#[test]
+fn a_temporary_file_is_known_by_the_exact_name_it_is_written_under() {
+    let cache = tempfile::tempdir().unwrap();
+    let written = temporary(cache.path()).unwrap();
+    assert!(temporary_name(
+        written.path().file_name().unwrap().to_str().unwrap()
+    ));
+    for name in [
+        ".tmpAb12C",
+        ".tmpAb12Cde",
+        ".tmpAb-2Cd",
+        "tmpAb12Cd",
+        ".tmpAb12Cd.bak",
+        "x.tmpAb12Cd",
+        "notes.txt",
+    ] {
+        assert!(!temporary_name(name), "{name}");
+    }
+}
+
+#[test]
+fn a_temporary_file_left_for_more_than_a_day_is_cleared() {
+    let cache = tempfile::tempdir().unwrap();
+    let left = file(cache.path(), ".tmpAb12Cd", 2);
+    let fresh = file(cache.path(), ".tmpEf34Gh", 0);
+    let near = file(cache.path(), ".tmpAb12Cde", 2);
+    let folder = cache.path().join(".tmpIj56Kl");
+    std::fs::create_dir(&folder).unwrap();
+    let inside = file(&folder, ".tmpMn78Op", 2);
+    let outside = tempfile::tempdir().unwrap();
+    let target = file(outside.path(), ".tmpQr90St", 2);
+    let link = cache.path().join(".tmpUv12Wx");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    clear_unused(cache.path(), &cache.path().join(cache_name('c')));
+    assert!(!left.exists());
+    for stays in [&fresh, &near, &inside, &target] {
+        assert!(stays.exists(), "{}", stays.display());
+    }
+    assert!(link.symlink_metadata().is_ok());
+}
+
+#[test]
+fn running_a_kept_one_a_day_on_clears_what_was_left() {
+    let cache = tempfile::tempdir().unwrap();
+    let left = file(cache.path(), ".tmpAb12Cd", 2);
+    let run = file(cache.path(), &cache_name('a'), 2);
+    super::used(&run).unwrap();
+    assert!(!left.exists());
+    assert!(run.exists());
 }
 
 #[test]

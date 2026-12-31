@@ -27,7 +27,8 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
         None => std::env::current_dir().map_err(|error| format!("finding this folder: {error}"))?,
     };
     let code = bump_in(&folder, to)?;
-    let followed = crate::dependents::follow(&folder, &package_wit(&folder)?)
+    let yours = Paths::from_env().ok().map(|paths| paths.your_extensions());
+    let followed = crate::dependents::follow(&folder, &package_wit(&folder)?, yours.as_deref())
         .unwrap_or_else(|error| vec![format!("Couldn't check what depends on it: {error}")]);
     for line in followed {
         println!("{line}");

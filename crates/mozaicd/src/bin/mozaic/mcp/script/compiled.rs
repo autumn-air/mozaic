@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use sha2::{Digest, Sha256};
+use tempfile::NamedTempFile;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
@@ -13,6 +14,9 @@ const WASM_DIGITS: usize = 64;
 const RUNTIME_DIGITS: usize = 16;
 const MARKED_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const UNUSED_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+const TEMPORARY: &str = ".tmp";
+const TEMPORARY_LETTERS: usize = 6;
+const LEFT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 fn name(engine: &Engine, wasm: &[u8]) -> String {
     let mut runtime = DefaultHasher::new();
@@ -36,6 +40,20 @@ fn kept_name(name: &str) -> bool {
         .is_some_and(|(wasm, runtime)| digits(wasm, WASM_DIGITS) && digits(runtime, RUNTIME_DIGITS))
 }
 
+fn temporary_name(name: &str) -> bool {
+    name.strip_prefix(TEMPORARY).is_some_and(|letters| {
+        letters.len() == TEMPORARY_LETTERS
+            && letters.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
+}
+
+fn temporary(cache: &Path) -> std::io::Result<NamedTempFile> {
+    tempfile::Builder::new()
+        .prefix(TEMPORARY)
+        .rand_bytes(TEMPORARY_LETTERS)
+        .tempfile_in(cache)
+}
+
 fn idle(metadata: &Metadata) -> Option<Duration> {
     metadata.modified().ok()?.elapsed().ok()
 }
@@ -48,7 +66,11 @@ fn used(file: &Path) -> std::io::Result<()> {
     File::options()
         .write(true)
         .open(file)?
-        .set_modified(SystemTime::now())
+        .set_modified(SystemTime::now())?;
+    if let Some(cache) = file.parent() {
+        clear_unused(cache, file);
+    }
+    Ok(())
 }
 
 fn kept(engine: &Engine, file: &Path) -> Option<Component> {
@@ -59,7 +81,7 @@ fn kept(engine: &Engine, file: &Path) -> Option<Component> {
 
 fn keep(cache: &Path, file: &Path, compiled: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(cache)?;
-    let mut written = tempfile::NamedTempFile::new_in(cache)?;
+    let mut written = temporary(cache)?;
     written.write_all(compiled)?;
     written.persist(file)?;
     clear_unused(cache, file);
@@ -67,11 +89,15 @@ fn keep(cache: &Path, file: &Path, compiled: &[u8]) -> std::io::Result<()> {
 }
 
 fn unused(entry: &std::fs::DirEntry) -> bool {
-    let named = entry.file_name().to_str().is_some_and(kept_name);
-    named
-        && entry.metadata().is_ok_and(|metadata| {
-            metadata.is_file() && idle(&metadata).is_some_and(|idle| idle > UNUSED_FOR)
-        })
+    let name = entry.file_name();
+    let kept_for = match name.to_str() {
+        Some(name) if kept_name(name) => UNUSED_FOR,
+        Some(name) if temporary_name(name) => LEFT_FOR,
+        _ => return false,
+    };
+    entry.metadata().is_ok_and(|metadata| {
+        metadata.is_file() && idle(&metadata).is_some_and(|idle| idle > kept_for)
+    })
 }
 
 fn clear_unused(cache: &Path, in_use: &Path) {

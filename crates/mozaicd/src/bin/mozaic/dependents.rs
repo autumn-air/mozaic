@@ -320,16 +320,58 @@ fn checkout(folder: &Path) -> Option<(PathBuf, Vec<PathBuf>)> {
     Some((top, files))
 }
 
+fn wits(extension: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(extension.join("wit"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|wit| wit.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "wit"))
+        .collect()
+}
+
+fn extensions_in(parent: &Path) -> Option<Vec<PathBuf>> {
+    let entries = std::fs::read_dir(parent).ok()?;
+    Some(entries.flatten().map(|entry| entry.path()).collect())
+}
+
 fn beside(folder: &Path) -> Option<(PathBuf, Vec<PathBuf>)> {
     let parent = folder.parent()?.to_path_buf();
-    let files = std::fs::read_dir(&parent)
-        .ok()?
-        .flatten()
-        .filter_map(|entry| std::fs::read_dir(entry.path().join("wit")).ok())
-        .flat_map(|wits| wits.flatten().map(|wit| wit.path()))
-        .filter(|path| path.extension().is_some_and(|extension| extension == "wit"))
+    let files = extensions_in(&parent)?
+        .into_iter()
+        .flat_map(|extension| wits(&extension))
         .collect();
     Some((parent, files))
+}
+
+fn elsewhere(yours: &Path, top: &Path, folder: &Path, bumped: &Bumped) -> Vec<String> {
+    let mut extensions: Vec<PathBuf> = extensions_in(yours)
+        .into_iter()
+        .flatten()
+        .filter_map(|extension| extension.canonicalize().ok())
+        .filter(|extension| !extension.starts_with(top) && extension != folder)
+        .collect();
+    extensions.sort();
+    extensions.dedup();
+    let mut said = Vec::new();
+    for extension in extensions {
+        let files = wits(&extension);
+        for dependent in dependents(&extension, files, folder, &bumped.name) {
+            let old = dependent.pins.iter().filter(|pin| {
+                accepts(pin.version, bumped.old) && !accepts(pin.version, bumped.new)
+            });
+            said.extend(old.map(|pin| {
+                format!(
+                    "{}:{} pins {}@{}, outside this checkout, so it isn't edited.",
+                    dependent.wit.display(),
+                    pin.line,
+                    bumped.name,
+                    shown(pin.version)
+                )
+            }));
+        }
+    }
+    said
 }
 
 fn inside(top: &Path, file: &Path) -> bool {
@@ -390,7 +432,11 @@ fn named(top: &Path, dependent: &Dependent, bumped: &Bumped) -> Vec<String> {
     in_wit.chain(in_rust).collect()
 }
 
-pub(crate) fn follow(folder: &Path, wit: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn follow(
+    folder: &Path,
+    wit: &Path,
+    yours: Option<&Path>,
+) -> Result<Vec<String>, String> {
     let Some(bumped) = bumped(wit)? else {
         return Ok(Vec::new());
     };
@@ -448,6 +494,9 @@ pub(crate) fn follow(folder: &Path, wit: &Path) -> Result<Vec<String>, String> {
                 ));
             }
         }
+    }
+    if let Some(yours) = yours.filter(|_| ours) {
+        said.extend(elsewhere(yours, &top, &folder, &bumped));
     }
     Ok(said)
 }

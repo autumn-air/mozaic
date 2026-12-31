@@ -58,9 +58,14 @@ fn bumped(root: &Path, current: &str) {
 }
 
 fn followed(root: &Path) -> String {
+    followed_beside(root, None)
+}
+
+fn followed_beside(root: &Path, yours: Option<&Path>) -> String {
     follow(
         &root.join("extensions/notes"),
         &root.join("extensions/notes/wit/notes.wit"),
+        yours,
     )
     .unwrap()
     .join("\n")
@@ -218,4 +223,53 @@ fn without_a_git_checkout_dependents_beside_it_are_only_named() {
         dependent("reader")
     );
     assert!(said.contains("reader.wit"), "{said}");
+}
+
+#[test]
+fn dependents_in_your_extensions_outside_the_checkout_are_listed_and_never_edited() {
+    let around = tempfile::tempdir().unwrap();
+    let base = around.path().canonicalize().unwrap();
+    let root = base.join("checkout");
+    let yours = base.join("yours");
+    std::fs::create_dir_all(&root).unwrap();
+    git_init(&root);
+    bumped(&root, OLD);
+    put(&yours, "mine/wit/mine.wit", &dependent("mine"));
+    put(
+        &yours,
+        "ahead/wit/ahead.wit",
+        &dependent("ahead").replace("@0.3.0", "@0.4.0"),
+    );
+    put(
+        &yours,
+        "stale/wit/stale.wit",
+        &dependent("stale").replace("@0.3.0", "@0.2.0"),
+    );
+    put(&base, "elsewhere/wit/linked.wit", &dependent("linked"));
+    std::os::unix::fs::symlink(base.join("elsewhere"), yours.join("linked")).unwrap();
+    put(
+        &root,
+        "extensions/within/wit/within.wit",
+        &dependent("within"),
+    );
+    std::os::unix::fs::symlink(root.join("extensions/within"), yours.join("within")).unwrap();
+
+    let said = followed_beside(&root, Some(&yours));
+    for (file, lines) in [
+        ("yours/mine/wit/mine.wit", [4, 8]),
+        ("elsewhere/wit/linked.wit", [4, 8]),
+    ] {
+        for line in lines {
+            let listed = format!(
+                "{}:{line} pins mozaic:notes@0.3.0",
+                base.join(file).display()
+            );
+            assert!(said.contains(&listed), "{listed}\n{said}");
+        }
+    }
+    assert!(!said.contains("ahead.wit"), "{said}");
+    assert!(!said.contains("stale.wit"), "{said}");
+    assert_eq!(said.matches("within.wit").count(), 1, "{said}");
+    assert_eq!(got(&yours, "mine/wit/mine.wit"), dependent("mine"));
+    assert_eq!(got(&base, "elsewhere/wit/linked.wit"), dependent("linked"));
 }

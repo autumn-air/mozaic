@@ -20,6 +20,15 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "bump-lists-yours",
+    id: "bump-lists-yours",
+    date: "2026-12-30",
+    area: MOZAIC,
+    title: "Changing a shape names your own extensions that use it",
+    how: "Run mozaic ext bump in a git checkout. It now also lists, by file and line, the extensions in your extensions folder that pin the old version, and edits none of them.",
+    developer: true,
+  },
+  {
     key: "tool-notices-clear",
     id: "tool-notices-clear",
     date: "2026-12-30",
