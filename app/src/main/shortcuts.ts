@@ -31,6 +31,7 @@ export const CLOSING: readonly MenuCommand[] = [
 
 export const FINDING: readonly MenuCommand[] = [
   { command: "find-anything", label: "Find Anything…", keys: "CmdOrCtrl+P" },
+  { command: "search-in-files", label: "Search in Files…", keys: "Shift+CmdOrCtrl+F" },
 ]
 
 export const STEPS: readonly MenuCommand[] = [

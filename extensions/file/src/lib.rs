@@ -6,6 +6,7 @@ mod mozaic_file {
 mod browse;
 
 const TEXT: &str = "file-text";
+const SHORTEST_SEARCH: usize = 2;
 
 const IMAGES: [&str; 9] = [
     "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "ico",
@@ -28,6 +29,8 @@ mod folds;
 mod listings;
 #[cfg(feature = "reactor")]
 mod reactor;
+#[cfg(feature = "reactor")]
+mod search;
 #[cfg(feature = "reactor")]
 mod table;
 

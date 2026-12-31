@@ -57,7 +57,7 @@ import { excerptOpening } from "./excerptOpens.ts"
 import { focusFront } from "./focus.ts"
 import { heldElsewhere } from "./grouping.ts"
 import { useHeld } from "./held.ts"
-import { FILE_PACKAGE, WEB_SHOW } from "./hosts.ts"
+import { FILE_PACKAGE, FILE_SEARCH, WEB_SHOW } from "./hosts.ts"
 import { AGENT_PREFIX } from "./inTerminal.ts"
 import { APP, SKETCH, TERMINAL, WORKSPACE } from "./kinds.ts"
 import { Button } from "./kit/Button.tsx"
@@ -218,6 +218,7 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     if (command === NEW_TERMINAL_COMMAND) newTerminal(false, text)
     if (command === "new-agent-terminal") newTerminal(true)
     if (command === "new-panel") chooseNewPanel()
+    if (command === "search-in-files") void searchInFiles()
   })
 
   const show = (panel: string, alongside?: readonly string[]) => {
@@ -441,6 +442,27 @@ export function WorkspaceView({ connection, workspace, workspaces }: Props) {
     } catch (error) {
       failed(error)
     }
+  }
+
+  const searchInFiles = async () => {
+    const open = workspace.panels.find((held) => held.kind === FILE_SEARCH)
+    const panel =
+      open?.panel ??
+      (await showWanted({
+        kind: FILE_SEARCH,
+        args: "{}",
+        key: null,
+        beside: registry.get(focusedPanelAtom),
+        line: null,
+        second: false,
+        owned: true,
+        claude: false,
+      }))
+    if (panel === undefined) return
+    registry.set(revealAtom, { panel, tab: false })
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`section[data-panel="${CSS.escape(panel)}"] input`)?.focus(),
+    )
   }
 
   const opener = [...offeredPanels.values()].find(({ panel }) => panel.ask?.pick === "file")

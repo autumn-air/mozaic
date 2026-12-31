@@ -100,6 +100,8 @@ export const ANCHOR_THREAD = "mozaic:threads/anchor-thread"
 
 export const FIND_FILES = "mozaic:file/find-files"
 
+export const FILE_SEARCH = "mozaic:file/search"
+
 export const FILE_LOAD = "mozaic:file/load"
 
 export const FILE_NEW_FILE = "mozaic:file/new-file"

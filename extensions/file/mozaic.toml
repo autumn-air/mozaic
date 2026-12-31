@@ -22,6 +22,7 @@ not-tools = [
   "rename",
   "reveal",
   "save",
+  "search",
   "set-view",
   "trash",
 ]
@@ -122,6 +123,15 @@ follows-here = true
 field = "path"
 placeholder = "A folder to open"
 pick = "folder"
+
+[[panel]]
+id = "search"
+title = "Search"
+label = "Search in files"
+icon = "search"
+query = "search-panel"
+name = "search-name"
+follows-here = true
 
 [[place]]
 id = "root"
@@ -328,4 +338,8 @@ reason = "Writes a moved or deleted file again"
 
 [[risk]]
 request = "follow-rename"
+level = "changes"
+
+[[risk]]
+request = "search"
 level = "changes"

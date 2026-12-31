@@ -4,6 +4,7 @@ What changed in Mozaic and how to try it, newest first. This file is generated f
 
 ## 2026-12-31
 
+- **Search inside your files**: Press ⇧⌘F, or pick Search in Files… in the Go menu, and type two characters or more: every line with your text, in this workspace's folders, shows under its file with its line number. Click one to open the file there. Case is ignored, and ignored files, binaries, and files over 1 MB aren't searched.
 - **Copy, reveal, make, rename, and trash files in Files**: Right-click a file or folder in Files, or press Shift+F10 on it: Copy path, Reveal in Finder, New file…, New folder…, Rename…, and Move to Trash. Rename and New never replace something already there, and Move to Trash goes to the macOS Trash, never a permanent delete. If an open file is moved or deleted while you have unsaved text, Put the file back in its panel saves it again.
 
 ## 2026-12-30

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { type ChangeEvent, type KeyboardEvent, useContext, useEffect, useRef, useState } from "react"
 import { MarkdownView } from "./KitProse.tsx"
+import { Focused } from "./panel.ts"
 import { saver } from "./saver.ts"
 
 type Props = {
@@ -32,6 +33,16 @@ export function OpenAsk({ label, placeholder, lines, initial, draft = false, onK
   useEffect(() => {
     if (draft && editing) field.current?.focus()
   }, [draft, editing])
+  const line = useRef<HTMLInputElement>(null)
+  const focused = useContext(Focused)
+  useEffect(() => {
+    if (focused) line.current?.focus({ preventScroll: true })
+  }, [focused])
+  const sendOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    keeper.current.again()
+  }
   const begin = () => {
     before.current = text
     setEditing(true)
@@ -61,6 +72,22 @@ export function OpenAsk({ label, placeholder, lines, initial, draft = false, onK
           <span className="kit-draft-hint">{EDIT_HINT}</span>
         </button>
       </div>
+    )
+  if (lines === 1 && !draft)
+    return (
+      <label className="kit-open-ask">
+        <span className="kit-open-ask-label">{label}</span>
+        <input
+          ref={line}
+          className="kit-open-ask-field"
+          value={text}
+          placeholder={placeholder}
+          onChange={(event: ChangeEvent<HTMLInputElement>) => typed(event.currentTarget.value)}
+          onBlur={leave}
+          onKeyDown={sendOnEnter}
+          onPointerDown={(event) => event.stopPropagation()}
+        />
+      </label>
     )
   return (
     <label className="kit-open-ask">

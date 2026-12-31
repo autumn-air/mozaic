@@ -1,17 +1,20 @@
 use std::path::Path;
 
-use mozaic_ui::{Badge, Block, Editor, FileTree, Here, Image, NearbyPanel, TextView, TreeRoot};
+use mozaic_ui::{
+    AskAction, Asked, Badge, Block, CodePlace, CodePlaces, Editor, EmptyState, FileTree, Here,
+    Image, NearbyPanel, SectionHeading, TextView, TreeRoot,
+};
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
 use crate::browse::{branch, inside, short};
-use crate::{TEXT, is_image};
+use crate::{SHORTEST_SEARCH, TEXT, is_image};
 
 use crate::mozaic_file::{
     ExplorerReply, FileKept, FileOpened, FilePreviewed, FileReply, FileSaved, Fold,
-    FolderExplorerReply, FolderNameReply, FolderOpened, FolderPathReply, OpenPath, OpenedFile,
-    PACKAGE, PanelReply, PathReply, PreviewingReply, TitleReply, Upcasters, View, ViewChanged,
-    v0_3_0, v0_4_0,
+    FolderExplorerReply, FolderNameReply, FolderOpened, FolderPathReply, FoundFile, OpenPath,
+    OpenedFile, PACKAGE, PanelReply, PathReply, PreviewingReply, SearchFinished, SearchNameReply,
+    SearchPanelReply, SearchStarted, TitleReply, Upcasters, View, ViewChanged, v0_3_0, v0_4_0,
 };
 
 const NO_FOLDERS_TITLE: &str = "No folders yet";
@@ -26,6 +29,8 @@ const ROOT: &str = "root";
 const TOOLS: &str = "tools";
 const HIDDEN: &str = "show-hidden";
 const CHANGED: &str = "folders-changed";
+const SEARCH: &str = "Search";
+const SEARCH_ICON: &str = "search";
 
 fn named(name: &str) -> Option<String> {
     Some(name.to_owned())
@@ -183,7 +188,136 @@ fn folder_explorer(folder: Option<&str>, here: &Here) -> Vec<Block> {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+struct Searched {
+    text: String,
+    running: bool,
+    places: Vec<CodePlace>,
+    cut: bool,
+    problem: Option<String>,
+}
+
+fn counted(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+fn places(files: Vec<FoundFile>) -> Vec<CodePlace> {
+    files
+        .into_iter()
+        .flat_map(|FoundFile { path, lines }| {
+            lines.into_iter().map(move |found| CodePlace {
+                path: path.clone(),
+                line: found.line,
+                column: found.column,
+                end: found.end,
+                text: found.text,
+            })
+        })
+        .collect()
+}
+
+fn search_field(folders: &[String], text: &str) -> Block {
+    Block::Ask(AskAction {
+        label: SEARCH.to_owned(),
+        asked: Asked {
+            request: format!("{PACKAGE}/search"),
+            payload: serde_json::json!({ "folders": folders }).to_string(),
+            field: "text".to_owned(),
+            placeholder: "Text to find".to_owned(),
+        },
+        strm: None,
+        emphasis: None,
+        open_lines: Some(1),
+        open_text: Some(text.to_owned()),
+        draft: None,
+    })
+}
+
+fn said(title: &str, detail: Option<String>) -> Block {
+    Block::Empty(EmptyState {
+        icon: named(SEARCH_ICON),
+        title: title.to_owned(),
+        detail,
+        action: None,
+    })
+}
+
+fn heading(title: String, count: Option<String>) -> Block {
+    Block::Section(SectionHeading {
+        title,
+        count,
+        folds: None,
+        closed: None,
+        sort: None,
+        actions: Vec::new(),
+        priority: None,
+        remember: None,
+        check: None,
+        rename: None,
+    })
+}
+
+fn results(searched: &Searched) -> Vec<Block> {
+    if searched.text.len() < SHORTEST_SEARCH {
+        let title = format!("Type {SHORTEST_SEARCH} characters or more");
+        return vec![said(&title, None)];
+    }
+    if searched.running {
+        return vec![heading("Searching…".to_owned(), None)];
+    }
+    if let Some(problem) = &searched.problem {
+        return vec![said("Couldn't search", Some(problem.clone()))];
+    }
+    if searched.places.is_empty() {
+        let detail = "Ignored files, binaries, and files over 1 MB aren't searched.";
+        return vec![said("No matches", Some(detail.to_owned()))];
+    }
+    let files = searched
+        .places
+        .iter()
+        .map(|place| place.path.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let matches = counted(searched.places.len(), "match", "matches");
+    let found = format!("{matches} in {}", counted(files, "file", "files"));
+    let cut = searched
+        .cut
+        .then(|| "there are more, so search for something longer".to_owned());
+    let title = if searched.cut {
+        format!("The first {found}")
+    } else {
+        found
+    };
+    vec![
+        heading(title, cut),
+        Block::CodePlaces(CodePlaces {
+            places: searched.places.clone(),
+        }),
+    ]
+}
+
+fn search_panel(searched: Option<&Searched>, here: &Here) -> Vec<Block> {
+    let folders = here.folders.as_deref().unwrap_or_default();
+    if folders.is_empty() {
+        return vec![said(
+            NO_FOLDERS_TITLE,
+            named("Add a folder to this workspace to search its files."),
+        )];
+    }
+    let text = searched.map_or("", |searched| searched.text.as_str());
+    std::iter::once(search_field(folders, text))
+        .chain(
+            searched
+                .filter(|searched| !searched.text.is_empty())
+                .into_iter()
+                .flat_map(results),
+        )
+        .collect()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 pub struct FilePanel {
+    #[serde(default)]
+    searched: Option<Searched>,
     file: Option<OpenedFile>,
     #[serde(default)]
     previewing: bool,
@@ -206,6 +340,27 @@ impl Fold for FilePanel {
 
     fn folder_opened(&mut self, event: Event<FolderOpened>) -> Result<(), String> {
         self.folder = Some(event.payload.folder);
+        Ok(())
+    }
+
+    fn search_started(&mut self, event: Event<SearchStarted>) -> Result<(), String> {
+        self.searched = Some(Searched {
+            running: event.payload.text.len() >= SHORTEST_SEARCH,
+            text: event.payload.text,
+            ..Searched::default()
+        });
+        Ok(())
+    }
+
+    fn search_finished(&mut self, event: Event<SearchFinished>) -> Result<(), String> {
+        let searched = self
+            .searched
+            .as_mut()
+            .ok_or_else(|| "a search ended before one started".to_owned())?;
+        searched.running = false;
+        searched.places = places(event.payload.files);
+        searched.cut = event.payload.cut;
+        searched.problem = event.payload.problem;
         Ok(())
     }
 
@@ -269,6 +424,20 @@ impl Fold for FilePanel {
 
     fn folder_explorer(&self, here: Here) -> FolderExplorerReply {
         folder_explorer(self.folder.as_deref(), &here)
+    }
+
+    fn search_name(&self) -> SearchNameReply {
+        self.searched
+            .as_ref()
+            .filter(|searched| !searched.text.is_empty())
+            .map_or_else(
+                || SEARCH.to_owned(),
+                |searched| format!("{SEARCH} · {}", searched.text),
+            )
+    }
+
+    fn search_panel(&self, here: Here) -> SearchPanelReply {
+        search_panel(self.searched.as_ref(), &here)
     }
 }
 

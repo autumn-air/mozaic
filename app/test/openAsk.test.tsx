@@ -89,3 +89,38 @@ describe("an open field that is a draft", () => {
     expect(host.querySelector("textarea")?.value).toBe(DRAFT)
   })
 })
+
+describe("an open field of one line", () => {
+  const drawLine = () => {
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
+    const host = document.createElement("div")
+    document.body.append(host)
+    const onKeep = vi.fn(async () => true)
+    act(() => createRoot(host).render(<OpenAsk label="Search" placeholder="" lines={1} initial="" onKeep={onKeep} />))
+    const field = host.querySelector("input") as HTMLInputElement
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    const put = (text: string) =>
+      act(() => {
+        set?.call(field, text)
+        field.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+    const enter = () => act(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })))
+    return { host, field, onKeep, put, enter }
+  }
+
+  it("is a focused line, not a box", () => {
+    const { host, field } = drawLine()
+    expect(host.querySelector("textarea")).toBeNull()
+    expect(document.activeElement).toBe(field)
+  })
+
+  it("sends at once on Enter, and again on the next Enter", () => {
+    const { onKeep, put, enter } = drawLine()
+    put("applyDiscount")
+    enter()
+    expect(onKeep).toHaveBeenCalledTimes(1)
+    enter()
+    expect(onKeep).toHaveBeenCalledTimes(2)
+    expect(onKeep).toHaveBeenLastCalledWith("applyDiscount")
+  })
+})

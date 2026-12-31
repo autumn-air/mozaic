@@ -171,6 +171,7 @@ describe("the Go menu", () => {
     const go = menu("Go", state({ lists }))
     expect(shown(go)).toEqual([
       "Find Anything…",
+      "Search in Files…",
       "—",
       "# Panels",
       "Next Tab",
@@ -183,6 +184,7 @@ describe("the Go menu", () => {
       "Mozaic Development",
     ])
     expect(pick(go, "Find Anything…").accelerator).toBe("CmdOrCtrl+P")
+    expect(pick(go, "Search in Files…").accelerator).toBe("Shift+CmdOrCtrl+F")
     expect(pick(go, "Mozaic Development").accelerator).toBe("CmdOrCtrl+2")
   })
 

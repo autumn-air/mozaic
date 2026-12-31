@@ -1,9 +1,14 @@
-export type Saver = { typed: (text: string) => void; flush: () => void; revert: (text: string) => void }
+export type Saver = {
+  typed: (text: string) => void
+  flush: () => void
+  revert: (text: string) => void
+  again: () => void
+}
 
 export const QUIET_MS = 600
 
 export function saver(kept: string, send: (text: string) => Promise<boolean>, quiet = QUIET_MS): Saver {
-  let saved = kept
+  let saved: string | undefined = kept
   let latest = kept
   let timer: ReturnType<typeof setTimeout> | undefined
   const flush = () => {
@@ -26,5 +31,9 @@ export function saver(kept: string, send: (text: string) => Promise<boolean>, qu
     latest = text
     flush()
   }
-  return { typed, flush, revert }
+  const again = () => {
+    saved = undefined
+    flush()
+  }
+  return { typed, flush, revert, again }
 }

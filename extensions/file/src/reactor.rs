@@ -21,10 +21,12 @@ use crate::mozaic_file::{
     NewFile, NewFileReply, NewFolder, NewFolderReply, NotesPath, NotesPathReply, Open, OpenAt,
     OpenAtReply, OpenFile, OpenFileReply, OpenFolder, OpenFolderReply, OpenPath, OpenPathReply,
     OpenReply, OpenedFile, OpensAs, PACKAGE, Previewing, PutBack, PutBackReply, Reactor, Rename,
-    RenameReply, Reveal, RevealReply, Save, SaveReply, SetView, SetViewReply, Settings, Show,
-    ShowReply, Table, TableReply, Trash, TrashReply, View, ViewChanged,
+    RenameReply, Reveal, RevealReply, Save, SaveReply, Search, SearchFinished, SearchReply,
+    SearchStarted, SetView, SetViewReply, Settings, Show, ShowReply, Table, TableReply, Trash,
+    TrashReply, View, ViewChanged,
 };
-use crate::{TEXT, is_image};
+use crate::search;
+use crate::{SHORTEST_SEARCH, TEXT, is_image};
 
 const LISTED_AT_MOST: usize = 2_000;
 const READ_AT_MOST: usize = 4_000;
@@ -32,6 +34,8 @@ const LOOKING_WITHIN: Duration = Duration::from_secs(10);
 const FINDING_WITHIN: Duration = Duration::from_secs(20);
 const LISTING_FOR: Duration = Duration::from_secs(10);
 const LINKS: &str = r#"for each; do if [ -d "$each" ]; then kind=folder; else kind=file; fi; printf '%s\t%s\n' "$kind" "$(readlink "$each")"; done"#;
+const SEARCHING_FOR: Duration = Duration::from_secs(20);
+const SEARCH_WITHIN: Duration = Duration::from_secs(30);
 const IMAGE: &str = "image";
 const TRASH: &str = "/usr/bin/trash";
 const FINDER: &str = "/usr/bin/open";
@@ -40,12 +44,17 @@ const LARGEST_IMAGE: u64 = 20 << 20;
 
 type Watched = Rc<RefCell<HashMap<String, (String, u64, Watch)>>>;
 type Followed = Rc<RefCell<Listings>>;
+type Searching = Rc<RefCell<HashMap<String, (u64, Option<Process>)>>>;
+type Recorded = Rc<RefCell<HashMap<String, (String, Option<String>)>>>;
 
 #[derive(Default)]
 pub struct Files {
     watched: Watched,
     listings: Followed,
     roots: HashMap<String, FolderWatch>,
+    searching: Searching,
+    searches: u64,
+    recorded: Recorded,
 }
 
 fn modified(path: &str) -> Result<u64, String> {
@@ -510,6 +519,112 @@ fn moved(path: &str, from: &str, to: &str) -> Option<String> {
     (rest.is_empty() || rest.starts_with('/')).then(|| format!("{to}{rest}"))
 }
 
+struct Outcome {
+    places: Vec<mozaic_ui::CodePlace>,
+    cut: bool,
+    problem: Option<String>,
+}
+
+fn current(searching: &Searching, stream: &str, search: u64) -> bool {
+    searching
+        .borrow()
+        .get(stream)
+        .is_some_and(|(latest, _)| *latest == search)
+}
+
+async fn stop_after(process: Process, wait: Duration) {
+    mozaic_reactor::sleep(u32::try_from(wait.as_millis()).unwrap_or(u32::MAX)).await;
+    if process.exit_code().is_none() {
+        process.kill();
+    }
+}
+
+async fn searched_in(process: Process) -> (Vec<u8>, Option<i32>) {
+    mozaic_reactor::spawn(stop_after(process, SEARCHING_FOR));
+    let mut output = Vec::new();
+    while let Some(chunk) = process.read().await {
+        output.extend(chunk);
+    }
+    (output, process.exited().await)
+}
+
+fn record_found(
+    recorded: &Recorded,
+    stream: &str,
+    id: &str,
+    text: String,
+    outcome: Outcome,
+) -> Result<(), String> {
+    let finished = SearchFinished {
+        files: search::by_file(outcome.places),
+        cut: outcome.cut,
+        problem: outcome.problem,
+    };
+    let found = Some(serde_json::to_string(&finished).map_err(|error| error.to_string())?);
+    let before = recorded
+        .borrow_mut()
+        .insert(stream.to_owned(), (text.clone(), found.clone()));
+    if before == Some((text, found)) {
+        return Ok(());
+    }
+    mozaic_reactor::emit(stream, &finished, Some(id))
+}
+
+async fn searched(
+    searching: &Searching,
+    stream: &str,
+    search: u64,
+    folders: &[String],
+    text: &str,
+) -> Option<Outcome> {
+    let Settings {
+        left_out,
+        show_hidden,
+        ..
+    } = mozaic_reactor::settings_or(Settings::defaults);
+    let mut outcome = Outcome {
+        places: Vec::new(),
+        cut: false,
+        problem: None,
+    };
+    let mut seen = std::collections::HashSet::new();
+    for folder in folders.iter().filter(|folder| Path::new(folder).is_dir()) {
+        if !current(searching, stream, search) {
+            return None;
+        }
+        let process = Process::start(&search::command(folder, text, &left_out, show_hidden));
+        searching
+            .borrow_mut()
+            .insert(stream.to_owned(), (search, Some(process)));
+        let (output, code) = searched_in(process).await;
+        if !current(searching, stream, search) {
+            return None;
+        }
+        match code {
+            Some(0) => {}
+            Some(search::NO_GIT) => outcome.problem = Some("Searching needs git".to_owned()),
+            _ => outcome.cut = true,
+        }
+        let found = search::parsed(folder, text, &output);
+        outcome.cut |= found.cut;
+        outcome.places.extend(
+            found
+                .places
+                .into_iter()
+                .filter(|place| seen.insert((place.path.clone(), place.line))),
+        );
+        if outcome.places.len() >= search::MOST_PLACES {
+            outcome.cut |= outcome.places.len() > search::MOST_PLACES;
+            outcome.places.truncate(search::MOST_PLACES);
+            break;
+        }
+    }
+    if outcome.places.is_empty() && outcome.cut && outcome.problem.is_none() {
+        outcome.problem = Some("Searching took too long".to_owned());
+    }
+    Some(outcome)
+}
+
 fn listed(path: &str) -> Result<(Vec<Listed>, bool), String> {
     let mut reading =
         std::fs::read_dir(path).map_err(|error| format!("couldn't read {path}: {error}"))?;
@@ -871,6 +986,55 @@ impl Reactor for Files {
             mozaic_reactor::emit(&stream, &FolderOpened { folder }, Some(&id))?;
         }
         Ok(Answer::Now(FollowRenameReply::Ok { value: () }))
+    }
+
+    fn search(&mut self, event: Event<Search>) -> Result<Answer<SearchReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let Search { folders, text } = payload;
+        let text = text.replace(['\n', '\r', '\0'], " ").trim().to_owned();
+        self.searches += 1;
+        let search = self.searches;
+        let before = self
+            .searching
+            .borrow_mut()
+            .insert(stream.clone(), (search, None));
+        if let Some((_, Some(process))) = before {
+            process.kill();
+        }
+        let repeated = self
+            .recorded
+            .borrow()
+            .get(&stream)
+            .is_some_and(|(last, _)| *last == text);
+        if !repeated {
+            let started = SearchStarted { text: text.clone() };
+            mozaic_reactor::emit(&stream, &started, Some(&id))?;
+            self.recorded
+                .borrow_mut()
+                .insert(stream.clone(), (text.clone(), None));
+        }
+        if text.len() < SHORTEST_SEARCH {
+            return Ok(Answer::Now(SearchReply::Ok { value: () }));
+        }
+        let searching = Rc::clone(&self.searching);
+        let recorded = Rc::clone(&self.recorded);
+        mozaic_reactor::spawn(async move {
+            if let Some(outcome) = searched(&searching, &stream, search, &folders, &text).await
+                && let Err(reason) = record_found(&recorded, &stream, &id, text, outcome)
+            {
+                eprintln!("couldn't keep what the search found: {reason}");
+            }
+            let reply = SearchReply::Ok { value: () };
+            if let Err(reason) = mozaic_reactor::reply::<Search>(&id, &reply) {
+                eprintln!("couldn't answer the search: {reason}");
+            }
+        });
+        Ok(Answer::Later(SEARCH_WITHIN))
     }
 
     fn close_file(&mut self, event: Event<CloseFile>) -> Result<Answer<CloseFileReply>, String> {

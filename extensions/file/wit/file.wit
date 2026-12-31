@@ -57,6 +57,32 @@ interface facts {
   record folder-opened {
     folder: string,
   }
+
+  /// A search panel started looking for `text`.
+  record search-started {
+    text: string,
+  }
+
+  /// A line a search found, and the part of it that matched.
+  record found-line {
+    line: u32,
+    column: u32,
+    end: u32,
+    text: string,
+  }
+
+  /// The lines a search found in one file.
+  record found-file {
+    path: string,
+    lines: list<found-line>,
+  }
+
+  /// A search panel's search ended with the lines it found, `cut` when there were more, or why it couldn't run.
+  record search-finished {
+    files: list<found-file>,
+    cut: bool,
+    problem: option<string>,
+  }
 }
 
 interface live {
@@ -126,10 +152,15 @@ interface requests {
   reveal: func(path: string) -> result<_, string>;
   /// Points a file or folder panel at its new path after `from` was renamed to `to`, when it showed `from` or something inside it.
   follow-rename: func(%from: string, to: string) -> result<_, string>;
+  /// Looks for `text` in the files under `folders` for the search panel it's asked on, ignoring case, and stops the search the panel was running before. It searches what `find-files` lists, leaving out binaries and files over 1 MB, and keeps the first 200 lines, 20 from a file. Empty text clears the panel, and text of one byte searches nothing. Searching for the same text again records nothing unless what it finds changed.
+  search: func(folders: list<string>, text: string) -> result<_, string>;
 }
 
 interface folds {
-  use facts.{file-opened, file-previewed, file-kept, view-changed, file-saved, folder-opened};
+  use facts.{
+    file-opened, file-previewed, file-kept, view-changed, file-saved, folder-opened, search-started,
+    search-finished,
+  };
 }
 
 interface queries {
@@ -154,6 +185,10 @@ interface queries {
   folder-path: func() -> option<string>;
   /// A folder panel's body: the file tree of just its folder, its files opening beside the terminal in front.
   folder-explorer: func(here: here) -> list<block>;
+  /// A search panel's name: the text it looks for.
+  search-name: func() -> string;
+  /// A search panel's body: a field for the text to find in the workspace's folders, and the lines found under each file, which open there.
+  search-panel: func(here: here) -> list<block>;
 }
 
 interface settings {

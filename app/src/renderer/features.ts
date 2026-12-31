@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "search-in-files",
+    id: "search-in-files",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Search inside your files",
+    how: "Press ⇧⌘F, or pick Search in Files… in the Go menu, and type two characters or more: every line with your text, in this workspace's folders, shows under its file with its line number. Click one to open the file there. Case is ignored, and ignored files, binaries, and files over 1 MB aren't searched.",
+  },
+  {
     key: "files-actions",
     id: "files-actions",
     date: "2026-12-31",

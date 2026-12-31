@@ -74,6 +74,22 @@ BEGIN {
 }'
 "#;
 
+pub fn listing_script() -> String {
+    format!("WALK_SKIPS='{}'\n{SCRIPT}", NOT_WORTH_WALKING.join("\n"))
+}
+
+pub fn listing_args(at_most: usize, show_hidden: bool, left_out: &[String]) -> Vec<String> {
+    let hidden = if show_hidden { "1" } else { "0" };
+    [
+        at_most.to_string(),
+        hidden.to_owned(),
+        REPOSITORY_DEPTH.to_string(),
+    ]
+    .into_iter()
+    .chain(left_out.iter().cloned())
+    .collect()
+}
+
 pub fn command(folder: &str, left_out: &[String], show_hidden: bool) -> Command {
     command_for_at_most(folder, left_out, show_hidden, FOUND_AT_MOST)
 }
@@ -84,13 +100,11 @@ fn command_for_at_most(
     show_hidden: bool,
     at_most: usize,
 ) -> Command {
-    let script = format!("WALK_SKIPS='{}'\n{SCRIPT}", NOT_WORTH_WALKING.join("\n"));
-    let most = at_most.to_string();
-    let hidden = if show_hidden { "1" } else { "0" };
-    let depth = REPOSITORY_DEPTH.to_string();
-    let args: Vec<&str> = ["-c", &script, "sh", &most, hidden, &depth]
+    let script = listing_script();
+    let listed = listing_args(at_most, show_hidden, left_out);
+    let args: Vec<&str> = ["-c", &script, "sh"]
         .into_iter()
-        .chain(left_out.iter().map(String::as_str))
+        .chain(listed.iter().map(String::as_str))
         .collect();
     Command::new("/bin/sh", &args, folder)
 }

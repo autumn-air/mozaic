@@ -57,6 +57,32 @@ export const FolderOpened = Schema.Struct({
 })
 export type FolderOpened = typeof FolderOpened.Type
 
+export const SearchStarted = Schema.Struct({
+  text: WitString,
+})
+export type SearchStarted = typeof SearchStarted.Type
+
+export const FoundLine = Schema.Struct({
+  line: U32,
+  column: U32,
+  end: U32,
+  text: WitString,
+})
+export type FoundLine = typeof FoundLine.Type
+
+export const FoundFile = Schema.Struct({
+  path: WitString,
+  lines: Schema.Array(FoundLine),
+})
+export type FoundFile = typeof FoundFile.Type
+
+export const SearchFinished = Schema.Struct({
+  files: Schema.Array(FoundFile),
+  cut: WitBool,
+  problem: OptionalField(WitString),
+})
+export type SearchFinished = typeof SearchFinished.Type
+
 export const FileChanged = Schema.Struct({
   modified: U64,
 })
@@ -296,6 +322,15 @@ export type FollowRename = typeof FollowRename.Type
 export const FollowRenameReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
 export type FollowRenameReply = typeof FollowRenameReply.Type
 
+export const Search = Schema.Struct({
+  folders: Schema.Array(WitString),
+  text: WitString,
+})
+export type Search = typeof Search.Type
+
+export const SearchReply = Schema.Union([Schema.TaggedStruct("ok", { value: Schema.Null }), Schema.TaggedStruct("err", { value: WitString })])
+export type SearchReply = typeof SearchReply.Type
+
 export const File = Schema.Struct({})
 export type File = typeof File.Type
 
@@ -354,6 +389,20 @@ export type FolderExplorer = typeof FolderExplorer.Type
 export const FolderExplorerReply = Schema.Array(Block)
 export type FolderExplorerReply = typeof FolderExplorerReply.Type
 
+export const SearchName = Schema.Struct({})
+export type SearchName = typeof SearchName.Type
+
+export const SearchNameReply = WitString
+export type SearchNameReply = typeof SearchNameReply.Type
+
+export const SearchPanel = Schema.Struct({
+  here: Here,
+})
+export type SearchPanel = typeof SearchPanel.Type
+
+export const SearchPanelReply = Schema.Array(Block)
+export type SearchPanelReply = typeof SearchPanelReply.Type
+
 export const facts = {
   "mozaic:file/file-opened": FileOpened,
   "mozaic:file/file-previewed": FilePreviewed,
@@ -362,6 +411,10 @@ export const facts = {
   "mozaic:file/view-changed": ViewChanged,
   "mozaic:file/file-saved": FileSaved,
   "mozaic:file/folder-opened": FolderOpened,
+  "mozaic:file/search-started": SearchStarted,
+  "mozaic:file/found-line": FoundLine,
+  "mozaic:file/found-file": FoundFile,
+  "mozaic:file/search-finished": SearchFinished,
 } as const
 
 export const live = {
@@ -395,6 +448,7 @@ export const requests = {
   "mozaic:file/trash": { payload: Trash, reply: TrashReply },
   "mozaic:file/reveal": { payload: Reveal, reply: RevealReply },
   "mozaic:file/follow-rename": { payload: FollowRename, reply: FollowRenameReply },
+  "mozaic:file/search": { payload: Search, reply: SearchReply },
 } as const
 
 export const queries = {
@@ -407,4 +461,6 @@ export const queries = {
   "mozaic:file/folder-name": { args: FolderName, reply: FolderNameReply },
   "mozaic:file/folder-path": { args: FolderPath, reply: FolderPathReply },
   "mozaic:file/folder-explorer": { args: FolderExplorer, reply: FolderExplorerReply },
+  "mozaic:file/search-name": { args: SearchName, reply: SearchNameReply },
+  "mozaic:file/search-panel": { args: SearchPanel, reply: SearchPanelReply },
 } as const
