@@ -27,6 +27,8 @@ interface requests {
   open: func(url: string) -> result<_, string>;
   /// Keeps `url` as the page a web panel is on; the window sends it as the page goes from one address to another. Only an http or https address is kept, without its user name and password.
   moved: func(url: string) -> result<_, string>;
+  /// The address a web panel would go to for `url`, as `show` reads it, or why it can't; the window asks before it sends the page there, when you type an address in its bar.
+  go: func(url: string) -> result<string, string>;
 }
 
 interface queries {

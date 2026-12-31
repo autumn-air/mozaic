@@ -3,7 +3,8 @@ use mozaic_wit_json::{Answer, Event};
 use serde_json::json;
 
 use crate::mozaic_web::{
-    Moved, MovedReply, Open, OpenReply, PageMoved, PageOpened, Reactor, Settings, Show, ShowReply,
+    Go, GoReply, Moved, MovedReply, Open, OpenReply, PageMoved, PageOpened, Reactor, Settings,
+    Show, ShowReply,
 };
 
 const SCHEMES: [&str; 2] = ["http://", "https://"];
@@ -34,18 +35,38 @@ fn kept(url: &str) -> Result<String, String> {
     Ok(format!("{scheme}://{host}{path}"))
 }
 
+fn is_port(after_colon: &str) -> bool {
+    let port = after_colon.split(['/', '?', '#']).next().unwrap_or("");
+    !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn names_a_scheme(url: &str) -> bool {
+    url.split_once(':').is_some_and(|(before, after)| {
+        before.starts_with(|c: char| c.is_ascii_alphabetic())
+            && before
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+            && !is_port(after)
+    })
+}
+
 fn normalized(url: &str) -> Result<String, String> {
-    let url = url.trim();
-    let url = if is_web(url) {
-        url.to_owned()
-    } else if url.contains("://") {
-        return Err(format!("`{url}` isn't an http or https address"));
+    let typed = url.trim();
+    let other = || format!("`{typed}` isn't an http or https address");
+    let url = if is_web(typed) {
+        typed.to_owned()
+    } else if typed.contains("://") || names_a_scheme(typed) {
+        return Err(other());
     } else {
-        format!("http://{url}")
+        format!("http://{typed}")
     };
     let host = url.split_once("://").map_or("", |(_, rest)| rest);
     if host.starts_with(['/', '?', '#']) || host.is_empty() {
         return Err(format!("`{url}` names no host"));
+    }
+    let authority = host.split(['/', '?', '#']).next().unwrap_or(host);
+    if authority.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        return Err(format!("`{typed}` isn't an address"));
     }
     Ok(url)
 }
@@ -81,6 +102,13 @@ impl Reactor for Web {
         Ok(Answer::Now(OpenReply::Ok { value: () }))
     }
 
+    fn go(&mut self, event: Event<Go>) -> Result<Answer<GoReply>, String> {
+        Ok(Answer::Now(match normalized(&event.payload.url) {
+            Ok(value) => GoReply::Ok { value },
+            Err(value) => GoReply::Err { value },
+        }))
+    }
+
     fn moved(&mut self, event: Event<Moved>) -> Result<Answer<MovedReply>, String> {
         let url = match kept(&event.payload.url) {
             Ok(url) => url,
@@ -108,6 +136,34 @@ mod tests {
         assert!(normalized("file:///etc/hosts").is_err());
         assert!(normalized("http://").is_err());
         assert!(normalized("").is_err());
+    }
+
+    #[test]
+    fn an_address_that_names_another_scheme_or_has_a_space_in_its_host_is_refused() {
+        for typed in [
+            "javascript:alert(1)",
+            "file:/etc/hosts",
+            "data:text/html,hi",
+            "mailto:ada@example.com",
+            "about:blank",
+        ] {
+            assert_eq!(
+                normalized(typed),
+                Err(format!("`{typed}` isn't an http or https address"))
+            );
+        }
+        assert_eq!(
+            normalized("two words"),
+            Err("`two words` isn't an address".to_owned())
+        );
+        for typed in [
+            "localhost:4201",
+            "example.com:80/a?b=c:d",
+            "[::1]:3000",
+            "example.com/a:b",
+        ] {
+            assert_eq!(normalized(typed), Ok(format!("http://{typed}")));
+        }
     }
 
     #[test]

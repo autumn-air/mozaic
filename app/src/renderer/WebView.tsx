@@ -9,13 +9,13 @@ import { useDescribes } from "./described.ts"
 import { useFinding } from "./FindBar.tsx"
 import { ChevronLeftIcon, ChevronRightIcon, ReloadIcon } from "./icons.tsx"
 import { Button } from "./kit/Button.tsx"
-import { tip } from "./kit/tip.ts"
 import { pageFinder } from "./pageFinder.ts"
-import { answered } from "./requests.ts"
+import { answered, failure } from "./requests.ts"
 import { useSelectionMenu } from "./Selections.tsx"
 import { pageSelection, trimmedText } from "./selections.ts"
 import { named } from "./settingRows.ts"
 import { choiceItems, editItems, type Item, pageMenuAt, separated } from "./textMenu.ts"
+import { WebAddress } from "./WebAddress.tsx"
 import { keptPage, placeKept, unplaceKept } from "./webPark.ts"
 import { keyOf } from "./webPlace.ts"
 
@@ -63,6 +63,16 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
     entry.tell = (url) =>
       void answered({ connection, stream }, `${pkg}/moved`, JSON.stringify({ url })).catch(() => undefined)
   }, [entry, connection, stream, pkg, page.follows])
+
+  const goTo = async (typed: string) => {
+    try {
+      const url = await answered({ connection, stream }, `${pkg}/go`, JSON.stringify({ url: typed }))
+      void shown.loadURL(String(url)).catch(() => undefined)
+      return null
+    } catch (error) {
+      return failure(error)
+    }
+  }
 
   const offer = useEffectEvent(async ({ params }: ContextMenuEvent) => {
     const at = pageMenuAt(params, windowZoom())
@@ -166,9 +176,7 @@ export function WebView({ connection, stream, pkg, page, block }: Props) {
           aria-label="Reload"
           onClick={() => shown.reload()}
         />
-        <span className="web-address" {...tip(moves.at)}>
-          {moves.at}
-        </span>
+        <WebAddress url={moves.at} go={page.follows && attached ? goTo : null} />
         <Button emphasis="quiet" size="small" onClick={() => window.open(moves.at)}>
           Open in browser
         </Button>

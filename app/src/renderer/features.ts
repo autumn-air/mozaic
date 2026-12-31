@@ -20,6 +20,14 @@ const MOZAIC = "Mozaic"
 
 export const FEATURES: readonly Feature[] = [
   {
+    key: "web-address",
+    id: "web-address",
+    date: "2026-12-31",
+    area: MOZAIC,
+    title: "Type an address into a web panel",
+    how: "Click the address in a web panel's bar, type another, and press Return to go there. Esc puts the old address back.",
+  },
+  {
     key: "tune-task-new-claude",
     id: "tune-task-new-claude",
     date: "2026-12-30",

@@ -4,3 +4,42 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-group);
 }
+
+button.web-address {
+  padding: var(--space-half) var(--space-1);
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  text-align: left;
+  cursor: text;
+}
+
+button.web-address:hover {
+  color: var(--fg);
+}
+
+.web-address-field {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-half) var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--fg);
+  font: var(--role-detail);
+}
+
+.web-bar:has(.web-address-note) {
+  flex-wrap: wrap;
+}
+
+.web-address-note {
+  flex-basis: 100%;
+  order: 1;
+  color: var(--muted);
+  font: var(--role-detail);
+}
+
+.web-address-note[role="alert"] {
+  color: var(--bad);
+}
