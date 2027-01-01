@@ -5,7 +5,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use mozaic_window::{Key, KeyName, KeyPress, Mods, Request, Text, ToDaemon, ToWindow, Watch};
+use mozaic_window::{
+    Answer, Key, KeyName, KeyPress, Mods, Request, Text, ToDaemon, ToWindow, Watch,
+};
 use mozaicd::Paths;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -149,6 +151,7 @@ pub fn spawn(paths: Paths) -> JoinHandle<anyhow::Result<()>> {
 pub struct Client {
     socket: WebSocketStream<UnixStream>,
     pub patience: Duration,
+    passed_over: Vec<Answer>,
 }
 
 impl Client {
@@ -158,6 +161,7 @@ impl Client {
         Ok(Client {
             socket,
             patience: Duration::from_secs(60),
+            passed_over: Vec::new(),
         })
     }
 
@@ -195,12 +199,20 @@ impl Client {
 
     pub async fn until<T>(&mut self, mut found: impl FnMut(&ToWindow) -> Option<T>) -> T {
         loop {
-            if let Received::Text(message) = self.next().await
-                && let Some(value) = found(&message)
-            {
+            let message = self.receive().await;
+            if let Some(value) = found(&message) {
                 return value;
             }
+            if let ToWindow::Answer(answer) = message {
+                self.passed_over.push(answer);
+            }
         }
+    }
+
+    fn take_passed_over(&mut self, id: u32) -> Vec<Answer> {
+        self.passed_over
+            .extract_if(.., |answer| answer.id == id)
+            .collect()
     }
 }
 
@@ -239,15 +251,21 @@ pub async fn watch(client: &mut Client, id: u32, stream: &str, query: &str, args
 }
 
 pub async fn answer_where(client: &mut Client, id: u32, found: impl Fn(&Value) -> bool) -> Value {
-    client
+    let matching = |answer: &Answer| {
+        let value: Value = serde_json::from_str(&answer.answer).unwrap();
+        found(&value).then_some(value)
+    };
+    if let Some(value) = client.take_passed_over(id).iter().rev().find_map(matching) {
+        return value;
+    }
+    let value = client
         .until(|message| match message {
-            ToWindow::Answer(answer) if answer.id == id => {
-                let value: Value = serde_json::from_str(&answer.answer).unwrap();
-                found(&value).then_some(value)
-            }
+            ToWindow::Answer(answer) if answer.id == id => matching(answer),
             _ => None,
         })
-        .await
+        .await;
+    client.take_passed_over(id);
+    value
 }
 
 pub async fn run(client: &mut Client, stream: &str, command: &str) {

@@ -333,6 +333,18 @@ impl Rig {
         last_turn_where(&mut self.client, TURNS, found).await
     }
 
+    fn last_heard(&self) -> Value {
+        self.api
+            .requests()
+            .into_iter()
+            .rfind(|body| {
+                body["tools"]
+                    .as_array()
+                    .is_some_and(|tools| !tools.is_empty())
+            })
+            .unwrap()
+    }
+
     async fn finished_hearing(&mut self) -> (Value, Vec<Value>) {
         let mut heard = Vec::new();
         let turn = self
@@ -1414,7 +1426,7 @@ async fn a_fooled_agent_asks_before_it_sends_out_even_when_nothing_else_asks() {
         assert_eq!(answered["_tag"], "ok", "{answered}");
     }
     rig.turn_where(|turn| turn["status"] == "finished").await;
-    let heard = rig.api.requests().last().unwrap().to_string();
+    let heard = rig.last_heard().to_string();
     assert!(
         heard.contains("Mozaic didn't send this: You said not to send it"),
         "{heard}"
@@ -1452,7 +1464,7 @@ async fn a_session_that_read_only_private_data_sends_without_asking() {
     rig.prompt("Look around.").await;
     let turn = rig.turn_where(|turn| turn["status"] == "finished").await;
     assert_eq!(turn["asking"], json!([]));
-    let heard = rig.api.requests().last().unwrap().to_string();
+    let heard = rig.last_heard().to_string();
     assert!(!heard.contains("Mozaic didn't send this"), "{heard}");
     let stream = rig.stream.clone();
     watch(
@@ -1626,7 +1638,7 @@ async fn a_scripts_changes_wait_for_one_answer_after_untrusted_text_was_read() {
         assert_eq!(again["_tag"], "err", "{again}");
     }
     rig.turn_where(|turn| turn["status"] == "finished").await;
-    let heard = rig.api.requests().last().unwrap().to_string();
+    let heard = rig.last_heard().to_string();
     assert!(
         heard.contains("Nothing was changed: You said not to make these changes"),
         "{heard}"
@@ -1658,7 +1670,7 @@ async fn auto_mode_runs_a_clean_scripts_list_and_a_failure_stops_the_rest() {
     let mut rig = scripting(changes_without_asking).await;
     let turn = rig.turn_where(|turn| turn["status"] == "finished").await;
     assert_eq!(turn["asking"], json!([]));
-    let heard = rig.api.requests().last().unwrap().to_string();
+    let heard = rig.last_heard().to_string();
     assert!(
         heard.contains("Made 1 of 3 changes, then stopped."),
         "{heard}"
@@ -1839,7 +1851,7 @@ async fn a_script_is_saved_only_by_your_answer_and_a_change_waits_for_another() 
         .turn_where(|turn| asked_to_save(turn, 2).is_some())
         .await;
     let ask = asked_to_save(&turn, 2).unwrap().clone();
-    let results = tool_result_texts(rig.api.requests().last().unwrap());
+    let results = tool_result_texts(&rig.last_heard());
     assert!(
         results
             .iter()
@@ -1851,7 +1863,7 @@ async fn a_script_is_saved_only_by_your_answer_and_a_change_waits_for_another() 
     let answer = json!({"ask": ask["ask"], "chosen": "dont"});
     rig.ask("mozaic:agent/answer-ask", answer).await;
     rig.turn_where(|turn| turn["status"] == "finished").await;
-    let last = rig.api.requests().last().unwrap().clone();
+    let last = rig.last_heard();
     let heard = last.to_string();
     assert!(
         heard.contains("Nothing was saved: You said not to save it"),
@@ -1926,7 +1938,7 @@ async fn your_agent_reads_one_saved_script_by_name_and_no_script_can_take_that_t
     let answer = json!({"ask": ask["ask"], "chosen": "save"});
     rig.ask("mozaic:agent/answer-ask", answer).await;
     rig.turn_where(|turn| turn["status"] == "finished").await;
-    let results = tool_result_texts(rig.api.requests().last().unwrap());
+    let results = tool_result_texts(&rig.last_heard());
     let [.., read, unknown, taken] = results.as_slice() else {
         panic!("{results:?}");
     };

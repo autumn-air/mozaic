@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -89,7 +89,11 @@ jobs:
         run: scripts/wit-json-contract
 
   built-tests:
-    name: Rust tests with built extensions
+    name: Rust tests with built extensions (${{ matrix.part }} of 2)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
@@ -105,7 +109,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: built
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == 1 }}
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-nextest,wasm-tools
@@ -120,16 +125,28 @@ jobs:
           restore-keys: extensions-${{ runner.os }}-
       - run: scripts/build-wasm
       - name: Save the built extensions
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && matrix.part == 1
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *built
           key: extensions-${{ runner.os }}-${{ github.sha }}
+      - name: Restore what the extension templates' builds depend on
+        id: templates
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/customized/target
+          key: templates-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - run: scripts/fetch-agent
       - name: Load every extension once, which the other tests reuse
         run: cargo nextest run --workspace --run-ignored all --status-level fail -E "test(=daemon::every_built_extension_loads_and_the_catalog_lists_it)"
       - name: Tests that load built extensions
-        run: cargo nextest run --workspace --run-ignored only --no-fail-fast --status-level fail --final-status-level slow
+        run: cargo nextest run --workspace --run-ignored only --partition slice:${{ matrix.part }}/2 --no-fail-fast --status-level fail --final-status-level slow
+      - name: Save what the extension templates' builds depend on
+        if: github.ref == 'refs/heads/main' && matrix.part == 1 && steps.templates.outputs.cache-hit != 'true' && !cancelled()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/customized/target
+          key: ${{ steps.templates.outputs.cache-primary-key }}
 
   typescript:
     name: Biome, typecheck, tests, purity
