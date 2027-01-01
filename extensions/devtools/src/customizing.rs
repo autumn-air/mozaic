@@ -46,6 +46,8 @@ const STARTING_TRIES: u32 = 40;
 const STARTING_MS: u32 = 250;
 const FIXING: &str = "This extension, {name}, {what}:\n\n{said}\n\nFix it: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds it each time a file changes. Ask me when you can't tell what's wrong.";
 const FIXING_LOAD: &str = "This extension, {name}, didn't load. Mozaic said:\n\n{said}\n\nFix it: change what's needed so it loads, run `mozaic test`, and commit with a message that says what changed. Mozaic reloads it each time a file changes, and clears its notice once it loads. Ask me when you can't tell what's wrong.";
+const OUT_OF_RANGE: &str = " didn't load: it works with ";
+const FIXING_RANGE: &str = "Read what changed in the package it names, change this extension to fit, and only then widen the range in [uses].";
 const FIXING_STOPPED: &str = "This extension, {name}, stopped running. Mozaic said:\n\n{said}\n\nFix it: find why it stopped and change what's needed so it keeps running, run `mozaic test`, and commit with a message that says what changed. Mozaic reloads it each time a file changes, and clears its notice once it runs again. Ask me when you can't tell what's wrong.";
 const OFFERING: &str = "I'd like to offer my change to Mozaic's {name} extension back to Mozaic, as a pull request. First review it as a careful stranger would, and don't soften what you find: commit everything first (`git status` should be clean), then read `mozaic ext diff {name}` and the files around it. Check:\n- Correctness: logic errors, unhandled cases, bad edge conditions, and tests that don't test what they claim.\n- Where it lives: the change belongs in this extension's folder; tell me when it needs the daemon, the host, or `wit/reactor.wit`, which need an issue first.\n- No code comments: flag every comment the change adds.\n- Neighboring conventions: naming, layout, error handling, test style, and imports match the files beside the change, with shared code pulled out rather than copied.\n- Shared types: a changed record shape in `wit/` has `mozaic ext bump` and upcasters.\n- Checks: run `mozaic test` yourself now, after the last change, and report whether it passed.\n- Visible design choices: layout, wording, sizes, and interactions nothing settles must be listed with 2 to 4 options and a recommendation, not picked silently.\n- Nothing stray: no secrets, personal paths or names, or build output, and no decision entries or release notes.\nFix what you can in a small commit with a message that says what changed, and run `mozaic test` again; leave design questions in Left. Then write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it offers:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\nThen run `mozaic ext offer {name} --review {review}` and tell me the pull request's address, or what stopped it. Ask me when you can't tell what I mean.";
 const REVIEW_FILE: &str = ".git/mozaic-review.md";
@@ -1121,8 +1123,23 @@ pub async fn fix_load(tools: Tools, name: String, said: String, id: String) {
     answer::<FixLoad>(&id, fixed_load(&tools, &name, &said).await);
 }
 
+fn fixing_load(said: &str) -> String {
+    if said.contains(OUT_OF_RANGE) {
+        format!("{FIXING_LOAD} {FIXING_RANGE}")
+    } else {
+        FIXING_LOAD.to_owned()
+    }
+}
+
 async fn fixed_load(tools: &Tools, name: &str, said: &str) -> Result<String, String> {
-    asked_to_fix(tools, name, said, FIXING_LOAD, "why {name} didn't load").await
+    asked_to_fix(
+        tools,
+        name,
+        said,
+        &fixing_load(said),
+        "why {name} didn't load",
+    )
+    .await
 }
 
 pub async fn fix_stopped(tools: Tools, name: String, said: String, id: String) {
@@ -1277,6 +1294,25 @@ mod tests {
         assert!(asked.contains("your extension in /yours/queue didn't load: no wit"));
         assert!(asked.contains("run `mozaic test`"));
         assert!(!asked.contains("{"));
+    }
+
+    #[test]
+    fn the_agent_is_told_to_read_what_changed_only_when_a_range_turned_the_extension_off() {
+        let added = "Read what changed in the package it names, change this extension to fit, and only then widen the range in [uses].";
+        let off = "your extension in /yours/queue didn't load: it works with mozaic:agent <0.15, and 0.15.0 is running";
+        for said in [
+            off.to_owned(),
+            format!("{off}; the one that came with Mozaic runs instead"),
+            format!("{off}; it keeps running as it was until Mozaic restarts"),
+        ] {
+            assert_eq!(fixing_load(&said), format!("{FIXING_LOAD} {added}"));
+        }
+        for said in [
+            "your extension in /yours/queue didn't load: no wit",
+            "your extension in /yours/queue didn't load: mozaic.toml's [uses]: \"mozaic:agent\" = \"0.13+\" isn't a range of versions, such as \">=0.13, <0.15\"",
+        ] {
+            assert_eq!(fixing_load(said), FIXING_LOAD);
+        }
     }
 
     #[test]

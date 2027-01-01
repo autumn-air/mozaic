@@ -4,9 +4,20 @@ const UNLOADED: &str = "your extension in ";
 const DIDNT_LOAD: &str = " didn't load: ";
 const NOT_BUILT: &str = " isn't built yet: ";
 const BROKEN: &str = ":broken:";
+const OUT_OF_RANGE: &str = "it works with ";
+const BAD_USES: &str = "mozaic.toml's [uses]";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    DidntLoad,
+    TurnedOff,
+    ShippedRuns,
+    TurningOff,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unloaded {
+    pub kind: Kind,
     pub name: String,
     pub folder: String,
     pub pkg: String,
@@ -16,7 +27,21 @@ pub struct Unloaded {
 
 impl Unloaded {
     pub fn title(&self) -> String {
-        format!("{} didn't load", self.name)
+        let name = &self.name;
+        match self.kind {
+            Kind::DidntLoad => format!("{name} didn't load"),
+            Kind::TurnedOff => format!("{name} is turned off"),
+            Kind::ShippedRuns => format!("Your copy of {name} is turned off"),
+            Kind::TurningOff => format!("{name} turns off when Mozaic restarts"),
+        }
+    }
+
+    pub fn badge(&self) -> &'static str {
+        match self.kind {
+            Kind::DidntLoad => "Didn't load",
+            Kind::TurnedOff | Kind::ShippedRuns => "Turned off",
+            Kind::TurningOff => "Turning off",
+        }
     }
 }
 
@@ -100,9 +125,39 @@ const REASONS: &[(&str, &str)] = &[
     ),
 ];
 
-fn plain(folder: &str, rest: &str, built: bool) -> String {
+const RUNS_NOW: &[(&str, Kind, &str)] = &[
+    (
+        "; the one that came with Mozaic runs instead",
+        Kind::ShippedRuns,
+        " The one that came with Mozaic runs instead.",
+    ),
+    (
+        "; it keeps running as it was until Mozaic restarts",
+        Kind::TurningOff,
+        " It keeps running as it was until Mozaic restarts.",
+    ),
+];
+
+fn turned_off(rest: &str) -> Option<(Kind, String)> {
+    let works_with = rest.strip_prefix(OUT_OF_RANGE)?;
+    let (kind, works_with, runs_now) = RUNS_NOW
+        .iter()
+        .find_map(|(ending, kind, said)| Some((*kind, works_with.strip_suffix(ending)?, *said)))
+        .unwrap_or((Kind::TurnedOff, works_with, ""));
+    Some((kind, format!("It works with {works_with}.{runs_now}")))
+}
+
+fn plain(folder: &str, rest: &str, built: bool) -> (Kind, String) {
     if !built {
-        return format!("It hasn't been built yet. Build it with `mozaic build {folder}`.");
+        let said = format!("It hasn't been built yet. Build it with `mozaic build {folder}`.");
+        return (Kind::DidntLoad, said);
+    }
+    turned_off(rest).unwrap_or_else(|| (Kind::DidntLoad, broken(rest)))
+}
+
+fn broken(rest: &str) -> String {
+    if rest.starts_with(BAD_USES) {
+        return rest.to_owned();
     }
     REASONS
         .iter()
@@ -151,9 +206,11 @@ fn read_line(line: &str) -> Option<Unloaded> {
         }
     };
     let name = Path::new(folder).file_name()?.to_str()?.to_owned();
+    let (kind, reason) = plain(folder, because, built);
     Some(Unloaded {
+        kind,
         pkg: format!("{BROKEN}{name}"),
-        reason: plain(folder, because, built),
+        reason,
         folder: folder.to_owned(),
         said: line.to_owned(),
         name,
@@ -279,6 +336,64 @@ mod tests {
             );
         }
         assert_eq!(said("something new went wrong"), "something new went wrong");
+    }
+
+    #[test]
+    fn an_extension_out_of_range_is_turned_off_and_says_what_runs_now() {
+        let read_one = |reason: &str| {
+            read(&lines(&[&format!(
+                "your extension in /me/extensions/queue didn't load: {reason}"
+            )]))
+            .remove(0)
+        };
+        let cases = [
+            (
+                "it works with me:wasm-tools >=0.13, <0.15, and 0.15.0 is running",
+                "queue is turned off",
+                "It works with me:wasm-tools >=0.13, <0.15, and 0.15.0 is running.",
+            ),
+            (
+                "it works with me:wasm-tools >=0.13, which isn't running",
+                "queue is turned off",
+                "It works with me:wasm-tools >=0.13, which isn't running.",
+            ),
+            (
+                "it works with Mozaic >=0.3, and this is Mozaic 0.2.0",
+                "queue is turned off",
+                "It works with Mozaic >=0.3, and this is Mozaic 0.2.0.",
+            ),
+            (
+                "it works with me:wasm-tools <0.15, and 0.15.0 is running; the one that came with Mozaic runs instead",
+                "Your copy of queue is turned off",
+                "It works with me:wasm-tools <0.15, and 0.15.0 is running. The one that came with Mozaic runs instead.",
+            ),
+            (
+                "it works with me:wasm-tools <0.15, and 0.15.0 is running; it keeps running as it was until Mozaic restarts",
+                "queue turns off when Mozaic restarts",
+                "It works with me:wasm-tools <0.15, and 0.15.0 is running. It keeps running as it was until Mozaic restarts.",
+            ),
+        ];
+        for (reason, title, plain) in cases {
+            let found = read_one(reason);
+            assert_eq!(found.title(), title, "{reason}");
+            assert_eq!(found.reason, plain, "{reason}");
+            assert!(found.said.ends_with(reason), "{}", found.said);
+        }
+    }
+
+    #[test]
+    fn a_range_that_cant_be_read_didnt_load_and_keeps_its_words() {
+        for reason in [
+            r#"mozaic.toml's [uses]: "me:wasm-tools" = "0.13+" isn't a range of versions, such as ">=0.13, <0.15""#,
+            r#"mozaic.toml's [uses]: "wasm-tools" isn't a package name, such as "mozaic:agent""#,
+        ] {
+            let found = read(&lines(&[&format!(
+                "your extension in /me/extensions/queue didn't load: {reason}"
+            )]))
+            .remove(0);
+            assert_eq!(found.title(), "queue didn't load");
+            assert_eq!(found.reason, reason);
+        }
     }
 
     #[test]
