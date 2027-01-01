@@ -365,8 +365,8 @@ fn a_package_out_of_range_stops_the_load_and_says_what_is_installed() {
         stopped().to_string(),
         "it works with t:agent >=0.13, <0.15, which isn't installed"
     );
-    provider(dir.path(), "a", "0.15.0");
-    provider(dir.path(), "b", "0.12.0");
+    provider(dir.path(), "a", "0.12.0");
+    provider(dir.path(), "b", "0.15.0");
     assert_eq!(
         stopped().to_string(),
         "it works with t:agent >=0.13, <0.15, and 0.15.0 is installed"
