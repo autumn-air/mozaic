@@ -1,10 +1,15 @@
 use crate::common;
 
+use std::fs::{File, TryLockError};
+use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
-use common::{Client, Daemon, answer_where, built, spawn};
+use common::{Client, Daemon, answer_where, built, repo, spawn};
 use mozaic_window::{Attach, ListContributions, Problem, ToDaemon, ToWindow, Watch};
+use mozaicd::{AlreadyRunning, Paths};
 use serde_json::json;
 
 fn watch(id: u32, stream: &str, query: &str, args: serde_json::Value) -> ToDaemon {
@@ -274,4 +279,140 @@ async fn a_socket_left_by_a_crashed_daemon_is_replaced() {
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     client.send(&ToDaemon::Stop).await;
     daemon.join().unwrap();
+}
+
+const REFUSES_WITHIN: Duration = Duration::from_secs(20);
+
+fn without_extensions(paths: &mut Paths) {
+    paths.builtins = paths.data.join("builtins");
+    std::fs::create_dir_all(&paths.builtins).unwrap();
+}
+
+fn bare(dir: &Path) -> Paths {
+    let mut paths = Paths::under(dir, &repo());
+    without_extensions(&mut paths);
+    paths
+}
+
+fn lock_of(dir: &Path) -> File {
+    File::options()
+        .create(true)
+        .append(true)
+        .open(dir.join("daemon.lock"))
+        .unwrap()
+}
+
+fn held_lock(dir: &Path) -> File {
+    let lock = lock_of(dir);
+    lock.try_lock().unwrap();
+    lock
+}
+
+fn ends_within(limit: Duration, mut ended: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + limit;
+    while !ended() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
+fn refusal(paths: Paths) -> anyhow::Error {
+    let serving = spawn(paths);
+    assert!(
+        ends_within(REFUSES_WITHIN, || serving.is_finished()),
+        "the daemon started instead of refusing"
+    );
+    serving.join().unwrap().unwrap_err()
+}
+
+#[test]
+fn a_daemon_refuses_a_folder_another_holds_before_it_opens_anything() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = bare(dir.path());
+    let _held = held_lock(dir.path());
+    let error = refusal(paths.clone());
+    assert_eq!(
+        error.downcast_ref::<AlreadyRunning>().unwrap().data,
+        paths.data
+    );
+    assert!(!paths.log().exists());
+}
+
+#[test]
+fn a_daemon_starts_once_the_folder_is_free_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let held = held_lock(dir.path());
+    refusal(bare(dir.path()));
+    drop(held);
+    let daemon = Daemon::start_with(dir, without_extensions);
+    assert!(daemon.paths.log().exists());
+}
+
+#[tokio::test]
+async fn a_daemon_holds_its_folder_until_it_has_stopped() {
+    let mut daemon = Daemon::start_with(tempfile::tempdir().unwrap(), without_extensions);
+    let lock = lock_of(&daemon.paths.data);
+    assert_eq!(lock.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(matches!(lock.try_lock(), Err(TryLockError::WouldBlock)));
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    client.send(&ToDaemon::Stop).await;
+    daemon.join().unwrap();
+    lock.try_lock().unwrap();
+}
+
+#[test]
+fn a_daemon_refuses_the_same_way_when_an_older_one_answers_without_the_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = bare(dir.path());
+    let _older = std::os::unix::net::UnixListener::bind(paths.socket()).unwrap();
+    let error = refusal(paths.clone());
+    assert!(error.is::<AlreadyRunning>(), "{error:#}");
+    assert!(!paths.log().exists());
+}
+
+#[test]
+fn a_daemon_starts_when_its_folder_cannot_be_locked() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("daemon.lock")).unwrap();
+    let daemon = Daemon::start_with(dir, without_extensions);
+    assert!(daemon.paths.log().exists());
+}
+
+#[test]
+fn a_refused_daemon_exits_with_75_and_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = bare(dir.path());
+    let _held = held_lock(dir.path());
+    let mut daemon = Command::new(env!("CARGO_BIN_EXE_mozaicd"))
+        .env("HOME", &paths.home)
+        .env("MOZAIC_DATA_DIR", &paths.data)
+        .env("MOZAIC_CACHE_DIR", &paths.cache)
+        .env("MOZAIC_CONFIG_DIR", &paths.config)
+        .env("MOZAIC_BUILTINS", &paths.builtins)
+        .env_remove("MOZAIC_SOCKET")
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut status = None;
+    let ended = ends_within(REFUSES_WITHIN, || {
+        status = daemon.try_wait().unwrap();
+        status.is_some()
+    });
+    if !ended {
+        daemon.kill().unwrap();
+        daemon.wait().unwrap();
+    }
+    let mut said = String::new();
+    daemon.stderr.unwrap().read_to_string(&mut said).unwrap();
+    assert_eq!(status.and_then(|status| status.code()), Some(75), "{said}");
+    assert_eq!(
+        said,
+        format!(
+            "mozaicd: another mozaicd is already running or starting on {}\n",
+            paths.data.display()
+        )
+    );
 }
