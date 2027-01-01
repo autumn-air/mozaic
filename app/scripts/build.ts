@@ -56,7 +56,7 @@ await Promise.all([
     plugins: [reactCompiler],
     define: { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "development") },
   }),
-  copyFile(path.join(src, "renderer/index.html"), path.join(next, "index.html")),
+  ...["index.html", "starting.html"].map((page) => copyFile(path.join(src, "renderer", page), path.join(next, page))),
   cp(path.join(app, "third-party"), path.join(next, "third-party"), { recursive: true }),
   writeFile(path.join(next, "styles.css"), stylesheet()),
 ])

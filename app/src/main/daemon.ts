@@ -164,7 +164,13 @@ const listening = (socket: string) =>
     })
   })
 
-const START_AGAIN_MS = 2000
+export type Waits = { readonly start: number; readonly stop: number; readonly againMs: number }
+
+const WAITS: Waits = { start: 200, stop: 200, againMs: 2000 }
+
+export type Starting = { readonly begun: () => void; readonly answered: () => void }
+
+const UNWATCHED: Starting = { begun: () => {}, answered: () => {} }
 
 const isAnswering = (socket: string) =>
   answers(socket).pipe(Effect.match({ onSuccess: () => true, onFailure: () => false }))
@@ -174,15 +180,19 @@ const hasExited = (child: ChildProcess) => child.exitCode !== null || child.sign
 const isServedBy = (socket: string, child: ChildProcess) =>
   listening(socket).pipe(Effect.match({ onSuccess: (pid) => pid === child.pid, onFailure: () => true }))
 
-const start = (daemon: Daemon, attempts: number, againMs: number) =>
+const start = (daemon: Daemon, { start: attempts, againMs }: Waits, starting: Starting) =>
   Effect.gen(function* () {
     const { socket, log } = daemon
     const binary = chosen(daemon, true)
     let child = yield* startDetached(binary, log)
     let startedAt = Date.now()
+    starting.begun()
     for (let attempt = 0; attempt <= attempts; attempt++) {
       const exited = hasExited(child)
-      if (yield* isAnswering(socket)) return !exited && (yield* isServedBy(socket, child)) ? "ours" : "another"
+      if (yield* isAnswering(socket)) {
+        starting.answered()
+        return !exited && (yield* isServedBy(socket, child)) ? "ours" : "another"
+      }
       if (exited && child.exitCode !== ALREADY_RUNNING) break
       if (exited && Date.now() - startedAt >= againMs) {
         child = yield* startDetached(binary, log)
@@ -218,15 +228,16 @@ export const stopDaemon = ({ socket }: Pick<Place, "socket">, attempts = 200) =>
 export const ensureDaemon = (
   daemon: Daemon,
   restart: Effect.Effect<boolean> = Effect.succeed(false),
-  attempts = 200,
-  againMs = START_AGAIN_MS,
+  waits: Partial<Waits> = {},
+  starting = UNWATCHED,
 ): Effect.Effect<void, CantStart | NeverStarted | NotFound | DidntStop> => {
-  const startOrCheck = start(daemon, attempts, againMs).pipe(
+  const limits = { ...WAITS, ...waits }
+  const startOrCheck = start(daemon, limits, starting).pipe(
     Effect.andThen((answering) =>
-      answering === "ours" ? Effect.void : ensureDaemon(daemon, restart, attempts, againMs),
+      answering === "ours" ? Effect.void : ensureDaemon(daemon, restart, waits, starting),
     ),
   )
-  const replace = stopDaemon(daemon, attempts).pipe(Effect.andThen(startOrCheck))
+  const replace = stopDaemon(daemon, limits.stop).pipe(Effect.andThen(startOrCheck))
   return answers(daemon.socket).pipe(
     Effect.matchEffect({
       onFailure: () => startOrCheck,
