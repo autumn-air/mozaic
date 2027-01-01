@@ -7,6 +7,7 @@ use mozaic_wit_json::WitResult;
 const A_BIG_TABLE: usize = 3_000_000;
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_huge_csv_shows_its_first_rows_instead_of_running_the_reactor_out_of_fuel() {
     let rig = Rig::new(&["extensions/file"]);
     let mut text = String::from("id,name,note\n");
