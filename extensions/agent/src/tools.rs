@@ -1,3 +1,5 @@
+use std::path::Path;
+
 pub const READS: &str = "mozaic";
 pub const ACTS: &str = "mozaic-act";
 const INSTRUCTIONS: &str = "You are running inside Mozaic, a terminal app. These tools see its workspaces, panels, and terminals, and the extensions Mozaic is built from. When the person mentions something they ran, read it with terminal_command_output instead of asking them to paste it. When they ask what Mozaic or one of its extensions does, look it up with these tools rather than answering from memory: a name like git or terminal may mean Mozaic's extension rather than the program. Before you build or change an extension, read catalog_guide.";
@@ -39,6 +41,31 @@ pub fn instructions(habits: Habits) -> String {
         .join(" ")
 }
 
+pub struct Daemon {
+    pub socket: String,
+    pub config: String,
+    pub cache: String,
+}
+
+fn data_folder(socket: &str) -> String {
+    Path::new(socket)
+        .parent()
+        .map(|folder| folder.display().to_string())
+        .unwrap_or_default()
+}
+
+pub fn server_env(at: &Daemon, stream: &str, habits: Habits) -> Vec<(&'static str, String)> {
+    vec![
+        ("MOZAIC_SOCKET", at.socket.clone()),
+        ("MOZAIC_DATA_DIR", data_folder(&at.socket)),
+        ("MOZAIC_CONFIG_DIR", at.config.clone()),
+        ("MOZAIC_CACHE_DIR", at.cache.clone()),
+        ("MOZAIC_TERMINAL", stream.to_owned()),
+        ("MOZAIC_ASKS_BEFORE_SENDING", "1".to_owned()),
+        ("MOZAIC_MCP_INSTRUCTIONS", instructions(habits)),
+    ]
+}
+
 pub fn takes_asks(queue_tools: &[String]) -> bool {
     queue_tools.iter().any(|tool| tool == ADD_TO_QUEUE)
 }
@@ -77,6 +104,27 @@ mod tests {
     fn naming_opened_panels_adds_one_instruction() {
         assert_eq!(instructions(Habits::default()), standing());
         assert_eq!(instructions(NAMES), format!("{} {NAMING}", standing()));
+    }
+
+    #[test]
+    fn mozaics_servers_are_told_every_folder_of_the_daemon_they_ask() {
+        let at = Daemon {
+            socket: "/Me/Mozaic Dev/mozaicd.sock".to_owned(),
+            config: "/me/mozaic-dev".to_owned(),
+            cache: "/Caches/Mozaic Dev".to_owned(),
+        };
+        assert_eq!(
+            server_env(&at, "agent:1", NAMES),
+            [
+                ("MOZAIC_SOCKET", "/Me/Mozaic Dev/mozaicd.sock".to_owned()),
+                ("MOZAIC_DATA_DIR", "/Me/Mozaic Dev".to_owned()),
+                ("MOZAIC_CONFIG_DIR", "/me/mozaic-dev".to_owned()),
+                ("MOZAIC_CACHE_DIR", "/Caches/Mozaic Dev".to_owned()),
+                ("MOZAIC_TERMINAL", "agent:1".to_owned()),
+                ("MOZAIC_ASKS_BEFORE_SENDING", "1".to_owned()),
+                ("MOZAIC_MCP_INSTRUCTIONS", instructions(NAMES)),
+            ]
+        );
     }
 
     #[test]

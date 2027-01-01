@@ -74,7 +74,7 @@ use crate::reactor::{
 use crate::restart::cut_off_reason;
 use crate::sends;
 use crate::taint::{self, SENDING_ASK};
-use crate::tools::{ACTS, Habits, READS, instructions, quiet_tools};
+use crate::tools::{ACTS, Daemon, Habits, READS, quiet_tools, server_env};
 use crate::turn::{
     Change, Ended, Field, LaterCalls, Murmur, Output, Pending, Run, accepted, allowing, approval,
     asked_questions, changes, changes_approval, config_options, context_note, explain, failed_key,
@@ -616,27 +616,35 @@ fn habits() -> Habits {
     }
 }
 
+fn own_daemon() -> Option<(String, Daemon)> {
+    let var = |name: &str| std::env::var(name).ok();
+    let daemon = Daemon {
+        socket: var("MOZAIC_SOCKET")?,
+        config: var("MOZAIC_CONFIG_DIR")?,
+        cache: var("MOZAIC_CACHE_DIR")?,
+    };
+    Some((var("MOZAIC_BIN")?, daemon))
+}
+
 fn mozaic_servers(stream: &str, inside: bool, habits: Habits) -> Vec<McpServer> {
     if inside {
         return Vec::new();
     }
-    let (Ok(bin), Ok(socket)) = (std::env::var("MOZAIC_BIN"), std::env::var("MOZAIC_SOCKET"))
-    else {
+    let Some((bin, daemon)) = own_daemon() else {
         return Vec::new();
     };
     if !mozaic_tools() {
         return Vec::new();
     }
+    let env: Vec<EnvVariable> = server_env(&daemon, stream, habits)
+        .into_iter()
+        .map(|(name, value)| EnvVariable::new(name, value))
+        .collect();
     let server = |name: &str, part: &str| {
         McpServer::Stdio(
             McpServerStdio::new(name, Path::new(&bin).join("mozaic"))
                 .args(vec!["mcp".into(), part.into()])
-                .env(vec![
-                    EnvVariable::new("MOZAIC_SOCKET", socket.clone()),
-                    EnvVariable::new("MOZAIC_TERMINAL", stream),
-                    EnvVariable::new("MOZAIC_ASKS_BEFORE_SENDING", "1"),
-                    EnvVariable::new("MOZAIC_MCP_INSTRUCTIONS", instructions(habits)),
-                ]),
+                .env(env.clone()),
         )
     };
     vec![server(READS, "reads"), server(ACTS, "acts")]

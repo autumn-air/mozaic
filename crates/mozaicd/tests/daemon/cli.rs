@@ -1,17 +1,14 @@
 use crate::common;
 
-use std::process::Command;
-
-use common::Daemon;
+use common::{Daemon, mozaic_command};
 
 fn mozaic(daemon: &Daemon, command: &str) -> std::process::Output {
     mozaic_with(daemon, &[command])
 }
 
 fn mozaic_with(daemon: &Daemon, args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    mozaic_command(&daemon.paths.data)
         .args(args)
-        .env("MOZAIC_DATA_DIR", &daemon.paths.data)
         .output()
         .unwrap()
 }
@@ -32,11 +29,7 @@ fn mozaic_health_reports_the_daemon_and_mozaic_stop_ends_it() {
 #[test]
 fn mozaic_says_when_no_daemon_is_running() {
     let dir = tempfile::tempdir().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_mozaic"))
-        .arg("stop")
-        .env("MOZAIC_DATA_DIR", dir.path())
-        .output()
-        .unwrap();
+    let output = mozaic_command(dir.path()).arg("stop").output().unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("isn't running"));
 }
@@ -44,7 +37,7 @@ fn mozaic_says_when_no_daemon_is_running() {
 #[test]
 fn mozaic_doctor_says_what_to_install_without_running_it_when_no_one_can_answer() {
     let dir = tempfile::tempdir().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let output = mozaic_command(dir.path())
         .arg("doctor")
         .env("HOME", dir.path())
         .env("PATH", "/usr/bin:/bin")
@@ -82,11 +75,10 @@ fn mozaic_http_is_ask_and_runs_command_and_an_unknown_one_is_refused() {
         );
         std::io::Write::write_all(&mut stream, reply.as_bytes()).unwrap();
     });
-    let called = Command::new(env!("CARGO_BIN_EXE_mozaic"))
-        .args(["http", "GET", &format!("127.0.0.1:{port}/health")])
-        .env("MOZAIC_DATA_DIR", &daemon.paths.data)
-        .output()
-        .unwrap();
+    let called = mozaic_with(
+        &daemon,
+        &["http", "GET", &format!("127.0.0.1:{port}/health")],
+    );
     served.join().unwrap();
     let printed = String::from_utf8_lossy(&called.stdout);
     assert!(called.status.success(), "{called:?}");
@@ -112,6 +104,11 @@ fn mozaic_guide_lists_the_loaded_extensions_and_prints_one_in_full() {
         "{printed}"
     );
     assert!(printed.contains("- **git** (mozaic:git@"), "{printed}");
+    let yours = daemon.paths.your_extensions();
+    assert!(
+        printed.contains(&format!("makes it in {}/<name>/", yours.display())),
+        "{printed}"
+    );
     assert!(
         printed.chars().count() < 30_000,
         "{}",
