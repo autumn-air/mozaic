@@ -8,7 +8,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use common::{Client, Daemon, answer_where, built, repo, spawn};
-use mozaic_window::{Attach, ListContributions, Problem, ToDaemon, ToWindow, Watch};
+use mozaic_window::{
+    ActivityShows, Attach, ListContributions, Problem, ToDaemon, ToWindow, Watch, WatchActivity,
+};
 use mozaicd::{AlreadyRunning, Paths};
 use serde_json::json;
 
@@ -360,6 +362,37 @@ async fn a_daemon_holds_its_folder_until_it_has_stopped() {
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     client.send(&ToDaemon::Stop).await;
     daemon.join().unwrap();
+    lock.try_lock().unwrap();
+}
+
+#[test]
+fn a_daemon_holds_its_folder_until_its_databases_are_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = bare(dir.path());
+    let serving = tokio::runtime::Runtime::new().unwrap();
+    let served = serving.spawn(mozaicd::serve(paths.clone()));
+    assert!(ends_within(REFUSES_WITHIN, || {
+        std::os::unix::net::UnixStream::connect(paths.socket()).is_ok()
+    }));
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let mut client = Client::connect(&paths.socket()).await.unwrap();
+        client
+            .send(&ToDaemon::WatchActivity(WatchActivity {
+                id: 1,
+                pkg: "mozaic:terminal".into(),
+                shows: ActivityShows::Records,
+                count: 10,
+            }))
+            .await;
+        client
+            .until(|message| matches!(message, ToWindow::Activity(_)).then_some(()))
+            .await;
+        client.send(&ToDaemon::Stop).await;
+        served.await.unwrap().unwrap();
+    });
+    let lock = lock_of(dir.path());
+    assert!(matches!(lock.try_lock(), Err(TryLockError::WouldBlock)));
+    drop(serving);
     lock.try_lock().unwrap();
 }
 

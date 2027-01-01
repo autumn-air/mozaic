@@ -49,6 +49,7 @@ pub struct State {
     saving: Mutex<()>,
     saved: Notify,
     pub tagged: Tagged,
+    _held: Option<File>,
 }
 
 #[derive(Debug)]
@@ -70,7 +71,7 @@ impl std::error::Error for AlreadyRunning {}
 
 pub async fn serve(paths: Paths) -> anyhow::Result<()> {
     prepare(&paths)?;
-    let _held = hold(&paths)?;
+    let held = hold(&paths)?;
     clear_socket(&paths)?;
     match crate::naming::migrate(&paths) {
         Ok(notes) => notes.iter().for_each(|note| eprintln!("mozaicd: {note}")),
@@ -148,6 +149,7 @@ pub async fn serve(paths: Paths) -> anyhow::Result<()> {
         saving: Mutex::new(()),
         saved: Notify::new(),
         tagged,
+        _held: held,
     });
     forward(notices.folds, notices_out, notice_message);
     forward_reactors(Arc::downgrade(&state), notices.reactors);
