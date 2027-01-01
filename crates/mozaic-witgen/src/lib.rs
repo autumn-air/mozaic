@@ -40,7 +40,7 @@ pub struct WitPackage {
     pub resolve: Resolve,
     pub package: PackageId,
     pub uses: Vec<Used>,
-    pub resolved: BTreeMap<String, Version>,
+    pub resolved: BTreeMap<String, BTreeSet<Version>>,
 }
 
 impl WitPackage {
@@ -56,59 +56,49 @@ impl WitPackage {
     }
 
     pub fn load_text_beside(path: &Path, text: &str, packages: &[&Path]) -> anyhow::Result<Self> {
-        Ok(Self::loaded(path, text, packages)?.0)
+        let source = WitSource::parse(path, text)?;
+        Self::load_among(&source, &wit_sources(packages)?.iter().collect::<Vec<_>>())
+    }
+
+    pub fn load_among(source: &WitSource, others: &[&WitSource]) -> anyhow::Result<Self> {
+        Ok(Self::settled(source, others)?.0)
     }
 
     fn load_with_sources(path: &Path, packages: &[&Path]) -> anyhow::Result<(Self, Vec<PathBuf>)> {
-        let text =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        Self::loaded(path, &text, packages)
+        let source = WitSource::read(path)?;
+        Self::settled(&source, &wit_sources(packages)?.iter().collect::<Vec<_>>())
     }
 
-    fn loaded(path: &Path, text: &str, packages: &[&Path]) -> anyhow::Result<(Self, Vec<PathBuf>)> {
+    fn settled(source: &WitSource, others: &[&WitSource]) -> anyhow::Result<(Self, Vec<PathBuf>)> {
+        let WitSource {
+            path, text, uses, ..
+        } = source;
         let main = parse_text(path, text)?;
-        let mut available = Vec::new();
-        for dir in packages {
-            for other in wit_files(dir)? {
-                if other == path {
-                    continue;
-                }
-                let Ok(contents) = std::fs::read_to_string(&other) else {
-                    continue;
-                };
-                if let Ok(group) = parse_text(&other, &contents)
-                    && !same_package(&group.main.name, &main.main.name)
-                {
-                    available.push(Neighbor {
-                        path: other,
-                        text: contents,
-                        group,
-                    });
-                }
-            }
-        }
-        let names: Vec<PackageName> = available
+        let available: Vec<&WitSource> = others
             .iter()
-            .map(|neighbor| neighbor.group.main.name.clone())
+            .copied()
+            .filter(|other| other.path != *path && !same_package(&other.name, &source.name))
             .collect();
+        let names: Vec<PackageName> = available.iter().map(|other| other.name.clone()).collect();
         let optional = depends::optional_packages(&main);
-        let settled = depends::settled(text, &main, &names, &optional, &Uses::beside(path)?);
+        let settled = depends::settled(text, &main, &names, &optional, uses);
         if let Some(out) = settled.out_of_range {
             return Err(out.into());
         }
-        let main = if settled.text == text {
+        let main = if settled.text == *text {
             main
         } else {
             parse_text(path, &settled.text)?
         };
-        let resolved = main
-            .main
-            .foreign_deps
-            .keys()
-            .filter_map(|name| Some((depends::package_of(name), name.version.clone()?)))
-            .collect();
+        let mut resolved: BTreeMap<String, BTreeSet<Version>> = BTreeMap::new();
+        for name in main.main.foreign_deps.keys() {
+            if let Some(version) = &name.version {
+                let versions = resolved.entry(depends::package_of(name)).or_default();
+                versions.insert(version.clone());
+            }
+        }
         let (sources, others): (Vec<PathBuf>, Vec<UnresolvedPackageGroup>) =
-            used_by(&main, available, &names).into_iter().unzip();
+            used_by(&main, &available, &names)?.into_iter().unzip();
         let mut resolve = Resolve::default();
         let package = resolve
             .push_groups(main, others)
@@ -228,46 +218,105 @@ fn parse_text(path: &Path, text: &str) -> anyhow::Result<UnresolvedPackageGroup>
         .map_err(|(map, error)| anyhow!("{}", error.render(&map)))
 }
 
-struct Neighbor {
-    path: PathBuf,
+#[derive(Clone, Debug)]
+pub struct WitSource {
+    pub path: PathBuf,
+    pub uses: Uses,
     text: String,
-    group: UnresolvedPackageGroup,
+    name: PackageName,
 }
 
-impl Neighbor {
-    fn settled(self, names: &[PackageName]) -> (PathBuf, UnresolvedPackageGroup) {
-        let optional = depends::optional_packages(&self.group);
-        let uses = Uses::beside(&self.path).unwrap_or_default();
-        let settled = depends::settled(&self.text, &self.group, names, &optional, &uses);
+impl WitSource {
+    pub fn read(path: &Path) -> anyhow::Result<Self> {
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        Self::parse(path, &text)
+    }
+
+    fn parse(path: &Path, text: &str) -> anyhow::Result<Self> {
+        let name = parse_text(path, text)?.main.name;
+        Ok(Self::named(name, path, text, Uses::beside(path)?))
+    }
+
+    fn neighbor(path: &Path) -> Option<Self> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let name = parse_text(path, &text).ok()?.main.name;
+        let uses = Uses::beside(path).unwrap_or_default();
+        Some(Self::named(name, path, &text, uses))
+    }
+
+    fn named(name: PackageName, path: &Path, text: &str, uses: Uses) -> Self {
+        WitSource {
+            path: path.to_owned(),
+            uses,
+            text: text.to_owned(),
+            name,
+        }
+    }
+
+    pub fn package(&self) -> String {
+        depends::package_of(&self.name)
+    }
+
+    pub fn version(&self) -> Option<&Version> {
+        self.name.version.as_ref()
+    }
+
+    fn settled_among(
+        &self,
+        names: &[PackageName],
+    ) -> anyhow::Result<(PathBuf, UnresolvedPackageGroup)> {
+        let group = parse_text(&self.path, &self.text)?;
+        let optional = depends::optional_packages(&group);
+        let settled = depends::settled(&self.text, &group, names, &optional, &self.uses);
         let group = (settled.text != self.text)
             .then(|| parse_text(&self.path, &settled.text).ok())
             .flatten()
-            .unwrap_or(self.group);
-        (self.path, group)
+            .unwrap_or(group);
+        Ok((self.path.clone(), group))
     }
+}
+
+pub fn wit_sources(dirs: &[&Path]) -> anyhow::Result<Vec<WitSource>> {
+    let mut sources = Vec::new();
+    for dir in dirs {
+        sources.extend(
+            wit_files(dir)?
+                .iter()
+                .filter_map(|path| WitSource::neighbor(path)),
+        );
+    }
+    Ok(sources)
+}
+
+pub fn package_line(text: &str) -> Option<String> {
+    let line = text
+        .lines()
+        .map(str::trim_start)
+        .find(|line| line.starts_with("package "))?;
+    let (line, _) = line.split_once(';')?;
+    let group = parse_text(Path::new("package.wit"), &format!("{line};")).ok()?;
+    Some(depends::package_of(&group.main.name))
 }
 
 fn used_by(
     main: &UnresolvedPackageGroup,
-    mut available: Vec<Neighbor>,
+    available: &[&WitSource],
     names: &[PackageName],
-) -> Vec<(PathBuf, UnresolvedPackageGroup)> {
+) -> anyhow::Result<Vec<(PathBuf, UnresolvedPackageGroup)>> {
     let mut wanted: Vec<PackageName> = main.main.foreign_deps.keys().cloned().collect();
     let mut used: Vec<(PathBuf, UnresolvedPackageGroup)> = Vec::new();
     while let Some(name) = wanted.pop() {
         if used.iter().any(|(_, group)| group.main.name == name) {
             continue;
         }
-        if let Some(at) = available
-            .iter()
-            .position(|neighbor| neighbor.group.main.name == name)
-        {
-            let (path, group) = available.remove(at).settled(names);
+        if let Some(source) = available.iter().find(|source| source.name == name) {
+            let (path, group) = source.settled_among(names)?;
             wanted.extend(group.main.foreign_deps.keys().cloned());
             used.push((path, group));
         }
     }
-    used
+    Ok(used)
 }
 
 fn wit_files(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {

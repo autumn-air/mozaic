@@ -89,13 +89,9 @@ impl Core {
         let content = Arc::new(ContentStore::open(&paths.content())?);
         let engine = engine()?;
         let cache = Cache::new(paths.folds(), engine.clone());
-        let loaded = extensions::load(
-            &paths.builtins,
-            &paths.your_extensions(),
-            &paths.wit,
-            &cache,
-        )?;
-        for problem in &loaded.problems {
+        let loaded = settled(paths, &cache, &[])?;
+        let (problems, extensions) = (loaded.lines(), loaded.extensions);
+        for problem in &problems {
             eprintln!("mozaicd: {problem}");
         }
         let chosen = Chosen::default();
@@ -132,8 +128,8 @@ impl Core {
             log,
             content,
             cache,
-            extensions: Mutex::new(Arc::new(loaded.extensions)),
-            problems: Mutex::new(loaded.problems),
+            extensions: Mutex::new(Arc::new(extensions)),
+            problems: Mutex::new(problems),
             chosen,
         };
         for problem in core.apply(settings).await? {
@@ -155,51 +151,43 @@ impl Core {
     }
 
     pub async fn reload(&self, paths: &Paths, settings: &Settings) -> anyhow::Result<Reloaded> {
-        let mut loaded = extensions::load(
-            &paths.builtins,
-            &paths.your_extensions(),
-            &paths.wit,
-            &self.cache,
-        )?;
         let before = self.extensions();
-        loaded.keep_running(&before);
-        let Loaded {
-            extensions: loaded,
-            problems: load_problems,
-        } = loaded;
-        *locked(&self.problems) = load_problems.clone();
-        if let Some(gone) = before
-            .iter()
-            .find(|old| !loaded.iter().any(|new| new.package == old.package))
-        {
+        let mut loaded = settled(paths, &self.cache, &before)?;
+        *locked(&self.problems) = loaded.lines();
+        if let Some(gone) = before.iter().find(|old| {
+            !loaded
+                .extensions
+                .iter()
+                .any(|new| new.package == old.package)
+        }) {
             bail!(
                 "{} is gone, and unloading an extension needs a restart",
                 gone.package
             );
         }
         let mut packages: Vec<String> = loaded
+            .extensions
             .iter()
             .filter(|new| !before.iter().any(|old| old.same_as(new)))
             .map(|new| new.package.clone())
             .collect();
         if packages.is_empty() {
-            let tables = loaded.iter().any(|new| {
+            let tables = loaded.extensions.iter().any(|new| {
                 before
                     .iter()
                     .any(|old| old.package == new.package && old.contributions != new.contributions)
             });
             if tables {
-                *locked(&self.extensions) = Arc::new(loaded);
+                self.hold(&loaded);
             }
             return Ok(Reloaded {
                 packages,
-                problems: load_problems,
+                problems: loaded.lines(),
                 stopped: Vec::new(),
                 tables,
             });
         }
-        *locked(&self.extensions) = Arc::new(loaded);
-        let mut problems = load_problems;
+        self.hold(&loaded);
         let mut settings_problems = self.apply(settings).await?;
         let mut stopped = Vec::new();
         for extension in self.extensions().iter() {
@@ -213,12 +201,14 @@ impl Core {
                 stopped.push(couldnt_start(extension, &error));
                 continue;
             };
-            let problem = old_one_stays(extension, &error);
-            locked(&self.problems).push(problem.clone());
-            problems.push(problem);
+            loaded.problems.push(old_one_stays(extension, &error));
+            loaded.put_back(old);
+            self.hold(&loaded);
             packages.retain(|package| *package != extension.package);
-            settings_problems = self.put_back(old, settings).await?;
+            self.apply_to(old, settings).await?;
+            settings_problems = self.choose(settings);
         }
+        let mut problems = loaded.lines();
         problems.extend(settings_problems);
         Ok(Reloaded {
             packages,
@@ -228,21 +218,9 @@ impl Core {
         })
     }
 
-    async fn put_back(&self, old: &Extension, settings: &Settings) -> anyhow::Result<Vec<String>> {
-        let extensions = self
-            .extensions()
-            .iter()
-            .map(|extension| {
-                if extension.package == old.package {
-                    old.clone()
-                } else {
-                    extension.clone()
-                }
-            })
-            .collect();
-        *locked(&self.extensions) = Arc::new(extensions);
-        self.apply_to(old, settings).await?;
-        Ok(self.choose(settings))
+    fn hold(&self, loaded: &Loaded) {
+        *locked(&self.extensions) = Arc::new(loaded.extensions.clone());
+        *locked(&self.problems) = loaded.lines();
     }
 
     pub async fn apply(&self, settings: &Settings) -> anyhow::Result<Vec<String>> {
@@ -645,6 +623,20 @@ impl Core {
             fold_memory: U64(self.folds.memory().await.unwrap_or(0) as u64),
         }
     }
+}
+
+fn settled<'a>(
+    paths: &Paths,
+    cache: &'a Cache,
+    before: &[Extension],
+) -> anyhow::Result<Loaded<'a>> {
+    let mut loaded =
+        extensions::load(&paths.builtins, &paths.your_extensions(), &paths.wit, cache)?;
+    loaded.settle(before);
+    for line in loaded.unheard() {
+        eprintln!("mozaicd: {line}");
+    }
+    Ok(loaded)
 }
 
 #[expect(

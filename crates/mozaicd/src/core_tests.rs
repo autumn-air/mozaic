@@ -254,6 +254,112 @@ async fn a_new_extension_that_cant_start_on_a_reload_is_reported_as_at_a_start()
     assert_eq!(heard(&notices), [started("t:one"), started("t:three")]);
 }
 
+#[tokio::test]
+async fn one_whose_provider_moves_out_of_its_range_keeps_running_until_a_restart() {
+    let folder = Folder::new();
+    let provider = |version: &str| {
+        let root = folder.extension(false, "one");
+        let wit = format!("package t:one@{version}; interface types {{ type id = string; }}");
+        std::fs::write(root.join("wit/one.wit"), wit).unwrap();
+        std::fs::write(root.join("mozaic.toml"), "").unwrap();
+    };
+    provider("0.1.0");
+    let two = folder.extension(true, "two");
+    let manifest = "[uses]\n\"t:one\" = \"<0.2\"\n[settings]\nsize = 1\n";
+    std::fs::write(two.join("mozaic.toml"), manifest).unwrap();
+    let (core, notices) = folder.open().await;
+    assert_eq!(heard(&notices), [started("t:one"), started("t:two")]);
+    let before = core.extensions();
+
+    provider("0.2.0");
+    let off = format!(
+        "your extension in {} didn't load: it works with t:one <0.2, and 0.2.0 is running",
+        two.display()
+    );
+    let line = format!("{off}; it keeps running as it was until Mozaic restarts");
+    for applied in [vec!["t:one"], vec![]] {
+        let reloaded = core
+            .reload(&folder.paths, &Settings::default())
+            .await
+            .unwrap();
+        assert_eq!(reloaded.packages, applied);
+        assert_eq!(reloaded.problems, [line.as_str()]);
+        assert_eq!(core.problems(), [line.as_str()]);
+        assert_eq!(listed(&core), ["t:one", "t:two"]);
+        assert_eq!(core.extensions()[0].version(), "0.2.0");
+        assert!(core.extensions()[1].same_as(&before[1]));
+    }
+    let heard = format!("{:?}", heard(&notices));
+    assert!(
+        heard.contains("t:one") && !heard.contains("t:two"),
+        "{heard}"
+    );
+    drop(core);
+
+    let (restarted, _notices) = folder.open().await;
+    assert_eq!(listed(&restarted), ["t:one"]);
+    assert_eq!(restarted.problems(), [off]);
+    provider("0.1.0");
+    let reloaded = restarted
+        .reload(&folder.paths, &Settings::default())
+        .await
+        .unwrap();
+    assert_eq!(reloaded.packages, ["t:one", "t:two"]);
+    assert_eq!(listed(&restarted), ["t:one", "t:two"]);
+    assert!(restarted.problems().is_empty());
+}
+
+fn with_place(root: &Path, id: &str) {
+    let place = format!(
+        "[settings]\nsize = 1\n[[place]]\nid = \"{id}\"\nscope = \"workspace\"\nholds = \"blocks\"\ndescription = \"A menu\"\n"
+    );
+    std::fs::write(root.join("mozaic.toml"), place).unwrap();
+}
+
+#[tokio::test]
+async fn items_follow_the_build_that_runs_when_a_new_one_cant_start() {
+    let folder = Folder::new();
+    with_place(&folder.extension(false, "one"), "old");
+    for (name, id) in [("asks-new", "new"), ("asks-old", "old")] {
+        let root = folder.extension(true, name);
+        let wit = format!(
+            "package t:{name}@0.1.0; interface facts {{ record seen {{ at: u64 }} }} interface folds {{ use facts.{{seen}}; }} interface queries {{ shown: func() -> string; }}"
+        );
+        std::fs::write(root.join("wit").join(format!("{name}.wit")), wit).unwrap();
+        let item = format!("[[item]]\nplace = \"t:one/{id}\"\nquery = \"shown\"\n");
+        std::fs::write(root.join("mozaic.toml"), item).unwrap();
+    }
+    let on = |core: &Core| -> Vec<String> {
+        let items = core.contributions("item");
+        items.into_iter().map(|item| item.pkg).collect()
+    };
+    let (core, _notices) = folder.open().await;
+    let off = "t:asks-new's item is for `t:one/new`, which no loaded extension offers";
+    assert_eq!(on(&core), ["t:asks-old"]);
+    assert_eq!(core.problems(), [off]);
+
+    folder.rebuild(false, "one");
+    with_place(&folder.root(false, "one"), "new");
+    folder.block("one");
+    let reloaded = core
+        .reload(&folder.paths, &Settings::default())
+        .await
+        .unwrap();
+    assert_eq!(on(&core), ["t:asks-old"]);
+    let stays = format!(
+        "t:one's reactor couldn't start: {}; the version before it stays",
+        folder.blocked("one")
+    );
+    assert_eq!(core.problems(), [stays.as_str(), off]);
+    assert_eq!(reloaded.problems, core.problems());
+
+    folder.unblock("one");
+    core.reload(&folder.paths, &Settings::default())
+        .await
+        .unwrap();
+    assert_eq!(on(&core), ["t:asks-new"]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_install_that_never_answers_is_given_up() {
     let (_answer, reply) = mozaic_reply::channel::<()>("the reactor host");

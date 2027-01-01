@@ -101,6 +101,19 @@ impl Uses {
     pub fn range(&self, package: &str) -> Option<&Range> {
         self.ranges.get(package)
     }
+
+    pub fn packages(&self) -> impl Iterator<Item = &str> {
+        self.ranges
+            .keys()
+            .map(String::as_str)
+            .filter(|key| *key != MOZAIC)
+    }
+
+    pub fn outside(&self, package: &str, found: Option<&Version>) -> Option<OutOfRange> {
+        let range = self.range(package)?;
+        (!found.is_some_and(|version| range.holds(version)))
+            .then(|| OutOfRange::new(package, range, found))
+    }
 }
 
 pub fn outside_release(manifest: &str, release: &str) -> Option<OutOfRange> {
@@ -134,6 +147,14 @@ impl OutOfRange {
 
     pub fn while_running(&self) -> String {
         self.said("running")
+    }
+
+    pub fn unheard_by(&self, asker: &str) -> Option<String> {
+        let Self { package, range, .. } = self;
+        let found = self.found.as_ref()?;
+        Some(format!(
+            "{asker} no longer hears {package}: it works with {range}, and {found} is running; what it asks of it may fail"
+        ))
     }
 
     fn said(&self, there: &str) -> String {
@@ -280,6 +301,24 @@ mod tests {
             missing.while_running(),
             "it works with mozaic:agent >=0.13,<0.15, which isn't running"
         );
+    }
+
+    #[test]
+    fn an_optional_package_out_of_range_is_no_longer_heard_and_one_not_there_isnt_mentioned() {
+        let uses =
+            read("[uses]\nmozaic = \">=9\"\n\"mozaic:agent\" = \">=0.13, <0.15\"\n").unwrap();
+        assert_eq!(uses.packages().collect::<Vec<_>>(), ["mozaic:agent"]);
+        let unheard = |found: Option<&Version>| {
+            uses.outside("mozaic:agent", found)
+                .map(|out| out.unheard_by("me:queue"))
+        };
+        assert_eq!(
+            unheard(Some(&at("0.15.0"))).unwrap().unwrap(),
+            "me:queue no longer hears mozaic:agent: it works with >=0.13, <0.15, and 0.15.0 is running; what it asks of it may fail"
+        );
+        assert_eq!(unheard(None), Some(None));
+        assert_eq!(unheard(Some(&at("0.14.0"))), None);
+        assert_eq!(uses.outside("mozaic:git", Some(&at("0.1.0"))), None);
     }
 
     #[test]

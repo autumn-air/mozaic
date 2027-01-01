@@ -3,8 +3,8 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::generate_wit as generate;
-use mozaic_witgen::WitPackage;
 use mozaic_witgen::uses::OutOfRange;
+use mozaic_witgen::{WitPackage, WitSource, package_line, wit_sources};
 
 #[test]
 fn a_package_generates_one_file_with_each_used_type_defined_once() {
@@ -288,7 +288,11 @@ fn resolved(loaded: &WitPackage) -> Vec<String> {
     loaded
         .resolved
         .iter()
-        .map(|(package, version)| format!("{package}@{version}"))
+        .flat_map(|(package, versions)| {
+            versions
+                .iter()
+                .map(move |version| format!("{package}@{version}"))
+        })
         .collect()
 }
 
@@ -510,4 +514,43 @@ fn what_a_package_resolved_to_is_told_with_and_without_ranges() {
         resolved(&beside(dir.path(), &wit).unwrap()),
         ["t:agent@0.13.2", "t:web@0.4.0"]
     );
+}
+
+#[test]
+fn a_package_pinned_at_two_versions_tells_both_and_beside_one_version_only_that_one() {
+    let dir = tempfile::tempdir().unwrap();
+    provider(dir.path(), "a", "0.13.0");
+    provider(dir.path(), "b", "0.14.0");
+    let wit = extension(
+        dir.path(),
+        "queue",
+        "package t:queue@0.1.0;
+        interface types { use t:agent/facts@0.13.0.{turned}; }
+        world uses { import t:agent/queries@0.14.0; }",
+        TWO_MINORS,
+    );
+    assert_eq!(
+        resolved(&beside(dir.path(), &wit).unwrap()),
+        ["t:agent@0.13.0", "t:agent@0.14.0"]
+    );
+    let source = WitSource::read(&wit).unwrap();
+    let running = wit_sources(&[&dir.path().join("b/wit")]).unwrap();
+    let loaded = WitPackage::load_among(&source, &[&running[0]]).unwrap();
+    assert_eq!(resolved(&loaded), ["t:agent@0.14.0"]);
+}
+
+#[test]
+fn a_package_is_named_by_its_line_even_when_the_rest_cant_be_read() {
+    for (wit, package) in [
+        (
+            "/// package t:doc@1.0.0;\npackage t:queue@0.1.0;\ninterface {",
+            Some("t:queue"),
+        ),
+        ("package t:queue;", Some("t:queue")),
+        ("package queue@0.1.0;", None),
+        ("package t:queue@0.1.0", None),
+        ("interface types {}", None),
+    ] {
+        assert_eq!(package_line(wit).as_deref(), package, "{wit}");
+    }
 }
