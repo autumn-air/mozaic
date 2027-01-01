@@ -26,6 +26,14 @@ pub fn broken_name(pkg: &str) -> Option<&str> {
 
 const REASONS: &[(&str, &str)] = &[
     (
+        "its reactor couldn't start: ",
+        "Its new build couldn't start, so the version before it stays.",
+    ),
+    (
+        "built for a different Mozaic",
+        "It was built for a different Mozaic; build it again, or update it.",
+    ),
+    (
         "should hold the extension's one package, but it has 0 .wit files",
         "Its wit folder has no .wit files; it should hold the extension's one package.",
     ),
@@ -103,6 +111,7 @@ fn plain(folder: &str, rest: &str, built: bool) -> String {
 }
 
 const STOP_REASONS: &[(&str, &str)] = &[
+    ("it couldn't start: ", "It couldn't start."),
     (
         "couldn't start again",
         "It crashed, and then couldn't start again.",
@@ -245,6 +254,30 @@ mod tests {
         for (reason, plain) in cases {
             assert_eq!(said(reason), plain, "{reason}");
         }
+        for reason in [
+            "its reactor was built for a different Mozaic: component imports instance `mozaic:reactor/host@0.1.0`, but a matching implementation was not found in the linker: instance export `kill` has the wrong type",
+            "its folds were built for a different Mozaic: no export `apply` found",
+            "its folds were built for a different Mozaic: the wasm exports no `apply`",
+        ] {
+            assert_eq!(
+                said(reason),
+                "It was built for a different Mozaic; build it again, or update it.",
+                "{reason}"
+            );
+        }
+        for reason in [
+            "creating /q: File exists (os error 17)",
+            "it wasn't ready within 10 seconds",
+            "ran out of fuel in wasm built for a different Mozaic",
+        ] {
+            assert_eq!(
+                said(&format!(
+                    "its reactor couldn't start: {reason}; the version before it stays"
+                )),
+                "Its new build couldn't start, so the version before it stays.",
+                "{reason}"
+            );
+        }
         assert_eq!(said("something new went wrong"), "something new went wrong");
     }
 
@@ -275,6 +308,16 @@ mod tests {
             stop_reason("ran out of fuel: its budget comes from your settings"),
             "It used more work than Mozaic lets it do in one go."
         );
+        for reason in [
+            "creating /q: File exists (os error 17)",
+            "the wasm ran out of fuel",
+        ] {
+            assert_eq!(
+                stop_reason(&format!("it couldn't start: {reason}")),
+                "It couldn't start.",
+                "{reason}"
+            );
+        }
         assert_eq!(stop_reason("something new"), "something new");
         assert_eq!(
             stop_said("mozaic:git", "out of fuel"),

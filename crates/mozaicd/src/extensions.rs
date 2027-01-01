@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use anyhow::{Context, bail};
 use mozaic_catalog::{Offered, Source};
-use mozaic_host::{Cache, Installed, Role};
+use mozaic_host::{Cache, Installed, Misfit, Role};
 use mozaic_window::DescribedSettings;
 use mozaic_witgen::{Catalog, Entry, Used, Validator, WitPackage};
 use serde_json::{Value, json};
@@ -1030,6 +1030,16 @@ pub(crate) fn roots(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     Ok(roots)
 }
 
+fn fitting(part: &str, installed: anyhow::Result<Installed>) -> anyhow::Result<Installed> {
+    installed.map_err(|error| {
+        if error.is::<Misfit>() {
+            error.context(format!("{part} built for a different Mozaic"))
+        } else {
+            error
+        }
+    })
+}
+
 fn load_one(
     root: &Path,
     wits: &[&Path],
@@ -1043,7 +1053,10 @@ fn load_one(
     let catalog = Catalog::new(&wit.resolve, wit.package)?;
     let folds_path = root.join("folds.wasm");
     let folds = if folds_path.is_file() {
-        Some(cache.install(&read(&folds_path)?)?)
+        Some(fitting(
+            "its folds were",
+            cache.install(&read(&folds_path)?),
+        )?)
     } else if catalog.folds().is_empty() {
         None
     } else {
@@ -1054,7 +1067,10 @@ fn load_one(
     };
     let reactor_path = root.join("reactor.wasm");
     let reactor = if reactor_path.exists() {
-        Some(cache.install_reactor(&read(&reactor_path)?)?)
+        Some(fitting(
+            "its reactor was",
+            cache.install_reactor(&read(&reactor_path)?),
+        )?)
     } else {
         None
     };
@@ -1451,6 +1467,66 @@ mod tests {
             loaded.problems[0].contains("package 't:shell@0.5.0' not found"),
             "{}",
             loaded.problems[0]
+        );
+    }
+
+    #[test]
+    fn a_copy_built_for_a_different_mozaic_is_a_problem_and_the_shipped_one_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let (builtins, yours) = (dir.path().join("builtins"), dir.path().join("yours"));
+        let fold = include_str!("../../../fixtures/components/fold.wat");
+        let reactor = include_str!("../../../fixtures/components/reactor.wat");
+        for (folder, name, folds, reactor) in [
+            (&builtins, "one", fold, reactor),
+            (&builtins, "two", fold, reactor),
+            (&yours, "one", "(component)", reactor),
+            (&yours, "two", fold, "(component)"),
+            (&yours, "three", "not a component", reactor),
+        ] {
+            let root = folder.join(name);
+            std::fs::create_dir_all(root.join("wit")).unwrap();
+            std::fs::write(root.join("mozaic.toml"), "").unwrap();
+            std::fs::write(
+                root.join("wit").join(format!("{name}.wit")),
+                format!("package t:{name}@0.1.0; interface types {{ type id = string; }}"),
+            )
+            .unwrap();
+            std::fs::write(root.join("folds.wasm"), folds).unwrap();
+            std::fs::write(root.join("reactor.wasm"), reactor).unwrap();
+        }
+        let cache = Cache::new(dir.path().join("folds"), mozaic_host::engine().unwrap());
+        let wit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../wit");
+        let loaded = load(&builtins, &yours, &wit, &cache).unwrap();
+        let packages: Vec<(&str, bool)> = loaded
+            .extensions
+            .iter()
+            .map(|extension| (extension.package.as_str(), extension.yours))
+            .collect();
+        assert_eq!(packages, [("t:one", false), ("t:two", false)]);
+        let said = |name: &str| {
+            let start = format!(
+                "your extension in {} didn't load: ",
+                yours.join(name).display()
+            );
+            loaded
+                .problems
+                .iter()
+                .find_map(|line| line.strip_prefix(&start))
+                .unwrap_or_else(|| panic!("{name}: {:?}", loaded.problems))
+        };
+        assert_eq!(loaded.problems.len(), 3, "{:?}", loaded.problems);
+        assert_eq!(
+            said("one"),
+            "its folds were built for a different Mozaic: no export `apply` found"
+        );
+        assert_eq!(
+            said("two"),
+            "its reactor was built for a different Mozaic: no export `handle` found"
+        );
+        assert!(
+            said("three").starts_with("compiling the fold: "),
+            "{}",
+            said("three")
         );
     }
 

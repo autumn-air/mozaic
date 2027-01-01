@@ -1,0 +1,86 @@
+package mozaic:reactor@0.1.0;
+
+interface types {
+  type process = u32;
+  type timer = u32;
+  type watcher = u32;
+  type asked = u32;
+
+  record content-ref {
+    hash: string,
+    bytes: u64,
+  }
+
+  record command {
+    program: string,
+    args: list<string>,
+    cwd: string,
+    env: list<tuple<string, string>>,
+    /// The terminal this process works for, so its ports show on that terminal.
+    terminal: option<string>,
+  }
+
+  /// One of a reactor's own settings to save: its key, as nested names, and its new value as JSON.
+  record setting-change {
+    key: list<string>,
+    value: string,
+  }
+
+  /// One of a reactor's own panels to show: a `[[panel]]` by its `id`, or none for the one without, and the JSON its `open` request takes for a new one.
+  record panel-wanted {
+    panel: option<string>,
+    args: string,
+    /// What the panel shows, matched against each open panel's `key` query: one already showing it comes in front instead.
+    key: option<string>,
+    /// The panel to open a new one beside.
+    beside: option<string>,
+    /// The line to show, when the panel's body is an editor.
+    line: option<u32>,
+  }
+
+  variant message {
+    event(string),
+    output(tuple<process, list<u8>>),
+    exited(tuple<process, option<s32>>),
+    timer(timer),
+    restarted(string),
+    changed(watcher),
+    replied(tuple<asked, result<string, string>>),
+  }
+
+  variant answer {
+    now(string),
+    later(u32),
+  }
+}
+
+interface host {
+  use types.{asked, command, content-ref, panel-wanted, process, setting-change, timer, watcher};
+
+  spawn: func(command: command) -> process;
+  write: func(process: process, bytes: list<u8>);
+  kill: func(process: process);
+  set-timer: func(ms: u32) -> timer;
+  watch: func(path: string) -> watcher;
+  unwatch: func(watcher: watcher);
+  watch-folder: func(path: string) -> watcher;
+  changes: func(watcher: watcher) -> list<string>;
+  emit: func(strm: string, typ: string, payload: string, caused-by: option<string>) -> result<_, string>;
+  query: func(strm: string, name: string, args: string) -> result<string, string>;
+  request: func(strm: string, typ: string, payload: string) -> asked;
+  reply: func(request: string, reply: string) -> result<_, string>;
+  put-content: func(kind: string, bytes: list<u8>) -> result<content-ref, string>;
+  read-content: func(content: content-ref) -> result<list<u8>, string>;
+  settings: func() -> result<string, string>;
+  save-settings: func(changes: list<setting-change>) -> result<_, string>;
+  live: func(strm: string, typ: string, payload: string) -> result<_, string>;
+  notify: func(title: string, body: string, bounce: bool);
+  show-panel: func(wanted: panel-wanted);
+}
+
+world reactor {
+  import host;
+  use types.{message, answer};
+
+  export handle: func(message: message) -> result<option<answer>, string>;
+}
