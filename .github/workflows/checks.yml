@@ -101,10 +101,25 @@ jobs:
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-nextest,wasm-tools
+      - name: Restore the built extensions, so only changed ones are rebuilt
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &built |
+            target/extensions
+            target/fixtures
+            target/stamps
+          key: extensions-${{ runner.os }}-${{ github.sha }}
+          restore-keys: extensions-${{ runner.os }}-
       - run: scripts/build-wasm
+      - name: Save the built extensions
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *built
+          key: extensions-${{ runner.os }}-${{ github.sha }}
       - run: scripts/fetch-agent
-      - name: Build the tests
-        run: cargo nextest run --workspace --no-run
+      - name: Load every extension once, which the other tests reuse
+        run: cargo nextest run --workspace --run-ignored all --status-level fail -E "test(=daemon::every_built_extension_loads_and_the_catalog_lists_it)"
       - name: Tests that load built extensions
         run: cargo nextest run --workspace --run-ignored only --no-fail-fast --status-level fail --final-status-level slow
 
