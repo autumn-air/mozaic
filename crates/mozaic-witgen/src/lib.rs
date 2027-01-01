@@ -57,29 +57,41 @@ impl WitPackage {
 
     pub fn load_text_beside(path: &Path, text: &str, packages: &[&Path]) -> anyhow::Result<Self> {
         let source = WitSource::parse(path, text)?;
-        Self::load_among(&source, &wit_sources(packages)?.iter().collect::<Vec<_>>())
+        let others = wit_sources(packages)?;
+        Self::load_among(&source, &others.iter().collect::<Vec<_>>(), &[])
     }
 
-    pub fn load_among(source: &WitSource, others: &[&WitSource]) -> anyhow::Result<Self> {
-        Ok(Self::settled(source, others)?.0)
+    pub fn load_among(
+        source: &WitSource,
+        others: &[&WitSource],
+        for_others: &[&WitSource],
+    ) -> anyhow::Result<Self> {
+        Ok(Self::settled(source, others, for_others)?.0)
     }
 
     fn load_with_sources(path: &Path, packages: &[&Path]) -> anyhow::Result<(Self, Vec<PathBuf>)> {
         let source = WitSource::read(path)?;
-        Self::settled(&source, &wit_sources(packages)?.iter().collect::<Vec<_>>())
+        let others = wit_sources(packages)?;
+        Self::settled(&source, &others.iter().collect::<Vec<_>>(), &[])
     }
 
-    fn settled(source: &WitSource, others: &[&WitSource]) -> anyhow::Result<(Self, Vec<PathBuf>)> {
+    fn settled<'a>(
+        source: &WitSource,
+        others: &[&'a WitSource],
+        for_others: &[&'a WitSource],
+    ) -> anyhow::Result<(Self, Vec<PathBuf>)> {
         let WitSource {
             path, text, uses, ..
         } = source;
         let main = parse_text(path, text)?;
-        let available: Vec<&WitSource> = others
-            .iter()
-            .copied()
-            .filter(|other| other.path != *path && !same_package(&other.name, &source.name))
-            .collect();
-        let names: Vec<PackageName> = available.iter().map(|other| other.name.clone()).collect();
+        let beside = |all: &[&'a WitSource]| -> Vec<&'a WitSource> {
+            all.iter()
+                .copied()
+                .filter(|other| other.path != *path && !same_package(&other.name, &source.name))
+                .collect()
+        };
+        let mut available = beside(others);
+        let names = names_of(&available);
         let optional = depends::optional_packages(&main);
         let settled = depends::settled(text, &main, &names, &optional, uses);
         if let Some(out) = settled.out_of_range {
@@ -97,8 +109,9 @@ impl WitPackage {
                 versions.insert(version.clone());
             }
         }
+        available.extend(beside(for_others));
         let (sources, others): (Vec<PathBuf>, Vec<UnresolvedPackageGroup>) =
-            used_by(&main, &available, &names)?.into_iter().unzip();
+            used_by(&main, &available)?.into_iter().unzip();
         let mut resolve = Resolve::default();
         let package = resolve
             .push_groups(main, others)
@@ -299,11 +312,15 @@ pub fn package_line(text: &str) -> Option<String> {
     Some(depends::package_of(&group.main.name))
 }
 
+fn names_of(sources: &[&WitSource]) -> Vec<PackageName> {
+    sources.iter().map(|source| source.name.clone()).collect()
+}
+
 fn used_by(
     main: &UnresolvedPackageGroup,
     available: &[&WitSource],
-    names: &[PackageName],
 ) -> anyhow::Result<Vec<(PathBuf, UnresolvedPackageGroup)>> {
+    let names = names_of(available);
     let mut wanted: Vec<PackageName> = main.main.foreign_deps.keys().cloned().collect();
     let mut used: Vec<(PathBuf, UnresolvedPackageGroup)> = Vec::new();
     while let Some(name) = wanted.pop() {
@@ -311,7 +328,7 @@ fn used_by(
             continue;
         }
         if let Some(source) = available.iter().find(|source| source.name == name) {
-            let (path, group) = source.settled_among(names)?;
+            let (path, group) = source.settled_among(&names)?;
             wanted.extend(group.main.foreign_deps.keys().cloned());
             used.push((path, group));
         }

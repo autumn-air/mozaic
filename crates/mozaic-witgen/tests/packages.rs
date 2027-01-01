@@ -535,7 +535,7 @@ fn a_package_pinned_at_two_versions_tells_both_and_beside_one_version_only_that_
     );
     let source = WitSource::read(&wit).unwrap();
     let running = wit_sources(&[&dir.path().join("b/wit")]).unwrap();
-    let loaded = WitPackage::load_among(&source, &[&running[0]]).unwrap();
+    let loaded = WitPackage::load_among(&source, &[&running[0]], &[]).unwrap();
     assert_eq!(resolved(&loaded), ["t:agent@0.14.0"]);
 }
 

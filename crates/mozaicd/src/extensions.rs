@@ -1011,7 +1011,7 @@ fn at_version<'a>(running: &[&'a WitSource], package: &str) -> Option<&'a Versio
 impl Loader<'_> {
     fn load_among_folders(&self, root: &Path, yours: bool) -> anyhow::Result<Extension> {
         let beside: Vec<&WitSource> = self.shared.iter().chain(&self.folders).collect();
-        self.load(root, &beside, yours)
+        self.load(root, &beside, &[], yours)
     }
 
     fn load_among_running(
@@ -1024,17 +1024,30 @@ impl Loader<'_> {
             .folders
             .iter()
             .find(|source| source.path.starts_with(root));
-        let only_in_a_folder = self.folders.iter().filter(|source| {
-            let package = source.package();
-            own.is_none_or(|own| own.uses.range(&package).is_none())
-                && !running.iter().any(|runs| runs.package() == package)
-        });
-        let beside: Vec<&WitSource> = running.iter().copied().chain(only_in_a_folder).collect();
-        self.load(root, &beside, yours)
+        let (ranged, unranged): (Vec<&WitSource>, Vec<&WitSource>) = self
+            .folders
+            .iter()
+            .partition(|source| own.is_some_and(|own| own.uses.range(&source.package()).is_some()));
+        let beside = [running, &unranged].concat();
+        self.load(root, &beside, &ranged, yours)
     }
 
-    fn load(&self, root: &Path, beside: &[&WitSource], yours: bool) -> anyhow::Result<Extension> {
-        load_one(root, beside, &self.kit, self.cache, self.release, yours)
+    fn load(
+        &self,
+        root: &Path,
+        beside: &[&WitSource],
+        for_others: &[&WitSource],
+        yours: bool,
+    ) -> anyhow::Result<Extension> {
+        load_one(
+            root,
+            beside,
+            for_others,
+            &self.kit,
+            self.cache,
+            self.release,
+            yours,
+        )
     }
 }
 
@@ -1435,6 +1448,7 @@ fn fitting(part: &str, installed: anyhow::Result<Installed>) -> anyhow::Result<I
 fn load_one(
     root: &Path,
     beside: &[&WitSource],
+    for_others: &[&WitSource],
     kit: &Kit,
     cache: &Cache,
     release: Option<&str>,
@@ -1446,7 +1460,7 @@ fn load_one(
     }
     let manifest = Manifest::load(&manifest)?;
     let source = WitSource::read(&package_file(&root.join("wit"))?)?;
-    let wit = WitPackage::load_among(&source, beside)?;
+    let wit = WitPackage::load_among(&source, beside, for_others)?;
     let package = package_of(&wit);
     let catalog = Catalog::new(&wit.resolve, wit.package)?;
     let folds_path = root.join("folds.wasm");
@@ -2182,6 +2196,99 @@ mod tests {
         let loaded = folders.start();
         assert_eq!(packages(&loaded), ["t:agent", "t:queue"]);
         assert_eq!(loaded.stamps("t:queue"), ["0.14.0"]);
+    }
+
+    const TURNS_AT_BASE: &str =
+        "interface facts { use t:base/types@0.1.0.{id}; record turned { at: id } }";
+
+    #[test]
+    fn one_loaded_again_isnt_turned_off_for_what_its_provider_pins() {
+        let folders = Folders::new();
+        folders.provide(SHIPPED, "0.13.0");
+        folders.write(YOURS, "agent", "0.14.0", TURNS_AT_BASE, &[]);
+        folders.write(SHIPPED, "base", "0.1.0", PLAIN, &[]);
+        folders.write(YOURS, "base", "0.2.0", PLAIN, &[]);
+        folders.queue(">=0.13");
+        let loaded = folders.start();
+        loaded.no_problems();
+        assert_eq!(loaded.stamps("t:queue"), ["0.14.0"]);
+    }
+
+    #[test]
+    fn one_loaded_again_keeps_the_pin_of_a_package_it_has_no_range_for() {
+        let folders = Folders::new();
+        folders.provide(SHIPPED, "0.13.0");
+        folders.provide(YOURS, "0.14.0");
+        folders.write(SHIPPED, "base", "0.1.0", PROVIDES, &[]);
+        folders.write(YOURS, "base", "0.2.0", PROVIDES, &[]);
+        folders.write(
+            YOURS,
+            "queue",
+            "0.1.0",
+            &format!("{LOGS_AGENT} world uses {{ import t:base/requests@0.1.0; }}"),
+            &[("t:agent", ">=0.13")],
+        );
+        let loaded = folders.start();
+        loaded.no_problems();
+        assert_eq!(loaded.stamps("t:queue"), ["0.14.0"]);
+    }
+
+    #[test]
+    fn one_does_without_an_optional_package_that_isnt_running_though_its_provider_pins_it() {
+        let folders = Folders::new();
+        folders.write(YOURS, "agent", "0.13.0", TURNS_AT_BASE, &[]);
+        written(
+            &folders.holder(YOURS),
+            "base",
+            &format!("0.1.0; {PROVIDES} {PLAIN}"),
+            "brand-new = true\n",
+        );
+        folders.write(
+            YOURS,
+            "queue",
+            "0.1.0",
+            &format!("{LOGS_AGENT} world optional {{ import t:base/requests@0.1.0; }}"),
+            &[("t:agent", ">=0.13"), ("t:base", ">=0.1")],
+        );
+        let loaded = folders.start();
+        assert_eq!(packages(&loaded), ["t:agent", "t:queue"]);
+        assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+        assert!(loaded.of("t:queue").does_without("t:base"));
+    }
+
+    #[test]
+    fn one_that_cant_load_beside_what_runs_gives_way_and_so_do_the_ones_that_need_it() {
+        let folders = Folders::new();
+        folders.provide(SHIPPED, "0.13.0");
+        folders.write(YOURS, "agent", "0.14.0", PLAIN, &[]);
+        folders.queue(">=0.13");
+        folders.write(YOURS, "last", "0.1.0", PLAIN, &[("t:queue", ">=0.1")]);
+        let loaded = folders.start();
+        assert_eq!(packages(&loaded), ["t:agent"]);
+        assert_eq!(loaded.problems.len(), 2, "{:?}", loaded.problems);
+        assert!(loaded.problems[0].starts_with(&folders.didnt_load("queue", "")));
+        let off = "it works with t:queue >=0.1, which isn't running";
+        assert_eq!(loaded.problems[1], folders.didnt_load("last", off));
+    }
+
+    #[test]
+    fn the_shipped_one_runs_alone_when_your_copy_needs_a_newer_mozaic_and_cant_be_read() {
+        let folders = Folders::new();
+        let load = |before: &[Extension]| settled_for(Some("0.2.0"), folders.0.path(), before);
+        folders.provide(SHIPPED, "0.13.0");
+        folders.provide(YOURS, "0.14.0");
+        let running = load(&[]);
+        assert!(running.of("t:agent").yours);
+        written(
+            &folders.holder(YOURS),
+            "agent",
+            "0.15.0 and more",
+            "[uses]\nmozaic = \">=0.3\"\n",
+        );
+        let loaded = load(&running.extensions);
+        assert_eq!(packages(&loaded), ["t:agent"]);
+        assert!(!loaded.of("t:agent").yours);
+        assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
     }
 
     #[test]
