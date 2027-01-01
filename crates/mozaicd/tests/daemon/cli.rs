@@ -1,6 +1,10 @@
+use std::process::Command;
+
+use serde_json::{Value, json};
+
 use crate::common;
 
-use common::{Daemon, mozaic_command};
+use common::{Daemon, keep_apart, mozaic_command};
 
 fn mozaic(daemon: &Daemon, command: &str) -> std::process::Output {
     mozaic_with(daemon, &[command])
@@ -35,30 +39,51 @@ fn mozaic_says_when_no_daemon_is_running() {
 }
 
 #[test]
-fn mozaic_looks_for_the_daemon_in_the_folders_your_choice_file_names() {
+fn only_a_checkouts_mozaic_follows_your_choice_file() {
     let home = tempfile::tempdir().unwrap();
-    let looked_in = |folder: &str| {
-        let output = mozaic_command(home.path())
-            .arg("stop")
+    let at = |path: &str| home.path().join(path);
+    let installed = at("Mozaic.app/Contents/Resources/sdk/target/release/mozaic");
+    let choice = at(".config/mozaic/checkout-folders");
+    for file in [&installed, &choice] {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    }
+    std::fs::copy(env!("CARGO_BIN_EXE_mozaic"), &installed).unwrap();
+    for (name, config) in [("Mozaic", "mozaic"), ("Mozaic Dev", "mozaic-dev")] {
+        let folds = at("Library/Caches").join(name).join("folds");
+        std::fs::create_dir_all(&folds).unwrap();
+        std::fs::write(folds.join("aa-older.cwasm"), name).unwrap();
+        let config = at(".config").join(config);
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(config.join("settings.toml"), "unreadable").unwrap();
+    }
+    let uses = |mut command: Command, name: &str, config: &str| {
+        keep_apart(&mut command, home.path());
+        let output = command
+            .args(["storage", "--json"])
             .env("HOME", home.path())
             .env_remove("MOZAIC_DATA_DIR")
             .env_remove("MOZAIC_CONFIG_DIR")
             .env_remove("MOZAIC_CACHE_DIR")
             .output()
             .unwrap();
-        let said = String::from_utf8_lossy(&output.stderr).into_owned();
-        let socket = home
-            .path()
-            .join("Library/Application Support")
-            .join(folder)
-            .join("mozaicd.sock");
-        assert!(said.contains(&socket.display().to_string()), "{said}");
+        assert!(output.status.success(), "{output:?}");
+        let said: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let folder = |path: &str| json!(at(path).join(name));
+        assert_eq!(said["data"]["path"], folder("Library/Application Support"));
+        assert_eq!(said["caches"]["path"], folder("Library/Caches"));
+        assert_eq!(said["caches"]["folds_stale"]["bytes"], name.len());
+        let settings = at(".config").join(config).join("settings.toml");
+        let problem = said["problems"][0].as_str().unwrap();
+        assert!(
+            problem.contains(&settings.display().to_string()),
+            "{problem}"
+        );
     };
-    looked_in("Mozaic");
-    let config = home.path().join(".config/mozaic");
-    std::fs::create_dir_all(&config).unwrap();
-    std::fs::write(config.join("checkout-folders"), "separate\n").unwrap();
-    looked_in("Mozaic Dev");
+    let checkouts = || Command::new(env!("CARGO_BIN_EXE_mozaic"));
+    uses(checkouts(), "Mozaic", "mozaic");
+    std::fs::write(&choice, "separate\n").unwrap();
+    uses(checkouts(), "Mozaic Dev", "mozaic-dev");
+    uses(Command::new(&installed), "Mozaic", "mozaic");
 }
 
 #[test]
