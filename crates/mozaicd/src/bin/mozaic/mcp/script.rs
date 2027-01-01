@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use mozaic_catalog::{Extension, Source};
 use mozaic_window::{OfferedTool, ToolKind};
-use mozaicd::Paths;
 use serde_json::{Map, Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
@@ -152,7 +151,7 @@ fn code(engine: Option<&Engine>) -> Result<Code, String> {
         return Code::built_in()
             .map_err(|error| format!("the script engine didn't start: {error:#}"));
     };
-    let cache = Paths::from_env()
+    let cache = crate::folders::paths()
         .map_err(|error| format!("{error:#}"))?
         .cache
         .join(CACHE);

@@ -381,7 +381,7 @@ pub fn cache_is_warm(paths: &Paths, profile: Profile) -> bool {
 }
 
 fn warm(profile: Profile) -> Result<(), String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let template = paths.sdk.join("templates").join(WARM_TEMPLATE);
     if !template.join(CARGO).is_file() || cache_is_warm(&paths, profile) {
         return Ok(());
@@ -398,7 +398,7 @@ fn warm(profile: Profile) -> Result<(), String> {
 }
 
 fn data_only(folder: &Path, into: &Path) -> Result<(), Problems> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let wit = crate::bump::package_wit(folder)?;
     let dirs = crate::bump::wit_dirs(&paths)?;
     let own = wit.parent().map(Path::to_path_buf);
@@ -433,7 +433,7 @@ fn data_only(folder: &Path, into: &Path) -> Result<(), Problems> {
 }
 
 pub fn warnings(folder: &Path) -> Vec<Problem> {
-    match Paths::from_env().map_err(|error| format!("{error:#}")) {
+    match crate::folders::paths().map_err(|error| format!("{error:#}")) {
         Ok(paths) => warned(folder, &paths),
         Err(reason) => vec![unlintable(reason)],
     }
@@ -461,7 +461,7 @@ pub fn shown(problem: &Problem) -> String {
 }
 
 fn write_workspace_if_yours(folder: &Path) -> Result<(), String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let yours = paths.your_extensions().canonicalize().ok();
     let parent = folder
         .parent()

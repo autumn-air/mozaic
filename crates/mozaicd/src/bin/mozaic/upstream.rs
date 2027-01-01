@@ -1,4 +1,4 @@
-use mozaicd::{Paths, Settings};
+use mozaicd::Settings;
 
 pub const REPO: &str = "autumn-air/mozaic";
 const DEVTOOLS: &str = "mozaic:devtools";
@@ -18,7 +18,7 @@ fn chosen(given: Option<String>, set: impl FnOnce() -> Option<String>) -> Option
 }
 
 fn set_in_settings() -> Option<String> {
-    let paths = Paths::from_env().ok()?;
+    let paths = crate::folders::paths().ok()?;
     setting_in(&Settings::load(&paths.settings()).ok()?)
 }
 

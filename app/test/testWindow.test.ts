@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  daemonStopAttempts,
   daemonWaitAttempts,
   isTestWindow,
   leftBehind,
@@ -29,8 +30,15 @@ describe("how long a window waits for its daemon to answer", () => {
     expect(daemonWaitAttempts(true) * 50).toBe(120_000)
   })
 
-  it("stays ten seconds for a window you use", () => {
-    expect(daemonWaitAttempts(false) * 50).toBe(10_000)
+  it("is three minutes for a window you use, since the first start after an update is slow", () => {
+    expect(daemonWaitAttempts(false) * 50).toBe(180_000)
+  })
+})
+
+describe("how long a window waits for an old daemon to stop", () => {
+  it("is two minutes for a test window and ten seconds for one you use", () => {
+    expect(daemonStopAttempts(true) * 50).toBe(120_000)
+    expect(daemonStopAttempts(false) * 50).toBe(10_000)
   })
 })
 

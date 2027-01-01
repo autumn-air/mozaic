@@ -2,7 +2,6 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use mozaicd::Paths;
 use serde_json::{Value, json};
 
 use crate::git;
@@ -46,7 +45,7 @@ pub fn list_in_store(args: &[String]) -> Result<ExitCode, String> {
         [name, flag] if flag == "--check" => (name, true),
         _ => return Err(USAGE.to_owned()),
     };
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let folder = paths.your_extensions().join(name);
     if !folder.join("mozaic.toml").is_file() {
         return Err(format!("{name} isn't one of your extensions"));
@@ -332,7 +331,7 @@ fn open(name: &str, repo: &str, line: &str) -> Result<String, String> {
     let store = upstream::configured();
     let target = upstream::repo(store.as_deref());
     let route = offer::route("gh", &target)?;
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let clone = offer::clone(&paths, &upstream::clone_url(store.as_deref()))?;
     let branch = format!("list/{name}-{}", stamp());
     git::run(
