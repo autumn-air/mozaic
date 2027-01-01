@@ -1,10 +1,11 @@
-import { execFile, spawn } from "node:child_process"
+import { type ChildProcess, execFile, spawn } from "node:child_process"
 import fs from "node:fs"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { Data, type Duration, Effect, Schedule } from "effect"
 import { binaryFor, type DaemonBuild, readDaemonBuild, settingsFile } from "./daemonBuild.ts"
+import { ALREADY_RUNNING } from "./daemonExit.ts"
 
 export class NotAnswering extends Data.TaggedError("NotAnswering")<{ readonly socket: string }> {}
 
@@ -102,14 +103,14 @@ export class CantStart extends Data.TaggedError("CantStart")<{ readonly binary: 
 }
 
 const startDetached = (binary: string, log: string) =>
-  Effect.callback<void, CantStart>((resume) => {
+  Effect.callback<ChildProcess, CantStart>((resume) => {
     fs.mkdirSync(path.dirname(log), { recursive: true })
     const output = fs.openSync(log, "a")
     const child = spawn(binary, [], { detached: true, stdio: ["ignore", output, output] })
     fs.closeSync(output)
     child.once("spawn", () => {
       child.unref()
-      resume(Effect.void)
+      resume(Effect.succeed(child))
     })
     child.once("error", (cause) => resume(Effect.fail(new CantStart({ binary, cause }))))
   })
@@ -139,23 +140,12 @@ const chosen = ({ binary, faster }: Daemon, restarting: boolean) =>
       })
     : binary
 
-const every = (attempts: number, spacing: Duration.Input = "50 millis") => ({
+const PROBE_SPACING = "50 millis"
+
+const every = (attempts: number, spacing: Duration.Input = PROBE_SPACING) => ({
   schedule: Schedule.spaced(spacing),
   times: attempts,
 })
-
-const start = (daemon: Daemon, attempts: number) => {
-  const { socket, log } = daemon
-  const binary = chosen(daemon, true)
-  return startDetached(binary, log).pipe(
-    Effect.andThen(
-      answers(socket).pipe(
-        Effect.retry(every(attempts)),
-        Effect.mapError(() => new NeverStarted({ binary, log })),
-      ),
-    ),
-  )
-}
 
 const rebuilt = (daemon: Daemon) =>
   Effect.sync(() => {
@@ -172,6 +162,45 @@ const listening = (socket: string) =>
       const pid = Number.parseInt(stdout, 10)
       resume(error || Number.isNaN(pid) ? Effect.fail(new NotFound({ socket })) : Effect.succeed(pid))
     })
+  })
+
+export type Waits = { readonly start: number; readonly stop: number; readonly againMs: number }
+
+const WAITS: Waits = { start: 200, stop: 200, againMs: 2000 }
+
+export type Starting = { readonly begun: () => void; readonly answered: () => void }
+
+const UNWATCHED: Starting = { begun: () => {}, answered: () => {} }
+
+const isAnswering = (socket: string) =>
+  answers(socket).pipe(Effect.match({ onSuccess: () => true, onFailure: () => false }))
+
+const hasExited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null
+
+const isServedBy = (socket: string, child: ChildProcess) =>
+  listening(socket).pipe(Effect.match({ onSuccess: (pid) => pid === child.pid, onFailure: () => true }))
+
+const start = (daemon: Daemon, { start: attempts, againMs }: Waits, starting: Starting) =>
+  Effect.gen(function* () {
+    const { socket, log } = daemon
+    const binary = chosen(daemon, true)
+    let child = yield* startDetached(binary, log)
+    let startedAt = Date.now()
+    starting.begun()
+    for (let attempt = 0; attempt <= attempts; attempt++) {
+      const exited = hasExited(child)
+      if (yield* isAnswering(socket)) {
+        starting.answered()
+        return !exited && (yield* isServedBy(socket, child)) ? "ours" : "another"
+      }
+      if (exited && child.exitCode !== ALREADY_RUNNING) break
+      if (exited && Date.now() - startedAt >= againMs) {
+        child = yield* startDetached(binary, log)
+        startedAt = Date.now()
+      }
+      yield* Effect.sleep(PROBE_SPACING)
+    }
+    return yield* new NeverStarted({ binary, log })
   })
 
 const alive = (pid: number) => {
@@ -196,17 +225,27 @@ const stop = (pid: number, attempts: number) =>
 export const stopDaemon = ({ socket }: Pick<Place, "socket">, attempts = 200) =>
   listening(socket).pipe(Effect.andThen((pid) => stop(pid, attempts)))
 
-const replace = (daemon: Daemon, attempts: number) =>
-  stopDaemon(daemon, attempts).pipe(Effect.andThen(start(daemon, attempts)))
-
-export const ensureDaemon = (daemon: Daemon, restart: Effect.Effect<boolean> = Effect.succeed(false), attempts = 200) =>
-  answers(daemon.socket).pipe(
+export const ensureDaemon = (
+  daemon: Daemon,
+  restart: Effect.Effect<boolean> = Effect.succeed(false),
+  waits: Partial<Waits> = {},
+  starting = UNWATCHED,
+): Effect.Effect<void, CantStart | NeverStarted | NotFound | DidntStop> => {
+  const limits = { ...WAITS, ...waits }
+  const startOrCheck = start(daemon, limits, starting).pipe(
+    Effect.andThen((answering) =>
+      answering === "ours" ? Effect.void : ensureDaemon(daemon, restart, waits, starting),
+    ),
+  )
+  const replace = stopDaemon(daemon, limits.stop).pipe(Effect.andThen(startOrCheck))
+  return answers(daemon.socket).pipe(
     Effect.matchEffect({
-      onFailure: () => start(daemon, attempts),
+      onFailure: () => startOrCheck,
       onSuccess: () =>
         rebuilt(daemon).pipe(
           Effect.andThen((older) => (older ? restart : Effect.succeed(false))),
-          Effect.andThen((restarting) => (restarting ? replace(daemon, attempts) : Effect.void)),
+          Effect.andThen((restarting) => (restarting ? replace : Effect.void)),
         ),
     }),
   )
+}
