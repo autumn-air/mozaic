@@ -26,7 +26,6 @@ describe("the checks a change needs in CI", () => {
   it.each([
     "app/src/renderer/App.tsx",
     "app/test/ciPlan.test.ts",
-    "packages/wit-json/src/index.ts",
     "scripts/deployPlan.ts",
     "bun.lock",
     "CHANGELOG.md",
@@ -48,6 +47,7 @@ describe("the checks a change needs in CI", () => {
     "wit/ui.wit",
     "app/src/generated/ui.ts",
     "app/test/fixtures/frame.json",
+    "packages/wit-json/src/index.ts",
     "packages/wit-json/test/generated/shapes.ts",
     "crates/mozaic-witgen/tests/fixtures/shapes.json",
     "extensions/canvas/mozaic.toml",
