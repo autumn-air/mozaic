@@ -7,11 +7,13 @@ use std::time::Duration;
 use anyhow::{Context, anyhow, bail};
 use mozaic_content::ContentStore;
 use mozaic_host::{
-    Asked, Budgets, Cache, CorePackage, Emitted, FoldHost, Notice, Outlets, Processes, PutContent,
-    ReactorHost, ReactorNotice, ReactorSpec, ReadContent, ReadSettings, Role, SaveSettings,
-    SendLive, SendNotify, Settings as HostSettings, ShowPanel, Spec, Unanswered, engine,
+    Asked, Budgets, Cache, Claim, CorePackage, Emitted, FoldHost, Notice, Outlets, Processes,
+    PutContent, ReactorHost, ReactorNotice, ReactorSpec, ReadContent, ReadSettings, Role,
+    SaveSettings, SendLive, SendNotify, Settings as HostSettings, ShowPanel, Spec, Unanswered,
+    engine,
 };
 use mozaic_log::{Log, NewEvent, Reader, Stored, WriterState};
+use mozaic_reply::Reply;
 use mozaic_window::{
     AppOpens, DescribedSettings, HealthReport, OfferedContribution, OfferedSection, OfferedTool,
     Rail,
@@ -46,6 +48,7 @@ pub struct Core {
 pub struct Reloaded {
     pub packages: Vec<String>,
     pub problems: Vec<String>,
+    pub stopped: Vec<ReactorNotice>,
     pub tables: bool,
 }
 
@@ -54,6 +57,7 @@ type Chosen = Arc<Mutex<HashMap<String, String>>>;
 pub struct Notices {
     pub folds: Receiver<anyhow::Result<Notice>>,
     pub reactors: Receiver<anyhow::Result<ReactorNotice>>,
+    pub stopped: Vec<ReactorNotice>,
 }
 
 pub struct Wiring {
@@ -135,12 +139,13 @@ impl Core {
         for problem in core.apply(settings).await? {
             eprintln!("mozaicd: {problem}");
         }
-        core.start_reactors(paths, settings).await?;
+        let stopped = core.start_reactors(paths, settings).await;
         Ok((
             core,
             Notices {
                 folds: fold_notices,
                 reactors: reactor_notices,
+                stopped,
             },
         ))
     }
@@ -172,7 +177,7 @@ impl Core {
                 gone.package
             );
         }
-        let packages: Vec<String> = loaded
+        let mut packages: Vec<String> = loaded
             .iter()
             .filter(|new| !before.iter().any(|old| old.same_as(new)))
             .map(|new| new.package.clone())
@@ -189,49 +194,86 @@ impl Core {
             return Ok(Reloaded {
                 packages,
                 problems: load_problems,
+                stopped: Vec::new(),
                 tables,
             });
         }
         *locked(&self.extensions) = Arc::new(loaded);
         let mut problems = load_problems;
-        problems.extend(self.apply(settings).await?);
+        let mut settings_problems = self.apply(settings).await?;
+        let mut stopped = Vec::new();
         for extension in self.extensions().iter() {
-            if packages.contains(&extension.package) && !runs_unchanged(&before, extension) {
-                self.install_reactor(paths, extension, settings).await?;
+            if !packages.contains(&extension.package) || runs_unchanged(&before, extension) {
+                continue;
             }
+            let Err(error) = self.install_reactor(paths, extension, settings).await else {
+                continue;
+            };
+            let Some(old) = before.iter().find(|old| old.package == extension.package) else {
+                stopped.push(couldnt_start(extension, &error));
+                continue;
+            };
+            let problem = old_one_stays(extension, &error);
+            locked(&self.problems).push(problem.clone());
+            problems.push(problem);
+            packages.retain(|package| *package != extension.package);
+            settings_problems = self.put_back(old, settings).await?;
         }
+        problems.extend(settings_problems);
         Ok(Reloaded {
             packages,
             problems,
+            stopped,
             tables: true,
         })
     }
 
+    async fn put_back(&self, old: &Extension, settings: &Settings) -> anyhow::Result<Vec<String>> {
+        let extensions = self
+            .extensions()
+            .iter()
+            .map(|extension| {
+                if extension.package == old.package {
+                    old.clone()
+                } else {
+                    extension.clone()
+                }
+            })
+            .collect();
+        *locked(&self.extensions) = Arc::new(extensions);
+        self.apply_to(old, settings).await?;
+        Ok(self.choose(settings))
+    }
+
     pub async fn apply(&self, settings: &Settings) -> anyhow::Result<Vec<String>> {
         for extension in self.extensions().iter() {
-            let budgets = budgets(extension, settings);
-            if extension.reactor.is_some() {
-                self.reactors.set_fuel(
-                    &extension.package,
-                    budgets.call_fuel,
-                    budgets.origins.call_fuel,
-                );
-            }
-            let Some(installed) = extension.folds.clone() else {
-                continue;
-            };
-            let installing = self.folds.install(Spec {
-                package: extension.package.clone(),
-                version: extension.version().to_owned(),
-                folds: extension.catalog.folds().to_vec(),
-                installed,
-                budgets,
-            });
-            tokio::time::timeout(INSTALL_DEADLINE, installing)
-                .await
-                .with_context(|| format!("installing {}'s folds timed out", extension.package))??;
+            self.apply_to(extension, settings).await?;
         }
         Ok(self.choose(settings))
+    }
+
+    async fn apply_to(&self, extension: &Extension, settings: &Settings) -> anyhow::Result<()> {
+        let budgets = budgets(extension, settings);
+        if extension.reactor.is_some() {
+            self.reactors.set_fuel(
+                &extension.package,
+                budgets.call_fuel,
+                budgets.origins.call_fuel,
+            );
+        }
+        let Some(installed) = extension.folds.clone() else {
+            return Ok(());
+        };
+        let installing = self.folds.install(Spec {
+            package: extension.package.clone(),
+            version: extension.version().to_owned(),
+            folds: extension.catalog.folds().to_vec(),
+            installed,
+            budgets,
+        });
+        tokio::time::timeout(INSTALL_DEADLINE, installing)
+            .await
+            .with_context(|| format!("installing {}'s folds timed out", extension.package))?
     }
 
     pub fn problems(&self) -> Vec<String> {
@@ -483,11 +525,14 @@ impl Core {
         problems
     }
 
-    async fn start_reactors(&self, paths: &Paths, settings: &Settings) -> anyhow::Result<()> {
+    async fn start_reactors(&self, paths: &Paths, settings: &Settings) -> Vec<ReactorNotice> {
+        let mut stopped = Vec::new();
         for extension in self.extensions().iter() {
-            self.install_reactor(paths, extension, settings).await?;
+            if let Err(error) = self.install_reactor(paths, extension, settings).await {
+                stopped.push(couldnt_start(extension, &error));
+            }
         }
-        Ok(())
+        stopped
     }
 
     async fn install_reactor(
@@ -502,6 +547,7 @@ impl Core {
         let env = folders(paths, extension)?;
         let budgets = budgets(extension, settings);
         let (catalog, package) = (Arc::clone(&extension.catalog), extension.package.clone());
+        let claim = Claim::default();
         let installing = self.reactors.install(ReactorSpec {
             package: extension.package.clone(),
             version: extension.version().to_owned(),
@@ -515,10 +561,9 @@ impl Core {
             }),
             env,
             logs: extension.catalog.logs().to_vec(),
+            claim: claim.clone(),
         });
-        tokio::time::timeout(INSTALL_DEADLINE, installing)
-            .await
-            .with_context(|| format!("starting {}'s reactor timed out", extension.package))?
+        ready(installing, &claim).await
     }
 
     pub fn reader(&self) -> anyhow::Result<Reader> {
@@ -642,6 +687,37 @@ fn budgets(extension: &Extension, settings: &Settings) -> Budgets {
     )
 }
 
+async fn ready(installing: Reply<()>, claim: &Claim) -> anyhow::Result<()> {
+    let mut installing = installing.into_future();
+    match tokio::time::timeout(INSTALL_DEADLINE, &mut installing).await {
+        Ok(installed) => installed,
+        Err(_) if claim.take() => bail!(
+            "it wasn't ready within {} seconds",
+            INSTALL_DEADLINE.as_secs()
+        ),
+        Err(_) => installing.await,
+    }
+}
+
+fn couldnt_start(extension: &Extension, error: &anyhow::Error) -> ReactorNotice {
+    let package = extension.package.clone();
+    let reason = format!("it couldn't start: {error:#}");
+    eprintln!("mozaicd: {package} stopped: {reason}");
+    ReactorNotice::Failed { package, reason }
+}
+
+fn old_one_stays(extension: &Extension, error: &anyhow::Error) -> String {
+    let what = if extension.yours {
+        format!(
+            "your extension in {} didn't load: its reactor",
+            extension.root.display()
+        )
+    } else {
+        format!("{}'s reactor", extension.package)
+    };
+    format!("{what} couldn't start: {error:#}; the version before it stays")
+}
+
 fn runs_unchanged(before: &[Extension], extension: &Extension) -> bool {
     before.iter().any(|old| {
         old.package == extension.package
@@ -682,3 +758,7 @@ fn folders(paths: &Paths, extension: &Extension) -> anyhow::Result<Vec<(String, 
 fn package_of(name: &str) -> &str {
     name.split('/').next().unwrap_or(name)
 }
+
+#[cfg(test)]
+#[path = "core_tests.rs"]
+mod tests;

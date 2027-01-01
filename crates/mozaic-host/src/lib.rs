@@ -19,7 +19,7 @@ pub use processes::{
     Launch, ProcessEvent, ProcessOutput, Processes, RunningProcess, SystemProcesses, Tagged,
 };
 pub use reactors::{
-    AnswerCore, Asked, Check, CorePackage, Emitted, Outlets, PutContent, ReactorHost,
+    AnswerCore, Asked, Check, Claim, CorePackage, Emitted, Outlets, PutContent, ReactorHost,
     ReactorNotice, ReactorSpec, ReadContent, ReadSettings, Role, SaveSettings, SendLive,
     SendNotify, ShowPanel, WantedPanel, failed_reply, stderr_log,
 };

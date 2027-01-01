@@ -218,8 +218,7 @@ async fn a_reactor_runs_on_the_call_fuel_your_settings_give_it_and_its_crash_is_
 async fn an_extension_that_stops_for_good_is_noted_to_catalog() {
     let (daemon, _) = start_with_echo("", |echo| {
         std::os::unix::fs::symlink(built(ECHO), echo).unwrap();
-        let builtins = echo.parent().unwrap();
-        std::os::unix::fs::symlink(built("extensions/catalog"), builtins.join("catalog")).unwrap();
+        link_catalog(echo.parent().unwrap());
     });
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     let stream = open(&mut client, None).await;
@@ -253,6 +252,120 @@ async fn an_extension_that_stops_for_good_is_noted_to_catalog() {
             .as_str()
             .is_some_and(|reason| reason.contains("so it stays stopped")),
         "{stop}"
+    );
+}
+
+fn link_catalog(builtins: &Path) {
+    std::os::unix::fs::symlink(built("extensions/catalog"), builtins.join("catalog")).unwrap();
+}
+
+async fn watch_catalog(client: &mut Client, id: u32, query: &str) {
+    watch(
+        client,
+        id,
+        "mozaic:catalog",
+        &format!("mozaic:catalog/{query}"),
+        json!({}),
+    )
+    .await;
+}
+
+fn noted_restarted(paths: &mozaicd::Paths) -> Vec<Value> {
+    let log = mozaic_log::Log::open(&paths.log()).unwrap();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test reads the facts the daemon just logged, all at the current version"
+    )]
+    let rows = log
+        .reader()
+        .unwrap()
+        .after("mozaic:catalog", 0, 10_000)
+        .unwrap();
+    rows.iter()
+        .filter(|row| row.type_name == "mozaic:catalog/extension-restarted")
+        .map(|row| serde_json::from_str(&row.payload).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "loads the echo fixture and the built catalog, so it runs in the real tier"]
+async fn an_extension_that_cant_start_is_noted_to_catalog_until_a_start_where_it_runs() {
+    let mut data = PathBuf::new();
+    let (mut daemon, _) = start_with_echo("", |echo| {
+        std::os::unix::fs::symlink(built(ECHO), echo).unwrap();
+        let builtins = echo.parent().unwrap();
+        link_catalog(builtins);
+        data = mozaicd::Paths::under(builtins.parent().unwrap(), &repo())
+            .extension_data("fixture:echo");
+        std::fs::create_dir_all(data.parent().unwrap()).unwrap();
+        std::fs::write(&data, "in the way").unwrap();
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch_catalog(&mut client, 7, "stopped-extensions").await;
+    let reason = format!(
+        "it couldn't start: creating {}: File exists (os error 17)",
+        data.display()
+    );
+    answer_where(&mut client, 7, |stops| {
+        stops == &json!([{"pkg": "fixture:echo", "reason": reason}])
+    })
+    .await;
+    drop(client);
+
+    std::fs::remove_file(&data).unwrap();
+    daemon.restart();
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch_catalog(&mut client, 7, "stopped-extensions").await;
+    answer_where(&mut client, 7, |stops| stops == &json!([])).await;
+    assert_eq!(
+        request(&mut client, 1, "fixture:echo/shout", json!({"text": "hi"})).await,
+        json!({"_tag": "ok", "value": "HI"})
+    );
+    drop(client);
+    daemon.restart();
+    assert_eq!(
+        noted_restarted(&daemon.paths),
+        [json!({"pkg": "fixture:echo"})],
+        "only the one that was stopped is noted, and once"
+    );
+}
+
+#[tokio::test]
+#[ignore = "loads the echo fixture and the built catalog, so it runs in the real tier"]
+async fn your_new_build_that_cant_start_is_a_load_problem_and_the_old_one_answers() {
+    let mut echo = PathBuf::new();
+    let (daemon, _) = start_with_echo("", |shipped| {
+        let builtins = shipped.parent().unwrap();
+        link_catalog(builtins);
+        echo = mozaicd::Paths::under(builtins.parent().unwrap(), &repo())
+            .your_extensions()
+            .join("echo");
+        copy_dir(&built(ECHO), &echo);
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch_catalog(&mut client, 7, "load-problems").await;
+    answer_where(&mut client, 7, |problems| problems == &json!([])).await;
+    let data = daemon.paths.extension_data("fixture:echo");
+    std::fs::remove_dir_all(&data).unwrap();
+    std::fs::write(&data, "in the way").unwrap();
+    rebuild_reactor(&echo);
+    let line = format!(
+        "your extension in {} didn't load: its reactor couldn't start: creating {}: File exists (os error 17); the version before it stays",
+        echo.display(),
+        data.display()
+    );
+    answer_where(&mut client, 7, |problems| problems == &json!([line])).await;
+    assert_eq!(
+        request(&mut client, 1, "fixture:echo/shout", json!({"text": "hi"})).await,
+        json!({"_tag": "ok", "value": "HI"})
+    );
+
+    std::fs::remove_file(&data).unwrap();
+    rebuild_reactor(&echo);
+    answer_where(&mut client, 7, |problems| problems == &json!([])).await;
+    assert_eq!(
+        request(&mut client, 2, "fixture:echo/shout", json!({"text": "hi"})).await,
+        json!({"_tag": "ok", "value": "HI"})
     );
 }
 
