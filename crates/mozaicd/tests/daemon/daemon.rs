@@ -365,6 +365,18 @@ async fn a_daemon_holds_its_folder_until_it_has_stopped() {
     lock.try_lock().unwrap();
 }
 
+#[tokio::test]
+async fn a_daemon_says_its_version_when_a_window_connects() {
+    let daemon = Daemon::start_with(tempfile::tempdir().unwrap(), without_extensions);
+    let stream = tokio::net::UnixStream::connect(daemon.paths.socket())
+        .await
+        .unwrap();
+    let (_, answered) = tokio_tungstenite::client_async("ws://mozaicd/", stream)
+        .await
+        .unwrap();
+    assert_eq!(answered.headers()["x-mozaic-version"], mozaicd::VERSION);
+}
+
 #[test]
 fn a_daemon_holds_its_folder_until_its_databases_are_closed() {
     let dir = tempfile::tempdir().unwrap();

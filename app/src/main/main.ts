@@ -21,7 +21,7 @@ import {
 } from "electron"
 import type { OpensOutside } from "../generated/mozaic_ui.ts"
 import { type Bounds, keepOnScreen, MIN_SIZE, readBounds, writeBounds } from "./bounds.ts"
-import { ensureDaemon, place, reconnectWhenBack, type Starting, stopDaemon } from "./daemon.ts"
+import { ensureDaemon, mozaicBeside, place, reconnectWhenBack, type Starting, stopDaemon } from "./daemon.ts"
 import { isEdit } from "./edits.ts"
 import { type Fitted, fitted } from "./fitPicture.ts"
 import { type HelpItem, isHelpItems } from "./help.ts"
@@ -59,6 +59,7 @@ import {
   whenLauncherGone,
   windowVisibility,
 } from "./testWindow.ts"
+import { type Newer, newerDialog } from "./version.ts"
 import { isOutside, leaves, PAGE_TEXT, restoringKey, STEPPING, STEPPING_WORLD, WEB_SESSION } from "./web.ts"
 import { forgetOutside, recall, remember } from "./webHistory.ts"
 import { isTextFactor, isZoomWay, zoomedLevel } from "./zooming.ts"
@@ -177,12 +178,23 @@ const openWindow = () => {
   })
   let stop = () => {}
   let cancelReconnect = () => {}
+  const reload = () => {
+    if (!window.isDestroyed()) window.webContents.reload()
+  }
+  const lost = () => {
+    if (!window.isDestroyed()) window.webContents.send("daemon-lost")
+  }
+  const checkThenReload = () =>
+    started(reload, (error) => {
+      showNotStarted(error)
+      lost()
+    })
   const reconnecting = () => {
     cancelReconnect()
     window.webContents.send("daemon-restarting")
     cancelReconnect = reconnectWhenBack(daemon.socket, {
-      back: () => window.webContents.reload(),
-      gaveUp: () => window.webContents.send("daemon-lost"),
+      back: app.isPackaged ? checkThenReload : reload,
+      gaveUp: lost,
     })
   }
   window.webContents.on("did-finish-load", () => {
@@ -247,7 +259,7 @@ ipcMain.on("menu-lists", (_, chosen: unknown) => {
   buildMenu()
 })
 
-ipcMain.handle("setup-check", () => lookAtSetup(path.join(path.dirname(daemon.binary), "mozaic")))
+ipcMain.handle("setup-check", () => lookAtSetup(mozaicBeside(daemon.binary)))
 
 ipcMain.on("help-items", (_, items: unknown) => {
   if (!isHelpItems(items)) return
@@ -397,6 +409,19 @@ const restartRebuilt = Effect.promise(() =>
       }),
 ).pipe(Effect.map(({ response }) => response === 0))
 
+const openBesideNewer = (found: Newer) =>
+  Effect.promise(() =>
+    testWindow
+      ? Promise.resolve({ response: 1 })
+      : dialog.showMessageBox({
+          type: "warning",
+          ...newerDialog(found),
+          buttons: ["Quit", "Open Anyway"],
+          defaultId: 0,
+          cancelId: 0,
+        }),
+  ).pipe(Effect.map(({ response }) => response === 1))
+
 const showNotStarted = ({ message }: Error) => {
   if (testWindow) console.error("Mozaic couldn't start its daemon", message)
   else dialog.showErrorBox("Mozaic couldn't start its daemon", message)
@@ -406,8 +431,8 @@ const daemonWaits = { start: daemonWaitAttempts(testWindow), stop: daemonStopAtt
 
 const started = (then: () => void, failed: (error: Error) => void = showNotStarted, starting?: Starting) =>
   Effect.runPromise(
-    ensureDaemon(daemon, restartRebuilt, daemonWaits, starting).pipe(
-      Effect.match({ onSuccess: then, onFailure: failed }),
+    ensureDaemon(daemon, { restart: restartRebuilt, newer: openBesideNewer }, daemonWaits, starting).pipe(
+      Effect.match({ onSuccess: (opening) => (opening === "quit" ? app.quit() : then()), onFailure: failed }),
     ),
   )
 

@@ -21,6 +21,10 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{Mutex, Notify, broadcast, mpsc, watch};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::handshake::server::{
+    ErrorResponse, Request as UpgradeRequest, Response as UpgradeResponse,
+};
+use tokio_tungstenite::tungstenite::http::HeaderValue;
 
 use crate::Paths;
 use crate::activity;
@@ -506,8 +510,27 @@ fn clear_socket(paths: &Paths) -> anyhow::Result<()> {
     Ok(())
 }
 
+const VERSION_HEADER: &str = "x-mozaic-version";
+
+static SAID_VERSION: HeaderValue = HeaderValue::from_static(crate::VERSION);
+
+#[expect(
+    clippy::result_large_err,
+    clippy::unnecessary_wraps,
+    reason = "accept_hdr_async takes a callback that may refuse"
+)]
+fn says_version(
+    _: &UpgradeRequest,
+    mut response: UpgradeResponse,
+) -> Result<UpgradeResponse, ErrorResponse> {
+    response
+        .headers_mut()
+        .insert(VERSION_HEADER, SAID_VERSION.clone());
+    Ok(response)
+}
+
 async fn connection(state: Arc<State>, stream: UnixStream) {
-    let Ok(socket) = tokio_tungstenite::accept_async(stream).await else {
+    let Ok(socket) = tokio_tungstenite::accept_hdr_async(stream, says_version).await else {
         return;
     };
     let (mut sink, mut source) = socket.split();
