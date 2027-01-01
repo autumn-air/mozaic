@@ -66,6 +66,24 @@ describe("what an include's answer is drawn as", () => {
     })
   })
 
+  it("keeps a table's columns in the records' order when the first record leaves some out", () => {
+    const rows = [
+      { name: "main", current: true },
+      { name: "topic", ahead: 2, behind: 1, current: false },
+    ]
+    expect(shownInclude(answer(rows))).toMatchObject({
+      blocks: [
+        {
+          columns: ["Name", "Ahead", "Behind", "Current"],
+          rows: [
+            ["main", "", "", "true"],
+            ["topic", "2", "1", "false"],
+          ],
+        },
+      ],
+    })
+  })
+
   it("is a card of facts labelled in words when the query answers one record, nested values written as JSON", () => {
     expect(shownInclude(answer({ branch: "main", ahead: 0, files: ["a"], "failed-step": "vitest" }))).toEqual({
       blocks: [

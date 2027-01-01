@@ -120,7 +120,7 @@ mod tests {
         );
         assert_eq!(
             folded.ask("panel", json!({})),
-            json!([{"_tag": "web", "url": "http://localhost:4201/finance?tenant=1", "outside": "otherSites", "context": "page-context", "follows": true, "at": null}])
+            json!([{"_tag": "web", "url": "http://localhost:4201/finance?tenant=1", "outside": "otherSites", "context": "page-context", "follows": true}])
         );
         assert_eq!(folded.ask("name", json!({})), "localhost:4201");
         assert_eq!(

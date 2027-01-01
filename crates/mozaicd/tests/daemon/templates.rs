@@ -7,21 +7,17 @@ use serde_json::{Value, json};
 fn bare(name: &str) -> Value {
     json!({
         "name": name,
-        "glyph": null,
         "color": "teal",
         "panels": [{
             "id": "shell",
             "kind": "mozaic:terminal",
             "cwd": "/usr",
             "run": "ls",
-            "path": null,
-            "view": null,
         }],
         "groups": [],
         "places": [],
         "collapsed": [],
         "collapsedGroups": [],
-        "view": null,
     })
 }
 

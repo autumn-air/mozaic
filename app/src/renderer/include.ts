@@ -32,8 +32,21 @@ export const asWords = (name: string) =>
     .map((word, at) => wordOf(word, at === 0))
     .join(" ")
 
+const columnsOf = (records: readonly unknown[]): readonly string[] => {
+  const columns: string[] = []
+  for (const record of records) {
+    let at = 0
+    for (const key of isRecord(record) ? Object.keys(record) : ["value"]) {
+      const known = columns.indexOf(key)
+      if (known === -1) columns.splice(at, 0, key)
+      at = (known === -1 ? at : known) + 1
+    }
+  }
+  return columns
+}
+
 const tableOf = (records: readonly unknown[]): Block => {
-  const keys = [...new Set(records.flatMap((record) => (isRecord(record) ? Object.keys(record) : ["value"])))]
+  const keys = columnsOf(records)
   return {
     _tag: "table",
     columns: keys.map(asWords),
