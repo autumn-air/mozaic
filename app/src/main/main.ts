@@ -25,6 +25,8 @@ import { ensureDaemon, mozaicBeside, place, reconnectWhenBack, type Starting, st
 import { isEdit } from "./edits.ts"
 import { type Fitted, fitted } from "./fitPicture.ts"
 import { type HelpItem, isHelpItems } from "./help.ts"
+import { childEnv, ownEnv } from "./identity.ts"
+import { settleFolders } from "./identityFiles.ts"
 import { opensOutside } from "./links.ts"
 import { isMenuLists, type MenuLists, NO_LISTS } from "./menuLists.ts"
 import { menuTemplate } from "./menus.ts"
@@ -65,10 +67,13 @@ import { forgetOutside, recall, remember } from "./webHistory.ts"
 import { isTextFactor, isZoomWay, zoomedLevel } from "./zooming.ts"
 
 const appPath = app.isPackaged ? app.getAppPath() : fs.realpathSync(app.getAppPath())
-const daemon = place(appPath, process.env, app.isPackaged ? process.resourcesPath : null)
 const dist = path.join(appPath, "dist")
+const folders = settleFolders(process.env, app.isPackaged)
+const env = childEnv(process.env, folders)
+const testWindow = isTestWindow(ownEnv(process.env, folders))
+app.setName(folders.name)
+const daemon = { ...place(appPath, folders, process.env, app.isPackaged ? process.resourcesPath : null), env }
 app.setPath("userData", daemon.profile)
-const testWindow = isTestWindow(process.env)
 
 const stopLeftBehind = () => {
   for (const pid of leftBehind(path.dirname(daemon.socket), listProcesses(), process.pid)) {
@@ -165,7 +170,7 @@ const openWindow = () => {
     minHeight: MIN_SIZE.height,
     ...visibility,
     backgroundColor: "#232634",
-    title: "Mozaic",
+    title: folders.name,
     titleBarStyle: "hiddenInset",
     webPreferences: {
       preload: path.join(dist, "preload.cjs"),
@@ -212,6 +217,7 @@ const openWindow = () => {
     if (opensOutside(url)) shell.openExternal(url)
     return { action: "deny" }
   })
+  window.on("page-title-updated", (event) => event.preventDefault())
   keepBounds(window)
   window.on("closed", () => {
     cancelReconnect()
@@ -259,7 +265,7 @@ ipcMain.on("menu-lists", (_, chosen: unknown) => {
   buildMenu()
 })
 
-ipcMain.handle("setup-check", () => lookAtSetup(mozaicBeside(daemon.binary)))
+ipcMain.handle("setup-check", () => lookAtSetup(mozaicBeside(daemon.binary), env))
 
 ipcMain.on("help-items", (_, items: unknown) => {
   if (!isHelpItems(items)) return

@@ -1,12 +1,12 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process"
 import fs from "node:fs"
 import net from "node:net"
-import os from "node:os"
 import path from "node:path"
 import { Data, type Duration, Effect, Schedule } from "effect"
 import WebSocket from "ws"
 import { binaryFor, type DaemonBuild, readDaemonBuild, settingsFile } from "./daemonBuild.ts"
 import { ALREADY_RUNNING } from "./daemonExit.ts"
+import { type Folders, socketIn } from "./identity.ts"
 import { type Newer, type Origin, OWN_VERSION, type Running, versionStep } from "./version.ts"
 
 export class NotAnswering extends Data.TaggedError("NotAnswering")<{ readonly socket: string }> {}
@@ -36,31 +36,28 @@ export type Faster = {
 
 export const place = (
   appPath: string,
+  folders: Folders,
   env: NodeJS.ProcessEnv = process.env,
   packaged: string | null = null,
   ownVersion = OWN_VERSION,
-): Place => {
-  const home = os.homedir()
-  const data = env.MOZAIC_DATA_DIR ?? path.join(home, "Library/Application Support/Mozaic")
-  return {
-    socket: path.join(data, "mozaicd.sock"),
-    binary:
-      env.MOZAIC_DAEMON ??
-      (packaged === null
-        ? path.join(appPath, "../target/debug/mozaicd")
-        : path.join(packaged, "sdk/target/release/mozaicd")),
-    log: path.join(home, "Library/Logs/Mozaic/mozaicd.log"),
-    profile: path.join(data, "window"),
-    faster:
-      env.MOZAIC_DAEMON !== undefined || packaged !== null
-        ? null
-        : {
-            release: path.join(appPath, "../target/release/mozaicd"),
-            build: () => readDaemonBuild(settingsFile(env)),
-          },
-    version: env.MOZAIC_DAEMON !== undefined || packaged === null ? null : ownVersion,
-  }
-}
+): Place => ({
+  socket: socketIn(folders),
+  binary:
+    env.MOZAIC_DAEMON ??
+    (packaged === null
+      ? path.join(appPath, "../target/debug/mozaicd")
+      : path.join(packaged, "sdk/target/release/mozaicd")),
+  log: folders.log,
+  profile: path.join(folders.data, "window"),
+  faster:
+    env.MOZAIC_DAEMON !== undefined || packaged !== null
+      ? null
+      : {
+          release: path.join(appPath, "../target/release/mozaicd"),
+          build: () => readDaemonBuild(settingsFile(folders.config)),
+        },
+  version: env.MOZAIC_DAEMON !== undefined || packaged === null ? null : ownVersion,
+})
 
 export const mozaicBeside = (binary: string) => path.join(path.dirname(binary), "mozaic")
 
@@ -113,11 +110,11 @@ export class CantStart extends Data.TaggedError("CantStart")<{ readonly binary: 
   }
 }
 
-const startDetached = (binary: string, log: string) =>
+const startDetached = (binary: string, { log, env }: Pick<Daemon, "log" | "env">) =>
   Effect.callback<ChildProcess, CantStart>((resume) => {
     fs.mkdirSync(path.dirname(log), { recursive: true })
     const output = fs.openSync(log, "a")
-    const child = spawn(binary, [], { detached: true, stdio: ["ignore", output, output] })
+    const child = spawn(binary, [], { detached: true, stdio: ["ignore", output, output], env })
     fs.closeSync(output)
     child.once("spawn", () => {
       child.unref()
@@ -138,7 +135,8 @@ export class DidntStop extends Data.TaggedError("DidntStop")<{ readonly pid: num
   }
 }
 
-type Daemon = Pick<Place, "socket" | "binary" | "log"> & Partial<Pick<Place, "faster" | "version">>
+type Daemon = Pick<Place, "socket" | "binary" | "log"> &
+  Partial<Pick<Place, "faster" | "version">> & { readonly env: NodeJS.ProcessEnv }
 
 const chosen = ({ binary, faster }: Daemon, restarting: boolean) =>
   faster
@@ -205,13 +203,10 @@ export const startedFrom = (pid: number) =>
     })
   })
 
-const isQuiet = ({ socket, binary }: Daemon, milliseconds: number) =>
+const isQuiet = ({ binary, env }: Daemon, milliseconds: number) =>
   Effect.callback<boolean>((resume) => {
-    execFile(
-      mozaicBeside(binary),
-      ["claudes"],
-      { env: { ...process.env, MOZAIC_SOCKET: socket }, timeout: milliseconds, killSignal: "SIGKILL" },
-      (error) => resume(Effect.succeed(error === null)),
+    execFile(mozaicBeside(binary), ["claudes"], { env, timeout: milliseconds, killSignal: "SIGKILL" }, (error) =>
+      resume(Effect.succeed(error === null)),
     )
   })
 
@@ -248,7 +243,7 @@ const start = (daemon: Daemon, { start: attempts, againMs }: Waits, starting: St
   Effect.gen(function* () {
     const { socket, log } = daemon
     const binary = chosen(daemon, true)
-    let child = yield* startDetached(binary, log)
+    let child = yield* startDetached(binary, daemon)
     let startedAt = Date.now()
     starting.begun()
     for (let attempt = 0; attempt <= attempts; attempt++) {
@@ -259,7 +254,7 @@ const start = (daemon: Daemon, { start: attempts, againMs }: Waits, starting: St
       }
       if (exited && child.exitCode !== ALREADY_RUNNING) break
       if (exited && Date.now() - startedAt >= againMs) {
-        child = yield* startDetached(binary, log)
+        child = yield* startDetached(binary, daemon)
         startedAt = Date.now()
       }
       yield* Effect.sleep(PROBE_SPACING)

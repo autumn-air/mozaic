@@ -19,6 +19,8 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { binaryFor, type DaemonBuild, readDaemonBuild, settingsFile } from "../app/src/main/daemonBuild.ts"
+import { childEnv, socketIn } from "../app/src/main/identity.ts"
+import { settleFolders } from "../app/src/main/identityFiles.ts"
 import { goneForGood, type Restart, restartDaemon } from "./deployDaemon.ts"
 import {
   type Asked,
@@ -76,9 +78,10 @@ const liveWindow = path.join(root, "app", "dist")
 const mozaic = path.join(targetDir, "debug", "mozaic")
 const mozaicd = process.env.MOZAIC_DAEMON ?? path.join(targetDir, "debug", "mozaicd")
 const mozaicdRelease = path.join(targetDir, "release", "mozaicd")
-const dataDir = process.env.MOZAIC_DATA_DIR ?? path.join(os.homedir(), "Library/Application Support/Mozaic")
-const daemonSocket = path.join(dataDir, "mozaicd.sock")
-const daemonLog = path.join(os.homedir(), "Library/Logs/Mozaic/mozaicd.log")
+const folders = settleFolders(process.env, false)
+const env = childEnv(process.env, folders)
+const daemonSocket = socketIn(folders)
+const daemonLog = folders.log
 
 type Last = {
   readonly commit: string
@@ -178,12 +181,12 @@ const takeLock = () => {
   }
 }
 
-const run = (label: string, command: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) => {
+const run = (label: string, command: string, args: readonly string[], added: NodeJS.ProcessEnv = {}) => {
   say(label)
   const ran = spawnSync(...niced(command, args), {
     cwd: root,
     stdio: ["ignore", "inherit", "inherit"],
-    env: { ...process.env, ...env },
+    env: { ...env, ...added },
   })
   if (ran.status !== 0) throw new StepFailed(`${label} failed`)
 }
@@ -278,7 +281,8 @@ const hashOf = (file: string) => (existsSync(file) ? createHash("sha256").update
 
 const modifiedAt = (file: string) => (existsSync(file) ? statSync(file).mtimeMs : null)
 
-const daemonBuild = (): DaemonBuild => (process.env.MOZAIC_DAEMON ? "debug" : readDaemonBuild(settingsFile()))
+const daemonBuild = (): DaemonBuild =>
+  process.env.MOZAIC_DAEMON ? "debug" : readDaemonBuild(settingsFile(folders.config))
 
 const daemonBinary = (restarting: boolean) =>
   binaryFor({
@@ -322,7 +326,7 @@ const startDaemon = () =>
   new Promise<boolean>((resolve) => {
     mkdirSync(path.dirname(daemonLog), { recursive: true })
     const output = openSync(daemonLog, "a")
-    const child = spawn(daemonBinary(true), [], { detached: true, stdio: ["ignore", output, output] })
+    const child = spawn(daemonBinary(true), [], { detached: true, stdio: ["ignore", output, output], env })
     closeSync(output)
     newDaemon = child
     child.once("spawn", () => {
@@ -334,7 +338,8 @@ const startDaemon = () =>
 
 const stopDaemon = () =>
   Promise.resolve(
-    spawnSync(mozaic, ["stop"], { cwd: root, stdio: "ignore", timeout: 60_000, killSignal: "SIGKILL" }).status === 0,
+    spawnSync(mozaic, ["stop"], { cwd: root, env, stdio: "ignore", timeout: 60_000, killSignal: "SIGKILL" }).status ===
+      0,
   )
 
 const restartRunningDaemon = () =>
@@ -390,7 +395,7 @@ const askClaudes = (): Promise<Asked> =>
       ? ["sh", ["-c", process.env.MOZAIC_CLAUDES_COMMAND]]
       : [mozaic, ["claudes"]]
     let output = ""
-    const child = spawn(command as string, args as string[], { cwd: root, stdio: ["ignore", "pipe", "pipe"] })
+    const child = spawn(command as string, args as string[], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] })
     const timer = setTimeout(() => child.kill("SIGKILL"), 60_000)
     child.stdout.on("data", (chunk) => {
       output += chunk
@@ -409,11 +414,11 @@ const askClaudes = (): Promise<Asked> =>
   })
 
 const reportDeploy = (...args: readonly string[]) => {
-  spawnSync(mozaic, ["deploy", ...args], { cwd: root, stdio: "ignore", timeout: 60_000, killSignal: "SIGKILL" })
+  spawnSync(mozaic, ["deploy", ...args], { cwd: root, env, stdio: "ignore", timeout: 60_000, killSignal: "SIGKILL" })
 }
 
 const clickedDeployNow = () =>
-  spawnSync(mozaic, ["deploy", "asked"], { cwd: root, stdio: "ignore", timeout: 60_000, killSignal: "SIGKILL" })
+  spawnSync(mozaic, ["deploy", "asked"], { cwd: root, env, stdio: "ignore", timeout: 60_000, killSignal: "SIGKILL" })
     .status === 0
 
 const pressedDeployNow = () => {
@@ -477,7 +482,7 @@ const changedPaths = (deployed: string | null, head: string) => {
 const buildYourExtensions = (builds: readonly YoursBuild[]) => {
   for (const each of builds) {
     try {
-      const built = buildYours(mozaic, root, each.folder)
+      const built = buildYours(mozaic, root, each.folder, env)
       say(yoursLine(each, built.succeeded))
       if (!built.succeeded && built.said) say(`  ${built.said}`)
     } catch (error) {
@@ -504,9 +509,9 @@ const writeYoursHeads = (heads: YoursHeads) => {
 
 const lookAfterYourExtensions = (sharedTypes: boolean) => {
   try {
-    const folders = listYours(yoursDirectory())
-    const heads = Object.fromEntries(folders.map(({ folder }) => [folder, headOf(folder)]))
-    const plan = planYours({ folders, sharedTypes, known: readYoursHeads(), heads }, stillBuilt)
+    const yours = listYours(yoursDirectory(folders.config))
+    const heads = Object.fromEntries(yours.map(({ folder }) => [folder, headOf(folder)]))
+    const plan = planYours({ folders: yours, sharedTypes, known: readYoursHeads(), heads }, stillBuilt)
     writeYoursHeads(plan.known)
     buildYourExtensions(plan.builds)
   } catch (error) {

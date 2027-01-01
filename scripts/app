@@ -5,9 +5,11 @@ cd "$(dirname "$0")/.."
 stock=node_modules/electron/dist/Electron.app
 bundle=target/Mozaic.app
 icons="app/packaging/icon.png app/packaging/icon-32.png app/packaging/icon-16.png"
+name=$(bun scripts/identity.ts name)
 version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' app/package.json)
 
 fresh() {
+  [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleName" "$bundle/Contents/Info.plist")" = "$name" ] || return 1
   for source in "$stock" $icons app/package.json scripts/app scripts/icon-set; do
     [ "$bundle" -nt "$source" ] || return 1
   done
@@ -21,8 +23,8 @@ if [ -d "$bundle" ]; then rm -r "$bundle"; fi
 mkdir -p target
 cp -cR "$stock" "$bundle"
 /usr/libexec/PlistBuddy \
-  -c "Set :CFBundleName Mozaic" \
-  -c "Set :CFBundleDisplayName Mozaic" \
+  -c "Set :CFBundleName $name" \
+  -c "Set :CFBundleDisplayName $name" \
   -c "Set :CFBundleIdentifier com.autumn-air.mozaic.dev" \
   -c "Set :CFBundleIconFile mozaic.icns" \
   -c "Set :CFBundleShortVersionString $version" \

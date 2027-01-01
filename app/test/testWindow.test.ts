@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ownEnv, resolveFolders } from "../src/main/identity.ts"
 import {
   daemonStopAttempts,
   daemonWaitAttempts,
@@ -17,6 +18,18 @@ describe("a test window", () => {
 
   it("isn't one without a data folder of its own, so it never stops the daemon you use", () => {
     expect(isTestWindow({ [TEST_WINDOW]: "1" })).toBe(false)
+  })
+
+  it("isn't one when its data folder was handed down by the Mozaic it was started from", () => {
+    const env = {
+      [TEST_WINDOW]: "1",
+      MOZAIC_BIN: "/Applications/Mozaic.app/Contents/Resources/sdk/target/release",
+      MOZAIC_DATA_DIR: "/Users/me/Library/Application Support/Mozaic",
+    }
+    for (const choice of ["shared", "separate"] as const) {
+      const folders = resolveFolders({ env, home: "/Users/me", packaged: false, choice })
+      expect(isTestWindow(ownEnv(env, folders))).toBe(false)
+    }
   })
 
   it("isn't one without the test flag", () => {

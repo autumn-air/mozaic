@@ -105,14 +105,20 @@ describe("an installed window and the daemon it finds", () => {
     const binary = script(dir, `echo "started"\n${serving(socket)}`)
     builtAt(binary, built)
     const mozaic = path.join(dir, "mozaic")
-    writeFileSync(mozaic, `#!/bin/sh\necho "$1 $MOZAIC_SOCKET" > "${dir}/claudes"\n${claudes}\n`)
+    writeFileSync(mozaic, `#!/bin/sh\necho "$1 $MOZAIC_SOCKET $MOZAIC_CONFIG_DIR" > "${dir}/claudes"\n${claudes}\n`)
     chmodSync(mozaic, 0o755)
     const restart = vi.fn(() => false)
     const newer = vi.fn((_: Newer) => false)
     const open = (limits = {}) =>
       Effect.runPromise(
         ensureDaemon(
-          { socket, log, binary, version: own },
+          {
+            socket,
+            log,
+            binary,
+            env: { ...process.env, MOZAIC_SOCKET: socket, MOZAIC_CONFIG_DIR: "/own" },
+            version: own,
+          },
           { restart: Effect.sync(restart), newer: (found) => Effect.sync(() => newer(found)) },
           limits,
         ),
@@ -140,7 +146,7 @@ describe("an installed window and the daemon it finds", () => {
       expect(found.replaced()).toBe(true)
       await expect.poll(() => ended(found.old)).toBe(true)
       await found.stop()
-      expect(found.asked()).toBe(`claudes ${found.socket}`)
+      expect(found.asked()).toBe(`claudes ${found.socket} /own`)
       expect(found.restart).not.toHaveBeenCalled()
     },
     15_000,
@@ -210,7 +216,13 @@ describe("an installed window and the daemon it finds", () => {
     })
     const outcome = await Effect.runPromise(
       ensureDaemon(
-        { socket: found.socket, log: "/nonexistent/log", binary: "/nonexistent/mozaicd", version: "0.2.0" },
+        {
+          socket: found.socket,
+          log: "/nonexistent/log",
+          binary: "/nonexistent/mozaicd",
+          env: process.env,
+          version: "0.2.0",
+        },
         { restart: swapped, newer: (running) => Effect.sync(() => found.newer(running)) },
       ),
     )
