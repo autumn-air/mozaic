@@ -104,6 +104,11 @@ fn mozaic_guide_lists_the_loaded_extensions_and_prints_one_in_full() {
         "{printed}"
     );
     assert!(printed.contains("- **git** (mozaic:git@"), "{printed}");
+    let yours = daemon.paths.your_extensions();
+    assert!(
+        printed.contains(&format!("makes it in {}/<name>/", yours.display())),
+        "{printed}"
+    );
     assert!(
         printed.chars().count() < 30_000,
         "{}",

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use common::{
     Client, Daemon, answer_where, ask, built, copy_dir, customized, keep_apart, mozaic_command,
-    repo, watch,
+    repo, watch, without_git,
 };
 use mozaic_window::{ListContributions, OfferedSection, ToDaemon, ToWindow};
 use serde_json::json;
@@ -202,8 +202,14 @@ fn customize(config: &Path, name: &str) -> Output {
         .unwrap()
 }
 
+fn git_command() -> Command {
+    let mut command = Command::new("git");
+    without_git(&mut command);
+    command
+}
+
 fn git(folder: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
+    let output = git_command()
         .current_dir(folder)
         .args(args)
         .output()
@@ -438,7 +444,7 @@ fn committed(folder: &Path, message: &str) {
             message,
         ],
     ] {
-        let status = Command::new("git")
+        let status = git_command()
             .current_dir(folder)
             .args(&args)
             .status()

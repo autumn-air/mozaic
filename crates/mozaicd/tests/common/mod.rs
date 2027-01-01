@@ -70,16 +70,20 @@ pub fn keep_apart(command: &mut Command, dir: &Path) {
     for name in FROM_MOZAIC {
         command.env_remove(name);
     }
-    for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("GIT_") {
-            command.env_remove(name);
-        }
-    }
+    without_git(command);
     let paths = Paths::under(dir, &repo());
     command
         .env("MOZAIC_DATA_DIR", paths.data)
         .env("MOZAIC_CACHE_DIR", paths.cache)
         .env("MOZAIC_CONFIG_DIR", paths.config);
+}
+
+pub fn without_git(command: &mut Command) {
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
 }
 
 pub fn customized(config: &Path) -> Command {

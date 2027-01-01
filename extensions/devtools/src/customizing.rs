@@ -54,6 +54,7 @@ const OFFER_EVERY_MS: u32 = 5000;
 const OFFER_TRIES: u32 = 720;
 const ANSWERING: &str = "The pull request for my change to Mozaic's {name} extension has comments asking for changes. Answer them in this copy:\n- Read them with `mozaic ext offered {name} --comments`: the reviews, the comments on the pull request, and the inline ones with their file and line.\n- Change the copy so each comment is answered, and commit with a message that says what changed. Where a comment is a question, or you disagree, leave the code alone and tell me why in the review.\n- Run `mozaic test` after the last change and report whether it passed.\n- Review the change as a careful stranger would, as when it was first offered, and write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it pushes:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\n- Then run `mozaic ext offer {name} --update --review {review}`, which adds your commit to the same pull request, and tell me its address, or what stopped it.\nFor each comment, draft a reply with the `draft-reply` tool: pass `{name}`, the comment's id as `--comments` shows it, and the words you'd say, in the first person, short and plain, saying what you changed or why you didn't. Drafting only keeps the words for me; I read each one and post it myself. Never post a reply yourself, with `mozaic ext reply`, `gh`, or anything else, and don't reply on GitHub or anywhere else. Ask me when you can't tell what a comment means.";
 const MERGING: &str = "Mozaic now ships a newer {name} than the one this copy last took in; it's on the `shipped` branch. Merge it into this copy: run `git merge shipped`, resolve any conflicts so my changes still do what they did (ask me when you can't tell), run `mozaic test`, and commit the merge.";
+const SOCKET: &str = "MOZAIC_SOCKET";
 
 #[derive(Clone)]
 pub struct Tools {
@@ -69,7 +70,7 @@ impl Tools {
         let bin = std::env::var("MOZAIC_BIN").ok()?;
         Some(Tools {
             mozaic: format!("{bin}/mozaic"),
-            socket: std::env::var("MOZAIC_SOCKET").ok()?,
+            socket: std::env::var(SOCKET).ok()?,
             config: std::env::var("MOZAIC_CONFIG_DIR").ok()?,
             cache: std::env::var("MOZAIC_CACHE_DIR").ok()?,
             sdk: std::env::var("MOZAIC_SDK").ok()?,
@@ -79,7 +80,7 @@ impl Tools {
     pub fn command(&self, program: &str, args: &[&str]) -> Command {
         let mut command = Command::new(program, args, "/");
         command.env = vec![
-            ("MOZAIC_SOCKET".to_owned(), self.socket.clone()),
+            (SOCKET.to_owned(), self.socket.clone()),
             ("MOZAIC_CONFIG_DIR".to_owned(), self.config.clone()),
             ("MOZAIC_CACHE_DIR".to_owned(), self.cache.clone()),
             ("MOZAIC_SDK".to_owned(), self.sdk.clone()),
@@ -87,8 +88,9 @@ impl Tools {
         command
     }
 
-    pub fn command_in(&self, program: &str, args: &[&str], cwd: &str) -> Command {
+    pub fn agent_in(&self, program: &str, args: &[&str], cwd: &str) -> Command {
         let mut command = self.command(program, args);
+        command.env.retain(|(name, _)| name != SOCKET);
         command.cwd = cwd.to_owned();
         command
     }
@@ -1271,6 +1273,17 @@ mod tests {
                 "{name} is missing from {env:?}"
             );
         }
+    }
+
+    #[test]
+    fn an_agent_it_runs_is_not_given_the_socket() {
+        let command = tools().agent_in("/bin/sh", &["-c", "claude"], "/merging");
+        assert_eq!(command.cwd, "/merging");
+        let names: Vec<&str> = command.env.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["MOZAIC_CONFIG_DIR", "MOZAIC_CACHE_DIR", "MOZAIC_SDK"]
+        );
     }
 
     #[test]
