@@ -1,3 +1,5 @@
+import { ALREADY_RUNNING } from "../app/src/main/daemonExit.ts"
+
 export const EXIT_ATTEMPTS = 100
 export const ANSWER_MS = 180_000
 export const POLL_DAEMON_MS = 100
@@ -18,6 +20,9 @@ export type Restarted =
   | { readonly kind: "restarted" }
   | { readonly kind: "idle" }
   | { readonly kind: "failed"; readonly why: string }
+
+export const goneForGood = (code: number | null, signal: NodeJS.Signals | null) =>
+  signal !== null || (code !== null && code !== ALREADY_RUNNING)
 
 const until = async (restart: Restart, attempts: number, done: () => boolean | Promise<boolean>) => {
   for (let attempt = 0; attempt < attempts; attempt++) {

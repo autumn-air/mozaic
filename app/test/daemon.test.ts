@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process"
-import { chmodSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
@@ -39,6 +39,9 @@ const running = (socket: string, onTerm: string) =>
     )
     daemon.stdout?.once("data", () => resolve(daemon))
   })
+
+const serving = (socket: string) =>
+  `exec "${process.execPath}" -e 'require("net").createServer((client) => client.destroy()).listen(${JSON.stringify(socket)}); setTimeout(() => process.exit(), 10000)'`
 
 const asking = (answer: boolean) => {
   const asked = { times: 0 }
@@ -162,6 +165,88 @@ describe("starting the daemon", () => {
     const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, 2)))
     expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
   })
+
+  it("waits for a daemon something else is starting, then checks it like one it found running", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, 'echo "refused"\nexit 75')
+    builtAt(binary, 60)
+    const server = net.createServer((client) => client.destroy())
+    setTimeout(() => server.listen(socket), 600)
+    const { asked, restart } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart, 200, 60_000))
+    server.close()
+    expect(asked.times).toBe(1)
+    expect(readFileSync(log, "utf8")).toBe("refused\n")
+  }, 15_000)
+
+  it("starts one again when the daemon that refused it was stopping", async () => {
+    const { dir, socket, log } = scratch()
+    const held = path.join(dir, "held")
+    writeFileSync(held, "")
+    const binary = script(dir, `if [ -e "${held}" ]; then exit 75; fi\necho "started"\n${serving(socket)}`)
+    builtAt(binary, 60)
+    setTimeout(() => rmSync(held), 300)
+    const { asked, restart } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart, 200, 100))
+    await Effect.runPromise(stopDaemon({ socket }))
+    expect(asked.times).toBe(0)
+    expect(readFileSync(log, "utf8")).toBe("started\n")
+  }, 15_000)
+
+  it("gives up at the limit when it is refused and nothing ever answers", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, "exit 75")
+    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, 10, 100)))
+    expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
+  })
+
+  it.each([
+    ["exits", "exit 1"],
+    ["is killed", "kill -KILL $$"],
+  ])("fails at once when its daemon %s", async (_, body) => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, `echo "tried"\n${body}`)
+    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, 2400, 100)))
+    expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
+    expect(readFileSync(log, "utf8")).toBe("tried\n")
+  })
+
+  it("looks once more when its daemon exits, in case another answers by then", async () => {
+    const { dir, socket, log } = scratch()
+    const other = path.join(dir, "other.sock")
+    const server = net.createServer((client) => client.destroy())
+    await new Promise<void>((resolve) => server.listen(other, resolve))
+    const binary = script(dir, `mv "${other}" "${socket}"\nexit 1`)
+    builtAt(binary, 60)
+    const { asked, restart } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart))
+    server.close()
+    expect(asked.times).toBe(1)
+  })
+
+  it("checks another daemon that answers while its own is still deciding", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, "exec sleep 5")
+    builtAt(binary, 60)
+    const server = net.createServer((client) => client.destroy())
+    setTimeout(() => server.listen(socket), 200)
+    const { asked, restart } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart))
+    server.close()
+    expect(asked.times).toBe(1)
+  })
+
+  it("opens both windows on one daemon when two start it at once", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(
+      dir,
+      `mkdir "${path.join(dir, "lock")}" 2>/dev/null || exit 75\necho "started"\nsleep 0.3\n${serving(socket)}`,
+    )
+    const opening = () => Effect.runPromise(ensureDaemon({ socket, log, binary }, undefined, 200, 100))
+    await Promise.all([opening(), opening()])
+    await Effect.runPromise(stopDaemon({ socket }))
+    expect(readFileSync(log, "utf8")).toBe("started\n")
+  }, 15_000)
 
   it("stops the daemon answering on a socket and waits for it to exit", async () => {
     const { socket } = scratch()
