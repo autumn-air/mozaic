@@ -30,6 +30,7 @@ fn selection(text: &str) -> Selection {
 const STREAM: &str = "thread:mozaic:file|/a.rs";
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_thread_starts_on_what_the_panel_shows_and_collects_replies() {
     let rig = Rig::new(&["extensions/threads"]);
     let noted = rig.request(
@@ -83,6 +84,7 @@ fn a_thread_starts_on_what_the_panel_shows_and_collects_replies() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_comment_no_agent_takes_is_noted_and_asking_again_puts_it_once() {
     let rig = Rig::new(&["extensions/threads"]);
     rig.request(
@@ -117,6 +119,7 @@ fn a_comment_no_agent_takes_is_noted_and_asking_again_puts_it_once() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn nothing_to_quote_or_no_words_is_refused() {
     let rig = Rig::new(&["extensions/threads"]);
     let mut bare = selection("");
@@ -140,6 +143,7 @@ fn nothing_to_quote_or_no_words_is_refused() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn an_answered_thread_puts_a_line_in_the_inbox_unless_you_turn_that_off() {
     let rig = Rig::new(&[
         "extensions/terminal",
@@ -177,6 +181,7 @@ fn an_answered_thread_puts_a_line_in_the_inbox_unless_you_turn_that_off() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn an_answers_line_is_in_the_threads_panels_workspace_and_still_opens_the_thread() {
     let rig = Rig::new(&[
         "extensions/terminal",

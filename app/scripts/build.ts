@@ -28,7 +28,7 @@ const reactCompiler: BunPlugin = {
   },
 }
 
-const node = (entry: string, name: string) =>
+const node = (entry: string, name: string, define: Record<string, string> = {}) =>
   Bun.build({
     entrypoints: [path.join(src, entry)],
     outdir: next,
@@ -36,12 +36,15 @@ const node = (entry: string, name: string) =>
     target: "node",
     format: "cjs",
     external: ["electron", "bufferutil", "utf-8-validate"],
+    define,
   })
 
 await rm(next, { recursive: true, force: true })
 await mkdir(next, { recursive: true })
 await Promise.all([
-  node("main/main.ts", "main.cjs"),
+  node("main/main.ts", "main.cjs", {
+    "process.env.MOZAIC_VERSION": JSON.stringify(process.env.MOZAIC_VERSION ?? ""),
+  }),
   node("preload/preload.ts", "preload.cjs"),
   Bun.build({
     entrypoints: [path.join(src, "renderer/index.tsx")],
